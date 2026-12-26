@@ -1,13 +1,14 @@
 import { ErrorState } from "@bazhen/web-ui/ErrorState.tsx";
 import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
-import { useState } from "react";
-import { navigateFromHere } from "../../shell/router.tsx";
-import { useToast } from "../../shell/toasts.tsx";
+import { useMemo, useState } from "react";
+import { useProjects } from "../../shell/project.tsx";
+import { useRecentFolders } from "../../subjects/folders.ts";
 import { SHELLS_SHOWN, useShellActions, useShells } from "../../subjects/shells.ts";
-import { useLastRoom } from "../../terminal/last-room.ts";
 import { useClock, useShown } from "../live.ts";
-import { failureOf } from "../needs-you/NeedRowView.tsx";
+import { useNewShell } from "./new-shell.ts";
 import { type OfferedShell, useOffers } from "./offers.ts";
+import { OtherFolder } from "./OtherFolder.tsx";
+import { OTHER_ID, otherPlaces, placeOf } from "./places.ts";
 import { ShellList } from "./ShellList.tsx";
 
 /** The most the view shows. */
@@ -28,20 +29,19 @@ export function RailShells({ now }: { now?: number }) {
   const clock = useClock(waiting === true ? WAIT_TICK_MS : TICK_MS, now);
   const { pending, closedAt, onOffer } = useOffers(shown?.shells ?? NONE);
   const actions = useShellActions();
-  const lastRoom = useLastRoom();
-  const toast = useToast();
-  const [opening, setOpening] = useState(false);
-  const open = () => {
-    setOpening(true);
-    const go = navigateFromHere();
-    actions
-      .open(actions.newKey(), { ...lastRoom() })
-      .then(
-        (id) => go({ name: "shell", id }),
-        (error: unknown) =>
-          toast.show("No new shell was opened.", { detail: failureOf(error), failure: true }),
-      )
-      .finally(() => setOpening(false));
+  const { projects } = useProjects();
+  const { place, opening, open, openIn } = useNewShell();
+  const used = useRecentFolders();
+  const recent = used.status === "loading" ? undefined : used.data;
+  const places = useMemo(
+    () => otherPlaces(projects, place, recent?.map(({ folder }) => folder) ?? []),
+    [projects, place, recent],
+  );
+  const [asksFolder, setAsksFolder] = useState(false);
+  const pickPlace = (id: string) => {
+    if (id === OTHER_ID) setAsksFolder(true);
+    const picked = placeOf(id);
+    if (picked !== null) openIn(() => picked.place);
   };
   return (
     <>
@@ -52,14 +52,20 @@ export function RailShells({ now }: { now?: number }) {
         <ShellList
           {...shown}
           now={clock}
+          place={place}
+          places={places}
           opening={opening}
           pending={pending}
           closedAt={closedAt}
           onOffer={onOffer}
           onNew={open}
+          onNewAt={pickPlace}
+          // Never a row's folder: a list may cut it, which would name another folder.
+          onNewBeside={(id) => openIn(async () => (await actions.read(id)).cwd)}
           onShowMore={asked < MOST_SHOWN ? () => setAsked(MOST_SHOWN) : undefined}
         />
       )}
+      <OtherFolder isOpen={asksFolder} onOpenChange={setAsksFolder} />
     </>
   );
 }

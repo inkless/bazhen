@@ -1,0 +1,27 @@
+/* The height is a panel's, whose body is no flex box; the growth a page's, whose centre is one. */
+.page-message {
+  display: grid;
+  flex: 1;
+  place-content: center;
+  box-sizing: border-box;
+  min-block-size: 100%;
+  padding: var(--space-24) var(--space-16);
+}
+
+.page-message > .empty-state {
+  justify-items: center;
+  gap: var(--space-16);
+  padding: 0;
+  text-align: center;
+}
+
+.page-message-ways {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-8);
+}
+
+.page-message-ways > .bz-shell-back-link {
+  color: var(--color-text);
+}

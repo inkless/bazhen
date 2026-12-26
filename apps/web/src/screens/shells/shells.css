@@ -42,9 +42,35 @@
   white-space: nowrap;
 }
 
+.shell-list-new {
+  display: flex;
+  flex: none;
+  gap: var(--space-4);
+}
+
+/* An icon's own width, a finger's on a touch screen. */
+.shell-list :is(.shell-list-folder, .shell-list-new) > .button:has(.icon) {
+  flex: none;
+  inline-size: var(--size-control-sm);
+  padding-inline: 0;
+}
+
+.shell-list :is(.shell-list-folder, .shell-list-new) > .button:has(.icon) .button-label {
+  display: grid;
+  place-items: center;
+}
+
 .shell-list-folder {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: var(--space-4) var(--space-6) 0 var(--space-8);
+}
+
+.shell-list-folder > h3 {
+  flex: 1;
+  min-inline-size: 0;
   margin: 0;
-  padding: var(--space-8) var(--space-8) var(--space-2);
   color: var(--color-text-muted);
   font: var(--typography-code);
   font-variant-ligatures: none;

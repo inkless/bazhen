@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { Button, type ButtonProps } from "@bazhen/web-ui/Button.tsx";
 import { Dialog } from "@bazhen/web-ui/Dialog.tsx";
-import { Fragment, type ReactNode, act, createElement } from "react";
+import { Fragment, type ReactNode, act, createElement, useReducer } from "react";
 import { type Root, createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import { fakeHost } from "../host/host.fixture.ts";
@@ -10,6 +10,7 @@ import { useBeginning } from "./beginning.ts";
 import { DetailsButton } from "./DetailsButton.tsx";
 import { programRow, programsBody } from "../subjects/programs.fixture.ts";
 import { fakeSubjects, wireId } from "../subjects/subjects.fixture.ts";
+import { PageLink, PageMessage } from "./PageMessage.tsx";
 import { type Listed, rowsBody } from "./projects.fixture.ts";
 import { RailHead, useStartFirst } from "./RailLists.tsx";
 import { navigate } from "./router.tsx";
@@ -55,6 +56,20 @@ const RAIL_LESS: Screens = { ...PLAIN, settings: { centre: named, noRail: true }
 /** A screen naming its route, as `named` does, inside a scroll pane. */
 const inPane = (route: Route) => createElement(ScrollPane, { label: "List" }, named(route));
 const PANED = everywhere({ centre: inPane, details: named });
+
+/** A whole-page message with a way on. */
+const Message = () =>
+  createElement(
+    PageMessage,
+    { title: "Nothing." },
+    createElement(PageLink, { to: { name: "tasks" } }, "Go to Tasks"),
+  );
+
+/** The message, once its button is pressed. */
+function Late() {
+  const [isRead, read] = useReducer(() => true, false);
+  return isRead ? createElement(Message) : createElement("button", { onClick: read }, "Load");
+}
 
 const roots: Root[] = [];
 
@@ -1545,6 +1560,23 @@ describe("the shell's focus", () => {
     act(() => navigate({ name: "settings" }));
     seen.push(focused());
     expect(seen).toEqual(["page", "pane"]);
+  });
+
+  it("puts focus on a whole-page message's first way on, not on the page around it", () => {
+    resize(1280, 800);
+    const { container } = openShell("/tasks", {
+      ...PLAIN,
+      settings: { centre: () => createElement(Message), details: named },
+      tasks: { centre: () => createElement(Late), details: named },
+    });
+    const centre = container.querySelector("main");
+    act(() => centre?.focus());
+    const seen = [focused()];
+    act(() => press(container, "main button", "Load"));
+    seen.push(focused());
+    act(() => navigate({ name: "settings" }));
+    seen.push(focused());
+    expect(seen).toEqual(["centre", "Go to Tasks", "Go to Tasks"]);
   });
 
   it("leaves focus on a control a move keeps", () => {

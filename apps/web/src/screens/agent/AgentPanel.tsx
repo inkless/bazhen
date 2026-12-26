@@ -1,7 +1,7 @@
-import { EmptyState } from "@bazhen/web-ui/EmptyState.tsx";
 import { ErrorState } from "@bazhen/web-ui/ErrorState.tsx";
 import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
 import { useHost } from "../../host/hooks.ts";
+import { PageMessage } from "../../shell/PageMessage.tsx";
 import { useProjectName } from "../../shell/project.tsx";
 import { useAgentMail } from "../../subjects/agent-mail.ts";
 import { agentLabel } from "../../subjects/agent-name.tsx";
@@ -34,7 +34,7 @@ export function AgentPanel({ id, now }: { id: string; now?: number }) {
   const live = useAgent(id);
   if (live.status === "loading") return <Skeleton label="Loading the agent's details" />;
   const card = live.data?.card ?? null;
-  if (live.data === undefined || card === null) return <EmptyState title="No details to show." />;
+  if (live.data === undefined || card === null) return <PageMessage title="No details to show." />;
   const problem = live.status === "error" ? live.error : null;
   return (
     <>

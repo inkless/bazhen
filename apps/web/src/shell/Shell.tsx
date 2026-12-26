@@ -4,7 +4,6 @@ import "./links.css";
 import "./shell.css";
 import { Button } from "@bazhen/web-ui/Button.tsx";
 import { chordLabel } from "@bazhen/web-ui/chord.ts";
-import { EmptyState } from "@bazhen/web-ui/EmptyState.tsx";
 import { Icon } from "@bazhen/web-ui/Icon.tsx";
 import type { IconName } from "@bazhen/web-ui/icons.generated.tsx";
 import { Sheet } from "@bazhen/web-ui/Sheet.tsx";
@@ -47,6 +46,7 @@ import { type AppAction, chordFor } from "./keys/table.ts";
 import { Mark } from "./Mark.tsx";
 import { NewProjectContext } from "./new-project.ts";
 import { type Project, ProjectsProvider, useProjects } from "./project.tsx";
+import { firstWayIn, PageLink, PageMessage } from "./PageMessage.tsx";
 import { ProjectSwitcher } from "./ProjectSwitcher.tsx";
 import { RailLists } from "./RailLists.tsx";
 import { navigate, RouteLink, useMove, usePath, useRoute } from "./router.tsx";
@@ -320,10 +320,10 @@ interface Landing {
 /** The page's element every overlay mounts in, beside the app's root (index.html). */
 const OVERLAYS = "overlays";
 
-/** Puts focus on the screen's scroll pane, or on the centre where its screen draws none. */
+/** Puts focus on the screen's scroll pane or its message's first way on, or else on the centre. */
 function landOn(centre: Landing) {
   const region = centre.current;
-  if (region !== null) (scrollPaneIn(region) ?? region).focus();
+  if (region !== null) (scrollPaneIn(region) ?? firstWayIn(region) ?? region).focus();
 }
 
 /** The screen's region, which takes focus, or its scroll pane does, when nothing else holds it. */
@@ -661,9 +661,9 @@ function Frame({
   );
   const centre =
     route === undefined ? (
-      <EmptyState title="Nothing is at this address.">
-        <RouteLink to={HOME}>Go to Needs you</RouteLink>
-      </EmptyState>
+      <PageMessage title="Nothing is at this address.">
+        <PageLink to={HOME}>Go to Needs you</PageLink>
+      </PageMessage>
     ) : (
       screenOf(route)
     );

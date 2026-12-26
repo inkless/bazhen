@@ -1,5 +1,5 @@
 import { Button } from "@bazhen/web-ui/Button.tsx";
-import { useId } from "react";
+import { type Ref, useId } from "react";
 import { useRecentFolders } from "../../subjects/folders.ts";
 import "./start-agent.css";
 
@@ -31,6 +31,61 @@ export function LastUsed({ isDisabled, onPick }: LastUsedProps) {
     </div>
   );
 }
+
+interface FolderFieldProps {
+  /** The id of what is wrong with it, once something is. */
+  readonly id: string;
+  readonly label: string;
+  readonly ref?: Ref<HTMLInputElement>;
+  readonly value: string;
+  readonly why: string | null;
+  readonly isDisabled: boolean;
+  readonly autoFocus?: boolean;
+  /** Whether it stands apart from the field before it. */
+  readonly startsGroup?: boolean;
+  readonly onType: (folder: string) => void;
+  readonly onLeave?: () => void;
+  /** Takes one of the folders used last. */
+  readonly onPick: (folder: string) => void;
+}
+
+/** Where the person types a folder, or picks one used last. */
+export const FolderField = ({
+  id,
+  label,
+  ref,
+  value,
+  why,
+  isDisabled,
+  autoFocus = false,
+  startsGroup = false,
+  onType,
+  onLeave,
+  onPick,
+}: FolderFieldProps) => (
+  <>
+    <label className={`start-agent-field${startsGroup ? " start-agent-group" : ""}`}>
+      <span className="start-agent-label">{label}</span>
+      <input
+        ref={ref}
+        autoFocus={autoFocus}
+        className="start-agent-path"
+        value={value}
+        placeholder="~/src/…"
+        readOnly={isDisabled}
+        aria-invalid={why !== null}
+        aria-describedby={why === null ? undefined : id}
+        autoCapitalize="off"
+        autoCorrect="off"
+        spellCheck={false}
+        onChange={(event) => onType(event.target.value)}
+        onBlur={onLeave}
+      />
+    </label>
+    <Problem id={id} why={why} />
+    <LastUsed isDisabled={isDisabled} onPick={onPick} />
+  </>
+);
 
 /** What is wrong with a field, or with the form; a field it is about is described by its `id`. */
 export const Problem = ({ id, why }: { id: string; why: string | null }) =>

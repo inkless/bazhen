@@ -80,6 +80,19 @@ export function navigateFromHere(): (route: Route) => void {
   };
 }
 
+/**
+ * Takes the page to `route` in place of one that has come to nothing, which Back then passes over.
+ * Focus goes to the terminal `route` opens.
+ */
+export function navigateInstead(route: Route): void {
+  const from = currentFrom();
+  const to = pathOf(route);
+  const entry = from === undefined || from === to ? null : ({ from } satisfies Entry);
+  window.history.replaceState(entry, "", to);
+  window.dispatchEvent(new PopStateEvent("popstate"));
+  focusOpened(route);
+}
+
 /** A click the page should take in place: the main button, with no key that opens elsewhere. */
 const inPlace = (e: MouseEvent) =>
   e.button === 0 && !e.defaultPrevented && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;

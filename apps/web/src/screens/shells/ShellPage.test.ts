@@ -2,7 +2,13 @@
 import { act, createElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { mounted } from "../needs-you/needs.fixture.ts";
-import { useRoute } from "../../shell/router.tsx";
+import { ProjectsProvider } from "../../shell/project.tsx";
+import { rowsBody } from "../../shell/projects.fixture.ts";
+import { navigate, useRoute } from "../../shell/router.tsx";
+import type { Route } from "../../shell/routes.ts";
+import { followVisits } from "../../shell/visits.ts";
+import { rolesAnswer } from "../../subjects/roles.fixture.ts";
+import { fleetBody, wireAgent } from "../fleet/fleet.fixture.ts";
 import { RailShells } from "./RailShells.tsx";
 import { ShellPage } from "./ShellPage.tsx";
 import { NOW, ago, shellBody, shellRead, shellsBody, wireId, wireShell } from "./shells.fixture.ts";
@@ -10,12 +16,17 @@ import { NOW, ago, shellBody, shellRead, shellsBody, wireId, wireShell } from ".
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const { mount, unmount } = mounted();
+let stop = () => {};
 afterEach(() => {
   unmount();
+  stop();
   window.history.replaceState(null, "", "/");
 });
 
 const ID = wireId("term", 1);
+
+const agent = (n: number): Route => ({ name: "agent", id: wireId("agent", n) });
+const shell = (n: number): Route => ({ name: "shell", id: wireId("term", n) });
 
 const done = () => ({ eventIds: [], terminalId: wireId("term", 9) });
 
@@ -26,14 +37,25 @@ function Routed() {
 }
 
 /** The page of the shell `ID`, over a client that answers as `answer` says. */
-function page(answer: (path: string) => unknown = done) {
-  window.history.replaceState(null, "", `/shells/${ID}`);
-  const drawn = mount(answer);
-  drawn.render(createElement(Routed));
+function page(answer: (path: string) => unknown = done, before: readonly Route[] = []) {
+  window.history.replaceState(null, "", "/needs-you");
+  stop = followVisits();
+  for (const route of before) navigate(route);
+  if (before.length === 0) window.history.replaceState(null, "", `/shells/${ID}`);
+  else navigate({ name: "shell", id: ID });
+  const drawn = mount((path) => (path === "/v1/roles" ? rolesAnswer([]) : answer(path)));
+  drawn.render(createElement(ProjectsProvider, null, createElement(Routed)));
+  /** Lists the shells `open`, by number, and the agents `agents`. */
+  const others = (open: readonly number[], agents: readonly number[] = []) =>
+    act(() => {
+      drawn.fake.view(drawn.fake.subOf("shells"), shellsBody(open.map((n) => wireShell(n))));
+      drawn.fake.view(drawn.fake.subOf("agents"), fleetBody(agents.map((n) => wireAgent(n))));
+      drawn.fake.view(drawn.fake.subOf("work.projects"), rowsBody([[1, "larkspur"]]));
+    });
   /** Each action posted, with its key. */
   const posts = () =>
     drawn.fake.sent.flatMap((s) => (s.type === "act" ? [`${s.path} ${s.key}`] : []));
-  return { ...drawn, posts };
+  return { ...drawn, posts, others };
 }
 
 const text = () => document.body.textContent;
@@ -49,7 +71,8 @@ describe("ShellPage", () => {
     const drawn = text();
     await press("Restart");
     expect(drawn).toContain("sync log");
-    expect([fake.sent.slice(0, 2), window.location.pathname]).toEqual([
+    const acts = fake.sent.filter((s) => s.type === "act");
+    expect([[fake.sent[0], ...acts], window.location.pathname]).toEqual([
       [
         expect.objectContaining({ type: "open", view: "shell", args: { id: ID } }),
         expect.objectContaining({ path: `/v1/shells/${ID}/restart`, body: { generation: 3 } }),
@@ -67,10 +90,61 @@ describe("ShellPage", () => {
     expect(text()).toContain("Closing…");
   });
 
-  it("says a shell that has gone is closed", () => {
-    const { fake } = page();
+  it("stays at a shell closed before they came, saying so, and opens a new one", async () => {
+    const { fake, others } = page();
+    others([2]);
     act(() => fake.gone(1, "not_found"));
-    expect(text()).toContain("This shell is closed.");
+    const said = [
+      document.querySelector(".page-message .empty-state-title")?.textContent,
+      document.querySelector(".page-message a")?.getAttribute("href"),
+      window.location.pathname,
+    ];
+    await press("New shell");
+    expect([said, fake.sent.findLast((s) => s.type === "act"), window.location.pathname]).toEqual([
+      ["This shell is closed.", "/needs-you", `/shells/${ID}`],
+      expect.objectContaining({ path: "/v1/shells", body: { cwd: "/made/larkspur" } }),
+      `/shells/${wireId("term", 9)}`,
+    ]);
+  });
+
+  it.each<[string, readonly Route[], string]>([
+    ["the shell they were at before", [agent(1), shell(3)], `/shells/${wireId("term", 3)}`],
+    ["the agent before one that has gone", [agent(1), shell(4)], `/agents/${wireId("agent", 1)}`],
+    ["another open shell, with none before", [], `/shells/${wireId("term", 2)}`],
+    ["another open shell, from Tasks", [{ name: "tasks" }], `/shells/${wireId("term", 2)}`],
+  ])("takes them from a shell that closes under them to %s", (_where, before, to) => {
+    const { fake, others } = page(done, before);
+    others([1, 2, 3], [1]);
+    act(() => fake.view(1, shellBody(1, { state: "lost" })));
+    act(() => fake.gone(1, "not_found"));
+    expect(window.location.pathname).toBe(to);
+  });
+
+  it("stays at a shell that closes under them with nowhere to go, though one opens later", () => {
+    const { fake, others } = page(done, [agent(1)]);
+    others([1]);
+    act(() => fake.view(1, shellBody(1, { state: "lost" })));
+    act(() => fake.gone(1, "not_found"));
+    others([2]);
+    expect([text(), window.location.pathname]).toEqual([
+      expect.stringContaining("This shell is closed."),
+      `/shells/${ID}`,
+    ]);
+  });
+
+  it("waits for the shell a restart opens, though the old one goes first", async () => {
+    const answer = Promise.withResolvers<unknown>();
+    const { fake, others } = page(() => answer.promise);
+    others([1, 2]);
+    act(() => fake.view(1, shellBody(1, { state: "lost" })));
+    await press("Restart");
+    act(() => fake.gone(1, "not_found"));
+    const before = window.location.pathname;
+    await act(async () => answer.resolve(done()));
+    expect([before, window.location.pathname]).toEqual([
+      `/shells/${ID}`,
+      `/shells/${wireId("term", 9)}`,
+    ]);
   });
 
   it("says why a shell can't be shown, and not that it is closed", () => {
@@ -112,20 +186,27 @@ describe("ShellPage", () => {
   it("reads as closing in the rail too, from the same close", async () => {
     const { fake, render } = mount(done);
     const opening = { started: false, openedAt: ago(60) };
-    render([
-      createElement(RailShells, { key: "rail", now: NOW }),
-      createElement(ShellPage, { key: "page", id: ID, now: NOW }),
-    ]);
+    render(
+      createElement(
+        ProjectsProvider,
+        null,
+        createElement(RailShells, { now: NOW }),
+        createElement(ShellPage, { id: ID, now: NOW }),
+      ),
+    );
     const list = (state: "creating" | "closing") =>
       shellsBody([wireShell(1, { ...opening, state, creatingSince: ago(60) })]);
-    act(() => fake.view(1, list("creating")));
+    act(() => fake.view(fake.subOf("shells"), list("creating")));
     act(() =>
-      fake.view(2, shellBody(1, { ...opening, state: "creating", creatingSince: ago(60) })),
+      fake.view(
+        fake.subOf("shell"),
+        shellBody(1, { ...opening, state: "creating", creatingSince: ago(60) }),
+      ),
     );
     await act(async () =>
       document.querySelector<HTMLButtonElement>(".shell-notice-offers button")?.click(),
     );
-    act(() => fake.view(1, list("closing")));
+    act(() => fake.view(fake.subOf("shells"), list("closing")));
     expect(document.querySelector(".shell-line-open")?.getAttribute("aria-label")).toBe(
       "larkspur, closing",
     );

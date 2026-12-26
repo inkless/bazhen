@@ -27,7 +27,11 @@ function draw(shells: ShellLineRow[], over: Partial<ShellListProps> = {}) {
     shellCount: shells.length,
     now: NOW,
     onOffer: (...offer) => asked.push(offer),
+    place: undefined,
+    places: [],
     onNew: () => asked.push("new"),
+    onNewAt: (id) => asked.push(["at", id]),
+    onNewBeside: (id) => asked.push(["beside", id]),
     ...over,
   };
   /** Draws the list again, of `now`. */
@@ -95,6 +99,20 @@ describe("ShellList", () => {
       "api · vite",
     ]);
     expect(label?.startsWith(String(link?.textContent))).toBe(true);
+  });
+
+  it("opens one more beside a folder's first shell that is still open", () => {
+    const { asked, container } = draw([
+      shellRow("a", { state: "closed" }),
+      shellRow("b"),
+      shellRow("c", { cwd: "/srv" }),
+    ]);
+    const plus = [...container.querySelectorAll<HTMLButtonElement>("[aria-label^='Open another']")];
+    act(() => plus[0]?.click());
+    expect([plus.map((b) => b.getAttribute("aria-label")), asked]).toEqual([
+      ["Open another shell in /home/dev/src/larkspur", "Open another shell in /srv"],
+      [["beside", "b"]],
+    ]);
   });
 
   it("counts the standalone shells alone", () => {

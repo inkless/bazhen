@@ -34,14 +34,14 @@ describe("AgentScreen", () => {
     },
   );
 
-  it("keeps the way to the Details of an agent that has gone, where the screen has one", () => {
+  it("offers no Details of an agent that has gone, which has none to show", () => {
     const page = mount();
     const value = { open: () => undefined, button: createRef<HTMLButtonElement>() };
     const agent = createElement(AgentScreen, { id: wireId("agent", 1), size: "compact" });
     page.render(createElement(DetailsContext, { value }, agent));
     const { gen } = page.fake.opened(1);
     act(() => page.fake.tell({ type: "gone", sub: 1, gen, reason: "not_found" }));
-    expect(page.element.querySelector(".empty-state button")?.textContent).toBe("Details");
+    expect(page.element.querySelector(".empty-state button")).toBeNull();
   });
 
   it("says what an open item makes of the agent, and what it waits for", () => {

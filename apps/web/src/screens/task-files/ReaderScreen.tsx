@@ -1,7 +1,6 @@
-import { EmptyState } from "@bazhen/web-ui/EmptyState.tsx";
 import { ErrorState } from "@bazhen/web-ui/ErrorState.tsx";
 import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
-import { RouteLink } from "../../shell/router.tsx";
+import { PageLink, PageMessage } from "../../shell/PageMessage.tsx";
 import { useTask } from "../../subjects/task.ts";
 import { taskName } from "../../subjects/tasks.ts";
 import {
@@ -39,15 +38,15 @@ export function ReaderScreen({ id, path, now }: { id: string; path: string; now?
   const file = list.files.find((one) => one.path === path);
   if (file === undefined) {
     return (
-      <EmptyState
+      <PageMessage
         title={
           list.more
             ? "The file isn't among those listed, and there may be more than these."
             : "There's no such file in the task's folder."
         }
       >
-        <RouteLink to={{ name: "task", id }}>Go to the task</RouteLink>
-      </EmptyState>
+        <PageLink to={{ name: "task", id }}>Go to the task</PageLink>
+      </PageMessage>
     );
   }
   const card = live.status === "loading" ? null : (live.data?.card ?? null);

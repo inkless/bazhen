@@ -70,6 +70,3 @@ export const NeedsRestartServed = () => (
 
 /** One Bazhen can't tell the state of, whose terminal it still tries to show. */
 export const Unread = () => <Shown shells={[{ state: "unknown" }]} height="20rem" />;
-
-/** An address of a shell that is closed, or was never there. */
-export const Closed = () => <ShellScreen shell={null} now={NOW} onOffer={nothing} />;

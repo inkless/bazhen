@@ -1,9 +1,8 @@
-import { EmptyState } from "@bazhen/web-ui/EmptyState.tsx";
-import { RouteLink } from "../../shell/router.tsx";
+import { PageLink, PageMessage } from "../../shell/PageMessage.tsx";
 
 /** Shown at an address of no task. */
 export const NoSuchTask = () => (
-  <EmptyState title="There's no such task.">
-    <RouteLink to={{ name: "tasks" }}>Go to Tasks</RouteLink>
-  </EmptyState>
+  <PageMessage title="There's no such task.">
+    <PageLink to={{ name: "tasks" }}>Go to Tasks</PageLink>
+  </PageMessage>
 );

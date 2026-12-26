@@ -3,12 +3,16 @@ import { act, createElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { mounted } from "../needs-you/needs.fixture.ts";
 import { ShellPageDetails } from "./ShellPageDetails.tsx";
-import { NOW, shellBody, wireId } from "./shells.fixture.ts";
+import { NOW, shellBody, shellsBody, wireId, wireShell } from "./shells.fixture.ts";
+import { fleetBody } from "../fleet/fleet.fixture.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const { mount, unmount } = mounted();
-afterEach(unmount);
+afterEach(() => {
+  unmount();
+  window.history.replaceState(null, "", "/");
+});
 
 const ID = wireId("term", 1);
 const done = () => ({ eventIds: [], terminalId: ID });
@@ -133,6 +137,15 @@ describe("ShellPageDetails", () => {
       [true, "bazhen terminals attach term_1"],
       [false, undefined],
     ]);
+  });
+
+  it("takes them on once the shell closes, where the page beside it isn't drawn", () => {
+    window.history.replaceState(null, "", `/shells/${ID}`);
+    const { fake } = details();
+    act(() => fake.view(fake.subOf("shells"), shellsBody([wireShell(2)])));
+    act(() => fake.view(fake.subOf("agents"), fleetBody([])));
+    act(() => fake.gone(1, "not_found"));
+    expect(window.location.pathname).toBe(`/shells/${wireId("term", 2)}`);
   });
 
   it("has nothing to show of a shell that has closed", () => {
