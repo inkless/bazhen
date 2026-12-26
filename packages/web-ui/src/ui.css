@@ -371,6 +371,14 @@ pre {
   resize: vertical;
 }
 
+/* A choice's real input is hidden with `position: absolute`. Unanchored, it lies outside the pane
+   that scrolls its label, and focusing it scrolls the whole app. */
+.segment,
+.switch,
+.checkbox {
+  position: relative;
+}
+
 /* The mockup's track, the rail's colour. The chosen segment is the accent fill rather than the
    mockup's raised thumb, which in dark is 1.07:1 on the track. */
 .segmented {
