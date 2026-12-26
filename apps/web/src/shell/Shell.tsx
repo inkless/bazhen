@@ -62,6 +62,8 @@ export interface Screen {
   readonly centre: (route: Route, size: SizeClass) => ReactNode;
   /** What fills Details. A route without it has no Details, and nothing that opens or hides one. */
   readonly details?: (route: Route) => ReactNode;
+  /** Set where the screen goes without the rail, and so without all that opens or hides it. */
+  readonly noRail?: true;
 }
 
 /** Each route's screen, which the app hands the shell: it never imports a screen. */
@@ -279,7 +281,8 @@ function tabOf(route: Route | undefined): Tab {
  * Medium: the rail too, in a drawer opened from a strip. Compact: one region
  * at a time, with tabs at the foot, each landmark beside the tabs, not in `main`; a terminal's own
  * line opens its screen's Details in the screen's place. Where the rail and Details are panels, each can be hidden, and a button
- * over the centre shows it again. A route whose screen has no Details shows none. The centre shows
+ * over the centre shows it again. A route whose screen has no Details shows none, and one whose
+ * screen goes without the rail shows no rail, strip or drawer. The centre shows
  * the screen the page's route names, or says no screen is there.
  */
 export function Shell({
@@ -559,9 +562,11 @@ function Frame({
     setWasCompact(compact);
     setSwitcherOpen(false);
   }
-  const railInDrawer = size === "medium";
+  const hasRail = route === undefined || screens[route.name].noRail !== true;
+  const railInDrawer = hasRail && size === "medium";
   const detailsInSheet = size === "medium" || size === "expanded";
-  const railShown = railInDrawer || !railHidden;
+  const railShown = hasRail && (railInDrawer || !railHidden);
+  const railButton = hasRail && !railShown;
   const detailsOf = route === undefined ? undefined : screens[route.name].details;
   const detailsBody = route === undefined ? undefined : detailsOf?.(route);
   const hasDetails = detailsOf !== undefined;
@@ -623,7 +628,7 @@ function Frame({
   );
   useAppKey(
     "fleet.toggle",
-    compact ? undefined : () => (railInDrawer ? toggleDrawer() : hideRail(railShown)),
+    compact || !hasRail ? undefined : () => (railInDrawer ? toggleDrawer() : hideRail(railShown)),
     railOpen,
   );
   useAppKey(
@@ -835,9 +840,9 @@ function Frame({
         railShown && railRegion
       )}
       <Centre landing={centreRef}>
-        {(!railShown || detailsButton) && (
+        {(railButton || detailsButton) && (
           <div className="bz-shell-bar">
-            {!railShown && (
+            {railButton && (
               <Button
                 ref={showRail}
                 {...hintFor("fleet.toggle")}

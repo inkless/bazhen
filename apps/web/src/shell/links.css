@@ -1,7 +1,8 @@
 /* Links drawn as the buttons beside them. */
 .bz-shell-top-link,
 .bz-shell-top-needs,
-.bz-shell-icon-link {
+.bz-shell-icon-link,
+.bz-shell-back-link {
   display: inline-flex;
   align-items: center;
   gap: var(--space-10);
@@ -33,7 +34,7 @@
   border-radius: var(--radius-pill);
 }
 
-:is(.bz-shell-top-link, .bz-shell-icon-link):hover {
+:is(.bz-shell-top-link, .bz-shell-icon-link, .bz-shell-back-link):hover {
   background: var(--color-surface-hover);
 }
 

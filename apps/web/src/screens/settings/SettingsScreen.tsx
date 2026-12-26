@@ -9,7 +9,9 @@ import {
   useDevice,
   useDeviceState,
 } from "../../shell/device-settings.ts";
+import { BackLink } from "../../shell/BackLink.tsx";
 import { ScrollPane } from "../../shell/ScrollPane.tsx";
+import type { SizeClass } from "../../shell/Shell.tsx";
 import { defaultFontSize } from "../../terminal/font-size.ts";
 import { FONT_SIZES } from "../../terminal/settings.ts";
 import { ConfigFile } from "./ConfigFile.tsx";
@@ -41,15 +43,19 @@ const KEYS_EXAMPLE = String.raw`{"shift+enter": "\u001b\r"}`;
 
 /**
  * What of config.toml doesn't count, the order of the person's projects, the programs they confirm,
- * and what this device keeps for itself, each setting applied as it is chosen or saved.
+ * and what this device keeps for itself, each setting applied as it is chosen or saved. At every
+ * `size` but compact, whose tabs lead elsewhere, a link goes back to where the person was.
  */
-export function SettingsScreen() {
+export function SettingsScreen({ size }: { readonly size: SizeClass }) {
   const device = useDevice();
   const { isKept } = useDeviceState(device);
   return (
     <div className="settings">
       <header className="settings-head">
-        <h1>Settings</h1>
+        <div className="settings-head-line">
+          <h1>Settings</h1>
+          {size !== "compact" && <BackLink />}
+        </div>
       </header>
       <ScrollPane label="Settings">
         <div className="settings-body">

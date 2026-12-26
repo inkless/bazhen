@@ -48,6 +48,9 @@ const OPENS_DETAILS = everywhere({
 /** Screens with no Details of their own. */
 const PLAIN = everywhere({ centre: named });
 
+/** Screens of which Settings alone goes without the rail. */
+const RAIL_LESS: Screens = { ...PLAIN, settings: { centre: named, noRail: true } };
+
 /** A screen naming its route, as `named` does, inside a scroll pane. */
 const inPane = (route: Route) => createElement(ScrollPane, { label: "List" }, named(route));
 const PANED = everywhere({ centre: inPane, details: named });
@@ -819,6 +822,33 @@ describe("the shell's layout", () => {
     expect(found).toEqual([[], [], [], []]);
   });
 
+  it("draws no rail, strip or button for one at any size with a top bar, for a screen without it", () => {
+    const { container } = openShell("/settings", RAIL_LESS);
+    const found = [1280, 1000, 700].map((width) => {
+      act(() => resize(width, 800));
+      const frame = container.querySelector<HTMLElement>(".bz-shell");
+      return [regions(container), frame?.dataset["rail"]];
+    });
+    expect(found).toEqual(Array.from({ length: 3 }, () => [["main:"], "hidden"]));
+  });
+
+  it("has the rail again, shown or hidden as it was, on leaving a screen without it", () => {
+    resize(1280, 800);
+    const { container } = openShell("/tasks", RAIL_LESS);
+    const visit = () => {
+      act(() => navigate({ name: "settings" }));
+      act(() => navigate({ name: "tasks" }));
+      return regions(container);
+    };
+    const shown = [visit()];
+    chord("KeyB", "B");
+    shown.push(visit());
+    expect(shown).toEqual([
+      ["nav:Rail", "main:"],
+      ["main:", "button:Fleet"],
+    ]);
+  });
+
   it("moves focus to what undoes hiding or showing large's Details, not to the page", () => {
     resize(1280, 800);
     const { container } = openShell("/tasks");
@@ -971,6 +1001,18 @@ describe("the shell's keys", () => {
       ["main:", "button:Fleet", "aside:Details"],
       ["nav:Rail", "main:", "aside:Details"],
     ]);
+  });
+
+  it("does nothing on Mod+B on a screen without the rail, a hidden one staying so after it", () => {
+    resize(1280, 800);
+    const { container } = openShell("/tasks", RAIL_LESS);
+    chord("KeyB", "B");
+    act(() => navigate({ name: "settings" }));
+    chord("KeyB", "B");
+    const found = [regions(container)];
+    act(() => navigate({ name: "tasks" }));
+    found.push(regions(container));
+    expect(found).toEqual([["main:"], ["main:", "button:Fleet"]]);
   });
 
   it("shows a hidden rail again from over the centre", () => {

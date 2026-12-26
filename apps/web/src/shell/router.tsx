@@ -26,6 +26,28 @@ export function useRoute(): Route | undefined {
   return useMemo(() => parseRoute(path), [path]);
 }
 
+/** What a history entry keeps: the path the person was at in the app when they opened it. */
+interface Entry {
+  readonly from: string;
+}
+
+const isEntry = (state: unknown): state is Entry =>
+  typeof state === "object" && state !== null && "from" in state && typeof state.from === "string";
+
+function currentFrom(): string | undefined {
+  const state: unknown = window.history.state;
+  return isEntry(state) ? state.from : undefined;
+}
+
+/**
+ * The route the person opened this page from, a reload or a move through history later too, or
+ * `undefined` where they came by its address or from a path no route takes.
+ */
+export function useCameFrom(): Route | undefined {
+  const from = useSyncExternalStore(subscribe, currentFrom);
+  return useMemo(() => (from === undefined ? undefined : parseRoute(from)), [from]);
+}
+
 /**
  * Takes the page to `route` in place, as a new history entry, or in place of the current one with
  * `replace`, and tells every `useRoute`. `pushState` fires no `popstate`, so this does. Unless it
@@ -38,9 +60,9 @@ export function navigate(
 ): void {
   const to = pathOf(route);
   const isHere = window.location.pathname === to;
-  if (replace) window.history.replaceState(null, "", to);
+  if (replace) window.history.replaceState(window.history.state, "", to);
   else if (isHere) reopened += 1;
-  else window.history.pushState(null, "", to);
+  else window.history.pushState({ from: currentPath() } satisfies Entry, "", to);
   window.dispatchEvent(new PopStateEvent("popstate"));
   if (!replace) focusOpened(route, since === undefined ? {} : { since });
 }

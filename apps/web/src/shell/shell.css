@@ -68,7 +68,7 @@ body {
   grid-template-columns: calc(312px + var(--edge-left)) minmax(0, 1fr);
 }
 
-/* A hidden rail gives its column to the centre. */
+/* A rail that is hidden, or that the screen goes without, gives its column to the centre. */
 .bz-shell[data-size="large"][data-rail="hidden"] {
   grid-template-columns: minmax(0, 1fr) calc(372px + var(--edge-right));
 }
@@ -78,7 +78,7 @@ body {
   grid-template-columns: minmax(0, 1fr);
 }
 
-.bz-shell[data-size="medium"] {
+.bz-shell[data-size="medium"]:not([data-rail="hidden"]) {
   grid-template-columns: calc(76px + var(--edge-left)) minmax(0, 1fr);
 }
 
