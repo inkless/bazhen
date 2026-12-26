@@ -847,7 +847,6 @@ impl Daemon {
     }
 
     /// Respawns the exited `agent` at `generation`, running `argv` as its process: the answer.
-    #[cfg(target_os = "linux")]
     pub(crate) fn respawn_as(&self, agent: &str, generation: u64, argv: &[&str]) -> Res<Reply> {
         let mut answer = None;
         self.programs.as_next_agent(argv, || {
