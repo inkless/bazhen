@@ -33,7 +33,7 @@ import { checkAgentName } from "../agent/RenameAgent.tsx";
 import { RoleIcon } from "../fleet/RoleIcon.tsx";
 import { failureOf } from "../needs-you/NeedRowView.tsx";
 import { useKeyOf } from "../request-key.ts";
-import { FolderField, Problem } from "./fields.tsx";
+import { FolderField, Problem, showWhole } from "./fields.tsx";
 import { modelLabel } from "./ModelField.tsx";
 import { modeName, MoreField } from "./MoreField.tsx";
 import { useProjectChoice } from "./project-choice.ts";
@@ -606,7 +606,7 @@ function StartForm({ isOpen, onOpenChange, onStarted, project: startsIn }: Start
             setPicked(conversation === null ? null : { of: lister, conversation })
           }
         />
-        <Problem id={`${id}-start`} why={isOfFolder ? null : refusalFor(null)} />
+        <Problem ref={showWhole} id={`${id}-start`} why={isOfFolder ? null : refusalFor(null)} />
       </form>
     </Dialog>
   );

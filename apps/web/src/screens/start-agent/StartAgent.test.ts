@@ -436,6 +436,18 @@ describe("StartAgent", () => {
     ]);
   });
 
+  it("brings why the start as a whole was refused into view, each time", async () => {
+    const shown: (string | null)[] = [];
+    vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (this: Element) {
+      shown.push(this.textContent);
+    });
+    open(() => refused("launch_failed", "claude isn't installed"));
+    type("Directory", "~/src/lark");
+    await press("Start");
+    await press("Start");
+    expect(shown).toEqual(["claude isn't installed", "claude isn't installed"]);
+  });
+
   it("gives an unanswered start the same key when tried again unchanged", async () => {
     const { launches } = open(() => refused(null, "couldn't reach the daemon"));
     type("Directory", "~/src/lark");
