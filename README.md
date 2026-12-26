@@ -852,7 +852,8 @@ alone, as `LK-214`: while another agent has that name, the task can't be started
 that one or rename it. No new agent can be named `me`, `lead`, `no` or `approver`, whatever the
 case, as they mean something else in `answers.toml`; one that has such a name keeps it. Claude Code
 shows it as its session's name, which keeps the old one after a rename until the agent next starts.
-Mail stays with the agent's id, which a rename doesn't change.
+Mail stays with the agent's id, which a rename doesn't change. The `@` is no part of a name: one
+typed before a name you give an agent is dropped.
 
 An agent's question goes to whoever gave it the task, unless your
 [lists](#who-is-asked) say otherwise. When that is another agent, it gets the

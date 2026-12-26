@@ -233,9 +233,10 @@ pub(crate) fn agent_ref(value: Option<&str>, what: &str) -> Step<AgentRef> {
         .or_else(|_| usage(format!("not an agent's name or id: {given}")))
 }
 
-/// A name the command line gives an agent, checked before the daemon is asked.
+/// A name the command line gives an agent, less an `@` before it, checked before the daemon is
+/// asked.
 pub(crate) fn new_name(value: &str) -> Step<AgentName> {
-    AgentName::parse(value).or_else(|e| usage(e.to_string()))
+    AgentName::parse(without_at(value)).or_else(|e| usage(e.to_string()))
 }
 
 pub(crate) fn key() -> Step<String> {

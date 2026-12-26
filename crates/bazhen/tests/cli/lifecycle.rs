@@ -912,6 +912,39 @@ fn launch_refuses_a_launcher_unnamed_or_unread_as_usage() -> Res<()> {
     Ok(())
 }
 
+#[test]
+fn drops_one_at_sign_typed_before_the_name_an_agent_is_given() -> Res<()> {
+    let s = Scene::new()?;
+    launched(&s)?;
+    s.daemon.answer::<agents::AgentCommandResponse>(
+        "POST /v1/agents/dev-27/rename",
+        json!({ "agentId": AGENT, "eventIds": [3] }),
+    )?;
+    let launch = |name| s.bazhen(&["agents", "launch", "codex", "--name", name]);
+    let rename = |name| s.bazhen(&["agents", "rename", "dev-27", name]);
+    assert_eq!(
+        [launch("@reviewer")?, rename("@reviewer")?],
+        [
+            ok(format!("launched reviewer ({AGENT})\n")),
+            ok("renamed dev-27 to reviewer\n".to_owned()),
+        ]
+    );
+    let sent: Vec<Value> = posted(&s)
+        .into_iter()
+        .map(|(_, body)| body["name"].clone())
+        .collect();
+    assert_eq!(sent, ["reviewer", "reviewer"]);
+    for refused in [launch("@@reviewer")?, launch("@")?, rename("@@reviewer")?] {
+        assert_eq!(refused.code, 2);
+        assert!(
+            refused.stderr.starts_with("a name is 1 to 40"),
+            "{}",
+            refused.stderr
+        );
+    }
+    Ok(())
+}
+
 /// Each is a usage error, exit 2, said before anything reaches the daemon.
 #[test]
 fn refuses_a_malformed_lifecycle_command_as_usage() -> Res<()> {

@@ -448,6 +448,17 @@ describe("StartAgent", () => {
     ]).toEqual([0, expect.stringContaining("Started agent @wren."), `/agents/${ID}`]);
   });
 
+  it("starts an agent by the name typed after an @", async () => {
+    const { launches } = open(() => STARTED);
+    type("Directory", "~/src/lark");
+    type("Name", "@wren");
+    await press("Start");
+    expect([launches().map((l) => l.body), document.querySelector(".toast")?.textContent]).toEqual([
+      [expect.objectContaining({ name: "wren" })],
+      expect.stringContaining("Started agent @wren."),
+    ]);
+  });
+
   it("says the name the daemon gave an agent started with none", async () => {
     const body = { fields: {}, lists: { agent: [wireCard({ id: ID, name: "lark-4" })] } };
     const { fake } = open(
