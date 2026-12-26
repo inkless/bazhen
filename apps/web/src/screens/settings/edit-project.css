@@ -1,0 +1,8 @@
+/* At the foot's start, across from Save, its words in line with the fields. */
+.edit-project-forget {
+  margin-inline: calc(-1 * var(--space-12)) auto;
+}
+
+.edit-project-forget > .button {
+  color: var(--color-text-muted);
+}

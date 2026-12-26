@@ -13,6 +13,7 @@ import { refusalOf } from "../../subjects/refusal.ts";
 import { failureOf } from "../needs-you/NeedRowView.tsx";
 import { useKeyOf } from "../request-key.ts";
 import { LastUsed, Problem } from "../start-agent/fields.tsx";
+import { WorktreesSwitch } from "./WorktreesSwitch.tsx";
 import { checkProjectName, lettersProblem } from "./checks.ts";
 import "./new-project.css";
 
@@ -66,6 +67,7 @@ function NewProjectForm({ isOpen, onOpenChange, onMade }: Making) {
   const [folder, setFolder] = useState("");
   /** The letters the person typed; null while they follow the name. */
   const [typed, setTyped] = useState<string | null>(null);
+  const [worktrees, setWorktrees] = useState(true);
   /** The fields whose own mistakes are said: those left, and not typed in since. */
   const [left, setLeft] = useState<ReadonlySet<Field>>(new Set());
   const { create, pending, refused, unanswered, forgetRefusal } = useMake(onMade);
@@ -125,7 +127,7 @@ function NewProjectForm({ isOpen, onOpenChange, onMade }: Making) {
       (problems.name === null ? lettersInput : nameInput).current?.focus();
       return;
     }
-    const asked = { name: checked.name, folder: folder.trim() };
+    const asked = { name: checked.name, folder: folder.trim(), worktrees };
     const isSame = unanswered?.name === asked.name && unanswered.folder === asked.folder;
     // Its letters may have been suggested since, which would make it another request.
     const before = isSame ? unanswered.prefix : undefined;
@@ -229,6 +231,7 @@ function NewProjectForm({ isOpen, onOpenChange, onMade }: Making) {
             ? `Its tasks will be ${letters}-1, ${letters}-2 and so on.`
             : "Bazhen suggests them from the name."}
         </p>
+        <WorktreesSwitch isSelected={worktrees} isDisabled={pending} onChange={setWorktrees} />
         <Problem id={`${id}-make`} why={refused !== null && about === null ? refused.why : null} />
       </form>
     </Dialog>

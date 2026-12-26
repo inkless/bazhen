@@ -596,6 +596,20 @@ pub struct ErrorResponse {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(with = "Vec<BusyShell>"))]
     pub busy: Option<Vec<BusyShell>>,
+    /// Each field of the request that is wrong, where the route says so by field: `message` has
+    /// them all.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(with = "Vec<FieldRefused>"))]
+    pub fields: Option<Vec<FieldRefused>>,
+}
+
+/// A field of a request that is wrong, by its name there, and why.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "FieldRefused")]
+pub struct FieldRefused {
+    pub field: String,
+    pub message: String,
 }
 
 /// Why a request was refused.
@@ -699,5 +713,6 @@ crate::object::objects!(
     ApplyConfigResponse,
     ReloadConfigResponse,
     StopResponse,
+    FieldRefused,
     ErrorResponse,
 );

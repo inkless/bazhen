@@ -1,0 +1,24 @@
+{
+  "$id": "SetProjectRequest",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "folder": {
+      "type": "string"
+    },
+    "idempotencyKey": {
+      "maxLength": 200,
+      "minLength": 1,
+      "type": "string"
+    },
+    "prefix": {
+      "type": "string"
+    },
+    "worktrees": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "idempotencyKey"
+  ],
+  "type": "object"
+}

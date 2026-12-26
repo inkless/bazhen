@@ -1,0 +1,17 @@
+{
+  "$id": "FieldRefused",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "field": {
+      "type": "string"
+    },
+    "message": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "field",
+    "message"
+  ],
+  "type": "object"
+}

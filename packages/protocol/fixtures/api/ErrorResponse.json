@@ -355,5 +355,61 @@
         }
       ]
     }
+  },
+  {
+    "name": "with the field that is wrong",
+    "wire": {
+      "error": "invalid_request",
+      "message": "folder: ~/gone does not exist",
+      "fields": [
+        {
+          "field": "folder",
+          "message": "~/gone does not exist"
+        }
+      ]
+    },
+    "parsed": {
+      "error": "invalid_request",
+      "message": "folder: ~/gone does not exist",
+      "fields": [
+        {
+          "field": "folder",
+          "message": "~/gone does not exist"
+        }
+      ]
+    }
+  },
+  {
+    "name": "with the field that is wrong, with a field no version defines in each of its objects",
+    "wire": {
+      "error": "invalid_request",
+      "message": "folder: ~/gone does not exist",
+      "fields": [
+        {
+          "field": "folder",
+          "message": "~/gone does not exist",
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
+        }
+      ],
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "error": "invalid_request",
+      "message": "folder: ~/gone does not exist",
+      "fields": [
+        {
+          "field": "folder",
+          "message": "~/gone does not exist"
+        }
+      ]
+    }
   }
 ]

@@ -21,7 +21,7 @@ use axum::routing::{MethodRouter, any, get, post};
 use axum::{Extension, Router};
 use bazhen_protocol::agents::StateSnapshot;
 use bazhen_protocol::daemon::{
-    ErrorCode, ErrorResponse, HealthResponse, HealthStatus, StopResponse, StoreHealth,
+    ErrorCode, ErrorResponse, FieldRefused, HealthResponse, HealthStatus, StopResponse, StoreHealth,
 };
 use bazhen_protocol::events::EVENT_FRAME_MAX_BYTES;
 use bazhen_protocol::notices::device_dismisses;
@@ -368,6 +368,22 @@ pub fn fail(status: StatusCode, error: ErrorCode, message: &str) -> Response {
         error,
         message: message.to_owned(),
         busy: None,
+        fields: None,
+    };
+    (status, axum::Json(body)).into_response()
+}
+
+/// [`fail`] for each of `fields` that is wrong.
+pub fn fail_fields(status: StatusCode, error: ErrorCode, fields: Vec<FieldRefused>) -> Response {
+    let each: Vec<String> = fields
+        .iter()
+        .map(|FieldRefused { field, message }| format!("{field}: {message}"))
+        .collect();
+    let body = ErrorResponse {
+        error,
+        message: each.join("; "),
+        busy: None,
+        fields: Some(fields),
     };
     (status, axum::Json(body)).into_response()
 }

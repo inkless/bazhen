@@ -1,4 +1,4 @@
-import type { BusyShell, ErrorCode } from "@bazhen/protocol/web";
+import type { BusyShell, ErrorCode, FieldRefused } from "@bazhen/protocol/web";
 
 /** Why something the app asked of the daemon failed, as a screen tells the person. */
 export interface Problem {
@@ -10,4 +10,6 @@ export interface Problem {
   readonly retryable: boolean;
   /** The programs a `busy` refusal found running, for the screen to ask before it closes them. */
   readonly busy?: readonly BusyShell[];
+  /** What is wrong with each field of the request, where the daemon says it by field. */
+  readonly fields?: readonly FieldRefused[];
 }

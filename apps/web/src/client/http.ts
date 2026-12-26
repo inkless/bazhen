@@ -31,12 +31,13 @@ export const RETRYABLE: ReadonlySet<ErrorCode> = new Set<ErrorCode>([
 export function refusal(status: number, text: string): Problem {
   const said = ErrorResponse.safeParse(parseJson(text));
   if (said.success) {
-    const { error, message, busy } = said.data;
+    const { error, message, busy, fields } = said.data;
     return {
       code: error,
       message,
       retryable: RETRYABLE.has(error),
       ...(busy === undefined ? {} : { busy }),
+      ...(fields === undefined ? {} : { fields }),
     };
   }
   return {

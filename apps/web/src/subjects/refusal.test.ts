@@ -14,11 +14,19 @@ describe("refusalOf", () => {
       refusalOf(new Error("away")),
       refusalOf(null),
     ]).toEqual([
-      { code: "busy", busy },
-      { code: "busy", busy: [] },
-      { code: "unavailable", busy: [] },
-      { code: undefined, busy: [] },
-      { code: undefined, busy: [] },
+      { code: "busy", busy, fields: [] },
+      { code: "busy", busy: [], fields: [] },
+      { code: "unavailable", busy: [], fields: [] },
+      { code: undefined, busy: [], fields: [] },
+      { code: undefined, busy: [], fields: [] },
     ]);
+  });
+
+  it("reads what is wrong with each field, and none from a list it can't read", () => {
+    const fields = [{ field: "folder", message: "~/larc does not exist" }];
+    const read = [fields, [{ field: "folder" }]].map(
+      (said) => refusalOf({ problem: { code: "invalid_request", fields: said } }).fields,
+    );
+    expect(read).toEqual([fields, []]);
   });
 });

@@ -3,6 +3,7 @@
     "name": "example 1",
     "parsed": {
       "fields": {
+        "home": "/home/u",
         "projectCount": 1
       },
       "lists": {
@@ -20,6 +21,7 @@
     },
     "wire": {
       "fields": {
+        "home": "/home/u",
         "projectCount": 1
       },
       "lists": {
@@ -95,6 +97,7 @@
     "name": "example 1, with a field no version defines in each of its objects",
     "parsed": {
       "fields": {
+        "home": "/home/u",
         "projectCount": 1
       },
       "lists": {
@@ -122,6 +125,7 @@
             1
           ]
         },
+        "home": "/home/u",
         "projectCount": 1
       },
       "lists": {

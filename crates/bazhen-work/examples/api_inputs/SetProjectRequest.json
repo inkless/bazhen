@@ -1,0 +1,47 @@
+[
+  {
+    "name": "a folder, letters and no worktrees",
+    "wire": {
+      "idempotencyKey": "k-8",
+      "folder": "~/src/bazhen",
+      "prefix": "bz",
+      "worktrees": false
+    }
+  },
+  {
+    "name": "a folder, letters and no worktrees, with a field no version defines in each of its objects",
+    "wire": {
+      "idempotencyKey": "k-8",
+      "folder": "~/src/bazhen",
+      "prefix": "bz",
+      "worktrees": false,
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "its letters alone",
+    "wire": {
+      "idempotencyKey": "k-9",
+      "prefix": "BZ"
+    }
+  },
+  {
+    "name": "its letters alone, with a field no version defines in each of its objects",
+    "wire": {
+      "idempotencyKey": "k-9",
+      "prefix": "BZ",
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "its worktrees alone",
+    "wire": {
+      "idempotencyKey": "k-10",
+      "worktrees": true
+    }
+  }
+]

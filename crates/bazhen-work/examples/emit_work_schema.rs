@@ -10,8 +10,8 @@ use bazhen_work::{
     AssignmentsArgs, AssignmentsView, ChangeProjectFolderRequest, ChooseProjectPrefixRequest,
     CreateProjectRequest, ForgetProjectRequest, LinkTaskRequest, LinksScriptAnswer,
     MoveProjectRequest, PrefixArgs, PrefixView, ProjectCommandResponse, ProjectsArgs, ProjectsView,
-    ReopenTaskRequest, ReopenTaskResponse, SetProjectWorktreesRequest, SetTaskRequest,
-    StartTaskRequest, TaskArgs, TaskPage, TasksArgs, TasksView,
+    ReopenTaskRequest, ReopenTaskResponse, SetProjectRequest, SetProjectWorktreesRequest,
+    SetTaskRequest, StartTaskRequest, TaskArgs, TaskPage, TasksArgs, TasksView,
 };
 use serde_json::{Value, json};
 
@@ -30,6 +30,7 @@ fn schema() -> Result<Value, String> {
         generator.subschema_for::<ChangeProjectFolderRequest>(),
         generator.subschema_for::<ChooseProjectPrefixRequest>(),
         generator.subschema_for::<SetProjectWorktreesRequest>(),
+        generator.subschema_for::<SetProjectRequest>(),
         generator.subschema_for::<MoveProjectRequest>(),
         generator.subschema_for::<ForgetProjectRequest>(),
         generator.subschema_for::<ProjectCommandResponse>(),

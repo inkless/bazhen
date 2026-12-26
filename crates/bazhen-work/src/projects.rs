@@ -6,15 +6,15 @@ use axum::body::Bytes;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use bazhen_daemon::layer::{Caller, LaunchError, PathId, RouteCore, fail, internal};
-use bazhen_protocol::daemon::ErrorCode;
+use bazhen_daemon::layer::{Caller, LaunchError, PathId, RouteCore, fail, fail_fields, internal};
+use bazhen_protocol::daemon::{ErrorCode, FieldRefused};
 use bazhen_protocol::edge::{EdgeCheck, KEY_RULE, Refused, edge, is_key, task_title};
 use bazhen_protocol::ids::{Id, Kind};
 use bazhen_protocol::short_ids::is_chosen_prefix;
 use bazhen_store::OnceError;
 use serde::{Deserialize, Serialize};
 
-use crate::store::projects::{ProjectChange, ProjectError, answered, change};
+use crate::store::projects::{ProjectChange, ProjectError, WrongField, answered, change};
 
 /// The kind of a project's id.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -135,6 +135,39 @@ pub struct SetProjectWorktreesRequest {
     pub worktrees: bool,
 }
 
+/// `POST /v1/projects/{id}/set`, of the project with that id or name: its folder, its letters and
+/// whether it has worktrees, in one request, each as its own route takes it. One left out stays.
+/// Where any is refused none is changed, and the answer's `fields` say what is wrong with each.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct SetProjectRequest {
+    #[cfg_attr(feature = "schema", schemars(length(min = 1, max = 200)))]
+    pub idempotency_key: String,
+    #[serde(
+        default,
+        deserialize_with = "bazhen_protocol::nullable::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "String"))]
+    pub folder: Option<String>,
+    /// Letters that aren't 2 to 4 of A to Z are refused with the rest, by `fields`.
+    #[serde(
+        default,
+        deserialize_with = "bazhen_protocol::nullable::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "String"))]
+    pub prefix: Option<String>,
+    #[serde(
+        default,
+        deserialize_with = "bazhen_protocol::nullable::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "bool"))]
+    pub worktrees: Option<bool>,
+}
+
 /// What each of these answers.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -217,6 +250,19 @@ impl EdgeCheck for SetProjectWorktreesRequest {
     }
 }
 
+impl EdgeCheck for SetProjectRequest {
+    fn checked(self) -> Result<Self, Refused> {
+        keyed(&self.idempotency_key)?;
+        if self.folder.is_none() && self.prefix.is_none() && self.worktrees.is_none() {
+            return Err(Refused(
+                "say its folder, its letters or whether it has worktrees, or more than one"
+                    .to_owned(),
+            ));
+        }
+        Ok(self)
+    }
+}
+
 impl EdgeCheck for MoveProjectRequest {
     fn checked(self) -> Result<Self, Refused> {
         keyed(&self.idempotency_key)?;
@@ -241,6 +287,7 @@ fn refused(err: &ProjectError) -> Response {
             (StatusCode::CONFLICT, ErrorCode::Conflict)
         }
         ProjectError::NoProject(_) => (StatusCode::NOT_FOUND, ErrorCode::NotFound),
+        ProjectError::Wrong(wrong) => return refused_fields(wrong),
         ProjectError::Once(OnceError::Conflict(key)) => {
             return fail(
                 StatusCode::CONFLICT,
@@ -256,29 +303,55 @@ fn refused(err: &ProjectError) -> Response {
     fail(status, code, &err.to_string())
 }
 
-/// The folder `asked` names, as a launch takes it, with no slash at its end, so one folder is
-/// written one way.
-async fn folder(core: &RouteCore, asked: String) -> Result<String, Box<Response>> {
-    let found = core.folder(asked).await.map_err(|err| {
-        Box::new(match err {
-            LaunchError::Refused(refused) => invalid(&format!("folder: {refused}")),
-            LaunchError::Unavailable => fail(
+/// The refusal of each field that is wrong, its status the first one's.
+fn refused_fields(wrong: &[WrongField]) -> Response {
+    let (status, code) = match wrong.first() {
+        Some(WrongField::PrefixTaken { .. }) => (StatusCode::CONFLICT, ErrorCode::Conflict),
+        _ => (StatusCode::BAD_REQUEST, ErrorCode::InvalidRequest),
+    };
+    let fields = wrong.iter().map(|wrong| FieldRefused {
+        field: wrong.field().to_owned(),
+        message: wrong.to_string(),
+    });
+    fail_fields(status, code, fields.collect())
+}
+
+/// Why no folder was found.
+enum NoFolder {
+    Refused(String),
+    Unavailable,
+}
+
+impl IntoResponse for NoFolder {
+    fn into_response(self) -> Response {
+        match self {
+            Self::Refused(why) => invalid(&format!("folder: {why}")),
+            Self::Unavailable => fail(
                 StatusCode::SERVICE_UNAVAILABLE,
                 ErrorCode::Unavailable,
                 "this daemon runs no terminals",
             ),
-            LaunchError::Also(never) => match never {},
-        })
+        }
+    }
+}
+
+/// The folder `asked` names, as a launch takes it, with no slash at its end, so one folder is
+/// written one way.
+async fn folder(core: &RouteCore, asked: String) -> Result<String, NoFolder> {
+    let found = core.folder(asked).await.map_err(|err| match err {
+        LaunchError::Refused(refused) => NoFolder::Refused(refused.to_string()),
+        LaunchError::Unavailable => NoFolder::Unavailable,
+        LaunchError::Also(never) => match never {},
     })?;
     let folder = match found.trim_end_matches('/') {
         "" => "/",
         folder => folder,
     };
     if folder.len() > PROJECT_FOLDER_MAX_BYTES {
-        return Err(Box::new(invalid(&format!(
-            "folder: a project's is at most {PROJECT_FOLDER_MAX_BYTES} bytes; this one is {}",
+        return Err(NoFolder::Refused(format!(
+            "a project's is at most {PROJECT_FOLDER_MAX_BYTES} bytes; this one is {}",
             folder.len()
-        ))));
+        )));
     }
     Ok(folder.to_owned())
 }
@@ -309,6 +382,12 @@ enum Asked {
         project: String,
         worktrees: bool,
     },
+    Set {
+        project: String,
+        folder: Option<String>,
+        prefix: Option<String>,
+        worktrees: Option<bool>,
+    },
     Move {
         project: String,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -317,6 +396,57 @@ enum Asked {
     Forget {
         project: String,
     },
+}
+
+/// `asked` as the store takes it, its folder found.
+async fn wanted(core: &RouteCore, asked: Asked) -> Result<ProjectChange, NoFolder> {
+    Ok(match asked {
+        Asked::Create {
+            name,
+            folder: at,
+            prefix,
+            worktrees,
+        } => ProjectChange::Create {
+            name,
+            folder: folder(core, at).await?,
+            prefix,
+            worktrees: worktrees.unwrap_or_else(worktrees_on),
+        },
+        Asked::SetFolder {
+            project,
+            folder: at,
+        } => ProjectChange::SetFolder {
+            project,
+            folder: folder(core, at).await?,
+        },
+        Asked::ChoosePrefix { project, prefix } => ProjectChange::ChoosePrefix { project, prefix },
+        Asked::SetWorktrees { project, worktrees } => {
+            ProjectChange::SetWorktrees { project, worktrees }
+        }
+        Asked::Set {
+            project,
+            folder: at,
+            prefix,
+            worktrees,
+        } => {
+            let folder = match at {
+                None => None,
+                Some(at) => Some(match folder(core, at).await {
+                    Ok(folder) => Ok(folder),
+                    Err(NoFolder::Refused(why)) => Err(why),
+                    Err(unavailable) => return Err(unavailable),
+                }),
+            };
+            ProjectChange::Set {
+                project,
+                folder,
+                prefix,
+                worktrees,
+            }
+        }
+        Asked::Move { project, before } => ProjectChange::Move { project, before },
+        Asked::Forget { project } => ProjectChange::Forget { project },
+    })
 }
 
 async fn run(core: &RouteCore, caller: &Caller, key: &str, asked: Asked) -> Response {
@@ -330,36 +460,9 @@ async fn run(core: &RouteCore, caller: &Caller, key: &str, asked: Asked) -> Resp
         Ok(None) => {}
         Err(err) => return refused(&err),
     }
-    let wanted = match asked {
-        Asked::Create {
-            name,
-            folder: at,
-            prefix,
-            worktrees,
-        } => folder(core, at).await.map(|folder| ProjectChange::Create {
-            name,
-            folder,
-            prefix,
-            worktrees: worktrees.unwrap_or_else(worktrees_on),
-        }),
-        Asked::SetFolder {
-            project,
-            folder: at,
-        } => folder(core, at)
-            .await
-            .map(|folder| ProjectChange::SetFolder { project, folder }),
-        Asked::ChoosePrefix { project, prefix } => {
-            Ok(ProjectChange::ChoosePrefix { project, prefix })
-        }
-        Asked::SetWorktrees { project, worktrees } => {
-            Ok(ProjectChange::SetWorktrees { project, worktrees })
-        }
-        Asked::Move { project, before } => Ok(ProjectChange::Move { project, before }),
-        Asked::Forget { project } => Ok(ProjectChange::Forget { project }),
-    };
-    let wanted = match wanted {
+    let wanted = match wanted(core, asked).await {
         Ok(wanted) => wanted,
-        Err(response) => return *response,
+        Err(none) => return none.into_response(),
     };
     match change(&acting, key, &request, wanted).await {
         Ok(done) => axum::Json(done).into_response(),
@@ -435,6 +538,26 @@ pub(crate) async fn set_worktrees(
     };
     let asked = Asked::SetWorktrees {
         project,
+        worktrees: req.worktrees,
+    };
+    run(&core, &caller, &req.idempotency_key, asked).await
+}
+
+/// `POST /v1/projects/:id/set`.
+pub(crate) async fn set(
+    State(core): State<RouteCore>,
+    Extension(caller): Extension<Caller>,
+    PathId(project): PathId,
+    body: Bytes,
+) -> Response {
+    let req = match edge::<SetProjectRequest>(&body) {
+        Ok(req) => req,
+        Err(refused) => return invalid(&refused.0),
+    };
+    let asked = Asked::Set {
+        project,
+        folder: req.folder,
+        prefix: req.prefix.map(|typed| typed.to_ascii_uppercase()),
         worktrees: req.worktrees,
     };
     run(&core, &caller, &req.idempotency_key, asked).await

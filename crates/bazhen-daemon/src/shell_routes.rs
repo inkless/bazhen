@@ -43,6 +43,7 @@ pub(crate) fn refusal(err: &ShellError) -> Response {
                 error: ErrorCode::Busy,
                 message: message.clone(),
                 busy: Some(busy.clone()),
+                fields: None,
             };
             return (StatusCode::CONFLICT, axum::Json(body)).into_response();
         }

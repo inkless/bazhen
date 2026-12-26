@@ -98,7 +98,7 @@ describe("NewProject", () => {
     await press("Create project");
     expect([shown, asks().map((s) => s.body), made]).toEqual([
       ["WL", "Its tasks will be WL-1, WL-2 and so on."],
-      [{ name: "Willow", folder: "~/willow", prefix: "WL" }],
+      [{ name: "Willow", folder: "~/willow", worktrees: true, prefix: "WL" }],
       [expect.objectContaining({ id: MADE.projectId, name: "Willow" })],
     ]);
   });
@@ -112,11 +112,23 @@ describe("NewProject", () => {
     expect([...isOff, button("Create project")?.disabled]).toEqual([true, true, false]);
   });
 
+  it("makes one without worktrees once its switch is off", async () => {
+    const { asks } = open(() => MADE);
+    await fill("Willow", "~/willow");
+    act(() => document.querySelector<HTMLElement>("[role=switch]")?.click());
+    await press("Create project");
+    expect(asks().map((s) => s.body)).toEqual([
+      { name: "Willow", folder: "~/willow", worktrees: false, prefix: "WL" },
+    ]);
+  });
+
   it("leaves the letters to the daemon where it hasn't suggested any for the name", async () => {
     const { asks } = open(() => MADE, noLetters);
     await fill("Willow", "~/willow");
     await press("Create project");
-    expect(asks().map((s) => s.body)).toEqual([{ name: "Willow", folder: "~/willow" }]);
+    expect(asks().map((s) => s.body)).toEqual([
+      { name: "Willow", folder: "~/willow", worktrees: true },
+    ]);
   });
 
   it("keeps letters typed, in capitals, as the name changes, until they are emptied", async () => {
@@ -210,7 +222,7 @@ describe("NewProject", () => {
     const [first, again] = asks();
     expect([shown, first?.body, again]).toEqual([
       "WL",
-      { name: "Willow", folder: "~/willow" },
+      { name: "Willow", folder: "~/willow", worktrees: true },
       first,
     ]);
   });
@@ -234,7 +246,12 @@ describe("NewProject", () => {
     expect([...seen, asks().map((s) => s.body)]).toEqual([
       "WI",
       ["taken"],
-      ["WL", "WI"].map((prefix) => ({ name: "Willow", folder: "~/willow", prefix })),
+      ["WL", "WI"].map((prefix) => ({
+        name: "Willow",
+        folder: "~/willow",
+        worktrees: true,
+        prefix,
+      })),
     ]);
   });
 
@@ -245,7 +262,7 @@ describe("NewProject", () => {
     type("Letters", "");
     await press("Create project");
     expect(asks().map((s) => s.body)).toEqual([
-      { name: "Willow", folder: "~/willow", prefix: "WL" },
+      { name: "Willow", folder: "~/willow", worktrees: true, prefix: "WL" },
     ]);
   });
 

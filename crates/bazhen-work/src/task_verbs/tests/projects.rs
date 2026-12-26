@@ -6,6 +6,8 @@ use super::routes::{router, send};
 use super::*;
 use crate::projects::{PROJECT_FOLDER_MAX_BYTES, ProjectId};
 
+mod set;
+
 fn post(f: &Fixture, path: &str, body: &Value) -> (u16, Value) {
     send(f, &router(f, true), "POST", path, Some(body))
 }
@@ -552,12 +554,22 @@ fn shows_as_many_projects_as_fit_a_layer_views_budget_each_whole_and_counts_all(
     let rows = body["lists"]["projects"].as_array().unwrap();
     let bytes = body.to_string().len();
     let whole = |row: &Value| row["folder"].as_str().unwrap().len() == PROJECT_FOLDER_MAX_BYTES;
-    assert_eq!(body["fields"], json!({ "projectCount": 300 }));
+    assert_eq!(body["fields"]["projectCount"], json!(300));
     assert!(rows.iter().all(whole));
     assert!(
         bytes <= VIEW_BUDGET_BYTES && bytes + 1500 > VIEW_BUDGET_BYTES,
         "{} rows, {bytes} bytes",
         rows.len()
+    );
+}
+
+#[test]
+fn says_which_folder_is_home() {
+    let f = with_no_project();
+    let home = std::env::home_dir().unwrap();
+    assert_eq!(
+        view(&f, "work.projects")["fields"]["home"],
+        json!(home.to_str().unwrap())
     );
 }
 
@@ -631,8 +643,8 @@ fn counts_no_project_as_no_project_and_changes_nothing_of_it_but_its_place() {
         assert_eq!(answer.0, 404, "{verb}: {}", answer.1);
     }
     assert_eq!(
-        view(&f, "work.projects")["fields"],
-        json!({ "projectCount": 1 })
+        view(&f, "work.projects")["fields"]["projectCount"],
+        json!(1)
     );
     assert_eq!(shown(&f), shown_before);
     assert_eq!(
