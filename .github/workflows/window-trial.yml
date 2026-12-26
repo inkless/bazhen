@@ -1,0 +1,44 @@
+name: Window trial
+on:
+  push:
+    branches: [window-trial]
+permissions:
+  contents: read
+env:
+  HUSKY: 0
+jobs:
+  trial:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - run: sw_vers && uname -m
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: pnpm install --frozen-lockfile
+      - run: make desktop-app
+      - name: What the bundle says of itself
+        run: |
+          app="$HOME/Applications/Bazhen.app"
+          plutil -p "$app/Contents/Info.plist" | grep -E "CFBundle(Name|DisplayName|Identifier|IconFile|Executable)\""
+          codesign --display --verbose=2 "$app" 2>&1
+          codesign --verify --deep --strict --verbose=2 "$app" 2>&1
+      - name: Drive it
+        if: ${{ !cancelled() }}
+        run: node tests/desktop/window-trial.ts
+      - name: Open it as a person does
+        if: ${{ !cancelled() }}
+        run: |
+          open "$HOME/Applications/Bazhen.app"
+          sleep 15
+          pgrep -fl "Applications/Bazhen.app/Contents/MacOS"
+      - name: Take it away
+        if: ${{ !cancelled() }}
+        run: |
+          make desktop-app-remove
+          test ! -e "$HOME/Applications/Bazhen.app" && echo "gone"
