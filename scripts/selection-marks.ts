@@ -12,6 +12,8 @@ const FILL = { property: "background", value: "var(--selection-fill)" };
 export const FILLED: readonly string[] = [
   ".segment[data-selected]",
   ".toggle-button[data-selected]",
+  ".switch-track[data-selected]",
+  ".checkbox-box[data-selected]",
   ':is(.bz-shell-top-link, .bz-shell-icon-link)[aria-current="page"]',
   "[data-terminal] .key-bar .button[data-selected]",
 ];

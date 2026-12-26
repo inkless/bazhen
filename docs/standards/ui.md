@@ -370,6 +370,12 @@ and one filled with a tone of its own in `TONED` there.
 - `SegmentedControl` for two to five views of one thing, one chosen, each with an optional count.
   As `mode="tabs"` it switches panels and is a tab list, drawing only the selected panel; as
   `mode="radio"` it picks a value or filters a list and is a radio group.
+- `Switch` for one thing that is on or off and stays so, such as a setting: its label, a line of
+  `help` where the label doesn't say enough, and the track at the end of the line. The whole line is
+  pressed. It says what it is turned to; what a screen does with that, at once or on Save, is the
+  screen's.
+- `Checkbox` for picking some of a list that a button after it acts on, such as the shells kept as an
+  agent closes. Not for a setting, which is a `Switch`.
 - `ThemeSwitch`, the gallery's System / Light / Dark choice, a `SegmentedControl`.
 - `SearchField` for a field that narrows a list as it is typed in, its label required (drawn, or
   only read out where a heading beside it already says it). Escape clears it, and an Escape in it
@@ -586,7 +592,7 @@ the changed stories there (`testing.md`).
 
 It compares a full-page screenshot of every `packages/web-ui` story, in light at 1280×800, with its
 baseline in `tests/e2e/gallery.spec.ts-snapshots/`: no pixel may differ, by any amount of colour
-(`maxDiffPixels` and `threshold` 0). The lamp's states have one more, in forced colours. No
+(`maxDiffPixels` and `threshold` 0). The lamp's states, the switch and the checkbox have one more, in forced colours. No
 `apps/web` story has a baseline, and none is drawn in dark or at 390 px, so a changed look that
 shows only there fails no check: the review looks at it. Those tests are tagged `@renderer`, and
 refuse to run wherever the renderer's marker is missing. A story is shot once it is ready, nothing

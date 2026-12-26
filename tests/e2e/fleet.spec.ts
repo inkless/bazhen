@@ -90,7 +90,8 @@ test("an agent closes with its shells, but for the one kept, which goes on stand
   const label = uniqueName("kept");
   await post(page, `/v1/shells/${kept}/rename`, { name: label });
   const { confirm } = await openClose(page, agentId, 2);
-  await confirm.getByRole("checkbox", { name: `Keep ${label}` }).check();
+  await confirm.getByText(`Keep ${label}`).click();
+  await expect(confirm.getByRole("checkbox", { name: `Keep ${label}` })).toBeChecked();
   await confirm.getByRole("button", { name: "Close agent" }).click();
   await expect
     .poll(

@@ -956,6 +956,189 @@ pre {
   color: var(--color-on-accent);
 }
 
+/* Its line is the target: the words on the left, the track at the end. */
+.switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-16);
+  min-block-size: var(--size-control);
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.switch-words {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.switch-label {
+  font: var(--typography-body-strong);
+  letter-spacing: var(--typography-body-strong-letter-spacing);
+}
+
+.switch-help {
+  color: var(--color-text-muted);
+  font: var(--typography-caption);
+  letter-spacing: var(--typography-caption-letter-spacing);
+}
+
+/* The thumb's side says whether it is on, so the fill needn't be told from the empty track. */
+.switch-track {
+  --switch-length: 40px;
+  --switch-thumb: 16px;
+
+  flex: none;
+  box-sizing: border-box;
+  inline-size: var(--switch-length);
+  padding: 3px;
+  border: var(--stroke-hairline) solid var(--color-border-strong);
+  border-radius: var(--radius-pill);
+  background: var(--color-bg);
+  transition:
+    background-color var(--duration-fast) var(--easing-standard),
+    border-color var(--duration-fast) var(--easing-standard);
+}
+
+.switch-thumb {
+  display: block;
+  inline-size: var(--switch-thumb);
+  block-size: var(--switch-thumb);
+  border-radius: var(--radius-pill);
+  background: var(--color-border-strong);
+  transition:
+    margin-inline-start var(--duration-fast) var(--easing-standard),
+    inline-size var(--duration-fast) var(--easing-standard);
+}
+
+.switch-track[data-selected] {
+  border-color: var(--selection-fill);
+  background: var(--selection-fill);
+}
+
+.switch-track[data-selected] > .switch-thumb {
+  margin-inline-start: calc(100% - var(--switch-thumb));
+  background: var(--color-on-accent);
+}
+
+/* Held down, the thumb leans toward the side it goes to. */
+.switch[data-pressed] .switch-thumb {
+  --switch-thumb-held: calc(var(--switch-thumb) + var(--space-4));
+
+  inline-size: var(--switch-thumb-held);
+}
+
+.switch[data-pressed] .switch-track[data-selected] > .switch-thumb {
+  margin-inline-start: calc(100% - var(--switch-thumb-held));
+}
+
+.checkbox {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  min-block-size: max(32px, var(--size-hit-min));
+  color: var(--color-text);
+  font: var(--typography-body);
+  letter-spacing: var(--typography-body-letter-spacing);
+  cursor: pointer;
+}
+
+.checkbox-label {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.checkbox-box {
+  display: grid;
+  place-items: center;
+  flex: none;
+  box-sizing: border-box;
+  inline-size: 18px;
+  block-size: 18px;
+  border: var(--stroke-hairline) solid var(--color-border-strong);
+  border-radius: var(--radius-xs);
+  background: var(--color-bg);
+}
+
+.checkbox-box[data-selected] {
+  border-color: var(--selection-fill);
+  background: var(--selection-fill);
+  color: var(--color-on-accent);
+}
+
+.checkbox-box > .icon {
+  stroke-width: 3;
+}
+
+.checkbox[data-pressed] .checkbox-box {
+  scale: 0.92;
+}
+
+:is(.switch, .checkbox)[data-hovered] {
+  --selection-fill: var(--color-accent-hover);
+}
+
+:is(.switch[data-hovered] .switch-track, .checkbox[data-hovered] .checkbox-box):not(
+  [data-selected]
+) {
+  background: var(--color-surface-hover);
+}
+
+:is(.switch[data-focus-visible] .switch-track, .checkbox[data-focus-visible] .checkbox-box) {
+  outline: var(--focus-ring-width) solid var(--color-focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+
+:is(.switch, .checkbox)[data-disabled] {
+  opacity: 0.45;
+  cursor: default;
+}
+
+@media (pointer: coarse) {
+  .switch-track {
+    --switch-length: 48px;
+    --switch-thumb: 20px;
+  }
+
+  .checkbox-box {
+    inline-size: 22px;
+    block-size: 22px;
+  }
+}
+
+/* Forced colours drop a fill, and with it the thumb and what is on. */
+@media (forced-colors: active) {
+  :is(.switch-track, .switch-thumb, .checkbox-box) {
+    forced-color-adjust: none;
+  }
+
+  :is(.switch-track, .checkbox-box):not([data-selected]) {
+    border-color: ButtonText;
+    background: ButtonFace;
+  }
+
+  .switch-track:not([data-selected]) > .switch-thumb {
+    background: ButtonText;
+  }
+
+  :is(.switch-track, .checkbox-box)[data-selected] {
+    border-color: Highlight;
+    background: Highlight;
+    color: HighlightText;
+  }
+
+  .switch-track[data-selected] > .switch-thumb {
+    background: HighlightText;
+  }
+
+  :is(.switch[data-focus-visible] .switch-track, .checkbox[data-focus-visible] .checkbox-box) {
+    outline-color: Highlight;
+  }
+}
+
 .toolbar {
   display: flex;
   gap: var(--space-4);
