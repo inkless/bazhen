@@ -11,6 +11,7 @@ use bazhen_harness::{BoxFuture, Output, RunError, RunPort};
 
 mod base;
 mod claim;
+mod diff;
 mod gone;
 mod included;
 mod plain;
@@ -19,6 +20,7 @@ mod settings;
 mod tests;
 
 use claim::Claim;
+pub use diff::{Changed, Checkout, How};
 pub use gone::{Main, Place, Standing, by_hand};
 pub use plain::{Plain, to_its_end};
 pub use settings::Owner;

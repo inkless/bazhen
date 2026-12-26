@@ -1,0 +1,41 @@
+{
+  "$id": "ChangedFile",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "added": {
+      "format": "uint64",
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "change": {
+      "enum": [
+        "added",
+        "deleted",
+        "modified",
+        "renamed"
+      ],
+      "type": "string"
+    },
+    "from": {
+      "type": "string"
+    },
+    "path": {
+      "type": "string"
+    },
+    "removed": {
+      "format": "uint64",
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "text": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "path",
+    "change"
+  ],
+  "type": "object"
+}

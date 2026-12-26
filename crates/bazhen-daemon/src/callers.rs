@@ -441,6 +441,7 @@ pub(crate) const AGENT_OPEN: &[(&str, &str)] = &[
     ("GET", "/v1/views/:name"),
     // Of an agent's terminal alone, never a shell's, which the route checks.
     ("GET", "/v1/terminals/:id/screen"),
+    ("GET", "/v1/agents/:id/changes"),
     // Agents edit the file too. What the human confirms, they still confirm.
     ("POST", "/v1/config/apply"),
     ("POST", "/v1/daemon/stop"),
@@ -3096,6 +3097,21 @@ mod tests {
             );
             assert_eq!(paired(), 0);
             assert_eq!((pair(None, &[]).0, paired()), (200, 1));
+            thread.finish();
+        }
+
+        #[test]
+        fn lets_an_agent_read_what_changed_where_any_agent_works_on_both_listeners() {
+            let (_dir, store, thread) = daemon();
+            let agent_peer = || reading(Ok(peer(150, &[100, 10, 1], None)));
+            let path = "/v1/agents/agent_none/changes";
+            let socket = router(&store, Some(agent_peer()));
+            let http = http(&store, agent_peer(), false);
+            let answers = [
+                ask(socket, "GET", path, &[], None, true).0,
+                ask(http, "GET", path, &[HOST], None, true).0,
+            ];
+            assert!(!answers.contains(&403), "{answers:?}");
             thread.finish();
         }
 

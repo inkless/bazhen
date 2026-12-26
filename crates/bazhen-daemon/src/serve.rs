@@ -466,7 +466,7 @@ async fn shells(
         folders: shared.folders.clone(),
         places: layer::Places::of(store, startup.layers).map_err(Refused::Said)?,
         harnesses: Arc::new(runner.harnesses),
-        worktrees: Worktrees::new(runner.commands.env(), &startup.paths.worktrees),
+        worktrees: Worktrees::new(runner.commands.env(), &startup.paths),
         live: runner.live,
         hook_built: runner.hook.is_some(),
         tokens: AgentTokens::new(run.join("agents"), startup.uid, store.clone()),

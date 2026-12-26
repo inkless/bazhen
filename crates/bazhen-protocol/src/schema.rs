@@ -15,6 +15,7 @@ use crate::agents::{
     RelaunchAgentRequest, RenameAgentRequest, RespawnAgentRequest, SignalAgentRequest,
     StateSnapshot,
 };
+use crate::changes::AgentChangesResponse;
 use crate::daemon::{
     ApplyConfigResponse, DoctorResponse, EnvRefreshRequest, EnvRefreshResponse, ErrorResponse,
     HealthResponse, ReloadConfigResponse, StopResponse,
@@ -193,6 +194,7 @@ pub fn add_messages(generator: &mut SchemaGenerator) -> Result<Vec<String>, Stri
         generator.subschema_for::<TaskCommandResponse>(),
         generator.subschema_for::<TaskDetail>(),
         generator.subschema_for::<FolderFiles>(),
+        generator.subschema_for::<AgentChangesResponse>(),
         generator.subschema_for::<WorktreesResponse>(),
         generator.subschema_for::<WorktreesRoot>(),
         generator.subschema_for::<RemoveWorktreeRequest>(),

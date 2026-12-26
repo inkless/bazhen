@@ -76,10 +76,17 @@ impl RunPort for Plain {
         &'a self,
         argv: &'a [String],
         input: &'a str,
-        _keep: usize,
+        keep: usize,
         _timeout: Duration,
     ) -> BoxFuture<'a, Result<Output, RunError>> {
-        ended(self.output(argv, Stdio::piped(), input))
+        let ran = self.output(argv, Stdio::piped(), input);
+        ended(ran.and_then(|out| {
+            if out.stdout.len() > keep {
+                let why = format!("it printed more than {keep} bytes");
+                return Err(std::io::Error::other(why));
+            }
+            Ok(out)
+        }))
     }
 
     fn run_holding<'a>(

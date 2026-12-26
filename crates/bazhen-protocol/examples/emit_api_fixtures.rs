@@ -25,6 +25,7 @@ use bazhen_protocol::agents::{
     RelaunchAgentRequest, RenameAgentRequest, RespawnAgentRequest, SignalAgentRequest,
     StateSnapshot,
 };
+use bazhen_protocol::changes::AgentChangesResponse;
 use bazhen_protocol::daemon::{
     ApplyConfigResponse, DoctorResponse, EnvRefreshRequest, EnvRefreshResponse, ErrorResponse,
     HealthResponse, ReloadConfigResponse, StopResponse,
@@ -207,6 +208,7 @@ const MESSAGES: &[Message] = &[
     message("TaskCommandResponse", read::<TaskCommandResponse>),
     message("TaskDetail", read::<TaskDetail>),
     message("FolderFiles", read::<FolderFiles>),
+    message("AgentChangesResponse", read::<AgentChangesResponse>),
     message("WorktreesResponse", read::<WorktreesResponse>),
     message("WorktreesRoot", read::<WorktreesRoot>),
     message("RemoveWorktreeRequest", at_edge::<RemoveWorktreeRequest>),

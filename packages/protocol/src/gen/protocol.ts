@@ -198,6 +198,9 @@ export type ExternalRefKind = z.infer<typeof ExternalRefKind>;
 export const FieldRefused = z.object({ field: z.string(), message: z.string() });
 export type FieldRefused = z.infer<typeof FieldRefused>;
 
+export const FileChange = z.enum(["added", "deleted", "modified", "renamed"]);
+export type FileChange = z.infer<typeof FileChange>;
+
 export const FinishNoteText = z.string().max(20000).refine(checks.noteText, checks.noteText.message);
 export type FinishNoteText = z.infer<typeof FinishNoteText>;
 
@@ -756,6 +759,9 @@ export type AssignmentsLists = z.infer<typeof AssignmentsLists>;
 export const CapturedEnv = z.object({ capturedAt: z.string(), kept: z.number().int().min(0).max(9007199254740991), removed: z.record(z.string(), z.number().int().min(0).max(9007199254740991)), source: EnvSource });
 export type CapturedEnv = z.infer<typeof CapturedEnv>;
 
+export const ChangedFile = z.object({ added: z.number().int().min(0).max(9007199254740991).optional(), change: FileChange, from: z.string().optional(), path: z.string(), removed: z.number().int().min(0).max(9007199254740991).optional(), text: z.string().optional() });
+export type ChangedFile = z.infer<typeof ChangedFile>;
+
 export const CloseAgentRequest = z.object({ confirmBusy: z.boolean().optional(), confirmedBusy: z.array(BusyShell).optional(), force: z.boolean().optional(), generation: z.number().int().min(0).max(9007199254740991), idempotencyKey: IdempotencyKey, keepShells: z.array(z.string().regex(new RegExp("^term_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$"))).optional() });
 export type CloseAgentRequest = z.infer<typeof CloseAgentRequest>;
 
@@ -1143,6 +1149,9 @@ export type ProjectsView = z.infer<typeof ProjectsView>;
 export const RecentFoldersLists = z.object({ folders: z.array(RecentFolder) });
 export type RecentFoldersLists = z.infer<typeof RecentFoldersLists>;
 
+export const RepositoryChanges = z.object({ failed: z.string().optional(), files: z.array(ChangedFile), folder: z.string(), name: z.string() });
+export type RepositoryChanges = z.infer<typeof RepositoryChanges>;
+
 export const Shell = z.object({ attachCommand: z.string().nullable(), commands: z.array(ShellCommand), creatingSince: Timestamp.optional(), currentCwd: z.string().nullable().default(null), cwd: z.string(), environmentId: z.string().regex(new RegExp("^env_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), failure: ShellFailure.nullable().default(null), foreground: Foreground.nullable().default(null), generation: z.number().int().min(0).max(9007199254740991), givenUp: z.boolean().default(false), givesUpAt: Timestamp.nullable().default(null), id: z.string().regex(new RegExp("^term_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), lastCommand: ShellCommandLine.nullable().default(null), linkedAgentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable(), name: z.string().nullable().default(null), needsRestart: NeedsRestart.nullable().default(null), openedAt: Timestamp.nullable().default(null), retypeable: z.boolean().default(false), started: z.boolean().nullable().default(null), state: TerminalState, theme: TuiTheme });
 export type Shell = z.infer<typeof Shell>;
 
@@ -1172,6 +1181,9 @@ export type Web = z.infer<typeof Web>;
 
 export const Agent = z.object({ activity: Activity.optional(), attachCommand: z.string().nullable().default(null), canOpenShell: z.boolean().default(false), commands: z.array(AgentCommand).default([]), compactWindowTokens: z.number().int().min(0).max(4294967295).nullable().default(null), cwd: z.string(), environmentId: z.string().regex(new RegExp("^env_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), exit: ExitStatus.nullable(), externalRef: ExternalRef.nullable(), generation: z.number().int().min(0).max(9007199254740991).nullable(), harness: HarnessId, headline: Headline.nullable().default(null), id: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), labels: Labels.default({}), lastStartedAt: Timestamp.nullable().default(null), launchedBy: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable().default(null), launcher: LauncherName.nullable().default(null), listening: z.boolean().default(false), model: ModelName.nullable().default(null), name: z.string().default(""), needsRestart: NeedsRestart.nullable().default(null), permissionMode: PermissionMode.nullable().default(null), project: z.string(), promptChanged: z.boolean().default(false), resumable: z.boolean().default(false), startRequestedAt: Timestamp.nullable().default(null), starting: StartDetail.nullable().default(null), state: AgentState, terminalId: z.string().regex(new RegExp("^term_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable(), theme: TuiTheme.default("dark"), themes: z.array(TuiTheme).default(["dark"]), usage: Usage.optional() });
 export type Agent = z.infer<typeof Agent>;
+
+export const AgentChangesResponse = z.object({ folder: z.string(), inRepository: z.boolean(), repositories: z.array(RepositoryChanges) });
+export type AgentChangesResponse = z.infer<typeof AgentChangesResponse>;
 
 export const AgentListLists = z.object({ agents: z.array(AgentListRow), groups: z.array(AgentListGroup) });
 export type AgentListLists = z.infer<typeof AgentListLists>;

@@ -31,6 +31,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/AgentCard.json"),
     ),
     (
+        "AgentChangesResponse.json",
+        include_str!("../../../../packages/protocol/schema/AgentChangesResponse.json"),
+    ),
+    (
         "AgentCli.json",
         include_str!("../../../../packages/protocol/schema/AgentCli.json"),
     ),
@@ -247,6 +251,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/ChangeProjectFolderRequest.json"),
     ),
     (
+        "ChangedFile.json",
+        include_str!("../../../../packages/protocol/schema/ChangedFile.json"),
+    ),
+    (
         "ChooseProjectPrefixRequest.json",
         include_str!("../../../../packages/protocol/schema/ChooseProjectPrefixRequest.json"),
     ),
@@ -457,6 +465,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
     (
         "FieldRefused.json",
         include_str!("../../../../packages/protocol/schema/FieldRefused.json"),
+    ),
+    (
+        "FileChange.json",
+        include_str!("../../../../packages/protocol/schema/FileChange.json"),
     ),
     (
         "FinishNoteText.json",
@@ -1193,6 +1205,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
     (
         "ReplyAttentionResponse.json",
         include_str!("../../../../packages/protocol/schema/ReplyAttentionResponse.json"),
+    ),
+    (
+        "RepositoryChanges.json",
+        include_str!("../../../../packages/protocol/schema/RepositoryChanges.json"),
     ),
     (
         "RequeueReason.json",
