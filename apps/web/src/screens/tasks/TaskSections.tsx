@@ -3,7 +3,6 @@ import { Icon } from "@bazhen/web-ui/Icon.tsx";
 import { Lamp } from "@bazhen/web-ui/Lamp.tsx";
 import { StatusChip } from "@bazhen/web-ui/StatusChip.tsx";
 import { LAMP_TONES } from "@bazhen/web-ui/tone.ts";
-import { Fragment } from "react";
 import { RouteLink } from "../../shell/router.tsx";
 import { taskRoute } from "../../shell/routes.ts";
 import { AgentLabel, saidAgent } from "../../subjects/agent-name.tsx";
@@ -196,7 +195,10 @@ export function Agents({ task, agents, now }: Shown) {
       >
         {(row) => <Holder row={row} agents={agents} now={now} />}
       </Rows>
-      {past.length > 0 && <Past past={past} count={pastCount} agents={agents} />}
+      {isOpen && past.length > 0 && <p>Before</p>}
+      <Rows rows={past} count={pastCount} cut={["latest", "earlier agents"]}>
+        {(row) => <Earlier row={row} agents={agents} />}
+      </Rows>
     </PageSection>
   );
 }
@@ -204,7 +206,7 @@ export function Agents({ task, agents, now }: Shown) {
 /** An agent on the task: the row opens it. */
 function Holder({ row, agents, now }: { row: TaskHolderRow; agents: ById; now: number }) {
   const agent = agents?.get(row.agentId);
-  const label = agent?.label ?? (agents === undefined ? "An agent" : "An agent that isn't listed");
+  const label = nameOf(row.agentId, agents);
   const state = agent && lampOf(agent);
   return (
     <div className="task-row task-agent">
@@ -231,24 +233,27 @@ function Holder({ row, agents, now }: { row: TaskHolderRow; agents: ById; now: n
   );
 }
 
-type PastProps = { past: readonly TaskPastRow[]; count: number | null; agents: ById };
-
-function Past({ past, count, agents }: PastProps) {
-  const more = (count ?? 0) - past.length;
+/** An agent that was on the task, and why it no longer is: the row opens it. */
+function Earlier({ row, agents }: { row: TaskPastRow; agents: ById }) {
+  const label = nameOf(row.agentId, agents);
+  const says = row.endReason === null ? row.role : `${row.role}, ${LEFT[row.endReason]}`;
   return (
-    <p>
-      {"Before: "}
-      {past.map(({ id, agentId, role, endReason }, i) => (
-        <Fragment key={id}>
-          {i > 0 && ", "}
-          <AgentLink id={agentId} agents={agents} />
-          {` (${endReason === null ? role : `${role}, ${LEFT[endReason]}`})`}
-        </Fragment>
-      ))}
-      {more > 0 && ` and ${more} more`}
-    </p>
+    <div className="task-row task-line">
+      <RouteLink
+        to={{ name: "agent", id: row.agentId }}
+        className="task-row-title"
+        label={`${saidAgent(label)}, ${says}`}
+      >
+        {label}
+      </RouteLink>
+      <span className="task-line-says">{says}</span>
+    </div>
   );
 }
+
+/** An agent by name at the start of its row, or what can be said of one that has none here. */
+const nameOf = (id: string, agents: ById) =>
+  agents?.get(id)?.label ?? (agents === undefined ? "An agent" : "An agent that isn't listed");
 
 export function Subtasks({ task: { subtasks, subtaskCount } }: { task: ReadTask }) {
   const count = subtaskCount ?? subtasks.length;

@@ -49,7 +49,10 @@ test("opens an ended task again, saying what should change, and gives it back to
   await form.getByLabel("What should change?").fill("Make it rhyme.");
   await form.getByRole("button", { name: "Send" }).click();
   await expect(form).toHaveCount(0);
-  await expect(task.getByRole("link", { name: `agent ${name}, worker, ` })).toBeVisible();
+  const before = `agent ${name}, worker, on it to the end`;
+  await expect(task.getByRole("link", { name: before, exact: true })).toBeVisible();
+  const now = new RegExp(`^agent ${name}, worker, (?!on it to the end$)`);
+  await expect(task.getByRole("link", { name: now })).toBeVisible();
   // Every spec shares the daemon, and one of them expects no open task.
   await act(`/v1/tasks/${taskId}/finish`, { outcome: "done" });
 });

@@ -50,8 +50,10 @@
   color: var(--color-text);
 }
 
+/* As high as the bar, so that its link's room for a finger isn't clipped. */
 .task-page-parent {
   min-inline-size: 0;
+  padding-block: var(--space-14);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -158,12 +160,10 @@
   text-decoration: underline;
 }
 
-/* A finger needs the height even where the link is in a line of words, which then grows. */
+/* A finger needs the height even where the link is in a line of words, which stays as high as it was. */
 @media (pointer: coarse) {
   .task-link {
-    display: inline-flex;
-    align-items: center;
-    min-block-size: var(--size-hit-min);
+    padding-block: var(--space-14);
   }
 }
 
@@ -183,7 +183,8 @@
   overflow-wrap: anywhere;
 }
 
-.task-part > * + p {
+.task-part > * + p,
+.task-part > p + .task-rows {
   margin-block-start: var(--space-8);
 }
 
@@ -239,6 +240,15 @@
   font: var(--typography-caption);
   font-variant-numeric: tabular-nums;
   letter-spacing: var(--typography-caption-letter-spacing);
+}
+
+.task-line-says {
+  min-inline-size: 0;
+  color: var(--color-text-muted);
+  font: var(--typography-caption);
+  letter-spacing: var(--typography-caption-letter-spacing);
+  overflow-wrap: anywhere;
+  text-align: end;
 }
 
 .task-row.task-outside {
@@ -340,16 +350,21 @@
   margin-block-start: var(--space-4);
 }
 
+/* Far enough apart for a finger that no link is under another's room. */
+@media (pointer: coarse) {
+  .task-waits > li + li {
+    margin-block-start: var(--space-24);
+  }
+}
+
+div.task-facts-line {
+  display: flex;
+  gap: var(--space-6);
+}
+
 .task-facts-line > .task-waits {
-  display: inline;
-}
-
-.task-facts-line > .task-waits > li {
-  display: inline;
-}
-
-.task-facts-line > .task-waits > li + li::before {
-  content: ", ";
+  flex: 1;
+  min-inline-size: 0;
 }
 
 /* What a person or an agent wrote, as they wrote it: its line breaks kept, and never as markup. */

@@ -283,10 +283,12 @@ describe("TaskPage", () => {
     );
     expect([texts(".task-result p"), section("Agents").says, texts("h2")]).toEqual([
       ["Finished by agent @lark-1, 2m ago", "Merged."],
-      [
-        "Before: agent @lark-1 (worker, on it to the end), an agent that isn't listed (worker, taken off) and 2 more",
-      ],
+      ["Only the latest 2 of 4 earlier agents are shown."],
       ["What was asked for", "Agents"],
+    ]);
+    expect(section("Agents").links).toEqual([
+      ["agent lark-1, worker, on it to the end", agentPath(1)],
+      ["An agent that isn't listed, worker, taken off", agentPath(2)],
     ]);
     expect(element.querySelector(`.task-result a[href="${agentPath(1)}"]`)).not.toBeNull();
   });
@@ -336,20 +338,28 @@ describe("TaskPage", () => {
   });
 
   it("says who was on it before, why each left, and how many more there were", () => {
-    const { section } = page(
+    const { section, texts } = page(
       readTask({ past: [pastRow(1, "completed"), pastRow(2, null)], pastCount: 5 }),
     );
-    expect(section("Agents").says).toEqual([
-      "No one is on it.",
-      "Before: agent @lark-1 (worker, finished its part), an agent that isn't listed (worker) and 3 more",
-    ]);
+    expect(section("Agents")).toEqual({
+      says: ["No one is on it.", "Before", "Only the latest 2 of 5 earlier agents are shown."],
+      links: [
+        ["agent lark-1, worker, finished its part", agentPath(1)],
+        ["An agent that isn't listed, worker", agentPath(2)],
+      ],
+    });
+    expect(texts(".task-line-says")).toEqual(["worker, finished its part", "worker"]);
   });
 
-  it("lists its subtasks with their states, each a link", () => {
+  it("lists its subtasks, each a link with its state as a word beside it", () => {
     const subtasks = [subtaskRow(2), subtaskRow(3, { state: "cancelled" })];
-    expect(page(readTask({ subtasks })).section("Subtasks").links).toEqual([
-      ["Task 2, available", taskPath(2)],
-      ["Task 3, cancelled", taskPath(3)],
+    const { section, texts } = page(readTask({ subtasks }));
+    expect([section("Subtasks").links, texts(".task-line > .task-word")]).toEqual([
+      [
+        ["Task 2, available", taskPath(2)],
+        ["Task 3, cancelled", taskPath(3)],
+      ],
+      ["Available", "Cancelled"],
     ]);
   });
 

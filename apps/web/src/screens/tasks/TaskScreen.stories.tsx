@@ -131,6 +131,7 @@ export const Finished = () => (
       body: taskBody(
         readTask({
           card: {
+            shortId: "LK-198",
             state: "done",
             stands: null,
             finishedAt: ago(600),
@@ -140,6 +141,7 @@ export const Finished = () => (
         }),
       ),
     }}
+    id="LK-198"
     answer={holding(FILES.slice(0, 2), {})}
   />
 );
