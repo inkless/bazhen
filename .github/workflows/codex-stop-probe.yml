@@ -1,0 +1,35 @@
+name: Codex stop probe
+on:
+  push:
+    branches: [probe/codex-stop]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: The system
+        run: |
+          uname -r
+          . /etc/os-release; echo "$PRETTY_NAME"
+          command -v bwrap && bwrap --version || echo "no system bwrap"
+          cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns || true
+          ls /etc/apparmor.d | grep -iE 'bwrap|userns' || echo "no bwrap profile file"
+          sudo aa-status 2>/dev/null | grep -iE 'bwrap|userns' || echo "no bwrap profile loaded"
+      - name: Install both versions
+        run: |
+          for v in 0.177.4 0.180.0; do mkdir -p "/tmp/codex-$v"; npm install --ignore-scripts --no-audit --no-fund --prefix "/tmp/codex-$v" "@openai/codex@$v"; done
+          find /tmp/codex-* -path '*bin/codex' -type f
+      - name: As the runner is
+        run: |
+          for v in 0.177.4 0.180.0; do timeout 90 python3 probe.py "$(find "/tmp/codex-$v" -path '*vendor*bin/codex' -type f | head -1)"; done
+      - name: The same with no AppArmor profile on bwrap
+        run: |
+          for f in $(ls /etc/apparmor.d | grep -iE 'bwrap'); do sudo apparmor_parser --remove "/etc/apparmor.d/$f"; done
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          sudo aa-status 2>/dev/null | grep -iE 'bwrap' || echo "no bwrap profile loaded"
+          for v in 0.177.4 0.180.0; do timeout 90 python3 probe.py "$(find "/tmp/codex-$v" -path '*vendor*bin/codex' -type f | head -1)"; done
