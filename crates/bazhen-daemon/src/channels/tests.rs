@@ -2292,6 +2292,83 @@ async fn filled(server: &mut Server, thread: &str, tokens: u64, window: u64) {
     say(server, notification("thread/tokenUsage/updated", &told)).await;
 }
 
+/// How full the agent's context is shown to be, in percent, and its model's window.
+fn shown_filled(f: &Fixture) -> (Option<f64>, Option<u64>) {
+    let reader = f.shared.store.reader().unwrap();
+    let usage = reader.reads().agent_usage(f.agent.as_str()).unwrap();
+    usage.map_or((None, None), |usage| {
+        (usage.context_used_percent, usage.context_window_tokens)
+    })
+}
+
+#[test]
+fn shows_how_much_of_its_models_window_the_agents_thread_fills_in_whole_percent_beside_its_limits()
+{
+    let f = fixture();
+    let (shown, recorded) = runtime().block_on(async {
+        let (mut server, _, _) = up_on_thread(&f).await;
+        let mut shown = Vec::new();
+        let mut recorded = Vec::new();
+        for (tokens, window) in [(64_600, 258_400), (65_000, 258_400), (300, 200), (1, 0)] {
+            let before = f.of("agent.usage").len();
+            filled(&mut server, THREAD, tokens, window).await;
+            applied_so_far(&f, &mut server).await;
+            shown.push(shown_filled(&f));
+            // Less the one the limits applied after it made.
+            recorded.push(f.of("agent.usage").len() - before - 1);
+        }
+        (shown, recorded)
+    });
+    let window = Some(258_400);
+    assert_eq!(
+        (shown, recorded, f.limits_of(&f.agent).is_some()),
+        (
+            vec![
+                (Some(25.0), window),
+                (Some(25.0), window),
+                (Some(100.0), Some(200)),
+                (None, None),
+            ],
+            vec![1, 0, 1, 1],
+            true
+        )
+    );
+}
+
+#[test]
+fn shows_an_agent_moved_to_another_thread_as_full_as_that_one_is_said_to_be_or_not_at_all() {
+    let shown = [None, Some(100)].map(|told| {
+        let f = fixture();
+        let shown = runtime().block_on(async {
+            let (mut server, terminal, generation) = up_on_thread(&f).await;
+            filled(&mut server, THREAD, 500, 1000).await;
+            applied_so_far(&f, &mut server).await;
+            let before = shown_filled(&f).0;
+            titled(&f, &terminal, generation, OTHER);
+            listed(&mut server, &[OTHER]).await;
+            resumed_as(&mut server, OTHER, "idle").await;
+            // As Codex does for a thread that has taken a turn, right after its answer.
+            if let Some(tokens) = told {
+                filled(&mut server, OTHER, tokens, 1000).await;
+            }
+            until("it was never moved", || {
+                f.bound_to(&f.agent).as_deref() == Some(OTHER)
+            })
+            .await;
+            within_wait(Duration::from_secs(1), || {
+                shown_filled(&f).0 == told.map(|_| 10.0)
+            })
+            .await;
+            (before, shown_filled(&f).0)
+        });
+        (shown, f.limits_of(&f.agent).is_some())
+    });
+    assert_eq!(
+        shown,
+        [((Some(50.0), None), true), ((Some(50.0), Some(10.0)), true)]
+    );
+}
+
 /// The fixture's agent reminded of its memory, nearly full at 100 tokens.
 fn reminded_fixture() -> Fixture {
     reminded_by(crate::testing::reminding(RemindAt::Tokens(100)))

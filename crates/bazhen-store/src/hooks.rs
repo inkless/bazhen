@@ -276,7 +276,8 @@ impl Writer<'_> {
             }
         }
         // The status line reports apart from the hook, so a reading taken just after the
-        // compaction may land first, and `before` then holds the use after it.
+        // compaction may land first, and `before` then holds the use after it. Codex's always
+        // does: it tells the use after a compaction, then of the compaction.
         let before: Option<String> = self.reads().first_text(
             "SELECT usage FROM agent_sessions WHERE id = ?",
             agent.as_str(),

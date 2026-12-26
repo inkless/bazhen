@@ -19,7 +19,9 @@ use std::time::Duration;
 use bazhen_harness::{
     Followed, IngestContext, Observed, Report, ServerId, SessionKey, SessionRef, UNTRACKED,
 };
-use bazhen_protocol::agents::{Activity, ActivitySource, ActivityValue, AgentState, ExternalRef};
+use bazhen_protocol::agents::{
+    Activity, ActivitySource, ActivityValue, AgentState, ExternalRef, Usage,
+};
 use bazhen_protocol::ids::{AgentId, TerminalId};
 use bazhen_protocol::shells::TerminalState;
 use bazhen_store::{AgentTerminal, AppendError};
@@ -974,13 +976,21 @@ async fn rebound(
                 for id in [Some(&to.id), forked_from.as_ref()].into_iter().flatten() {
                     instructed = instructed || *id == from.id || reads.had_session(&agent, id)?;
                 }
-                Ok(
-                    if w.bind_session(&agent, to.kind, &to.id)?.is_some() || same {
-                        Rebound::Bound { instructed }
-                    } else {
-                        Rebound::Refused
-                    },
-                )
+                let moved = w.bind_session(&agent, to.kind, &to.id)?.is_some();
+                if moved && let Some(held) = reads.agent_usage(agent.as_str())? {
+                    // The session it left was this full; the one it is on hasn't said.
+                    let unsaid = Usage {
+                        context_used_percent: None,
+                        context_window_tokens: None,
+                        ..held
+                    };
+                    w.record_usage(&agent, &unsaid)?;
+                }
+                Ok(if moved || same {
+                    Rebound::Bound { instructed }
+                } else {
+                    Rebound::Refused
+                })
             })
         })
         .await

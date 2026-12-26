@@ -124,22 +124,37 @@ impl Limits {
         now: Timestamp,
     ) -> Result<(), AppendError> {
         for agent in agents {
-            let held = w.reads().agent_usage(agent.as_str())?;
-            let usage = match held {
-                Some(held) => Usage {
-                    limits: Some(merge_limits(held.limits.as_deref(), update)),
-                    ..held
-                },
-                None => Usage {
-                    model: None,
-                    context_used_percent: None,
-                    context_window_tokens: None,
-                    limits: Some(merge_limits(None, update)),
-                },
+            let held = usage_held(w, agent)?;
+            let usage = Usage {
+                limits: Some(merge_limits(held.limits.as_deref(), update)),
+                ..held
             };
             self.usage(w, agent, &usage, now)?;
         }
         Ok(())
+    }
+
+    /// Records, at `now`, that the agent's context holds `tokens` of its model's `window`, beside
+    /// what else its usage holds. In whole percent: a finer change isn't worth an event. With no
+    /// window, how full it is isn't known.
+    ///
+    /// # Errors
+    ///
+    /// The store's.
+    pub(crate) fn filled(
+        &self,
+        w: &bazhen_store::Writer<'_>,
+        agent: &AgentId,
+        (tokens, window): (u64, Option<u64>),
+        now: Timestamp,
+    ) -> Result<(), AppendError> {
+        let window = window.filter(|window| *window > 0);
+        let usage = Usage {
+            context_used_percent: window.map(|window| percent_of(tokens, window)),
+            context_window_tokens: window,
+            ..usage_held(w, agent)?
+        };
+        self.usage(w, agent, &usage, now)
     }
 
     /// Forgets the agent's stop, as its process has gone.
@@ -187,6 +202,24 @@ impl Limits {
         }
         Ok(())
     }
+}
+
+/// The usage the agent holds, with nothing said in it when it holds none.
+fn usage_held(w: &bazhen_store::Writer<'_>, agent: &AgentId) -> Result<Usage, AppendError> {
+    let held = w.reads().agent_usage(agent.as_str())?;
+    Ok(held.unwrap_or(Usage {
+        model: None,
+        context_used_percent: None,
+        context_window_tokens: None,
+        limits: None,
+    }))
+}
+
+/// `tokens` as a share of `window`, which isn't 0, in whole percent and at most 100.
+fn percent_of(tokens: u64, window: u64) -> f64 {
+    let (tokens, window) = (u128::from(tokens), u128::from(window));
+    let percent = (tokens * 100 + window / 2) / window;
+    u8::try_from(percent).map_or(100.0, |percent| f64::from(percent.min(100)))
 }
 
 fn limited(activity: &Activity, resets_at: Option<String>) -> Activity {

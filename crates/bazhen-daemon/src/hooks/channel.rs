@@ -210,8 +210,14 @@ impl Hooks {
                     .map_err(|err| err.to_string())?;
                 continue;
             }
-            // Read on the connection that told it, where a reminder goes (`channels`).
-            if matches!(keyed.fact, Observed::Filled { .. }) {
+            // What it calls for is read on the connection that told it, where a reminder goes
+            // (`channels`).
+            if let Observed::Filled { tokens, window } = keyed.fact {
+                let (limits, now) = (Arc::clone(&self.limits), jiff::Timestamp::now());
+                write(&shared.store, move |w| {
+                    limits.filled(w, &agent, (tokens, window), now)
+                })
+                .await?;
                 continue;
             }
             let one = Keyed {
