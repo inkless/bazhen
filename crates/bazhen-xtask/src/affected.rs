@@ -544,7 +544,8 @@ pub(crate) const RUNS: [(&str, &str); 35] = [
 
 /// `(a, b)`: only a's tests, examples or benches run b's binary or read b's files. What a builds
 /// doesn't change with b, so no crate that runs a's binary need run its tests again.
-pub(crate) const TESTED_WITH: [(&str, &str); 8] = [
+pub(crate) const TESTED_WITH: [(&str, &str); 9] = [
+    ("bazhen", "bazhen-work-config"),
     ("bazhen-capped", "bazhen"),
     ("bazhen-daemon-bin", "bazhen"),
     ("bazhen-daemon-bin", "bazhen-hook"),
