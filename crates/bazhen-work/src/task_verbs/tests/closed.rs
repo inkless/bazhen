@@ -1,4 +1,4 @@
-//! What the agent that owns a task is told when the agent on it ends before it is done.
+//! Who is told when the agent on a task ends before it is done.
 
 use super::subtasks::{led as leads, part_given, subtask};
 use super::*;
@@ -171,6 +171,43 @@ fn tells_every_agent_on_a_task_that_a_part_of_it_is_done() {
     assert_eq!(
         told(&f, before),
         [&f.peer, &reviewer].map(|agent| (agent.to_string(), done.clone()))
+    );
+}
+
+#[test]
+fn tells_every_agent_on_a_task_that_the_agent_on_a_part_of_it_was_closed() {
+    let f = fixture();
+    let (task, _) = leads(&f, "p", &f.peer);
+    let reviewer = f.launched_in("launch-3", "reviewer");
+    granted_id(&assign_as(
+        &f,
+        None,
+        &task,
+        "r",
+        reviewer.as_str(),
+        "reviewer",
+    ));
+    let part = subtask(&part_given(
+        &f,
+        &f.peer,
+        "one",
+        f.to.as_str(),
+        "worker",
+        None,
+    ));
+    let before = bodies(&f).len();
+    f.try_close(&f.to).unwrap();
+    let on: Vec<&str> = (f.detail(&part).assignments.iter())
+        .map(|a| a.state.as_str())
+        .collect();
+    assert_eq!(
+        (told(&f, before), on),
+        (
+            [&f.peer, &reviewer]
+                .map(|hearer| left(&f, hearer, &f.to, &part, false))
+                .to_vec(),
+            vec!["ended"]
+        )
     );
 }
 

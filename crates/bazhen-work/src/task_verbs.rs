@@ -555,9 +555,8 @@ struct KeptFinish<'a> {
     cascade: bool,
 }
 
-/// `POST /v1/tasks/:id/finish`: ends the task, and with it every assignment on it, or for a
-/// worker, while others are on it, only its own part. Who gave the work out and who was still on
-/// it are told; with `cascade`, its open subtasks are cancelled with it.
+/// `POST /v1/tasks/:id/finish`: ends the task, and with it every assignment on it. Whoever hears
+/// of it and who was still on it are told; with `cascade`, its open subtasks are cancelled with it.
 pub(crate) async fn finish(
     State(core): State<RouteCore>,
     Extension(caller): Extension<Caller>,

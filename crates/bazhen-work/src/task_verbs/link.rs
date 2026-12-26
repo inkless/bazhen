@@ -212,8 +212,7 @@ struct KeptLink<'a> {
     remove: bool,
 }
 
-/// `POST /v1/tasks/:id/link`: sets a link on the task or takes it off, for an agent on it, its
-/// owner or the human.
+/// `POST /v1/tasks/:id/link`: sets a link on the task or takes it off.
 pub(crate) async fn link(
     State(core): State<RouteCore>,
     Extension(caller): Extension<Caller>,

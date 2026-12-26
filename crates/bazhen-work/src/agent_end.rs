@@ -48,8 +48,8 @@ pub(crate) fn on_close(
 /// Tells whoever hears of each task of `held`, assignments their agents' end ended, that no one is
 /// on it, where no one is: they may be waiting for the task, and no one else would say. One that
 /// closed the agent itself knows. Told once: what ended isn't held at the next start. The key is of
-/// the agent and the task, clear of the event's keys `tell` uses, which the same write may have
-/// used for the same agent.
+/// the agent, the task and who is told, as each hearer's mail needs one of its own. It is clear of
+/// the event's keys `tell` uses, which the same write may have used for the same agent.
 ///
 /// # Errors
 ///
@@ -76,7 +76,7 @@ fn tell_hearers(tx: &LayerTx<'_>, held: &[Assignment]) -> Result<Vec<u64>, EndEr
                 continue;
             }
             to.push((
-                format!("abandoned:{agent}:{}", task.id),
+                format!("abandoned:{agent}:{}:{hearer}", task.id),
                 Tell {
                     body: abandoned_mail(&task, named, failed),
                     agent: hearer,

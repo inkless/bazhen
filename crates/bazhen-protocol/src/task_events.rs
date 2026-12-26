@@ -70,7 +70,7 @@ pub struct TaskOwnerChanged {
 #[serde(remote = "TaskNoted")]
 pub struct TaskNoted {
     pub text: String,
-    /// The role its agent held on the task then; null for the human, and for an owner on none.
+    /// The role its agent held on the task then; null for the human, and for an agent on none.
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<Role>"))]
     pub role: Option<Role>,
 }

@@ -389,6 +389,32 @@ file = "~/bin/approver"
     }
 
     #[test]
+    fn a_limit_on_what_agents_start_is_said_to_do_nothing_any_more() {
+        let gone = "Bazhen no longer limits what agents start, so delete";
+        assert_eq!(
+            [
+                "[agents]\nmax_launched = 3\n",
+                "[agents]\nshel = \"fish\"\nmax_launch_depth = 2\nmax_launched = 3\n",
+                "[web]\nmax_launched = 3\n",
+            ]
+            .map(found),
+            [
+                vec![at(
+                    2,
+                    &format!(r#"agents: Unrecognized key: "max_launched". {gone} "max_launched""#)
+                )],
+                vec![at(
+                    2,
+                    &format!(
+                        r#"agents: Unrecognized keys: "shel", "max_launch_depth", "max_launched". {gone} "max_launch_depth", "max_launched""#
+                    )
+                )],
+                vec![at(2, r#"web: Unrecognized key: "max_launched""#)],
+            ]
+        );
+    }
+
+    #[test]
     fn a_table_that_is_none_and_a_name_no_longer_used_are_one_mistake_each() {
         assert_eq!(
             found("daemon = 7\nprograms = 7\nlaunchers = 7\n[bank]\npath = \"/b\"\n"),

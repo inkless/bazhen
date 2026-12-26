@@ -555,8 +555,7 @@ pub struct Launch {
     )]
     #[cfg_attr(feature = "schema", schemars(with = "bool"))]
     pub worktree: Option<bool>,
-    /// The task whose worktree it starts in, in place of its own task's. For the human and that
-    /// task's owner.
+    /// The task whose worktree it starts in, in place of its own task's.
     #[serde(
         default,
         deserialize_with = "crate::nullable::optional",

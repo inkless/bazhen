@@ -100,8 +100,7 @@ pub struct StartTaskRequest {
     )]
     #[cfg_attr(feature = "schema", schemars(with = "bool"))]
     pub worktree: Option<bool>,
-    /// The task whose worktree it starts in, in place of its own task's. For the human and that
-    /// task's owner.
+    /// The task whose worktree it starts in, in place of its own task's.
     #[serde(
         default,
         deserialize_with = "bazhen_protocol::nullable::optional",
@@ -156,7 +155,7 @@ struct KeptStart<'a> {
 }
 
 /// `POST /v1/tasks/:id/start`: launches a new agent for an open task that nobody holds, and gives
-/// it the task, for the human or the agent that owns it.
+/// it the task.
 pub(crate) async fn start(
     State(core): State<RouteCore>,
     Extension(caller): Extension<Caller>,

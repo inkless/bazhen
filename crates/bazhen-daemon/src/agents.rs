@@ -922,8 +922,8 @@ impl Agents {
             })?
     }
 
-    /// Launches one agent, as `launch` does, for `by` when an agent launches it: the launch
-    /// records its launcher, and is refused past `by`'s limits.
+    /// Launches one agent, as `launch` does, for `by` when an agent launches it, which the launch
+    /// records.
     async fn launch_as(
         &self,
         req: &LaunchAgentRequest,

@@ -2051,7 +2051,7 @@
               "type": "null"
             }
           ],
-          "description": "The role its agent held on the task then; null for the human, and for an owner on none."
+          "description": "The role its agent held on the task then; null for the human, and for an agent on none."
         }
       },
       "required": [

@@ -864,9 +864,8 @@ pub struct Launch {
     /// by [`LayerTx::label_launched`]. All an agent has take
     /// at most [`LABELS_MAX_BYTES`](bazhen_protocol::names::LABELS_MAX_BYTES).
     pub labels: BTreeMap<LabelWord, LabelWord>,
-    /// The agent that launches it, if one does: the launch is recorded as that agent's, held to
-    /// its launch limits, in a folder beneath its own and in its permission mode, and answered
-    /// once it has settled. A launch made for an agent's call is always that agent's own.
+    /// The agent that launches it, if one does: the launch is recorded as that agent's, is in
+    /// its permission mode, and is answered once it has settled. A launch made for an agent's call is always that agent's own.
     pub by: Option<AgentId>,
     pub worktree: Worktree,
 }

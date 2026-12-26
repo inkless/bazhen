@@ -1,5 +1,5 @@
 //! Tasks made by request: once per idempotency key, and refused under a parent that isn't there or
-//! isn't open, or, for an agent, one it has no authority on.
+//! isn't open.
 
 use bazhen_daemon::layer::{LayerTx, Unavailable};
 use bazhen_protocol::edge::is_task_brief;
@@ -16,7 +16,7 @@ use super::task_events::{fields, int};
 use super::task_reads::{TaskReadError, TaskReads};
 
 /// A task the caller asks for, each field already held to the protocol's rules, its title
-/// trimmed: the human's, or an agent's, which owns it.
+/// trimmed: the human's or an agent's.
 #[derive(Clone, PartialEq, Eq)]
 pub(crate) struct NewTask {
     pub(crate) caller: Option<AgentId>,

@@ -683,7 +683,16 @@ impl<'a, 'i> Table<'a, 'i> {
             .map(|key| format!("\"{}\"", key.get_ref()))
             .collect();
         let s = if names.len() > 1 { "s" } else { "" };
-        let message = format!("Unrecognized key{s}: {}", names.join(", "));
+        let mut message = format!("Unrecognized key{s}: {}", names.join(", "));
+        let limits: Vec<&str> = names
+            .iter()
+            .map(String::as_str)
+            .filter(|name| self.path == "agents" && FORMER_LIMITS.contains(name))
+            .collect();
+        if !limits.is_empty() {
+            message.push_str(". Bazhen no longer limits what agents start, so delete ");
+            message.push_str(&limits.join(", "));
+        }
         let issue = Issue::new(&self.path, &message).or_at(first.span().start);
         self.add(Issue {
             setting: None,
@@ -691,6 +700,9 @@ impl<'a, 'i> Table<'a, 'i> {
         });
     }
 }
+
+/// Keys of `[agents]` that limited what agents start, quoted as a message has them.
+const FORMER_LIMITS: [&str; 2] = ["\"max_launched\"", "\"max_launch_depth\""];
 
 /// Read apart from the rest: nothing it holds stops the daemon.
 pub(super) const LAUNCHERS: &str = "launchers";

@@ -125,7 +125,7 @@ export const TaskNote = z.object({
   agentId: Id("agent").nullable(),
   /**
    * The role its agent held on the task when it wrote it; null for the human, and for an agent
-   * that held none there, which writes as the task's owner.
+   * that held none there.
    */
   role: Role.nullable(),
   text: z.string(),
