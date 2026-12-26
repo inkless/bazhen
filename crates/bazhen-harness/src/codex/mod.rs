@@ -346,11 +346,9 @@ impl Codex {
             t.files
                 .insert(call_key(&thread, &item), (thread.clone(), files));
         }
-        let run = signals::read_run(method, params);
-        if let Some(Observed::RunEnded { id }) = &run {
-            t.files.remove(&call_key(&thread, id));
+        if let Some(item) = signals::read_item_ended(method, params) {
+            t.files.remove(&call_key(&thread, item));
         }
-        out.extend(run.map(|fact| on(&thread, fact)));
         out
     }
 

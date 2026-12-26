@@ -15,7 +15,6 @@ pub(crate) mod limits;
 mod lines;
 pub(crate) mod mailbox;
 mod observed;
-pub(crate) mod quiet;
 mod waiters;
 
 use std::collections::HashMap;
@@ -100,8 +99,6 @@ pub(crate) struct Hooks {
     pub(crate) approvals: Arc<Approvals>,
     /// Each agent's latest stop its account's limit may explain.
     pub(crate) limits: Arc<Limits>,
-    /// Each agent's last step, and what it has running.
-    pub(crate) quiet: Arc<quiet::Watches>,
     /// The signs of life kept for starts not yet recorded.
     pub(crate) signs: Arc<Signs>,
     /// The status lines kept for starts not yet recorded.
@@ -865,7 +862,6 @@ impl Hooks {
             releases: Arc::default(),
             approvals,
             limits: Arc::default(),
-            quiet: Arc::default(),
             signs: Arc::default(),
             reports: Arc::default(),
             lines: Lines::default(),
@@ -1049,8 +1045,6 @@ impl Hooks {
         let subagent = origin.subagent.as_deref();
         let session = origin.session.as_ref().map(|session| session.id.as_str());
         let mut asked = None;
-        self.steps_in(shared, agent, source, (passes, subagent), observed)
-            .await;
         for keyed in observed {
             if !matches!(&keyed.key, Key::Agent(id) if id == agent) {
                 continue;
@@ -1117,8 +1111,13 @@ impl Hooks {
                     continue;
                 }
                 Observed::TurnFailed { prompt_id, error } => {
-                    let failed = (prompt_id.as_deref(), error.clone());
-                    self.turn_failed(shared, agent, failed).await?;
+                    let prompt = prompt_id.as_deref();
+                    self.mailbox.turn_ended(shared, agent, prompt, true).await?;
+                    let (agent, error) = (agent.clone(), error.clone());
+                    write(&shared.store, move |w| {
+                        w.turn_failed(&agent, error.as_deref())
+                    })
+                    .await?;
                     continue;
                 }
                 Observed::MessageObserved { use_id, sent } => {
@@ -1142,23 +1141,6 @@ impl Hooks {
             self.doing(shared, agent, doing).await?;
         }
         Ok(asked)
-    }
-
-    /// The agent's turn on `prompt` failed with `error`: the mail it took goes back, and the human
-    /// is told.
-    async fn turn_failed(
-        &self,
-        shared: &Shared,
-        agent: &AgentId,
-        (prompt, error): (Option<&str>, Option<String>),
-    ) -> Result<(), String> {
-        self.mailbox.turn_ended(shared, agent, prompt, true).await?;
-        let agent = agent.clone();
-        write(&shared.store, move |w| {
-            w.turn_failed(&agent, error.as_deref())
-        })
-        .await
-        .map(drop)
     }
 
     /// Records what the agent is now doing, `limited` where its account's limit stopped it.
@@ -1566,7 +1548,6 @@ impl Hooks {
     async fn replaced(&self, shared: &Shared, agent: &AgentId) {
         let _turn = self.turn(agent).await;
         self.tracker().replaced(agent);
-        self.quiet.forget(agent);
         self.waiters.release(agent);
         if let Err(why) = self.mailbox.session_started(shared, agent, false).await {
             tracing::warn!("bazhen: agent {agent}'s mail in flight stays as it was: {why}");
@@ -1642,11 +1623,6 @@ impl Hooks {
     /// Forgets the status lines of `agent`, which has closed.
     pub(crate) fn forget_lines(&self, agent: &AgentId) {
         self.lines.forget(agent);
-    }
-
-    /// Forgets the last step of `agent`, which has closed.
-    pub(crate) fn forget_steps(&self, agent: &AgentId) {
-        self.quiet.forget(agent);
     }
 
     /// Forgets the waiters of `agent`, which has closed, that were to ask again.

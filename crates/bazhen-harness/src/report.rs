@@ -237,14 +237,6 @@ pub enum Observed {
     ToolSettled {
         use_id: String,
     },
-    /// Something the agent's turn runs began, such as a command or a search, from a harness that
-    /// doesn't key it as the permission request about it: never the model's own words.
-    RunStarted {
-        id: String,
-    },
-    RunEnded {
-        id: String,
-    },
     /// A permission request the inbox can answer.
     ApprovalAsked {
         key: ToolKey,
@@ -353,8 +345,6 @@ impl std::fmt::Debug for Observed {
                 .debug_struct("ToolSettled")
                 .field("use_id", use_id)
                 .finish(),
-            Self::RunStarted { id } => with_id(f, "RunStarted", id),
-            Self::RunEnded { id } => with_id(f, "RunEnded", id),
             Self::ApprovalAsked {
                 key,
                 summary,

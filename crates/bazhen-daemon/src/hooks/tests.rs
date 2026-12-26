@@ -1886,7 +1886,6 @@ fn says_which_launcher_an_agent_whose_hooks_nothing_takes_was_started_through() 
 
 mod approvals;
 mod limits;
-mod quiet;
 mod readiness;
 mod respawn;
 mod usage;

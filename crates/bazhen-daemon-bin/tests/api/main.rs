@@ -42,7 +42,6 @@ mod one_answer;
 mod pairing;
 mod programs;
 mod prompt;
-mod quiet;
 mod readiness;
 mod readiness_codex;
 mod reminders;

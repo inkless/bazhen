@@ -474,8 +474,6 @@ pub enum AttentionKind {
     /// it leaves the wire with the POC, as `StateSnapshot.tasks` does.
     TaskDone,
     StuckStarting,
-    /// An agent in the middle of its work with nothing running has shown no new step for a while.
-    Quiet,
     /// A kind added after this build, kept as the daemon named it, so the whole answer it came in
     /// still reads and is written out again unchanged.
     #[serde(untagged)]
@@ -484,7 +482,7 @@ pub enum AttentionKind {
 
 impl AttentionKind {
     /// Every kind this build knows: all but `Unknown`.
-    pub const KNOWN: [Self; 8] = [
+    pub const KNOWN: [Self; 7] = [
         Self::Approval,
         Self::Question,
         Self::Failed,
@@ -492,18 +490,16 @@ impl AttentionKind {
         Self::Escalation,
         Self::TaskDone,
         Self::StuckStarting,
-        Self::Quiet,
     ];
 
     /// The kinds the core raises: every known kind but `escalation`, which the work layer raises,
     /// and `task_done`, which it raised in earlier builds. Both leave the wire with the POC.
-    pub const CORE: [Self; 6] = [
+    pub const CORE: [Self; 5] = [
         Self::Approval,
         Self::Question,
         Self::Failed,
         Self::Undeliverable,
         Self::StuckStarting,
-        Self::Quiet,
     ];
 
     /// The kind's name, as it is stored and written.
@@ -516,7 +512,6 @@ impl AttentionKind {
             Self::Escalation => "escalation",
             Self::TaskDone => "task_done",
             Self::StuckStarting => "stuck_starting",
-            Self::Quiet => "quiet",
             Self::Unknown(name) => name,
         }
     }

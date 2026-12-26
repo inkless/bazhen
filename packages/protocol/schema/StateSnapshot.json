@@ -720,8 +720,7 @@
               "undeliverable",
               "escalation",
               "task_done",
-              "stuck_starting",
-              "quiet"
+              "stuck_starting"
             ],
             "type": "string"
           },

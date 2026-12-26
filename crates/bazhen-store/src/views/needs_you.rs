@@ -455,7 +455,6 @@ fn item_kind<'k>(kind: &'k AttentionKind, kinds: &Kinds) -> (Urgency, &'k str, T
         AttentionKind::Approval => (Urgency::HoldsUp, "Approval", Tone::Attention),
         AttentionKind::Question => (Urgency::HoldsUp, "Question", Tone::Attention),
         AttentionKind::StuckStarting => (Urgency::HoldsUp, "Not started", Tone::Caution),
-        AttentionKind::Quiet => (Urgency::HoldsUp, "Gone quiet", Tone::Caution),
         AttentionKind::Failed => (Urgency::Failed, "Failed", Tone::Danger),
         AttentionKind::Undeliverable => (Urgency::Failed, "Not delivered", Tone::Danger),
         AttentionKind::Escalation => (Urgency::Rest, "Question", Tone::Attention),

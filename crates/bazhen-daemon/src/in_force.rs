@@ -333,7 +333,6 @@ fn waiting(config: &Config, started: &Config) -> impl Iterator<Item = String> + 
         deny_after: _,
         // The environment's alone, which doesn't change while the daemon runs.
         web_port: _,
-        quiet_after_ms: _,
         // Of the others.
         external_origins_from: _,
         pairing_required: _,

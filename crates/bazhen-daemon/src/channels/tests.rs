@@ -2215,36 +2215,6 @@ fn moves_the_agent_to_the_one_thread_its_title_names_and_applies_what_its_resume
     assert_eq!(moved, (true, true), "{:?}", f.bound_to(&f.agent));
 }
 
-#[test]
-fn has_an_agent_moved_to_a_thread_in_a_turn_go_quiet_only_from_the_next_turn_on() {
-    let f = fixture();
-    let turn = |method: &str, thread: &str, status: &str| {
-        let turn = json!({ "id": "u-1", "status": status });
-        notification(method, &json!({ "threadId": thread, "turn": turn }))
-    };
-    let told = runtime().block_on(async {
-        let (mut server, terminal, generation) = up_on_thread(&f).await;
-        say(&mut server, turn("turn/started", THREAD, "inProgress")).await;
-        say(&mut server, turn("turn/completed", THREAD, "completed")).await;
-        applied_so_far(&f, &mut server).await;
-        titled(&f, &terminal, generation, OTHER);
-        listed(&mut server, &[OTHER]).await;
-        resumed_as(&mut server, OTHER, "active").await;
-        until("what the resume said was never applied", || {
-            f.activity() == Some(ActivityValue::Working)
-        })
-        .await;
-        crate::hooks::quiet::look_now(&f.shared).await;
-        let moved = f.of("attention.opened").len();
-        say(&mut server, turn("turn/started", OTHER, "inProgress")).await;
-        applied_so_far(&f, &mut server).await;
-        crate::hooks::quiet::look_now(&f.shared).await;
-        (moved, f.of("attention.opened").len())
-    });
-    let on = f.bound_to(&f.agent);
-    assert_eq!((told, on.as_deref()), ((0, 1), Some(OTHER)));
-}
-
 /// The server says it compacted `thread`.
 async fn compacted(server: &mut Server, thread: &str) {
     let item = json!({ "type": "contextCompaction", "id": "item-1" });
@@ -3698,76 +3668,6 @@ fn finds_the_agent_and_its_session_in_one_writer_job_for_a_message() {
         ),
         (1, 1)
     );
-}
-
-/// Whether the agent has gone quiet once its server says nothing after `said`, on a turn it
-/// started, and then after its server went.
-fn quiet_after(said: &[(&str, &Value)]) -> (bool, bool) {
-    let f = fixture();
-    let turn = json!({ "threadId": STUB_SESSION, "turn": { "id": "u-1", "status": "inProgress" } });
-    let told = || {
-        runtime().block_on(crate::hooks::quiet::look_now(&f.shared));
-        f.of("attention.opened").len()
-    };
-    let say = |method: &str, params: &Value| {
-        runtime().block_on(async {
-            let (on, _inbox, _server, _dir) = connection(&f).await;
-            let message = Inbound::Notification {
-                method: method.to_owned(),
-                params: Some(params.clone()),
-            };
-            super::inbound(&f.shared, &f.clocks(), message, on)
-                .await
-                .unwrap();
-        });
-    };
-    say("turn/started", &turn);
-    for (method, params) in said {
-        say(method, params);
-    }
-    let quiet = told() == 1;
-    say(
-        "item/agentMessage/delta",
-        &json!({ "threadId": STUB_SESSION, "delta": "x" }),
-    );
-    f.heard(Event::Disconnected(Vec::new()));
-    (quiet, told() > usize::from(quiet))
-}
-
-#[test]
-fn tells_of_an_agent_whose_server_goes_quiet_in_a_turn_unless_it_runs_something_or_went_away() {
-    let item =
-        |kind: &str| json!({ "threadId": STUB_SESSION, "item": { "type": kind, "id": "i-1" } });
-    let (command, words) = (item("commandExecution"), item("agentMessage"));
-    assert_eq!(
-        [
-            quiet_after(&[]),
-            quiet_after(&[("item/started", &words)]),
-            quiet_after(&[("item/started", &command)]),
-            quiet_after(&[("item/started", &command), ("item/completed", &command)]),
-        ],
-        [(true, false), (true, false), (false, false), (true, false)]
-    );
-}
-
-#[test]
-fn closes_the_item_of_a_quiet_agent_at_the_first_word_its_model_streams() {
-    let f = fixture();
-    let agent = f.agent.clone();
-    runtime().block_on(async {
-        f.shared
-            .store
-            .run(move |store| store.write(|w| w.went_quiet(&agent, "s")))
-            .await
-            .unwrap()
-            .unwrap();
-        crate::hooks::quiet::take_over(&f.shared).await;
-    });
-    let delta = json!({ "threadId": STUB_SESSION, "delta": "x" });
-    let method = "item/agentMessage/delta";
-    // The first finds the agent and closes the item; the next only finds the agent.
-    let jobs = [(); 2].map(|()| jobs_for_inbound(&f, method, delta.clone()));
-    assert_eq!((jobs, f.of("attention.closed").len()), ([2, 1], 1));
 }
 
 /// The sessions a report's facts name are each looked up in one writer job together, not one each.
