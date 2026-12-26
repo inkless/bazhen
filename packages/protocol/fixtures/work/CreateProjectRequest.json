@@ -64,5 +64,40 @@
       "name": "Bazhen",
       "prefix": "bz"
     }
+  },
+  {
+    "name": "with no worktrees",
+    "parsed": {
+      "folder": "~/src/bazhen",
+      "idempotencyKey": "k-3",
+      "name": "Bazhen",
+      "worktrees": false
+    },
+    "wire": {
+      "folder": "~/src/bazhen",
+      "idempotencyKey": "k-3",
+      "name": "Bazhen",
+      "worktrees": false
+    }
+  },
+  {
+    "name": "with no worktrees, with a field no version defines in each of its objects",
+    "parsed": {
+      "folder": "~/src/bazhen",
+      "idempotencyKey": "k-3",
+      "name": "Bazhen",
+      "worktrees": false
+    },
+    "wire": {
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      },
+      "folder": "~/src/bazhen",
+      "idempotencyKey": "k-3",
+      "name": "Bazhen",
+      "worktrees": false
+    }
   }
 ]

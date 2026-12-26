@@ -38,7 +38,7 @@ pub use link_script::{LinksScriptAnswer, check_links};
 pub use projects::{
     ChangeProjectFolderRequest, ChooseProjectPrefixRequest, CreateProjectRequest,
     ForgetProjectRequest, MoveProjectRequest, PROJECT_FOLDER_MAX_BYTES, PROJECT_NAME_MAX_CHARS,
-    Project, ProjectCommandResponse, ProjectId,
+    Project, ProjectCommandResponse, ProjectId, SetProjectWorktreesRequest,
 };
 pub use task_verbs::escalate::{AnswerEscalationRequest, PassEscalationRequest};
 pub use task_verbs::link::{

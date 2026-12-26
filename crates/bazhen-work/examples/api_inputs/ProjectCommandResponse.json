@@ -5,6 +5,7 @@
       "projectId": "proj_01a29b14fb667dcc9ca4bfa06814e42d",
       "name": "Bazhen",
       "folder": "/home/me/bazhen",
+      "worktrees": true,
       "eventIds": [7]
     }
   },
@@ -15,6 +16,7 @@
       "name": "Bazhen",
       "folder": "/home/me/bazhen",
       "prefix": "BZ",
+      "worktrees": true,
       "eventIds": [8]
     }
   },
@@ -24,6 +26,7 @@
       "projectId": "proj_01a29b14fb667dcc9ca4bfa06814e42d",
       "name": "Bazhen",
       "folder": "/home/me/bazhen",
+      "worktrees": false,
       "eventIds": []
     }
   },
@@ -33,10 +36,20 @@
       "projectId": "proj_01a29b14fb667dcc9ca4bfa06814e42d",
       "name": "Bazhen",
       "folder": "/home/me/bazhen",
+      "worktrees": true,
       "eventIds": [7],
       "fieldFromANewerDaemon": {
         "any": [1]
       }
+    }
+  },
+  {
+    "name": "from before worktrees",
+    "wire": {
+      "projectId": "proj_01a29b14fb667dcc9ca4bfa06814e42d",
+      "name": "Bazhen",
+      "folder": "/home/me/bazhen",
+      "eventIds": [7]
     }
   }
 ]

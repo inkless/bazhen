@@ -73,6 +73,9 @@ pub struct ProjectRow {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(with = "String"))]
     pub prefix: Option<String>,
+    /// Whether an agent started on a task in it gets a git worktree.
+    #[serde(default = "crate::projects::worktrees_on")]
+    pub worktrees: bool,
     /// When it was made.
     #[cfg_attr(
         feature = "schema",
@@ -93,7 +96,8 @@ fn projects(
     let shown = i64::try_from(PROJECTS_SHOWN).unwrap_or(i64::MAX);
     let projects = gated.query_map(
         "SELECT id, name, folder, created_at,
-           (SELECT prefix FROM task_prefixes WHERE project_key = name_key AND current = 1)
+           (SELECT prefix FROM task_prefixes WHERE project_key = name_key AND current = 1),
+           worktrees
          FROM projects ORDER BY place, name_key LIMIT ?",
         [shown],
         |row| {
@@ -103,6 +107,7 @@ fn projects(
                 folder: row.get(2)?,
                 created_at: row.get(3)?,
                 prefix: row.get(4)?,
+                worktrees: row.get(5)?,
             })
         },
     )?;

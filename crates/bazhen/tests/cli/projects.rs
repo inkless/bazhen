@@ -1,5 +1,5 @@
 //! `bazhen projects`: list the projects, make one, give one another folder, choose the letters its
-//! tasks' ids start with and forget one.
+//! tasks' ids start with, turn its worktrees on or off and forget one.
 
 use bazhen::bazhen_protocol::views::ViewResponse;
 use serde_json::{Value, json};
@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 use crate::support::{KEY, Res, Scene, masked};
 
 const P1: &str = "proj_0190c3b2a1d47a3b8c1d2e3f4a5b6c71";
+const P2: &str = "proj_0190c3b2a1d47a3b8c1d2e3f4a5b6c72";
 
 /// The daemon answering `route` with `events` for the project as it keeps it, whatever was asked.
 fn takes(s: &Scene, route: &str, events: &[u64]) -> Res<()> {
@@ -170,12 +171,66 @@ fn prefix_sends_the_letters_and_says_those_the_daemon_kept_and_list_shows_them()
 }
 
 #[test]
+fn worktrees_turns_them_on_or_off_and_says_what_changed_and_list_shows_which() -> Res<()> {
+    let s = Scene::new()?;
+    let route = "POST /v1/projects/my%20APP/worktrees";
+    let row =
+        |id: &str, on: bool| json!({ "id": id, "name": "n", "folder": "/w", "worktrees": on });
+    showing(&s, &json!([row(P1, true), row(P2, false)]), 2)?;
+    takes(&s, route, &[9])?;
+    let off = s.bazhen(&["projects", "worktrees", "my APP", "off"])?;
+    let on = s.bazhen(&["projects", "worktrees", "my APP", "on"])?;
+    takes(&s, route, &[])?;
+    let same = s.bazhen(&["projects", "worktrees", "my APP", "off"])?;
+    let listed = s.bazhen(&["projects"])?;
+    assert_eq!(
+        [off.stdout, on.stdout, same.stdout, listed.stdout],
+        [
+            "worktrees are now off for My app; those there are stay\n".to_owned(),
+            "worktrees are now on for My app; those there are stay\n".to_owned(),
+            "worktrees are off for My app already\n".to_owned(),
+            format!("n  {P1}  /w  worktrees on\nn  {P2}  /w  worktrees off\n"),
+        ]
+    );
+    assert_eq!(
+        [
+            masked(&s.daemon.body(route, 0)?),
+            masked(&s.daemon.body(route, 1)?)
+        ],
+        [false, true].map(|on| json!({ "idempotencyKey": KEY, "worktrees": on }))
+    );
+    Ok(())
+}
+
+#[test]
+fn add_says_a_project_is_to_have_no_worktrees_only_when_told() -> Res<()> {
+    let s = Scene::new()?;
+    takes(&s, "POST /v1/projects", &[5])?;
+    let added = s.bazhen(&["projects", "add", "Home", "~/app", "--no-worktrees"])?;
+    assert_eq!(added.code, 0, "{}", added.stderr);
+    assert_eq!(
+        masked(&s.daemon.body("POST /v1/projects", 0)?),
+        json!({ "idempotencyKey": KEY, "name": "Home", "folder": "~/app", "worktrees": false })
+    );
+    Ok(())
+}
+
+#[test]
 fn refuses_a_missing_folder_a_word_too_many_and_an_option_it_hasnt_sending_nothing() -> Res<()> {
     let s = Scene::new()?;
     let refused: &[(&[&str], &str)] = &[
         (&["projects", "add", "a"], "missing the project's folder"),
         (&["projects", "folder"], "missing the project"),
         (&["projects", "prefix", "a"], "missing the letters"),
+        (&["projects", "worktrees", "a"], "missing on or off"),
+        (
+            &["projects", "worktrees", "a", "yes"],
+            "projects worktrees takes on or off, not yes",
+        ),
+        (
+            &["projects", "folder", "a", "/w", "--no-worktrees"],
+            "projects folder takes no --no-worktrees",
+        ),
         (
             &["projects", "add", "a", "/w", "b"],
             "projects add takes no b",

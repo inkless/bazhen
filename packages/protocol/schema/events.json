@@ -1810,6 +1810,20 @@
       "type": "object"
     }
   },
+  "project.worktrees_set": {
+    "entity": "project",
+    "payload": {
+      "properties": {
+        "worktrees": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "worktrees"
+      ],
+      "type": "object"
+    }
+  },
   "task.created": {
     "entity": "task",
     "payload": {

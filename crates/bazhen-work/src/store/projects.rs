@@ -3,7 +3,9 @@
 //! human's order alone. It has an empty name and folder, and nothing but a move finds it.
 
 use bazhen_daemon::layer::{ActingCore, LayerTx, Unavailable};
-use bazhen_protocol::events::{FolderChanged, FolderNamed, Noted, PlaceChanged, PrefixChosen};
+use bazhen_protocol::events::{
+    FolderChanged, FolderNamed, Noted, PlaceChanged, PrefixChosen, WorktreesSet,
+};
 use bazhen_store::{AppendError, Gated, LayerEvent, OnceError, Recorded};
 use rusqlite::OptionalExtension;
 use serde::Serialize;
@@ -19,6 +21,7 @@ pub(crate) enum ProjectChange {
         name: String,
         folder: String,
         prefix: Option<String>,
+        worktrees: bool,
     },
     SetFolder {
         project: String,
@@ -27,6 +30,10 @@ pub(crate) enum ProjectChange {
     ChoosePrefix {
         project: String,
         prefix: String,
+    },
+    SetWorktrees {
+        project: String,
+        worktrees: bool,
     },
     /// `before` is a project's id; none for the end.
     Move {
@@ -86,13 +93,41 @@ struct Found {
     id: String,
     name: String,
     folder: String,
+    worktrees: bool,
+}
+
+impl Found {
+    /// The project as it is now kept, after `event_ids`.
+    fn answer(
+        self,
+        tx: &LayerTx<'_>,
+        event_ids: Vec<u64>,
+    ) -> Result<ProjectCommandResponse, ProjectError> {
+        Ok(ProjectCommandResponse {
+            project_id: self.id,
+            prefix: current_prefix(tx, &self.name)?,
+            name: self.name,
+            folder: self.folder,
+            worktrees: self.worktrees,
+            event_ids,
+        })
+    }
+}
+
+/// [`find`], where there has to be one.
+///
+/// # Errors
+///
+/// [`ProjectError::NoProject`] where it names none.
+fn named(gated: &Gated<'_>, reference: &str) -> Result<Found, ProjectError> {
+    find(gated, reference)?.ok_or_else(|| ProjectError::NoProject(reference.to_owned()))
 }
 
 /// The project `reference` names, by its id or by its name in any case.
 fn find(gated: &Gated<'_>, reference: &str) -> rusqlite::Result<Option<Found>> {
     gated
         .query_row(
-            "SELECT id, name, folder FROM projects
+            "SELECT id, name, folder, worktrees FROM projects
              WHERE (id = ? OR name_key = ?) AND name_key <> ''",
             (reference, name_key(reference)),
             |row| {
@@ -100,6 +135,7 @@ fn find(gated: &Gated<'_>, reference: &str) -> rusqlite::Result<Option<Found>> {
                     id: row.get(0)?,
                     name: row.get(1)?,
                     folder: row.get(2)?,
+                    worktrees: row.get(3)?,
                 })
             },
         )
@@ -210,9 +246,13 @@ fn made(tx: &LayerTx<'_>, change: &ProjectChange) -> Result<ProjectCommandRespon
             name,
             folder,
             prefix,
-        } => create(tx, name, folder, prefix.as_deref()),
+            worktrees,
+        } => create(tx, name, folder, prefix.as_deref(), *worktrees),
         ProjectChange::SetFolder { project, folder } => set_folder(tx, project, folder),
         ProjectChange::ChoosePrefix { project, prefix } => choose_prefix(tx, project, prefix),
+        ProjectChange::SetWorktrees { project, worktrees } => {
+            set_worktrees(tx, project, *worktrees)
+        }
         ProjectChange::Move { project, before } => move_before(tx, project, before.as_deref()),
         ProjectChange::Forget { project } => forget(tx, project),
     }
@@ -223,6 +263,7 @@ pub(crate) fn create(
     name: &str,
     folder: &str,
     prefix: Option<&str>,
+    worktrees: bool,
 ) -> Result<ProjectCommandResponse, ProjectError> {
     if let Some(taken) = find(tx, name)? {
         return Err(ProjectError::Taken(taken.name));
@@ -253,13 +294,9 @@ pub(crate) fn create(
     if let Some(prefix) = prefix {
         event_ids.extend(give_prefix(tx, id.as_str(), name, prefix)?);
     }
-    Ok(ProjectCommandResponse {
-        project_id: id.as_str().to_owned(),
-        name: name.to_owned(),
-        folder: folder.to_owned(),
-        prefix: current_prefix(tx, name)?,
-        event_ids,
-    })
+    let mut made = named(tx, id.as_str())?;
+    event_ids.extend(give_worktrees(tx, &mut made, worktrees)?);
+    made.answer(tx, event_ids)
 }
 
 fn set_folder(
@@ -267,7 +304,7 @@ fn set_folder(
     project: &str,
     folder: &str,
 ) -> Result<ProjectCommandResponse, ProjectError> {
-    let found = find(tx, project)?.ok_or_else(|| ProjectError::NoProject(project.to_owned()))?;
+    let mut found = named(tx, project)?;
     let mut event_ids = Vec::new();
     if found.folder != folder {
         let changed = FolderChanged {
@@ -278,14 +315,9 @@ fn set_folder(
             "UPDATE projects SET folder = ? WHERE id = ?",
             (folder, &found.id),
         )?;
+        folder.clone_into(&mut found.folder);
     }
-    Ok(ProjectCommandResponse {
-        project_id: found.id,
-        prefix: current_prefix(tx, &found.name)?,
-        name: found.name,
-        folder: folder.to_owned(),
-        event_ids,
-    })
+    found.answer(tx, event_ids)
 }
 
 /// Gives the project `id`, named `name`, the letters `prefix`, and says so in the event answered;
@@ -313,17 +345,47 @@ fn choose_prefix(
     project: &str,
     prefix: &str,
 ) -> Result<ProjectCommandResponse, ProjectError> {
-    let found = find(tx, project)?.ok_or_else(|| ProjectError::NoProject(project.to_owned()))?;
+    let found = named(tx, project)?;
     let event_ids = give_prefix(tx, &found.id, &found.name, prefix)?
         .into_iter()
         .collect();
-    Ok(ProjectCommandResponse {
-        project_id: found.id,
-        name: found.name,
-        folder: found.folder,
-        prefix: Some(prefix.to_owned()),
-        event_ids,
-    })
+    found.answer(tx, event_ids)
+}
+
+/// Sets whether agents on tasks in `found` get worktrees, and says so in the event answered; none
+/// where it was so already.
+fn give_worktrees(
+    tx: &LayerTx<'_>,
+    found: &mut Found,
+    worktrees: bool,
+) -> Result<Option<u64>, ProjectError> {
+    if found.worktrees == worktrees {
+        return Ok(None);
+    }
+    let set = append(
+        tx,
+        "project.worktrees_set",
+        &found.id,
+        &WorktreesSet { worktrees },
+    )?;
+    tx.execute(
+        "UPDATE projects SET worktrees = ? WHERE id = ?",
+        (worktrees, &found.id),
+    )?;
+    found.worktrees = worktrees;
+    Ok(Some(set.id))
+}
+
+fn set_worktrees(
+    tx: &LayerTx<'_>,
+    project: &str,
+    worktrees: bool,
+) -> Result<ProjectCommandResponse, ProjectError> {
+    let mut found = named(tx, project)?;
+    let event_ids = give_worktrees(tx, &mut found, worktrees)?
+        .into_iter()
+        .collect();
+    found.answer(tx, event_ids)
 }
 
 /// Puts `project`, or No project by its id, right before the one whose id is `before`, or last, and
@@ -339,6 +401,7 @@ fn move_before(
             id: project.to_owned(),
             name: String::new(),
             folder: String::new(),
+            worktrees: true,
         },
         found => found.ok_or_else(|| ProjectError::NoProject(project.to_owned()))?,
     };
@@ -369,24 +432,12 @@ fn move_before(
             tx.execute("UPDATE projects SET place = ? WHERE id = ?", (place, id))?;
         }
     }
-    Ok(ProjectCommandResponse {
-        project_id: found.id,
-        prefix: current_prefix(tx, &found.name)?,
-        name: found.name,
-        folder: found.folder,
-        event_ids,
-    })
+    found.answer(tx, event_ids)
 }
 
 fn forget(tx: &LayerTx<'_>, project: &str) -> Result<ProjectCommandResponse, ProjectError> {
-    let found = find(tx, project)?.ok_or_else(|| ProjectError::NoProject(project.to_owned()))?;
+    let found = named(tx, project)?;
     let recorded = append(tx, "project.forgotten", &found.id, &Noted {})?;
     tx.execute("DELETE FROM projects WHERE id = ?", [&found.id])?;
-    Ok(ProjectCommandResponse {
-        project_id: found.id,
-        prefix: current_prefix(tx, &found.name)?,
-        name: found.name,
-        folder: found.folder,
-        event_ids: vec![recorded.id],
-    })
+    found.answer(tx, vec![recorded.id])
 }

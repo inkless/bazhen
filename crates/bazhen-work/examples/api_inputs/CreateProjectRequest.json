@@ -38,5 +38,26 @@
         "any": [1]
       }
     }
+  },
+  {
+    "name": "with no worktrees",
+    "wire": {
+      "idempotencyKey": "k-3",
+      "name": "Bazhen",
+      "folder": "~/src/bazhen",
+      "worktrees": false
+    }
+  },
+  {
+    "name": "with no worktrees, with a field no version defines in each of its objects",
+    "wire": {
+      "idempotencyKey": "k-3",
+      "name": "Bazhen",
+      "folder": "~/src/bazhen",
+      "worktrees": false,
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
   }
 ]

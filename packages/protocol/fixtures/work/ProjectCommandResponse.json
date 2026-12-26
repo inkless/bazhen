@@ -7,7 +7,8 @@
       ],
       "folder": "/home/me/bazhen",
       "name": "Bazhen",
-      "projectId": "proj_01a29b14fb667dcc9ca4bfa06814e42d"
+      "projectId": "proj_01a29b14fb667dcc9ca4bfa06814e42d",
+      "worktrees": true
     },
     "wire": {
       "eventIds": [
@@ -15,7 +16,8 @@
       ],
       "folder": "/home/me/bazhen",
       "name": "Bazhen",
-      "projectId": "proj_01a29b14fb667dcc9ca4bfa06814e42d"
+      "projectId": "proj_01a29b14fb667dcc9ca4bfa06814e42d",
+      "worktrees": true
     }
   },
   {
@@ -27,7 +29,8 @@
       "folder": "/home/me/bazhen",
       "name": "Bazhen",
       "prefix": "BZ",
-      "projectId": "proj_01a29b14fb667dcc9ca4bfa06814e42d"
+      "projectId": "proj_01a29b14fb667dcc9ca4bfa06814e42d",
+      "worktrees": true
     },
     "wire": {
       "eventIds": [
@@ -36,7 +39,8 @@
       "folder": "/home/me/bazhen",
       "name": "Bazhen",
       "prefix": "BZ",
-      "projectId": "proj_01a29b14fb667dcc9ca4bfa06814e42d"
+      "projectId": "proj_01a29b14fb667dcc9ca4bfa06814e42d",
+      "worktrees": true
     }
   },
   {
@@ -45,13 +49,15 @@
       "eventIds": [],
       "folder": "/home/me/bazhen",
       "name": "Bazhen",
-      "projectId": "proj_01a29b14fb667dcc9ca4bfa06814e42d"
+      "projectId": "proj_01a29b14fb667dcc9ca4bfa06814e42d",
+      "worktrees": false
     },
     "wire": {
       "eventIds": [],
       "folder": "/home/me/bazhen",
       "name": "Bazhen",
-      "projectId": "proj_01a29b14fb667dcc9ca4bfa06814e42d"
+      "projectId": "proj_01a29b14fb667dcc9ca4bfa06814e42d",
+      "worktrees": false
     }
   },
   {
@@ -62,7 +68,8 @@
       ],
       "folder": "/home/me/bazhen",
       "name": "Bazhen",
-      "projectId": "proj_01a29b14fb667dcc9ca4bfa06814e42d"
+      "projectId": "proj_01a29b14fb667dcc9ca4bfa06814e42d",
+      "worktrees": true
     },
     "wire": {
       "eventIds": [
@@ -73,6 +80,27 @@
           1
         ]
       },
+      "folder": "/home/me/bazhen",
+      "name": "Bazhen",
+      "projectId": "proj_01a29b14fb667dcc9ca4bfa06814e42d",
+      "worktrees": true
+    }
+  },
+  {
+    "name": "from before worktrees",
+    "parsed": {
+      "eventIds": [
+        7
+      ],
+      "folder": "/home/me/bazhen",
+      "name": "Bazhen",
+      "projectId": "proj_01a29b14fb667dcc9ca4bfa06814e42d",
+      "worktrees": true
+    },
+    "wire": {
+      "eventIds": [
+        7
+      ],
       "folder": "/home/me/bazhen",
       "name": "Bazhen",
       "projectId": "proj_01a29b14fb667dcc9ca4bfa06814e42d"

@@ -550,6 +550,9 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-work/src/projects.rs::choose_prefix" = """\
   hands its body to edge::edge for ChooseProjectPrefixRequest, which the work layer's projects target \
   fuzzes; reads the path only as text, a project's id or name, for the store to look up"""
+"crates/bazhen-work/src/projects.rs::set_worktrees" = """\
+  hands its body to edge::edge for SetProjectWorktreesRequest, which the work layer's projects target \
+  fuzzes; reads the path only as text, a project's id or name, for the store to look up"""
 "crates/bazhen-work/src/projects.rs::move_before" = """\
   hands its body to edge::edge for MoveProjectRequest, which the work layer's projects target \
   fuzzes; reads the path only as text, a project's id or name, for the store to look up"""

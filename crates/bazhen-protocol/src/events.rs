@@ -284,6 +284,7 @@ pub const WORK_EVENT_KINDS: &[EventKind] = &[
     of_work("project.created", "project", &["name", "folder"]),
     of_work("project.folder_changed", "project", &["folder"]),
     of_work("project.prefix_chosen", "project", &["prefix"]),
+    of_work("project.worktrees_set", "project", &["worktrees"]),
     of_work("project.moved", "project", &["before"]),
     of_work("project.forgotten", "project", &[]),
 ];
@@ -715,6 +716,15 @@ pub struct PrefixChosen {
     pub prefix: String,
 }
 
+/// The payload of `project.worktrees_set`: whether an agent started on a task in it gets a git
+/// worktree from now on.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "WorktreesSet")]
+pub struct WorktreesSet {
+    pub worktrees: bool,
+}
+
 /// The payload of `project.moved`: the project it now comes right before in the human's order, or
 /// none where it comes last.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -797,6 +807,7 @@ crate::object::objects!(
     FolderNamed,
     FolderChanged,
     PrefixChosen,
+    WorktreesSet,
     PlaceChanged,
     AttachmentStarted,
     AttachmentEnded,

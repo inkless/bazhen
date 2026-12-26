@@ -4639,6 +4639,30 @@
     }
   },
   {
+    "name": "a project's worktrees turned off",
+    "wire": {
+      "type": "project.worktrees_set",
+      "payload": {
+        "worktrees": false
+      }
+    }
+  },
+  {
+    "name": "a project's worktrees turned off, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "project.worktrees_set",
+      "payload": {
+        "worktrees": false,
+        "fieldFromANewerDaemon": {
+          "any": [1]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
     "name": "a project moved before another",
     "wire": {
       "type": "project.moved",

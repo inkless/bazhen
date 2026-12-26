@@ -179,14 +179,17 @@ closed a shell whose server can't be shown gone. wait exits as agents wait does.
 
 pub(crate) const PROJECTS_USAGE: &str = "usage:
   bazhen projects [list] [--json]
-  bazhen projects add <name> <folder> [--json]
+  bazhen projects add <name> <folder> [--no-worktrees] [--json]
   bazhen projects folder <project> <folder> [--json]
   bazhen projects prefix <project> <letters> [--json]
+  bazhen projects worktrees <project> on|off [--json]
   bazhen projects forget <project> [--json]
 A project is a name to start agents under and the folder they start in. <project> is a project's
 name, in any case, or its id. folder gives it another folder. prefix has the ids of its new tasks
-start with the 2 to 4 letters given, as LK-214; the tasks there are keep theirs. forget leaves its
-agents, its folder and what is in it as they are.";
+start with the 2 to 4 letters given, as LK-214; the tasks there are keep theirs. worktrees says
+whether each agent started on a task in it gets a git worktree of its own, as it does until you turn
+that off; the worktrees there are stay. forget leaves its agents, its folder and what is in it as
+they are.";
 
 pub(crate) const EVENTS_USAGE: &str = "usage:
   bazhen events follow [--after <event>] [--json]
@@ -313,7 +316,10 @@ fn route(p: &args::Parsed) -> Option<(Handler, usize)> {
         ("inbox", Some("escalate" | "answer" | "pass")) => (Fleet(INBOX_USAGE), 1),
         ("roles", None | Some("list")) => (Fleet(ROLES_USAGE), 0),
         ("shells", None | Some("list" | "open" | "close")) => (Shells, 0),
-        ("projects", None | Some("list" | "add" | "folder" | "prefix" | "forget")) => (Projects, 0),
+        (
+            "projects",
+            None | Some("list" | "add" | "folder" | "prefix" | "worktrees" | "forget"),
+        ) => (Projects, 0),
         ("shells", Some("wait")) => (Wait(waits::Noun::Shell), 1),
         ("events", Some("follow")) => (Follow, 0),
         ("terminals", Some("attach")) => (Attach, 1),

@@ -21,6 +21,10 @@
           },
           "prefix": {
             "type": "string"
+          },
+          "worktrees": {
+            "default": true,
+            "type": "boolean"
           }
         },
         "required": [

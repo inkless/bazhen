@@ -2809,6 +2809,30 @@
       "properties": {
         "payload": {
           "properties": {
+            "worktrees": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "worktrees"
+          ],
+          "type": "object"
+        },
+        "type": {
+          "const": "project.worktrees_set",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "payload"
+      ],
+      "type": "object"
+    },
+    {
+      "properties": {
+        "payload": {
+          "properties": {
             "before": {
               "type": [
                 "string",

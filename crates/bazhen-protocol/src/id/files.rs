@@ -1239,6 +1239,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/SendMessageResponse.json"),
     ),
     (
+        "SetProjectWorktreesRequest.json",
+        include_str!("../../../../packages/protocol/schema/SetProjectWorktreesRequest.json"),
+    ),
+    (
         "SetTaskRequest.json",
         include_str!("../../../../packages/protocol/schema/SetTaskRequest.json"),
     ),

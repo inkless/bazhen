@@ -47,7 +47,7 @@ pub(crate) fn make(tx: &StartTx<'_, '_>) -> Result<(), HookError> {
         if !is_project_name(&name) || folder.len() > PROJECT_FOLDER_MAX_BYTES {
             continue;
         }
-        match create(tx, &name, folder, None) {
+        match create(tx, &name, folder, None, true) {
             Ok(_) | Err(ProjectError::Taken(_)) => {}
             Err(err) => return Err(err.into()),
         }
