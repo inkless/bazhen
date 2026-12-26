@@ -33,6 +33,9 @@ pub struct FolderFile {
     /// When it was last written to.
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Timestamp"))]
     pub modified_at: String,
+    /// Whether it holds old versions of another file, which a rule for keeping those made. It is told
+    /// by where it is and what it is called.
+    pub kept: bool,
 }
 
 /// A folder of the notebook whose files belong together: a task's, an agent's own, or any other as

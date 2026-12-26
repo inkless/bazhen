@@ -27,6 +27,7 @@ const file = (over: Partial<FolderFile> = {}): FolderFile => ({
   address: "tasks/a/plan.md",
   bytes: 4,
   modifiedAt: "2026-12-20T10:00:00.000Z",
+  kept: false,
   ...over,
 });
 const list = (...files: FolderFile[]): FolderFiles => ({ files, more: false });

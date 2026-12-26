@@ -533,13 +533,38 @@ pub(crate) fn keep(layers: &[Layer]) -> Result<Vec<Rule>, String> {
 /// The folder each agent may use beyond the one it is launched in, as the layer that gives one
 /// names it.
 #[derive(Debug, Clone, Default)]
-pub struct Folders(Option<(FolderOf, PathBuf)>);
+pub struct Folders(Option<FoldersOf>);
+
+/// What a layer's folders are found and listed by.
+#[derive(Clone)]
+struct FoldersOf {
+    of: FolderOf,
+    served: PathBuf,
+    /// Answers the rules old versions are kept by, asked at each list.
+    rules: KeptBy,
+}
+
+impl fmt::Debug for FoldersOf {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("FoldersOf")
+            .field("served", &self.served)
+            .finish_non_exhaustive()
+    }
+}
+
+/// Answers the rules old versions are kept by, as they are when it is asked.
+pub(crate) type KeptBy = Arc<dyn Fn() -> Arc<[Rule]> + Send + Sync>;
 
 impl Folders {
+    /// The same, with old versions told by the rules `rules` answers, and not by the layers' own.
+    pub(crate) fn kept_by(self, rules: KeptBy) -> Self {
+        Self(self.0.map(|given| FoldersOf { rules, ..given }))
+    }
+
     /// The folder of an agent in `project`, made if it isn't there. One it can't be given is said in
     /// the daemon's log, and its agent goes without: it can still do its work.
     pub(crate) fn of(&self, project: &str) -> Option<String> {
-        let (of, served) = self.0.as_ref()?;
+        let FoldersOf { of, served, .. } = self.0.as_ref()?;
         made(*of, served, project, Path::new(""))
             .inspect_err(|err| {
                 tracing::warn!(
@@ -557,7 +582,7 @@ impl Folders {
     ///
     /// Why it can't be made, as a part of it that is a link; the parts before that one stay.
     pub fn make(&self, project: &str, below: &Path) -> std::io::Result<Option<String>> {
-        let Some((of, served)) = &self.0 else {
+        let Some(FoldersOf { of, served, .. }) = &self.0 else {
             return Ok(None);
         };
         made(*of, served, project, below).map(Some)
@@ -566,7 +591,7 @@ impl Folders {
     /// The folder [`Folders::make`] would make, where it is there already.
     #[must_use]
     pub fn there(&self, project: &str, below: &Path) -> Option<String> {
-        let (of, served) = self.0.as_ref()?;
+        let FoldersOf { of, served, .. } = self.0.as_ref()?;
         let folder = of(&served.canonicalize().ok()?, project).join(below);
         let same = folder.is_dir() && folder.canonicalize().ok()? == folder;
         folder.into_os_string().into_string().ok().filter(|_| same)
@@ -584,7 +609,7 @@ impl Folders {
         below: &Path,
         first: &[&str],
     ) -> std::io::Result<FolderFiles> {
-        let Some((of, served)) = &self.0 else {
+        let Some(FoldersOf { of, served, rules }) = &self.0 else {
             return Ok(FolderFiles::default());
         };
         let served = match served.canonicalize() {
@@ -597,7 +622,7 @@ impl Folders {
         let below = folder
             .strip_prefix(&served)
             .map_err(std::io::Error::other)?;
-        listing::list(&served, below, first)
+        listing::list(&served, below, first, &rules())
     }
 }
 
@@ -2347,10 +2372,16 @@ pub(crate) fn reminds(layers: &[Layer], config: &Path) -> Result<Option<Reminds>
 ///
 /// # Errors
 ///
-/// A line naming the first two layers that both give it.
+/// A line naming the first two layers that both give it, or the one whose rule for keeping old
+/// versions can't be used.
 pub(crate) fn folders(layers: &[Layer], served: &Path, linkless: bool) -> Result<Folders, String> {
-    given_by_one(layers, "an agent's folder", |layer| layer.folder)
-        .map(|of| Folders(of.filter(|_| linkless).map(|of| (of, served.to_owned()))))
+    let of = given_by_one(layers, "an agent's folder", |layer| layer.folder)?;
+    let shipped: Arc<[Rule]> = keep(layers)?.into();
+    Ok(Folders(of.filter(|_| linkless).map(|of| FoldersOf {
+        of,
+        served: served.to_owned(),
+        rules: Arc::new(move || Arc::clone(&shipped)),
+    })))
 }
 
 /// What `given` reads from the one of `layers` that gives `what`, if one does.
@@ -3219,6 +3250,35 @@ mod tests {
             folders.make("p", Path::new("t")).unwrap().is_some()
         });
         assert_eq!(made, [true, false]);
+    }
+
+    #[test]
+    fn marks_old_versions_by_the_layers_rules_and_by_the_user_s_once_those_are_in_force() {
+        let served = crate::testing::TempDir::new("served");
+        let layer = Layer {
+            folder: Some(|served, project| served.join(project)),
+            keep: &[Keep {
+                files: "**/notes.md",
+                to: "old/{date}.md",
+                when: When::Daily,
+            }],
+            ..Layer::named("work")
+        };
+        let folders = folders(&[layer], served.path(), true).unwrap();
+        for beside in ["old", "mine"] {
+            let folder = folders.make("p", Path::new(beside)).unwrap().unwrap();
+            std::fs::write(Path::new(&folder).join("2026-12-24.md"), "x").unwrap();
+        }
+        let kept = |folders: &Folders| -> Vec<String> {
+            let listed = folders.files("p", Path::new(""), &[]).unwrap();
+            let kept = listed.files.into_iter().filter(|file| file.kept);
+            kept.map(|file| file.path).collect()
+        };
+        assert_eq!(kept(&folders), ["old/2026-12-24.md"]);
+        let mine = Rule::new("**/notes.md", "mine/{date}.md", When::Daily).unwrap();
+        let rules: Arc<[Rule]> = Arc::new([mine]);
+        let folders = folders.kept_by(Arc::new(move || Arc::clone(&rules)));
+        assert_eq!(kept(&folders), ["mine/2026-12-24.md"]);
     }
 
     // Each Linux has a disk of its own at /dev. macOS doesn't tell a mount from a folder here.

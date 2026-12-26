@@ -831,7 +831,7 @@ export type FleetSignal = z.infer<typeof FleetSignal>;
 export const FleetTask = z.object({ assignmentId: z.string().regex(new RegExp("^asgn_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), preset: Preset, shortId: z.string().regex(new RegExp("^[A-Z]{1,4}-[1-9][0-9]{0,8}$")).optional(), taskId: z.string().regex(new RegExp("^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")) });
 export type FleetTask = z.infer<typeof FleetTask>;
 
-export const FolderFile = z.object({ address: z.string(), bytes: z.number().int().min(0).max(9007199254740991), modifiedAt: Timestamp, path: z.string() });
+export const FolderFile = z.object({ address: z.string(), bytes: z.number().int().min(0).max(9007199254740991), kept: z.boolean(), modifiedAt: Timestamp, path: z.string() });
 export type FolderFile = z.infer<typeof FolderFile>;
 
 export const Foreground = z.object({ command: z.string(), since: Timestamp });

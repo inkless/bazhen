@@ -926,8 +926,10 @@ async fn listen(
     let live = runner
         .as_ref()
         .map_or_else(|| without_terminals(startup), |runner| runner.live.clone());
-    let rules = keeping(startup, live.clone())?;
-    let brought = (open, waits, words);
+    let rules: layer::KeptBy = Arc::new(keeping(startup, live.clone())?);
+    let (told, mail, reminds, folders) = words;
+    let folders = folders.kept_by(Arc::clone(&rules));
+    let brought = (open, waits, (told, mail, reminds, folders));
     let mut shared =
         shared(startup, &serving, &store, &stop, brought, live).with_on_items(on_items);
     if let Ok(address) = http.local_addr() {
@@ -987,7 +989,7 @@ async fn listen(
     tracker.spawn(crate::keep::every_minute(
         token.clone(),
         PathBuf::from(&startup.paths.notebook),
-        rules,
+        move || rules(),
     ));
     tracker.spawn(retention::every_hour(token.clone(), move || {
         let (store, stop) = (store.clone(), retiring.clone());

@@ -8,6 +8,7 @@ export const fileAt = (path: string, over: Partial<FolderFile> = {}): FolderFile
   address: `tasks/LK-214/${path.split("/").map(encodeURIComponent).join("/")}`,
   bytes: 2_150,
   modifiedAt: ago(3600),
+  kept: false,
   ...over,
 });
 
