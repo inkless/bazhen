@@ -373,12 +373,10 @@ fn names_only_the_editor_in_another_shell_when_an_agent_s_close_is_typed_beside_
     let (agent, _) = daemon.running_program(&["sleep", "300"]).unwrap();
     let beside = || daemon.open_shell(json!({ "cwd": null, "linkedAgentId": agent }));
     let (own, other) = (beside().unwrap(), beside().unwrap());
-    // Not every machine has an editor, and a program goes by the name it was started under.
-    let editor = daemon.home.join("vim");
-    std::os::unix::fs::symlink("/bin/sh", &editor).unwrap();
+    let editor = daemon.editor().unwrap();
     let editing = driving(&daemon, &other).unwrap();
     editing
-        .type_text(&format!("'{}' -c 'read _'\r", editor.display()))
+        .type_text(&format!("'{}' 300\r", editor.display()))
         .unwrap();
     waits_for_foreground(&daemon, &other, Some("vim")).unwrap();
     let view = driving(&daemon, &own).unwrap();
