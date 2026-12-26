@@ -147,6 +147,13 @@ export const MATRIX: Area[] = [
     },
     banned: ["@bazhen/web", "@bazhen/web-ui"],
   },
+  // The desktop window: it shows the daemon's page and shares no code with it.
+  { dir: "apps/electron", banned: ["@bazhen/web", "@bazhen/web-ui", "@bazhen/protocol"] },
+  {
+    dir: "tests/desktop",
+    playwrightTestIn: "desktop.ts",
+    banned: ["@bazhen/web", "@bazhen/web-ui"],
+  },
   // The design system: the one place widgets are wrapped, for any web app, and it imports none.
   {
     dir: "packages/web-ui",

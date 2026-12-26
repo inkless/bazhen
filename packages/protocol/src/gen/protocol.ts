@@ -1077,7 +1077,7 @@ export type FolderFiles = z.infer<typeof FolderFiles>;
 export const HarnessModelsResponse = z.object({ models: z.array(HarnessModel) });
 export type HarnessModelsResponse = z.infer<typeof HarnessModelsResponse>;
 
-export const HealthResponse = z.object({ appVersion: z.string(), protocolId: z.string(), runtimes: z.array(RuntimeHealthReport), status: HealthStatus, store: StoreHealth.optional() });
+export const HealthResponse = z.object({ appVersion: z.string(), page: z.string().optional(), protocolId: z.string(), runtimes: z.array(RuntimeHealthReport), status: HealthStatus, store: StoreHealth.optional() });
 export type HealthResponse = z.infer<typeof HealthResponse>;
 
 export const Holder = z.object({ binary: z.string().nullable(), build: z.string().nullable(), holders: z.array(RunningHolder), reason: z.string().nullable() });

@@ -188,14 +188,17 @@ pub(crate) fn owned(words: &[&str]) -> Vec<String> {
     words.iter().map(|word| (*word).to_owned()).collect()
 }
 
-/// The image's build.
+/// The image's build, of the Dockerfile's `stage`, or its last when there is none.
 pub(crate) fn build_command(
     image: &str,
     labels: &[String],
     build_args: &[(String, String)],
     dir: &str,
+    stage: Option<&str>,
 ) -> Vec<String> {
-    let mut build = owned(&["build", "--tag", image]);
+    let mut build = owned(&["build"]);
+    build.extend(stage.iter().flat_map(|stage| owned(&["--target", stage])));
+    build.extend(owned(&["--tag", image]));
     build.extend(labels.iter().cloned());
     for (name, value) in build_args {
         build.extend(["--build-arg".to_owned(), format!("{name}={value}")]);
@@ -206,6 +209,11 @@ pub(crate) fn build_command(
         dir.to_owned(),
     ]);
     build
+}
+
+/// The Dockerfile's stage a run's image is built from: a suite with one of its own runs alone.
+fn stage(request: &Request) -> Option<&'static str> {
+    request.suites.iter().find_map(|suite| suite.stage())
 }
 
 /// What a suite's container may use, and where it goes.
@@ -367,7 +375,13 @@ fn suites(request: &Request, runner: &Runner<'_>, made: &mut Made) -> Result<i32
     let tag = run_tag(host, &name);
     build_args.push((RUN_ARG.to_owned(), tag.clone()));
     made.tag = Some(tag);
-    if !runner.step(&build_command(&image, &labels, &build_args, &dir)) {
+    if !runner.step(&build_command(
+        &image,
+        &labels,
+        &build_args,
+        &dir,
+        stage(request),
+    )) {
         return Ok(1);
     }
     let probes = [
@@ -567,7 +581,13 @@ fn dry_run(request: &Request, host: &dyn Host) -> Result<(), Error> {
         memory: memory_budget(host.var(MEMORY_VAR).as_deref(), host.total_memory(), true)?,
         placement: Placement::InSlice,
     };
-    let mut commands = vec![build_command(&image, &labels, &build_args, DRY_RUN_CONTEXT)];
+    let mut commands = vec![build_command(
+        &image,
+        &labels,
+        &build_args,
+        DRY_RUN_CONTEXT,
+        stage(request),
+    )];
     for suite in &request.suites {
         let container = format!("{DRY_RUN_NAME}-{}", suite.name());
         commands.push(suite_run(
@@ -744,10 +764,26 @@ mod tests {
     }
 
     #[test]
+    fn builds_the_desktop_suites_own_stage_for_it_and_the_last_one_for_every_other() {
+        let stage = |suite: &str| {
+            let fake = Fake::new(passing);
+            assert_eq!(ran(&fake, &[suite]), 0);
+            let calls = fake.calls();
+            let build = calls.iter().find(|c| verb(c).starts_with("build")).unwrap();
+            value_after(build, "--target")
+        };
+        assert_eq!(stage("desktop").as_deref(), Some("desktop"));
+        assert_eq!([stage("api"), stage("gallery")], [None, None]);
+    }
+
+    #[test]
     fn has_every_suites_init_pass_a_signal_to_the_suites_whole_group() {
-        let fake = Fake::new(passing);
+        let (fake, desktop) = (Fake::new(passing), Fake::new(passing));
         assert_eq!(ran(&fake, &ALL_SUITES), 0);
-        let seen: Vec<(Option<String>, bool, bool, bool)> = suite_runs(&fake)
+        assert_eq!(ran(&desktop, &["desktop"]), 0);
+        let mut runs = suite_runs(&fake);
+        runs.extend(suite_runs(&desktop));
+        let seen: Vec<(Option<String>, bool, bool, bool)> = runs
             .iter()
             .map(|c| {
                 (

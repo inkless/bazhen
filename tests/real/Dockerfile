@@ -138,6 +138,41 @@ COPY --chown=node . .
 RUN pnpm install --offline --frozen-lockfile
 RUN scripts/xtask.sh capped > /dev/null; test -x target/xtask/debug/bazhen-capped
 
+# What test-real's desktop suite runs in: Electron's libraries, an X server and a Wayland compositor
+# that draw to no screen, and the packages. A stage of its own, so the other suites' image carries
+# none of it. Electron's npm package holds no program: its install.js downloads the one its
+# checksums name.
+FROM debian AS desktop
+ARG PNPM_VERSION
+ARG RUSTUP_VERSION
+ENV HUSKY=0 CI=1 LANG=C.UTF-8
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends "rustup=${RUSTUP_VERSION}" \
+    fonts-liberation libasound2t64 libgbm1 libgtk-3-0t64 libnss3 libxss1 libxtst6 sway xvfb \
+  && rm -rf /var/lib/apt/lists/* \
+  && npm install -g "pnpm@${PNPM_VERSION}" \
+  && touch /etc/bazhen-disposable-host \
+  && install -d -o node -g node -m 700 /run/user/1000
+ENV XDG_RUNTIME_DIR=/run/user/1000
+USER node
+WORKDIR /home/node/bazhen
+COPY --chown=node pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
+RUN pnpm fetch
+# The program, from the window's package alone, so a source change doesn't download it again.
+COPY --chown=node package.json ./
+COPY --chown=node apps/electron/package.json apps/electron/
+RUN pnpm install --offline --frozen-lockfile --ignore-scripts --filter @bazhen/electron \
+  && node apps/electron/node_modules/electron/install.js
+COPY --chown=node rust-toolchain.toml ./
+RUN rustup show && cargo --version
+COPY --chown=node Cargo.toml Cargo.lock ./
+COPY --chown=node crates crates
+RUN cargo fetch --locked
+COPY --chown=node . .
+RUN pnpm install --offline --frozen-lockfile
+RUN make desktop-program
+RUN scripts/xtask.sh capped > /dev/null; test -x target/xtask/debug/bazhen-capped
+
 # test-real's image, the last stage, so a build that names no target builds it.
 FROM browser
 

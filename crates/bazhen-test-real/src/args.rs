@@ -18,11 +18,12 @@ pub enum Suite {
     Mutants,
     Soak,
     Fleet,
+    Desktop,
 }
 
 impl Suite {
     /// Every suite test-real can run, in the order its usage names them.
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::Api,
         Self::E2e,
         Self::Gallery,
@@ -32,11 +33,12 @@ impl Suite {
         Self::Mutants,
         Self::Soak,
         Self::Fleet,
+        Self::Desktop,
     ];
 
     /// The suites a run with none named runs: all but those that judge or sweep a branch, the
-    /// soak, the fleet, the gallery's screenshots, which CI's gallery job compares, and the holder's, whose
-    /// tests the Rust suite runs among its own.
+    /// soak, the fleet, the gallery's screenshots, which CI's gallery job compares, the holder's, whose
+    /// tests the Rust suite runs among its own, and the desktop app's, which has an image of its own.
     pub const DEFAULT: [Self; 3] = [Self::Api, Self::E2e, Self::Rust];
 
     /// Its name on the command line, and in its container's name.
@@ -52,6 +54,7 @@ impl Suite {
             Self::Mutants => "mutants",
             Self::Soak => "soak",
             Self::Fleet => "fleet",
+            Self::Desktop => "desktop",
         }
     }
 
@@ -68,7 +71,15 @@ impl Suite {
             Self::Mutants => "test-mutants-holder",
             Self::Soak => "test-soak",
             Self::Fleet => "test-fleet",
+            Self::Desktop => "test-desktop",
         }
+    }
+
+    /// The stage of tests/real/Dockerfile its image is built from, `None` for the last one, which
+    /// the other suites share.
+    #[must_use]
+    pub fn stage(self) -> Option<&'static str> {
+        (self == Self::Desktop).then_some("desktop")
     }
 
     fn named(name: &str) -> Option<Self> {
@@ -109,7 +120,7 @@ pub struct Request {
     pub tests: Vec<String>,
     /// The api suite runs on fish 3.x, the version CI's runner has, rather than the image's default.
     pub fish3: bool,
-    /// The words after `--`, which the e2e and gallery suites hand to Playwright, running all of
+    /// The words after `--`, which the e2e, gallery and desktop suites hand to Playwright, running all of
     /// their tests when empty.
     pub browser: Vec<String>,
     /// Print the docker commands the run would start, and start none.
@@ -124,8 +135,8 @@ pub fn usage() -> String {
     let names: Vec<&str> = Suite::ALL.into_iter().map(Suite::name).collect();
     format!(
         "usage: make test-real ARGS='[{}]… [--base <ref>] [--group <g> [--shard k/n] [--only \
-         <regex>]] [--test <name>,…] [--fish 3|4, api only] [--dry-run] [-- <playwright args>, e2e and gallery \
-         only]', or ARGS=--pins; rust and holder named together each take every --test name, and either \
+         <regex>]] [--test <name>,…] [--fish 3|4, api only] [--dry-run] [-- <playwright args>, e2e, gallery \
+         and desktop only]', or ARGS=--pins; rust and holder named together each take every --test name, and either \
          fails when it has a test for none",
         names.join("|")
     )
@@ -149,6 +160,14 @@ const OPTIONS: [&str; 6] = [BASE, GROUP, SHARD, ONLY, TEST, FISH];
 /// which CI's api job runs on. tests/real/Dockerfile builds it into this prefix.
 pub const FISH3_BIN: &str = "/opt/fish-3/bin";
 
+/// Refuses a suite with an image of its own beside another, as a run builds one image.
+fn one_image(suites: &[Suite]) -> Result<(), Refused> {
+    if suites.len() > 1 && suites.iter().any(|suite| suite.stage().is_some()) {
+        return Err(Refused::OwnImage);
+    }
+    Ok(())
+}
+
 /// Reads a run's command line. An option takes the word after it as its value, even one that is
 /// then missing because it starts with `-`; the last of an option given twice counts.
 ///
@@ -157,7 +176,8 @@ pub const FISH3_BIN: &str = "/opt/fish-3/bin";
 /// A suite it doesn't know, an option with no value, the mutants suite without a group or a group
 /// without it, a group the container can't run, an `--only` that is no regex, `--test` without the
 /// Rust or holder suite named or with a name a test gate refuses, `--fish 3` without the api
-/// suite or a version other than 3 or 4, `--` without the e2e or gallery suite named, with nothing
+/// suite or a version other than 3 or 4, the desktop suite beside another, `--` without the e2e,
+/// gallery or desktop suite named, with nothing
 /// after it or with a word holding a line break, `--update`, which
 /// `make gallery-baselines` took over, or `--pins` with anything.
 pub fn parse_args(args: &[String]) -> Result<Request, Refused> {
@@ -226,6 +246,7 @@ pub fn parse_args(args: &[String]) -> Result<Request, Refused> {
             return Err(Refused::BrowserWords);
         }
     }
+    one_image(&suites)?;
     if suites.is_empty() {
         suites = Suite::DEFAULT.to_vec();
     }
@@ -262,7 +283,7 @@ pub fn parse_args(args: &[String]) -> Result<Request, Refused> {
 }
 
 /// The suites whose make targets hand the words after `--` to Playwright.
-const BROWSER: [Suite; 2] = [Suite::E2e, Suite::Gallery];
+const BROWSER: [Suite; 3] = [Suite::E2e, Suite::Gallery, Suite::Desktop];
 
 /// The suites `--test` narrows: those whose make targets hand test names to nextest.
 const TESTED: [Suite; 2] = [Suite::Rust, Suite::Holder];
@@ -289,8 +310,8 @@ fn regex_error(text: &str) -> Option<String> {
 
 /// What a suite's container runs for `request`. Falsify judges against the base the image carries,
 /// and then, as CI does, has the base's falsify judge a branch that changes falsify. The Rust and
-/// holder suites run the tests the request names, and the e2e and gallery suites get the words
-/// after `--`.
+/// holder suites run the tests the request names, and the e2e, gallery and desktop suites get the
+/// words after `--`.
 ///
 /// # Errors
 ///
@@ -320,7 +341,9 @@ pub fn suite_command(suite: Suite, request: &Request) -> Result<Vec<String>, Ref
             ])
         }
         Suite::Rust | Suite::Holder => Ok(make_run(suite.target(), &request.tests)),
-        Suite::E2e | Suite::Gallery => Ok(make_run(suite.target(), &request.browser)),
+        Suite::E2e | Suite::Gallery | Suite::Desktop => {
+            Ok(make_run(suite.target(), &request.browser))
+        }
         Suite::Api if request.fish3 => Ok(vec![
             "sh".to_owned(),
             "-c".to_owned(),
@@ -403,6 +426,7 @@ mod tests {
                 ("mutants", "test-mutants-holder"),
                 ("soak", "test-soak"),
                 ("fleet", "test-fleet"),
+                ("desktop", "test-desktop"),
             ]
         );
     }
@@ -656,6 +680,15 @@ mod tests {
     }
 
     #[test]
+    fn runs_the_desktop_suite_only_when_named_and_alone_as_its_image_is_its_own() {
+        assert!(!Suite::DEFAULT.contains(&Suite::Desktop));
+        assert_eq!(parse(&["desktop"]).unwrap().suites, [Suite::Desktop]);
+        for args in [&["desktop", "gallery"][..], &["api", "desktop"]] {
+            assert_eq!(parse(args), Err(Refused::OwnImage), "{args:?}");
+        }
+    }
+
+    #[test]
     fn refuses_update_wherever_it_is_and_points_at_what_draws_the_baselines() {
         for args in [
             &["--update"][..],
@@ -696,6 +729,7 @@ mod tests {
         for (suite, target) in [
             (Suite::E2e, "test-e2e"),
             (Suite::Gallery, "test-gallery-in-renderer"),
+            (Suite::Desktop, "test-desktop"),
         ] {
             let request =
                 parse(&[suite.name(), "--", "tasks.spec.ts", "-g", "shows the rail"]).unwrap();

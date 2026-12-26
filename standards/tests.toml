@@ -8,6 +8,9 @@ COUNTED_KILLS_TARGETS = ["test-falsify", "test-falsify-base", "test-mutants-hold
 # Source files whose behaviour is covered by a test somewhere other than a sibling file. Each
 # entry names that test, and the check fails if it disappears.
 [COVERED_ELSEWHERE]
+"apps/electron/src/main.ts" = "tests/desktop/window.spec.ts"
+"apps/electron/src/window.ts" = "tests/desktop/window.spec.ts"
+"apps/electron/src/look.ts" = "apps/electron/src/notice.test.ts"
 "packages/protocol/src/gen/constants.ts" = "packages/protocol/src/web.test.ts"
 "packages/protocol/src/gen/protocol.ts" = "packages/protocol/src/gen-protocol.medium.test.ts"
 "scripts/child-process.ts" = "scripts/signal-paths.test.ts"

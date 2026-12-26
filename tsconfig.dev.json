@@ -11,6 +11,7 @@
     "packages/protocol/widths/sequences.json",
     "tests/support/*.ts",
     "tests/e2e/support/*.ts",
+    "apps/electron/src/**/*.test.ts",
     "scripts/*.ts",
     "apps/web/vite.config.ts"
   ],
@@ -23,6 +24,9 @@
     },
     {
       "path": "apps/web"
+    },
+    {
+      "path": "apps/electron"
     }
   ]
 }

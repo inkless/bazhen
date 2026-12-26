@@ -353,7 +353,7 @@ fn refuses_bad_command_lines_and_settings_before_anything_is_built_and_says_why(
         ),
         (
             (&["api", "--dry-run", "--", "x"], &[], &[]),
-            "test-real: -- goes with the e2e and gallery suites, so name one of them; ",
+            "test-real: -- goes with the e2e, gallery and desktop suites, so name one of them; ",
         ),
         (
             (&["e2e", "--dry-run", "--"], &[], &[]),

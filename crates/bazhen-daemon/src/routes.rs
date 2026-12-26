@@ -163,6 +163,7 @@ impl Shared {
                 protocol_id: protocol_id.to_owned(),
                 // Each runtime reports here once this daemon runs one.
                 runtimes: Vec::new(),
+                page: None,
                 // Read as it is asked.
                 store: None,
             }),
@@ -326,6 +327,12 @@ impl Shared {
     #[cfg(feature = "testing")]
     pub(crate) fn with_hooks(mut self, hooks: Arc<crate::hooks::Hooks>) -> Self {
         self.hooks = hooks;
+        self
+    }
+
+    /// The same, saying in health that `address` serves loopback HTTP, the web client's page with it.
+    pub(crate) fn with_page(mut self, address: std::net::SocketAddr) -> Self {
+        Arc::make_mut(&mut self.health).page = Some(format!("http://{address}"));
         self
     }
 

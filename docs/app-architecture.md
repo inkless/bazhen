@@ -18,8 +18,8 @@ shell, which opens it from the rail's + Agent and from Go to. A project is made 
 It starts one in a project or none, in a role the daemon defines or none
 (`subjects/launch.ts`), afresh or on a copy of the folder's last conversation that no agent is on
 (`subjects/conversations.ts`), and on a model its harness lists (`subjects/models.ts`).
-`apps/electron` doesn't exist yet, and every other piece not on main yet is marked _(planned)_
-where it appears, with what stands today.
+`apps/electron` is a small window onto a running daemon's page (§6, _Today_), and every piece not
+on main yet is marked _(planned)_ where it appears, with what stands today.
 
 The **desktop app** is the Electron app in `apps/electron`; this doc says "desktop app" for the
 product and `apps/electron` for the folder.
@@ -223,7 +223,8 @@ hide an applier bug.
 One build runs in a tab and in Electron. Everything that differs sits behind one interface,
 `Host`, made at startup and handed down with the stores. The browser's column is
 `browserHost()`, but for key bindings and deep links, which wait for the shell's router; the
-desktop app's column is _(planned)_ with `apps/electron`:
+Electron column is _(planned)_: today's window has no bridge, so the page in it runs on
+`browserHost()` too, and main does what it can from outside (§6, _Today_):
 
 | Capability              | Browser                                               | Electron                                                  |
 | ----------------------- | ----------------------------------------------------- | --------------------------------------------------------- |
@@ -245,6 +246,32 @@ The daemon also notifies the host itself, holding items back while a dashboard i
 desktop app's notifications follow the same rule, and only one of the two notifies.
 
 ## 6. The desktop app
+
+**Today** `apps/electron` is a window onto a daemon that already runs, on Linux and on a Mac, and
+the rest of this section is _(planned)_. It is a main process alone, with no preload, no bridge
+and no message from the page:
+
+- It finds the daemon by its Unix socket, at the default place alone, and only a socket that is the
+  person's own. `/v1/health` over it names the page (`page`), whatever its port. The app tries no
+  port, and neither shows nor keeps an address. It asks every two seconds, so it opens Bazhen once
+  it runs, and goes along to another port, where it opens the same route.
+- When nothing answers on the socket it says that Bazhen isn't running on this computer and how to
+  start it, and does nothing else. A page that was open stays for ten seconds first, longer than a
+  restart takes. It doesn't start the daemon, nor ask the port to prove itself.
+- It opens no other computer's Bazhen, also not through a forwarded port: that is for a browser.
+- The page runs in Chromium's sandbox, in an isolated context, held to that origin. Links and pages
+  elsewhere go to the browser, http(s) only, and a redirect elsewhere is refused. The page may
+  notify and write to the clipboard, and is refused every other permission.
+- Main reads two things of the page: the count in its title, which it puts on the icon where the
+  desktop shows one, and its address, since a clicked notification takes the page to `/needs-you`
+  and Electron brings no window up for it by itself.
+- On Linux there is no menu, and closing the window quits. On a Mac the menu holds what a Mac app
+  can't do without, closing hides the window, and the Dock brings it back. Starting the app again
+  brings up the window that is open.
+
+Its suite, `tests/desktop`, runs it on X11 and on Wayland (`make test-real ARGS=desktop`). Not seen
+yet, and known only from Electron's source and documentation: everything on a Mac, and whether a
+Wayland desktop gives the window the focus when the app is started again.
 
 **The desktop app is the install.** One download per platform carries Electron and the four
 programs: `bazhen-daemon`, `bazhen-holder`, `bazhen` and `bazhen-hook`. The app installs them into
@@ -272,8 +299,8 @@ desktop app opens `http://127.0.0.1:<port>/`. The page's version is the daemon's
 on disk to tamper with, and the page is same-origin with the API, as a tab is. A daemon built in a
 checkout serves the checkout's build for development.
 
-**Proving and starting the daemon** _(planned; today neither the socket nor `/v1/health`'s
-`HealthResponse` carries an instance id or the port)_. The app asks the daemon over its owner-only Unix socket for
+**Proving and starting the daemon** _(planned; today `/v1/health` names the page's address but
+carries no instance id)_. The app asks the daemon over its owner-only Unix socket for
 its port and an instance id, and loads the page only when `/v1/health` over TCP answers the same
 id, before every load, reload and navigation: while the daemon is down any process can listen on
 its port, and this keeps a stranger's page from the bridge and every key. If nothing answers, the
@@ -313,8 +340,8 @@ beside the old and restarts only a daemon the app started, at a quiet moment or 
 Terminals survive the restart only while the new daemon speaks the running holders' protocol
 major, so a release keeps that major, or the updater says which terminals would end and asks.
 
-**Tests.** The browser e2e stays the main suite. A small Playwright `_electron` smoke suite runs
-in `make test-real` under Xvfb: it starts, proves the daemon, loads the page, holds the baseline,
+**Tests.** The browser e2e stays the main suite. The Playwright `_electron` suite that drives
+today's window grows with the app: it starts, proves the daemon, loads the page, holds the baseline,
 passes the keys, starts the daemon under the login shell's environment, and restarts on update
 with live holders. It can't check a release build's sandbox or fuses, so each release also checks
 the packaged build on a stock machine.
@@ -523,5 +550,5 @@ Patterns match an import's text, so review watches for new spellings.
 
 ## 10. What comes next
 
-`apps/electron` needs a daemon that serves its embedded page and proves itself, and from the app
+The full desktop app needs a daemon that serves its embedded page and proves itself, and from the app
 only the host interface. A future native desktop app is named when it is designed.

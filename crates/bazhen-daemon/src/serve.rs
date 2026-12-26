@@ -925,6 +925,9 @@ async fn listen(
     let brought = (open, waits, words);
     let mut shared =
         shared(startup, &serving, &store, &stop, brought, live).with_on_items(on_items);
+    if let Ok(address) = http.local_addr() {
+        shared = shared.with_page(address);
+    }
     // Made before the shells, whose commands run on it, so the drain waits for them as well.
     let tracker = TaskTracker::new();
     let (mut watching, mut commands) = (None, None);
@@ -1356,6 +1359,30 @@ mod tests {
 
     const STOP: &[u8] =
         b"POST /v1/daemon/stop HTTP/1.1\r\nhost: x\r\ncontent-length: 0\r\nconnection: close\r\n\r\n";
+
+    /// The desktop window finds the page this way, whatever the port.
+    #[test]
+    fn says_over_its_socket_where_its_page_is() {
+        let home = TempDir::new("page");
+        let startup = startup(home.path());
+        let socket = PathBuf::from(&startup.paths.socket);
+        let (_lock, (store, writer)) = prepare(&startup, QUICK.drain).unwrap();
+        runtime().block_on(async {
+            let http = bind_http(&startup).await.unwrap();
+            let page = format!("\"page\":\"http://{}\"", http.local_addr().unwrap());
+            let tracker = TaskTracker::new();
+            let serving = tracker.spawn(async move {
+                let layered = layered(&startup, &store)?;
+                listen(&startup, QUICK, store, layered, None, http).await
+            });
+            let health = b"GET /v1/health HTTP/1.1\r\nhost: x\r\nconnection: close\r\n\r\n";
+            let answer = ask(&socket, health).await;
+            assert!(answer.contains(&page), "{page} isn't in {answer}");
+            ask(&socket, STOP).await;
+            serving.await.unwrap().unwrap();
+        });
+        writer.finish();
+    }
 
     #[test]
     fn stops_when_asked_over_its_socket_says_so_and_leaves_no_socket_behind() {

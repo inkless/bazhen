@@ -12,7 +12,8 @@
 //! gallery job, which draws the clients' and the design's stories, runs for a change to them, or
 //! to a crate the rail and the cap that run them build on. A change to the browser suite,
 //! `tests/e2e`, runs e2e, the gallery too unless it is to a spec the gallery doesn't run, and of
-//! Rust only `READERS`.
+//! Rust only `READERS`. A change to the desktop window or its suite, `apps/electron` and
+//! `tests/desktop`, runs that suite, and of Rust only `READERS`.
 //! A crate's fuzz crate is built when a member its manifest names by path is one whose build
 //! changes. A script under `scripts/` runs only what `SCRIPTS` says reaches it, beside the jobs
 //! every pull request runs; one it doesn't place runs everything. A change to the Makefile runs
@@ -101,13 +102,14 @@ fn starts_dev_server(path: &str) -> bool {
 const VITE_CONFIG_IMPORTS: &str = "apps/web/src/dev/gallery.ts";
 
 /// What a script reaches beyond the jobs every pull request runs, `check` and falsify, and the
-/// readers of `READERS`: the crates whose tests run or read it, and whether e2e and the gallery,
-/// whose stories run in e2e's folder, do.
+/// readers of `READERS`: the crates whose tests run or read it, and whether e2e, the gallery,
+/// whose stories run in e2e's folder, and the desktop window's suite do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Reach {
     pub(crate) crates: &'static [&'static str],
     pub(crate) e2e: bool,
     pub(crate) gallery: bool,
+    pub(crate) desktop: bool,
 }
 
 /// Run only by what `check` runs: its vitest suites, its standards, lints and generated files,
@@ -116,25 +118,40 @@ const CHECK: Reach = Reach {
     crates: &[],
     e2e: false,
     gallery: false,
+    desktop: false,
 };
 /// Run or read by falsify's own tests, or imported by a script they read, as well as by `check`.
 const FALSIFY: Reach = Reach {
     crates: &["bazhen-falsify"],
     e2e: false,
     gallery: false,
+    desktop: false,
 };
 /// Imported by the browser suite, or of it.
 const E2E: Reach = Reach {
     crates: &[],
     e2e: true,
     gallery: true,
+    desktop: false,
 };
 /// A spec of the browser suite the gallery doesn't run.
 const E2E_SPEC: Reach = Reach {
     crates: &[],
     e2e: true,
     gallery: false,
+    desktop: false,
 };
+
+/// The desktop window or its suite, which nothing else runs.
+const DESKTOP: Reach = Reach {
+    crates: &[],
+    e2e: false,
+    gallery: false,
+    desktop: true,
+};
+
+/// The desktop window and its suite.
+const DESKTOP_DIRS: [&str; 2] = ["apps/electron/", "tests/desktop/"];
 
 /// The browser suite, its gallery and their baselines: run by e2e and the gallery, and of Rust
 /// read only by `READERS`. Not of `WEB_PATHS`, as the scan for pins must read the suite's
@@ -167,6 +184,7 @@ pub(crate) const SCRIPTS: [(&str, Reach); 32] = [
             crates: &["bazhen-tools"],
             e2e: false,
             gallery: false,
+            desktop: false,
         },
     ),
     ("scripts/falsify-read.ts", FALSIFY),
@@ -713,16 +731,25 @@ impl Rust {
     }
 }
 
+/// Which suites that draw in a pinned container run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Drawn {
+    /// Whether the gallery job, which draws the client's stories, runs: for the client and the
+    /// design, the browser suite's files but its other specs, the crates the rail and the cap that
+    /// run it build on, and for what runs everything.
+    pub(crate) gallery: bool,
+    /// Whether the desktop window's suite runs: for the window, the suite, and for what runs
+    /// everything.
+    pub(crate) desktop: bool,
+}
+
 /// What a change runs, and why.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Selection {
     pub(crate) rust: Rust,
     pub(crate) api: bool,
     pub(crate) e2e: bool,
-    /// Whether the gallery job, which draws the client's stories, runs: for the client and the
-    /// design, the browser suite's files but its other specs, the crates the rail and the cap that
-    /// run it build on, and for what runs everything.
-    pub(crate) gallery: bool,
+    pub(crate) drawn: Drawn,
     /// Whether the Rust gates (clippy, cargo-deny, the schema, the holder's mutants and the
     /// namespace tests) run: only for what they read, a crate or what runs everything.
     pub(crate) gates: bool,
@@ -738,7 +765,10 @@ impl Selection {
             rust: Rust::All,
             api: true,
             e2e: true,
-            gallery: true,
+            drawn: Drawn {
+                gallery: true,
+                desktop: true,
+            },
             gates: true,
             fuzz: Rust::All,
             why,
@@ -748,11 +778,12 @@ impl Selection {
     /// The selection as the `name=value` lines a step writes to `$GITHUB_OUTPUT`.
     pub(crate) fn lines(&self) -> String {
         format!(
-            "rust={}\napi={}\ne2e={}\ngallery={}\ngates={}\nfuzz={}\n",
+            "rust={}\napi={}\ne2e={}\ngallery={}\ndesktop={}\ngates={}\nfuzz={}\n",
             self.rust.line(),
             self.api,
             self.e2e,
-            self.gallery,
+            self.drawn.gallery,
+            self.drawn.desktop,
             self.gates,
             self.fuzz.line()
         )
@@ -766,7 +797,7 @@ enum Place<'g> {
     Everything(&'static str),
     Docs,
     Web,
-    /// A script, or the browser suite, by what reaches it.
+    /// A script, the browser suite or the desktop window, by what reaches it.
     Reaches(Reach),
     Crate(&'g str),
 }
@@ -783,6 +814,9 @@ fn place<'g>(path: &str, graph: &'g Graph) -> Place<'g> {
     }
     if path.starts_with(E2E_SUITE) {
         return Place::Reaches(E2E);
+    }
+    if DESKTOP_DIRS.iter().any(|d| path.starts_with(d)) {
+        return Place::Reaches(DESKTOP);
     }
     if path.starts_with("scripts/") {
         return script(path).map_or(
@@ -964,7 +998,10 @@ pub(crate) fn select(
         rust: Rust::Only(rust),
         api: dev_server || meets(&API_ROOTS, &built),
         e2e: web || reached.iter().any(|r| r.e2e) || meets(&E2E_ROOTS, &built),
-        gallery: web || reached.iter().any(|r| r.gallery) || meets(&GALLERY_ROOTS, &linked),
+        drawn: Drawn {
+            gallery: web || reached.iter().any(|r| r.gallery) || meets(&GALLERY_ROOTS, &linked),
+            desktop: reached.iter().any(|r| r.desktop),
+        },
         gates: !crates.is_empty(),
         fuzz: Rust::Only(fuzz),
         why,
@@ -1398,7 +1435,7 @@ mod tests {
                     &selection.rust,
                     selection.api,
                     selection.e2e,
-                    selection.gallery,
+                    selection.drawn.gallery,
                     selection.gates,
                     &selection.fuzz
                 ),
@@ -1417,7 +1454,7 @@ mod tests {
                     beside.rust,
                     beside.api,
                     beside.e2e,
-                    beside.gallery,
+                    beside.drawn.gallery,
                     beside.gates,
                     beside.fuzz
                 ),
@@ -1442,7 +1479,7 @@ mod tests {
                 selection.rust,
                 selection.api,
                 selection.e2e,
-                selection.gallery,
+                selection.drawn.gallery,
                 selection.gates,
                 selection.fuzz
             ),
@@ -1515,7 +1552,7 @@ mod tests {
                 selection.rust,
                 selection.api,
                 selection.e2e,
-                selection.gallery,
+                selection.drawn.gallery,
                 selection.gates,
                 selection.fuzz
             ),
@@ -1529,7 +1566,7 @@ mod tests {
             )
         );
         // Control: prose beside it draws nothing.
-        assert!(!on_pr(&["docs/app-architecture.md"]).gallery);
+        assert!(!on_pr(&["docs/app-architecture.md"]).drawn.gallery);
     }
 
     #[test]
@@ -1542,13 +1579,13 @@ mod tests {
                 &with_app.rust,
                 with_app.api,
                 with_app.e2e,
-                with_app.gallery,
+                with_app.drawn.gallery,
                 with_app.gates
             ),
             (&alone.rust, alone.api, true, true, true)
         );
         // Control: the crate alone runs neither browser suite.
-        assert_eq!((alone.e2e, alone.gallery), (false, false));
+        assert_eq!((alone.e2e, alone.drawn.gallery), (false, false));
     }
 
     #[test]
@@ -1572,7 +1609,7 @@ mod tests {
             "design/a.svg",
             "scripts/tokens.ts",
         ] {
-            assert!(on_pr(&[path]).gallery, "{path}");
+            assert!(on_pr(&[path]).drawn.gallery, "{path}");
         }
         for path in [
             "tests/real/Dockerfile",
@@ -1580,12 +1617,12 @@ mod tests {
             "Makefile",
             "crates/bazhen-test-real/src/renderer.rs",
         ] {
-            assert!(on_pr(&[path]).gallery, "{path}");
+            assert!(on_pr(&[path]).drawn.gallery, "{path}");
         }
-        assert!(select("push", &[], &Graph::new(), None).gallery);
+        assert!(select("push", &[], &Graph::new(), None).drawn.gallery);
         // Control: what draws nothing of the client doesn't run it.
         for path in ["crates/bazhen-daemon/src/lib.rs", "docs/a.md"] {
-            assert!(!on_pr(&[path]).gallery, "{path}");
+            assert!(!on_pr(&[path]).drawn.gallery, "{path}");
         }
     }
 
@@ -1600,14 +1637,14 @@ mod tests {
         ] {
             let selection = on_pr(&[path]);
             assert_eq!(
-                (selection.e2e, selection.gallery),
+                (selection.e2e, selection.drawn.gallery),
                 (true, gallery),
                 "{path}"
             );
         }
         // Control: what draws the gallery does so beside another spec.
         let beside = on_pr(&["tests/e2e/terminal-layout.spec.ts", "design/a.svg"]);
-        assert!(beside.gallery);
+        assert!(beside.drawn.gallery);
     }
 
     #[test]
@@ -1639,7 +1676,7 @@ mod tests {
         let (_, graph) = workspace();
         let draws = |krate: &str| {
             let changed = [format!("crates/{krate}/src/lib.rs")];
-            select("pull_request", &changed, &graph, None).gallery
+            select("pull_request", &changed, &graph, None).drawn.gallery
         };
         for krate in [
             "bazhen-test-real",
@@ -1671,7 +1708,7 @@ mod tests {
         // A change to xtask runs everything, so the gallery with it.
         assert_eq!(left_out, [&("bazhen-test-real", "bazhen-xtask")]);
         let changed = ["crates/bazhen-xtask/src/pins.rs".to_owned()];
-        assert!(select("pull_request", &changed, &graph, None).gallery);
+        assert!(select("pull_request", &changed, &graph, None).drawn.gallery);
     }
 
     #[test]
@@ -1818,30 +1855,53 @@ mod tests {
     }
 
     #[test]
+    fn runs_the_desktop_windows_suite_for_the_window_and_the_suite_alone() {
+        for path in ["apps/electron/src/main.ts", "tests/desktop/window.spec.ts"] {
+            let selection = on_pr(&[path]);
+            assert_eq!(
+                (
+                    selection.drawn.desktop,
+                    selection.api,
+                    selection.e2e,
+                    selection.drawn.gallery
+                ),
+                (true, false, false, false),
+                "{path}"
+            );
+        }
+        for path in ["apps/web/src/main.tsx", "tests/e2e/page.ts", "docs/a.md"] {
+            assert!(!on_pr(&[path]).drawn.desktop, "{path}");
+        }
+    }
+
+    #[test]
     fn writes_the_selection_as_output_lines() {
         assert_eq!(
             on_pr(&["crates/bazhen-leaf/src/lib.rs"]).lines(),
             "rust=bazhen-leaf,bazhen-leaf-tester,bazhen-leaf-user,bazhen-xtask::bin/bazhen-xtask,\
              bazhen-xtask::pins\n\
-             api=false\ne2e=false\ngallery=false\ngates=true\n\
+             api=false\ne2e=false\ngallery=false\ndesktop=false\ngates=true\n\
              fuzz=bazhen-hook,bazhen-leaf,bazhen-leaf-user\n"
         );
         assert_eq!(
             on_pr(&["Makefile"]).lines(),
-            "rust=all\napi=true\ne2e=true\ngallery=true\ngates=true\nfuzz=all\n"
+            "rust=all\napi=true\ne2e=true\ngallery=true\ndesktop=true\ngates=true\nfuzz=all\n"
         );
         let none = Selection {
             rust: only(&[]),
             api: false,
             e2e: false,
-            gallery: false,
+            drawn: Drawn {
+                gallery: false,
+                desktop: false,
+            },
             gates: false,
             fuzz: only(&[]),
             why: String::new(),
         };
         assert_eq!(
             none.lines(),
-            "rust=none\napi=false\ne2e=false\ngallery=false\ngates=false\nfuzz=none\n"
+            "rust=none\napi=false\ne2e=false\ngallery=false\ndesktop=false\ngates=false\nfuzz=none\n"
         );
         // CI reads each key by name, and a key missing reads as empty.
         for paths in [
@@ -1858,14 +1918,14 @@ mod tests {
                 .collect();
             assert_eq!(
                 keys,
-                ["rust", "api", "e2e", "gallery", "gates", "fuzz"],
+                ["rust", "api", "e2e", "gallery", "desktop", "gates", "fuzz"],
                 "{paths:?}"
             );
         }
         let pushed = select("push", &[], &Graph::new(), None).lines();
         assert_eq!(
             pushed,
-            "rust=all\napi=true\ne2e=true\ngallery=true\ngates=true\nfuzz=all\n"
+            "rust=all\napi=true\ne2e=true\ngallery=true\ndesktop=true\ngates=true\nfuzz=all\n"
         );
     }
 
@@ -3235,7 +3295,7 @@ mod tests {
             (exit, out.as_str()),
             (
                 Exit::Done,
-                "rust=all\napi=true\ne2e=true\ngallery=true\ngates=true\nfuzz=all\n"
+                "rust=all\napi=true\ne2e=true\ngallery=true\ndesktop=true\ngates=true\nfuzz=all\n"
             )
         );
         // The tables name crates this one-crate workspace lacks.
@@ -3276,7 +3336,7 @@ mod tests {
             (exit, out.as_str()),
             (
                 Exit::Done,
-                "rust=all\napi=true\ne2e=true\ngallery=true\ngates=true\nfuzz=all\n"
+                "rust=all\napi=true\ne2e=true\ngallery=true\ndesktop=true\ngates=true\nfuzz=all\n"
             )
         );
         assert_eq!(host.1, Vec::<String>::new());
@@ -3288,6 +3348,7 @@ mod tests {
             crates: &["bazhen-tools"],
             e2e: false,
             gallery: false,
+            desktop: false,
         };
         for (path, reach) in [
             ("scripts/falsify-read.ts", Some(FALSIFY)),
@@ -3345,7 +3406,7 @@ mod tests {
                     selection.rust,
                     selection.api,
                     selection.e2e,
-                    selection.gallery,
+                    selection.drawn.gallery,
                     selection.gates
                 ),
                 (rust, false, e2e, e2e, false),
@@ -3507,7 +3568,7 @@ test-e2e: lint
                     selection.rust,
                     selection.api,
                     selection.e2e,
-                    selection.gallery,
+                    selection.drawn.gallery,
                     selection.gates
                 ),
                 (
@@ -3588,7 +3649,7 @@ test-e2e: lint
             (
                 Exit::Done,
                 "rust=bazhen-xtask::bin/bazhen-xtask,bazhen-xtask::pins\napi=false\ne2e=false\n\
-                 gallery=false\ngates=false\nfuzz=none\n"
+                 gallery=false\ndesktop=false\ngates=false\nfuzz=none\n"
             )
         );
         assert_eq!(host.1[2..4], both);
@@ -3597,7 +3658,7 @@ test-e2e: lint
         let (_, out, err) = ran("pull_request", Some("main"), &mut answers(e2e, &both));
         assert_eq!(
             out,
-            "rust=all\napi=true\ne2e=true\ngallery=true\ngates=true\nfuzz=all\n"
+            "rust=all\napi=true\ne2e=true\ngallery=true\ndesktop=true\ngates=true\nfuzz=all\n"
         );
         assert!(err.contains("Makefile changes test-e2e"), "{err}");
         for (shown, at) in [(&both[1..], "abc"), (&both[..1], "HEAD")] {
@@ -3607,7 +3668,7 @@ test-e2e: lint
                 (exit, out.as_str()),
                 (
                     Exit::Done,
-                    "rust=all\napi=true\ne2e=true\ngallery=true\ngates=true\nfuzz=all\n"
+                    "rust=all\napi=true\ne2e=true\ngallery=true\ndesktop=true\ngates=true\nfuzz=all\n"
                 ),
                 "{at}"
             );
