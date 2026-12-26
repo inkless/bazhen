@@ -5,7 +5,6 @@ use bazhen_protocol::agents::{
 };
 use bazhen_protocol::ids::{AgentId, TaskId};
 use bazhen_protocol::mail::AttentionState;
-use bazhen_protocol::names::Role;
 use bazhen_protocol::roles::RolesResponse;
 use bazhen_protocol::short_ids::{ShortId, called};
 use bazhen_protocol::tasks::{Assignment, AssignmentState, Task, TaskDetail, TaskNote, TaskState};
@@ -127,7 +126,7 @@ pub(crate) fn fleet(s: &StateSnapshot, now_ms: i64) -> Vec<FleetAgent> {
         .collect()
 }
 
-/// Each role with what it hands on and limits, then each file that was skipped and why, then each
+/// Each role with what it says of itself, then each file that was skipped and why, then each
 /// taken with a notice.
 pub(crate) fn list_roles(r: &RolesResponse) -> String {
     let mut lines: Vec<String> = r
@@ -135,21 +134,6 @@ pub(crate) fn list_roles(r: &RolesResponse) -> String {
         .iter()
         .map(|role| {
             let mut parts = vec![format!("{}  {}", role.key, role.title)];
-            parts.push(if role.grants.is_empty() {
-                "grants nothing".to_owned()
-            } else {
-                let grants: Vec<&str> = role.grants.iter().map(Role::as_str).collect();
-                format!("grants {}", grants.join(", "))
-            });
-            if role.single_per_task {
-                parts.push("one per task".to_owned());
-            }
-            if let Some(most) = role.max_active_tasks {
-                parts.push(format!("at most {most} task(s) at once"));
-            }
-            if !role.needs.is_empty() {
-                parts.push(format!("needs {}", role.needs.join(", ")));
-            }
             if !role.description.is_empty() {
                 parts.push(role.description.clone());
             }

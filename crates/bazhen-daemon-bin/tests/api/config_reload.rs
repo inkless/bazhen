@@ -34,7 +34,7 @@ fn a_paired_phone_alone_reloads_the_file_which_counts_only_once_it_has_no_mistak
         let programs = list(&daemon, "programs", "programs")?;
         Ok(programs.as_array().map_or(0, Vec::len))
     };
-    let good = "[agents]\nmax_launched = 3\n[programs.one]\nfile = \"~/one.sh\"\n";
+    let good = "[agents]\nstart_deadline_seconds = 90\n[programs.one]\nfile = \"~/one.sh\"\n";
     daemon.write_config(good)?;
     let phones = ("cookie", phone.as_str());
     let refused = [
@@ -55,7 +55,7 @@ fn a_paired_phone_alone_reloads_the_file_which_counts_only_once_it_has_no_mistak
 
     daemon.write_config(good)?;
     assert!(reloaded()?.applied);
-    let waits = json!([{ "id": "0", "setting": "agents.max_launched" }]);
+    let waits = json!([{ "id": "0", "setting": "agents.start_deadline_seconds" }]);
     assert_eq!(list(&daemon, "config", "waiting")?, waits);
     assert_eq!(list(&daemon, "config", "mistakes")?, json!([]));
     assert_eq!(names()?, 1);

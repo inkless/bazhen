@@ -94,17 +94,6 @@ pub struct RoleDefinition {
     pub key: Role,
     pub title: String,
     pub description: String,
-    pub grants: Vec<Role>,
-    pub single_per_task: bool,
-    /// Null for no limit.
-    #[cfg_attr(
-        feature = "schema",
-        schemars(with = "crate::schema::Required<u64>", range(min = 1))
-    )]
-    pub max_active_tasks: Option<u64>,
-    /// What an agent launched in it must be given, such as `project`, in words the role's file may
-    /// use. A client that doesn't know a word ignores it.
-    pub needs: Vec<String>,
     /// Where a client lists the role's agents among the others: the higher, the nearer the top.
     #[serde(default)]
     #[cfg_attr(
@@ -130,10 +119,6 @@ impl std::fmt::Debug for RoleDefinition {
             .field("key", &self.key)
             .field("title", &self.title)
             .field("description", &self.description)
-            .field("grants", &self.grants)
-            .field("single_per_task", &self.single_per_task)
-            .field("max_active_tasks", &self.max_active_tasks)
-            .field("needs", &self.needs)
             .field("priority", &self.priority)
             .field("icon", &self.icon)
             .field("color", &self.color)
@@ -186,8 +171,7 @@ mod tests {
     fn reads_a_role_whose_priority_icon_or_color_is_missing_or_from_another_version() {
         let role = |listed: &str| {
             let text = format!(
-                r#"{{"key": "lead", "title": "Lead", "description": "", "grants": [],
-                "singlePerTask": true, "maxActiveTasks": null, "needs": [], {listed}
+                r#"{{"key": "lead", "title": "Lead", "description": "", {listed}
                 "prompt": "Lead it.", "source": "user"}}"#
             );
             let role: RoleDefinition = serde_json::from_str(&text).unwrap();
@@ -207,10 +191,6 @@ mod tests {
                 "key": "lead",
                 "title": "Lead",
                 "description": "Runs the task.",
-                "grants": [],
-                "singlePerTask": true,
-                "maxActiveTasks": null,
-                "needs": [],
                 "priority": 0,
                 "icon": null,
                 "color": null,

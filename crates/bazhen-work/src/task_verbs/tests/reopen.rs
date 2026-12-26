@@ -106,7 +106,6 @@ fn gives_a_done_task_back_to_the_agent_on_it_with_one_brief_that_says_what_to_ch
         [opened_mail(
             &detail,
             &Role::parse("worker").unwrap(),
-            &[],
             None,
             Opened {
                 finished: true,
@@ -501,23 +500,6 @@ fn opens_a_task_with_nobody_on_it_when_the_agent_last_on_it_has_another() {
             on(&f, &other).len()
         ),
         (200, None, TaskState::Open, Vec::new(), 1)
-    );
-}
-
-#[test]
-fn opens_a_task_with_nobody_on_it_when_its_agent_lacks_what_its_role_needs_now() {
-    let f = fixture();
-    let task = made(&f, "c", "b");
-    granted_id(&assign_as(&f, None, &task, "a", f.to.as_str(), "lead"));
-    done(&f, &task);
-    let id = f.to.as_str().to_owned();
-    sql(&f, move |db| {
-        db.execute("UPDATE agent_sessions SET project = '' WHERE id = ?", [&id])
-    });
-    let answer = reopen_as(&f, None, &task, "r", json!({}));
-    assert_eq!(
-        (answer.0, f.detail(&task).state, on(&f, &task)),
-        (200, TaskState::Open, Vec::new())
     );
 }
 

@@ -8,16 +8,12 @@ describe("role schemas", () => {
     ).toEqual([true, true, false, false, false]);
   });
 
-  it("refuses a role list whose limit isn't a positive count", () => {
+  it("refuses a role list whose priority isn't a whole number", () => {
     const role = {
       key: "worker",
       title: "Worker",
       description: "",
-      grants: [],
-      singlePerTask: false,
-      maxActiveTasks: 0,
-      needs: [],
-      priority: -1,
+      priority: 0.5,
       icon: null,
       color: null,
       prompt: "p",
@@ -28,7 +24,7 @@ describe("role schemas", () => {
     );
     expect(
       RolesResponse.safeParse({
-        roles: [{ ...role, maxActiveTasks: null }],
+        roles: [{ ...role, priority: -1 }],
         problems: [],
         notices: [],
       }).success,

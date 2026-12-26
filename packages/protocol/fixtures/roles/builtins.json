@@ -3,16 +3,6 @@
     "key": "lead",
     "title": "Lead",
     "description": "Runs a body of work through other agents and delivers it whole.",
-    "grants": [
-      "lead",
-      "worker",
-      "reviewer"
-    ],
-    "singlePerTask": true,
-    "maxActiveTasks": null,
-    "needs": [
-      "project"
-    ],
     "priority": 100,
     "icon": "flag",
     "color": "purple",
@@ -23,10 +13,6 @@
     "key": "worker",
     "title": "Worker",
     "description": "Does one task within its brief, plan first, and reports when done.",
-    "grants": [],
-    "singlePerTask": false,
-    "maxActiveTasks": 1,
-    "needs": [],
     "priority": 0,
     "icon": null,
     "color": null,
@@ -37,10 +23,6 @@
     "key": "reviewer",
     "title": "Reviewer",
     "description": "Reviews a change against its brief and the project's standards, and changes nothing.",
-    "grants": [],
-    "singlePerTask": false,
-    "maxActiveTasks": null,
-    "needs": [],
     "priority": 0,
     "icon": null,
     "color": null,

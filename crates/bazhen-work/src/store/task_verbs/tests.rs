@@ -1,7 +1,6 @@
 //! The task verbs' writes, over rows laid down as the projections leave them.
 
 use bazhen_core::task::Refusal;
-use bazhen_protocol::task_events::AssignmentEndedReason;
 
 use super::*;
 use crate::store::task_reads::tests::{Held, Row, agent, asgn, holding, role, task};
@@ -241,37 +240,6 @@ fn grants_a_role_under_the_assignment_given_and_counts_its_agent_as_having_held_
             "assignment.granted".to_owned(),
             agent(2).as_str().to_owned()
         )
-    );
-}
-
-#[test]
-fn ends_an_assignment_and_none_under_it_and_refuses_one_already_ended() {
-    let store = holding(&[
-        Row::Task(1, "open", None, None, None, 1),
-        Row::Asgn(1, 1, 1, "lead", None, None, 2),
-        Row::Asgn(2, 1, 2, "worker", Some(1), None, 3),
-    ]);
-    let event = store
-        .writing(Some(3), |tx| {
-            end_assignment(tx, &asgn(1), AssignmentEndedReason::Unassigned)
-        })
-        .unwrap();
-    assert_eq!(
-        (store.ends(), store.event(event).1),
-        (
-            vec![
-                ("ended".to_owned(), Some("unassigned".to_owned())),
-                ("active".to_owned(), None),
-            ],
-            agent(3).as_str().to_owned()
-        )
-    );
-    let again = store.writing(None, |tx| {
-        end_assignment(tx, &asgn(1), AssignmentEndedReason::Unassigned)
-    });
-    assert!(
-        matches!(again, Err(AppendError::Refused { .. })),
-        "{again:?}"
     );
 }
 

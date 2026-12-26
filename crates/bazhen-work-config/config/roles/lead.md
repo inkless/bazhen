@@ -1,9 +1,6 @@
 ---
 title: Lead
 description: Runs a body of work through other agents and delivers it whole.
-grants: [lead, worker, reviewer]
-singlePerTask: true
-needs: [project]
 priority: 100
 icon: flag
 color: purple
@@ -24,6 +21,7 @@ blocker. Then start a new agent on it, one part to one agent:
 bazhen tasks create --parent <task> --launch <harness>, with a brief that names the scope, the
 files, what done means and what is out of scope. Add --from <task> to build on that task's branch.
 Start it in the folder of the repository its task is about, with --dir <folder>.
+Keep to about five workers at a time unless you were told otherwise.
 Leave out --parent for work that is part of no task of yours. New work always gets a new agent,
 never one that is already running. Do a part yourself only when it is smaller than the
 brief it would take. Don't fix a delegate's code, settle its conflicts or work in its directory. If

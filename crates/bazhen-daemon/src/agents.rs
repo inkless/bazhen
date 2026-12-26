@@ -46,7 +46,6 @@ use self::restart::Failed;
 use crate::budget::{Budget, Counts, TerminalLimit};
 use crate::channel::reconnect::Channel;
 use crate::channels::Channels;
-use crate::config::LaunchLimits;
 use crate::failure::failure_detail;
 use crate::hooks::limits;
 use crate::in_force::{InForce, Live};
@@ -422,9 +421,6 @@ pub(crate) struct AgentsDeps {
     pub(crate) handing: crate::mail::Handing,
     /// What the layers do in the write that records an agent closed.
     pub(crate) on_close: crate::layer::OnCloses,
-    /// How many agents an agent may have launched open at once, and how far down a chain of
-    /// launches one may still launch.
-    pub(crate) launch_limits: LaunchLimits,
 }
 
 /// The launcher `name` of the settings `now`, to start an agent on `tool` through, or why none can
@@ -437,37 +433,14 @@ fn launcher_of(
     name.map(|name| now.launchers.find(name, tool)).transpose()
 }
 
-/// Refuses a launch by `by` past its limits: as many agents it launched still open as it may
-/// have, or itself launched as far down as launches may go.
-fn check_launch_limits(
-    reads: bazhen_store::Reads<'_>,
-    by: &AgentId,
-    limits: LaunchLimits,
-) -> Result<(), AgentError> {
-    if let Some(state) = reads.agent_state(by.as_str())?
-        && crate::mail::CLOSED_CALLER.contains(&state.as_str())
-    {
-        return Err(AgentError::Conflict(format!(
-            "{by} is {state}, so it launches no agent"
-        )));
+/// Refuses a launch by `by` once it has ended.
+fn check_launcher_live(reads: bazhen_store::Reads<'_>, by: &AgentId) -> Result<(), AgentError> {
+    match reads.agent_state(by.as_str())? {
+        Some(state) if crate::mail::CLOSED_CALLER.contains(&state.as_str()) => Err(
+            AgentError::Conflict(format!("{by} is {state}, so it launches no agent")),
+        ),
+        _ => Ok(()),
     }
-    let open = reads.live_launched_by(by)?;
-    if open >= limits.max_launched {
-        return Err(AgentError::Conflict(format!(
-            "{open} agents you launched are still open, the most at once ({}): close those that \
-             are done with bazhen agents close <agent>, or ask the human to raise \
-             agents.max_launched",
-            limits.max_launched
-        )));
-    }
-    if reads.launch_depth(by)? >= limits.max_depth {
-        return Err(AgentError::Conflict(format!(
-            "you were launched {} launches down, the deepest that may launch \
-             (agents.max_launch_depth)",
-            limits.max_depth
-        )));
-    }
-    Ok(())
 }
 
 /// Refuses to pick up `past` on the server of a launcher: past sessions are listed from the
@@ -890,7 +863,6 @@ impl Agents {
             hooks: Arc::clone(&deps.hooks),
             handing: deps.handing.clone(),
             on_close: deps.on_close.clone(),
-            launch_limits: deps.launch_limits,
         }))
     }
 
@@ -1501,17 +1473,15 @@ impl Agents {
         E: Send + 'static,
     {
         let budget = Arc::clone(&self.deps.budget);
-        let limits = self.deps.launch_limits;
         let key = key.to_owned();
         let job =
             move |w: &StoreWriter<'_>| -> Result<Result<(Recorded, T), Replayed>, Refusal<E>> {
                 let agent = launch.agent.clone();
                 let (prompt, labels) = (launch.prompt.text.clone(), launch.labels.clone());
-                let (recorded, also) =
-                    match record(w, &key, asked, launch, &budget, limits, naming)? {
-                        Ok(recorded) => recorded,
-                        Err(prior) => return Ok(Err(prior)),
-                    };
+                let (recorded, also) = match record(w, &key, asked, launch, &budget, naming)? {
+                    Ok(recorded) => recorded,
+                    Err(prior) => return Ok(Err(prior)),
+                };
                 w.give_prompt(agent.as_str(), &prompt)
                     .map_err(AgentError::from)?;
                 w.label_launched(agent.as_str(), &labels)
@@ -1604,7 +1574,6 @@ fn record<A, E>(
     asked: Asked,
     launch: Recording,
     budget: &Budget,
-    limits: LaunchLimits,
     naming: impl FnOnce(&StoreWriter<'_>, &str) -> Result<Naming<A>, E>,
 ) -> Result<Result<(Recorded, A), Replayed>, Refusal<E>> {
     // Under the same transaction as the record, so two launches with one key make one.
@@ -1612,10 +1581,8 @@ fn record<A, E>(
         return Ok(Err(prior));
     }
     let reads = w.reads();
-    // In the write that records the launch, so two launches at once can't both pass;
-    // a launch its key already answered is replayed above, not counted again.
     if let Some(by) = &launch.launched_by {
-        check_launch_limits(reads, by, limits)?;
+        check_launcher_live(reads, by)?;
         check_launchers_mode(reads, by, &launch)?;
     }
     if let Some(through) = &launch.launcher {
@@ -2002,7 +1969,6 @@ pub(crate) mod tests {
         pub(crate) hook_built: bool,
         pub(crate) max: u64,
         pub(crate) login_shell: Option<String>,
-        pub(crate) launch_limits: LaunchLimits,
         pub(crate) shorten_at: Option<u32>,
         /// The layers its store opens with.
         pub(crate) layers: &'static [bazhen_store::Segment],
@@ -2028,7 +1994,6 @@ pub(crate) mod tests {
                 hook_built: true,
                 max: 100,
                 login_shell: None,
-                launch_limits: LaunchLimits::default(),
                 shorten_at: None,
                 layers: &[],
                 closing: &[],
@@ -2087,7 +2052,6 @@ pub(crate) mod tests {
             hooks: Arc::clone(&hooks),
             handing,
             on_close: crate::layer::OnCloses::of(&store, setup.closing).unwrap(),
-            launch_limits: setup.launch_limits,
         });
         Fixture {
             agents: Arc::new(agents),
@@ -2398,17 +2362,6 @@ pub(crate) mod tests {
         assert_eq!(f.prompts().len(), 1);
     }
 
-    /// Agents whose launches are limited as `max_launched` and `max_depth` say.
-    fn limited(max_launched: u64, max_depth: u64) -> Fixture {
-        setup_with(Setup {
-            launch_limits: LaunchLimits {
-                max_launched,
-                max_depth,
-            },
-            ..Setup::default()
-        })
-    }
-
     #[test]
     fn records_the_agent_that_launched_one_and_none_for_the_humans_launch() {
         let f = setup();
@@ -2427,39 +2380,6 @@ pub(crate) mod tests {
             .map(|(_, p)| p.get("launchedBy").cloned())
             .collect();
         assert_eq!(launchers, [None, Some(serde_json::json!(by.as_str()))]);
-    }
-
-    #[test]
-    fn refuses_a_launch_past_its_launchers_cap_and_replays_one_its_key_answered() {
-        let f = limited(1, 3);
-        runtime().block_on(async {
-            let by = f.launch(request("k-1")).await.unwrap().agent_id;
-            let first = f
-                .agents
-                .launch_as(&request("k-2"), Some(&by))
-                .await
-                .unwrap();
-            let before = f.events().len();
-            let past = f.agents.launch_as(&request("k-3"), Some(&by)).await;
-            let again = f
-                .agents
-                .launch_as(&request("k-2"), Some(&by))
-                .await
-                .unwrap();
-            assert_eq!(
-                (past.map_err(|e| e.to_string()), f.events().len(), again),
-                (
-                    Err(
-                        "1 agents you launched are still open, the most at once (1): close those that \
-                 are done with bazhen agents close <agent>, or ask the human to raise \
-                 agents.max_launched"
-                            .to_owned()
-                    ),
-                    before,
-                    first
-                )
-            );
-        });
     }
 
     #[test]
@@ -2515,8 +2435,8 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn launches_once_for_one_key_asked_twice_at_once_at_the_cap() {
-        let f = limited(1, 3);
+    fn launches_once_for_one_key_asked_twice_at_once() {
+        let f = setup();
         runtime().block_on(async {
             let by = f.launch(request("k-1")).await.unwrap().agent_id;
             let (first, second) = (request("k-2"), request("k-2"));
@@ -2534,29 +2454,6 @@ pub(crate) mod tests {
             assert_eq!(
                 (a.map(|r| r.agent_id).map_err(|e| e.to_string()), launched),
                 (b.map(|r| r.agent_id).map_err(|e| e.to_string()), 2)
-            );
-        });
-    }
-
-    #[test]
-    fn refuses_a_launch_by_an_agent_launched_as_deep_as_launches_may_go() {
-        let f = limited(5, 1);
-        runtime().block_on(async {
-            let root = f.launch(request("k-1")).await.unwrap().agent_id;
-            let child = f
-                .agents
-                .launch_as(&request("k-2"), Some(&root))
-                .await
-                .unwrap()
-                .agent_id;
-            let deeper = f.agents.launch_as(&request("k-3"), Some(&child)).await;
-            assert_eq!(
-                deeper.map_err(|e| e.to_string()),
-                Err(
-                    "you were launched 1 launches down, the deepest that may launch \
-                     (agents.max_launch_depth)"
-                        .to_owned()
-                )
             );
         });
     }

@@ -331,7 +331,7 @@ remind_at = "400k"
 shorten_at = "400k"
 
 [agents]
-max_launched = "five"
+start_deadline_seconds = "five"
 [agents.env]
 deny = [
   "GOOD_*",
@@ -365,7 +365,7 @@ file = "~/bin/approver"
                 ),
                 at(
                     14,
-                    "agents.max_launched: Invalid input: expected number, received string"
+                    "agents.start_deadline_seconds: Invalid input: expected number, received string"
                 ),
                 at(
                     18,

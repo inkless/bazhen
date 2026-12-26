@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::ids::{AgentId, AssignmentId, LinkId, TaskId};
 use crate::names::Role;
-use crate::tasks::{AssignmentEndReason, TaskOutcome};
+use crate::tasks::TaskOutcome;
 
 /// The payload of `task.finished`, which ends every active assignment on the task.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -150,16 +150,6 @@ pub struct AssignmentGranted {
 pub enum AssignmentEndedReason {
     Unassigned,
     Completed,
-}
-
-impl AssignmentEndedReason {
-    /// The end reason it is, as the assignment machine and the row name it.
-    pub fn reason(self) -> AssignmentEndReason {
-        match self {
-            Self::Unassigned => AssignmentEndReason::Unassigned,
-            Self::Completed => AssignmentEndReason::Completed,
-        }
-    }
 }
 
 /// The payload of `assignment.ended`.

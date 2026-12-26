@@ -204,29 +204,6 @@ fn lets_an_agent_that_holds_coordinator_hand_out_a_part_and_finish_as_a_lead_doe
     assert_eq!(state, "done");
 }
 
-#[test]
-fn counts_a_task_an_agent_holds_as_coordinator_toward_the_most_a_lead_may_hold() {
-    let f = fixture();
-    f.role_file(
-        "lead",
-        "---\ntitle: Lead\ngrants: [worker]\nmaxActiveTasks: 1\n---\nLead it.\n",
-    );
-    let (_, held) = led(&f, "p", &f.to);
-    stored_as(&f, &held, "coordinator");
-    let second = made(&f, "o", "b");
-    assert_eq!(
-        refused(&assign_as(&f, None, &second, "a", f.to.as_str(), "lead")),
-        (
-            409,
-            format!(
-                "{} already works on 1 task as a lead, the most a lead may at once: finish one \
-                 first",
-                f.to
-            )
-        )
-    );
-}
-
 /// What the layer's key `key` keeps its request as.
 pub(super) fn kept(f: &Fixture, key: &str) -> String {
     let key = format!("layer:work:once:{key}");

@@ -1,11 +1,11 @@
 //! What the layer's tests build on: the daemon with two agents running, its store opened with the
 //! layer, and the handles the layer's routes and hooks write and read through.
 
-use bazhen_daemon::config::LaunchLimits;
-use bazhen_daemon::layer::{ActingCore, WorkCore};
+use bazhen_daemon::layer::{ActingCore, LayerEvent, LayerTx, WorkCore};
 use bazhen_daemon::testing::{Daemon, pull};
 use bazhen_protocol::ids::AgentId;
-use bazhen_store::Segment;
+use bazhen_store::{AppendError, Segment};
+use rusqlite::OptionalExtension as _;
 
 /// The layer as the store opens it.
 pub(crate) fn segment() -> Segment {
@@ -22,7 +22,7 @@ pub(crate) fn segment() -> Segment {
 
 /// The daemon, its store opened with the layer, and its agents `to` and `peer` running.
 pub(crate) fn daemon() -> Daemon {
-    Daemon::try_layered(pull(), LaunchLimits::default(), 100, &[crate::layer()]).unwrap()
+    Daemon::try_layered(pull(), 100, &[crate::layer()]).unwrap()
 }
 
 /// The handle the layer's routes act through for `caller`, the human as `None`.
@@ -61,4 +61,44 @@ pub(crate) fn hides_the_secret(value: &impl std::fmt::Debug, shows: &[&str]) {
     for part in shows {
         assert!(flat.contains(part), "{part} in {flat}");
     }
+}
+
+/// Ends `assignment` alone for `reason`, as only a daemon before this one did, or refuses one not
+/// active.
+pub(crate) fn end_assignment(
+    tx: &LayerTx<'_>,
+    assignment: &str,
+    reason: &str,
+) -> Result<u64, AppendError> {
+    let refuse = |reason| AppendError::Refused {
+        event: "assignment.ended",
+        reason,
+    };
+    let state = tx
+        .query_row(
+            "SELECT state FROM assignments WHERE id = ?",
+            [assignment],
+            |row| row.get::<_, String>(0),
+        )
+        .optional()?
+        .ok_or_else(|| refuse(format!("no assignment {assignment}")))?;
+    if state != "active" {
+        return Err(refuse(format!(
+            "assignment cannot handle {reason} while {state}"
+        )));
+    }
+    let payload = serde_json::json!({ "reason": reason });
+    let event = tx
+        .append(&LayerEvent {
+            kind: "assignment.ended",
+            entity_id: assignment.to_owned(),
+            payload: payload.as_object().unwrap().clone(),
+        })?
+        .id;
+    tx.execute(
+        "UPDATE assignments SET state = 'ended', end_reason = ?, updated_event_id = ?
+         WHERE id = ?",
+        (reason, i64::try_from(event).unwrap(), assignment),
+    )?;
+    Ok(event)
 }

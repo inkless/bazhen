@@ -953,17 +953,14 @@ fn rename_says_whether_the_name_changed() -> Res<()> {
 }
 
 #[test]
-fn roles_lists_each_role_with_its_grants_and_limits_then_each_file_skipped_then_each_noted()
--> Res<()> {
+fn roles_lists_each_role_then_each_file_skipped_then_each_noted() -> Res<()> {
     let s = Scene::new()?;
     let worker = json!({
-        "key": "worker", "title": "Worker", "description": "", "grants": [], "singlePerTask": false,
-        "maxActiveTasks": 1, "needs": [], "priority": 0, "icon": null, "color": null, "prompt": "p",
+        "key": "worker", "title": "Worker", "description": "", "priority": 0, "icon": null, "color": null, "prompt": "p",
         "source": "builtin",
     });
     let lead = json!({
-        "key": "lead", "title": "Lead", "description": "Runs the task.", "grants": ["delegate", "assign"],
-        "singlePerTask": true, "maxActiveTasks": null, "needs": ["project"], "priority": 100,
+        "key": "lead", "title": "Lead", "description": "Runs the task.", "priority": 100,
         "icon": "flag", "color": "purple", "prompt": "p", "source": "builtin",
     });
     s.daemon.answer::<roles::RolesResponse>(
@@ -977,8 +974,8 @@ fn roles_lists_each_role_with_its_grants_and_limits_then_each_file_skipped_then_
     let ran = s.bazhen(&["roles"])?;
     assert_eq!(
         ran.stdout,
-        "worker  Worker  grants nothing  at most 1 task(s) at once\n\
-         lead  Lead  grants delegate, assign  one per task  needs project  Runs the task.\n\
+        "worker  Worker\n\
+         lead  Lead  Runs the task.\n\
          skipped /r/x.md: no prompt\n\
          note prompts/role.md: it leaves out {{prompt}}\n"
     );

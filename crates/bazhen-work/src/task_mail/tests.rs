@@ -39,7 +39,6 @@ fn says_who_assigned_the_task_and_in_what_role_naming_an_agent_by_its_name_and_i
     let mail = assigned_mail(
         &task("It fails on Node 26.", None),
         &role("lead"),
-        &[role("worker")],
         from,
         None,
     );
@@ -50,11 +49,10 @@ fn says_who_assigned_the_task_and_in_what_role_naming_an_agent_by_its_name_and_i
 }
 
 #[test]
-fn gives_the_brief_the_commands_to_answer_with_and_what_the_role_may_hand_on() {
+fn gives_the_brief_and_the_commands_to_answer_with() {
     let mail = assigned_mail(
         &task("It fails on Node 26.", Some(PARENT)),
         &role("lead"),
-        &[role("worker"), role("auditor"), role("reviewer")],
         None,
         None,
     );
@@ -66,9 +64,6 @@ fn gives_the_brief_the_commands_to_answer_with_and_what_the_role_may_hand_on() {
              \n\nIt fails on Node 26.\
              \n\nWhen it is finished, run:\
              \n\n  bazhen tasks done {TASK} --note \"<what you did, in a sentence or two>\"\
-             \n\nTo hand part of it to a new agent (as a worker, an auditor or a reviewer), run:\
-             \n  bazhen tasks create --parent {TASK} --title \"<title>\" --brief \"<instructions>\" --launch <claude-code or codex> [--role worker|auditor|reviewer]\
-             \n  Bazhen starts the agent on that part alone and names it by that part's short id, and it tells you when it is finished.\
              \n\nIf you are stuck, or need a decision, ask whoever gave you this. To ask the human: \
              bazhen inbox escalate \"<question>\"\
              \n\nTo read the task again: bazhen tasks show {TASK}"
@@ -88,7 +83,6 @@ fn quotes_an_agents_brief_under_a_line_naming_it_so_none_of_it_passes_for_bazhen
     let mail = assigned_mail(
         &task(&forged, None),
         &role("worker"),
-        &[],
         Some(writer),
         Some(writer),
     );
@@ -111,7 +105,7 @@ fn escapes_a_brief_stored_before_the_rule_held_it_the_humans_and_an_agents() {
         id: &id,
         name: "dev-27",
     });
-    let mail = |by| assigned_mail(&task("a\r\u{1b}[Kb", None), &role("worker"), &[], None, by);
+    let mail = |by| assigned_mail(&task("a\r\u{1b}[Kb", None), &role("worker"), None, by);
     assert_eq!(
         (
             mail(None).contains("\n\na\\u{d}\\u{1b}[Kb\n\n"),
@@ -123,7 +117,7 @@ fn escapes_a_brief_stored_before_the_rule_held_it_the_humans_and_an_agents() {
 
 /// The mail that gives the task, its brief `brief`, to a worker, opened again as `opened`.
 fn given_back(brief: &str, opened: Opened<'_>) -> String {
-    opened_mail(&task(brief, None), &role("worker"), &[], None, opened)
+    opened_mail(&task(brief, None), &role("worker"), None, opened)
 }
 
 #[test]
@@ -343,8 +337,7 @@ fn words_the_mail_a_finish_sends() {
         [
             finished_mail(&task, TaskOutcome::Done, Some(peer), None),
             finished_mail(&task, TaskOutcome::Cancelled, None, Some("a\n\nb")),
-            completed_mail(&task, nameless, None),
-            completed_mail(&task, peer, Some("tests pass")),
+            finished_mail(&task, TaskOutcome::Done, Some(nameless), Some("tests pass")),
             cancelled_mail(&task, None),
             cancelled_mail(&task, Some(peer)),
         ],
@@ -358,11 +351,7 @@ fn words_the_mail_a_finish_sends() {
                  line quoted:\n> a\n>\n> b"
             ),
             format!(
-                "agent {} finished its part of task {TASK} (\"Fix the build\").",
-                agent()
-            ),
-            format!(
-                "reviewer-1 ({}) finished its part of task {TASK} (\"Fix the build\").\n\nNote, each \
+                "Task {TASK} (\"Fix the build\") was marked done by agent {}.\n\nNote, each \
                  line quoted:\n> tests pass",
                 agent()
             ),
@@ -422,14 +411,13 @@ fn writes_a_tasks_title_as_one_quoted_value_in_every_mail_so_it_cant_close_its_p
     let mails = [
         (
             "assigned",
-            assigned_mail(&detail, &role("worker"), &[], None, None),
+            assigned_mail(&detail, &role("worker"), None, None),
         ),
         ("abandoned", abandoned_mail(&task, peer, false)),
         (
             "finished",
             finished_mail(&task, TaskOutcome::Done, Some(peer), None),
         ),
-        ("completed", completed_mail(&task, peer, None)),
         ("cancelled", cancelled_mail(&task, None)),
     ];
     let quoted = literal(&forged);
@@ -448,7 +436,7 @@ fn cuts_a_brief_too_long_to_carry_to_the_most_that_fits_under_a_line_saying_wher
         id: &id,
         name: "dev-27",
     });
-    let mail = |brief: &str, by| assigned_mail(&task(brief, None), &role("worker"), &[], None, by);
+    let mail = |brief: &str, by| assigned_mail(&task(brief, None), &role("worker"), None, by);
     let cut = format!(
         "\n\nThe brief is cut short here, to fit in one message: bazhen tasks show {TASK} has all \
          of it.\n\nWhen it is finished, run:"
@@ -473,7 +461,6 @@ fn cuts_a_brief_too_long_once_escaped_between_its_escapes() {
     let mail = assigned_mail(
         &task(&"\u{1b}".repeat(MAIL_LIMIT / 4), None),
         &role("worker"),
-        &[],
         None,
         None,
     );
@@ -508,7 +495,6 @@ fn leaves_the_line_after_a_cut_brief_no_agent_can_forge_among_its_quoted_lines()
     let mail = assigned_mail(
         &task(&forged, None),
         &role("worker"),
-        &[],
         Some(writer),
         Some(writer),
     );
@@ -541,7 +527,7 @@ fn points_an_agent_that_takes_a_task_on_at_the_handoff_in_its_folder_and_at_its_
                 .unwrap(),
             ];
         }
-        assigned_mail(&task, &role("worker"), &[], None, None)
+        assigned_mail(&task, &role("worker"), None, None)
     };
     let folder = "\n\nThe task's folder, for its plan, notes and handoff.md: /n/tasks/LK-1\n\nWhen";
     let has = format!("bazhen tasks show {TASK} has any notes it left.\n\n");

@@ -7,10 +7,6 @@
       "key": "tester",
       "title": "Tester",
       "description": "",
-      "grants": [],
-      "singlePerTask": false,
-      "maxActiveTasks": null,
-      "needs": [],
       "priority": 0,
       "icon": null,
       "color": null,
@@ -21,64 +17,14 @@
   {
     "name": "every key",
     "key": "tester",
-    "text": "---\ntitle: Tester\ndescription: Tests it.\ngrants: [worker, lead]\nsinglePerTask: true\nmaxActiveTasks: 2\nneeds: [project]\npriority: 10\nicon: compass\ncolor: cyan\n---\nDo the work.\n",
+    "text": "---\ntitle: Tester\ndescription: Tests it.\npriority: 10\nicon: compass\ncolor: cyan\n---\nDo the work.\n",
     "role": {
       "key": "tester",
       "title": "Tester",
       "description": "Tests it.",
-      "grants": [
-        "worker",
-        "lead"
-      ],
-      "singlePerTask": true,
-      "maxActiveTasks": 2,
-      "needs": [
-        "project"
-      ],
       "priority": 10,
       "icon": "compass",
       "color": "cyan",
-      "prompt": "Do the work.",
-      "source": "user"
-    }
-  },
-  {
-    "name": "grants as a block list",
-    "key": "tester",
-    "text": "---\ntitle: T\ngrants:\n  - worker\n  - reviewer\n---\nDo the work.\n",
-    "role": {
-      "key": "tester",
-      "title": "T",
-      "description": "",
-      "grants": [
-        "worker",
-        "reviewer"
-      ],
-      "singlePerTask": false,
-      "maxActiveTasks": null,
-      "needs": [],
-      "priority": 0,
-      "icon": null,
-      "color": null,
-      "prompt": "Do the work.",
-      "source": "user"
-    }
-  },
-  {
-    "name": "an empty grant list",
-    "key": "tester",
-    "text": "---\ntitle: T\ngrants: []\n---\nDo the work.\n",
-    "role": {
-      "key": "tester",
-      "title": "T",
-      "description": "",
-      "grants": [],
-      "singlePerTask": false,
-      "maxActiveTasks": null,
-      "needs": [],
-      "priority": 0,
-      "icon": null,
-      "color": null,
       "prompt": "Do the work.",
       "source": "user"
     }
@@ -91,10 +37,6 @@
       "key": "tester",
       "title": "Tester: the one",
       "description": "",
-      "grants": [],
-      "singlePerTask": false,
-      "maxActiveTasks": null,
-      "needs": [],
       "priority": 0,
       "icon": null,
       "color": null,
@@ -110,10 +52,6 @@
       "key": "tester",
       "title": "Tab\there é",
       "description": "",
-      "grants": [],
-      "singlePerTask": false,
-      "maxActiveTasks": null,
-      "needs": [],
       "priority": 0,
       "icon": null,
       "color": null,
@@ -129,10 +67,6 @@
       "key": "tester",
       "title": "Two\nlines",
       "description": "",
-      "grants": [],
-      "singlePerTask": false,
-      "maxActiveTasks": null,
-      "needs": [],
       "priority": 0,
       "icon": null,
       "color": null,
@@ -148,10 +82,6 @@
       "key": "tester",
       "title": "T",
       "description": "one two",
-      "grants": [],
-      "singlePerTask": false,
-      "maxActiveTasks": null,
-      "needs": [],
       "priority": 0,
       "icon": null,
       "color": null,
@@ -167,10 +97,6 @@
       "key": "tester",
       "title": "Two lines\nand a third",
       "description": "",
-      "grants": [],
-      "singlePerTask": false,
-      "maxActiveTasks": null,
-      "needs": [],
       "priority": 0,
       "icon": null,
       "color": null,
@@ -186,10 +112,6 @@
       "key": "tester",
       "title": "T",
       "description": "one two",
-      "grants": [],
-      "singlePerTask": false,
-      "maxActiveTasks": null,
-      "needs": [],
       "priority": 0,
       "icon": null,
       "color": null,
@@ -238,10 +160,6 @@
       "key": "tester",
       "title": "T",
       "description": "",
-      "grants": [],
-      "singlePerTask": false,
-      "maxActiveTasks": null,
-      "needs": [],
       "priority": 0,
       "icon": null,
       "color": null,
@@ -269,10 +187,6 @@
       "key": "tester",
       "title": "tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
       "description": "",
-      "grants": [],
-      "singlePerTask": false,
-      "maxActiveTasks": null,
-      "needs": [],
       "priority": 0,
       "icon": null,
       "color": null,
@@ -294,10 +208,6 @@
       "key": "tester",
       "title": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
       "description": "",
-      "grants": [],
-      "singlePerTask": false,
-      "maxActiveTasks": null,
-      "needs": [],
       "priority": 0,
       "icon": null,
       "color": null,
@@ -319,10 +229,6 @@
       "key": "tester",
       "title": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀t",
       "description": "",
-      "grants": [],
-      "singlePerTask": false,
-      "maxActiveTasks": null,
-      "needs": [],
       "priority": 0,
       "icon": null,
       "color": null,
@@ -344,10 +250,6 @@
       "key": "tester",
       "title": "T",
       "description": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
-      "grants": [],
-      "singlePerTask": false,
-      "maxActiveTasks": null,
-      "needs": [],
       "priority": 0,
       "icon": null,
       "color": null,
@@ -369,10 +271,6 @@
       "key": "tester",
       "title": "T",
       "description": "",
-      "grants": [],
-      "singlePerTask": false,
-      "maxActiveTasks": null,
-      "needs": [],
       "priority": 0,
       "icon": null,
       "color": null,
@@ -388,10 +286,6 @@
       "key": "tester",
       "title": "T",
       "description": "",
-      "grants": [],
-      "singlePerTask": false,
-      "maxActiveTasks": null,
-      "needs": [],
       "priority": 0,
       "icon": null,
       "color": null,
@@ -407,10 +301,6 @@
       "key": "tester",
       "title": "T",
       "description": "",
-      "grants": [],
-      "singlePerTask": false,
-      "maxActiveTasks": null,
-      "needs": [],
       "priority": 0,
       "icon": null,
       "color": null,
@@ -426,10 +316,6 @@
       "key": "tester",
       "title": "​T",
       "description": "",
-      "grants": [],
-      "singlePerTask": false,
-      "maxActiveTasks": null,
-      "needs": [],
       "priority": 0,
       "icon": null,
       "color": null,
@@ -486,17 +372,136 @@
     "problem": "front matter description: Invalid input: expected string, received number"
   },
   {
-    "name": "singlePerTask True",
+    "name": "priority +3",
     "key": "tester",
-    "text": "---\ntitle: T\nsinglePerTask: True\n---\nDo the work.\n",
+    "text": "---\ntitle: T\npriority: +3\n---\nDo the work.\n",
     "role": {
       "key": "tester",
       "title": "T",
       "description": "",
-      "grants": [],
-      "singlePerTask": true,
-      "maxActiveTasks": null,
-      "needs": [],
+      "priority": 3,
+      "icon": null,
+      "color": null,
+      "prompt": "Do the work.",
+      "source": "user"
+    }
+  },
+  {
+    "name": "priority 007",
+    "key": "tester",
+    "text": "---\ntitle: T\npriority: 007\n---\nDo the work.\n",
+    "role": {
+      "key": "tester",
+      "title": "T",
+      "description": "",
+      "priority": 7,
+      "icon": null,
+      "color": null,
+      "prompt": "Do the work.",
+      "source": "user"
+    }
+  },
+  {
+    "name": "priority 2.",
+    "key": "tester",
+    "text": "---\ntitle: T\npriority: 2.\n---\nDo the work.\n",
+    "role": {
+      "key": "tester",
+      "title": "T",
+      "description": "",
+      "priority": 2,
+      "icon": null,
+      "color": null,
+      "prompt": "Do the work.",
+      "source": "user"
+    }
+  },
+  {
+    "name": "priority 1e1",
+    "key": "tester",
+    "text": "---\ntitle: T\npriority: 1e1\n---\nDo the work.\n",
+    "role": {
+      "key": "tester",
+      "title": "T",
+      "description": "",
+      "priority": 10,
+      "icon": null,
+      "color": null,
+      "prompt": "Do the work.",
+      "source": "user"
+    }
+  },
+  {
+    "name": "priority 1.5e1",
+    "key": "tester",
+    "text": "---\ntitle: T\npriority: 1.5e1\n---\nDo the work.\n",
+    "role": {
+      "key": "tester",
+      "title": "T",
+      "description": "",
+      "priority": 15,
+      "icon": null,
+      "color": null,
+      "prompt": "Do the work.",
+      "source": "user"
+    }
+  },
+  {
+    "name": "priority 0x10",
+    "key": "tester",
+    "text": "---\ntitle: T\npriority: 0x10\n---\nDo the work.\n",
+    "role": {
+      "key": "tester",
+      "title": "T",
+      "description": "",
+      "priority": 16,
+      "icon": null,
+      "color": null,
+      "prompt": "Do the work.",
+      "source": "user"
+    }
+  },
+  {
+    "name": "priority 0o7",
+    "key": "tester",
+    "text": "---\ntitle: T\npriority: 0o7\n---\nDo the work.\n",
+    "role": {
+      "key": "tester",
+      "title": "T",
+      "description": "",
+      "priority": 7,
+      "icon": null,
+      "color": null,
+      "prompt": "Do the work.",
+      "source": "user"
+    }
+  },
+  {
+    "name": "priority 0b1",
+    "key": "tester",
+    "text": "---\ntitle: T\npriority: 0b1\n---\nDo the work.\n",
+    "role": {
+      "key": "tester",
+      "title": "T",
+      "description": "",
+      "priority": 0,
+      "icon": null,
+      "color": null,
+      "prompt": "Do the work.",
+      "source": "user"
+    },
+    "notices": [
+      "line 3: priority must be a whole number; the role is used without it"
+    ]
+  },
+  {
+    "name": "priority 0",
+    "key": "tester",
+    "text": "---\ntitle: T\npriority: 0\n---\nDo the work.\n",
+    "role": {
+      "key": "tester",
+      "title": "T",
+      "description": "",
       "priority": 0,
       "icon": null,
       "color": null,
@@ -505,17 +510,49 @@
     }
   },
   {
-    "name": "singlePerTask FALSE",
+    "name": "priority .5",
     "key": "tester",
-    "text": "---\ntitle: T\nsinglePerTask: FALSE\n---\nDo the work.\n",
+    "text": "---\ntitle: T\npriority: .5\n---\nDo the work.\n",
     "role": {
       "key": "tester",
       "title": "T",
       "description": "",
-      "grants": [],
-      "singlePerTask": false,
-      "maxActiveTasks": null,
-      "needs": [],
+      "priority": 0,
+      "icon": null,
+      "color": null,
+      "prompt": "Do the work.",
+      "source": "user"
+    },
+    "notices": [
+      "line 3: priority must be a whole number; the role is used without it"
+    ]
+  },
+  {
+    "name": "priority 1_000",
+    "key": "tester",
+    "text": "---\ntitle: T\npriority: 1_000\n---\nDo the work.\n",
+    "role": {
+      "key": "tester",
+      "title": "T",
+      "description": "",
+      "priority": 0,
+      "icon": null,
+      "color": null,
+      "prompt": "Do the work.",
+      "source": "user"
+    },
+    "notices": [
+      "line 3: priority must be a whole number; the role is used without it"
+    ]
+  },
+  {
+    "name": "priority NULL",
+    "key": "tester",
+    "text": "---\ntitle: T\npriority: NULL\n---\nDo the work.\n",
+    "role": {
+      "key": "tester",
+      "title": "T",
+      "description": "",
       "priority": 0,
       "icon": null,
       "color": null,
@@ -524,41 +561,13 @@
     }
   },
   {
-    "name": "singlePerTask yes",
+    "name": "priority Null",
     "key": "tester",
-    "text": "---\ntitle: T\nsinglePerTask: yes\n---\nDo the work.\n",
-    "problem": "front matter singlePerTask: Invalid input: expected boolean, received string"
-  },
-  {
-    "name": "singlePerTask quoted",
-    "key": "tester",
-    "text": "---\ntitle: T\nsinglePerTask: 'true'\n---\nDo the work.\n",
-    "problem": "front matter singlePerTask: Invalid input: expected boolean, received string"
-  },
-  {
-    "name": "singlePerTask 1",
-    "key": "tester",
-    "text": "---\ntitle: T\nsinglePerTask: 1\n---\nDo the work.\n",
-    "problem": "front matter singlePerTask: Invalid input: expected boolean, received number"
-  },
-  {
-    "name": "singlePerTask null",
-    "key": "tester",
-    "text": "---\ntitle: T\nsinglePerTask: null\n---\nDo the work.\n",
-    "problem": "front matter singlePerTask: Invalid input: expected boolean, received null"
-  },
-  {
-    "name": "maxActiveTasks 1",
-    "key": "tester",
-    "text": "---\ntitle: T\nmaxActiveTasks: 1\n---\nDo the work.\n",
+    "text": "---\ntitle: T\npriority: Null\n---\nDo the work.\n",
     "role": {
       "key": "tester",
       "title": "T",
       "description": "",
-      "grants": [],
-      "singlePerTask": false,
-      "maxActiveTasks": 1,
-      "needs": [],
       "priority": 0,
       "icon": null,
       "color": null,
@@ -567,476 +576,196 @@
     }
   },
   {
-    "name": "maxActiveTasks +3",
+    "name": "priority nul",
     "key": "tester",
-    "text": "---\ntitle: T\nmaxActiveTasks: +3\n---\nDo the work.\n",
+    "text": "---\ntitle: T\npriority: nul\n---\nDo the work.\n",
     "role": {
       "key": "tester",
       "title": "T",
       "description": "",
-      "grants": [],
-      "singlePerTask": false,
-      "maxActiveTasks": 3,
-      "needs": [],
       "priority": 0,
       "icon": null,
       "color": null,
       "prompt": "Do the work.",
       "source": "user"
-    }
+    },
+    "notices": [
+      "line 3: priority must be a whole number; the role is used without it"
+    ]
   },
   {
-    "name": "maxActiveTasks 007",
+    "name": "priority -.Inf",
     "key": "tester",
-    "text": "---\ntitle: T\nmaxActiveTasks: 007\n---\nDo the work.\n",
+    "text": "---\ntitle: T\npriority: -.Inf\n---\nDo the work.\n",
     "role": {
       "key": "tester",
       "title": "T",
       "description": "",
-      "grants": [],
-      "singlePerTask": false,
-      "maxActiveTasks": 7,
-      "needs": [],
       "priority": 0,
       "icon": null,
       "color": null,
       "prompt": "Do the work.",
       "source": "user"
-    }
+    },
+    "notices": [
+      "line 3: priority must be a whole number; the role is used without it"
+    ]
   },
   {
-    "name": "maxActiveTasks 1.0",
+    "name": "priority .NaN",
     "key": "tester",
-    "text": "---\ntitle: T\nmaxActiveTasks: 1.0\n---\nDo the work.\n",
+    "text": "---\ntitle: T\npriority: .NaN\n---\nDo the work.\n",
     "role": {
       "key": "tester",
       "title": "T",
       "description": "",
-      "grants": [],
-      "singlePerTask": false,
-      "maxActiveTasks": 1,
-      "needs": [],
       "priority": 0,
       "icon": null,
       "color": null,
       "prompt": "Do the work.",
       "source": "user"
-    }
+    },
+    "notices": [
+      "line 3: priority must be a whole number; the role is used without it"
+    ]
   },
   {
-    "name": "maxActiveTasks 2.",
+    "name": "priority 9007199254740993",
     "key": "tester",
-    "text": "---\ntitle: T\nmaxActiveTasks: 2.\n---\nDo the work.\n",
+    "text": "---\ntitle: T\npriority: 9007199254740993\n---\nDo the work.\n",
     "role": {
       "key": "tester",
       "title": "T",
       "description": "",
-      "grants": [],
-      "singlePerTask": false,
-      "maxActiveTasks": 2,
-      "needs": [],
       "priority": 0,
       "icon": null,
       "color": null,
       "prompt": "Do the work.",
       "source": "user"
-    }
+    },
+    "notices": [
+      "line 3: priority must be a whole number; the role is used without it"
+    ]
   },
   {
-    "name": "maxActiveTasks 1e1",
+    "name": "priority 1e400",
     "key": "tester",
-    "text": "---\ntitle: T\nmaxActiveTasks: 1e1\n---\nDo the work.\n",
+    "text": "---\ntitle: T\npriority: 1e400\n---\nDo the work.\n",
     "role": {
       "key": "tester",
       "title": "T",
       "description": "",
-      "grants": [],
-      "singlePerTask": false,
-      "maxActiveTasks": 10,
-      "needs": [],
       "priority": 0,
       "icon": null,
       "color": null,
       "prompt": "Do the work.",
       "source": "user"
-    }
+    },
+    "notices": [
+      "line 3: priority must be a whole number; the role is used without it"
+    ]
   },
   {
-    "name": "maxActiveTasks 1.5e1",
+    "name": "priority [1]",
     "key": "tester",
-    "text": "---\ntitle: T\nmaxActiveTasks: 1.5e1\n---\nDo the work.\n",
+    "text": "---\ntitle: T\npriority: [1]\n---\nDo the work.\n",
     "role": {
       "key": "tester",
       "title": "T",
       "description": "",
-      "grants": [],
-      "singlePerTask": false,
-      "maxActiveTasks": 15,
-      "needs": [],
       "priority": 0,
       "icon": null,
       "color": null,
       "prompt": "Do the work.",
       "source": "user"
-    }
+    },
+    "notices": [
+      "line 3: priority must be a whole number; the role is used without it"
+    ]
   },
   {
-    "name": "maxActiveTasks 0x10",
+    "name": "priority true",
     "key": "tester",
-    "text": "---\ntitle: T\nmaxActiveTasks: 0x10\n---\nDo the work.\n",
+    "text": "---\ntitle: T\npriority: true\n---\nDo the work.\n",
     "role": {
       "key": "tester",
       "title": "T",
       "description": "",
-      "grants": [],
-      "singlePerTask": false,
-      "maxActiveTasks": 16,
-      "needs": [],
       "priority": 0,
       "icon": null,
       "color": null,
       "prompt": "Do the work.",
       "source": "user"
-    }
+    },
+    "notices": [
+      "line 3: priority must be a whole number; the role is used without it"
+    ]
   },
   {
-    "name": "maxActiveTasks 0o7",
+    "name": "priority -9007199254740992",
     "key": "tester",
-    "text": "---\ntitle: T\nmaxActiveTasks: 0o7\n---\nDo the work.\n",
+    "text": "---\ntitle: T\npriority: -9007199254740992\n---\nDo the work.\n",
     "role": {
       "key": "tester",
       "title": "T",
       "description": "",
-      "grants": [],
-      "singlePerTask": false,
-      "maxActiveTasks": 7,
-      "needs": [],
       "priority": 0,
       "icon": null,
       "color": null,
       "prompt": "Do the work.",
       "source": "user"
-    }
+    },
+    "notices": [
+      "line 3: priority must be a whole number; the role is used without it"
+    ]
   },
   {
-    "name": "maxActiveTasks 0b1",
+    "name": "every former key",
     "key": "tester",
-    "text": "---\ntitle: T\nmaxActiveTasks: 0b1\n---\nDo the work.\n",
-    "problem": "front matter maxActiveTasks: Invalid input: expected number, received string"
-  },
-  {
-    "name": "maxActiveTasks 0",
-    "key": "tester",
-    "text": "---\ntitle: T\nmaxActiveTasks: 0\n---\nDo the work.\n",
-    "problem": "front matter maxActiveTasks: Too small: expected number to be >0"
-  },
-  {
-    "name": "maxActiveTasks -1",
-    "key": "tester",
-    "text": "---\ntitle: T\nmaxActiveTasks: -1\n---\nDo the work.\n",
-    "problem": "front matter maxActiveTasks: Too small: expected number to be >0"
-  },
-  {
-    "name": "maxActiveTasks 1.5",
-    "key": "tester",
-    "text": "---\ntitle: T\nmaxActiveTasks: 1.5\n---\nDo the work.\n",
-    "problem": "front matter maxActiveTasks: Invalid input: expected int, received number"
-  },
-  {
-    "name": "maxActiveTasks .5",
-    "key": "tester",
-    "text": "---\ntitle: T\nmaxActiveTasks: .5\n---\nDo the work.\n",
-    "problem": "front matter maxActiveTasks: Invalid input: expected int, received number"
-  },
-  {
-    "name": "maxActiveTasks 1_000",
-    "key": "tester",
-    "text": "---\ntitle: T\nmaxActiveTasks: 1_000\n---\nDo the work.\n",
-    "problem": "front matter maxActiveTasks: Invalid input: expected number, received string"
-  },
-  {
-    "name": "maxActiveTasks '1'",
-    "key": "tester",
-    "text": "---\ntitle: T\nmaxActiveTasks: '1'\n---\nDo the work.\n",
-    "problem": "front matter maxActiveTasks: Invalid input: expected number, received string"
-  },
-  {
-    "name": "maxActiveTasks ~",
-    "key": "tester",
-    "text": "---\ntitle: T\nmaxActiveTasks: ~\n---\nDo the work.\n",
+    "text": "---\ntitle: T\ngrants: [worker, lead]\nsinglePerTask: true\nmaxActiveTasks: 2\nneeds: [project]\n---\nDo the work.\n",
     "role": {
       "key": "tester",
       "title": "T",
       "description": "",
-      "grants": [],
-      "singlePerTask": false,
-      "maxActiveTasks": null,
-      "needs": [],
       "priority": 0,
       "icon": null,
       "color": null,
       "prompt": "Do the work.",
       "source": "user"
-    }
+    },
+    "notices": [
+      "line 3: grants limits nothing any more; the role is used without it",
+      "line 4: singlePerTask limits nothing any more; the role is used without it",
+      "line 5: maxActiveTasks limits nothing any more; the role is used without it",
+      "line 6: needs limits nothing any more; the role is used without it"
+    ]
   },
   {
-    "name": "maxActiveTasks null",
+    "name": "former keys of values they never took",
     "key": "tester",
-    "text": "---\ntitle: T\nmaxActiveTasks: null\n---\nDo the work.\n",
+    "text": "---\nneeds: 1\nmaxActiveTasks: many\nsinglePerTask: ~\ntitle: T\ngrants:\n  - [X]\n---\nDo the work.\n",
     "role": {
       "key": "tester",
       "title": "T",
       "description": "",
-      "grants": [],
-      "singlePerTask": false,
-      "maxActiveTasks": null,
-      "needs": [],
       "priority": 0,
       "icon": null,
       "color": null,
       "prompt": "Do the work.",
       "source": "user"
-    }
+    },
+    "notices": [
+      "line 6: grants limits nothing any more; the role is used without it",
+      "line 4: singlePerTask limits nothing any more; the role is used without it",
+      "line 3: maxActiveTasks limits nothing any more; the role is used without it",
+      "line 2: needs limits nothing any more; the role is used without it"
+    ]
   },
   {
-    "name": "maxActiveTasks NULL",
+    "name": "a former key and an unknown one",
     "key": "tester",
-    "text": "---\ntitle: T\nmaxActiveTasks: NULL\n---\nDo the work.\n",
-    "role": {
-      "key": "tester",
-      "title": "T",
-      "description": "",
-      "grants": [],
-      "singlePerTask": false,
-      "maxActiveTasks": null,
-      "needs": [],
-      "priority": 0,
-      "icon": null,
-      "color": null,
-      "prompt": "Do the work.",
-      "source": "user"
-    }
-  },
-  {
-    "name": "maxActiveTasks Null",
-    "key": "tester",
-    "text": "---\ntitle: T\nmaxActiveTasks: Null\n---\nDo the work.\n",
-    "role": {
-      "key": "tester",
-      "title": "T",
-      "description": "",
-      "grants": [],
-      "singlePerTask": false,
-      "maxActiveTasks": null,
-      "needs": [],
-      "priority": 0,
-      "icon": null,
-      "color": null,
-      "prompt": "Do the work.",
-      "source": "user"
-    }
-  },
-  {
-    "name": "maxActiveTasks nul",
-    "key": "tester",
-    "text": "---\ntitle: T\nmaxActiveTasks: nul\n---\nDo the work.\n",
-    "problem": "front matter maxActiveTasks: Invalid input: expected number, received string"
-  },
-  {
-    "name": "maxActiveTasks .inf",
-    "key": "tester",
-    "text": "---\ntitle: T\nmaxActiveTasks: .inf\n---\nDo the work.\n",
-    "problem": "front matter maxActiveTasks: Invalid input: expected number, received Infinity"
-  },
-  {
-    "name": "maxActiveTasks -.Inf",
-    "key": "tester",
-    "text": "---\ntitle: T\nmaxActiveTasks: -.Inf\n---\nDo the work.\n",
-    "problem": "front matter maxActiveTasks: Invalid input: expected number, received -Infinity"
-  },
-  {
-    "name": "maxActiveTasks .nan",
-    "key": "tester",
-    "text": "---\ntitle: T\nmaxActiveTasks: .nan\n---\nDo the work.\n",
-    "problem": "front matter maxActiveTasks: Invalid input: expected number, received NaN"
-  },
-  {
-    "name": "maxActiveTasks .NaN",
-    "key": "tester",
-    "text": "---\ntitle: T\nmaxActiveTasks: .NaN\n---\nDo the work.\n",
-    "problem": "front matter maxActiveTasks: Invalid input: expected number, received NaN"
-  },
-  {
-    "name": "maxActiveTasks 9007199254740993",
-    "key": "tester",
-    "text": "---\ntitle: T\nmaxActiveTasks: 9007199254740993\n---\nDo the work.\n",
-    "problem": "front matter maxActiveTasks: Too big: expected int to be <=9007199254740991"
-  },
-  {
-    "name": "maxActiveTasks 1e400",
-    "key": "tester",
-    "text": "---\ntitle: T\nmaxActiveTasks: 1e400\n---\nDo the work.\n",
-    "problem": "front matter maxActiveTasks: Invalid input: expected number, received Infinity"
-  },
-  {
-    "name": "maxActiveTasks [1]",
-    "key": "tester",
-    "text": "---\ntitle: T\nmaxActiveTasks: [1]\n---\nDo the work.\n",
-    "problem": "front matter maxActiveTasks: Invalid input: expected number, received array"
-  },
-  {
-    "name": "maxActiveTasks true",
-    "key": "tester",
-    "text": "---\ntitle: T\nmaxActiveTasks: true\n---\nDo the work.\n",
-    "problem": "front matter maxActiveTasks: Invalid input: expected number, received boolean"
-  },
-  {
-    "name": "grants not a list",
-    "key": "tester",
-    "text": "---\ntitle: T\ngrants: worker\n---\nDo the work.\n",
-    "problem": "front matter grants: Invalid input: expected array, received string"
-  },
-  {
-    "name": "a grant of no valid role",
-    "key": "tester",
-    "text": "---\ntitle: T\ngrants: [Lead]\n---\nDo the work.\n",
-    "problem": "front matter grants.0: a role is 1 to 32 lowercase letters, digits or -, starting with a letter"
-  },
-  {
-    "name": "a grant of a number",
-    "key": "tester",
-    "text": "---\ntitle: T\ngrants: [1]\n---\nDo the work.\n",
-    "problem": "front matter grants.0: Invalid input: expected string, received number"
-  },
-  {
-    "name": "a grant of null",
-    "key": "tester",
-    "text": "---\ntitle: T\ngrants: [~]\n---\nDo the work.\n",
-    "problem": "front matter grants.0: Invalid input: expected string, received null"
-  },
-  {
-    "name": "a second grant invalid",
-    "key": "tester",
-    "text": "---\ntitle: T\ngrants: [worker, 'a b']\n---\nDo the work.\n",
-    "problem": "front matter grants.1: a role is 1 to 32 lowercase letters, digits or -, starting with a letter"
-  },
-  {
-    "name": "a grant of 33",
-    "key": "tester",
-    "text": "---\ntitle: T\ngrants: [abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb]\n---\nDo the work.\n",
-    "problem": "front matter grants.0: a role is 1 to 32 lowercase letters, digits or -, starting with a letter"
-  },
-  {
-    "name": "a grant of 32",
-    "key": "tester",
-    "text": "---\ntitle: T\ngrants: [abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb]\n---\nDo the work.\n",
-    "role": {
-      "key": "tester",
-      "title": "T",
-      "description": "",
-      "grants": [
-        "abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
-      ],
-      "singlePerTask": false,
-      "maxActiveTasks": null,
-      "needs": [],
-      "priority": 0,
-      "icon": null,
-      "color": null,
-      "prompt": "Do the work.",
-      "source": "user"
-    }
-  },
-  {
-    "name": "needs a project",
-    "key": "tester",
-    "text": "---\ntitle: T\nneeds: [project]\n---\nDo the work.\n",
-    "role": {
-      "key": "tester",
-      "title": "T",
-      "description": "",
-      "grants": [],
-      "singlePerTask": false,
-      "maxActiveTasks": null,
-      "needs": [
-        "project"
-      ],
-      "priority": 0,
-      "icon": null,
-      "color": null,
-      "prompt": "Do the work.",
-      "source": "user"
-    }
-  },
-  {
-    "name": "a need named twice",
-    "key": "tester",
-    "text": "---\ntitle: T\nneeds: [project, project]\n---\nDo the work.\n",
-    "role": {
-      "key": "tester",
-      "title": "T",
-      "description": "",
-      "grants": [],
-      "singlePerTask": false,
-      "maxActiveTasks": null,
-      "needs": [
-        "project"
-      ],
-      "priority": 0,
-      "icon": null,
-      "color": null,
-      "prompt": "Do the work.",
-      "source": "user"
-    }
-  },
-  {
-    "name": "an empty needs list",
-    "key": "tester",
-    "text": "---\ntitle: T\nneeds: []\n---\nDo the work.\n",
-    "role": {
-      "key": "tester",
-      "title": "T",
-      "description": "",
-      "grants": [],
-      "singlePerTask": false,
-      "maxActiveTasks": null,
-      "needs": [],
-      "priority": 0,
-      "icon": null,
-      "color": null,
-      "prompt": "Do the work.",
-      "source": "user"
-    }
-  },
-  {
-    "name": "needs not a list",
-    "key": "tester",
-    "text": "---\ntitle: T\nneeds: project\n---\nDo the work.\n",
-    "problem": "front matter needs: Invalid input: expected array, received string"
-  },
-  {
-    "name": "needs null",
-    "key": "tester",
-    "text": "---\ntitle: T\nneeds: ~\n---\nDo the work.\n",
-    "problem": "front matter needs: Invalid input: expected array, received null"
-  },
-  {
-    "name": "a need of no known word",
-    "key": "tester",
-    "text": "---\ntitle: T\nneeds: [Project]\n---\nDo the work.\n",
-    "problem": "front matter needs.0: a role can need only project"
-  },
-  {
-    "name": "a need of a number",
-    "key": "tester",
-    "text": "---\ntitle: T\nneeds: [1]\n---\nDo the work.\n",
-    "problem": "front matter needs.0: Invalid input: expected string, received number"
-  },
-  {
-    "name": "a second need unknown",
-    "key": "tester",
-    "text": "---\ntitle: T\nneeds: [project, 'a b']\n---\nDo the work.\n",
-    "problem": "front matter needs.1: a role can need only project"
+    "text": "---\ntitle: T\nneeds: [project]\nzed: 1\n---\nDo the work.\n",
+    "problem": "front matter Unrecognized key: \"zed\""
   },
   {
     "name": "a priority below 0",
@@ -1046,10 +775,6 @@
       "key": "tester",
       "title": "T",
       "description": "",
-      "grants": [],
-      "singlePerTask": false,
-      "maxActiveTasks": null,
-      "needs": [],
       "priority": -5,
       "icon": null,
       "color": null,
@@ -1065,10 +790,6 @@
       "key": "tester",
       "title": "T",
       "description": "",
-      "grants": [],
-      "singlePerTask": false,
-      "maxActiveTasks": null,
-      "needs": [],
       "priority": 1,
       "icon": null,
       "color": null,
@@ -1084,10 +805,6 @@
       "key": "tester",
       "title": "T",
       "description": "",
-      "grants": [],
-      "singlePerTask": false,
-      "maxActiveTasks": null,
-      "needs": [],
       "priority": 0,
       "icon": null,
       "color": null,
@@ -1103,10 +820,6 @@
       "key": "tester",
       "title": "T",
       "description": "",
-      "grants": [],
-      "singlePerTask": false,
-      "maxActiveTasks": null,
-      "needs": [],
       "priority": 9007199254740991,
       "icon": null,
       "color": null,
@@ -1122,10 +835,6 @@
       "key": "tester",
       "title": "T",
       "description": "",
-      "grants": [],
-      "singlePerTask": false,
-      "maxActiveTasks": null,
-      "needs": [],
       "priority": 0,
       "icon": null,
       "color": null,
@@ -1144,10 +853,6 @@
       "key": "tester",
       "title": "T",
       "description": "",
-      "grants": [],
-      "singlePerTask": false,
-      "maxActiveTasks": null,
-      "needs": [],
       "priority": 0,
       "icon": null,
       "color": null,
@@ -1166,10 +871,6 @@
       "key": "tester",
       "title": "T",
       "description": "",
-      "grants": [],
-      "singlePerTask": false,
-      "maxActiveTasks": null,
-      "needs": [],
       "priority": 0,
       "icon": null,
       "color": null,
@@ -1188,10 +889,6 @@
       "key": "tester",
       "title": "T",
       "description": "",
-      "grants": [],
-      "singlePerTask": false,
-      "maxActiveTasks": null,
-      "needs": [],
       "priority": 0,
       "icon": null,
       "color": null,
@@ -1210,10 +907,6 @@
       "key": "tester",
       "title": "T",
       "description": "",
-      "grants": [],
-      "singlePerTask": false,
-      "maxActiveTasks": null,
-      "needs": [],
       "priority": 0,
       "icon": null,
       "color": null,
@@ -1232,10 +925,6 @@
       "key": "tester",
       "title": "T",
       "description": "",
-      "grants": [],
-      "singlePerTask": false,
-      "maxActiveTasks": null,
-      "needs": [],
       "priority": 0,
       "icon": null,
       "color": null,
@@ -1251,10 +940,6 @@
       "key": "tester",
       "title": "T",
       "description": "",
-      "grants": [],
-      "singlePerTask": false,
-      "maxActiveTasks": null,
-      "needs": [],
       "priority": 0,
       "icon": null,
       "color": "pink",
@@ -1273,10 +958,6 @@
       "key": "tester",
       "title": "T",
       "description": "",
-      "grants": [],
-      "singlePerTask": false,
-      "maxActiveTasks": null,
-      "needs": [],
       "priority": 0,
       "icon": null,
       "color": null,
@@ -1295,10 +976,6 @@
       "key": "tester",
       "title": "T",
       "description": "",
-      "grants": [],
-      "singlePerTask": false,
-      "maxActiveTasks": null,
-      "needs": [],
       "priority": 0,
       "icon": "flag",
       "color": null,
@@ -1317,10 +994,6 @@
       "key": "tester",
       "title": "T",
       "description": "",
-      "grants": [],
-      "singlePerTask": false,
-      "maxActiveTasks": null,
-      "needs": [],
       "priority": 0,
       "icon": null,
       "color": "pink",
@@ -1336,10 +1009,6 @@
       "key": "tester",
       "title": "T",
       "description": "",
-      "grants": [],
-      "singlePerTask": false,
-      "maxActiveTasks": null,
-      "needs": [],
       "priority": 0,
       "icon": null,
       "color": null,
@@ -1395,7 +1064,7 @@
     "problem": "front matter title: Invalid input: expected string, received number"
   },
   {
-    "name": "a missing title and a bad grant",
+    "name": "a former key and no title",
     "key": "tester",
     "text": "---\ngrants: [X]\n---\nDo the work.\n",
     "problem": "front matter title: Invalid input: expected string, received undefined"
@@ -1408,10 +1077,6 @@
       "key": "tester",
       "title": "T",
       "description": "",
-      "grants": [],
-      "singlePerTask": false,
-      "maxActiveTasks": null,
-      "needs": [],
       "priority": 0,
       "icon": null,
       "color": null,
@@ -1433,10 +1098,6 @@
       "key": "tester",
       "title": "T",
       "description": "",
-      "grants": [],
-      "singlePerTask": false,
-      "maxActiveTasks": null,
-      "needs": [],
       "priority": 0,
       "icon": null,
       "color": null,
@@ -1447,16 +1108,12 @@
   {
     "name": "a flow map",
     "key": "tester",
-    "text": "---\n{title: T, singlePerTask: true}\n---\nDo the work.\n",
+    "text": "---\n{title: T, priority: 1}\n---\nDo the work.\n",
     "role": {
       "key": "tester",
       "title": "T",
       "description": "",
-      "grants": [],
-      "singlePerTask": true,
-      "maxActiveTasks": null,
-      "needs": [],
-      "priority": 0,
+      "priority": 1,
       "icon": null,
       "color": null,
       "prompt": "Do the work.",
@@ -1514,10 +1171,6 @@
       "key": "tester",
       "title": "T",
       "description": "",
-      "grants": [],
-      "singlePerTask": false,
-      "maxActiveTasks": null,
-      "needs": [],
       "priority": 0,
       "icon": null,
       "color": null,
@@ -1598,10 +1251,6 @@
       "key": "tester",
       "title": "T",
       "description": "",
-      "grants": [],
-      "singlePerTask": false,
-      "maxActiveTasks": null,
-      "needs": [],
       "priority": 0,
       "icon": null,
       "color": null,
@@ -1617,10 +1266,6 @@
       "key": "tester",
       "title": "T",
       "description": "",
-      "grants": [],
-      "singlePerTask": false,
-      "maxActiveTasks": null,
-      "needs": [],
       "priority": 0,
       "icon": null,
       "color": null,
@@ -1656,10 +1301,6 @@
       "key": "tester",
       "title": "T",
       "description": "",
-      "grants": [],
-      "singlePerTask": false,
-      "maxActiveTasks": null,
-      "needs": [],
       "priority": 0,
       "icon": null,
       "color": null,
@@ -1705,10 +1346,6 @@
       "key": "tester",
       "title": "W",
       "description": "",
-      "grants": [],
-      "singlePerTask": false,
-      "maxActiveTasks": null,
-      "needs": [],
       "priority": 0,
       "icon": null,
       "color": null,
@@ -1724,10 +1361,6 @@
       "key": "tester",
       "title": "W",
       "description": "",
-      "grants": [],
-      "singlePerTask": false,
-      "maxActiveTasks": null,
-      "needs": [],
       "priority": 0,
       "icon": null,
       "color": null,
@@ -1743,10 +1376,6 @@
       "key": "tester",
       "title": "W",
       "description": "",
-      "grants": [],
-      "singlePerTask": false,
-      "maxActiveTasks": null,
-      "needs": [],
       "priority": 0,
       "icon": null,
       "color": null,
@@ -1768,10 +1397,6 @@
       "key": "tester",
       "title": "W",
       "description": "",
-      "grants": [],
-      "singlePerTask": false,
-      "maxActiveTasks": null,
-      "needs": [],
       "priority": 0,
       "icon": null,
       "color": null,
@@ -1793,10 +1418,6 @@
       "key": "tester",
       "title": "W",
       "description": "",
-      "grants": [],
-      "singlePerTask": false,
-      "maxActiveTasks": null,
-      "needs": [],
       "priority": 0,
       "icon": null,
       "color": null,
@@ -1812,10 +1433,6 @@
       "key": "tester",
       "title": "W�",
       "description": "",
-      "grants": [],
-      "singlePerTask": false,
-      "maxActiveTasks": null,
-      "needs": [],
       "priority": 0,
       "icon": null,
       "color": null,
@@ -1879,10 +1496,6 @@
       "key": "a-1",
       "title": "W",
       "description": "",
-      "grants": [],
-      "singlePerTask": false,
-      "maxActiveTasks": null,
-      "needs": [],
       "priority": 0,
       "icon": null,
       "color": null,
@@ -1898,10 +1511,6 @@
       "key": "abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
       "title": "W",
       "description": "",
-      "grants": [],
-      "singlePerTask": false,
-      "maxActiveTasks": null,
-      "needs": [],
       "priority": 0,
       "icon": null,
       "color": null,

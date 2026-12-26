@@ -106,7 +106,6 @@ fn unlaunched(
         hooks: Arc::clone(&hooks),
         handing: tokio::sync::mpsc::unbounded_channel().0,
         on_close: crate::layer::OnCloses::default(),
-        launch_limits: crate::config::LaunchLimits::default(),
     }));
     let shared = Shared::new(&"f".repeat(64), Stop::default(), store)
         .with_hooks(hooks)

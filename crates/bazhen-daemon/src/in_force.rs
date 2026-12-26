@@ -325,7 +325,6 @@ fn waiting(config: &Config, started: &Config) -> impl Iterator<Item = String> + 
         allow_insecure_origins,
         retype_last_command,
         pairing,
-        launch_limits,
         start_deadline_ms,
         max_open_terminals,
         history_lines,
@@ -348,18 +347,10 @@ fn waiting(config: &Config, started: &Config) -> impl Iterator<Item = String> + 
         external_origins_from: _,
         pairing_required: _,
     } = config;
-    let (caps, limits) = (&started.terminal_caps, &started.launch_limits);
+    let caps = &started.terminal_caps;
     let settings = [
         ("daemon.port", *port != started.port),
         ("agents.shell", *login_shell != started.login_shell),
-        (
-            "agents.max_launched",
-            launch_limits.max_launched != limits.max_launched,
-        ),
-        (
-            "agents.max_launch_depth",
-            launch_limits.max_depth != limits.max_depth,
-        ),
         (
             "agents.start_deadline_seconds",
             *start_deadline_ms != started.start_deadline_ms,

@@ -23,7 +23,6 @@ use super::{Failed, Store, TempDir, try_paused};
 use crate::agents::{Agents, AgentsDeps, prompts};
 use crate::budget::{Budget, Machine, roomy};
 use crate::callers::Caller;
-use crate::config::LaunchLimits;
 use crate::layer::{ActingCore, Launcher, RouteCore, WorkCore};
 use crate::mail::{PushTo, Queued};
 use crate::routes::path_id::PathId;
@@ -105,19 +104,17 @@ impl Drop for Daemon {
 }
 
 impl Daemon {
-    /// The daemon, its agents' launches held to `limits`, with room for `terminals` open at once,
-    /// its store opened with `layers`.
+    /// The daemon, with room for `terminals` open at once, its store opened with `layers`.
     ///
     /// # Errors
     ///
     /// Making its directory, opening the store, or launching either agent.
     pub fn try_with(
         stub: StubHarness,
-        limits: LaunchLimits,
         terminals: u64,
         layers: &[bazhen_store::Segment],
     ) -> Result<Self, Failed> {
-        Self::try_on(stub, limits, terminals, layers, &[])
+        Self::try_on(stub, terminals, layers, &[])
     }
 
     /// The daemon, as [`Daemon::try_with`], its store opened with `layers`, whose hooks on an
@@ -128,17 +125,15 @@ impl Daemon {
     /// As [`Daemon::try_with`], or a layer the store didn't open with.
     pub fn try_layered(
         stub: StubHarness,
-        limits: LaunchLimits,
         terminals: u64,
         layers: &[crate::layer::Layer],
     ) -> Result<Self, Failed> {
         let segments: Vec<_> = layers.iter().map(crate::layer::Layer::segment).collect();
-        Self::try_on(stub, limits, terminals, &segments, layers)
+        Self::try_on(stub, terminals, &segments, layers)
     }
 
     fn try_on(
         stub: StubHarness,
-        limits: LaunchLimits,
         terminals: u64,
         segments: &[bazhen_store::Segment],
         layers: &[crate::layer::Layer],
@@ -187,7 +182,6 @@ impl Daemon {
             hooks: Arc::default(),
             handing,
             on_close,
-            launch_limits: limits,
         }));
         let runtime = try_paused()?;
         let launch = |key: &str| -> Result<AgentId, Failed> {

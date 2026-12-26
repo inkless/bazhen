@@ -476,7 +476,6 @@ async fn shells(
         hooks: Arc::clone(&shared.hooks),
         handing,
         on_close: crate::layer::OnCloses::of(store, startup.layers).map_err(Refused::Said)?,
-        launch_limits: startup.settings.config.launch_limits,
     }));
     let shells = Shells::new(ShellsDeps {
         turns,

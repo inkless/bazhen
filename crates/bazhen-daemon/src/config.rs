@@ -82,7 +82,6 @@ pub struct Config {
     /// Whether every browser must pair, on loopback too. With an external origin it always must,
     /// since a proxy in front can present any request as loopback's.
     pub pairing_required: bool,
-    pub launch_limits: LaunchLimits,
     /// `agents.start_deadline_seconds`, in ms: how long a harness has to come up.
     pub start_deadline_ms: u64,
     /// `terminals.max_open`: past it, a new agent or shell is refused.
@@ -164,23 +163,6 @@ impl Default for RemindAt {
     }
 }
 
-/// How far agents may launch agents to delegate to: at once, and down a chain.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct LaunchLimits {
-    pub max_launched: u64,
-    pub max_depth: u64,
-}
-
-impl Default for LaunchLimits {
-    /// The limits a config that sets none gets.
-    fn default() -> Self {
-        Self {
-            max_launched: DEFAULT_MAX_LAUNCHED,
-            max_depth: DEFAULT_MAX_LAUNCH_DEPTH,
-        }
-    }
-}
-
 /// The memory caps terminals get, as systemd's `MemoryMax=` and `MemorySwapMax=` take them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TerminalCaps {
@@ -241,10 +223,6 @@ pub struct FileConfig {
     pub keep: Option<Vec<Rule>>,
     /// `agents.shell`.
     pub shell: Option<Shell>,
-    /// `agents.max_launched`.
-    pub max_launched: Option<u64>,
-    /// `agents.max_launch_depth`.
-    pub max_launch_depth: Option<u64>,
     /// `agents.start_deadline_seconds`.
     pub start_deadline_seconds: Option<u64>,
     /// `agents.env.deny`.
@@ -297,8 +275,6 @@ const DEFAULT_TOTAL_MEMORY: &str = "80%";
 // A runaway at its memory cap would otherwise go on into swap, stalling every terminal before the
 // kernel killed it.
 const DEFAULT_TERMINAL_SWAP: &str = "0";
-const DEFAULT_MAX_LAUNCHED: u64 = 5;
-const DEFAULT_MAX_LAUNCH_DEPTH: u64 = 3;
 const DEFAULT_START_DEADLINE_SECONDS: u64 = 60;
 /// The most history a holder keeps, as `HOLDER_MAX_HISTORY_LINES` in packages/protocol.
 const HOLDER_MAX_HISTORY_LINES: u32 = 100_000;
@@ -458,10 +434,6 @@ pub fn resolve_config(
         remind_at: file.remind_at.unwrap_or_default(),
         shorten_at: file.shorten_at,
         keep: file.keep.clone(),
-        launch_limits: LaunchLimits {
-            max_launched: file.max_launched.unwrap_or(DEFAULT_MAX_LAUNCHED),
-            max_depth: file.max_launch_depth.unwrap_or(DEFAULT_MAX_LAUNCH_DEPTH),
-        },
         start_deadline_ms: file
             .start_deadline_seconds
             .unwrap_or(DEFAULT_START_DEADLINE_SECONDS)

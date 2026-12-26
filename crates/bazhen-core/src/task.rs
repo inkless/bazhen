@@ -5,10 +5,9 @@
 
 use bazhen_protocol::ids::{AgentId, AssignmentId};
 use bazhen_protocol::names::Role;
-use bazhen_protocol::tasks::{AssignmentEndReason, AssignmentState, TaskOutcome, TaskState};
+use bazhen_protocol::tasks::{TaskOutcome, TaskState};
 
 use crate::machine::InvalidTransition;
-use crate::roles::RoleBook;
 
 /// The state finishing a task in `from` with `outcome` leads to.
 ///
@@ -46,30 +45,6 @@ pub fn reopen(from: TaskState) -> Result<TaskState, InvalidTransition> {
 /// Whether a task in `state` is finished.
 pub fn is_final(state: TaskState) -> bool {
     state != TaskState::Open
-}
-
-/// The state ending an assignment in `from` for `reason` leads to.
-///
-/// # Errors
-///
-/// [`InvalidTransition`] when the assignment has already ended.
-pub fn next_assignment(
-    from: AssignmentState,
-    reason: AssignmentEndReason,
-) -> Result<AssignmentState, InvalidTransition> {
-    match from {
-        AssignmentState::Active => Ok(AssignmentState::Ended),
-        AssignmentState::Ended => Err(InvalidTransition {
-            machine: "assignment",
-            from: from.as_str(),
-            event: reason.as_str(),
-        }),
-    }
-}
-
-/// Whether an assignment in `state` has ended.
-pub fn assignment_is_final(state: AssignmentState) -> bool {
-    state == AssignmentState::Ended
 }
 
 /// Who a command comes from: an agent, by its id, or the human, as `None`.
@@ -122,48 +97,15 @@ pub fn assignment_of<'v>(view: &'v TaskView, agent: &AgentId) -> Option<&'v Acti
     view.active.iter().find(|a| a.agent_id == *agent)
 }
 
-/// How many tasks an agent already holds a role on, which the role may limit.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct TasksHeld(pub u64);
-
-/// Checks that `agent` may be given the role on the task. `held` is how many tasks the agent already
-/// holds that role on.
+/// Checks that `agent` may be given a part of the task.
 ///
 /// # Errors
 ///
-/// Conflict when the task isn't open, the agent is already on it, the role is single and held, or
-/// the agent holds the role on as many tasks as it may.
-pub fn check_grant(
-    view: &TaskView,
-    agent: &AgentId,
-    role: &Role,
-    roles: &RoleBook,
-    TasksHeld(held): TasksHeld,
-) -> Result<(), TaskRefused> {
+/// Conflict when the task isn't open or the agent is already on it.
+pub fn check_grant(view: &TaskView, agent: &AgentId) -> Result<(), TaskRefused> {
     check_open(view)?;
     if assignment_of(view, agent).is_some() {
         return Err(conflict(format!("{agent} is already assigned to the task")));
-    }
-    let limits = roles.rules(role);
-    let key = role.as_str();
-    if let Some(holder) = view
-        .active
-        .iter()
-        .find(|a| limits.single_per_task && roles.holds(&a.role, role))
-    {
-        return Err(conflict(format!(
-            "{} is already the task's {key}",
-            holder.agent_id
-        )));
-    }
-    if let Some(most) = limits.max_active_tasks
-        && held >= most
-    {
-        let tasks = if held == 1 { "task" } else { "tasks" };
-        return Err(conflict(format!(
-            "{agent} already works on {held} {tasks} as a {key}, the most a {key} may at once: \
-             finish one first"
-        )));
     }
     Ok(())
 }
@@ -188,57 +130,18 @@ pub enum Subtasks {
     CancelWithIt,
 }
 
-/// Finishing ends the task, or, for a worker while others are on it, only the worker's own part.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Finish<'v> {
-    Task,
-    Assignment(&'v ActiveAssignment),
-}
-
-/// Whether everyone else still on the task was given their part under `own`, however far down, and
-/// so leaves with it.
-fn is_last(view: &TaskView, own: &ActiveAssignment) -> bool {
-    let giver = |a: &&ActiveAssignment| {
-        let parent = a.parent_assignment_id.as_ref()?;
-        view.active.iter().find(|other| other.id == *parent)
-    };
-    view.active.iter().all(|a| {
-        std::iter::successors(Some(a), giver)
-            .take(view.active.len())
-            .any(|above| above.id == own.id)
-    })
-}
-
-/// What `caller` finishing the task does. Whoever asks finishes the task, except that a worker's
-/// `done` completes only its own assignment while others are on the task. A task with open subtasks
-/// finishes only when told to cancel them with it ([`Subtasks::CancelWithIt`]), so no subtask
-/// outlives the work it was part of.
+/// Checks that the task may be finished. One with open subtasks finishes only when told to cancel
+/// them with it ([`Subtasks::CancelWithIt`]), so no subtask outlives the work it was part of.
 ///
 /// # Errors
 ///
 /// Conflict when the task is finished, or has open subtasks it would refuse.
-pub fn check_finish<'v>(
-    view: &'v TaskView,
-    caller: Caller<'_>,
-    outcome: TaskOutcome,
-    subtasks: Subtasks,
-    roles: &RoleBook,
-) -> Result<Finish<'v>, TaskRefused> {
+pub fn check_finish(view: &TaskView, subtasks: Subtasks) -> Result<(), TaskRefused> {
     if view.state != TaskState::Open {
         return Err(conflict(format!(
             "the task is already {}",
             view.state.as_str()
         )));
-    }
-    let own = caller
-        .filter(|agent| view.owner_agent_id.as_ref() != Some(*agent))
-        .and_then(|agent| assignment_of(view, agent))
-        .filter(|own| roles.rules(&own.role).grants.is_empty());
-    if let Some(own) = own
-        && outcome == TaskOutcome::Done
-        && !is_last(view, own)
-    {
-        return Ok(Finish::Assignment(own));
     }
     if !view.open_subtasks.is_empty() && subtasks == Subtasks::Refuse {
         return Err(conflict(format!(
@@ -246,7 +149,7 @@ pub fn check_finish<'v>(
             view.open_subtasks.join(", ")
         )));
     }
-    Ok(Finish::Task)
+    Ok(())
 }
 
 /// Checks that the task may be opened again. One that is open already may be, while nobody is on it.

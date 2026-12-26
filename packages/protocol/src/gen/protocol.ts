@@ -177,7 +177,7 @@ export type EnvSource = z.infer<typeof EnvSource>;
 export const EnvironmentKind = z.enum(["local", "opencode-server"]);
 export type EnvironmentKind = z.infer<typeof EnvironmentKind>;
 
-export const ErrorCode = z.enum(["invalid_request", "unsupported", "launch_failed", "conflict", "stale_generation", "not_resumable", "unavailable", "server_unconfirmed", "needs_restart", "busy", "not_found", "origin_not_allowed", "host_not_allowed", "forbidden", "unpaired", "pairing_failed", "rate_limited", "terminal_limit", "need_unmet", "launcher_changed"]);
+export const ErrorCode = z.enum(["invalid_request", "unsupported", "launch_failed", "conflict", "stale_generation", "not_resumable", "unavailable", "server_unconfirmed", "needs_restart", "busy", "not_found", "origin_not_allowed", "host_not_allowed", "forbidden", "unpaired", "pairing_failed", "rate_limited", "terminal_limit", "launcher_changed"]);
 export type ErrorCode = z.infer<typeof ErrorCode>;
 
 export const EscalateResponse = z.object({ attentionId: z.string().regex(new RegExp("^attn_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")) });
@@ -978,7 +978,7 @@ export type RespawnAgentRequest = z.infer<typeof RespawnAgentRequest>;
 export const RestartShellRequest = z.object({ generation: z.number().int().min(0).max(9007199254740991), idempotencyKey: IdempotencyKey, retype: z.literal(true).optional(), theme: TuiTheme.optional() });
 export type RestartShellRequest = z.infer<typeof RestartShellRequest>;
 
-export const RoleDefinition = z.object({ color: z.string().nullable().default(null), description: z.string(), grants: z.array(Role), icon: z.string().nullable().default(null), key: Role, maxActiveTasks: z.number().int().min(1).max(9007199254740991).nullable(), needs: z.array(z.string()), priority: z.number().int().min(-9007199254740991).max(9007199254740991).default(0), prompt: z.string(), singlePerTask: z.boolean(), source: RoleSource, title: z.string() });
+export const RoleDefinition = z.object({ color: z.string().nullable().default(null), description: z.string(), icon: z.string().nullable().default(null), key: Role, priority: z.number().int().min(-9007199254740991).max(9007199254740991).default(0), prompt: z.string(), source: RoleSource, title: z.string() });
 export type RoleDefinition = z.infer<typeof RoleDefinition>;
 
 export const RunningHolder = z.object({ build: z.string().nullable(), contained: z.boolean().nullable().optional(), holderPid: z.number().int().min(1).max(9007199254740991).nullable().optional(), protocol: z.array(z.string()), socket: z.string().optional(), stats: DaemonHolderStats.nullable().optional(), terminalId: z.string() });

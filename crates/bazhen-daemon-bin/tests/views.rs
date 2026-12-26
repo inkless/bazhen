@@ -1,12 +1,11 @@
 //! The views the daemon serves beside the layers it ships: none reaches an agent.
 
-use bazhen_daemon::config::LaunchLimits;
 use bazhen_daemon::testing::{Daemon, ViewRead, pull, try_runtime};
 use bazhen_daemon_bin::LAYERS;
 
 #[test]
 fn refuses_an_agent_every_view_the_daemon_serves_beside_the_layers_it_ships() {
-    let f = Daemon::try_layered(pull(), LaunchLimits::default(), 100, &LAYERS).unwrap();
+    let f = Daemon::try_layered(pull(), 100, &LAYERS).unwrap();
     let shell = "term_01900000000070008000000000000001";
     let task = "task_01900000000070008000000000000001";
     let seeded = format!(

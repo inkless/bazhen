@@ -20,8 +20,9 @@ use rusqlite::types::ValueRef;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
 
-use super::task_events::{AssignmentChange, TaskChange, change_assignment, change_task};
+use super::task_events::{TaskChange, change_task, grant_assignment};
 use super::tasks::record_created;
+use crate::testing::end_assignment;
 use crate::testing::{acting, daemon, latest_event, on_store, system};
 
 /// The layer's tables, each with the columns it keeps since the fixture was frozen and the
@@ -117,12 +118,8 @@ fn take(daemon: &Daemon, step: &Value) -> Result<u64, AppendError> {
             author.as_ref(),
             &TaskChange::Noted(decode(&payload)),
         ),
-        "assignment.granted" => {
-            change_assignment(tx, &entity, &AssignmentChange::Granted(decode(&payload)))
-        }
-        "assignment.ended" => {
-            change_assignment(tx, &entity, &AssignmentChange::Ended(decode(&payload)))
-        }
+        "assignment.granted" => grant_assignment(tx, &entity, &decode(&payload)),
+        "assignment.ended" => end_assignment(tx, &entity, payload["reason"].as_str().unwrap()),
         other => panic!("no event {other} of the layer's"),
     };
     let written = match step["actor"].as_str().unwrap() {

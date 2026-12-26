@@ -1,13 +1,8 @@
 //! What holds over any role files and any role file's bytes.
 
-use std::collections::BTreeSet;
-
-use bazhen_core::roles::RoleBook;
-use bazhen_protocol::names::Role;
-use bazhen_protocol::roles::{RoleDefinition, RoleSource};
+use bazhen_protocol::roles::RoleSource;
 use bazhen_protocol::text::trim;
 use bazhen_work_config::role_file::{FILE_MAX, PROMPT_MAX, RoleFile, parse_role};
-use bazhen_work_config::roles::{UserRole, resolve_roles};
 use proptest::prelude::*;
 
 /// A role file's text, which bytes at random almost never are: a title near the cap of 80, and a
@@ -69,83 +64,4 @@ proptest! {
             }
         }
     }
-
-    #[test]
-    fn resolves_any_role_files_to_a_book_with_no_grant_undefined_and_no_way_back_but_a_built_in_s_own(
-        grants in prop::collection::vec(prop::collection::vec(0..7_usize, 0..3), 0..6),
-    ) {
-        const KEYS: [&str; 7] = ["manager", "lead", "worker", "reviewer", "a", "b", "ghost"];
-        let user: Vec<UserRole> = grants
-            .iter()
-            .enumerate()
-            .filter_map(|(i, granted)| {
-                let key = KEYS.get(i)?;
-                let grants = granted.iter().filter_map(|&g| Role::parse(KEYS.get(g)?)).collect();
-                Some(UserRole { file: format!("roles/{key}.md"), role: role(key, grants) })
-            })
-            .collect();
-        let (book, problems) = resolve_roles(&builtins(), &user);
-        for role in book.roles() {
-            prop_assert!(role.grants.iter().all(|g| book.get(g).is_some()));
-            if role.source == RoleSource::User {
-                prop_assert!(!reaches(&book, &role.key, role.key.as_str() == "lead"));
-            }
-        }
-        let skipped: BTreeSet<&str> = problems.iter().map(|p| p.file.as_str()).collect();
-        prop_assert_eq!(skipped.len(), problems.len());
-    }
-}
-
-fn role(key: &str, grants: Vec<Role>) -> RoleDefinition {
-    RoleDefinition {
-        key: Role::parse(key).unwrap_or_default(),
-        title: key.to_owned(),
-        description: String::new(),
-        grants,
-        single_per_task: false,
-        max_active_tasks: None,
-        needs: Vec::new(),
-        priority: 0,
-        icon: None,
-        color: None,
-        prompt: format!("Be a {key}."),
-        source: RoleSource::User,
-    }
-}
-
-fn builtins() -> Vec<RoleDefinition> {
-    let parse = |k: &str| Role::parse(k).unwrap_or_default();
-    [
-        ("manager", vec![parse("lead"), parse("worker")]),
-        ("lead", vec![parse("lead"), parse("worker")]),
-        ("worker", vec![]),
-        ("reviewer", vec![]),
-    ]
-    .into_iter()
-    .map(|(key, grants)| RoleDefinition {
-        source: RoleSource::Builtin,
-        ..role(key, grants)
-    })
-    .collect()
-}
-
-/// Whether `key` can be granted back through the roles it grants, leaving out its own grant of
-/// itself when it `may_grant_itself`.
-fn reaches(book: &RoleBook, key: &Role, may_grant_itself: bool) -> bool {
-    let mut seen = BTreeSet::new();
-    let mut frontier = vec![key.clone()];
-    while let Some(at) = frontier.pop() {
-        for granted in book.rules(&at).grants {
-            if granted == key {
-                if may_grant_itself && at == *key {
-                    continue;
-                }
-                return true;
-            }
-            if seen.insert(granted.as_str().to_owned()) {
-                frontier.push(granted.clone());
-            }
-        }
-    }
-    false
 }

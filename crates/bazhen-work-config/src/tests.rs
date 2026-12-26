@@ -2,12 +2,11 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use crate::role_file::{FILE_MAX, RoleSource, parse_role};
-use crate::roles::{UserRole, resolve_roles};
 use bazhen_protocol::names::Role;
 use bazhen_protocol::roles::RoleProblem;
 
 use crate::test_log::logged;
-use crate::{AgentMail, Config, Snapshot, builtin};
+use crate::{AgentMail, Config, Snapshot};
 
 /// A folder of the test's own, removed when the test ends, whether or not it passed.
 struct TempDir(PathBuf);
@@ -58,10 +57,7 @@ fn role(key: &str) -> Role {
 #[test]
 fn reads_the_user_s_files_again_once_one_changes_and_names_each_problem_from_the_config_folder() {
     let config = TempDir::new("reread");
-    config.write(
-        "roles/tester.md",
-        "---\ntitle: Tester\ngrants: [worker]\n---\nTest it.\n",
-    );
+    config.write("roles/tester.md", "---\ntitle: Tester\n---\nTest it.\n");
     config.write("roles/Bad.md", "---\ntitle: B\n---\nx\n");
     config.write("roles/.hidden.md", "not read");
     config.write("roles/notes.txt", "not read");
@@ -104,12 +100,9 @@ fn reads_no_user_files_from_a_folder_that_isn_t_there_and_refuses_what_isn_t_a_f
 }
 
 #[test]
-fn keeps_a_role_file_s_last_good_copy_once_it_stops_parsing_or_resolving() {
+fn keeps_a_role_file_s_last_good_copy_once_it_stops_parsing() {
     let config = TempDir::new("last-good");
-    config.write(
-        "roles/tester.md",
-        "---\ntitle: Tester\ngrants: [worker]\n---\nTest it.\n",
-    );
+    config.write("roles/tester.md", "---\ntitle: Tester\n---\nTest it.\n");
     let read = Config::new(Some(config.path().to_owned()));
     assert_eq!(
         read.current().book().get(&role("tester")).unwrap().prompt,
@@ -133,29 +126,7 @@ fn keeps_a_role_file_s_last_good_copy_once_it_stops_parsing_or_resolving() {
             &[problem(
                 "roles/tester.md",
                 "line 3: its front matter has a key a role file doesn't take; it takes title, \
-                 description, grants, singlePerTask, maxActiveTasks, needs, priority, icon and color; the copy read before \
-                 stands"
-            )][..]
-        )
-    );
-    config.write(
-        "roles/tester.md",
-        "---\ntitle: Tester\ngrants: [tester]\n---\nTest it again.\n",
-    );
-    let refused = read.current();
-    assert_eq!(
-        (
-            refused
-                .book()
-                .get(&role("tester"))
-                .map(|r| r.prompt.as_str()),
-            refused.problems()
-        ),
-        (
-            Some("Test it."),
-            &[problem(
-                "roles/tester.md",
-                "it grants its own role, which a role can't; the copy read before stands"
+                 description, priority, icon and color; the copy read before stands"
             )][..]
         )
     );
@@ -166,7 +137,7 @@ fn skips_a_role_file_that_never_parsed_leaving_bazhen_s_own_role_of_its_key() {
     let config = TempDir::new("never-good");
     config.write(
         "roles/lead.md",
-        "---\ntitle: Lead\ngrants: [nobody]\n---\nLead it.\n",
+        "---\ntitle: Lead\nshout: yes\n---\nLead it.\n",
     );
     let now = Config::new(Some(config.path().to_owned())).current();
     assert_eq!(
@@ -182,81 +153,55 @@ fn skips_a_role_file_that_never_parsed_leaving_bazhen_s_own_role_of_its_key() {
             true,
             &[problem(
                 "roles/lead.md",
-                "grants.0 names a role nothing defines"
+                "line 3: its front matter has a key a role file doesn't take; it takes title, \
+                 description, priority, icon and color"
             )][..]
         )
     );
 }
 
 #[test]
-fn takes_a_person_s_own_lead_that_grants_lead_as_bazhen_s_does_but_no_new_role_that_grants_itself()
+fn takes_a_role_file_that_still_limits_what_an_agent_in_it_may_do_and_says_which_lines_do_nothing()
 {
-    let config = TempDir::new("own-lead");
+    let config = TempDir::new("former-keys");
     config.write(
         "roles/lead.md",
-        "---\ntitle: Boss\ngrants: [lead, worker]\n---\nLead it.\n",
-    );
-    config.write(
-        "roles/worker.md",
-        "---\ntitle: Hand\ngrants: [worker]\n---\nDo it.\n",
+        "---\ntitle: Boss\ngrants: [nobody, lead]\nmaxActiveTasks: 1\n---\nLead it.\n",
     );
     config.write(
         "roles/chief.md",
-        "---\ntitle: Chief\ngrants: [chief]\n---\nRun it.\n",
+        "---\nneeds: secret\nsinglePerTask: maybe\ntitle: Chief\n---\nRun it.\n",
     );
     let now = Config::new(Some(config.path().to_owned())).current();
-    let itself = "it grants its own role, which a role can't";
+    let notice = |file: &str, line: &str| {
+        let words = format!("{line} limits nothing any more; the role is used without it");
+        problem(file, &words)
+    };
     assert_eq!(
+        (keys(&now), now.problems(), now.notices()),
         (
-            keys(&now),
-            now.book().get(&role("lead")).map(|r| r.title.as_str()),
-            now.book().get(&role("worker")).map(|r| r.title.as_str()),
-            now.problems()
-        ),
-        (
-            vec!["lead", "worker", "reviewer"],
-            Some("Boss"),
-            Some("Worker"),
+            vec!["lead", "worker", "reviewer", "chief"],
+            &[][..],
             &[
-                problem("roles/chief.md", itself),
-                problem("roles/worker.md", itself)
+                notice("roles/chief.md", "line 3: singlePerTask"),
+                notice("roles/chief.md", "line 2: needs"),
+                notice("roles/lead.md", "line 3: grants"),
+                notice("roles/lead.md", "line 4: maxActiveTasks"),
             ][..]
         )
     );
-}
-
-#[test]
-fn skips_a_person_s_own_lead_that_another_role_it_grants_could_grant_again() {
-    let config = TempDir::new("lead-loop");
-    config.write(
-        "roles/lead.md",
-        "---\ntitle: Boss\ngrants: [lead, chief]\n---\nLead it.\n",
-    );
-    config.write(
-        "roles/chief.md",
-        "---\ntitle: Chief\ngrants: [lead]\n---\nRun it.\n",
-    );
-    let now = Config::new(Some(config.path().to_owned())).current();
-    let again = "a role it grants could grant it again";
-    assert_eq!(
-        now.problems(),
-        [
-            problem("roles/chief.md", again),
-            problem("roles/lead.md", again)
-        ]
+    assert!(
+        now.launch_prompt(Some(&role("lead")))
+            .ends_with("## Your role: Boss\n\nLead it.")
     );
 }
 
 #[test]
-fn gives_a_holder_of_coordinator_the_lead_s_rules_and_words_without_defining_it() {
+fn gives_a_holder_of_coordinator_the_lead_s_words_without_defining_it() {
     let now = Config::new(None).current();
     let old = role("coordinator");
     assert_eq!(now.book().get(&old), None);
-    assert_eq!(now.book().rules(&old), now.book().rules(&role("lead")));
-    assert_eq!(
-        now.book().held(&old).map(|r| r.needs.as_slice()),
-        Some(&["project".to_owned()][..])
-    );
+    assert_eq!(now.book().held(&old), now.book().get(&role("lead")));
     assert_eq!(
         now.launch_prompt(Some(&old)),
         now.launch_prompt(Some(&role("lead")))
@@ -270,7 +215,7 @@ fn says_a_person_s_own_coordinator_no_longer_limits_a_task_s_owner() {
     assert_eq!(read.current().notices(), []);
     config.write(
         "roles/coordinator.md",
-        "---\ntitle: Dispatcher\ngrants: [reviewer]\n---\nDispatch it.\n",
+        "---\ntitle: Dispatcher\n---\nDispatch it.\n",
     );
     let (now, log) = logged(|| read.current());
     assert_eq!(
@@ -289,17 +234,13 @@ fn keeps_a_person_s_own_coordinator_as_they_wrote_it() {
     let config = TempDir::new("own-coordinator");
     config.write(
         "roles/coordinator.md",
-        "---\ntitle: Dispatcher\ngrants: [reviewer]\n---\nDispatch it.\n",
+        "---\ntitle: Dispatcher\n---\nDispatch it.\n",
     );
     let now = Config::new(Some(config.path().to_owned())).current();
     let own = role("coordinator");
     assert_eq!(
-        (keys(&now), now.book().rules(&own).grants, now.problems()),
-        (
-            vec!["lead", "worker", "reviewer", "coordinator"],
-            &[role("reviewer")][..],
-            &[][..]
-        )
+        (keys(&now), now.problems()),
+        (vec!["lead", "worker", "reviewer", "coordinator"], &[][..])
     );
     assert!(
         now.launch_prompt(Some(&own))
@@ -447,10 +388,6 @@ fn says_nothing_a_person_typed_in_a_role_or_prompt_file_to_agents_or_the_log() {
         "roles/quoted.md",
         "---\ntitle: [\"my secret note\"\n---\nQuote it.\n",
     );
-    config.write(
-        "roles/granting.md",
-        "---\ntitle: Granting\ngrants: [worker, mysecretnote]\n---\nGrant it.\n",
-    );
     let (now, log) = logged(|| Config::new(Some(config.path().to_owned())).current());
     let served: Vec<&RoleProblem> = now.problems().iter().chain(now.notices()).collect();
     assert_eq!(
@@ -460,38 +397,25 @@ fn says_nothing_a_person_typed_in_a_role_or_prompt_file_to_agents_or_the_log() {
             .collect::<Vec<_>>(),
         [
             "roles/keyed.md: line 3: its front matter has a key a role file doesn't take; it \
-             takes title, description, grants, singlePerTask, maxActiveTasks, needs, priority, icon \
-             and color",
-            "roles/named.md: line 3: front matter grants.0: a role is 1 to 32 lowercase letters, \
-             digits or -, starting with a letter",
+             takes title, description, priority, icon and color",
             "roles/quoted.md: line 3: its front matter isn't YAML",
-            "roles/granting.md: grants.1 names a role nothing defines",
             "prompts/fleet.md: line 3: a {{ that starts no placeholder: a placeholder is a name \
              of lowercase letters or -, then }}; Bazhen's own stands",
             "prompts/role.md: line 2: a placeholder this template doesn't take; it takes \
              {{fleet}}, {{title}} and {{prompt}}; Bazhen's own stands",
+            "roles/named.md: line 3: grants limits nothing any more; the role is used without it",
         ]
     );
     let read = |file: &str| std::fs::read(config.path().join("roles").join(file)).unwrap();
     let mut kept = Vec::new();
     let mut debugged = Vec::new();
-    for key in ["keyed", "named", "quoted"] {
+    for key in ["keyed", "quoted"] {
         let problem = parse_role(key, &read(&format!("{key}.md")), RoleSource::User).unwrap_err();
         kept.push(problem.words.clone());
         debugged.push(format!("{problem:?}"));
     }
-    let granting = UserRole {
-        file: "roles/granting.md".to_owned(),
-        role: parse_role("granting", &read("granting.md"), RoleSource::User)
-            .unwrap()
-            .role,
-    };
-    for skipped in resolve_roles(&builtin::roles(), &[granting]).1 {
-        kept.push(skipped.words.clone());
-        debugged.push(format!("{skipped:?}"));
-    }
     let quoting: Vec<bool> = kept.iter().map(|words| words.contains("secret")).collect();
-    assert_eq!(quoting, [true, false, false, true], "{kept:?}");
+    assert_eq!(quoting, [true, false], "{kept:?}");
     let words = format!("{served:?}{debugged:?}{log}").to_lowercase();
     assert!(!words.contains("secret"), "{words}");
 }
@@ -521,19 +445,19 @@ fn composes_each_shipped_prompt_byte_for_byte_as_it_is_recorded_here() {
     let recorded = [
         (
             "launch",
-            "2ba7f63f3b59e74b185c74735f537e44225e8d49e209521a55e804c64c372f3a",
+            "35770fdc8734f7f0e8046e7fb204def625ab28d827f9d9362dd9ced438727f6c",
         ),
         (
             "launch lead",
-            "b36249d897c22373802211563995a2ee4145fc785fb7d31737a06cb9463f09d3",
+            "7a191a1c3f0072c6e08f3bda89f4d1af87cca5c9ac130d82f3792b9cdcee717b",
         ),
         (
             "launch worker",
-            "f56413daefb840360e330cb2b9c39bc12cabfbf7f0e6a46f75258075df1e3b99",
+            "533f5c8d3d839cd3d79ae8ecd8096f52d2afcf6a6e8d1e083d25b2aed03ecae2",
         ),
         (
             "launch reviewer",
-            "fb8d2a3da4898e9ea011120fb63c99c452fd341f78160d94aa4e6234da208cdf",
+            "17dddd7bdbae291dc917f0223867a60948cb14e8c8cc0238fc61ad1a4c6b5caf",
         ),
     ]
     .map(|(what, sha)| (what.to_owned(), sha.to_owned()));
@@ -687,58 +611,6 @@ fn refuses_an_agent_mail_prompt_without_the_sender_and_sends_with_bazhen_s_own()
     );
 }
 
-/// What `roles/<key>.md` of front matter `front` needs, or the problem served for it.
-fn needs(front: &str) -> Result<Vec<String>, String> {
-    let text = format!("---\ntitle: T\n{front}\n---\nDo it.\n");
-    parse_role("tester", text.as_bytes(), RoleSource::User)
-        .map(|file| file.role.needs)
-        .map_err(|problem| problem.served)
-}
-
-#[test]
-fn reads_what_a_role_needs_and_names_where_a_need_it_doesnt_know_is() {
-    assert_eq!(needs("needs: [project]"), Ok(vec!["project".to_owned()]));
-    assert_eq!(
-        needs("needs: [project, project]"),
-        Ok(vec!["project".to_owned()])
-    );
-    assert_eq!(needs("needs: []"), Ok(vec![]));
-    assert_eq!(needs("grants: [worker]"), Ok(vec![]));
-    let refused = |problem: &str| Err(format!("line 3: front matter {problem}"));
-    assert_eq!(
-        [
-            needs("needs: [project, my-secret]"),
-            needs("needs: [1]"),
-            needs("needs: project"),
-        ],
-        [
-            refused("needs.1: a role can need only project"),
-            refused("needs.0: Invalid input: expected string, received number"),
-            refused("needs: Invalid input: expected array, received string"),
-        ]
-    );
-}
-
-#[test]
-fn ships_a_lead_that_needs_a_project_and_takes_a_persons_lead_at_its_own_word() {
-    let config = TempDir::new("needs");
-    let read = Config::new(Some(config.path().to_owned()));
-    let needing = |now: &Snapshot| -> Vec<String> {
-        let roles = now.book().roles().iter();
-        roles
-            .filter(|r| r.needs.iter().any(|n| n == "project"))
-            .map(|r| r.key.to_string())
-            .collect()
-    };
-    assert_eq!(needing(&read.current()), ["lead"]);
-    config.write("roles/lead.md", "---\ntitle: Lead\n---\nLead it.\n");
-    config.write(
-        "roles/planner.md",
-        "---\ntitle: Planner\nneeds: [project]\n---\nPlan it.\n",
-    );
-    assert_eq!(needing(&read.current()), ["planner"]);
-}
-
 /// How each role in force is listed: its key, priority, icon and color.
 fn listed(now: &Snapshot) -> Vec<(&str, i64, Option<&str>, Option<&str>)> {
     let roles = now.book().roles().iter();
@@ -823,7 +695,7 @@ fn says_no_notice_of_a_file_that_isnt_taken() {
     read.current();
     config.write(
         "roles/tester.md",
-        "---\ntitle: Tester\npriority: high\ngrants: [nobody]\n---\nTest it.\n",
+        "---\ntitle: Tester\npriority: high\nshout: yes\n---\nTest it.\n",
     );
     let now = read.current();
     assert_eq!((now.notices(), now.problems().len()), (&[][..], 1));

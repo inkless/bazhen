@@ -725,21 +725,13 @@ pub(super) fn file_config(root: &DeTable<'_>) -> (FileConfig, Vec<Issue>) {
 /// Reads the `[agents]` table into `out`.
 fn agents_table(agents: &Table<'_, '_>, out: &mut FileConfig) {
     out.shell = agents.field("shell", |v, p| choice(v, p, &SHELLS));
-    out.max_launched = agents.field("max_launched", |v, p| int(v, p, 0, None));
-    out.max_launch_depth = agents.field("max_launch_depth", |v, p| int(v, p, 1, None));
     out.start_deadline_seconds = agents.field("start_deadline_seconds", |v, p| int(v, p, 1, None));
     if let Some(env) = agents.table("env") {
         out.env_deny = env.field("deny", env_rules);
         out.env_passthrough = env.field("passthrough", env_rules);
         env.strict(&["deny", "passthrough"]);
     }
-    agents.strict(&[
-        "shell",
-        "max_launched",
-        "max_launch_depth",
-        "start_deadline_seconds",
-        "env",
-    ]);
+    agents.strict(&["shell", "start_deadline_seconds", "env"]);
 }
 
 /// Reads the `[approver]` table into `out`.

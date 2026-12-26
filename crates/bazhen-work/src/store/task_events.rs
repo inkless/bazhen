@@ -9,9 +9,9 @@ use bazhen_daemon::layer::LayerTx;
 use bazhen_protocol::ids::{AgentId, Id, TaskId};
 use bazhen_protocol::names::Role;
 use bazhen_protocol::task_events::{
-    AssignmentEnded, AssignmentGranted, LinkRemoved, OpenedAgain, TaskFinished, TaskNoted, WaitsSet,
+    AssignmentGranted, LinkRemoved, OpenedAgain, TaskFinished, TaskNoted, WaitsSet,
 };
-use bazhen_protocol::tasks::{AssignmentEndReason, AssignmentState, Link, TaskState};
+use bazhen_protocol::tasks::{AssignmentEndReason, Link, TaskState};
 use bazhen_store::{AppendError, Gated, LayerEvent, Recorded};
 use rusqlite::OptionalExtension;
 use rusqlite::types::Value;
@@ -29,13 +29,6 @@ pub(crate) enum TaskChange {
     Set(WaitsSet),
     Linked(Link),
     Unlinked(LinkRemoved),
-}
-
-/// A change to an assignment.
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) enum AssignmentChange {
-    Granted(AssignmentGranted),
-    Ended(AssignmentEnded),
 }
 
 impl TaskChange {
@@ -58,22 +51,6 @@ impl TaskChange {
             Self::Set(p) => fields(p),
             Self::Linked(p) => fields(p),
             Self::Unlinked(p) => fields(p),
-        }
-    }
-}
-
-impl AssignmentChange {
-    pub(crate) const fn name(&self) -> &'static str {
-        match self {
-            Self::Granted(_) => "assignment.granted",
-            Self::Ended(_) => "assignment.ended",
-        }
-    }
-
-    fn payload(&self) -> Result<serde_json::Map<String, serde_json::Value>, AppendError> {
-        match self {
-            Self::Granted(p) => fields(p),
-            Self::Ended(p) => fields(p),
         }
     }
 }
@@ -371,71 +348,38 @@ fn add_note(
     Ok(())
 }
 
-/// Records `change` to the assignment `id`; answers the event's id. A task given to an agent is no
-/// longer put off, and one in no project is from then on in its parent's, else in the agent's.
+/// Records that the assignment `id` was granted; answers the event's id. A task given to an agent is
+/// no longer put off, and one in no project is from then on in its parent's, else in the agent's.
 ///
 /// # Errors
 ///
-/// [`AppendError::Refused`] for an end of an assignment that isn't there or whose state can't
-/// take it, with nothing recorded.
-pub(crate) fn change_assignment(
+/// [`AppendError`]; nothing is recorded then.
+pub(crate) fn grant_assignment(
     tx: &LayerTx<'_>,
     id: &str,
-    change: &AssignmentChange,
+    granted: &AssignmentGranted,
 ) -> Result<u64, AppendError> {
-    let refuse = |reason: String| AppendError::Refused {
-        event: change.name(),
-        reason,
-    };
-    let ended = match change {
-        AssignmentChange::Granted(_) => None,
-        AssignmentChange::Ended(p) => {
-            let state = state_of(tx, "assignments", id)?
-                .ok_or_else(|| refuse(format!("no assignment {id}")))?;
-            let was: AssignmentState = serde_json::from_value(serde_json::Value::String(state))?;
-            let reason = p.reason.reason();
-            let to = task::next_assignment(was, reason).map_err(|e| refuse(e.to_string()))?;
-            Some((to, reason))
-        }
-    };
     let event = tx
         .append(&LayerEvent {
-            kind: change.name(),
+            kind: "assignment.granted",
             entity_id: id.to_owned(),
-            payload: change.payload()?,
+            payload: fields(granted)?,
         })?
         .id;
-    match (change, ended) {
-        (AssignmentChange::Granted(p), _) => {
-            tx.execute(
-                "INSERT INTO assignments (id, task_id, agent_session_id, role,
-                   parent_assignment_id, state, created_event_id, updated_event_id)
-                 VALUES (?, ?, ?, ?, ?, 'active', ?, ?)",
-                (
-                    id,
-                    p.task_id.as_str(),
-                    p.agent_id.as_str(),
-                    p.role.as_str(),
-                    p.parent_assignment_id.as_ref().map(Id::as_str),
-                    int(event)?,
-                    int(event)?,
-                ),
-            )?;
-            take_up(tx, p)?;
-        }
-        (AssignmentChange::Ended(_), Some((to, reason))) => {
-            update(
-                tx,
-                event,
-                "assignments",
-                id,
-                &[
-                    ("state", text(to.as_str())),
-                    ("end_reason", text(reason.as_str())),
-                ],
-            )?;
-        }
-        (AssignmentChange::Ended(_), None) => {}
-    }
+    tx.execute(
+        "INSERT INTO assignments (id, task_id, agent_session_id, role,
+           parent_assignment_id, state, created_event_id, updated_event_id)
+         VALUES (?, ?, ?, ?, ?, 'active', ?, ?)",
+        (
+            id,
+            granted.task_id.as_str(),
+            granted.agent_id.as_str(),
+            granted.role.as_str(),
+            granted.parent_assignment_id.as_ref().map(Id::as_str),
+            int(event)?,
+            int(event)?,
+        ),
+    )?;
+    take_up(tx, granted)?;
     Ok(event)
 }

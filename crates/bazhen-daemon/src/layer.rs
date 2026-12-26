@@ -2614,7 +2614,6 @@ mod tests {
 
     use super::*;
     use crate::agents::tests::{Fixture, Setup, request, setup_with};
-    use crate::config::LaunchLimits;
     use crate::events::{Cursor, Feed, Next};
     use crate::routes::{Shared, Stop, http_router_with, socket_router_with};
     use crate::testing::stub_harness::{StubHarness, pull};
@@ -4082,15 +4081,9 @@ mod tests {
     /// The agents, on a store opened with `LAYER`, `stub` serving their harness, and the handle of
     /// what `LAYER` starts, launching on them.
     fn launching(stub: &StubHarness) -> (Fixture, WorkCore) {
-        launching_limited(stub, LaunchLimits::default())
-    }
-
-    /// The same, an agent's launches held to `limits`.
-    fn launching_limited(stub: &StubHarness, limits: LaunchLimits) -> (Fixture, WorkCore) {
         let f = setup_with(Setup {
             harnesses: stub.served_as(HarnessId::ClaudeCode),
             layers: SEGMENTS,
-            launch_limits: limits,
             ..Setup::default()
         });
         let agents = Launcher::default();
@@ -4279,10 +4272,8 @@ mod tests {
     /// A daemon with `HEARING`, and an item its layer raised about each of its agents, `to`, then
     /// `peer`.
     fn hearing() -> (crate::testing::Daemon, [AttentionId; 2]) {
-        let limits = crate::config::LaunchLimits::default();
         let d =
-            crate::testing::Daemon::try_layered(crate::testing::pull(), limits, 100, &[HEARING])
-                .unwrap();
+            crate::testing::Daemon::try_layered(crate::testing::pull(), 100, &[HEARING]).unwrap();
         let (to, peer) = (d.to.clone(), d.peer.clone());
         let raising = d.try_system(LAYER.name).unwrap();
         let raised = d
@@ -5124,13 +5115,9 @@ mod tests {
     }
 
     #[test]
-    fn refuses_a_launch_by_an_agent_past_its_limits_or_out_of_its_mode() {
+    fn refuses_a_launch_by_an_agent_out_of_its_mode() {
         let stub = StubHarness::new(pull());
-        let limits = LaunchLimits {
-            max_launched: 1,
-            max_depth: 3,
-        };
-        let (f, core) = launching_limited(&stub, limits);
+        let (f, core) = launching(&stub);
         let by = launcher(&f, "k-0", Some(PermissionMode::Plan));
         let by_it = |key: &str| Launch {
             by: Some(by.clone()),
@@ -5141,7 +5128,6 @@ mod tests {
             .unwrap();
         let before = f.types().len();
         let asked = [
-            by_it("k-2"),
             Launch {
                 permission_mode: Some(PermissionMode::AcceptEdits),
                 ..by_it("k-4")
@@ -5159,12 +5145,6 @@ mod tests {
             (refused, f.types().len()),
             (
                 vec![
-                    Some(AgentError::Conflict(
-                        "1 agents you launched are still open, the most at once (1): close those that \
-                 are done with bazhen agents close <agent>, or ask the human to raise \
-                 agents.max_launched"
-                            .to_owned()
-                    )),
                     Some(AgentError::Invalid(format!(
                         "{by} runs in permission mode plan, so an agent it launches runs in it \
                          too, not in permission mode acceptEdits"

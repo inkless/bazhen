@@ -10,7 +10,6 @@ use axum::body::Bytes;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use bazhen_core::roles::RoleBook;
 use bazhen_daemon::layer::{
     Caller, LabelWord, Launch, LaunchError, LayerTx, PathId, RouteCore, Told, Worktree, fail,
     internal, names_role,
@@ -21,10 +20,7 @@ use bazhen_protocol::edge::edge;
 use bazhen_protocol::ids::AgentId;
 use bazhen_protocol::names::Role;
 use bazhen_protocol::roles::RolesResponse;
-use bazhen_store::Gated;
-use bazhen_work_config::role_file::PROJECT;
 
-use crate::store::projects::labelled;
 use crate::task_verbs::{Granting, granting};
 
 /// The label key of the role an agent was launched in.
@@ -50,33 +46,6 @@ pub(crate) fn undefined(role: &str, now: Option<&Role>) -> String {
         || format!("no role is defined as {role}: bazhen roles lists them"),
         |now| format!("the role {role} is now {now}: name {now} instead"),
     )
-}
-
-/// A role refused to an agent that lacks what it needs.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct NeedUnmet {
-    pub(crate) role: Role,
-    pub(crate) need: String,
-}
-
-/// Refuses `role` to `agent` when the agent, as its launch was recorded, lacks what the role needs.
-/// A need this build doesn't know is one no agent meets.
-pub(crate) fn check_needs(
-    gated: &Gated<'_>,
-    book: &RoleBook,
-    role: &Role,
-    agent: &AgentId,
-) -> Result<Result<(), NeedUnmet>, rusqlite::Error> {
-    let launched = gated.reads().launched_with(agent.as_str())?;
-    let project = labelled(gated, launched.map(|launched| launched.project))?;
-    let in_a_project = project.is_some();
-    let unmet = book.unmet(role, |need| need == PROJECT && in_a_project);
-    Ok(unmet.map_or(Ok(()), |need| {
-        Err(NeedUnmet {
-            role: role.clone(),
-            need: need.to_owned(),
-        })
-    }))
 }
 
 /// What an agent launched with no prompt of its own is told, from the config folder `config`:
@@ -138,13 +107,9 @@ pub(crate) async fn launch(
         Ok(labels) => labels,
         Err(err) => return internal(&err),
     };
-    let given = role.clone();
     let launch = launch_of(req, now.launch_prompt(Some(&role)), labels);
-    // In the launch's own write, which reads its project as recorded and undoes it when refused.
-    let needs = move |tx: &LayerTx<'_>, agent: &AgentId| {
-        check_needs(tx, now.book(), &given, agent)?.map_err(Granting::LaunchNeeds)
-    };
-    match core.acting_for(&caller).launch(launch, needs).await {
+    let alone = |_: &LayerTx<'_>, _: &AgentId| Ok::<_, Granting>(());
+    match core.acting_for(&caller).launch(launch, alone).await {
         Ok((response, _)) => axum::Json(response).into_response(),
         Err(LaunchError::Refused(refused)) => refused.response(),
         Err(LaunchError::Unavailable) => fail(

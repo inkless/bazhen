@@ -119,10 +119,6 @@ pub fn parse_role(key: &str, bytes: &[u8], source: RoleSource) -> Result<RoleFil
         key: role,
         title: settings.title,
         description: settings.description,
-        grants: settings.grants,
-        single_per_task: settings.single_per_task,
-        max_active_tasks: settings.max_active_tasks,
-        needs: settings.needs,
         priority: settings.priority,
         icon: settings.icon.map(|icon| icon.name().to_owned()),
         color: settings.color.map(|color| color.name().to_owned()),
@@ -214,17 +210,17 @@ fn line_of(key: &str, key_lines: &[(String, usize)]) -> String {
         .map_or_else(String::new, |(_, line)| format!("line {}: ", line + 1))
 }
 
-/// A setting of how a role is listed that the role goes without, as its value isn't one it takes.
+/// A line of a role's file that the role goes without.
 struct Unused {
     key: &'static str,
-    takes: String,
+    why: String,
 }
 
 impl Unused {
     fn notice(&self, key_lines: &[(String, usize)]) -> String {
-        let Self { key, takes } = self;
+        let Self { key, why } = self;
         let line = line_of(key, key_lines);
-        format!("{line}{key} must be {takes}; the role is used without it")
+        format!("{line}{key} {why}; the role is used without it")
     }
 }
 
@@ -247,37 +243,21 @@ fn received(value: Option<&Value>) -> &'static str {
 struct Settings {
     title: String,
     description: String,
-    grants: Vec<Role>,
-    single_per_task: bool,
-    max_active_tasks: Option<u64>,
-    needs: Vec<String>,
     priority: i64,
     icon: Option<AgentIcon>,
     color: Option<AgentColor>,
     unused: Vec<Unused>,
 }
 
-/// The need of a role whose agents must be in a project.
-pub const PROJECT: &str = "project";
-
-/// What a role can need.
-const NEEDS: [&str; 1] = [PROJECT];
-
 const PRIORITY: &str = "priority";
 const ICON: &str = "icon";
 const COLOR: &str = "color";
 
-const KEYS: [&str; 9] = [
-    "title",
-    "description",
-    "grants",
-    "singlePerTask",
-    "maxActiveTasks",
-    "needs",
-    PRIORITY,
-    ICON,
-    COLOR,
-];
+const KEYS: [&str; 5] = ["title", "description", PRIORITY, ICON, COLOR];
+
+/// Keys that limited what an agent in the role could do. Nothing does now, so a file that still has
+/// one is taken, whatever the key holds, and told so.
+const FORMER: [&str; 4] = ["grants", "singlePerTask", "maxActiveTasks", "needs"];
 
 /// The front matter's settings, or the first issue zod's strict schema finds: each key's in the
 /// order the schema names them, then any key it doesn't know.
@@ -291,30 +271,10 @@ fn front_matter(value: Value) -> Result<Settings, Issue> {
         None => String::new(),
         got => text(got, "description", 0, DESCRIPTION_MAX)?,
     };
-    let grants = match get("grants") {
-        None => Vec::new(),
-        Some(Value::Array(items)) => grants(items)?,
-        got => return Err(Issue::expected("grants", "array", got)),
-    };
-    let single_per_task = match get("singlePerTask") {
-        None => false,
-        Some(Value::Bool(b)) => *b,
-        got => return Err(Issue::expected("singlePerTask", "boolean", got)),
-    };
-    let max_active_tasks = match get("maxActiveTasks") {
-        None | Some(Value::Null) => None,
-        Some(Value::Number(n)) => Some(positive_int(*n)?),
-        got => return Err(Issue::expected("maxActiveTasks", "number", got)),
-    };
-    let needs = match get("needs") {
-        None => Vec::new(),
-        Some(Value::Array(items)) => needs(items)?,
-        got => return Err(Issue::expected("needs", "array", got)),
-    };
     let unknown: Vec<&str> = entries
         .iter()
         .map(|(k, _)| k.as_str())
-        .filter(|k| !KEYS.contains(k))
+        .filter(|k| !KEYS.contains(k) && !FORMER.contains(k))
         .collect();
     let quoted: Vec<String> = unknown.iter().map(|k| format!("\"{k}\"")).collect();
     let message = match quoted.as_slice() {
@@ -328,18 +288,24 @@ fn front_matter(value: Value) -> Result<Settings, Issue> {
             ..Issue::at("", message)
         });
     }
-    let mut unused = Vec::new();
+    let mut unused: Vec<Unused> = FORMER
+        .into_iter()
+        .filter(|key| get(key).is_some())
+        .map(|key| Unused {
+            key,
+            why: "limits nothing any more".to_owned(),
+        })
+        .collect();
     let mut without = |why| unused.push(why);
-    let priority = listed(get(PRIORITY), whole, PRIORITY, "a whole number".to_owned())
-        .unwrap_or_else(|why| {
-            without(why);
-            None
-        });
+    let priority = listed(get(PRIORITY), whole, PRIORITY, "a whole number").unwrap_or_else(|why| {
+        without(why);
+        None
+    });
     let icon = listed(
         get(ICON),
         |value| named(value, &AgentIcon::ALL, AgentIcon::name),
         ICON,
-        one_of(&AgentIcon::ALL, AgentIcon::name),
+        &one_of(&AgentIcon::ALL, AgentIcon::name),
     )
     .unwrap_or_else(|why| {
         without(why);
@@ -349,7 +315,7 @@ fn front_matter(value: Value) -> Result<Settings, Issue> {
         get(COLOR),
         |value| named(value, &AgentColor::ALL, AgentColor::name),
         COLOR,
-        one_of(&AgentColor::ALL, AgentColor::name),
+        &one_of(&AgentColor::ALL, AgentColor::name),
     )
     .unwrap_or_else(|why| {
         without(why);
@@ -358,10 +324,6 @@ fn front_matter(value: Value) -> Result<Settings, Issue> {
     Ok(Settings {
         title,
         description,
-        grants,
-        single_per_task,
-        max_active_tasks,
-        needs,
         priority: priority.unwrap_or_default(),
         icon,
         color,
@@ -378,11 +340,14 @@ fn listed<T>(
     value: Option<&Value>,
     convert: impl Fn(&Value) -> Option<T>,
     key: &'static str,
-    takes: String,
+    takes: &str,
 ) -> Result<Option<T>, Unused> {
     match value {
         None | Some(Value::Null) => Ok(None),
-        Some(value) => convert(value).map(Some).ok_or(Unused { key, takes }),
+        Some(value) => convert(value).map(Some).ok_or_else(|| Unused {
+            key,
+            why: format!("must be {takes}"),
+        }),
     }
 }
 
@@ -428,75 +393,4 @@ fn text(value: Option<&Value>, path: &str, min: usize, max: usize) -> Result<Str
         ));
     }
     Ok(trimmed.to_owned())
-}
-
-fn grants(items: &[Value]) -> Result<Vec<Role>, Issue> {
-    items
-        .iter()
-        .enumerate()
-        .map(|(i, item)| {
-            let path = format!("grants.{i}");
-            let Value::String(s) = item else {
-                return Err(Issue::expected(path, "string", Some(item)));
-            };
-            Role::parse(s).ok_or_else(|| {
-                Issue::at(
-                    path,
-                    "a role is 1 to 32 lowercase letters, digits or -, starting with a letter",
-                )
-            })
-        })
-        .collect()
-}
-
-/// The needs a list names, each once.
-fn needs(items: &[Value]) -> Result<Vec<String>, Issue> {
-    let mut named: Vec<String> = Vec::new();
-    for (i, item) in items.iter().enumerate() {
-        let path = format!("needs.{i}");
-        let Value::String(s) = item else {
-            return Err(Issue::expected(path, "string", Some(item)));
-        };
-        if !NEEDS.contains(&s.as_str()) {
-            let known = NEEDS.join(", ");
-            return Err(Issue::at(path, format!("a role can need only {known}")));
-        }
-        if !named.contains(s) {
-            named.push(s.clone());
-        }
-    }
-    Ok(named)
-}
-
-/// `z.int().positive()`: a finite whole number within JavaScript's safe integers, above zero.
-fn positive_int(n: f64) -> Result<u64, Issue> {
-    const PATH: &str = "maxActiveTasks";
-    if !n.is_finite() {
-        return Err(Issue::expected(PATH, "number", Some(&Value::Number(n))));
-    }
-    if n.fract() != 0.0 {
-        return Err(Issue::at(
-            PATH,
-            "Invalid input: expected int, received number",
-        ));
-    }
-    if n > MAX_SAFE_INTEGER {
-        return Err(Issue::at(
-            PATH,
-            "Too big: expected int to be <=9007199254740991",
-        ));
-    }
-    if n < -MAX_SAFE_INTEGER {
-        return Err(Issue::at(
-            PATH,
-            "Too small: expected int to be >=-9007199254740991",
-        ));
-    }
-    if n <= 0.0 {
-        return Err(Issue::at(PATH, "Too small: expected number to be >0"));
-    }
-    // Whole and safe, so Rust writes it in digits alone, as u64 reads them.
-    n.to_string()
-        .parse()
-        .map_err(|_| Issue::at(PATH, "Invalid input: expected int, received number"))
 }

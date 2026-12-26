@@ -1034,17 +1034,14 @@ nothing more than that shows, and may hold up to 64 waits at once. `bazhen shell
 <state>|ended` waits on a shell the same way.
 
 Roles are configuration. Bazhen ships three, lead, worker and reviewer, each a Markdown file whose
-front matter says which roles its brief tells it to hand parts on in (`grants`), whether a task has
-only one (`singlePerTask`), how many tasks an agent may hold in it at once (`maxActiveTasks`), what
-an agent in it needs (`needs`) and how it is listed (`priority`, `icon` and `color`), and whose body
-is the role's prompt.
-`needs: [project]`, the one need there is, keeps the role from an agent in no project: the daemon
-refuses to launch one in it or to give it one, and says how to make or name a project. The built-in lead has it. A file
+front matter says how it is listed (`title`, `description`, `priority`, `icon` and `color`), and
+whose body is the role's prompt. A role limits nothing: an agent in any role may be in a project or
+in none, and start as many others as its work takes, in any role. A file
 `~/.config/bazhen/roles/<role>.md` replaces the built-in of its name whole, or adds a role, and
-takes effect at its next use. Nothing of the built-in carries over, so a `lead.md` of yours without
-`needs` needs no project. A role can't grant itself, directly or through a role it grants, but
-a file that replaces the built-in lead may grant lead, as the built-in does. A file that doesn't parse is reported and skipped, and the copy read
-before it changed, or the built-in, stands; `bazhen roles` lists both.
+takes effect at its next use. A file that doesn't parse is reported and skipped, and the copy read
+before it changed, or the built-in, stands. One that still has `grants`, `singlePerTask`,
+`maxActiveTasks` or `needs`, which limited something in earlier versions, is used without them.
+`bazhen roles` lists both.
 
 A project's agents are listed by their role's `priority`, a whole number, the highest first; it is
 0 for a role that gives none and for an agent with no role, and may be below 0. `icon` draws one of
@@ -1138,8 +1135,7 @@ other leads on parts of its task, and a worker or reviewer keep to its own. `coo
 earlier name for lead: an agent that holds it is one, and no one is given it anew, unless a role
 file of yours defines it. A `coordinator.md` of yours is used as written and changes nothing of
 lead: to change that, write `lead.md`. `bazhen roles` notes such a file. `done` finishes the task,
-but from an agent whose role grants nothing it ends only that agent's own part while others are on
-the task, with its note kept on the task. Closing an agent ends its own work and no one else's: the
+whoever gives it. Closing an agent ends its own work and no one else's: the
 agents a closed lead started stay on their parts, and the agent that leads the task next is mailed
 when each part is done. When the last agent on a task is closed or fails to start, the agent that
 owns the task is mailed that no one is on it, with the command that starts another, unless it closed
@@ -1218,12 +1214,12 @@ on a call to the daemon, such as opening the stream again.
 With the peer reader running, a call on the daemon's socket from inside an agent is that agent's.
 Each start of an agent gets a token, in a file only you can read, which its `bazhen` commands and
 hooks present. A token shows only that the call is yours: any of your processes, other agents
-included, can read the file. The daemon also reads which process made the call. A process running
-in an agent's terminal is that agent's, whether or not it presents a token. Any token it presents
-must be that agent's own. So an agent can't answer approvals, pair or revoke a browser, stop the
-daemon, change the environment later agents get, launch agents outside the limits an agent's
-launches have, run other agents' terminals or the shells, or pass as another agent. That holds even
-when it unsets its environment. Only a call made outside every agent's terminal is yours.
+included, can read the file. The daemon also reads which process made the call. A process running in
+an agent's terminal is that agent's, whether or not it presents a token. Any token it presents must
+be that agent's own. So an agent can't answer approvals, pair or revoke a browser, stop the daemon,
+change the environment later agents get, launch an agent in another permission mode than its own,
+run other agents' terminals or the shells, or pass as another agent. That holds even when it unsets
+its environment. Only a call made outside every agent's terminal is yours.
 
 Codex runs an agent's commands in its app-server, outside the agent's terminal. So a call from a
 process under a Codex app-server (`codex app-server`, the managed one included), or from one whose

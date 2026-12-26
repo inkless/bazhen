@@ -24,7 +24,6 @@ use super::{
     Grant, Granting, Reopening, answer, check_caller, check_role, given, given_from, name_of,
     names_no_agent, no_such, once_in, roles, task_of,
 };
-use crate::roles::check_needs;
 use crate::store::task_reads::TaskReads;
 use crate::store::task_verbs::{add_note, reopen_task};
 use crate::task_mail::{Agent, owner_opened_mail, start_command};
@@ -220,7 +219,6 @@ impl Opening<'_> {
                 task: self.task,
                 agent,
                 role,
-                roles: self.roles,
                 key: self.key,
                 giver: owner.as_ref(),
                 reopening: Some(Reopening {
@@ -291,7 +289,7 @@ impl Opening<'_> {
 
 /// The agent `task` goes back to when it is opened again, the last on it, while that one can take
 /// it, and the role it had: by the name the role has now, or the default when nothing defines it any
-/// more. One on another task, or without what its role needs now, can't.
+/// more. One on another task can't.
 pub(super) fn goes_back(
     gated: &Gated<'_>,
     book: &RoleBook,
@@ -309,6 +307,5 @@ pub(super) fn goes_back(
         .and_then(|role| book.held(&role).map(|now| now.key.clone()))
         .unwrap_or_default();
     check_role(book, &role)?;
-    let able = check_needs(gated, book, &role, &last)?.is_ok();
-    Ok(able.then_some((last, role)))
+    Ok(Some((last, role)))
 }

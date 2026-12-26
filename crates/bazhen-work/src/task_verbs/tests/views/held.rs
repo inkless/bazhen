@@ -75,6 +75,8 @@ fn names_the_task_whose_part_an_agent_finished_while_another_goes_on_with_it() {
     let part = assign_as(&f, Some(&f.peer), &task, "d", f.to.as_str(), "worker");
     assert_eq!(part.0, 200, "{}", part.1);
     done_by(&f, Some(&f.to), &task, "e");
+    let opened = reopen_as(&f, None, &task, "f", json!({}));
+    assert_eq!(opened.0, 200, "{}", opened.1);
     assert_eq!(
         (last_of(&f, &f.to), last_of(&f, &f.peer)),
         (json!(task), Value::Null)

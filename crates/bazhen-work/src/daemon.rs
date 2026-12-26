@@ -5,7 +5,6 @@
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use axum::routing::get;
-use bazhen_daemon::config::LaunchLimits;
 use bazhen_daemon::layer::Routes;
 use bazhen_daemon::testing::{Core, Daemon, pull, try_runtime};
 use tower::ServiceExt as _;
@@ -27,7 +26,7 @@ fn the_socket_router_serves_a_route_a_layer_mounts_through_it() {
 
 #[test]
 fn the_daemon_queues_the_humans_mail_for_the_agent_it_names() {
-    let daemon = Daemon::try_with(pull(), LaunchLimits::default(), 100, &[]).unwrap();
+    let daemon = Daemon::try_with(pull(), 100, &[]).unwrap();
     let (status, _) = daemon.try_send(None, &daemon.to, "k", "hello").unwrap();
     let queued: Vec<_> = daemon
         .try_mail()
