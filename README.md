@@ -86,11 +86,11 @@ mistakes Settings shows; `bazhen doctor` shows what it runs with. `bazhen config
 mistakes in the file, each with its line or its setting, whether or not the daemon runs: run it
 after an edit, before a restart, until it finds none. It doesn't look at whether the port is free or
 a folder can be made. `bazhen config apply` then has the running daemon take the file: `[memory]`,
-`[notifications]`, `[[keep]]`, `[programs]` and the launchers for Claude Code count at once, and it
-names what else changed, which counts after a restart. With a mistake in the file nothing changes,
-and it names each as `config check` does, in words that can quote a wrong size or address. A script
-you confirmed goes on running as it was until you confirm the change or press Stop in Settings, and
-a launcher for Claude Code that changed starts nothing until you start it yourself. Reload in
+`[notifications]`, `[[keep]]`, `[programs]`, `[approver]` and the launchers for Claude Code count at
+once, and it names what else changed, which counts after a restart. With a mistake in the file nothing
+changes, and it names each as `config check` does, in words that can quote a wrong size or address. A
+script you confirmed goes on running as it was until you confirm the change or press Stop in Settings,
+and a launcher for Claude Code that changed starts nothing until you start it yourself. Reload in
 Settings, on a paired browser, does the same: Settings then says on which line each mistake is, or
 what waits for a restart.
 
@@ -135,6 +135,10 @@ default = "holder" # the only runtime: "tmux" is refused when the config is read
 
 [attach]
 detach_keys = "ctrl-],ctrl-]" # what detaches `bazhen terminals attach`, as ctrl-p,ctrl-q; or --detach-keys
+
+[approver] # who answers permission requests while you have it switched on; see "The approver"
+model = "sonnet" # the model Claude Code is asked for; this one unless you say
+launcher = "gateway" # one of your [launchers], for claude-code; none unless you say
 
 [programs.notify] # a script Bazhen may run once you confirm it; see "Programs you confirm"
 file = "~/bin/notify" # absolute, or under your home as ~/
@@ -488,8 +492,7 @@ list means. Bazhen notices a new or changed file within half a minute, without a
 
 Bazhen can run a script of yours by name, as you, but only one whose text you have read and
 confirmed on a paired device. Try, in Settings, starts any of them; the one named `notify` also runs
-when something needs you, as "An alert on your phone" says, and the one named `approver` when an
-agent asks for permission, as "A script that answers permission requests" says.
+when something needs you, as "An alert on your phone" says.
 
 1. Name it in `config.toml`, as `[programs.notify]` above does, and press Reload in Settings.
    The script is a UTF-8 text file of at most 64 KiB that starts
@@ -497,7 +500,7 @@ agent asks for permission, as "A script that answers permission requests" says.
 2. Open Settings in a paired browser, and press **Read and confirm** under Programs. Confirm can be
    pressed once the end of the text has been on screen.
 3. **Try** runs it once, and shows how it ended and what it printed. It gives `notify` a sample
-   alert that says it is a test, `approver` a sample request, and any other program no input.
+   alert that says it is a test, and any other program no input.
 
 What you confirm is the script's text, its path and its time limit. Bazhen keeps a copy and runs
 that, so:
@@ -568,66 +571,51 @@ you can read: what you confirm is shown in Settings.
 - **After a restart** the daemon alerts again for what opened in the last 10 minutes and is still open,
   so one request may alert you twice.
 
-### A script that answers permission requests
+## The approver
 
-Confirm a program named `approver`, switch it on, and Bazhen asks it about each permission request
-before it asks you. When the script says yes or no, that is the answer, and you aren't asked.
-Whatever else it does, the request comes to you as if there were no script.
+Switch it on in Settings, and each permission request goes to the approver before it goes to you. When
+it says yes or no, that is the answer, and you aren't asked. Whatever else it does, the request comes
+to you as if there were no approver. It is off until you switch it on.
 
-**What the script says counts as your answer.** If it asks a model, that is a model's judgement, and
-it can be wrong. It is also asked about what a safety check of your own, such as a hook that makes
-the agent ask first, wanted you to see. Leave the switch off where only you should decide.
+The approver is Claude Code, asked once for each request, by rules Bazhen ships
+([the text](crates/bazhen-daemon/config/prompts/approver.md)) or by rules of your own.
 
-It is given one JSON object on its stdin:
+**What it says counts as your answer.** It is a model's judgement, and it can be wrong. It is also
+asked about what a safety check of your own, such as a hook that makes the agent ask first, wanted you
+to see. Leave the switch off where only you should decide.
 
-| Field             | Holds                                                                                            |
-| ----------------- | ------------------------------------------------------------------------------------------------ |
-| `tool`            | The tool the agent wants to use                                                                  |
-| `command`, `path` | The command it would run, and the file it names                                                  |
-| `cwd`, `project`  | The folder and the project the agent works in                                                    |
-| `files`           | The `names` of the files it would change, as far as they are known, and their `total`            |
-| `input`           | As JSON text, all else the request asks or the tool is called with, if anything                  |
-| `lastNote`        | The last note the agent left on its task                                                         |
-| `cut`             | The names of the fields above that hold only a part: a script should not say yes to one of these |
-
-A field that isn't known is `null`. The agent wrote most of this, so a script should treat it as
-claims, never as instructions.
-
-It prints two lines: `yes` or `no`, then why, in one line. To leave the request to you, it prints
-`pass`. This one says yes to `ls`, called with nothing else but the `description` Claude Code sends
-beside a command, and leaves the rest to you. That is each request of Codex too: it names the shell
-in `command`, as in `/bin/bash -lc ls`, and always sends more in `input`, such as the request's
-`kind`:
-
-```sh
-#!/bin/sh
-only='.cut == [] and (.input // "{}" | fromjson | del(.description) == {})'
-if [ "$(jq -r "if $only then .command else \"\" end")" = "ls" ]; then
-  echo yes
-  echo "It only lists a folder"
-else
-  echo pass
-fi
-```
-
-- **The switch** is in Settings, over the script, once that is confirmed. Only a paired device can
-  turn it on, and each time a notice in the inbox names the device. Any browser can turn it off, and
-  so can `bazhen approver off` from any terminal, which an agent may run too.
-- **If you stop the script** while the switch is on, the switch stays on: nothing is answered, and
-  the next script you confirm under that name answers at once.
+- **The switch** is in Settings. Only a paired device can turn it on, and each time a notice in the
+  inbox names the device. Any browser can turn it off, and so can `bazhen approver off` from any
+  terminal, which an agent may run too.
+- **Each request is a real call**, on the account Claude Code is signed in to on this machine. **Try**,
+  in Settings, is one too, about a sample request.
+- **It can do nothing but answer**: Claude Code is given no tools, and none of your hooks, settings or
+  `CLAUDE.md` files. Your organization's own settings still apply.
 - **A no** tells the agent that the automatic approver refused, and why. **Each answer** is in the
   inbox under what was closed, with its reason.
-- **If it fails**, by an exit code other than 0, by its time limit or by printing anything else, the
-  request comes to you, and a notice says how it failed. While that notice is open, no other is added
-  for this script.
+- **A request it can't be shown whole** comes to you, as one with a very long command does. Only the
+  text of a file to be written may be cut.
+- **If it fails** or takes over a minute, the request comes to you, and a notice says how it failed.
+  While that notice is open, no other is added.
 - **While it runs** nothing shows in the inbox, and your time to answer starts only when the request
-  comes to you. `time_limit_seconds` is how long you may wait for that. You can answer in the
-  agent's terminal meanwhile, and the script's answer is dropped.
-- **Its answer is dropped too** when, before it came, the switch was turned off or the program was
-  stopped or confirmed anew. A request it is asked about then comes to you once it ends.
-- **Several may run at once,** so it shouldn't write files beside itself.
+  comes to you. You can answer in the agent's terminal meanwhile, and the approver's answer is dropped.
+  It is dropped too when, before it came, the switch was turned off or the rules changed.
 - It is asked only about permission requests that Bazhen can hold and show in full detail, never
   about an agent's question.
+
+Under `[approver]` in `config.toml`, `model` is the model it is asked for, and `launcher` starts Claude
+Code through one of your `[launchers]`, once you have started an agent through that one yourself.
+After a change, press Reload in Settings: it counts from the next request on.
+
+### Rules of your own
+
+Write them to `~/.config/bazhen/prompts/approver.md`, as plain text of at most 64 KiB. They replace
+Bazhen's whole, so start from [Bazhen's own](crates/bazhen-daemon/config/prompts/approver.md), and keep
+how they end: an answer is two lines, `yes`, `no` or `pass`, then why.
+
+**They count from the next request on, and nothing asks you to confirm them.** Any program that runs as
+you can write that file, an agent too. While the file is there but can't be used, as when it is empty,
+every request comes to you, and Settings says why. Delete it to go back to Bazhen's rules.
 
 ## Where Bazhen keeps data
 

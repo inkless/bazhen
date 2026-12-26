@@ -678,7 +678,10 @@ fn opens_nothing_for_an_item_the_approver_answered_as_it_opened() {
                     ApprovalDecision::Allow,
                     None,
                     "approver",
-                    Some("it reads"),
+                    Some(&bazhen_store::Because {
+                        words: "it reads".to_owned(),
+                        rules: "bazhen".to_owned(),
+                    }),
                 )?;
             }
         }

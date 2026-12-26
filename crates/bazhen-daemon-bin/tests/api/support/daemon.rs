@@ -1334,6 +1334,20 @@ impl Daemon {
         self.bazhen_within(&["start"], &[("BAZHEN_PORT", &port.to_string())], START)
     }
 
+    /// Claude Code with `args` in `cwd`, its stdin the file `input`, in the environment this
+    /// daemon's agents get but with no daemon to reach, not yet run.
+    pub(crate) fn claude_command(&self, cwd: &Path, args: &[&str], input: &Path) -> Command {
+        let mut command = Command::new("/bin/sh");
+        command
+            .args(["-c", r#"exec claude "$@" <"$0""#])
+            .arg(input)
+            .args(args)
+            .env_clear()
+            .envs(self.env.iter().map(|(k, v)| (k, v)))
+            .current_dir(cwd);
+        command
+    }
+
     /// The CLI with `args`, reaching this daemon, from its home, not yet run.
     pub(crate) fn cli_command(&self, args: &[&str]) -> Command {
         let mut command = Command::new(&self.cli);
@@ -1353,6 +1367,13 @@ const CLAUDE: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/tests/api/node_modules/.bin/claude"
 );
+
+/// Keeps Claude Code to the stand-in: it asks Anthropic's own servers about the account too, and
+/// gives up once they refuse a made-up one.
+pub(crate) const NO_WAY_OUT: [(&str, &str); 2] = [
+    ("HTTPS_PROXY", "http://127.0.0.1:9"),
+    ("NO_PROXY", "127.0.0.1"),
+];
 
 /// The key Claude Code is given, which no model server checks.
 const DUMMY_KEY: &str = "sk-ant-api-tests-00000000000000000000000000";
@@ -1446,7 +1467,7 @@ const OUTPUT_AFTER_EXIT: Duration = Duration::from_secs(1);
 
 /// Runs `command` with no input to its end, within `bound`; `what` names it in a failure. A
 /// process it leaves holding its output open doesn't hold the run past the bound.
-fn ran(command: &mut Command, bound: Duration, what: &str) -> Res<Ran> {
+pub(crate) fn ran(command: &mut Command, bound: Duration, what: &str) -> Res<Ran> {
     let mut child = command
         .stdin(Stdio::null())
         .stdout(Stdio::piped())

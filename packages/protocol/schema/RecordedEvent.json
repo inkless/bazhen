@@ -2044,6 +2044,9 @@
             },
             "reasonGiven": {
               "type": "boolean"
+            },
+            "rules": {
+              "type": "string"
             }
           },
           "required": [

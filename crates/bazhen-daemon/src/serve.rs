@@ -752,7 +752,7 @@ async fn run_on(
             pending: std::sync::Mutex::default(),
         })
         .with_programs(Programs::new(
-            live,
+            live.clone(),
             crate::programs::World {
                 home: PathBuf::from(&startup.home),
                 config: Some(PathBuf::from(&startup.paths.config)),
@@ -764,6 +764,11 @@ async fn run_on(
                 tracker: tracker.clone(),
                 stop: stop.clone(),
             },
+        ))
+        .with_own_approver(crate::approver::Own::new(
+            Path::new(&startup.paths.config),
+            live,
+            Arc::clone(&commands),
         ));
     // Where a file can't be opened without following a link, none is served, and `brought` gives
     // no agent a folder.

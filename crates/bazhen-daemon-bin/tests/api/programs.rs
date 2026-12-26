@@ -14,7 +14,7 @@ use bazhen_protocol::views::ViewResponse;
 use bazhen_testkit::fake_anthropic::FakeAnthropic;
 use serde::Serialize;
 
-use crate::support::{Daemon, Reply, Res, UP, wait_within};
+use crate::support::{Daemon, NO_WAY_OUT, Reply, Res, UP, wait_within};
 
 const CONFIG: &str = "[programs.notify]\nfile = \"~/alert.sh\"\n";
 const ONE: &str = "#!/bin/sh\necho one\n";
@@ -401,56 +401,59 @@ fn a_request_with_no_page_open_runs_the_confirmed_notify_with_its_project_and_a_
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn the_confirmed_approver_answers_a_request_before_the_human_until_it_is_switched_off() {
+fn claude_code_answers_by_the_users_rules_from_the_switch_on_until_the_switch_off() {
     bazhen_test_signal::require_sandbox().unwrap();
     let model = FakeAnthropic::start().unwrap();
-    let toml = "[programs.approver]\nfile = \"~/alert.sh\"\n";
-    let daemon = Daemon::configured_with(&[("ANTHROPIC_BASE_URL", model.url())], toml).unwrap();
+    let env = [&[("ANTHROPIC_BASE_URL", model.url())][..], &NO_WAY_OUT].concat();
+    let daemon = Daemon::configured_with(&env, "").unwrap();
     let run = || -> Res<_> {
-        write(
-            &daemon,
-            "#!/bin/sh\ncat > \"$HOME/asked\"\necho yes\necho it is a test\n",
+        let rules = daemon.home.join("config/prompts");
+        fs::create_dir_all(&rules)?;
+        fs::write(
+            rules.join("approver.md"),
+            "[[fake:says:yes\nit is a test]]\n",
         )?;
-        let phone = daemon.pair_browser("Phone", &daemon.url())?;
-        let offer: ProgramOffer =
-            ask_of(&daemon, &phone, "GET", "approver/offer", None::<&()>)?.json()?;
-        let body = ConfirmProgramRequest {
-            digest: offer.digest,
+        let by = || -> Res<_> {
+            let read: ViewResponse = daemon
+                .call("GET", "/v1/views/needs_you", None::<&()>)?
+                .json()?;
+            Ok(read.body.fields().get("approverBy").cloned())
         };
-        ask_of(&daemon, &phone, "POST", "approver/confirm", Some(&body))?;
-        let switch = |on: bool| SwitchApproverRequest { on };
-        let on_from_the_socket = daemon.call("POST", "/v1/approver", Some(&switch(true)))?;
-        let url = daemon.url();
-        let headers = [("Origin", url.as_str()), ("cookie", phone.as_str())];
-        let on = daemon.browser("POST", "/v1/approver", &headers, Some(&switch(true)))?;
+        let asks_the_human = |agent: &str, id: &str| -> Res<_> {
+            daemon.mail(agent, id, &format!("[[fake:bash:touch {id}]]"))?;
+            let item = daemon.open_item_for(&format!("touch {id}"))?;
+            daemon.answer(&item, &format!("allow-{id}"), "allow")?;
+            wait_within("the command the human allowed", UP, || {
+                Ok(daemon.has_file(id))
+            })?;
+            // The stand-in model runs no command from a mail it reads beside a tool's result.
+            daemon.doing_becomes(agent, ActivityValue::Idle, UP)
+        };
         let agent = daemon.launch_up("asks")?.agent_id;
         daemon.agent_running(agent.as_str())?;
-        daemon.mail(agent.as_str(), "one", "[[fake:bash:touch by-script]]")?;
-        wait_within("the command the approver allowed", UP, || {
-            Ok(daemon.has_file("by-script"))
+        asks_the_human(agent.as_str(), "before-it")?;
+        let phone = daemon.pair_browser("Phone", &daemon.url())?;
+        let url = daemon.url();
+        let headers = [("Origin", url.as_str()), ("cookie", phone.as_str())];
+        let switch = |on: bool| SwitchApproverRequest { on };
+        let on_from_the_socket = daemon.call("POST", "/v1/approver", Some(&switch(true)))?;
+        let on = daemon.browser("POST", "/v1/approver", &headers, Some(&switch(true)))?;
+        daemon.mail(agent.as_str(), "two", "[[fake:bash:touch by-rules]]")?;
+        wait_within("the command the rules allowed", UP, || {
+            if !daemon.open_naming("touch by-rules")?.is_empty() {
+                return Err("the human was asked".into());
+            }
+            Ok(daemon.has_file("by-rules"))
         })?;
-        let asked: serde_json::Value =
-            serde_json::from_str(&fs::read_to_string(daemon.home.join("asked"))?)?;
-        let opened = daemon.open_naming("touch by-script")?.len();
-        let off = daemon.call("POST", "/v1/approver", Some(&switch(false)))?;
-        // The stand-in model runs no command from a mail it reads beside a tool's result.
         daemon.doing_becomes(agent.as_str(), ActivityValue::Idle, UP)?;
-        daemon.mail(agent.as_str(), "two", "[[fake:bash:touch by-hand]]")?;
-        let item = daemon.open_item_for("touch by-hand")?;
-        let ran = daemon.has_file("by-hand");
-        daemon.answer(&item, "allow", "allow")?;
-        let statuses = [on_from_the_socket.status, on.status, off.status];
-        Ok((statuses, asked["command"].clone(), opened, ran))
+        let off = daemon.call("POST", "/v1/approver", Some(&switch(false)))?;
+        asks_the_human(agent.as_str(), "after-it")?;
+        Ok(([on_from_the_socket.status, on.status, off.status], by()?))
     };
     let seen = daemon.explained(run()).unwrap();
     assert_eq!(
         seen,
-        (
-            [403, 200, 200],
-            serde_json::json!("touch by-script"),
-            0,
-            false
-        )
+        ([403, 200, 200], Some(serde_json::json!("user_rules")))
     );
 }
 

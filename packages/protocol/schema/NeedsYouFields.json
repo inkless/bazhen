@@ -2,13 +2,24 @@
   "$id": "NeedsYouFields",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
-    "approverConfirmed": {
-      "default": false,
-      "type": "boolean"
+    "approverBy": {
+      "oneOf": [
+        {
+          "const": "bazhen_rules",
+          "type": "string"
+        },
+        {
+          "const": "user_rules",
+          "type": "string"
+        }
+      ]
     },
     "approverOn": {
       "default": false,
       "type": "boolean"
+    },
+    "approverProblem": {
+      "type": "string"
     },
     "closedCount": {
       "format": "uint64",

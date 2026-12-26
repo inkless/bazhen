@@ -126,6 +126,10 @@ const PAST_THE_GOLDEN: &[(&str, &str)] = &[
         "2026-12-24-approver-switch",
         "has_the_approver_off_in_a_database_from_before_its_switch",
     ),
+    (
+        "2026-12-25-approver-of-bazhens-own",
+        "switches_off_an_approver_left_on_from_before_and_forgets_its_script",
+    ),
 ];
 
 const MIGRATION_TESTS: &str = include_str!("migrations/tests.rs");

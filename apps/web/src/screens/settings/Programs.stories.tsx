@@ -136,29 +136,14 @@ export const Unpaired = () => (
   />
 );
 
-const SCRIPT = programRow({
-  id: "approver",
-  state: "confirmed",
-  file: "~/bin/approver",
-  timeLimitSeconds: 60,
-  confirmation: CONFIRMATION,
-});
-
 interface ApproverProps {
   readonly on: boolean;
-  readonly confirmed?: boolean;
   readonly paired?: boolean;
 }
 
-/** The approver's switch over its script, or over one that was stopped. */
-function Approver({ on, confirmed = true, paired = true }: ApproverProps) {
-  const script = confirmed ? SCRIPT : { ...SCRIPT, state: "stopped" as const, confirmation: null };
-  const changes = [changeRow({ id: "1", name: "approver" })];
-  const programs = programsBody(
-    [script, CONFIRMED],
-    confirmed ? changes : [changeRow({ id: "2", name: "approver", stopped: true }), ...changes],
-    { asked: ASKED, mayAct: paired },
-  );
+/** The approver's switch, over the programs. */
+function Approver({ on, paired = true }: ApproverProps) {
+  const programs = programsBody([CONFIRMED], [], { asked: ASKED, mayAct: paired });
   const needs = {
     fields: {
       closedCount: 0,
@@ -166,7 +151,6 @@ function Approver({ on, confirmed = true, paired = true }: ApproverProps) {
       openings: [],
       unansweredAt: [],
       approverOn: on,
-      approverConfirmed: confirmed,
     },
     lists: { open: [], closed: [] },
   };
@@ -184,9 +168,6 @@ function Approver({ on, confirmed = true, paired = true }: ApproverProps) {
 export const ApproverOff = () => <Approver on={false} />;
 
 export const ApproverOn = () => <Approver on />;
-
-/** On, but its script was stopped. */
-export const ApproverOnWithNoScript = () => <Approver on confirmed={false} />;
 
 /** On, in a browser that can only turn it off. */
 export const ApproverOnUnpaired = () => <Approver on paired={false} />;

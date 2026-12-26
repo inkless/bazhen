@@ -7,8 +7,10 @@ use std::cell::RefCell;
 
 use bazhen_protocol::agents::COMPACT_WINDOW_TOKENS;
 use bazhen_protocol::detach_keys::DetachKeys;
+use bazhen_protocol::names::{LAUNCHER_NAME_RULE, LauncherName, MODEL_NAME_RULE, ModelName};
 use bazhen_protocol::programs::{
-    PROGRAM_NAME_MAX, PROGRAM_SECONDS_DEFAULT, PROGRAM_SECONDS_MAX, PROGRAMS_MAX, is_program_name,
+    APPROVER, PROGRAM_NAME_MAX, PROGRAM_SECONDS_DEFAULT, PROGRAM_SECONDS_MAX, PROGRAMS_MAX,
+    is_program_name,
 };
 use bazhen_protocol::text::is_origin;
 use toml::de::{DeTable, DeValue};
@@ -290,6 +292,17 @@ fn default_runtime(value: &DeValue<'_>, path: &str) -> Checked<()> {
     }
 }
 
+/// A name as `parse` takes it, or `rule`.
+fn named<T>(
+    value: &DeValue<'_>,
+    path: &str,
+    parse: fn(&str) -> Option<T>,
+    rule: &str,
+) -> Checked<T> {
+    let name = string(value, path, |_| None)?;
+    parse(&name).map_or_else(|| issue(path, rule), Ok)
+}
+
 fn choice<T: Copy>(value: &DeValue<'_>, path: &str, options: &[(&str, T)]) -> Checked<T> {
     let text = match value {
         DeValue::String(text) => Some(text.as_ref()),
@@ -526,7 +539,12 @@ fn programs(value: &DeValue<'_>) -> NamedPrograms {
     let mut named: std::collections::BTreeMap<_, _> = entries
         .iter()
         .filter(|(name, _)| is_program_name(name.get_ref()))
-        .map(|(name, entry)| (name.get_ref().to_string(), program(entry.get_ref())))
+        .map(|(name, entry)| {
+            (
+                name.get_ref().to_string(),
+                program(name.get_ref(), entry.get_ref()),
+            )
+        })
         .collect();
     let misnamed = entries.len() - named.len();
     let problems: Vec<String> = [
@@ -548,7 +566,14 @@ fn programs(value: &DeValue<'_>) -> NamedPrograms {
     NamedPrograms { named, problem }
 }
 
-fn program(entry: &DeValue<'_>) -> Result<NamedProgram, String> {
+fn program(name: &str, entry: &DeValue<'_>) -> Result<NamedProgram, String> {
+    if name == APPROVER {
+        return Err(
+            "it does nothing now: the automatic approver goes by the rules in \
+                    prompts/approver.md"
+                .to_owned(),
+        );
+    }
     let DeValue::Table(entry) = entry else {
         return Err("it is a table, with file and time_limit_seconds".to_owned());
     };
@@ -713,6 +738,17 @@ fn agents_table(agents: &Table<'_, '_>, out: &mut FileConfig) {
     ]);
 }
 
+/// Reads the `[approver]` table into `out`.
+fn approver_table(approver: &Table<'_, '_>, out: &mut FileConfig) {
+    out.approver.model = approver.field("model", |v, p| {
+        named(v, p, ModelName::parse, MODEL_NAME_RULE)
+    });
+    out.approver.launcher = approver.field("launcher", |v, p| {
+        named(v, p, LauncherName::parse, LAUNCHER_NAME_RULE)
+    });
+    approver.strict(&["model", "launcher"]);
+}
+
 fn read(top: &Table<'_, '_>) -> FileConfig {
     top.refuse(
         "bank",
@@ -784,6 +820,9 @@ fn read(top: &Table<'_, '_>) -> FileConfig {
             "listen",
         ]);
     }
+    if let Some(approver) = top.table("approver") {
+        approver_table(&approver, &mut out);
+    }
     out.programs = top
         .entries
         .get(PROGRAMS)
@@ -805,6 +844,7 @@ fn read(top: &Table<'_, '_>) -> FileConfig {
         "attach",
         "runtime",
         "web",
+        "approver",
         PROGRAMS,
         LAUNCHERS,
     ]);

@@ -11,6 +11,7 @@ use bazhen_protocol::mail_events::{
 use bazhen_protocol::views::Tone;
 use rusqlite::OptionalExtension as _;
 
+use crate::Because;
 use crate::agent_events::AgentChange;
 use crate::events::{AppendError, NewEvent};
 use crate::mail_events::{AttentionChange, MailChange};
@@ -360,7 +361,7 @@ impl Writer<'_> {
         decision: ApprovalDecision,
         reason_given: Option<bool>,
         actor: &str,
-        because: Option<&str>,
+        because: Option<&Because>,
     ) -> Result<u64, AppendError> {
         self.append(&NewEvent::Attention {
             attention: id.clone(),
@@ -368,7 +369,8 @@ impl Writer<'_> {
             change: AttentionChange::Answered(AttentionAnswered {
                 decision,
                 reason_given,
-                because: because.map(str::to_owned),
+                because: because.map(|by| by.words.clone()),
+                rules: because.map(|by| by.rules.clone()),
             }),
         })
     }

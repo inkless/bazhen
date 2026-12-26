@@ -550,9 +550,9 @@ impl Programs {
             .map_err(of_the_store)
     }
 
-    /// Runs the confirmed copy of `name` once, unless it is running: the alert and the approver
-    /// with a sample on its stdin, any other with no input. The run is a task of its own, so a
-    /// phone that goes away doesn't end it, and the daemon's stop does.
+    /// Runs the confirmed copy of `name` once, unless it is running: the alert with a sample on its
+    /// stdin, any other with no input. The run is a task of its own, so a phone that goes away
+    /// doesn't end it, and the daemon's stop does.
     pub(crate) async fn try_now(
         self: &Arc<Self>,
         store: &Writer,

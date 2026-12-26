@@ -32,7 +32,7 @@ use bazhen_protocol::mail_events::{ApprovalDecision, AttentionClosedReason};
 use bazhen_protocol::programs::APPROVER;
 use bazhen_protocol::text::trim;
 use bazhen_store::{
-    AppendError, AttentionItem, AttentionView, Kinds, NewMail, OnceError, OpenAttention,
+    AppendError, AttentionItem, AttentionView, Because, Kinds, NewMail, OnceError, OpenAttention,
     Writer as StoreWriter,
 };
 use jiff::Timestamp;
@@ -362,7 +362,7 @@ pub(crate) async fn approver_answered(
     agents: &Arc<Agents>,
     asked: &Asking,
     decision: ApprovalDecision,
-    because: &str,
+    because: &Because,
 ) -> bool {
     went(answered_first(shared, agents, asked, decision, because).await)
 }
@@ -372,7 +372,7 @@ async fn answered_first(
     agents: &Arc<Agents>,
     asked: &Asking,
     decision: ApprovalDecision,
-    because: &str,
+    because: &Because,
 ) -> Result<(), Refusal> {
     let (by, card) = (asked.by, asked.card.clone());
     let still = move |reads: bazhen_store::Reads<'_>| {
@@ -384,11 +384,11 @@ async fn answered_first(
     if !holds.map_err(|err| Refusal::Internal(err.to_string()))?? {
         return Err(dropped);
     }
-    let words = format!("The automatic approver refused this: {because}");
+    let words = format!("The automatic approver refused this: {}", because.words);
     let denied = decision == ApprovalDecision::Deny;
     let why = denied.then_some(Why::Daemon(&words));
     let deciding = Deciding::on(shared, agents, &asked.id, decision, why).await?;
-    let because = because.to_owned();
+    let because = because.clone();
     shared
         .store
         .run(move |store| {

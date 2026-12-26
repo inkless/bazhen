@@ -1,22 +1,21 @@
-//! The approver: the program the human confirmed under the name [`APPROVER`], asked about each
-//! permission request before they are, while its switch is on. It is given the request as one JSON
-//! object, and prints `yes`, `no` or `pass`, then a line that says why. What it goes by is the
-//! script's own; the daemon only carries the answer.
+//! The approver: Claude Code, asked about each permission request before the human is, while its
+//! switch is on. It is given the request as one JSON object, and says `yes`, `no` or `pass`, then a
+//! line that says why. What it goes by is the rules'; the daemon only carries the answer.
 //!
 //! While it is asked the request is held as any is, with no item in the store yet, so whatever ends
 //! the request ends it here too. A yes or a no opens the item and answers it in one write. Whatever
-//! else the program does, the item opens for the human, whose time starts then.
+//! else it does, the item opens for the human, whose time starts then.
 
 use std::sync::Arc;
 use std::time::Duration;
 
 use bazhen_harness::ToolInput;
-use bazhen_host_guard::OUTPUT_MAX;
 use bazhen_protocol::ids::{AgentId, AttentionId};
 use bazhen_protocol::mail::{ApprovalDetail, AttentionKind};
 use bazhen_protocol::mail_events::ApprovalDecision;
-use bazhen_protocol::programs::{APPROVER, TryProgramResponse};
-use bazhen_store::{AppendError, Approver, Asked, Store, Writer as StoreWriter};
+use bazhen_protocol::programs::TryProgramResponse;
+use bazhen_protocol::views::ApproverBy;
+use bazhen_store::{AppendError, Approver, Asked, Because, Store, Writer as StoreWriter};
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
@@ -24,8 +23,14 @@ use crate::agents::Agents;
 use crate::answers::Clock;
 use crate::devices::whole;
 use crate::failure::failure_detail;
-use crate::programs::{ProgramError, hidden};
+use crate::programs::hidden;
 use crate::routes::Shared;
+use crate::writer::Writer;
+
+mod own;
+
+use own::Answered;
+pub(crate) use own::Own;
 
 /// The most of an agent's last note the approver is given, in UTF-16 units.
 const NOTE_MAX: usize = 4096;
@@ -56,11 +61,54 @@ impl Card {
 }
 
 /// The approver a request that comes now is asked of. Where that can't be read, the human is asked.
-pub(crate) fn in_force(store: &Store) -> Option<Approver> {
+pub(crate) fn in_force(shared: &Shared, store: &Store) -> Option<Approver> {
+    shared.own.as_ref()?;
     store.reads().approver().unwrap_or_else(|err| {
         tracing::warn!("bazhen: whether the approver is on couldn't be read: {err}");
         None
     })
+}
+
+/// Whether a model can be shown all of a request that it must judge. Of a tool that acts on a path
+/// alone its longest text may be cut, as what a file is to hold often is.
+fn is_whole(detail: &ApprovalDetail, input: Option<&ToolInput>) -> bool {
+    let on_a_path = detail.path.is_some() && detail.command.is_none() && detail.files.is_none();
+    detail.cut.is_empty() && (on_a_path || !input.is_some_and(|input| input.cut))
+}
+
+/// The rules it answers by, on or off, and what is wrong with the user's if they can't be used.
+pub(crate) fn shown(own: Option<&Arc<Own>>) -> (Option<ApproverBy>, Option<String>) {
+    match own.map(|own| own.rules()) {
+        None => (None, None),
+        Some(Ok(rules)) if rules.are_users => (Some(ApproverBy::UserRules), None),
+        Some(Ok(_)) => (Some(ApproverBy::BazhenRules), None),
+        Some(Err(why)) => (Some(ApproverBy::UserRules), Some(why)),
+    }
+}
+
+/// Asks it about the sample, switched on or not: a real call of the model.
+pub(crate) async fn tried(own: &Arc<Own>, store: &Writer) -> TryProgramResponse {
+    match own.ask(store, &sample()).await {
+        Ok(Some(answered)) => TryProgramResponse {
+            exit_code: Some(0),
+            problem: None,
+            stdout: answered.text,
+            stderr: String::new(),
+        },
+        Ok(None) => unanswered(
+            "it was busy with other requests, or its rules changed: try again".to_owned(),
+        ),
+        Err(how) => unanswered(how),
+    }
+}
+
+const fn unanswered(problem: String) -> TryProgramResponse {
+    TryProgramResponse {
+        exit_code: None,
+        problem: Some(problem),
+        stdout: String::new(),
+        stderr: String::new(),
+    }
 }
 
 /// A request the approver is asked about.
@@ -78,9 +126,9 @@ pub(crate) struct Asking {
 
 #[derive(Debug, PartialEq, Eq)]
 enum Said {
-    Answer(ApprovalDecision, String),
+    Answer(ApprovalDecision, Because),
     Pass,
-    /// How it failed, in words that hold nothing the program printed.
+    /// How it failed, in words that hold nothing it said of the request.
     Failed(String),
 }
 
@@ -104,7 +152,7 @@ impl Asking {
             let told = shared
                 .store
                 .run(move |store| match store.reads().approver()? {
-                    Some(now) if now == by => store.program_failed(APPROVER, &how),
+                    Some(now) if now == by => store.approver_failed(&how),
                     // Touched since: its failure is no news.
                     _ => Ok(false),
                 })
@@ -115,8 +163,13 @@ impl Asking {
         }
     }
 
-    /// What the program says of the request.
+    /// What it says of the request.
     async fn asked(&self, shared: &Shared) -> Said {
+        let detail = self.card.detail.as_ref();
+        let can_judge = detail.is_some_and(|detail| is_whole(detail, self.input.as_ref()));
+        let Some(own) = shared.own.as_ref().filter(|_| can_judge) else {
+            return Said::Pass;
+        };
         let agent = self.card.agent.clone();
         let whose = shared
             .store
@@ -134,17 +187,15 @@ impl Asking {
             Err(err) => return Said::Failed(err.to_string()),
         };
         let words = given(
-            self.card.detail.as_ref(),
+            detail,
             self.input.as_ref(),
             project.as_deref(),
             note.as_deref(),
         );
-        let (programs, name) = (&shared.programs, APPROVER.to_owned());
-        match programs.run(&shared.store, name, words.as_bytes()).await {
-            Ok(ran) => said(&ran),
-            // Stopped since: the human wants no answer of its.
-            Err(ProgramError::NotConfirmed(_)) => Said::Pass,
-            Err(err) => Said::Failed(err.to_string()),
+        match own.ask(&shared.store, &words).await {
+            Ok(Some(answered)) => said(answered),
+            Ok(None) => Said::Pass,
+            Err(how) => Said::Failed(how),
         }
     }
 
@@ -181,7 +232,7 @@ impl Asking {
     }
 }
 
-/// What the program is given: the request as its item shows it, the tool's `input`, and who asks.
+/// What it is given: the request as its item shows it, the tool's `input`, and who asks.
 fn given(
     detail: Option<&ApprovalDetail>,
     input: Option<&ToolInput>,
@@ -207,7 +258,7 @@ fn given(
 }
 
 /// What a Try gives it: a request that changes nothing.
-pub(crate) fn sample() -> String {
+fn sample() -> String {
     let detail = ApprovalDetail {
         tool: "Bash".to_owned(),
         command: Some("ls".to_owned()),
@@ -219,17 +270,9 @@ pub(crate) fn sample() -> String {
     given(Some(&detail), None, None, None)
 }
 
-/// What a run that ended as `ran` answers: only one that ended well and printed just an answer and
-/// why gives one.
-fn said(ran: &TryProgramResponse) -> Said {
-    if let Some(how) = crate::alert::failure(ran) {
-        return Said::Failed(how);
-    }
-    // Cut, it may have said more.
-    if ran.stdout.len() >= OUTPUT_MAX {
-        return not_an_answer();
-    }
-    let lines: Vec<&str> = ran.stdout.trim().lines().map(str::trim).collect();
+/// What it `answered`: only just an answer and why is one.
+fn said(answered: Answered) -> Said {
+    let lines: Vec<&str> = answered.text.trim().lines().map(str::trim).collect();
     let (decision, because) = match lines[..] {
         ["pass", ..] => return Said::Pass,
         ["yes", because] => (ApprovalDecision::Allow, because),
@@ -240,11 +283,15 @@ fn said(ran: &TryProgramResponse) -> Said {
     if because.is_empty() {
         return not_an_answer();
     }
-    Said::Answer(decision, failure_detail(&because))
+    let because = Because {
+        words: failure_detail(&because),
+        rules: answered.rules,
+    };
+    Said::Answer(decision, because)
 }
 
 fn not_an_answer() -> Said {
-    Said::Failed("what it printed isn't an answer".to_owned())
+    Said::Failed("what it said isn't an answer".to_owned())
 }
 
 #[cfg(test)]

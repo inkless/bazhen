@@ -313,6 +313,9 @@ tool = "vim"
 [programs.notify]
 file = "bin/notify"
 
+[programs.approver]
+file = "~/bin/approver"
+
 [colours]
 "#;
         assert_eq!(
@@ -345,7 +348,11 @@ file = "bin/notify"
                     24,
                     "programs.notify: its file is a path that starts with / or ~/"
                 ),
-                at(27, r#"(top level): Unrecognized key: "colours""#),
+                at(
+                    27,
+                    "programs.approver: it does nothing now: the automatic approver goes by the rules in prompts/approver.md"
+                ),
+                at(30, r#"(top level): Unrecognized key: "colours""#),
             ]
         );
     }

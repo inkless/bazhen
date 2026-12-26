@@ -37,7 +37,7 @@ impl Commands {
     }
 
     /// The command `argv` is in this environment.
-    fn command(&self, argv: &[String]) -> Result<Command, RunError> {
+    pub(crate) fn command(&self, argv: &[String]) -> Result<Command, RunError> {
         let Some((program, rest)) = argv.split_first() else {
             return Err(refused("no command was named".to_owned()));
         };
@@ -49,7 +49,7 @@ impl Commands {
 
 /// What a run given `timeout` printed, or why it has no answer. It names no program: a launcher's
 /// is the user's own, and what is said of its start names the launcher.
-fn output(
+pub(crate) fn output(
     timeout: Duration,
     ran: Result<Ran, bazhen_host_guard::Error>,
 ) -> Result<Output, RunError> {

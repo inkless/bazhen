@@ -1389,6 +1389,31 @@ mod tests {
     }
 
     #[test]
+    fn tries_the_approver_only_from_a_paired_device() {
+        let daemon = over_a_store(false);
+        let (cookie, _) = daemon.paired();
+        let tried = |router, cookie: Option<&str>| {
+            let mut headers = vec![("host", HOST), ("origin", OWN)];
+            headers.extend(cookie.map(|cookie| ("cookie", cookie)));
+            let answer = send(router, "POST", "/v1/approver/try", &headers, None);
+            (answer.status, answer.body["error"].clone())
+        };
+        assert_eq!(
+            [
+                tried(&daemon.socket, None),
+                tried(&daemon.http, None),
+                // This daemon has no approver, which only one let through is told.
+                tried(&daemon.http, Some(&cookie)),
+            ],
+            [
+                (404, Value::Null),
+                (403, json!("forbidden")),
+                (503, json!("unavailable")),
+            ]
+        );
+    }
+
+    #[test]
     fn revokes_a_device_so_its_cookie_no_longer_passes_and_lists_it_no_more() {
         let daemon = over_a_store(true);
         let (cookie, device) = daemon.paired();

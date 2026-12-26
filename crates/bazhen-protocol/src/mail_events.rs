@@ -229,6 +229,12 @@ pub struct AttentionAnswered {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(with = "String"))]
     pub because: Option<String>,
+    /// The rules the approver answered by: `bazhen` for those Bazhen ships, or the first 12 hex
+    /// digits of the SHA-256 of the user's own. Absent for the human's answer, and in events from
+    /// when the approver was a script.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(with = "String"))]
+    pub rules: Option<String>,
 }
 
 /// Why an item closed other than by the human's answer, which `attention.answered` records.

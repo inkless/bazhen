@@ -4,6 +4,7 @@
 use bazhen_store::AttentionView;
 
 use super::*;
+use crate::approver::tests::{Setup, prints, put_on};
 use crate::attention::Inbox;
 use crate::shells::tests::Said;
 
@@ -108,8 +109,8 @@ fn gives_the_turn_that_asked_the_reason_then_denies_and_says_the_agent_was_told(
 fn gives_the_turn_that_asked_the_approvers_reason_then_denies() {
     let mut f = fixture();
     let (told, sent) = runtime().block_on(async {
-        let script = "#!/bin/sh\necho no\necho it writes outside the project\n";
-        f.shared = crate::approver::tests::put_on(&f.shared, f.dir.path(), script, 10).await;
+        let does = prints("no\nit writes outside the project");
+        f.shared = put_on(&f.shared, f.dir.path(), Some(&does), Setup::default()).await;
         let (mut server, _) = f.picked_up().await;
         say(&mut server, asking(7, "call-1")).await;
         let told = frame(&mut server).await;
@@ -124,6 +125,7 @@ fn gives_the_turn_that_asked_the_approvers_reason_then_denies() {
     assert_eq!(sent, decided(7, "decline"));
     let because = json!({
         "decision": "deny", "reasonGiven": true, "because": "it writes outside the project",
+        "rules": "bazhen",
     });
     assert_eq!(f.of("attention.answered"), [because]);
 }
@@ -159,23 +161,25 @@ fn answers_each_of_two_requests_about_one_item_with_its_own_answer() {
     assert_eq!(sent, [decided(7, "accept"), decided(8, "decline")]);
 }
 
-/// The second comes while the script is asked about the first, and is left to the human.
+/// The second comes while the approver is asked about the first, and is left to the human.
 #[test]
 fn answers_only_the_request_the_approver_was_asked_about_of_two_about_one_item() {
     let mut f = fixture();
     let (sent, more, open) = runtime().block_on(async {
         let (asked, go) = (f.dir.path().join("asked"), f.dir.path().join("go"));
-        let script = format!(
-            "#!/bin/sh\ncase \"$(cat)\" in\n*slow*) touch '{}'; while [ ! -e '{}' ]; do sleep \
-             0.02; done; echo yes; echo slow;;\n*) echo pass;;\nesac\n",
+        let does = format!(
+            "case \"$(cat)\" in\n*slow*) touch '{}'; while [ ! -e '{}' ]; do sleep 0.02; done; \
+             {};;\n*) {};;\nesac",
             asked.display(),
-            go.display()
+            go.display(),
+            prints("yes\nslow"),
+            prints("pass")
         );
-        f.shared = crate::approver::tests::put_on(&f.shared, f.dir.path(), &script, 10).await;
+        f.shared = put_on(&f.shared, f.dir.path(), Some(&does), Setup::default()).await;
         let (mut server, _) = f.picked_up().await;
         let [slow, quick] = twice();
         say(&mut server, slow).await;
-        until("the script is asked", || asked.exists()).await;
+        until("the approver is asked", || asked.exists()).await;
         say(&mut server, quick).await;
         offering(&f, &[json!(["allow", "deny"])]).await;
         std::fs::write(&go, "").unwrap();

@@ -12,8 +12,7 @@
         "unansweredAt": [
           "2026-12-14T09:10:00.000Z"
         ],
-        "approverOn": true,
-        "approverConfirmed": true
+        "approverOn": true
       },
       "lists": {
         "open": [
@@ -473,8 +472,7 @@
         "unansweredAt": [
           "2026-12-14T09:10:00.000Z"
         ],
-        "approverOn": true,
-        "approverConfirmed": true
+        "approverOn": true
       },
       "lists": {
         "open": [
@@ -1167,8 +1165,7 @@
         ],
         "closedCount": 2,
         "unansweredAt": [],
-        "approverOn": false,
-        "approverConfirmed": false
+        "approverOn": false
       },
       "lists": {
         "open": [
@@ -1323,6 +1320,90 @@
             }
           }
         ]
+      }
+    }
+  },
+  {
+    "name": "Claude Code answers first, by the rules Bazhen ships",
+    "wire": {
+      "fields": {
+        "openCount": 7,
+        "openings": [
+          43,
+          41
+        ],
+        "closedCount": 2,
+        "unansweredAt": [
+          "2026-12-14T09:10:00.000Z"
+        ],
+        "approverOn": true,
+        "approverBy": "bazhen_rules"
+      },
+      "lists": {
+        "open": [],
+        "closed": []
+      }
+    },
+    "parsed": {
+      "fields": {
+        "openCount": 7,
+        "openings": [
+          43,
+          41
+        ],
+        "closedCount": 2,
+        "unansweredAt": [
+          "2026-12-14T09:10:00.000Z"
+        ],
+        "approverOn": true,
+        "approverBy": "bazhen_rules"
+      },
+      "lists": {
+        "open": [],
+        "closed": []
+      }
+    }
+  },
+  {
+    "name": "Claude Code answers first, by the user's rules, which can't be used",
+    "wire": {
+      "fields": {
+        "openCount": 7,
+        "openings": [
+          43,
+          41
+        ],
+        "closedCount": 2,
+        "unansweredAt": [
+          "2026-12-14T09:10:00.000Z"
+        ],
+        "approverOn": true,
+        "approverBy": "user_rules",
+        "approverProblem": "prompts/approver.md can't be used: it is empty"
+      },
+      "lists": {
+        "open": [],
+        "closed": []
+      }
+    },
+    "parsed": {
+      "fields": {
+        "openCount": 7,
+        "openings": [
+          43,
+          41
+        ],
+        "closedCount": 2,
+        "unansweredAt": [
+          "2026-12-14T09:10:00.000Z"
+        ],
+        "approverOn": true,
+        "approverBy": "user_rules",
+        "approverProblem": "prompts/approver.md can't be used: it is empty"
+      },
+      "lists": {
+        "open": [],
+        "closed": []
       }
     }
   }

@@ -4605,5 +4605,16 @@
         "theme": "dark"
       }
     }
+  },
+  {
+    "name": "an answer the approver gave, with the rules it went by",
+    "wire": {
+      "type": "attention.answered",
+      "payload": {
+        "decision": "allow",
+        "because": "it only reads files",
+        "rules": "bazhen"
+      }
+    }
   }
 ]

@@ -349,7 +349,7 @@ fn names_a_prompt_placeholder_it_doesn_t_take_and_keeps_the_last_good_or_bazhen_
             ),
             problem(
                 "prompts/greeting.md",
-                "Bazhen has no prompt named greeting; it has fleet, role, agent-mail"
+                "Bazhen has no prompt named greeting; it has fleet, role, agent-mail, approver"
             ),
         ]
     );
@@ -828,4 +828,12 @@ fn says_no_notice_of_a_file_that_isnt_taken() {
     let now = read.current();
     assert_eq!((now.notices(), now.problems().len()), (&[][..], 1));
     assert_eq!(listed(&now).last(), Some(&("tester", 7, None, None)));
+}
+
+#[test]
+fn reports_no_problem_with_a_prompt_named_approver() {
+    let folder = TempDir::new("approver-known");
+    folder.write("prompts/approver.md", "Say pass.");
+    let config = Config::new(Some(folder.path().to_owned()));
+    assert_eq!(config.current().problems(), &[]);
 }

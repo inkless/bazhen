@@ -20,10 +20,9 @@ import { type Read, fieldsReader, rowReader } from "./rows.ts";
 export type { NeedRow };
 export { DISMISSED_MS, type Outcome } from "../store/drafts.ts";
 
-/** Whether the person's approver is switched on, and whether a script is confirmed for it to run. */
+/** Whether the person's approver is switched on. */
 export interface ApproverState {
   readonly isOn: boolean;
-  readonly isConfirmed: boolean;
 }
 
 /** What needs the person: the open rows the daemon shows, the closed ones asked for, and how many
@@ -38,8 +37,8 @@ export interface NeedsYou {
   readonly closedCount: number | null;
   /** When each request nobody answered became no, of the latest closed. */
   readonly unansweredAt: readonly string[];
-  /** Off with none confirmed when unreadable. */
-  readonly approver: ApproverState;
+  /** Null when this build can't read it: it may be on. */
+  readonly approver: ApproverState | null;
   readonly open: readonly NeedRow[];
   readonly closed: readonly NeedRow[];
 }
@@ -61,10 +60,7 @@ function needsYou(body: ViewBody, read: Read<NeedRow>, fields: Read<NeedsYouFiel
       open.filter((row) => row.source === "attention").map((row) => row.openedEvent),
     closedCount: counts?.closedCount ?? null,
     unansweredAt: counts?.unansweredAt ?? [],
-    approver: {
-      isOn: counts?.approverOn ?? false,
-      isConfirmed: counts?.approverConfirmed ?? false,
-    },
+    approver: counts === null ? null : { isOn: counts.approverOn },
     open,
     closed: rows("closed"),
   };
@@ -90,10 +86,10 @@ export function useOpenCount(): number | undefined {
   return needs.status === "loading" ? undefined : needs.data?.openCount;
 }
 
-/** Whether the approver is on and has a script to run, once known. */
+/** Whether the approver is on, once known. */
 export function useApprover(): ApproverState | undefined {
   const needs = useNeedsYou(0);
-  return needs.status === "loading" ? undefined : needs.data?.approver;
+  return needs.status === "loading" ? undefined : (needs.data?.approver ?? undefined);
 }
 
 /** The event `useNeedsYou` of the same `closed` was read at: no opening in it is later. */

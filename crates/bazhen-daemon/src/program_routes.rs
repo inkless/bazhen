@@ -104,6 +104,24 @@ pub(crate) async fn try_now(
     }
 }
 
+/// `POST /v1/approver/try`: a real call of the model.
+pub(crate) async fn try_approver(
+    State(shared): State<Shared>,
+    device: Result<PairedDevice, NotPaired>,
+) -> Response {
+    if let Err(err) = device {
+        return err.into_response();
+    }
+    match &shared.own {
+        Some(own) => Json(crate::approver::tried(own, &shared.store).await).into_response(),
+        None => fail(
+            StatusCode::SERVICE_UNAVAILABLE,
+            ErrorCode::Unavailable,
+            "this daemon has no approver",
+        ),
+    }
+}
+
 /// `POST /v1/approver`: on from a paired device alone, and never by an agent, whatever cookie it
 /// holds; off from anyone.
 pub(crate) async fn switch_approver(

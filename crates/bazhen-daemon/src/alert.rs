@@ -12,7 +12,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
 
-use bazhen_protocol::programs::{APPROVER, TryProgramResponse};
+use bazhen_protocol::programs::TryProgramResponse;
 use bazhen_store::Unanswered;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
@@ -216,13 +216,11 @@ fn lines(who: &str, what: &str, origin: Option<&str>, fragment: &str) -> String 
     format!("{who}\n{what}\n{link}\n")
 }
 
-/// What a Try of the program `name` is given: an alert that says it is a test, a request for the
-/// approver, or nothing for any other program.
+/// What a Try of the program `name` is given: an alert that says it is a test, or nothing for a
+/// program that isn't the alert.
 pub(crate) fn sample(name: &str, origin: Option<&str>) -> String {
     if name == PROGRAM {
         lines("", "This is a test alert", origin, "")
-    } else if name == APPROVER {
-        crate::approver::sample()
     } else {
         String::new()
     }

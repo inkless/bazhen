@@ -598,9 +598,26 @@ pub struct NeedsYouFields {
     /// Whether the approver is switched on.
     #[serde(default)]
     pub approver_on: bool,
-    /// Whether a device has confirmed a program for it: without one, nothing answers though it is on.
-    #[serde(default)]
-    pub approver_confirmed: bool,
+    /// The rules it answers by while it is on, or would once it is switched on. Absent on a daemon
+    /// that has no approver.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(with = "ApproverBy"))]
+    pub approver_by: Option<ApproverBy>,
+    /// Why the user's own rules can't be used, so that each request comes to the human.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(with = "String"))]
+    pub approver_problem: Option<String>,
+}
+
+/// The rules the approver, which is Claude Code, answers by.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum ApproverBy {
+    /// Those Bazhen ships.
+    BazhenRules,
+    /// The user's `prompts/approver.md`.
+    UserRules,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

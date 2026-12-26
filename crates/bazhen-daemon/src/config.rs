@@ -18,6 +18,7 @@ use std::path::Path;
 
 use bazhen_client::paths::{self, Inputs, Paths};
 use bazhen_client::{Unread, read_regular};
+use bazhen_protocol::names::{LauncherName, ModelName};
 use bazhen_protocol::stream::HISTORY_LINES;
 use bazhen_protocol::text::{is_origin, is_plain_remote};
 use toml::de::DeTable;
@@ -92,6 +93,16 @@ pub struct Config {
     pub programs: NamedPrograms,
     /// The commands of the user's own that agents can be started through.
     pub launchers: NamedLaunchers,
+    pub approver: ApproverSettings,
+}
+
+/// `[approver]`: how the automatic approver asks Claude Code.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ApproverSettings {
+    /// `approver.model`, by Claude Code's name for it: the approver's own choice when none.
+    pub model: Option<ModelName>,
+    /// `approver.launcher`: one of `[launchers]`, in place of the `claude` on the `PATH`.
+    pub launcher: Option<LauncherName>,
 }
 
 /// `[programs]`: what each name holds, and what is wrong with the table itself. Nothing in it
@@ -244,6 +255,8 @@ pub struct FileConfig {
     pub programs: NamedPrograms,
     /// `launchers`.
     pub launchers: NamedLaunchers,
+    /// `[approver]`.
+    pub approver: ApproverSettings,
 }
 
 /// A configuration the daemon can't start with; the message names the file or variable, and the
@@ -460,6 +473,7 @@ pub fn resolve_config(
         allow_insecure_origins: origins.allow_insecure,
         programs: file.programs.clone(),
         launchers: file.launchers.clone(),
+        approver: file.approver.clone(),
     })
 }
 
@@ -621,8 +635,8 @@ mod tests {
     use bazhen_client::paths::{self, Inputs};
 
     use super::{
-        FileConfig, InvalidConfig, NamedProgram, NamedPrograms, RemindAt, load_settings,
-        parse_config, resolve_config,
+        ApproverSettings, FileConfig, InvalidConfig, LauncherName, ModelName, NamedProgram,
+        NamedPrograms, RemindAt, load_settings, parse_config, resolve_config,
     };
 
     /// A directory of the test's own, removed when the test ends, whether or not it passed.
@@ -1059,6 +1073,30 @@ mod tests {
                 Ok(Some(400_000)),
             ]
         );
+    }
+
+    #[test]
+    fn reads_the_approver_s_model_and_launcher_and_refuses_a_name_no_run_could_take() {
+        let read = |body: &str| {
+            let file = parse_config("/c/config.toml", format!("[approver]\n{body}").as_bytes())?;
+            resolve_config(&file, NO_ENV).map(|config| config.approver)
+        };
+        let set = ApproverSettings {
+            model: ModelName::parse("opus"),
+            launcher: LauncherName::parse("gateway"),
+        };
+        assert_eq!(read(""), Ok(ApproverSettings::default()));
+        assert_eq!(read("model = \"opus\"\nlauncher = \"gateway\""), Ok(set));
+        let refused = [
+            ("model = \"--settings\"", "approver.model"),
+            ("launcher = \"a b\"", "approver.launcher"),
+            ("model = 3", "approver.model"),
+            ("modle = \"opus\"", "modle"),
+        ];
+        for (body, key) in refused {
+            let why = read(body).unwrap_err().0;
+            assert!(why.contains(key), "{body}: {why}");
+        }
     }
 
     #[test]

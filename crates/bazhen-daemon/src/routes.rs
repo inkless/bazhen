@@ -132,6 +132,8 @@ pub(crate) struct Shared {
     pub(crate) programs: Arc<Programs>,
     /// What applies the config file, where this daemon runs terminals.
     pub(crate) applier: Option<Arc<crate::in_force::Applier>>,
+    /// The automatic approver; none on a daemon that runs no terminals.
+    pub(crate) own: Option<Arc<crate::approver::Own>>,
     /// What the agents' hooks keep between requests.
     pub(crate) hooks: Arc<crate::hooks::Hooks>,
     /// What a harness that takes mail by push is handed it through; with none, its mail stays
@@ -183,6 +185,7 @@ impl Shared {
             keys: Arc::new(Keys::new(None)),
             programs: Arc::default(),
             applier: None,
+            own: None,
             hooks: Arc::new(crate::hooks::Hooks::default()),
             push: None,
             waits: crate::waits::Waits::new(
@@ -254,6 +257,13 @@ impl Shared {
     /// The same, reading the user's key bindings from `file`.
     pub(crate) fn with_keys(mut self, file: std::path::PathBuf) -> Self {
         self.keys = Arc::new(Keys::new(Some(file)));
+        self
+    }
+
+    /// The same, with the automatic approver.
+    #[must_use]
+    pub(crate) fn with_own_approver(mut self, own: crate::approver::Own) -> Self {
+        self.own = Some(Arc::new(own));
         self
     }
 
@@ -733,6 +743,7 @@ fn core_routes(on: On) -> Listed {
         .http_only("/programs/{name}/confirm", post(program_routes::confirm))
         .http_only("/programs/{name}/stop", post(program_routes::stop))
         .http_only("/programs/{name}/try", post(program_routes::try_now))
+        .http_only("/approver/try", post(program_routes::try_approver))
         .both("/approver", post(program_routes::switch_approver))
         .both("/notices/{id}/dismiss", post(paired::dismiss))
         .both("/agents", post(agent_routes::launch))
@@ -1974,6 +1985,7 @@ mod tests {
                 "/programs/{name}/confirm",
                 "/programs/{name}/stop",
                 "/programs/{name}/try",
+                "/approver/try",
                 "/config/reload",
             ]
         );

@@ -10,6 +10,7 @@
 //! - `[[fake:ask]]`: an `AskUserQuestion` tool call, one question with two choices.
 //! - `[[fake:send:<to>:<text>]]`: a `SendMessage` of `<text>` to the session named `<to>`, after the
 //!   `ToolSearch` that loads it, as Claude Code defers the tool.
+//! - `[[fake:says:<text>]]` in the system prompt instead: `<text>`, whatever the user says.
 //! - Anything else: a short text reply.
 //!
 //! With `[[fake:holds:<tokens>]]` beside any of these, the reply says its request held that many
@@ -103,12 +104,15 @@ fn api_error(message: &str) -> Reply {
 #[derive(Debug, PartialEq)]
 enum Answer {
     Tool { name: &'static str, input: Value },
-    Text(&'static str),
+    Text(String),
 }
 
 /// The answer to `request`: a tool call for a fresh `bash`, `send`, `ask` or `agent` marker, else
 /// text, which is `done` once a tool has run.
 fn answer(request: &Value) -> Answer {
+    if let Some(text) = markers(&text_of(request.get("system")), "says").pop() {
+        return Answer::Text(text.to_owned());
+    }
     let users: Vec<&Value> = messages(request)
         .filter(|m| m.get("role").and_then(Value::as_str) == Some("user"))
         .collect();
@@ -191,7 +195,7 @@ fn answer(request: &Value) -> Answer {
             input,
         };
     }
-    Answer::Text(if continuing { "done" } else { "ok" })
+    Answer::Text(if continuing { "done" } else { "ok" }.to_owned())
 }
 
 fn messages(request: &Value) -> impl DoubleEndedIterator<Item = &Value> {
@@ -350,6 +354,13 @@ mod tests {
             Answer::Tool { name, input } => (Some(name), input),
             Answer::Text(text) => (None, json!(text)),
         }
+    }
+
+    #[test]
+    fn answers_as_its_system_prompt_says_whatever_the_user_asks() {
+        let system = json!([{ "type": "text", "text": "Rules. [[fake:says:yes\nit reads]]" }]);
+        let asked = json!({ "system": system, "messages": [user(&json!("[[fake:bash:ls]]"))] });
+        assert_eq!(answer(&asked), Answer::Text("yes\nit reads".to_owned()));
     }
 
     #[test]
