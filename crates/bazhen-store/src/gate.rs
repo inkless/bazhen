@@ -349,15 +349,6 @@ impl CoreReads<'_> {
         self.0.agent_state(agent_id)
     }
 
-    /// As [`Reads::launched_by`].
-    ///
-    /// # Errors
-    ///
-    /// `SQLite`'s.
-    pub fn launched_by(self, agent: &AgentId) -> rusqlite::Result<Option<AgentId>> {
-        self.0.launched_by(agent)
-    }
-
     /// As [`Reads::closed_by`].
     ///
     /// # Errors

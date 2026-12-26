@@ -2264,7 +2264,7 @@ mod tests {
     }
 
     #[test]
-    fn shows_a_person_alone_the_launchers_and_finds_their_commands_where_a_refresh_says() {
+    fn shows_an_agent_the_launchers_too_and_finds_their_commands_where_a_refresh_says() {
         let home = TempDir::new("doctor-launchers");
         let startup = startup(home.path());
         let path = home.path().join("bazhen.db");
@@ -2322,13 +2322,17 @@ mod tests {
             })
         };
         assert_eq!(
-            (&before["launchers"], &after["launchers"]),
-            (
+            [
+                &before["launchers"],
+                &after["launchers"],
+                &theirs.1["launchers"]
+            ],
+            [
                 &listed("bazhen isn't on the PATH agents start with".into()),
-                &listed(serde_json::Value::Null)
-            )
+                &listed(serde_json::Value::Null),
+                &listed(serde_json::Value::Null),
+            ]
         );
-        assert_eq!((theirs.0, theirs.1.get("launchers")), (200, None));
         assert_eq!(after["config"]["found"], true, "as the file was last read");
     }
 

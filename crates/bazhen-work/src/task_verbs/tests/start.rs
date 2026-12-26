@@ -1152,7 +1152,7 @@ fn launches_an_agent_in_any_role_for_a_worker_on_the_task_the_part_is_of() {
 }
 
 #[test]
-fn says_how_to_go_on_with_a_task_whose_agent_has_exited() {
+fn says_how_to_go_on_with_a_task_whose_agent_has_exited_or_is_lost() {
     let f = fixture();
     let task = made(&f, "c", "b");
     granted_id(&assign_as(&f, None, &task, "a", f.to.as_str(), "worker"));
@@ -1163,11 +1163,17 @@ fn says_how_to_go_on_with_a_task_whose_agent_has_exited() {
     assert_eq!(
         exited,
         format!(
-            "{running}, and is exited: only the human can start that agent again, with bazhen \
-             agents respawn {0}, or close it, with bazhen agents close {0}, for a new one to be \
-             started",
+            "{running}, and is exited: start it again, with bazhen agents respawn {0}, or close \
+             it, with bazhen agents close {0}, for a new one to be started",
             f.to
         )
+    );
+    f.set_state(&f.to, "lost");
+    assert_eq!(
+        ask("s3"),
+        exited
+            .replace("is exited", "is lost")
+            .replace("respawn", "relaunch")
     );
 }
 
@@ -1246,13 +1252,13 @@ fn refuses_a_start_while_an_open_agent_has_the_name_launching_and_making_nothing
     renamed(&f, &f.peer, "T-2");
     f.set_state(&f.peer, "exited");
     let new = refused(&create_as(&f, Some(&f.to), &launching("d", "worker", None)));
-    let refusal = |name: &str, state: &str, close: &str| {
+    let refusal = |name: &str, state: &str| {
         (
             409,
             format!(
                 "agent {0} has the name {name} already, which the new agent on that task is to \
-                 have{state}: {close}, with bazhen agents close {0}, for a new one to be started, \
-                 or give it another name",
+                 have{state}: close it, with bazhen agents close {0}, for a new one to be \
+                 started, or give it another name",
                 f.peer
             ),
         )
@@ -1260,14 +1266,7 @@ fn refuses_a_start_while_an_open_agent_has_the_name_launching_and_making_nothing
     assert_eq!(
         ([open, new], count()),
         (
-            [
-                refusal("T-1", "", "close it"),
-                refusal(
-                    "T-2",
-                    ", and is exited",
-                    "have the human or the agent that launched it close it",
-                ),
-            ],
+            [refusal("T-1", ""), refusal("T-2", ", and is exited")],
             before
         )
     );
@@ -1294,61 +1293,6 @@ fn starts_the_first_task_of_a_project_named_by_its_letters_beside_an_agent_given
 }
 
 #[test]
-fn tells_the_agent_that_launched_the_one_in_the_way_of_a_start_to_close_it_and_no_other_agent() {
-    let f = fixture();
-    put_in(&f, &f.to, "");
-    let body = json!({ "idempotencyKey": "c", "title": "t", "brief": "b" });
-    let task = subtask(&create_as(&f, Some(&f.to), &body));
-    granted_id(&assign_as(
-        &f,
-        Some(&f.to),
-        &task,
-        "a",
-        f.peer.as_str(),
-        "worker",
-    ));
-    let on_it = |key: &str| refused(&start_as(&f, Some(&f.to), &task, key, &json!({}))).1;
-    let named_so =
-        |key: &str| refused(&create_as(&f, Some(&f.to), &launching(key, "worker", None))).1;
-    renamed(&f, &f.peer, "T-2");
-    let running = on_it("s1");
-    f.set_state(&f.peer, "exited");
-    let others = [on_it("s2"), named_so("d1")];
-    launched_by(&f, &f.peer, &f.to);
-    let own = [on_it("s3"), named_so("d2")];
-    f.set_state(&f.peer, "running");
-    let still = named_so("d3");
-    let close = format!(
-        "with bazhen agents close {}, for a new one to be started",
-        f.peer
-    );
-    let has = format!(
-        "agent {} has the name T-2 already, which the new agent on that task is to have",
-        f.peer
-    );
-    assert_eq!(
-        (
-            others.map(|said| {
-                ["only the human can", "have the human or"].map(|who| said.contains(who))
-            }),
-            own,
-            still
-        ),
-        (
-            [[true, false], [false, true]],
-            [
-                format!(
-                    "{running}, and is exited: close it, {close}. Only the human can start that agent \
-                     again"
-                ),
-                format!("{has}, and is exited: close it, {close}, or give it another name"),
-            ],
-            format!("{has}: close it, {close}, or give it another name")
-        )
-    );
-}
-
-#[test]
 fn refuses_a_new_agent_on_a_task_its_last_one_can_go_on_with_saying_how_and_then_to_close_that() {
     let f = fixture();
     let task = made(&f, "c", "b");
@@ -1368,8 +1312,7 @@ fn refuses_a_new_agent_on_a_task_its_last_one_can_go_on_with_saying_how_and_then
     );
     let go_on = "with bazhen tasks reopen T-1 --note \"<what to change>\"";
     let close = format!(
-        "or have the human or the agent that launched it close it, with bazhen agents close {}, for \
-         a new one to be started",
+        "or close it, with bazhen agents close {}, for a new one to be started",
         f.peer
     );
     assert_eq!(
@@ -1377,8 +1320,8 @@ fn refuses_a_new_agent_on_a_task_its_last_one_can_go_on_with_saying_how_and_then
         (
             format!("{has}: go on with that agent, {go_on}, {close}"),
             format!(
-                "{has}, and is exited: have the human start it again, with bazhen agents respawn {}, \
-                 and then go on with it, {go_on}, {close}",
+                "{has}, and is exited: start it again, with bazhen agents respawn {}, and then go on \
+                 with it, {go_on}, {close}",
                 f.peer
             ),
             200,

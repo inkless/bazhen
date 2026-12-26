@@ -110,8 +110,8 @@ auto or readOnly for codex; each holds on every start of the agent. --session st
 of one of the folder's past sessions, which agents sessions lists, newest first, with the agent
 that holds each; the original is left as it was. close --confirm-busy ends what runs in the agent's
 shells; --force records closed an agent whose terminal's server can't be shown gone, though it
-may still run. An agent may close only an agent it launched, and with neither option. relaunch
---fresh starts a new harness session when the old one can't resume.
+may still run. An agent may close any agent, with neither option. relaunch --fresh starts a new
+harness session when the old one can't resume.
 launch, respawn and relaunch wait up to 60 s for the harness to start, and exit 5 if the agent is
 starting still, or may yet start; --json then prints launch's answer so far, or the agent as the
 daemon's state holds it.
@@ -144,18 +144,18 @@ agent goes on in it. bazhen projects worktrees turns that off for a project; --w
 --no-worktree say it for one start. --in starts the agent in the worktree of another task, as to
 review it; --from starts a new worktree from what another task's has committed. --dir names the
 directory, else it is where the command runs; an agent's starts in that agent's own unless --dir
-names another. --launcher starts it through a command config.toml names, which an agent may use once
-a person has started an agent through it. Both wait for the harness to start, as agents launch, and
-exit 5 if the launch is under way still. done finishes the task, whoever gives it. reopen opens a
-done or cancelled task again, with the note as what to change, and gives it back to its agent if
-that one is still there and on no other task, else leaves nobody on it. set says what the task waits
-for, in place of what was said before, and with --later puts it off until --now or until an agent is
-given it; it holds nothing back. link puts an address on the task, such as a pull request's, with a
-name and labels people see beside it, all its labels in place of those before; Bazhen tells no one
-of them. <tone> is neutral, accent, positive, caution, attention or danger. links is for whoever
-writes the script that keeps the labels up to date: example prints one for GitHub, and check reads
-what a script printed on stdin, says why each line that can't be used can't be, and exits 1 if there
-is one. It looks only at an id's form, not at whether a link has it.
+names another. --launcher starts it through a command config.toml names. Both wait for the harness
+to start, as agents launch, and exit 5 if the launch is under way still. done finishes the task,
+whoever gives it. reopen opens a done or cancelled task again, with the note as what to change, and
+gives it back to its agent if that one is still there and on no other task, else leaves nobody on
+it. set says what the task waits for, in place of what was said before, and with --later puts it off
+until --now or until an agent is given it; it holds nothing back. link puts an address on the task,
+such as a pull request's, with a name and labels people see beside it, all its labels in place of
+those before; Bazhen tells no one of them. <tone> is neutral, accent, positive, caution, attention
+or danger. links is for whoever writes the script that keeps the labels up to date: example prints
+one for GitHub, and check reads what a script printed on stdin, says why each line that can't be
+used can't be, and exits 1 if there is one. It looks only at an id's form, not at whether a link has
+it.
 wait exits 0 once the task is done, 1 if it is cancelled, or open with the last agent on it closed
 or failed to start, and 5 if the timeout runs out, as agents wait.";
 
@@ -237,7 +237,8 @@ name, such as ctrl-p,ctrl-q; a second kill ends it at once, after which `reset` 
 terminal. --direct types only while no daemon is there, and lets go of the input once one is
 back. A passive CLI view with a different grid size can wrap and scroll differently from the holder.
 screen prints the screen shown as text, after the newest <n> rows of its history (0 unless
-given, at most 10000), and reads a terminal whose program has exited too.";
+given, at most 10000), and reads a terminal whose program has exited too. An agent may read any
+agent's screen, never a shell's.";
 
 /// The usage of every verb.
 pub(crate) fn usage() -> String {

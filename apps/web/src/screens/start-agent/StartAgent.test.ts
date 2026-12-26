@@ -892,7 +892,7 @@ describe("StartAgent", () => {
     expect(waitsOn()).toBe("");
   });
 
-  it("says what a launcher runs, and that agents can use it too unless its person has started it", async () => {
+  it("says what a launcher runs, and that it has changed since its person last started it", async () => {
     const said = [];
     for (const started of ["no", "changed", "yes"] as const) {
       openWith([listedLauncher({ started })]);
@@ -903,10 +903,9 @@ describe("StartAgent", () => {
       unmount();
     }
     const runs = "Claude Code, started with wrapper claude.";
-    const lets = "Once you start it, your agents can use it too.";
     expect(said).toEqual([
-      ["", `${runs} ${lets}`],
-      ["", `${runs} The launcher has changed since you last started it. ${lets}`],
+      ["", runs],
+      ["", `${runs} The launcher has changed since you last started it.`],
       ["", runs],
     ]);
   });

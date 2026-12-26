@@ -281,7 +281,7 @@ impl Starting {
         let launched = acting
             .launch_named(agent, move |tx, project| {
                 let given = start.task(tx, project)?;
-                let name = agent_name(tx, start.caller.as_ref(), presets.book(), &given)?;
+                let name = agent_name(tx, presets.book(), &given)?;
                 let worktree = match start.launch.worktree {
                     Some(asked) => asked,
                     None => start.launch.worktree_from.is_some() || gives_worktrees(tx, project)?,
@@ -472,21 +472,13 @@ impl Starting {
         if let Some(on) = view.active.first() {
             let agent = named(on.agent_id.as_str(), &name_of(tx, Some(&on.agent_id))?);
             let agent_id = on.agent_id.as_str();
-            let own = launched_by(tx, self.caller.as_ref(), agent_id)?;
             let way_on = stopped(tx, agent_id)?.map_or_else(String::new, |stopped| {
-                let stopped = stopped.as_str();
-                if own {
-                    format!(
-                        ", and is {stopped}: close it, with bazhen agents close {agent_id}, for a \
-                         new one to be started. Only the human can start that agent again"
-                    )
-                } else {
-                    format!(
-                        ", and is {stopped}: only the human can start that agent again, with \
-                         bazhen agents respawn {agent_id}, or close it, with bazhen agents close \
-                         {agent_id}, for a new one to be started"
-                    )
-                }
+                format!(
+                    ", and is {}: start it again, with {}, or close it, with bazhen agents close \
+                     {agent_id}, for a new one to be started",
+                    stopped.as_str(),
+                    again(stopped, agent_id)
+                )
             });
             return Err(conflict(format!(
                 "{agent} is on task {called} already{way_on}"
@@ -547,12 +539,14 @@ fn stopped(tx: &LayerTx<'_>, agent: &str) -> Result<Option<AgentState>, Granting
         .find(|stopped| state.as_deref() == Some(stopped.as_str())))
 }
 
-/// Whether `caller` is the agent that launched `agent`, which alone among agents may close it.
-fn launched_by(tx: &LayerTx<'_>, caller: Option<&AgentId>, agent: &str) -> Result<bool, Granting> {
-    let (Some(by), Some(agent)) = (caller, AgentId::parse(agent)) else {
-        return Ok(false);
+/// The command that starts `agent` again, which is `stopped`.
+fn again(stopped: AgentState, agent: &str) -> String {
+    let verb = if stopped == AgentState::Lost {
+        "relaunch"
+    } else {
+        "respawn"
     };
-    Ok(tx.reads().launched_by(&agent)?.as_ref() == Some(by))
+    format!("bazhen agents {verb} {agent}")
 }
 
 /// The name of the agent started on a task: the task's short id alone. An agent that is open under
@@ -560,7 +554,6 @@ fn launched_by(tx: &LayerTx<'_>, caller: Option<&AgentId>, agent: &str) -> Resul
 /// start, which can take no other name: the task goes on with that agent, or that one is closed.
 fn agent_name(
     tx: &LayerTx<'_>,
-    caller: Option<&AgentId>,
     book: &PresetBook,
     given: &Given,
 ) -> Result<Option<AgentName>, Granting> {
@@ -574,18 +567,14 @@ fn agent_name(
         });
         let goes_on =
             goes_back(tx, book, &given.task)?.is_some_and(|(last, _)| last.as_str() == holder);
-        let close = format!("with bazhen agents close {holder}, for a new one to be started");
-        let close = if caller.is_none() || launched_by(tx, caller, &holder)? {
-            format!("close it, {close}")
-        } else {
-            format!("have the human or the agent that launched it close it, {close}")
-        };
+        let close =
+            format!("close it, with bazhen agents close {holder}, for a new one to be started");
         let reopen = format!("bazhen tasks reopen {short} --note \"<what to change>\"");
         let way_on = match (goes_on, stopped) {
             (true, None) => format!("go on with that agent, with {reopen}, or {close}"),
-            (true, Some(_)) => format!(
-                "have the human start it again, with bazhen agents respawn {holder}, and then go on \
-                 with it, with {reopen}, or {close}"
+            (true, Some(stopped)) => format!(
+                "start it again, with {}, and then go on with it, with {reopen}, or {close}",
+                again(stopped, &holder)
             ),
             (false, _) => format!("{close}, or give it another name"),
         };

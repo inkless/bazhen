@@ -9,6 +9,7 @@ use bazhen_protocol::daemon::ErrorCode;
 use bazhen_protocol::ids::TerminalId;
 use bazhen_protocol::terminals::SCREEN_HISTORY_MAX;
 
+use crate::callers::{Caller, caller_of};
 use crate::routes::{PathId, Shared, fail, internal};
 use crate::terminals::{Recorded, TerminalError};
 
@@ -67,10 +68,12 @@ fn refusal(id: &str, err: &TerminalError) -> Response {
     fail(status, code, &message)
 }
 
-/// The screen of terminal `id`, an agent's or a shell's, after the rows of history asked for.
+/// The screen of terminal `id`, an agent's or a shell's, after the rows of history asked for. A
+/// shell's is the human's: an agent reads only a terminal made for an agent.
 pub(crate) async fn screen(
     State(shared): State<Shared>,
     PathId(id): PathId,
+    caller: Option<axum::Extension<Caller>>,
     query: Result<Query<Vec<(String, String)>>, QueryRejection>,
 ) -> Response {
     let Some(history) = query.ok().and_then(|Query(query)| history(&query)) else {
@@ -79,10 +82,14 @@ pub(crate) async fn screen(
     };
     let store = shared.store.clone();
     let asked = id.clone();
-    let read =
-        tokio::task::spawn_blocking(move || store.reader()?.reads().runtime_row(&asked)).await;
-    let row = match read {
-        Ok(Ok(row)) => row,
+    let by_person = caller_of(caller).is_none();
+    let read = tokio::task::spawn_blocking(move || {
+        let reader = store.reader()?;
+        let shown = by_person || reader.reads().agent_with_terminal(&asked)?.is_some();
+        Ok::<_, rusqlite::Error>((reader.reads().runtime_row(&asked)?, shown))
+    });
+    let (row, shown) = match read.await {
+        Ok(Ok(read)) => read,
         Ok(Err(err)) => return internal(&err),
         Err(err) => return internal(&crate::joined::said(&err)),
     };
@@ -93,6 +100,13 @@ pub(crate) async fn screen(
             &format!("no terminal {id}"),
         );
     };
+    if !shown {
+        return fail(
+            StatusCode::FORBIDDEN,
+            ErrorCode::Forbidden,
+            &format!("an agent can read only an agent's screen, and terminal {id} is a shell"),
+        );
+    }
     if row.runtime != "holder" {
         return fail(
             StatusCode::UNPROCESSABLE_ENTITY,
@@ -186,12 +200,24 @@ mod tests {
 
     /// What `router` answers a GET of `path` with, reaching it from this machine.
     fn got(runtime: &tokio::runtime::Runtime, router: axum::Router, path: &str) -> (u16, Value) {
-        let request = axum::http::Request::builder()
+        got_with(runtime, router, path, &[])
+    }
+
+    /// `got`, with `headers` too.
+    fn got_with(
+        runtime: &tokio::runtime::Runtime,
+        router: axum::Router,
+        path: &str,
+        headers: &[(&str, &str)],
+    ) -> (u16, Value) {
+        let mut request = axum::http::Request::builder()
             .method("GET")
             .uri(path)
-            .header("host", "127.0.0.1:7900")
-            .body(axum::body::Body::empty())
-            .unwrap();
+            .header("host", "127.0.0.1:7900");
+        for (name, value) in headers {
+            request = request.header(*name, *value);
+        }
+        let request = request.body(axum::body::Body::empty()).unwrap();
         runtime.block_on(async {
             let answered =
                 tokio::time::timeout(std::time::Duration::from_secs(10), router.oneshot(request))
@@ -270,6 +296,55 @@ mod tests {
             .map(|(_, n)| *n)
             .collect();
         assert_eq!(asked, [0, 7, 42, 10, 10_000, 3]);
+    }
+
+    #[test]
+    fn shows_an_agent_another_agents_screen_and_no_shells_reading_none() {
+        use crate::testing::stub_harness::{StubHarness, pull};
+        let f = crate::agents::tests::stubbed(&StubHarness::new(pull()));
+        let [by, other] = ["k-1", "k-2"].map(|key| f.launched_by(None, key));
+        let shells = f.shells();
+        let runtime = crate::testing::runtime();
+        let shell = runtime
+            .block_on(shells.open(&crate::shells::tests::beside("s-1", &other), None))
+            .unwrap()
+            .terminal_id
+            .to_string();
+        let theirs = f.terminal_of(other.as_str());
+        f.fake().set(|state| {
+            for terminal in [&theirs, &shell] {
+                state.shown.insert(terminal.clone(), "$ make\n".to_owned());
+            }
+        });
+        let shared = crate::routes::Shared {
+            shells: Some(shells),
+            ..crate::routes::Shared::new("f".repeat(64).as_str(), Stop::default(), f.store.clone())
+        }
+        .with_agents(Arc::clone(&f.agents));
+        let token = f.token_of(&by);
+        let read = |terminal: &str| {
+            let router = socket_router(shared.clone());
+            let path = format!("/v1/terminals/{terminal}/screen");
+            got_with(&runtime, router, &path, &[("bazhen-agent-token", &token)])
+        };
+        assert_eq!(
+            [read(&theirs), read(&shell)],
+            [
+                (200, json!({ "text": "$ make\n", "history": 0 })),
+                refused(
+                    403,
+                    "forbidden",
+                    &format!(
+                        "an agent can read only an agent's screen, and terminal {shell} is a shell"
+                    )
+                ),
+            ]
+        );
+        let mut asked = Vec::new();
+        f.fake().set(|state| {
+            asked = state.screens_read.iter().map(|(t, _)| t.clone()).collect();
+        });
+        assert_eq!(asked, [theirs]);
     }
 
     #[test]

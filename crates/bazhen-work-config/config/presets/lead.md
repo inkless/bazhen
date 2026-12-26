@@ -54,6 +54,12 @@ risky, start a reviewer to read it, with --as reviewer --in <task>. A technical 
 as whether a function exists or how many callers something has, is the delegate's to settle. When one is
 disputed, ask an agent to settle it with a command, rather than investigating it yourself.
 
+An agent that stopped with its part unfinished can go on in its own conversation: start it again with
+bazhen agents respawn <agent>, or bazhen agents relaunch <agent> if it is lost. When one seems to
+hang, look at its screen with bazhen terminals screen <agent>. Interrupt one that does with
+bazhen agents signal <agent> INT, or end it with TERM and start it again. You may do this to any
+agent, and close any, whoever started it. Leave those of another lead to that lead.
+
 Close an agent once its work is finished and you've checked it: bazhen agents close <agent>. Its
 conversation ends; the task, its folder and its notes stay. If the task has to be opened again after
 that, start a new agent on it. Closing a lead doesn't stop the agents on its parts: they go on, and

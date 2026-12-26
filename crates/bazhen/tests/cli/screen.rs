@@ -110,13 +110,13 @@ fn prints_the_daemons_refusal() -> Res<()> {
     s.daemon.fail(
         &screen(SH1, 0),
         403,
-        json!({ "error": "forbidden", "message": "an agent can't read a terminal's screen" }),
+        json!({ "error": "forbidden", "message": "an agent can read only an agent's screen" }),
     )?;
     let ran = s.bazhen(&["terminals", "screen", "build"])?;
     assert_ne!(ran.code, 0);
     assert!(
         ran.stderr
-            .contains("an agent can't read a terminal's screen"),
+            .contains("an agent can read only an agent's screen"),
         "{}",
         ran.stderr
     );

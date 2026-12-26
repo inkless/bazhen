@@ -858,8 +858,8 @@ pub struct Launch {
     /// One of the folder's past sessions on the harness, which the agent starts on a copy of, as
     /// the human's launch takes it; a new session when none.
     pub session: Option<PastSessionId>,
-    /// The launcher in `config.toml` to start the harness through. One no person has started an
-    /// agent through, as it is there now, is refused unless this launch is a person's.
+    /// The launcher in `config.toml` to start the harness through. A person's launch is held to
+    /// the one they were shown, as the human's is.
     pub launcher: Option<LauncherName>,
     /// The launcher's digest as the person launching was shown it, as the human's launch takes it;
     /// nothing is read from an agent's.
@@ -4141,12 +4141,12 @@ mod tests {
     }
 
     /// A layer's own launch, its route's for a person, and that one's by an agent, each through a
-    /// launcher no person has started: whether it launched.
+    /// launcher that isn't as the launch says it was shown: whether it launched.
     #[test]
-    fn launches_through_a_launcher_first_only_for_a_person() {
+    fn holds_only_a_person_s_own_launch_to_the_launcher_they_were_shown() {
         let through = |key: &str, by: Option<AgentId>| Launch {
             launcher: LauncherName::parse("gateway"),
-            launcher_digest: Some(crate::agents::tests::gateway_digest(&["wrapper"])),
+            launcher_digest: Some(crate::agents::tests::gateway_digest(&["another"])),
             by,
             ..launch(key)
         };
@@ -4171,23 +4171,20 @@ mod tests {
         let person = route.acting_for(&Caller(None));
         let by = launcher(&f, "k-0", None);
         runtime().block_on(async {
-            for refused in [
-                refusal(own.launch(through("k-1", None), keeping).await),
-                refusal(
-                    person
-                        .launch(through("k-2", Some(by.clone())), keeping)
-                        .await,
-                ),
+            let mut refused = Vec::new();
+            for launched in [
+                own.launch(through("k-1", None), keeping).await,
+                person
+                    .launch(through("k-2", Some(by.clone())), keeping)
+                    .await,
+                person.launch(through("k-3", None), keeping).await,
             ] {
-                assert!(
-                    matches!(refused, Some(AgentError::Forbidden(_))),
-                    "{refused:?}"
-                );
+                refused.push(matches!(
+                    refusal(launched),
+                    Some(AgentError::LauncherChanged(_))
+                ));
             }
-            let theirs = person.launch(through("k-3", None), keeping).await;
-            assert_eq!(refusal(theirs), None);
-            let after = own.launch(through("k-4", None), keeping).await;
-            assert_eq!(refusal(after), None);
+            assert_eq!(refused, [false, false, true]);
         });
     }
 

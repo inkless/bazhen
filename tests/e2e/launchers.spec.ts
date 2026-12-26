@@ -32,9 +32,7 @@ test("a launcher whose command has changed runs only once the page has shown the
     const needsYou = `${appOrigin(daemon)}/needs-you`;
     await page.goto(needsYou);
     const first = await startThroughGateway(page);
-    await expect(first).toContainText(
-      "Claude Code, started with env claude. Once you start it, your agents can use it too.",
-    );
+    await expect(first).toContainText("Claude Code, started with env claude.");
     await first.getByRole("button", { name: "Start", exact: true }).click();
     await expect(page).toHaveURL(/\/agents\/agent_[0-9a-f]+$/, { timeout: 30_000 });
     const started = page.url();

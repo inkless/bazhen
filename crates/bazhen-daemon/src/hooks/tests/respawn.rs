@@ -79,7 +79,8 @@ fn tells_a_waiter_its_respawn_started_before_answering_to_ask_again_and_takes_it
         .set(|state| state.hold_respawns = Some(gate.clone()));
     let (agents, id, req) = (Arc::clone(&f.agents), agent.clone(), respawning(generation));
     let rt = runtime();
-    let respawn = rt.spawn(async move { agents.respawn(id.as_str(), &req, replaced_now).await });
+    let respawn =
+        rt.spawn(async move { agents.respawn(id.as_str(), &req, None, replaced_now).await });
     rt.block_on(gate.reached());
     let next = generation + 1;
     let early = rt.block_on(taken(
@@ -118,6 +119,7 @@ fn refuses_a_caller_under_the_holder_once_its_respawn_is_rejected() {
     let answered = runtime().block_on(f.agents.respawn(
         agent.as_str(),
         &respawning(generation),
+        None,
         replaced_now,
     ));
     let next = generation + 1;

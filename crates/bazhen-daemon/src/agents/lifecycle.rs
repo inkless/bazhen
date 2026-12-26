@@ -128,7 +128,7 @@ pub(crate) fn exited_at(
 }
 
 /// Who a command `by` an agent came from, as its events say it: the human for none.
-fn asker(by: Option<&AgentId>) -> String {
+pub(super) fn asker(by: Option<&AgentId>) -> String {
     by.map_or(Actor::User.as_str(), AgentId::as_str).to_owned()
 }
 
@@ -143,7 +143,7 @@ pub(super) fn append(
 }
 
 /// `append`, by `actor` as the event says it: an agent's id, where an agent made the change.
-fn append_as(
+pub(super) fn append_as(
     w: &StoreWriter<'_>,
     agent: &AgentId,
     actor: &str,
@@ -624,12 +624,13 @@ impl Agents {
         }
     }
 
-    /// Signals a running agent's process; an exit it causes is recorded when the runtime tells
-    /// of it.
+    /// Signals a running agent's process, for the agent `by`, or the human for none; an exit it
+    /// causes is recorded when the runtime tells of it.
     pub(crate) async fn signal(
         &self,
         id: &str,
         req: &SignalAgentRequest,
+        by: Option<&AgentId>,
     ) -> Result<AgentCommandResponse, AgentError> {
         let request = asked("signal", id, req)?;
         let key = &req.idempotency_key;
@@ -654,10 +655,10 @@ impl Agents {
             .signal(&terminal, req.signal)
             .await
             .map_err(|cause| from_runtime(id, Doing::Signal, cause))?;
-        let (agent, signal) = (found.agent_id.clone(), req.signal);
+        let (agent, signal, actor) = (found.agent_id.clone(), req.signal, asker(by));
         self.finish(&found.agent_id, key, &request, move |w| {
             let change = AgentChange::Signalled(AgentSignalled { signal });
-            Ok(vec![append(w, &agent, Actor::User, change)?])
+            Ok(vec![append_as(w, &agent, &actor, change)?])
         })
         .await
     }
@@ -997,7 +998,7 @@ mod tests {
         let id = agent.as_str();
         let [first, again] = [(); 2].map(|()| {
             runtime()
-                .block_on(f.agents.signal(id, &signalling("s-1", generation)))
+                .block_on(f.agents.signal(id, &signalling("s-1", generation), None))
                 .unwrap()
         });
         let terminal = f.terminal_of(id);
@@ -1024,10 +1025,15 @@ mod tests {
         let (f, agent, generation) = launched();
         let before = f.types();
         let id = agent.as_str();
-        let stale = runtime().block_on(f.agents.signal(id, &signalling("s-1", generation + 1)));
+        let stale = runtime().block_on(f.agents.signal(
+            id,
+            &signalling("s-1", generation + 1),
+            None,
+        ));
         let unknown = runtime().block_on(f.agents.signal(
             "agent_0190a1b2c3d47abc8def0123456789a1",
             &signalling("s-2", generation),
+            None,
         ));
         assert_eq!(
             (stale, unknown, f.types() == before, f.fake_signalled()),
@@ -1052,7 +1058,7 @@ mod tests {
         let (f, agent, generation) = launched();
         let id = agent.as_str();
         f.fake_exit_unseen(&f.terminal_of(id));
-        let refused = runtime().block_on(f.agents.signal(id, &signalling("s-1", generation)));
+        let refused = runtime().block_on(f.agents.signal(id, &signalling("s-1", generation), None));
         assert!(
             matches!(&refused, Err(AgentError::Conflict(m)) if m.contains("exited")),
             "{refused:?}"
@@ -1080,7 +1086,7 @@ mod tests {
             .unwrap()
             .unwrap();
         let id = agent.as_str();
-        let refused = runtime().block_on(f.agents.signal(id, &signalling("s-1", generation)));
+        let refused = runtime().block_on(f.agents.signal(id, &signalling("s-1", generation), None));
         assert_eq!(
             (refused, f.fake_signalled()),
             (

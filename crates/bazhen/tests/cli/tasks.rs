@@ -190,10 +190,7 @@ fn start_through_a_launcher_shows_a_person_what_it_runs_and_sends_what_they_were
     let unknown = start("other")?;
     assert_eq!(
         (ran.code, ran.stderr.as_str()),
-        (
-            0,
-            "This runs /opt/gw claude. Once it starts, your agents can use it too.\n"
-        )
+        (0, "This runs /opt/gw claude.\n")
     );
     contains(
         &s.daemon.body(&start_route(), 0)?,

@@ -578,9 +578,7 @@ pub(crate) async fn doctor(
     .await;
     settled.config.found = now.found;
     settled.notifications.desktop &= now.desktop_notifications;
-    // A launcher's command is the human's to read, as `GET /v1/launchers` is theirs.
-    let launchers = (!agent)
-        .then(|| now.launchers.listed(&started))
+    let launchers = Some(now.launchers.listed(&started))
         .filter(|listed| !listed.launchers.is_empty() || listed.problem.is_some());
     let answer = DoctorResponse {
         app_version: shared.health.app_version.clone(),

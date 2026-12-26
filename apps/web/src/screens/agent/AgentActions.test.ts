@@ -17,9 +17,9 @@ const answer = (label: string) =>
 const forceOffered = () => buttons().some((button) => button.textContent === "Force close…");
 
 /** The words for a first start through a launcher, and for one through a launcher that changed. */
-const runs = (action: string) => `${action} runs wrapper claude, and your agents can use it too.`;
+const runs = (action: string) => `${action} runs wrapper claude.`;
 const changed = (action: string) =>
-  `The launcher claude-gateway has changed since you last started it. ${action} now runs wrapper claude, and your agents can use it too.`;
+  `The launcher claude-gateway has changed since you last started it. ${action} now runs wrapper claude.`;
 
 describe("AgentActions", () => {
   it("offers only what the daemon would take", () => {

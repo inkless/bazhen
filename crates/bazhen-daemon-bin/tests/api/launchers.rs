@@ -235,7 +235,7 @@ fn an_agent_whose_wrapper_stays_as_its_parent_is_said_stuck_with_what_the_comman
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn an_apply_starts_nothing_through_a_changed_launcher_until_a_person_who_saw_it_does() {
+fn an_agent_starts_another_through_a_launcher_it_changed_and_a_person_is_shown_it_first() {
     bazhen_test_signal::require_sandbox().unwrap();
     let model = FakeAnthropic::start().unwrap();
     let daemon = daemon(&model, "exec").unwrap();
@@ -269,7 +269,6 @@ fn an_apply_starts_nothing_through_a_changed_launcher_until_a_person_who_saw_it_
              [launchers.gateway]\ntool = \"claude-code\"\ncommand = [{:?}, \"claude\"]\n",
             moved.display().to_string()
         ))?;
-        // An agent may apply the file, and gets no further with what it changed there.
         let applied = daemon.as_agent(&agent, &["config", "apply"])?;
         assert_eq!(applied.code, Some(0), "{}", applied.stderr);
         assert!(
@@ -296,13 +295,6 @@ fn an_apply_starts_nothing_through_a_changed_launcher_until_a_person_who_saw_it_
         Ok((theirs, refused, (before, after), seen))
     };
     let (theirs, refused, agents, seen) = daemon.explained(run()).unwrap();
-    assert_ne!(theirs.code, Some(0));
-    assert!(
-        theirs
-            .stderr
-            .contains("no person has started an agent through the launcher gateway"),
-        "{}",
-        theirs.stderr
-    );
-    assert_eq!((refused, agents, seen), ([409, 409], (1, 1), 200));
+    assert_eq!(theirs.code, Some(0), "{}", theirs.stderr);
+    assert_eq!((refused, agents, seen), ([409, 409], (2, 2), 200));
 }

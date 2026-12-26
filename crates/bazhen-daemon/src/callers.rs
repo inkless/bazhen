@@ -422,11 +422,19 @@ pub(crate) const AGENT_OPEN: &[(&str, &str)] = &[
     ("GET", "/v1/state"),
     ("GET", "/v1/caller"),
     ("GET", "/v1/daemon/doctor"),
+    ("GET", "/v1/launchers"),
+    ("GET", "/v1/harnesses/:harness/models"),
+    ("GET", "/v1/harnesses/:harness/sessions"),
+    // Of an agent's terminal alone, never a shell's, which the route checks.
+    ("GET", "/v1/terminals/:id/screen"),
     // Agents edit the file too. What the human confirms, they still confirm.
     ("POST", "/v1/config/apply"),
     ("POST", "/v1/agents/:id/messages"),
     ("POST", "/v1/agents/:id/rename"),
     ("POST", "/v1/agents/:id/close"),
+    ("POST", "/v1/agents/:id/respawn"),
+    ("POST", "/v1/agents/:id/relaunch"),
+    ("POST", "/v1/agents/:id/signal"),
     ("GET", "/v1/worktrees"),
     ("GET", "/v1/worktrees/root"),
     // Never by force: the route refuses an agent that.
@@ -467,22 +475,12 @@ pub(crate) const HUMANS_ONLY: &[(&str, &str)] = &[
     ),
     ("/v1/agents", "launch an agent but by starting it on a task"),
     ("/v1/agents/default-name", "preview an agent's default name"),
-    (
-        "/v1/harnesses/:harness/sessions",
-        "list a folder's past conversations",
-    ),
-    ("/v1/harnesses/:harness/models", "list a harness's models"),
-    ("/v1/launchers", "list the launchers"),
-    ("/v1/agents/:id/respawn", "respawn an agent"),
-    ("/v1/agents/:id/relaunch", "relaunch an agent"),
-    ("/v1/agents/:id/signal", "signal an agent"),
     ("/v1/shells", "open a shell"),
     ("/v1/shells/theme", "change the shells' theme"),
     ("/v1/shells/:id/close", "close a shell"),
     ("/v1/shells/:id/restart", "restart a shell"),
     ("/v1/shells/:id/rename", "rename a shell"),
     ("/v1/shells/:id/unlink", "unlink a shell"),
-    ("/v1/terminals/:id/screen", "read a terminal's screen"),
     ("/v1/views/:name", "read the human's views"),
     ("/v1/files/*", "read the human's files"),
 ];
@@ -3082,57 +3080,27 @@ mod tests {
         }
 
         #[test]
-        fn refuses_an_agent_a_harnesss_models() {
-            let (_dir, store, _thread) = daemon();
-            let peers = reading(Ok(peer(150, &[100, 10, 1], None)));
-            let path = "/v1/harnesses/claude-code/models";
-            assert_eq!(
-                ask(router(&store, Some(peers)), "GET", path, &[], None, true),
-                refused(
-                    "forbidden",
-                    &format!(
-                        "an agent can't list a harness's models: the caller, pid 150, was started \
-                         from {}'s terminal",
-                        agent('1').as_str()
-                    ),
-                )
-            );
-        }
-
-        #[test]
-        fn refuses_an_agent_a_folders_past_conversations_on_the_socket_and_over_http() {
+        fn lets_an_agent_read_the_launchers_models_and_past_conversations_on_both_listeners() {
             let (_dir, store, thread) = daemon();
             let agent_peer = || reading(Ok(peer(150, &[100, 10, 1], None)));
-            let path = "/v1/harnesses/codex/sessions?cwd=/work";
-            let refusal = refused(
-                "forbidden",
-                &format!(
-                    "an agent can't list a folder's past conversations: the caller, pid 150, was \
-                     started from {}'s terminal",
-                    agent('1').as_str()
-                ),
-            );
-            assert_eq!(
-                [
-                    ask(
-                        router(&store, Some(agent_peer())),
-                        "GET",
-                        path,
-                        &[],
-                        None,
-                        true
-                    ),
-                    ask(
-                        http(&store, agent_peer(), false),
-                        "GET",
-                        path,
-                        &[HOST],
-                        None,
-                        true
-                    ),
-                ],
-                [refusal.clone(), refusal]
-            );
+            let paths = [
+                "/v1/launchers",
+                "/v1/harnesses/codex/models",
+                "/v1/harnesses/codex/sessions?cwd=/work",
+            ];
+            let refused: Vec<_> = paths
+                .into_iter()
+                .flat_map(|path| {
+                    let socket = router(&store, Some(agent_peer()));
+                    let http = http(&store, agent_peer(), false);
+                    [
+                        ask(socket, "GET", path, &[], None, true),
+                        ask(http, "GET", path, &[HOST], None, true),
+                    ]
+                })
+                .filter(|(status, _)| *status == 403)
+                .collect();
+            assert_eq!(refused, []);
             thread.finish();
         }
 
