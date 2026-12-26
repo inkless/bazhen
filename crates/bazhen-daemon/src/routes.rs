@@ -757,6 +757,8 @@ fn core_routes(on: On) -> Listed {
         // A new device takes a code made at this machine: over HTTP, a paired one could let in
         // another.
         .socket_only("/pairing/codes", post(paired::issue))
+        // The desktop app has a pairing of its own because it can ask here, where no page can.
+        .socket_only("/pairing/desktop", post(paired::pair_desktop))
         .both("/devices", get(paired::list))
         .both("/devices/{id}/revoke", post(paired::revoke))
         // How a browser pairs. A caller on the socket is the owner already.
@@ -1987,6 +1989,7 @@ mod tests {
             reaching(Reach::SocketOnly),
             [
                 "/pairing/codes",
+                "/pairing/desktop",
                 "/hooks",
                 "/hooks/ack",
                 "/shells/{id}/report",

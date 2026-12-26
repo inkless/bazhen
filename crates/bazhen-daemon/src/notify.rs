@@ -195,6 +195,8 @@ enum Opened {
 /// allowed to stop the notifications after it.
 fn opened(reads: bazhen_store::Reads<'_>, event: &bazhen_store::StoredEvent) -> Option<Opened> {
     match event.kind.as_str() {
+        // The desktop app pairs by itself, and again whenever its cookie is refused.
+        "device.paired" if bazhen_store::is_desktop(&event.entity_id) => None,
         "device.paired" => Some(Opened::Notice("A new device paired".to_owned())),
         "notice.opened" => serde_json::from_str::<NoticeOpened>(&event.payload)
             .ok()

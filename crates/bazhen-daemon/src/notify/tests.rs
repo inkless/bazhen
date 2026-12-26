@@ -506,6 +506,36 @@ fn tells_the_desktop_once_of_a_device_as_it_pairs() {
     assert_eq!(fake.shown(), [said("Bazhen", "A new device paired")]);
 }
 
+/// The desktop app pairs by itself, so its person has nothing to look into.
+#[test]
+fn tells_the_desktop_nothing_of_the_desktop_app_as_it_pairs() {
+    let dir = TempDir::new("notify-desktop-app");
+    let (store, thread) = store(&dir);
+    let fake = Arc::new(Fake::default());
+    let tracker = TaskTracker::new();
+    let stop = CancellationToken::new();
+    runtime().block_on(async {
+        let live = notifying(true);
+        let show = Arc::clone(&fake) as Arc<dyn Show>;
+        let presence = Arc::new(Presence::default());
+        start(show, &store, presence, live, &tracker, stop.clone()).await;
+        let paired = store.run(|store| store.pair_desktop(&"a".repeat(64))).await;
+        paired.unwrap().unwrap();
+        // What comes after it is shown, so its own event was read by then.
+        opens(
+            &store,
+            "attention.opened",
+            item(NULLED, "question", "secret"),
+        );
+        fake.showing(1).await;
+        settle().await;
+        stop.cancel();
+    });
+    thread.finish();
+    let bodies: Vec<_> = fake.shown().into_iter().map(|(_, body)| body).collect();
+    assert_eq!(bodies, ["The agent asks you a question"]);
+}
+
 /// The settings in force with desktop notifications `on`.
 fn notified(on: bool) -> InForce {
     InForce {

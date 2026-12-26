@@ -19,6 +19,16 @@ pub const LOOPBACK_IDLE: Duration = Duration::from_hours(24);
 /// How stale a device's last use may get before a request records it, and sets the cookie again.
 pub const TOUCH_EVERY: Duration = Duration::from_hours(1);
 
+/// The id of the desktop app on this computer: always the one device, so each time the app pairs, its
+/// new token replaces the one before.
+const DESKTOP: &str = "dev_00000000000070008000000000000000";
+const DESKTOP_NAME: &str = "Desktop app";
+
+/// Whether `id` is the desktop app's.
+pub fn is_desktop(id: &str) -> bool {
+    id == DESKTOP
+}
+
 /// A device to pair: its name as it may be stored, the hash of its token (never the token), and
 /// where it paired from.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -208,6 +218,37 @@ impl Store {
             Ok(Paired {
                 device_id: id,
                 name: device.name.clone(),
+            })
+        })
+    }
+
+    /// Pairs the desktop app on this computer under the hash of a new token, in place of any it had.
+    ///
+    /// # Errors
+    ///
+    /// [`PairError`], a token hash already paired among them; nothing is recorded then.
+    pub fn pair_desktop(&mut self, token_hash: &str) -> Result<Paired, PairError> {
+        self.write(|w| {
+            let id = DeviceId::parse(DESKTOP)
+                .ok_or_else(|| malformed(0, format!("not a device id: {DESKTOP}")))?;
+            let at = crate::now();
+            w.connection().execute(
+                "INSERT INTO devices
+                   (id, name, token_hash, paired_at, last_seen_at, secure, forwarded)
+                 VALUES (?1, ?2, ?3, ?4, ?4, 0, 0)
+                 ON CONFLICT (id) DO UPDATE SET token_hash = ?3, paired_at = ?4,
+                   last_seen_at = ?4, revoked_at = NULL",
+                (id.as_str(), DESKTOP_NAME, token_hash, &at),
+            )?;
+            w.append(&NewEvent::DevicePaired {
+                device: id.clone(),
+                payload: DevicePaired {
+                    name: DESKTOP_NAME.to_owned(),
+                },
+            })?;
+            Ok(Paired {
+                device_id: id,
+                name: DESKTOP_NAME.to_owned(),
             })
         })
     }
@@ -439,6 +480,25 @@ mod tests {
             .query_row("SELECT count(*) FROM devices", (), |row| row.get(0))
             .unwrap();
         assert_eq!((store.reads().latest_event_id().unwrap(), kept), (1, 1));
+    }
+
+    #[test]
+    fn pairs_the_desktop_app_as_one_device_whose_newest_token_alone_is_known() {
+        let dir = TempDir::new("pair-desktop");
+        let mut store = Store::open(&dir.db("a.db")).unwrap();
+        let [old, new] = ["a", "b"].map(|token| token.repeat(64));
+        let first = store.pair_desktop(&old).unwrap();
+        store.revoke_device(first.device_id.as_str()).unwrap();
+        let again = store.pair_desktop(&new).unwrap();
+        let known = |hash: &str| store.reads().device_by_token(hash).unwrap();
+        assert_eq!(first, again);
+        assert!(is_desktop(again.device_id.as_str()));
+        assert_eq!(known(&old), None);
+        assert_eq!(
+            known(&new).map(|d| (d.id, d.revoked, d.secure, d.forwarded)),
+            Some((again.device_id, false, false, false))
+        );
+        assert_eq!(store.reads().devices().unwrap().len(), 1);
     }
 
     #[test]

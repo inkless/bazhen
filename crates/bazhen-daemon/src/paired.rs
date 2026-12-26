@@ -19,7 +19,7 @@ use bazhen_protocol::notices::{
     DevicesResponse, DismissNoticeRequest, PairRequest, PairResponse, PairingCodeResponse,
     RevokeDeviceResponse,
 };
-use bazhen_store::{DismissError, Dismissal, NewDevice, RevokeError, Revoked};
+use bazhen_store::{DismissError, Dismissal, NewDevice, Paired, RevokeError, Revoked};
 use tokio_util::sync::CancellationToken;
 
 use crate::devices::{self, Holds, Standing, Stored};
@@ -389,18 +389,46 @@ async fn paired(
         serde_json::Value::from(made.name.as_str()),
         made.device_id
     );
+    handing_over(made, &token, secure)
+}
+
+/// Pairs the desktop app on this computer, which asks over the socket, so its window never shows
+/// the pairing form. Its token replaces the one before.
+pub(crate) async fn pair_desktop(State(shared): State<Shared>) -> Response {
+    let token = match random_bytes::<32>() {
+        Ok(random) => devices::token_of(random),
+        Err(err) => return internal(&err),
+    };
+    let hash = devices::hash_token(&token);
+    match shared
+        .store
+        .run(move |store| store.pair_desktop(&hash))
+        .await
+    {
+        Ok(Ok(made)) => {
+            tracing::info!("bazhen: paired the desktop app");
+            handing_over(made, &token, false)
+        }
+        Ok(Err(err)) => internal(&err),
+        Err(err) => internal(&err),
+    }
+}
+
+/// The answer that names a device just paired and sets the cookie with its token.
+fn handing_over(made: Paired, token: &str, secure: bool) -> Response {
     let mut response = Json(PairResponse {
         device_id: made.device_id,
         name: made.name,
     })
     .into_response();
-    if let Ok(cookie) = HeaderValue::from_str(&devices::device_cookie(&token, secure)) {
+    if let Ok(cookie) = HeaderValue::from_str(&devices::device_cookie(token, secure)) {
         response.headers_mut().append(SET_COOKIE, cookie);
     }
     response
 }
 
-/// The devices still paired, each with when it lapses unless used, and which of them asks.
+/// The devices still paired, each with when it lapses unless used, and which of them asks. The
+/// desktop app isn't one a person paired or could keep out, so it is left out.
 pub(crate) async fn list(
     State(shared): State<Shared>,
     OwnerOrDevice(this_device): OwnerOrDevice,
@@ -409,7 +437,10 @@ pub(crate) async fn list(
     let read = tokio::task::spawn_blocking(move || store.reader()?.reads().devices()).await;
     match read {
         Ok(Ok(devices)) => Json(DevicesResponse {
-            devices,
+            devices: devices
+                .into_iter()
+                .filter(|d| !bazhen_store::is_desktop(d.id.as_str()))
+                .collect(),
             this_device,
         })
         .into_response(),
@@ -419,12 +450,16 @@ pub(crate) async fn list(
 }
 
 /// Revokes a device and closes every stream it holds, so it can't keep watching. A paired device may
-/// revoke any, itself included.
+/// revoke any, itself included, but the desktop app, which would pair again at once.
 pub(crate) async fn revoke(
     State(shared): State<Shared>,
     PathId(id): PathId,
     _: OwnerOrDevice,
 ) -> Response {
+    if bazhen_store::is_desktop(&id) {
+        let unknown = RevokeError::Unknown(id).to_string();
+        return fail(StatusCode::NOT_FOUND, ErrorCode::NotFound, &unknown);
+    }
     let revoking = id.clone();
     match shared
         .store
@@ -1455,6 +1490,51 @@ mod tests {
                 ),
             )
         );
+    }
+
+    #[test]
+    fn pairs_the_desktop_app_over_the_socket_alone_and_never_lists_or_revokes_it() {
+        let daemon = over_a_store(true);
+        let ask =
+            |router, headers: &[_]| send(router, "POST", "/v1/pairing/desktop", headers, None);
+        let stranger = ask(&daemon.http, &[("host", HOST), ("origin", OWN)]);
+        let (phone, phone_id) = daemon.paired();
+        let over_http = ask(
+            &daemon.http,
+            &[("host", HOST), ("origin", OWN), ("cookie", &phone)],
+        );
+        let sent = |answer: &Answer| {
+            let cookie = answer.cookie.clone().unwrap();
+            cookie.split(';').next().unwrap().to_owned()
+        };
+        let first = ask(&daemon.socket, &[]);
+        let second = ask(&daemon.socket, &[]);
+        let id = second.body["deviceId"].as_str().unwrap().to_owned();
+        let status = |cookie: &str| daemon.get("/v1/state", &[("cookie", cookie)]).status;
+        assert_eq!((stranger.status, over_http.status), (401, 404));
+        assert_eq!(
+            [
+                status(&sent(&first)),
+                status(&sent(&second)),
+                status(&phone)
+            ],
+            [401, 200, 200]
+        );
+        assert_eq!(
+            daemon.listed(&sent(&second)),
+            (vec![phone_id], json!(id.clone()))
+        );
+        assert_eq!(daemon.revoke(&phone, &id).status, 404);
+        assert_eq!(status(&sent(&second)), 200);
+    }
+
+    /// The app pairs by itself, so it must not end the code a person is typing in on their phone.
+    #[test]
+    fn leaves_a_live_code_good_when_the_desktop_app_pairs() {
+        let daemon = over_a_store(true);
+        let code = daemon.code();
+        let desktop = send(&daemon.socket, "POST", "/v1/pairing/desktop", &[], None);
+        assert_eq!((desktop.status, daemon.pair(&code, OWN).status), (200, 200));
     }
 
     /// A copy of the store put at its path, as one restored from before a device was revoked,
