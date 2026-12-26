@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use bazhen_protocol::ids::AgentId;
 use bazhen_store::Reads;
 
-use crate::layer::FOLDER;
+use crate::layer::{FOLDER, NAME};
 use crate::pairing::random_bytes;
 use crate::private_dir::ensure_private_dir;
 use crate::tokens::{ForgetError, forget_ended_files, hash_of, is_agent, is_hex};
@@ -35,9 +35,33 @@ impl std::fmt::Debug for Composed {
 }
 
 impl Composed {
-    /// `text` as a layer worded it, with `folder` where it names its agent's.
+    /// `text` as a layer worded it, with `folder` where it names its agent's. Without one, a path
+    /// below it is none either.
     pub(crate) fn naming(text: &str, folder: Option<&str>) -> Self {
-        Self::given(&text.replace(FOLDER, folder.unwrap_or(NO_FOLDER)))
+        if let Some(folder) = folder {
+            return Self::given(&text.replace(FOLDER, folder));
+        }
+        let mut parts = text.split(FOLDER);
+        let mut said = parts.next().unwrap_or_default().to_owned();
+        for after in parts {
+            let below = if after.starts_with('/') {
+                after.find(char::is_whitespace).unwrap_or(after.len())
+            } else {
+                0
+            };
+            said.push_str(NO_FOLDER);
+            said.push_str(after.get(below..).unwrap_or_default());
+        }
+        Self::given(&said)
+    }
+
+    /// The same, with `name` where it says its agent's.
+    pub(crate) fn named(self, name: &str) -> Self {
+        if self.text.contains(NAME) {
+            Self::given(&self.text.replace(NAME, name))
+        } else {
+            self
+        }
     }
 
     /// `text` as it is, which the core files and hashes.
@@ -247,6 +271,18 @@ mod tests {
             daemon_prompts(&linked, uid).forget_ended(store.reads()),
             Err(ForgetError::Unsafe(_))
         ));
+    }
+
+    #[test]
+    fn names_no_path_below_a_folder_that_couldn_t_be_given() {
+        let text = "In {{folder}}.\nYours: {{folder}}/own/{{name}}\nEnd {{folder}}/a";
+        let said = |folder| Composed::naming(text, folder).named("ada").text;
+        assert_eq!(said(Some("/n")), "In /n.\nYours: /n/own/ada\nEnd /n/a");
+        assert_eq!(
+            said(None),
+            "In none, it couldn't be given.\nYours: none, it couldn't be given\n\
+             End none, it couldn't be given"
+        );
     }
 
     #[test]

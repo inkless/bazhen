@@ -48,6 +48,11 @@ export const PresetDefinition = z.object({
   icon: z.string().nullable().default(null),
   /** The icon's `AgentColor`; null for the text's own. Draw it in that for a name not known. */
   color: z.string().nullable().default(null),
+  /**
+   * The folder its agents keep notes of their own in, below their project's in the notebook, with
+   * `{{name}}` for the name an agent was launched with; null for none.
+   */
+  notesFolder: z.string().nullable().default(null),
   prompt: z.string(),
   source: PresetSource,
 });

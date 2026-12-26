@@ -11,6 +11,7 @@ export const presetDefinition = (
   priority: 0,
   icon: null,
   color: null,
+  notesFolder: null,
   prompt: "Work.",
   source: "builtin",
   ...over,

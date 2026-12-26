@@ -637,6 +637,10 @@ fn made(of: FolderOf, served: &Path, project: &str, below: &Path) -> std::io::Re
 /// folder's path here as it files the prompt, since only the launch knows the agent's project.
 pub const FOLDER: &str = "{{folder}}";
 
+/// Where a prompt a layer gives says its agent's name: the core puts it here as it records the
+/// launch, which settles the name.
+pub const NAME: &str = "{{name}}";
+
 /// What gives the words an agent is told at a launch that gives it no prompt of its own, in force
 /// now. What an agent is told is the core's, as it files and replays it; only its words come from
 /// a layer. Taking them may read files, so the core takes them off the routes' threads, once per
@@ -841,8 +845,8 @@ struct Handle {
 pub(crate) type Launcher = Arc<OnceLock<Arc<Agents>>>;
 
 /// What a layer launches an agent with. The core files its prompt and hands it to the harness
-/// as given but for its [`FOLDER`], and files it again as it was on each restart: a layer that
-/// wants an agent on a new prompt launches another.
+/// as given but for its [`FOLDER`] and its [`NAME`], and files it again as it was on each restart: a
+/// layer that wants an agent on a new prompt launches another.
 pub struct Launch {
     /// A key of the layer's own: a repeat of it answers what the first launch did.
     pub idempotency_key: String,

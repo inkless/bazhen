@@ -2,10 +2,11 @@
 //! files, and the text each prompt composes.
 
 use bazhen_core::presets::PresetBook;
-use bazhen_protocol::names::Preset;
+use bazhen_protocol::names::{AgentName, Preset};
 use bazhen_protocol::presets::PresetProblem;
 use bazhen_protocol::text::{literal, quote_note};
 
+use crate::preset_file::NAME;
 use crate::template::Template;
 
 /// What a launch's text holds where its agent's folder goes, for the daemon to put it there.
@@ -56,18 +57,37 @@ impl Snapshot {
 
     /// The prompt an agent launched from `preset` starts with: the fleet's alone for none, or for a
     /// preset no file defines now and that wasn't renamed. It holds [`FOLDER`] where the agent's folder
-    /// goes, which only its launch knows.
+    /// goes and [`NAME`] where its name does, which only its launch knows.
+    ///
+    /// The folder its preset has it keep notes in is said after the user's templates, so that no
+    /// template of theirs leaves it out; a blank one still tells the agent nothing.
     #[must_use]
     pub fn launch_prompt(&self, preset: Option<&Preset>) -> String {
         let fleet = self.fleet.render(&[("folder", FOLDER)]);
         match preset.and_then(|preset| self.book.held(preset)) {
             None => fleet,
-            Some(definition) => self.preset.render(&[
-                ("fleet", &fleet),
-                ("title", &definition.title),
-                ("prompt", &definition.prompt),
-            ]),
+            Some(definition) => {
+                let told = self.preset.render(&[
+                    ("fleet", &fleet),
+                    ("title", &definition.title),
+                    ("prompt", &definition.prompt),
+                ]);
+                match &definition.notes_folder {
+                    Some(below) if !told.is_empty() => {
+                        format!("{told}\n\nYour own folder: {FOLDER}/{below}")
+                    }
+                    _ => told,
+                }
+            }
         }
+    }
+
+    /// Where an agent launched from `preset` as `name` keeps notes of its own, below the folder of
+    /// its project's agents, if its preset has it keep any.
+    #[must_use]
+    pub fn notes_folder(&self, preset: &Preset, name: &AgentName) -> Option<String> {
+        let below = self.book.held(preset)?.notes_folder.as_ref()?;
+        Some(below.replace(NAME, name.as_str()))
     }
 
     /// What an agent is sent when another sends it `mail`. Each line of the sender's words is

@@ -44,6 +44,13 @@
             "pattern": "^[a-z][a-z0-9-]{0,31}$",
             "type": "string"
           },
+          "notesFolder": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "priority": {
             "default": 0,
             "format": "int64",

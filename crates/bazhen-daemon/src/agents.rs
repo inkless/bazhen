@@ -203,8 +203,8 @@ struct Asked {
 }
 
 /// What a layer gives its launch beyond what a request asks: the prompt, which the core files,
-/// hashes and hands the harness with only its folder filled in, and the labels it records the agent
-/// with.
+/// hashes and hands the harness with only its folder and its name filled in, and the labels it
+/// records the agent with.
 #[derive(Clone)]
 pub(crate) struct Given {
     pub(crate) prompt: String,
@@ -782,14 +782,7 @@ impl Agents {
 
     /// Writes `agent`'s prompt to its file, for its harness to read: the file's path.
     fn file_prompt(&self, agent: &AgentId, prompt: &Composed) -> Result<String, AgentError> {
-        let file = self
-            .deps
-            .prompts
-            .write(agent, &prompt.text)
-            .map_err(|err| {
-                AgentError::Internal(format!("agent {agent}'s prompt can't be written: {err}"))
-            })?;
-        Ok(file.to_string_lossy().into_owned())
+        filed(&self.deps.prompts, agent, prompt)
     }
 
     /// The turns its commands take, which the shells share.
@@ -1163,8 +1156,6 @@ impl Agents {
             (None, Some(LaunchInstructions::None)) => Composed::given(""),
             (None, None) => Composed::naming(&self.told(BTreeMap::new()).await?, folder.as_deref()),
         };
-        // Written before the launch is recorded, so a write that fails records nothing.
-        let prompt_file = self.file_prompt(&agent, &prompt)?;
         // Taken before the agent is recorded, so nothing else settles it while it starts.
         let _turn = self.deps.turns.take(agent.as_str()).await;
         let compact_window_tokens = req.compact_window_tokens.or(now.shorten_at);
@@ -1174,7 +1165,7 @@ impl Agents {
             harness: req.harness,
             project,
             cwd: cwd.clone(),
-            prompt: prompt.clone(),
+            prompt,
             compact_window_tokens,
             model: req.model.clone(),
             permission_mode: req.permission_mode,
@@ -1191,12 +1182,9 @@ impl Agents {
         let recorded = self
             .record_launch(&key, asked.clone(), recording, naming)
             .await;
-        let ((launched, name, environment, step), wrote) = match recorded {
+        let (recorded, wrote) = match recorded {
             Ok(Ok(recorded)) => recorded,
-            Ok(Err(prior)) => {
-                self.deps.prompts.remove(&agent);
-                return Ok(prior.into());
-            }
+            Ok(Err(prior)) => return Ok(prior.into()),
             Err(err) => {
                 self.deps.prompts.remove(&agent);
                 return Err(err);
@@ -1208,11 +1196,11 @@ impl Agents {
             channel,
             agent,
             terminal,
-            environment,
-            cwd: step.as_ref().map_or(cwd, Step::cwd),
-            name,
-            prompt,
-            prompt_file,
+            environment: recorded.environment,
+            cwd: recorded.step.as_ref().map_or(cwd, Step::cwd),
+            name: recorded.name,
+            prompt: recorded.prompt,
+            prompt_file: recorded.prompt_file,
             theme: req.theme,
             cols: req.cols,
             rows: req.rows,
@@ -1224,7 +1212,7 @@ impl Agents {
             session: req.session.clone(),
         };
         let (answer, said) = self
-            .settle_start(&key, asked, launched, launching, step)
+            .settle_start(&key, asked, recorded.answer, launching, recorded.step)
             .await?;
         Ok(Launched {
             answer,
@@ -1487,16 +1475,18 @@ impl Agents {
         E: Send + 'static,
     {
         let budget = Arc::clone(&self.deps.budget);
+        let prompts = self.deps.prompts.clone();
         let key = key.to_owned();
         let job =
             move |w: &StoreWriter<'_>| -> Result<Result<(Recorded, T), Replayed>, Refusal<E>> {
                 let agent = launch.agent.clone();
-                let (prompt, labels) = (launch.prompt.text.clone(), launch.labels.clone());
-                let (recorded, also) = match record(w, &key, asked, launch, &budget, naming)? {
-                    Ok(recorded) => recorded,
-                    Err(prior) => return Ok(Err(prior)),
-                };
-                w.give_prompt(agent.as_str(), &prompt)
+                let labels = launch.labels.clone();
+                let (recorded, also) =
+                    match record(w, &key, asked, launch, &budget, &prompts, naming)? {
+                        Ok(recorded) => recorded,
+                        Err(prior) => return Ok(Err(prior)),
+                    };
+                w.give_prompt(agent.as_str(), &recorded.prompt.text)
                     .map_err(AgentError::from)?;
                 w.label_launched(agent.as_str(), &labels)
                     .map_err(|err| match err {
@@ -1514,9 +1504,27 @@ impl Agents {
     }
 }
 
-/// What a recorded launch answers: the key's answer, the name it took, where it runs, and what is
-/// left to do for its folder.
-type Recorded = (LaunchAgentResponse, String, EnvironmentId, Option<Step>);
+/// A launch as it was recorded.
+struct Recorded {
+    /// The key's answer.
+    answer: LaunchAgentResponse,
+    name: String,
+    environment: EnvironmentId,
+    /// What is left to do for its folder.
+    step: Option<Step>,
+    /// What its agent is told, its name filled in.
+    prompt: Composed,
+    /// The file that is in, for its harness to read.
+    prompt_file: String,
+}
+
+/// Writes `agent`'s prompt to its file among `prompts`: the file's path.
+fn filed(prompts: &Prompts, agent: &AgentId, prompt: &Composed) -> Result<String, AgentError> {
+    let file = prompts.write(agent, &prompt.text).map_err(|err| {
+        AgentError::Internal(format!("agent {agent}'s prompt can't be written: {err}"))
+    })?;
+    Ok(file.to_string_lossy().into_owned())
+}
 
 /// How far the worktree is that an agent is started in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1588,6 +1596,7 @@ fn record<A, E>(
     asked: Asked,
     launch: Recording,
     budget: &Budget,
+    prompts: &Prompts,
     naming: impl FnOnce(&StoreWriter<'_>, &str) -> Result<Naming<A>, E>,
 ) -> Result<Result<(Recorded, A), Replayed>, Refusal<E>> {
     // Under the same transaction as the record, so two launches with one key make one.
@@ -1624,6 +1633,7 @@ fn record<A, E>(
         }
         Some(name) => (name.clone(), None),
     };
+    let prompt = launch.prompt.named(&name);
     let step = match launch.worktree {
         Some(found) => found.choose(reads, named.as_deref(), new)?,
         None => None,
@@ -1649,7 +1659,7 @@ fn record<A, E>(
                 name: Some(name.clone()),
                 name_ordinal,
                 runtime: Some(RUNTIME.to_owned()),
-                prompt_hash: Some(launch.prompt.hash),
+                prompt_hash: Some(prompt.hash.clone()),
                 compact_window_tokens: launch.compact_window_tokens,
                 model: launch.model,
                 permission_mode: launch.permission_mode,
@@ -1673,7 +1683,17 @@ fn record<A, E>(
         },
     )
     .map_err(AgentError::from)?;
-    Ok(Ok(((response, name, environment, step), also)))
+    // Within the record's transaction, so a write that fails records nothing.
+    let prompt_file = filed(prompts, &response.agent_id, &prompt)?;
+    let recorded = Recorded {
+        answer: response,
+        name,
+        environment,
+        step,
+        prompt,
+        prompt_file,
+    };
+    Ok(Ok((recorded, also)))
 }
 
 impl Agents {
@@ -1944,6 +1964,7 @@ pub(crate) mod tests {
 
     use bazhen_harness::{Delivery, LaunchError};
     use bazhen_protocol::agents::LauncherStarted;
+    use bazhen_protocol::names::AgentName;
 
     use super::*;
     use crate::budget::tests::{Machine, roomy};
@@ -2094,7 +2115,7 @@ pub(crate) mod tests {
         };
         let naming = |_: &bazhen_store::Writer<'_>, _: &str| {
             Ok(Naming {
-                name: bazhen_protocol::names::AgentName::parse("LK-1").ok(),
+                name: AgentName::parse("LK-1").ok(),
                 worktree: true,
                 also: |_: &bazhen_store::Writer<'_>, _: &AgentId| Ok::<(), Infallible>(()),
             })
@@ -2147,7 +2168,7 @@ pub(crate) mod tests {
 
     fn named(key: &str, name: &str) -> LaunchAgentRequest {
         LaunchAgentRequest {
-            name: Some(bazhen_protocol::names::AgentName::parse(name).unwrap()),
+            name: Some(AgentName::parse(name).unwrap()),
             ..request(key)
         }
     }
@@ -3490,6 +3511,50 @@ pub(crate) mod tests {
             ]
             .map(|text| (text.clone(), text))
         );
+    }
+
+    #[test]
+    fn tells_an_agent_the_name_its_launch_gives_it_and_keeps_and_hashes_that() {
+        let stub = StubHarness::new(pull());
+        let f = stubbed(&stub);
+        let asked = |key, name: Option<&str>| LaunchAgentRequest {
+            name: name.map(|name| AgentName::parse(name).unwrap()),
+            ..request(key)
+        };
+        for (key, asked_name, named) in [
+            ("k-1", Some("ada"), None),
+            ("k-2", None, None),
+            ("k-3", None, Some("T-1")),
+        ] {
+            let given = Given {
+                prompt: "You are {{name}}.".to_owned(),
+                labels: BTreeMap::new(),
+                by_person: true,
+                worktree: Worktree::Folder,
+            };
+            let naming = move |_: &bazhen_store::Writer<'_>, _: &str| {
+                Ok::<_, Infallible>(Naming {
+                    name: named.and_then(|name| AgentName::parse(name).ok()),
+                    worktree: false,
+                    also: |_: &bazhen_store::Writer<'_>, _: &AgentId| Ok::<(), Infallible>(()),
+                })
+            };
+            let asked = asked(key, asked_name);
+            let launch = f.agents.launch_given(&asked, given, None, naming);
+            let id = runtime().block_on(launch).unwrap().answer.agent_id;
+            let launched = f.last("agent.launched");
+            let text = format!("You are {}.", launched["name"].as_str().unwrap());
+            let reader = f.store.reader().unwrap();
+            let kept = reader.reads().given_prompt(id.as_str()).unwrap();
+            assert_eq!(kept.as_ref(), Some(&text));
+            assert_eq!(launched["promptHash"], crate::tokens::hash_of(&text));
+            assert_eq!(told_and_filed(&stub).pop(), Some((text.clone(), text)));
+        }
+        let told: Vec<_> = told_and_filed(&stub)
+            .into_iter()
+            .map(|(told, _)| told)
+            .collect();
+        assert_eq!([&told[0], &told[2]], ["You are ada.", "You are T-1."]);
     }
 
     #[test]

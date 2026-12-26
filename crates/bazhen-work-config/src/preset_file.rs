@@ -19,6 +19,7 @@ pub const FILE_MAX: usize = 64 * 1024;
 
 const TITLE_MAX: usize = 80;
 const DESCRIPTION_MAX: usize = 500;
+const NOTES_FOLDER_MAX: usize = 200;
 const MAX_SAFE_INTEGER: f64 = 9_007_199_254_740_991.0;
 
 /// What starts a problem a YAML syntax error raises; the parser's words follow it.
@@ -122,6 +123,7 @@ pub fn parse_preset(key: &str, bytes: &[u8], source: PresetSource) -> Result<Pre
         priority: settings.priority,
         icon: settings.icon.map(|icon| icon.name().to_owned()),
         color: settings.color.map(|color| color.name().to_owned()),
+        notes_folder: settings.notes_folder,
         prompt: prompt.to_owned(),
         source,
     };
@@ -246,14 +248,19 @@ struct Settings {
     priority: i64,
     icon: Option<AgentIcon>,
     color: Option<AgentColor>,
+    notes_folder: Option<String>,
     unused: Vec<Unused>,
 }
 
 const PRIORITY: &str = "priority";
 const ICON: &str = "icon";
 const COLOR: &str = "color";
+const NOTES_FOLDER: &str = "notesFolder";
 
-const KEYS: [&str; 5] = ["title", "description", PRIORITY, ICON, COLOR];
+const KEYS: [&str; 6] = ["title", "description", PRIORITY, ICON, COLOR, NOTES_FOLDER];
+
+/// What stands in a preset's `notesFolder` for the name its agent was launched with.
+pub(crate) const NAME: &str = "{{name}}";
 
 /// Keys that limited what an agent from the preset could do. Nothing does now, so a file that still has
 /// one is taken, whatever the key holds, and told so.
@@ -321,17 +328,28 @@ fn front_matter(value: Value) -> Result<Settings, Issue> {
         without(why);
         None
     });
+    let notes_folder = listed(
+        get(NOTES_FOLDER),
+        folder_below,
+        NOTES_FOLDER,
+        "names of letters, digits, - and _ with / between them, {{name}} for the agent's",
+    )
+    .unwrap_or_else(|why| {
+        without(why);
+        None
+    });
     Ok(Settings {
         title,
         description,
         priority: priority.unwrap_or_default(),
         icon,
         color,
+        notes_folder,
         unused,
     })
 }
 
-/// A setting of how the preset is listed: None where the file leaves it out or null.
+/// A setting the preset works without: None where the file leaves it out or null.
 ///
 /// # Errors
 ///
@@ -362,6 +380,21 @@ fn named<T: Copy>(value: &Value, all: &[T], name: impl Fn(T) -> &'static str) ->
 fn one_of<T: Copy>(all: &[T], name: impl Fn(T) -> &'static str) -> String {
     let names: Vec<&str> = all.iter().map(|one| name(*one)).collect();
     format!("one of {}", names.join(", "))
+}
+
+/// A path that stays below the folder it is taken in, whatever agent's name it is given.
+fn folder_below(value: &Value) -> Option<String> {
+    let Value::String(path) = value else {
+        return None;
+    };
+    let is_plain = |name: &str| {
+        let named = name.replace(NAME, "a");
+        !named.is_empty()
+            && named
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+    };
+    (path.len() <= NOTES_FOLDER_MAX && path.split('/').all(is_plain)).then(|| path.clone())
 }
 
 /// A whole number within JavaScript's safe integers.

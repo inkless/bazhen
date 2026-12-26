@@ -406,6 +406,15 @@ impl CoreReads<'_> {
         self.0.agent_name_and_state(agent_id)
     }
 
+    /// As [`Reads::launched_name`].
+    ///
+    /// # Errors
+    ///
+    /// `SQLite`'s.
+    pub fn launched_name(self, agent_id: &str) -> rusqlite::Result<Option<String>> {
+        self.0.launched_name(agent_id)
+    }
+
     /// How the agent was launched, or `None` for an agent the store doesn't know.
     ///
     /// # Errors
