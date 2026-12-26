@@ -119,6 +119,8 @@ declare global {
   var recorded: Recorded;
   /** In the app: the pages the window went to, once a test asks for them. */
   var went: string[];
+  /** In the app: how often a page's process ended, once a test asks for it. */
+  var ended: number;
   /** In the stand-in's page: the chords it was given. */
   var keys: string[];
 }

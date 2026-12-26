@@ -233,8 +233,13 @@ test("opens a page again that stopped, and lets the notice stand when it stops a
   // Told by main, as a page whose process is ending answers only once it has ended.
   await app.evaluate(({ BrowserWindow }) => {
     globalThis.went = [];
-    BrowserWindow.getAllWindows()[0]?.webContents.on("did-navigate", (_event, url) => {
+    globalThis.ended = 0;
+    const shown = BrowserWindow.getAllWindows()[0]?.webContents;
+    shown?.on("did-navigate", (_event, url) => {
       globalThis.went.push(decodeURIComponent(url));
+    });
+    shown?.on("render-process-gone", () => {
+      globalThis.ended += 1;
     });
   });
   /** Where the window went last: a notice by its heading, a page by its address. */
@@ -242,13 +247,24 @@ test("opens a page again that stopped, and lets the notice stand when it stops a
     const shown = (await app.evaluate(() => globalThis.went)).at(-1) ?? "nowhere";
     return /<h1>(.*)<\/h1>/.exec(shown)?.[1] ?? shown;
   };
+  const ended = () => app.evaluate(() => globalThis.ended);
   // Chromium's own page for this: the process exits. A crash waits on the system's crash handler.
-  const stop = () =>
+  const kill = () =>
     app.evaluate(({ BrowserWindow }) => {
       BrowserWindow.getAllWindows()[0]
         ?.webContents.loadURL("chrome://kill")
         .catch(() => undefined);
     });
+  // Again if the process didn't end: one sent just as the page came once never reached its process,
+  // on GitHub, and why isn't known. One sent as another load takes the page's place gets lost too.
+  // Not soon, or one that was only slow would be followed by one for the page opened again.
+  const stop = async () => {
+    const before = await ended();
+    await expect(async () => {
+      await kill();
+      await expect.poll(ended, { timeout: 5_000 }).toBeGreaterThan(before);
+    }).toPass({ timeout: 20_000 });
+  };
   await stop();
   await expect.poll(last).toBe(`${origin}/`);
   await stop();
