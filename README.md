@@ -1151,8 +1151,10 @@ and the preset's prompt, and last, where its preset has a `notesFolder`, the lin
 `POST /v1/presets/{preset}/agents` launches from the preset its path names, and `POST /v1/agents` refuses a
 body with a `preset`. Claude Code reads the prompt from a file only you can read, in the daemon's
 run directory (`--append-system-prompt-file`), so it is never in a process's arguments; Codex gets
-it in its thread's first item. An edit to the preset's file reaches the agent at its next start, and
-until then the state snapshot marks its prompt changed.
+it in its thread's first item. An edit to the preset's file reaches the agents launched from then on:
+an agent keeps the text it was launched with, also when it is started again.
+`GET /v1/presets/texts` gives you, and no agent, that text as a launch would make it now, for each
+preset, with a mark where each agent's own folder and name go.
 
 A launch request that names no preset may name `instructions: "none"`, and the agent then starts with none
 of Bazhen's instructions, at its launch and at each restart. A launch from a preset refuses it. Such an

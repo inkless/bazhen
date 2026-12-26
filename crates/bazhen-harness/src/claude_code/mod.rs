@@ -20,6 +20,7 @@ use crate::{
 };
 use bazhen_protocol::agents::{ActivityValue, ExternalRef, ExternalRefKind, PermissionMode};
 use bazhen_protocol::shells::TuiTheme;
+use bazhen_protocol::tools::UnaskedVerb;
 use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::Duration;
@@ -468,6 +469,15 @@ fn is_conversation_entry(line: &str) -> bool {
 const THEMES: [TuiTheme; 2] = [TuiTheme::Light, TuiTheme::Dark];
 
 impl Harness for ClaudeCode {
+    /// Its permission rules hold in every mode.
+    fn verbs(&self) -> Vec<UnaskedVerb> {
+        let verb = |verb: &str| UnaskedVerb {
+            verb: verb.to_owned(),
+            read_only: true,
+        };
+        AGENT_VERBS.map(verb).to_vec()
+    }
+
     fn capabilities(&self) -> Capabilities {
         Capabilities {
             delivery: Delivery::Pull,

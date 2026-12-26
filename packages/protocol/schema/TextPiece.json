@@ -1,0 +1,46 @@
+{
+  "$id": "TextPiece",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "oneOf": [
+    {
+      "properties": {
+        "kind": {
+          "const": "words",
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "text"
+      ],
+      "type": "object"
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "filled",
+          "type": "string"
+        },
+        "with": {
+          "enum": [
+            "folder",
+            "name",
+            "worktree",
+            "repository",
+            "branch",
+            "start"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "with"
+      ],
+      "type": "object"
+    }
+  ]
+}

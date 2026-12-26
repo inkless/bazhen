@@ -3269,6 +3269,44 @@ fn bound_with(server: &Server) -> String {
 }
 
 #[test]
+fn the_verbs_and_the_opening_it_says_are_what_a_launch_gives_in_each_mode() {
+    let codex = serving(Some("/opt/bazhen/bin/bazhen"));
+    let modes = PermissionMode::ALL
+        .into_iter()
+        .filter(|mode| mode.fits(HarnessId::Codex))
+        .map(Some);
+    for mode in modes.chain([None]) {
+        let request = LaunchRequest {
+            permission_mode: mode,
+            agent: Some(agent()),
+            instructions: Some("Do it.".to_owned()),
+            ..launch_request(&json!({}))
+        };
+        let (config, _) = started_with(&codex, &request);
+        let reads = matches!(mode, Some(PermissionMode::ReadOnly | PermissionMode::Plan));
+        let said: Vec<String> = codex
+            .verbs()
+            .iter()
+            .filter(|one| !reads || one.read_only)
+            .map(|one| one.verb.replace(' ', "_"))
+            .collect();
+        assert_eq!(
+            config["mcp_servers.bazhen.enabled_tools"],
+            json!(said),
+            "{mode:?}"
+        );
+        let server = Server::new(fixture("starts.json")[0]["answers"].clone());
+        ready(codex.launch(&request, Some(&server))).unwrap();
+        let opening = codex.opening().unwrap();
+        assert_eq!(
+            bound_with(&server),
+            format!("{opening}\n\nDo it."),
+            "{mode:?}"
+        );
+    }
+}
+
+#[test]
 fn a_thread_given_no_instructions_is_told_only_whose_it_is() {
     let request = LaunchRequest {
         agent: Some(agent()),

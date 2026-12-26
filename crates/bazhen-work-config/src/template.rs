@@ -203,16 +203,21 @@ impl Template {
     /// nothing.
     #[must_use]
     pub fn render(&self, values: &[(&str, &str)]) -> String {
-        self.parts.iter().fold(String::new(), |mut out, part| {
-            match part {
-                Part::Text(text) => out.push_str(text),
-                Part::Name(name) => {
-                    if let Some((_, value)) = values.iter().find(|(n, _)| n == name) {
-                        out.push_str(value);
-                    }
-                }
+        self.rendered(values).map(|(_, text)| text).collect()
+    }
+
+    /// The same text in its parts, each with the placeholder whose value it is, or none for the
+    /// template's own words.
+    pub fn rendered<'a>(
+        &'a self,
+        values: &'a [(&str, &str)],
+    ) -> impl Iterator<Item = (Option<&'static str>, &'a str)> {
+        self.parts.iter().map(|part| match part {
+            Part::Text(text) => (None, text.as_str()),
+            Part::Name(name) => {
+                let value = values.iter().find(|(n, _)| n == name);
+                (Some(*name), value.map_or("", |(_, value)| *value))
             }
-            out
         })
     }
 }

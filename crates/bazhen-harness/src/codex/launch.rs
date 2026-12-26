@@ -98,7 +98,7 @@ pub(super) async fn admission(
 /// The first item of every agent's thread. A thread with no history can't be resumed, and a
 /// developer message makes one without a model call.
 fn binding(instructions: Option<&str>, served: bool) -> Value {
-    let mut text = "This thread belongs to an agent that Bazhen runs.".to_owned();
+    let mut text = OPENING.to_owned();
     if let Some(instructions) = instructions {
         // Said of the commands the instructions name, so a thread given none isn't told it.
         if served {
@@ -108,6 +108,14 @@ fn binding(instructions: Option<&str>, served: bool) -> Value {
         text.push_str(instructions);
     }
     developer(&text)
+}
+
+/// What every agent's thread is told first.
+const OPENING: &str = "This thread belongs to an agent that Bazhen runs.";
+
+/// What an agent is told before its text, on a thread its launch gives the agent's verbs as tools.
+pub(super) fn opening() -> String {
+    format!("{OPENING}{SERVED}")
 }
 
 /// What an agent whose launch gives its thread the agent's verbs as tools is told of them: the

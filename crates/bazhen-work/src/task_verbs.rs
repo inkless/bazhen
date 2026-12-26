@@ -72,6 +72,10 @@ pub(crate) fn routes(core: RouteCore) -> Routes {
             get(crate::presets::presets).with_state(core.clone()),
         )
         .both(
+            "/presets/texts",
+            get(crate::presets::texts).with_state(core.clone()),
+        )
+        .both(
             "/presets/{id}/agents",
             post(crate::presets::launch).with_state(core.clone()),
         )

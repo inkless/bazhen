@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::names::Preset;
+use crate::tools::HarnessVerbs;
 
 /// The presets Bazhen ships a definition of, in the order a client lists them. A user's file may
 /// replace any, but none goes away.
@@ -155,7 +156,191 @@ pub struct PresetsResponse {
     pub notices: Vec<PresetProblem>,
 }
 
-crate::object::objects!(PresetDefinition, PresetProblem, PresetsResponse,);
+/// Where an agent's text says the folder it may use beyond its own, which only its launch knows.
+pub const FOLDER: &str = "{{folder}}";
+
+/// Where an agent's text says the agent's name, which its launch settles.
+pub const NAME: &str = "{{name}}";
+
+/// What a start puts in an agent's text in place of a placeholder: the folder of its project in the
+/// notebook, or its name; and, in what it is told of a worktree made for it, that worktree's folder,
+/// the main worktree of the repository it is of, its branch, and what the branch starts from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "lowercase")]
+pub enum FilledIn {
+    Folder,
+    Name,
+    Worktree,
+    Repository,
+    Branch,
+    Start,
+}
+
+impl FilledIn {
+    /// What a launch puts in the text a config folder's files give.
+    pub const AT_LAUNCH: [Self; 2] = [Self::Folder, Self::Name];
+
+    /// What the making of a worktree puts in what its agent is told of it.
+    pub const OF_A_WORKTREE: [Self; 4] =
+        [Self::Worktree, Self::Repository, Self::Branch, Self::Start];
+
+    /// What stands in a text where this goes.
+    #[must_use]
+    pub const fn placeholder(self) -> &'static str {
+        match self {
+            Self::Folder => FOLDER,
+            Self::Name => NAME,
+            Self::Worktree => "{{worktree}}",
+            Self::Repository => "{{repository}}",
+            Self::Branch => "{{branch}}",
+            Self::Start => "{{start}}",
+        }
+    }
+}
+
+/// A piece of the text agents start with.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "TextPiece", tag = "kind", rename_all = "lowercase")]
+pub enum TextPiece {
+    /// The same for every agent.
+    Words { text: String },
+    /// Each agent's own, put in as it starts.
+    Filled { with: FilledIn },
+}
+
+/// Its words are what agents are told: it shows only how long they are.
+impl std::fmt::Debug for TextPiece {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Words { text } => f.debug_struct("Words").field("text", &text.len()).finish(),
+            Self::Filled { with } => f.debug_struct("Filled").field("with", with).finish(),
+        }
+    }
+}
+
+/// `text` split at each placeholder of `filled`: any other stays in its words, as a start leaves
+/// it there.
+#[must_use]
+pub fn pieces(text: &str, filled: &[FilledIn]) -> Vec<TextPiece> {
+    let words = |text: &str| TextPiece::Words {
+        text: text.to_owned(),
+    };
+    let mut found = Vec::new();
+    let mut rest = text;
+    while let Some((at, with)) = filled
+        .iter()
+        .filter_map(|with| Some((rest.find(with.placeholder())?, *with)))
+        .min_by_key(|(at, _)| *at)
+    {
+        let (before, after) = rest.split_at(at);
+        if !before.is_empty() {
+            found.push(words(before));
+        }
+        found.push(TextPiece::Filled { with });
+        rest = after.strip_prefix(with.placeholder()).unwrap_or_default();
+    }
+    if !rest.is_empty() {
+        found.push(words(rest));
+    }
+    found
+}
+
+/// Whose words a part of an agent's text is: those every agent is told, its preset's own with what
+/// the template around it says, or where it keeps notes of its own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "lowercase")]
+pub enum PartOf {
+    Shared,
+    Preset,
+    Folder,
+}
+
+/// A part of the text an agent of a preset starts with. The parts one after another, each piece
+/// filled in, are that text, so a part has the blank lines around it too.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "TextPart")]
+pub struct TextPart {
+    pub of: PartOf,
+    pub pieces: Vec<TextPiece>,
+}
+
+/// The text an agent of the preset `key` starts with.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "StartText")]
+pub struct StartText {
+    pub key: Preset,
+    pub parts: Vec<TextPart>,
+}
+
+/// What an agent of a preset is sent at a moment of its memory.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "ReminderText", tag = "kind", rename_all = "lowercase")]
+pub enum ReminderText {
+    Sent {
+        text: String,
+    },
+    /// The user's file for it is blank, so nothing is sent.
+    Off,
+    /// The user's file for it can't be sent, so nothing is, and why.
+    Unusable {
+        why: String,
+    },
+}
+
+/// Its text is what agents are told: it shows only how long that is.
+impl std::fmt::Debug for ReminderText {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Sent { text } => f.debug_struct("Sent").field("text", &text.len()).finish(),
+            Self::Off => f.write_str("Off"),
+            Self::Unusable { why } => f.debug_struct("Unusable").field("why", why).finish(),
+        }
+    }
+}
+
+/// The reminders an agent of any preset is sent.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "Reminders", rename_all = "camelCase")]
+pub struct Reminders {
+    /// As its memory is nearly full.
+    pub nearly_full: ReminderText,
+    /// Once its memory was shortened.
+    pub shortened: ReminderText,
+}
+
+/// `GET /v1/presets/texts`: what an agent started now would be told, for the human alone.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "StartTextsResponse")]
+pub struct StartTextsResponse {
+    /// What an agent of no preset starts with.
+    pub shared: Vec<TextPiece>,
+    pub presets: Vec<StartText>,
+    /// What an agent in a worktree made for it is told after its text, a blank line between.
+    pub worktree: Vec<TextPiece>,
+    pub reminders: Reminders,
+    /// What agents on each harness run without asking.
+    pub tools: Vec<HarnessVerbs>,
+}
+
+crate::object::objects!(
+    PresetDefinition,
+    PresetProblem,
+    PresetsResponse,
+    TextPiece,
+    TextPart,
+    StartText,
+    ReminderText,
+    Reminders,
+    StartTextsResponse,
+);
 
 #[cfg(test)]
 mod tests {
@@ -205,5 +390,45 @@ mod tests {
         )
         .unwrap();
         hides_the_secret(&value, &["prompt: 19", "\"Lead\""]);
+    }
+
+    #[test]
+    fn splits_a_text_at_each_placeholder_asked_for_and_keeps_any_other_in_its_words() {
+        let words = |text: &str| TextPiece::Words {
+            text: text.to_owned(),
+        };
+        let filled = |with| TextPiece::Filled { with };
+        assert_eq!(
+            pieces(
+                "{{folder}}/a/{{name}} on {{branch}}, {{folder}}{{name}}",
+                &FilledIn::AT_LAUNCH
+            ),
+            [
+                filled(FilledIn::Folder),
+                words("/a/"),
+                filled(FilledIn::Name),
+                words(" on {{branch}}, "),
+                filled(FilledIn::Folder),
+                filled(FilledIn::Name),
+            ]
+        );
+        assert_eq!(pieces("", &FilledIn::AT_LAUNCH), []);
+    }
+
+    #[test]
+    fn a_text_agents_are_told_shows_how_long_it_is_but_never_its_words() {
+        let shown = format!(
+            "{:?}",
+            (
+                pieces("s3cret {{name}}", &FilledIn::AT_LAUNCH),
+                ReminderText::Sent {
+                    text: "s3cret".to_owned()
+                }
+            )
+        );
+        assert_eq!(
+            shown,
+            "([Words { text: 7 }, Filled { with: Name }], Sent { text: 6 })"
+        );
     }
 }

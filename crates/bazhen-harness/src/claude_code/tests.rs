@@ -1622,6 +1622,20 @@ fn a_launchers_files_are_a_plugin_with_the_settings_hooks() {
     assert_eq!(json(&files[1].text)["hooks"], json(&argv[at + 1])["hooks"]);
 }
 
+#[test]
+fn the_verbs_it_says_run_unasked_are_the_ones_a_launch_allows() {
+    let harness = ClaudeCode::new(deps(&[], None));
+    let argv = argv_of(ready(harness.launch(&LaunchRequest::default(), None)));
+    let at = argv.iter().position(|a| a == "--settings").unwrap();
+    let settings: serde_json::Value = serde_json::from_str(&argv[at + 1]).unwrap();
+    let said: Vec<String> = harness
+        .verbs()
+        .iter()
+        .map(|one| format!("Bash(bazhen {}:*)", one.verb))
+        .collect();
+    assert_eq!(settings["permissions"]["allow"], serde_json::json!(said));
+}
+
 /// A Codex agent's tools are the verbs a Claude Code agent runs unasked, no more and no fewer, so
 /// neither list grows alone.
 #[test]

@@ -1,0 +1,43 @@
+{
+  "$id": "HarnessVerbs",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "harness": {
+      "enum": [
+        "claude-code",
+        "codex"
+      ],
+      "type": "string"
+    },
+    "opening": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "verbs": {
+      "items": {
+        "properties": {
+          "readOnly": {
+            "type": "boolean"
+          },
+          "verb": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "verb",
+          "readOnly"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "harness",
+    "opening",
+    "verbs"
+  ],
+  "type": "object"
+}

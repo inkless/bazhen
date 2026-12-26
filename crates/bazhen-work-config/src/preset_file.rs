@@ -4,7 +4,7 @@
 
 use bazhen_protocol::names::Preset;
 pub use bazhen_protocol::presets::PresetSource;
-use bazhen_protocol::presets::{AgentColor, AgentIcon, PresetDefinition};
+use bazhen_protocol::presets::{AgentColor, AgentIcon, NAME, PresetDefinition};
 pub use bazhen_protocol::text::trim;
 
 use crate::yaml::{self, Refused, Value};
@@ -258,9 +258,6 @@ const COLOR: &str = "color";
 const NOTES_FOLDER: &str = "notesFolder";
 
 const KEYS: [&str; 6] = ["title", "description", PRIORITY, ICON, COLOR, NOTES_FOLDER];
-
-/// What stands in a preset's `notesFolder` for the name its agent was launched with.
-pub(crate) const NAME: &str = "{{name}}";
 
 /// Keys that limited what an agent from the preset could do. Nothing does now, so a file that still has
 /// one is taken, whatever the key holds, and told so.

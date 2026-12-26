@@ -47,6 +47,7 @@ pub use report::{
 use bazhen_protocol::agents::{ActivityValue, ExternalRef, StartPhase};
 use bazhen_protocol::daemon::CommandSocket;
 use bazhen_protocol::shells::TuiTheme;
+use bazhen_protocol::tools::UnaskedVerb;
 use serde_json::Value;
 use std::fmt;
 use std::future::Future;
@@ -155,6 +156,12 @@ pub trait Harness: Send + Sync {
     }
     /// One report in, the facts it gives and how to answer it out.
     fn ingest(&self, report: Report<'_>, context: &IngestContext<'_>) -> Ingested;
+    /// Which of Bazhen's commands its agents run without asking.
+    fn verbs(&self) -> Vec<UnaskedVerb>;
+    /// What it tells an agent before the agent's text; none for a harness that adds nothing.
+    fn opening(&self) -> Option<String> {
+        None
+    }
     /// Whether mail sent to a running agent now reaches it with nothing else happening.
     fn listening(&self, agent: &Listen) -> bool;
     /// What to tell the user when an agent's TUI never says it is up, for a harness whose sign

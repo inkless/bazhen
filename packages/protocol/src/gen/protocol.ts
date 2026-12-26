@@ -201,6 +201,9 @@ export type FieldRefused = z.infer<typeof FieldRefused>;
 export const FileChange = z.enum(["added", "deleted", "modified", "renamed"]);
 export type FileChange = z.infer<typeof FileChange>;
 
+export const FilledIn = z.enum(["folder", "name", "worktree", "repository", "branch", "start"]);
+export type FilledIn = z.infer<typeof FilledIn>;
+
 export const FinishNoteText = z.string().max(20000).refine(checks.noteText, checks.noteText.message);
 export type FinishNoteText = z.infer<typeof FinishNoteText>;
 
@@ -429,6 +432,9 @@ export type PairResponse = z.infer<typeof PairResponse>;
 export const PairingMode = z.enum(["auto", "always"]);
 export type PairingMode = z.infer<typeof PairingMode>;
 
+export const PartOf = z.enum(["shared", "preset", "folder"]);
+export type PartOf = z.infer<typeof PartOf>;
+
 export const PastSessionId = z.string().regex(new RegExp("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"), { message: "a past session is named by its id, a UUID in lowercase hex with its dashes" });
 export type PastSessionId = z.infer<typeof PastSessionId>;
 
@@ -503,6 +509,9 @@ export type RelaunchRejectedReason = z.infer<typeof RelaunchRejectedReason>;
 
 export const ReloadConfigResponse = z.object({ applied: z.boolean() });
 export type ReloadConfigResponse = z.infer<typeof ReloadConfigResponse>;
+
+export const ReminderText = z.discriminatedUnion("kind", [z.object({ kind: z.literal("sent"), text: z.string() }), z.object({ kind: z.literal("off") }), z.object({ kind: z.literal("unusable"), why: z.string() })]);
+export type ReminderText = z.infer<typeof ReminderText>;
 
 export const RemoveWorktreeRequest = z.object({ force: z.boolean().optional() });
 export type RemoveWorktreeRequest = z.infer<typeof RemoveWorktreeRequest>;
@@ -696,6 +705,9 @@ export type TryProgramResponse = z.infer<typeof TryProgramResponse>;
 export const TuiTheme = z.enum(["light", "dark"]);
 export type TuiTheme = z.infer<typeof TuiTheme>;
 
+export const UnaskedVerb = z.object({ readOnly: z.boolean(), verb: z.string() });
+export type UnaskedVerb = z.infer<typeof UnaskedVerb>;
+
 export const UndeliverableReason = z.enum(["agent_closed", "gave_up"]);
 export type UndeliverableReason = z.infer<typeof UndeliverableReason>;
 
@@ -837,6 +849,9 @@ export type Foreground = z.infer<typeof Foreground>;
 export const HarnessModel = z.object({ description: z.string().nullable(), id: ModelName, name: z.string() });
 export type HarnessModel = z.infer<typeof HarnessModel>;
 
+export const HarnessVerbs = z.object({ harness: HarnessId, opening: z.string().nullable(), verbs: z.array(UnaskedVerb) });
+export type HarnessVerbs = z.infer<typeof HarnessVerbs>;
+
 export const Headline = z.object({ at: Timestamp, taskId: z.string().regex(new RegExp("^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), text: z.string() });
 export type Headline = z.infer<typeof Headline>;
 
@@ -963,6 +978,9 @@ export type RecentFolder = z.infer<typeof RecentFolder>;
 export const RelaunchAgentRequest = z.object({ fresh: z.boolean().optional(), generation: z.number().int().min(0).max(9007199254740991), idempotencyKey: IdempotencyKey, launcherDigest: z.string().regex(new RegExp("^[0-9a-f]{64}$")).optional(), theme: TuiTheme.optional() });
 export type RelaunchAgentRequest = z.infer<typeof RelaunchAgentRequest>;
 
+export const Reminders = z.object({ nearlyFull: ReminderText, shortened: ReminderText });
+export type Reminders = z.infer<typeof Reminders>;
+
 export const RenameAgentRequest = z.object({ idempotencyKey: IdempotencyKey, name: AgentName });
 export type RenameAgentRequest = z.infer<typeof RenameAgentRequest>;
 
@@ -1049,6 +1067,9 @@ export type TaskWait = z.infer<typeof TaskWait>;
 
 export const Terminals = z.object({ host: HostPtys.nullable(), max: z.number().int().min(1).max(9007199254740991), open: z.number().int().min(0).max(9007199254740991), refusing: Refusing.nullable() });
 export type Terminals = z.infer<typeof Terminals>;
+
+export const TextPiece = z.discriminatedUnion("kind", [z.object({ kind: z.literal("words"), text: z.string() }), z.object({ kind: z.literal("filled"), with: FilledIn })]);
+export type TextPiece = z.infer<typeof TextPiece>;
 
 export const UnlinkShellRequest = z.object({ generation: z.number().int().min(0).max(9007199254740991), idempotencyKey: IdempotencyKey });
 export type UnlinkShellRequest = z.infer<typeof UnlinkShellRequest>;
@@ -1164,6 +1185,9 @@ export type ShellRow = z.infer<typeof ShellRow>;
 export const TaskPageLists = z.object({ holders: z.array(TaskHolderRow).max(20), links: z.array(TaskLinkRow).max(10), notes: z.array(TaskNoteRow).max(20), openBelow: z.array(OpenBelowRow).max(20), past: z.array(TaskPastRow).max(20), subtasks: z.array(SubtaskRow).max(20), task: z.array(TaskCard).max(1), waitsOn: z.array(TaskWait).max(3) });
 export type TaskPageLists = z.infer<typeof TaskPageLists>;
 
+export const TextPart = z.object({ of: PartOf, pieces: z.array(TextPiece) });
+export type TextPart = z.infer<typeof TextPart>;
+
 export const Usage = z.object({ contextUsedPercent: z.number().min(0).max(100).optional(), contextUsedTokens: z.number().int().min(0).max(9007199254740991).optional(), contextWindowTokens: z.number().int().min(1).max(9007199254740991).optional(), limits: z.array(UsageLimit).max(20).optional(), model: z.string().max(200).optional() });
 export type Usage = z.infer<typeof Usage>;
 
@@ -1218,6 +1242,9 @@ export type ShellListView = z.infer<typeof ShellListView>;
 export const ShellPageLists = z.object({ shell: z.array(ShellRow) });
 export type ShellPageLists = z.infer<typeof ShellPageLists>;
 
+export const StartText = z.object({ key: Preset, parts: z.array(TextPart) });
+export type StartText = z.infer<typeof StartText>;
+
 export const TaskDetail = z.object({ assignments: z.array(Assignment), brief: z.string(), createdBy: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable(), finishedBy: Finisher.optional(), folder: z.string().optional(), id: z.string().regex(new RegExp("^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), links: z.array(Link).default([]), note: z.string().nullable(), notes: z.array(TaskNote).default([]), parentShortId: z.string().regex(new RegExp("^[A-Z]{1,4}-[1-9][0-9]{0,8}$")).optional(), parentTaskId: z.string().regex(new RegExp("^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable(), project: z.string().optional(), putOff: z.boolean().default(false), shortId: z.string().regex(new RegExp("^[A-Z]{1,4}-[1-9][0-9]{0,8}$")).optional(), state: TaskState, subtasks: z.array(Task), title: z.string(), waitsOn: z.array(Task).default([]) });
 export type TaskDetail = z.infer<typeof TaskDetail>;
 
@@ -1250,6 +1277,9 @@ export type ProgramsView = z.infer<typeof ProgramsView>;
 
 export const ShellPage = z.object({ fields: ShellPageFields, lists: ShellPageLists });
 export type ShellPage = z.infer<typeof ShellPage>;
+
+export const StartTextsResponse = z.object({ presets: z.array(StartText), reminders: Reminders, shared: z.array(TextPiece), tools: z.array(HarnessVerbs), worktree: z.array(TextPiece) });
+export type StartTextsResponse = z.infer<typeof StartTextsResponse>;
 
 export const StateSnapshot = z.object({ agents: z.array(Agent), assignments: z.array(Assignment).default([]), attention: z.array(Attention), environments: z.array(Environment), epoch: z.string(), eventId: z.number().int().min(0).max(9007199254740991), messages: z.array(Message), notices: z.array(Notice).default([]), observed: z.array(ObservedMessage).default([]), shells: z.array(Shell).default([]), tasks: z.array(Task).default([]) });
 export type StateSnapshot = z.infer<typeof StateSnapshot>;

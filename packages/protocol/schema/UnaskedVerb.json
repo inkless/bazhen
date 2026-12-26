@@ -1,0 +1,17 @@
+{
+  "$id": "UnaskedVerb",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "readOnly": {
+      "type": "boolean"
+    },
+    "verb": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "verb",
+    "readOnly"
+  ],
+  "type": "object"
+}
