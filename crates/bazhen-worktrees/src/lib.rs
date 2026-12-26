@@ -20,7 +20,7 @@ mod tests;
 
 use claim::Claim;
 pub use gone::{Main, Place, Standing, by_hand};
-pub use plain::Plain;
+pub use plain::{Plain, to_its_end};
 pub use settings::Owner;
 
 /// How long git may take to say something of a repository it has at hand.
@@ -63,7 +63,7 @@ pub enum Error {
         #[source]
         source: std::io::Error,
     },
-    #[error("{0} is being made now: start again once it is there")]
+    #[error("{0} is being made now: try again once it is there")]
     Making(String),
     #[error("{0} is being made or removed now: try again once that is done")]
     Busy(String),
@@ -80,6 +80,8 @@ pub enum Error {
     BranchThere(String),
     #[error("{0} is there already, and no agent was started in it: move it away")]
     NotKnown(String),
+    #[error("{0} is in no commit of a git repository, so there is nothing to make a worktree of")]
+    NoRepository(String),
     #[error("{0} isn't a worktree of {1}: move it away")]
     NotAWorktree(String, String),
     #[error(
@@ -355,8 +357,43 @@ impl Git {
             branch => format!("on the branch {branch}"),
         };
         Ok(format!(
-            "The agent's folder, {cwd}, is a git worktree of {main} that was there before, {on}."
+            "The folder {cwd} is a git worktree of {main} that was there before, {on}."
         ))
+    }
+
+    /// Has a worktree for `name` of the repository the folder `at` is in there, below `root`, beside
+    /// those `name` has of others, made if it isn't, answering its folder and what there is to say of
+    /// it.
+    ///
+    /// # Errors
+    ///
+    /// As [`Git::ready`], and [`Error::NoRepository`].
+    pub async fn beside(
+        &self,
+        root: &str,
+        name: &str,
+        at: &str,
+    ) -> Result<(String, String), Error> {
+        let Some(mut source) = self.source(at).await? else {
+            return Err(Error::NoRepository(at.to_owned()));
+        };
+        let listed = self.listed(&source.main).await?;
+        let all = format!("{root}/{name}/");
+        let there = listed.lines().find_map(|line| {
+            let folder = line.strip_prefix("worktree ")?.strip_prefix(&all)?;
+            (!folder.contains('/')).then(|| folder.to_owned())
+        });
+        source.name = there.unwrap_or_else(|| free(&all, &source.name));
+        let wanted = Wanted {
+            source,
+            root: root.to_owned(),
+            name: name.to_owned(),
+            from: None,
+            known: true,
+            ran: false,
+        };
+        let said = self.ready(&wanted).await?;
+        Ok((wanted.cwd(), said))
     }
 
     /// Has the worktree `wanted` there, made if it isn't, answering what there is to say of it.
@@ -420,7 +457,10 @@ impl Git {
             }
             return Err(Error::NotAWorktree(checkout, main.clone()));
         }
-        if !wanted.known {
+        // One on its branch was made for it, though no agent was started there.
+        let on = format!("branch {}", wanted.branch());
+        let its = entry.is_some_and(|entry| entry.lines().any(|line| line == on));
+        if !wanted.known && !its {
             return Err(Error::NotKnown(checkout));
         }
         if !Path::new(&cwd).is_dir() {
@@ -447,8 +487,8 @@ impl Git {
         if tip.is_some() && wanted.ran {
             self.check_out(wanted, claim).await?;
             return Ok(vec![format!(
-                "The agent's folder, {cwd}, is a git worktree of {main}, made again as it was \
-                 gone, on the branch {name} as it is now."
+                "The folder {cwd} is a git worktree of {main}, made again as it was gone, \
+                 on the branch {name} as it is now."
             )]);
         }
         let base = self.base(wanted, listed).await?;
@@ -470,8 +510,7 @@ impl Git {
         }
         self.branch_off(wanted, &base.commit, claim).await?;
         Ok(vec![format!(
-            "The agent's folder, {cwd}, is a git worktree of {main}, on the new branch {name}, \
-             from {}",
+            "The folder {cwd} is a git worktree of {main}, on the new branch {name}, from {}",
             base.said
         )])
     }
@@ -621,6 +660,20 @@ fn failed(args: &[&str], why: String) -> Error {
 /// Whether `path` is a folder, not a link to one, with nothing in it.
 fn empty(path: &Path) -> bool {
     !path.is_symlink() && std::fs::read_dir(path).is_ok_and(|mut held| held.next().is_none())
+}
+
+/// `name`, or with the first number after it that has no other repository's folder in `all`.
+fn free(all: &str, name: &str) -> String {
+    let mut free = name.to_owned();
+    for number in 2.. {
+        let path = format!("{all}{free}");
+        let path = Path::new(&path);
+        if path.symlink_metadata().is_err() || empty(path) {
+            break;
+        }
+        free = format!("{name}-{number}");
+    }
+    free
 }
 
 /// What `listed`, git's list of a repository's worktrees, says of the one at `checkout`.

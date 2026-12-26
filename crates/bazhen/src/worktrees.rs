@@ -1,17 +1,22 @@
-//! The worktrees agents work in: list them, and take one away.
+//! The worktrees agents work in: list them, make a task one more, and take one away.
 
+use std::sync::Arc;
 use std::time::Duration;
 
+use bazhen_protocol::short_ids::called;
+use bazhen_protocol::tasks::TaskDetail;
 use bazhen_protocol::worktrees::{
-    ListedWorktree, RemoveWorktreeRequest, RemoveWorktreeResponse, WorktreesResponse,
+    ListedWorktree, RemoveWorktreeRequest, RemoveWorktreeResponse, WorktreesResponse, WorktreesRoot,
 };
+use bazhen_worktrees::{Git, Plain, to_its_end};
+use serde_json::json;
 
 use crate::args::Parsed;
-use crate::call::{Daemon, Failed};
+use crate::call::{CALL, Daemon, Failed};
 use crate::fmt::{encode_uri_component, printable};
 use crate::lifecycle::{answer, pretty};
 use crate::out::Out;
-use crate::tasks::{Step, need, usage};
+use crate::tasks::{Step, Stop, need, own_task, usage};
 use crate::{Exit, WORKTREES_USAGE};
 
 /// How long the daemon may take, whose git asks each repository's origin and takes folders away.
@@ -21,6 +26,7 @@ const GIT: Duration = Duration::from_mins(11);
 pub(crate) fn run(p: &Parsed, daemon: &Daemon, out: &mut Out) -> Result<Exit, Failed> {
     let removed = match p.word(1).unwrap_or("list") {
         "remove" => remove(p, daemon),
+        "create" => return answer(create(p, daemon), WORKTREES_USAGE, out),
         _ => return answer(list(p, daemon), WORKTREES_USAGE, out),
     };
     let removed = match removed {
@@ -80,6 +86,34 @@ fn line(worktree: &ListedWorktree) -> String {
     };
     let [name, folder] = [&worktree.name, &worktree.folder].map(|text| printable(text));
     format!("{name}  {folder}{branch}  {stays}")
+}
+
+/// Makes the worktree in this process, not the daemon: the repository's own config can name programs
+/// git runs, and those are then its caller's to run.
+fn create(p: &Parsed, daemon: &Daemon) -> Step<String> {
+    takes(p, "create", &["task"], 3)?;
+    let folder = need(p.word(2), "the repository's folder")?;
+    let task = match p.value("task") {
+        Some(task) => {
+            let path = format!("/v1/tasks/{}", encode_uri_component(task));
+            let task: TaskDetail = daemon.get(&path, CALL)?;
+            called(task.short_id.as_ref(), &task.id)
+        }
+        None => own_task(p, daemon)?,
+    };
+    let WorktreesRoot { folder: root } = daemon.get("/v1/worktrees/root", CALL)?;
+    let git = Git::new(Arc::new(Plain::new(std::env::vars_os())), |work| {
+        work();
+        Box::pin(std::future::ready(()))
+    });
+    let at =
+        std::fs::canonicalize(folder).map_err(|err| Stop::Refused(format!("{folder}: {err}")))?;
+    let made = to_its_end(git.beside(&root, &task, &at.to_string_lossy()));
+    let (folder, notice) = made.map_err(|err| Stop::Refused(err.to_string()))?;
+    if p.has("json") {
+        return pretty(&json!({ "folder": folder, "notice": notice }));
+    }
+    Ok(printable(&notice))
 }
 
 fn remove(p: &Parsed, daemon: &Daemon) -> Step<RemoveWorktreeResponse> {

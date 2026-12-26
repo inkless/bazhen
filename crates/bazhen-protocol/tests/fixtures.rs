@@ -72,7 +72,7 @@ use bazhen_protocol::views::{
 use bazhen_protocol::waits::{AgentCondition, ShellCondition, WaitRequest, WaitResponse};
 use bazhen_protocol::wire;
 use bazhen_protocol::worktrees::{
-    RemoveWorktreeRequest, RemoveWorktreeResponse, WorktreesResponse,
+    RemoveWorktreeRequest, RemoveWorktreeResponse, WorktreesResponse, WorktreesRoot,
 };
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -509,6 +509,7 @@ const MESSAGES: &[(&str, RoundTrip)] = &[
     ("TaskDetail", round_trips::<TaskDetail>),
     ("FolderFiles", round_trips::<FolderFiles>),
     ("WorktreesResponse", round_trips::<WorktreesResponse>),
+    ("WorktreesRoot", round_trips::<WorktreesRoot>),
     (
         "RemoveWorktreeRequest",
         round_trips_at_edge::<RemoveWorktreeRequest>,

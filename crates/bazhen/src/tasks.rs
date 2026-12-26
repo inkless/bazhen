@@ -200,6 +200,12 @@ struct Verb<'a> {
     now_ms: i64,
 }
 
+/// The one task the asking agent is assigned.
+pub(crate) fn own_task(p: &Parsed, daemon: &Daemon) -> Step<String> {
+    let now_ms = 0;
+    Verb { p, daemon, now_ms }.own_task()
+}
+
 /// `value`, refused as missing when absent or empty.
 pub(crate) fn need<'v>(value: Option<&'v str>, what: &str) -> Step<&'v str> {
     match value {

@@ -1,0 +1,25 @@
+[
+  {
+    "name": "example 1",
+    "wire": {
+      "folder": "/home/me/.bazhen/worktrees"
+    },
+    "parsed": {
+      "folder": "/home/me/.bazhen/worktrees"
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "wire": {
+      "folder": "/home/me/.bazhen/worktrees",
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "folder": "/home/me/.bazhen/worktrees"
+    }
+  }
+]

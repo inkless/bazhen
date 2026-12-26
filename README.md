@@ -917,15 +917,20 @@ worktrees <project> off` turns this off for a project, and for one start `--no-w
 task's, and `--in LK-213` starts the agent in that task's worktree itself, as to review it. A
 worktree keeps agents out of each other's way; nothing keeps an agent in it.
 
+For a change in another repository, `bazhen worktrees create ~/src/other` makes the task a worktree
+of that one too, `~/.bazhen/worktrees/LK-214/other`, on a branch `LK-214` there, and says where it
+is. So one task can end in a pull request in each. An agent's is of its own task; `--task LK-214`
+names any. The project's setting doesn't count for it.
+
 A worktree stays until it is taken away. `bazhen worktrees list` shows each one and what keeps it,
-and `bazhen worktrees remove LK-214` takes the task's away, and its branch with it, once no agent is
-open there, everything in it is committed and the repository's main branch has it, squashed or not.
+and `bazhen worktrees remove LK-214` takes the task's away, and their branches with them: each once
+no agent of the task is open, everything in it is committed and its repository's main branch has it,
+squashed or not.
 Otherwise it says what would be lost and leaves it all as it is. Files git ignores go with the
 folder and it doesn't say so: what a build left, but also an `.env` an agent wrote there. Only those
-`.worktreeinclude` names keep it, while they differ from the ones in the repository's own folder. An
-agent can remove only the worktree of agents it launched. `--force`, which only you may give,
-removes the folder with what is in it, though not while an agent is open there, and leaves a branch
-whose commits main doesn't have.
+`.worktreeinclude` names keep it, while they differ from the ones in the repository's own folder.
+Any agent can remove one so. `--force`, which only you may give, removes the folder with what is in
+it, though not while an agent is open there, and leaves a branch whose commits main doesn't have.
 
 Claude Code and Codex ask before they first work in a repository you haven't told them to trust, in a
 worktree or not. The agent waits at that question in its terminal, shown as starting, until you
@@ -1173,10 +1178,11 @@ The verbs the web client's agent controls use, for a terminal or a script:
 | `bazhen projects worktrees <project> on\|off`                                                                                                                     | Whether each agent started on a task in it gets a git worktree of its own; on until you turn it off, and the worktrees there are stay                                                                                                                                                                                                                             |
 | `bazhen projects forget <project>`                                                                                                                                | Forget a project; its agents, its folder and what is in it stay as they are                                                                                                                                                                                                                                                                                       |
 | `bazhen worktrees [list]`                                                                                                                                         | The worktrees agents were started in, each with its folder and what keeps it from going                                                                                                                                                                                                                                                                           |
+| `bazhen worktrees create <folder> [--task <task>]`                                                                                                                | One more worktree for a task, of the repository `<folder>` is in                                                                                                                                                                                                                                                                                                  |
 | `bazhen worktrees remove <task> [--force]`                                                                                                                        | Take a task's worktree away, and its branch, where nothing would be lost; `--force` though something would                                                                                                                                                                                                                                                        |
 | `bazhen events follow [--after <event>]`                                                                                                                          | Each event as it happens, until Ctrl-C; it tries again while the daemon is away                                                                                                                                                                                                                                                                                   |
 
-All but `shells list`, which only reads, and the two on worktrees are yours alone: the daemon
+All but `shells list`, which only reads, and those on worktrees are yours alone: the daemon
 refuses them to an agent, and the CLI prints its refusal. A command acts on the agent or shell as `/v1/state` shows it at that
 moment, by its id; if it moved on before the command arrived, the daemon refuses it as stale and
 the CLI doesn't send it again. Only a start whose call ended unanswered is asked after, as below.

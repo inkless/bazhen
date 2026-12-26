@@ -529,7 +529,7 @@ fn composes_each_shipped_prompt_byte_for_byte_as_it_is_recorded_here() {
         ),
         (
             "launch worker",
-            "edcbde5c1b1becd657f77991cfe699e3267c81749a14bcf77139d91cacd4e7bf",
+            "f56413daefb840360e330cb2b9c39bc12cabfbf7f0e6a46f75258075df1e3b99",
         ),
         (
             "launch reviewer",

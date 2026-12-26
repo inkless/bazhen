@@ -3,20 +3,12 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::task::{Context, Poll, Waker};
 
 use super::*;
+use crate::to_its_end as at_once;
 
+mod beside;
 mod gone;
-
-/// Runs what never waits for anything, as [`Plain`] doesn't.
-fn at_once<T>(work: impl Future<Output = T>) -> T {
-    let mut context = Context::from_waker(Waker::noop());
-    match std::pin::pin!(work).poll(&mut context) {
-        Poll::Ready(done) => done,
-        Poll::Pending => panic!("it waited"),
-    }
-}
 
 /// A repository `app` and the `origin` it was cloned from, in a home with no git config.
 struct Repo {
@@ -202,7 +194,7 @@ fn a_new_worktree_starts_from_origins_branch_as_it_is_now_and_moves_nothing_of_t
     assert_eq!(
         repo.first(),
         format!(
-            "The agent's folder, {}, is a git worktree of {}, on the new branch LK-1, from \
+            "The folder {} is a git worktree of {}, on the new branch LK-1, from \
              origin's trunk as it is now.",
             repo.at("trees/LK-1/app"),
             repo.at("app")

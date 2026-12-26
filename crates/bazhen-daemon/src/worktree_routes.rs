@@ -9,7 +9,7 @@ use axum::response::{IntoResponse, Response};
 use bazhen_protocol::edge::{OBJECT_RULE, edge, is_object};
 use bazhen_protocol::ids::AgentId;
 use bazhen_protocol::worktrees::{
-    ListedWorktree, RemoveWorktreeRequest, RemoveWorktreeResponse, WorktreesResponse,
+    ListedWorktree, RemoveWorktreeRequest, RemoveWorktreeResponse, WorktreesResponse, WorktreesRoot,
 };
 use bazhen_store::InFolder;
 use bazhen_worktrees::{Error, Git, Main, Owner, Place, by_hand};
@@ -20,6 +20,17 @@ use crate::callers::{Caller, caller_of};
 use crate::routes::{PathId, Shared};
 use crate::worktrees::Worktrees;
 use crate::writer::Writer;
+
+/// `GET /v1/worktrees/root`.
+pub(crate) async fn root(State(shared): State<Shared>) -> Response {
+    match agents_of(&shared) {
+        Ok(agents) => {
+            let folder = agents.worktrees().root();
+            axum::Json(WorktreesRoot { folder }).into_response()
+        }
+        Err(err) => refusal(&err),
+    }
+}
 
 /// `GET /v1/worktrees`.
 pub(crate) async fn list(State(shared): State<Shared>) -> Response {
@@ -32,7 +43,7 @@ pub(crate) async fn list(State(shared): State<Shared>) -> Response {
     let mut mains = HashMap::new();
     let mut listed = Vec::new();
     for place in all(worktrees.root()).await {
-        let there = match who_is_in(&shared.store, place.checkout()).await {
+        let there = match who_is_in(&shared.store, &place).await {
             Ok(there) => there,
             Err(err) => return refusal(&err),
         };
@@ -58,7 +69,7 @@ pub(crate) async fn remove(
     };
     // To its end though its caller goes, as between the folder and its branch.
     let removed = agents.completing(|agents| async move {
-        removed(&shared.store, agents.worktrees(), &name, by, forced).await
+        removed(&shared.store, agents.worktrees(), &name, forced).await
     });
     match removed.await {
         Ok(removed) => axum::Json(removed).into_response(),
@@ -87,19 +98,12 @@ async fn removed(
     store: &Writer,
     worktrees: &Worktrees,
     name: &str,
-    by: Option<AgentId>,
     forced: bool,
 ) -> Result<RemoveWorktreeResponse, AgentError> {
     let mut places = all(worktrees.root()).await;
     places.retain(|place| place.name.eq_ignore_ascii_case(name));
     if places.is_empty() {
         return Err(AgentError::NoWorktree(name.to_owned()));
-    }
-    // Each before any goes, so a refusal never hides what went.
-    if let Some(by) = &by {
-        for place in &places {
-            check_launched(store, by, &place.checkout()).await?;
-        }
     }
     let mut answer = RemoveWorktreeResponse::default();
     for place in places {
@@ -111,7 +115,7 @@ async fn removed(
             }
         };
         let free = async {
-            let there = who_is_in(store, place.checkout()).await;
+            let there = who_is_in(store, &place).await;
             let held = held_by(&there.map_err(|err| err.to_string())?);
             if !held.is_empty() {
                 return Err(held.join("; "));
@@ -190,9 +194,12 @@ async fn owner_of(place: &Place) -> Result<Owner, Error> {
     })
 }
 
-async fn who_is_in(store: &Writer, folder: String) -> Result<InFolder, AgentError> {
+/// Who is in any of the worktrees made for what `place` was, as an agent works in all of them
+/// wherever it was started.
+async fn who_is_in(store: &Writer, place: &Place) -> Result<InFolder, AgentError> {
+    let (folder, name) = (place.all_of_its_name(), place.name.clone());
     Ok(store
-        .run(move |store| store.reads().who_is_in(&folder))
+        .run(move |store| store.reads().who_is_in(&folder, &name))
         .await??)
 }
 
@@ -207,24 +214,6 @@ fn held_by(there: &InFolder) -> Vec<String> {
         .iter()
         .map(|name| format!("shell {name} is open in it"));
     agents.chain(shells).collect()
-}
-
-/// Refuses the agent `by` what isn't a worktree of agents it launched alone.
-async fn check_launched(store: &Writer, by: &AgentId, folder: &str) -> Result<(), AgentError> {
-    let folder = folder.to_owned();
-    let launchers = store
-        .run(move |store| store.reads().launchers_in(&folder))
-        .await??;
-    if launchers.is_empty()
-        || launchers
-            .iter()
-            .any(|one| one.as_deref() != Some(by.as_str()))
-    {
-        return Err(AgentError::Forbidden(
-            "an agent can remove only a worktree of agents it launched".to_owned(),
-        ));
-    }
-    Ok(())
 }
 
 #[cfg(test)]
@@ -348,7 +337,7 @@ mod tests {
     }
 
     #[test]
-    fn an_agent_removes_only_a_worktree_of_agents_it_launched_and_never_by_force() {
+    fn an_agent_removes_any_worktree_but_never_by_force() {
         let there = There::new();
         there.set("state", "closed");
         let by = there.f.launched_by(None, "k-2");
@@ -357,8 +346,6 @@ mod tests {
             (status, answer["error"].clone())
         };
         let forbidden = (403, serde_json::json!("forbidden"));
-        assert_eq!(refused("{}"), forbidden);
-        there.set("launched_by", by.as_str());
         assert_eq!(refused(r#"{"force":true}"#), forbidden);
         assert!(Path::new(&there.folder()).exists());
         assert_eq!(there.remove(Some(&by), "LK-1", "{}").0, 200);
@@ -366,20 +353,42 @@ mod tests {
     }
 
     #[test]
-    fn none_of_a_tasks_worktrees_goes_for_an_agent_that_may_not_remove_them_all() {
+    fn a_worktree_no_agent_was_started_in_stays_and_goes_with_the_others_of_its_task() {
         let there = There::new();
-        there.set("state", "closed");
-        let by = there.f.launched_by(None, "k-2");
-        there.set("launched_by", by.as_str());
         let other = format!("{}/worktrees/LK-1/shop", there.home());
-        let repo = Path::new(&there.home()).join("repo");
-        git(
-            &repo,
-            &["worktree", "add", "--quiet", "-b", "other", &other],
+        let shop = Path::new(&there.home()).join("shop");
+        std::fs::create_dir(&shop).unwrap();
+        repository(&shop);
+        git(&shop, &["worktree", "add", "--quiet", "-b", "LK-1", &other]);
+        let folders = [there.folder(), other];
+        let still = || folders.each_ref().map(|folder| Path::new(folder).exists());
+
+        // An agent works in all of them, wherever it was started.
+        for cwd in [&folders[0], &shop.to_string_lossy().into_owned()] {
+            there.set("cwd", cwd);
+            let keeps = there.listed().into_iter().map(|one| one.keeps);
+            let open = || vec!["agent LK-1 isn't closed".to_owned()];
+            assert_eq!(keeps.collect::<Vec<_>>(), [open(), open()]);
+            let (_, answer) = there.remove(None, "LK-1", "{}");
+            assert_eq!(answer["kept"].as_array().map(Vec::len), Some(2), "{answer}");
+        }
+
+        there.set("state", "closed");
+        there.set("cwd", &folders[0]);
+        let (_, answer) = there.remove(None, "LK-1", "{}");
+        assert_eq!(answer["kept"], serde_json::json!([]));
+        assert_eq!(still(), [false, false]);
+    }
+
+    #[test]
+    fn says_which_folder_the_worktrees_are_in() {
+        let there = There::new();
+        let (status, body) = answered(root(State(there.shared.clone())));
+        let folder = format!("{}/worktrees", there.home());
+        assert_eq!(
+            (status, body),
+            (200, serde_json::json!({ "folder": folder }))
         );
-        assert_eq!(there.remove(Some(&by), "LK-1", "{}").0, 403);
-        let still = [there.folder(), other].map(|folder| Path::new(&folder).exists());
-        assert_eq!(still, [true, true]);
     }
 
     #[test]
