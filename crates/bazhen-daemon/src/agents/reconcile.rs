@@ -826,6 +826,9 @@ impl Agents {
         if found.is_none() && !self.absent(&was).await {
             return Err(Unsettled::Unproven);
         }
+        if found.is_none() && was.state == AgentState::Closing {
+            self.stopped(id).await?;
+        }
         let unheld = unheld().map_err(|err| {
             AgentError::Internal(format!("no token can be made that no one holds: {err}"))
         })?;

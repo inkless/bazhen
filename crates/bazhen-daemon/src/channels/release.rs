@@ -4,20 +4,26 @@
 //! or fails to start on one, the daemon stops being told of it ([`Session::release`]). A session
 //! let go is kept by its harness, and a respawn picks it up again.
 //!
+//! The server runs an agent's turns, not the program in its terminal, so once that program has
+//! ended the daemon has the server end what the agent left running there, its subagents' too
+//! ([`Session::stop`]). A start on the same session waits for that ([`Releases::settled`]).
+//!
 //! [`Session::release`]: bazhen_harness::Session::release
+//! [`Session::stop`]: bazhen_harness::Session::stop
 
+use std::convert::Infallible;
 use std::sync::{Arc, Mutex as StdMutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use bazhen_harness::{Reloaded, ServerId, SessionKey};
+use bazhen_harness::{Reloaded, ServerId, Session, SessionKey};
 use bazhen_protocol::ids::AgentId;
 use bazhen_protocol::mail::MailboxState;
-use tokio::sync::Notify;
+use tokio::sync::{Mutex, Notify, mpsc};
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
 use super::reload::Clocks;
-use crate::channel::reconnect::Locked;
+use crate::channel::reconnect::{Locked, Pickup};
 use crate::channel::rpc::Rpc;
 use crate::routes::Shared;
 
@@ -27,6 +33,10 @@ const AGAIN: Duration = Duration::from_secs(60);
 /// The same where an agent may be on a session the daemon isn't told of.
 const SOON: Duration = Duration::from_secs(1);
 
+/// How long a server may take to let go of an ended agent's session and end what runs there, and
+/// how long a close waits for that.
+const STOPPED_WITHIN: Duration = Duration::from_secs(3);
+
 /// A session an agent is off, or is back on.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Left {
@@ -35,15 +45,38 @@ struct Left {
     moved: Option<AgentId>,
     /// Whether the daemon may not be told of it now, so an agent found on it has it picked up.
     untold: bool,
+    /// Whether what its agent left running there is still to be ended. The server is asked once, and
+    /// only after a read that finds no agent on the session.
+    stop: bool,
 }
 
 /// What is asked of a server's sessions.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Asked {
     /// The session the agent is bound to, on whichever server, once that is read.
-    Of { agent: AgentId, untold: bool },
+    Of {
+        agent: AgentId,
+        untold: bool,
+        stop: bool,
+    },
     /// This one.
     Session(Left),
+}
+
+/// What is asked, with what is dropped once it was tried.
+#[derive(Debug)]
+struct Ask {
+    asked: Asked,
+    tried: Option<mpsc::Sender<Infallible>>,
+}
+
+/// A server whose sessions [`drive`] lets go.
+#[derive(Debug)]
+struct Queue {
+    server: ServerId,
+    asked: Vec<Ask>,
+    /// Held while what runs in one of its sessions is ended.
+    stopping: Arc<Mutex<()>>,
 }
 
 /// What is asked and isn't settled yet, when it is tried again, and the tries that failed.
@@ -66,7 +99,7 @@ fn keep(waiting: &mut Vec<Waiting>, new: Waiting) {
 /// The sessions agents are off, not yet let go, of each server whose sessions [`drive`] lets go.
 #[derive(Debug)]
 pub(crate) struct Releases {
-    asked: StdMutex<Vec<(ServerId, Vec<Asked>)>>,
+    queues: StdMutex<Vec<Queue>>,
     due: Notify,
     again: Duration,
 }
@@ -97,22 +130,26 @@ impl Releases {
     /// Releases that try a session again after `again`.
     pub(crate) fn timed(again: Duration) -> Self {
         Self {
-            asked: StdMutex::default(),
+            queues: StdMutex::default(),
             due: Notify::new(),
             again,
         }
     }
 
-    fn asked(&self) -> MutexGuard<'_, Vec<(ServerId, Vec<Asked>)>> {
-        self.asked.lock().unwrap_or_else(PoisonError::into_inner)
+    fn queues(&self) -> MutexGuard<'_, Vec<Queue>> {
+        self.queues.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Keeps what is asked of `server` from now on, for its [`drive`]. What is asked of any other
     /// is dropped: nothing is told of its sessions.
     pub(super) fn serve(&self, server: ServerId) {
-        let mut asked = self.asked();
-        if !asked.iter().any(|(served, _)| *served == server) {
-            asked.push((server, Vec::new()));
+        let mut queues = self.queues();
+        if !queues.iter().any(|queue| queue.server == server) {
+            queues.push(Queue {
+                server,
+                asked: Vec::new(),
+                stopping: Arc::default(),
+            });
         }
     }
 
@@ -126,50 +163,96 @@ impl Releases {
         self.ask(server, session, None);
     }
 
-    /// `agent` ended on the session it is bound to.
+    /// `agent` is being closed on the session it is bound to, its program perhaps still up.
+    pub(crate) fn closing(&self, agent: &AgentId) {
+        self.ask_of(agent, false, false);
+    }
+
+    /// `agent`'s program ended on the session it is bound to.
     pub(crate) fn ended(&self, agent: &AgentId) {
-        self.ask_of(agent, false);
+        self.ask_of(agent, false, true);
+    }
+
+    /// The same of an agent bound to a session of `server`'s, waiting until what it left running
+    /// was ended, or [`STOPPED_WITHIN`].
+    pub(crate) async fn stopped(&self, server: &ServerId, agent: &AgentId) {
+        let (tried, mut trying) = mpsc::channel(1);
+        let asked = Asked::Of {
+            agent: agent.clone(),
+            untold: false,
+            stop: true,
+        };
+        self.push(server, asked, Some(tried));
+        if tokio::time::timeout(STOPPED_WITHIN, trying.recv())
+            .await
+            .is_err()
+        {
+            tracing::warn!("bazhen: agent {agent} closes, though what it ran may still go on");
+        }
+    }
+
+    /// Waits while what runs in a session of `server`'s is ended. An agent recorded as starting on
+    /// one before this is asked has nothing it runs there ended after.
+    pub(crate) async fn settled(&self, server: &ServerId) {
+        if let Some(stopping) = self.stopping(server) {
+            drop(stopping.lock().await);
+        }
+    }
+
+    fn stopping(&self, server: &ServerId) -> Option<Arc<Mutex<()>>> {
+        let queues = self.queues();
+        let queue = queues.iter().find(|queue| queue.server == *server)?;
+        Some(Arc::clone(&queue.stopping))
     }
 
     /// `agent` is on its session again without having asked its server for it, so the session may
     /// have been let go.
     pub(crate) fn back(&self, agent: &AgentId) {
-        self.ask_of(agent, true);
+        self.ask_of(agent, true, false);
     }
 
     fn ask(&self, server: &ServerId, session: String, moved: Option<AgentId>) {
-        let mut asked = self.asked();
-        if let Some((_, asked)) = asked.iter_mut().find(|(served, _)| served == server) {
-            asked.push(Asked::Session(Left {
-                session: SessionKey(session),
-                moved,
-                untold: false,
-            }));
+        let asked = Asked::Session(Left {
+            session: SessionKey(session),
+            moved,
+            untold: false,
+            stop: false,
+        });
+        self.push(server, asked, None);
+    }
+
+    /// Nothing is kept for a server that isn't served, and `tried` is dropped at once.
+    fn push(&self, server: &ServerId, asked: Asked, tried: Option<mpsc::Sender<Infallible>>) {
+        let mut queues = self.queues();
+        if let Some(queue) = queues.iter_mut().find(|queue| queue.server == *server) {
+            queue.asked.push(Ask { asked, tried });
             self.due.notify_waiters();
         }
     }
 
-    fn ask_of(&self, agent: &AgentId, untold: bool) {
-        for (_, asked) in self.asked().iter_mut() {
-            asked.push(Asked::Of {
+    fn ask_of(&self, agent: &AgentId, untold: bool, stop: bool) {
+        for queue in self.queues().iter_mut() {
+            let asked = Asked::Of {
                 agent: agent.clone(),
                 untold,
-            });
+                stop,
+            };
+            queue.asked.push(Ask { asked, tried: None });
         }
         self.due.notify_waiters();
     }
 
     /// What was asked of `server`, once anything was.
-    async fn next(&self, server: &ServerId) -> Vec<Asked> {
+    async fn next(&self, server: &ServerId) -> Vec<Ask> {
         loop {
             // Enabled before the sessions are read, so one asked after the read wakes it.
             let mut notified = std::pin::pin!(self.due.notified());
             notified.as_mut().enable();
             let left = self
-                .asked()
+                .queues()
                 .iter_mut()
-                .find(|(served, _)| served == server)
-                .map(|(_, asked)| std::mem::take(asked));
+                .find(|queue| queue.server == *server)
+                .map(|queue| std::mem::take(&mut queue.asked));
             if let Some(left) = left.filter(|left| !left.is_empty()) {
                 return left;
             }
@@ -191,7 +274,7 @@ pub(super) async fn drive(shared: Shared, clocks: Arc<Clocks>, stop: Cancellatio
                 None => std::future::pending().await,
             }
         };
-        let due: Vec<(u32, Asked)> = tokio::select! {
+        let due: Vec<(u32, Ask)> = tokio::select! {
             () = stop.cancelled() => return,
             asked = releases.next(clocks.server()) => {
                 asked.into_iter().map(|asked| (0, asked)).collect()
@@ -201,12 +284,16 @@ pub(super) async fn drive(shared: Shared, clocks: Arc<Clocks>, stop: Cancellatio
                 let (due, later) = waiting.into_iter().partition(|waits| waits.at <= now);
                 waiting = later;
                 let due: Vec<Waiting> = due;
-                due.into_iter().map(|waits| (waits.failed, waits.asked)).collect()
+                due.into_iter()
+                    .map(|waits| (waits.failed, Ask { asked: waits.asked, tried: None }))
+                    .collect()
             }
         };
-        for (failed, mut asked) in due {
-            let tried = settle(&shared, &clocks, &mut asked);
-            let later = match stop.run_until_cancelled(tried).await {
+        for (failed, Ask { mut asked, tried }) in due {
+            let trying = settle(&shared, &clocks, &mut asked);
+            let done = stop.run_until_cancelled(trying).await;
+            drop(tried);
+            let later = match done {
                 None => return,
                 Some(Ok(())) => continue,
                 Some(Err(later)) => later,
@@ -233,7 +320,12 @@ pub(super) async fn drive(shared: Shared, clocks: Arc<Clocks>, stop: Cancellatio
 
 /// One try at what is `asked`, which names its session from the first read of it on.
 async fn settle(shared: &Shared, clocks: &Arc<Clocks>, asked: &mut Asked) -> Result<(), Later> {
-    if let Asked::Of { agent, untold } = asked {
+    if let Asked::Of {
+        agent,
+        untold,
+        stop,
+    } = asked
+    {
         let bound = bound_to(shared, clocks.server(), agent).await;
         let bound = bound.map_err(|why| Later {
             wait: SOON,
@@ -246,6 +338,7 @@ async fn settle(shared: &Shared, clocks: &Arc<Clocks>, asked: &mut Asked) -> Res
             session,
             moved: None,
             untold: *untold,
+            stop: *stop,
         });
     }
     match asked {
@@ -279,7 +372,8 @@ async fn bound_to(
 ///
 /// An agent started again meanwhile records that before it asks for its session, but its asking
 /// doesn't wait for the lock: so who is on it is read again after, and one that is has the session
-/// picked up again.
+/// picked up again. It does wait while what runs there is ended ([`Releases::settled`]), so its own
+/// turn never is.
 async fn let_go(shared: &Shared, clocks: &Arc<Clocks>, left: &mut Left) -> Result<(), Later> {
     let server = clocks.server();
     let again = shared.hooks.releases.again;
@@ -302,12 +396,18 @@ async fn let_go(shared: &Shared, clocks: &Arc<Clocks>, left: &mut Left) -> Resul
     let Some(on) = locked.on() else {
         return Ok(());
     };
+    let stopping = match shared.hooks.releases.stopping(server) {
+        Some(stopping) if left.stop => Some(stopping.lock_owned().await),
+        _ => None,
+    };
+    let stopped_by = Instant::now() + STOPPED_WITHIN;
     // Read under the lock, so a move onto it can't come between.
     let wait = if left.untold { SOON } else { again };
     if let Some(agent) = on_it(shared, server, &left.session)
         .await
         .map_err(failed(wait))?
     {
+        drop(stopping);
         if left.untold {
             let picked_up = pick_up(shared, clocks, &mut locked, on, agent, left).await;
             return picked_up.map_err(failed(SOON));
@@ -327,16 +427,56 @@ async fn let_go(shared: &Shared, clocks: &Arc<Clocks>, left: &mut Left) -> Resul
     };
     left.untold = true;
     let released = session.release(&left.session, &pickup).await;
+    let mut back = on_it(shared, server, &left.session).await;
+    if left.stop && matches!(back, Ok(None)) {
+        left.stop = false;
+        let stopped = stop(shared, server, session, &pickup, &left.session);
+        let stopped = tokio::time::timeout_at(stopped_by, stopped).await;
+        if let Err(why) = stopped.unwrap_or_else(|_| Err("no answer in time".to_owned())) {
+            let of = &left.session.0;
+            tracing::warn!("bazhen: what ran in {server}'s session {of} may still go on: {why}");
+        }
+        back = on_it(shared, server, &left.session).await;
+    }
+    drop(stopping);
     pickup.ended(None);
-    match on_it(shared, server, &left.session)
-        .await
-        .map_err(failed(SOON))?
-    {
+    match back.map_err(failed(SOON))? {
         Some(agent) => pick_up(shared, clocks, &mut locked, on, agent, left)
             .await
             .map_err(failed(SOON)),
         None => released.map_err(|err| failed(again)(err.to_string())),
     }
+}
+
+/// Ends what runs in `left`, then in the sessions of its subagents, which go on without it. One
+/// that an agent is on is that agent's. The first of what failed is told, once the rest was asked.
+async fn stop(
+    shared: &Shared,
+    server: &ServerId,
+    session: &mut dyn Session,
+    pickup: &Pickup<'_>,
+    left: &SessionKey,
+) -> Result<(), String> {
+    let mut stopped = session
+        .stop(left, pickup)
+        .await
+        .map_err(|err| err.to_string());
+    let subagents = session
+        .subagents(left, pickup)
+        .await
+        .map_err(|err| err.to_string());
+    for subagent in subagents.as_ref().map_or(&[][..], Vec::as_slice) {
+        let ended = match on_it(shared, server, subagent).await {
+            Ok(None) => session
+                .stop(subagent, pickup)
+                .await
+                .map_err(|err| err.to_string()),
+            Ok(Some(_)) => Ok(()),
+            Err(why) => Err(why),
+        };
+        stopped = stopped.and(ended);
+    }
+    stopped.and(subagents.map(drop))
 }
 
 /// Has the server tell the daemon of `left` again, for `agent` on it: now, or on its clock where
@@ -427,11 +567,29 @@ mod tests {
             releases.unused(&server, "s-1".to_owned());
         }
         let kept: Vec<_> = releases
-            .asked()
+            .queues()
             .iter()
-            .map(|(server, left)| (server.clone(), left.len()))
+            .map(|queue| (queue.server.clone(), queue.asked.len()))
             .collect();
         assert_eq!(kept, [(codex, 1), (through("mine"), 2)]);
+    }
+
+    #[test]
+    fn a_close_waits_on_no_server_but_its_agents_own() {
+        let codex = ServerId::own(HarnessId::Codex);
+        let releases = Releases::default();
+        releases.serve(codex.clone());
+        let agent = AgentId::mint(0, [0; 16]);
+        let waited = crate::testing::paused().block_on(async {
+            let mut waited = Vec::new();
+            for server in [ServerId::own(HarnessId::ClaudeCode), codex] {
+                let from = Instant::now();
+                releases.stopped(&server, &agent).await;
+                waited.push(from.elapsed() >= STOPPED_WITHIN);
+            }
+            waited
+        });
+        assert_eq!(waited, [false, true]);
     }
 
     fn waiting(at: Instant, session: &str) -> Waiting {
@@ -439,6 +597,7 @@ mod tests {
             session: SessionKey(session.to_owned()),
             moved: None,
             untold: true,
+            stop: false,
         });
         Waiting {
             at,

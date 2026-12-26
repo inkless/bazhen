@@ -780,6 +780,9 @@ impl Agents {
         reach_through(&request, again.channel)
             .await
             .map_err(Failed::Harness)?;
+        if again.session.is_some() {
+            self.deps.hooks.releases.settled(&server).await;
+        }
         let channel = again.channel.map(|c| c as &dyn ChannelPort);
         let start = || match again.session {
             Some(session) => harness.resume(&request, session, channel).ok_or_else(|| {

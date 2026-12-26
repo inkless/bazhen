@@ -15,8 +15,8 @@ use bazhen_protocol::agent_events::{
     AgentRespawnRejected, RelaunchRejectedReason, RespawnRejectedReason,
 };
 use bazhen_protocol::agents::{
-    ActivityValue, ExitStatus, LaunchAgentRequest, LaunchAgentResponse, RelaunchAgentRequest,
-    RespawnAgentRequest, UsageLimit,
+    ActivityValue, AgentCommandResponse, CloseAgentRequest, ExitStatus, LaunchAgentRequest,
+    LaunchAgentResponse, RelaunchAgentRequest, RespawnAgentRequest, UsageLimit,
 };
 use bazhen_protocol::ids::{AttentionId, MessageId, TerminalId};
 use bazhen_protocol::mail::MailboxState;
@@ -3879,6 +3879,45 @@ fn asked_of(asked: &Value) -> (Value, Value) {
     (asked["method"].clone(), asked["params"]["threadId"].clone())
 }
 
+/// Answers what the daemon asks until it asks no more, a list of a thread's subagents with
+/// `subagents`: the method and thread of each but a read of Codex's config.
+async fn all_asked(server: &mut Server, subagents: &[&str]) -> Vec<String> {
+    let mut all = Vec::new();
+    let mut asked = told(server).await;
+    while let Some(method) = asked["method"].as_str() {
+        let params = &asked["params"];
+        let thread = params["threadId"]
+            .as_str()
+            .or(params["ancestorThreadId"].as_str());
+        if method != "config/read" {
+            all.push(format!("{method} {}", thread.unwrap_or_default()));
+        }
+        let result = match method {
+            "thread/list" => {
+                let data: Vec<Value> = subagents
+                    .iter()
+                    .map(|id| json!({ "id": id, "status": { "type": "active" } }))
+                    .collect();
+                json!({ "data": data, "nextCursor": null })
+            }
+            "thread/resume" => json!({ "thread": { "id": thread, "status": { "type": "idle" } } }),
+            "config/read" => json!({ "config": {}, "origins": {} }),
+            _ => json!({}),
+        };
+        say(server, json!({ "id": asked["id"], "result": result })).await;
+        let next = tokio::time::timeout(KEPT, crate::testing::heard(server)).await;
+        asked = next.unwrap_or_default();
+    }
+    all
+}
+
+/// What the daemon asks to end what runs on `thread`, as [`all_asked`] says it.
+fn stop_of(thread: &str) -> Vec<String> {
+    ["turn/interrupt", "thread/backgroundTerminals/clean"]
+        .map(|method| format!("{method} {thread}"))
+        .to_vec()
+}
+
 fn let_go_of(thread: &str) -> (Value, Value) {
     (json!("thread/unsubscribe"), json!(thread))
 }
@@ -3963,11 +4002,183 @@ fn tries_again_to_let_go_of_a_thread_its_server_refused_to() {
         let first = told(&mut server).await;
         let error = json!({ "code": -32600, "message": "not now" });
         say(&mut server, json!({ "id": first["id"], "error": error })).await;
-        let again = told(&mut server).await;
-        unsubscribed(&mut server, &again).await;
-        (asked_of(&again), quiet(&mut server).await)
+        all_asked(&mut server, &[]).await
     });
-    assert_eq!(again, (let_go_of(STUB_SESSION), true));
+    let mut asked = stop_of(STUB_SESSION);
+    asked.push(format!("thread/list {STUB_SESSION}"));
+    asked.push(format!("thread/unsubscribe {STUB_SESSION}"));
+    assert_eq!(again, asked);
+}
+
+#[test]
+fn ends_what_an_ended_agent_left_running_and_then_what_its_subagents_did() {
+    let f = releasing();
+    let asked = runtime().block_on(async {
+        let mut server = releasing_up(&f).await;
+        exits(&f, &f.agent).await;
+        all_asked(&mut server, &["t-younger", "t-older"]).await
+    });
+    let mut all = vec![format!("thread/unsubscribe {STUB_SESSION}")];
+    all.extend(stop_of(STUB_SESSION));
+    all.push(format!("thread/list {STUB_SESSION}"));
+    all.extend(stop_of("t-older"));
+    all.extend(stop_of("t-younger"));
+    assert_eq!(asked, all);
+}
+
+#[test]
+fn ends_nothing_on_a_subagents_thread_another_agent_is_on() {
+    let f = releasing();
+    let bob = f.launched("k-2", "bob");
+    f.set_on(
+        &bob,
+        "external_ref = json_set(external_ref, '$.id', 't-bob')",
+    );
+    let asked = runtime().block_on(async {
+        let mut server = releasing_up(&f).await;
+        exits(&f, &f.agent).await;
+        all_asked(&mut server, &["t-other", "t-bob"]).await
+    });
+    let after: Vec<String> = asked
+        .into_iter()
+        .skip_while(|asked| !asked.starts_with("thread/list"))
+        .skip(1)
+        .collect();
+    assert_eq!(after, stop_of("t-other"));
+}
+
+#[test]
+fn ends_nothing_an_agent_being_closed_runs_while_its_program_may_be_up() {
+    let f = releasing();
+    let asked = runtime().block_on(async {
+        let mut server = releasing_up(&f).await;
+        records(&f, &f.agent, AgentChange::Closing).await;
+        all_asked(&mut server, &[]).await
+    });
+    assert_eq!(asked, [format!("thread/unsubscribe {STUB_SESSION}")]);
+}
+
+/// Its turn would be ended for the one before it otherwise.
+#[test]
+fn starts_an_agent_again_on_its_thread_only_once_what_it_left_running_there_is_ended() {
+    let f = releasing();
+    let (waited, asked) = runtime().block_on(async {
+        let mut server = releasing_up(&f).await;
+        let generation = {
+            let reader = f.shared.store.reader().unwrap();
+            let found = reader.reads().agent_terminal(f.agent.as_str()).unwrap();
+            found.unwrap().generation.unwrap()
+        };
+        records(&f, &f.agent, AgentChange::Lost).await;
+        let off = told(&mut server).await;
+        unsubscribed(&mut server, &off).await;
+        let ending = told(&mut server).await;
+        assert_eq!(ending["method"], "turn/interrupt", "{ending}");
+        let agents = Arc::clone(f.shared.agents.as_ref().unwrap());
+        let relaunch = RelaunchAgentRequest {
+            idempotency_key: "k-3".to_owned(),
+            generation,
+            theme: None,
+            fresh: None,
+            launcher_digest: None,
+        };
+        let agent = f.agent.clone();
+        f.tracker.spawn(async move {
+            let replaced = |_| -> BoxFuture<'static, ()> { Box::pin(async {}) };
+            agents
+                .relaunch(agent.as_str(), &relaunch, None, replaced)
+                .await
+        });
+        let waited = quiet(&mut server).await;
+        say(&mut server, json!({ "id": ending["id"], "result": {} })).await;
+        (waited, all_asked(&mut server, &[]).await)
+    });
+    let first: Vec<&str> = asked.iter().take(3).map(String::as_str).collect();
+    let [_, commands] = <[String; 2]>::try_from(stop_of(STUB_SESSION)).unwrap();
+    assert_eq!(
+        (waited, first),
+        (
+            true,
+            vec![
+                commands.as_str(),
+                &format!("thread/list {STUB_SESSION}"),
+                &format!("thread/resume {STUB_SESSION}"),
+            ]
+        )
+    );
+}
+
+/// An agent of [`releasing`]'s, launched on the thread `t-new`, being closed: its server's side,
+/// once the daemon has asked it to end the agent's turn, the request, and the close.
+async fn closing_on_a_turn(
+    f: &Fixture,
+) -> (
+    Server,
+    Value,
+    AgentId,
+    JoinHandle<Result<AgentCommandResponse, AgentError>>,
+) {
+    let mut server = releasing_up(f).await;
+    let launched = f.launching("k-2");
+    started_thread(&mut server, "t-new").await;
+    let agent = within(LIMIT, launched).await.unwrap().unwrap().agent_id;
+    let agents = Arc::clone(f.shared.agents.as_ref().unwrap());
+    let close = CloseAgentRequest {
+        idempotency_key: "k-3".to_owned(),
+        generation: 0,
+        force: None,
+        keep_shells: None,
+        confirm_busy: None,
+        confirmed_busy: None,
+    };
+    let closed = agent.clone();
+    let closing = f
+        .tracker
+        .spawn(async move { agents.close(closed.as_str(), &close, None).await });
+    loop {
+        let asked = told(&mut server).await;
+        if asked["method"] != "thread/unsubscribe" {
+            return (server, asked, agent, closing);
+        }
+        unsubscribed(&mut server, &asked).await;
+    }
+}
+
+fn state_of(f: &Fixture, agent: &AgentId) -> Option<String> {
+    let reader = f.shared.store.reader().unwrap();
+    reader.reads().agent_state(agent.as_str()).unwrap()
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn records_an_agent_closed_only_once_its_turn_and_commands_are_ended() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let f = releasing();
+    let seen = runtime().block_on(async {
+        let (mut server, ending, agent, closing) = closing_on_a_turn(&f).await;
+        assert_eq!(ending["method"], "turn/interrupt", "{ending}");
+        let waited = quiet(&mut server).await && !closing.is_finished();
+        let before = state_of(&f, &agent);
+        say(&mut server, json!({ "id": ending["id"], "result": {} })).await;
+        all_asked(&mut server, &[]).await;
+        within(LIMIT, closing).await.unwrap().unwrap();
+        (waited, before, state_of(&f, &agent))
+    });
+    let state = |state: &str| Some(state.to_owned());
+    assert_eq!(seen, (true, state("closing"), state("closed")));
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn closes_an_agent_whose_server_never_says_its_turn_is_ended() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let f = releasing();
+    let closed = runtime().block_on(async {
+        let (_server, _ending, agent, closing) = closing_on_a_turn(&f).await;
+        let closed = tokio::time::timeout(SETTLES, closing).await.is_ok();
+        (closed, state_of(&f, &agent))
+    });
+    assert_eq!(closed, (true, Some("closed".to_owned())));
 }
 
 /// The next request but a read of Codex's config, which is answered; null when none comes.
@@ -4016,8 +4227,7 @@ fn picks_a_thread_up_again_once_its_exited_agents_process_is_found_running() {
     let asked = runtime().block_on(async {
         let mut server = releasing_up(&f).await;
         exits(&f, &f.agent).await;
-        let off = told(&mut server).await;
-        unsubscribed(&mut server, &off).await;
+        all_asked(&mut server, &[]).await;
         // Until the daemon has seen that nobody is on it, which would find the agent back itself.
         let let_go = quiet(&mut server).await;
         let adopted = AgentChange::ProcessAdopted(runs_at(&f).await);
@@ -4037,8 +4247,7 @@ fn picks_an_adopted_agents_thread_up_again_once_the_store_says_which_it_is() {
     let asked = runtime().block_on(async {
         let mut server = releasing_up(&f).await;
         exits(&f, &f.agent).await;
-        let off = told(&mut server).await;
-        unsubscribed(&mut server, &off).await;
+        all_asked(&mut server, &[]).await;
         let let_go = quiet(&mut server).await;
         let event = NewEvent::Agent {
             agent: f.agent.clone(),

@@ -1,6 +1,7 @@
 //! Codex's threads: those a TUI starts, the one a terminal title names, and the config a thread
 //! is given.
 
+use super::signals::is_not_loaded;
 use super::wire::{field, nullish_bool, nullish_string, string};
 use crate::js::Js;
 use crate::past::title;
@@ -54,6 +55,27 @@ pub(super) fn read_thread_list(result: &Js) -> ThreadPage {
         })
     };
     page().unwrap_or_default()
+}
+
+/// The threads of one page of a `thread/list` answer that the server has loaded.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(super) struct LoadedPage {
+    pub(super) threads: Vec<String>,
+    pub(super) next_cursor: Option<String>,
+}
+
+pub(super) fn read_loaded(result: &Js) -> LoadedPage {
+    let Some(Js::Array(data)) = field(result, "data") else {
+        return LoadedPage::default();
+    };
+    LoadedPage {
+        threads: data
+            .iter()
+            .filter(|thread| !is_not_loaded(field(thread, "status")))
+            .filter_map(|thread| string(thread, "id").map(str::to_owned))
+            .collect(),
+        next_cursor: string(result, "nextCursor").map(str::to_owned),
+    }
 }
 
 /// The shown threads of a `thread/list` answer that ran in the folder `cwd`, as its past

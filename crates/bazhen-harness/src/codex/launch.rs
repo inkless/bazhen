@@ -4,10 +4,11 @@
 
 use super::mail::{message_text, queue_args};
 use super::policy::{self, Admission};
-use super::session::Home;
+use super::session::{Home, LIST_PAGE};
 use super::signals::result_model;
 use super::threads::{
-    Setting, compact_config, read_past_threads, thread_config, toml_string, tools_config,
+    LoadedPage, Setting, compact_config, read_loaded, read_past_threads, thread_config,
+    toml_string, tools_config,
 };
 use super::wire::{field, string};
 use crate::js::Js;
@@ -308,8 +309,12 @@ pub(super) struct Starts {
     pub(super) cli: Option<String>,
 }
 
-/// How long letting go of a thread may take: an agent's move waits for it.
-const UNSUBSCRIBE_WITHIN: Duration = Duration::from_secs(3);
+/// How long each request that lets go of a thread, or ends what runs there, may take: an agent's
+/// move or close waits for it.
+const LET_GO_WITHIN: Duration = Duration::from_secs(3);
+
+/// What a request says of a thread the app-server hasn't loaded, where nothing runs.
+const NOT_FOUND: &str = "thread not found";
 
 /// What a resume says of a thread the app-server is still unloading.
 const CLOSING: &str = "Codex is still closing its conversation; try again shortly";
@@ -321,9 +326,50 @@ pub(super) async fn unsubscribe(
 ) -> Result<(), ChannelError> {
     let params = json!({ "threadId": thread });
     channel
-        .request_within("thread/unsubscribe", params, UNSUBSCRIBE_WITHIN)
+        .request_within("thread/unsubscribe", params, LET_GO_WITHIN)
         .await?;
     Ok(())
+}
+
+/// Ends the turn of `thread`, whichever it is, and then its commands, which outlive their turn. An
+/// empty turn id names the running turn, and is no error where none runs.
+pub(super) async fn stop(thread: &str, channel: &dyn ChannelPort) -> Result<(), ChannelError> {
+    let turn = json!({ "threadId": thread, "turnId": "" });
+    let interrupted = channel
+        .request_within("turn/interrupt", turn, LET_GO_WITHIN)
+        .await;
+    let commands = json!({ "threadId": thread });
+    let cleaned = channel
+        .request_within("thread/backgroundTerminals/clean", commands, LET_GO_WITHIN)
+        .await;
+    for asked in [interrupted, cleaned] {
+        if let Err(err) = asked
+            && !err.message.contains(NOT_FOUND)
+        {
+            return Err(err);
+        }
+    }
+    Ok(())
+}
+
+/// One page of the threads of `thread`'s subagents, and of theirs, newest first.
+pub(super) async fn descendants(
+    thread: &str,
+    cursor: Option<&str>,
+    channel: &dyn ChannelPort,
+) -> Result<LoadedPage, ChannelError> {
+    let params = json!({
+        "ancestorThreadId": thread,
+        "cursor": cursor,
+        "limit": LIST_PAGE,
+        "useStateDbOnly": true,
+    });
+    let listed = channel
+        .request_within("thread/list", params, LET_GO_WITHIN)
+        .await?;
+    Ok(Js::parse(listed.to_string().as_bytes())
+        .as_ref()
+        .map_or_else(Default::default, read_loaded))
 }
 
 /// Puts `text` on `thread` as a developer's words, so that it doesn't pass for the user's.

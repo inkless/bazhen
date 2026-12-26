@@ -696,6 +696,19 @@ impl Agents {
         self.deps.store.run(move |store| store.write(job)).await?
     }
 
+    /// Waits until what `agent`'s ended program left running in its harness's server was ended, or
+    /// the server took too long. One bound to no server has nothing there.
+    async fn stopped(&self, agent: &AgentId) -> Result<(), AgentError> {
+        let id = agent.clone();
+        let binding = self
+            .write(move |w| Ok(w.reads().agent_binding(id.as_str())?))
+            .await?;
+        if let Some(server) = binding.and_then(|binding| binding.server()) {
+            self.deps.hooks.releases.stopped(&server, agent).await;
+        }
+        Ok(())
+    }
+
     /// What the state's agents are described with now: the harnesses served.
     pub(crate) fn view(self: &Arc<Self>) -> view::AgentsView {
         view::AgentsView::new(Arc::clone(self))

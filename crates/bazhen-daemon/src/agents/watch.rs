@@ -192,6 +192,9 @@ impl Agents {
             );
             return Ok(());
         }
+        if found.state == AgentState::Closing {
+            self.stopped(&found.agent_id).await?;
+        }
         let deps = self.closing();
         let closed = self
             .write(move |w| {
