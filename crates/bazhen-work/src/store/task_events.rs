@@ -1,6 +1,6 @@
 //! The task and assignment events after `task.created`, as the TypeScript store projected them: a
-//! task finished, opened again, moved up to another owner, noted, set or linked, and an assignment
-//! granted or ended. Ending one ends every assignment granted under it, however deep. Each is checked
+//! task finished, opened again, noted, set or linked, and an assignment
+//! granted or ended. Ending one ends no other. Each is checked
 //! against the work layer's rows, appended as the layer's event, then projected on those rows under its
 //! id, all in the write's transaction.
 
@@ -9,8 +9,7 @@ use bazhen_daemon::layer::LayerTx;
 use bazhen_protocol::ids::{AgentId, Id, TaskId};
 use bazhen_protocol::names::Role;
 use bazhen_protocol::task_events::{
-    AssignmentEnded, AssignmentGranted, LinkRemoved, OpenedAgain, TaskFinished, TaskNoted,
-    TaskOwnerChanged, WaitsSet,
+    AssignmentEnded, AssignmentGranted, LinkRemoved, OpenedAgain, TaskFinished, TaskNoted, WaitsSet,
 };
 use bazhen_protocol::tasks::{AssignmentEndReason, AssignmentState, Link, TaskState};
 use bazhen_store::{AppendError, Gated, LayerEvent, Recorded};
@@ -26,7 +25,6 @@ use super::tasks::agent_project;
 pub(crate) enum TaskChange {
     Finished(TaskFinished),
     Reopened(OpenedAgain),
-    OwnerChanged(TaskOwnerChanged),
     Noted(TaskNoted),
     Set(WaitsSet),
     Linked(Link),
@@ -45,7 +43,6 @@ impl TaskChange {
         match self {
             Self::Finished(_) => "task.finished",
             Self::Reopened(_) => "task.reopened",
-            Self::OwnerChanged(_) => "task.owner_changed",
             Self::Noted(_) => "task.noted",
             Self::Set(_) => "task.set",
             Self::Linked(_) => "task.linked",
@@ -57,7 +54,6 @@ impl TaskChange {
         match self {
             Self::Finished(p) => fields(p),
             Self::Reopened(p) => fields(p),
-            Self::OwnerChanged(p) => fields(p),
             Self::Noted(p) => fields(p),
             Self::Set(p) => fields(p),
             Self::Linked(p) => fields(p),
@@ -209,23 +205,6 @@ fn take_up(tx: &LayerTx<'_>, granted: &AssignmentGranted) -> Result<(), AppendEr
     Ok(())
 }
 
-/// Ends each active assignment granted, however deep, under one `event` ended.
-pub(crate) fn end_descendants(gated: &Gated<'_>, event: u64) -> Result<(), AppendError> {
-    let event = int(event)?;
-    gated.execute(
-        "WITH RECURSIVE work_under (id) AS (
-           SELECT a.id FROM assignments a JOIN assignments p ON a.parent_assignment_id = p.id
-             WHERE p.updated_event_id = ? AND p.state = 'ended'
-           UNION
-           SELECT a.id FROM assignments a JOIN work_under ON a.parent_assignment_id = work_under.id
-         )
-         UPDATE assignments SET state = 'ended', end_reason = 'parent_ended', updated_event_id = ?
-         WHERE state = 'active' AND id IN (SELECT id FROM work_under)",
-        (event, event),
-    )?;
-    Ok(())
-}
-
 /// Records `change` to the task `id`, any note it carries being `author`'s; answers the event's id.
 ///
 /// # Errors
@@ -247,8 +226,7 @@ pub(crate) fn change_task(
     let to = match change {
         TaskChange::Finished(p) => task::next(was, p.outcome),
         TaskChange::Reopened(_) => task::reopen(was),
-        TaskChange::OwnerChanged(_)
-        | TaskChange::Noted(_)
+        TaskChange::Noted(_)
         | TaskChange::Set(_)
         | TaskChange::Linked(_)
         | TaskChange::Unlinked(_) => Ok(was),
@@ -285,22 +263,6 @@ pub(crate) fn change_task(
                 add_note(tx, &recorded, id, author, (None, note))?;
             }
         }
-        TaskChange::OwnerChanged(p) => update(
-            tx,
-            event,
-            "tasks",
-            id,
-            &[
-                (
-                    "owner_agent_id",
-                    optional(p.owner_agent_id.as_ref().map(Id::as_str)),
-                ),
-                (
-                    "delegated_from",
-                    optional(p.delegated_from.as_ref().map(Id::as_str)),
-                ),
-            ],
-        )?,
         TaskChange::Finished(p) => finish(tx, &recorded, id, to, p)?,
         TaskChange::Noted(p) => {
             add_note(tx, &recorded, id, author, (p.role.as_ref(), &p.text))?;
@@ -336,7 +298,7 @@ fn set_waits(tx: &LayerTx<'_>, event: u64, id: &str, set: &WaitsSet) -> Result<(
     Ok(())
 }
 
-/// Finishes the task `id` as `to`, and ends every assignment of it with all granted under each.
+/// Finishes the task `id` as `to`, and ends every assignment of it.
 fn finish(
     gated: &Gated<'_>,
     recorded: &Recorded,
@@ -358,8 +320,7 @@ fn finish(
         ],
     )?;
     let why = AssignmentEndReason::TaskFinished.as_str();
-    end_assignments(gated, event, "task_id", id, why)?;
-    end_descendants(gated, event)
+    end_assignments(gated, event, "task_id", id, why)
 }
 
 /// Keeps `link` on the task `id`, in place of what it said before.
@@ -473,7 +434,6 @@ pub(crate) fn change_assignment(
                     ("end_reason", text(reason.as_str())),
                 ],
             )?;
-            end_descendants(tx, event)?;
         }
         (AssignmentChange::Ended(_), None) => {}
     }

@@ -58,8 +58,8 @@ impl std::fmt::Debug for OpenedAgain {
     }
 }
 
-/// The payload of `task.owner_changed`: the task moved up to its parent's owner, since what made
-/// its owner the owner ended.
+/// The payload of `task.owner_changed`, which only an earlier daemon wrote: the task moved up to its
+/// parent's owner, since what made its owner the owner ended.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "TaskOwnerChanged", rename_all = "camelCase")]

@@ -576,15 +576,14 @@ fn tasks_made(f: &Fixture) -> Vec<(String, Option<String>, Option<String>)> {
     })
 }
 
-/// Ends `assignment` and moves up what that strands, in one write, as a daemon that still took
-/// agents off tasks did.
+/// Ends `assignment`, as a daemon that still took agents off tasks did.
 pub(super) fn taken_off(f: &Fixture, assignment: &str) {
     let id = AssignmentId::parse(assignment).unwrap();
     f.runtime
-        .block_on(crate::testing::system(f).write(move |tx| {
-            end_assignment(tx, &id, AssignmentEndedReason::Unassigned)?;
-            lifted(tx)
-        }))
+        .block_on(
+            crate::testing::system(f)
+                .write(move |tx| end_assignment(tx, &id, AssignmentEndedReason::Unassigned)),
+        )
         .unwrap()
         .unwrap();
 }
@@ -643,139 +642,8 @@ fn under(key: &str, parent: &str) -> Value {
 }
 
 #[test]
-fn moves_a_subtask_its_delegation_left_to_the_human_and_escalates_the_agent_it_was_delegated_by() {
-    let f = fixture();
-    let task = made(&f, "c", "b");
-    let lead = granted_id(&assign_as(&f, None, &task, "a", f.peer.as_str(), "lead"));
-    let (_, sub) = create_as(&f, Some(&f.peer), &under("s", &task));
-    let sub = sub["taskId"].as_str().unwrap().to_owned();
-    taken_off(&f, &lead);
-    let named = named(&f, &sub);
-    assert_eq!(
-        (tasks_made(&f)[1].clone(), items(&f)),
-        (
-            (sub.clone(), None, None),
-            vec![(
-                f.peer.as_str().to_owned(),
-                "escalation".to_owned(),
-                crate::task_mail::fell_to_the_human(&named, &f.peer),
-                Some(sub)
-            )]
-        )
-    );
-}
-
-#[test]
-fn lifts_a_chain_of_subtasks_to_the_live_owner_above_with_its_delegation_and_mails_it() {
-    let f = fixture();
-    let top = made(&f, "c", "b");
-    let above = granted_id(&assign_as(&f, None, &top, "a1", f.peer.as_str(), "lead"));
-    let (_, part) = create_as(&f, Some(&f.peer), &under("p", &top));
-    let part = part["taskId"].as_str().unwrap().to_owned();
-    let lead = granted_id(&assign_as(
-        &f,
-        Some(&f.peer),
-        &part,
-        "a2",
-        f.to.as_str(),
-        "lead",
-    ));
-    let (_, sub) = create_as(&f, Some(&f.to), &under("s", &part));
-    let sub = sub["taskId"].as_str().unwrap().to_owned();
-    let (_, deeper) = create_as(&f, Some(&f.to), &under("d", &sub));
-    let deeper = deeper["taskId"].as_str().unwrap().to_owned();
-    let before = bodies(&f).len();
-    taken_off(&f, &lead);
-    let peer = Some(f.peer.as_str().to_owned());
-    let mail = bodies(&f)[before..].to_vec();
-    assert_eq!(
-        (tasks_made(&f)[2..].to_vec(), mail),
-        (
-            vec![
-                (sub.clone(), peer.clone(), Some(above.clone())),
-                (deeper.clone(), peer, Some(above)),
-            ],
-            vec![
-                crate::task_mail::owned_mail(&named(&f, &sub)),
-                crate::task_mail::owned_mail(&named(&f, &deeper)),
-            ]
-        )
-    );
-}
-
-#[test]
-fn mails_an_owner_each_time_a_start_lifts_a_subtask_to_it_however_often_it_was_told_before() {
-    let f = fixture();
-    let top = made(&f, "c", "b");
-    granted_id(&assign_as(&f, None, &top, "a1", f.peer.as_str(), "lead"));
-    let (_, part) = create_as(&f, Some(&f.peer), &under("p", &top));
-    let part = part["taskId"].as_str().unwrap().to_owned();
-    let lead = granted_id(&assign_as(
-        &f,
-        Some(&f.peer),
-        &part,
-        "a2",
-        f.to.as_str(),
-        "lead",
-    ));
-    let (_, sub) = create_as(&f, Some(&f.to), &under("s", &part));
-    let sub = sub["taskId"].as_str().unwrap().to_owned();
-    let before = bodies(&f).len();
-    // The lead's delegation ended as a daemon that didn't lift in the same write would leave it,
-    // then the subtask left with `to` under it again, as a store a daemon restored would hold it.
-    for _ in 0..2 {
-        let (to, sub, lead) = (f.to.as_str().to_owned(), sub.clone(), lead.clone());
-        sql(&f, move |db| {
-            db.execute(
-                "UPDATE tasks SET owner_agent_id = ?, delegated_from = ? WHERE id = ?",
-                (&to, &lead, &sub),
-            )?;
-            db.execute(
-                "UPDATE assignments SET state = 'ended', end_reason = 'unassigned' WHERE id = ?",
-                [&lead],
-            )
-        });
-        f.started();
-    }
-    let owned = crate::task_mail::owned_mail(&named(&f, &sub));
-    assert_eq!(bodies(&f)[before..].to_vec(), vec![owned.clone(), owned]);
-}
-
-#[test]
-fn lifts_what_a_store_left_stranded_at_start_and_nothing_a_second_time() {
-    let f = fixture();
-    let task = made(&f, "c", "b");
-    let lead = granted_id(&assign_as(&f, None, &task, "a", f.peer.as_str(), "lead"));
-    let (_, sub) = create_as(&f, Some(&f.peer), &under("s", &task));
-    let sub = sub["taskId"].as_str().unwrap().to_owned();
-    // Ended as a daemon that didn't lift in the same write would have left it.
-    sql(&f, move |db| {
-        db.execute(
-            "UPDATE assignments SET state = 'ended', end_reason = 'unassigned' WHERE id = ?",
-            [lead],
-        )
-    });
-    let changes = |f: &Fixture| -> i64 {
-        sql(f, |db| {
-            db.query_row(
-                "SELECT count(*) FROM events WHERE type = 'task.owner_changed'",
-                (),
-                |row| row.get(0),
-            )
-        })
-    };
-    f.started();
-    let once = (tasks_made(&f)[1].clone(), changes(&f), items(&f).len());
-    f.started();
-    assert_eq!(
-        (once, changes(&f), items(&f).len()),
-        (((sub, None, None), 1, 1), 1, 1)
-    );
-}
-
-#[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn closing_an_agent_ends_its_assignments_and_every_one_granted_under_them_however_deep() {
+fn closing_an_agent_ends_its_own_assignments_and_none_granted_under_them() {
     bazhen_test_signal::require_sandbox().unwrap();
     let f = fixture();
     let task = made(&f, "c", "b");
@@ -810,13 +678,13 @@ fn closing_an_agent_ends_its_assignments_and_every_one_granted_under_them_howeve
     });
     let closed = f.try_close(&f.peer).unwrap();
     let ended = |id: &str, why: &str| (id.to_owned(), "ended".to_owned(), Some(why.to_owned()));
-    let deepest = a3.clone();
-    // The deepest was ended by the close's own event, which the close answers.
+    let own = a1.clone();
+    // It was ended by the close's own event, which the close answers.
     let (updated, closing): (i64, i64) = sql(&f, move |db| {
         db.query_row(
             "SELECT a.updated_event_id, e.id FROM assignments a, events e
              WHERE a.id = ? AND e.type = 'agent.closed'",
-            [deepest],
+            [own],
             |row| Ok((row.get(0)?, row.get(1)?)),
         )
     });
@@ -829,8 +697,8 @@ fn closing_an_agent_ends_its_assignments_and_every_one_granted_under_them_howeve
         (
             vec![
                 ended(&a1, "agent_closed"),
-                ended(&a2, "parent_ended"),
-                ended(&a3, "parent_ended"),
+                (a2, "active".to_owned(), None),
+                (a3, "active".to_owned(), None),
                 (a4, "active".to_owned(), None),
             ],
             closing,
@@ -874,63 +742,6 @@ fn ends_at_start_what_an_ended_agent_still_holds_and_nothing_again_on_the_next()
             Some(("active".to_owned(), None)),
             once.2
         )
-    );
-}
-
-#[test]
-fn tells_at_start_each_agent_whose_line_an_ended_agent_s_work_ends_though_its_newest_event_was_told_of()
- {
-    let f = fixture();
-    let lead = f.launched_in("lead", "lead");
-    let task = made(&f, "c", "b");
-    granted_id(&assign_as(&f, None, &task, "a", lead.as_str(), "lead"));
-    granted_id(&assign_as(
-        &f,
-        Some(&lead),
-        &task,
-        "g",
-        f.to.as_str(),
-        "worker",
-    ));
-    // The lead's close was recorded, and the hook that would have ended its work wasn't.
-    let closed = lead.as_str().to_owned();
-    sql(&f, move |db| {
-        db.execute(
-            "UPDATE agent_sessions SET state = 'closed' WHERE id = ?",
-            [closed],
-        )
-    });
-    // An earlier write told the worker of what is the newest event by the time the daemon starts
-    // again: one queued mail, under the key a tell about that event gives it first.
-    let newest = crate::testing::latest_event(&f) + 1;
-    let to = f.to.clone();
-    let earlier = format!("tell:{newest}:0:{to}");
-    f.runtime
-        .block_on(crate::testing::system(&f).write(move |tx| {
-            tx.deliver(&to, &earlier, "Something else happened.")
-                .map(drop)
-                .map_err(|refused| AppendError::Refused {
-                    event: "mailbox.queued",
-                    reason: format!("{refused:?}"),
-                })
-        }))
-        .unwrap()
-        .unwrap();
-    let told_before = bodies(&f).len();
-    let started = f
-        .runtime
-        .block_on(crate::testing::system(&f).write(crate::task_lift::at_start))
-        .unwrap()
-        .map_err(|err| err.to_string());
-    let told: Vec<String> = bodies(&f).split_off(told_before);
-    assert_eq!(
-        (
-            started,
-            crate::testing::latest_event(&f) > newest,
-            told.len()
-        ),
-        (Ok(()), true, 1),
-        "{told:?}"
     );
 }
 
@@ -1086,7 +897,7 @@ fn tells_only_the_owner_of_a_done_task_how_to_open_it_again() {
 }
 
 #[test]
-fn completes_a_workers_part_telling_its_giver_and_those_under_it_and_lifting_what_it_strands() {
+fn completes_a_workers_part_telling_its_giver_and_leaving_those_under_it_at_work() {
     let f = fixture();
     let other = f.launched_in("launch-1", "worker");
     let (_, task) = create_as(
@@ -1125,7 +936,6 @@ fn completes_a_workers_part_telling_its_giver_and_those_under_it_and_lifting_wha
         id: &f.to,
         name: &name,
     };
-    let sub = named(&f, UNDER_WORKER);
     let ended = |id: &str, why: &str| (id.to_owned(), "ended".to_owned(), Some(why.to_owned()));
     assert_eq!(
         (
@@ -1139,19 +949,15 @@ fn completes_a_workers_part_telling_its_giver_and_those_under_it_and_lifting_wha
             "open".to_owned(),
             vec![
                 ended(&worker, "completed"),
-                ended(UNDER_WORKER_ASGN, "parent_ended"),
+                (UNDER_WORKER_ASGN.to_owned(), "active".to_owned(), None),
                 (still, "active".to_owned(), None),
             ],
             (
                 UNDER_WORKER.to_owned(),
-                Some(f.peer.as_str().to_owned()),
-                None
+                Some(f.to.as_str().to_owned()),
+                Some(worker)
             ),
-            vec![
-                completed_mail(&named(&f, &task), by, Some("tests pass")),
-                line_ended_mail(&sub),
-                crate::task_mail::owned_mail(&sub),
-            ],
+            vec![completed_mail(&named(&f, &task), by, Some("tests pass"))],
             Vec::new()
         )
     );
@@ -1647,7 +1453,7 @@ fn answers_a_replayed_finish_as_it_first_did_and_refuses_its_key_for_another() {
 }
 
 #[test]
-fn finishes_nothing_when_a_lift_in_its_write_fails_and_hands_nothing_over() {
+fn finishes_nothing_when_a_tell_in_its_write_fails_and_hands_nothing_over() {
     let f = fixture();
     let task = made(&f, "c", "b");
     granted_id(&assign_as(&f, None, &task, "a", f.peer.as_str(), "lead"));
@@ -1664,7 +1470,7 @@ fn finishes_nothing_when_a_lift_in_its_write_fails_and_hands_nothing_over() {
     sql(&f, |db| {
         db.execute_batch(
             "CREATE TEMP TRIGGER fails BEFORE INSERT ON main.events \
-             WHEN NEW.type = 'task.owner_changed' BEGIN SELECT RAISE(ABORT, 'it fails'); END",
+             WHEN NEW.type = 'mailbox.queued' BEGIN SELECT RAISE(ABORT, 'it fails'); END",
         )
     });
     let before = (events(&f), assignments(&f));

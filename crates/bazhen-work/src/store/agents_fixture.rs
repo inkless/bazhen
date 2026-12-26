@@ -9,9 +9,10 @@
 //! had among them. The daemon's own start takes the first ids, so every id of the fixture lands
 //! `base` later, and the comparison takes `base` back off. An agent's close ends its assignments
 //! as the TypeScript store's projection of `agent.closed` did, through the layer's close hook's
-//! ending of them. That hook's mail and lifts came after the fixture, and their tests are the
+//! ending of them. That hook's mail came after the fixture, and their tests are the
 //! layer's own.
 
+use bazhen_daemon::layer::LayerEvent;
 use bazhen_daemon::testing::Daemon;
 use bazhen_protocol::ids::{AgentId, TaskId};
 use bazhen_store::AppendError;
@@ -89,12 +90,27 @@ fn take(daemon: &Daemon, step: &Value) -> Result<u64, AppendError> {
             record_created(tx, &id, &decode(&payload), maker, None).map(|(event, _)| event)
         }
         "task.finished" => change_task(tx, &entity, None, &TaskChange::Finished(decode(&payload))),
-        "task.owner_changed" => change_task(
-            tx,
-            &entity,
-            None,
-            &TaskChange::OwnerChanged(decode(&payload)),
-        ),
+        // Only a daemon before this one moved a task to another owner.
+        "task.owner_changed" => {
+            let event = tx
+                .append(&LayerEvent {
+                    kind: "task.owner_changed",
+                    entity_id: entity.clone(),
+                    payload: payload.as_object().unwrap().clone(),
+                })?
+                .id;
+            tx.execute(
+                "UPDATE tasks SET owner_agent_id = ?, delegated_from = ?, updated_event_id = ?
+                 WHERE id = ?",
+                (
+                    payload["ownerAgentId"].as_str(),
+                    payload["delegatedFrom"].as_str(),
+                    i64::try_from(event).unwrap(),
+                    &entity,
+                ),
+            )?;
+            Ok(event)
+        }
         "task.noted" => change_task(
             tx,
             &entity,
@@ -179,9 +195,33 @@ fn close(daemon: &Daemon, agent: &str, closed: u64) {
     let agent = AgentId::parse(agent).unwrap();
     daemon
         .runtime
-        .block_on(system(daemon).write(move |tx| crate::task_lift::on_close(tx, &agent, closed)))
+        .block_on(system(daemon).write(move |tx| crate::agent_end::on_close(tx, &agent, closed)))
         .unwrap()
         .unwrap();
+}
+
+/// Ends the assignments granted, however deep, under one that event `event` ended, as the daemon the
+/// fixture was frozen from did. This one leaves them.
+fn end_under(daemon: &Daemon, event: u64) {
+    let event = i64::try_from(event).unwrap();
+    on_store(daemon, move |store| {
+        store.write(|w| {
+            w.connection().execute(
+                "WITH RECURSIVE work_under (id) AS (
+                   SELECT a.id FROM assignments a JOIN assignments p ON a.parent_assignment_id = p.id
+                     WHERE p.updated_event_id = ?1 AND p.state = 'ended'
+                   UNION
+                   SELECT a.id FROM assignments a
+                     JOIN work_under ON a.parent_assignment_id = work_under.id
+                 )
+                 UPDATE assignments SET state = 'ended', end_reason = 'parent_ended',
+                   updated_event_id = ?1
+                 WHERE state = 'active' AND id IN (SELECT id FROM work_under)",
+                [event],
+            )
+        })
+    })
+    .unwrap();
 }
 
 /// Replays the fixture's steps, the events' rows of the fixture walked beside them, and says of
@@ -202,14 +242,16 @@ fn replay(daemon: &Daemon, fixture: &Value, base: u64) -> Vec<String> {
                 if kind == "agent.closed" {
                     let id = row["id"].as_u64().unwrap() + base;
                     close(daemon, step["entityId"].as_str().unwrap(), id);
+                    end_under(daemon, id);
                 }
             }
             continue;
         }
         let got = take(daemon, step);
         match (&got, refused) {
-            (Ok(_), None) => {
+            (Ok(event), None) => {
                 rows.next().unwrap();
+                end_under(daemon, *event);
             }
             (Err(AppendError::Refused { reason, .. }), Some(want)) if reason == want => {}
             (Ok(_), Some(want)) => wrong.push(format!(

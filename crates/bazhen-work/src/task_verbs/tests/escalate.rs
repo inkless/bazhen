@@ -65,6 +65,22 @@ fn leading_a_subtask(f: &Fixture, agent: &AgentId) -> (String, String, String) {
     (task, lead, sub["taskId"].as_str().unwrap().to_owned())
 }
 
+/// The item an earlier daemon raised on `agent` when `task`, which it delegated, fell to the human.
+fn fallen(f: &Fixture, agent: &AgentId, task: &str) -> String {
+    let (agent, task) = (agent.clone(), task.to_owned());
+    f.runtime
+        .block_on(crate::testing::system(f).write(move |tx| {
+            let raised = tx.raise(crate::attention::ESCALATION, &agent, "It is yours now.")?;
+            tx.execute(
+                "INSERT INTO escalations (attention_id, task_id, fell) VALUES (?, ?, 1)",
+                (raised.as_str(), &task),
+            )?;
+            Ok::<_, AppendError>(raised.as_str().to_owned())
+        }))
+        .unwrap()
+        .unwrap()
+}
+
 #[test]
 fn raises_an_agents_escalation_in_the_humans_inbox_answering_its_id() {
     let f = fixture();
@@ -150,10 +166,11 @@ fn never_counts_an_open_item_of_another_kind_on_the_agent() {
 }
 
 #[test]
-fn counts_an_escalation_a_lift_raised_on_the_agent_toward_its_cap() {
+fn counts_a_subtask_that_fell_to_the_human_toward_its_agents_cap() {
     let f = fixture();
     let (_, lead, sub) = leading_a_subtask(&f, &f.to);
     taken_off(&f, &lead);
+    fallen(&f, &f.to, &sub);
     let lifted: Vec<Option<String>> = escalations(&f).into_iter().map(|e| e.2).collect();
     for key in ["e0", "e1", "e2", "e3"] {
         raised_id(&escalate_as(&f, Some(&f.to), key, "Why?"));
@@ -271,9 +288,9 @@ fn tells_the_agent_its_question_was_dismissed_and_that_it_is_open_again() {
 #[test]
 fn tells_no_agent_of_a_subtask_that_fell_to_the_human_or_a_finished_task_dismissed() {
     let f = fixture();
-    let (_, lead, _) = leading_a_subtask(&f, &f.peer);
+    let (_, lead, sub) = leading_a_subtask(&f, &f.peer);
     taken_off(&f, &lead);
-    let (fell, ..) = escalations(&f).remove(0);
+    let fell = fallen(&f, &f.peer, &sub);
     let peer = f.peer.clone();
     let done = f
         .runtime

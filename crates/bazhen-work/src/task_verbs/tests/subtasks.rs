@@ -76,30 +76,6 @@ fn third(f: &Fixture) -> AgentId {
     f.launched_in("launch-3", "worker")
 }
 
-/// A task `owner` made, with `lead` as its lead, who delegated a subtask to `worker`:
-/// the task, the lead's assignment and the subtask.
-fn delegated_by_lead(
-    f: &Fixture,
-    owner: &AgentId,
-    lead: &AgentId,
-    worker: &AgentId,
-) -> (String, String, String) {
-    let body = json!({ "idempotencyKey": "c", "title": "Fix the build", "brief": "b" });
-    let (status, made) = create_as(f, Some(owner), &body);
-    assert_eq!(status, 200, "{made}");
-    let task = made["taskId"].as_str().unwrap().to_owned();
-    let leading = granted_id(&assign_as(
-        f,
-        Some(owner),
-        &task,
-        "l",
-        lead.as_str(),
-        "lead",
-    ));
-    let sub = subtask(&part_given(f, lead, "d", worker.as_str(), "worker", None));
-    (task, leading, sub)
-}
-
 /// A task's id, owner, parent and the assignment it was delegated from.
 pub(super) type TaskRow = (String, Option<String>, Option<String>, Option<String>);
 
@@ -269,20 +245,6 @@ fn assigns_a_person_s_own_coordinator_with_the_grants_its_file_gives() {
     ));
     let asked = |key: &str, role: &str| part_given(&f, &f.to, key, f.peer.as_str(), role, None).0;
     assert_eq!([asked("d1", "worker"), asked("d2", "reviewer")], [403, 200]);
-}
-
-#[test]
-fn moves_a_subtask_up_to_the_parents_owner_when_the_agent_that_owns_it_is_taken_off() {
-    let f = fixture();
-    let worker = third(&f);
-    let (_, leading, sub) = delegated_by_lead(&f, &f.to, &f.peer, &worker);
-    taken_off(&f, &leading);
-    let owner = tasks(&f).into_iter().find(|t| t.0 == sub).and_then(|t| t.1);
-    let now = format!("Task {} (\"Pin Node\") is now yours", f.called(&sub));
-    assert_eq!(
-        (owner, bodies(&f).iter().any(|body| body.contains(&now))),
-        (Some(f.to.as_str().to_owned()), true)
-    );
 }
 
 /// What the layer's key `key` keeps its request as.
