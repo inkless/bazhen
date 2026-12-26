@@ -2,11 +2,9 @@
   {
     "name": "example 1",
     "wire": {
-      "ended": 40,
       "live": 60
     },
     "parsed": {
-      "ended": 40,
       "live": 60
     }
   },
@@ -14,14 +12,12 @@
     "name": "example 2",
     "wire": {},
     "parsed": {
-      "ended": 0,
       "live": 100
     }
   },
   {
     "name": "example 1, with a field no version defines in each of its objects",
     "wire": {
-      "ended": 40,
       "live": 60,
       "fieldFromANewerDaemon": {
         "any": [
@@ -30,7 +26,6 @@
       }
     },
     "parsed": {
-      "ended": 40,
       "live": 60
     }
   }

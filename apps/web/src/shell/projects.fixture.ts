@@ -33,7 +33,7 @@ export const projectsBody = (
   needing: readonly number[] = [],
   unread = 0,
 ): ViewBody => ({
-  fields: { liveCount: groups.flatMap(([, ns]) => ns).length + unread, endedCount: 0 },
+  fields: { liveCount: groups.flatMap(([, ns]) => ns).length + unread },
   lists: {
     groups: groups.map(([project, ns]) => ({
       id: `grp_${project}`,
@@ -42,7 +42,6 @@ export const projectsBody = (
       agentIds: ns.map((n) => wireId("agent", n)),
     })),
     agents: groups.flatMap(([project, ns]) => ns.map((n) => row(n, project, needing.includes(n)))),
-    ended: [],
   },
 });
 

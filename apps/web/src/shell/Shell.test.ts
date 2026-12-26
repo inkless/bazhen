@@ -124,7 +124,7 @@ function openShell(
 
 /** The fleet view's body with one agent live. */
 const ONE_AGENT = {
-  fields: { liveCount: 1, endedCount: 0 },
+  fields: { liveCount: 1 },
   lists: {
     groups: [
       {
@@ -154,7 +154,6 @@ const ONE_AGENT = {
         labels: {},
       },
     ],
-    ended: [],
   },
 };
 
@@ -543,7 +542,7 @@ function Begins() {
 const BEGINS = everywhere({ centre: () => createElement(Begins) });
 
 /**
- * Answers the agents view with `live` agents of lark and one ended, the projects' with `made`, and
+ * Answers the agents view with `live` agents of lark, the projects' with `made`, and
  * the shells' with a count of `shells`.
  */
 function listFleet(
@@ -552,7 +551,7 @@ function listFleet(
   made: readonly Listed[],
   shells = 0,
 ) {
-  const none = { fields: { liveCount: 0, endedCount: 1 }, lists: {} };
+  const none = { fields: { liveCount: 0 }, lists: {} };
   for (const s of fake.sent.filter((sent) => sent.type === "open")) {
     if (s.view === "agents") act(() => fake.view(s.sub, live === 0 ? none : ONE_AGENT));
     if (s.view === "shells") {
@@ -593,9 +592,7 @@ describe("a Bazhen with nothing in it", () => {
 
   it("isn't called empty when its projects can't be read", () => {
     const { centre, fake } = openShell("/needs-you", BEGINS);
-    act(() =>
-      fake.view(subOf(fake, "agents"), { fields: { liveCount: 0, endedCount: 0 }, lists: {} }),
-    );
+    act(() => fake.view(subOf(fake, "agents"), { fields: { liveCount: 0 }, lists: {} }));
     act(() => fake.view(subOf(fake, "shells"), { fields: { shellCount: 0 }, lists: {} }));
     const before = centre();
     const sub = subOf(fake, "work.projects");

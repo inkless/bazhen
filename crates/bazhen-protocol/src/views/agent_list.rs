@@ -1,5 +1,4 @@
-//! `agents`: the live agents, grouped by environment and project, and the latest ended ones, as
-//! many of each as the app asks.
+//! `agents`: the live agents, grouped by environment and project, as many as the app asks.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -34,14 +33,6 @@ fn live_shown() -> u32 {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "AgentListArgs")]
 pub struct AgentListArgs {
-    /// How many ended agents to show: 0 to 200, in steps of [`super::LIST_STEP`]; read so or
-    /// refused.
-    #[serde(default, deserialize_with = "stepped::<_, 200>")]
-    #[cfg_attr(
-        feature = "schema",
-        schemars(range(max = 200), extend("x-bazhen-check" = "listStep"))
-    )]
-    pub ended: u32,
     /// How many live agents to show: 0 to 200, in steps of [`super::LIST_STEP`], [`LIVE_SHOWN`]
     /// when not given; read so or refused.
     #[serde(default = "live_shown", deserialize_with = "stepped::<_, 200>")]
@@ -54,10 +45,7 @@ pub struct AgentListArgs {
 
 impl Default for AgentListArgs {
     fn default() -> Self {
-        Self {
-            ended: 0,
-            live: LIVE_SHOWN,
-        }
+        Self { live: LIVE_SHOWN }
     }
 }
 
@@ -74,8 +62,6 @@ pub struct AgentListView {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "AgentListFields", rename_all = "camelCase")]
 pub struct AgentListFields {
-    /// How many agents have ended, all of them, of which `ended` shows the newest.
-    pub ended_count: u64,
     /// How many agents are live, all of them, of which `agents` shows as many as the view's
     /// `live` args.
     pub live_count: u64,
@@ -90,8 +76,6 @@ pub struct AgentListLists {
     /// The live agents, as many as the view's `live` args: those that need the human first,
     /// then the one whose lamp moved last first; in the order `groups` lists them.
     pub agents: Vec<AgentListRow>,
-    /// The newest ended first, as many as the view's `ended` args.
-    pub ended: Vec<AgentListRow>,
 }
 
 /// The live agents of one project in one environment.

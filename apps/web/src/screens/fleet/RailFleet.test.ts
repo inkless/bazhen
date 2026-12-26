@@ -176,17 +176,6 @@ describe("RailFleet", () => {
     ]);
   });
 
-  it("neither counts nor asks for the agents that have ended", () => {
-    const { fake, sub, opens, buttons, element } = rail();
-    act(() => fake.view(sub("agents"), fleetBody([wireAgent(1)], { endedCount: 3 })));
-    const said = element.querySelector(".rail-agents")?.textContent;
-    expect([opens("agents").map((s) => s.args), buttons(), said]).toEqual([
-      [{ live: 200, ended: 0 }],
-      [],
-      expect.not.stringContaining("ended"),
-    ]);
-  });
-
   it("says why the agents can't be read, in place of a list", () => {
     const { fake, sub, element } = rail();
     act(() => fake.gone(sub("agents"), "unknown_view"));

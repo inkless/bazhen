@@ -52,7 +52,7 @@ const agent = (over: Partial<MailedAgent> = {}, id = ME): MailedAgent => ({
 });
 
 const FLEET = {
-  fields: { liveCount: 1, endedCount: 0 },
+  fields: { liveCount: 1 },
   lists: {
     groups: [],
     agents: [
@@ -75,7 +75,6 @@ const FLEET = {
         stateChangedAt: at(0),
       },
     ],
-    ended: [],
   },
 };
 

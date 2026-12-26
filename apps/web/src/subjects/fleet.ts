@@ -30,7 +30,7 @@ const countReader = fieldsReader(VIEW, AgentListFields);
 
 /** The most the view shows, not its default of 100: the rail and Go to list every agent they can. */
 const MOST_LIVE = 200;
-const FLEET_REF = viewRef(VIEW, { live: MOST_LIVE, ended: 0 });
+const FLEET_REF = viewRef(VIEW, { live: MOST_LIVE });
 
 /**
  * The fleet, rendering again on each change; its rows keep their identity. Everything asks for it

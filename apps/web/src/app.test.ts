@@ -164,7 +164,7 @@ describe("the page", () => {
     act(() => navigate({ name: "settings" }));
     expect(document.querySelector('nav[aria-label="Rail"]')).toBeNull();
     act(() => navigate({ name: "tasks" }));
-    expect(opensOf(sent, "agents")).toEqual([{ live: 200, ended: 0 }]);
+    expect(opensOf(sent, "agents")).toEqual([{ live: 200 }]);
   });
 
   it("draws the rail beside every screen but Settings", () => {

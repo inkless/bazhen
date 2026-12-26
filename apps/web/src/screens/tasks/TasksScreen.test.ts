@@ -41,8 +41,8 @@ const AGENT = {
   labels: { role: "worker" },
 };
 const FLEET = {
-  fields: { liveCount: 1, endedCount: 0 },
-  lists: { groups: [], agents: [AGENT], ended: [] },
+  fields: { liveCount: 1 },
+  lists: { groups: [], agents: [AGENT] },
 };
 
 const TOO_LARGE = "this view is too large for the daemon to send";

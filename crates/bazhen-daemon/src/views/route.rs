@@ -720,9 +720,9 @@ mod tests {
             "/v1/views/needs_you?open=1",
             "/v1/views/keys",
             "/v1/views/keys?closed=0",
-            "/v1/views/agents?ended=20&live=40",
+            "/v1/views/agents?live=40",
             "/v1/views/agents?live=30",
-            "/v1/views/agents?ended=220",
+            "/v1/views/agents?ended=20",
             "/v1/views/fleet",
             "/v1/views",
         ] {
@@ -738,8 +738,8 @@ mod tests {
         let fields = json!({ "fields": { "approverOn": false, "closedCount": 0, "openCount": 0, "openings": [], "unansweredAt": [] }, "lists": { "closed": [], "open": [] } });
         let keys = json!({ "fields": { "problemCount": 0 }, "lists": { "app": [], "problems": [], "terminal": [] } });
         let agents = json!({
-            "fields": { "endedCount": 0, "liveCount": 0 },
-            "lists": { "agents": [], "ended": [], "groups": [] }
+            "fields": { "liveCount": 0 },
+            "lists": { "agents": [], "groups": [] }
         });
         let refused = |status, error: &str| (status, Value::Null, json!(error));
         assert_eq!(

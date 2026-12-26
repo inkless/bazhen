@@ -42,7 +42,7 @@ export const wireAgent = (n: number, over: Partial<AgentListRow> = {}): AgentLis
 /** A body of the fleet view: `agents` by their projects, in the order they come. */
 export function fleetBody(
   agents: readonly AgentListRow[],
-  { liveCount = agents.length, endedCount = 0 } = {},
+  { liveCount = agents.length } = {},
 ): ViewBody {
   const projects = [...new Set(agents.map((agent) => agent.project))];
   const groups = projects.map((project) => ({
@@ -52,8 +52,8 @@ export function fleetBody(
     agentIds: agents.filter((agent) => agent.project === project).map((agent) => agent.id),
   }));
   return {
-    fields: { liveCount, endedCount },
-    lists: { groups, agents: [...agents], ended: [] },
+    fields: { liveCount },
+    lists: { groups, agents: [...agents] },
   };
 }
 

@@ -30,10 +30,10 @@ export type AgentFailedReason = z.infer<typeof AgentFailedReason>;
 export const AgentIcon = z.enum(["flag", "hammer", "eye", "compass", "flask", "bug", "book", "pen", "shield", "star"]);
 export type AgentIcon = z.infer<typeof AgentIcon>;
 
-export const AgentListArgs = z.object({ ended: z.number().int().min(0).max(200).refine(checks.listStep, checks.listStep.message).default(0), live: z.number().int().min(0).max(200).refine(checks.listStep, checks.listStep.message).default(100) });
+export const AgentListArgs = z.object({ live: z.number().int().min(0).max(200).refine(checks.listStep, checks.listStep.message).default(100) });
 export type AgentListArgs = z.infer<typeof AgentListArgs>;
 
-export const AgentListFields = z.object({ endedCount: z.number().int().min(0).max(9007199254740991), liveCount: z.number().int().min(0).max(9007199254740991) });
+export const AgentListFields = z.object({ liveCount: z.number().int().min(0).max(9007199254740991) });
 export type AgentListFields = z.infer<typeof AgentListFields>;
 
 export const AgentListGroup = z.object({ agentIds: z.array(z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$"))), environmentId: z.string().regex(new RegExp("^env_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), id: z.string(), project: z.string() });
@@ -1152,7 +1152,7 @@ export type Web = z.infer<typeof Web>;
 export const Agent = z.object({ activity: Activity.optional(), attachCommand: z.string().nullable().default(null), canOpenShell: z.boolean().default(false), commands: z.array(AgentCommand).default([]), compactWindowTokens: z.number().int().min(0).max(4294967295).nullable().default(null), cwd: z.string(), environmentId: z.string().regex(new RegExp("^env_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), exit: ExitStatus.nullable(), externalRef: ExternalRef.nullable(), generation: z.number().int().min(0).max(9007199254740991).nullable(), harness: HarnessId, headline: Headline.nullable().default(null), id: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), labels: Labels.default({}), lastStartedAt: Timestamp.nullable().default(null), launchedBy: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable().default(null), launcher: LauncherName.nullable().default(null), listening: z.boolean().default(false), model: ModelName.nullable().default(null), name: z.string().default(""), needsRestart: NeedsRestart.nullable().default(null), permissionMode: PermissionMode.nullable().default(null), project: z.string(), promptChanged: z.boolean().default(false), resumable: z.boolean().default(false), startRequestedAt: Timestamp.nullable().default(null), starting: StartDetail.nullable().default(null), state: AgentState, terminalId: z.string().regex(new RegExp("^term_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable(), theme: TuiTheme.default("dark"), themes: z.array(TuiTheme).default(["dark"]), usage: Usage.optional() });
 export type Agent = z.infer<typeof Agent>;
 
-export const AgentListLists = z.object({ agents: z.array(AgentListRow), ended: z.array(AgentListRow), groups: z.array(AgentListGroup) });
+export const AgentListLists = z.object({ agents: z.array(AgentListRow), groups: z.array(AgentListGroup) });
 export type AgentListLists = z.infer<typeof AgentListLists>;
 
 export const AgentLive = z.object({ activity: Activity.nullable(), id: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), listening: z.boolean(), usage: Usage.nullable() });

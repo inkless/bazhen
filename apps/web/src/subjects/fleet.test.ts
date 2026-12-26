@@ -56,11 +56,10 @@ const GROUP = {
 };
 
 const BODY = {
-  fields: { liveCount: 2, endedCount: 7 },
+  fields: { liveCount: 2 },
   lists: {
     groups: [GROUP],
     agents: [agent(2), agent(1)],
-    ended: [agent(3, { state: "closed" })],
   },
 };
 
@@ -70,12 +69,12 @@ const fleetOf = (seen: Async<Fleet>[]) => {
 };
 
 describe("useFleet", () => {
-  it("holds the groups, the live agents and how many there are, and nothing of the ended", () => {
+  it("holds the groups, the live agents and how many there are", () => {
     const { fake, seen } = mount(() => useFleet());
     act(() => fake.view(1, BODY));
     expect([fake.opened(1).view, fake.opened(1).args, fleetOf(seen)]).toEqual([
       "agents",
-      { live: 200, ended: 0 },
+      { live: 200 },
       { groups: [GROUP], agents: [agent(2), agent(1)], liveCount: 2 },
     ]);
   });
