@@ -51,6 +51,30 @@ fn refuses_a_directory_that_isnt_one_in_words_reading_a_leading_tilde_as_the_use
     );
 }
 
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn names_the_program_a_launch_failed_for_want_of_for_each_harness() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let daemon = Daemon::start_with(&[("PATH", "/usr/bin:/bin")]).unwrap();
+    let said = ["claude-code", "codex"].map(|harness| {
+        let asked = json!({ "idempotencyKey": harness, "harness": harness, "cwd": daemon.work() });
+        let reply = daemon.call("POST", "/v1/agents", Some(&asked)).unwrap();
+        let error = reply.error().unwrap();
+        (reply.status, error.error, error.message)
+    });
+    let unfound = |name: &str, program: &str| {
+        let why = format!(
+            "Bazhen can't find {name}: it isn't installed, or isn't on the PATH Bazhen was started \
+             with. Once `{program}` runs in a terminal, run `bazhen env refresh` there"
+        );
+        (502, ErrorCode::LaunchFailed, why)
+    };
+    assert_eq!(
+        said,
+        [unfound("Claude Code", "claude"), unfound("Codex", "codex")]
+    );
+}
+
 #[cfg(target_os = "linux")]
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]

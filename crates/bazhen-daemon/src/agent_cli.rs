@@ -25,6 +25,11 @@ impl Search {
         }
     }
 
+    /// Whether there is a `PATH` to look on.
+    pub(crate) fn has_path(&self) -> bool {
+        self.path.is_some()
+    }
+
     /// The first `program` on the `PATH`, as a shell finds it, resolved through links; one named
     /// by its whole path is looked for there alone. A relative `PATH` entry means the agent's own
     /// directory, which isn't known here, so it is skipped.

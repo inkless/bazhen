@@ -42,6 +42,7 @@ use tokio_util::task::TaskTracker;
 
 use self::lifecycle::{Doing, from_runtime};
 use self::prompts::{Composed, Prompts};
+use self::restart::Failed;
 use crate::budget::{Budget, Counts, TerminalLimit};
 use crate::channel::reconnect::Channel;
 use crate::channels::Channels;
@@ -75,8 +76,9 @@ pub(crate) enum AgentError {
     /// Another live agent holds the name asked for.
     #[error("another agent is named {0}; close it or pick another name")]
     NameTaken(String),
-    /// The agent is recorded failed; `why` carries no secret.
-    #[error("agent {agent} failed to launch: {why}")]
+    /// The agent is recorded failed; `why` carries no secret, and is all a person who asked for the
+    /// launch is told: the daemon's log names the agent.
+    #[error("{why}")]
     LaunchFailed { agent: String, why: String },
     /// The agent's harness wouldn't start it again, which left it as it was; the harness's own
     /// reason, carrying no secret.
@@ -1819,7 +1821,8 @@ impl Agents {
             Ok(spec) => spec,
             Err(err) => {
                 token.abandoned().await;
-                return Err(StartFailed::Refused(err.to_string()));
+                let failed = self.worded(&server, Failed::Harness(err));
+                return Err(StartFailed::Refused(failed.why()));
             }
         };
         let theme = given.theme;
@@ -1865,7 +1868,8 @@ impl Agents {
                 }
                 token.abandoned().await;
                 self.unused(&server, external_ref);
-                Err(StartFailed::Refused(err.to_string()))
+                let failed = self.worded(&server, Failed::Terminal(err));
+                Err(StartFailed::Refused(failed.why()))
             }
         }
     }
@@ -3482,6 +3486,63 @@ pub(crate) mod tests {
             )),
             1,
             "{logged}"
+        );
+    }
+
+    /// How the words begin that a start gets when its program can't be found.
+    pub(crate) const UNFOUND: &str = "Bazhen can't find Claude Code: ";
+
+    /// A `PATH` of one folder, which holds a `wrapper` that runs, and no `claude`.
+    pub(crate) fn no_claude() -> (TempDir, crate::env::Env) {
+        use std::os::unix::fs::PermissionsExt as _;
+        let bin = TempDir::new("no-claude");
+        let wrapper = bin.path().join("wrapper");
+        std::fs::write(&wrapper, "#!/bin/sh\n").unwrap();
+        std::fs::set_permissions(&wrapper, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let env = [("PATH".into(), bin.path().as_os_str().to_owned())].into();
+        (bin, env)
+    }
+
+    #[test]
+    fn says_a_launch_failed_for_want_of_its_program_only_where_that_can_be_why() {
+        let (_bin, env) = no_claude();
+        let why = |stub: &StubHarness, terminal: Option<TerminalError>, launch| {
+            let f = setup_with(Setup {
+                harnesses: stub.served_as(HarnessId::ClaudeCode),
+                launchers: gateway(&["wrapper", "claude"]).on_path(),
+                ..Setup::default()
+            });
+            f.agents.in_force().launchers.look_in(&env);
+            f.fake.set(|state| state.creates_refused = terminal);
+            let Err(AgentError::LaunchFailed { why, .. }) = runtime().block_on(f.launch(launch))
+            else {
+                panic!("launched");
+            };
+            assert_eq!(f.last("agent.failed")["detail"], why.as_str());
+            why.split_inclusive(": ").next().unwrap().to_owned()
+        };
+        let works = StubHarness::new(pull());
+        let down = StubHarness::refusing(LaunchError::Unavailable("no server".to_owned()));
+        let refuses = StubHarness::refusing(LaunchError::Refused("no such model".to_owned()));
+        let other = || Some(TerminalError::Other("no holder".to_owned()));
+        let gone = || Some(TerminalError::Gone("no terminal".to_owned()));
+        assert_eq!(
+            [
+                why(&works, other(), request("k-1")),
+                why(&down, None, request("k-1")),
+                why(&refuses, None, request("k-1")),
+                why(&works, gone(), request("k-1")),
+                why(&works, other(), through_gateway("k-1")),
+                why(&down, None, through_gateway("k-1")),
+            ],
+            [
+                UNFOUND,
+                UNFOUND,
+                "no such model",
+                "no terminal",
+                "no holder",
+                "no server"
+            ]
         );
     }
 

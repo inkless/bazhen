@@ -87,10 +87,20 @@ export const FolderField = ({
   </>
 );
 
+/** Brings what was just drawn into view, as it may be past the end of a form that is full. */
+export const showWhole = (element: HTMLElement | null) =>
+  element?.scrollIntoView({ block: "nearest" });
+
+interface ProblemProps {
+  readonly id: string;
+  readonly why: string | null;
+  readonly ref?: Ref<HTMLParagraphElement>;
+}
+
 /** What is wrong with a field, or with the form; a field it is about is described by its `id`. */
-export const Problem = ({ id, why }: { id: string; why: string | null }) =>
+export const Problem = ({ id, why, ref }: ProblemProps) =>
   why !== null && (
-    <p id={id} className="start-agent-problem" role="alert">
+    <p ref={ref} id={id} className="start-agent-problem" role="alert">
       {why}
     </p>
   );

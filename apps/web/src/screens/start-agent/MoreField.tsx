@@ -9,6 +9,7 @@ import {
 } from "../../subjects/conversations.ts";
 import { since } from "../fleet/line.ts";
 import { failureOf } from "../needs-you/NeedRowView.tsx";
+import { showWhole } from "./fields.tsx";
 import { ModelField, type ModelFieldProps } from "./ModelField.tsx";
 import { harnessName } from "../agent/agent.ts";
 
@@ -31,9 +32,6 @@ const MODES: Readonly<
 /** The words for `mode` in `harness`. */
 export const modeName = (harness: HarnessId, mode: PermissionMode) =>
   MODES[harness].find(({ id }) => id === mode)?.label;
-
-/** Brings what was just unfolded into view, as it is drawn past the end of a form that is full. */
-const showWhole = (element: HTMLElement | null) => element?.scrollIntoView({ block: "nearest" });
 
 /** The most characters of a title shown: about two lines with the words around it, on a phone. */
 const TITLE_MAX = 80;
