@@ -8,7 +8,7 @@ use crate::support::{Res, Scene};
 
 /// The words a command line in the texts gives as they stand. Any other word after a verb is the
 /// sentence going on, so a line that needs a word this lacks is refused, and the test says so.
-const LITERALS: [&str; 5] = ["86400", "TERM", "claude-code", "done", "idle"];
+const LITERALS: [&str; 6] = ["86400", "TERM", "claude-code", "done", "idle", "worker"];
 
 /// What each placeholder stands for in a run. One in quotes, such as `"<question>"`, is any text.
 const PLACEHOLDERS: [(&str, &str); 9] = [

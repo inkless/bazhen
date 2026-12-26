@@ -521,7 +521,7 @@ pub struct Launch {
         deserialize_with = "crate::nullable::optional",
         skip_serializing_if = "Option::is_none"
     )]
-    #[cfg_attr(feature = "schema", schemars(with = "String"))]
+    #[cfg_attr(feature = "schema", schemars(with = "Preset"))]
     pub preset: Option<Preset>,
     /// Where the agent starts; without it, one an agent starts runs in that agent's own directory.
     /// A person's start names it.

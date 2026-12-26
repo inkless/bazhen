@@ -563,18 +563,3 @@ attention_items = { columns = ["task_id"], why = """\
 # check names it to drop. A change that adds, changes or removes any entry here drops every one,
 # and a change that drops a renamed name from WORKFLOW_NAMED drops its entry too.
 [WORKFLOW_RENAMED]
-
-[WORKFLOW_RENAMED.bazhen-core]
-PresetBook = { was = "RoleBook", why = "roles are presets now" }
-preset = { was = "role", why = "roles are presets now" }
-presets = { was = "roles", why = "roles are presets now" }
-
-[WORKFLOW_RENAMED.bazhen-protocol]
-BUILTIN_PRESETS = { was = "BUILTIN_ROLES", why = "roles are presets now" }
-Preset = { was = "Role", why = "roles are presets now" }
-preset = { was = "role", why = "roles are presets now" }
-PresetDefinition = { was = "RoleDefinition", why = "roles are presets now" }
-PresetProblem = { was = "RoleProblem", why = "roles are presets now" }
-presets = { was = "roles", why = "roles are presets now" }
-PresetSource = { was = "RoleSource", why = "roles are presets now" }
-PresetsResponse = { was = "RolesResponse", why = "roles are presets now" }
