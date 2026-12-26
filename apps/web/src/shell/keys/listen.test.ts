@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { appKeyHandlers, behindModal, listenForAppKeys } from "./listen.ts";
 import type { Focused } from "./match.ts";
-import { DEFAULT_BINDINGS } from "./table.ts";
+import { DEFAULT_BINDINGS, defaultBindings } from "./table.ts";
 
 /** A keydown off a Mac, as the browser makes it. */
 const keydown = (
@@ -129,6 +129,33 @@ describe("listenForAppKeys", () => {
     stop();
     window.dispatchEvent(MOD_I());
     expect(done).toEqual([]);
+  });
+});
+
+describe("listenForAppKeys in the desktop window on Linux", () => {
+  it("takes Alt with a digit, and Mod with the comma, from a terminal", () => {
+    const window = new EventTarget();
+    const done: string[] = [];
+    const handlers = appKeyHandlers(() => {});
+    for (const action of ["project.2", "settings"]) {
+      handlers.register(action, () => done.push(action));
+    }
+    listenForAppKeys(
+      { window, activeElement: () => field, modalOpen: () => false },
+      handlers,
+      () => defaultBindings(false, true),
+      false,
+    );
+    const presses = [
+      Object.assign(keydown("2", "Digit2"), { altKey: true }),
+      keydown("<", "Comma", { ctrl: true, shift: true }),
+    ];
+    for (const event of presses) window.dispatchEvent(event);
+    expect(done).toEqual(["project.2", "settings"]);
+    expect(presses.map((e) => [e.defaultPrevented, e.cancelBubble])).toEqual([
+      [true, true],
+      [true, true],
+    ]);
   });
 });
 

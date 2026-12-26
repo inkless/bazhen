@@ -47,6 +47,8 @@ export interface AppKeyRow {
   readonly chords: readonly string[];
   /** Its default keys in the desktop window alone, before the others, as a browser keeps them. */
   readonly desktopChords?: readonly string[];
+  /** As `desktopChords`, off Apple's platforms alone, before them: a Mac's Option types with them. */
+  readonly offAppleDesktopChords?: readonly string[];
   /** Whether a held key does it again, as a step through a list does; a toggle does it once. */
   readonly repeats?: true;
   /** When its key is bound, as "while …", for one bound only while there is something to act on. */
@@ -99,6 +101,7 @@ export const APP_KEY_TABLE: readonly AppKeyRow[] = [
     label: `Switch to project ${place}`,
     group: "Go",
     chords: [`mod+${place}`],
+    offAppleDesktopChords: [`alt+${place}`],
     caveats: [
       { apple: true, reason: "In a tab, a browser may go to another of its tabs on ⌘1 to ⌘9." },
     ],
@@ -201,9 +204,14 @@ export const APP_KEY_TABLE: readonly AppKeyRow[] = [
     chords: ["mod+alt+b"],
     caveats: [{ apple: true, reason: "Chrome opens its bookmark manager on ⌘⌥B." }],
   },
-  // Last, as Go to lists only the first few until something is typed. No default: browsers keep
-  // Mod+, for their own settings.
-  { action: "settings", label: "Settings", group: "Go", chords: [] },
+  // Last, as Go to lists only the first few until something is typed.
+  {
+    action: "settings",
+    label: "Settings",
+    group: "Go",
+    chords: ["mod+,"],
+    caveats: [{ apple: true, reason: "Chrome and Firefox open their own settings on ⌘,." }],
+  },
 ];
 
 /** A key a list handles itself, on its own lines: listed with the app's, and bound nowhere else. */
@@ -249,17 +257,25 @@ export function projectActionAt(place: number | undefined): ProjectAction | unde
   return keyed && `project.${keyed}`;
 }
 
-const defaults = (desktop: boolean): readonly AppKey[] =>
-  APP_KEY_TABLE.map(({ action, chords, desktopChords = [] }) => ({
+const defaults = (desktop: boolean, apple: boolean): readonly AppKey[] =>
+  APP_KEY_TABLE.map(({ action, chords, desktopChords = [], offAppleDesktopChords = [] }) => ({
     action,
-    chords: desktop ? [...desktopChords, ...chords] : [...chords],
+    chords: desktop
+      ? [...(apple ? [] : offAppleDesktopChords), ...desktopChords, ...chords]
+      : [...chords],
   }));
 
 /** The table's keys, as the daemon serves config.toml's, so its keys can be laid over them. */
-export const DEFAULT_BINDINGS = defaults(false);
+export const DEFAULT_BINDINGS = defaults(false, false);
 
-/** The table's keys in the desktop window, which has those a browser keeps too. */
-export const DESKTOP_BINDINGS = defaults(true);
+const APPLE_DESKTOP_BINDINGS = defaults(true, true);
+const OFF_APPLE_DESKTOP_BINDINGS = defaults(true, false);
+
+/** The table's keys on one platform: in the desktop window, with those a browser keeps too. */
+export function defaultBindings(apple: boolean, desktop: boolean): readonly AppKey[] {
+  if (!desktop) return DEFAULT_BINDINGS;
+  return apple ? APPLE_DESKTOP_BINDINGS : OFF_APPLE_DESKTOP_BINDINGS;
+}
 
 /** The first of `action`'s keys in `bindings`, as a button shows it; none when it has no key. */
 export function chordFor(action: AppAction, bindings: readonly AppKey[]): string | undefined {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { bindingsFrom, NOTHING_SERVED, PROBLEMS_SHOWN } from "./bindings.ts";
-import { chordFor, DEFAULT_BINDINGS, DESKTOP_BINDINGS } from "./table.ts";
+import { chordFor, DEFAULT_BINDINGS, defaultBindings } from "./table.ts";
 
 const MAC = true;
 const LINUX = false;
@@ -38,7 +38,7 @@ describe("bindingsFrom", () => {
         (action) => bound(app, LINUX, true).keys.find((b) => b.action === action)?.chords,
       );
     expect([bound({}, LINUX, true).keys, keys({}), keys({ goto: ["mod+w"] })]).toEqual([
-      DESKTOP_BINDINGS,
+      defaultBindings(LINUX, true),
       [["mod+n"], ["mod+t", "mod+\\"], ["mod+w"]],
       [["mod+n"], ["mod+t", "mod+\\"], []],
     ]);

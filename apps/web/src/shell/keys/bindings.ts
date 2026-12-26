@@ -1,7 +1,7 @@
 import type { AppKey, KeyProblemRow } from "@bazhen/protocol/web";
 import { canonical, chordKeys } from "@bazhen/web-ui/keys.ts";
 import type { ServedKeys } from "../../subjects/keys.ts";
-import { DEFAULT_BINDINGS, DESKTOP_BINDINGS } from "./table.ts";
+import { defaultBindings } from "./table.ts";
 
 /** Nothing set: every key keeps its default. */
 export const NOTHING_SERVED: ServedKeys = {
@@ -56,7 +56,7 @@ const written = (action: string) =>
  * another action. An action this app hasn't is a problem: the daemon serves any name of the form.
  */
 export function bindingsFrom(served: ServedKeys, apple: boolean, desktop: boolean): AppBindings {
-  const table = desktop ? DESKTOP_BINDINGS : DEFAULT_BINDINGS;
+  const table = defaultBindings(apple, desktop);
   const known = new Set<string>(table.map(({ action }) => action));
   const own = served.app
     .filter(({ id }) => known.has(id))
