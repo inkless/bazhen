@@ -223,6 +223,12 @@ button.reader-file {
 }
 
 /* Whose the files under it are, and the way there. */
+.reader-up {
+  position: relative;
+  color: var(--color-link);
+  text-underline-offset: 2px;
+}
+
 .reader-of {
   display: flex;
   align-items: center;

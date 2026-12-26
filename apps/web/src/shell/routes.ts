@@ -11,6 +11,8 @@ export type Route =
   | { readonly name: "task"; readonly id: string; readonly at?: "files" }
   /** Where a file in the task's folder had its page, by its path there: it leads to the notebook's. */
   | { readonly name: "task-file"; readonly id: string; readonly path: string }
+  /** Every folder of the notebook. */
+  | { readonly name: "notebook" }
   /** A file of the notebook, by its whole path there. */
   | { readonly name: "notebook-file"; readonly path: string }
   | { readonly name: "settings" };
@@ -33,6 +35,7 @@ export const HOME: Route = { name: "needs-you" };
 const FIXED: Readonly<Record<string, Route>> = {
   "needs-you": { name: "needs-you" },
   tasks: { name: "tasks" },
+  notebook: { name: "notebook" },
   settings: { name: "settings" },
 };
 
@@ -108,6 +111,7 @@ const BASE: Readonly<Record<RouteName, string>> = {
   tasks: "/tasks",
   task: "/tasks",
   "task-file": "/tasks",
+  notebook: "/notebook",
   "notebook-file": "/notebook",
   settings: "/settings",
 };

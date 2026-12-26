@@ -39,6 +39,7 @@ const everywhere = (screen: Screen): Screens => ({
   tasks: screen,
   task: screen,
   "task-file": screen,
+  notebook: screen,
   "notebook-file": screen,
   settings: screen,
 });
@@ -207,6 +208,20 @@ describe("the shell", () => {
       marked({ name: "task", id: "LK-214" }),
       marked({ name: "notebook-file", path: "tasks/LK-214/plan.md" }),
     ]).toEqual(["page", "true", null]);
+  });
+
+  it("marks Notebook in its top bar on its first page, and on a file's as what the page is within", () => {
+    const { container } = openShell("/tasks");
+    const marked = (route: Route) => {
+      act(() => navigate(route));
+      const link = container.querySelector('.bz-shell-top a[href="/notebook"]');
+      return link?.getAttribute("aria-current");
+    };
+    expect([
+      marked({ name: "task", id: "LK-214" }),
+      marked({ name: "notebook" }),
+      marked({ name: "notebook-file", path: "tasks/LK-214/plan.md" }),
+    ]).toEqual([null, "page", "true"]);
   });
 
   it("links to Tasks from its top bar, marking the link there as the page it is on", () => {
@@ -430,26 +445,27 @@ const Headed = () => createElement("header", null, createElement(RailHead));
 const Emptied = () => createElement("section", null, useStartFirst());
 
 describe("the shell's top bar", () => {
-  it("reads out the keys to Needs you and Tasks as it draws them, as the buttons beside do", () => {
+  it("reads out the keys to Needs you and Tasks as it draws them, as the buttons beside do, and none for Notebook", () => {
     openShell("/settings");
     const all = [...document.querySelectorAll(".bz-shell-top :is(a, button)")];
     expect(all.map(described)).toEqual([
       "Control Shift B",
       "Control Shift I",
       "Control Shift O",
+      undefined,
       "Control Shift K",
       "Control Shift /",
       undefined,
     ]);
   });
 
-  it("holds Fleet first, then Needs you, Tasks, Go to, Keys and Settings, at every size but compact", () => {
+  it("holds Fleet first, then Needs you, Tasks, Notebook, Go to, Keys and Settings, at every size but compact", () => {
     openShell("/settings");
     const found = [1280, 1000, 700, 390].map((width) => {
       act(() => resize(width, 844));
       return controls("header.bz-shell-top");
     });
-    const all = ["Fleet", "Needs you", "Tasks", "Go to", "Keys", "Settings"];
+    const all = ["Fleet", "Needs you", "Tasks", "Notebook", "Go to", "Keys", "Settings"];
     expect(found).toEqual([all, all, all, []]);
   });
 
@@ -554,7 +570,7 @@ describe("the shell's top bar", () => {
     chord("KeyB", "B");
     expect([regions(container)[1], controls(".bz-shell-top")]).toEqual([
       "main:",
-      ["Fleet", "Needs you", "Tasks", "Go to", "Keys", "Settings"],
+      ["Fleet", "Needs you", "Tasks", "Notebook", "Go to", "Keys", "Settings"],
     ]);
   });
 });
@@ -879,7 +895,7 @@ describe("the shell's layout", () => {
     resize(390, 844);
     const { container, centre } = openShell("/tasks");
     expect([regions(container), centre()]).toEqual([
-      ["div:Regions", "div:Needs you", "div:Fleet", "div:Tasks", "main:"],
+      ["div:Regions", "div:Needs you", "div:Fleet", "div:Tasks", "div:Notebook", "main:"],
       expect.stringContaining('{"name":"tasks"}'),
     ]);
   });
@@ -893,7 +909,7 @@ describe("the shell's layout", () => {
     const shown = [[tabs(), centre()]];
     act(() => press(container, '[role="tab"]', "Agent"));
     shown.push([tabs(), centre()]);
-    const all = ["Needs you", "Fleet", "Agent", "Tasks"];
+    const all = ["Needs you", "Fleet", "Agent", "Tasks", "Notebook"];
     expect(shown).toEqual([
       [all, expect.stringContaining('{"name":"tasks"}')],
       [all, expect.stringContaining('{"name":"agent","id":"a1"}')],
@@ -919,6 +935,7 @@ describe("the shell's layout", () => {
       "Fleet",
       "Settings",
       "Tasks",
+      "Notebook",
     ]);
   });
 
@@ -934,6 +951,21 @@ describe("the shell's layout", () => {
       "Tasks",
       expect.stringContaining('{"name":"task","id":"t1"}'),
       expect.stringContaining('{"name":"tasks"}'),
+    ]);
+  });
+
+  it("goes from a file to the notebook's first page by its own tab, and back to the file from another", () => {
+    resize(390, 844);
+    const { container, centre } = openShell("/notebook/tasks/LK-214/plan.md");
+    const shown = [container.querySelector('[role="tab"][aria-selected="true"]')?.textContent];
+    act(() => press(container, '[role="tab"]', "Fleet"));
+    act(() => press(container, '[role="tab"]', "Notebook"));
+    shown.push(centre());
+    act(() => press(container, '[role="tab"]', "Notebook"));
+    expect([...shown, centre()]).toEqual([
+      "Notebook",
+      expect.stringContaining('{"name":"notebook-file","path":"tasks/LK-214/plan.md"}'),
+      expect.stringContaining('{"name":"notebook"}'),
     ]);
   });
 
@@ -1137,7 +1169,7 @@ describe("the shell's layout", () => {
     seen.push(regions(container).length);
     act(() => resize(1280, 400));
     seen.push(regions(container).length);
-    expect(seen).toEqual([3, 5, 5]);
+    expect(seen).toEqual([3, 6, 6]);
   });
 });
 

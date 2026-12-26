@@ -29,7 +29,7 @@ export type ReaderProps = {
   /** The way back from it. */
   back: ReactNode;
   /** What its folder, or whose it is, is called. */
-  name: string;
+  name: ReactNode;
   list: FolderFiles;
   /** The one of `list` that is open. */
   file: FolderFile;

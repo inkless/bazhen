@@ -3,6 +3,7 @@ import type { PaletteGroup, PaletteItem } from "@bazhen/web-ui/CommandPalette.ts
 import type { PaletteScope } from "@bazhen/web-ui/palette-scope.ts";
 import { APP_KEY_TABLE, type AppAction, chordFor, isProjectAction } from "../keys/table.ts";
 import { saidAgent } from "../../subjects/agent-name.tsx";
+import type { NamedFile } from "../../subjects/notebook.ts";
 import { type NamedTask, taskName } from "../../subjects/tasks.ts";
 import { type Route, taskRoute } from "../routes.ts";
 
@@ -43,6 +44,8 @@ export interface GoToSources {
   readonly agents: readonly GoToAgent[];
   readonly tasks: readonly GoToTask[];
   readonly shells: readonly GoToShell[];
+  /** The newest first. */
+  readonly files: readonly NamedFile[];
   /** Those the project switcher offers, in its order. */
   readonly projects: readonly GoToProject[];
   /** The actions the app can do now, as their keys would: the others aren't listed. */
@@ -64,6 +67,7 @@ export const GO_TO_SCOPES: readonly PaletteScope[] = [
   },
   { key: "projects", char: "!", word: "project", name: "Projects", what: "Projects" },
   { key: "shells", char: "$", word: "shell", name: "Shells", what: "Shells, yours and agents'" },
+  { key: "files", char: "/", word: "file", name: "Files", what: "Files in the notebook" },
 ];
 
 /** How many actions show before the agents while nothing is typed. */
@@ -72,6 +76,10 @@ const FIRST_ACTIONS = 6;
 /** How many tasks show among other finds, and in their own scope. */
 const TASKS_AMONG = 5;
 const TASKS_SCOPED = 30;
+
+/** How many files show among other finds, and in their own scope. */
+const FILES_AMONG = 5;
+const FILES_SCOPED = 30;
 
 /** Shells that can't be gone to: lost with their holder, or closed. */
 const GONE: ReadonlySet<string> = new Set(["lost", "closed"]);
@@ -118,6 +126,14 @@ function taskItems(sources: GoToSources, query: string): PaletteItem[] {
     label: shortId ?? title,
     ...(shortId !== null && { detail: title }),
   }));
+}
+
+/** The files found by their name or their folder's inside it, not by whose folder it is. */
+function fileItems(sources: GoToSources, query: string): PaletteItem[] {
+  const hit = holds(query);
+  return sources.files
+    .filter(({ path }) => hit(path))
+    .map(({ place, path, folder }) => ({ id: `file:${place}`, label: path, detail: folder }));
 }
 
 function shellItems(sources: GoToSources, query: string): PaletteItem[] {
@@ -173,7 +189,7 @@ const group = (id: string, label: string, items: readonly PaletteItem[]): Palett
 
 /**
  * What Go to shows for `query` in `scope`. With nothing typed and no scope, the first few actions
- * and then the agents; projects, tasks and shells only once something is typed, or in their scope.
+ * and then the agents; projects, tasks, shells and files only once something is typed, or in their scope.
  * A task whose short id is all that was typed comes before everything else.
  */
 export function goToResults(
@@ -189,16 +205,21 @@ export function goToResults(
     "Task",
     found.slice(0, scope === undefined ? TASKS_AMONG : TASKS_SCOPED),
   );
+  const files = group(
+    "files",
+    "File",
+    fileItems(sources, query).slice(0, scope === undefined ? FILES_AMONG : FILES_SCOPED),
+  );
   const shells = group("shells", "Shell", shellItems(sources, query));
   const actions = group("actions", "Action", actionItems(sources, query));
   if (scope !== undefined)
-    return [projects, agents, tasks, shells, actions].filter((g) => g.id === scope.key);
+    return [projects, agents, tasks, shells, files, actions].filter((g) => g.id === scope.key);
   if (query.trim() === "") {
     return [group("actions", "Action", actions.items.slice(0, FIRST_ACTIONS)), agents];
   }
   const typed = isTyped(query);
   const isTask = sources.tasks.some(({ shortId }) => typed(shortId));
-  return firstOf([projects, agents, tasks, shells, actions], (g) => isTask && g === tasks);
+  return firstOf([projects, agents, tasks, shells, files, actions], (g) => isTask && g === tasks);
 }
 
 /** What picking an item does: an action, as its key does it, a move, a switch, or an agent's shell. */
@@ -212,7 +233,7 @@ const isAction = (name: string): name is AppAction =>
   APP_KEY_TABLE.some((row) => row.action === name);
 
 /**
- * Where the item `id` goes: an agent or a task to its page, a standalone shell to its own, and an
+ * Where the item `id` goes: an agent, a task or a file to its page, a standalone shell to its own, and an
  * agent's shell to that agent's room, a project to itself; undefined for an id Go to didn't make, or
  * a shell or project no longer there.
  */
@@ -222,6 +243,7 @@ export function targetOf(id: string, sources: GoToSources): GoToTarget | undefin
   if (kind === "action") return isAction(name) ? { kind, action: name } : undefined;
   if (kind === "agent") return { kind: "route", route: { name: "agent", id: name } };
   if (kind === "task") return { kind: "route", route: taskRoute(name, null) };
+  if (kind === "file") return { kind: "route", route: { name: "notebook-file", path: name } };
   if (kind === "project") {
     const project = sources.projects.find((p) => p.id === name);
     return project && { kind, project };

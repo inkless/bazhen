@@ -75,12 +75,16 @@ describe("the routes", () => {
     expect(refused.map(readFile)).toEqual(refused.map(() => undefined));
   });
 
-  it("read a path below the notebook as the file at it, and none that leaves it or names none", () => {
+  it("read a path below the notebook as the file at it, the notebook itself as its first page, and none that leaves it", () => {
     expect(parseRoute("/notebook/projects/lark/tasks/LK-214/a%20b%2525.md")).toEqual({
       name: "notebook-file",
       path: "projects/lark/tasks/LK-214/a b%25.md",
     });
-    const refused = ["", "/", "/..", "/a/%2E%2E", "/a%2Fb", "/a//b", "/%E0"];
+    expect(["", "/"].map((rest) => parseRoute(`/notebook${rest}`))).toEqual([
+      { name: "notebook" },
+      { name: "notebook" },
+    ]);
+    const refused = ["/..", "/a/%2E%2E", "/a%2Fb", "/a//b", "/%E0"];
     expect(refused.map((rest) => parseRoute(`/notebook${rest}`))).toEqual(
       refused.map(() => undefined),
     );

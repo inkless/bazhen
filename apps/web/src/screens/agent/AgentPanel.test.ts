@@ -140,34 +140,21 @@ describe("AgentPanel", () => {
     expect((await withFiles(holding([]))).texts("h3")[0]).toBe("Agent");
   });
 
-  it("lists the three written to last, and all of them and back as asked", async () => {
-    const { texts } = await withFiles(holding(FOUR));
-    const seen = () => [texts(".task-part-head"), texts(".task-row-title")];
-    const latest = seen();
-    press("All 4 files");
-    const all = seen();
-    press("Show fewer");
-    expect([latest, all, seen()]).toEqual([
-      [["FilesAll 4 files"], ["d.md", "a.md", "c.md"]],
-      [["Files4Show fewer"], ["d.md", "a.md", "c.md", "b.html"]],
-      latest,
+  it("lists the three written to last, no old version among them, and leads to all in the notebook", async () => {
+    const copy = fileAt("handoffs/a.md", { modifiedAt: ago(1), kept: true });
+    const { element, texts, follow } = await withFiles(holding([copy, ...FOUR]));
+    const latest = [texts(".task-part-head"), texts(".task-row-title")];
+    await follow("All 5 files");
+    expect([latest, window.location.pathname, element.querySelector(".agent-file")]).toEqual([
+      [["FilesAll 5 files"], ["d.md", "a.md", "c.md"]],
+      "/notebook/tasks/LK-214/d.md",
+      null,
     ]);
   });
 
-  it("says the list may not be whole, once all it has are listed", async () => {
-    const said = "There may be more files than these.";
-    const { texts } = await withFiles(holding(FOUR, {}, true));
-    const before = texts(".task-part > p");
-    press("All files");
-    const after = [texts(".task-part > p"), texts(".task-part-head")];
-    unmount();
-    const short = await withFiles(holding(FOUR.slice(1), {}, true));
-    expect([before, after, short.texts(".task-part > p"), short.texts(".task-part-head")]).toEqual([
-      [],
-      [[said], ["FilesShow fewer"]],
-      [said],
-      ["Files"],
-    ]);
+  it("leads to all the files, not saying how many, where the list may not be whole", async () => {
+    const { texts } = await withFiles(holding(FOUR.slice(1), {}, true));
+    expect(texts(".task-part-head")).toEqual(["FilesAll files"]);
   });
 
   it("opens the agent's own file in Details' place, a page of HTML too, and goes back to it", async () => {

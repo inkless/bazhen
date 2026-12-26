@@ -76,7 +76,7 @@ describe("NotebookFileScreen", () => {
     );
     expect(asked()).toEqual([]);
     expect(texts(".empty-state-title")).toEqual(["There's no such file in the notebook."]);
-    expect(element.querySelector("a")?.getAttribute("href")).toBe("/needs-you");
+    expect(element.querySelector("a")?.getAttribute("href")).toBe("/notebook");
     expect(dropped()).toBe(1);
   });
 
