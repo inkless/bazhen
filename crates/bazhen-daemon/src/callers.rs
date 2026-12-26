@@ -9,6 +9,7 @@ use bazhen_protocol::agents::HarnessId;
 use bazhen_protocol::daemon::ErrorCode;
 use bazhen_protocol::ids::AgentId;
 use bazhen_store::LiveTerminal;
+use rustix::process::Pid;
 
 use crate::paired::{ThroughForwarder, Viewer};
 use crate::peer::{self, PeerRead, PeerSocket, Reading, Via};
@@ -27,6 +28,17 @@ impl Caller {
     #[must_use]
     pub const fn agent(&self) -> Option<&AgentId> {
         self.0.as_ref()
+    }
+}
+
+/// The process that called over the socket, as the guard read it.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct CallerProcess(Pid);
+
+impl CallerProcess {
+    /// The process that called, where the guard read one.
+    pub(crate) fn of(process: Option<axum::Extension<Self>>) -> Option<Pid> {
+        process.map(|axum::Extension(Self(pid))| pid)
     }
 }
 
@@ -508,21 +520,30 @@ pub(crate) fn matches(pattern: &str, path: &str) -> bool {
 }
 
 /// Who called, and how its process is the agent it reads as, or why the store couldn't say.
-/// Beside it, the warns about this caller.
+/// Beside it, the warns about this caller, and its process where it called over the socket.
 async fn who(
     shared: &Shared,
     socket: Option<PeerSocket>,
     presented: Presented,
-) -> (Result<(Identity, Option<String>), String>, peer::Warned) {
+) -> (
+    Result<(Identity, Option<String>), String>,
+    peer::Warned,
+    Option<CallerProcess>,
+) {
     let read = match &socket {
         Some(socket) => Some(shared.peers.read(socket).await),
         None => None,
     };
     let named = socket.as_ref().and_then(PeerSocket::named);
     let warned = shared.peers.warned().about(read.as_ref(), named);
+    let process = match &read {
+        Some(PeerRead::Read(peer)) => Some(CallerProcess(peer.pid)),
+        _ => None,
+    };
     (
         identified_how(shared, read, presented, &warned).await,
         warned,
+        process,
     )
 }
 
@@ -725,7 +746,7 @@ async fn decide(shared: Shared, mut request: Request, next: Next, upgrade: bool)
         return next.run(request).await;
     }
     let socket = request.extensions().get::<PeerSocket>().cloned();
-    let (found, warned) = who(&shared, socket, presented_by(request.headers())).await;
+    let (found, warned, process) = who(&shared, socket, presented_by(request.headers())).await;
     let (who, how) = match found {
         Ok(who) => who,
         Err(err) if upgrade => {
@@ -811,6 +832,9 @@ async fn decide(shared: Shared, mut request: Request, next: Next, upgrade: bool)
         request.extensions_mut().insert(warned);
     }
     request.extensions_mut().insert(Caller(caller));
+    if let Some(process) = process {
+        request.extensions_mut().insert(process);
+    }
     next.run(request).await
 }
 

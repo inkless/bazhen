@@ -362,9 +362,9 @@ mod tests {
                 force: None,
                 ..forced(&format!("{key}-close"))
             };
-            assert!(self.shells.close(&id, &plain).await.is_err());
+            assert!(self.shells.close(&id, &plain, None).await.is_err());
             self.shells
-                .close(&id, &forced(&format!("{key}-force")))
+                .close(&id, &forced(&format!("{key}-force")), None)
                 .await
                 .unwrap();
             self.fake.set(|state| state.fail_closes = false);
@@ -514,12 +514,12 @@ mod tests {
                 force: None,
                 ..forced("close")
             };
-            let unconfirmed = h.shells.close(&id, &plain).await;
+            let unconfirmed = h.shells.close(&id, &plain, None).await;
             assert!(
                 matches!(unconfirmed, Err(ShellError::ServerUnconfirmed(_))),
                 "{unconfirmed:?}"
             );
-            h.shells.close(&id, &forced("dismiss")).await.unwrap();
+            h.shells.close(&id, &forced("dismiss"), None).await.unwrap();
             h.start_unrecorded(&id, None);
             h.shells.reconcile().await.unwrap();
             assert_eq!(
@@ -846,7 +846,7 @@ mod tests {
                 force: None,
                 ..forced("dismiss")
             };
-            let closed = restarted.close(&id, &dismiss).await.is_ok();
+            let closed = restarted.close(&id, &dismiss, None).await.is_ok();
             let before = h.runs(&id);
             restarted.close_strays_on_tick().await;
             assert_eq!(
@@ -888,12 +888,15 @@ mod tests {
                 force: None,
                 ..forced("close")
             };
-            let unconfirmed = h.shells.close(&opening, &plain).await;
+            let unconfirmed = h.shells.close(&opening, &plain, None).await;
             assert!(
                 matches!(unconfirmed, Err(ShellError::ServerUnconfirmed(_))),
                 "{unconfirmed:?}"
             );
-            h.shells.close(&opening, &forced("dismiss")).await.unwrap();
+            h.shells
+                .close(&opening, &forced("dismiss"), None)
+                .await
+                .unwrap();
             h.start_unrecorded(&opening, None);
             let before = (h.runs(&running), h.runs(&opening));
             h.shells.close_strays_on_tick().await;

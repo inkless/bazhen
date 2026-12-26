@@ -545,6 +545,7 @@ impl Terminals for Holder {
     fn foreground<'a>(
         &'a self,
         terminal: &'a Recorded,
+        caller: Option<rustix::process::Pid>,
     ) -> Answer<'a, Result<Option<String>, TerminalError>> {
         Box::pin(async move {
             let terminal = holder_ref(terminal)?;
@@ -553,6 +554,9 @@ impl Terminals for Holder {
                 .foreground(&terminal)
                 .await
                 .map_err(|e| terminal_error(&e))?;
+            if caller == Some(found.pid) {
+                return Ok(None);
+            }
             Ok(program(&found.command, found.own))
         })
     }
@@ -1523,7 +1527,7 @@ mod tests {
                     confirmed_program: None,
                     force: None,
                 };
-                let closed = shells.close(id.as_str(), &close).await;
+                let closed = shells.close(id.as_str(), &close, None).await;
                 let left = shells.terminals().holders().await;
                 shells.terminals().shutdown().await;
                 assert_eq!(running.0, Some(TerminalState::Running));

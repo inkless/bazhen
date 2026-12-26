@@ -9,6 +9,7 @@ use bazhen_protocol::events::{TerminalClosed, TerminalClosedReason};
 use bazhen_protocol::ids::TerminalId;
 use bazhen_protocol::shells::{ShellCommand, TerminalState, shell_commands};
 use bazhen_store::{Actor, ShellRow, TerminalChange};
+use rustix::process::Pid;
 
 use super::{ShellError, Shells};
 use crate::agents::AgentError;
@@ -16,7 +17,8 @@ use crate::agents::AgentError;
 impl Shells {
     /// Closes `agent` with `close`, and its linked shells with it. It is refused while a shell
     /// it would close runs a program the user didn't confirm in `confirmedBusy`, naming them,
-    /// unless `confirmBusy` confirms everything. The shells named in `keepShells` are made
+    /// unless `confirmBusy` confirms everything; `caller`, the process asking, isn't one where it
+    /// leads its foreground. The shells named in `keepShells` are made
     /// standalone before the agent closes, so a shell still linked to a closed agent was never
     /// kept. Every other one is closed once the agent is; any that can't be is reported, and
     /// repeating the command finishes them.
@@ -24,6 +26,7 @@ impl Shells {
         &self,
         agent: &str,
         req: &CloseAgentRequest,
+        caller: Option<Pid>,
         close: F,
     ) -> Result<AgentCommandResponse, AgentError>
     where
@@ -36,7 +39,7 @@ impl Shells {
             .await
             .map_err(AgentError::Shells)?
         {
-            self.before_agent_closes(agent, req)
+            self.before_agent_closes(agent, req, caller)
                 .await
                 .map_err(AgentError::Shells)?;
         }
@@ -54,6 +57,7 @@ impl Shells {
         &self,
         agent: &str,
         req: &CloseAgentRequest,
+        caller: Option<Pid>,
     ) -> Result<(), ShellError> {
         let keep: BTreeSet<&str> = req
             .keep_shells
@@ -83,9 +87,13 @@ impl Shells {
                 .iter()
                 .filter(|s| !keep.contains(s.id.as_str()))
                 .collect();
-            self.refuse_busy(&format!("agent {agent}'s shells"), closing, |id| {
-                confirmed.get(id.as_str()).copied()
-            })
+            let confirmed = |id: &TerminalId| confirmed.get(id.as_str()).copied();
+            self.refuse_busy(
+                &format!("agent {agent}'s shells"),
+                closing,
+                confirmed,
+                caller,
+            )
             .await?;
         }
         let kept: Vec<&ShellRow> = linked
@@ -322,7 +330,7 @@ mod tests {
             };
             let response = h
                 .shells
-                .close_agent(live.as_str(), &req, agent_closed)
+                .close_agent(live.as_str(), &req, None, agent_closed)
                 .await
                 .unwrap();
             let (unlinked, kind) = {
@@ -383,11 +391,11 @@ mod tests {
             };
             let not_beside = h
                 .shells
-                .close_agent(live.as_str(), &keeping, agent_closed())
+                .close_agent(live.as_str(), &keeping, None, agent_closed())
                 .await;
             let unconfirmed = h
                 .shells
-                .close_agent(live.as_str(), &closing("u"), agent_closed())
+                .close_agent(live.as_str(), &closing("u"), None, agent_closed())
                 .await;
             let other_program = CloseAgentRequest {
                 confirmed_busy: Some(vec![BusyShell {
@@ -398,7 +406,7 @@ mod tests {
             };
             let misconfirmed = h
                 .shells
-                .close_agent(live.as_str(), &other_program, agent_closed())
+                .close_agent(live.as_str(), &other_program, None, agent_closed())
                 .await;
             let refused_reached = *reached.lock().unwrap();
             let confirmed = CloseAgentRequest {
@@ -410,7 +418,7 @@ mod tests {
             };
             let confirmed = h
                 .shells
-                .close_agent(live.as_str(), &confirmed, agent_closed())
+                .close_agent(live.as_str(), &confirmed, None, agent_closed())
                 .await
                 .map(|_| ());
             let busy_shells = vec![BusyShell {
@@ -468,7 +476,7 @@ mod tests {
                 ..closing("k")
             };
             h.shells
-                .close_agent(live.as_str(), &req, async { Ok(answered(&live)) })
+                .close_agent(live.as_str(), &req, None, async { Ok(answered(&live)) })
                 .await
                 .unwrap();
             assert_eq!(h.state_of(&busy), Some(TerminalState::Closed));
@@ -486,12 +494,16 @@ mod tests {
             h.fake.set(|state| state.fail_closes = true);
             let unsettled = h
                 .shells
-                .close_agent(live.as_str(), &closing("k"), async { Ok(answered(&live)) })
+                .close_agent(live.as_str(), &closing("k"), None, async {
+                    Ok(answered(&live))
+                })
                 .await;
             let left = [&first, &second].map(|id| h.state_of(id));
             h.fake.set(|state| state.fail_closes = false);
             h.shells
-                .close_agent(live.as_str(), &closing("k"), async { Ok(answered(&live)) })
+                .close_agent(live.as_str(), &closing("k"), None, async {
+                    Ok(answered(&live))
+                })
                 .await
                 .unwrap();
             assert_eq!(
@@ -517,7 +529,7 @@ mod tests {
             let shell = opened_beside(&h, "a", &live).await;
             let refused = h
                 .shells
-                .close_agent(live.as_str(), &closing("k"), async {
+                .close_agent(live.as_str(), &closing("k"), None, async {
                     Err(AgentError::Conflict("agent is closed".to_owned()))
                 })
                 .await;
