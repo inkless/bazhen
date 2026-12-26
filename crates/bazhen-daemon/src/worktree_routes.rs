@@ -384,8 +384,10 @@ mod tests {
         let folder = there.folder();
         let shared = format!("{}/.git", repo.display());
         let why = format!(
-            "its repository sets lark.song, so Bazhen runs no git there. Once you need nothing in \
-             it, run: git -C {shared} worktree remove {folder}"
+            "its repository has the setting lark.song, which Bazhen doesn't know, so it runs no \
+             git there, with --force or without. Nothing has checked whether the branch is merged \
+             or what would be lost: check that yourself, then run: git -C {shared} worktree remove \
+             {folder}"
         );
         let listed = there.listed().remove(0);
         assert_eq!((listed.repository, listed.branch), (None, None));

@@ -365,8 +365,9 @@ impl Git {
 /// and what the reader can run.
 pub fn by_hand(place: &Place, owner: &Owner, setting: &str) -> String {
     format!(
-        "its repository sets {setting}, so Bazhen runs no git there. Once you need nothing in it, \
-         run: git -C {} worktree remove {}",
+        "its repository has the setting {setting}, which Bazhen doesn't know, so it runs no git \
+         there, with --force or without. Nothing has checked whether the branch is merged or what \
+         would be lost: check that yourself, then run: git -C {} worktree remove {}",
         word(&owner.shared),
         word(&place.checkout())
     )
