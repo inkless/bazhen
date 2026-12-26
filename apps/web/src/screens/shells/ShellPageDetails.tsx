@@ -1,5 +1,5 @@
 import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
-import { PageMessage } from "../../shell/PageMessage.tsx";
+import { LeaveDetails } from "../../shell/frame.ts";
 import { refusalOf } from "../../subjects/refusal.ts";
 import { type ShellRow, useShell, useShellActions } from "../../subjects/shells.ts";
 import { useClock } from "../live.ts";
@@ -35,10 +35,9 @@ function OneShell({ id, now }: Props) {
   const actions = useShellActions();
   const attempt = useShellAttempts();
   const close = useShellClose(attempt);
-  useLeaveClosed(id, live.status === "loading" ? undefined : live.data);
+  const isLeaving = useLeaveClosed(id, live.status === "loading" ? undefined : live.data);
   if (live.status === "loading") return <Skeleton label="Loading the shell's details" />;
-  // The page beside this says why there is no shell.
-  if (!live.data) return <PageMessage title="No details to show." />;
+  if (!live.data) return isLeaving ? null : <LeaveDetails />;
   const row = live.data;
   return (
     <ShellDetails

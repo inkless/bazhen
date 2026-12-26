@@ -96,12 +96,12 @@ describe("ShellPage", () => {
     act(() => fake.gone(1, "not_found"));
     const said = [
       document.querySelector(".page-message .empty-state-title")?.textContent,
-      document.querySelector(".page-message a")?.getAttribute("href"),
+      [...document.querySelectorAll(".page-message :is(a, button)")].map((e) => e.textContent),
       window.location.pathname,
     ];
     await press("New shell");
     expect([said, fake.sent.findLast((s) => s.type === "act"), window.location.pathname]).toEqual([
-      ["This shell is closed.", "/needs-you", `/shells/${ID}`],
+      ["This shell is closed.", ["New shell"], `/shells/${ID}`],
       expect.objectContaining({ path: "/v1/shells", body: { cwd: "/made/larkspur" } }),
       `/shells/${wireId("term", 9)}`,
     ]);

@@ -1,6 +1,7 @@
 import { ErrorState } from "@bazhen/web-ui/ErrorState.tsx";
 import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
-import { PageLink, PageMessage } from "../../shell/PageMessage.tsx";
+import { NoDetails } from "../../shell/frame.ts";
+import { PageMessage, WayOut } from "../../shell/PageMessage.tsx";
 import { useAgent } from "../../subjects/agent.ts";
 import type { SizeClass } from "../../shell/Shell.tsx";
 import { AgentRoom } from "./AgentRoom.tsx";
@@ -24,13 +25,18 @@ export function AgentScreen({ id, size, now }: AgentScreenProps) {
   if (problem !== null && isMissing(problem.code)) {
     return (
       <PageMessage title="There's no such agent.">
-        <PageLink to={{ name: "needs-you" }}>Go to Needs you</PageLink>
+        <WayOut />
       </PageMessage>
     );
   }
   const card = live.data?.card ?? null;
   if (live.data === undefined || card === null) {
-    return <ErrorState message={problem?.message ?? UNREADABLE} />;
+    return (
+      <>
+        <NoDetails />
+        <ErrorState message={problem?.message ?? UNREADABLE} />
+      </>
+    );
   }
   return (
     <>

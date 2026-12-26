@@ -10,7 +10,8 @@ import { useBeginning } from "./beginning.ts";
 import { DetailsButton } from "./DetailsButton.tsx";
 import { programRow, programsBody } from "../subjects/programs.fixture.ts";
 import { fakeSubjects, wireId } from "../subjects/subjects.fixture.ts";
-import { PageLink, PageMessage } from "./PageMessage.tsx";
+import { LeaveDetails } from "./frame.ts";
+import { FleetWay, PageLink, PageMessage, WayOut } from "./PageMessage.tsx";
 import { type Listed, rowsBody } from "./projects.fixture.ts";
 import { RailHead, useStartFirst } from "./RailLists.tsx";
 import { navigate } from "./router.tsx";
@@ -69,6 +70,12 @@ const Message = () =>
 function Late() {
   const [isRead, read] = useReducer(() => true, false);
   return isRead ? createElement(Message) : createElement("button", { onClick: read }, "Load");
+}
+
+/** Details with nothing left to show, once their button is pressed. */
+function Going() {
+  const [isGone, go] = useReducer(() => true, false);
+  return isGone ? createElement(LeaveDetails) : createElement("button", { onClick: go }, "Go");
 }
 
 const roots: Root[] = [];
@@ -1098,6 +1105,53 @@ function pick(label: string) {
 /** The landmarks named `name` anywhere in the page, a sheet's included. */
 const anywhere = (name: string) => regions(document.body).filter((region) => region === name);
 
+describe("a whole-page message in the shell", () => {
+  /** Tasks with its Details beside it, and Settings, which is but a message. */
+  const MIXED: Screens = {
+    ...SCREENS,
+    settings: { centre: () => createElement(Message), details: named },
+  };
+
+  it.each([
+    ["beside it", 1280, "aside:Details"],
+    ["in a sheet", 1000, "button:Details"],
+  ])("has no Details %s, nor a way to them, and the next screen has its own", (_, width, way) => {
+    resize(width, 800);
+    const { container } = openShell("/settings", MIXED);
+    chord("KeyB", "B", { alt: true });
+    const seen = [[...regions(container), ...anywhere("aside:Details")]];
+    act(() => navigate({ name: "tasks" }));
+    seen.push(regions(container));
+    expect(seen).toEqual([
+      ["nav:Rail", "main:"],
+      ["nav:Rail", "main:", way],
+    ]);
+  });
+
+  it("is gone back to on a phone from Details that have nothing left to show", () => {
+    resize(390, 844);
+    const { container } = openShell("/tasks", {
+      ...OPENS_DETAILS,
+      tasks: { ...OPENS_DETAILS.tasks, details: () => createElement(Going) },
+    });
+    act(() => press(container, "main button", "Details"));
+    const seen = [regions(container).includes("main:")];
+    act(() => press(container, ".bz-shell-details-body button", "Go"));
+    seen.push(regions(container).includes("main:"));
+    expect(seen).toEqual([false, true]);
+  });
+
+  it("leads from an address of nothing to Needs you, or on a phone to Fleet", () => {
+    const ways = [1280, 390].map((width) => {
+      resize(width, 844);
+      const out = createElement(PageMessage, { title: "Nothing." }, createElement(WayOut));
+      const { container } = openShell("/tasks", everywhere({ centre: () => out }));
+      return [...container.querySelectorAll("main :is(a, button)")].map((e) => e.textContent);
+    });
+    expect(ways).toEqual([["Go to Needs you"], ["Go to Fleet"]]);
+  });
+});
+
 describe("the shell's keys", () => {
   it("goes to Needs you on Mod+I", () => {
     openShell("/tasks");
@@ -1577,6 +1631,20 @@ describe("the shell's focus", () => {
     act(() => navigate({ name: "settings" }));
     seen.push(focused());
     expect(seen).toEqual(["centre", "Go to Tasks", "Go to Tasks"]);
+  });
+
+  it("moves focus to the Fleet tab a message leads to, on a phone alone", () => {
+    const [phone, computer] = [390, 1280].map((width) => {
+      resize(width, 844);
+      const way = createElement(PageMessage, { title: "Nothing." }, createElement(FleetWay));
+      const { container } = openShell("/tasks", everywhere({ centre: () => way }));
+      act(() => press(container, "main button", "Go to Fleet"));
+      return [container.querySelector("main") === null, focused()];
+    });
+    expect([phone, computer]).toEqual([
+      [true, "Fleet"],
+      [false, "page"],
+    ]);
   });
 
   it("leaves focus on a control a move keeps", () => {

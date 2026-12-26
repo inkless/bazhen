@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act, createElement } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { FrameContext } from "../../shell/frame.ts";
 import { mounted } from "../needs-you/needs.fixture.ts";
 import { ShellPageDetails } from "./ShellPageDetails.tsx";
 import { NOW, shellBody, shellsBody, wireId, wireShell } from "./shells.fixture.ts";
@@ -148,9 +149,19 @@ describe("ShellPageDetails", () => {
     expect(window.location.pathname).toBe(`/shells/${wireId("term", 2)}`);
   });
 
-  it("has nothing to show of a shell that has closed", () => {
-    const { fake } = details();
+  it("goes back to the page of a shell that has closed, once there is nowhere else to go", () => {
+    window.history.replaceState(null, "", `/shells/${ID}`);
+    const { fake, render } = mount(done);
+    const leaveDetails = vi.fn<() => void>();
+    const value = { dropDetails: () => () => {}, leaveDetails, showFleet: null };
+    render(
+      createElement(FrameContext, { value }, createElement(ShellPageDetails, { id: ID, now: NOW })),
+    );
+    act(() => fake.view(1, shellBody(1)));
+    act(() => fake.view(fake.subOf("shells"), shellsBody([])));
+    act(() => fake.view(fake.subOf("agents"), fleetBody([])));
+    const before = leaveDetails.mock.calls.length;
     act(() => fake.gone(1, "not_found"));
-    expect(text()).toContain("No details to show.");
+    expect([before, leaveDetails.mock.calls.length, text()]).toEqual([0, 1, ""]);
   });
 });

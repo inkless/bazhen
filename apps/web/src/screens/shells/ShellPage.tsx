@@ -1,7 +1,8 @@
 import { ErrorState } from "@bazhen/web-ui/ErrorState.tsx";
 import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
 import { useMemo } from "react";
-import { PageLink, PageMessage } from "../../shell/PageMessage.tsx";
+import { NoDetails } from "../../shell/frame.ts";
+import { FleetWay, PageMessage, WayOut } from "../../shell/PageMessage.tsx";
 import { useShell } from "../../subjects/shells.ts";
 import { useClock } from "../live.ts";
 import { useLeaveClosed } from "./leave.ts";
@@ -31,7 +32,7 @@ function ClosedShell() {
   return (
     <PageMessage title="This shell is closed.">
       <NewShellButton place={place} opening={opening} onPress={open} tooltipSide="bottom" />
-      <PageLink to={{ name: "needs-you" }}>Go to Needs you</PageLink>
+      <FleetWay />
     </PageMessage>
   );
 }
@@ -49,12 +50,19 @@ function OnePage({ id, now }: ShellPageProps) {
   if (failed?.code === "invalid_request") {
     return (
       <PageMessage title="No shell has this address.">
-        <PageLink to={{ name: "needs-you" }}>Go to Needs you</PageLink>
+        <WayOut />
       </PageMessage>
     );
   }
   const error = failed && <ErrorState message={failed.message} />;
-  if (live.data === undefined) return error;
+  if (live.data === undefined) {
+    return (
+      <>
+        <NoDetails />
+        {error}
+      </>
+    );
+  }
   if (live.data === null) return isLeaving ? null : <ClosedShell />;
   return (
     <>

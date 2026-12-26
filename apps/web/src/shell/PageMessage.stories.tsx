@@ -1,28 +1,41 @@
 import { Button } from "@bazhen/web-ui/Button.tsx";
 import type { StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
 import type { ReactNode } from "react";
-import { PageLink, PageMessage } from "./PageMessage.tsx";
+import { FrameContext } from "./frame.ts";
+import { FleetWay, PageMessage, WayOut } from "./PageMessage.tsx";
 
 export default { title: "Page message", component: PageMessage } satisfies StoryMeta;
 
-/** A page's centre, or a panel's body, `height` high. */
-const Region = ({ height, children }: { height: number; children: ReactNode }) => (
-  <div style={{ display: "flex", flexDirection: "column", blockSize: height }}>{children}</div>
+/** A page's centre. */
+const Region = ({ children }: { children: ReactNode }) => (
+  <div style={{ display: "flex", flexDirection: "column", blockSize: 480 }}>{children}</div>
 );
 
-/** A page's, with two ways on. */
-export const Ways = () => (
-  <Region height={480}>
+/** What a phone's frame gives a screen: its Fleet tab to go to. */
+const PHONE = { dropDetails: () => () => {}, leaveDetails: () => {}, showFleet: () => {} };
+
+/** A closed shell's, where the shells are listed beside it. */
+export const Closed = () => (
+  <Region>
     <PageMessage title="This shell is closed.">
       <Button>New shell</Button>
-      <PageLink to={{ name: "needs-you" }}>Go to Needs you</PageLink>
+      <FleetWay />
     </PageMessage>
   </Region>
 );
 
-/** A panel's, with none. */
-export const Alone = () => (
-  <Region height={240}>
-    <PageMessage title="No details to show." />
+/** The same on a phone, whose list is in a tab. */
+export const ClosedOnAPhone = () => (
+  <FrameContext value={PHONE}>
+    <Closed />
+  </FrameContext>
+);
+
+/** An address of nothing, with the one way on. */
+export const Nowhere = () => (
+  <Region>
+    <PageMessage title="There's no such agent.">
+      <WayOut />
+    </PageMessage>
   </Region>
 );
