@@ -868,6 +868,11 @@ task's, and `--in LK-213` starts the agent in that task's worktree itself, as to
 and the agent that owns that task may. An agent starts others in worktrees only of the repository it
 was launched in. A worktree keeps agents out of each other's way; nothing keeps an agent in it.
 
+Claude Code and Codex ask before they first work in a repository you haven't told them to trust, in a
+worktree or not. The agent waits at that question in its terminal, shown as starting, until you
+answer it there; after a minute it is in Needs you too. Codex keeps your answer for the repository
+and all its worktrees.
+
 `<agent>` is an agent's name, with an `@` before it or not, as `@LK-214`, or its id. Every agent has
 a name, unique among those not closed or failed: the one it was launched with (`--name`), or
 `<project>-<n>`, or its folder's name in place of the project's for one in no project, whose number
