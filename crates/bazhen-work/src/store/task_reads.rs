@@ -6,7 +6,7 @@
 
 use bazhen_core::task::{ActiveAssignment, TaskView};
 use bazhen_protocol::ids::{AgentId, TaskId};
-use bazhen_protocol::names::Role;
+use bazhen_protocol::names::Preset;
 use bazhen_protocol::short_ids::{ShortId, called};
 use bazhen_protocol::tasks::{Assignment, Finisher, Link, Task, TaskDetail};
 use serde::Deserialize;
@@ -20,14 +20,15 @@ use serde_json::{Map, Value};
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct TaskReads<'a, 'c>(pub(crate) &'a Gated<'c>);
 
-const ASSIGNMENT: &str = "SELECT id, task_id AS taskId, agent_session_id AS agentId, role,
+const ASSIGNMENT: &str =
+    "SELECT id, task_id AS taskId, agent_session_id AS agentId, role AS preset,
     state, end_reason AS endReason FROM assignments";
 
 const TASK: &str = "SELECT id, short_prefix || '-' || short_number AS shortId, title, state,
     nullif(created_by, 'human') AS createdBy, parent_task_id AS parentTaskId FROM tasks";
 
 const NOTE: &str = "SELECT n.event_id AS eventId, n.task_id AS taskId,
-    n.agent_session_id AS agentId, n.author_role AS role, n.text, n.at
+    n.agent_session_id AS agentId, n.author_role AS preset, n.text, n.at
     FROM task_notes n";
 
 /// The agent that was last on the task it is bound to, as [`TaskReads::last_on`] picks it. The
@@ -227,7 +228,7 @@ impl TaskReads<'_, '_> {
         )
     }
 
-    /// Agent `agent`'s active assignments, oldest first: the roles it holds.
+    /// Agent `agent`'s active assignments, oldest first: the presets it holds.
     ///
     /// # Errors
     ///
@@ -258,16 +259,16 @@ impl TaskReads<'_, '_> {
         Ok(rows.into_iter().next().map(|r| r.agent))
     }
 
-    /// The role `agent` last held on `task`, if it held one.
+    /// The preset `agent` last held on `task`, if it held one.
     ///
     /// # Errors
     ///
     /// [`TaskReadError`] when a row doesn't read as the protocol's, or `SQLite` fails.
-    pub(crate) fn last_role(
+    pub(crate) fn last_preset(
         self,
         task: &TaskId,
         agent: &AgentId,
-    ) -> Result<Option<Role>, TaskReadError> {
+    ) -> Result<Option<Preset>, TaskReadError> {
         let held: Vec<Assignment> = rows(
             self.0,
             &format!(
@@ -276,7 +277,7 @@ impl TaskReads<'_, '_> {
             ),
             [task.as_str(), agent.as_str()],
         )?;
-        Ok(held.into_iter().next().map(|a| a.role))
+        Ok(held.into_iter().next().map(|a| a.preset))
     }
 
     /// The project `task` is in, if there is such a task and it is in one.
@@ -413,7 +414,7 @@ fn active_of(a: Assignment) -> ActiveAssignment {
     ActiveAssignment {
         id: a.id,
         agent_id: a.agent_id,
-        role: a.role,
+        preset: a.preset,
     }
 }
 

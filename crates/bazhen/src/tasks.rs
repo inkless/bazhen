@@ -17,8 +17,8 @@ use bazhen_protocol::mail::{
     DismissAttentionRequest, DismissAttentionResponse, MESSAGE_WAIT_MAX_MS, MailboxState,
     SendMessageRequest, SendMessageResponse, WaitMessagesRequest, WaitMessagesResponse,
 };
-use bazhen_protocol::names::{AgentName, AgentRef, LAUNCHER_NAME_RULE, LauncherName, Role};
-use bazhen_protocol::roles::RolesResponse;
+use bazhen_protocol::names::{AgentName, AgentRef, LAUNCHER_NAME_RULE, LauncherName, Preset};
+use bazhen_protocol::presets::PresetsResponse;
 use bazhen_protocol::short_ids::{Named, called};
 use bazhen_protocol::tasks::{
     AddTaskNoteRequest, CreateTaskRequest, CreateTaskResponse, EscalateRequest, EscalateResponse,
@@ -35,7 +35,7 @@ use crate::fmt::{encode_uri_component, printable, uuid};
 use crate::lifecycle;
 use crate::out::Out;
 use crate::printers::{
-    active_for, fleet, list_agents, list_roles, list_tasks, show_task, task_shown, whoami,
+    active_for, fleet, list_agents, list_presets, list_tasks, show_task, task_shown, whoami,
 };
 use crate::target::without_at;
 use crate::waits;
@@ -158,7 +158,7 @@ struct Linking<'a> {
 #[serde(rename_all = "camelCase")]
 struct Reopened {
     /// None when the task is open with nobody on it.
-    role: Option<Role>,
+    preset: Option<Preset>,
 }
 
 /// Runs the verb the command line names, and says how it went, with `usage_text` under a usage
@@ -316,13 +316,13 @@ impl Verb<'_> {
         })
     }
 
-    /// The role `--role` names, else `fallback`.
-    fn role(&self, fallback: &str) -> Step<Role> {
-        let given = self.value("role");
-        Role::parse(given.unwrap_or(fallback)).map_or_else(
+    /// The preset `--as` names, else `fallback`.
+    fn preset(&self, fallback: &str) -> Step<Preset> {
+        let given = self.value("as");
+        Preset::parse(given.unwrap_or(fallback)).map_or_else(
             || {
                 usage(format!(
-                    "--role is a role bazhen roles lists, not {}",
+                    "--as is a preset bazhen presets lists, not {}",
                     given.unwrap_or("")
                 ))
             },
@@ -416,8 +416,8 @@ impl Verb<'_> {
             }
         }
         let (verb, words) = match (name, sub) {
-            ("agents" | "roles" | "tasks", Some("list")) => (format!("{name} list"), 2),
-            ("agents" | "roles", _) => (name.to_owned(), 1),
+            ("agents" | "presets" | "tasks", Some("list")) => (format!("{name} list"), 2),
+            ("agents" | "presets", _) => (name.to_owned(), 1),
             ("whoami", _) => ("agents whoami".to_owned(), 1),
             _ => (String::new(), usize::MAX),
         };
@@ -435,9 +435,9 @@ impl Verb<'_> {
                 }
                 Ok(list_agents(&s, self.now_ms).into())
             }
-            "roles" => {
-                let r: RolesResponse = self.daemon.get("/v1/roles", CALL)?;
-                Ok(list_roles(&r).into())
+            "presets" => {
+                let r: PresetsResponse = self.daemon.get("/v1/presets", CALL)?;
+                Ok(list_presets(&r).into())
             }
             "whoami" => {
                 let Some(me) = self.me()? else {
@@ -693,7 +693,7 @@ impl Verb<'_> {
             let its = [
                 "dir",
                 "launcher",
-                "role",
+                "as",
                 "worktree",
                 "no-worktree",
                 "in",
@@ -723,7 +723,7 @@ impl Verb<'_> {
             return usage("--in starts the agent in that task's worktree, so it takes no --dir");
         }
         let (worktree_of, worktree_from) = (self.other_task("in")?, self.other_task("from")?);
-        let role = self.role("worker")?;
+        let preset = self.preset("worker")?;
         let through = self.value("launcher").map(launcher).transpose()?;
         // Another build's daemon could make the task and drop the launch, or its launcher.
         if !self.daemon.is_this_build()? {
@@ -744,7 +744,7 @@ impl Verb<'_> {
         };
         Ok(Some(Launch {
             harness,
-            role,
+            preset,
             cwd,
             launcher: through,
             launcher_digest: listed.and_then(|l| l.digest),
@@ -929,9 +929,9 @@ impl Verb<'_> {
             },
             CALL,
         )?;
-        Ok(match r.role {
-            Some(role) => {
-                format!("{task} is open again, and its agent has it back as its {role}")
+        Ok(match r.preset {
+            Some(preset) => {
+                format!("{task} is open again, and its agent has it back as its {preset}")
             }
             None => format!(
                 "{task} is open again with nobody on it: bazhen tasks start {task} --launch \

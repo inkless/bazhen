@@ -49,7 +49,7 @@ pub(crate) fn assigned(task_id: &str, agent_id: &str, over: Value) -> Value {
             "id": id,
             "taskId": task_id,
             "agentId": agent_id,
-            "role": "worker",
+            "preset": "worker",
             "state": "active",
             "endReason": null,
         }),

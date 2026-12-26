@@ -110,8 +110,8 @@ fn makes_a_task_whose_title_and_brief_are_astral_text_at_their_bounds() {
     );
 }
 
-/// What a role nothing defines is refused with.
-const NO_AUDITOR: &str = "no role is defined as auditor: bazhen roles lists them";
+/// What a preset nothing defines is refused with.
+const NO_AUDITOR: &str = "no preset is defined as auditor: bazhen presets lists them";
 
 #[test]
 fn refuses_a_task_it_cant_make_as_the_typescript_daemon_does() {
@@ -142,8 +142,8 @@ fn refuses_a_task_it_cant_make_as_the_typescript_daemon_does() {
         )
     });
     let under = json!({ "parentTaskId": made["taskId"] });
-    // The role is read before the terminals are: one nothing defines is refused as none.
-    let unknown = json!({ "launch": { "harness": "codex", "role": "auditor", "cwd": "/" } });
+    // The preset is read before the terminals are: one nothing defines is refused as none.
+    let unknown = json!({ "launch": { "harness": "codex", "preset": "auditor", "cwd": "/" } });
     let invalid = send(
         &f,
         &socket,
@@ -330,22 +330,30 @@ fn records_the_humans_task_events_naming_the_human_as_the_core_did_and_an_agents
 #[test]
 fn answers_the_roles_in_force_with_a_role_the_config_folder_adds() {
     let f = fixture();
-    f.role_file(
+    f.preset_file(
         "tester",
         "---\ntitle: Tester\npriority: -2\nicon: bug\ncolor: red\n---\nTest it.\n",
     );
-    let (status, body) = send(&f, &router(&f, true), "GET", "/v1/roles", None);
-    let roles: Vec<Value> = body["roles"]
+    let (status, body) = send(&f, &router(&f, true), "GET", "/v1/presets", None);
+    let presets: Vec<Value> = body["presets"]
         .as_array()
         .into_iter()
         .flatten()
-        .map(|role| json!([role["key"], role["priority"], role["icon"], role["color"]]))
+        .map(|preset| {
+            json!([
+                preset["key"],
+                preset["priority"],
+                preset["icon"],
+                preset["color"]
+            ])
+        })
         .collect();
     assert_eq!(
         (
             status,
-            serde_json::from_value::<bazhen_protocol::roles::RolesResponse>(body.clone()).is_ok(),
-            roles,
+            serde_json::from_value::<bazhen_protocol::presets::PresetsResponse>(body.clone())
+                .is_ok(),
+            presets,
             body["problems"].clone(),
             body["notices"].clone()
         ),
@@ -360,8 +368,8 @@ fn answers_the_roles_in_force_with_a_role_the_config_folder_adds() {
             ],
             json!([]),
             json!([{
-                "file": "roles/tester.md",
-                "problem": "line 5: color must be one of purple, pink, cyan; the role is used without it"
+                "file": "presets/tester.md",
+                "problem": "line 5: color must be one of purple, pink, cyan; the preset is used without it"
             }])
         )
     );
@@ -370,13 +378,13 @@ fn answers_the_roles_in_force_with_a_role_the_config_folder_adds() {
 #[test]
 fn launches_an_agent_in_a_role_told_the_fleet_then_the_role_and_labelled_with_it() {
     let f = fixture();
-    f.role_file("tester", "---\ntitle: Tester\n---\nTest it.\n");
+    f.preset_file("tester", "---\ntitle: Tester\n---\nTest it.\n");
     let ask = json!({ "idempotencyKey": "l", "harness": "claude-code", "cwd": "~/repo" });
     let (status, launched) = send(
         &f,
         &router(&f, true),
         "POST",
-        "/v1/roles/tester/agents",
+        "/v1/presets/tester/agents",
         Some(&ask),
     );
     assert_eq!(status, 200, "{launched}");
@@ -396,7 +404,7 @@ fn launches_an_agent_in_a_role_told_the_fleet_then_the_role_and_labelled_with_it
     assert_eq!(
         (prompt.strip_prefix(&fleet).map(str::trim), label),
         (
-            Some("## Your role: Tester\n\nTest it."),
+            Some("## You were started as: Tester\n\nTest it."),
             "role=tester".to_owned()
         )
     );
@@ -417,7 +425,7 @@ fn launches_an_agent_in_a_role_at_the_size_its_body_gives() {
         &f,
         &router(&f, true),
         "POST",
-        "/v1/roles/worker/agents",
+        "/v1/presets/worker/agents",
         Some(&ask),
     );
     assert_eq!(status, 200, "{launched}");
@@ -425,7 +433,7 @@ fn launches_an_agent_in_a_role_at_the_size_its_body_gives() {
     assert_eq!(f.created_at(terminal), Some((Some(132), Some(43))));
 }
 
-/// A launch in a role on a past session starts on that session: the harness here lists none, so
+/// A launch from a preset on a past session starts on that session: the harness here lists none, so
 /// the session asked is refused, where a launch that forgot it would start a fresh one.
 #[test]
 fn launches_an_agent_in_a_role_on_the_past_session_its_body_names() {
@@ -440,7 +448,7 @@ fn launches_an_agent_in_a_role_on_the_past_session_its_body_names() {
         &f,
         &router(&f, true),
         "POST",
-        "/v1/roles/worker/agents",
+        "/v1/presets/worker/agents",
         Some(&ask),
     );
     let said = refused["message"].as_str().unwrap_or_default();
@@ -461,9 +469,9 @@ fn refuses_a_launch_in_a_role_none_defines_or_one_its_body_names_launching_nothi
     let socket = router(&f, true);
     let ask = json!({ "idempotencyKey": "l", "harness": "claude-code", "cwd": "~/repo" });
     let mut named = ask.clone();
-    named["role"] = json!("worker");
+    named["preset"] = json!("worker");
     let mut unnamed = ask.clone();
-    unnamed["role"] = json!(null);
+    unnamed["preset"] = json!(null);
     let agents = || {
         sql(&f, |db| {
             db.query_row("SELECT count(*) FROM agent_sessions", (), |row| {
@@ -474,20 +482,32 @@ fn refuses_a_launch_in_a_role_none_defines_or_one_its_body_names_launching_nothi
     let before = agents();
     assert_eq!(
         [
-            send(&f, &socket, "POST", "/v1/roles/juggler/agents", Some(&ask)),
             send(
                 &f,
                 &socket,
                 "POST",
-                "/v1/roles/coordinator/agents",
+                "/v1/presets/juggler/agents",
                 Some(&ask)
             ),
-            send(&f, &socket, "POST", "/v1/roles/worker/agents", Some(&named)),
             send(
                 &f,
                 &socket,
                 "POST",
-                "/v1/roles/worker/agents",
+                "/v1/presets/coordinator/agents",
+                Some(&ask)
+            ),
+            send(
+                &f,
+                &socket,
+                "POST",
+                "/v1/presets/worker/agents",
+                Some(&named)
+            ),
+            send(
+                &f,
+                &socket,
+                "POST",
+                "/v1/presets/worker/agents",
                 Some(&unnamed)
             ),
         ],
@@ -496,28 +516,28 @@ fn refuses_a_launch_in_a_role_none_defines_or_one_its_body_names_launching_nothi
                 400,
                 refusal(
                     "invalid_request",
-                    "no role is defined as juggler: bazhen roles lists them"
+                    "no preset is defined as juggler: bazhen presets lists them"
                 )
             ),
             (
                 400,
                 refusal(
                     "invalid_request",
-                    "the role coordinator is now lead: name lead instead"
+                    "the preset coordinator is now lead: name lead instead"
                 )
             ),
             (
                 400,
                 refusal(
                     "invalid_request",
-                    "the role is the path's: the body names none"
+                    "the preset is the path's: the body names none"
                 )
             ),
             (
                 400,
                 refusal(
                     "invalid_request",
-                    "the role is the path's: the body names none"
+                    "the preset is the path's: the body names none"
                 )
             ),
         ]
@@ -544,12 +564,12 @@ fn refuses_a_launch_in_a_role_with_no_instructions_launching_nothing() {
     };
     let before = agents();
     assert_eq!(
-        send(&f, &socket, "POST", "/v1/roles/worker/agents", Some(&ask)),
+        send(&f, &socket, "POST", "/v1/presets/worker/agents", Some(&ask)),
         (
             400,
             refusal(
                 "invalid_request",
-                "a role is its instructions: a launch in one can't go without them"
+                "a preset is its instructions: a launch in one can't go without them"
             )
         )
     );
@@ -572,14 +592,14 @@ pub(super) fn started(f: &Fixture) -> (i64, i64, i64, usize) {
 fn starts_an_agent_with_any_role_in_a_project_or_in_none() {
     let f = fixture();
     let socket = router(&f, true);
-    let launch = |role: &str, key: &str, project: Value| {
+    let launch = |preset: &str, key: &str, project: Value| {
         let ask = json!({
             "idempotencyKey": key,
             "harness": "claude-code",
             "cwd": "~/repo",
             "project": project,
         });
-        let path = format!("/v1/roles/{role}/agents");
+        let path = format!("/v1/presets/{preset}/agents");
         send(&f, &socket, "POST", &path, Some(&ask)).0
     };
     let none = json!({ "none": true });
@@ -601,7 +621,7 @@ fn refuses_a_launch_naming_no_project_there_is_and_leaves_its_key_unused() {
         let ask = json!({
             "idempotencyKey": "k", "harness": "claude-code", "cwd": "~/repo", "project": project,
         });
-        send(&f, &socket, "POST", "/v1/roles/worker/agents", Some(&ask))
+        send(&f, &socket, "POST", "/v1/presets/worker/agents", Some(&ask))
     };
     let before = started(&f);
     let answer = launch("wren");

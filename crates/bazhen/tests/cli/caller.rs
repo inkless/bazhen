@@ -6,7 +6,7 @@ use std::os::unix::fs::PermissionsExt as _;
 use std::thread;
 use std::time::Duration;
 
-use bazhen::bazhen_protocol::{agents, daemon, mail, notices, roles, tasks, waits};
+use bazhen::bazhen_protocol::{agents, daemon, mail, notices, presets, tasks, waits};
 use serde_json::{Value, json};
 
 use crate::support::fixtures::{
@@ -126,10 +126,10 @@ const VERBS: &[(&[&str], Set)] = &[
         Ok(())
     }),
     (&["agents", "--json"], state),
-    (&["roles"], |d| {
-        d.answer::<roles::RolesResponse>(
-            "GET /v1/roles",
-            json!({ "roles": [], "problems": [], "notices": [] }),
+    (&["presets"], |d| {
+        d.answer::<presets::PresetsResponse>(
+            "GET /v1/presets",
+            json!({ "presets": [], "problems": [], "notices": [] }),
         )?;
         Ok(())
     }),

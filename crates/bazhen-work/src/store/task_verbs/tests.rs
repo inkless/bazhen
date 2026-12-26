@@ -3,7 +3,7 @@
 use bazhen_core::task::Refusal;
 
 use super::*;
-use crate::store::task_reads::tests::{Held, Row, agent, holding, role, task};
+use crate::store::task_reads::tests::{Held, Row, agent, holding, preset, task};
 use crate::testing::{hides_the_secret, on_store};
 
 fn note(caller: Option<u8>, on: u8, key: &str, text: &str) -> NewNote {
@@ -99,7 +99,7 @@ fn notes_a_task_with_the_role_its_agent_holds_there_and_none_for_the_human_or_an
             .map(|n| (
                 n.event_id,
                 n.agent_id.clone(),
-                n.role.clone(),
+                n.preset.clone(),
                 n.text.as_str()
             ))
             .collect::<Vec<_>>(),
@@ -107,7 +107,7 @@ fn notes_a_task_with_the_role_its_agent_holds_there_and_none_for_the_human_or_an
             (
                 answers[0].event_ids[0],
                 Some(agent(2)),
-                Some(role("worker")),
+                Some(preset("worker")),
                 "tests pass"
             ),
             (answers[1].event_ids[0], None, None, "looks good"),
@@ -217,7 +217,7 @@ fn grants_a_role_to_its_agent_by_whoever_gave_it() {
                 &NewGrant {
                     task: &task(1),
                     agent: &agent(3),
-                    role: &role("reviewer"),
+                    preset: &preset("reviewer"),
                 },
             )
         })
@@ -225,7 +225,7 @@ fn grants_a_role_to_its_agent_by_whoever_gave_it() {
     let view = store.reads().task_view(&task(1)).unwrap().unwrap();
     let held = view.active.iter().find(|a| a.id == granted).unwrap();
     assert_eq!(
-        (&held.agent_id, held.role.as_str(),),
+        (&held.agent_id, held.preset.as_str(),),
         (&agent(3), "reviewer")
     );
     assert_eq!(
@@ -373,7 +373,7 @@ fn keeps_what_to_change_as_a_note_of_whoever_opened_the_task_and_no_agent_s_head
             .map(|n| (
                 n.event_id,
                 n.agent_id.clone(),
-                n.role.clone(),
+                n.preset.clone(),
                 n.text.as_str()
             ))
             .collect::<Vec<_>>(),

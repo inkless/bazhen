@@ -21,11 +21,11 @@ pub mod names;
 pub mod notices;
 pub mod nullable;
 mod object;
+pub mod presets;
 pub mod programs;
 pub mod record;
 #[cfg(test)]
 mod redaction;
-pub mod roles;
 #[cfg(feature = "schema")]
 pub mod schema;
 pub mod semantics;

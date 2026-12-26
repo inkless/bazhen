@@ -2335,8 +2335,8 @@ pub(crate) mod tests {
         );
     }
 
-    /// An agent launched in a role by a daemon that kept no prompt: it is labelled with
-    /// the role, and its launch recorded the hash of what the role's words were, and nothing else.
+    /// An agent launched from a preset by a daemon that kept no prompt: it is labelled with
+    /// the preset, and its launch recorded the hash of what the preset's words were, and nothing else.
     #[test]
     fn relaunches_an_agent_launched_in_a_role_before_prompts_were_kept_on_its_roles_words() {
         let stub = StubHarness::new(pull());
@@ -2392,9 +2392,9 @@ pub(crate) mod tests {
     const KEPT: &str = "agent_01900000000070008000000000000001";
     const UNKEPT: &str = "agent_01900000000070008000000000000002";
 
-    /// A database from before a role was a label: two lost agents launched in a role, one with
+    /// A database from before a preset was a label: two lost agents launched from a preset, one with
     /// its prompt kept.
-    fn stored_with_roles(path: &std::path::Path) {
+    fn stored_with_presets(path: &std::path::Path) {
         let labelled = bazhen_store::MIGRATIONS
             .iter()
             .position(|m| m.name == "2026-12-22-agent-role-labels")
@@ -2408,7 +2408,7 @@ pub(crate) mod tests {
              INSERT INTO environments (id, kind, created_event_id) VALUES ('env_01900000000070008000000000000001', 'local', 1);",
         )
         .unwrap();
-        for (agent, role) in [(KEPT, "worker"), (UNKEPT, "lead")] {
+        for (agent, preset) in [(KEPT, "worker"), (UNKEPT, "lead")] {
             let terminal = agent.replace("agent_", "term_");
             let locator = crate::terminals::fake::recorded_at(&terminal, 0).locator;
             db.execute(
@@ -2422,7 +2422,7 @@ pub(crate) mod tests {
                 "INSERT INTO agent_sessions (id, environment_id, harness, project, cwd, state,
                    role, terminal_id, created_event_id, updated_event_id)
                  VALUES (?, 'env_01900000000070008000000000000001', 'claude-code', 'p', '/', 'lost', ?, ?, 1, 1)",
-                [agent, role, &terminal],
+                [agent, preset, &terminal],
             )
             .unwrap();
             db.execute(
@@ -2444,7 +2444,7 @@ pub(crate) mod tests {
         let stub = StubHarness::new(pull());
         let f = crate::agents::tests::setup_with(crate::agents::tests::Setup {
             harnesses: stub.served_as(bazhen_protocol::agents::HarnessId::ClaudeCode),
-            stored: stored_with_roles,
+            stored: stored_with_presets,
             ..crate::agents::tests::Setup::default()
         });
         for agent in [KEPT, UNKEPT] {

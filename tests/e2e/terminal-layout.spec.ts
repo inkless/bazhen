@@ -162,7 +162,7 @@ test("a phone says over its agent's terminal that another window drives it, clea
     })
     .toBe(true);
   await watching.getByRole("button", { name: "Details" }).tap();
-  await expect(watching.getByRole("term").filter({ hasText: "Role" })).toBeInViewport();
+  await expect(watching.getByRole("term").filter({ hasText: "Started as" })).toBeInViewport();
   await expect(watching.getByRole("button", { name: "Close", exact: true })).toBeFocused();
   await watching.getByRole("button", { name: "Close", exact: true }).tap();
   await expect(watching.getByRole("button", { name: "Details" })).toBeFocused();

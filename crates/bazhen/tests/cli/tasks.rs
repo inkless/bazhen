@@ -1,10 +1,10 @@
-//! `bazhen tasks`, `inbox escalate`, `agents rename` and `roles`: what each sends, what it prints,
+//! `bazhen tasks`, `inbox escalate`, `agents rename` and `presets`: what each sends, what it prints,
 //! whose task it takes when none is named, and what it refuses before calling the daemon.
 
 use std::fs;
 
 use bazhen::bazhen_protocol::text::literal;
-use bazhen::bazhen_protocol::{agents, daemon, mail, roles, tasks};
+use bazhen::bazhen_protocol::{agents, daemon, mail, presets, tasks};
 use serde_json::{Value, json};
 
 use crate::support::fixtures::{
@@ -97,7 +97,7 @@ fn create_reads_a_brief_file_and_starts_an_agent_under_a_parent_saying_its_name(
         TASK2,
         "--launch",
         "codex",
-        "--role",
+        "--as",
         "reviewer",
     ])?;
     assert_eq!(ran.stdout, format!("created {TASK} on LK-214 ({OTHER})\n"));
@@ -108,7 +108,7 @@ fn create_reads_a_brief_file_and_starts_an_agent_under_a_parent_saying_its_name(
             "title": "t",
             "brief": "the plan\n",
             "parentTaskId": TASK2,
-            "launch": { "harness": "codex", "role": "reviewer", "cwd": s.dir },
+            "launch": { "harness": "codex", "preset": "reviewer", "cwd": s.dir },
         })
     );
     Ok(())
@@ -127,7 +127,7 @@ fn start_asks_for_a_worker_unless_told_in_the_directory_of_whoever_asks() -> Res
     starts(&s, Some(AGENT))?;
     let by_agent = s.bazhen_with(&start, AS_AGENT)?;
     let placed = s.bazhen_with(
-        &[&start[..], &["--dir", "work", "--role", "reviewer"]].concat(),
+        &[&start[..], &["--dir", "work", "--as", "reviewer"]].concat(),
         AS_AGENT,
     )?;
     let home = s.bazhen_with(
@@ -151,10 +151,10 @@ fn start_asks_for_a_worker_unless_told_in_the_directory_of_whoever_asks() -> Res
     assert_eq!(
         bodies,
         [
-            json!({ "idempotencyKey": KEY, "harness": "codex", "role": "worker", "cwd": s.dir }),
-            json!({ "idempotencyKey": KEY, "harness": "codex", "role": "worker" }),
-            json!({ "idempotencyKey": KEY, "harness": "codex", "role": "reviewer", "cwd": s.dir.join("work") }),
-            json!({ "idempotencyKey": KEY, "harness": "codex", "role": "worker", "cwd": "~/proj", "launcher": "gateway" }),
+            json!({ "idempotencyKey": KEY, "harness": "codex", "preset": "worker", "cwd": s.dir }),
+            json!({ "idempotencyKey": KEY, "harness": "codex", "preset": "worker" }),
+            json!({ "idempotencyKey": KEY, "harness": "codex", "preset": "reviewer", "cwd": s.dir.join("work") }),
+            json!({ "idempotencyKey": KEY, "harness": "codex", "preset": "worker", "cwd": "~/proj", "launcher": "gateway" }),
         ]
     );
     Ok(())
@@ -268,7 +268,7 @@ fn reopen_says_what_to_change_and_whether_the_tasks_agent_has_it_back() -> Res<(
     let route = format!("POST /v1/tasks/{TASK}/reopen");
     s.daemon.answer::<Value>(
         &route,
-        json!({ "assignmentId": ASGN, "role": "reviewer", "eventIds": [3] }),
+        json!({ "assignmentId": ASGN, "preset": "reviewer", "eventIds": [3] }),
     )?;
     let back = s.bazhen(&["tasks", "reopen", TASK, "--note", " use it "])?;
     s.daemon
@@ -767,7 +767,7 @@ fn show_quotes_and_escapes_the_brief_so_none_of_it_passes_for_a_note() -> Res<()
 fn show_prints_each_note_after_the_brief_by_its_writer() -> Res<()> {
     let s = Scene::new()?;
     let at = ago(60);
-    let note = |id: u64, agent: Value, role: Value, text: &str| json!({ "eventId": id, "taskId": TASK, "agentId": agent, "role": role, "text": text, "at": at });
+    let note = |id: u64, agent: Value, preset: Value, text: &str| json!({ "eventId": id, "taskId": TASK, "agentId": agent, "preset": preset, "text": text, "at": at });
     s.daemon
         .answer::<tasks::TaskDetail>(
             &format!("GET /v1/tasks/{TASK}"),
@@ -984,21 +984,21 @@ fn roles_lists_each_role_then_each_file_skipped_then_each_noted() -> Res<()> {
         "key": "lead", "title": "Lead", "description": "Runs the task.", "priority": 100,
         "icon": "flag", "color": "purple", "prompt": "p", "source": "builtin",
     });
-    s.daemon.answer::<roles::RolesResponse>(
-        "GET /v1/roles",
+    s.daemon.answer::<presets::PresetsResponse>(
+        "GET /v1/presets",
         json!({
-            "roles": [worker, lead],
+            "presets": [worker, lead],
             "problems": [{ "file": "/r/x.md", "problem": "no prompt" }],
-            "notices": [{ "file": "prompts/role.md", "problem": "it leaves out {{prompt}}" }],
+            "notices": [{ "file": "prompts/preset.md", "problem": "it leaves out {{prompt}}" }],
         }),
     )?;
-    let ran = s.bazhen(&["roles"])?;
+    let ran = s.bazhen(&["presets"])?;
     assert_eq!(
         ran.stdout,
         "worker  Worker\n\
          lead  Lead  Runs the task.\n\
          skipped /r/x.md: no prompt\n\
-         note prompts/role.md: it leaves out {{prompt}}\n"
+         note prompts/preset.md: it leaves out {{prompt}}\n"
     );
     Ok(())
 }
@@ -1077,8 +1077,8 @@ fn refuses_a_malformed_command_as_usage_without_calling_the_daemon() -> Res<()> 
             "Bazhen names it by the task's short id",
         ),
         (
-            start(&["--launch", "codex", "--role", "Lead"]),
-            "--role is a role bazhen roles lists, not Lead",
+            start(&["--launch", "codex", "--as", "Lead"]),
+            "--as is a preset bazhen presets lists, not Lead",
         ),
     ];
     refused_as_usage(refused)
@@ -1145,7 +1145,7 @@ fn refuses_what_a_launch_takes_with_nothing_to_launch_and_a_launcher_no_name_as_
     refused_as_usage(vec![
         (create(&["--launcher", "x"]), "--launcher is for the agent"),
         (create(&["--dir", "work"]), "--dir is for the agent"),
-        (create(&["--role", "lead"]), "--role is for the agent"),
+        (create(&["--as", "lead"]), "--as is for the agent"),
         (
             create(&["--launch", "codex", "--launcher", "No"]),
             "--launcher: a launcher's name is",
@@ -1203,7 +1203,7 @@ fn start_sends_what_it_is_told_of_worktrees_and_prints_where_the_agent_works() -
         );
         let mut body = s.daemon.body(&route, n)?;
         let body = body.as_object_mut().ok_or("no object")?;
-        for known in ["idempotencyKey", "harness", "role"] {
+        for known in ["idempotencyKey", "harness", "preset"] {
             body.remove(known);
         }
         sent.push(json!(body));
@@ -1218,4 +1218,17 @@ fn start_sends_what_it_is_told_of_worktrees_and_prints_where_the_agent_works() -
         ]
     );
     Ok(())
+}
+
+#[test]
+fn a_command_in_the_words_from_before_presets_is_told_the_ones_there_are_now() -> Res<()> {
+    let now = "unexpected argument '--role' found: roles are presets now, so name one with --as";
+    refused_as_usage(vec![
+        (vec!["roles"], "roles are presets now: run bazhen presets"),
+        (vec!["agents", "launch", "codex", "--role", "worker"], now),
+        (
+            vec!["tasks", "start", TASK, "--launch", "codex", "--role=worker"],
+            now,
+        ),
+    ])
 }

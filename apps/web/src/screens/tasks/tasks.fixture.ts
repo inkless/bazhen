@@ -43,7 +43,7 @@ export const heldTask = (id: string, agents: readonly string[], more = 0): HeldT
   id,
   shortId: null,
   title: `Task ${id}`,
-  holders: agents.map((agentId) => ({ agentId, role: "worker" })),
+  holders: agents.map((agentId) => ({ agentId, preset: "worker" })),
   holderCount: agents.length + more,
   heldSince: ago(240),
   parentShortId: null,
@@ -175,10 +175,10 @@ export const linkRow = (n: number, over: Partial<TaskLinkRow> = {}): TaskLinkRow
 });
 
 /** Agent `n` on a task, by its `n`th assignment. */
-export const holderRow = (n: number, role = "worker"): TaskHolderRow => ({
+export const holderRow = (n: number, preset = "worker"): TaskHolderRow => ({
   id: wireId("asgn", n),
   agentId: wireId("agent", n),
-  role,
+  preset,
 });
 
 /** Agent `n`, who is no longer on it for `endReason`. */
@@ -209,7 +209,7 @@ export const waitRow = (n: number, over: Partial<TaskWait> = {}): TaskWait => ({
 export const noteRow = (n: number, over: Partial<TaskNoteRow> = {}): TaskNoteRow => ({
   id: String(n),
   agentId: null,
-  role: null,
+  preset: null,
   text: `Note ${n}`,
   textCut: false,
   at: ago(60 * n),

@@ -1,9 +1,9 @@
-//! The configuration in force at one read: the roles, the prompts, and what was wrong with the
+//! The configuration in force at one read: the presets, the prompts, and what was wrong with the
 //! files, and the text each prompt composes.
 
-use bazhen_core::roles::RoleBook;
-use bazhen_protocol::names::Role;
-use bazhen_protocol::roles::RoleProblem;
+use bazhen_core::presets::PresetBook;
+use bazhen_protocol::names::Preset;
+use bazhen_protocol::presets::PresetProblem;
 use bazhen_protocol::text::{literal, quote_note};
 
 use crate::template::Template;
@@ -12,15 +12,15 @@ use crate::template::Template;
 const FOLDER: &str = "{{folder}}";
 
 pub struct Snapshot {
-    pub(crate) book: RoleBook,
-    pub(crate) problems: Vec<RoleProblem>,
-    pub(crate) notices: Vec<RoleProblem>,
+    pub(crate) book: PresetBook,
+    pub(crate) problems: Vec<PresetProblem>,
+    pub(crate) notices: Vec<PresetProblem>,
     pub(crate) fleet: Template,
-    pub(crate) role: Template,
+    pub(crate) preset: Template,
     pub(crate) agent_mail: Template,
 }
 
-/// Its prompts are what agents are told: it shows the roles and the files' problems, and only how
+/// Its prompts are what agents are told: it shows the presets and the files' problems, and only how
 /// long each prompt is.
 impl std::fmt::Debug for Snapshot {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -29,40 +29,40 @@ impl std::fmt::Debug for Snapshot {
             .field("problems", &self.problems)
             .field("notices", &self.notices)
             .field("fleet", &self.fleet)
-            .field("role", &self.role)
+            .field("preset", &self.preset)
             .field("agent_mail", &self.agent_mail)
             .finish()
     }
 }
 
 impl Snapshot {
-    /// The roles in force.
+    /// The presets in force.
     #[must_use]
-    pub const fn book(&self) -> &RoleBook {
+    pub const fn book(&self) -> &PresetBook {
         &self.book
     }
 
     /// Each file whose text wasn't taken, and why.
     #[must_use]
-    pub fn problems(&self) -> &[RoleProblem] {
+    pub fn problems(&self) -> &[PresetProblem] {
         &self.problems
     }
 
     /// Each file taken as written that a human may not have meant to write so.
     #[must_use]
-    pub fn notices(&self) -> &[RoleProblem] {
+    pub fn notices(&self) -> &[PresetProblem] {
         &self.notices
     }
 
-    /// The prompt an agent launched in `role` starts with: the fleet's alone for none, or for a
-    /// role no file defines now and that wasn't renamed. It holds [`FOLDER`] where the agent's folder
+    /// The prompt an agent launched from `preset` starts with: the fleet's alone for none, or for a
+    /// preset no file defines now and that wasn't renamed. It holds [`FOLDER`] where the agent's folder
     /// goes, which only its launch knows.
     #[must_use]
-    pub fn launch_prompt(&self, role: Option<&Role>) -> String {
+    pub fn launch_prompt(&self, preset: Option<&Preset>) -> String {
         let fleet = self.fleet.render(&[("folder", FOLDER)]);
-        match role.and_then(|role| self.book.held(role)) {
+        match preset.and_then(|preset| self.book.held(preset)) {
             None => fleet,
-            Some(definition) => self.role.render(&[
+            Some(definition) => self.preset.render(&[
                 ("fleet", &fleet),
                 ("title", &definition.title),
                 ("prompt", &definition.prompt),

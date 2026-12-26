@@ -4,7 +4,7 @@
 //! read a [`TaskView`] the store gives, and refuse only what doesn't fit the state it is in.
 
 use bazhen_protocol::ids::{AgentId, AssignmentId};
-use bazhen_protocol::names::Role;
+use bazhen_protocol::names::Preset;
 use bazhen_protocol::tasks::{TaskOutcome, TaskState};
 
 use crate::machine::InvalidTransition;
@@ -55,7 +55,7 @@ pub type Caller<'a> = Option<&'a AgentId>;
 pub struct ActiveAssignment {
     pub id: AssignmentId,
     pub agent_id: AgentId,
-    pub role: Role,
+    pub preset: Preset,
 }
 
 /// An open or finished task, with the assignments still active on it.

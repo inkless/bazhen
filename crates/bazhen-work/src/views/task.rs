@@ -31,7 +31,7 @@ pub const TASK_TITLE_MAX_BYTES: usize = 800;
 /// How long the brief may be, in bytes as JSON writes it. The protocol takes 20,000 characters:
 /// all of them fit in ASCII, but a long brief in another script may be cut, and no view serves the
 /// rest.
-pub const BRIEF_MAX_BYTES: usize = 34 << 10;
+pub const BRIEF_MAX_BYTES: usize = 33 << 10;
 
 /// How long the note a task finished with may be, in bytes as JSON writes it. The protocol takes
 /// 20,000 characters, as for a brief, so a long one is cut, and no view serves the rest.
@@ -221,7 +221,7 @@ pub struct TaskHolderRow {
         schemars(schema_with = "super::id_schema::<bazhen_protocol::ids::kind::Agent>")
     )]
     pub agent_id: AgentId,
-    pub role: String,
+    pub preset: String,
 }
 
 /// An agent that held the task, by its assignment.
@@ -240,7 +240,7 @@ pub struct TaskPastRow {
         schemars(schema_with = "super::id_schema::<bazhen_protocol::ids::kind::Agent>")
     )]
     pub agent_id: AgentId,
-    pub role: String,
+    pub preset: String,
     /// Why it ended; null when the store doesn't say.
     #[cfg_attr(feature = "schema", schemars(schema_with = "end_reason_schema"))]
     pub end_reason: Option<AssignmentEndReason>,
@@ -298,9 +298,9 @@ pub struct TaskNoteRow {
         schemars(schema_with = "super::tasks::maybe_agent_schema")
     )]
     pub agent_id: Option<AgentId>,
-    /// The role its agent held the task in; null when it held none, or the human wrote it.
+    /// The preset its agent held the task in; null when it held none, or the human wrote it.
     #[cfg_attr(feature = "schema", schemars(schema_with = "text_schema"))]
-    pub role: Option<String>,
+    pub preset: Option<String>,
     /// Its text as it was written, line breaks kept, cut to [`NOTE_MAX_BYTES`].
     pub text: String,
     /// Whether `text` was cut.
@@ -318,7 +318,7 @@ impl std::fmt::Debug for TaskNoteRow {
         f.debug_struct("TaskNoteRow")
             .field("id", &self.id)
             .field("agent_id", &self.agent_id)
-            .field("role", &self.role)
+            .field("preset", &self.preset)
             .field("text", &self.text.len())
             .field("text_cut", &self.text_cut)
             .field("at", &self.at)
@@ -500,7 +500,7 @@ fn holders(gated: ViewReads<'_, '_>, id: &TaskId) -> rusqlite::Result<Vec<TaskHo
             Ok(TaskHolderRow {
                 id: id_at(row, 0)?,
                 agent_id: id_at(row, 1)?,
-                role: row.get(2)?,
+                preset: row.get(2)?,
             })
         },
     )
@@ -517,7 +517,7 @@ fn past(gated: ViewReads<'_, '_>, id: &TaskId) -> rusqlite::Result<Vec<TaskPastR
             Ok(TaskPastRow {
                 id: id_at(row, 0)?,
                 agent_id: id_at(row, 1)?,
-                role: row.get(2)?,
+                preset: row.get(2)?,
                 end_reason: AssignmentEndReason::ALL
                     .into_iter()
                     .find(|known| Some(known.as_str()) == reason.as_deref()),
@@ -582,7 +582,7 @@ fn notes(gated: ViewReads<'_, '_>, id: &TaskId) -> rusqlite::Result<Vec<TaskNote
             Ok(TaskNoteRow {
                 id: row.get::<_, i64>(0)?.to_string(),
                 agent_id: maybe_id_at(row, 1)?,
-                role: row.get(2)?,
+                preset: row.get(2)?,
                 text,
                 text_cut,
                 at: row.get(4)?,
@@ -700,7 +700,7 @@ mod tests {
         let note = TaskNoteRow {
             id: "1".to_owned(),
             agent_id: None,
-            role: None,
+            preset: None,
             text: text(),
             text_cut: false,
             at: String::new(),
@@ -713,7 +713,7 @@ mod tests {
                  created_by: None, parent_task_id: None, parent_short_id: None, \
                  parent_title: Some(18), project: None, \
                  last_agent_id: None, created_at: \"\", finished_at: None, finished_by: None }",
-                "TaskNoteRow { id: \"1\", agent_id: None, role: None, text: 18, \
+                "TaskNoteRow { id: \"1\", agent_id: None, preset: None, text: 18, \
                  text_cut: false, at: \"\" }",
             ]
         );

@@ -62,7 +62,7 @@ use crate::writer::Writer;
 /// Why a command on an agent did nothing, in the kinds its answer tells apart.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub(crate) enum AgentError {
-    /// The request breaks a rule, names a directory that isn't one, or a role none defines.
+    /// The request breaks a rule, names a directory that isn't one, or a preset none defines.
     #[error("{0}")]
     Invalid(String),
     /// This environment runs no such harness.

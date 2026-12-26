@@ -1,6 +1,6 @@
-//! The roles in force and the words agents are told, read from the config folder by
-//! bazhen-work-config: served on `GET /v1/roles`, given the core as what an agent launched with no
-//! prompt of its own is told, and composed for a launch in a role, which is the work layer's.
+//! The presets in force and the words agents are told, read from the config folder by
+//! bazhen-work-config: served on `GET /v1/presets`, given the core as what an agent launched with no
+//! prompt of its own is told, and composed for a launch from a preset, which is the work layer's.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -12,57 +12,59 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use bazhen_daemon::layer::{
     Caller, LabelWord, Launch, LaunchError, LayerTx, PathId, RouteCore, Told, Worktree, fail,
-    internal, names_role,
+    internal, names_preset,
 };
 use bazhen_protocol::agents::LaunchAgentRequest;
 use bazhen_protocol::daemon::ErrorCode;
 use bazhen_protocol::edge::edge;
 use bazhen_protocol::ids::AgentId;
-use bazhen_protocol::names::Role;
-use bazhen_protocol::roles::RolesResponse;
+use bazhen_protocol::names::Preset;
+use bazhen_protocol::presets::PresetsResponse;
 
 use crate::task_verbs::{Granting, granting};
 
-/// The label key of the role an agent was launched in.
-const ROLE_LABEL: &str = "role";
+/// The label key of the preset an agent was launched from: the word agents made before have it under.
+const PRESET_LABEL: &str = "role";
 
-/// The labels of an agent launched in `role`.
-pub(crate) fn role_labels(role: &Role) -> Result<BTreeMap<LabelWord, LabelWord>, &'static str> {
-    let key = LabelWord::parse(ROLE_LABEL).ok_or("the role's label key isn't a label word")?;
-    let value = LabelWord::parse(role.as_str()).ok_or("the role isn't a label word")?;
+/// The labels of an agent launched from `preset`.
+pub(crate) fn preset_labels(
+    preset: &Preset,
+) -> Result<BTreeMap<LabelWord, LabelWord>, &'static str> {
+    let key = LabelWord::parse(PRESET_LABEL).ok_or("the preset's label key isn't a label word")?;
+    let value = LabelWord::parse(preset.as_str()).ok_or("the preset isn't a label word")?;
     Ok(BTreeMap::from([(key, value)]))
 }
 
-/// The role an agent labelled `labels` was launched in, if it was launched in one.
-pub(crate) fn role_of(labels: &BTreeMap<LabelWord, LabelWord>) -> Option<Role> {
+/// The preset an agent labelled `labels` was launched from, if it was launched from one.
+pub(crate) fn preset_of(labels: &BTreeMap<LabelWord, LabelWord>) -> Option<Preset> {
     labels
-        .get(&LabelWord::parse(ROLE_LABEL)?)
-        .and_then(|role| Role::parse(role.as_str()))
+        .get(&LabelWord::parse(PRESET_LABEL)?)
+        .and_then(|preset| Preset::parse(preset.as_str()))
 }
 
-/// Why `role` can't be given: nothing defines it, though `now` may have taken its place.
-pub(crate) fn undefined(role: &str, now: Option<&Role>) -> String {
+/// Why `preset` can't be given: nothing defines it, though `now` may have taken its place.
+pub(crate) fn undefined(preset: &str, now: Option<&Preset>) -> String {
     now.map_or_else(
-        || format!("no role is defined as {role}: bazhen roles lists them"),
-        |now| format!("the role {role} is now {now}: name {now} instead"),
+        || format!("no preset is defined as {preset}: bazhen presets lists them"),
+        |now| format!("the preset {preset} is now {now}: name {now} instead"),
     )
 }
 
 /// What an agent launched with no prompt of its own is told, from the config folder `config`:
-/// the fleet's words, then its role's, if its labels name one, read again as its files change.
-/// Only an agent launched in a role before the core kept what it was told names one here.
+/// the fleet's words, then its preset's, if its labels name one, read again as its files change.
+/// Only an agent launched from a preset before the core kept what it was told names one here.
 pub(crate) fn told(config: &Path) -> Told {
     let config = crate::config::at(config);
-    Told::new(move |labels| config.current().launch_prompt(role_of(labels).as_ref()))
+    Told::new(move |labels| config.current().launch_prompt(preset_of(labels).as_ref()))
 }
 
-/// `GET /v1/roles`: the roles in force, each user file read again if it changed since the last
+/// `GET /v1/presets`: the presets in force, each user file read again if it changed since the last
 /// answer.
-pub(crate) async fn roles(State(core): State<RouteCore>) -> Response {
+pub(crate) async fn presets(State(core): State<RouteCore>) -> Response {
     let config = crate::config::at(core.config());
     match core.blocking(move || config.current()).await {
-        Ok(now) => axum::Json(RolesResponse {
-            roles: now.book().roles().to_vec(),
+        Ok(now) => axum::Json(PresetsResponse {
+            presets: now.book().presets().to_vec(),
             problems: now.problems().to_vec(),
             notices: now.notices().to_vec(),
         })
@@ -71,12 +73,12 @@ pub(crate) async fn roles(State(core): State<RouteCore>) -> Response {
     }
 }
 
-/// `POST /v1/roles/:role/agents`: an agent launched in the role, told the fleet's words and the
-/// role's, labelled with the role, as the core's launch takes the rest of the body.
+/// `POST /v1/presets/:preset/agents`: an agent launched from the preset, told the fleet's words and the
+/// preset's, labelled with the preset, as the core's launch takes the rest of the body.
 pub(crate) async fn launch(
     State(core): State<RouteCore>,
     Extension(caller): Extension<Caller>,
-    PathId(role): PathId,
+    PathId(preset): PathId,
     body: Bytes,
 ) -> Response {
     let invalid = |why: &str| fail(StatusCode::BAD_REQUEST, ErrorCode::InvalidRequest, why);
@@ -84,30 +86,30 @@ pub(crate) async fn launch(
         Ok(req) => req,
         Err(refused) => return invalid(&refused.0),
     };
-    if names_role(&body) {
-        return invalid("the role is the path's: the body names none");
+    if names_preset(&body) {
+        return invalid("the preset is the path's: the body names none");
     }
     if req.instructions.is_some() {
-        return invalid("a role is its instructions: a launch in one can't go without them");
+        return invalid("a preset is its instructions: a launch in one can't go without them");
     }
     let config = crate::config::at(core.config());
     let now = match core.blocking(move || config.current()).await {
         Ok(now) => now,
         Err(err) => return internal(&err),
     };
-    let Some(named) = Role::parse(&role) else {
-        return invalid(&undefined(&role, None));
+    let Some(named) = Preset::parse(&preset) else {
+        return invalid(&undefined(&preset, None));
     };
     if now.book().get(&named).is_none() {
         let took_over = now.book().renamed(&named).map(|r| &r.key);
-        return invalid(&undefined(&role, took_over));
+        return invalid(&undefined(&preset, took_over));
     }
-    let role = named;
-    let labels = match role_labels(&role) {
+    let preset = named;
+    let labels = match preset_labels(&preset) {
         Ok(labels) => labels,
         Err(err) => return internal(&err),
     };
-    let launch = launch_of(req, now.launch_prompt(Some(&role)), labels);
+    let launch = launch_of(req, now.launch_prompt(Some(&preset)), labels);
     let alone = |_: &LayerTx<'_>, _: &AgentId| Ok::<_, Granting>(());
     match core.acting_for(&caller).launch(launch, alone).await {
         Ok((response, _)) => axum::Json(response).into_response(),
@@ -121,7 +123,7 @@ pub(crate) async fn launch(
     }
 }
 
-/// The person's launch `req` asks for, in the role whose `prompt` and `labels` these are.
+/// The person's launch `req` asks for, from the preset whose `prompt` and `labels` these are.
 fn launch_of(
     req: LaunchAgentRequest,
     prompt: String,
@@ -170,10 +172,10 @@ mod tests {
             Folder(std::env::temp_dir().join(format!("bz-work-told-{}", std::process::id())));
         let config = &folder.0;
         std::fs::create_dir_all(config.join("prompts")).unwrap();
-        std::fs::create_dir_all(config.join("roles")).unwrap();
+        std::fs::create_dir_all(config.join("presets")).unwrap();
         std::fs::write(config.join("prompts/fleet.md"), "Our own fleet.\n").unwrap();
         std::fs::write(
-            config.join("roles/tester.md"),
+            config.join("presets/tester.md"),
             "---\ntitle: Tester\n---\nTest it.\n",
         )
         .unwrap();
@@ -181,11 +183,36 @@ mod tests {
         assert_eq!(
             [
                 told.now(&BTreeMap::new()),
-                told.now(&role_labels(&Role::parse("tester").unwrap()).unwrap())
+                told.now(&preset_labels(&Preset::parse("tester").unwrap()).unwrap())
             ],
             [
                 "Our own fleet.".to_owned(),
-                "Our own fleet.\n\n## Your role: Tester\n\nTest it.".to_owned()
+                "Our own fleet.\n\n## You were started as: Tester\n\nTest it.".to_owned()
+            ]
+        );
+    }
+
+    #[test]
+    fn tells_an_agent_whose_file_is_still_in_roles_the_fleets_words_and_its_own_once_it_is_moved() {
+        let folder =
+            Folder(std::env::temp_dir().join(format!("bz-work-unmoved-{}", std::process::id())));
+        let config = &folder.0;
+        for (file, text) in [
+            ("prompts/fleet.md", "Our own fleet.\n"),
+            ("roles/tester.md", "---\ntitle: Tester\n---\nTest it.\n"),
+        ] {
+            std::fs::create_dir_all(config.join(file).parent().unwrap()).unwrap();
+            std::fs::write(config.join(file), text).unwrap();
+        }
+        let told = told(config);
+        let labels = preset_labels(&Preset::parse("tester").unwrap()).unwrap();
+        let before = told.now(&labels);
+        std::fs::rename(config.join("roles"), config.join("presets")).unwrap();
+        assert_eq!(
+            [before, told.now(&labels)],
+            [
+                "Our own fleet.".to_owned(),
+                "Our own fleet.\n\n## You were started as: Tester\n\nTest it.".to_owned()
             ]
         );
     }

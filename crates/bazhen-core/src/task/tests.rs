@@ -12,8 +12,8 @@ fn id<K: Kind>() -> Id<K> {
     Id::mint(NEXT.fetch_add(1, Ordering::Relaxed), [0; 16])
 }
 
-fn role(key: &str) -> Role {
-    Role::parse(key).unwrap()
+fn preset(key: &str) -> Preset {
+    Preset::parse(key).unwrap()
 }
 
 /// Four agents, the same in every call.
@@ -25,7 +25,7 @@ fn asgn(agent: &AgentId, key: &str) -> ActiveAssignment {
     ActiveAssignment {
         id: id(),
         agent_id: agent.clone(),
-        role: role(key),
+        preset: preset(key),
     }
 }
 
@@ -143,7 +143,7 @@ fn gives_an_open_task_to_any_agent_not_on_it_in_any_role() {
 /// agent's close ends it.
 #[derive(Debug, Clone)]
 enum Command {
-    Grant { agent: usize, role: &'static str },
+    Grant { agent: usize, preset: &'static str },
     End { index: usize },
 }
 
@@ -152,7 +152,7 @@ fn commands() -> impl Strategy<Value = Vec<Command>> {
         0..4usize,
         prop::sample::select(vec!["lead", "worker", "reviewer"]),
     )
-        .prop_map(|(agent, role)| Command::Grant { agent, role });
+        .prop_map(|(agent, preset)| Command::Grant { agent, preset });
     let end = (0..=5usize).prop_map(|index| Command::End { index });
     prop::collection::vec(prop_oneof![3 => grant, 1 => end], 0..=30)
 }
@@ -164,7 +164,7 @@ fn run(list: &[Command]) -> Vec<Vec<ActiveAssignment>> {
     let mut seen = Vec::new();
     for command in list {
         match command {
-            Command::Grant { agent, role: key } => {
+            Command::Grant { agent, preset: key } => {
                 let agent = &agents[*agent];
                 if check_grant(&open(active.clone()), agent).is_ok() {
                     active.push(asgn(agent, key));

@@ -207,7 +207,7 @@ describe("LiveGoTo", () => {
     expect([before, fake.sent.slice(before.length)]).toEqual([
       [
         expect.objectContaining({ view: "agents", args: { live: 200 } }),
-        { type: "get", path: "/v1/roles" },
+        { type: "get", path: "/v1/presets" },
         expect.objectContaining({ view: "work.projects" }),
       ],
       [

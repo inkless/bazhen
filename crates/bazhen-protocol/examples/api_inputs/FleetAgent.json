@@ -27,7 +27,7 @@
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "shortId": "LK-214",
           "assignmentId": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker"
+          "preset": "worker"
         }
       ],
       "attention": [
@@ -482,7 +482,7 @@
         {
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "assignmentId": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker"
+          "preset": "worker"
         }
       ],
       "attention": [
@@ -519,7 +519,7 @@
         {
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "assignmentId": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker"
+          "preset": "worker"
         }
       ],
       "attention": [
@@ -556,7 +556,7 @@
         {
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "assignmentId": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker"
+          "preset": "worker"
         }
       ],
       "attention": [
@@ -593,7 +593,7 @@
         {
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "assignmentId": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker"
+          "preset": "worker"
         }
       ],
       "attention": [
@@ -630,7 +630,7 @@
         {
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "assignmentId": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker"
+          "preset": "worker"
         }
       ],
       "attention": [
@@ -667,7 +667,7 @@
         {
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "assignmentId": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker"
+          "preset": "worker"
         }
       ],
       "attention": [
@@ -704,7 +704,7 @@
         {
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "assignmentId": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker"
+          "preset": "worker"
         }
       ],
       "attention": [
@@ -747,7 +747,7 @@
         {
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "assignmentId": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker",
+          "preset": "worker",
           "fieldFromANewerDaemon": {
             "any": [1]
           }

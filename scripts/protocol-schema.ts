@@ -4,7 +4,7 @@
 // a protocol change can't ship without them. Only files git tracks count as committed: a generated
 // file left unstaged would pass here and fail in CI. The protocol's JSON Schema,
 // packages/protocol/schema/, and the list of its files, and the API messages', holder protocol's
-// and role files' fixtures, are `cargo xtask schema`'s, from the Rust crates. Nothing here writes
+// and preset files' fixtures, are `cargo xtask schema`'s, from the Rust crates. Nothing here writes
 // or checks packages/protocol/fixtures/store/: it is the TypeScript daemon's store as it was when
 // the Rust daemon took over, a golden the Rust store's tests read, and a migration after it is
 // tested in Rust. Nor fixtures/config/, core/, agents/, details/ or codex/: what the TypeScript

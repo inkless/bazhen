@@ -45,17 +45,19 @@ use bazhen_protocol::mail::{
     ResendAttentionRequest, ResendAttentionResponse, SendMessageRequest, SendMessageResponse,
     WaitMessagesRequest, WaitMessagesResponse,
 };
-use bazhen_protocol::names::{AGENT_NAME_MAX, AgentName, AgentRef, ModelName, PastSessionId, Role};
+use bazhen_protocol::names::{
+    AGENT_NAME_MAX, AgentName, AgentRef, ModelName, PastSessionId, Preset,
+};
 use bazhen_protocol::notices::{
     DEVICE_NAME_MAX, DevicesResponse, DismissNoticeRequest, DismissNoticeResponse,
     PAIRING_ALPHABET, PAIRING_CODE_LENGTH, PairRequest, PairResponse, PairingCodeResponse,
     RevokeDeviceResponse,
 };
+use bazhen_protocol::presets::PresetsResponse;
 use bazhen_protocol::programs::{
     ConfirmProgramRequest, ProgramOffer, SwitchApproverRequest, SwitchApproverResponse,
     TryProgramResponse,
 };
-use bazhen_protocol::roles::RolesResponse;
 use bazhen_protocol::shells::{
     CloseShellRequest, OpenShellRequest, RenameShellRequest, RestartShellRequest,
     ShellCommandResponse, ShellDecline, ShellPrompt, ShellReport, ShellsThemeRequest,
@@ -186,7 +188,7 @@ const MESSAGES: &[Message] = &[
     message("RespawnAgentRequest", read::<RespawnAgentRequest>),
     message("RestartShellRequest", at_edge::<RestartShellRequest>),
     message("RevokeDeviceResponse", read::<RevokeDeviceResponse>),
-    message("RolesResponse", read::<RolesResponse>),
+    message("PresetsResponse", read::<PresetsResponse>),
     message("SendMessageRequest", read::<SendMessageRequest>),
     message("SendMessageResponse", read::<SendMessageResponse>),
     message("ShellCommandResponse", read::<ShellCommandResponse>),
@@ -587,8 +589,10 @@ const CHECKS: &[(&str, Check)] = &[
             id.as_str().to_owned()
         }))
     }),
-    ("role", |input| {
-        json(&taken(input, Role::parse(input), |r| r.as_str().to_owned()))
+    ("preset", |input| {
+        json(&taken(input, Preset::parse(input), |r| {
+            r.as_str().to_owned()
+        }))
     }),
     ("modelName", |input| {
         json(&taken(input, ModelName::parse(input), |m| {

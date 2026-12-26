@@ -71,7 +71,7 @@ export const Unreported = () => (
         label: "@scratch",
         state: "starting",
         model: null,
-        role: null,
+        preset: null,
         startedBy: null,
         project: null,
         context: null,

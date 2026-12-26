@@ -19,7 +19,7 @@ export function actOf(page: Page) {
 
 /** Starts a new agent on open task `taskId`, as a worker, renames it `name`, and answers its id. */
 export async function startOn(page: Page, taskId: string, name: string): Promise<string> {
-  const body = { harness: "claude-code", role: "worker", cwd: workDir() };
+  const body = { harness: "claude-code", preset: "worker", cwd: workDir() };
   const agentId = String(
     Reflect.get(await post(page, `/v1/tasks/${taskId}/start`, body), "agentId"),
   );

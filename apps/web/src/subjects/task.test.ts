@@ -66,7 +66,7 @@ const CARD = {
 const holder = (n: number, over: object = {}) => ({
   id: wireId("asgn", n),
   agentId: wireId("agent", n),
-  role: "worker",
+  preset: "worker",
   ...over,
 });
 const past = (n: number, over: object = {}) => ({ ...holder(n), endReason: "unassigned", ...over });
@@ -81,7 +81,7 @@ const subtask = (n: number, over: object = {}) => ({
 const note = (n: number, over: object = {}) => ({
   id: String(n),
   agentId: null,
-  role: null,
+  preset: null,
   text: `Note ${n}`,
   textCut: false,
   at: AT,
@@ -147,7 +147,7 @@ describe("useTask", () => {
         lists: {
           task: [{ ...CARD, state: "paused" }],
           links: [link(1, { labels: [{ text: "ready", tone: "red" }] }), link(2)],
-          holders: [holder(1, { role: 4 }), holder(3)],
+          holders: [holder(1, { preset: 4 }), holder(3)],
           past: [past(2, { endReason: "bored" }), past(4)],
           subtasks: [subtask(2, { state: "paused" }), subtask(3)],
           openBelow: [
@@ -203,7 +203,7 @@ describe("useTaskActions", () => {
     const fake = fakeSubjects(() => ({
       eventIds: [],
       assignmentId: wireId("asgn", 1),
-      role: "worker",
+      preset: "worker",
     }));
     const seen: TaskActions[] = [];
     const root = createRoot(document.createElement("div"));

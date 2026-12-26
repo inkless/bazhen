@@ -10,21 +10,21 @@ use bazhen_protocol::text::{is_js_space, trim};
 pub enum Kind {
     /// What every agent Bazhen launches is told about the fleet it runs in.
     Fleet,
-    /// What an agent launched in a role is told: the fleet's text, then its role.
-    Role,
+    /// What an agent launched from a preset is told: the fleet's text, then its preset.
+    Preset,
     /// What an agent is sent when another sends it a message: the sender, then its words.
     AgentMail,
 }
 
 impl Kind {
-    pub const ALL: [Self; 3] = [Self::Fleet, Self::Role, Self::AgentMail];
+    pub const ALL: [Self; 3] = [Self::Fleet, Self::Preset, Self::AgentMail];
 
     /// Its file's name in the config folder's `prompts/`, less `.md`.
     #[must_use]
     pub const fn name(self) -> &'static str {
         match self {
             Self::Fleet => "fleet",
-            Self::Role => "role",
+            Self::Preset => "preset",
             Self::AgentMail => "agent-mail",
         }
     }
@@ -34,7 +34,7 @@ impl Kind {
     pub const fn names(self) -> &'static [&'static str] {
         match self {
             Self::Fleet => &["folder"],
-            Self::Role => &["fleet", "title", "prompt"],
+            Self::Preset => &["fleet", "title", "prompt"],
             Self::AgentMail => &["sender", "from", "message"],
         }
     }
@@ -44,7 +44,7 @@ impl Kind {
     #[must_use]
     pub const fn required(self) -> &'static [&'static str] {
         match self {
-            Self::Fleet | Self::Role => &[],
+            Self::Fleet | Self::Preset => &[],
             Self::AgentMail => &["sender", "message"],
         }
     }
@@ -128,7 +128,7 @@ fn taken(kind: Kind) -> String {
 
 impl Template {
     /// The template `bytes` hold, trimmed, as `kind`'s. Bytes that aren't UTF-8 read as U+FFFD, as
-    /// a role file's do.
+    /// a preset file's do.
     ///
     /// # Errors
     ///
@@ -224,7 +224,7 @@ mod tests {
     #[test]
     fn fills_each_placeholder_once_per_use_and_keeps_the_text_between_as_written() {
         let template =
-            Template::parse(Kind::Role, b"  {{title}}: {{prompt}} / {{title}}\n").unwrap();
+            Template::parse(Kind::Preset, b"  {{title}}: {{prompt}} / {{title}}\n").unwrap();
         assert_eq!(
             template.render(&[("title", "Lead"), ("prompt", "{{fleet}} stays")]),
             "Lead: {{fleet}} stays / Lead"
@@ -234,9 +234,9 @@ mod tests {
     #[test]
     fn refuses_a_placeholder_its_kind_doesn_t_take_by_its_line_naming_those_it_does() {
         let refused =
-            Template::parse(Kind::Role, b"\n\n## {{title}}\n\nthen {{task}}").unwrap_err();
+            Template::parse(Kind::Preset, b"\n\n## {{title}}\n\nthen {{task}}").unwrap_err();
         assert_eq!(
-            refused.problem(Kind::Role),
+            refused.problem(Kind::Preset),
             "line 5: a placeholder this template doesn't take; it takes {{fleet}}, {{title}} and \
              {{prompt}}"
         );
@@ -258,21 +258,21 @@ mod tests {
             "{{secret text here}}",
         ] {
             assert_eq!(
-                Template::parse(Kind::Role, text.as_bytes()),
+                Template::parse(Kind::Preset, text.as_bytes()),
                 Err(Refused::Unclosed { line: 1 }),
                 "{text}"
             );
         }
         let long = format!("x\n{{{{{}}}}}", "a".repeat(NAME_MAX + 1));
         assert_eq!(
-            Template::parse(Kind::Role, long.as_bytes()),
+            Template::parse(Kind::Preset, long.as_bytes()),
             Err(Refused::Unclosed { line: 2 })
         );
     }
 
     #[test]
     fn says_which_names_a_template_leaves_out() {
-        let template = Template::parse(Kind::Role, b"## {{title}}").unwrap();
+        let template = Template::parse(Kind::Preset, b"## {{title}}").unwrap();
         assert_eq!(template.omits(), ["fleet", "prompt"]);
     }
 }

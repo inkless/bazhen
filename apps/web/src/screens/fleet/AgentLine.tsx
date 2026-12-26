@@ -1,16 +1,16 @@
-import type { RoleDefinition } from "@bazhen/protocol/web";
+import type { PresetDefinition } from "@bazhen/protocol/web";
 import { Lamp } from "@bazhen/web-ui/Lamp.tsx";
 import { Meter } from "@bazhen/web-ui/Meter.tsx";
 import { LAMP_TONES } from "@bazhen/web-ui/tone.ts";
 import { memo, useId } from "react";
 import { saidAgent } from "../../subjects/agent-name.tsx";
-import { type FleetLine, contextTone, ended, lampOf, roleNameOf } from "./line.ts";
-import { RoleIcon } from "./RoleIcon.tsx";
+import { type FleetLine, contextTone, ended, lampOf, presetNameOf } from "./line.ts";
+import { PresetIcon } from "./PresetIcon.tsx";
 
 export type AgentLineProps = {
   line: FleetLine;
-  /** The role it was started in, if the daemon still has it. */
-  role?: RoleDefinition | undefined;
+  /** The preset it was started from, if the daemon still has it. */
+  preset?: PresetDefinition | undefined;
   /** How long since it last said something new, as `since` writes it. */
   delta: string;
   /** The agent open in the centre. */
@@ -22,17 +22,17 @@ export type AgentLineProps = {
 };
 
 /**
- * One agent in the fleet, at a glance: its lamp, its role's icon if that has one, its name, how long
- * since it last said something new, its headline, its role, the model it runs on, and how full its
+ * One agent in the fleet, at a glance: its lamp, its preset's icon if that has one, its name, how long
+ * since it last said something new, its headline, its preset, the model it runs on, and how full its
  * context is.
  * Its button's label is the name it shows, then its state in words, so what a speech user reads off
- * the line names it; the button stretches over the whole line, and the role, the headline, the model
+ * the line names it; the button stretches over the whole line, and the preset, the headline, the model
  * and the context are its description. The context in words is hidden, as the meter is named on its
  * own; a description still reads it.
  */
 export const AgentLine = memo(function AgentLine({
   line,
-  role,
+  preset,
   delta,
   current = false,
   tabStop = true,
@@ -40,10 +40,10 @@ export const AgentLine = memo(function AgentLine({
 }: AgentLineProps) {
   const id = useId();
   const { lamp, word } = lampOf(line);
-  const roleName = roleNameOf(line, role);
+  const presetName = presetNameOf(line, preset);
   const context = line.contextUsedPercent;
   const described = [
-    roleName === null ? null : `${id}-role`,
+    presetName === null ? null : `${id}-preset`,
     line.headline === null ? null : `${id}-headline`,
     line.model === null ? null : `${id}-model`,
     context === null ? null : `${id}-context`,
@@ -58,7 +58,7 @@ export const AgentLine = memo(function AgentLine({
     >
       <span className="agent-line-head">
         <Lamp state={lamp} />
-        {role !== undefined && <RoleIcon role={role} />}
+        {preset !== undefined && <PresetIcon preset={preset} />}
         <button
           type="button"
           className="agent-line-open"
@@ -81,11 +81,11 @@ export const AgentLine = memo(function AgentLine({
         <span className="agent-line-word" data-tone={LAMP_TONES[lamp]}>
           {word}
         </span>
-        {roleName !== null && (
+        {presetName !== null && (
           <span className="agent-line-sub">
             <span className="agent-line-part">
               <span>
-                <span id={`${id}-role`}>{roleName}</span>
+                <span id={`${id}-preset`}>{presetName}</span>
               </span>
             </span>
           </span>

@@ -2045,13 +2045,13 @@
         "role": {
           "anyOf": [
             {
-              "$ref": "#/$defs/Role"
+              "$ref": "#/$defs/Preset"
             },
             {
               "type": "null"
             }
           ],
-          "description": "The role its agent held on the task then; null for the human, and for an agent on none."
+          "description": "The preset its agent held the task under then; null for the human, and for an agent on none."
         }
       },
       "required": [

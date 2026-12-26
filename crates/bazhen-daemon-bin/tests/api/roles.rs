@@ -1,4 +1,4 @@
-//! An agent launched in a role.
+//! An agent launched from a preset.
 
 use bazhen_testkit::fake_anthropic::FakeAnthropic;
 use serde_json::json;
@@ -12,16 +12,16 @@ fn is_sent_its_roles_prompt_by_claude_code_which_read_it_from_its_file() {
     let model = FakeAnthropic::start().unwrap();
     let daemon = Daemon::start_with(&[("ANTHROPIC_BASE_URL", model.url())]).unwrap();
     let launched = daemon
-        .launch_agent_with(json!({ "idempotencyKey": "reviewer", "role": "reviewer" }))
+        .launch_agent_with(json!({ "idempotencyKey": "reviewer", "preset": "reviewer" }))
         .unwrap();
     // Once the TUI is up, so the model is sent its system prompt.
     daemon.agent_shows(&launched, BANNER).unwrap();
     daemon.prompt(&launched, "hello reviewer").unwrap();
-    wait_within("the role's prompt sent to the model", UP, || {
+    wait_within("the preset's prompt sent to the model", UP, || {
         Ok(model
             .requests()
             .iter()
-            .any(|r| r.contains("## Your role: Reviewer")))
+            .any(|r| r.contains("## You were started as: Reviewer")))
     })
     .unwrap();
     let shown = daemon.shown_agent(&launched.agent_id.to_string()).unwrap();
@@ -45,9 +45,9 @@ fn leads_in_its_folders_project_or_in_none_when_asked_for_none() -> Res<()> {
     let lead = json!({ "role": "lead" });
     assert_eq!(
         [
-            project_of(json!({ "idempotencyKey": "in", "role": "lead" }))?,
+            project_of(json!({ "idempotencyKey": "in", "preset": "lead" }))?,
             project_of(json!({
-                "idempotencyKey": "alone", "role": "lead", "project": { "none": true },
+                "idempotencyKey": "alone", "preset": "lead", "project": { "none": true },
             }))?,
         ],
         [(lead.clone(), "lark".to_owned()), (lead, String::new())]

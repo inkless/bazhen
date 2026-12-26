@@ -1,14 +1,14 @@
 import { ShownOnce, type StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { RailLists } from "../../shell/RailLists.tsx";
-import { LEAD, roleDefinition } from "../../subjects/roles.fixture.ts";
+import { LEAD, presetDefinition } from "../../subjects/presets.fixture.ts";
 import { NOW, fleetLine } from "./fleet.fixture.ts";
 import { FleetList } from "./FleetList.tsx";
 
 export default { title: "Fleet list", component: FleetList } satisfies StoryMeta;
 
 const AGENTS = ["lark-1", "lark-2", "lark-3"].map((id) => fleetLine(id));
-const ROLES = new Map([LEAD, roleDefinition("worker")].map((role) => [role.key, role]));
+const PRESETS = new Map([LEAD, presetDefinition("worker")].map((preset) => [preset.key, preset]));
 const nothing = () => undefined;
 
 const List = ({ agents = AGENTS }: { agents?: typeof AGENTS }) => (
@@ -17,7 +17,7 @@ const List = ({ agents = AGENTS }: { agents?: typeof AGENTS }) => (
     agents={agents}
     read={agents.length}
     liveCount={agents.length}
-    roles={ROLES}
+    presets={PRESETS}
     now={NOW}
     current="lark-2"
     onOpen={nothing}

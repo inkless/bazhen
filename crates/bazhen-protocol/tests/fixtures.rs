@@ -37,17 +37,19 @@ use bazhen_protocol::mail::{
     ResendAttentionRequest, ResendAttentionResponse, SendMessageRequest, SendMessageResponse,
     WaitMessagesRequest, WaitMessagesResponse,
 };
-use bazhen_protocol::names::{AGENT_NAME_MAX, AgentName, AgentRef, ModelName, PastSessionId, Role};
+use bazhen_protocol::names::{
+    AGENT_NAME_MAX, AgentName, AgentRef, ModelName, PastSessionId, Preset,
+};
 use bazhen_protocol::notices::{
     DEVICE_NAME_MAX, DevicesResponse, DismissNoticeRequest, DismissNoticeResponse,
     PAIRING_ALPHABET, PAIRING_CODE_LENGTH, PairRequest, PairResponse, PairingCodeResponse,
     RevokeDeviceResponse,
 };
+use bazhen_protocol::presets::PresetsResponse;
 use bazhen_protocol::programs::{
     ConfirmProgramRequest, ProgramOffer, SwitchApproverRequest, SwitchApproverResponse,
     TryProgramResponse,
 };
-use bazhen_protocol::roles::RolesResponse;
 use bazhen_protocol::shells::{
     CloseShellRequest, OpenShellRequest, RenameShellRequest, RestartShellRequest,
     ShellCommandResponse, ShellDecline, ShellPrompt, ShellReport, ShellsThemeRequest,
@@ -485,7 +487,7 @@ const MESSAGES: &[(&str, RoundTrip)] = &[
     ("RespawnAgentRequest", round_trips::<RespawnAgentRequest>),
     ("RevokeDeviceResponse", round_trips::<RevokeDeviceResponse>),
     ("KeysResponse", round_trips::<KeysResponse>),
-    ("RolesResponse", round_trips::<RolesResponse>),
+    ("PresetsResponse", round_trips::<PresetsResponse>),
     ("SendMessageRequest", round_trips::<SendMessageRequest>),
     ("SendMessageResponse", round_trips::<SendMessageResponse>),
     ("ShellCommandResponse", round_trips::<ShellCommandResponse>),
@@ -1013,7 +1015,7 @@ const CHECKS: [&str; 16] = [
     "plainRemote",
     "protocolVersion",
     "quoteNote",
-    "role",
+    "preset",
     "taskId",
     "taskNoteText",
 ];
@@ -1048,9 +1050,9 @@ fn names_and_references_are_what_the_protocol_takes() {
         let got = AgentRef::parse(input(&case)).map(|r| r.as_str().to_owned());
         assert_eq!(got.map_err(|e| e.to_string()), verdict(&case), "{case}");
     }
-    for case in cases("role").unwrap() {
+    for case in cases("preset").unwrap() {
         assert_eq!(
-            Role::parse(input(&case)).is_some(),
+            Preset::parse(input(&case)).is_some(),
             case["ok"] == true,
             "{case}"
         );

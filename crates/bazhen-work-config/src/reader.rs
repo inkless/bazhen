@@ -1,8 +1,8 @@
-//! The config folder read: its `roles/` and `prompts/`, read again whenever either folder's listing
+//! The config folder read: its `presets/` and `prompts/`, read again whenever either folder's listing
 //! or a file's modification time or size changes, so an edit takes effect at the next use with no
 //! restart. A file that stops parsing keeps the copy read before it in this run, or else Bazhen's
 //! own; the problem is reported once for each change. A problem names its file from the config
-//! folder (`roles/lead.md`), since agents are shown it and have no need of the user's home. The
+//! folder (`presets/lead.md`), since agents are shown it and have no need of the user's home. The
 //! log names the file and a fixed kind of problem only: a problem's words can quote the file.
 
 use std::collections::HashMap;
@@ -10,16 +10,18 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::UNIX_EPOCH;
 
-use crate::role_file::{FILE_MAX, RoleFile, RoleSource, parse_role};
-use crate::roles::{UserRole, resolve_roles};
+use crate::preset_file::{FILE_MAX, PresetFile, PresetSource, parse_preset};
+use crate::presets::{UserPreset, resolve_presets};
 use bazhen_client::{Unread, errno_name, read_regular};
-use bazhen_core::roles::RoleBook;
-use bazhen_protocol::roles::{RoleDefinition, RoleProblem};
+use bazhen_core::presets::PresetBook;
+use bazhen_protocol::presets::{PresetDefinition, PresetProblem};
 
 use crate::builtin;
 use crate::snapshot::Snapshot;
 use crate::template::{Kind, Template};
 
+const PRESETS: &str = "presets";
+/// The folder presets were read from when they were roles, which nothing reads now.
 const ROLES: &str = "roles";
 const PROMPTS: &str = "prompts";
 /// The prompt beside these that the core reads itself: the approver's rules.
@@ -35,7 +37,7 @@ const OWN: &str = "; Bazhen's own stands";
 pub struct Config {
     /// The config folder, or none for a daemon given none, which has only Bazhen's own.
     dir: Option<PathBuf>,
-    builtins: Vec<RoleDefinition>,
+    builtins: Vec<PresetDefinition>,
     state: Mutex<State>,
 }
 
@@ -43,8 +45,8 @@ pub struct Config {
 struct State {
     /// The listings' signature at the last read, and what it read.
     last: Option<(String, Arc<Snapshot>)>,
-    /// The last copy of each role file that was taken in this run, by its name from the folder.
-    roles: HashMap<String, RoleDefinition>,
+    /// The last copy of each preset file that was taken in this run, by its name from the folder.
+    presets: HashMap<String, PresetDefinition>,
     /// The same, of each prompt.
     prompts: HashMap<&'static str, Template>,
 }
@@ -54,7 +56,7 @@ impl std::fmt::Debug for State {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("State")
             .field("last", &self.last)
-            .field("roles", &self.roles.len())
+            .field("presets", &self.presets.len())
             .field("prompts", &self.prompts.len())
             .finish()
     }
@@ -72,23 +74,30 @@ impl Config {
     pub fn new(dir: Option<PathBuf>) -> Self {
         Self {
             dir,
-            builtins: builtin::roles(),
+            builtins: builtin::presets(),
             state: Mutex::default(),
         }
     }
 
     /// The configuration in force now, read again if a folder changed since the last read.
     pub fn current(&self) -> Arc<Snapshot> {
-        let roles = self.listing(ROLES);
+        let presets = self.listing(PRESETS);
         let prompts = self.listing(PROMPTS);
-        let signature = format!("{}\n\n{}", signature(&roles), signature(&prompts));
+        let unmoved = self
+            .listing(ROLES)
+            .is_ok_and(|listing| !listing.files.is_empty());
+        let signature = format!(
+            "{}\n\n{}\n\n{unmoved}",
+            signature(&presets),
+            signature(&prompts)
+        );
         let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some((seen, now)) = state.last.as_ref()
             && *seen == signature
         {
             return Arc::clone(now);
         }
-        let now = Arc::new(self.read(&mut state, &roles, &prompts));
+        let now = Arc::new(self.read(&mut state, &presets, &prompts, unmoved));
         state.last = Some((signature, Arc::clone(&now)));
         now
     }
@@ -102,13 +111,23 @@ impl Config {
     fn read(
         &self,
         state: &mut State,
-        roles: &Result<Listing, String>,
+        presets: &Result<Listing, String>,
         prompts: &Result<Listing, String>,
+        unmoved: bool,
     ) -> Snapshot {
         let mut found = Vec::new();
-        let (book, mut notices) = self.read_roles(state, roles, &mut found);
+        let (book, mut notices) = self.read_presets(state, presets, &mut found);
         notices.extend(replaced(&book));
-        let [fleet, role, agent_mail] =
+        if unmoved {
+            notices.push(PresetProblem {
+                file: ROLES.to_owned(),
+                problem: format!(
+                    "roles are presets now, and nothing reads this folder: move its files to \
+                     {PRESETS}/"
+                ),
+            });
+        }
+        let [fleet, preset, agent_mail] =
             Kind::ALL.map(|kind| self.read_prompt(state, kind, prompts, &mut found, &mut notices));
         if let Err(error) = prompts {
             found.push(Found {
@@ -140,51 +159,51 @@ impl Config {
         for Found { file, kind, .. } in &found {
             tracing::warn!(file = %file, kind, "bazhen: a configuration file has a problem");
         }
-        for RoleProblem { file, .. } in &notices {
+        for PresetProblem { file, .. } in &notices {
             tracing::info!(file = %file, "bazhen: a configuration file has a notice");
         }
         Snapshot {
             book,
             problems: found
                 .into_iter()
-                .map(|f| RoleProblem {
+                .map(|f| PresetProblem {
                     file: f.file,
                     problem: f.problem,
                 })
                 .collect(),
             notices,
             fleet,
-            role,
+            preset,
             agent_mail,
         }
     }
 
-    /// The roles in force: Bazhen's, each replaced whole by a user's file of its key, and the
+    /// The presets in force: Bazhen's, each replaced whole by a user's file of its key, and the
     /// user's files of new keys. A file that doesn't parse gives its copy taken before in this run
     /// if there is one, and is skipped if not. With them, a notice of each line that a file taken as
     /// it is now goes without.
-    fn read_roles(
+    fn read_presets(
         &self,
         state: &mut State,
         listed: &Result<Listing, String>,
         found: &mut Vec<Found>,
-    ) -> (RoleBook, Vec<RoleProblem>) {
+    ) -> (PresetBook, Vec<PresetProblem>) {
         let files = listed.as_ref().map_or(&[][..], |l| l.files.as_slice());
-        let mut user: Vec<UserRole> = Vec::new();
+        let mut user: Vec<UserPreset> = Vec::new();
         let mut notices = Vec::new();
         for file in files {
-            let shown = format!("{ROLES}/{file}");
-            match self.read_role(file) {
+            let shown = format!("{PRESETS}/{file}");
+            match self.read_preset(file) {
                 Ok(read) => {
-                    notices.extend(read.notices.into_iter().map(|problem| RoleProblem {
+                    notices.extend(read.notices.into_iter().map(|problem| PresetProblem {
                         file: shown.clone(),
                         problem,
                     }));
-                    state.roles.insert(shown.clone(), read.role);
+                    state.presets.insert(shown.clone(), read.preset);
                 }
                 Err((problem, kind)) => found.push(Found {
                     file: shown.clone(),
-                    problem: if state.roles.contains_key(&shown) {
+                    problem: if state.presets.contains_key(&shown) {
                         format!("{problem}{KEPT}")
                     } else {
                         problem
@@ -192,28 +211,28 @@ impl Config {
                     kind,
                 }),
             }
-            if let Some(role) = state.roles.get(&shown) {
-                user.push(UserRole {
+            if let Some(preset) = state.presets.get(&shown) {
+                user.push(UserPreset {
                     file: shown,
-                    role: role.clone(),
+                    preset: preset.clone(),
                 });
             }
         }
         if let Err(error) = listed {
             found.push(Found {
-                file: ROLES.to_owned(),
+                file: PRESETS.to_owned(),
                 problem: error.clone(),
                 kind: "folder",
             });
         }
-        (resolve_roles(&self.builtins, &user), notices)
+        (resolve_presets(&self.builtins, &user), notices)
     }
 
-    /// A user's role file, by its name in the folder, or why it isn't one, and the kind of why.
-    fn read_role(&self, file: &str) -> Result<RoleFile, (String, &'static str)> {
+    /// A user's preset file, by its name in the folder, or why it isn't one, and the kind of why.
+    fn read_preset(&self, file: &str) -> Result<PresetFile, (String, &'static str)> {
         let key = file.strip_suffix(".md").unwrap_or(file);
-        let bytes = self.read_file(ROLES, file)?;
-        parse_role(key, &bytes, RoleSource::User).map_err(|problem| (problem.served, "role"))
+        let bytes = self.read_file(PRESETS, file)?;
+        parse_preset(key, &bytes, PresetSource::User).map_err(|problem| (problem.served, "preset"))
     }
 
     /// The prompt of `kind` in force: the user's file if it parses, else the copy taken before in
@@ -224,7 +243,7 @@ impl Config {
         kind: Kind,
         listed: &Result<Listing, String>,
         found: &mut Vec<Found>,
-        notices: &mut Vec<RoleProblem>,
+        notices: &mut Vec<PresetProblem>,
     ) -> Template {
         let file = format!("{}.md", kind.name());
         let shown = format!("{PROMPTS}/{file}");
@@ -245,7 +264,7 @@ impl Config {
                     .map(|name| format!("{{{{{name}}}}}"))
                     .collect();
                 if !left_out.is_empty() {
-                    notices.push(RoleProblem {
+                    notices.push(PresetProblem {
                         file: shown,
                         problem: format!(
                             "it leaves out {}, which Bazhen's own fills in; it is used as written",
@@ -279,7 +298,11 @@ impl Config {
             Unread::TooLarge { max } => (
                 format!(
                     "it is over {max} bytes, longer than a {} file is",
-                    if folder == ROLES { "role" } else { "prompt" }
+                    if folder == PRESETS {
+                        "preset"
+                    } else {
+                        "prompt"
+                    }
                 ),
                 "too large",
             ),
@@ -333,17 +356,17 @@ fn listing(dir: &Path) -> Result<Listing, String> {
     Ok(Listing { files, signature })
 }
 
-/// A notice of each role file whose key Bazhen renamed: the file stands, and the role Bazhen ships
+/// A notice of each preset file whose key Bazhen renamed: the file stands, and the preset Bazhen ships
 /// under the new key is another.
-fn replaced(book: &RoleBook) -> Vec<RoleProblem> {
+fn replaced(book: &PresetBook) -> Vec<PresetProblem> {
     builtin::renames()
         .into_iter()
         .filter(|(old, _)| book.get(old).is_some())
-        .map(|(old, now)| RoleProblem {
-            file: format!("{ROLES}/{old}.md"),
+        .map(|(old, now)| PresetProblem {
+            file: format!("{PRESETS}/{old}.md"),
             problem: format!(
                 "Bazhen's own {old} is now {now}; this file is used as written, and changes \
-                 nothing of {now}: to change that, write {ROLES}/{now}.md"
+                 nothing of {now}: to change that, write {PRESETS}/{now}.md"
             ),
         })
         .collect()

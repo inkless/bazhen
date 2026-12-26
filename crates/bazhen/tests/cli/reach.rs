@@ -175,9 +175,9 @@ fn exits_1_on_each_refusal_saying_the_path_the_status_and_what_the_daemon_said()
             format!("/v1/pairing/codes: HTTP 403: {forbidden}\n"),
         ),
         (
-            &["roles"],
+            &["presets"],
             &[],
-            format!("/v1/roles: HTTP 404: 404 Not Found\n{ANOTHER_BUILD}\n"),
+            format!("/v1/presets: HTTP 404: 404 Not Found\n{ANOTHER_BUILD}\n"),
         ),
         (
             &["agents", "whoami"],

@@ -1,20 +1,20 @@
-//! One role file's text, as the definition of the role its file name keys, or why it isn't one,
+//! One preset file's text, as the definition of the preset its file name keys, or why it isn't one,
 //! in the words the TypeScript daemon used: its front matter is held to the same strict schema,
 //! each problem named as zod names the first it finds.
 
-use bazhen_protocol::names::Role;
-pub use bazhen_protocol::roles::RoleSource;
-use bazhen_protocol::roles::{AgentColor, AgentIcon, RoleDefinition};
+use bazhen_protocol::names::Preset;
+pub use bazhen_protocol::presets::PresetSource;
+use bazhen_protocol::presets::{AgentColor, AgentIcon, PresetDefinition};
 pub use bazhen_protocol::text::trim;
 
 use crate::yaml::{self, Refused, Value};
 
-/// The longest prompt a role may have, in UTF-16 units as JavaScript counts a string. An agent
-/// given a role it wasn't launched in is sent the role's prompt as a message of its own, so it
+/// The longest prompt a preset may have, in UTF-16 units as JavaScript counts a string. An agent
+/// given a preset it wasn't launched from is sent the preset's prompt as a message of its own, so it
 /// must fit in one, with room for its heading.
 pub const PROMPT_MAX: usize = 10_000;
 
-/// No role file is this long; one that is was not written as one.
+/// No preset file is this long; one that is was not written as one.
 pub const FILE_MAX: usize = 64 * 1024;
 
 const TITLE_MAX: usize = 80;
@@ -24,7 +24,7 @@ const MAX_SAFE_INTEGER: f64 = 9_007_199_254_740_991.0;
 /// What starts a problem a YAML syntax error raises; the parser's words follow it.
 pub const SYNTAX: &str = "its front matter isn't YAML: ";
 
-/// Why a file isn't a role, twice: in the TypeScript daemon's words, which can quote the file (an
+/// Why a file isn't a preset, twice: in the TypeScript daemon's words, which can quote the file (an
 /// unknown key's name), and as served to whoever asks, agents too, which names a line and a fixed
 /// kind of problem and never quotes the file.
 #[derive(Clone, PartialEq, Eq)]
@@ -54,24 +54,24 @@ impl Problem {
     }
 }
 
-/// A role file read: the role it defines, and each line of it the role goes without, in words that
+/// A preset file read: the preset it defines, and each line of it the preset goes without, in words that
 /// name the line and never quote the file.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RoleFile {
-    pub role: RoleDefinition,
+pub struct PresetFile {
+    pub preset: PresetDefinition,
     pub notices: Vec<String>,
 }
 
-/// The role a file named `<key>.md` holding `bytes` defines, or the problem with it. Bytes that
+/// The preset a file named `<key>.md` holding `bytes` defines, or the problem with it. Bytes that
 /// aren't UTF-8 read as U+FFFD, as Node decodes them.
 ///
 /// # Errors
 ///
 /// The problem with the key, the front matter or the prompt.
-pub fn parse_role(key: &str, bytes: &[u8], source: RoleSource) -> Result<RoleFile, Problem> {
-    let Some(role) = Role::parse(key) else {
+pub fn parse_preset(key: &str, bytes: &[u8], source: PresetSource) -> Result<PresetFile, Problem> {
+    let Some(preset) = Preset::parse(key) else {
         return Err(Problem::fixed(
-            "a role file is named <role>.md, the role lowercase letters, digits or -",
+            "a preset file is named <preset>.md, the preset lowercase letters, digits or -",
         ));
     };
     let text = String::from_utf8_lossy(bytes);
@@ -87,9 +87,9 @@ pub fn parse_role(key: &str, bytes: &[u8], source: RoleSource) -> Result<RoleFil
             served: format!("line {}: its front matter isn't YAML", line + 1),
         },
         Refused::Unsupported(what) => Problem {
-            words: format!("its front matter has {what}, which a role file can't"),
+            words: format!("its front matter has {what}, which a preset file can't"),
             served: format!(
-                "line {}: its front matter has {what}, which a role file can't",
+                "line {}: its front matter has {what}, which a preset file can't",
                 line + 1
             ),
         },
@@ -112,11 +112,11 @@ pub fn parse_role(key: &str, bytes: &[u8], source: RoleSource) -> Result<RoleFil
     let length = prompt.encode_utf16().count();
     if length > PROMPT_MAX {
         return Err(Problem::fixed(format!(
-            "its prompt is {length} characters, over the {PROMPT_MAX} a role's may be"
+            "its prompt is {length} characters, over the {PROMPT_MAX} a preset's may be"
         )));
     }
-    let role = RoleDefinition {
-        key: role,
+    let preset = PresetDefinition {
+        key: preset,
         title: settings.title,
         description: settings.description,
         priority: settings.priority,
@@ -125,7 +125,7 @@ pub fn parse_role(key: &str, bytes: &[u8], source: RoleSource) -> Result<RoleFil
         prompt: prompt.to_owned(),
         source,
     };
-    Ok(RoleFile { role, notices })
+    Ok(PresetFile { preset, notices })
 }
 
 /// The front matter and the body of a file that opens with a `---` block, as
@@ -184,7 +184,7 @@ impl Issue {
             let taken = KEYS.split_last().map_or_else(String::new, |(last, most)| {
                 format!("{} and {last}", most.join(", "))
             });
-            format!("{line}its front matter has a key a role file doesn't take; it takes {taken}")
+            format!("{line}its front matter has a key a preset file doesn't take; it takes {taken}")
         } else {
             format!("{line}{words}")
         };
@@ -210,7 +210,7 @@ fn line_of(key: &str, key_lines: &[(String, usize)]) -> String {
         .map_or_else(String::new, |(_, line)| format!("line {}: ", line + 1))
 }
 
-/// A line of a role's file that the role goes without.
+/// A line of a preset's file that the preset goes without.
 struct Unused {
     key: &'static str,
     why: String,
@@ -220,7 +220,7 @@ impl Unused {
     fn notice(&self, key_lines: &[(String, usize)]) -> String {
         let Self { key, why } = self;
         let line = line_of(key, key_lines);
-        format!("{line}{key} {why}; the role is used without it")
+        format!("{line}{key} {why}; the preset is used without it")
     }
 }
 
@@ -255,7 +255,7 @@ const COLOR: &str = "color";
 
 const KEYS: [&str; 5] = ["title", "description", PRIORITY, ICON, COLOR];
 
-/// Keys that limited what an agent in the role could do. Nothing does now, so a file that still has
+/// Keys that limited what an agent from the preset could do. Nothing does now, so a file that still has
 /// one is taken, whatever the key holds, and told so.
 const FORMER: [&str; 4] = ["grants", "singlePerTask", "maxActiveTasks", "needs"];
 
@@ -331,11 +331,11 @@ fn front_matter(value: Value) -> Result<Settings, Issue> {
     })
 }
 
-/// A setting of how the role is listed: None where the file leaves it out or null.
+/// A setting of how the preset is listed: None where the file leaves it out or null.
 ///
 /// # Errors
 ///
-/// The setting `convert` makes nothing of, which is no reason to skip a role.
+/// The setting `convert` makes nothing of, which is no reason to skip a preset.
 fn listed<T>(
     value: Option<&Value>,
     convert: impl Fn(&Value) -> Option<T>,

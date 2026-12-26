@@ -1,38 +1,38 @@
-//! Prints what this crate makes of a role file's text, as `{ "<file>": "<text>" }`, for
-//! `cargo xtask schema` to write into `packages/protocol/fixtures/roles/`: for each case, the
-//! definition it reads or the problem it names, and the built-in roles as the daemon reads them.
+//! Prints what this crate makes of a preset file's text, as `{ "<file>": "<text>" }`, for
+//! `cargo xtask schema` to write into `packages/protocol/fixtures/presets/`: for each case, the
+//! definition it reads or the problem it names, and the built-in presets as the daemon reads them.
 //! A problem a YAML syntax error raises is marked `syntax`, since only the words before the
 //! parser's own are this crate's: another reader agrees with the rest word for word.
 //!
 //! The cases are written here, not read from a file of their own, so each long one stays as short
-//! to read as what makes it, and `fixtures/roles/` holds only what this prints.
+//! to read as what makes it, and `fixtures/presets/` holds only what this prints.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use bazhen_protocol::roles::{BUILTIN_ROLES, RoleDefinition, RoleSource};
-use bazhen_work_config::role_file::{PROMPT_MAX, RoleFile, SYNTAX, parse_role};
+use bazhen_protocol::presets::{BUILTIN_PRESETS, PresetDefinition, PresetSource};
+use bazhen_work_config::preset_file::{PROMPT_MAX, PresetFile, SYNTAX, parse_preset};
 use serde::Serialize;
 
-/// A role file of front matter and a body, as one is written.
+/// A preset file of front matter and a body, as one is written.
 fn file(front: &str, body: &str) -> String {
     format!("---\n{front}\n---\n{body}\n")
 }
 
 const BODY: &str = "Do the work.";
 
-/// What a case is meant to read as: a role, a problem, or a problem a YAML syntax error raises,
+/// What a case is meant to read as: a preset, a problem, or a problem a YAML syntax error raises,
 /// whose words after `SYNTAX` are the parser's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Class {
-    Role,
+    Preset,
     Problem,
     Syntax,
 }
 
-use Class::{Problem, Role, Syntax};
+use Class::{Preset, Problem, Syntax};
 
 struct Case {
     name: String,
@@ -58,33 +58,33 @@ fn fronts(fronts: &[(&str, &str, Class)]) -> impl Iterator<Item = Case> {
 }
 
 const KEYS_AND_SCALARS: &[(&str, &str, Class)] = &[
-    ("a title alone", "title: Tester", Role),
+    ("a title alone", "title: Tester", Preset),
     (
         "every key",
         "title: Tester\ndescription: Tests it.\npriority: 10\nicon: compass\ncolor: cyan",
-        Role,
+        Preset,
     ),
-    ("a quoted title", "title: 'Tester: the one'", Role),
+    ("a quoted title", "title: 'Tester: the one'", Preset),
     (
         "a double-quoted title with escapes",
         "title: \"Tab\\there \\u00e9\"",
-        Role,
+        Preset,
     ),
-    ("a block title", "title: |\n  Two\n  lines", Role),
+    ("a block title", "title: |\n  Two\n  lines", Preset),
     (
         "a folded description",
         "title: T\ndescription: >\n  one\n  two\n",
-        Role,
+        Preset,
     ),
     (
         "a multi-line plain title",
         "title: Two\n  lines\n\n  and a third",
-        Role,
+        Preset,
     ),
     (
         "a multi-line plain description",
         "title: T\ndescription: one\n  two",
-        Role,
+        Preset,
     ),
     (
         "keys a number and a string",
@@ -103,7 +103,7 @@ const KEYS_AND_SCALARS: &[(&str, &str, Class)] = &[
         "title: A\n'title': B",
         Syntax,
     ),
-    ("a title trimmed", "title: '  T  '", Role),
+    ("a title trimmed", "title: '  T  '", Preset),
     ("a title of spaces", "title: '   '", Problem),
     ("an empty title", "title: ''", Problem),
 ];
@@ -117,21 +117,21 @@ fn lengths() -> Vec<Case> {
         case(name, file(&front, BODY), class)
     };
     vec![
-        title("a title of 80", "t".repeat(80), Role),
+        title("a title of 80", "t".repeat(80), Preset),
         title("a title of 81", "t".repeat(81), Problem),
-        title("a title of 80 astral", "😀".repeat(80), Role),
+        title("a title of 80 astral", "😀".repeat(80), Preset),
         title("a title of 81 astral", "😀".repeat(81), Problem),
         title(
             "a title of 81 code units",
             format!("{}t", "😀".repeat(40)),
-            Role,
+            Preset,
         ),
         title(
             "a title of 81 combined",
             format!("{}e", "e\u{301}".repeat(40)),
             Problem,
         ),
-        description("a description of 500", "d".repeat(500), Role),
+        description("a description of 500", "d".repeat(500), Preset),
         description("a description of 501", "d".repeat(501), Problem),
     ]
 }
@@ -140,15 +140,23 @@ const SPACES_AND_TYPES: &[(&str, &str, Class)] = &[
     (
         "a title in non-breaking spaces",
         "title: \"\\u00a0T\\u3000\"",
-        Role,
+        Preset,
     ),
     (
         "a title in a byte order mark",
         "title: \"\\ufeffT\\ufeff\"",
-        Role,
+        Preset,
     ),
-    ("a title in next-lines", "title: \"\\u0085T\\u0085\"", Role),
-    ("a title in zero-width spaces", "title: \"\\u200bT\"", Role),
+    (
+        "a title in next-lines",
+        "title: \"\\u0085T\\u0085\"",
+        Preset,
+    ),
+    (
+        "a title in zero-width spaces",
+        "title: \"\\u200bT\"",
+        Preset,
+    ),
     ("a number title", "title: 12", Problem),
     ("a bool title", "title: true", Problem),
     ("a null title", "title: ~", Problem),
@@ -187,21 +195,21 @@ const PRIORITIES: [&str; 21] = [
 fn priorities() -> impl Iterator<Item = Case> {
     PRIORITIES.iter().map(|value| {
         let front = format!("title: T\npriority: {value}");
-        case(format!("priority {value}"), file(&front, BODY), Role)
+        case(format!("priority {value}"), file(&front, BODY), Preset)
     })
 }
 
-/// Keys that limited an agent in the role: each is a notice, whatever it holds.
+/// Keys that limited an agent from the preset: each is a notice, whatever it holds.
 const FORMER: &[(&str, &str, Class)] = &[
     (
         "every former key",
         "title: T\ngrants: [worker, lead]\nsinglePerTask: true\nmaxActiveTasks: 2\nneeds: [project]",
-        Role,
+        Preset,
     ),
     (
         "former keys of values they never took",
         "needs: 1\nmaxActiveTasks: many\nsinglePerTask: ~\ntitle: T\ngrants:\n  - [X]",
-        Role,
+        Preset,
     ),
     (
         "a former key and an unknown one",
@@ -210,46 +218,46 @@ const FORMER: &[(&str, &str, Class)] = &[
     ),
 ];
 
-/// How the role is listed, where a value that isn't one is a notice, and the role is still one.
+/// How the preset is listed, where a value that isn't one is a notice, and the preset is still one.
 const LISTED: &[(&str, &str, Class)] = &[
-    ("a priority below 0", "title: T\npriority: -5", Role),
-    ("a priority of 1.0", "title: T\npriority: 1.0", Role),
-    ("a priority of -0", "title: T\npriority: -0.0", Role),
+    ("a priority below 0", "title: T\npriority: -5", Preset),
+    ("a priority of 1.0", "title: T\npriority: 1.0", Preset),
+    ("a priority of -0", "title: T\npriority: -0.0", Preset),
     (
         "the highest priority",
         "title: T\npriority: 9007199254740991",
-        Role,
+        Preset,
     ),
     (
         "a priority past the highest",
         "title: T\npriority: 9007199254740992",
-        Role,
+        Preset,
     ),
-    ("a priority of 1.5", "title: T\npriority: 1.5", Role),
-    ("a quoted priority", "title: T\npriority: '1'", Role),
-    ("a priority of .nan", "title: T\npriority: .nan", Role),
-    ("a priority of .inf", "title: T\npriority: .inf", Role),
+    ("a priority of 1.5", "title: T\npriority: 1.5", Preset),
+    ("a quoted priority", "title: T\npriority: '1'", Preset),
+    ("a priority of .nan", "title: T\npriority: .nan", Preset),
+    ("a priority of .inf", "title: T\npriority: .inf", Preset),
     (
         "null for how it is listed",
         "title: T\npriority: ~\nicon: null\ncolor:",
-        Role,
+        Preset,
     ),
     (
         "an icon it doesn't take",
         "title: T\nicon: Flag\ncolor: pink",
-        Role,
+        Preset,
     ),
-    ("an icon list", "title: T\nicon: [flag]", Role),
+    ("an icon list", "title: T\nicon: [flag]", Preset),
     (
         "a color it doesn't take",
         "title: T\nicon: flag\ncolor: red",
-        Role,
+        Preset,
     ),
-    ("a color alone", "title: T\ncolor: pink", Role),
+    ("a color alone", "title: T\ncolor: pink", Preset),
     (
         "nothing it is listed by taken",
         "color: 1\nicon: 2\ntitle: T\npriority: high",
-        Role,
+        Preset,
     ),
     (
         "a bad priority and a bad title",
@@ -278,10 +286,10 @@ const KEYS_AND_SYNTAX: &[(&str, &str, Class)] = &[
         Problem,
     ),
     ("a former key and no title", "grants: [X]", Problem),
-    ("a quoted key", "\"title\": T", Role),
+    ("a quoted key", "\"title\": T", Preset),
     ("a number key", "title: T\n1: x", Problem),
-    ("a comment", "# a comment\ntitle: T # trailing", Role),
-    ("a flow map", "{title: T, priority: 1}", Role),
+    ("a comment", "# a comment\ntitle: T # trailing", Preset),
+    ("a flow map", "{title: T, priority: 1}", Preset),
     ("a duplicate key", "title: A\ntitle: B", Syntax),
     ("front matter a scalar", "hello", Problem),
     ("front matter a list", "- a", Problem),
@@ -289,7 +297,7 @@ const KEYS_AND_SYNTAX: &[(&str, &str, Class)] = &[
     ("front matter a comment", "# nothing", Problem),
     ("front matter blank", "", Problem),
     ("front matter of spaces", "   ", Problem),
-    ("a document end marker", "title: T\n...", Role),
+    ("a document end marker", "title: T\n...", Preset),
     (
         "a tab in indentation",
         "title: T\ngrants:\n\t- worker",
@@ -334,12 +342,12 @@ const LINES: &[(&str, &str, Class)] = &[
     (
         "CRLF lines",
         "---\r\ntitle: T\r\n---\r\nDo the work.\r\n",
-        Role,
+        Preset,
     ),
     (
         "a closing line with spaces",
         "---\ntitle: T\n--- \t\nDo the work.",
-        Role,
+        Preset,
     ),
     (
         "a closing line with text",
@@ -355,7 +363,7 @@ const LINES: &[(&str, &str, Class)] = &[
     (
         "a body with its own rule",
         "---\ntitle: T\n---\nOne.\n---\nTwo.\n",
-        Role,
+        Preset,
     ),
     (
         "a space before the opening",
@@ -381,17 +389,17 @@ fn bodies() -> Vec<Case> {
     vec![
         body("a body of spaces", "  \n", Problem),
         body("a body in a byte order mark", "\u{feff}", Problem),
-        body("a body in next-lines", "\u{85}x\u{85}", Role),
-        body("a body trimmed", "\n\n  Test it.  \n\n", Role),
-        body("a body of 10000", &"p".repeat(PROMPT_MAX), Role),
+        body("a body in next-lines", "\u{85}x\u{85}", Preset),
+        body("a body trimmed", "\n\n  Test it.  \n\n", Preset),
+        body("a body of 10000", &"p".repeat(PROMPT_MAX), Preset),
         body("a body of 10001", &"p".repeat(PROMPT_MAX + 1), Problem),
-        body("a body of 10000 astral", &astral, Role),
+        body("a body of 10000 astral", &astral, Preset),
         body("a body of 10001 astral", &format!("{astral}p"), Problem),
-        body("a body of 10000 accents", &"é".repeat(PROMPT_MAX), Role),
+        body("a body of 10000 accents", &"é".repeat(PROMPT_MAX), Preset),
         case(
             "a replacement character",
             file("title: W\u{fffd}", "x\u{fffd}"),
-            Role,
+            Preset,
         ),
     ]
 }
@@ -403,7 +411,7 @@ fn shape() -> impl Iterator<Item = Case> {
         .chain(bodies())
 }
 
-/// File names, as the role's key.
+/// File names, as the preset's key.
 fn keys() -> impl Iterator<Item = Case> {
     let named = |name: String, key: String, text: &str, class| Case {
         name,
@@ -421,11 +429,11 @@ fn keys() -> impl Iterator<Item = Case> {
         (format!("a file named {quoted}"), key, Problem)
     })
     .chain([
-        ("a file named a-1".to_owned(), "a-1".to_owned(), Role),
+        ("a file named a-1".to_owned(), "a-1".to_owned(), Preset),
         (
             "a file of 32".to_owned(),
             format!("a{}", "b".repeat(31)),
-            Role,
+            Preset,
         ),
     ])
     .map(move |(name, key, class)| named(name, key, &plain, class))
@@ -443,7 +451,7 @@ struct Fixture {
     key: String,
     text: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    role: Option<RoleDefinition>,
+    preset: Option<PresetDefinition>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     notices: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -452,24 +460,24 @@ struct Fixture {
     syntax: Option<bool>,
 }
 
-/// The fixture of `case`, which `parse_role` read as `read`, or why `read` isn't of the case's
+/// The fixture of `case`, which `parse_preset` read as `read`, or why `read` isn't of the case's
 /// class.
-fn fixture(case: Case, read: Result<RoleFile, String>) -> Result<Fixture, String> {
+fn fixture(case: Case, read: Result<PresetFile, String>) -> Result<Fixture, String> {
     let Case {
         name,
         key,
         text,
         class,
     } = case;
-    let (role, notices, problem, got) = match read {
-        Ok(file) => (Some(file.role), file.notices, None, Role),
+    let (preset, notices, problem, got) = match read {
+        Ok(file) => (Some(file.preset), file.notices, None, Preset),
         Err(problem) if problem.starts_with(SYNTAX) => (None, Vec::new(), Some(problem), Syntax),
         Err(problem) => (None, Vec::new(), Some(problem), Problem),
     };
     if got != class {
         let words = problem.map(|problem| format!(": {problem}"));
         return Err(format!(
-            "the role fixture case {name:?} is meant to read as {class:?}, and reads as {got:?}{}",
+            "the preset fixture case {name:?} is meant to read as {class:?}, and reads as {got:?}{}",
             words.unwrap_or_default()
         ));
     }
@@ -477,7 +485,7 @@ fn fixture(case: Case, read: Result<RoleFile, String>) -> Result<Fixture, String
         name,
         key,
         text,
-        role,
+        preset,
         notices,
         problem,
         syntax: (class == Syntax).then_some(true),
@@ -491,25 +499,25 @@ fn cases() -> Result<Vec<Fixture>, String> {
         .chain(keys())
         .map(|case| {
             if !names.insert(case.name.clone()) {
-                return Err(format!("two role fixture cases are named {}", case.name));
+                return Err(format!("two preset fixture cases are named {}", case.name));
             }
-            let read =
-                parse_role(&case.key, case.text.as_bytes(), RoleSource::User).map_err(|p| p.words);
+            let read = parse_preset(&case.key, case.text.as_bytes(), PresetSource::User)
+                .map_err(|p| p.words);
             fixture(case, read)
         })
         .collect()
 }
 
-/// The built-in roles, as the daemon reads the files it ships.
-fn builtins() -> Result<Vec<RoleDefinition>, String> {
-    let roles = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("config/roles");
-    BUILTIN_ROLES
+/// The built-in presets, as the daemon reads the files it ships.
+fn builtins() -> Result<Vec<PresetDefinition>, String> {
+    let presets = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("config/presets");
+    BUILTIN_PRESETS
         .iter()
         .map(|key| {
-            let bytes = std::fs::read(roles.join(format!("{key}.md")))
+            let bytes = std::fs::read(presets.join(format!("{key}.md")))
                 .map_err(|e| format!("{key}: {e}"))?;
-            parse_role(key, &bytes, RoleSource::Builtin)
-                .map(|file| file.role)
+            parse_preset(key, &bytes, PresetSource::Builtin)
+                .map(|file| file.preset)
                 .map_err(|e| format!("{key}: {}", e.words))
         })
         .collect()
@@ -540,7 +548,7 @@ fn main() -> ExitCode {
     match written {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            let _ = writeln!(std::io::stderr(), "emit_role_fixtures: {error}");
+            let _ = writeln!(std::io::stderr(), "emit_preset_fixtures: {error}");
             ExitCode::FAILURE
         }
     }

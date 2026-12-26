@@ -48,7 +48,7 @@
     "task_x",
     ""
   ],
-  "role": [
+  "preset": [
     "worker",
     "a",
     "a-1",

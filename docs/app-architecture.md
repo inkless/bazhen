@@ -15,7 +15,7 @@ shown at `/agents/:id`, its terminal in the centre and its facts, commands and m
 (`screens/agent/`), and started from a dialog (`screens/start-agent/`) that `app.tsx` hands the
 shell, which opens it from the rail's + Agent and from Go to. A project is made in a form of its own
 (`screens/new-project/`), handed over the same way and opened from the project switcher.
-It starts one in a project or none, in a role the daemon defines or none
+It starts one in a project or none, from a preset the daemon defines or none
 (`subjects/launch.ts`), afresh or on a copy of the folder's last conversation that no agent is on
 (`subjects/conversations.ts`), and on a model its harness lists (`subjects/models.ts`).
 `apps/electron` is a small window onto a running daemon's page (§6, _Today_), and every piece not
@@ -125,10 +125,10 @@ here.
   `oxc-transform-react`, the compiler's Rust port, installed as an optional peer dependency. It is
   marked experimental. It makes memoized rows the default; it doesn't replace identity-keeping
   apply or the id map.
-- The roles have no view, so one store reads them for the whole page (`store/roles.ts`): as the
+- The presets have no view, so one store reads them for the whole page (`store/presets.ts`): as the
   daemon is reached, each time the page comes in sight, and as a form that offers them opens. A
   read that fails keeps those read before. The fleet's order is the daemon's, sorted by the
-  priority of each agent's role, and nothing goes by a role's name.
+  priority of each agent's preset, and nothing goes by a preset's name.
 - The entry builds the client and the host, and `createApp(client, host)` (`src/app.tsx`) builds
   the stores over the client and hands them and the host down from one `Root`, so a test, a story
   or a second window gets its own, fed from fixtures, with no daemon; its `dispose()` closes the

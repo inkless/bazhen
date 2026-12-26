@@ -9,7 +9,7 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
-use bazhen_core::roles::RoleBook;
+use bazhen_core::presets::PresetBook;
 use bazhen_core::task::{Refusal, TaskRefused, check_finish, check_grant};
 use bazhen_daemon::layer::{
     AppendError, Caller, Folders, LabelError, LayerTx, OnceError, PathId, Refused, RouteCore,
@@ -18,7 +18,7 @@ use bazhen_daemon::layer::{
 use bazhen_protocol::daemon::ErrorCode;
 use bazhen_protocol::edge::edge;
 use bazhen_protocol::ids::{AgentId, AssignmentId, TaskId, kind};
-use bazhen_protocol::names::Role;
+use bazhen_protocol::names::Preset;
 use bazhen_protocol::short_ids::{Named, called};
 use bazhen_protocol::tasks::{
     AddTaskNoteRequest, CreateTaskResponse, FinishTaskRequest, Launch, Task, TaskCommandResponse,
@@ -31,7 +31,7 @@ use serde::de::DeserializeOwned;
 
 use crate::agent_end::EndError;
 use crate::notebook::{TOLD, of_task};
-use crate::roles::undefined;
+use crate::presets::undefined;
 use crate::store::short_ids::task_named;
 use crate::store::task_events::project_given;
 use crate::store::task_reads::{TaskReadError, TaskReads};
@@ -63,10 +63,13 @@ pub(crate) fn routes(core: RouteCore) -> Routes {
             "/escalations/{id}/withdraw",
             post(withdraw).with_state(core.clone()),
         )
-        .both("/roles", get(crate::roles::roles).with_state(core.clone()))
         .both(
-            "/roles/{id}/agents",
-            post(crate::roles::launch).with_state(core.clone()),
+            "/presets",
+            get(crate::presets::presets).with_state(core.clone()),
+        )
+        .both(
+            "/presets/{id}/agents",
+            post(crate::presets::launch).with_state(core.clone()),
         )
         .both(
             "/projects",
@@ -98,7 +101,7 @@ pub(crate) fn routes(core: RouteCore) -> Routes {
         )
 }
 
-/// What of [`routes`] an agent may call: all of it but a launch in a role, which is the human's,
+/// What of [`routes`] an agent may call: all of it but a launch from a preset, which is the human's,
 /// as the core's launch is, the projects, which are the human's to make, and the list of a task's
 /// files, which an agent reads on the disk.
 pub(crate) const AGENT_OPEN: &[(&str, &str)] = &[
@@ -112,7 +115,7 @@ pub(crate) const AGENT_OPEN: &[(&str, &str)] = &[
     ("POST", "/tasks/{id}/link"),
     ("POST", "/escalations"),
     ("POST", "/escalations/{id}/withdraw"),
-    ("GET", "/roles"),
+    ("GET", "/presets"),
 ];
 
 /// What a verb answers when the store did nothing: the status the TypeScript daemon gave each.
@@ -292,8 +295,8 @@ pub(crate) enum Granting {
     NoTask(String),
     /// The calling agent is gone, or was never there.
     NoCaller(AgentId),
-    /// Nothing defines the role; the one that took its place, if it was renamed.
-    NoRole(Role, Option<Role>),
+    /// Nothing defines the preset; the one that took its place, if it was renamed.
+    NoPreset(Preset, Option<Preset>),
     Refused(TaskRefused),
     /// The task wasn't made.
     Create(CreateTaskError),
@@ -318,7 +321,7 @@ impl Granting {
         match self {
             Self::NoTask(id) => format!("no task {id}"),
             Self::NoCaller(agent) => format!("no agent {agent} that is open"),
-            Self::NoRole(role, now) => undefined(role.as_str(), now.as_ref()),
+            Self::NoPreset(preset, now) => undefined(preset.as_str(), now.as_ref()),
             Self::Refused(refused) => refused.to_string(),
             Self::Create(err) => err.to_string(),
             Self::Send(err) => err.to_string(),
@@ -418,7 +421,9 @@ pub(crate) fn granting(err: Granting) -> Response {
         | Granting::Create(CreateTaskError::NoParent(_) | CreateTaskError::NoCaller(_)) => {
             fail(StatusCode::NOT_FOUND, ErrorCode::NotFound, &message)
         }
-        Granting::NoRole(..) => fail(StatusCode::BAD_REQUEST, ErrorCode::InvalidRequest, &message),
+        Granting::NoPreset(..) => {
+            fail(StatusCode::BAD_REQUEST, ErrorCode::InvalidRequest, &message)
+        }
         Granting::Refused(refused) => {
             let (status, code) = match refused.refusal {
                 Refusal::Forbidden => (StatusCode::FORBIDDEN, ErrorCode::Forbidden),
@@ -480,8 +485,8 @@ fn once_named(key: &str, err: OnceError) -> Granting {
     }
 }
 
-/// The roles in force, as the config folder defines them now.
-async fn roles(core: &RouteCore) -> Result<std::sync::Arc<Snapshot>, Unavailable> {
+/// The presets in force, as the config folder defines them now.
+async fn presets(core: &RouteCore) -> Result<std::sync::Arc<Snapshot>, Unavailable> {
     let config = crate::config::at(core.config());
     core.blocking(move || config.current()).await
 }
@@ -741,12 +746,12 @@ pub(crate) fn check_caller(gated: &Gated<'_>, caller: Option<&AgentId>) -> Resul
     }
 }
 
-/// A role on a task for an agent, as a verb asks for it, its role defined.
+/// A preset on a task for an agent, as a verb asks for it, its preset defined.
 pub(crate) struct Grant<'a> {
     pub(crate) caller: Option<&'a AgentId>,
     pub(crate) task: &'a TaskId,
     pub(crate) agent: &'a AgentId,
-    pub(crate) role: &'a Role,
+    pub(crate) preset: &'a Preset,
     /// The verb's key, which the mail's keys are derived from.
     pub(crate) key: &'a str,
     /// Set when the task is given back.
@@ -766,13 +771,13 @@ pub(crate) struct Reopening<'a> {
     pub(crate) said: Option<&'a str>,
 }
 
-/// Refuses a role nothing defines.
-fn check_role(book: &RoleBook, role: &Role) -> Result<(), Granting> {
-    if book.get(role).is_some() {
+/// Refuses a preset nothing defines.
+fn check_preset(book: &PresetBook, preset: &Preset) -> Result<(), Granting> {
+    if book.get(preset).is_some() {
         return Ok(());
     }
-    let now = book.renamed(role).map(|r| r.key.clone());
-    Err(Granting::NoRole(role.clone(), now))
+    let now = book.renamed(preset).map(|r| r.key.clone());
+    Err(Granting::NoPreset(preset.clone(), now))
 }
 
 /// Refuses `body` when it holds `key`, which named the agent a task went to: a client of an older
@@ -795,7 +800,7 @@ pub(crate) fn named_agent_rule(key: &str) -> String {
 }
 
 impl Grant<'_> {
-    /// Makes the task's folder and grants the role, then mails the brief, last, so a refused send
+    /// Makes the task's folder and grants the preset, then mails the brief, last, so a refused send
     /// leaves nothing recorded. The brief is written before the grant, so it says whether another
     /// agent was on the task before.
     pub(crate) fn record(&self, tx: &LayerTx<'_>) -> Result<Granted, Granting> {
@@ -818,13 +823,13 @@ impl Grant<'_> {
                     message: format!("task {called}'s folder can't be made: {err}"),
                 })
             })?;
-        let body = brief_of(tx, &detail, self.role, by, self.reopening)?;
+        let body = brief_of(tx, &detail, self.preset, by, self.reopening)?;
         let (assignment_id, granted) = grant(
             tx,
             &NewGrant {
                 task: self.task,
                 agent,
-                role: self.role,
+                preset: self.preset,
             },
         )?;
         let mut event_ids = vec![granted];
@@ -837,19 +842,19 @@ impl Grant<'_> {
     }
 }
 
-/// A role granted: the assignment, and the events of it and its mail.
+/// A preset granted: the assignment, and the events of it and its mail.
 pub(crate) struct Granted {
     pub(crate) assignment_id: AssignmentId,
     pub(crate) event_ids: Vec<u64>,
 }
 
-/// The mail that gives `detail` to an agent in the role, from `caller`, its brief written by
+/// The mail that gives `detail` to an agent from the preset, from `caller`, its brief written by
 /// `author` (`TaskReads::brief_author`), with what `reopening` says of a finished task given
 /// back; refused past the limit, so nothing is granted that couldn't be told.
 fn brief_of(
     gated: &Gated<'_>,
     detail: &TaskDetail,
-    role: &Role,
+    preset: &Preset,
     (caller, author): (Option<&AgentId>, Option<&AgentId>),
     reopening: Option<Reopening<'_>>,
 ) -> Result<String, Granting> {
@@ -875,9 +880,9 @@ fn brief_of(
                 note,
                 said,
             };
-            opened_mail(detail, role, brief_by, opened)
+            opened_mail(detail, preset, brief_by, opened)
         }
-        None => assigned_mail(detail, role, from, brief_by),
+        None => assigned_mail(detail, preset, from, brief_by),
     };
     Undelivered::within_limit(&body)?;
     Ok(body)

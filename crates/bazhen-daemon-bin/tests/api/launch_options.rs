@@ -137,7 +137,7 @@ fn claude_code_saves_in_the_notebook_s_folder_it_is_given_unasked_and_asks_besid
     );
 }
 
-/// The line every agent launched in no role is told, unless its launch asks for no instructions.
+/// The line every agent launched from no preset is told, unless its launch asks for no instructions.
 const FLEET_LINE: &str = "You are an agent in a Bazhen fleet";
 
 /// How the line that names its project's folder starts, up to the folder's path.

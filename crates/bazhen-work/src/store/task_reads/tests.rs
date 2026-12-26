@@ -1,7 +1,7 @@
 //! The task reads, each over rows laid down as the projections leave them.
 
 use bazhen_protocol::ids::AssignmentId;
-use bazhen_protocol::names::Role;
+use bazhen_protocol::names::Preset;
 use bazhen_protocol::tasks::{AssignmentEndReason, AssignmentState, TaskNote, TaskState};
 
 use bazhen_daemon::layer::ActingCore;
@@ -30,10 +30,10 @@ fn text(id: Option<String>) -> String {
 pub(crate) enum Row {
     /// A task: its number, state, the agent that made it, parent, and the event that made it.
     Task(u8, &'static str, Option<u8>, Option<u8>, u8),
-    /// An assignment: its number, task, agent, role, end reason if it ended, and the event that
+    /// An assignment: its number, task, agent, preset, end reason if it ended, and the event that
     /// made it.
     Asgn(u8, u8, u8, &'static str, Option<&'static str>, u8),
-    /// A note: its event, task, author, the author's role and text.
+    /// A note: its event, task, author, the author's preset and text.
     Note(u8, u8, Option<u8>, Option<&'static str>, &'static str),
 }
 
@@ -51,23 +51,23 @@ fn sql(row: &Row) -> String {
                 |a| agent(a).to_string()
             ))),
         ),
-        Row::Asgn(n, on, by, role, ended, event) => format!(
+        Row::Asgn(n, on, by, preset, ended, event) => format!(
             "INSERT INTO assignments (id, task_id, agent_session_id, role,
                state, end_reason, created_event_id, updated_event_id)
-             VALUES ('{}', '{}', '{}', '{role}', '{}', {}, {event}, {event});",
+             VALUES ('{}', '{}', '{}', '{preset}', '{}', {}, {event}, {event});",
             asgn(n),
             task(on),
             agent(by),
             if ended.is_some() { "ended" } else { "active" },
             text(ended.map(str::to_owned)),
         ),
-        Row::Note(event, on, by, role, words) => format!(
+        Row::Note(event, on, by, preset, words) => format!(
             "INSERT INTO task_notes (event_id, task_id, agent_session_id, author_role, text,
                at)
              VALUES ({event}, '{}', {}, {}, '{words}', '2026-11-20T00:00:00.000Z');",
             task(on),
             text(by.map(|a| agent(a).to_string())),
-            text(role.map(str::to_owned)),
+            text(preset.map(str::to_owned)),
         ),
     }
 }
@@ -173,8 +173,8 @@ pub(crate) fn holding(rows: &[Row]) -> Held {
     held
 }
 
-pub(crate) fn role(key: &str) -> Role {
-    Role::parse(key).unwrap()
+pub(crate) fn preset(key: &str) -> Preset {
+    Preset::parse(key).unwrap()
 }
 
 #[test]
@@ -196,12 +196,12 @@ fn reads_a_task_with_only_its_active_assignments_and_none_for_no_task() {
                 ActiveAssignment {
                     id: asgn(1),
                     agent_id: agent(2),
-                    role: role("worker"),
+                    preset: preset("worker"),
                 },
                 ActiveAssignment {
                     id: asgn(3),
                     agent_id: agent(4),
-                    role: role("lead"),
+                    preset: preset("lead"),
                 },
             ],
         })
@@ -255,7 +255,7 @@ fn reads_a_task_in_full_with_every_assignment_its_subtasks_and_its_notes_oldest_
         Row::Note(5, 1, Some(2), Some("worker"), "over to you"),
     ]);
     let detail = store.reads().task_detail(&task(1)).unwrap().unwrap();
-    let note_of = |n: &TaskNote| (n.event_id, n.agent_id.clone(), n.role.clone());
+    let note_of = |n: &TaskNote| (n.event_id, n.agent_id.clone(), n.preset.clone());
     assert_eq!(
         (
             (detail.id, detail.title, detail.state, detail.created_by),
@@ -284,7 +284,7 @@ fn reads_a_task_in_full_with_every_assignment_its_subtasks_and_its_notes_oldest_
                 (asgn(2), AssignmentState::Active, None),
             ],
             vec![task(2)],
-            vec![(5, Some(agent(2)), Some(role("worker"))), (6, None, None),],
+            vec![(5, Some(agent(2)), Some(preset("worker"))), (6, None, None),],
         )
     );
     assert_eq!(store.reads().task_detail(&task(9)).unwrap(), None);
@@ -412,8 +412,8 @@ fn reads_the_role_an_agent_last_held_on_a_task_and_none_it_held_elsewhere() {
         Row::Asgn(4, 2, 2, "lead", None, 6),
     ]);
     let last = |n| {
-        held.read(move |r| r.last_role(&task(1), &agent(n)))
+        held.read(move |r| r.last_preset(&task(1), &agent(n)))
             .unwrap()
     };
-    assert_eq!([last(1), last(2)], [Some(role("reviewer")), None]);
+    assert_eq!([last(1), last(2)], [Some(preset("reviewer")), None]);
 }

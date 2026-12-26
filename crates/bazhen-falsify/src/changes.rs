@@ -169,8 +169,8 @@ const GENERATED: [Generated; 6] = [
             "crates/bazhen-protocol/src/id/files.rs",
         ],
     },
-    // It writes the holder protocol's fixtures from bazhen-holder-proto, and the role files' from
-    // bazhen-work-config's parser and Bazhen's built-in roles, with the same caveat.
+    // It writes the holder protocol's fixtures from bazhen-holder-proto, and the preset files' from
+    // bazhen-work-config's parser and Bazhen's built-in presets, with the same caveat.
     Generated {
         sources: &[
             "crates/bazhen-xtask/src/schema/",
@@ -181,7 +181,7 @@ const GENERATED: [Generated; 6] = [
         ],
         outputs: &[
             "packages/protocol/fixtures/holder/",
-            "packages/protocol/fixtures/roles/",
+            "packages/protocol/fixtures/presets/",
         ],
     },
     // And the API's fixtures from bazhen-protocol's types and the examples its emit_api_fixtures

@@ -13,14 +13,14 @@
             "pattern": "^asgn_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
             "type": "string"
           },
-          "role": {
+          "preset": {
             "type": "string"
           }
         },
         "required": [
           "id",
           "agentId",
-          "role"
+          "preset"
         ],
         "type": "object"
       },
@@ -118,7 +118,7 @@
           "id": {
             "type": "string"
           },
-          "role": {
+          "preset": {
             "anyOf": [
               {
                 "type": "string"
@@ -138,7 +138,7 @@
         "required": [
           "id",
           "agentId",
-          "role",
+          "preset",
           "text",
           "textCut",
           "at"
@@ -208,14 +208,14 @@
             "pattern": "^asgn_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
             "type": "string"
           },
-          "role": {
+          "preset": {
             "type": "string"
           }
         },
         "required": [
           "id",
           "agentId",
-          "role",
+          "preset",
           "endReason"
         ],
         "type": "object"

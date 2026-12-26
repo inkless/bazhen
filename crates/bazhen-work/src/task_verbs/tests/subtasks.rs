@@ -3,13 +3,13 @@
 use super::*;
 
 /// Makes "Pin Node" for `by` as part of `from`, or of the one task it leads, and puts `agent` on it
-/// in `role`, as a create that starts a new agent does with the one it launches.
+/// in `preset`, as a create that starts a new agent does with the one it launches.
 pub(super) fn part_given(
     f: &Fixture,
     by: &AgentId,
     key: &str,
     agent: &str,
-    role: &str,
+    preset: &str,
     from: Option<&str>,
 ) -> (u16, Value) {
     let parent = from.map_or_else(|| leads(f, by), str::to_owned);
@@ -24,7 +24,7 @@ pub(super) fn part_given(
         return made;
     }
     let task = made.1["taskId"].as_str().unwrap();
-    let mut given = assign_as(f, Some(by), task, &format!("{key}-given"), agent, role);
+    let mut given = assign_as(f, Some(by), task, &format!("{key}-given"), agent, preset);
     given.1["taskId"] = json!(task);
     given
 }
@@ -62,11 +62,14 @@ pub(super) fn led(f: &Fixture, key: &str, agent: &AgentId) -> (String, String) {
     (task, assignment)
 }
 
-/// Turns an assignment into one of `role`, as made while Bazhen shipped a coordinator beside lead.
-fn stored_as(f: &Fixture, assignment: &str, role: &'static str) {
+/// Turns an assignment into one of `preset`, as made while Bazhen shipped a coordinator beside lead.
+fn stored_as(f: &Fixture, assignment: &str, preset: &'static str) {
     let id = assignment.to_owned();
     let changed = sql(f, move |db| {
-        db.execute("UPDATE assignments SET role = ? WHERE id = ?", [role, &id])
+        db.execute(
+            "UPDATE assignments SET role = ? WHERE id = ?",
+            [preset, &id],
+        )
     });
     assert_eq!(changed, 1);
 }

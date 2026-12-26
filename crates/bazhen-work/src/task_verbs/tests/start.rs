@@ -11,13 +11,13 @@ use bazhen_daemon::testing::HeldCreates;
 
 use super::*;
 
-/// A create of "Pin Node", part of `parent` when it names one, started in `role` on a new agent.
-pub(super) fn launching(key: &str, role: &str, parent: Option<&str>) -> Value {
+/// A create of "Pin Node", part of `parent` when it names one, started from `preset` on a new agent.
+pub(super) fn launching(key: &str, preset: &str, parent: Option<&str>) -> Value {
     let mut body = json!({
         "idempotencyKey": key,
         "title": "Pin Node",
         "brief": "Pin Node 24 in CI.",
-        "launch": { "harness": "claude-code", "role": role },
+        "launch": { "harness": "claude-code", "preset": preset },
     });
     if let Some(parent) = parent {
         body["parentTaskId"] = json!(parent);
@@ -46,7 +46,7 @@ pub(super) fn assignee(f: &Fixture, answer: &(u16, Value)) -> AgentId {
     AgentId::parse(&agent).unwrap()
 }
 
-/// What an agent was launched as: its launcher, directory, name and role.
+/// What an agent was launched as: its launcher, directory, name and preset.
 pub(super) fn launched(
     f: &Fixture,
     agent: &AgentId,
@@ -181,7 +181,7 @@ fn launches_one_in_the_starters_directory_recording_who_launched_it_and_mails_it
             root_of(&f, &f.to).to_str().unwrap().to_owned(),
             true,
             format!(
-                r#"{{"caller":"{to}","title":"Pin Node","brief":"Pin Node 24 in CI.","launch":{{"harness":"claude-code","role":"worker"}}}}"#
+                r#"{{"caller":"{to}","title":"Pin Node","brief":"Pin Node 24 in CI.","launch":{{"harness":"claude-code","preset":"worker"}}}}"#
             )
         )
     );
@@ -449,7 +449,7 @@ fn launches_it_in_the_role_it_is_started_in_so_it_isnt_sent_that_roles_prompt_ag
     let answer = create_as(&f, Some(&f.to), &launching("d", "reviewer", None));
     let reviewer = assignee(&f, &answer);
     let told: Vec<String> = bodies(&f).split_off(before);
-    let role = Role::parse("reviewer").unwrap();
+    let preset = Preset::parse("reviewer").unwrap();
     let id = reviewer.as_str().to_owned();
     let prompt: String = sql(&f, move |db| {
         db.query_row(
@@ -460,7 +460,7 @@ fn launches_it_in_the_role_it_is_started_in_so_it_isnt_sent_that_roles_prompt_ag
     });
     let given = crate::config::at(&f.config())
         .current()
-        .launch_prompt(Some(&role))
+        .launch_prompt(Some(&preset))
         .replace(
             bazhen_daemon::layer::FOLDER,
             &notebook(&f).join("projects/repo").display().to_string(),
@@ -471,7 +471,7 @@ fn launches_it_in_the_role_it_is_started_in_so_it_isnt_sent_that_roles_prompt_ag
         (
             launched(&f, &reviewer).3,
             told.iter()
-                .filter(|m| m.starts_with("## Your role"))
+                .filter(|m| m.starts_with("## Your preset"))
                 .count(),
             told.len()
         ),
@@ -728,7 +728,7 @@ fn starts_a_task_whose_project_was_forgotten_as_one_in_none_whoever_starts_it() 
         subtask(&create_as(&f, Some(&maker), &body))
     });
     forgotten(&f, "atlas");
-    let in_repo = json!({ "cwd": "~/repo", "role": "worker" });
+    let in_repo = json!({ "cwd": "~/repo", "preset": "worker" });
     let by_person = start_as(&f, None, &tasks[0], "s1", &in_repo);
     let by_agent = start_as(&f, Some(&maker), &tasks[1], "s2", &in_repo);
     assert_eq!(
@@ -834,15 +834,15 @@ fn starts_an_open_task_on_a_new_agent_in_the_task_s_project_and_mails_it_the_bri
         None,
         &task,
         "s",
-        &json!({ "cwd": "~/repo", "role": "reviewer" }),
+        &json!({ "cwd": "~/repo", "preset": "reviewer" }),
     );
     let agent = assignee(&f, &answer);
-    let (by, _, _, role) = launched(&f, &agent);
+    let (by, _, _, preset) = launched(&f, &agent);
     assert_eq!(
         (
             &answer.1["taskId"],
             &answer.1["agentId"],
-            (by, role),
+            (by, preset),
             project_and_name(&f, &agent).0,
             bodies(&f).last().unwrap().contains("Pin Node 24 in CI."),
             agents(&f)
@@ -867,7 +867,7 @@ fn answers_a_repeated_start_as_it_first_did_and_refuses_its_key_for_another() {
     assert_eq!(first.0, 200, "{}", first.1);
     let count = agents(&f);
     let again = start_as(&f, None, &task, "s", &ask);
-    let other = json!({ "cwd": "~/repo", "role": "reviewer" });
+    let other = json!({ "cwd": "~/repo", "preset": "reviewer" });
     let other = refused(&start_as(&f, None, &task, "s", &other));
     assert_eq!(
         (again, other, agents(&f)),
@@ -922,7 +922,7 @@ fn refuses_a_start_in_no_role_or_with_nowhere_to_work() {
     let task = made(&f, "c", "b");
     let before = (agents(&f), events(&f));
     let ask = |key: &str, body: Value| refused(&start_as(&f, None, &task, key, &body));
-    let former = ask("s2", json!({ "cwd": "~/repo", "role": "coordinator" }));
+    let former = ask("s2", json!({ "cwd": "~/repo", "preset": "coordinator" }));
     let nowhere = ask("s3", json!({}));
     let empty = ask("s4", json!({ "cwd": "" })).0;
     let digest = ask(
@@ -934,7 +934,7 @@ fn refuses_a_start_in_no_role_or_with_nowhere_to_work() {
         (
             (
                 400,
-                "the role coordinator is now lead: name lead instead".to_owned()
+                "the preset coordinator is now lead: name lead instead".to_owned()
             ),
             (400, "say where the agent works, in launch.cwd".to_owned()),
             400,

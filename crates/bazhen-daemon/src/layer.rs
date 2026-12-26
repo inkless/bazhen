@@ -50,7 +50,7 @@ use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
-pub use crate::agent_routes::names_role;
+pub use crate::agent_routes::names_preset;
 use crate::agents::{AgentError, Agents, Given, Refusal};
 use crate::alert::failure;
 pub use crate::attention::{SUMMARY_MAX, printable};
@@ -631,7 +631,7 @@ pub const FOLDER: &str = "{{folder}}";
 ///
 /// An agent launched before the core kept what it was told is told these words again at its
 /// restart, given its labels, which the core reads nothing of: so one the layer labelled with a
-/// role is told that role's words again, as it was at its launch.
+/// preset is told that preset's words again, as it was at its launch.
 #[derive(Clone)]
 pub struct Told(Arc<ToldWords>);
 
@@ -858,7 +858,7 @@ pub struct Launch {
     pub prompt: String,
     /// What the agent is labelled with, each label's value by its key, which the snapshot serves
     /// on it so the layer can find its own agents again. Every agent reads every agent's labels,
-    /// so a label holds an id or a configuration's name, a task's id or a role's name, and never
+    /// so a label holds an id or a configuration's name, a task's id or a preset's name, and never
     /// a person's words, not even as a slug. The launch's key remembers them, so one that isn't
     /// the same on a repeat, such as an id minted in the launch's write, is given there instead,
     /// by [`LayerTx::label_launched`]. All an agent has take
@@ -3353,7 +3353,7 @@ mod tests {
                 "id": "asgn_0190000000007000800000000000000a",
                 "taskId": NOTED,
                 "agentId": "agent_0190000000007000800000000000000a",
-                "role": "lead",
+                "preset": "lead",
                 "state": "active",
                 "endReason": null,
             }),
@@ -5651,7 +5651,7 @@ mod tests {
     fn labels_the_agent_it_launches_as_given_and_a_human_s_launch_with_none() {
         let stub = StubHarness::new(pull());
         let (f, core) = launching(&stub);
-        let labels = labelled(&[("task", "t-1"), ("work.role", "dev")]);
+        let labels = labelled(&[("task", "t-1"), ("work.preset", "dev")]);
         let ours = Launch {
             labels: labels.clone(),
             ..launch("k-1")

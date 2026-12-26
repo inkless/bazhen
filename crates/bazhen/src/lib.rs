@@ -86,15 +86,15 @@ pub(crate) const AGENTS_USAGE: &str = "usage:
   bazhen agents whoami
   bazhen agents rename <agent> <name>
   bazhen agents send <agent> (<text> | --file <path>) [--wait | --reply] [--timeout <seconds>] [--json]
-  bazhen agents launch claude-code|codex|<launcher> [--dir <dir>] [--name <name>] [--project <project>] [--role <role>] [--compact-window <tokens>] [--model <model>] [--permission-mode <mode>] [--session <id>] [--json]
+  bazhen agents launch claude-code|codex|<launcher> [--dir <dir>] [--name <name>] [--project <project>] [--as <preset>] [--compact-window <tokens>] [--model <model>] [--permission-mode <mode>] [--session <id>] [--json]
   bazhen agents sessions claude-code|codex [--dir <dir>] [--json]
   bazhen agents close <agent> [--confirm-busy] [--force] [--json]
   bazhen agents respawn <agent> [--json]
   bazhen agents relaunch <agent> [--fresh] [--json]
   bazhen agents signal <agent> INT|TERM|HUP|KILL [--json]
   bazhen agents wait <agent> <state>|ended|ready|idle [--timeout <seconds>] [--json]
-<agent> is an agent's name, as LK-201 or @LK-201, or its id, and <role> one of the roles bazhen
-roles lists. send --wait exits 0 once the agent has the message in a prompt (a turn cut short may
+<agent> is an agent's name, as LK-201 or @LK-201, or its id, and <preset> one of the presets bazhen
+presets lists. send --wait exits 0 once the agent has the message in a prompt (a turn cut short may
 still get it again), 4 if it bounced, and 5 if it is still on its way when the timeout (60 s
 unless given) runs out. send --reply, from inside an agent, waits instead for the agent's reply,
 and prints who replied and the reply's id; the reply arrives as mail. An agent may send to itself,
@@ -124,8 +124,8 @@ timeout (60 s unless given, at least 1) runs out. --json prints the daemon's who
 pub(crate) const TASKS_USAGE: &str = "usage:
   bazhen tasks [list] [--all]
   bazhen tasks show <task>
-  bazhen tasks create --title <title> (--brief <text> | --brief-file <path>) [--parent <task>] [--launch claude-code|codex [--launcher <launcher>] [--dir <dir>] [--role <role>] [--worktree | --no-worktree | --in <task> | --from <task>]]
-  bazhen tasks start <task> --launch claude-code|codex [--launcher <launcher>] [--dir <dir>] [--role <role>] [--worktree | --no-worktree | --in <task> | --from <task>]
+  bazhen tasks create --title <title> (--brief <text> | --brief-file <path>) [--parent <task>] [--launch claude-code|codex [--launcher <launcher>] [--dir <dir>] [--as <preset>] [--worktree | --no-worktree | --in <task> | --from <task>]]
+  bazhen tasks start <task> --launch claude-code|codex [--launcher <launcher>] [--dir <dir>] [--as <preset>] [--worktree | --no-worktree | --in <task> | --from <task>]
   bazhen tasks done [<task>] [--note <text>] [--cascade]
   bazhen tasks cancel <task> [--note <text>] [--cascade]
   bazhen tasks reopen <task> [--note <text>]
@@ -135,7 +135,7 @@ pub(crate) const TASKS_USAGE: &str = "usage:
   bazhen tasks links <example | check>
   bazhen tasks note [<task>] <text>
   bazhen tasks wait <task> done [--timeout <seconds>] [--json]
-You and any agent may do each of these to any task. <role> is one of the roles bazhen roles lists.
+You and any agent may do each of these to any task. <preset> is one of the presets bazhen presets lists.
 start launches a new agent for an open task nobody is on, and create --launch does so for the task
 it makes. Bazhen names the agent by the task's short id, as LK-214, and it works on that task alone.
 In a git repository it gets a worktree of its own, ~/.bazhen/worktrees/LK-214/<repository>, on a new
@@ -166,8 +166,8 @@ escalate asks the human, in at most 500 characters; the answer reaches you as a 
 another agent, send it a message: bazhen agents send. withdraw takes back a question of yours that
 is still open, by the id escalate printed.";
 
-pub(crate) const ROLES_USAGE: &str = "usage:
-  bazhen roles [list]";
+pub(crate) const PRESETS_USAGE: &str = "usage:
+  bazhen presets [list]";
 
 pub(crate) const SHELLS_USAGE: &str = "usage:
   bazhen shells [list] [--all] [--json]
@@ -249,7 +249,7 @@ pub(crate) fn usage() -> String {
         AGENTS_USAGE,
         TASKS_USAGE,
         INBOX_USAGE,
-        ROLES_USAGE,
+        PRESETS_USAGE,
         SHELLS_USAGE,
         PROJECTS_USAGE,
         WORKTREES_USAGE,
@@ -264,7 +264,7 @@ const NAMESPACES: [(&str, &str); 13] = [
     ("agents", AGENTS_USAGE),
     ("tasks", TASKS_USAGE),
     ("inbox", INBOX_USAGE),
-    ("roles", ROLES_USAGE),
+    ("presets", PRESETS_USAGE),
     ("shells", SHELLS_USAGE),
     ("projects", PROJECTS_USAGE),
     ("worktrees", WORKTREES_USAGE),
@@ -335,7 +335,7 @@ fn route(p: &args::Parsed) -> Option<(Handler, usize)> {
         ("tasks", Some("links")) => (Links, 0),
         ("tasks", Some("wait")) => (Wait(waits::Noun::Task), 1),
         ("inbox", Some("escalate" | "withdraw")) => (Fleet(INBOX_USAGE), 1),
-        ("roles", None | Some("list")) => (Fleet(ROLES_USAGE), 0),
+        ("presets", None | Some("list")) => (Fleet(PRESETS_USAGE), 0),
         ("shells", None | Some("list" | "open" | "close")) => (Shells, 0),
         (
             "projects",
@@ -383,6 +383,9 @@ fn most_words(handler: Handler, p: &args::Parsed) -> Option<(usize, &'static str
 /// What a command line that names no command is told: its namespace's usage when it names one.
 fn unknown(p: &args::Parsed) -> String {
     let namespace = p.word(0).unwrap_or_default();
+    if namespace == "roles" {
+        return format!("roles are presets now: run bazhen presets\n{PRESETS_USAGE}");
+    }
     match NAMESPACES.iter().find(|(name, _)| *name == namespace) {
         Some((name, text)) => match p.word(1) {
             Some(verb) => format!("{name} has no verb {verb}\n{text}"),

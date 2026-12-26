@@ -133,7 +133,7 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-client/src/framing.rs::content_length" = "framing"
 "crates/bazhen-client/src/framing.rs::status" = "framing"
 "crates/bazhen-client/src/framing.rs::body" = "framing"
-"crates/bazhen-work-config/src/role_file.rs::parse_role" = "parse_role"
+"crates/bazhen-work-config/src/preset_file.rs::parse_preset" = "parse_preset"
 "crates/bazhen-daemon/src/channel/rpc.rs::decode" = "rpc_frame"
 "crates/bazhen-work-config/src/template.rs::Template::parse" = "parse_template"
 "crates/bazhen-harness/src/claude_code/mod.rs::ClaudeCode::ingest" = "ingest"
@@ -412,7 +412,7 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-daemon/src/agent_routes.rs::launch" = """\
   hands its body to bazhen_protocol::edge::edge for LaunchAgentRequest, which the protocol's edge \
   target fuzzes; decodes nothing itself"""
-"crates/bazhen-daemon/src/agent_routes.rs::names_role" = """\
+"crates/bazhen-daemon/src/agent_routes.rs::names_preset" = """\
   asks only whether serde_json reads the body as an object that holds one key; takes no value from \
   it"""
 "crates/bazhen-daemon/src/agent_routes.rs::default_name" = """\
@@ -460,9 +460,9 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-daemon/src/attention.rs::resend" = """\
   hands its body to edge::edge for ResendAttentionRequest, which the protocol's edge target \
   fuzzes; reads the path only as the item's id, for the store to look up"""
-"crates/bazhen-work/src/roles.rs::launch" = """\
+"crates/bazhen-work/src/presets.rs::launch" = """\
   hands its body to edge::edge for LaunchAgentRequest, which the protocol's edge target fuzzes; \
-  reads the path only as a role's name, through Role::parse, for the config folder's roles to look up"""
+  reads the path only as a preset's name, through Preset::parse, for the config folder's presets to look up"""
 "crates/bazhen-daemon/src/needs.rs::reopen" = """\
   hands its body to edge::edge for ReopenNeedRequest, which the protocol's edge target fuzzes; \
   reads the path only as the row's id, and the bazhen-device-id header only through \

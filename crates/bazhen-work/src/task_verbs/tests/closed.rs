@@ -288,7 +288,7 @@ fn tells_the_owner_of_a_task_that_the_agent_launched_for_it_failed_to_start() {
         Some(&f.to),
         &json!({
             "idempotencyKey": "d", "title": "Pin Node", "brief": "b", "parentTaskId": task,
-            "launch": { "harness": "claude-code", "role": "worker" },
+            "launch": { "harness": "claude-code", "preset": "worker" },
         }),
     );
     let (sub, failed): (String, String) = sql(&f, |db| {

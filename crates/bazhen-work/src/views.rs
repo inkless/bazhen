@@ -30,7 +30,7 @@ pub use tasks::{
     TasksLists, TasksView, WAITS_SHOWN,
 };
 
-/// The view of the assignments in force: who holds which task, in what role.
+/// The view of the assignments in force: who holds which task, in what preset.
 pub const ASSIGNMENTS: &str = "work.assignments";
 
 /// The most assignments the view shows; its count has them all.
@@ -142,7 +142,7 @@ fn short_id_at(row: &rusqlite::Row<'_>, at: usize) -> rusqlite::Result<Option<Sh
         .and_then(|(prefix, number)| ShortId::new(&prefix, number)))
 }
 
-/// An assignment: an agent holding a task in a role, or the last it held.
+/// An assignment: an agent holding a task from a preset, or the last it held.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
@@ -168,8 +168,8 @@ pub struct TaskAssignmentRow {
     pub short_id: Option<ShortId>,
     /// The task's title, cut to [`TITLE_MAX_BYTES`] as [`row_text`] cuts it.
     pub title: String,
-    /// The role the agent holds the task in.
-    pub role: String,
+    /// The preset the agent holds the task in.
+    pub preset: String,
 }
 
 /// The first of `rows`, as many as `most` bytes hold, as JSON writes them.
@@ -209,7 +209,7 @@ fn assignment(row: &rusqlite::Row<'_>) -> rusqlite::Result<TaskAssignmentRow> {
         agent_id: id_at(row, 1)?,
         task_id: id_at(row, 2)?,
         title: row_text(&row.get::<_, String>(3)?, TITLE_MAX_BYTES),
-        role: row.get(4)?,
+        preset: row.get(4)?,
         short_id: short_id_at(row, 5)?,
     })
 }

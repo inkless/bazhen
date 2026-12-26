@@ -11,7 +11,7 @@
             "taskId": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
             "shortId": "LK-214",
             "title": "Ship the release",
-            "role": "worker"
+            "preset": "worker"
           },
           {
             "id": "asgn_01a29b14fb7a7c51b1d0e2f4a6c8e0b2",
@@ -19,7 +19,7 @@
             "taskId": "task_01a29b14fb5d7e3f8a7c9e1b3d5f7a9c",
             "shortId": null,
             "title": "Fix the build",
-            "role": "lead"
+            "preset": "lead"
           }
         ]
       }
@@ -44,7 +44,7 @@
           "taskId": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
           "shortId": "LK-214",
           "title": "Ship the release",
-          "role": "worker"
+          "preset": "worker"
         }
       },
       "lists": { "assignments": [] }
@@ -62,7 +62,7 @@
           "taskId": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
           "shortId": null,
           "title": "Ship the release",
-          "role": "worker",
+          "preset": "worker",
           "fieldFromANewerDaemon": { "any": [1] }
         }
       },
@@ -81,7 +81,7 @@
             "taskId": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
             "shortId": "LK-214",
             "title": "Ship the release",
-            "role": "worker",
+            "preset": "worker",
             "fieldFromANewerDaemon": { "any": [1] }
           }
         ],

@@ -71,7 +71,7 @@ export const tasksBody = (
     taskId: wireId("task", Number(n)),
     shortId: shortIds[Number(n)] ?? null,
     title,
-    role: "worker",
+    preset: "worker",
   }));
   const count = assignments.length;
   return { fields: { openTasks: count, assignmentCount: count }, lists: { assignments } };

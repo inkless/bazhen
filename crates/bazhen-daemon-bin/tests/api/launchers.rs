@@ -155,7 +155,7 @@ fn an_agent_started_through_a_wrapper_is_mailed_bazhens_reminder_once_its_memory
             "idempotencyKey": "shortened",
             "launcher": "gateway",
             "launcherDigest": shown(&daemon)?,
-            "role": "worker",
+            "preset": "worker",
         }))?;
         let agent = launched.agent_id.as_str();
         assert_eq!(started(&daemon, agent)?, AgentState::Running);

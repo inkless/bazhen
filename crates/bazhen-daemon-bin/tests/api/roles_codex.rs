@@ -1,4 +1,4 @@
-//! A Codex agent launched in a role.
+//! A Codex agent launched from a preset.
 
 use std::fs;
 
@@ -48,7 +48,7 @@ fn is_still_sent_its_roles_prompt_once_its_thread_is_compacted() {
             let sent = sent.unwrap_or_default();
             // A compaction keeps what the user said and drops what the model answered.
             Ok((
-                sent.contains("## Your role: Reviewer"),
+                sent.contains("## You were started as: Reviewer"),
                 sent.contains("echo: before it"),
             ))
         };
@@ -66,7 +66,7 @@ fn is_still_sent_its_roles_prompt_once_its_thread_is_compacted() {
     assert_eq!(
         daemon.explained(run()).unwrap(),
         ((true, false), (true, true), (true, false)),
-        "whether each turn was sent the role's prompt, and the first turn's answer, which only \
+        "whether each turn was sent the preset's prompt, and the first turn's answer, which only \
          the compaction before the last takes away"
     );
 }
@@ -82,13 +82,13 @@ fn is_sent_its_roles_prompt_and_after_an_edit_and_a_respawn_keeps_the_one_it_was
         let agent = launched.agent_id.to_string();
         // Once the TUI is up a turn sends the model the thread's first item.
         daemon.prompt(&launched, "hello reviewer")?;
-        wait_within("the role's prompt sent to the model", UP, || {
-            Ok(sent(&model, "## Your role: Reviewer"))
+        wait_within("the preset's prompt sent to the model", UP, || {
+            Ok(sent(&model, "## You were started as: Reviewer"))
         })?;
-        let roles = daemon.home.join("config/roles");
-        fs::create_dir_all(&roles)?;
+        let presets = daemon.home.join("config/presets");
+        fs::create_dir_all(&presets)?;
         fs::write(
-            roles.join("reviewer.md"),
+            presets.join("reviewer.md"),
             "---\ntitle: Reviewer\n---\nReview it twice, and change nothing.\n",
         )?;
         let changed = daemon.shown_agent(&agent)?.prompt_changed;

@@ -17,7 +17,7 @@ import {
   wireId,
   wireShell as wire,
 } from "./shells.fixture.ts";
-import { rolesAnswer } from "../../subjects/roles.fixture.ts";
+import { presetsAnswer } from "../../subjects/presets.fixture.ts";
 import { fleetBody } from "../fleet/fleet.fixture.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -53,7 +53,7 @@ const pick = (label: string) =>
   );
 
 function rail(answer: (path: string) => unknown = done) {
-  const page = mount((path) => (path === "/v1/roles" ? rolesAnswer([]) : answer(path)));
+  const page = mount((path) => (path === "/v1/presets" ? presetsAnswer([]) : answer(path)));
   const streams = fakeStreams({ screen: "" });
   page.render(
     createElement(

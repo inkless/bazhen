@@ -112,7 +112,7 @@ const assignment = (n: number, holder: number, title: string, shortId: string | 
   taskId: wireId("task", n),
   shortId,
   title,
-  role: "worker",
+  preset: "worker",
 });
 
 const assigned = (...assignments: object[]) => ({

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { hasLoneSurrogate } from "./holder.ts";
 import { HarnessId, Id, IdempotencyKey } from "./ids.ts";
-import { Role } from "./roles.ts";
+import { Preset } from "./presets.ts";
 import { BRIEF_TEXT_RULE, INVISIBLE, noteSafe, showable, TAG_CHARACTERS } from "./text.ts";
 
 export const TaskState = z.enum(["open", "done", "cancelled"]);
@@ -69,7 +69,7 @@ export const Assignment = z.object({
   id: Id("asgn"),
   taskId: Id("task"),
   agentId: Id("agent"),
-  role: Role,
+  preset: Preset,
   state: AssignmentState,
   endReason: AssignmentEndReason.nullable(),
 });
@@ -124,10 +124,10 @@ export const TaskNote = z.object({
   /** Null when the human wrote it. */
   agentId: Id("agent").nullable(),
   /**
-   * The role its agent held on the task when it wrote it; null for the human, and for an agent
+   * The preset its agent held on the task when it wrote it; null for the human, and for an agent
    * that held none there.
    */
-  role: Role.nullable(),
+  preset: Preset.nullable(),
   text: z.string(),
   at: z.iso.datetime(),
 });
@@ -155,7 +155,7 @@ export type TaskDetail = z.infer<typeof TaskDetail>;
 /** The new agent a task is started on, which the work layer names. */
 const Launch = z.object({
   harness: HarnessId,
-  role: Role.default("worker"),
+  preset: Preset.default("worker"),
   cwd: z.string().min(1).optional(),
   launcher: z
     .string()

@@ -9,7 +9,7 @@ use axum::Extension;
 use axum::body::Bytes;
 use axum::extract::State;
 use axum::response::Response;
-use bazhen_core::roles::RoleBook;
+use bazhen_core::presets::PresetBook;
 use bazhen_core::task::{Refusal, TaskRefused};
 use bazhen_daemon::layer::{
     Caller, Folders, LabelWord, Launch, LaunchError, LaunchedNamed, LayerTx, Naming, PathId,
@@ -18,7 +18,7 @@ use bazhen_daemon::layer::{
 use bazhen_protocol::agents::{AgentState, HarnessId};
 use bazhen_protocol::edge::{EdgeCheck, KEY_RULE, Refused, edge, is_key, task_launch};
 use bazhen_protocol::ids::{AgentId, TaskId, kind};
-use bazhen_protocol::names::{AgentName, LauncherName, NameOrNone, Role};
+use bazhen_protocol::names::{AgentName, LauncherName, NameOrNone, Preset};
 use bazhen_protocol::short_ids::{Named, ShortId};
 use bazhen_protocol::tasks::{CreateTaskResponse, Launch as Launching, TaskState};
 use bazhen_store::Gated;
@@ -27,10 +27,10 @@ use serde::{Deserialize, Serialize};
 
 use super::reopen::goes_back;
 use super::{
-    Grant, Granting, answer, check_caller, check_role, given, name_of, no_such, once_named, roles,
-    task_of,
+    Grant, Granting, answer, check_caller, check_preset, given, name_of, no_such, once_named,
+    presets, task_of,
 };
-use crate::roles::role_labels;
+use crate::presets::preset_labels;
 use crate::store::projects::{gives_worktrees, labelled};
 use crate::store::task_reads::TaskReads;
 use crate::store::tasks::{NewTask, create_task};
@@ -63,10 +63,10 @@ pub struct StartTaskRequest {
     pub idempotency_key: String,
     #[cfg_attr(feature = "schema", schemars(with = "String"))]
     pub harness: HarnessId,
-    /// Its role on the task, and the one it is launched in.
+    /// Its preset on the task, and the one it is launched from.
     #[serde(default)]
     #[cfg_attr(feature = "schema", schemars(with = "String"))]
-    pub role: Role,
+    pub preset: Preset,
     #[serde(
         default,
         deserialize_with = "bazhen_protocol::nullable::optional",
@@ -124,7 +124,7 @@ impl StartTaskRequest {
     fn launch(&self) -> Launching {
         Launching {
             harness: self.harness,
-            role: self.role.clone(),
+            preset: self.preset.clone(),
             cwd: self.cwd.clone(),
             launcher: self.launcher.clone(),
             launcher_digest: self.launcher_digest.clone(),
@@ -257,10 +257,10 @@ impl Starting {
         core: &RouteCore,
         caller: &Caller,
     ) -> Result<CreateTaskResponse, Granting> {
-        let roles = roles(core).await?;
+        let presets = presets(core).await?;
         let acting = core.acting_for(caller);
         let this = Arc::new(self);
-        let (start, words) = (Arc::clone(&this), Arc::clone(&roles));
+        let (start, words) = (Arc::clone(&this), Arc::clone(&presets));
         let placed = acting
             .write(move |tx| {
                 if let Some(prior) = start.replayed(tx)?
@@ -268,7 +268,7 @@ impl Starting {
                 {
                     return Ok::<_, Granting>(Err(prior));
                 }
-                check_role(words.book(), &start.launch.role)?;
+                check_preset(words.book(), &start.launch.preset)?;
                 Ok(Ok(start.place(tx)?))
             })
             .await??;
@@ -276,12 +276,12 @@ impl Starting {
             Ok(place) => place,
             Err(prior) => return Ok(prior),
         };
-        let agent = this.agent(place, &roles)?;
+        let agent = this.agent(place, &presets)?;
         let (start, folders) = (Arc::clone(&this), core.folders());
         let launched = acting
             .launch_named(agent, move |tx, project| {
                 let given = start.task(tx, project)?;
-                let name = agent_name(tx, start.caller.as_ref(), roles.book(), &given)?;
+                let name = agent_name(tx, start.caller.as_ref(), presets.book(), &given)?;
                 let worktree = match start.launch.worktree {
                     Some(asked) => asked,
                     None => start.launch.worktree_from.is_some() || gives_worktrees(tx, project)?,
@@ -418,8 +418,8 @@ impl Starting {
         Ok(Worktree::Own { from })
     }
 
-    fn agent(&self, place: Place, roles: &Snapshot) -> Result<Launch, Granting> {
-        let role = &self.launch.role;
+    fn agent(&self, place: Place, presets: &Snapshot) -> Result<Launch, Granting> {
+        let preset = &self.launch.preset;
         Ok(Launch {
             idempotency_key: format!("start:{}", self.key),
             harness: self.launch.harness,
@@ -435,8 +435,8 @@ impl Starting {
             session: None,
             launcher: self.launch.launcher.clone(),
             launcher_digest: self.launch.launcher_digest.clone(),
-            prompt: roles.launch_prompt(Some(role)),
-            labels: role_labels(role).map_err(|err| Granting::Internal(err.to_owned()))?,
+            prompt: presets.launch_prompt(Some(preset)),
+            labels: preset_labels(preset).map_err(|err| Granting::Internal(err.to_owned()))?,
             by: None,
             worktree: place.worktree,
         })
@@ -516,7 +516,7 @@ impl Starting {
             caller: self.caller.as_ref(),
             task: &task,
             agent,
-            role: &self.launch.role,
+            preset: &self.launch.preset,
             key: &self.key,
             reopening: None,
             folders,
@@ -561,7 +561,7 @@ fn launched_by(tx: &LayerTx<'_>, caller: Option<&AgentId>, agent: &str) -> Resul
 fn agent_name(
     tx: &LayerTx<'_>,
     caller: Option<&AgentId>,
-    book: &RoleBook,
+    book: &PresetBook,
     given: &Given,
 ) -> Result<Option<AgentName>, Granting> {
     let Some(short) = given.short_id.as_ref().map(ToString::to_string) else {

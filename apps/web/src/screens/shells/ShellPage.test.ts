@@ -10,7 +10,7 @@ import { rowsBody } from "../../shell/projects.fixture.ts";
 import { navigate, useRoute } from "../../shell/router.tsx";
 import type { Route } from "../../shell/routes.ts";
 import { followVisits } from "../../shell/visits.ts";
-import { rolesAnswer } from "../../subjects/roles.fixture.ts";
+import { presetsAnswer } from "../../subjects/presets.fixture.ts";
 import { fleetBody, wireAgent } from "../fleet/fleet.fixture.ts";
 import { RailShells } from "./RailShells.tsx";
 import { ShellPage } from "./ShellPage.tsx";
@@ -46,7 +46,7 @@ function page(answer: (path: string) => unknown = done, before: readonly Route[]
   for (const route of before) navigate(route);
   if (before.length === 0) window.history.replaceState(null, "", `/shells/${ID}`);
   else navigate({ name: "shell", id: ID });
-  const drawn = mount((path) => (path === "/v1/roles" ? rolesAnswer([]) : answer(path)));
+  const drawn = mount((path) => (path === "/v1/presets" ? presetsAnswer([]) : answer(path)));
   const served = { ...NOTHING_SERVED, app: [{ id: "shell.close", chords: ["mod+w"] }] };
   const routed = createElement(ProjectsProvider, null, createElement(Routed));
   drawn.render(createElement(AppKeysProvider, { served }, routed));

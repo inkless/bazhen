@@ -220,12 +220,12 @@ impl Daemon {
         Ok(self)
     }
 
-    /// Launches Codex in the work directory, keyed by `key`, in `role` if one is given, and waits
+    /// Launches Codex in the work directory, keyed by `key`, in `preset` if one is given, and waits
     /// for its TUI to be ready for a prompt.
-    pub(crate) fn launch_codex(&self, key: &str, role: Option<&str>) -> Res<LaunchAgentResponse> {
+    pub(crate) fn launch_codex(&self, key: &str, preset: Option<&str>) -> Res<LaunchAgentResponse> {
         let mut fields = serde_json::json!({ "idempotencyKey": key, "harness": "codex" });
-        if let (Some(fields), Some(role)) = (fields.as_object_mut(), role) {
-            fields.insert("role".to_owned(), role.into());
+        if let (Some(fields), Some(preset)) = (fields.as_object_mut(), preset) {
+            fields.insert("preset".to_owned(), preset.into());
         }
         let launched = self.launch_agent_with(fields)?;
         self.agent_shows(&launched, CODEX_READY)?;

@@ -20,7 +20,7 @@
               "pattern": "^asgn_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
               "type": "string"
             },
-            "role": {
+            "preset": {
               "type": "string"
             },
             "shortId": {
@@ -48,7 +48,7 @@
             "taskId",
             "shortId",
             "title",
-            "role"
+            "preset"
           ],
           "type": "object"
         },
@@ -78,7 +78,7 @@
                 "pattern": "^asgn_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
                 "type": "string"
               },
-              "role": {
+              "preset": {
                 "type": "string"
               },
               "shortId": {
@@ -106,7 +106,7 @@
               "taskId",
               "shortId",
               "title",
-              "role"
+              "preset"
             ],
             "type": "object"
           },

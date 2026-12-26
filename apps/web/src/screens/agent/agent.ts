@@ -1,13 +1,13 @@
 import type { AgentState, HarnessId, StartDetail, StartPhase } from "@bazhen/protocol/web";
 import { agentLabel } from "../../subjects/agent-name.tsx";
 import type { AgentDetail } from "../../subjects/agent.ts";
-import { roleOf } from "../../subjects/roles.ts";
+import { presetOf } from "../../subjects/presets.ts";
 import type { FleetLine } from "../fleet/line.ts";
 
 /** What the head says of an agent: its lamp's facts, what it is called, and where and as what it works. */
 export type AgentSummary = Pick<FleetLine, "activity" | "needsYou"> & {
-  /** The key of the role it was started in; null for none. */
-  role: string | null;
+  /** The key of the preset it was started from; null for none. */
+  preset: string | null;
   state: AgentState;
   label: string;
   /** Null for an agent in no project, which is known by its directory instead. */
@@ -28,15 +28,17 @@ const HARNESSES: Readonly<Record<string, string>> = {
 /** A harness by its product's name, or by its id where it has none here. */
 export const harnessName = (harness: HarnessId): string => HARNESSES[harness] ?? harness;
 
-/** Every role by name: Plain for an agent launched with none. */
-export const roleName = (role: string | null): string =>
-  role === null ? "Plain" : role.charAt(0).toUpperCase() + role.slice(1);
+/** Every preset by name: Plain for an agent launched with none. */
+export const presetName = (preset: string | null): string =>
+  preset === null ? "Plain" : preset.charAt(0).toUpperCase() + preset.slice(1);
 
-/** The head's second part: role, project (or that there is none, and the directory), and harness
+/** The head's second part: preset, project (or that there is none, and the directory), and harness
  * or launcher. */
 export function subtitleOf(agent: AgentSummary): string {
   const place = agent.project === null ? ["No project", agent.cwd] : [agent.project];
-  return [roleName(agent.role), ...place, agent.launcher ?? harnessName(agent.harness)].join(" · ");
+  return [presetName(agent.preset), ...place, agent.launcher ?? harnessName(agent.harness)].join(
+    " · ",
+  );
 }
 
 /** Why an agent has no terminal to show, and what comes next. */
@@ -117,7 +119,7 @@ export function summaryOf(
   return {
     label: agentLabel(card, false),
     state,
-    role: roleOf(card),
+    preset: presetOf(card),
     cwd,
     harness,
     launcher,

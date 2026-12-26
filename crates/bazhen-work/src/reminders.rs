@@ -1,4 +1,4 @@
-//! What an agent launched in a role is reminded of as its memory fills up and is shortened: Bazhen's
+//! What an agent launched from a preset is reminded of as its memory fills up and is shortened: Bazhen's
 //! own words, or the user's, from two files of the config folder, read again at each sending. A
 //! blank file turns its reminder off.
 
@@ -8,7 +8,7 @@ use bazhen_client::{Unread, errno_name, read_regular};
 use bazhen_daemon::layer::{MemoryMoment, Reminder, Reminds};
 use bazhen_work_config::reminders;
 
-use crate::roles::role_of;
+use crate::presets::preset_of;
 
 const NEARLY_FULL: &str = "reminders/nearly-full.md";
 const SHORTENED: &str = "reminders/shortened.md";
@@ -20,11 +20,11 @@ const MAX_CHARS: usize = 8_000;
 /// The most bytes that many characters take.
 const MAX_BYTES: u64 = 4 * 8_000;
 
-/// What reminds the agents launched in a role from the config folder `config`.
+/// What reminds the agents launched from a preset from the config folder `config`.
 pub(crate) fn reminds(config: &Path) -> Reminds {
     let config = config.to_owned();
     Reminds::new(move |labels, moment| {
-        role_of(labels)?;
+        preset_of(labels)?;
         let (name, shipped) = match moment {
             MemoryMoment::NearlyFull => (NEARLY_FULL, reminders::NEARLY_FULL),
             MemoryMoment::Shortened => (SHORTENED, reminders::SHORTENED),
@@ -65,10 +65,10 @@ mod tests {
     use std::fs;
     use std::path::PathBuf;
 
-    use bazhen_protocol::names::Role;
+    use bazhen_protocol::names::Preset;
 
     use super::*;
-    use crate::roles::role_labels;
+    use crate::presets::preset_labels;
 
     /// A config folder of the test's own, removed when it is dropped, whether the test passed or
     /// not.
@@ -92,9 +92,9 @@ mod tests {
             fs::write(self.0.join(name), text).unwrap();
         }
 
-        /// What an agent in a role is reminded of at `moment`.
+        /// What an agent from a preset is reminded of at `moment`.
         fn reminder(&self, moment: MemoryMoment) -> Option<String> {
-            let labels = role_labels(&Role::parse("anything").unwrap()).unwrap();
+            let labels = preset_labels(&Preset::parse("anything").unwrap()).unwrap();
             let reminder = reminds(&self.0).now(&labels, moment)?;
             Some(reminder.text)
         }

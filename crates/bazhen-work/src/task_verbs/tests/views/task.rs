@@ -38,8 +38,8 @@ fn body(n: usize) -> String {
     format!("{n:012x}7000a{n:015x}")
 }
 
-fn given(f: &Fixture, task: &str, key: &str, agent: &AgentId, role: &str) -> String {
-    let answer = assign_as(f, None, task, key, agent.as_str(), role);
+fn given(f: &Fixture, task: &str, key: &str, agent: &AgentId, preset: &str) -> String {
+    let answer = assign_as(f, None, task, key, agent.as_str(), preset);
     assert_eq!(answer.0, 200, "{}", answer.1);
     answer.1["assignmentId"].as_str().unwrap().to_owned()
 }
@@ -272,8 +272,8 @@ fn lists_who_holds_a_task_as_given_and_who_did_the_latest_to_end_first() {
     let lead = given(&f, &task, "h", &f.peer, "lead");
     let worker = given(&f, &task, "i", &f.to, "worker");
     let view = page(&f, &task);
-    let held = |id: &str, agent: &AgentId, role: &str| json!({ "id": id, "agentId": agent.as_str(), "role": role });
-    let ended = |id: &str, agent: &AgentId| json!({ "id": id, "agentId": agent.as_str(), "role": "worker", "endReason": "unassigned" });
+    let held = |id: &str, agent: &AgentId, preset: &str| json!({ "id": id, "agentId": agent.as_str(), "preset": preset });
+    let ended = |id: &str, agent: &AgentId| json!({ "id": id, "agentId": agent.as_str(), "preset": "worker", "endReason": "unassigned" });
     assert_eq!(
         (
             &view["lists"]["holders"],
@@ -386,7 +386,7 @@ fn lists_a_tasks_notes_the_newest_first_by_who_wrote_each() {
                 {
                     "id": "1000000",
                     "agentId": f.to.as_str(),
-                    "role": "worker",
+                    "preset": "worker",
                     "text": "Half done.\nThe docs are left.",
                     "textCut": false,
                     "at": "2026-12-22T11:40:00.000Z",
@@ -394,7 +394,7 @@ fn lists_a_tasks_notes_the_newest_first_by_who_wrote_each() {
                 {
                     "id": humans["id"],
                     "agentId": null,
-                    "role": null,
+                    "preset": null,
                     "text": "Start with the build.",
                     "textCut": false,
                     "at": humans["at"],

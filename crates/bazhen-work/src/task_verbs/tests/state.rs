@@ -8,8 +8,8 @@ fn adds_its_tasks_and_assignments_to_v1_state_each_in_the_order_it_was_made() {
     let f = fixture();
     let ship = made_titled(&f, "a", "Ship the release", "Ship it.");
     let fix = made(&f, "b", "It fails.");
-    let given = |task: &str, key: &str, agent: &AgentId, role: &str| {
-        let answer = assign_as(&f, None, task, key, agent.as_str(), role);
+    let given = |task: &str, key: &str, agent: &AgentId, preset: &str| {
+        let answer = assign_as(&f, None, task, key, agent.as_str(), preset);
         assert_eq!(answer.0, 200, "{}", answer.1);
         answer.1["assignmentId"].as_str().unwrap().to_owned()
     };
@@ -52,7 +52,7 @@ fn adds_its_tasks_and_assignments_to_v1_state_each_in_the_order_it_was_made() {
         .as_array()
         .unwrap()
         .iter()
-        .map(|a| json!([a["id"], a["taskId"], a["agentId"], a["role"], a["state"]]))
+        .map(|a| json!([a["id"], a["taskId"], a["agentId"], a["preset"], a["state"]]))
         .collect();
     assert_eq!(
         (status, tasks, assignments),

@@ -1,7 +1,7 @@
 //! The fixtures the Rust crates write for other speakers of their protocols, into
 //! `packages/protocol/fixtures/`: what the API's messages and checks read as, from
 //! bazhen-protocol, its examples held to cover each message's schema (`coverage`); the holder
-//! protocol's current version, from bazhen-holder-proto; what a role file reads as, from
+//! protocol's current version, from bazhen-holder-proto; what a preset file reads as, from
 //! bazhen-work-config; what a view's applier makes of its ops, from bazhen-protocol; and what the
 //! work layer's views read as, from bazhen-work, held with the API's to cover the schema. And
 //! beside them, in `packages/protocol/widths/`, how many cells bazhen-holder-engine gives each
@@ -23,8 +23,8 @@ const API: &str = "packages/protocol/fixtures/api";
 /// The holder protocol's fixtures, a folder a version.
 const HOLDER: &str = "packages/protocol/fixtures/holder";
 
-/// What a role file reads as.
-const ROLES: &str = "packages/protocol/fixtures/roles";
+/// What a preset file reads as.
+const PRESETS: &str = "packages/protocol/fixtures/presets";
 
 /// What a view's applier makes of its ops.
 const VIEWS: &str = "packages/protocol/fixtures/views";
@@ -59,8 +59,8 @@ pub(super) const EMIT_HOLDER: &[&str] = &[
     "emit_fixtures",
 ];
 
-/// The example that prints the role files' fixtures, as cargo runs it.
-pub(super) const EMIT_ROLES: &[&str] = &[
+/// The example that prints the preset files' fixtures, as cargo runs it.
+pub(super) const EMIT_PRESETS: &[&str] = &[
     "cargo",
     "run",
     "--quiet",
@@ -68,7 +68,7 @@ pub(super) const EMIT_ROLES: &[&str] = &[
     "-p",
     "bazhen-work-config",
     "--example",
-    "emit_role_fixtures",
+    "emit_preset_fixtures",
 ];
 
 /// The example that prints the view applier's fixtures, as cargo runs it.
@@ -116,7 +116,7 @@ pub(super) const TRACKED: &[&str] = &[
     "--",
     ":(glob)packages/protocol/fixtures/api/*.json",
     ":(glob)packages/protocol/fixtures/holder/**/*.json",
-    ":(glob)packages/protocol/fixtures/roles/*.json",
+    ":(glob)packages/protocol/fixtures/presets/*.json",
     ":(glob)packages/protocol/fixtures/views/*.json",
     ":(glob)packages/protocol/fixtures/work/*.json",
     ":(glob)packages/protocol/widths/*.json",
@@ -182,8 +182,8 @@ const SETS: [Set; 6] = [
         depth: 1,
     },
     Set {
-        emit: EMIT_ROLES,
-        dir: ROLES,
+        emit: EMIT_PRESETS,
+        dir: PRESETS,
         depth: 0,
     },
     Set {
@@ -485,13 +485,13 @@ mod tests {
         (files, vec![("1.0", hash)])
     }
 
-    /// A host whose examples print the API's files, a version 1.1 of the holder's, the roles' and the
+    /// A host whose examples print the API's files, a version 1.1 of the holder's, the presets' and the
     /// views' files, whose tree holds them and a frozen 1.0, and whose git tracks them all.
     fn fake() -> Fake {
         let mut host = Fake::default();
         let api = json!({ "Thing.json": "[4]\n", "checks.json": "{}\n" });
         let holder = json!({ "1.1/frames.json": "[2]\n", "1.1/constants.json": "{}\n" });
-        let roles = json!({ "cases.json": "[]\n", "builtins.json": "[3]\n" });
+        let presets = json!({ "cases.json": "[]\n", "builtins.json": "[3]\n" });
         let views = json!({ "apply.json": "[5]\n" });
         let work = json!({ "Work.json": "[6]\n" });
         let widths = json!({ "cells.json": "[7]\n" });
@@ -500,7 +500,7 @@ mod tests {
         host.printed
             .insert(EMIT_HOLDER.join(" "), Some(holder.to_string()));
         host.printed
-            .insert(EMIT_ROLES.join(" "), Some(roles.to_string()));
+            .insert(EMIT_PRESETS.join(" "), Some(presets.to_string()));
         host.printed
             .insert(EMIT_VIEWS.join(" "), Some(views.to_string()));
         host.printed
@@ -510,7 +510,7 @@ mod tests {
         let mut tree: Vec<(String, String)> = [
             (API, &api),
             (HOLDER, &holder),
-            (ROLES, &roles),
+            (PRESETS, &presets),
             (VIEWS, &views),
             (WORK, &work),
             (WIDTHS, &widths),
@@ -571,7 +571,7 @@ mod tests {
     fn with_check_fails_on_each_fixture_stale_missing_untracked_or_no_longer_written() {
         let mut host = fake();
         assert_eq!(ran(&mut host, true), Vec::<String>::new());
-        let cases = format!("{ROLES}/cases.json");
+        let cases = format!("{PRESETS}/cases.json");
         let constants = format!("{HOLDER}/1.1/constants.json");
         let cells = format!("{WIDTHS}/cells.json");
         for path in [&cases, &constants, &cells] {
@@ -603,7 +603,7 @@ mod tests {
             )]
         );
         let mut host = fake();
-        let gone = format!("{ROLES}/gone.json");
+        let gone = format!("{PRESETS}/gone.json");
         host.printed
             .insert(TRACKED.join(" "), Some(format!("{listed}{gone}\n")));
         assert_eq!(
@@ -697,13 +697,13 @@ mod tests {
         assert_eq!(host.written, BTreeMap::new());
         let mut host = fake();
         let nested = json!({ "a/cases.json": "[]" }).to_string();
-        host.printed.insert(EMIT_ROLES.join(" "), Some(nested));
+        host.printed.insert(EMIT_PRESETS.join(" "), Some(nested));
         assert_ne!(ran(&mut host, false), Vec::<String>::new());
     }
 
     #[test]
     fn fails_when_an_example_fails_or_prints_no_map_of_files() {
-        for emit in [EMIT_HOLDER, EMIT_ROLES, EMIT_VIEWS, EMIT_WIDTHS] {
+        for emit in [EMIT_HOLDER, EMIT_PRESETS, EMIT_VIEWS, EMIT_WIDTHS] {
             for printed in [None, Some("[]".to_owned()), Some("{}".to_owned())] {
                 let mut host = fake();
                 host.printed.insert(emit.join(" "), printed.clone());

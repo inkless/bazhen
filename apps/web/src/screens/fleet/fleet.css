@@ -162,8 +162,8 @@
   overflow-wrap: anywhere;
 }
 
-/* One row. Where it is short of room the role gives way first, and the model only once that is gone:
-   the role shrinks so much more readily that the model stays whole. */
+/* One row. Where it is short of room the preset gives way first, and the model only once that is gone:
+   the preset shrinks so much more readily that the model stays whole. */
 .agent-line-foot {
   display: flex;
   align-items: center;
@@ -187,7 +187,7 @@
   min-width: 0;
 }
 
-/* In less room than a few letters take, the role wraps onto a second row, which is hidden, so it goes
+/* In less room than a few letters take, the preset wraps onto a second row, which is hidden, so it goes
    whole. The first row is what it wraps from. */
 .agent-line-part {
   display: flex;

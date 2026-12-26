@@ -207,11 +207,11 @@ fn puts_a_task_in_the_project_of_the_agent_that_made_it_else_in_its_parents() {
     let below = made_by(&f, None, "c", Some(&humans));
     let alone = made_by(&f, Some(&none), "g", None);
     let before = project(&f, &alone);
-    for (key, task, agent, role) in [
+    for (key, task, agent, preset) in [
         ("1", &agents, &fern, "lead"),
         ("2", &alone, &lark, "worker"),
     ] {
-        let gave = assign_as(&f, None, task, key, agent.as_str(), role);
+        let gave = assign_as(&f, None, task, key, agent.as_str(), preset);
         assert_eq!(gave.0, 200, "{}", gave.1);
     }
     let own = made_by(&f, Some(&fern), "d", Some(&agents));

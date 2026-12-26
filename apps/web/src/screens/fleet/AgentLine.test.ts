@@ -3,7 +3,7 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { LEAD, roleDefinition } from "../../subjects/roles.fixture.ts";
+import { LEAD, presetDefinition } from "../../subjects/presets.fixture.ts";
 import { AgentLine, type AgentLineProps } from "./AgentLine.tsx";
 import { fleetLine } from "./fleet.fixture.ts";
 import type { FleetLine } from "./line.ts";
@@ -48,10 +48,10 @@ describe("AgentLine", () => {
 
   it("is described by its role, its headline, its model, then its context in words", () => {
     const markup = draw(fleetLine("lark-3", { contextUsedPercent: 41.4 }));
-    const [role, headline, model, context] = String(attribute(markup, "aria-describedby")).split(
+    const [preset, headline, model, context] = String(attribute(markup, "aria-describedby")).split(
       " ",
     );
-    expect(markup).toContain(`id="${role}">Worker<`);
+    expect(markup).toContain(`id="${preset}">Worker<`);
     expect(markup).toContain(`id="${headline}">Writing the merge step`);
     expect(markup).toContain(`id="${model}">Opus 5.6<`);
     expect(markup).toContain(`<span hidden="" id="${context}">Context 41% used</span>`);
@@ -80,31 +80,31 @@ describe("AgentLine", () => {
 
   it("draws the icon of the role's file in its color, hidden from a screen reader", () => {
     const markup = renderToStaticMarkup(
-      createElement(AgentLine, { line: fleetLine("a"), role: LEAD, delta: "12s" }),
+      createElement(AgentLine, { line: fleetLine("a"), preset: LEAD, delta: "12s" }),
     );
     expect(markup).toMatch(
-      /<span class="role-icon" data-color="purple"><svg aria-hidden="true" [^>]*>.*?<button/,
+      /<span class="preset-icon" data-color="purple"><svg aria-hidden="true" [^>]*>.*?<button/,
     );
   });
 
   it("draws no icon it doesn't know, and one it knows in the text's color for a color it doesn't", () => {
     const [unknown, uncolored] = ["rocket", "flag"].map((icon) => {
-      const role = roleDefinition("qa", { icon, color: "teal" });
+      const preset = presetDefinition("qa", { icon, color: "teal" });
       return renderToStaticMarkup(
-        createElement(AgentLine, { line: fleetLine("a"), role, delta: "12s" }),
+        createElement(AgentLine, { line: fleetLine("a"), preset, delta: "12s" }),
       );
     });
     expect(unknown).not.toContain("<svg");
-    expect(uncolored).toContain('<span class="role-icon"><svg');
+    expect(uncolored).toContain('<span class="preset-icon"><svg');
   });
 
   it("draws an icon by the file and by no role's name, and none for a role that is gone", () => {
     const icons = ["lead", "worker", "reviewer", "coordinator"].flatMap((key) => {
       const line = fleetLine("a", { labels: { role: key } });
-      const roles = [undefined, roleDefinition(key), roleDefinition(key, { icon: "eye" })];
-      return roles.map((role) =>
-        renderToStaticMarkup(createElement(AgentLine, { line, role, delta: "12s" })).includes(
-          "role-icon",
+      const presets = [undefined, presetDefinition(key), presetDefinition(key, { icon: "eye" })];
+      return presets.map((preset) =>
+        renderToStaticMarkup(createElement(AgentLine, { line, preset, delta: "12s" })).includes(
+          "preset-icon",
         ),
       );
     });

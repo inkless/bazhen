@@ -1,5 +1,5 @@
 {
-  "$id": "RolesResponse",
+  "$id": "PresetsResponse",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
     "notices": {
@@ -20,25 +20,7 @@
       },
       "type": "array"
     },
-    "problems": {
-      "items": {
-        "properties": {
-          "file": {
-            "type": "string"
-          },
-          "problem": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "file",
-          "problem"
-        ],
-        "type": "object"
-      },
-      "type": "array"
-    },
-    "roles": {
+    "presets": {
       "items": {
         "properties": {
           "color": {
@@ -93,10 +75,28 @@
         "type": "object"
       },
       "type": "array"
+    },
+    "problems": {
+      "items": {
+        "properties": {
+          "file": {
+            "type": "string"
+          },
+          "problem": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "file",
+          "problem"
+        ],
+        "type": "object"
+      },
+      "type": "array"
     }
   },
   "required": [
-    "roles",
+    "presets",
     "problems",
     "notices"
   ],

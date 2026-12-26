@@ -66,22 +66,22 @@ pub(crate) fn agents_of(shared: &Shared) -> Result<&Arc<Agents>, AgentError> {
         .ok_or_else(|| AgentError::Unavailable("this daemon runs no terminals".to_owned()))
 }
 
-/// Whether a launch's body names a role: it isn't the body's to name, and read past, the agent
-/// would start as one told nothing of the role it was asked in. Its values are skipped as the
-/// request's own reading skips a field it doesn't know, so no body it takes hides a role here.
+/// Whether a launch's body names a preset: it isn't the body's to name, and read past, the agent
+/// would start as one told nothing of the preset it was asked in. Its values are skipped as the
+/// request's own reading skips a field it doesn't know, so no body it takes hides a preset here.
 #[must_use]
-pub fn names_role(body: &[u8]) -> bool {
+pub fn names_preset(body: &[u8]) -> bool {
     serde_json::from_slice::<BTreeMap<String, Option<serde::de::IgnoredAny>>>(body)
-        .is_ok_and(|body| body.contains_key("role"))
+        .is_ok_and(|body| body.contains_key("preset"))
 }
 
 pub(crate) async fn launch(State(shared): State<Shared>, body: Bytes) -> Response {
     let launched = async {
         let req =
             edge::<LaunchAgentRequest>(&body).map_err(|Refused(why)| AgentError::Invalid(why))?;
-        if names_role(&body) {
+        if names_preset(&body) {
             return Err(AgentError::Invalid(
-                "a launch names no role: POST /v1/roles/{role}/agents launches an agent in one"
+                "a launch names no preset: POST /v1/presets/{preset}/agents launches an agent in one"
                     .to_owned(),
             ));
         }

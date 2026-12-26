@@ -4,7 +4,7 @@
 use bazhen_core::task::{TaskRefused, check_open};
 use bazhen_daemon::layer::{ActingCore, LayerTx, Unavailable};
 use bazhen_protocol::ids::{AgentId, AssignmentId, TaskId};
-use bazhen_protocol::names::Role;
+use bazhen_protocol::names::Preset;
 use bazhen_protocol::task_events::{
     AssignmentGranted, LinkRemoved, OpenedAgain, TaskFinished, TaskNoted, WaitsSet,
 };
@@ -79,7 +79,7 @@ impl From<serde_json::Error> for TaskVerbError {
 }
 
 /// Notes the task for its caller, through `acting`, the caller's handle, or answers what its key
-/// was first answered. The note carries the role its agent holds on the task, if any. A key first
+/// was first answered. The note carries the preset its agent holds on the task, if any. A key first
 /// used for another note is refused naming the key as the caller gave it.
 ///
 /// # Errors
@@ -107,12 +107,12 @@ pub(crate) async fn note_task(
                 .task_view(&note.task)?
                 .ok_or_else(|| TaskVerbError::NoTask(note.task.clone()))?;
             check_open(&view)?;
-            let role = caller
+            let preset = caller
                 .and_then(|agent| view.active.iter().find(|a| a.agent_id == *agent))
-                .map(|a| a.role.clone());
+                .map(|a| a.preset.clone());
             let noted = TaskNoted {
                 text: note.text.clone(),
-                role,
+                preset,
             };
             let noted = add_note(tx, &note.task, caller, noted)?;
             Ok(TaskCommandResponse {
@@ -142,12 +142,12 @@ pub(crate) fn add_note(
     change_task(tx, task.as_str(), by, &TaskChange::Noted(note))
 }
 
-/// A role on a task that a verb gives an agent, its checks already passed.
+/// A preset on a task that a verb gives an agent, its checks already passed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct NewGrant<'a> {
     pub(crate) task: &'a TaskId,
     pub(crate) agent: &'a AgentId,
-    pub(crate) role: &'a Role,
+    pub(crate) preset: &'a Preset,
 }
 
 /// Records the grant in `tx`, answering the new assignment's id and its event's.
@@ -166,7 +166,7 @@ pub(crate) fn grant(
         &AssignmentGranted {
             task_id: grant.task.clone(),
             agent_id: grant.agent.clone(),
-            role: grant.role.clone(),
+            preset: grant.preset.clone(),
         },
     )?;
     Ok((id, granted))

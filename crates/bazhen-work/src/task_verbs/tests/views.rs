@@ -35,8 +35,8 @@ fn shows_the_assignments_in_force_by_agent_then_as_given_with_the_tasks_open() {
     let f = fixture();
     let fix = made(&f, "a", "It fails.");
     let ship = made_titled(&f, "b", "Ship the release", "Ship it.");
-    let given = |task: &str, key: &str, agent: &AgentId, role: &str| {
-        let answer = assign_as(&f, None, task, key, agent.as_str(), role);
+    let given = |task: &str, key: &str, agent: &AgentId, preset: &str| {
+        let answer = assign_as(&f, None, task, key, agent.as_str(), preset);
         assert_eq!(answer.0, 200, "{}", answer.1);
         answer.1["assignmentId"].as_str().unwrap().to_owned()
     };
@@ -72,9 +72,9 @@ fn shows_the_assignments_in_force_by_agent_then_as_given_with_the_tasks_open() {
             (),
         )
     });
-    let row = |id: &str, agent: &AgentId, task: &str, title: &str, role: &str| {
+    let row = |id: &str, agent: &AgentId, task: &str, title: &str, preset: &str| {
         let short_id = (task == ship).then_some("LK-214");
-        json!({ "id": id, "agentId": agent.as_str(), "taskId": task, "shortId": short_id, "title": title, "role": role })
+        json!({ "id": id, "agentId": agent.as_str(), "taskId": task, "shortId": short_id, "title": title, "preset": preset })
     };
     let fixing_row = row(&fixing, &f.to, &fix, "Fix the build", "worker");
     let leading_row = row(&leading, &f.to, &ship, "Ship the release", "lead");
@@ -196,7 +196,7 @@ fn sends_an_open_assignments_view_an_assignment_given_then_ended_as_each_commits
                         "taskId": task,
                         "shortId": f.called(&task),
                         "title": "Ship the release",
-                        "role": "worker",
+                        "preset": "worker",
                     },
                 },
             ])),

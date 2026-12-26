@@ -8,7 +8,7 @@ import { agentLabel } from "../../subjects/agent-name.tsx";
 import { type ShellRow, useAgent } from "../../subjects/agent.ts";
 import { type TasksOf, useTasksOf } from "../../subjects/fleet.ts";
 import { useLaunchers } from "../../subjects/launchers.ts";
-import { roleOf } from "../../subjects/roles.ts";
+import { presetOf } from "../../subjects/presets.ts";
 import { ended } from "../fleet/line.ts";
 import { useClock } from "../live.ts";
 import { contextOf } from "./context.ts";
@@ -84,7 +84,7 @@ function Panel({ agent, tasks: { held, last }, now, gone }: PanelProps) {
         harness: card.harness,
         launcher: card.launcher,
         model: live?.usage?.model ?? card.model,
-        role: roleOf(card),
+        preset: presetOf(card),
         startedBy:
           launchedBy === null
             ? null
