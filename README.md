@@ -1230,10 +1230,11 @@ Each start of an agent gets a token, in a file only you can read, which its `baz
 hooks present. A token shows only that the call is yours: any of your processes, other agents
 included, can read the file. The daemon also reads which process made the call. A process running in
 an agent's terminal is that agent's, whether or not it presents a token. Any token it presents must
-be that agent's own. So an agent can't answer approvals, pair or revoke a browser, stop the daemon,
-change the environment later agents get, launch an agent that may do more unasked than it may itself,
-run other agents' terminals or the shells, or pass as another agent. That holds even when it unsets
-its environment. Only a call made outside every agent's terminal is yours.
+be that agent's own. So an agent can't answer approvals, pair or revoke a browser, launch an agent
+that may do more unasked than it may itself, run other agents' terminals or the shells, or pass as
+another agent. That holds even when it unsets its environment. Only a call made outside every
+agent's terminal is yours. An agent can stop the daemon, and `bazhen env refresh` in its terminal
+gives later agents the environment it has there.
 
 Codex runs an agent's commands in its app-server, outside the agent's terminal. So a call from a
 process under a Codex app-server (`codex app-server`, the managed one included), or from one whose

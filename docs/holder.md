@@ -177,6 +177,9 @@ and a runaway in one terminal can't take memory from the rest.
   before containment, or by a daemon that couldn't contain them. Doctor counts the holders outside
   a scope; restarting a terminal starts its new holder in one.
 
+A daemon started from inside a Bazhen terminal, by you or an agent, stays in that terminal's scope
+and counts against its memory cap: start it outside one to avoid that.
+
 A process can still leave its terminal's scope by asking systemd for another, as `systemd-run`
 does. Containment bounds runaways, not a process that means to escape.
 

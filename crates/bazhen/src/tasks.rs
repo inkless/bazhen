@@ -30,7 +30,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::Exit;
 use crate::args::Parsed;
-use crate::call::{ANOTHER_BUILD, CALL, Daemon, Failed, START, WAIT_MARGIN};
+use crate::call::{CALL, Daemon, Failed, START, WAIT_MARGIN};
 use crate::fmt::{encode_uri_component, printable, uuid};
 use crate::lifecycle;
 use crate::out::Out;
@@ -727,7 +727,7 @@ impl Verb<'_> {
         let through = self.value("launcher").map(launcher).transpose()?;
         // Another build's daemon could make the task and drop the launch, or its launcher.
         if !self.daemon.is_this_build()? {
-            return Err(Stop::Refused(ANOTHER_BUILD.to_owned()));
+            return Err(Stop::Refused(self.daemon.another_build.to_owned()));
         }
         let person = self.me()?.is_none();
         let cwd = match self.value("dir") {

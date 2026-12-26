@@ -30,6 +30,11 @@ pub(crate) const WAIT_MARGIN: Duration = Duration::from_secs(5);
 pub(crate) const ANOTHER_BUILD: &str =
     "the daemon runs another build of Bazhen: restart it with `bazhen stop`, then `bazhen start`";
 
+/// Said to an agent whose tools are another build's than the daemon: Bazhen was updated since the
+/// agent started, so the agent is what has to start again.
+const TOOLS_OF_ANOTHER_BUILD: &str = "this agent's tools are of another build of Bazhen than the \
+     daemon: start the agent again; Bazhen itself needs no restart";
+
 /// All a probe reads of `/v1/health`, so a daemon of another build still answers it.
 #[derive(Deserialize)]
 struct Answering {
@@ -87,6 +92,8 @@ impl std::fmt::Display for Rejection {
 pub(crate) struct Daemon {
     socket: PathBuf,
     caller: Caller,
+    /// What a daemon of another build than this one's is said to need.
+    pub(crate) another_build: &'static str,
 }
 
 impl Daemon {
@@ -105,14 +112,17 @@ impl Daemon {
         Self {
             socket: socket.into(),
             caller: Caller::from_env(),
+            another_build: ANOTHER_BUILD,
         }
     }
 
-    /// The daemon at `socket`, called as `caller` whatever the environment says.
+    /// The daemon at `socket`, called by an agent's tools as `caller`, whatever the environment
+    /// says.
     pub(crate) fn as_caller(socket: impl Into<PathBuf>, caller: Caller) -> Self {
         Self {
             socket: socket.into(),
             caller,
+            another_build: TOOLS_OF_ANOTHER_BUILD,
         }
     }
 
@@ -155,7 +165,7 @@ impl Daemon {
         within: Duration,
     ) -> Result<Option<T>, Failed> {
         match self.ask(Method::Post, path, &[], within) {
-            Ok(response) => read(&response, path).map(Some),
+            Ok(response) => read(&response, path, self.another_build).map(Some),
             Err(Error::Broken(_) | Error::Truncated) => Ok(None),
             Err(e) => Err(unreached(&e)),
         }
@@ -171,7 +181,7 @@ impl Daemon {
         let response = self
             .ask(method, path, body, within)
             .map_err(|e| unreached(&e))?;
-        read(&response, path)
+        read(&response, path, self.another_build)
     }
 
     fn ask(
@@ -235,14 +245,19 @@ fn unreached(e: &Error) -> Failed {
     }
 }
 
-/// The answer to a call to `path`, read as the message the call expects.
-fn read<T: DeserializeOwned>(response: &[u8], path: &str) -> Result<T, Failed> {
+/// The answer to a call to `path`, read as the message the call expects; one of another build is
+/// said to be so in `another_build`'s words.
+fn read<T: DeserializeOwned>(
+    response: &[u8],
+    path: &str,
+    another_build: &str,
+) -> Result<T, Failed> {
     decode(response, LIMITS).map_err(|e| match e {
         Unread::Garbled => Failed::NotRunning,
         // A refusal is read by its caller; a success this build can't read, or a route the
         // daemon doesn't have, came from another.
         Unread::Refused { status, body } if status < 300 || no_such_route(status, &body) => {
-            Failed::Refused(format!("{path}: HTTP {status}: {body}\n{ANOTHER_BUILD}"))
+            Failed::Refused(format!("{path}: HTTP {status}: {body}\n{another_build}"))
         }
         Unread::Refused { status, body } => Failed::Rejected(Rejection {
             path: path.to_owned(),

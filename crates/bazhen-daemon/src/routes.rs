@@ -2899,12 +2899,12 @@ mod tests {
                 (403, refused("forbidden", &reason))
             );
             assert_eq!(
-                send(router(), request("POST", "/v1/daemon/stop", &presenting)),
+                send(router(), request("GET", "/v1/keys", &presenting)),
                 (
                     403,
                     refused(
                         "forbidden",
-                        &format!("an agent can't stop the daemon: {reason}")
+                        &format!("an agent can't read the human's key bindings: {reason}")
                     )
                 )
             );
