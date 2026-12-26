@@ -576,6 +576,39 @@ fn shows_as_many_live_agents_as_asked_those_needing_the_human_first_then_the_lat
 }
 
 #[test]
+fn names_the_model_said_last_or_else_asked_for_without_its_brackets_and_none_for_neither() {
+    let f = Fixture::new("agents-model");
+    let named = |n: u16, usage: &str, asked: &str| {
+        let agent = f.agent(n, 1, "p", "running", u32::from(n));
+        f.sql(&format!(
+            "UPDATE agent_sessions SET usage = {usage}, model = {asked} WHERE id = '{agent}'"
+        ));
+        let view = f.agents(0);
+        let mut rows = view.lists.agents.into_iter();
+        rows.find(|row| row.id.as_str() == agent).unwrap().model
+    };
+
+    let models = [
+        named(1, r#"'{"model":"Opus 5.6 (1M context)"}'"#, "'opus'"),
+        named(2, r#"'{"model":"gpt-5.3-codex-spark"}'"#, "NULL"),
+        named(3, r#"'{"contextUsedPercent":4}'"#, "'opus[1m]'"),
+        named(4, "NULL", "NULL"),
+        named(5, r#"'{"model":" (none)"}'"#, "NULL"),
+    ];
+
+    assert_eq!(
+        models.each_ref().map(Option::as_deref),
+        [
+            Some("Opus 5.6"),
+            Some("gpt-5.3-codex-spark"),
+            Some("opus[1m]"),
+            None,
+            None
+        ]
+    );
+}
+
+#[test]
 fn shows_each_agents_own_labels_and_none_for_one_with_none() {
     let f = Fixture::new("agents-labels");
     let labelled = f.agent(1, 1, "p", "running", 1);
@@ -633,7 +666,7 @@ fn keeps_a_body_of_the_default_live_agents_within_its_budget_however_many_are_li
     assert!(bytes <= BODY_BUDGET, "{bytes} bytes");
 }
 
-/// It has about 27 bytes a row to spare, for whoever adds the next field.
+/// It has under a byte a row to spare: the next field needs another cut shorter.
 #[test]
 fn keeps_a_body_of_the_most_agents_with_every_field_at_its_longest_under_half_what_is_served() {
     let f = Fixture::new("agents-largest");
@@ -653,7 +686,7 @@ fn keeps_a_body_of_the_most_agents_with_every_field_at_its_longest_under_half_wh
         "UPDATE agent_sessions SET
            name = CASE WHEN created_event_id % 2 = 0 THEN substr('n' || id, -40) END,
            terminal_id = 'term_' || substr(id, 7),
-           usage = '{{\"contextUsedPercent\":33.333333333333336}}';
+           usage = '{{\"contextUsedPercent\":33.333333333333336,\"model\":\"{model}\"}}';
          INSERT INTO agent_labels (agent_id, key, value)
            SELECT a.id, l.column1, '{value}' FROM agent_sessions a, (VALUES ('a'), ('{key}')) l;
          INSERT INTO terminals (id, host_id, state, generation, runtime, locator, kind,
@@ -668,6 +701,7 @@ fn keeps_a_body_of_the_most_agents_with_every_field_at_its_longest_under_half_wh
              created_event_id FROM agent_sessions;",
         key = "k".repeat(18),
         value = "v".repeat(64),
+        model = "m".repeat(200),
     ));
     f.notes(&agents, &"\"".repeat(500));
 
@@ -696,6 +730,7 @@ fn keeps_a_body_of_the_most_agents_with_every_field_at_its_longest_under_half_wh
     assert!(
         row.start_overdue_at.is_some()
             && row.start_phase.is_some()
+            && row.model.as_ref().is_some_and(|model| model.len() == 40)
             && serde_json::to_vec(&row.labels).unwrap().len() == LABELS_MAX_BYTES,
         "{row:?}"
     );
@@ -718,13 +753,13 @@ fn cuts_a_project_and_a_notes_line_as_json_writes_them_each_control_character_a_
     let row = &view.lists.agents[0];
     let written = |text: &str| serde_json::to_string(text).unwrap().len() - 2;
 
-    let project = format!("a b{}", "\"".repeat(98));
+    let project = format!("a b{}", "\"".repeat(94));
     assert_eq!(row.project, project);
     assert_eq!(view.lists.groups[0].project, project);
     assert!(row.label.starts_with(&project), "{}", row.label);
     let text = &row.headline.as_ref().unwrap().text;
-    assert_eq!(*text, format!("é z{}", "\u{1F9EA}".repeat(49)));
-    assert!(written(&row.project) <= 200 && written(text) <= 200);
+    assert_eq!(*text, format!("é z{}", "\u{1F9EA}".repeat(47)));
+    assert!(written(&row.project) <= 192 && written(text) <= 192);
 }
 
 #[test]

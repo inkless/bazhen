@@ -20,6 +20,7 @@ const row = (n: number, project: string, needsYou: boolean): AgentListRow => ({
   headline: null,
   stateChangedAt: "2026-12-20T10:00:00.000Z",
   contextUsedPercent: null,
+  model: null,
   labels: {},
 });
 

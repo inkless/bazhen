@@ -625,7 +625,7 @@ fn gives_each_item_its_agent_s_project_cut_to_the_row_bound_and_labels_it_by_the
     let f = Fixture::new("projects");
     let named = f.agent(1, Some("lead"), "running");
     let nameless = f.agent(2, None, "running");
-    let long = format!("{}e\u{301}z", "x".repeat(199));
+    let long = format!("{}e\u{301}z", "x".repeat(191));
     for (agent, project) in [(&named, "web"), (&nameless, long.as_str())] {
         f.store
             .db
@@ -640,7 +640,7 @@ fn gives_each_item_its_agent_s_project_cut_to_the_row_bound_and_labels_it_by_the
         f.item(2, &nameless, "escalation", 2),
     ];
     let view = f.owner(0);
-    let cut = "x".repeat(199);
+    let cut = "x".repeat(191);
     assert_eq!(
         items
             .iter()
