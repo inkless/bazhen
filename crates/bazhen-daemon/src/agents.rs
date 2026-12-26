@@ -3511,10 +3511,7 @@ pub(crate) mod tests {
         }));
         assert_eq!(
             refused,
-            Err(AgentError::Invalid(format!(
-                "{}/nowhere does not exist",
-                f.home
-            )))
+            Err(AgentError::Invalid("~/nowhere does not exist".to_owned()))
         );
         assert_eq!(f.types(), Vec::<String>::new());
     }

@@ -199,7 +199,8 @@ fn normalized(path: &Path) -> PathBuf {
 }
 
 /// The directory a launch asked for, as the daemon will use it. A leading `~` is the daemon user's
-/// home, as a shell reads it; anything else must be absolute, and an existing directory.
+/// home, as a shell reads it; anything else must be absolute, and an existing directory. A refusal
+/// says it as it was asked for.
 pub(crate) fn resolve_directory(requested: &str, home: &str) -> Result<String, ShellError> {
     let path = if requested == "~" {
         home.to_owned()
@@ -229,7 +230,9 @@ pub(crate) fn resolve_directory(requested: &str, home: &str) -> Result<String, S
     }
     match std::fs::metadata(&path) {
         Ok(found) if found.is_dir() => Ok(path),
-        Ok(_) => Err(ShellError::Invalid(format!("{path} is not a directory"))),
+        Ok(_) => Err(ShellError::Invalid(format!(
+            "{requested} is not a directory"
+        ))),
         // Only a missing path is the request's fault; anything else, such as EACCES, is the
         // daemon's.
         Err(err)
@@ -238,9 +241,11 @@ pub(crate) fn resolve_directory(requested: &str, home: &str) -> Result<String, S
                 std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory
             ) =>
         {
-            Err(ShellError::Invalid(format!("{path} does not exist")))
+            Err(ShellError::Invalid(format!("{requested} does not exist")))
         }
-        Err(err) => Err(ShellError::Internal(format!("{path} can't be read: {err}"))),
+        Err(err) => Err(ShellError::Internal(format!(
+            "{requested} can't be read: {err}"
+        ))),
     }
 }
 
@@ -2376,6 +2381,8 @@ pub(crate) mod tests {
                 resolved("work"),
                 resolved("/no/such/dir"),
                 resolved(&format!("{home}/file")),
+                resolved("~/nowhere"),
+                resolved("~/a/../file"),
                 resolved(&longest),
             ],
             [
@@ -2388,6 +2395,10 @@ pub(crate) mod tests {
                 Err(ShellError::Invalid(format!(
                     "{home}/file is not a directory"
                 ))),
+                Err(ShellError::Invalid("~/nowhere does not exist".to_owned())),
+                Err(ShellError::Invalid(
+                    "~/a/../file is not a directory".to_owned()
+                )),
                 Err(ShellError::Invalid(format!(
                     "a folder's path is at most {CWD_MAX_BYTES} bytes; this one is {}",
                     CWD_MAX_BYTES + 1

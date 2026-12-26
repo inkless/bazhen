@@ -39,10 +39,7 @@ fn refuses_a_directory_that_isnt_one_in_words_reading_a_leading_tilde_as_the_use
         .map(|(key, cwd)| refused(key, cwd).unwrap());
     assert_eq!(
         (home.0, home.2),
-        (
-            400,
-            format!("{}/{missing} does not exist", daemon.home.display())
-        )
+        (400, format!("~/{missing} does not exist"))
     );
     assert!(
         matches!(
