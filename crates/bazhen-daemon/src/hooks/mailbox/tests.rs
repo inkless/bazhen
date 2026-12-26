@@ -693,7 +693,9 @@ fn reminds_an_agent_told_none_of_bazhens_words_of_nothing() {
         .map(|changed| assert_eq!(changed, 1))
         .unwrap();
     f.post("UserPromptSubmit", &prompt("go", "p-1"));
-    f.post("statusline", &status_line("session-1", 260));
+    for tokens in [259, 260] {
+        f.post("statusline", &status_line("session-1", tokens));
+    }
     let folded = f.post("PostToolUse", &tool_done("p-1"));
     let mail = rusqlite::Connection::open(f.dir.path().join("bazhen.db")).unwrap();
     let sent: i64 = mail
