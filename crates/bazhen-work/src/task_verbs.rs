@@ -58,6 +58,10 @@ pub(crate) fn routes(core: RouteCore) -> Routes {
         .both("/tasks/{id}/reopen", post(reopen).with_state(core.clone()))
         .both("/tasks/{id}/set", post(set).with_state(core.clone()))
         .both("/tasks/{id}/link", post(link).with_state(core.clone()))
+        .both(
+            "/agents/{id}/files",
+            get(crate::agent_files::files).with_state(core.clone()),
+        )
         .both("/escalations", post(escalate).with_state(core.clone()))
         .both(
             "/escalations/{id}/withdraw",
@@ -102,7 +106,8 @@ pub(crate) fn routes(core: RouteCore) -> Routes {
 }
 
 /// What of [`routes`] an agent may call: all of it but a launch from a preset, which is the human's,
-/// as the core's launch is, and the list of a task's files, which an agent reads on the disk.
+/// as the core's launch is, and the lists of a task's files and of an agent's own, which an agent
+/// reads on the disk.
 pub(crate) const AGENT_OPEN: &[(&str, &str)] = &[
     ("POST", "/tasks"),
     ("GET", "/tasks/{id}"),
