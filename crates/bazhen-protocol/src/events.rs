@@ -117,6 +117,8 @@ pub const EVENT_KINDS: &[EventKind] = &[
         ],
     ),
     registered("agent.renamed", "agent", &["name", "previous"]),
+    registered("agent.pinned", "agent", &[]),
+    registered("agent.unpinned", "agent", &[]),
     registered(
         "agent.running",
         "agent",

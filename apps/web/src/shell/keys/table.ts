@@ -19,6 +19,7 @@ export type AppAction =
   | "agent.previous"
   | "agent.next"
   | "agent.last"
+  | "agent.pin"
   | "shell.previous"
   | "shell.next"
   | "shell.new"
@@ -136,6 +137,13 @@ export const APP_KEY_TABLE: readonly AppKeyRow[] = [
     group: "Agent",
     chords: ["mod+;"],
     boundWhile: "once another agent has been shown, while it is live",
+  },
+  {
+    action: "agent.pin",
+    label: "Pin or unpin this agent",
+    group: "Agent",
+    chords: [],
+    boundWhile: "while a live agent is shown",
   },
   {
     action: "shell.previous",

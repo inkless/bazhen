@@ -834,3 +834,46 @@ fn reads_no_more_for_an_agent_not_starting_however_long_its_history() {
     }
     assert_eq!(both(), before);
 }
+
+#[test]
+fn says_an_agent_is_pinned_until_it_is_unpinned_or_closed() {
+    let mut f = Appended::new("agents-pinned");
+    f.append(AgentChange::Launched(
+        serde_json::from_str(&format!(
+            r#"{{"environmentId":"{}","harness":"claude-code","project":"p","cwd":"/","terminalId":null}}"#,
+            id("env", 1)
+        ))
+        .unwrap(),
+    ));
+    let mut said = vec![f.row().pinned];
+    for change in [
+        AgentChange::Pinned,
+        AgentChange::Unpinned,
+        AgentChange::Pinned,
+    ] {
+        f.append(change);
+        said.push(f.row().pinned);
+    }
+    f.append(AgentChange::Closing);
+    f.append(AgentChange::Closed);
+    let kept: bool = f
+        .store
+        .db
+        .query_row("SELECT pinned FROM agent_sessions", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!((said, kept), (vec![false, true, false, true], false));
+}
+
+#[test]
+fn reads_a_pinned_agent_before_one_that_needs_the_human_when_it_cannot_read_all() {
+    let f = Fixture::new("agents-pinned-limit");
+    let pinned = f.agent(1, 1, "p", "running", 1);
+    let needing = f.agent(2, 1, "p", "running", 2);
+    f.agent(3, 1, "p", "running", 3);
+    f.item(1, &needing, 4);
+    f.sql(&format!(
+        "UPDATE agent_sessions SET pinned = 1 WHERE id = '{pinned}'"
+    ));
+    assert_eq!(ids(&f.live(1).lists.agents), std::slice::from_ref(&pinned));
+    assert_eq!(ids(&f.live(2).lists.agents), [needing, pinned]);
+}

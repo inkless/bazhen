@@ -57,6 +57,13 @@ describe("AgentLine", () => {
     expect(markup).toContain(`<span hidden="" id="${context}">Context 41% used</span>`);
   });
 
+  it("draws a pin, which its description says first, while it is pinned", () => {
+    const markup = draw(fleetLine("lark-3", { pinned: true }));
+    const [pin] = String(attribute(markup, "aria-describedby")).split(" ");
+    expect(markup).toMatch(new RegExp(`id="${pin}"><svg[^>]*aria-label="Pinned"`));
+    expect(draw(fleetLine("lark-3"))).not.toContain("Pinned");
+  });
+
   it("has no description, and draws none of it, with no role, no headline and no context", () => {
     const bare = { labels: {}, headline: null, model: null, contextUsedPercent: null };
     const markup = draw(fleetLine("lark-3", bare));

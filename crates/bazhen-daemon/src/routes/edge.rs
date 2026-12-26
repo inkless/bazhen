@@ -61,6 +61,7 @@ const ROUTES: &[(&str, &str, bool)] = &[
     ("LaunchAgentRequest", "/v1/agents", false),
     ("DefaultAgentNameRequest", "/v1/agents/default-name", false),
     ("RenameAgentRequest", "/v1/agents/agent_1/rename", false),
+    ("PinAgentRequest", "/v1/agents/agent_1/pin", false),
     ("CloseAgentRequest", "/v1/agents/agent_1/close", false),
     ("SignalAgentRequest", "/v1/agents/agent_1/signal", false),
     ("RespawnAgentRequest", "/v1/agents/agent_1/respawn", false),

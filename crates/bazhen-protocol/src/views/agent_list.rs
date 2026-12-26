@@ -124,6 +124,8 @@ pub struct AgentListRow {
     pub activity: Option<ActivityValue>,
     /// It has an open item for the human.
     pub needs_you: bool,
+    /// It stands before those of its project that aren't pinned.
+    pub pinned: bool,
     /// Its linked shells that aren't closed.
     pub shells: ShellCount,
     /// When a start asked for and not yet answered is overdue; none with no such start.

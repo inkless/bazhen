@@ -88,6 +88,8 @@ fn row(store: &Store, sql: &str) -> Vec<Value> {
 /// The event types registered since the golden was frozen, each in the registry's order, and each
 /// held to tests of its own: the golden can't know them.
 const PAST_THE_GOLDEN: &[&str] = &[
+    "agent.pinned",
+    "agent.unpinned",
     "terminal.cwd_changed",
     "terminal.theme_changed",
     "attention.reopened",

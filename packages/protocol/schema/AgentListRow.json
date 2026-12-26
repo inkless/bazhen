@@ -91,6 +91,9 @@
     "needsYou": {
       "type": "boolean"
     },
+    "pinned": {
+      "type": "boolean"
+    },
     "project": {
       "type": "string"
     },
@@ -172,6 +175,7 @@
     "state",
     "activity",
     "needsYou",
+    "pinned",
     "shells",
     "startOverdueAt",
     "startPhase",

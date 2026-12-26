@@ -1,4 +1,5 @@
 import type { PresetDefinition } from "@bazhen/protocol/web";
+import { Icon } from "@bazhen/web-ui/Icon.tsx";
 import { Lamp } from "@bazhen/web-ui/Lamp.tsx";
 import { Meter } from "@bazhen/web-ui/Meter.tsx";
 import { LAMP_TONES } from "@bazhen/web-ui/tone.ts";
@@ -43,6 +44,7 @@ export const AgentLine = memo(function AgentLine({
   const presetName = presetNameOf(line, preset);
   const context = line.contextUsedPercent;
   const described = [
+    line.pinned ? `${id}-pinned` : null,
     presetName === null ? null : `${id}-preset`,
     line.headline === null ? null : `${id}-headline`,
     line.model === null ? null : `${id}-model`,
@@ -70,6 +72,11 @@ export const AgentLine = memo(function AgentLine({
         >
           <span className="agent-line-title">{line.label}</span>
         </button>
+        {line.pinned && (
+          <span className="agent-line-pin" id={`${id}-pinned`}>
+            <Icon name="pin" size="sm" label="Pinned" />
+          </span>
+        )}
         <span className="agent-line-delta">{delta}</span>
       </span>
       {line.headline !== null && (

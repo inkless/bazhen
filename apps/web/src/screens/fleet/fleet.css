@@ -5,6 +5,14 @@
   list-style: none;
 }
 
+/* The line under those pinned, clear of the ground of a line picked on either side of it. */
+.fleet-list-rest::before {
+  display: block;
+  margin-block: var(--space-6);
+  border-block-start: var(--stroke-hairline) solid var(--color-border);
+  content: "";
+}
+
 .fleet-list-head {
   display: flex;
   align-items: center;
@@ -139,6 +147,12 @@
   letter-spacing: var(--typography-body-strong-letter-spacing);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.agent-line-pin {
+  display: inline-flex;
+  flex: none;
+  color: var(--color-text-muted);
 }
 
 .agent-line-delta {

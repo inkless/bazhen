@@ -83,6 +83,8 @@ export type ClosedShells = { keepShells: string[]; confirmedBusy: BusyShell[] };
 export interface AgentActions {
   newKey(): string;
   rename(id: string, name: string, key: string): Promise<void>;
+  /** Stands it before the rest of its project, or puts it back among them. */
+  pin(id: string, pinned: boolean, key: string): Promise<void>;
   /** Starts it again in the terminal it has, through its launcher only if that is as `seen`. */
   respawn(agent: SeenAgent, seen: SeenLauncher, key: string): Promise<void>;
   /**
@@ -107,6 +109,7 @@ export function useAgentActions(): AgentActions {
     return {
       newKey: () => client.newKey(),
       rename: (id, name, key) => post(id, "rename", { name }, key),
+      pin: (id, pinned, key) => post(id, "pin", { pinned }, key),
       respawn: ({ id, generation }, seen, key) =>
         post(id, "respawn", { generation, ...asSeen(seen), ...inTheme(startTheme) }, key),
       relaunch: ({ id, generation }, seen, fresh, key) =>

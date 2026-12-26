@@ -19,6 +19,7 @@ export function fleetLine(id: string, over: Partial<FleetRow> = {}): FleetRow {
     state: "running",
     activity: "working",
     needsYou: false,
+    pinned: false,
     startPhase: null,
     labels: { role: "worker" },
     headline: { text: "Writing the merge step's tests; two of five pass.", at: ago(12) },

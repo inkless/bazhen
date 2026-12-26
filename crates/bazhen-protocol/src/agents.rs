@@ -671,6 +671,16 @@ pub struct RenameAgentRequest {
     pub name: AgentName,
 }
 
+/// `POST /v1/agents/:id/pin`: whether the agent stands before those of its project not pinned.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "PinAgentRequest", rename_all = "camelCase")]
+pub struct PinAgentRequest {
+    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::IdempotencyKey"))]
+    pub idempotency_key: String,
+    pub pinned: bool,
+}
+
 /// Who the daemon takes the request that asked to be: an agent, or the human as none.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -1208,6 +1218,7 @@ crate::object::objects!(
     FleetTask,
     FleetAttention,
     FleetAgent,
+    PinAgentRequest,
     RenameAgentRequest,
     CallerResponse,
     AgentCommandResponse,

@@ -64,10 +64,11 @@ export function FleetList({
     setKeyed(byKeyboard && isInside() && document.activeElement !== list);
   }, [keys, isKeyed]);
 
+  const rest = shown.lines.findIndex(({ pinned }) => !pinned);
   const lines = (
     <ul aria-labelledby={id}>
-      {shown.lines.map((line) => (
-        <li key={line.id}>
+      {shown.lines.map((line, at) => (
+        <li key={line.id} className={at > 0 && at === rest ? "fleet-list-rest" : undefined}>
           {keys.renaming === line.id ? (
             <div className="fleet-list-rename">
               <RenameAgentForm

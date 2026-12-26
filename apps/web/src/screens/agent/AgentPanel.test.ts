@@ -44,6 +44,9 @@ function panel(body = agentBody(), tasks = tasksBody({})) {
 
 const named = () => buttons().map((button) => button.textContent);
 
+/** Which of Pin and Unpin it offers. */
+const pins = () => named().filter((name) => name === "Pin" || name === "Unpin");
+
 /** The last fact Details has: its name, and what it says. */
 const lastFact = () => [
   [...document.querySelectorAll(".agent-facts dt")].at(-1)?.textContent,
@@ -293,6 +296,26 @@ describe("AgentPanel", () => {
       document.querySelector(".agent-name-shown")?.textContent,
       document.querySelector("[role=alertdialog] h2, [role=dialog] h2")?.textContent,
     ]).toEqual([called, `Close ${called}?`]);
+  });
+
+  it("offers Pin or Unpin, as the fleet says, and neither before the fleet is read", async () => {
+    const page = panel();
+    const seen = [pins()];
+    for (const [pinned, offered] of [
+      [false, "Pin"],
+      [true, "Unpin"],
+    ] as const) {
+      const body = fleetBody([wireAgent(1, { pinned })]);
+      act(() => page.fake.view(subOf(page, "agents"), body));
+      seen.push(pins());
+      press(offered);
+    }
+    await act(async () => Promise.resolve());
+    expect(seen).toEqual([[], ["Pin"], ["Unpin"]]);
+    expect(posted(page.fake.sent)).toEqual([
+      expect.objectContaining({ pinned: true }),
+      expect.objectContaining({ pinned: false }),
+    ]);
   });
 
   it("offers no Rename once the agent has ended", () => {

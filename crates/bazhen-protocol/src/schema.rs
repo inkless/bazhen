@@ -11,8 +11,9 @@ use schemars::{JsonSchema, Schema, SchemaGenerator};
 use crate::agents::{
     AgentCommandResponse, CallerResponse, CloseAgentRequest, DefaultAgentNameRequest,
     DefaultAgentNameResponse, FleetAgent, HarnessModelsResponse, LaunchAgentRequest,
-    LaunchAgentResponse, LaunchersResponse, PastSessionsResponse, RelaunchAgentRequest,
-    RenameAgentRequest, RespawnAgentRequest, SignalAgentRequest, StateSnapshot,
+    LaunchAgentResponse, LaunchersResponse, PastSessionsResponse, PinAgentRequest,
+    RelaunchAgentRequest, RenameAgentRequest, RespawnAgentRequest, SignalAgentRequest,
+    StateSnapshot,
 };
 use crate::daemon::{
     ApplyConfigResponse, DoctorResponse, EnvRefreshRequest, EnvRefreshResponse, ErrorResponse,
@@ -164,6 +165,7 @@ pub fn add_messages(generator: &mut SchemaGenerator) -> Result<Vec<String>, Stri
         generator.subschema_for::<PairResponse>(),
         generator.subschema_for::<PairingCodeResponse>(),
         generator.subschema_for::<RelaunchAgentRequest>(),
+        generator.subschema_for::<PinAgentRequest>(),
         generator.subschema_for::<RenameAgentRequest>(),
         generator.subschema_for::<ReplyAttentionRequest>(),
         generator.subschema_for::<ReplyAttentionResponse>(),
@@ -733,6 +735,7 @@ pub fn verdict(name: &str, body: &[u8]) -> Option<Result<serde_json::Value, Stri
         "OpenShellRequest" => given(edge::<OpenShellRequest>(body)),
         "PairRequest" => given(edge::<PairRequest>(body)),
         "RelaunchAgentRequest" => given(edge::<RelaunchAgentRequest>(body)),
+        "PinAgentRequest" => given(edge::<PinAgentRequest>(body)),
         "RenameAgentRequest" => given(edge::<RenameAgentRequest>(body)),
         "RemoveWorktreeRequest" => given(edge::<RemoveWorktreeRequest>(body)),
         "RenameShellRequest" => given(edge::<RenameShellRequest>(body)),

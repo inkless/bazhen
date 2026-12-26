@@ -12,13 +12,13 @@ use axum::response::{IntoResponse, Response};
 use bazhen_harness::BoxFuture;
 use bazhen_protocol::agents::{
     AgentCommandResponse, CloseAgentRequest, DefaultAgentNameRequest, HarnessId,
-    HarnessModelsResponse, LaunchAgentRequest, PastSessionsResponse, RelaunchAgentRequest,
-    RenameAgentRequest, RespawnAgentRequest, SignalAgentRequest,
+    HarnessModelsResponse, LaunchAgentRequest, PastSessionsResponse, PinAgentRequest,
+    RelaunchAgentRequest, RenameAgentRequest, RespawnAgentRequest, SignalAgentRequest,
 };
 use bazhen_protocol::daemon::ErrorCode;
 use bazhen_protocol::edge::{EdgeCheck, Refused, edge};
 use bazhen_protocol::ids::AgentId;
-use bazhen_store::{OnceError, Rename, RenameError};
+use bazhen_store::{OnceError, PinError, Rename, RenameError};
 use serde::de::DeserializeOwned;
 
 use crate::agents::{AgentError, Agents};
@@ -420,6 +420,38 @@ pub(crate) async fn rename(
             .map_err(|err| Renaming::Closed(err.to_string()))?
     };
     renaming(renamed.await)
+}
+
+/// `POST /v1/agents/:id/pin`: the human or an agent pins or unpins any agent, over either listener.
+pub(crate) async fn pin(
+    State(shared): State<Shared>,
+    PathId(reference): PathId,
+    caller: Option<axum::Extension<Caller>>,
+    body: Bytes,
+) -> Response {
+    let answered = async {
+        let req =
+            edge::<PinAgentRequest>(&body).map_err(|Refused(why)| AgentError::Invalid(why))?;
+        let id = resolved(&shared, reference).await?;
+        let agent = AgentId::parse(&id).ok_or(AgentError::Unknown(id))?;
+        let by = caller_of(caller);
+        let pinned = shared
+            .store
+            .run(move |store| {
+                store.pin_agent(&req.idempotency_key, by.as_ref(), &agent, req.pinned)
+            })
+            .await?;
+        pinned.map_err(|err| match err {
+            PinError::Ended { .. } => AgentError::Conflict(err.to_string()),
+            PinError::Once(err) => err.into(),
+            PinError::Append(err) => err.into(),
+            PinError::Sqlite(err) => err.into(),
+        })
+    };
+    match answered.await {
+        Ok(response) => axum::Json(response).into_response(),
+        Err(err) => refusal(&err),
+    }
 }
 
 /// The answer to a rename, or its failure as the protocol's error.

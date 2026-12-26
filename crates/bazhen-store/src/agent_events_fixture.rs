@@ -339,7 +339,8 @@ fn by_value(mut row: Value) -> Value {
     row
 }
 
-/// `want`, a row the TypeScript store left in `table`, without what the store no longer keeps.
+/// `want`, a row the TypeScript store left in `table`, without what the store no longer keeps, and
+/// with what it keeps since: that no agent is pinned.
 fn as_kept_now(table: &str, mut want: Value) -> Value {
     let row = want.as_object_mut().unwrap();
     if table == "agent_sessions" {
@@ -347,6 +348,7 @@ fn as_kept_now(table: &str, mut want: Value) -> Value {
             row.remove(AGENT_DROPPED).is_some(),
             "{table}.{AGENT_DROPPED}"
         );
+        assert_eq!(row.insert("pinned".to_owned(), 0.into()), None);
     }
     if row.get("type").is_some_and(|kind| kind == "agent.launched") {
         let text = row["payload"].as_str().unwrap();

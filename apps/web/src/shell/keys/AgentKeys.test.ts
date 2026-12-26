@@ -8,8 +8,10 @@ import { fakeSubjects, wireId } from "../../subjects/subjects.fixture.ts";
 import { ProjectsProvider } from "../project.tsx";
 import { type Groups, projectsBody, rowsBody } from "../projects.fixture.ts";
 import { navigate } from "../router.tsx";
+import { ToastsProvider } from "../toasts.tsx";
 import { AgentKeys } from "./AgentKeys.tsx";
 import { AppKeysProvider } from "./AppKeys.tsx";
+import { appKeyHandlers } from "./listen.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -20,19 +22,23 @@ afterEach(() => {
 });
 
 /** The keys over the live agents of `groups`; what it gives draws others in their place. */
-function fleets(...groups: Groups) {
+const fleets = (...groups: Groups) => drawn(...groups).show;
+
+/** The same, with what the keys do and what they asked of the daemon. */
+function drawn(...groups: Groups) {
   const fake = fakeSubjects();
+  const handlers = appKeyHandlers(() => undefined);
   const root = createRoot(document.createElement("div"));
   roots.push(root);
-  const keys = createElement(AppKeysProvider, null, createElement(AgentKeys));
+  const keys = createElement(AppKeysProvider, { handlers }, createElement(AgentKeys));
   const projects = createElement(ProjectsProvider, null, keys);
-  const page = createElement(fake.Provide, null, projects);
+  const page = createElement(fake.Provide, null, createElement(ToastsProvider, null, projects));
   act(() => root.render(createElement(HostContext, { value: fakeHost().host }, page)));
   const show = (...live: Groups) => act(() => fake.view(1, projectsBody(live)));
   show(...groups);
   const names = [...new Set(groups.map(([name]) => name))];
   act(() => fake.view(2, rowsBody(names.map((name, at) => [at + 1, name] as const))));
-  return show;
+  return { show, handlers, fake };
 }
 
 const fleet = (...live: number[]) =>
@@ -101,6 +107,19 @@ describe("AgentKeys", () => {
       [false, at(1)],
       [false, at(2)],
       [true, at(1)],
+    ]);
+  });
+
+  it("pins the live agent shown, and has nothing to pin on another page", async () => {
+    const { handlers, fake } = drawn(["lark", [1, 2]]);
+    act(() => navigate({ name: "tasks" }));
+    const elsewhere = handlers.handler("agent.pin");
+    open(2);
+    await act(async () => handlers.handler("agent.pin")?.());
+    const asked = fake.sent.filter((s) => s.type === "act").map((s) => [s.path, s.body]);
+    expect([elsewhere, asked]).toEqual([
+      undefined,
+      [[`/v1/agents/${wireId("agent", 2)}/pin`, expect.objectContaining({ pinned: true })]],
     ]);
   });
 

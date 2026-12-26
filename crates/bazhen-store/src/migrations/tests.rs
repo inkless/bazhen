@@ -835,3 +835,33 @@ fn keeps_where_each_device_paired_from_and_no_notice_of_a_pairing() {
     );
     assert_eq!(of(log), logged);
 }
+
+#[test]
+fn reads_agents_from_before_pins_as_not_pinned() {
+    crate::fixture::upgrades_through("2026-12-26-agent-pins");
+    let dir = crate::testing::TempDir::new("agent-pins");
+    let path = dir.db("bazhen.db");
+    let before = MIGRATIONS
+        .iter()
+        .position(|m| m.name == "2026-12-26-agent-pins")
+        .unwrap();
+    drop(crate::Store::open_with(&path, MIGRATIONS.get(..before).unwrap()).unwrap());
+    let db = Connection::open(&path).unwrap();
+    db.execute_batch(
+        "INSERT INTO events (id, host_id, ts, type, entity_type, entity_id, actor, payload)
+           SELECT 1, id, '2026-11-01T00:00:00.000Z', 'x', 'x', 'x', 'system', '{}' FROM host;
+         INSERT INTO environments (id, kind, created_event_id)
+           VALUES ('env_01900000000070008000000000000001', 'local', 1);
+         INSERT INTO agent_sessions
+           (id, environment_id, harness, project, cwd, state, created_event_id, updated_event_id)
+         VALUES ('agent_01900000000070008000000000000001', 'env_01900000000070008000000000000001',
+           'codex', 'p', '/', 'running', 1, 1);",
+    )
+    .unwrap();
+    drop(db);
+    let store = crate::Store::open(&path).unwrap();
+    let args = bazhen_protocol::views::AgentListArgs::default();
+    let view = store.reads().agent_list(args, None).unwrap();
+    let pinned: Vec<bool> = view.lists.agents.iter().map(|agent| agent.pinned).collect();
+    assert_eq!(pinned, [false]);
+}

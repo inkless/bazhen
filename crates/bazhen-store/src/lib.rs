@@ -57,7 +57,7 @@ pub use agent_events::AgentChange;
 pub use agent_notes::EarlierNote;
 pub use agent_snapshot::{AgentView, AttentionView, Evidence, Listener, OpenAttention};
 pub use agents::{
-    AgentLaunch, InFolder, LabelRefused, LiveTerminal, Rename, RenameError, UsedFolder,
+    AgentLaunch, InFolder, LabelRefused, LiveTerminal, PinError, Rename, RenameError, UsedFolder,
 };
 pub use approver::{Approver, Because};
 pub use attention::{Asked, AttentionItem, AttentionKindSpec, Unanswered, mint as mint_attention};

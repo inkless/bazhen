@@ -7,12 +7,12 @@ export type AgentDetailsProps = AgentFactsProps &
   Omit<AgentActionsProps, "agent"> & { mail: Omit<AgentMessagesProps, "now"> };
 
 /** What fills Details for an agent: its facts, what can be done with it, and its messages. */
-export function AgentDetails({ agent, now, onRename, mail, ...actions }: AgentDetailsProps) {
+export function AgentDetails({ agent, now, onRename, onPin, mail, ...actions }: AgentDetailsProps) {
   return (
     <div className="agent-details">
       <section className="agent-section">
         <h3 className="agent-section-title">Agent</h3>
-        <AgentFacts agent={agent} now={now} onRename={onRename} />
+        <AgentFacts agent={agent} now={now} onRename={onRename} onPin={onPin} />
         <AgentActions agent={agent} {...actions} />
       </section>
       <AgentMessages {...mail} now={now} />

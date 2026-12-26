@@ -80,6 +80,8 @@ const press = (button: HTMLElement | null, by: string) =>
     button?.dispatchEvent(new PointerEvent("click", { ...pointer, detail: 1 }));
   });
 
+const pin = (id: string) => fleetLine(id, { pinned: true });
+
 describe("FleetList", () => {
   it("heads its project's agents with its name and how many there are, in the daemon's order", () => {
     const { show, texts } = draw({ agents: ["c", "a"].map((id) => fleetLine(id)) });
@@ -89,6 +91,21 @@ describe("FleetList", () => {
     show({ read: 5, liveCount: 9 });
     seen.push(texts(".fleet-list-head"));
     expect(seen).toEqual([["lark2 agents"], ["@c", "@a"], ["lark1 agent"], ["lark2 shown"]]);
+  });
+
+  it("rules the pinned ones off from the rest, only while it has both", () => {
+    const { show, texts, point } = draw({ agents: [pin("a"), pin("b"), fleetLine("c")] });
+    const ruled = () => texts(".fleet-list-rest .agent-line-title");
+    const seen = [ruled()];
+    show({ agents: [pin("a"), pin("b")] });
+    seen.push(ruled());
+    show({ agents: [fleetLine("a"), fleetLine("b")] });
+    seen.push(ruled());
+    // Pinned while its place is held, it is still among the rest.
+    point("pointerover");
+    show({ agents: [pin("b"), fleetLine("a")] });
+    seen.push(ruled());
+    expect(seen).toEqual([["@c"], [], [], []]);
   });
 
   it("counts an agent's age from its headline or its lamp, the later", () => {

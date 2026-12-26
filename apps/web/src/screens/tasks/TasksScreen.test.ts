@@ -34,6 +34,7 @@ const AGENT = {
   project: "lark",
   harness: "claude-code",
   shells: { total: 0, busy: 0 },
+  pinned: false,
   startOverdueAt: null,
   startPhase: null,
   contextUsedPercent: null,

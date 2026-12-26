@@ -782,6 +782,7 @@ fn core_routes(on: On) -> Listed {
             post(crate::worktree_routes::remove),
         )
         .both("/agents/{id}/rename", post(agent_routes::rename))
+        .both("/agents/{id}/pin", post(agent_routes::pin))
         .both("/agents/{id}/close", post(agent_routes::close))
         .both("/agents/{id}/signal", post(agent_routes::signal))
         .both("/agents/{id}/respawn", post(agent_routes::respawn))
@@ -2709,6 +2710,78 @@ mod tests {
                 (
                     "user".to_owned(),
                     json!({ "name": "lead", "previous": "reviewer" })
+                ),
+            ]
+        );
+    }
+
+    #[test]
+    fn pins_an_agent_for_the_human_on_either_listener_by_its_id_or_its_name() {
+        let (socket, http, path, _finish) = over_two_agents();
+        let ask = |key: &str, pinned: bool| json!({ "idempotencyKey": key, "pinned": pinned });
+        let by_id = send(
+            socket,
+            post(&format!("/v1/agents/{LEAD}/pin"), &[], &ask("a", true)),
+        );
+        let by_name = send(
+            http,
+            post(
+                "/v1/agents/LEAD/pin",
+                &[LOCAL[0], LOCAL[1]],
+                &ask("b", false),
+            ),
+        );
+        let store = bazhen_store::Store::open(&path).unwrap();
+        let events = store.reads().events(0, 100).unwrap();
+        let recorded: Vec<(u64, &str, &str)> = events
+            .iter()
+            .filter(|e| e.entity_id == LEAD)
+            .map(|e| (e.id, e.kind.as_str(), e.actor.as_str()))
+            .collect();
+        let [pinned, unpinned] = [&by_id, &by_name].map(|(_, body)| body["eventIds"][0].as_u64());
+        assert_eq!([by_id.0, by_name.0], [200, 200], "{by_id:?} {by_name:?}");
+        assert_eq!(
+            recorded,
+            [
+                (pinned.unwrap(), "agent.pinned", "user"),
+                (unpinned.unwrap(), "agent.unpinned", "user"),
+            ]
+        );
+    }
+
+    #[test]
+    fn answers_a_pin_with_the_protocols_error_for_each_way_it_fails() {
+        use crate::testing::stub_harness::{StubHarness, pull};
+        let f = crate::agents::tests::stubbed(&StubHarness::new(pull()));
+        let [one, other] = ["k-1", "k-2"].map(|key| f.launched_by(None, key));
+        let pin = |by: Option<&AgentId>, agent: &AgentId, extra: Value| {
+            let (status, body) = commanded(&f, by, agent, "pin", &extra);
+            (status, body["error"].clone(), body["message"].clone())
+        };
+        let gone = AgentId::parse("agent_01900000000070008000000000000009").unwrap();
+        let reused = json!({ "pinned": true, "idempotencyKey": "k" });
+        assert_eq!(pin(Some(&one), &other, reused.clone()).0, 200);
+        let closed = commanded(&f, None, &other, "close", &json!({}));
+        assert_eq!(closed.0, 200, "{closed:?}");
+        assert_eq!(
+            [
+                pin(None, &gone, json!({ "pinned": true })),
+                pin(None, &one, reused),
+                pin(None, &other, json!({ "pinned": true })),
+            ],
+            [
+                (404, json!("not_found"), json!(format!("no agent {gone}"))),
+                (
+                    409,
+                    json!("conflict"),
+                    json!("idempotency key k was first used for a different request")
+                ),
+                (
+                    409,
+                    json!("conflict"),
+                    json!(format!(
+                        "agent {other} is closed; only an agent not ended can be pinned"
+                    ))
                 ),
             ]
         );

@@ -34,6 +34,7 @@
             "state": "starting",
             "activity": "working",
             "needsYou": true,
+            "pinned": true,
             "shells": {
               "total": 0,
               "busy": 0
@@ -60,6 +61,7 @@
             "state": "running",
             "activity": "idle",
             "needsYou": false,
+            "pinned": false,
             "shells": {
               "total": 1,
               "busy": 1
@@ -81,6 +83,7 @@
             "state": "closing",
             "activity": "done",
             "needsYou": false,
+            "pinned": true,
             "shells": {
               "total": 2,
               "busy": 0
@@ -107,6 +110,7 @@
             "state": "exited",
             "activity": "failed",
             "needsYou": true,
+            "pinned": false,
             "shells": {
               "total": 0,
               "busy": 1
@@ -128,6 +132,7 @@
             "state": "lost",
             "activity": "limited",
             "needsYou": false,
+            "pinned": true,
             "shells": {
               "total": 1,
               "busy": 0
@@ -154,6 +159,7 @@
             "state": "failed",
             "activity": "waiting_input",
             "needsYou": false,
+            "pinned": false,
             "shells": {
               "total": 2,
               "busy": 1
@@ -175,6 +181,7 @@
             "state": "closed",
             "activity": "needs_approval",
             "needsYou": true,
+            "pinned": true,
             "shells": {
               "total": 0,
               "busy": 0
@@ -201,6 +208,7 @@
             "state": "unknown",
             "activity": "unknown",
             "needsYou": false,
+            "pinned": false,
             "shells": {
               "total": 1,
               "busy": 1
@@ -222,6 +230,7 @@
             "state": "starting",
             "activity": null,
             "needsYou": false,
+            "pinned": true,
             "shells": {
               "total": 2,
               "busy": 0
@@ -275,6 +284,7 @@
             "state": "starting",
             "activity": "working",
             "needsYou": true,
+            "pinned": true,
             "shells": {
               "total": 0,
               "busy": 0
@@ -301,6 +311,7 @@
             "state": "running",
             "activity": "idle",
             "needsYou": false,
+            "pinned": false,
             "shells": {
               "total": 1,
               "busy": 1
@@ -322,6 +333,7 @@
             "state": "closing",
             "activity": "done",
             "needsYou": false,
+            "pinned": true,
             "shells": {
               "total": 2,
               "busy": 0
@@ -348,6 +360,7 @@
             "state": "exited",
             "activity": "failed",
             "needsYou": true,
+            "pinned": false,
             "shells": {
               "total": 0,
               "busy": 1
@@ -369,6 +382,7 @@
             "state": "lost",
             "activity": "limited",
             "needsYou": false,
+            "pinned": true,
             "shells": {
               "total": 1,
               "busy": 0
@@ -395,6 +409,7 @@
             "state": "failed",
             "activity": "waiting_input",
             "needsYou": false,
+            "pinned": false,
             "shells": {
               "total": 2,
               "busy": 1
@@ -416,6 +431,7 @@
             "state": "closed",
             "activity": "needs_approval",
             "needsYou": true,
+            "pinned": true,
             "shells": {
               "total": 0,
               "busy": 0
@@ -442,6 +458,7 @@
             "state": "unknown",
             "activity": "unknown",
             "needsYou": false,
+            "pinned": false,
             "shells": {
               "total": 1,
               "busy": 1
@@ -463,6 +480,7 @@
             "state": "starting",
             "activity": null,
             "needsYou": false,
+            "pinned": true,
             "shells": {
               "total": 2,
               "busy": 0
@@ -519,6 +537,7 @@
             "state": "starting",
             "activity": "working",
             "needsYou": true,
+            "pinned": false,
             "shells": {
               "total": 0,
               "busy": 0
@@ -572,6 +591,7 @@
             "state": "starting",
             "activity": "working",
             "needsYou": true,
+            "pinned": false,
             "shells": {
               "total": 0,
               "busy": 0
@@ -638,6 +658,7 @@
             "state": "starting",
             "activity": "working",
             "needsYou": true,
+            "pinned": true,
             "shells": {
               "total": 0,
               "busy": 0,
@@ -679,6 +700,7 @@
             "state": "running",
             "activity": "idle",
             "needsYou": false,
+            "pinned": false,
             "shells": {
               "total": 1,
               "busy": 1,
@@ -710,6 +732,7 @@
             "state": "closing",
             "activity": "done",
             "needsYou": false,
+            "pinned": true,
             "shells": {
               "total": 2,
               "busy": 0,
@@ -751,6 +774,7 @@
             "state": "exited",
             "activity": "failed",
             "needsYou": true,
+            "pinned": false,
             "shells": {
               "total": 0,
               "busy": 1,
@@ -782,6 +806,7 @@
             "state": "lost",
             "activity": "limited",
             "needsYou": false,
+            "pinned": true,
             "shells": {
               "total": 1,
               "busy": 0,
@@ -823,6 +848,7 @@
             "state": "failed",
             "activity": "waiting_input",
             "needsYou": false,
+            "pinned": false,
             "shells": {
               "total": 2,
               "busy": 1,
@@ -854,6 +880,7 @@
             "state": "closed",
             "activity": "needs_approval",
             "needsYou": true,
+            "pinned": true,
             "shells": {
               "total": 0,
               "busy": 0,
@@ -895,6 +922,7 @@
             "state": "unknown",
             "activity": "unknown",
             "needsYou": false,
+            "pinned": false,
             "shells": {
               "total": 1,
               "busy": 1,
@@ -926,6 +954,7 @@
             "state": "starting",
             "activity": null,
             "needsYou": false,
+            "pinned": true,
             "shells": {
               "total": 2,
               "busy": 0,
@@ -1004,6 +1033,7 @@
             "state": "starting",
             "activity": "working",
             "needsYou": true,
+            "pinned": true,
             "shells": {
               "total": 0,
               "busy": 0
@@ -1030,6 +1060,7 @@
             "state": "running",
             "activity": "idle",
             "needsYou": false,
+            "pinned": false,
             "shells": {
               "total": 1,
               "busy": 1
@@ -1051,6 +1082,7 @@
             "state": "closing",
             "activity": "done",
             "needsYou": false,
+            "pinned": true,
             "shells": {
               "total": 2,
               "busy": 0
@@ -1077,6 +1109,7 @@
             "state": "exited",
             "activity": "failed",
             "needsYou": true,
+            "pinned": false,
             "shells": {
               "total": 0,
               "busy": 1
@@ -1098,6 +1131,7 @@
             "state": "lost",
             "activity": "limited",
             "needsYou": false,
+            "pinned": true,
             "shells": {
               "total": 1,
               "busy": 0
@@ -1124,6 +1158,7 @@
             "state": "failed",
             "activity": "waiting_input",
             "needsYou": false,
+            "pinned": false,
             "shells": {
               "total": 2,
               "busy": 1
@@ -1145,6 +1180,7 @@
             "state": "closed",
             "activity": "needs_approval",
             "needsYou": true,
+            "pinned": true,
             "shells": {
               "total": 0,
               "busy": 0
@@ -1171,6 +1207,7 @@
             "state": "unknown",
             "activity": "unknown",
             "needsYou": false,
+            "pinned": false,
             "shells": {
               "total": 1,
               "busy": 1
@@ -1192,6 +1229,7 @@
             "state": "starting",
             "activity": null,
             "needsYou": false,
+            "pinned": true,
             "shells": {
               "total": 2,
               "busy": 0

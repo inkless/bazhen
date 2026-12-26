@@ -38,19 +38,19 @@ const AGENTS: &str = "SELECT a.id, coalesce(a.name, ''), a.environment_id, a.har
           SELECT max(id) FROM events WHERE entity_type = 'agent' AND entity_id = a.id
             AND type IN ('agent.launched', 'agent.respawn_requested',
                          'agent.relaunch_requested'))) END,
-       a.launcher, coalesce(json_extract(a.usage, '$.model'), a.model)
+       a.launcher, coalesce(json_extract(a.usage, '$.model'), a.model), a.pinned
      FROM agent_sessions a LEFT JOIN terminals t ON t.id = a.terminal_id
      LEFT JOIN activity_latest s ON s.agent_session_id = a.id
      LEFT JOIN agent_notes n ON n.event_id = (
        SELECT max(event_id) FROM agent_notes WHERE agent_session_id = a.id)
      {}";
 
-/// As many live agents as asked, as launched: those with an item open first, then the one whose
-/// lamp's inputs moved last first, as [`AGENTS`] dates that. The ids first, so only the rows
-/// shown read their columns.
+/// As many live agents as asked, as launched: those pinned first, then those with an item open, then
+/// the one whose lamp's inputs moved last first, as [`AGENTS`] dates that. The ids first, so only
+/// the rows shown read their columns.
 const LIVE: &str = "WHERE a.id IN (
        SELECT id FROM agent_sessions l WHERE state NOT IN ('closed', 'failed')
-       ORDER BY EXISTS (SELECT 1 FROM attention_items
+       ORDER BY pinned DESC, EXISTS (SELECT 1 FROM attention_items
                         WHERE agent_session_id = l.id AND state = 'open') DESC,
          max(coalesce(state_changed_event_id, created_event_id),
              coalesce((SELECT max(updated_event_id) FROM attention_items
@@ -72,7 +72,7 @@ struct Listed {
 }
 
 impl Reads<'_> {
-    /// The `agents` view: the `live` live agents that need the human or moved last. `agents` says
+    /// The `agents` view: the `live` live agents that are pinned, need the human or moved last. `agents` says
     /// what a start is doing, which none leaves unsaid.
     ///
     /// # Errors
@@ -176,6 +176,7 @@ impl Reads<'_> {
                     start_requested_at: row.get(14)?,
                     launcher: row.get(15)?,
                     model: row.get(16)?,
+                    pinned: row.get(17)?,
                 })
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -220,6 +221,7 @@ struct Columns {
     start_requested_at: Option<String>,
     launcher: Option<String>,
     model: Option<String>,
+    pinned: bool,
 }
 
 impl Columns {
@@ -267,6 +269,7 @@ impl Columns {
                 state,
                 activity: self.activity.map(word).transpose()?,
                 needs_you: self.needs_you,
+                pinned: self.pinned,
                 start_overdue_at,
                 start_phase,
                 headline,

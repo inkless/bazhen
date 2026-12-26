@@ -403,6 +403,40 @@
     }
   },
   {
+    "name": "event, agent.pinned",
+    "wire": {
+      "type": "event",
+      "event": {
+        "id": 800,
+        "ts": "2026-11-16T12:00:00.000Z",
+        "type": "agent.pinned",
+        "entityType": "agent",
+        "entityId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "actor": "user",
+        "causationId": null,
+        "correlationId": null,
+        "payload": {}
+      }
+    }
+  },
+  {
+    "name": "event, agent.unpinned",
+    "wire": {
+      "type": "event",
+      "event": {
+        "id": 800,
+        "ts": "2026-11-16T12:00:00.000Z",
+        "type": "agent.unpinned",
+        "entityType": "agent",
+        "entityId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "actor": "user",
+        "causationId": null,
+        "correlationId": null,
+        "payload": {}
+      }
+    }
+  },
+  {
     "name": "event, example 13",
     "wire": {
       "type": "event",
@@ -4904,6 +4938,54 @@
         "id": 800,
         "ts": "2026-11-16T12:00:00.000Z",
         "type": "agent.lost",
+        "entityType": "agent",
+        "entityId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "actor": "user",
+        "causationId": null,
+        "correlationId": null,
+        "payload": {
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        },
+        "fieldFromANewerDaemon": {
+          "any": [1]
+        }
+      }
+    }
+  },
+  {
+    "name": "event, agent.pinned, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "event",
+      "event": {
+        "id": 800,
+        "ts": "2026-11-16T12:00:00.000Z",
+        "type": "agent.pinned",
+        "entityType": "agent",
+        "entityId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "actor": "user",
+        "causationId": null,
+        "correlationId": null,
+        "payload": {
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        },
+        "fieldFromANewerDaemon": {
+          "any": [1]
+        }
+      }
+    }
+  },
+  {
+    "name": "event, agent.unpinned, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "event",
+      "event": {
+        "id": 800,
+        "ts": "2026-11-16T12:00:00.000Z",
+        "type": "agent.unpinned",
         "entityType": "agent",
         "entityId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "actor": "user",

@@ -199,6 +199,38 @@
     {
       "properties": {
         "payload": {
+          "type": "object"
+        },
+        "type": {
+          "const": "agent.pinned",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "payload"
+      ],
+      "type": "object"
+    },
+    {
+      "properties": {
+        "payload": {
+          "type": "object"
+        },
+        "type": {
+          "const": "agent.unpinned",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "payload"
+      ],
+      "type": "object"
+    },
+    {
+      "properties": {
+        "payload": {
           "properties": {
             "externalRef": {
               "anyOf": [
