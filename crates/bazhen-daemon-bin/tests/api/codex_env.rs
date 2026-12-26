@@ -150,3 +150,28 @@ fn keeps_a_command_the_agent_runs_its_own_on_a_server_started_inside_another_age
          has none of them and is known as its own agent"
     );
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn tells_codexs_screen_alone_to_send_its_copies_to_the_terminal() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeResponses::start().unwrap();
+    let daemon = Daemon::codex_on(&model, "").unwrap();
+    let run = || -> Res<_> {
+        let codex = daemon.launch_codex("codex", None)?;
+        let claude = daemon.launch_agent("claude")?;
+        Ok([
+            daemon.agent_env(codex.agent_id.as_str())?,
+            daemon.codex_server_env()?,
+            daemon.agent_env(claude.agent_id.as_str())?,
+        ]
+        .map(|env| env.get("HC_TERMINAL_ID").cloned()))
+    };
+    assert_eq!(
+        daemon.explained(run()).unwrap(),
+        [Some("bazhen".to_owned()), None, None],
+        "what Codex's screen, its server, whose environment its commands get, and a Claude Code \
+         agent have it as"
+    );
+}

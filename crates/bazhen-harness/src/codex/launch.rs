@@ -575,7 +575,9 @@ impl Starts {
         }
         Ok(LaunchSpec {
             argv,
-            env: Vec::new(),
+            // Set at all, it has Codex send each copy to its terminal too, whose view may be on
+            // another device than this machine.
+            env: vec![("HC_TERMINAL_ID".to_owned(), "bazhen".to_owned())],
             theme: request.theme,
             session: Some(SessionRef {
                 kind: ExternalRefKind::CodexThread,
