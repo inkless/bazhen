@@ -4,10 +4,15 @@ import type { Page } from "@playwright/test";
 import { appPage, daemonHome, expect, startAgent, test, uniqueName } from "./page.ts";
 import { launchProbe } from "./probe.ts";
 
+/** Starts an agent and opens its page, which has Details; one that is but a message has none. */
+async function openAgent(page: Page): Promise<void> {
+  await page.goto(appPage(`/agents/${await startAgent(page, uniqueName("framed"))}`));
+}
+
 test("the new app's page draws the shell's frame: the rail, the centre and Details", async ({
   page,
 }) => {
-  await page.goto(`${appPage()}/agents/a`);
+  await openAgent(page);
   await expect(page.getByRole("main")).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Rail" })).toHaveCount(1);
   await expect(page.getByRole("complementary", { name: "Details" })).toHaveCount(1);
@@ -160,7 +165,7 @@ for (const { size, width, height, ...shown } of LAYOUTS) {
     page,
   }) => {
     await page.setViewportSize({ width, height });
-    await page.goto(`${appPage()}/agents/a`);
+    await openAgent(page);
     await expect(page.getByRole("main")).toBeVisible();
     await expect
       .poll(async () => ({
@@ -502,24 +507,37 @@ test("Escape goes back to the terminal, from another screen and from the fleet's
   await expect(terminal).toBeFocused();
 });
 
+const DOCK = "Shells for this agent";
+const dockDrawn = (page: Page) =>
+  expect(page.getByRole("complementary", { name: DOCK })).toBeVisible();
+
 test("F6 and Shift+F6 move focus between the new app's regions, round", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto(`${appPage()}/agents/a`);
+  await openAgent(page);
+  await dockDrawn(page);
   await page.getByRole("navigation", { name: "Rail" }).focus();
   const seen = [
     await pressIn(page, "F6"),
     await pressIn(page, "F6"),
     await pressIn(page, "F6"),
     await pressIn(page, "F6"),
+    await pressIn(page, "F6"),
     await pressIn(page, "Shift+F6"),
   ];
-  expect(seen).toEqual(["main:", "aside:Details", "header:", "nav:Rail", "header:"]);
+  expect(seen).toEqual([
+    "main:",
+    `aside:${DOCK}`,
+    "aside:Details",
+    "header:",
+    "nav:Rail",
+    "header:",
+  ]);
 });
 
 test.describe("the new app's Details key, and F6 with a toast up", () => {
   test("the new app's key hides Details and shows it again, off a Mac", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto(`${appPage()}/agents/a`);
+    await openAgent(page);
     const details = page.getByRole("complementary", { name: "Details" });
     await expect(details).toBeVisible();
     await page.keyboard.press("Control+Shift+Alt+KeyB");
@@ -541,13 +559,15 @@ test.describe("the new app's Details key, and F6 with a toast up", () => {
       });
     });
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto(`${appPage()}/agents/a`);
+    await openAgent(page);
     // By its class: what F6 reaches, and by what name, is the test's to say.
     await expect(page.locator(".toasts .toast")).toContainText(
       "This page and Bazhen are different builds.",
     );
+    await dockDrawn(page);
     await page.getByRole("navigation", { name: "Rail" }).focus();
     const seen = [
+      await pressIn(page, "F6"),
       await pressIn(page, "F6"),
       await pressIn(page, "F6"),
       await pressIn(page, "F6"),
@@ -557,6 +577,7 @@ test.describe("the new app's Details key, and F6 with a toast up", () => {
     ];
     expect(seen).toEqual([
       "main:",
+      `aside:${DOCK}`,
       "aside:Details",
       "region:1 notification.",
       "header:",
