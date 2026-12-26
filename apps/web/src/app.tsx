@@ -10,6 +10,7 @@ import { NeedsYouScreen } from "./screens/needs-you/NeedsYou.tsx";
 import { NeedsYouSignals } from "./screens/needs-you/signals.tsx";
 import { NewProject } from "./screens/new-project/NewProject.tsx";
 import { PairBrowser } from "./screens/pairing/PairBrowser.tsx";
+import { PresetsScreen } from "./screens/presets/PresetsScreen.tsx";
 import { SettingsScreen } from "./screens/settings/SettingsScreen.tsx";
 import { RailShells } from "./screens/shells/RailShells.tsx";
 import { ShellPage } from "./screens/shells/ShellPage.tsx";
@@ -90,6 +91,11 @@ const SCREENS: Screens = {
       route.name === "notebook-file" && <NotebookFileScreen path={route.path} size={size} />,
   },
   settings: { centre: (_, size) => <SettingsScreen size={size} />, noRail: true },
+  presets: {
+    centre: (route, size) =>
+      route.name === "presets" && <PresetsScreen show={route.show} size={size} />,
+    noRail: true,
+  },
 };
 
 /**

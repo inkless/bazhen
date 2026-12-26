@@ -1161,7 +1161,8 @@ run directory (`--append-system-prompt-file`), so it is never in a process's arg
 it in its thread's first item. An edit to the preset's file reaches the agents launched from then on:
 an agent keeps the text it was launched with, also when it is started again.
 `GET /v1/presets/texts` gives you, and no agent, that text as a launch would make it now, for each
-preset, with a mark where each agent's own folder and name go.
+preset, with a mark where each agent's own folder and name go. The web app shows it: press Read beside a
+preset in Settings, or "Read what this preset says" in the form that starts an agent.
 
 A launch request that names no preset may name `instructions: "none"`, and the agent then starts with none
 of Bazhen's instructions, at its launch and at each restart. A launch from a preset refuses it. Such an

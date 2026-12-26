@@ -53,11 +53,12 @@ import { ProjectSwitcher } from "./ProjectSwitcher.tsx";
 import { RailLists } from "./RailLists.tsx";
 import { LineContext } from "./ScreenLine.tsx";
 import { navigate, RouteLink, useMove, usePath, useRoute } from "./router.tsx";
-import { HOME, pathOf, type Route, type RouteName } from "./routes.ts";
+import { HOME, parseRoute, pathOf, type Route, type RouteName } from "./routes.ts";
 import { scrollPaneIn } from "./ScrollPane.tsx";
 import { useSizeClass } from "./size.ts";
 import { DetailsEdge, useDetailsWidth } from "./details-width.tsx";
 import { useSettingsProblemsToast } from "./settings-problems.ts";
+import { StartFormContext } from "./start-form.ts";
 import { terminalAt } from "./terminal-focus.ts";
 import { ToastsProvider } from "./toasts.tsx";
 
@@ -98,6 +99,10 @@ export interface Starting extends Opening {
   readonly project?: Project | undefined;
   /** Closes it for the agent started: does `go`, which opens its page, and puts focus there. */
   readonly onStarted: (go: () => void) => void;
+  /** Goes to read what the preset `key` says, or what every one does, keeping what is filled in. */
+  readonly onRead: (key: string | undefined) => void;
+  /** Whether it is out of the way for that reading, still holding what is filled in. */
+  readonly isAside: boolean;
 }
 
 export interface ShellProps {
@@ -123,6 +128,7 @@ const TITLES: Readonly<Record<RouteName, string>> = {
   "task-file": "File",
   "notebook-file": "File",
   settings: "Settings",
+  presets: "Settings",
 };
 
 /** The icon of each route's tab in a compact window. */
@@ -135,6 +141,7 @@ const TAB_ICONS: Readonly<Record<RouteName, IconName>> = {
   "task-file": "list-checks",
   "notebook-file": "book-open",
   settings: "settings",
+  presets: "settings",
 };
 
 /** A compact window's tab: its icon, with `count` on it, over its name. */
@@ -475,6 +482,9 @@ function Frame({
   const [overAsked, setOverAsked] = useState(false);
   const [inDetails, setInDetails] = useState(false);
   const [picked, setPicked] = useState<"needs-you" | "fleet" | null>(null);
+  const [startOpen, setStartOpen] = useState(false);
+  /** The path the start form was left at to read what presets say, while the person reads. */
+  const [readingFrom, setReadingFrom] = useState<string | undefined>();
   const move = useMove();
   const [at, setAt] = useState(move);
   if (at !== move) {
@@ -483,6 +493,10 @@ function Frame({
     setOverAsked(false);
     setInDetails(false);
     setPicked(null);
+    if (readingFrom !== undefined && route?.name !== "presets") {
+      setReadingFrom(undefined);
+      if (path !== readingFrom) setStartOpen(false);
+    }
   }
   /** The agent or shell opened last, which a compact window keeps a tab for. */
   const [last, setLast] = useState<Route | undefined>();
@@ -492,13 +506,13 @@ function Frame({
   const [detailsHidden, setDetailsHidden] = useState(false);
   const [keysOpen, setKeysOpen] = useState(false);
   const [goToOpen, setGoToOpen] = useState(false);
-  const [startOpen, setStartOpen] = useState(false);
   const [newOpen, setNewOpen] = useState(false);
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const switching: Opening = { isOpen: switcherOpen, onOpenChange: setSwitcherOpen };
   const { current, add } = useProjects();
   const [startIn, setStartIn] = useState<Project | undefined>();
   const openStart = (project: Project | undefined) => {
+    setReadingFrom(undefined);
     setStartIn(project);
     setStartOpen(true);
   };
@@ -613,6 +627,21 @@ function Frame({
     // Else React Aria gives it back to what opened the dialog.
     landOn(centreRef);
   };
+  const readPresets: Starting["onRead"] = (key) => {
+    flushSync(() => {
+      setReadingFrom(path);
+      navigate({ name: "presets", ...(key !== undefined && { show: { of: "preset", key } }) });
+    });
+    landOn(centreRef);
+  };
+  const toStartForm =
+    readingFrom === undefined
+      ? null
+      : () => {
+          const from = parseRoute(readingFrom);
+          setReadingFrom(undefined);
+          if (from !== undefined) navigate(from);
+        };
   const openNew = NewProject && (() => setNewOpen(true));
   const leaveNew: Making["onMade"] = (project) => {
     flushSync(() => {
@@ -658,7 +687,9 @@ function Frame({
   const screenOf = (shown: Route) => (
     <NewProjectContext value={openNew ?? null}>
       <BeginningContext value={beginning}>
-        {screens[shown.name].centre(shown, size)}
+        <StartFormContext value={toStartForm}>
+          {screens[shown.name].centre(shown, size)}
+        </StartFormContext>
       </BeginningContext>
     </NewProjectContext>
   );
@@ -696,6 +727,8 @@ function Frame({
           isOpen={startOpen}
           onOpenChange={setStartOpen}
           onStarted={leaveStart}
+          onRead={readPresets}
+          isAside={readingFrom !== undefined}
           project={startIn}
         />
       )}

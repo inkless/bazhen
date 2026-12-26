@@ -20,6 +20,7 @@ import { useNewProject } from "./new-project.ts";
 import type { Route } from "./routes.ts";
 import { ScreenLine } from "./ScreenLine.tsx";
 import { ScrollPane } from "./ScrollPane.tsx";
+import { useStartForm } from "./start-form.ts";
 import {
   type Making,
   type Screen,
@@ -41,6 +42,7 @@ const everywhere = (screen: Screen): Screens => ({
   "task-file": screen,
   "notebook-file": screen,
   settings: screen,
+  presets: screen,
 });
 
 /** Screens that draw the way to their Details, as a terminal's line does. */
@@ -574,6 +576,74 @@ function RealDialog({ onStarted, ...opening }: Starting) {
 const starting = () => document.querySelectorAll(".starting").length;
 /** The project the dialog is open on. */
 const startingIn = () => document.querySelector(".starting")?.textContent;
+
+/** The dialog as it stands: out of the way or not, with a button that goes to read a preset. */
+function ReadingDialog({ isOpen, isAside, onRead }: Starting) {
+  const way: ButtonProps = { onPress: () => onRead("lead"), children: "Read it" };
+  const stands = isAside ? "aside" : "shown";
+  return (
+    isOpen && createElement("div", { className: "reading", id: stands }, createElement(Button, way))
+  );
+}
+/** A screen that says whether there is a start form to go back to, with the way there. */
+function Reads({ route }: { route: Route }) {
+  const toForm = useStartForm();
+  const way: ButtonProps = { onPress: () => toForm?.(), children: "To the form" };
+  return createElement(Fragment, null, named(route), toForm && createElement(Button, way));
+}
+
+/** Whether the form is shown, out of the way or closed, and where the page is. */
+const now = () => [document.querySelector(".reading")?.id ?? "closed", window.location.pathname];
+const openPage = (route: Route) => act(() => navigate(route));
+
+describe("the start form while the person reads what presets say", () => {
+  const READS = everywhere({ centre: (route) => createElement(Reads, { route }) });
+  /** The shell on Tasks, its form opened and left to read the lead's text. */
+  const reading = () => {
+    resize(1280, 800);
+    const { container } = openShell("/tasks", READS, createElement(Headed), ReadingDialog);
+    act(() => press(container, ".bz-shell-rail header button", "+ Agent"));
+    act(() => press(container, "button", "Read it"));
+    return container;
+  };
+
+  it("is out of the way, also from one page of theirs to the next", () => {
+    reading();
+    const first = now();
+    openPage({ name: "presets", show: { of: "text" } });
+    expect([first, now()]).toEqual([
+      ["aside", "/presets/lead"],
+      ["aside", "/presets/all/text"],
+    ]);
+  });
+
+  it("is back where it was opened by its way back", () => {
+    const container = reading();
+    act(() => press(container, "button", "To the form"));
+    expect(now()).toEqual(["shown", "/tasks"]);
+  });
+
+  it("is back where the browser goes back to where it was opened", () => {
+    reading();
+    act(() => {
+      window.history.replaceState(null, "", "/tasks");
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    expect(now()).toEqual(["shown", "/tasks"]);
+  });
+
+  it("is dropped once the person goes anywhere else", () => {
+    const container = reading();
+    openPage({ name: "settings" });
+    const left = now();
+    openPage({ name: "presets" });
+    expect([left, now(), container.textContent?.includes("To the form")]).toEqual([
+      ["closed", "/settings"],
+      ["closed", "/presets"],
+      false,
+    ]);
+  });
+});
 
 /** A form that takes focus and gives it back, whose button says willow was made. */
 function MakingForm({ onMade, ...opening }: Making) {

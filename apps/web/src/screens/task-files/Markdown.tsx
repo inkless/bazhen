@@ -1,6 +1,6 @@
 import { Icon } from "@bazhen/web-ui/Icon.tsx";
 import type { MarkedToken, Token, Tokens } from "marked";
-import { type ReactNode, createElement, memo, use } from "react";
+import { Fragment, type ReactNode, createElement, memo, use } from "react";
 import { RouteLink } from "../../shell/router.tsx";
 import type { Route } from "../../shell/routes.ts";
 import { unescaped } from "../../subjects/task-files.ts";
@@ -28,6 +28,8 @@ export type MarkdownProps = {
   onHeading: (slug: string) => void;
   /** The level of the heading the page stands under, 1 where its file's name heads it. */
   under?: number;
+  /** Draws words of the page, where they are to be more than words. */
+  textAs?: (text: string) => ReactNode;
 };
 
 type Parts = MarkdownProps & {
@@ -78,9 +80,12 @@ const within = (tokens: readonly Token[], props: Parts, depth: number): ReactNod
     ? tokens.map(({ raw }) => raw).join("")
     : tokens.map((token, i) => draw(token, i, props, depth + 1));
 
+const asWritten = (text: string): ReactNode => text;
+
 function draw(token: Token, key: number, props: Parts, depth: number): ReactNode {
   if (!isKnown(token)) return token.raw;
   const inner = (tokens: readonly Token[]) => within(tokens, props, depth);
+  const { textAs = asWritten } = props;
   switch (token.type) {
     case "space":
     case "def":
@@ -102,7 +107,7 @@ function draw(token: Token, key: number, props: Parts, depth: number): ReactNode
     case "code":
       return (
         <pre key={key} className="md-block">
-          {token.text}
+          {textAs(token.text)}
         </pre>
       );
     case "hr":
@@ -110,13 +115,17 @@ function draw(token: Token, key: number, props: Parts, depth: number): ReactNode
     case "html":
       return token.block ? (
         <pre key={key} className="md-written">
-          {token.raw.trimEnd()}
+          {textAs(token.raw.trimEnd())}
         </pre>
       ) : (
-        token.raw
+        <Fragment key={key}>{textAs(token.raw)}</Fragment>
       );
     case "text":
-      return token.tokens === undefined ? withCharacters(token.text) : inner(token.tokens);
+      return token.tokens === undefined ? (
+        <Fragment key={key}>{textAs(withCharacters(token.text))}</Fragment>
+      ) : (
+        inner(token.tokens)
+      );
     case "escape":
       return token.text;
     case "strong":
@@ -126,7 +135,7 @@ function draw(token: Token, key: number, props: Parts, depth: number): ReactNode
     case "del":
       return <del key={key}>{inner(token.tokens)}</del>;
     case "codespan":
-      return <code key={key}>{token.text}</code>;
+      return <code key={key}>{textAs(token.text)}</code>;
     case "br":
       return <br key={key} />;
     case "image":

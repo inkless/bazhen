@@ -38,7 +38,23 @@ function seen(...served: readonly (readonly ProgramRow[])[]) {
 const PLAIN = ["Settings", false];
 const MARKED = ["Settings, a program waits to be confirmed", true];
 
+/** How the way to Settings is marked on the page at `path`. */
+function markedAt(path: string) {
+  window.history.replaceState(null, "", path);
+  seen();
+  return [...document.querySelectorAll("a")].at(-1)?.getAttribute("aria-current");
+}
+
 describe("the way to Settings", () => {
+  it("is marked current on the pages that open from there, and not elsewhere", () => {
+    expect(["/settings", "/presets", "/presets/lead", "/tasks"].map(markedAt)).toEqual([
+      "page",
+      "true",
+      "true",
+      null,
+    ]);
+  });
+
   it("is marked, with no count, while programs wait to be confirmed", () => {
     const [one, two] = [programRow(), programRow({ id: "page-me", state: "changed" })];
     expect(seen([one, two], [one], [])).toEqual([PLAIN, MARKED, MARKED, PLAIN]);

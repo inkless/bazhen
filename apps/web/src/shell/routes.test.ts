@@ -31,12 +31,46 @@ const anyRoute: Arbitrary<Route> = oneof(
   string({ minLength: 1 })
     .filter(isName)
     .map((id): Route => ({ name: "task", id, at: "files" })),
+  constant<Route>({ name: "presets" }),
+  constant<Route>({ name: "presets", show: { of: "text" } }),
+  constant<Route>({ name: "presets", show: { of: "reminders" } }),
+  tuple(constantFrom("preset", "tools"), string({ minLength: 1 }).filter(isName)).map(
+    ([of, id]): Route => ({
+      name: "presets",
+      show: of === "preset" ? { of, key: id } : { of: "tools", harness: id },
+    }),
+  ),
 );
 
 /** The route of the file whose path, as sent, is `rest` below a task's files. */
 const readFile = (rest: string) => parseRoute(`/tasks/tsk_2/files${rest}`);
 
 describe("the routes", () => {
+  it("read each page of what agents start with, and none that isn't one", () => {
+    const paths = [
+      "",
+      "/all",
+      "/all/text",
+      "/all/reminders",
+      "/tools/codex",
+      "/all/other",
+      "/x/text",
+    ];
+    expect(
+      [...paths, "/all/text/more", "/tools/"].map((rest) => parseRoute(`/presets${rest}`)),
+    ).toEqual([
+      { name: "presets" },
+      { name: "presets", show: { of: "preset", key: "all" } },
+      { name: "presets", show: { of: "text" } },
+      { name: "presets", show: { of: "reminders" } },
+      { name: "presets", show: { of: "tools", harness: "codex" } },
+      undefined,
+      undefined,
+      undefined,
+      { name: "presets", show: { of: "preset", key: "tools" } },
+    ]);
+  });
+
   it("read each path the app links to as its route", () => {
     expect(
       ["/needs-you", "/agents/agt_1", "/shells/sh%201", "/tasks", "/tasks/tsk_2", "/settings"].map(

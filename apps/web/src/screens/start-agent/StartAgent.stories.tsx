@@ -97,6 +97,8 @@ function Dialog({ isServed }: { isServed: boolean }) {
       isOpen
       onOpenChange={() => undefined}
       onStarted={() => undefined}
+      onRead={() => undefined}
+      isAside={false}
       project={current}
     />
   );
