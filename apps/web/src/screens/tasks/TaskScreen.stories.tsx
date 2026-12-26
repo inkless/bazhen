@@ -1,4 +1,5 @@
 import type { StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
+import { useSizeClass } from "../../shell/size.ts";
 import { type Serve, wireId } from "../../subjects/subjects.fixture.ts";
 import { FakeApp } from "../app.fixture.tsx";
 import { NOW, ago, fleetBody, wireAgent } from "../fleet/fleet.fixture.ts";
@@ -14,6 +15,7 @@ import {
   readTask,
   subtaskRow,
   taskBody,
+  waitRow,
 } from "./tasks.fixture.ts";
 
 export default { title: "Task screen", component: TaskScreen } satisfies StoryMeta;
@@ -23,7 +25,7 @@ const FLEET = fleetBody([
   wireAgent(2, { name: "LK-214", needsYou: true, activity: "needs_approval" }),
 ]);
 
-/** The screen, with the task's view answered by `task`, and the fleet's by `fleet`. */
+/** The screen as the window's size has it, with the task's view answered by `task`, and the fleet's by `fleet`. */
 const Shown = ({
   task,
   id = wireId("task", 1),
@@ -37,7 +39,7 @@ const Shown = ({
   answer?: (path: string) => unknown;
 }) => (
   <FakeApp answer={answer} serve={({ view }) => (view === "agents" ? fleet : task)}>
-    <TaskScreen id={id} now={NOW} />
+    <TaskScreen id={id} size={useSizeClass()} now={NOW} />
   </FakeApp>
 );
 
@@ -48,6 +50,8 @@ const FULL = readTask({
     ownerAgentId: wireId("agent", 1),
     parentTaskId: wireId("task", 9),
     parentShortId: "LK-207",
+    parentTitle: "Notes open in two windows at once",
+    project: "lark",
   },
   links: [
     linkRow(431, {
@@ -103,6 +107,18 @@ export const Open = () => (
   <Shown task={{ body: taskBody(FULL) }} id="LK-214" answer={holding(FILES, {}, true)} />
 );
 
+const FEW = readTask({
+  card: { shortId: "LK-219", title: "Say who else has the note open", project: "lark" },
+  links: [linkRow(440, { labels: [{ text: "draft", tone: "neutral" }] })],
+  subtasks: [subtaskRow(6, { shortId: "LK-220", title: "Draw the names" })],
+  waitsOn: [waitRow(3, { shortId: "LK-216", title: "Say which window won", stands: "held" })],
+});
+
+/** One nobody is on yet, with one of each thing, that waits for another task. */
+export const Few = () => (
+  <Shown task={{ body: taskBody(FEW) }} id="LK-219" answer={holding(FILES.slice(0, 1), {})} />
+);
+
 /** One just made: nobody on it, no notes. */
 export const JustMade = () => (
   <Shown task={{ body: taskBody(readTask({ card: { createdAt: ago(0) } })) }} />
@@ -115,6 +131,7 @@ export const Finished = () => (
       body: taskBody(
         readTask({
           card: {
+            shortId: "LK-198",
             state: "done",
             stands: null,
             finishedAt: ago(600),
@@ -124,6 +141,8 @@ export const Finished = () => (
         }),
       ),
     }}
+    id="LK-198"
+    answer={holding(FILES.slice(0, 2), {})}
   />
 );
 
@@ -133,7 +152,17 @@ export const CutShort = () => (
     task={{
       body: taskBody(
         readTask({
-          card: { title: "x".repeat(200), brief: "Read every line. ".repeat(80), briefCut: true },
+          card: {
+            title: "x".repeat(200),
+            brief: "Read every line. ".repeat(80),
+            briefCut: true,
+            parentTaskId: wireId("task", 9),
+            parentShortId: "LK-207",
+            parentTitle: "w".repeat(200),
+            project: "v".repeat(60),
+          },
+          waitsOn: [waitRow(3, { shortId: "LK-216", title: "u".repeat(200) })],
+          waitsOnCount: 12,
           holders: [holderRow(1)],
           holderCount: 24,
           subtasks: [subtaskRow(2, { title: "y".repeat(200) })],

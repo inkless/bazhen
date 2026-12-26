@@ -84,6 +84,22 @@
         }
       ]
     },
+    "parentTitle": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "project": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "shortId": {
       "anyOf": [
         {
@@ -135,6 +151,8 @@
     "ownerAgentId",
     "parentTaskId",
     "parentShortId",
+    "parentTitle",
+    "project",
     "lastAgentId",
     "createdAt",
     "finishedAt"

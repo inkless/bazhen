@@ -31,6 +31,12 @@
       "maximum": 9007199254740991,
       "minimum": 0,
       "type": "integer"
+    },
+    "waitsOnCount": {
+      "format": "uint64",
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "type": "integer"
     }
   },
   "required": [
@@ -38,7 +44,8 @@
     "pastCount",
     "subtaskCount",
     "openBelowCount",
-    "noteCount"
+    "noteCount",
+    "waitsOnCount"
   ],
   "type": "object"
 }

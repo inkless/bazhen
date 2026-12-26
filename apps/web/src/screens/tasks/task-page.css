@@ -1,0 +1,423 @@
+.task-page {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-block-size: 0;
+}
+
+.task-page :is(h1, h2, p, dl, dd) {
+  margin: 0;
+}
+
+.task-page-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-8);
+  min-block-size: 48px;
+  padding-inline: var(--space-16) var(--space-10);
+  border-block-end: var(--stroke-hairline) solid var(--color-border);
+  color: var(--color-text-muted);
+  font: var(--typography-body-sm);
+  letter-spacing: var(--typography-body-sm-letter-spacing);
+}
+
+.task-page-bar > .button {
+  flex: none;
+  margin-inline-start: auto;
+}
+
+/* What is beside the text for whoever looks for it, no louder than the text. */
+:is(.task-page-bar, .task-page-id) > .button {
+  color: var(--color-text-muted);
+}
+
+.task-page-back {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-4);
+  min-block-size: var(--size-hit-min);
+  margin-inline-start: calc(-1 * var(--space-4));
+  border-radius: var(--radius-s);
+  color: var(--color-text-secondary);
+  font: var(--typography-label);
+  letter-spacing: var(--typography-label-letter-spacing);
+  text-decoration: none;
+}
+
+.task-page-back:hover {
+  color: var(--color-text);
+}
+
+/* As high as the bar, so that its link's room for a finger isn't clipped. */
+.task-page-parent {
+  min-inline-size: 0;
+  padding-block: var(--space-14);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.task-page-parent > [aria-hidden] {
+  margin-inline-end: var(--space-8);
+}
+
+/* The ring of a link in a line that is clipped is drawn inside it. */
+.task-page-parent > .task-link:focus-visible {
+  outline-offset: calc(-1 * var(--focus-ring-width));
+}
+
+.task-page-room {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  min-block-size: 0;
+}
+
+.task-page-room > * + * {
+  border-inline-start: var(--stroke-hairline) solid var(--color-border);
+}
+
+.task-page-column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-20);
+  box-sizing: border-box;
+  max-inline-size: 760px;
+  margin-inline: auto;
+  padding: var(--space-16) var(--space-16) calc(2 * var(--space-16));
+}
+
+.task-page-room .task-page-column {
+  gap: var(--space-24);
+  padding: calc(2 * var(--space-14)) calc(2 * var(--space-16)) calc(2 * var(--space-20));
+}
+
+.task-page-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-24);
+  padding: var(--space-20) var(--space-16) var(--space-24);
+}
+
+.task-page-top {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.task-page-title h1 {
+  font: var(--typography-display);
+  letter-spacing: var(--typography-display-letter-spacing);
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.task-page-room .task-page-title h1 {
+  font: var(--typography-display-compact);
+  letter-spacing: var(--typography-display-compact-letter-spacing);
+}
+
+.task-page-kicker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4) var(--space-6);
+  margin-block-end: var(--space-4);
+}
+
+/* The button's room is for the finger; what is seen is close to the id. */
+.task-page-id {
+  display: inline-flex;
+  align-items: center;
+}
+
+.task-page-id > .button {
+  margin-block: calc(-1 * var(--space-4));
+  margin-inline-start: calc(-1 * var(--space-4));
+}
+
+/* One click selects all of it, to copy. */
+.task-id {
+  color: var(--color-text-secondary);
+  font: var(--typography-body-strong);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: var(--typography-body-strong-letter-spacing);
+  white-space: nowrap;
+  user-select: all;
+}
+
+/* Its weight tells it from the words around it, where its colour can't. */
+.task-link {
+  color: var(--color-link);
+  font: var(--typography-label);
+  letter-spacing: var(--typography-label-letter-spacing);
+  text-decoration: none;
+}
+
+.task-link:hover {
+  text-decoration: underline;
+}
+
+/* A finger needs the height even where the link is in a line of words, which stays as high as it was. */
+@media (pointer: coarse) {
+  .task-link {
+    padding-block: var(--space-14);
+  }
+}
+
+.task-part,
+.task-facts-line {
+  color: var(--color-text-muted);
+  font: var(--typography-body-sm);
+  letter-spacing: var(--typography-body-sm-letter-spacing);
+}
+
+/* A name with no space in it is as long as it comes. */
+.task-facts-line,
+.task-part > p,
+.task-agent-who,
+.task-note-who,
+.task-result {
+  overflow-wrap: anywhere;
+}
+
+.task-part > * + p,
+.task-part > p + .task-rows {
+  margin-block-start: var(--space-8);
+}
+
+.task-part-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-6);
+  margin-block-end: var(--space-8);
+  font: var(--typography-caption);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: var(--typography-caption-letter-spacing);
+}
+
+.task-part-head h2 {
+  font: var(--typography-caption-bold);
+  letter-spacing: var(--typography-caption-bold-letter-spacing);
+}
+
+.task-word {
+  color: var(--tone-fg);
+  font: var(--typography-caption-bold);
+  letter-spacing: var(--typography-caption-bold-letter-spacing);
+  white-space: nowrap;
+}
+
+.task-age {
+  flex: none;
+  color: var(--color-text-muted);
+  font: var(--typography-caption);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: var(--typography-caption-letter-spacing);
+}
+
+/* A row of one line: its title gives way to what is beside it. */
+.task-row.task-line,
+.task-row.task-outside {
+  display: flex;
+  gap: var(--space-10);
+  min-block-size: var(--size-control);
+  padding-block: var(--space-6);
+}
+
+.task-line > .task-row-title {
+  flex: 1;
+  min-inline-size: 0;
+  font: var(--typography-label);
+  letter-spacing: var(--typography-label-letter-spacing);
+}
+
+.task-line-id {
+  flex: none;
+  color: var(--color-text-muted);
+  font: var(--typography-caption);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: var(--typography-caption-letter-spacing);
+}
+
+.task-line-says {
+  min-inline-size: 0;
+  color: var(--color-text-muted);
+  font: var(--typography-caption);
+  letter-spacing: var(--typography-caption-letter-spacing);
+  overflow-wrap: anywhere;
+  text-align: end;
+}
+
+.task-row.task-outside {
+  min-block-size: 44px;
+  padding-block: var(--space-8);
+}
+
+.task-outside > .icon {
+  flex: none;
+  color: var(--color-text-muted);
+}
+
+.task-outside-says {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4) var(--space-6);
+  min-inline-size: 0;
+}
+
+.task-outside-says > .task-row-title {
+  margin-inline-end: var(--space-4);
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+/* What a link's chip says may be longer than a narrow screen, and is read whole. */
+.task-outside-says > .status-chip {
+  min-inline-size: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.task-outside-read,
+.task-outside-address {
+  color: var(--color-text-muted);
+  font: var(--typography-caption);
+  letter-spacing: var(--typography-caption-letter-spacing);
+}
+
+.task-outside-address {
+  flex: 1 1 10rem;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-align: end;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (width < 600px) {
+  .task-outside-address {
+    display: none;
+  }
+}
+
+.task-row.task-agent {
+  grid-template-columns: minmax(var(--space-10), auto) minmax(0, 1fr) auto;
+  gap: var(--space-4) var(--space-10);
+}
+
+.task-agent-who {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 2;
+  align-items: baseline;
+  column-gap: var(--space-6);
+  min-inline-size: 0;
+}
+
+.task-agent-says {
+  grid-column: 2 / -1;
+  color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.task-facts {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  gap: var(--space-8) var(--space-10);
+  color: var(--color-text-secondary);
+  font: var(--typography-body-sm);
+  letter-spacing: var(--typography-body-sm-letter-spacing);
+  overflow-wrap: anywhere;
+}
+
+.task-facts dt {
+  color: var(--color-text-muted);
+}
+
+.task-waits,
+.task-notes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.task-waits > li + li {
+  margin-block-start: var(--space-4);
+}
+
+/* Far enough apart for a finger that no link is under another's room. */
+@media (pointer: coarse) {
+  .task-waits > li + li {
+    margin-block-start: var(--space-24);
+  }
+}
+
+div.task-facts-line {
+  display: flex;
+  gap: var(--space-6);
+}
+
+.task-facts-line > .task-waits {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+/* What a person or an agent wrote, as they wrote it: its line breaks kept, and never as markup. */
+.task-text {
+  color: var(--color-text);
+  font: var(--typography-body-prose);
+  letter-spacing: var(--typography-body-prose-letter-spacing);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.task-note {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  align-items: baseline;
+  row-gap: var(--space-4);
+  padding-block: var(--space-14);
+}
+
+.task-notes > li:first-child > .task-note {
+  padding-block-start: var(--space-4);
+}
+
+.task-notes > li + li {
+  border-block-start: var(--stroke-hairline) solid var(--color-border);
+}
+
+.task-note > p {
+  grid-column: 2;
+}
+
+.task-note-who b {
+  color: var(--color-text);
+  font: var(--typography-label);
+  letter-spacing: var(--typography-label-letter-spacing);
+}
+
+.task-page .task-cut {
+  margin-block-start: var(--space-4);
+  color: var(--tone-fg);
+  font: var(--typography-caption-bold);
+  letter-spacing: var(--typography-caption-bold-letter-spacing);
+}
+
+.task-result {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-10);
+  padding: var(--space-14) var(--space-16);
+  border: var(--stroke-hairline) solid var(--color-border);
+  border-radius: var(--radius-xl);
+  background: var(--color-surface-raised);
+  color: var(--color-text-muted);
+  font: var(--typography-body-sm);
+  letter-spacing: var(--typography-body-sm-letter-spacing);
+}

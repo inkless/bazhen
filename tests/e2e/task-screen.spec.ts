@@ -42,13 +42,17 @@ test("opens an ended task again, saying what should change, and gives it back to
 
   await page.goto(appPage(`/tasks/${taskId}`));
   const task = page.getByRole("article", { name: title });
-  await task.getByRole("button", { name: "Open again" }).click();
+  await task.getByRole("button", { name: "More" }).click();
+  await page.getByRole("menuitem", { name: "Open again" }).click();
   const form = page.getByRole("dialog", { name: "Open again" });
   await expect(form.getByText("It goes back to the agent last on it.")).toBeVisible();
   await form.getByLabel("What should change?").fill("Make it rhyme.");
   await form.getByRole("button", { name: "Send" }).click();
   await expect(form).toHaveCount(0);
-  await expect(task.getByRole("link", { name: `agent ${name}, worker, ` })).toBeVisible();
+  const before = `agent ${name}, worker, on it to the end`;
+  await expect(task.getByRole("link", { name: before, exact: true })).toBeVisible();
+  const now = new RegExp(`^agent ${name}, worker, (?!on it to the end$)`);
+  await expect(task.getByRole("link", { name: now })).toBeVisible();
   // Every spec shares the daemon, and one of them expects no open task.
   await act(`/v1/tasks/${taskId}/finish`, { outcome: "done" });
 });

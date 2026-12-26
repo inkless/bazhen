@@ -10,6 +10,7 @@ import {
   TaskNoteRow,
   TaskPageFields,
   TaskPastRow,
+  TaskWait,
   type ViewBody,
 } from "@bazhen/protocol/web";
 import { useCallback, useMemo } from "react";
@@ -26,6 +27,7 @@ export type {
   TaskLinkRow,
   TaskNoteRow,
   TaskPastRow,
+  TaskWait,
 };
 
 /** One task and what hangs on it. A count is null when this build can't read it. */
@@ -49,6 +51,9 @@ export interface TaskInFull {
   /** Its notes, the newest first, of `noteCount`. */
   readonly notes: readonly TaskNoteRow[];
   readonly noteCount: number | null;
+  /** The first of the open tasks it waits for, in the order said, of `waitsOnCount`. */
+  readonly waitsOn: readonly TaskWait[];
+  readonly waitsOnCount: number | null;
 }
 
 const VIEW = "work.task";
@@ -59,6 +64,7 @@ const pastReader = rowReader(VIEW, TaskPastRow);
 const subtaskReader = rowReader(VIEW, SubtaskRow);
 const openBelowReader = rowReader(VIEW, OpenBelowRow);
 const noteReader = rowReader(VIEW, TaskNoteRow);
+const waitReader = rowReader(VIEW, TaskWait);
 const countReader = fieldsReader(VIEW, TaskPageFields);
 
 /** One task, rendering again on each change; its rows keep their identity. */
@@ -74,6 +80,7 @@ export function useTask(id: string): Async<TaskInFull> {
         subtasks = [],
         notes = [],
         openBelow = [],
+        waitsOn = [],
       } = body.lists;
       const counts = countReader(stores)(body.fields);
       return {
@@ -89,6 +96,8 @@ export function useTask(id: string): Async<TaskInFull> {
         openBelowCount: counts?.openBelowCount ?? null,
         notes: notes.flatMap((raw) => noteReader(stores)(raw) ?? []),
         noteCount: counts?.noteCount ?? null,
+        waitsOn: waitsOn.flatMap((raw) => waitReader(stores)(raw) ?? []),
+        waitsOnCount: counts?.waitsOnCount ?? null,
       };
     },
     [stores],

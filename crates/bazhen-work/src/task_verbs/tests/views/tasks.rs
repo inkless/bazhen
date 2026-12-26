@@ -439,7 +439,7 @@ fn moves_a_task_between_the_lists_of_an_open_view_as_it_is_given_then_finished()
 }
 
 /// Sets `task` to wait for `on`, as the human.
-fn waiting(f: &Fixture, task: &str, on: &[&str]) {
+pub(super) fn waiting(f: &Fixture, task: &str, on: &[&str]) {
     let answer = set_as(
         f,
         None,
@@ -450,7 +450,7 @@ fn waiting(f: &Fixture, task: &str, on: &[&str]) {
     assert_eq!(answer.0, 200, "{}", answer.1);
 }
 
-fn put_off(f: &Fixture, task: &str) {
+pub(super) fn put_off(f: &Fixture, task: &str) {
     let answer = set_as(
         f,
         None,

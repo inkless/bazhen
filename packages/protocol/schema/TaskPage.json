@@ -33,6 +33,12 @@
           "maximum": 9007199254740991,
           "minimum": 0,
           "type": "integer"
+        },
+        "waitsOnCount": {
+          "format": "uint64",
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
         }
       },
       "required": [
@@ -40,7 +46,8 @@
         "pastCount",
         "subtaskCount",
         "openBelowCount",
-        "noteCount"
+        "noteCount",
+        "waitsOnCount"
       ],
       "type": "object"
     },
@@ -409,6 +416,22 @@
                   }
                 ]
               },
+              "parentTitle": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "project": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
               "shortId": {
                 "anyOf": [
                   {
@@ -460,6 +483,8 @@
               "ownerAgentId",
               "parentTaskId",
               "parentShortId",
+              "parentTitle",
+              "project",
               "lastAgentId",
               "createdAt",
               "finishedAt"
@@ -467,6 +492,47 @@
             "type": "object"
           },
           "maxItems": 1,
+          "type": "array"
+        },
+        "waitsOn": {
+          "items": {
+            "properties": {
+              "id": {
+                "pattern": "^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
+                "type": "string"
+              },
+              "shortId": {
+                "anyOf": [
+                  {
+                    "pattern": "^[A-Z]{1,4}-[1-9][0-9]{0,8}$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "stands": {
+                "enum": [
+                  "held",
+                  "available",
+                  "put_off"
+                ],
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "shortId",
+              "title",
+              "stands"
+            ],
+            "type": "object"
+          },
+          "maxItems": 3,
           "type": "array"
         }
       },
@@ -477,7 +543,8 @@
         "past",
         "subtasks",
         "openBelow",
-        "notes"
+        "notes",
+        "waitsOn"
       ],
       "type": "object"
     }

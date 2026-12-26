@@ -7,7 +7,8 @@
         "pastCount": 6,
         "subtaskCount": 5,
         "openBelowCount": 2,
-        "noteCount": 2
+        "noteCount": 2,
+        "waitsOnCount": 4
       },
       "lists": {
         "task": [
@@ -24,6 +25,8 @@
             "ownerAgentId": null,
             "parentTaskId": null,
             "parentShortId": null,
+            "parentTitle": null,
+            "project": "lark",
             "createdAt": "2026-12-22T11:29:29.000Z",
             "finishedAt": null,
             "lastAgentId": null
@@ -201,6 +204,26 @@
             "textCut": true,
             "at": "2026-12-22T11:35:00.000Z"
           }
+        ],
+        "waitsOn": [
+          {
+            "id": "task_01a29b14fb6a7e3f8a7c9e1b3d5f7a9c",
+            "shortId": "LK-216",
+            "title": "Say which window won",
+            "stands": "held"
+          },
+          {
+            "id": "task_01a29b14fb6b7e3f8a7c9e1b3d5f7a9c",
+            "shortId": "LK-219",
+            "title": "Rotate the signing key",
+            "stands": "available"
+          },
+          {
+            "id": "task_01a29b14fb6c7e3f8a7c9e1b3d5f7a9c",
+            "shortId": null,
+            "title": "Move the docs",
+            "stands": "put_off"
+          }
         ]
       }
     }
@@ -213,7 +236,8 @@
         "pastCount": 0,
         "subtaskCount": 0,
         "openBelowCount": 0,
-        "noteCount": 0
+        "noteCount": 0,
+        "waitsOnCount": 0
       },
       "lists": {
         "task": [
@@ -230,6 +254,8 @@
             "ownerAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
             "parentTaskId": "task_01a29b14fb5c7e3f8a7c9e1b3d5f7a9c",
             "parentShortId": "LK-9",
+            "parentTitle": "Ship the release",
+            "project": null,
             "createdAt": "2026-12-22T11:29:29.000Z",
             "finishedAt": "2026-12-22T11:40:00.000Z",
             "lastAgentId": "agent_01a29b14fb5f740a94032adf71c37177"
@@ -240,7 +266,8 @@
         "past": [],
         "subtasks": [],
         "openBelow": [],
-        "notes": []
+        "notes": [],
+        "waitsOn": []
       }
     }
   },
@@ -252,7 +279,8 @@
         "pastCount": 0,
         "subtaskCount": 0,
         "openBelowCount": 0,
-        "noteCount": 0
+        "noteCount": 0,
+        "waitsOnCount": 0
       },
       "lists": {
         "task": [
@@ -269,6 +297,8 @@
             "ownerAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
             "parentTaskId": "task_01a29b14fb5c7e3f8a7c9e1b3d5f7a9c",
             "parentShortId": "LK-9",
+            "parentTitle": "Ship the release",
+            "project": null,
             "createdAt": "2026-12-22T11:29:29.000Z",
             "finishedAt": null,
             "lastAgentId": "agent_01a29b14fb5f740a94032adf71c37177"
@@ -279,7 +309,8 @@
         "past": [],
         "subtasks": [],
         "openBelow": [],
-        "notes": []
+        "notes": [],
+        "waitsOn": []
       }
     }
   },
@@ -291,7 +322,8 @@
         "pastCount": 0,
         "subtaskCount": 0,
         "openBelowCount": 0,
-        "noteCount": 0
+        "noteCount": 0,
+        "waitsOnCount": 0
       },
       "lists": {
         "task": [
@@ -308,6 +340,8 @@
             "ownerAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
             "parentTaskId": "task_01a29b14fb5c7e3f8a7c9e1b3d5f7a9c",
             "parentShortId": "LK-9",
+            "parentTitle": "Ship the release",
+            "project": null,
             "createdAt": "2026-12-22T11:29:29.000Z",
             "finishedAt": null,
             "lastAgentId": "agent_01a29b14fb5f740a94032adf71c37177"
@@ -318,7 +352,8 @@
         "past": [],
         "subtasks": [],
         "openBelow": [],
-        "notes": []
+        "notes": [],
+        "waitsOn": []
       }
     }
   },
@@ -330,7 +365,8 @@
         "pastCount": 0,
         "subtaskCount": 0,
         "openBelowCount": 0,
-        "noteCount": 0
+        "noteCount": 0,
+        "waitsOnCount": 0
       },
       "lists": {
         "task": [
@@ -347,6 +383,8 @@
             "ownerAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
             "parentTaskId": "task_01a29b14fb5c7e3f8a7c9e1b3d5f7a9c",
             "parentShortId": "LK-9",
+            "parentTitle": "Ship the release",
+            "project": null,
             "createdAt": "2026-12-22T11:29:29.000Z",
             "finishedAt": null,
             "lastAgentId": "agent_01a29b14fb5f740a94032adf71c37177"
@@ -357,7 +395,8 @@
         "past": [],
         "subtasks": [],
         "openBelow": [],
-        "notes": []
+        "notes": [],
+        "waitsOn": []
       }
     }
   },
@@ -370,6 +409,7 @@
         "subtaskCount": 5,
         "openBelowCount": 2,
         "noteCount": 2,
+        "waitsOnCount": 4,
         "fieldFromANewerDaemon": {
           "any": [1]
         }
@@ -389,6 +429,8 @@
             "ownerAgentId": null,
             "parentTaskId": null,
             "parentShortId": null,
+            "parentTitle": null,
+            "project": "lark",
             "createdAt": "2026-12-22T11:29:29.000Z",
             "finishedAt": null,
             "lastAgentId": null,
@@ -646,6 +688,35 @@
             "text": "Start with the build",
             "textCut": true,
             "at": "2026-12-22T11:35:00.000Z",
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          }
+        ],
+        "waitsOn": [
+          {
+            "id": "task_01a29b14fb6a7e3f8a7c9e1b3d5f7a9c",
+            "shortId": "LK-216",
+            "title": "Say which window won",
+            "stands": "held",
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          },
+          {
+            "id": "task_01a29b14fb6b7e3f8a7c9e1b3d5f7a9c",
+            "shortId": "LK-219",
+            "title": "Rotate the signing key",
+            "stands": "available",
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          },
+          {
+            "id": "task_01a29b14fb6c7e3f8a7c9e1b3d5f7a9c",
+            "shortId": null,
+            "title": "Move the docs",
+            "stands": "put_off",
             "fieldFromANewerDaemon": {
               "any": [1]
             }

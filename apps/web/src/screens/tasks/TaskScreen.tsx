@@ -1,5 +1,6 @@
 import { ErrorState } from "@bazhen/web-ui/ErrorState.tsx";
 import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
+import type { SizeClass } from "../../shell/Shell.tsx";
 import { useFleet } from "../../subjects/fleet.ts";
 import { useTask } from "../../subjects/task.ts";
 import { useTaskFiles } from "../../subjects/task-files.ts";
@@ -15,12 +16,14 @@ const TICK_MS = 30_000;
 
 const UNREADABLE = "This page can't read what the daemon says of this task.";
 
+export type TaskScreenProps = { id: string; size: SizeClass; now?: number };
+
 /**
  * The task of `id`, live: its short id, or its long one, which the address then gives way to the
  * short one for. It waits for the fleet too, which names the agents on it. `now` pins the clock its
  * ages are counted to.
  */
-export function TaskScreen({ id, now }: { id: string; now?: number }) {
+export function TaskScreen({ id, size, now }: TaskScreenProps) {
   const live = useTask(id);
   const fleet = useFleet();
   const clock = useClock(TICK_MS, now);
@@ -41,6 +44,7 @@ export function TaskScreen({ id, now }: { id: string; now?: number }) {
   return (
     <LiveTask
       task={{ ...live.data, card }}
+      size={size}
       isStale={problem !== null}
       agents={fleet.status === "loading" ? undefined : fleet.data?.agents}
       now={clock}
