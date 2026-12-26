@@ -193,4 +193,20 @@ mod tests {
         .unwrap();
         hides_the_secret(&value, &["address: 27"]);
     }
+
+    #[test]
+    fn reads_an_old_grant_s_role_as_its_preset_and_a_grant_with_none_as_having_none() {
+        let read = |role: &str| {
+            let value: AssignmentGranted = serde_json::from_str(&format!(
+                r#"{{"taskId": "task_0190a1b2c3d47abc8def0123456789a1",
+                     "agentId": "agent_0190a1b2c3d47abc8def0123456789a2"{role}}}"#
+            ))
+            .unwrap();
+            value.preset.map(|preset| preset.as_str().to_owned())
+        };
+        assert_eq!(
+            [r#", "role": "worker""#, r#", "role": null"#, ""].map(read),
+            [Some("worker".to_owned()), None, None]
+        );
+    }
 }
