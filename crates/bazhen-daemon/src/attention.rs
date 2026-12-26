@@ -25,12 +25,12 @@ use bazhen_protocol::edge::edge;
 use bazhen_protocol::ids::{AgentId, AttentionId};
 use bazhen_protocol::mail::{
     AnswerAttentionRequest, AnswerAttentionResponse, AttentionAction, AttentionKind,
-    DismissAttentionRequest, DismissAttentionResponse, HookReply, MailboxState,
+    DismissAttentionRequest, DismissAttentionResponse, HookReply, MailboxState, MessageSender,
     ReplyAttentionRequest, ReplyAttentionResponse, ResendAttentionRequest, ResendAttentionResponse,
 };
 use bazhen_protocol::mail_events::{ApprovalDecision, AttentionClosedReason};
 use bazhen_protocol::programs::APPROVER;
-use bazhen_protocol::text::trim;
+use bazhen_protocol::text::{literal, quote_note, trim};
 use bazhen_store::{
     AppendError, AttentionItem, AttentionView, Because, Kinds, NewMail, OnceError, OpenAttention,
     Writer as StoreWriter,
@@ -684,11 +684,19 @@ pub(crate) async fn reply(
                             event_ids: vec![event],
                         });
                     }
+                    let summary = w
+                        .reads()
+                        .attention_summary(&item.id)?
+                        .ok_or_else(|| Refusal::Closed(id.clone()))?;
                     let (message_id, event_ids) = mail(
                         w,
                         agents.harnesses(),
                         &item,
-                        NewMail::human(&req.body),
+                        NewMail {
+                            body: &human_answered(&item.id, &summary, &req.body),
+                            sender: MessageSender::Human,
+                            words: Some(&req.body),
+                        },
                         AttentionClosedReason::Replied,
                         &mut queued,
                     )?;
@@ -712,6 +720,24 @@ pub(crate) async fn reply(
             .map_err(|err| Refusal::Internal(err.to_string()))?
     };
     respond(replied.await)
+}
+
+/// The most code points of an item's text that an answer to it repeats.
+const ANSWERED_MAX: usize = 120;
+
+/// What the agent of item `id` reads once the human answers it with `words`. An agent wrote
+/// `summary`, or its harness did, so it stays inside one pair of quotes; each line of `words` is
+/// led by `> `. So neither can pass for a line of Bazhen's own that names a sender.
+fn human_answered(id: &AttentionId, summary: &str, words: &str) -> String {
+    let mut about: String = summary.chars().take(ANSWERED_MAX).collect();
+    if about.len() < summary.len() {
+        about.push('…');
+    }
+    format!(
+        "The human answered {} ({id}). In their words, each line quoted:\n{}",
+        literal(&about),
+        quote_note(words)
+    )
 }
 
 /// `POST /v1/attention/:id/resend`: the undelivered message's text again, as a new message to the

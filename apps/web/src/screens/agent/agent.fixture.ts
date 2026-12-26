@@ -139,6 +139,14 @@ export const EVERY_MESSAGE: AgentDetailsProps["mail"]["messages"] = [
     trouble: "waiting",
   },
   {
+    id: "msg_5",
+    direction: "received",
+    otherLabel: "you",
+    summary: "ok",
+    at: ago(20),
+    trouble: null,
+  },
+  {
     id: "msg_3",
     direction: "received",
     otherLabel: "Bazhen",

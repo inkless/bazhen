@@ -153,6 +153,21 @@ impl Reads<'_> {
             .optional()
     }
 
+    /// What the item `id` says, as the inbox shows it.
+    ///
+    /// # Errors
+    ///
+    /// The query's.
+    pub fn attention_summary(self, id: &AttentionId) -> rusqlite::Result<Option<String>> {
+        self.0
+            .query_row(
+                "SELECT summary FROM attention_items WHERE id = ?",
+                [id.as_str()],
+                |row| row.get(0),
+            )
+            .optional()
+    }
+
     /// `agent`'s open items, oldest first.
     ///
     /// # Errors

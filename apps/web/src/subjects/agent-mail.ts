@@ -14,9 +14,9 @@ export type MailTrouble = "refused" | "undelivered" | "waiting";
 export interface AgentMail {
   readonly id: string;
   readonly direction: "sent" | "received" | "to-itself";
-  /** The other agent, or Bazhen. */
+  /** The other agent, Bazhen, or "you". */
   readonly otherLabel: string;
-  /** Its first line, cut: another agent's words, so drawn as text and never as markup. */
+  /** Its first line, cut: someone else's words, so drawn as text and never as markup. */
   readonly summary: string;
   readonly at: string;
   readonly trouble: MailTrouble | null;
@@ -190,10 +190,10 @@ function useAgentLabels(ids: readonly string[]): (id: string) => string {
   return (id) => live.get(id) ?? read.get(id) ?? shortId(id);
 }
 
-/** Whether to show `message` as an agent's: a person's words aren't, nor any that may be theirs. */
-const isShown = ({ sender }: AgentMessage) => sender.kind === "agent" || sender.kind === "bazhen";
+/** Whether it is known who sent `message`: of one kept from before that was recorded, it isn't. */
+const isShown = ({ sender }: AgentMessage) => sender.kind !== "unknown";
 
-/** Who else a message in the mailbox of the agent of `id` is from or to; null for Bazhen. */
+/** The other agent a message in the mailbox of the agent of `id` is from or to, or null. */
 const otherOf = ({ sender, to }: AgentMessage, id: string) => {
   if (sender.kind !== "agent") return null;
   return sender.agentId === id ? to : sender.agentId;
@@ -201,7 +201,7 @@ const otherOf = ({ sender, to }: AgentMessage, id: string) => {
 
 /**
  * What `agent` sent and was sent: with Claude Code's own SendMessage, which its view lists, and
- * through Bazhen, which only its mailbox does. No message is in both.
+ * through Bazhen, by the person too, which only its mailbox does. No message is in both.
  */
 export function useAgentMail(
   agent: MailedAgent,
@@ -236,11 +236,12 @@ export function useAgentMail(
       }
       const { message, at } = one;
       const other = otherOf(message, id);
+      const noAgent = message.sender.kind === "human" ? "you" : "Bazhen";
       const isOwn = message.sender.kind === "agent" && message.sender.agentId === id;
       return {
         id: message.id,
         direction: other === id ? "to-itself" : isOwn ? "sent" : "received",
-        otherLabel: other === null ? "Bazhen" : labelOf(other),
+        otherLabel: other === null ? noAgent : labelOf(other),
         summary: firstLine(message.text),
         at,
         trouble: TROUBLE[message.state],

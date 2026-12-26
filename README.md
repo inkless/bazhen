@@ -438,7 +438,8 @@ done about it now:
   daemon restarts, an agent is watched again once its turn ends or a new one starts. One stopped
   with Esc in the middle of an answer can be told of too, as Claude Code says nothing of that.
 - **Failed turns**, **mail that couldn't be delivered**, and what an agent raises: Reply (sent to
-  the agent as a message), Send the message again, or Dismiss.
+  the agent as a message, which says that you answered and what), Send the message again, or
+  Dismiss. What you replied is also listed under Agent messages in the agent's Details.
 
 ## Programs you confirm
 
