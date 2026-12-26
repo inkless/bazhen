@@ -147,6 +147,9 @@ pub struct Layer {
     /// The views it serves the human on `/v1/views`, as the core serves its own: each named as
     /// no other layer's is, or the daemon refuses to start.
     pub views: &'static [LayerView],
+    /// Which of its views an agent may read too, by name, with a GET; an agent is refused every
+    /// other view and each stream of them.
+    pub agent_views: &'static [&'static str],
     /// What it adds to `/v1/state`: the rows of the sections it fills, read through its gate in
     /// the snapshot's own transaction, so as of the snapshot's `event_id`, which the core places in
     /// those sections. It sees and changes none of the core's. Where it fails, or gives rows of a
@@ -211,6 +214,7 @@ impl Layer {
             on_attention: None,
             at_start: None,
             views: &[],
+            agent_views: &[],
             state: None,
         }
     }

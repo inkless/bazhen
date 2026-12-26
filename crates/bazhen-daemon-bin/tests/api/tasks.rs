@@ -263,6 +263,35 @@ fn opens_a_finished_subtask_again_for_its_lead_and_gives_it_back_with_what_to_ch
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn lets_an_agent_make_and_list_a_project_name_another_agent_and_note_a_finished_task() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeAnthropic::start().unwrap();
+    let daemon = Daemon::start_with(&[("ANTHROPIC_BASE_URL", model.url())]).unwrap();
+    let run = || -> Res<_> {
+        let (leading, part) = fleet(&daemon)?;
+        let (lead, worker) = (leading.id(), part.id());
+        let folder = daemon.work();
+        let added = daemon.as_agent(lead, &["projects", "add", "heron", &folder])?;
+        let listed = daemon.as_agent(lead, &["projects"])?;
+        let forgotten = daemon.as_agent(lead, &["projects", "forget", "heron"])?;
+        let renamed = daemon.as_agent(lead, &["agents", "rename", worker, "checker"])?;
+        let done = daemon.as_agent(worker, &["tasks", "done", "--note", "Pinned."])?;
+        let note = daemon.as_agent(lead, &["tasks", "note", &part.task, "Checked it."])?;
+        Ok((
+            [added, forgotten, renamed, done, note].map(|ran| ran.code),
+            listed.out().contains("heron"),
+            daemon.name_of(worker)?,
+        ))
+    };
+    assert_eq!(
+        daemon.explained(run()).unwrap(),
+        ([Some(0); 5], true, "checker".to_owned()),
+        "a project added, listed and forgotten, a worker renamed, and its finished task noted"
+    );
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn escalates_sends_by_name_renames_and_notes_with_the_fleet_told_in_the_system_prompt() {
     bazhen_test_signal::require_sandbox().unwrap();
     let model = FakeAnthropic::start().unwrap();

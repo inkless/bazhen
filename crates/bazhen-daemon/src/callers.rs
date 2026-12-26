@@ -425,6 +425,8 @@ pub(crate) const AGENT_OPEN: &[(&str, &str)] = &[
     ("GET", "/v1/launchers"),
     ("GET", "/v1/harnesses/:harness/models"),
     ("GET", "/v1/harnesses/:harness/sessions"),
+    // One a layer opens to agents alone, which the route checks.
+    ("GET", "/v1/views/:name"),
     // Of an agent's terminal alone, never a shell's, which the route checks.
     ("GET", "/v1/terminals/:id/screen"),
     // Agents edit the file too. What the human confirms, they still confirm.
@@ -481,7 +483,6 @@ pub(crate) const HUMANS_ONLY: &[(&str, &str)] = &[
     ("/v1/shells/:id/restart", "restart a shell"),
     ("/v1/shells/:id/rename", "rename a shell"),
     ("/v1/shells/:id/unlink", "unlink a shell"),
-    ("/v1/views/:name", "read the human's views"),
     ("/v1/files/*", "read the human's files"),
 ];
 

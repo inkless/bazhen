@@ -798,9 +798,6 @@ impl Rename {
 /// Why an agent wasn't renamed.
 #[derive(Debug, thiserror::Error)]
 pub enum RenameError {
-    /// Another agent asked: an agent renames only itself.
-    #[error("an agent can rename only itself")]
-    Forbidden,
     #[error("no agent {0}")]
     Unknown(String),
     #[error("agent {agent} is {state}; only an agent not ended can be renamed")]
@@ -824,9 +821,8 @@ impl From<serde_json::Error> for RenameError {
 }
 
 impl Store {
-    /// Renames an agent, or answers what its key was first answered. The human renames any agent,
-    /// an agent only itself; a name another agent not ended holds, in any case, is refused, and
-    /// the name it already has is no change.
+    /// Renames an agent, or answers what its key was first answered. A name another agent not
+    /// ended holds, in any case, is refused, and the name it already has is no change.
     ///
     /// # Errors
     ///
@@ -834,13 +830,6 @@ impl Store {
     pub fn rename_agent(&mut self, rename: &Rename) -> Result<AgentCommandResponse, RenameError> {
         self.once(&rename.key, &rename.request_text()?, |w| {
             let agent = rename.agent.as_str();
-            if rename
-                .caller
-                .as_deref()
-                .is_some_and(|caller| caller != agent)
-            {
-                return Err(RenameError::Forbidden);
-            }
             let reads = w.reads();
             let Some((previous, state)) = reads.agent_name_and_state(agent)? else {
                 return Err(RenameError::Unknown(agent.to_owned()));
@@ -2138,17 +2127,14 @@ mod tests {
     }
 
     #[test]
-    fn lets_an_agent_rename_itself_and_no_other_agent() {
+    fn renames_any_agent_for_an_agent_recording_which_did() {
         let mut n = two_named();
         let (lead, peer) = (n.lead.clone(), n.peer.clone());
         n.rename("self", Some(&lead), "me").unwrap();
-        let other = n.rename("o", Some(&peer), "you");
-        assert!(
-            matches!(other, Err(crate::RenameError::Forbidden)),
-            "{other:?}"
-        );
-        assert_eq!(n.name(), Some("me".to_owned()));
-        assert_eq!(n.renamed()[0].0, lead.as_str());
+        n.rename("o", Some(&peer), "you").unwrap();
+        assert_eq!(n.name(), Some("you".to_owned()));
+        let by: Vec<_> = n.renamed().into_iter().map(|(by, _)| by).collect();
+        assert_eq!(by, [lead.as_str(), peer.as_str()]);
     }
 
     #[test]

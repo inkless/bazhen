@@ -24,6 +24,7 @@ use tokio::time::{Instant, MissedTickBehavior};
 use super::hub::{Frame, Job, Peer};
 use super::{BODY_MAX_BYTES, BuildError, Inputs, Views, build};
 use crate::accept::Held;
+use crate::callers::{Caller, caller_of};
 use crate::events::Streaming;
 use crate::heartbeat::{Beat, Pulse};
 use crate::paired::Viewer;
@@ -256,7 +257,15 @@ pub(crate) async fn one(
     PathId(name): PathId,
     query: Result<Query<Vec<(String, String)>>, QueryRejection>,
     viewer: Option<Extension<Viewer>>,
+    caller: Option<Extension<Caller>>,
 ) -> Response {
+    if caller_of(caller).is_some() && !shared.views.agents_read(&name) {
+        return fail(
+            StatusCode::FORBIDDEN,
+            ErrorCode::Forbidden,
+            &format!("an agent can't read the view {name}"),
+        );
+    }
     let Some(spec) = shared.views.spec(&name) else {
         return fail(
             StatusCode::NOT_FOUND,

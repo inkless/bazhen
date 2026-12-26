@@ -76,9 +76,6 @@ pub(super) struct Seen {
 #[derive(Debug)]
 enum Unjudged {
     Unknown(Unknown),
-    /// A reply waited on by anyone but the message's sender: who mailed whom isn't in
-    /// `/v1/state`.
-    NotSender(MessageId),
     Snapshot(SnapshotError),
     Failed(String),
     /// A wait on a kind no layer serves.
@@ -94,11 +91,6 @@ impl Unjudged {
                 StatusCode::NOT_FOUND,
                 ErrorCode::NotFound,
                 &unknown.to_string(),
-            ),
-            Self::NotSender(id) => fail(
-                StatusCode::FORBIDDEN,
-                ErrorCode::Forbidden,
-                &format!("only the agent that sent {id} may wait for its reply"),
             ),
             Self::Snapshot(needs @ SnapshotError::NeedsView(_)) => fail(
                 StatusCode::SERVICE_UNAVAILABLE,
@@ -269,8 +261,7 @@ async fn targets(
     on_a_reader(shared, move |reader| targets_on(reader.reads(), targets)).await
 }
 
-/// Where `req`'s condition stands: at its first judgement read alone, refusing a reply waited on
-/// by anyone but the agent `sender`, so the human's own mail too; after, from each commit's
+/// Where `req`'s condition stands: at its first judgement read alone; after, from each commit's
 /// shared read. A target missing at the first judgement is unknown, unless the caller waited on
 /// it before. A wait on a layer's kind, a task's among them, is the layer's to judge.
 async fn judge(
@@ -284,7 +275,7 @@ async fn judge(
         Some(wait) => {
             layer_judgement(shared, &wait, sender, req.resumed == Some(true), first).await
         }
-        None => judge_core(shared, req, target, sender, first).await,
+        None => judge_core(shared, req, target, first).await,
     }
 }
 
@@ -410,19 +401,12 @@ async fn judge_core(
     shared: &Shared,
     req: &WaitRequest,
     target: Option<&Target>,
-    sender: Option<&AgentId>,
     first: bool,
 ) -> Result<Judged<WaitResponse>, Unjudged> {
     let (view, read) = if first {
         let (view, mut found) =
             snapshot_with(shared, target.into_iter().cloned().collect()).await?;
         let read = target.and_then(|target| found.remove(target));
-        if let (WaitCondition::Reply { message_id }, Some(Found::Sent(Some(sent)))) =
-            (&req.condition, &read)
-            && (sent.from.is_none() || sent.from.as_deref() != sender.map(AgentId::as_str))
-        {
-            return Err(Unjudged::NotSender(message_id.clone()));
-        }
         (Arc::new(view), read)
     } else {
         shared.waits.seen(shared, target).await?
@@ -454,8 +438,7 @@ async fn judge_core(
 }
 
 /// `POST /v1/waits`: answered once the condition is met or can't be, or at `timeoutMs`, with where
-/// it stands then. A target the caller can't read is refused at once, as is a reply waited on by
-/// anyone but the message's sender.
+/// it stands then. A target the caller can't read is refused at once.
 pub(crate) async fn wait(
     State(shared): State<Shared>,
     Extension(on): Extension<On>,

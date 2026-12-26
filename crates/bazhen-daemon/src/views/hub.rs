@@ -138,6 +138,8 @@ struct Ready {
 pub(crate) struct Views {
     /// The layers' views, besides the core's.
     layers: Vec<Spec>,
+    /// The views an agent may read too.
+    agents_read: Vec<&'static str>,
     /// What the layers add to `/v1/state`, each with what it owns.
     states: Vec<(&'static str, crate::layer::LayerState, Owner)>,
     hub: StdMutex<Hub>,
@@ -388,6 +390,11 @@ impl Views {
             .collect();
         Ok(Self {
             layers,
+            agents_read: layers_given
+                .iter()
+                .flat_map(|l| l.agent_views)
+                .copied()
+                .collect(),
             states: crate::layer::states(store, layers_given)?,
             hub: StdMutex::default(),
         })
@@ -430,6 +437,11 @@ impl Views {
             .chain(&self.layers)
             .map(|spec| spec.name)
             .collect()
+    }
+
+    /// Whether an agent may read the view named `name`.
+    pub(crate) fn agents_read(&self, name: &str) -> bool {
+        self.agents_read.contains(&name)
     }
 
     /// The view named `name`, if this daemon serves one.

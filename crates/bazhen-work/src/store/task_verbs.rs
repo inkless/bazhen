@@ -1,7 +1,7 @@
 //! The task verbs' writes: each once per idempotency key, by a caller that can act, on a task
 //! whose checks let it.
 
-use bazhen_core::task::{TaskRefused, check_open};
+use bazhen_core::task::TaskRefused;
 use bazhen_daemon::layer::{ActingCore, LayerTx, Unavailable};
 use bazhen_protocol::ids::{AgentId, AssignmentId, TaskId};
 use bazhen_protocol::names::Preset;
@@ -106,7 +106,6 @@ pub(crate) async fn note_task(
             let view = TaskReads(tx)
                 .task_view(&note.task)?
                 .ok_or_else(|| TaskVerbError::NoTask(note.task.clone()))?;
-            check_open(&view)?;
             let preset = caller
                 .and_then(|agent| view.active.iter().find(|a| a.agent_id == *agent))
                 .map(|a| a.preset.clone());

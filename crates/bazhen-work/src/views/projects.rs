@@ -1,4 +1,4 @@
-//! `work.projects`: the projects the human made, whether or not they have agents, and No project
+//! `work.projects`: the projects made, whether or not they have agents, and No project
 //! among them, at its place.
 
 use bazhen_daemon::layer::{
@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use super::{fitting, id_at};
 use crate::projects::ProjectId;
 
-/// The view of the human's projects.
+/// The view of the projects.
 pub const PROJECTS: &str = "work.projects";
 
 /// The most projects the view shows; its count has them all. Each row is whole, so fewer show
@@ -60,7 +60,7 @@ pub struct ProjectsLists {
     pub projects: Vec<ProjectRow>,
 }
 
-/// A project the human made, which a launch names by `name`, or No project.
+/// A project made, which a launch names by `name`, or No project.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]

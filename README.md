@@ -897,7 +897,7 @@ never given another task: send it a message, or start a new agent on the new wor
 | `bazhen agents list [--json]`                                                    | The agents running, by name and id                                                               |
 | `bazhen agents whoami`                                                           | Inside an agent: its name, id, tasks, and whom it reports to on each                             |
 | `bazhen presets`                                                                 | The presets defined, what each says of itself, and any preset file skipped                       |
-| `bazhen agents rename <agent> <name>`                                            | Rename an agent; inside an agent, only itself                                                    |
+| `bazhen agents rename <agent> <name>`                                            | Rename an agent                                                                                  |
 | `bazhen agents wait <agent> idle\|ready\|ended\|<state>`                         | Wait until the agent is idle, running, closed or failed, or in a lifecycle state                 |
 | `bazhen agents send <agent> <text>\|--file …`                                    | Message an agent; inside an agent, also itself, as a note                                        |
 | `bazhen agents send <agent> <text> --reply`                                      | Inside an agent: send, then wait for that agent's reply                                          |
@@ -1026,7 +1026,7 @@ a turn ended, and the wait says so. `ready` is `running`, its harness up.
 
 `--reply` prints who replied and the reply's id, not its text, which arrives as mail. A reply is
 the first message the agent sends back after yours reached it: one it wrote before then crossed
-yours. Only the agent that sent a message may wait for its reply.
+yours.
 
 Each wait exits 0 when it happened; 1 when it can't now, as when the agent ended otherwise, the task
 was cancelled, or the last agent on the task closed or failed to start. A wait for `idle`, `ready`
@@ -1180,7 +1180,7 @@ The verbs the web client's agent controls use, for a terminal or a script:
 | `bazhen shells list [--all]`                                                                                                                                    | The shells neither closed nor failed, or with `--all` every one                                                                                                                                                                                                                                                                                                   |
 | `bazhen shells open [<agent> \| --dir …]`                                                                                                                       | A shell beside an agent, in its directory, else in `--dir` or where it runs                                                                                                                                                                                                                                                                                       |
 | `bazhen shells close <shell> [--confirm-busy] [--force]`                                                                                                        | Close a shell, named by its id or a name one open shell has, in any case                                                                                                                                                                                                                                                                                          |
-| `bazhen projects [list]`                                                                                                                                        | The projects you made, in your order, each with its id and its agents' folder                                                                                                                                                                                                                                                                                     |
+| `bazhen projects [list]`                                                                                                                                        | The projects made, in your order, each with its id and its agents' folder                                                                                                                                                                                                                                                                                         |
 | `bazhen projects add <name> <folder> [--no-worktrees]`                                                                                                          | Make a project: a name to start agents under and the folder they start in; `--no-worktrees` turns its worktrees off                                                                                                                                                                                                                                               |
 | `bazhen projects folder <project> <folder>`                                                                                                                     | Give a project, named by its name in any case or its id, another folder                                                                                                                                                                                                                                                                                           |
 | `bazhen projects prefix <project> <letters>`                                                                                                                    | Choose the 2 to 4 letters its new tasks' short ids start with, as `LK` in `LK-214`; those given stay. Add a project first if it is there only because agents are in it                                                                                                                                                                                            |
@@ -1192,10 +1192,10 @@ The verbs the web client's agent controls use, for a terminal or a script:
 | `bazhen events follow [--after <event>]`                                                                                                                        | Each event as it happens, until Ctrl-C; it tries again while the daemon is away                                                                                                                                                                                                                                                                                   |
 
 All but `shells list`, which only reads, `respawn`, `relaunch`, `signal`, a `close` with no option
-and those on worktrees are yours alone: the daemon refuses them to an agent, and the CLI prints its
-refusal. A command acts on the agent or shell as `/v1/state` shows it at that moment, by its id; if
-it moved on before the command arrived, the daemon refuses it as stale and the CLI doesn't send it
-again. Only a start whose call ended unanswered is asked after, as below.
+and those on projects and worktrees are yours alone: the daemon refuses them to an agent, and the
+CLI prints its refusal. A command acts on the agent or shell as `/v1/state` shows it at that moment,
+by its id; if it moved on before the command arrived, the daemon refuses it as stale and the CLI
+doesn't send it again. Only a start whose call ended unanswered is asked after, as below.
 Each exits 0 when done (or there was nothing to do), 1 when refused, 2 on a
 mistake in the command line, with nothing sent, and 3 when no daemon is running. `--json` prints the
 CLI's reading of the daemon's answer: `{ agentId, eventIds }`, and a launch's `terminalId`; for a

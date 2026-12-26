@@ -1,4 +1,4 @@
-//! The projects the human makes: a name to launch agents under and the folder they start in. An
+//! The projects: a name to launch agents under and the folder they start in. An
 //! agent keeps its project's name as the label it was launched with, so nothing here changes one.
 
 use axum::Extension;
