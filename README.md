@@ -205,7 +205,13 @@ and closing one leaves it. When another view drives at a different size, lines i
 can wrap and scroll differently. Web views use the holder's grid.
 
 A program that takes the mouse, as Claude Code's and Codex's full screens do, gets a drag in the web
-app too. To select its text in the page instead, hold Shift as you drag, or Option on a Mac, where a
+app too. What it copies goes to the clipboard of the device you are at, right after a key or a press
+in its terminal, one copy for each. Where the browser doesn't allow that, as it doesn't some seconds
+after the press, the terminal says so and offers Copy, except on a page served over plain HTTP from
+another machine, which has no clipboard. A program can't read the clipboard, and a text over 1 MB
+isn't copied. On a phone, Copy text in the key bar has what is on the screen.
+
+To select its text in the page instead, hold Shift as you drag, or Option on a Mac, where a
 Shift-drag is the program's as well. Then copy with Cmd+C on a Mac and Ctrl+Insert elsewhere, as
 Ctrl+C goes to the program. Select once the program has stopped printing: the selection stays where
 it is on the screen while the text moves under it.
@@ -215,9 +221,6 @@ and the prompt it is answering stays in view. In exchange:
 
 - its conversation isn't in the terminal's history, so `bazhen terminals screen --history` doesn't
   print it, and it is gone from the terminal once Codex exits
-- text you select by a plain drag, or copy with Codex's own keys, goes only to the clipboard of the
-  machine Codex runs on, if it has one. On another device, select and copy as above; on a phone, use
-  Copy text in the key bar, which has what is on the screen
 - a link you click opens on the machine Codex runs on as well
 - a wheel notch scrolls one line; `mouse_scroll_speed = 3` under `[tui]` makes it three, and a swipe
   on a phone three times as far

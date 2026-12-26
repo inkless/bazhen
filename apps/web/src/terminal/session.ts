@@ -13,6 +13,7 @@ import {
 } from "../client/terminal-stream.ts";
 import { type BarKey, barBytes, withCtrl } from "./bar-keys.ts";
 import { type BufferText, bufferText } from "./buffer-text.ts";
+import { type Copy, type Uncopied, takeWrites } from "./clipboard-write.ts";
 import { guardClose } from "./close-guard.ts";
 import { isDeliberate } from "./deliberate.ts";
 import { keepF6, xtermPlatform } from "./f6.ts";
@@ -56,6 +57,8 @@ export interface SessionOptions {
   readonly guardsClose: boolean;
   /** Whether the device has a long press, which then pastes on the cursor's line. */
   readonly holdsToPaste: boolean;
+  /** Read at each write a program makes to the clipboard; null where the page has none. */
+  readonly copy: () => Copy | null;
 }
 
 export interface SessionEvents {
@@ -66,6 +69,8 @@ export interface SessionEvents {
   sight(now: Sight): void;
   /** Whether the key bar's Ctrl is held for the next key. */
   ctrl(held: boolean): void;
+  /** What a program copied that didn't reach the clipboard, until the next key or press. */
+  uncopied(now: Uncopied | null): void;
 }
 
 export interface Session {
@@ -73,6 +78,8 @@ export interface Session {
   toLive(): void;
   /** Pans after the cursor again. */
   followCursor(): void;
+  /** Copies what a program's copy left out of the clipboard. */
+  copyAgain(): void;
   /** Its text as it is now. */
   text(): BufferText;
   /** Draws in another terminal set, on the same stream. */
@@ -113,6 +120,7 @@ export function openSession(
     lateFont,
     guardsClose,
     holdsToPaste,
+    copy,
   }: SessionOptions,
   events: SessionEvents,
 ): Session {
@@ -196,6 +204,8 @@ export function openSession(
   let grid: GridSize | null = null;
   let attached = false;
   let driving = false;
+  /** Whether what is being drawn is the screen a view opens on, not what the program prints now. */
+  let isReplay = true;
   /** Whether this view drives since a moment ago, so the grid of its size may be on its way. */
   let justTook = false;
   /** Whether the grid isn't the size this view would ask for. */
@@ -220,6 +230,11 @@ export function openSession(
   const room = followRoom(env, (size) => stream?.resize(size));
   room.measured(first);
   const holdsFocus = () => holdsTerminalFocus(term, document.activeElement);
+  const writes = takeWrites(host, term.parser, {
+    mayTake: () => driving && !isReplay && document.hasFocus() && holdsFocus(),
+    copy,
+    uncopied: (now) => events.uncopied(now),
+  });
   const presence = trackPresence(
     () => stream,
     () => term.modes.sendFocusMode,
@@ -243,6 +258,12 @@ export function openSession(
   });
   stream = openTerminalStream(env, terminalId, first, {
     status(status) {
+      // The snapshot is still being drawn as the view attaches.
+      if (!attached && status.kind === "attached") {
+        inTurn(() => {
+          isReplay = false;
+        });
+      }
       attached = status.kind === "attached";
       room.attached(attached);
       taking.attached(attached);
@@ -261,6 +282,7 @@ export function openSession(
     // Written in turn with the output, so each applies at its own place in the stream.
     snapshot: (historyLines) =>
       inTurn(() => {
+        isReplay = true;
         scroll.stopGlide();
         startSnapshot(term, historyLines);
       }),
@@ -384,6 +406,7 @@ export function openSession(
     presses.detach();
     releaseF6();
     releaseClose();
+    writes.release();
     host.removeEventListener("focusout", left);
     releaseInput();
     typed.dispose();
@@ -400,6 +423,7 @@ export function openSession(
       term.scrollToBottom();
     },
     followCursor: () => sight.followCursor(),
+    copyAgain: writes.again,
     text: () => bufferText(term.buffer.active),
     paint(next) {
       term.options.theme = terminalTheme(next);

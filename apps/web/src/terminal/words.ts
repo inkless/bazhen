@@ -1,4 +1,5 @@
 import type { BufferText } from "./buffer-text.ts";
+import { type Uncopied, beginning } from "./clipboard-write.ts";
 import type { Follow } from "./follow.ts";
 import type { Sight } from "./sight.ts";
 import type { GridSize, StreamStatus } from "../client/terminal-stream.ts";
@@ -62,6 +63,15 @@ export function gridWords(
     ...(sight.clipped && !sight.byHand ? ["follows the cursor"] : []),
   ];
   return how.length === 0 ? size : `${size} · ${how.join(", ")}`;
+}
+
+/** What the notice says of a copy that didn't reach the clipboard, with how its text begins. */
+export function uncopiedWords(uncopied: Uncopied): string {
+  if (uncopied === "too long") return "Not copied: the text is longer than 1 MB.";
+  const text = `“${beginning(uncopied.text)}”`;
+  return uncopied.canCopy
+    ? `Not copied yet: ${text}`
+    : `Not copied, as this page can't use the clipboard: ${text}`;
 }
 
 /** What the sheet with a terminal's text says of what isn't in it, or null when it all is. */
