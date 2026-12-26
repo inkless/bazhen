@@ -119,7 +119,11 @@ test("an agent is started in a project, as a Worker, in the project's folder", a
   // The button is beside the project's agents, so the dialog opens on it.
   const chosen = dialog.getByRole("button", { name: /^Project:/ });
   await expect(chosen).toContainText(project);
-  await expectWholeInView(dialog, "Lead", "Worker");
+  const plain = dialog.getByRole("radio", { name: /^Plain/ });
+  await expect(plain).toBeChecked();
+  await expectWholeInView(dialog, "Plain", "Lead");
+  const list = dialog.locator(".start-agent-preset-list");
+  expect(await list.evaluate((shown) => shown.scrollTop)).toBe(0);
   await chooseProject(page, dialog, "No project");
   await expect(dialog.getByRole("radio", { name: /^Plain/ })).toBeChecked();
   await expect(dialog.getByRole("radio", { name: /^Lead/ })).toBeEnabled();
@@ -130,6 +134,8 @@ test("an agent is started in a project, as a Worker, in the project's folder", a
   await expect(chosen).toBeFocused();
   await chooseProject(page, dialog, project);
   await expect(dialog.getByText(`Starts in ${folder}`)).toBeVisible();
+  await expect(plain).toBeChecked();
+  await dialog.getByText("Worker", { exact: true }).click();
   await expect(dialog.getByRole("radio", { name: /^Worker/ })).toBeChecked();
 
   await dialog.getByRole("button", { name: /^More/ }).click();
