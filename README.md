@@ -246,7 +246,15 @@ where it doesn't, they are off until you turn on Allow notifications in System S
 Notifications → Bazhen.
 
 Agents get the environment a new terminal tab would, minus Bazhen's, tmux's, harnesses' session
-and terminal-presentation variables. By default it is captured once, when `bazhen start` runs.
+and terminal-presentation variables, and `SSH_CONNECTION`, `SSH_CLIENT` and `SSH_TTY`, which name
+the login Bazhen was started over, not where you are. `passthrough` gives any of them back. By
+default the environment is captured once, when `bazhen start` runs.
+
+Codex's screen also gets `HC_TERMINAL_ID=bazhen`. While it is set to anything, Codex sends what you
+copy to its terminal as well as to the clipboard of the machine it runs on. When the pinned Codex
+moves, check that `tui/src/terminal_capabilities.rs` in its source still reads it. To see it, drag
+over text in Codex on a machine with a display: with the variable set Codex's output has the copy as
+`ESC ]52;c;`, and without it, and without the three above, it has none.
 
 With `agents.shell = "login"`, each agent starts through your login shell (`$SHELL -l -i`, which
 must be an absolute path), so your rc files run again at every launch, like a new tab. Be aware:

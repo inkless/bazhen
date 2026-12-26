@@ -46,6 +46,11 @@ pub(crate) const ENV_DENYLIST: &[&str] = &[
     "KITTY_*",
     "WEZTERM_*",
     "VSCODE_*",
+    // The login the daemon was started over, not where the person is: Claude Code copies to the
+    // machine's own clipboard only without them. SSH_AUTH_SOCK is the user's agent, and stays.
+    "SSH_CONNECTION",
+    "SSH_CLIENT",
+    "SSH_TTY",
     // Shell internals.
     "PWD",
     "OLDPWD",
@@ -426,6 +431,18 @@ mod tests {
             ("AI_AGENT", "x"),
         ];
         assert_eq!(kept(&stripped, &EnvRules::default()), Env::new());
+    }
+
+    #[test]
+    fn strips_the_ssh_connection_the_daemon_was_started_over_unless_passed_through() {
+        let ssh = [
+            ("SSH_CONNECTION", "192.0.2.1 50000 192.0.2.2 22"),
+            ("SSH_CLIENT", "192.0.2.1 50000 22"),
+            ("SSH_TTY", "/dev/pts/0"),
+        ];
+        assert_eq!(kept(&ssh, &EnvRules::default()), Env::new());
+        let passed = rules(&[], &["SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY"]);
+        assert_eq!(kept(&ssh, &passed), env(&ssh));
     }
 
     #[test]

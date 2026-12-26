@@ -1776,7 +1776,11 @@ fn started(spec: Result<LaunchSpec, LaunchError>) -> Value {
                     json!({ "kind": "codex-thread", "id": s.id })
                 }),
             });
-            assert_eq!(spec.env, []);
+            // The TypeScript adapter set nothing here.
+            assert_eq!(
+                spec.env,
+                [("HC_TERMINAL_ID".to_owned(), "bazhen".to_owned())]
+            );
             if let Some(theme) = spec.theme {
                 out["theme"] = json!(if theme == TuiTheme::Light {
                     "light"
@@ -2345,7 +2349,8 @@ fn sends_only_the_approval_policies_and_sandboxes_the_pinned_codex_takes() {
     assert_eq!(
         package["devDependencies"]["@openai/codex"], CODEX_TAKES.codex,
         "CODEX_TAKES lists what another Codex than the pinned one takes: check each value against \
-         the pinned Codex's --help and update it"
+         the pinned Codex's --help and update it, and check as README says that it still reads \
+         HC_TERMINAL_ID"
     );
     let untaken: Vec<_> = PermissionMode::ALL
         .into_iter()

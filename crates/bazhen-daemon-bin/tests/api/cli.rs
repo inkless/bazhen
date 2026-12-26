@@ -312,6 +312,7 @@ fn runs_in_slash_keeps_a_parent_sessions_variables_from_agents_counts_them_in_do
         .cli_start(&[
             ("CLAUDECODE", "sentinel-value-never-shown"),
             ("ITERM_PROFILE", "kept-by-config"),
+            ("SSH_CONNECTION", "192.0.2.1 50000 192.0.2.2 22"),
         ])
         .unwrap();
     assert_eq!(started.code, Some(0), "{}", printed(&started));
@@ -329,6 +330,7 @@ fn runs_in_slash_keeps_a_parent_sessions_variables_from_agents_counts_them_in_do
             cwd,
             env.remove("CLAUDECODE"),
             env.remove("ITERM_PROFILE"),
+            env.remove("SSH_CONNECTION"),
             doctor.code,
             [
                 "CLAUDECODE 1".to_owned(),
@@ -345,6 +347,7 @@ fn runs_in_slash_keeps_a_parent_sessions_variables_from_agents_counts_them_in_do
             "/".into(),
             None,
             Some("kept-by-config".to_owned()),
+            None,
             Some(0),
             [true; 4],
             false,
