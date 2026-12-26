@@ -1,6 +1,6 @@
 /* The regions by size class (docs/app-architecture.md §7), at the mockup's widths: layout
    constants, not tokens. The fleet rail is 340px when large and 312px when expanded; Details
-   beside the work 372px; where they are panels, either can be hidden. Below large, Details is a
+   beside the work 372px until resized; where they are panels, either can be hidden. Below large, Details is a
    420px sheet; below expanded, the rail is a 344px drawer too, opened from a 76px strip it sits
    beside; compact is one column of tabs. */
 /* The page is the part of the window the user sees, and the document never scrolls: a soft
@@ -9,6 +9,8 @@
 :root {
   --app-top: 0px;
   --app-height: 100dvh;
+  /* What the person made it, from script. */
+  --details-width: 372px;
 }
 
 html,
@@ -58,7 +60,7 @@ body {
 
 .bz-shell[data-size="large"] {
   grid-template-columns: calc(340px + var(--edge-left)) minmax(0, 1fr) calc(
-      372px + var(--edge-right)
+      var(--details-width) + var(--edge-right)
     );
 }
 
@@ -72,7 +74,7 @@ body {
 
 /* A rail that is hidden, or that the screen goes without, gives its column to the centre. */
 .bz-shell[data-size="large"][data-rail="hidden"] {
-  grid-template-columns: minmax(0, 1fr) calc(372px + var(--edge-right));
+  grid-template-columns: minmax(0, 1fr) calc(var(--details-width) + var(--edge-right));
 }
 
 .bz-shell[data-size="large"][data-rail="hidden"][data-details="hidden"],
@@ -201,6 +203,7 @@ body {
 }
 
 .bz-shell-details {
+  position: relative;
   display: flex;
   flex-direction: column;
   min-block-size: 0;

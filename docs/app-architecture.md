@@ -102,11 +102,11 @@ terminal/       xterm.js and its stream: a widget the Agent and Shell screens em
 
 Three kinds, kept apart:
 
-| Kind                | Examples                                                                         | Where it lives                                                                               | Survives                                          |
-| ------------------- | -------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------- |
-| **Server state**    | Agents, shells, Needs-you items, tasks                                           | `store/`: one store per open view                                                            | Nothing: rebuilt from the daemon on every connect |
-| **UI state**        | Which row is selected, a menu open, a form's draft                               | The component that owns it, or `shell/` when two screens share it                            | Nothing                                           |
-| **Persisted state** | Theme, current project, dock layout, the terminal's key map, notification choice | Per device: device storage. Per person: the daemon's settings, which come in as server state | Reloads                                           |
+| Kind                | Examples                                                                                               | Where it lives                                                                               | Survives                                          |
+| ------------------- | ------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| **Server state**    | Agents, shells, Needs-you items, tasks                                                                 | `store/`: one store per open view                                                            | Nothing: rebuilt from the daemon on every connect |
+| **UI state**        | Which row is selected, a menu open, a form's draft                                                     | The component that owns it, or `shell/` when two screens share it                            | Nothing                                           |
+| **Persisted state** | Theme, current project, dock layout, the width of Details, the terminal's key map, notification choice | Per device: device storage. Per person: the daemon's settings, which come in as server state | Reloads                                           |
 
 **The store is ours.** Each open view's store holds the applied body, an id-to-row map and the id
 order beside it, and a listener set per key, read through `useSyncExternalStore` with selectors.
@@ -442,7 +442,8 @@ web-ui's `sizeClass()` in `viewport.ts`, read only by `shell/`, through `useSize
 decides which regions show and how. At every size but compact a top bar runs over them, with the
 project switcher and the ways to Needs you, with how many are open, Tasks, Go to, the shortcut list and Settings; the drawer covers it, so it
 has a Keys button too, and compact's Fleet tab has the switcher, with a link to Settings beside it. Large sets the rail, the centre and Details side by side, and
-Details can be hidden there; expanded puts Details in a sheet; medium puts the rail in a drawer too,
+Details can be hidden there, and resized by their edge, to one width for every screen: what is beside them, a terminal
+above all, is laid out again once, as the edge is let go, and keeps about 60 columns (`shell/details-width.tsx`); expanded puts Details in a sheet; medium puts the rail in a drawer too,
 opened from a strip beside the centre; compact shows one region at a time over
 tabs at its foot: Needs you, Fleet, the agent or shell opened last, and Tasks, whose tab holds a
 task's page too and goes from it to the list. Settings takes the agent's tab while it is open.

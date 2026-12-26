@@ -5,6 +5,11 @@
   overflow-wrap: anywhere;
 }
 
+/* No longer a line than is easy to read; a table and code take what room there is. */
+.md > :not(.md-table, .md-block) {
+  max-inline-size: 680px;
+}
+
 .md > :first-child {
   margin-block-start: 0;
 }

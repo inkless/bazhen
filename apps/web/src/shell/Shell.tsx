@@ -54,6 +54,7 @@ import { navigate, RouteLink, useMove, usePath, useRoute } from "./router.tsx";
 import { HOME, pathOf, type Route, type RouteName } from "./routes.ts";
 import { scrollPaneIn } from "./ScrollPane.tsx";
 import { useSizeClass } from "./size.ts";
+import { DetailsEdge, useDetailsWidth } from "./details-width.tsx";
 import { useSettingsProblemsToast } from "./settings-problems.ts";
 import { ToastsProvider } from "./toasts.tsx";
 
@@ -276,7 +277,7 @@ function tabOf(route: Route | undefined): Tab {
  * Medium: the rail too, in a drawer opened from a strip. Compact: one region
  * at a time, with tabs at the foot, each landmark beside the tabs, not in `main`; a terminal's own
  * line opens its screen's Details in the screen's place. Where the rail and Details are panels, each can be hidden, and a button
- * over the centre shows it again. A route whose screen has no Details shows none, and one whose
+ * over the centre shows it again; the edge of Details resizes them. A route whose screen has no Details shows none, and one whose
  * screen goes without the rail shows no rail, strip or drawer. The centre shows
  * the screen the page's route names, or says no screen is there.
  */
@@ -583,6 +584,7 @@ function Frame({
   const detailsInSheet = size === "medium" || size === "expanded";
   const railShown = hasRail && (railInDrawer || !railHidden);
   const railButton = hasRail && !railShown;
+  const detailsWidth = useDetailsWidth(railShown);
   const detailsOf = route === undefined ? undefined : screens[route.name].details;
   const detailsBody = route !== undefined && (
     <FrameContext value={ways}>{detailsOf?.(route)}</FrameContext>
@@ -857,6 +859,7 @@ function Frame({
       data-size={size}
       data-rail={railShown ? undefined : "hidden"}
       data-details={detailsShown ? undefined : "hidden"}
+      style={detailsWidth.style}
     >
       <TopBar
         goTo={goToButton}
@@ -918,6 +921,7 @@ function Frame({
               ref={details}
               className="bz-shell-details"
             >
+              <DetailsEdge {...detailsWidth} />
               <div className="bz-shell-details-head">
                 <h2 className="bz-shell-details-title">Details</h2>
                 <Button

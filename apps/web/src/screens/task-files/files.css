@@ -48,15 +48,22 @@
   background: var(--color-surface-hover);
 }
 
+/* The name and what is said of the file share a line where both fit. */
 .reader-title {
   position: relative;
+  display: flex;
   flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--space-12);
   align-content: center;
   min-inline-size: 0;
   min-block-size: var(--size-hit-min);
 }
 
 .reader-title h1 {
+  min-inline-size: 0;
+  max-inline-size: 100%;
   margin: 0;
   overflow-wrap: anywhere;
   font: var(--typography-title);
@@ -110,7 +117,10 @@
 
 .reader-title p {
   display: flex;
+  flex: 1 1 240px;
   flex-wrap: wrap;
+  align-items: center;
+  min-inline-size: 0;
   column-gap: var(--space-8);
   margin: 0;
   color: var(--color-text-muted);
@@ -122,6 +132,11 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.reader-title p > span:first-child {
+  flex: 1 1 60px;
+  max-inline-size: max-content;
 }
 
 .reader-facts {
@@ -237,7 +252,6 @@ button.reader-file {
 
 .reader-page {
   box-sizing: border-box;
-  max-inline-size: 860px;
   padding: var(--space-16) var(--space-16) var(--space-24);
 }
 
