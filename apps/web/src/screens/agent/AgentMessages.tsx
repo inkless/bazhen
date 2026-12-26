@@ -38,7 +38,7 @@ const whyNone = (count: number, isMore: boolean) => {
   return isMore ? "None among its latest messages." : "None yet.";
 };
 
-/** What the agent and others sent each other, folded under how many and how lately. */
+/** What the agent, others and the person sent each other, folded under how many and how lately. */
 export function AgentMessages({
   messages,
   count,
@@ -72,8 +72,8 @@ export function AgentMessages({
       {open && (
         <div id={id} className="agent-messages-body">
           <p className="agent-note">
-            What this agent and others sent each other, and what Bazhen told it. To talk to this
-            agent, type in its terminal.
+            What this agent and others sent each other, and what Bazhen and you sent it. To talk to
+            this agent, type in its terminal: that isn't listed.
           </p>
           {isReading && <p>Reading those sent through Bazhen…</p>}
           {unread !== null && (

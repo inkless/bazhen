@@ -123,9 +123,9 @@ export const Renaming = () => (
   </Pressed>
 );
 
-/** The messages open: from Bazhen, to itself, and one each waiting, refused and not delivered. */
+/** The messages open: from the person, from Bazhen, to itself, and one each waiting, refused and not delivered. */
 export const Messages = () => (
-  <Pressed names={["Agent messages 6 · last 10s"]}>
+  <Pressed names={["Agent messages 7 · last 10s"]}>
     <Panel {...agentDetails({ mail: mailOf(EVERY_MESSAGE) })} />
   </Pressed>
 );

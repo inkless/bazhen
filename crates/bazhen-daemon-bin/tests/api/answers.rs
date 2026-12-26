@@ -1,11 +1,14 @@
-//! An agent that asks the human and ends its turn: the answer wakes it, once, whether the daemon
+//! An agent that asks the human and ends its turn: the answer says who gave it and to which
+//! question, and wakes it, once, whether the daemon
 //! ran on meanwhile or was started again; and so does a dismissal, which answers nothing, and its
 //! undo.
 
 use std::time::Duration;
 
 use bazhen_protocol::agents::ActivityValue;
-use bazhen_protocol::mail::{MailboxState, ReplyAttentionResponse};
+use bazhen_protocol::mail::{
+    AgentMessagesResponse, MailboxState, MessageSender, ReplyAttentionResponse,
+};
 use bazhen_testkit::fake_anthropic::FakeAnthropic;
 use bazhen_testkit::fake_responses::FakeResponses;
 use serde_json::json;
@@ -91,6 +94,53 @@ fn turns_on_each(
         .filter_map(|request| SENT.into_iter().rfind(|sent| request.contains(sent)))
         .collect();
     Ok([first, second].map(|answer| latest.iter().filter(|sent| **sent == answer).count()))
+}
+
+/// Whether the model got, once the human answered the idle `agent`'s question with "ok", who
+/// answered, which question and "ok"; and what the agent's messages then hold of the human's.
+fn told_and_listed(
+    daemon: &Daemon,
+    agent: &str,
+    requests: &dyn Fn() -> Vec<String>,
+) -> Res<(bool, Vec<String>)> {
+    let question = "Change only line 3, then mark the task done?";
+    let item = asks(daemon, agent, question)?;
+    if !answered(daemon, &item, "ok", WAKES)? {
+        return Ok((false, vec![]));
+    }
+    let told = json!(format!(
+        "The human answered \"{question}\" ({item}). In their words, each line quoted:\n> ok"
+    ))
+    .to_string();
+    let told = told.trim_matches('"');
+    let is_told = requests().iter().any(|request| request.contains(told));
+    let held: AgentMessagesResponse = daemon
+        .call("GET", &format!("/v1/agents/{agent}/messages"), None::<&()>)?
+        .json()?;
+    let listed = held
+        .messages
+        .into_iter()
+        .filter(|message| message.sender == MessageSender::Human)
+        .map(|message| message.text)
+        .collect();
+    Ok((is_told, listed))
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn an_answer_tells_the_agent_that_the_human_gave_it_to_which_question_and_is_listed_as_typed() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeAnthropic::start().unwrap();
+    let daemon = Daemon::start_with(&[("ANTHROPIC_BASE_URL", model.url())]).unwrap();
+    let run = || {
+        let agent = daemon.launch_up("asker")?.agent_id.to_string();
+        told_and_listed(&daemon, &agent, &|| model.requests())
+    };
+    let answer = run();
+    assert_eq!(
+        daemon.explained(answer).unwrap(),
+        (true, vec!["ok".to_owned()])
+    );
 }
 
 /// Which of these reach the model once the idle `agent` has asked: that the human dismissed the

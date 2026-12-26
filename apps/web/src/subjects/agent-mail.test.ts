@@ -198,15 +198,17 @@ describe("useAgentMail", () => {
     ]);
   });
 
-  it("leaves out, and doesn't count, what the person sent and what they may have", async () => {
+  it("lists what the person answered or sent as from you, in the words they typed", async () => {
     const { last } = await reading(
-      holding(
-        mail(1, { sender: { kind: "human" } }),
-        mail(2, { sender: { kind: "unknown" } }),
-        mail(3),
-      ),
+      holding(mail(1), mail(2, { sender: { kind: "human" }, text: "ok" })),
     );
-    expect([summaries(last()), last()?.count]).toEqual([["mail 3"], 1]);
+    const listed = last()?.messages.map((m) => [m.direction, m.otherLabel, m.summary]);
+    expect([listed?.[0], last()?.count]).toEqual([["received", "you", "ok"], 2]);
+  });
+
+  it("leaves out, and doesn't count, what nobody knows the sender of", async () => {
+    const { last } = await reading(holding(mail(1, { sender: { kind: "unknown" } }), mail(2)));
+    expect([summaries(last()), last()?.count]).toEqual([["mail 2"], 1]);
   });
 
   it("says who each message is with: another agent, Bazhen, or itself", async () => {

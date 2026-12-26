@@ -56,6 +56,7 @@ describe("AgentMessages", () => {
       [...box.querySelectorAll(".agent-message-head")].map((head) => head.textContent),
     ).toEqual([
       "From agent @lark-lead10sWaiting",
+      "From you20s",
       "From Bazhen1m",
       "From agent @lark-lead30s",
       "To agent @lark-rev10mNot accepted",

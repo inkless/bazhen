@@ -434,7 +434,8 @@ done about it now:
   an under-development setting; otherwise Codex refuses the question before it reaches Bazhen.
   MCP servers' elicitations and permission requests are answered in the terminal.
 - **Failed turns**, **mail that couldn't be delivered**, and what an agent raises: Reply (sent to
-  the agent as a message), Send the message again, or Dismiss.
+  the agent as a message, which says that you answered and what), Send the message again, or
+  Dismiss. What you replied is also listed under Agent messages in the agent's Details.
 
 ## Programs you confirm
 
