@@ -1368,13 +1368,6 @@ const CLAUDE: &str = concat!(
     "/tests/api/node_modules/.bin/claude"
 );
 
-/// Keeps Claude Code to the stand-in: it asks Anthropic's own servers about the account too, and
-/// gives up once they refuse a made-up one.
-pub(crate) const NO_WAY_OUT: [(&str, &str); 2] = [
-    ("HTTPS_PROXY", "http://127.0.0.1:9"),
-    ("NO_PROXY", "127.0.0.1"),
-];
-
 /// The key Claude Code is given, which no model server checks.
 const DUMMY_KEY: &str = "sk-ant-api-tests-00000000000000000000000000";
 
@@ -1408,6 +1401,10 @@ fn claude_home(dir: &Path, trusted: &str) -> Res<Vec<(&'static str, String)>> {
         ("CLAUDE_CONFIG_DIR", dir.display().to_string()),
         ("ANTHROPIC_API_KEY", DUMMY_KEY.to_owned()),
         ("ANTHROPIC_BASE_URL", "http://127.0.0.1:9".to_owned()),
+        // Whatever the base URL, it asks Anthropic's own servers about the account too, and can give
+        // up once they refuse a made-up one: a proxy where nothing listens keeps it from them.
+        ("HTTPS_PROXY", "http://127.0.0.1:9".to_owned()),
+        ("NO_PROXY", "127.0.0.1".to_owned()),
         ("DISABLE_AUTOUPDATER", "1".to_owned()),
         // Without this, Claude Code fetches feature flags where it has a network, and what it does
         // can change from one day to the next at the same version.
