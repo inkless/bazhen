@@ -179,6 +179,23 @@ pub trait Harness: Send + Sync {
     fn accepts_mail(&self, agent: &AgentRef<'_>) -> Result<(), MailRefusal>;
     /// Hands one message to a harness that takes mail by push.
     fn push<'a>(&'a self, mail: &'a Outgoing<'a>, port: &'a dyn PushPort) -> BoxFuture<'a, Pushed>;
+    /// Has the harness's server go on with the mail it holds for `session`, asked once each time
+    /// the session's agent has started: one whose turn the daemon ended waits with it until
+    /// something else starts a turn. Only where what it holds first is one of `handed`, the ids of
+    /// the agent's messages it took: anything else there is the user's to go on with.
+    ///
+    /// # Errors
+    ///
+    /// Why the mail may still wait. That there is nothing to go on with, or a turn runs already, is
+    /// none.
+    fn go_on<'a>(
+        &'a self,
+        _session: &'a SessionRef,
+        _handed: &'a [String],
+        _channel: &'a dyn ChannelPort,
+    ) -> BoxFuture<'a, Result<(), StillWaits>> {
+        Box::pin(async { Ok(()) })
+    }
     /// The answer to a report the daemon held, once it is resolved.
     fn answer(&self, to: &Pending<'_>, with: Resolution<'_>) -> Answer;
     /// What tells the agent `why` the request `to` is denied, sent before the denial; none where
@@ -290,6 +307,15 @@ pub trait ChannelPort: Send + Sync {
 pub struct ChannelError {
     pub kind: ChannelErrorKind,
     pub message: String,
+}
+
+/// Why a harness's server may not have gone on with the mail it holds, for the log: in words of
+/// ours alone, as the server's own may quote a message.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StillWaits {
+    pub why: &'static str,
+    /// Whether asking again may help.
+    pub again: bool,
 }
 
 /// Whether the server refused a request, or it failed some other way.

@@ -1,7 +1,7 @@
 //! The Codex adapter, read against what the TypeScript daemon made of the same messages.
 
 use super::*;
-use crate::{ChannelError, ChannelErrorKind, Output, RunError, SessionRef, Waiting};
+use crate::{ChannelError, ChannelErrorKind, Output, RunError, SessionRef, StillWaits, Waiting};
 use bazhen_core::cost::{Spend, Spent};
 use bazhen_protocol::agents::{ExternalRefKind, PermissionMode, UsageLimit};
 use bazhen_protocol::ids::{AgentId, EnvironmentId};
@@ -1740,6 +1740,156 @@ pub(super) fn ready<T>(mut future: BoxFuture<'_, T>) -> T {
         std::task::Poll::Ready(value) => value,
         std::task::Poll::Pending => panic!("the fakes never wait"),
     }
+}
+
+/// What Codex is asked to go on with the mail `handed` of [`GOES_ON`], whose queue it lists as
+/// `queue`, and what comes of it; `start` is its answer to the start.
+fn gone_on(queue: &Value, start: &Value, handed: &[&str]) -> (Vec<Value>, Result<(), StillWaits>) {
+    let server = Server::new(json!({
+        "thread/queue/list": { "data": queue, "nextCursor": null },
+        "thread/queue/start": start,
+    }));
+    let handed: Vec<String> = handed.iter().map(|id| (*id).to_owned()).collect();
+    let done = ready(Box::pin(launch::go_on(GOES_ON, &handed, &server)));
+    let sent = server.sent.lock().unwrap().clone();
+    (sent, done)
+}
+
+const GOES_ON: &str = "t-goes-on";
+const MAIL: &str = "msg_01a2b4285c197dada586405d77f19dde";
+
+/// One message in a thread's queue, as Codex lists it.
+fn in_queue(id: &str, text: &str) -> Value {
+    json!({
+        "id": id,
+        "clientUserMessageId": "c-1",
+        "input": [{ "type": "text", "text": text, "text_elements": [] }],
+        "responsesapiClientMetadata": null,
+    })
+}
+
+fn listed_first() -> Value {
+    json!({ "method": "thread/queue/list", "params": { "threadId": GOES_ON, "limit": 1 } })
+}
+
+#[test]
+fn starts_the_first_message_of_a_queue_by_its_id_where_it_is_the_agents_mail() {
+    let queue = json!([in_queue("q-1", &mail::message_text(MAIL, "go on"))]);
+    let start = json!({ "method": "thread/queue/start",
+        "params": { "threadId": GOES_ON, "queuedSubmissionId": "q-1" } });
+    assert_eq!(
+        gone_on(&queue, &json!({ "turn": {} }), &["msg_other", MAIL]),
+        (vec![listed_first(), start], Ok(()))
+    );
+}
+
+#[test]
+fn leaves_a_queue_alone_whose_first_message_isnt_the_agents_mail() {
+    let own = mail::message_text(MAIL, "go on");
+    let queues = [
+        ("empty", json!([]), MAIL),
+        (
+            "the user's",
+            json!([in_queue("q-1", "do this next"), in_queue("q-2", &own)]),
+            MAIL,
+        ),
+        (
+            "another agent's",
+            json!([in_queue("q-1", &own)]),
+            "msg_other",
+        ),
+    ];
+    for (whose, queue, handed) in queues {
+        assert_eq!(
+            gone_on(&queue, &json!({ "turn": {} }), &[handed]),
+            (vec![listed_first()], Ok(())),
+            "{whose}"
+        );
+    }
+}
+
+#[test]
+fn tells_of_a_queue_it_cant_read() {
+    let unread = StillWaits {
+        why: "Codex listed its queue in a form Bazhen can't read",
+        again: false,
+    };
+    for queue in [json!(null), json!({}), json!([{ "input": [] }])] {
+        assert_eq!(
+            gone_on(&queue, &json!({ "turn": {} }), &[MAIL]),
+            (vec![listed_first()], Err(unread)),
+            "{queue}"
+        );
+    }
+}
+
+#[test]
+fn asks_again_only_where_the_request_to_go_on_failed() {
+    let own = json!([in_queue("q-1", &mail::message_text(MAIL, "go on"))]);
+    let (_, failed) = gone_on(&own, &json!("closed"), &[MAIL]);
+    let refused = ready(Box::pin(launch::go_on(
+        GOES_ON,
+        &[MAIL.to_owned()],
+        &Refuses("unknown variant"),
+    )));
+    assert_eq!(
+        [failed, refused].map(|done| done.map_err(|waits| waits.again)),
+        [Err(true), Err(false)]
+    );
+}
+
+/// A server that refuses each request with `why`.
+struct Refuses(&'static str);
+
+impl ChannelPort for Refuses {
+    fn request<'a>(
+        &'a self,
+        _method: &'a str,
+        _params: Value,
+    ) -> BoxFuture<'a, Result<Value, ChannelError>> {
+        Box::pin(std::future::ready(Err(ChannelError {
+            kind: ChannelErrorKind::Refused,
+            message: self.0.to_owned(),
+        })))
+    }
+
+    fn request_within<'a>(
+        &'a self,
+        method: &'a str,
+        params: Value,
+        _within: Duration,
+    ) -> BoxFuture<'a, Result<Value, ChannelError>> {
+        self.request(method, params)
+    }
+
+    fn notify<'a>(
+        &'a self,
+        method: &'a str,
+        _params: Value,
+    ) -> BoxFuture<'a, Result<(), ChannelError>> {
+        panic!("nothing sends a {method} notification")
+    }
+}
+
+#[test]
+fn tells_only_a_refusal_to_go_on_that_isnt_for_having_nothing_to_start() {
+    let refusals = [
+        ("thread not found: t-goes-on", false),
+        ("resume the thread before starting a queued message", false),
+        ("thread already has an active or pending turn", false),
+        ("queue is empty", false),
+        ("queued submission not found: q-1", false),
+        ("unknown variant `thread/queue/list`", true),
+    ];
+    let told = refusals.map(|(why, _)| {
+        let done = ready(Box::pin(launch::go_on(
+            GOES_ON,
+            &[MAIL.to_owned()],
+            &Refuses(why),
+        )));
+        (why, done.is_err())
+    });
+    assert_eq!(told, refusals);
 }
 
 /// A fixture case's launch options as the daemon asks for them.

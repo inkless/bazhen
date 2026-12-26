@@ -26,7 +26,7 @@ use crate::{
     IngestContext, Ingested, Key, Keyed, LaunchError, LaunchRequest, LaunchSpec, LauncherFile,
     LimitStop, Listen, MailRefusal, Model, Observed, Outgoing, PastSession, Pending, PushPort,
     Pushed, ReadySource, Reply, Report, Resolution, RunPort, ServerCall, Session, SessionKey,
-    Settled, ToolKey, Why,
+    SessionRef, Settled, StillWaits, ToolKey, Why,
 };
 use approvals::Asking;
 use bazhen_core::cost::Spent;
@@ -651,6 +651,15 @@ impl Harness for Codex {
 
     fn push<'a>(&'a self, mail: &'a Outgoing<'a>, port: &'a dyn PushPort) -> BoxFuture<'a, Pushed> {
         Box::pin(self.starts.push(mail, port))
+    }
+
+    fn go_on<'a>(
+        &'a self,
+        session: &'a SessionRef,
+        handed: &'a [String],
+        channel: &'a dyn ChannelPort,
+    ) -> BoxFuture<'a, Result<(), StillWaits>> {
+        Box::pin(launch::go_on(&session.id, handed, channel))
     }
 
     fn answer(&self, to: &Pending<'_>, with: Resolution<'_>) -> Answer {

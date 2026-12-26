@@ -998,6 +998,12 @@ whose session answers to the name it was sent to, the name that agent was last s
 app lists both kinds under Agent messages in an agent's Details, with what Bazhen told it, but not
 what you sent it.
 
+Codex keeps the messages sent to its agent in a queue of the conversation's, and takes the next one
+as each turn completes. It holds that queue after a turn that was interrupted. When a Codex agent
+starts again, Bazhen has Codex go on with the messages it still holds for it. Two things stay as
+Codex has them: after you press Esc in a running agent, messages wait until you go on or the agent
+starts again, and behind a message of your own that comes first in the queue, until you go on.
+
 A Codex agent calls the same verbs as tools (`agents_list`, `tasks_start`, …) of `bazhen mcp`, an
 MCP server Bazhen gives each of its threads: a command in Codex's `workspace-write` sandbox can't
 reach the daemon's socket, and Codex runs the server outside the sandbox. So a tool reads no file

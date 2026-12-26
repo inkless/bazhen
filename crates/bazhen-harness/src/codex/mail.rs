@@ -40,6 +40,39 @@ pub(super) fn read_user_message(method: &str, params: &Js) -> Option<UserMessage
     })
 }
 
+/// What a thread's queue holds first, from a `thread/queue/list`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct QueuedFirst {
+    /// Codex's own id of it.
+    pub(super) id: String,
+    /// None for one that isn't Bazhen's.
+    pub(super) message_id: Option<String>,
+}
+
+/// A thread's queue in a form that can't be read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct Unreadable;
+
+/// The first of the queue `listed` gives, none where it is empty.
+pub(super) fn read_queued_first(listed: &Js) -> Result<Option<QueuedFirst>, Unreadable> {
+    let Some(Js::Array(data)) = listed.field("data") else {
+        return Err(Unreadable);
+    };
+    let Some(first) = data.first() else {
+        return Ok(None);
+    };
+    let text = match first.field("input") {
+        Some(Js::Array(input)) => input
+            .first()
+            .and_then(|part| optional_string(part, "text").ok().flatten()),
+        _ => None,
+    };
+    Ok(Some(QueuedFirst {
+        id: string(first, "id").ok_or(Unreadable)?.to_owned(),
+        message_id: text.and_then(leading_mail_id).map(str::to_owned),
+    }))
+}
+
 /// A message's text as the agent reads it. It always carries the message's id, so the turn that
 /// takes it can be matched to it, whenever and however Codex delivers it (foundation-design §5.8).
 pub(super) fn message_text(id: &str, body: &str) -> String {

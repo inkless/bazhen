@@ -4420,6 +4420,197 @@ fn lets_go_again_of_the_thread_of_an_agent_whose_start_again_was_refused() {
     }
 }
 
+/// The fixture's agent starts, and its harness says it is up.
+async fn comes_up(f: &Fixture) {
+    set_now(f, "state = 'starting'").await;
+    let up = bazhen_protocol::agent_events::AgentReady {
+        sign: bazhen_protocol::agent_events::ReadySign::CodexTitle,
+    };
+    records(f, &f.agent, AgentChange::Ready(up)).await;
+}
+
+/// A thread's queue as Codex lists it, `mail` of Bazhen's its first message; empty without.
+fn queue_of(mail: Option<&MessageId>) -> Value {
+    let data: Vec<Value> = mail
+        .map(|mail| {
+            let text = format!("{}\nhello", bazhen_core::mail::mail_label(mail.as_str()));
+            json!({ "id": "q-1", "clientUserMessageId": "c-1", "input": [{ "type": "text", "text": text }] })
+        })
+        .into_iter()
+        .collect();
+    json!({ "data": data, "nextCursor": null })
+}
+
+/// Answers `asked` with `result`: the method asked.
+async fn answering(server: &mut Server, asked: &Value, result: Value) -> Value {
+    say(server, json!({ "id": asked["id"], "result": result })).await;
+    asked["method"].clone()
+}
+
+/// The methods the daemon asks until it asks nothing for [`KEPT`], each answered with nothing in it.
+async fn asked_until_quiet(server: &mut Server) -> Vec<Value> {
+    let mut asked = Vec::new();
+    while let Ok(next) = tokio::time::timeout(KEPT, crate::testing::heard(server)).await {
+        asked.push(answering(server, &next, json!({})).await);
+    }
+    asked
+}
+
+#[test]
+fn has_codex_go_on_with_the_mail_it_holds_once_its_agent_started() {
+    let (f, queues) = quick(100, 500);
+    let held = f.queued(&f.agent, true);
+    let (start, more) = runtime().block_on(async {
+        let mut server = releasing_up(&f).await;
+        comes_up(&f).await;
+        let list = told(&mut server).await;
+        let asked = (json!("thread/queue/list"), json!(STUB_SESSION));
+        assert_eq!(asked_of(&list), asked);
+        answering(&mut server, &list, queue_of(Some(&held))).await;
+        let start = told(&mut server).await;
+        answering(&mut server, &start, json!({ "turn": {} })).await;
+        (start, !quiet(&mut server).await)
+    });
+    assert_eq!(start["method"], "thread/queue/start");
+    assert_eq!(
+        start["params"],
+        json!({ "threadId": STUB_SESSION, "queuedSubmissionId": "q-1" })
+    );
+    assert!(!more, "asked again");
+    assert_eq!(queues.0.lock().unwrap().len(), 0);
+}
+
+#[test]
+fn hands_an_agents_waiting_mail_over_before_codex_goes_on_with_it() {
+    let (f, queues) = quick(100, 500);
+    f.queued(&f.agent, false);
+    let (list, pushed) = runtime().block_on(async {
+        // Not up as the daemon connects, so that its mail still waits as it starts.
+        set_now(&f, "state = 'starting'").await;
+        let mut server = releasing_up(&f).await;
+        assert_eq!(queues.0.lock().unwrap().len(), 0, "pushed before it was up");
+        comes_up(&f).await;
+        let list = told(&mut server).await;
+        (list, queues.0.lock().unwrap().len())
+    });
+    assert_eq!((&list["method"], pushed), (&json!("thread/queue/list"), 1));
+}
+
+#[test]
+fn asks_codex_to_go_on_once_for_each_of_two_starts_close_together_and_starts_a_message_once() {
+    let (f, _queues) = quick(100, 500);
+    let held = f.queued(&f.agent, true);
+    let asked = runtime().block_on(async {
+        let mut server = releasing_up(&f).await;
+        comes_up(&f).await;
+        let list = told(&mut server).await;
+        // Started again before Codex has answered for the first start.
+        comes_up(&f).await;
+        let mut asked = vec![answering(&mut server, &list, queue_of(Some(&held))).await];
+        let start = told(&mut server).await;
+        asked.push(answering(&mut server, &start, json!({ "turn": {} })).await);
+        let again = told(&mut server).await;
+        asked.push(answering(&mut server, &again, queue_of(None)).await);
+        assert!(quiet(&mut server).await, "asked after an empty queue");
+        asked
+    });
+    assert_eq!(
+        asked,
+        [
+            "thread/queue/list",
+            "thread/queue/start",
+            "thread/queue/list"
+        ]
+    );
+}
+
+/// As one whose connection ends before it is answered: the next connection wakes the agent's mail.
+#[test]
+fn asks_codex_again_to_go_on_at_the_next_wake_where_the_first_ask_failed() {
+    let (f, _queues) = quick(100, 500);
+    f.queued(&f.agent, true);
+    let (first, again) = runtime().block_on(async {
+        let mut server = releasing_up(&f).await;
+        comes_up(&f).await;
+        let first = told(&mut server).await;
+        let failed = json!({ "code": -32603, "message": "internal error" });
+        say(&mut server, json!({ "id": first["id"], "error": failed })).await;
+        assert!(quiet(&mut server).await, "asked again unwoken");
+        crate::mail::push_queued(&f.shared, &f.agent);
+        (first, told(&mut server).await)
+    });
+    let list = (json!("thread/queue/list"), json!(STUB_SESSION));
+    assert_eq!((asked_of(&first), asked_of(&again)), (list.clone(), list));
+}
+
+/// A turn the user starts between Codex's list and its start: that turn goes on with the mail as it
+/// completes.
+#[test]
+fn leaves_the_mail_codex_holds_to_a_turn_begun_before_it_could_go_on() {
+    let (f, queues) = quick(100, 500);
+    let held = f.queued(&f.agent, true);
+    let (start, asked_none) = runtime().block_on(async {
+        let mut server = releasing_up(&f).await;
+        comes_up(&f).await;
+        let list = told(&mut server).await;
+        answering(&mut server, &list, queue_of(Some(&held))).await;
+        let start = told(&mut server).await;
+        let busy =
+            json!({ "code": -32600, "message": "thread already has an active or pending turn" });
+        say(&mut server, json!({ "id": start["id"], "error": busy })).await;
+        assert!(quiet(&mut server).await, "asked again unwoken");
+        crate::mail::push_queued(&f.shared, &f.agent);
+        (start, quiet(&mut server).await)
+    });
+    assert_eq!(start["method"], "thread/queue/start");
+    assert!(asked_none, "asked again");
+    assert_eq!(f.state_of(&held), MailboxState::QueuedInCodex);
+    assert_eq!(queues.0.lock().unwrap().len(), 0);
+}
+
+#[test]
+fn asks_codex_to_go_on_with_nothing_where_the_start_again_was_refused() {
+    let (f, _queues) = quick(100, 500);
+    f.queued(&f.agent, true);
+    let asked = runtime().block_on(async {
+        let mut server = releasing_up(&f).await;
+        set_now(&f, "state = 'exited'").await;
+        records(&f, &f.agent, AgentChange::RespawnRequested).await;
+        let refused = bazhen_protocol::agent_events::AgentRespawnRejected {
+            reason: bazhen_protocol::agent_events::RespawnRejectedReason::Unavailable,
+            detail: None,
+        };
+        records(&f, &f.agent, AgentChange::RespawnRejected(refused)).await;
+        let mut asked = asked_until_quiet(&mut server).await;
+        // Up without a start of its own, so that a start left marked would show.
+        set_now(&f, "state = 'running'").await;
+        crate::mail::push_queued(&f.shared, &f.agent);
+        asked.extend(asked_until_quiet(&mut server).await);
+        asked
+    });
+    assert!(
+        !asked.iter().any(|method| method
+            .as_str()
+            .is_some_and(|m| m.starts_with("thread/queue/"))),
+        "{asked:?}"
+    );
+}
+
+/// As after the daemon alone restarts, and as each message sent to an agent that is up.
+#[test]
+fn asks_codex_to_go_on_with_no_mail_of_an_agent_that_was_up_all_along() {
+    let (f, queues) = quick(100, 500);
+    f.queued(&f.agent, true);
+    f.queued(&f.agent, false);
+    let (asked_none, pushed) = runtime().block_on(async {
+        let mut server = releasing_up(&f).await;
+        crate::mail::resume_queued(&f.shared).await;
+        let asked_none = quiet(&mut server).await;
+        (asked_none, queues.0.lock().unwrap().len())
+    });
+    assert_eq!((asked_none, pushed), (true, 1));
+}
+
 #[test]
 fn lets_go_of_the_thread_a_move_was_refused_onto() {
     let f = releasing();

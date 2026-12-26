@@ -15,6 +15,9 @@ use crate::support::{Daemon, Res, UP, terminal, wait_within};
 /// a thread never let go fails the test inside falsify's limit, four times its usual run.
 const GOES: Duration = Duration::from_secs(15);
 
+/// The longest mail may take to reach an agent that is up, short for the same reason.
+const REACHES: Duration = Duration::from_secs(12);
+
 /// A daemon whose Codex unloads a thread 2 s after it is idle with nobody subscribed, not its 60.
 fn unloading_soon(model: &FakeResponses) -> Res<Daemon> {
     let daemon = Daemon::codex_on(model, "")?;
@@ -178,4 +181,41 @@ fn delivers_the_mail_sent_around_an_exit_once_each_and_in_order_after_a_respawn(
     let result = run();
     let expected = bodies.map(str::to_owned).to_vec();
     assert_eq!(daemon.explained(result).unwrap(), (200, expected));
+}
+
+/// The daemon ends the turn an ended agent leaves running, and Codex then holds the mail queued
+/// before and after that until something has it go on. The turn would outlast the wait for the
+/// mail, were it left to run.
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn delivers_the_mail_sent_around_an_exit_that_cut_a_turn_short() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeResponses::start().unwrap();
+    let daemon = unloading_soon(&model).unwrap();
+    let run = || -> Res<_> {
+        let launched = helped(&daemon, &model, "cut")?;
+        let agent = launched.agent_id.as_str();
+        let helper = daemon.mcp_helper(agent)?;
+        let asked = model.requests().len();
+        daemon.mail(agent, "m-0", "mail-cut-short [[fake:slow:45000]]")?;
+        wait_within("the turn that is cut short", UP, || {
+            Ok(model.requests().len() > asked)
+        })?;
+        let during = daemon.mail(agent, "m-1", "mail-during-the-turn")?;
+        daemon.message_becomes(&during, MailboxState::QueuedInCodex, UP)?;
+        daemon.signal_agent(agent, Signal::Sigkill)?;
+        daemon.agent_becomes(agent, AgentState::Exited)?;
+        helper_ends(&daemon, agent, &helper)?;
+        let after = daemon.mail(agent, "m-2", "mail-after-the-exit")?;
+        let generation = daemon.shown_agent(agent)?.generation.unwrap_or_default();
+        let again = json!({ "generation": generation });
+        let status = daemon.agent_verb(agent, "respawn", "respawn cut", again)?;
+        daemon.agent_becomes(agent, AgentState::Running)?;
+        for sent in [&during, &after] {
+            daemon.message_becomes(sent, MailboxState::Delivered, REACHES)?;
+        }
+        Ok(status)
+    };
+    let result = run();
+    assert_eq!(daemon.explained(result).unwrap(), 200);
 }

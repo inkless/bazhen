@@ -2,7 +2,7 @@
 //! then `codex resume` on that thread as another client of the same server (foundation-design
 //! §5.8). And handing it mail, through `codex queue`.
 
-use super::mail::{message_text, queue_args};
+use super::mail::{Unreadable, message_text, queue_args, read_queued_first};
 use super::policy::{self, Admission};
 use super::session::{Home, LIST_PAGE};
 use super::signals::result_model;
@@ -14,7 +14,7 @@ use super::wire::{field, string};
 use crate::js::Js;
 use crate::{
     ChannelError, ChannelErrorKind, ChannelPort, Install, LaunchError, LaunchRequest, LaunchSpec,
-    Outgoing, PAST_SESSIONS_MAX, PastSession, PushPort, Pushed, SessionRef,
+    Outgoing, PAST_SESSIONS_MAX, PastSession, PushPort, Pushed, SessionRef, StillWaits,
 };
 use bazhen_protocol::agents::{ExternalRefKind, PermissionMode, StartPhase};
 use bazhen_protocol::ids::AgentId;
@@ -350,6 +350,84 @@ pub(super) async fn stop(thread: &str, channel: &dyn ChannelPort) -> Result<(), 
         }
     }
     Ok(())
+}
+
+/// How long each request that has a queue go on may take: the agent's later mail waits for it.
+const GO_ON_WITHIN: Duration = Duration::from_secs(3);
+
+/// What Codex says of a queue it has nothing to start from now: its thread isn't loaded, runs a
+/// turn, which goes on with the queue as it ends, or its queue has gone on already.
+const NOTHING_TO_START: [&str; 5] = [
+    NOT_FOUND,
+    "resume the thread before starting a queued message",
+    "thread already has an active or pending turn",
+    "queue is empty",
+    "queued submission not found",
+];
+
+/// Starts what `thread`'s queue holds first, where it is one of `handed`. Codex holds a queue after
+/// a turn that was interrupted, as [`stop`] does, until something starts a turn; each one then
+/// started goes on with the next as it completes. Named by its id, so that a message of the user's
+/// put before it meanwhile isn't started in its place.
+pub(super) async fn go_on(
+    thread: &str,
+    handed: &[String],
+    channel: &dyn ChannelPort,
+) -> Result<(), StillWaits> {
+    let list = json!({ "threadId": thread, "limit": 1 });
+    let listed = channel
+        .request_within("thread/queue/list", list, GO_ON_WITHIN)
+        .await;
+    let listed = match listed {
+        Ok(listed) => listed,
+        Err(why) => return still_waits(&why),
+    };
+    let first = Js::parse(listed.to_string().as_bytes())
+        .as_ref()
+        .ok_or(Unreadable)
+        .and_then(read_queued_first)
+        .map_err(|Unreadable| StillWaits {
+            why: "Codex listed its queue in a form Bazhen can't read",
+            again: false,
+        })?;
+    let ours = first.filter(|first| {
+        first
+            .message_id
+            .as_ref()
+            .is_some_and(|id| handed.contains(id))
+    });
+    let Some(ours) = ours else {
+        return Ok(());
+    };
+    let start = json!({ "threadId": thread, "queuedSubmissionId": ours.id });
+    let started = channel
+        .request_within("thread/queue/start", start, GO_ON_WITHIN)
+        .await;
+    match started {
+        Ok(_) => Ok(()),
+        Err(why) => still_waits(&why),
+    }
+}
+
+/// What `error`, of a request to go on, leaves waiting: nothing where there was nothing to start.
+fn still_waits(error: &ChannelError) -> Result<(), StillWaits> {
+    match error.kind {
+        ChannelErrorKind::Refused
+            if NOTHING_TO_START
+                .iter()
+                .any(|said| error.message.contains(said)) =>
+        {
+            Ok(())
+        }
+        ChannelErrorKind::Refused => Err(StillWaits {
+            why: "Codex refused to go on with its queue",
+            again: false,
+        }),
+        ChannelErrorKind::Failed => Err(StillWaits {
+            why: "Codex didn't answer, or failed, when asked to go on with its queue",
+            again: true,
+        }),
+    }
 }
 
 /// One page of the threads of `thread`'s subagents, and of theirs, newest first.
