@@ -20,6 +20,14 @@ const typing = (pane: Locator) => pane.getByRole("textbox", { name: "Terminal in
 const inputOf = (page: Page, id: string) =>
   page.locator(`.terminal-host[data-terminal-id="${id}"]`).getByRole("textbox");
 
+/** Waits until the probe's terminal is attached, as a key pressed before that is dropped. */
+async function attached(page: Page) {
+  const host = own(page).locator(".terminal-host");
+  await expect
+    .poll(async () => screen(page, (await host.getAttribute("data-terminal-id")) ?? ""))
+    .toContain("key-probe ready");
+}
+
 /** Holds `key` down on what has focus: a press, then its repeats, once `drawn` holds. */
 async function hold(page: Page, key: string, drawn: () => Promise<void>) {
   await page.keyboard.down(key);
@@ -78,6 +86,7 @@ test("Go to, a click and the keys for the next and the last agent focus the agen
   const lands = async (id: string) => {
     await expect(page).toHaveURL(new RegExp(`/agents/${id}$`));
     await expect(typing(own(page))).toBeFocused();
+    await attached(page);
   };
   await agentLine(page, first).click();
   await lands(first);
@@ -306,6 +315,7 @@ test("on an iPad with a keyboard, the key for the next agent focuses it", async 
   await iPad.keyboard.press("Meta+ArrowDown");
   await expect(iPad).toHaveURL(new RegExp(`/agents/${to.agentId}$`));
   await expect(typing(own(iPad))).toBeFocused();
+  await attached(iPad);
   await iPad.keyboard.press("z");
   await expect.poll(() => to.received(before)).toMatch(/7a$/);
   await context.close();

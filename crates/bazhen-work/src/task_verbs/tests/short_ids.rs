@@ -435,3 +435,22 @@ fn shows_a_project_s_letters_once_it_has_some() {
     makes(&f, Some(&agent_in(&f, "lead", "lark")), "a");
     assert_eq!((before, shown()), (Value::Null, json!("LR")));
 }
+
+#[test]
+fn tells_a_worktrees_task_finished_only_once_it_is_done() {
+    let f = fixture();
+    let of = crate::layer().finished.unwrap();
+    let told = |name: &'static str| {
+        let work = crate::testing::system(&f);
+        let read = work.write(move |tx| of(tx, name));
+        f.runtime.block_on(read).unwrap().unwrap()
+    };
+    let [open, done, cancelled] = ["a", "b", "c"].map(|key| makes(&f, None, key));
+    for (task, outcome) in [(&done, "done"), (&cancelled, "cancelled")] {
+        let answer = finish_as(&f, None, &task.0, &finishing(outcome, outcome, None, false));
+        assert_eq!(answer.0, 200, "{}", answer.1);
+    }
+    assert_eq!([open.1, done.1, cancelled.1], ["T-1", "T-2", "T-3"]);
+    let names = ["T-1", "T-2", "T-3", "T-99", "notes"];
+    assert_eq!(names.map(told), [false, true, false, false, false]);
+}

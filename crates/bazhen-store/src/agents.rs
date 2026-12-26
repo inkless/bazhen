@@ -350,6 +350,18 @@ impl Reads<'_> {
         self.first("SELECT cwd FROM agent_sessions WHERE id = ?", agent_id)
     }
 
+    /// The directory the agent was launched in, and what it is named.
+    ///
+    /// # Errors
+    ///
+    /// `SQLite`'s.
+    pub fn agent_place(self, agent_id: &str) -> rusqlite::Result<Option<(String, Option<String>)>> {
+        let sql = "SELECT cwd, name FROM agent_sessions WHERE id = ?";
+        self.0
+            .query_row(sql, [agent_id], |row| Ok((row.get(0)?, row.get(1)?)))
+            .optional()
+    }
+
     /// Whether an agent was ever launched in `folder` or below it, and whether one ever ran there.
     ///
     /// # Errors

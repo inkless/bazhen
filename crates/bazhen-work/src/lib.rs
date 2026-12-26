@@ -104,6 +104,7 @@ pub const fn layer() -> Layer {
         events: events::EVENTS,
         attention: attention::KINDS,
         on_close: Some(on_close),
+        finished: Some(store::short_ids::finished),
         on_attention: Some(attention::on_attention),
         at_start: Some(at_start),
         start,
