@@ -66,6 +66,14 @@ const lines = (box: Element) =>
     ),
   );
 
+/** The elements the lines hold but for the library's own, which are all of these. */
+const strangers = (box: Element) =>
+  [...box.querySelectorAll("diffs-container")].flatMap((file) =>
+    [...(file.shadowRoot?.querySelectorAll("[data-content] :not(div, span, br)") ?? [])].map(
+      (element) => element.localName,
+    ),
+  );
+
 /** How far the lines are scrolled, and how far they can be. */
 const scrolled = (box: Element) => {
   const list = box.querySelector<HTMLElement>(".changes-code > div");
@@ -179,6 +187,21 @@ describe("ChangesCode", () => {
     await drawn();
     const { top, end } = scrolled(box);
     expect([read.at(-1), top]).toEqual([last, end]);
+  });
+
+  it("shows a changed line that holds HTML as text, and makes no element of it", async () => {
+    const written = [
+      '<img src="x" onerror="alert(1)"><script>alert(2)</script>',
+      "</span></div></template><b>bold</b>",
+      "&lt;i&gt; &amp;",
+    ];
+    const page = changedFile(
+      "page.html",
+      written.map((line) => ["+", line] as const),
+    );
+    const { box } = draw(ChangesCode, { rows: rowsOf(changesOf(repositoryOf("lark", [page]))) });
+    const isColoured = await atRest(box);
+    expect([isColoured, lines(box), strangers(box)]).toEqual([true, written, []]);
   });
 
   it("is busy until its words have their colours", async () => {
