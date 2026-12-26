@@ -54,13 +54,16 @@ export function osOf(platform: string): Os {
   return "other";
 }
 
+/** Whether a page with this user agent is in the desktop app's window, whose engine names itself. */
+export const isDesktop = (userAgent: string) => /\bElectron\//.test(userAgent);
+
 type Notifications = typeof Notification;
 
 /** How long a download's blob URL outlives its click, which some browsers read after. */
 const DOWNLOAD_HOLD_MS = 10_000;
 
 /**
- * The host of a page in a browser tab, from what `win` gives it. Its badge counts on the title the
+ * The host of a page in a browser tab, or in the desktop window, which has no more yet, from what `win` gives it. Its badge counts on the title the
  * page had when the host was made.
  */
 export function browserHost(win: Window & typeof globalThis = window): Host {
@@ -80,7 +83,10 @@ export function browserHost(win: Window & typeof globalThis = window): Host {
   };
 
   return {
-    platform: { host: "browser", os: osOf(win.navigator.platform) },
+    platform: {
+      host: isDesktop(win.navigator.userAgent) ? "desktop" : "browser",
+      os: osOf(win.navigator.platform),
+    },
     capabilities,
     storage: deviceStorageOf(win),
     notifyPermission: permission,

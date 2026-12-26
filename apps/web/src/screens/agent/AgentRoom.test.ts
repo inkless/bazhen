@@ -4,6 +4,7 @@ import { Tabs } from "@bazhen/web-ui/Tabs.tsx";
 import { act, createElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppKeysProvider } from "../../shell/keys/AppKeys.tsx";
+import { NOTHING_SERVED } from "../../shell/keys/bindings.ts";
 import { followPresses } from "../../shell/terminal-focus.ts";
 import { type ShellRow, useAgent } from "../../subjects/agent.ts";
 import { keepLastRoom } from "../../terminal/last-room.ts";
@@ -62,6 +63,9 @@ function placed(size: AgentRoomProps["size"]) {
   return createElement(Tabs, of, createElement(SegmentedControl<string>, segments));
 }
 
+/** The key the desktop window closes a shell on, which a tab has no default for. */
+const CLOSES_ON_W = { ...NOTHING_SERVED, app: [{ id: "shell.close", chords: ["mod+w"] }] };
+
 /** The room with `shells`, of `count` in all, over a client that answers as `answer` says. */
 function room(
   shells: ShellRow[],
@@ -80,7 +84,7 @@ function room(
       createElement(
         StreamsContext,
         { value: streams },
-        createElement(AppKeysProvider, null, placed(to)),
+        createElement(AppKeysProvider, { served: CLOSES_ON_W }, placed(to)),
       ),
     );
   resizeWindow(size);
@@ -468,6 +472,36 @@ describe("AgentRoom's keys", () => {
     await chord("BracketRight");
     seen.push(picked());
     expect(seen).toEqual(["agent @lark-3", "shell 1", "agent @lark-3"]);
+  });
+
+  it("closes the shell focus is in, and nothing from the agent's terminal or a button", async () => {
+    const { posts } = room([shell(1), shell(2)]);
+    await pick(1);
+    const closed = [];
+    const hide = [...document.querySelectorAll("button")].find((b) => b.textContent === "Hide");
+    for (const at of [terminalIn(".docked-room-main"), hide, terminalIn(".dock [role=tabpanel]")]) {
+      at?.focus();
+      await chord("KeyW");
+      closed.push(posts().map((post) => post.path));
+    }
+    expect(closed).toEqual([[], [], [`/v1/shells/${shell(2).id}/close`]]);
+  });
+
+  it("asks in a compact window's tabs too, before it ends a program", async () => {
+    const vim = { command: "vim", since: "2026-12-20T10:00:00Z" };
+    const { posts } = room([shell(1, { foreground: vim })], { size: "compact" });
+    await pick(1);
+    terminalIn(".agent-tabs [role=tabpanel]").focus();
+    await chord("KeyW");
+    const asked = [
+      document.querySelector("[role=alertdialog]")?.getAttribute("aria-label"),
+      posts().length,
+    ];
+    await press("Close it");
+    expect([asked, posts().map((post) => post.body)]).toEqual([
+      ["vim is still running in vim. Closing the shell stops it.", 0],
+      [expect.objectContaining({ confirmedProgram: "vim" })],
+    ]);
   });
 
   it("goes back to the agent's terminal as its key hides the dock from a shell's", async () => {

@@ -3,6 +3,7 @@ import { isApple } from "@bazhen/web-ui/keys.ts";
 import { SearchField } from "@bazhen/web-ui/SearchField.tsx";
 import { Kbd } from "@bazhen/web-ui/Kbd.tsx";
 import { Sheet } from "@bazhen/web-ui/Sheet.tsx";
+import { isDesktop } from "../../host/host.ts";
 import { useAppBindings, useTerminalKeyMap } from "./AppKeys.tsx";
 import type { AppBindings } from "./bindings.ts";
 import { type ShortcutGroup, shortcutGroups } from "./shortcuts.ts";
@@ -15,6 +16,8 @@ export interface ShortcutListProps {
   side: "end" | "bottom";
   /** Whether the keys drawn are an Apple keyboard's: the device's own unless given. */
   apple?: boolean;
+  /** Whether they are the desktop window's, which no browser keeps any of: so in it unless given. */
+  desktop?: boolean;
 }
 
 /** The app's keys, by group, in a sheet: filtered as the field is typed in. */
@@ -23,19 +26,21 @@ export function ShortcutList({
   onOpenChange,
   side,
   apple = isApple(navigator.userAgent),
+  desktop = isDesktop(navigator.userAgent),
 }: ShortcutListProps) {
   return (
     <Sheet side={side} title="Keyboard shortcuts" isOpen={isOpen} onOpenChange={onOpenChange}>
-      <Shortcuts apple={apple} />
+      <Shortcuts apple={apple} desktop={desktop} />
     </Sheet>
   );
 }
 
 /** The sheet's body, drawn afresh at each opening, so the filter starts empty each time. */
-function Shortcuts({ apple }: { apple: boolean }) {
+function Shortcuts({ apple, desktop }: { apple: boolean; desktop: boolean }) {
   const [filter, setFilter] = useState("");
-  const bindings = useAppBindings(apple);
-  const groups = shortcutGroups(filter, apple, bindings.keys, useTerminalKeyMap(apple));
+  const bindings = useAppBindings(apple, desktop);
+  const keyMap = useTerminalKeyMap(apple);
+  const groups = shortcutGroups(filter, apple, bindings.keys, keyMap, desktop);
   return (
     <div className="shortcut-list">
       <div className="shortcut-controls">

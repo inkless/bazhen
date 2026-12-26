@@ -22,6 +22,7 @@ export type AppAction =
   | "shell.previous"
   | "shell.next"
   | "shell.new"
+  | "shell.close"
   | "dock.toggle";
 
 /** The shortcut list's groups, in the order it shows them. */
@@ -44,6 +45,8 @@ export interface AppKeyRow {
   readonly group: KeyGroup;
   /** As key maps write chords: `mod+k`, `?`. */
   readonly chords: readonly string[];
+  /** Its default keys in the desktop window alone, before the others, as a browser keeps them. */
+  readonly desktopChords?: readonly string[];
   /** Whether a held key does it again, as a step through a list does; a toggle does it once. */
   readonly repeats?: true;
   /** When its key is bound, as "while …", for one bound only while there is something to act on. */
@@ -101,8 +104,13 @@ export const APP_KEY_TABLE: readonly AppKeyRow[] = [
     ],
   })),
   { action: "shortcuts", label: "Keyboard shortcuts", group: "Go", chords: ["mod+/", "?"] },
-  // No default: browsers keep Mod+N for a new window, so keys.toml may give it one.
-  { action: "agent.start", label: "Start an agent", group: "Agent", chords: [] },
+  {
+    action: "agent.start",
+    label: "Start an agent",
+    group: "Agent",
+    chords: [],
+    desktopChords: ["mod+n"],
+  },
   {
     action: "agent.previous",
     label: "Previous agent",
@@ -149,8 +157,17 @@ export const APP_KEY_TABLE: readonly AppKeyRow[] = [
     label: "New shell in this agent's worktree",
     group: "Shells",
     chords: ["mod+\\"],
+    desktopChords: ["mod+t"],
     boundWhile: "while the agent shown can open a shell",
     caveats: [{ apple: true, reason: "1Password fills a form on ⌘\\ while it is installed." }],
+  },
+  {
+    action: "shell.close",
+    label: "Close the shell you're in",
+    group: "Shells",
+    chords: [],
+    desktopChords: ["mod+w"],
+    boundWhile: "while a shell is shown",
   },
   {
     action: "dock.toggle",
@@ -232,11 +249,17 @@ export function projectActionAt(place: number | undefined): ProjectAction | unde
   return keyed && `project.${keyed}`;
 }
 
+const defaults = (desktop: boolean): readonly AppKey[] =>
+  APP_KEY_TABLE.map(({ action, chords, desktopChords = [] }) => ({
+    action,
+    chords: desktop ? [...desktopChords, ...chords] : [...chords],
+  }));
+
 /** The table's keys, as the daemon serves keys.toml's, so its keys can be laid over them. */
-export const DEFAULT_BINDINGS: readonly AppKey[] = APP_KEY_TABLE.map(({ action, chords }) => ({
-  action,
-  chords: [...chords],
-}));
+export const DEFAULT_BINDINGS = defaults(false);
+
+/** The table's keys in the desktop window, which has those a browser keeps too. */
+export const DESKTOP_BINDINGS = defaults(true);
 
 /** The first of `action`'s keys in `bindings`, as a button shows it; none when it has no key. */
 export function chordFor(action: AppAction, bindings: readonly AppKey[]): string | undefined {

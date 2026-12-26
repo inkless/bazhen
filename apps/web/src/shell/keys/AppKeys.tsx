@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 import { isApple } from "@bazhen/web-ui/keys.ts";
+import { isDesktop } from "../../host/host.ts";
 import type { ServedKeys } from "../../subjects/keys.ts";
 import { type KeyMap, keyMapFrom } from "../../terminal/keymap.ts";
 import { DeviceKeysContext, KeyMapContext } from "../../terminal/streams.ts";
@@ -34,7 +35,10 @@ export function AppKeysProvider({
   handlers?: AppKeyHandlers;
 }) {
   const [handlers] = useState(() => given ?? appKeyHandlers((problem) => console.error(problem)));
-  const { keys } = useMemo(() => bindingsFrom(served, isApple(navigator.userAgent)), [served]);
+  const { keys } = useMemo(
+    () => bindingsFrom(served, isApple(navigator.userAgent), isDesktop(navigator.userAgent)),
+    [served],
+  );
   const latest = useRef(keys);
   useLayoutEffect(() => {
     latest.current = keys;
@@ -63,12 +67,16 @@ export function AppKeysProvider({
 }
 
 /**
- * The keys as they are now, for Apple's keyboards or the others, the device's own by default. What
- * shows a key reads it here. Outside an `AppKeysProvider`, as in a story, they are the defaults.
+ * The keys as they are now, for Apple's keyboards or the others, in the desktop window or a tab,
+ * where the page is by default. What shows a key reads it here. Outside an `AppKeysProvider`, as in
+ * a story, they are the defaults.
  */
-export function useAppBindings(apple = isApple(navigator.userAgent)): AppBindings {
+export function useAppBindings(
+  apple = isApple(navigator.userAgent),
+  desktop = isDesktop(navigator.userAgent),
+): AppBindings {
   const served = useContext(Served);
-  return useMemo(() => bindingsFrom(served, apple), [served, apple]);
+  return useMemo(() => bindingsFrom(served, apple, desktop), [served, apple, desktop]);
 }
 
 /** What a terminal's keys send now, for Apple's keyboards or the others. */

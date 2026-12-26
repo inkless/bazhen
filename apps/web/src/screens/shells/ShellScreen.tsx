@@ -5,7 +5,7 @@ import { TerminalHead } from "../terminal-head/TerminalHead.tsx";
 import type { OpenShell } from "./notice.ts";
 import { ShellPane, type ShellPaneProps } from "./ShellPane.tsx";
 
-export type ShellScreenProps = Omit<ShellPaneProps, "shell" | "head" | "children"> & {
+export type ShellScreenProps = Omit<ShellPaneProps, "shell" | "head"> & {
   /** Null once it is closed, or for an address that names none. */
   shell: OpenShell | null;
 };
