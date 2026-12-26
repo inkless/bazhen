@@ -58,7 +58,9 @@ disputed, ask an agent to settle it with a command, rather than investigating it
 Close an agent once its work is finished and you've checked it: bazhen agents close <agent>. Its
 conversation ends; the task, its folder and its notes stay. If the task has to be opened again after
 that, start a new agent on it. Closing a lead doesn't stop the agents on its parts: they go on, and
-are yours to tell if they should stop.
+are yours to tell if they should stop. Once what an agent changed is merged, take its worktree away:
+bazhen worktrees remove <task>, which refuses while something in it would be lost. bazhen worktrees
+list shows what is left.
 
 To put another agent on a task that isn't finished, first have the one on it write its handoff:
 bazhen agents send <agent> "Bring handoff.md up to date, then say so." --reply. If it doesn't answer,
