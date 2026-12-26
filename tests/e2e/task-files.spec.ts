@@ -98,6 +98,72 @@ test("reads what an agent was asked for, and a file of its task, beside its term
   await finish();
 });
 
+for (const { on, use } of [
+  { on: "a computer", use: {} },
+  { on: "a phone", use: { hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } } },
+  { on: "a large touch screen", use: { hasTouch: true, viewport: { width: 1600, height: 900 } } },
+]) {
+  test.describe(`on ${on}`, () => {
+    test.use(use);
+
+    test("opens a file of Details large by its link, and the list by its name", async ({
+      page,
+    }) => {
+      const path = "notes/what-was-found-in-the-second-replay-of-two-windows.md";
+      const { agentId, shortId, title, finish } = await taskWith(page, {
+        "plan.md": "# The plan\n",
+        [path]: "# The notes\n",
+      });
+      // A sheet that slides in can be scrolled off by the press that waits for it.
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.goto(appPage(`/agents/${agentId}`));
+      if (on === "a phone") await page.getByRole("button", { name: "Details" }).tap();
+      // Dragged as wide as they go, what is said of the file takes one line under its name.
+      if (on === "a large touch screen") {
+        const edge = await page.getByRole("separator", { name: "Width of Details" }).boundingBox();
+        await page.mouse.move((edge?.x ?? 0) + (edge?.width ?? 0) / 2, 450);
+        await page.mouse.down();
+        await page.mouse.move(0, 450, { steps: 5 });
+        await page.mouse.up();
+      }
+      await page.getByRole("link", { name: path }).click();
+      const file = page.getByRole("article", { name: path });
+      const large = file.getByRole("link", { name: "Open large" });
+      const name = file.getByRole("button", { name: `${path}, choose another file` });
+      const list = page.getByRole("dialog", { name: "All 2 files" });
+      const close = async () => {
+        await list.getByRole("button", { name: path }).press("Enter");
+        await expect(list).toHaveCount(0);
+      };
+
+      // The rest of the title: the task's name, under the file's.
+      const heading = file.locator(".reader-title");
+      const whole = await heading.boundingBox();
+      const said = await file.getByText(title).boundingBox();
+      await heading.click({
+        position: {
+          x: (said?.x ?? 0) - (whole?.x ?? 0) + 4,
+          y: (said?.y ?? 0) - (whole?.y ?? 0) + 4,
+        },
+      });
+      await expect(list).toBeVisible();
+      await close();
+
+      // The lower edge of the name, above the link where it reaches that far.
+      const named = await name.boundingBox();
+      const linked = await large.boundingBox();
+      const x = Math.min((linked?.x ?? 0) - (named?.x ?? 0) + 4, (named?.width ?? 0) - 4);
+      await name.click({ position: { x, y: (named?.height ?? 0) - 2 } });
+      await expect(list).toBeVisible();
+      await close();
+
+      await (on === "a computer" ? large.click() : large.tap());
+      await expect(page).toHaveURL(new RegExp(`/tasks/${shortId}/files/notes/what-was`));
+      await finish();
+    });
+  });
+}
+
 /**
  * Waits until `sheet` rests at the bottom of a window `height` high. Playwright scrolls to what it
  * presses, which can push a sheet off as it slides in; a person presses it once it rests.
