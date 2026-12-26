@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use axum::response::Response;
 
 use super::folders::notebook;
-use super::subtasks::{granted_under, kept, led, part_given, subtask, tasks};
+use super::subtasks::{kept, led, part_given, subtask, tasks};
 use bazhen_daemon::testing::HeldCreates;
 
 use super::*;
@@ -859,17 +859,6 @@ fn starts_an_open_task_on_a_new_agent_in_the_task_s_project_and_mails_it_the_bri
 }
 
 #[test]
-fn starts_a_lead_s_own_subtask_under_the_assignment_it_leads_by() {
-    let f = fixture();
-    let (parent, leading) = led(&f, "p", &f.to);
-    let body = json!({ "idempotencyKey": "c", "title": "T", "brief": "b", "parentTaskId": parent });
-    let sub = subtask(&create_as(&f, Some(&f.to), &body));
-    let answer = start_as(&f, Some(&f.to), &sub, "s", &json!({}));
-    assert_eq!(answer.0, 200, "{}", answer.1);
-    assert_eq!(granted_under(&f, &answer.1["assignmentId"]), Some(leading));
-}
-
-#[test]
 fn answers_a_repeated_start_as_it_first_did_and_refuses_its_key_for_another() {
     let f = fixture();
     let task = made(&f, "c", "b");
@@ -1156,16 +1145,10 @@ fn refuses_a_start_by_its_owner_once_that_one_is_closing_launching_nothing() {
 fn launches_an_agent_in_any_role_for_a_worker_on_the_task_the_part_is_of() {
     let f = fixture();
     let parent = made(&f, "p", "b");
-    let own = granted_id(&assign_as(&f, None, &parent, "a", f.to.as_str(), "worker"));
+    granted_id(&assign_as(&f, None, &parent, "a", f.to.as_str(), "worker"));
     let answer = create_as(&f, Some(&f.to), &launching("d", "reviewer", Some(&parent)));
     let agent = assignee(&f, &answer);
-    assert_eq!(
-        (
-            launched(&f, &agent).3,
-            granted_under(&f, &answer.1["assignmentId"])
-        ),
-        (Some("reviewer".to_owned()), Some(own))
-    );
+    assert_eq!(launched(&f, &agent).3, Some("reviewer".to_owned()));
 }
 
 #[test]
@@ -1399,7 +1382,7 @@ fn refuses_a_new_agent_on_a_task_its_last_one_can_go_on_with_saying_how_and_then
                 f.peer
             ),
             200,
-            vec![(f.peer.clone(), "worker".to_owned(), None)]
+            vec![(f.peer.clone(), "worker".to_owned())]
         )
     );
 }

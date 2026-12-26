@@ -887,8 +887,8 @@ never given another task: send it a message, or start a new agent on the new wor
 | `bazhen tasks show <task>`                                                         | One task in full: brief, assignments, subtasks, note                                             |
 | `bazhen tasks create --title … --brief …\|--brief-file … [--parent <task>]`        | A new task, or a part of `<task>`; with `--launch` as below, started at once                     |
 | `bazhen tasks start <task> --launch <harness> [--launcher …] [--dir …] [--role …]` | Start a new agent on a task nobody has, in a git worktree of its own (see below)                 |
-| `bazhen tasks done [<task>] [--note …] [--cascade]`                                | Finish it; a worker, only its part while others are on it. `--cascade` cancels subtasks          |
-| `bazhen tasks cancel <task> [--note …] [--cascade]`                                | Cancel it                                                                                        |
+| `bazhen tasks done [<task>] [--note …] [--cascade]`                                | Finish it, for every agent on it. Its open subtasks stay open, unless `--cascade` cancels them   |
+| `bazhen tasks cancel <task> [--note …] [--cascade]`                                | Cancel it; its open subtasks likewise                                                            |
 | `bazhen tasks reopen <task> [--note …]`                                            | Open a finished task again, with what to change: back to the agent last on it, if it can take it |
 | `bazhen tasks set <task> [--waits-on <task>,…\|none] [--later\|--now]`             | Say what it waits for, or put it off; it can still be given out                                  |
 | `bazhen tasks link <task> <address> [--name …] [--labels …]`                       | Put a pull request or any address on it, with labels people see; `--remove` takes it off         |
@@ -1135,12 +1135,15 @@ other leads on parts of its task, and a worker or reviewer keep to its own. `coo
 earlier name for lead: an agent that holds it is one, and no one is given it anew, unless a role
 file of yours defines it. A `coordinator.md` of yours is used as written and changes nothing of
 lead: to change that, write `lead.md`. `bazhen roles` notes such a file. `done` finishes the task,
-whoever gives it. Closing an agent ends its own work and no one else's: the
-agents a closed lead started stay on their parts, and the agent that leads the task next is mailed
-when each part is done. When the last agent on a task is closed or fails to start, the agent that
-owns the task is mailed that no one is on it, with the command that starts another, unless it closed
-that agent itself. Every agent Bazhen launches is told these commands as it starts, beside its
-harness's own instructions. A finished task shows in the list of tasks.
+whoever gives it, and ends the work of every agent on it. Open parts of it stay open, and the answer
+says how many there are; `--cascade` cancels them with it. When a task is done, every agent on the
+task it is part of is mailed; where nobody is on that one, or it is part of none, the agent that
+made it is. Closing an agent ends its own work and no one else's: the agents a closed lead started
+stay on their parts, and the agent that leads the task next is mailed when each part is done. When
+the last agent on a task is closed or fails to start, the same agents, but for one that closed it,
+are mailed that no one is on it, with the command that starts another. Every agent Bazhen launches
+is told these commands as it starts, beside its harness's own instructions. A finished task shows in
+the list of tasks.
 
 **Who is asking.** Inside an agent, the CLI says which agent it is, by `BAZHEN_AGENT_ID` and the
 token in `BAZHEN_AGENT_AUTH_FILE`, over the daemon's 0600 Unix socket, the one in `BAZHEN_SOCKET`:

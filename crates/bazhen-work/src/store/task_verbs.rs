@@ -117,6 +117,7 @@ pub(crate) async fn note_task(
             let noted = add_note(tx, &note.task, caller, noted)?;
             Ok(TaskCommandResponse {
                 event_ids: vec![noted],
+                open_below_count: None,
             })
         })
         .await?
@@ -147,9 +148,6 @@ pub(crate) struct NewGrant<'a> {
     pub(crate) task: &'a TaskId,
     pub(crate) agent: &'a AgentId,
     pub(crate) role: &'a Role,
-    /// The assignment it is granted under: none when whoever grants it is on neither the task nor
-    /// the one it is part of.
-    pub(crate) parent: Option<AssignmentId>,
 }
 
 /// Records the grant in `tx`, answering the new assignment's id and its event's.
@@ -169,13 +167,13 @@ pub(crate) fn grant(
             task_id: grant.task.clone(),
             agent_id: grant.agent.clone(),
             role: grant.role.clone(),
-            parent_assignment_id: grant.parent.clone(),
         },
     )?;
     Ok((id, granted))
 }
 
-/// Finishes `task` as `outcome`, with `note`, in `tx`: every assignment on it ends.
+/// Finishes `task` as `outcome`, with `note`, in `tx`, for `by`, the human as `None`: every
+/// assignment on it ends.
 ///
 /// # Errors
 ///
@@ -183,13 +181,14 @@ pub(crate) fn grant(
 pub(crate) fn finish_task(
     tx: &LayerTx<'_>,
     task: &TaskId,
+    by: Option<&AgentId>,
     outcome: TaskOutcome,
     note: Option<&str>,
 ) -> Result<u64, AppendError> {
     change_task(
         tx,
         task.as_str(),
-        None,
+        by,
         &TaskChange::Finished(TaskFinished {
             outcome,
             note: note.map(str::to_owned),

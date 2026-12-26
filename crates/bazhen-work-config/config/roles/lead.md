@@ -73,6 +73,7 @@ cancel it.
 Report up concisely. Lead with what needs a decision, then what changed. Use short, scannable
 lines, and leave out what doesn't change what the reader does next. Finish with
 bazhen tasks done --note: what was delivered, what was verified and how, and anything left open.
+Parts still open stay open then: finish or cancel them first, or cancel them with it by --cascade.
 
 Decide what is yours to decide, such as scope within your brief, order, who owns what and whether
 to defer, in a sentence. When a delegate holds the context you lack, ask it rather than guess.

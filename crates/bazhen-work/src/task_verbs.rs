@@ -10,9 +10,7 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use bazhen_core::roles::RoleBook;
-use bazhen_core::task::{
-    Refusal, Subtasks, TaskRefused, TaskView, assignment_of, check_finish, check_grant,
-};
+use bazhen_core::task::{Refusal, TaskRefused, check_finish, check_grant};
 use bazhen_daemon::layer::{
     AppendError, Caller, Folders, LabelError, LayerTx, OnceError, PathId, Refused, RouteCore,
     Routes, Unavailable, Undelivered, fail, internal,
@@ -41,7 +39,7 @@ use crate::store::task_verbs::{NewGrant, NewNote, TaskVerbError, finish_task, gr
 use crate::store::tasks::{CreateTaskError, NewTask, create_task, open};
 use crate::task_mail::{
     Agent, CANCELLED_WITH_PARENT, Opened, Who, assigned_mail, cancelled_mail, finished_mail,
-    giver_told, opened_mail, start_command,
+    hearer_told, opened_mail, start_command,
 };
 use crate::telling::{Tell, tell};
 
@@ -595,11 +593,7 @@ async fn finished(
                     task: &task,
                     outcome: req.outcome,
                     note: req.note.as_deref(),
-                    subtasks: if cascade {
-                        Subtasks::CancelWithIt
-                    } else {
-                        Subtasks::Refuse
-                    },
+                    cascade,
                 }
                 .record(tx)
             })
@@ -613,20 +607,21 @@ struct Finishing<'a> {
     task: &'a TaskId,
     outcome: TaskOutcome,
     note: Option<&'a str>,
-    subtasks: Subtasks,
+    /// Whether its open subtasks, however deep, are cancelled with it. They stay open otherwise.
+    cascade: bool,
 }
 
 impl Finishing<'_> {
-    /// Finishes the task and tells who hears of it, all in one write: a
-    /// step that fails undoes the finish, which its caller can try again, so no giver goes untold of
-    /// a finish that was recorded (`finish`).
+    /// Finishes the task and tells who hears of it, all in one write: a step that fails undoes the
+    /// finish, which its caller can try again, so no one goes untold of a finish that was recorded
+    /// (`finish`).
     fn record(&self, tx: &LayerTx<'_>) -> Result<TaskCommandResponse, Granting> {
         check_caller(tx, self.caller)?;
         let reads = TaskReads(tx);
         let view = reads
             .task_view(self.task)?
             .ok_or_else(|| no_such(self.task))?;
-        check_finish(&view, self.subtasks)?;
+        check_finish(&view)?;
         let task = reads.task(self.task)?.ok_or_else(|| no_such(self.task))?;
         let caller_name = name_of(tx, self.caller)?;
         let from = self.caller.map(|id| Agent {
@@ -635,16 +630,21 @@ impl Finishing<'_> {
         });
         Undelivered::within_limit(&finished_mail(&task, self.outcome, from, self.note))?;
         let event_ids = self.end_with_subtasks(tx, from)?;
-        Ok(TaskCommandResponse { event_ids })
+        let open_below = reads.open_subtasks_under(self.task)?.len();
+        Ok(TaskCommandResponse {
+            event_ids,
+            open_below_count: (open_below > 0).then_some(open_below as u64),
+        })
     }
 
     /// The task finished, its open subtasks cancelled first when the caller asked, deepest
     /// first, so each finishes before its parent.
     fn end_with_subtasks(&self, tx: &LayerTx<'_>, from: Who<'_>) -> Result<Vec<u64>, Granting> {
         let reads = TaskReads(tx);
-        let subtasks = match self.subtasks {
-            Subtasks::CancelWithIt => reads.open_subtasks_under(self.task)?,
-            Subtasks::Refuse => Vec::new(),
+        let subtasks = if self.cascade {
+            reads.open_subtasks_under(self.task)?
+        } else {
+            Vec::new()
         };
         let mut event_ids = Vec::new();
         for id in &subtasks {
@@ -664,8 +664,8 @@ impl Finishing<'_> {
         Ok(event_ids)
     }
 
-    /// One task finished, and the agents that gave it out and that were still on it told
-    /// (`end`): who gave it out is read before the finish ends their assignments.
+    /// One task finished, and whoever hears of it and the agents on it told (`end`): who is on it is
+    /// read before the finish ends their assignments.
     fn end(
         &self,
         tx: &LayerTx<'_>,
@@ -677,28 +677,20 @@ impl Finishing<'_> {
             .task_view(ended.task)?
             .ok_or_else(|| no_such(ended.task))?;
         let task = reads.task(ended.task)?.ok_or_else(|| no_such(ended.task))?;
-        let mut givers = hearers(reads, &task)?;
-        for a in &view.active {
-            if let Some(giver) = reads.granters(&a.id)?.into_iter().next()
-                && !givers.contains(&giver)
-                && view.active.iter().any(|on| on.agent_id == giver)
-            {
-                givers.push(giver);
-            }
-        }
+        let hearers = hearers(reads, &task)?;
         let workers: Vec<AgentId> = view
             .active
             .iter()
             .map(|a| a.agent_id.clone())
-            .filter(|agent| !givers.contains(agent))
+            .filter(|agent| !hearers.contains(agent))
             .collect();
-        let finished = finish_task(tx, ended.task, ended.outcome, ended.note)?;
-        let told = giver_told(&task, ended.outcome, from, ended.note);
+        let finished = finish_task(tx, ended.task, self.caller, ended.outcome, ended.note)?;
+        let told = hearer_told(&task, ended.outcome, from, ended.note);
         let stop = match ended.outcome {
             TaskOutcome::Cancelled => cancelled_mail(&task, from),
             TaskOutcome::Done => finished_mail(&task, ended.outcome, from, ended.note),
         };
-        let mut to: Vec<Tell> = givers
+        let mut to: Vec<Tell> = hearers
             .into_iter()
             .map(|agent| Tell {
                 body: told.clone(),
@@ -715,23 +707,20 @@ impl Finishing<'_> {
     }
 }
 
-/// Who hears that `task` is finished: its owner while that one is on the task above it, or else the
-/// agents on that task, or, where no one is on one, its owner.
-fn hearers(reads: TaskReads<'_, '_>, task: &Task) -> Result<Vec<AgentId>, Granting> {
-    let owner = task.owner_agent_id.clone();
+/// Who hears how `task` goes: the agents on the task it is part of, or, where no one is on one, the
+/// agent that made it.
+pub(crate) fn hearers(
+    reads: TaskReads<'_, '_>,
+    task: &Task,
+) -> Result<Vec<AgentId>, TaskReadError> {
     let above = match &task.parent_task_id {
-        Some(parent) => {
-            reads
-                .task_view(parent)?
-                .ok_or_else(|| no_such(parent))?
-                .active
-        }
-        None => Vec::new(),
+        Some(parent) => reads.task_view(parent)?.map(|view| view.active),
+        None => None,
     };
-    if above.is_empty() || above.iter().any(|a| Some(&a.agent_id) == owner.as_ref()) {
-        return Ok(owner.into_iter().collect());
+    match above {
+        Some(on) if !on.is_empty() => Ok(on.into_iter().map(|a| a.agent_id).collect()),
+        _ => Ok(task.created_by.iter().cloned().collect()),
     }
-    Ok(above.into_iter().map(|a| a.agent_id).collect())
 }
 
 /// A task a finish ends: the one asked for, or a subtask cancelled with it.
@@ -761,8 +750,6 @@ pub(crate) struct Grant<'a> {
     pub(crate) role: &'a Role,
     /// The verb's key, which the mail's keys are derived from.
     pub(crate) key: &'a str,
-    /// Who gives it out, whose assignment on the task, or on the one it is part of, it is made under.
-    pub(crate) giver: Option<&'a AgentId>,
     /// Set when the task is given back.
     pub(crate) reopening: Option<Reopening<'a>>,
     /// Where the task's own folder is made.
@@ -787,27 +774,6 @@ fn check_role(book: &RoleBook, role: &Role) -> Result<(), Granting> {
     }
     let now = book.renamed(role).map(|r| r.key.clone());
     Err(Granting::NoRole(role.clone(), now))
-}
-
-/// The assignment `giver` has on `task`, seen as `view`, or else on the task it is part of.
-fn given_from(
-    reads: TaskReads<'_, '_>,
-    task: &TaskId,
-    view: &TaskView,
-    giver: &AgentId,
-) -> Result<Option<AssignmentId>, Granting> {
-    if let Some(on) = assignment_of(view, giver) {
-        return Ok(Some(on.id.clone()));
-    }
-    let Some(parent) = reads
-        .task(task)?
-        .ok_or_else(|| no_such(task))?
-        .parent_task_id
-    else {
-        return Ok(None);
-    };
-    let above = reads.task_view(&parent)?.ok_or_else(|| no_such(&parent))?;
-    Ok(assignment_of(&above, giver).map(|on| on.id.clone()))
 }
 
 /// Refuses `body` when it holds `key`, which named the agent a task went to: a client of an older
@@ -842,10 +808,6 @@ impl Grant<'_> {
         let author = reads.brief_author(self.task)?;
         let by = (self.caller, author.as_ref());
         check_grant(&view, agent)?;
-        let parent = match self.giver {
-            Some(giver) => given_from(reads, self.task, &view, giver)?,
-            None => None,
-        };
         let project = project_given(tx, self.task, agent)?.unwrap_or_default();
         let called = called(detail.short_id.as_ref(), &detail.id);
         detail.folder = self
@@ -864,7 +826,6 @@ impl Grant<'_> {
                 task: self.task,
                 agent,
                 role: self.role,
-                parent,
             },
         )?;
         let mut event_ids = vec![granted];

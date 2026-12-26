@@ -898,7 +898,7 @@ impl Verb<'_> {
     }
 
     fn finish(&self, task: &str, outcome: TaskOutcome) -> Step<Answer> {
-        let _: TaskCommandResponse = self.daemon.post(
+        let r: TaskCommandResponse = self.daemon.post(
             &format!("/v1/tasks/{task}/finish"),
             &FinishTaskRequest {
                 idempotency_key: key()?,
@@ -908,7 +908,11 @@ impl Verb<'_> {
             },
             CALL,
         )?;
-        Ok(format!("{task} {}", outcome.as_str()).into())
+        let open = r.open_below_count.map_or_else(String::new, |open| {
+            let tasks = if open == 1 { "task" } else { "tasks" };
+            format!("; {open} {tasks} under it still open")
+        });
+        Ok(format!("{task} {}{open}", outcome.as_str()).into())
     }
 
     fn reopen(&self) -> Step<Answer> {

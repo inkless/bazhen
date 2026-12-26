@@ -6,7 +6,7 @@
       "shortId": "LK-214",
       "title": "t",
       "state": "open",
-      "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "createdBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
       "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
       "parentShortId": "LK-9",
       "brief": "b",
@@ -17,7 +17,6 @@
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
-          "parentAssignmentId": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "state": "ended",
           "endReason": "unassigned"
         },
@@ -26,7 +25,6 @@
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
-          "parentAssignmentId": null,
           "state": "active",
           "endReason": null
         }
@@ -37,7 +35,7 @@
           "shortId": "LK-215",
           "title": "t",
           "state": "done",
-          "ownerAgentId": null,
+          "createdBy": null,
           "parentTaskId": null
         }
       ],
@@ -67,7 +65,7 @@
           "shortId": "LK-215",
           "title": "t",
           "state": "open",
-          "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "createdBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d"
         },
         {
@@ -75,7 +73,7 @@
           "shortId": "LK-216",
           "title": "t",
           "state": "done",
-          "ownerAgentId": null,
+          "createdBy": null,
           "parentTaskId": null
         }
       ],
@@ -144,7 +142,7 @@
       "shortId": "LK-214",
       "title": "t",
       "state": "open",
-      "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "createdBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
       "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
       "parentShortId": "LK-9",
       "brief": "b",
@@ -155,7 +153,6 @@
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
-          "parentAssignmentId": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "state": "ended",
           "endReason": "unassigned"
         },
@@ -164,7 +161,6 @@
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
-          "parentAssignmentId": null,
           "state": "active",
           "endReason": null
         }
@@ -175,7 +171,7 @@
           "shortId": "LK-215",
           "title": "t",
           "state": "done",
-          "ownerAgentId": null,
+          "createdBy": null,
           "parentTaskId": null
         }
       ],
@@ -205,7 +201,7 @@
           "shortId": "LK-215",
           "title": "t",
           "state": "open",
-          "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "createdBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d"
         },
         {
@@ -213,7 +209,7 @@
           "shortId": "LK-216",
           "title": "t",
           "state": "done",
-          "ownerAgentId": null,
+          "createdBy": null,
           "parentTaskId": null
         }
       ],
@@ -284,10 +280,13 @@
       "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
       "title": "t",
       "state": "done",
-      "ownerAgentId": null,
+      "createdBy": null,
       "parentTaskId": null,
       "brief": "b",
       "note": null,
+      "finishedBy": {
+        "agentId": null
+      },
       "assignments": [],
       "subtasks": [],
       "waitsOn": [],
@@ -297,10 +296,13 @@
       "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
       "title": "t",
       "state": "done",
-      "ownerAgentId": null,
+      "createdBy": null,
       "parentTaskId": null,
       "brief": "b",
       "note": null,
+      "finishedBy": {
+        "agentId": null
+      },
       "assignments": [],
       "subtasks": [],
       "notes": [],
@@ -315,7 +317,7 @@
       "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
       "title": "t",
       "state": "open",
-      "ownerAgentId": null,
+      "createdBy": null,
       "parentTaskId": null,
       "brief": "b",
       "note": null,
@@ -326,7 +328,7 @@
       "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
       "title": "t",
       "state": "open",
-      "ownerAgentId": null,
+      "createdBy": null,
       "parentTaskId": null,
       "brief": "b",
       "note": null,
@@ -344,10 +346,13 @@
       "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
       "title": "t",
       "state": "done",
-      "ownerAgentId": null,
+      "createdBy": null,
       "parentTaskId": null,
       "brief": "b",
       "note": null,
+      "finishedBy": {
+        "agentId": null
+      },
       "assignments": [],
       "subtasks": [],
       "waitsOn": [],
@@ -357,10 +362,13 @@
       "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
       "title": "t",
       "state": "done",
-      "ownerAgentId": null,
+      "createdBy": null,
       "parentTaskId": null,
       "brief": "b",
       "note": null,
+      "finishedBy": {
+        "agentId": null
+      },
       "assignments": [],
       "subtasks": [],
       "notes": [],
@@ -375,10 +383,13 @@
       "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
       "title": "t",
       "state": "cancelled",
-      "ownerAgentId": null,
+      "createdBy": null,
       "parentTaskId": null,
       "brief": "b",
       "note": null,
+      "finishedBy": {
+        "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
+      },
       "assignments": [],
       "subtasks": [],
       "waitsOn": [],
@@ -388,10 +399,13 @@
       "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
       "title": "t",
       "state": "cancelled",
-      "ownerAgentId": null,
+      "createdBy": null,
       "parentTaskId": null,
       "brief": "b",
       "note": null,
+      "finishedBy": {
+        "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
+      },
       "assignments": [],
       "subtasks": [],
       "notes": [],
@@ -406,7 +420,7 @@
       "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
       "title": "t",
       "state": "open",
-      "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "createdBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
       "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
       "brief": "b",
       "note": "shipped",
@@ -416,7 +430,6 @@
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
-          "parentAssignmentId": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "state": "active",
           "endReason": "unassigned"
         },
@@ -425,7 +438,6 @@
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
-          "parentAssignmentId": null,
           "state": "active",
           "endReason": null
         }
@@ -435,7 +447,7 @@
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
           "title": "t",
           "state": "done",
-          "ownerAgentId": null,
+          "createdBy": null,
           "parentTaskId": null
         }
       ],
@@ -463,14 +475,14 @@
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8e",
           "title": "t",
           "state": "open",
-          "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "createdBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d"
         },
         {
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8f",
           "title": "t",
           "state": "done",
-          "ownerAgentId": null,
+          "createdBy": null,
           "parentTaskId": null
         }
       ],
@@ -480,7 +492,7 @@
       "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
       "title": "t",
       "state": "open",
-      "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "createdBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
       "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
       "brief": "b",
       "note": "shipped",
@@ -490,7 +502,6 @@
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
-          "parentAssignmentId": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "state": "active",
           "endReason": "unassigned"
         },
@@ -499,7 +510,6 @@
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
-          "parentAssignmentId": null,
           "state": "active",
           "endReason": null
         }
@@ -509,7 +519,7 @@
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
           "title": "t",
           "state": "done",
-          "ownerAgentId": null,
+          "createdBy": null,
           "parentTaskId": null
         }
       ],
@@ -537,14 +547,14 @@
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8e",
           "title": "t",
           "state": "open",
-          "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "createdBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d"
         },
         {
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8f",
           "title": "t",
           "state": "done",
-          "ownerAgentId": null,
+          "createdBy": null,
           "parentTaskId": null
         }
       ],
@@ -558,7 +568,7 @@
       "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
       "title": "t",
       "state": "open",
-      "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "createdBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
       "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
       "brief": "b",
       "note": "shipped",
@@ -568,7 +578,6 @@
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
-          "parentAssignmentId": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "state": "ended",
           "endReason": "unassigned"
         },
@@ -577,7 +586,6 @@
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
-          "parentAssignmentId": null,
           "state": "ended",
           "endReason": null
         }
@@ -587,7 +595,7 @@
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
           "title": "t",
           "state": "done",
-          "ownerAgentId": null,
+          "createdBy": null,
           "parentTaskId": null
         }
       ],
@@ -615,14 +623,14 @@
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8e",
           "title": "t",
           "state": "open",
-          "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "createdBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d"
         },
         {
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8f",
           "title": "t",
           "state": "done",
-          "ownerAgentId": null,
+          "createdBy": null,
           "parentTaskId": null
         }
       ],
@@ -632,7 +640,7 @@
       "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
       "title": "t",
       "state": "open",
-      "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "createdBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
       "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
       "brief": "b",
       "note": "shipped",
@@ -642,7 +650,6 @@
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
-          "parentAssignmentId": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "state": "ended",
           "endReason": "unassigned"
         },
@@ -651,7 +658,6 @@
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
-          "parentAssignmentId": null,
           "state": "ended",
           "endReason": null
         }
@@ -661,7 +667,7 @@
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
           "title": "t",
           "state": "done",
-          "ownerAgentId": null,
+          "createdBy": null,
           "parentTaskId": null
         }
       ],
@@ -689,14 +695,14 @@
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8e",
           "title": "t",
           "state": "open",
-          "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "createdBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d"
         },
         {
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8f",
           "title": "t",
           "state": "done",
-          "ownerAgentId": null,
+          "createdBy": null,
           "parentTaskId": null
         }
       ],
@@ -710,7 +716,7 @@
       "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
       "title": "t",
       "state": "open",
-      "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "createdBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
       "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
       "brief": "b",
       "note": "shipped",
@@ -720,7 +726,6 @@
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
-          "parentAssignmentId": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "state": "ended",
           "endReason": "unassigned"
         },
@@ -729,7 +734,6 @@
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
-          "parentAssignmentId": null,
           "state": "active",
           "endReason": null
         }
@@ -739,7 +743,7 @@
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
           "title": "t",
           "state": "done",
-          "ownerAgentId": null,
+          "createdBy": null,
           "parentTaskId": null
         }
       ],
@@ -767,14 +771,14 @@
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8e",
           "title": "t",
           "state": "open",
-          "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "createdBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d"
         },
         {
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8f",
           "title": "t",
           "state": "done",
-          "ownerAgentId": null,
+          "createdBy": null,
           "parentTaskId": null
         }
       ],
@@ -784,7 +788,7 @@
       "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
       "title": "t",
       "state": "open",
-      "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "createdBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
       "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
       "brief": "b",
       "note": "shipped",
@@ -794,7 +798,6 @@
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
-          "parentAssignmentId": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "state": "ended",
           "endReason": "unassigned"
         },
@@ -803,7 +806,6 @@
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
-          "parentAssignmentId": null,
           "state": "active",
           "endReason": null
         }
@@ -813,7 +815,7 @@
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
           "title": "t",
           "state": "done",
-          "ownerAgentId": null,
+          "createdBy": null,
           "parentTaskId": null
         }
       ],
@@ -841,14 +843,14 @@
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8e",
           "title": "t",
           "state": "open",
-          "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "createdBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d"
         },
         {
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8f",
           "title": "t",
           "state": "done",
-          "ownerAgentId": null,
+          "createdBy": null,
           "parentTaskId": null
         }
       ],
@@ -862,7 +864,7 @@
       "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
       "title": "t",
       "state": "open",
-      "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "createdBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
       "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
       "brief": "b",
       "note": "shipped",
@@ -872,7 +874,6 @@
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
-          "parentAssignmentId": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "state": "ended",
           "endReason": "completed"
         },
@@ -881,7 +882,6 @@
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
-          "parentAssignmentId": null,
           "state": "active",
           "endReason": null
         }
@@ -891,7 +891,7 @@
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
           "title": "t",
           "state": "done",
-          "ownerAgentId": null,
+          "createdBy": null,
           "parentTaskId": null
         }
       ],
@@ -919,14 +919,14 @@
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8e",
           "title": "t",
           "state": "open",
-          "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "createdBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d"
         },
         {
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8f",
           "title": "t",
           "state": "done",
-          "ownerAgentId": null,
+          "createdBy": null,
           "parentTaskId": null
         }
       ],
@@ -936,7 +936,7 @@
       "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
       "title": "t",
       "state": "open",
-      "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "createdBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
       "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
       "brief": "b",
       "note": "shipped",
@@ -946,7 +946,6 @@
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
-          "parentAssignmentId": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "state": "ended",
           "endReason": "completed"
         },
@@ -955,7 +954,6 @@
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
-          "parentAssignmentId": null,
           "state": "active",
           "endReason": null
         }
@@ -965,7 +963,7 @@
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
           "title": "t",
           "state": "done",
-          "ownerAgentId": null,
+          "createdBy": null,
           "parentTaskId": null
         }
       ],
@@ -993,14 +991,14 @@
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8e",
           "title": "t",
           "state": "open",
-          "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "createdBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d"
         },
         {
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8f",
           "title": "t",
           "state": "done",
-          "ownerAgentId": null,
+          "createdBy": null,
           "parentTaskId": null
         }
       ],
@@ -1014,7 +1012,7 @@
       "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
       "title": "t",
       "state": "open",
-      "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "createdBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
       "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
       "brief": "b",
       "note": "shipped",
@@ -1024,7 +1022,6 @@
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
-          "parentAssignmentId": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "state": "ended",
           "endReason": "task_finished"
         },
@@ -1033,7 +1030,6 @@
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
-          "parentAssignmentId": null,
           "state": "active",
           "endReason": null
         }
@@ -1043,7 +1039,7 @@
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
           "title": "t",
           "state": "done",
-          "ownerAgentId": null,
+          "createdBy": null,
           "parentTaskId": null
         }
       ],
@@ -1071,14 +1067,14 @@
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8e",
           "title": "t",
           "state": "open",
-          "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "createdBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d"
         },
         {
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8f",
           "title": "t",
           "state": "done",
-          "ownerAgentId": null,
+          "createdBy": null,
           "parentTaskId": null
         }
       ],
@@ -1088,7 +1084,7 @@
       "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
       "title": "t",
       "state": "open",
-      "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "createdBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
       "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
       "brief": "b",
       "note": "shipped",
@@ -1098,7 +1094,6 @@
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
-          "parentAssignmentId": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "state": "ended",
           "endReason": "task_finished"
         },
@@ -1107,7 +1102,6 @@
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
-          "parentAssignmentId": null,
           "state": "active",
           "endReason": null
         }
@@ -1117,7 +1111,7 @@
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
           "title": "t",
           "state": "done",
-          "ownerAgentId": null,
+          "createdBy": null,
           "parentTaskId": null
         }
       ],
@@ -1145,14 +1139,14 @@
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8e",
           "title": "t",
           "state": "open",
-          "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "createdBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d"
         },
         {
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8f",
           "title": "t",
           "state": "done",
-          "ownerAgentId": null,
+          "createdBy": null,
           "parentTaskId": null
         }
       ],
@@ -1166,7 +1160,7 @@
       "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
       "title": "t",
       "state": "open",
-      "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "createdBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
       "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
       "brief": "b",
       "note": "shipped",
@@ -1176,7 +1170,6 @@
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
-          "parentAssignmentId": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "state": "ended",
           "endReason": "agent_closed"
         },
@@ -1185,7 +1178,6 @@
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
-          "parentAssignmentId": null,
           "state": "active",
           "endReason": null
         }
@@ -1195,7 +1187,7 @@
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
           "title": "t",
           "state": "done",
-          "ownerAgentId": null,
+          "createdBy": null,
           "parentTaskId": null
         }
       ],
@@ -1223,14 +1215,14 @@
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8e",
           "title": "t",
           "state": "open",
-          "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "createdBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d"
         },
         {
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8f",
           "title": "t",
           "state": "done",
-          "ownerAgentId": null,
+          "createdBy": null,
           "parentTaskId": null
         }
       ],
@@ -1240,7 +1232,7 @@
       "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
       "title": "t",
       "state": "open",
-      "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "createdBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
       "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
       "brief": "b",
       "note": "shipped",
@@ -1250,7 +1242,6 @@
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
-          "parentAssignmentId": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "state": "ended",
           "endReason": "agent_closed"
         },
@@ -1259,7 +1250,6 @@
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
-          "parentAssignmentId": null,
           "state": "active",
           "endReason": null
         }
@@ -1269,7 +1259,7 @@
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
           "title": "t",
           "state": "done",
-          "ownerAgentId": null,
+          "createdBy": null,
           "parentTaskId": null
         }
       ],
@@ -1297,14 +1287,14 @@
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8e",
           "title": "t",
           "state": "open",
-          "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "createdBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d"
         },
         {
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8f",
           "title": "t",
           "state": "done",
-          "ownerAgentId": null,
+          "createdBy": null,
           "parentTaskId": null
         }
       ],
@@ -1318,7 +1308,7 @@
       "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
       "title": "t",
       "state": "open",
-      "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "createdBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
       "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
       "brief": "b",
       "note": "shipped",
@@ -1328,7 +1318,6 @@
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
-          "parentAssignmentId": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "state": "ended",
           "endReason": "parent_ended"
         },
@@ -1337,7 +1326,6 @@
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
-          "parentAssignmentId": null,
           "state": "active",
           "endReason": null
         }
@@ -1347,7 +1335,7 @@
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
           "title": "t",
           "state": "done",
-          "ownerAgentId": null,
+          "createdBy": null,
           "parentTaskId": null
         }
       ],
@@ -1375,14 +1363,14 @@
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8e",
           "title": "t",
           "state": "open",
-          "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "createdBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d"
         },
         {
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8f",
           "title": "t",
           "state": "done",
-          "ownerAgentId": null,
+          "createdBy": null,
           "parentTaskId": null
         }
       ],
@@ -1392,7 +1380,7 @@
       "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
       "title": "t",
       "state": "open",
-      "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "createdBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
       "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
       "brief": "b",
       "note": "shipped",
@@ -1402,7 +1390,6 @@
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
-          "parentAssignmentId": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "state": "ended",
           "endReason": "parent_ended"
         },
@@ -1411,7 +1398,6 @@
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
-          "parentAssignmentId": null,
           "state": "active",
           "endReason": null
         }
@@ -1421,7 +1407,7 @@
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
           "title": "t",
           "state": "done",
-          "ownerAgentId": null,
+          "createdBy": null,
           "parentTaskId": null
         }
       ],
@@ -1449,14 +1435,14 @@
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8e",
           "title": "t",
           "state": "open",
-          "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "createdBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d"
         },
         {
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8f",
           "title": "t",
           "state": "done",
-          "ownerAgentId": null,
+          "createdBy": null,
           "parentTaskId": null
         }
       ],
@@ -1470,7 +1456,7 @@
       "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
       "title": "t",
       "state": "open",
-      "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "createdBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
       "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
       "brief": "b",
       "note": "shipped",
@@ -1480,7 +1466,6 @@
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
-          "parentAssignmentId": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "state": "ended",
           "endReason": "unassigned"
         },
@@ -1489,7 +1474,6 @@
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
-          "parentAssignmentId": null,
           "state": "active",
           "endReason": null
         }
@@ -1499,7 +1483,7 @@
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
           "title": "t",
           "state": "open",
-          "ownerAgentId": null,
+          "createdBy": null,
           "parentTaskId": null
         }
       ],
@@ -1527,14 +1511,14 @@
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8e",
           "title": "t",
           "state": "open",
-          "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "createdBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d"
         },
         {
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8f",
           "title": "t",
           "state": "done",
-          "ownerAgentId": null,
+          "createdBy": null,
           "parentTaskId": null
         }
       ],
@@ -1544,7 +1528,7 @@
       "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
       "title": "t",
       "state": "open",
-      "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "createdBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
       "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
       "brief": "b",
       "note": "shipped",
@@ -1554,7 +1538,6 @@
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
-          "parentAssignmentId": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "state": "ended",
           "endReason": "unassigned"
         },
@@ -1563,7 +1546,6 @@
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
-          "parentAssignmentId": null,
           "state": "active",
           "endReason": null
         }
@@ -1573,7 +1555,7 @@
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
           "title": "t",
           "state": "open",
-          "ownerAgentId": null,
+          "createdBy": null,
           "parentTaskId": null
         }
       ],
@@ -1601,14 +1583,14 @@
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8e",
           "title": "t",
           "state": "open",
-          "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "createdBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d"
         },
         {
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8f",
           "title": "t",
           "state": "done",
-          "ownerAgentId": null,
+          "createdBy": null,
           "parentTaskId": null
         }
       ],
@@ -1622,7 +1604,7 @@
       "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
       "title": "t",
       "state": "open",
-      "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "createdBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
       "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
       "brief": "b",
       "note": "shipped",
@@ -1632,7 +1614,6 @@
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
-          "parentAssignmentId": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "state": "ended",
           "endReason": "unassigned"
         },
@@ -1641,7 +1622,6 @@
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
-          "parentAssignmentId": null,
           "state": "active",
           "endReason": null
         }
@@ -1651,7 +1631,7 @@
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
           "title": "t",
           "state": "done",
-          "ownerAgentId": null,
+          "createdBy": null,
           "parentTaskId": null
         }
       ],
@@ -1679,14 +1659,14 @@
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8e",
           "title": "t",
           "state": "open",
-          "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "createdBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d"
         },
         {
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8f",
           "title": "t",
           "state": "done",
-          "ownerAgentId": null,
+          "createdBy": null,
           "parentTaskId": null
         }
       ],
@@ -1696,7 +1676,7 @@
       "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
       "title": "t",
       "state": "open",
-      "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "createdBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
       "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
       "brief": "b",
       "note": "shipped",
@@ -1706,7 +1686,6 @@
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
-          "parentAssignmentId": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "state": "ended",
           "endReason": "unassigned"
         },
@@ -1715,7 +1694,6 @@
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
-          "parentAssignmentId": null,
           "state": "active",
           "endReason": null
         }
@@ -1725,7 +1703,7 @@
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
           "title": "t",
           "state": "done",
-          "ownerAgentId": null,
+          "createdBy": null,
           "parentTaskId": null
         }
       ],
@@ -1753,14 +1731,14 @@
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8e",
           "title": "t",
           "state": "open",
-          "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "createdBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d"
         },
         {
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8f",
           "title": "t",
           "state": "done",
-          "ownerAgentId": null,
+          "createdBy": null,
           "parentTaskId": null
         }
       ],
@@ -1774,7 +1752,7 @@
       "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
       "title": "t",
       "state": "open",
-      "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "createdBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
       "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
       "brief": "b",
       "note": "shipped",
@@ -1784,7 +1762,6 @@
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
-          "parentAssignmentId": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "state": "ended",
           "endReason": "unassigned"
         },
@@ -1793,7 +1770,6 @@
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
-          "parentAssignmentId": null,
           "state": "active",
           "endReason": null
         }
@@ -1803,7 +1779,7 @@
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
           "title": "t",
           "state": "cancelled",
-          "ownerAgentId": null,
+          "createdBy": null,
           "parentTaskId": null
         }
       ],
@@ -1831,14 +1807,14 @@
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8e",
           "title": "t",
           "state": "open",
-          "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "createdBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d"
         },
         {
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8f",
           "title": "t",
           "state": "done",
-          "ownerAgentId": null,
+          "createdBy": null,
           "parentTaskId": null
         }
       ],
@@ -1848,7 +1824,7 @@
       "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
       "title": "t",
       "state": "open",
-      "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "createdBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
       "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
       "brief": "b",
       "note": "shipped",
@@ -1858,7 +1834,6 @@
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
-          "parentAssignmentId": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "state": "ended",
           "endReason": "unassigned"
         },
@@ -1867,7 +1842,6 @@
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
-          "parentAssignmentId": null,
           "state": "active",
           "endReason": null
         }
@@ -1877,7 +1851,7 @@
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
           "title": "t",
           "state": "cancelled",
-          "ownerAgentId": null,
+          "createdBy": null,
           "parentTaskId": null
         }
       ],
@@ -1905,14 +1879,14 @@
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8e",
           "title": "t",
           "state": "open",
-          "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "createdBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d"
         },
         {
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8f",
           "title": "t",
           "state": "done",
-          "ownerAgentId": null,
+          "createdBy": null,
           "parentTaskId": null
         }
       ],
@@ -1926,7 +1900,7 @@
       "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
       "title": "t",
       "state": "open",
-      "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "createdBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
       "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
       "brief": "b",
       "note": "shipped",
@@ -1936,7 +1910,6 @@
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
-          "parentAssignmentId": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "state": "ended",
           "endReason": "unassigned"
         },
@@ -1945,7 +1918,6 @@
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
-          "parentAssignmentId": null,
           "state": "active",
           "endReason": null
         }
@@ -1955,7 +1927,7 @@
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
           "title": "t",
           "state": "done",
-          "ownerAgentId": null,
+          "createdBy": null,
           "parentTaskId": null
         }
       ],
@@ -1983,14 +1955,14 @@
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8e",
           "title": "t",
           "state": "open",
-          "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "createdBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d"
         },
         {
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8f",
           "title": "t",
           "state": "open",
-          "ownerAgentId": null,
+          "createdBy": null,
           "parentTaskId": null
         }
       ],
@@ -2000,7 +1972,7 @@
       "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
       "title": "t",
       "state": "open",
-      "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "createdBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
       "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
       "brief": "b",
       "note": "shipped",
@@ -2010,7 +1982,6 @@
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
-          "parentAssignmentId": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "state": "ended",
           "endReason": "unassigned"
         },
@@ -2019,7 +1990,6 @@
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
-          "parentAssignmentId": null,
           "state": "active",
           "endReason": null
         }
@@ -2029,7 +1999,7 @@
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
           "title": "t",
           "state": "done",
-          "ownerAgentId": null,
+          "createdBy": null,
           "parentTaskId": null
         }
       ],
@@ -2057,14 +2027,14 @@
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8e",
           "title": "t",
           "state": "open",
-          "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "createdBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d"
         },
         {
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8f",
           "title": "t",
           "state": "open",
-          "ownerAgentId": null,
+          "createdBy": null,
           "parentTaskId": null
         }
       ],
@@ -2078,7 +2048,7 @@
       "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
       "title": "t",
       "state": "open",
-      "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "createdBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
       "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
       "brief": "b",
       "note": "shipped",
@@ -2088,7 +2058,6 @@
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
-          "parentAssignmentId": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "state": "ended",
           "endReason": "unassigned"
         },
@@ -2097,7 +2066,6 @@
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
-          "parentAssignmentId": null,
           "state": "active",
           "endReason": null
         }
@@ -2107,7 +2075,7 @@
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
           "title": "t",
           "state": "done",
-          "ownerAgentId": null,
+          "createdBy": null,
           "parentTaskId": null
         }
       ],
@@ -2135,14 +2103,14 @@
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8e",
           "title": "t",
           "state": "done",
-          "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "createdBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d"
         },
         {
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8f",
           "title": "t",
           "state": "done",
-          "ownerAgentId": null,
+          "createdBy": null,
           "parentTaskId": null
         }
       ],
@@ -2152,7 +2120,7 @@
       "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
       "title": "t",
       "state": "open",
-      "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "createdBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
       "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
       "brief": "b",
       "note": "shipped",
@@ -2162,7 +2130,6 @@
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
-          "parentAssignmentId": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "state": "ended",
           "endReason": "unassigned"
         },
@@ -2171,7 +2138,6 @@
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
-          "parentAssignmentId": null,
           "state": "active",
           "endReason": null
         }
@@ -2181,7 +2147,7 @@
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
           "title": "t",
           "state": "done",
-          "ownerAgentId": null,
+          "createdBy": null,
           "parentTaskId": null
         }
       ],
@@ -2209,14 +2175,14 @@
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8e",
           "title": "t",
           "state": "done",
-          "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "createdBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d"
         },
         {
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8f",
           "title": "t",
           "state": "done",
-          "ownerAgentId": null,
+          "createdBy": null,
           "parentTaskId": null
         }
       ],
@@ -2230,7 +2196,7 @@
       "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
       "title": "t",
       "state": "open",
-      "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "createdBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
       "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
       "brief": "b",
       "note": "shipped",
@@ -2240,7 +2206,6 @@
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
-          "parentAssignmentId": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "state": "ended",
           "endReason": "unassigned"
         },
@@ -2249,7 +2214,6 @@
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
-          "parentAssignmentId": null,
           "state": "active",
           "endReason": null
         }
@@ -2259,7 +2223,7 @@
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
           "title": "t",
           "state": "done",
-          "ownerAgentId": null,
+          "createdBy": null,
           "parentTaskId": null
         }
       ],
@@ -2287,14 +2251,14 @@
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8e",
           "title": "t",
           "state": "cancelled",
-          "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "createdBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d"
         },
         {
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8f",
           "title": "t",
           "state": "cancelled",
-          "ownerAgentId": null,
+          "createdBy": null,
           "parentTaskId": null
         }
       ],
@@ -2304,7 +2268,7 @@
       "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
       "title": "t",
       "state": "open",
-      "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "createdBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
       "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
       "brief": "b",
       "note": "shipped",
@@ -2314,7 +2278,6 @@
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
-          "parentAssignmentId": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "state": "ended",
           "endReason": "unassigned"
         },
@@ -2323,7 +2286,6 @@
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
-          "parentAssignmentId": null,
           "state": "active",
           "endReason": null
         }
@@ -2333,7 +2295,7 @@
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
           "title": "t",
           "state": "done",
-          "ownerAgentId": null,
+          "createdBy": null,
           "parentTaskId": null
         }
       ],
@@ -2361,14 +2323,14 @@
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8e",
           "title": "t",
           "state": "cancelled",
-          "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "createdBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d"
         },
         {
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8f",
           "title": "t",
           "state": "cancelled",
-          "ownerAgentId": null,
+          "createdBy": null,
           "parentTaskId": null
         }
       ],
@@ -2383,7 +2345,7 @@
       "shortId": "LK-214",
       "title": "t",
       "state": "open",
-      "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "createdBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
       "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
       "parentShortId": "LK-9",
       "brief": "b",
@@ -2394,7 +2356,6 @@
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
-          "parentAssignmentId": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "state": "ended",
           "endReason": "unassigned",
           "fieldFromANewerDaemon": {
@@ -2408,7 +2369,6 @@
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
-          "parentAssignmentId": null,
           "state": "active",
           "endReason": null,
           "fieldFromANewerDaemon": {
@@ -2424,7 +2384,7 @@
           "shortId": "LK-215",
           "title": "t",
           "state": "done",
-          "ownerAgentId": null,
+          "createdBy": null,
           "parentTaskId": null,
           "fieldFromANewerDaemon": {
             "any": [
@@ -2468,7 +2428,7 @@
           "shortId": "LK-215",
           "title": "t",
           "state": "open",
-          "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "createdBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
           "fieldFromANewerDaemon": {
             "any": [
@@ -2481,7 +2441,7 @@
           "shortId": "LK-216",
           "title": "t",
           "state": "done",
-          "ownerAgentId": null,
+          "createdBy": null,
           "parentTaskId": null,
           "fieldFromANewerDaemon": {
             "any": [
@@ -2615,7 +2575,7 @@
       "shortId": "LK-214",
       "title": "t",
       "state": "open",
-      "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "createdBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
       "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
       "parentShortId": "LK-9",
       "brief": "b",
@@ -2626,7 +2586,6 @@
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
-          "parentAssignmentId": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "state": "ended",
           "endReason": "unassigned"
         },
@@ -2635,7 +2594,6 @@
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
-          "parentAssignmentId": null,
           "state": "active",
           "endReason": null
         }
@@ -2646,7 +2604,7 @@
           "shortId": "LK-215",
           "title": "t",
           "state": "done",
-          "ownerAgentId": null,
+          "createdBy": null,
           "parentTaskId": null
         }
       ],
@@ -2675,7 +2633,7 @@
           "shortId": "LK-215",
           "title": "t",
           "state": "open",
-          "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "createdBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d"
         },
         {
@@ -2683,7 +2641,7 @@
           "shortId": "LK-216",
           "title": "t",
           "state": "done",
-          "ownerAgentId": null,
+          "createdBy": null,
           "parentTaskId": null
         }
       ],
@@ -2754,10 +2712,18 @@
       "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
       "title": "t",
       "state": "done",
-      "ownerAgentId": null,
+      "createdBy": null,
       "parentTaskId": null,
       "brief": "b",
       "note": null,
+      "finishedBy": {
+        "agentId": null,
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
       "assignments": [],
       "subtasks": [],
       "waitsOn": [],
@@ -2772,10 +2738,13 @@
       "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
       "title": "t",
       "state": "done",
-      "ownerAgentId": null,
+      "createdBy": null,
       "parentTaskId": null,
       "brief": "b",
       "note": null,
+      "finishedBy": {
+        "agentId": null
+      },
       "assignments": [],
       "subtasks": [],
       "notes": [],

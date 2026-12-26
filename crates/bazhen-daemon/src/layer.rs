@@ -3338,7 +3338,7 @@ mod tests {
                 "id": NOTED,
                 "title": format!("{count} notes"),
                 "state": "open",
-                "ownerAgentId": null,
+                "createdBy": null,
                 "parentTaskId": null,
             }),
         ))
@@ -3355,7 +3355,6 @@ mod tests {
                 "taskId": NOTED,
                 "agentId": "agent_0190000000007000800000000000000a",
                 "role": "lead",
-                "parentAssignmentId": null,
                 "state": "active",
                 "endReason": null,
             }),
@@ -3410,7 +3409,7 @@ mod tests {
             "id": NOTED,
             "title": "1 notes",
             "state": "open",
-            "ownerAgentId": null,
+            "createdBy": null,
             "parentTaskId": null,
         }]);
         assert_eq!(

@@ -45,7 +45,7 @@ export interface TaskInFull {
   /** The tasks made right under it, the oldest first, of `subtaskCount`. */
   readonly subtasks: readonly SubtaskRow[];
   readonly subtaskCount: number | null;
-  /** The open tasks under it at any depth, which must end before it is done, of `openBelowCount`. */
+  /** The open tasks under it at any depth, of `openBelowCount`. */
   readonly openBelow: readonly OpenBelowRow[];
   readonly openBelowCount: number | null;
   /** Its notes, the newest first, of `noteCount`. */
@@ -116,7 +116,7 @@ export type ReopenAsked = Pick<ReopenTaskRequest, "note">;
  */
 export interface TaskActions {
   newKey(): string;
-  /** Ends it. `cascade` cancels the open tasks under it too, which else refuse the cancel. */
+  /** Ends it. `cascade` cancels the open tasks under it too, which else stay open. */
   cancel(id: string, cascade: boolean, key: string): Promise<void>;
   /** Opens an ended one again: the daemon gives it back to the agent last on it, if it can take it. */
   reopen(id: string, asked: ReopenAsked, key: string): Promise<void>;

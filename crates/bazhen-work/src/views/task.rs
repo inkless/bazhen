@@ -6,7 +6,7 @@ use bazhen_daemon::layer::{
 };
 use bazhen_protocol::ids::{AgentId, AssignmentId, TaskId, kind};
 use bazhen_protocol::short_ids::{Named, ShortId};
-use bazhen_protocol::tasks::{AssignmentEndReason, TaskState};
+use bazhen_protocol::tasks::{AssignmentEndReason, Finisher, TaskState};
 use rusqlite::OptionalExtension as _;
 use serde::{Deserialize, Serialize};
 
@@ -138,12 +138,12 @@ pub struct TaskCard {
     pub note: Option<String>,
     /// Whether `note` was cut.
     pub note_cut: bool,
-    /// The agent that owns it; null when the human does.
+    /// The agent that made it; null when the human did.
     #[cfg_attr(
         feature = "schema",
-        schemars(schema_with = "super::tasks::owner_schema")
+        schemars(schema_with = "super::tasks::maybe_agent_schema")
     )]
-    pub owner_agent_id: Option<AgentId>,
+    pub created_by: Option<AgentId>,
     /// The task it was made under; null with none.
     #[cfg_attr(feature = "schema", schemars(schema_with = "parent_schema"))]
     pub parent_task_id: Option<TaskId>,
@@ -162,7 +162,7 @@ pub struct TaskCard {
     /// Whom reopening it gives it back to when no one is named; null when no agent was ever on it.
     #[cfg_attr(
         feature = "schema",
-        schemars(schema_with = "super::tasks::owner_schema")
+        schemars(schema_with = "super::tasks::maybe_agent_schema")
     )]
     pub last_agent_id: Option<AgentId>,
     /// When it was made.
@@ -174,6 +174,9 @@ pub struct TaskCard {
     /// When it finished; null while it is open, and for one finished before the layer kept when.
     #[cfg_attr(feature = "schema", schemars(schema_with = "finished_at_schema"))]
     pub finished_at: Option<String>,
+    /// Who finished it; null while it is open, and for one finished before the layer kept who.
+    #[cfg_attr(feature = "schema", schemars(schema_with = "finished_by_schema"))]
+    pub finished_by: Option<Finisher>,
 }
 
 /// A task's text is what a person or an agent wrote: this shows only how long each is.
@@ -189,7 +192,7 @@ impl std::fmt::Debug for TaskCard {
             .field("brief_cut", &self.brief_cut)
             .field("note", &self.note.as_ref().map(String::len))
             .field("note_cut", &self.note_cut)
-            .field("owner_agent_id", &self.owner_agent_id)
+            .field("created_by", &self.created_by)
             .field("parent_task_id", &self.parent_task_id)
             .field("parent_short_id", &self.parent_short_id)
             .field("parent_title", &self.parent_title.as_ref().map(String::len))
@@ -197,6 +200,7 @@ impl std::fmt::Debug for TaskCard {
             .field("last_agent_id", &self.last_agent_id)
             .field("created_at", &self.created_at)
             .field("finished_at", &self.finished_at)
+            .field("finished_by", &self.finished_by)
             .finish()
     }
 }
@@ -291,7 +295,7 @@ pub struct TaskNoteRow {
     /// The agent that wrote it; null when the human did.
     #[cfg_attr(
         feature = "schema",
-        schemars(schema_with = "super::tasks::owner_schema")
+        schemars(schema_with = "super::tasks::maybe_agent_schema")
     )]
     pub agent_id: Option<AgentId>,
     /// The role its agent held the task in; null when it held none, or the human wrote it.
@@ -361,6 +365,20 @@ pub(super) fn finished_at_schema(generator: &mut schemars::SchemaGenerator) -> s
 }
 
 #[cfg(feature = "schema")]
+fn finished_by_schema(generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
+    schemars::json_schema!({
+        "anyOf": [
+            {
+                "type": "object",
+                "properties": { "agentId": super::tasks::maybe_agent_schema(generator) },
+                "required": ["agentId"],
+            },
+            { "type": "null" },
+        ],
+    })
+}
+
+#[cfg(feature = "schema")]
 fn end_reason_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
     schemars::json_schema!({
         "anyOf": [
@@ -404,6 +422,16 @@ fn maybe_id_at<K: bazhen_protocol::ids::Kind>(
     text.is_some().then(|| id_at(row, at)).transpose()
 }
 
+/// Who column `at` of `row` names, an agent or the human as `human`; none for a null.
+fn finisher_at(row: &rusqlite::Row<'_>, at: usize) -> rusqlite::Result<Option<Finisher>> {
+    let by: Option<String> = row.get(at)?;
+    by.map(|by| {
+        let agent_id = (by != "human").then(|| id_at(row, at)).transpose()?;
+        Ok(Finisher { agent_id })
+    })
+    .transpose()
+}
+
 /// `text` as it is, cut to `max` bytes as JSON writes it, and whether it was.
 fn shown(text: String, max: usize) -> (String, bool) {
     match cut_exact(&text, max) {
@@ -421,10 +449,10 @@ fn card(
     gated
         .query_row(
             &format!(
-                "SELECT t.id, t.title, t.state, t.brief, t.note, t.owner_agent_id,
+                "SELECT t.id, t.title, t.state, t.brief, t.note, nullif(t.created_by, 'human'),
                         t.parent_task_id, t.finished_at, t.short_prefix, t.short_number,
                         p.short_prefix, p.short_number, {HELD}, t.put_off, p.title,
-                        t.project
+                        t.project, t.finished_by
                    FROM tasks t LEFT JOIN tasks p ON p.id = t.parent_task_id WHERE t.id = ?"
             ),
             [id.as_str()],
@@ -447,7 +475,7 @@ fn card(
                     brief_cut,
                     note: note.map(|(text, _)| text),
                     note_cut,
-                    owner_agent_id: maybe_id_at(row, 5)?,
+                    created_by: maybe_id_at(row, 5)?,
                     parent_task_id: maybe_id_at(row, 6)?,
                     parent_short_id: short_id_at(row, 10)?,
                     parent_title: row
@@ -456,6 +484,7 @@ fn card(
                     project: project_at(row, 15)?,
                     last_agent_id: last_agent_id.cloned(),
                     finished_at: row.get(7)?,
+                    finished_by: finisher_at(row, 16)?,
                 })
             },
         )
@@ -658,7 +687,7 @@ mod tests {
             brief_cut: false,
             note: Some(text()),
             note_cut: false,
-            owner_agent_id: None,
+            created_by: None,
             parent_task_id: None,
             parent_short_id: None,
             parent_title: Some(text()),
@@ -666,6 +695,7 @@ mod tests {
             last_agent_id: None,
             created_at: String::new(),
             finished_at: None,
+            finished_by: None,
         };
         let note = TaskNoteRow {
             id: "1".to_owned(),
@@ -680,9 +710,9 @@ mod tests {
             [
                 "TaskCard { id: task_019b45d24da87000a000000000000001, short_id: None, \
                  title: 18, state: Open, stands: None, brief: 18, brief_cut: false, note: Some(18), note_cut: false, \
-                 owner_agent_id: None, parent_task_id: None, parent_short_id: None, \
+                 created_by: None, parent_task_id: None, parent_short_id: None, \
                  parent_title: Some(18), project: None, \
-                 last_agent_id: None, created_at: \"\", finished_at: None }",
+                 last_agent_id: None, created_at: \"\", finished_at: None, finished_by: None }",
                 "TaskNoteRow { id: \"1\", agent_id: None, role: None, text: 18, \
                  text_cut: false, at: \"\" }",
             ]

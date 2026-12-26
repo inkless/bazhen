@@ -1828,9 +1828,7 @@
         "correlationId": null,
         "payload": {
           "title": "Port events",
-          "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
-          "delegatedFrom": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
+          "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d"
         }
       }
     }
@@ -1850,9 +1848,7 @@
         "correlationId": "0b8f8a52-58a3-4c49-9e2f-5d0f8c1c2a10",
         "payload": {
           "title": "Port events",
-          "ownerAgentId": null,
-          "parentTaskId": null,
-          "delegatedFrom": null
+          "parentTaskId": null
         }
       }
     }
@@ -1872,7 +1868,6 @@
         "correlationId": "0b8f8a52-58a3-4c49-9e2f-5d0f8c1c2a10",
         "payload": {
           "title": "Port events",
-          "ownerAgentId": null,
           "parentTaskId": null
         }
       }
@@ -1951,8 +1946,6 @@
         "causationId": null,
         "correlationId": null,
         "payload": {
-          "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "delegatedFrom": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "note": "Use the new flag."
         }
       }
@@ -1972,8 +1965,6 @@
         "causationId": null,
         "correlationId": null,
         "payload": {
-          "ownerAgentId": null,
-          "delegatedFrom": null,
           "note": null
         }
       }
@@ -2213,8 +2204,7 @@
         "payload": {
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker",
-          "parentAssignmentId": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
+          "role": "worker"
         }
       }
     }
@@ -2235,8 +2225,7 @@
         "payload": {
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker",
-          "parentAssignmentId": null
+          "role": "worker"
         }
       }
     }
@@ -6841,9 +6830,7 @@
         "correlationId": null,
         "payload": {
           "title": "Port events",
-          "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
-          "delegatedFrom": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "fieldFromANewerDaemon": {
             "any": [1]
           }
@@ -6869,9 +6856,7 @@
         "correlationId": "0b8f8a52-58a3-4c49-9e2f-5d0f8c1c2a10",
         "payload": {
           "title": "Port events",
-          "ownerAgentId": null,
           "parentTaskId": null,
-          "delegatedFrom": null,
           "fieldFromANewerDaemon": {
             "any": [1]
           }
@@ -6897,7 +6882,6 @@
         "correlationId": "0b8f8a52-58a3-4c49-9e2f-5d0f8c1c2a10",
         "payload": {
           "title": "Port events",
-          "ownerAgentId": null,
           "parentTaskId": null,
           "fieldFromANewerDaemon": {
             "any": [1]
@@ -7000,8 +6984,6 @@
         "causationId": null,
         "correlationId": null,
         "payload": {
-          "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "delegatedFrom": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "note": "Use the new flag.",
           "fieldFromANewerDaemon": {
             "any": [1]
@@ -7027,8 +7009,6 @@
         "causationId": null,
         "correlationId": null,
         "payload": {
-          "ownerAgentId": null,
-          "delegatedFrom": null,
           "note": null,
           "fieldFromANewerDaemon": {
             "any": [1]
@@ -7350,7 +7330,6 @@
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
-          "parentAssignmentId": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "fieldFromANewerDaemon": {
             "any": [1]
           }
@@ -7378,7 +7357,6 @@
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
-          "parentAssignmentId": null,
           "fieldFromANewerDaemon": {
             "any": [1]
           }

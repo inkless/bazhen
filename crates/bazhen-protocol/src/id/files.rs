@@ -471,6 +471,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/FinishedTaskRow.json"),
     ),
     (
+        "Finisher.json",
+        include_str!("../../../../packages/protocol/schema/Finisher.json"),
+    ),
+    (
         "FleetAgent.json",
         include_str!("../../../../packages/protocol/schema/FleetAgent.json"),
     ),

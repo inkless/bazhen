@@ -13,6 +13,21 @@
     }
   },
   {
+    "name": "example 2",
+    "wire": {
+      "eventIds": [
+        2
+      ],
+      "openBelowCount": 2
+    },
+    "parsed": {
+      "eventIds": [
+        2
+      ],
+      "openBelowCount": 2
+    }
+  },
+  {
     "name": "example 1, with a field no version defines in each of its objects",
     "wire": {
       "eventIds": [
@@ -28,6 +43,26 @@
       "eventIds": [
         2
       ]
+    }
+  },
+  {
+    "name": "example 2, with a field no version defines in each of its objects",
+    "wire": {
+      "eventIds": [
+        2
+      ],
+      "openBelowCount": 2,
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "eventIds": [
+        2
+      ],
+      "openBelowCount": 2
     }
   }
 ]

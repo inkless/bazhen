@@ -273,7 +273,10 @@ async fn linked(
                     }
                 };
                 let event_ids = change.into_iter().collect();
-                Ok(TaskCommandResponse { event_ids })
+                Ok(TaskCommandResponse {
+                    event_ids,
+                    open_below_count: None,
+                })
             })
         })
         .await?

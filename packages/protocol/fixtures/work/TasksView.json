@@ -12,6 +12,7 @@
         "available": [
           {
             "createdAt": "2026-12-22T11:29:29.000Z",
+            "createdBy": null,
             "id": "task_01a29b14fb5d7e3f8a7c9e1b3d5f7a9c",
             "linkCount": 4,
             "links": [
@@ -37,7 +38,6 @@
                 "name": "#433"
               }
             ],
-            "ownerAgentId": null,
             "project": null,
             "shortId": "LK-2",
             "title": "Fix the build",
@@ -46,6 +46,7 @@
           },
           {
             "createdAt": "2026-12-22T11:29:30.000Z",
+            "createdBy": "agent_01a29b14fb5f740a94032adf71c37177",
             "id": "task_01a29b14fb5e7e3f8a7c9e1b3d5f7a9c",
             "linkCount": 3,
             "links": [
@@ -68,7 +69,6 @@
                 "name": "github.com/lark/lark/pull/436"
               }
             ],
-            "ownerAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
             "project": "lark",
             "shortId": null,
             "title": "Test the build",
@@ -239,6 +239,7 @@
         "putOff": [
           {
             "createdAt": "2026-12-22T11:29:28.000Z",
+            "createdBy": null,
             "id": "task_01a29b14fb627d27a3f2b6b0e2b2c8a1",
             "linkCount": 4,
             "links": [
@@ -264,7 +265,6 @@
                 "name": "#433"
               }
             ],
-            "ownerAgentId": null,
             "project": "lark",
             "shortId": "LK-3",
             "title": "Drop the old build",
@@ -273,6 +273,7 @@
           },
           {
             "createdAt": "2026-12-22T11:29:31.000Z",
+            "createdBy": "agent_01a29b14fb5f740a94032adf71c37177",
             "id": "task_01a29b14fb637d27a3f2b6b0e2b2c8a1",
             "linkCount": 3,
             "links": [
@@ -295,7 +296,6 @@
                 "name": "github.com/lark/lark/pull/436"
               }
             ],
-            "ownerAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
             "project": null,
             "shortId": null,
             "title": "Rename the build",
@@ -335,6 +335,7 @@
         "available": [
           {
             "createdAt": "2026-12-22T11:29:29.000Z",
+            "createdBy": null,
             "id": "task_01a29b14fb5d7e3f8a7c9e1b3d5f7a9c",
             "linkCount": 4,
             "links": [
@@ -360,7 +361,6 @@
                 "name": "#433"
               }
             ],
-            "ownerAgentId": null,
             "project": null,
             "shortId": "LK-2",
             "title": "Fix the build",
@@ -369,6 +369,7 @@
           },
           {
             "createdAt": "2026-12-22T11:29:30.000Z",
+            "createdBy": "agent_01a29b14fb5f740a94032adf71c37177",
             "id": "task_01a29b14fb5e7e3f8a7c9e1b3d5f7a9c",
             "linkCount": 3,
             "links": [
@@ -391,7 +392,6 @@
                 "name": "github.com/lark/lark/pull/436"
               }
             ],
-            "ownerAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
             "project": "lark",
             "shortId": null,
             "title": "Test the build",
@@ -562,6 +562,7 @@
         "putOff": [
           {
             "createdAt": "2026-12-22T11:29:28.000Z",
+            "createdBy": null,
             "id": "task_01a29b14fb627d27a3f2b6b0e2b2c8a1",
             "linkCount": 4,
             "links": [
@@ -587,7 +588,6 @@
                 "name": "#433"
               }
             ],
-            "ownerAgentId": null,
             "project": "lark",
             "shortId": "LK-3",
             "title": "Drop the old build",
@@ -596,6 +596,7 @@
           },
           {
             "createdAt": "2026-12-22T11:29:31.000Z",
+            "createdBy": "agent_01a29b14fb5f740a94032adf71c37177",
             "id": "task_01a29b14fb637d27a3f2b6b0e2b2c8a1",
             "linkCount": 3,
             "links": [
@@ -618,7 +619,6 @@
                 "name": "github.com/lark/lark/pull/436"
               }
             ],
-            "ownerAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
             "project": null,
             "shortId": null,
             "title": "Rename the build",
@@ -692,6 +692,7 @@
         "available": [
           {
             "createdAt": "2026-12-22T11:29:29.000Z",
+            "createdBy": null,
             "id": "task_01a29b14fb5d7e3f8a7c9e1b3d5f7a9c",
             "linkCount": 4,
             "links": [
@@ -717,7 +718,6 @@
                 "name": "#437"
               }
             ],
-            "ownerAgentId": null,
             "project": null,
             "shortId": "LK-2",
             "title": "Fix the build",
@@ -726,6 +726,7 @@
           },
           {
             "createdAt": "2026-12-22T11:29:30.000Z",
+            "createdBy": "agent_01a29b14fb5f740a94032adf71c37177",
             "id": "task_01a29b14fb5e7e3f8a7c9e1b3d5f7a9c",
             "linkCount": 3,
             "links": [
@@ -748,7 +749,6 @@
                 "name": "github.com/lark/lark/pull/436"
               }
             ],
-            "ownerAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
             "project": "lark",
             "shortId": null,
             "title": "Test the build",
@@ -882,6 +882,7 @@
         "putOff": [
           {
             "createdAt": "2026-12-22T11:29:28.000Z",
+            "createdBy": null,
             "id": "task_01a29b14fb627d27a3f2b6b0e2b2c8a1",
             "linkCount": 4,
             "links": [
@@ -907,7 +908,6 @@
                 "name": "#437"
               }
             ],
-            "ownerAgentId": null,
             "project": "lark",
             "shortId": "LK-3",
             "title": "Drop the old build",
@@ -916,6 +916,7 @@
           },
           {
             "createdAt": "2026-12-22T11:29:31.000Z",
+            "createdBy": "agent_01a29b14fb5f740a94032adf71c37177",
             "id": "task_01a29b14fb637d27a3f2b6b0e2b2c8a1",
             "linkCount": 3,
             "links": [
@@ -938,7 +939,6 @@
                 "name": "github.com/lark/lark/pull/436"
               }
             ],
-            "ownerAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
             "project": null,
             "shortId": null,
             "title": "Rename the build",
@@ -988,6 +988,7 @@
         "available": [
           {
             "createdAt": "2026-12-22T11:29:29.000Z",
+            "createdBy": null,
             "fieldFromANewerDaemon": {
               "any": [
                 1
@@ -1048,7 +1049,6 @@
                 "name": "#437"
               }
             ],
-            "ownerAgentId": null,
             "project": null,
             "shortId": "LK-2",
             "title": "Fix the build",
@@ -1057,6 +1057,7 @@
           },
           {
             "createdAt": "2026-12-22T11:29:30.000Z",
+            "createdBy": "agent_01a29b14fb5f740a94032adf71c37177",
             "fieldFromANewerDaemon": {
               "any": [
                 1
@@ -1109,7 +1110,6 @@
                 "name": "github.com/lark/lark/pull/436"
               }
             ],
-            "ownerAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
             "project": "lark",
             "shortId": null,
             "title": "Test the build",
@@ -1368,6 +1368,7 @@
         "putOff": [
           {
             "createdAt": "2026-12-22T11:29:28.000Z",
+            "createdBy": null,
             "fieldFromANewerDaemon": {
               "any": [
                 1
@@ -1428,7 +1429,6 @@
                 "name": "#437"
               }
             ],
-            "ownerAgentId": null,
             "project": "lark",
             "shortId": "LK-3",
             "title": "Drop the old build",
@@ -1437,6 +1437,7 @@
           },
           {
             "createdAt": "2026-12-22T11:29:31.000Z",
+            "createdBy": "agent_01a29b14fb5f740a94032adf71c37177",
             "fieldFromANewerDaemon": {
               "any": [
                 1
@@ -1489,7 +1490,6 @@
                 "name": "github.com/lark/lark/pull/436"
               }
             ],
-            "ownerAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
             "project": null,
             "shortId": null,
             "title": "Rename the build",

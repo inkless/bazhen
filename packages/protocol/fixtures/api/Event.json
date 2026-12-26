@@ -2644,9 +2644,7 @@
       "correlationId": null,
       "payload": {
         "title": "Port events",
-        "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
-        "delegatedFrom": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
+        "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d"
       }
     },
     "parsed": {
@@ -2659,8 +2657,6 @@
       "causationId": null,
       "correlationId": null,
       "payload": {
-        "delegatedFrom": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
         "title": "Port events"
       }
@@ -2679,9 +2675,7 @@
       "correlationId": "0b8f8a52-58a3-4c49-9e2f-5d0f8c1c2a10",
       "payload": {
         "title": "Port events",
-        "ownerAgentId": null,
-        "parentTaskId": null,
-        "delegatedFrom": null
+        "parentTaskId": null
       }
     },
     "parsed": {
@@ -2694,8 +2688,6 @@
       "causationId": 5600,
       "correlationId": "0b8f8a52-58a3-4c49-9e2f-5d0f8c1c2a10",
       "payload": {
-        "delegatedFrom": null,
-        "ownerAgentId": null,
         "parentTaskId": null,
         "title": "Port events"
       }
@@ -2714,7 +2706,6 @@
       "correlationId": "0b8f8a52-58a3-4c49-9e2f-5d0f8c1c2a10",
       "payload": {
         "title": "Port events",
-        "ownerAgentId": null,
         "parentTaskId": null
       }
     },
@@ -2728,7 +2719,6 @@
       "causationId": 5600,
       "correlationId": "0b8f8a52-58a3-4c49-9e2f-5d0f8c1c2a10",
       "payload": {
-        "ownerAgentId": null,
         "parentTaskId": null,
         "title": "Port events"
       }
@@ -2837,8 +2827,6 @@
       "causationId": null,
       "correlationId": null,
       "payload": {
-        "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "delegatedFrom": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "note": "Use the new flag."
       }
     },
@@ -2851,10 +2839,7 @@
       "actor": "user",
       "causationId": null,
       "correlationId": null,
-      "payload": {
-        "delegatedFrom": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
-      }
+      "payload": {}
     }
   },
   {
@@ -2869,8 +2854,6 @@
       "causationId": null,
       "correlationId": null,
       "payload": {
-        "ownerAgentId": null,
-        "delegatedFrom": null,
         "note": null
       }
     },
@@ -2883,10 +2866,7 @@
       "actor": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
       "causationId": null,
       "correlationId": null,
-      "payload": {
-        "delegatedFrom": null,
-        "ownerAgentId": null
-      }
+      "payload": {}
     }
   },
   {
@@ -3217,8 +3197,7 @@
       "payload": {
         "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "role": "worker",
-        "parentAssignmentId": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
+        "role": "worker"
       }
     },
     "parsed": {
@@ -3232,7 +3211,6 @@
       "correlationId": null,
       "payload": {
         "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "parentAssignmentId": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "role": "worker",
         "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
       }
@@ -3252,8 +3230,7 @@
       "payload": {
         "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "role": "worker",
-        "parentAssignmentId": null
+        "role": "worker"
       }
     },
     "parsed": {
@@ -3267,7 +3244,6 @@
       "correlationId": "0b8f8a52-58a3-4c49-9e2f-5d0f8c1c2a10",
       "payload": {
         "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "parentAssignmentId": null,
         "role": "worker",
         "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
       }
@@ -10579,9 +10555,7 @@
       "correlationId": null,
       "payload": {
         "title": "Port events",
-        "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
-        "delegatedFrom": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "fieldFromANewerDaemon": {
           "any": [
             1
@@ -10604,8 +10578,6 @@
       "causationId": null,
       "correlationId": null,
       "payload": {
-        "delegatedFrom": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
         "title": "Port events"
       }
@@ -10624,9 +10596,7 @@
       "correlationId": "0b8f8a52-58a3-4c49-9e2f-5d0f8c1c2a10",
       "payload": {
         "title": "Port events",
-        "ownerAgentId": null,
         "parentTaskId": null,
-        "delegatedFrom": null,
         "fieldFromANewerDaemon": {
           "any": [
             1
@@ -10649,8 +10619,6 @@
       "causationId": 5600,
       "correlationId": "0b8f8a52-58a3-4c49-9e2f-5d0f8c1c2a10",
       "payload": {
-        "delegatedFrom": null,
-        "ownerAgentId": null,
         "parentTaskId": null,
         "title": "Port events"
       }
@@ -10669,7 +10637,6 @@
       "correlationId": "0b8f8a52-58a3-4c49-9e2f-5d0f8c1c2a10",
       "payload": {
         "title": "Port events",
-        "ownerAgentId": null,
         "parentTaskId": null,
         "fieldFromANewerDaemon": {
           "any": [
@@ -10693,7 +10660,6 @@
       "causationId": 5600,
       "correlationId": "0b8f8a52-58a3-4c49-9e2f-5d0f8c1c2a10",
       "payload": {
-        "ownerAgentId": null,
         "parentTaskId": null,
         "title": "Port events"
       }
@@ -10832,8 +10798,6 @@
       "causationId": null,
       "correlationId": null,
       "payload": {
-        "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "delegatedFrom": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "note": "Use the new flag.",
         "fieldFromANewerDaemon": {
           "any": [
@@ -10856,10 +10820,7 @@
       "actor": "user",
       "causationId": null,
       "correlationId": null,
-      "payload": {
-        "delegatedFrom": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
-      }
+      "payload": {}
     }
   },
   {
@@ -10874,8 +10835,6 @@
       "causationId": null,
       "correlationId": null,
       "payload": {
-        "ownerAgentId": null,
-        "delegatedFrom": null,
         "note": null,
         "fieldFromANewerDaemon": {
           "any": [
@@ -10898,10 +10857,7 @@
       "actor": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
       "causationId": null,
       "correlationId": null,
-      "payload": {
-        "delegatedFrom": null,
-        "ownerAgentId": null
-      }
+      "payload": {}
     }
   },
   {
@@ -11358,7 +11314,6 @@
         "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "role": "worker",
-        "parentAssignmentId": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "fieldFromANewerDaemon": {
           "any": [
             1
@@ -11382,7 +11337,6 @@
       "correlationId": null,
       "payload": {
         "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "parentAssignmentId": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "role": "worker",
         "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
       }
@@ -11403,7 +11357,6 @@
         "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "role": "worker",
-        "parentAssignmentId": null,
         "fieldFromANewerDaemon": {
           "any": [
             1
@@ -11427,7 +11380,6 @@
       "correlationId": "0b8f8a52-58a3-4c49-9e2f-5d0f8c1c2a10",
       "payload": {
         "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "parentAssignmentId": null,
         "role": "worker",
         "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
       }

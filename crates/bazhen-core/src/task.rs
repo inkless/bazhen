@@ -56,18 +56,13 @@ pub struct ActiveAssignment {
     pub id: AssignmentId,
     pub agent_id: AgentId,
     pub role: Role,
-    pub parent_assignment_id: Option<AssignmentId>,
 }
 
 /// An open or finished task, with the assignments still active on it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TaskView {
     pub state: TaskState,
-    pub owner_agent_id: Option<AgentId>,
     pub active: Vec<ActiveAssignment>,
-    /// Its subtasks still open, each as people call it, which keep it from finishing unless they are
-    /// cancelled with it.
-    pub open_subtasks: Vec<String>,
 }
 
 /// Why a command is refused: the caller may not do it, or nobody may while things are as they are.
@@ -122,34 +117,19 @@ pub fn check_open(view: &TaskView) -> Result<(), TaskRefused> {
     Err(conflict(format!("the task is {}", view.state.as_str())))
 }
 
-/// What finishing a task does to its open subtasks: refuses to finish over them, or cancels them
-/// with it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Subtasks {
-    Refuse,
-    CancelWithIt,
-}
-
-/// Checks that the task may be finished. One with open subtasks finishes only when told to cancel
-/// them with it ([`Subtasks::CancelWithIt`]), so no subtask outlives the work it was part of.
+/// Checks that the task may be finished.
 ///
 /// # Errors
 ///
-/// Conflict when the task is finished, or has open subtasks it would refuse.
-pub fn check_finish(view: &TaskView, subtasks: Subtasks) -> Result<(), TaskRefused> {
-    if view.state != TaskState::Open {
-        return Err(conflict(format!(
-            "the task is already {}",
-            view.state.as_str()
-        )));
+/// Conflict when it is finished already.
+pub fn check_finish(view: &TaskView) -> Result<(), TaskRefused> {
+    if view.state == TaskState::Open {
+        return Ok(());
     }
-    if !view.open_subtasks.is_empty() && subtasks == Subtasks::Refuse {
-        return Err(conflict(format!(
-            "the task has open subtasks ({}): finish them first, or cancel them with it",
-            view.open_subtasks.join(", ")
-        )));
-    }
-    Ok(())
+    Err(conflict(format!(
+        "the task is already {}",
+        view.state.as_str()
+    )))
 }
 
 /// Checks that the task may be opened again. One that is open already may be, while nobody is on it.

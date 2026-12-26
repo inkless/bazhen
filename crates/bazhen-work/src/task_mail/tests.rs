@@ -11,7 +11,7 @@ fn task(brief: &str, parent: Option<&str>) -> TaskDetail {
         "id": TASK,
         "title": "Fix the build",
         "state": "open",
-        "ownerAgentId": null,
+        "createdBy": null,
         "parentTaskId": parent,
         "brief": brief,
         "note": null,
@@ -197,18 +197,18 @@ fn tells_an_owner_in_one_line_that_the_human_opened_its_task_again_and_who_has_i
     };
     assert_eq!(
         [
-            owner_opened_mail(&named(), Some(to)),
-            owner_opened_mail(&named(), None)
+            opened_again_mail(&named(), Some(to)),
+            opened_again_mail(&named(), None)
         ],
         [
             format!(
                 "Task {TASK} (\"Fix the build\") is open again: the human opened it. The human gave \
-                 it back to dev-27 ({id}). It is still yours to finish or cancel."
+                 it back to dev-27 ({id})."
             ),
             format!(
                 "Task {TASK} (\"Fix the build\") is open again: the human opened it. Nobody is on \
                  it: start a new agent on it with bazhen tasks start {TASK} --launch \
-                 <claude-code or codex>. It is still yours to finish or cancel."
+                 <claude-code or codex>."
             ),
         ]
     );
@@ -289,7 +289,7 @@ fn named() -> Task {
         "id": TASK,
         "title": "Fix the build",
         "state": "open",
-        "ownerAgentId": null,
+        "createdBy": null,
         "parentTaskId": PARENT,
     }))
     .unwrap()
@@ -370,7 +370,7 @@ fn words_the_mail_a_finish_sends() {
 #[test]
 fn tells_the_owner_of_a_done_task_how_to_open_it_again_unless_its_note_leaves_no_room() {
     let task = named();
-    let told = |outcome, note: Option<&str>| giver_told(&task, outcome, None, note);
+    let told = |outcome, note: Option<&str>| hearer_told(&task, outcome, None, note);
     let plain = |outcome, note: Option<&str>| finished_mail(&task, outcome, None, note);
     let how = format!(
         "\n\nIf something in it must change, open it again: bazhen tasks reopen {TASK} --note \
@@ -520,7 +520,6 @@ fn points_an_agent_that_takes_a_task_on_at_the_handoff_in_its_folder_and_at_its_
                     "taskId": TASK,
                     "agentId": agent(),
                     "role": "worker",
-                    "parentAssignmentId": null,
                     "state": "ended",
                     "endReason": "agent_closed",
                 }))

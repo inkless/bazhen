@@ -27,22 +27,12 @@ impl std::fmt::Debug for TaskFinished {
     }
 }
 
-/// The payload of `task.reopened`: a finished task open again, who gives it out from then on, and
-/// what they said to change. The assignment that gives it back is an event of its own.
+/// The payload of `task.reopened`: a finished task open again, and what whoever opened it said to
+/// change. The assignment that gives it back is an event of its own.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "OpenedAgain", rename_all = "camelCase")]
 pub struct OpenedAgain {
-    #[cfg_attr(
-        feature = "schema",
-        schemars(with = "crate::schema::Required<AgentId>")
-    )]
-    pub owner_agent_id: Option<AgentId>,
-    #[cfg_attr(
-        feature = "schema",
-        schemars(with = "crate::schema::Required<AssignmentId>")
-    )]
-    pub delegated_from: Option<AssignmentId>,
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
     pub note: Option<String>,
 }
@@ -51,8 +41,6 @@ pub struct OpenedAgain {
 impl std::fmt::Debug for OpenedAgain {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("OpenedAgain")
-            .field("owner_agent_id", &self.owner_agent_id)
-            .field("delegated_from", &self.delegated_from)
             .field("note", &self.note.as_ref().map(String::len))
             .finish()
     }
@@ -135,11 +123,6 @@ pub struct AssignmentGranted {
     pub task_id: TaskId,
     pub agent_id: AgentId,
     pub role: Role,
-    #[cfg_attr(
-        feature = "schema",
-        schemars(with = "crate::schema::Required<AssignmentId>")
-    )]
-    pub parent_assignment_id: Option<AssignmentId>,
 }
 
 /// Why an assignment was ended by its own event: taken away, or its worker's part done. A task
@@ -185,10 +168,8 @@ mod tests {
 
     #[test]
     fn a_reopened_task_shows_how_long_what_to_change_is_but_never_the_text() {
-        let value: OpenedAgain = serde_json::from_str(
-            r#"{"ownerAgentId": null, "delegatedFrom": null, "note": "export TOKEN=s3cret"}"#,
-        )
-        .unwrap();
+        let value: OpenedAgain =
+            serde_json::from_str(r#"{"note": "export TOKEN=s3cret"}"#).unwrap();
         hides_the_secret(&value, &["note: Some(19)"]);
     }
 

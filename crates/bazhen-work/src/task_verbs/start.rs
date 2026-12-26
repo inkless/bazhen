@@ -519,7 +519,6 @@ impl Starting {
             agent,
             role: &self.launch.role,
             key: &self.key,
-            giver: self.caller.as_ref(),
             reopening: None,
             folders,
         }

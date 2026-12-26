@@ -4849,20 +4849,6 @@
                 },
                 "payload": {
                   "properties": {
-                    "delegatedFrom": {
-                      "pattern": "^asgn_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
-                      "type": [
-                        "string",
-                        "null"
-                      ]
-                    },
-                    "ownerAgentId": {
-                      "pattern": "^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
-                      "type": [
-                        "string",
-                        "null"
-                      ]
-                    },
                     "parentTaskId": {
                       "pattern": "^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
                       "type": [
@@ -4879,7 +4865,6 @@
                   },
                   "required": [
                     "title",
-                    "ownerAgentId",
                     "parentTaskId"
                   ],
                   "type": "object"
@@ -5012,26 +4997,8 @@
                   "type": "integer"
                 },
                 "payload": {
-                  "properties": {
-                    "delegatedFrom": {
-                      "pattern": "^asgn_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
-                      "type": [
-                        "string",
-                        "null"
-                      ]
-                    },
-                    "ownerAgentId": {
-                      "pattern": "^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
-                      "type": [
-                        "string",
-                        "null"
-                      ]
-                    }
-                  },
-                  "required": [
-                    "ownerAgentId",
-                    "delegatedFrom"
-                  ],
+                  "properties": {},
+                  "required": [],
                   "type": "object"
                 },
                 "ts": {
@@ -5461,13 +5428,6 @@
                       "pattern": "^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
                       "type": "string"
                     },
-                    "parentAssignmentId": {
-                      "pattern": "^asgn_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
-                      "type": [
-                        "string",
-                        "null"
-                      ]
-                    },
                     "role": {
                       "pattern": "^[a-z][a-z0-9-]{0,31}$",
                       "type": "string"
@@ -5480,8 +5440,7 @@
                   "required": [
                     "taskId",
                     "agentId",
-                    "role",
-                    "parentAssignmentId"
+                    "role"
                   ],
                   "type": "object"
                 },

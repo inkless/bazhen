@@ -7,26 +7,26 @@ use axum::body::Bytes;
 use axum::extract::State;
 use axum::response::Response;
 use bazhen_core::roles::RoleBook;
-use bazhen_core::task::{Refusal, TaskRefused, TaskView, check_reopen};
+use bazhen_core::task::{Refusal, TaskRefused, check_reopen};
 use bazhen_daemon::layer::{Caller, Folders, LayerTx, PathId, RouteCore, Undelivered};
 use bazhen_protocol::edge::{EdgeCheck, KEY_RULE, Refused, edge, is_key};
 use bazhen_protocol::ids::{AgentId, AssignmentId, TaskId};
 use bazhen_protocol::names::Role;
 use bazhen_protocol::short_ids::called;
 use bazhen_protocol::task_events::{OpenedAgain, TaskNoted};
-use bazhen_protocol::tasks::{Task, TaskState};
+use bazhen_protocol::tasks::TaskState;
 use bazhen_protocol::text::task_note_text;
 use bazhen_store::Gated;
 use bazhen_work_config::Snapshot;
 use serde::{Deserialize, Serialize};
 
 use super::{
-    Grant, Granting, Reopening, answer, check_caller, check_role, given, given_from, name_of,
+    Grant, Granting, Reopening, answer, check_caller, check_role, given, hearers, name_of,
     names_no_agent, no_such, once_in, roles, task_of,
 };
 use crate::store::task_reads::TaskReads;
 use crate::store::task_verbs::{add_note, reopen_task};
-use crate::task_mail::{Agent, owner_opened_mail, start_command};
+use crate::task_mail::{Agent, opened_again_mail, start_command};
 use crate::telling::{Tell, reachable, tell};
 
 /// `POST /v1/tasks/{id}/reopen`: a task opened again, and given back to the agent that had it.
@@ -164,8 +164,8 @@ struct Opening<'a> {
 }
 
 impl Opening<'_> {
-    /// Opens the task and gives it back to its agent, then tells the agent that stays its owner,
-    /// when the human opened it, unless it is the one given it.
+    /// Opens the task and gives it back to its agent, then, when the human opened it, tells the
+    /// others who hear how it goes.
     fn record(&self, tx: &LayerTx<'_>) -> Result<ReopenTaskResponse, Granting> {
         check_caller(tx, self.caller)?;
         let reads = TaskReads(tx);
@@ -200,13 +200,12 @@ impl Opening<'_> {
                 ),
             }));
         }
-        let owner = self.owner(tx, &task)?;
         // An agent whose task was cancelled was told so without the note, so whoever gets it is.
         let said = reads
             .task_detail(self.task)?
             .and_then(|task| task.note)
             .filter(|note| !note.trim().is_empty());
-        let opened = self.open(tx, finished, &view, owner.as_ref())?;
+        let opened = self.open(tx, finished)?;
         let mut event_ids: Vec<u64> = opened.into_iter().collect();
         let mut response = ReopenTaskResponse {
             assignment_id: None,
@@ -220,7 +219,6 @@ impl Opening<'_> {
                 agent,
                 role,
                 key: self.key,
-                giver: owner.as_ref(),
                 reopening: Some(Reopening {
                     finished,
                     note: self.note,
@@ -234,12 +232,18 @@ impl Opening<'_> {
             response.role = Some(role.clone());
         }
         let to = back.map(|(agent, _)| agent);
-        if let (None, Some(owner), Some(opened)) = (self.caller, owner, opened)
-            && Some(&owner) != to.as_ref()
-        {
+        if let (None, Some(opened)) = (self.caller, opened) {
             let name = name_of(tx, to.as_ref())?;
-            let body = owner_opened_mail(&task, to.as_ref().map(|id| Agent { id, name: &name }));
-            event_ids.extend(tell(tx, opened, vec![Tell { agent: owner, body }], None)?);
+            let body = opened_again_mail(&task, to.as_ref().map(|id| Agent { id, name: &name }));
+            let told = hearers(reads, &task)?
+                .into_iter()
+                .filter(|agent| Some(agent) != to.as_ref())
+                .map(|agent| Tell {
+                    agent,
+                    body: body.clone(),
+                })
+                .collect();
+            event_ids.extend(tell(tx, opened, told, None)?);
         }
         response.event_ids = event_ids;
         Ok(response)
@@ -247,21 +251,9 @@ impl Opening<'_> {
 
     /// Opens the task, if it is `finished`, keeping what to change as a note on it; one that is
     /// open already only gets the note.
-    fn open(
-        &self,
-        tx: &LayerTx<'_>,
-        finished: bool,
-        view: &TaskView,
-        owner: Option<&AgentId>,
-    ) -> Result<Option<u64>, Granting> {
+    fn open(&self, tx: &LayerTx<'_>, finished: bool) -> Result<Option<u64>, Granting> {
         if finished {
-            let from = match owner {
-                Some(owner) => given_from(TaskReads(tx), self.task, view, owner)?,
-                None => None,
-            };
             let opened = OpenedAgain {
-                owner_agent_id: owner.cloned(),
-                delegated_from: from,
                 note: self.note.map(str::to_owned),
             };
             return Ok(Some(reopen_task(tx, self.task, self.caller, opened)?));
@@ -274,16 +266,6 @@ impl Opening<'_> {
             role: None,
         };
         Ok(Some(add_note(tx, self.task, self.caller, noted)?))
-    }
-
-    /// Whose the task is from now on: the agent's whose it was, while that one can be told of it, and
-    /// otherwise whoever opens it.
-    fn owner(&self, tx: &LayerTx<'_>, task: &Task) -> Result<Option<AgentId>, Granting> {
-        match &task.owner_agent_id {
-            None => Ok(None),
-            Some(owner) if reachable(tx, owner)? => Ok(Some(owner.clone())),
-            Some(_) => Ok(self.caller.cloned()),
-        }
     }
 }
 

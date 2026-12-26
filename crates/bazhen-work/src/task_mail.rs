@@ -259,9 +259,9 @@ pub(crate) fn start_command(task: &str) -> String {
     format!("bazhen tasks start {task} --launch <claude-code or codex>")
 }
 
-/// To the agent that owns a task, when the human opens it again: given back to `to`, or with nobody
-/// on it.
-pub(crate) fn owner_opened_mail(task: &Task, to: Option<Agent<'_>>) -> String {
+/// To an agent that hears how a task goes, when the human opens it again: given back to `to`, or
+/// with nobody on it.
+pub(crate) fn opened_again_mail(task: &Task, to: Option<Agent<'_>>) -> String {
     let how = to.map_or_else(
         || {
             format!(
@@ -272,15 +272,14 @@ pub(crate) fn owner_opened_mail(task: &Task, to: Option<Agent<'_>>) -> String {
         |to| format!("The human gave it back to {}.", agent_named(to)),
     );
     format!(
-        "Task {} ({}) is open again: the human opened it. {how} It is still yours to finish or \
-         cancel.",
+        "Task {} ({}) is open again: the human opened it. {how}",
         task_named(task),
         literal(&task.title)
     )
 }
 
-/// To the agent that owns a task, when `agent`, the last on it, was closed before it was done, or
-/// `failed` to start.
+/// To an agent that hears how a task goes, when `agent`, the last on it, was closed before it was
+/// done, or `failed` to start.
 pub(crate) fn abandoned_mail(task: &Task, agent: Agent<'_>, failed: bool) -> String {
     let ended = if failed {
         "failed to start"
@@ -322,9 +321,9 @@ pub(crate) fn finished_mail(
     with_note(head, note)
 }
 
-/// To an agent that gave a task out, or that is on the one it is part of, when it finishes: as
-/// [`finished_mail`] says it, and of a done one how to open it again, where that fits beside the note.
-pub(crate) fn giver_told(
+/// To an agent that hears how a task goes, when it finishes: as [`finished_mail`] says it, and of a
+/// done one how to open it again, where that fits beside the note.
+pub(crate) fn hearer_told(
     task: &Task,
     outcome: TaskOutcome,
     from: Who<'_>,

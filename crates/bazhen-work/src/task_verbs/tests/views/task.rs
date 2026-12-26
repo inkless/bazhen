@@ -89,7 +89,7 @@ fn shows_an_open_task_with_its_brief_as_written() {
                     "briefCut": false,
                     "note": null,
                     "noteCut": false,
-                    "ownerAgentId": null,
+                    "createdBy": null,
                     "parentTaskId": null,
                     "parentShortId": null,
                     "parentTitle": null,
@@ -97,6 +97,7 @@ fn shows_an_open_task_with_its_brief_as_written() {
                     "lastAgentId": null,
                     "createdAt": view["lists"]["task"][0]["createdAt"],
                     "finishedAt": null,
+                    "finishedBy": null,
                 }],
                 "links": [], "holders": [], "past": [], "subtasks": [], "openBelow": [],
                 "notes": [], "waitsOn": [],
@@ -220,7 +221,7 @@ fn shows_a_finished_subtask_with_its_parent_its_owner_and_the_note_it_finished_w
     let (owned, by) = (task.clone(), f.peer.clone());
     sql(&f, move |db| {
         db.execute(
-            "UPDATE tasks SET owner_agent_id = ? WHERE id = ?",
+            "UPDATE tasks SET created_by = ? WHERE id = ?",
             [by.as_str(), &owned],
         )
     });
@@ -239,9 +240,10 @@ fn shows_a_finished_subtask_with_its_parent_its_owner_and_the_note_it_finished_w
             "state",
             "stands",
             "note",
-            "ownerAgentId",
+            "createdBy",
             "parentTaskId",
-            "finishedAt"
+            "finishedAt",
+            "finishedBy"
         ]
         .map(|key| &card[key]),
         [
@@ -251,6 +253,7 @@ fn shows_a_finished_subtask_with_its_parent_its_owner_and_the_note_it_finished_w
             &json!(f.peer.as_str()),
             &json!(parent),
             &json!(at),
+            &json!({ "agentId": null }),
         ]
     );
 }
@@ -509,10 +512,10 @@ fn keeps_its_largest_body_within_a_layer_views_budget_saying_what_it_cut_and_cou
             (&parent, quotes(TITLE_MAX_BYTES)),
         )?;
         db.execute(
-            "INSERT INTO tasks (id, title, brief, note, state, owner_agent_id, parent_task_id,
-               project, created_event_id, updated_event_id, created_by, finished_at)
-             VALUES (?, ?, ?, ?, 'cancelled', ?, ?, ?, 1, 1, 'human',
-               '2026-12-22T11:40:00.000Z')",
+            "INSERT INTO tasks (id, title, brief, note, state, created_by, parent_task_id,
+               project, created_event_id, updated_event_id, finished_at, finished_by)
+             VALUES (?1, ?2, ?3, ?4, 'cancelled', ?5, ?6, ?7, 1, 1,
+               '2026-12-22T11:40:00.000Z', ?5)",
             (
                 &task,
                 quotes(TASK_TITLE_MAX_BYTES),

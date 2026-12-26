@@ -70,7 +70,10 @@ mod tests {
                          5\r\n{\"eve\r\nA\r\nntIds\":[]}\r\n0\r\n\r\n";
         assert_eq!(
             decode::<TaskCommandResponse>(response, LIMITS),
-            Ok(TaskCommandResponse { event_ids: vec![] })
+            Ok(TaskCommandResponse {
+                event_ids: vec![],
+                open_below_count: None,
+            })
         );
     }
 

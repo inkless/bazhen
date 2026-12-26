@@ -48,7 +48,7 @@ const available = (n: number, over: object = {}) => ({
   id: wireId("task", n),
   shortId: `LK-${n}`,
   title: `Task ${n}`,
-  ownerAgentId: null,
+  createdBy: null,
   createdAt: "2026-12-20T10:00:00.000Z",
   project: null,
   waitsOn: [{ id: wireId("task", 9), shortId: null, title: "Task 9", stands: "put_off" }],

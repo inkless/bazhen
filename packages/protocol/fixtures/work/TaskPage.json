@@ -189,12 +189,13 @@
             "brief": "Ship it.\n\nThen say so.",
             "briefCut": false,
             "createdAt": "2026-12-22T11:29:29.000Z",
+            "createdBy": null,
             "finishedAt": null,
+            "finishedBy": null,
             "id": "task_01a29b14fb5c7e3f8a7c9e1b3d5f7a9c",
             "lastAgentId": null,
             "note": null,
             "noteCut": false,
-            "ownerAgentId": null,
             "parentShortId": null,
             "parentTaskId": null,
             "parentTitle": null,
@@ -415,12 +416,13 @@
             "brief": "Ship it.\n\nThen say so.",
             "briefCut": false,
             "createdAt": "2026-12-22T11:29:29.000Z",
+            "createdBy": null,
             "finishedAt": null,
+            "finishedBy": null,
             "id": "task_01a29b14fb5c7e3f8a7c9e1b3d5f7a9c",
             "lastAgentId": null,
             "note": null,
             "noteCut": false,
-            "ownerAgentId": null,
             "parentShortId": null,
             "parentTaskId": null,
             "parentTitle": null,
@@ -477,12 +479,15 @@
             "brief": "Bump it",
             "briefCut": true,
             "createdAt": "2026-12-22T11:29:29.000Z",
+            "createdBy": "agent_01a29b14fb5f740a94032adf71c37177",
             "finishedAt": "2026-12-22T11:40:00.000Z",
+            "finishedBy": {
+              "agentId": null
+            },
             "id": "task_01a29b14fb5e7e3f8a7c9e1b3d5f7a9c",
             "lastAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
             "note": "Bumped",
             "noteCut": true,
-            "ownerAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
             "parentShortId": "LK-9",
             "parentTaskId": "task_01a29b14fb5c7e3f8a7c9e1b3d5f7a9c",
             "parentTitle": "Ship the release",
@@ -517,12 +522,15 @@
             "brief": "Bump it",
             "briefCut": true,
             "createdAt": "2026-12-22T11:29:29.000Z",
+            "createdBy": "agent_01a29b14fb5f740a94032adf71c37177",
             "finishedAt": "2026-12-22T11:40:00.000Z",
+            "finishedBy": {
+              "agentId": null
+            },
             "id": "task_01a29b14fb5e7e3f8a7c9e1b3d5f7a9c",
             "lastAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
             "note": "Bumped",
             "noteCut": true,
-            "ownerAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
             "parentShortId": "LK-9",
             "parentTaskId": "task_01a29b14fb5c7e3f8a7c9e1b3d5f7a9c",
             "parentTitle": "Ship the release",
@@ -560,12 +568,13 @@
             "brief": "Bump it",
             "briefCut": true,
             "createdAt": "2026-12-22T11:29:29.000Z",
+            "createdBy": "agent_01a29b14fb5f740a94032adf71c37177",
             "finishedAt": null,
+            "finishedBy": null,
             "id": "task_01a29b14fb5e7e3f8a7c9e1b3d5f7a9c",
             "lastAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
             "note": null,
             "noteCut": false,
-            "ownerAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
             "parentShortId": "LK-9",
             "parentTaskId": "task_01a29b14fb5c7e3f8a7c9e1b3d5f7a9c",
             "parentTitle": "Ship the release",
@@ -600,12 +609,13 @@
             "brief": "Bump it",
             "briefCut": true,
             "createdAt": "2026-12-22T11:29:29.000Z",
+            "createdBy": "agent_01a29b14fb5f740a94032adf71c37177",
             "finishedAt": null,
+            "finishedBy": null,
             "id": "task_01a29b14fb5e7e3f8a7c9e1b3d5f7a9c",
             "lastAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
             "note": null,
             "noteCut": false,
-            "ownerAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
             "parentShortId": "LK-9",
             "parentTaskId": "task_01a29b14fb5c7e3f8a7c9e1b3d5f7a9c",
             "parentTitle": "Ship the release",
@@ -643,12 +653,13 @@
             "brief": "Bump it",
             "briefCut": true,
             "createdAt": "2026-12-22T11:29:29.000Z",
+            "createdBy": "agent_01a29b14fb5f740a94032adf71c37177",
             "finishedAt": null,
+            "finishedBy": null,
             "id": "task_01a29b14fb5e7e3f8a7c9e1b3d5f7a9c",
             "lastAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
             "note": null,
             "noteCut": false,
-            "ownerAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
             "parentShortId": "LK-9",
             "parentTaskId": "task_01a29b14fb5c7e3f8a7c9e1b3d5f7a9c",
             "parentTitle": "Ship the release",
@@ -683,12 +694,13 @@
             "brief": "Bump it",
             "briefCut": true,
             "createdAt": "2026-12-22T11:29:29.000Z",
+            "createdBy": "agent_01a29b14fb5f740a94032adf71c37177",
             "finishedAt": null,
+            "finishedBy": null,
             "id": "task_01a29b14fb5e7e3f8a7c9e1b3d5f7a9c",
             "lastAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
             "note": null,
             "noteCut": false,
-            "ownerAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
             "parentShortId": "LK-9",
             "parentTaskId": "task_01a29b14fb5c7e3f8a7c9e1b3d5f7a9c",
             "parentTitle": "Ship the release",
@@ -726,12 +738,15 @@
             "brief": "Bump it",
             "briefCut": true,
             "createdAt": "2026-12-22T11:29:29.000Z",
+            "createdBy": "agent_01a29b14fb5f740a94032adf71c37177",
             "finishedAt": null,
+            "finishedBy": {
+              "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
+            },
             "id": "task_01a29b14fb5e7e3f8a7c9e1b3d5f7a9c",
             "lastAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
             "note": "Bumped",
             "noteCut": true,
-            "ownerAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
             "parentShortId": "LK-9",
             "parentTaskId": "task_01a29b14fb5c7e3f8a7c9e1b3d5f7a9c",
             "parentTitle": "Ship the release",
@@ -766,12 +781,15 @@
             "brief": "Bump it",
             "briefCut": true,
             "createdAt": "2026-12-22T11:29:29.000Z",
+            "createdBy": "agent_01a29b14fb5f740a94032adf71c37177",
             "finishedAt": null,
+            "finishedBy": {
+              "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
+            },
             "id": "task_01a29b14fb5e7e3f8a7c9e1b3d5f7a9c",
             "lastAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
             "note": "Bumped",
             "noteCut": true,
-            "ownerAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
             "parentShortId": "LK-9",
             "parentTaskId": "task_01a29b14fb5c7e3f8a7c9e1b3d5f7a9c",
             "parentTitle": "Ship the release",
@@ -976,12 +994,13 @@
             "brief": "Ship it.\n\nThen say so.",
             "briefCut": false,
             "createdAt": "2026-12-22T11:29:29.000Z",
+            "createdBy": null,
             "finishedAt": null,
+            "finishedBy": null,
             "id": "task_01a29b14fb5c7e3f8a7c9e1b3d5f7a9c",
             "lastAgentId": null,
             "note": null,
             "noteCut": false,
-            "ownerAgentId": null,
             "parentShortId": null,
             "parentTaskId": null,
             "parentTitle": null,
@@ -1352,17 +1371,18 @@
             "brief": "Ship it.\n\nThen say so.",
             "briefCut": false,
             "createdAt": "2026-12-22T11:29:29.000Z",
+            "createdBy": null,
             "fieldFromANewerDaemon": {
               "any": [
                 1
               ]
             },
             "finishedAt": null,
+            "finishedBy": null,
             "id": "task_01a29b14fb5c7e3f8a7c9e1b3d5f7a9c",
             "lastAgentId": null,
             "note": null,
             "noteCut": false,
-            "ownerAgentId": null,
             "parentShortId": null,
             "parentTaskId": null,
             "parentTitle": null,
@@ -1408,6 +1428,120 @@
             "title": "Move the docs"
           }
         ]
+      }
+    }
+  },
+  {
+    "name": "a subtask done, with a field no version defines in each of its objects",
+    "parsed": {
+      "fields": {
+        "holderCount": 0,
+        "noteCount": 0,
+        "openBelowCount": 0,
+        "pastCount": 0,
+        "subtaskCount": 0,
+        "waitsOnCount": 0
+      },
+      "lists": {
+        "holders": [],
+        "links": [],
+        "notes": [],
+        "openBelow": [],
+        "past": [],
+        "subtasks": [],
+        "task": [
+          {
+            "brief": "Bump it",
+            "briefCut": true,
+            "createdAt": "2026-12-22T11:29:29.000Z",
+            "createdBy": "agent_01a29b14fb5f740a94032adf71c37177",
+            "finishedAt": "2026-12-22T11:40:00.000Z",
+            "finishedBy": {
+              "agentId": null
+            },
+            "id": "task_01a29b14fb5e7e3f8a7c9e1b3d5f7a9c",
+            "lastAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
+            "note": "Bumped",
+            "noteCut": true,
+            "parentShortId": "LK-9",
+            "parentTaskId": "task_01a29b14fb5c7e3f8a7c9e1b3d5f7a9c",
+            "parentTitle": "Ship the release",
+            "project": null,
+            "shortId": null,
+            "stands": null,
+            "state": "done",
+            "title": "Bump the version"
+          }
+        ],
+        "waitsOn": []
+      }
+    },
+    "wire": {
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      },
+      "fields": {
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        },
+        "holderCount": 0,
+        "noteCount": 0,
+        "openBelowCount": 0,
+        "pastCount": 0,
+        "subtaskCount": 0,
+        "waitsOnCount": 0
+      },
+      "lists": {
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        },
+        "holders": [],
+        "links": [],
+        "notes": [],
+        "openBelow": [],
+        "past": [],
+        "subtasks": [],
+        "task": [
+          {
+            "brief": "Bump it",
+            "briefCut": true,
+            "createdAt": "2026-12-22T11:29:29.000Z",
+            "createdBy": "agent_01a29b14fb5f740a94032adf71c37177",
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            },
+            "finishedAt": "2026-12-22T11:40:00.000Z",
+            "finishedBy": {
+              "agentId": null,
+              "fieldFromANewerDaemon": {
+                "any": [
+                  1
+                ]
+              }
+            },
+            "id": "task_01a29b14fb5e7e3f8a7c9e1b3d5f7a9c",
+            "lastAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
+            "note": "Bumped",
+            "noteCut": true,
+            "parentShortId": "LK-9",
+            "parentTaskId": "task_01a29b14fb5c7e3f8a7c9e1b3d5f7a9c",
+            "parentTitle": "Ship the release",
+            "project": null,
+            "shortId": null,
+            "stands": null,
+            "state": "done",
+            "title": "Bump the version"
+          }
+        ],
+        "waitsOn": []
       }
     }
   }

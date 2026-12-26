@@ -168,9 +168,9 @@ pub struct AvailableTaskRow {
     pub short_id: Option<ShortId>,
     /// The task's title, cut to [`TITLE_MAX_BYTES`] as [`row_text`] cuts it.
     pub title: String,
-    /// The agent that owns it; none when the human does.
-    #[cfg_attr(feature = "schema", schemars(schema_with = "owner_schema"))]
-    pub owner_agent_id: Option<AgentId>,
+    /// The agent that made it; none when the human did.
+    #[cfg_attr(feature = "schema", schemars(schema_with = "maybe_agent_schema"))]
+    pub created_by: Option<AgentId>,
     /// When it was made.
     #[cfg_attr(feature = "schema", schemars(schema_with = "timestamp_schema"))]
     pub created_at: String,
@@ -265,7 +265,7 @@ pub(super) fn project_schema(_: &mut schemars::SchemaGenerator) -> schemars::Sch
 
 /// An agent's id, or null: required, as an `Option`'s own schema isn't.
 #[cfg(feature = "schema")]
-pub(super) fn owner_schema(generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
+pub(super) fn maybe_agent_schema(generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
     schemars::json_schema!({
         "anyOf": [
             super::id_schema::<bazhen_protocol::ids::kind::Agent>(generator),
@@ -435,13 +435,13 @@ fn unheld(
     let mut links = links_of(gated, &picked(which, order), [limit(shown)])?;
     gated.query_map(
         &format!(
-            "SELECT t.id, t.title, t.owner_agent_id, t.project, t.short_prefix, t.short_number
+            "SELECT t.id, t.title, nullif(t.created_by, 'human'), t.project, t.short_prefix, t.short_number
                FROM tasks t WHERE {which} ORDER BY {order} LIMIT ?"
         ),
         [limit(shown)],
         |row| {
             let id: TaskId = id_at(row, 0)?;
-            let owner: Option<String> = row.get(2)?;
+            let maker: Option<String> = row.get(2)?;
             let (waits_on, waits_on_count) = waits.remove(&id).unwrap_or_default();
             let (links, link_count) = chips(links.remove(&id));
             Ok(AvailableTaskRow {
@@ -449,7 +449,7 @@ fn unheld(
                 id,
                 short_id: short_id_at(row, 4)?,
                 title: row_text(&row.get::<_, String>(1)?, TITLE_MAX_BYTES),
-                owner_agent_id: owner.is_some().then(|| id_at(row, 2)).transpose()?,
+                created_by: maker.is_some().then(|| id_at(row, 2)).transpose()?,
                 project: project_at(row, 3)?,
                 waits_on,
                 waits_on_count,

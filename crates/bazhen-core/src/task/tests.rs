@@ -21,47 +21,35 @@ fn agents() -> [AgentId; 4] {
     [1, 2, 3, 4].map(|n| AgentId::mint(0, [n; 16]))
 }
 
-fn asgn(agent: &AgentId, key: &str, parent: Option<&AssignmentId>) -> ActiveAssignment {
+fn asgn(agent: &AgentId, key: &str) -> ActiveAssignment {
     ActiveAssignment {
         id: id(),
         agent_id: agent.clone(),
         role: role(key),
-        parent_assignment_id: parent.cloned(),
     }
 }
 
-fn open(active: Vec<ActiveAssignment>, owner: Option<&AgentId>) -> TaskView {
+fn open(active: Vec<ActiveAssignment>) -> TaskView {
     TaskView {
         state: TaskState::Open,
-        owner_agent_id: owner.cloned(),
         active,
-        open_subtasks: Vec::new(),
     }
 }
 
 #[test]
-fn finishes_an_open_task_over_no_open_subtask_unless_told_to_cancel_them_with_it() {
+fn finishes_an_open_task_whoever_is_on_it_and_no_finished_one() {
     let [a, b, ..] = agents();
-    let view = |state, open_subtasks: &[&str]| TaskView {
-        state,
-        open_subtasks: open_subtasks.iter().map(|&s| s.to_owned()).collect(),
-        ..open(vec![asgn(&a, "lead", None), asgn(&b, "worker", None)], None)
+    let finished = |state| {
+        check_finish(&TaskView {
+            state,
+            ..open(vec![asgn(&a, "lead"), asgn(&b, "worker")])
+        })
     };
-    let parts = ["LK-2", "LK-3"];
     assert_eq!(
-        [
-            check_finish(&view(TaskState::Open, &[]), Subtasks::Refuse),
-            check_finish(&view(TaskState::Open, &parts), Subtasks::Refuse),
-            check_finish(&view(TaskState::Open, &parts), Subtasks::CancelWithIt),
-            check_finish(&view(TaskState::Cancelled, &[]), Subtasks::CancelWithIt),
-        ],
+        [TaskState::Open, TaskState::Done, TaskState::Cancelled].map(finished),
         [
             Ok(()),
-            Err(conflict(
-                "the task has open subtasks (LK-2, LK-3): finish them first, or cancel them with \
-                 it"
-            )),
-            Ok(()),
+            Err(conflict("the task is already done")),
             Err(conflict("the task is already cancelled")),
         ]
     );
@@ -72,7 +60,7 @@ fn takes_an_open_task_and_no_finished_one_for_what_only_an_open_one_takes() {
     let checked = [TaskState::Open, TaskState::Done, TaskState::Cancelled].map(|state| {
         check_open(&TaskView {
             state,
-            ..open(Vec::new(), None)
+            ..open(Vec::new())
         })
     });
     assert_eq!(
@@ -100,17 +88,14 @@ fn opens_a_done_and_a_cancelled_task_again_and_no_open_one() {
 
 #[test]
 fn opens_no_task_again_that_somebody_is_on_or_part_of_a_finished_one() {
-    let [a, b, ..] = agents();
+    let [_, b, ..] = agents();
     let parent = "LK-1";
     let said = |state, parent_state| {
         let on = match state {
-            TaskState::Open => vec![asgn(&b, "worker", None)],
+            TaskState::Open => vec![asgn(&b, "worker")],
             _ => Vec::new(),
         };
-        let view = TaskView {
-            state,
-            ..open(on, Some(&a))
-        };
+        let view = TaskView { state, ..open(on) };
         check_reopen(&view, Some((parent, parent_state))).map_err(|e| (e.refusal, e.message))
     };
     let conflict = |message: String| Err((Refusal::Conflict, message));
@@ -137,10 +122,10 @@ fn opens_no_task_again_that_somebody_is_on_or_part_of_a_finished_one() {
 #[test]
 fn gives_an_open_task_to_any_agent_not_on_it_in_any_role() {
     let [a, b, c, _] = agents();
-    let view = open(vec![asgn(&a, "lead", None), asgn(&b, "worker", None)], None);
+    let view = open(vec![asgn(&a, "lead"), asgn(&b, "worker")]);
     let finished = TaskView {
         state: TaskState::Done,
-        ..open(Vec::new(), None)
+        ..open(Vec::new())
     };
     let said = [(&view, &b), (&view, &c), (&finished, &c)]
         .map(|(view, to)| check_grant(view, to).map_err(|e| e.to_string()));
@@ -181,8 +166,8 @@ fn run(list: &[Command]) -> Vec<Vec<ActiveAssignment>> {
         match command {
             Command::Grant { agent, role: key } => {
                 let agent = &agents[*agent];
-                if check_grant(&open(active.clone(), None), agent).is_ok() {
-                    active.push(asgn(agent, key, None));
+                if check_grant(&open(active.clone()), agent).is_ok() {
+                    active.push(asgn(agent, key));
                 }
             }
             Command::End { index } if !active.is_empty() => {

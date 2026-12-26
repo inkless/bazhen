@@ -339,10 +339,7 @@ mod tests {
             .keys()
             .map(String::as_str)
             .collect();
-        assert_eq!(
-            keys,
-            BTreeSet::from(["title", "ownerAgentId", "parentTaskId", "delegatedFrom"])
-        );
+        assert_eq!(keys, BTreeSet::from(["title", "parentTaskId"]));
         assert!(
             !cut["required"]
                 .as_array()

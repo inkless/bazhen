@@ -37,25 +37,24 @@ const LEFT: Readonly<Record<AssignmentEndReason, string>> = {
   parent_ended: "ended with its parent",
 };
 
-/** How an ended task ended: by whom it was finished, when, and the note it ended with, as `text`. */
+/** How an ended task ended: who finished or cancelled it, when, and the note it ended with, as `text`. */
 export function Result({
-  task: { card, past },
+  task: { card },
   agents,
   now,
   text = <ResultText card={card} />,
 }: Shown & { text?: ReactNode }) {
-  const when = card.finishedAt === null ? "" : ago(card.finishedAt, now);
-  const by = past[0]?.endReason === "task_finished" ? past[0] : undefined;
+  const { finishedAt, finishedBy: by } = card;
+  const ended = card.state === "cancelled" ? "Cancelled" : "Finished";
+  const when = finishedAt === null ? "" : ago(finishedAt, now);
   return (
     <section className="task-result" aria-label="How it ended">
       <p>
-        {card.state === "cancelled" ? (
-          `Cancelled ${when}`.trim()
-        ) : by === undefined ? (
-          `Finished ${when}`.trim()
+        {by === null ? (
+          `${ended} ${when}`.trim()
         ) : (
           <>
-            Finished by <AgentLink id={by.agentId} agents={agents} />
+            {ended} by {by.agentId === null ? "you" : <AgentLink id={by.agentId} agents={agents} />}
             {when !== "" && `, ${when}`}
           </>
         )}

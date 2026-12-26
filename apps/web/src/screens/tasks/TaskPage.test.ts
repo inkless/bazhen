@@ -386,7 +386,12 @@ describe("TaskPage", () => {
   it("says who finished an ended task, when, its note, and who was on it", () => {
     const { texts, element, section } = page(
       readTask({
-        card: { state: "done", note: "Merged.", finishedAt: ago(120) },
+        card: {
+          state: "done",
+          note: "Merged.",
+          finishedAt: ago(120),
+          finishedBy: { agentId: wireId("agent", 1) },
+        },
         past: [pastRow(1, "task_finished"), pastRow(2, "unassigned")],
         pastCount: 4,
       }),
@@ -403,23 +408,27 @@ describe("TaskPage", () => {
     expect(element.querySelector(`.task-result a[href="${agentPath(1)}"]`)).not.toBeNull();
   });
 
-  it("names who finished it only where the last on it was on it to the end", () => {
-    const card = { state: "done", finishedAt: ago(120) } as const;
-    const earlier = { ...pastRow(1, "task_finished"), id: "earlier" };
-    const ends = [[], [pastRow(2, "unassigned"), earlier]].map((past) =>
-      page(readTask({ card, past })).texts(".task-result p"),
-    );
-    expect(ends).toEqual([["Finished 2m ago"], ["Finished 2m ago"]]);
-  });
-
-  it("says only when a task was cancelled, and names no one for it", () => {
-    const { texts } = page(
-      readTask({
-        card: { state: "cancelled", finishedAt: ago(0) },
-        past: [pastRow(1, "task_finished")],
-      }),
-    );
-    expect(texts(".task-result p")).toEqual(["Cancelled just now"]);
+  it("says who finished or cancelled a task, you or an agent, and only when where that isn't known", () => {
+    const you = { agentId: null };
+    const ends = [
+      { state: "done", finishedBy: you, finishedAt: ago(120) },
+      { state: "cancelled", finishedBy: { agentId: wireId("agent", 1) }, finishedAt: ago(0) },
+      { state: "cancelled", finishedBy: you, finishedAt: null },
+      { state: "done", finishedBy: null, finishedAt: ago(120) },
+    ] as const;
+    const past = [pastRow(2, "task_finished")];
+    const said = ends.map((card) => {
+      const { texts } = page(readTask({ card, past }));
+      const result = texts(".task-result p");
+      unmount();
+      return result;
+    });
+    expect(said).toEqual([
+      ["Finished by you, 2m ago"],
+      ["Cancelled by agent @lark-1, just now"],
+      ["Cancelled by you"],
+      ["Finished 2m ago"],
+    ]);
   });
 
   it("copies its short id, and has nothing to copy where it has none", async () => {

@@ -182,7 +182,7 @@ fn take_up(tx: &LayerTx<'_>, granted: &AssignmentGranted) -> Result<(), AppendEr
     Ok(())
 }
 
-/// Records `change` to the task `id`, any note it carries being `author`'s; answers the event's id.
+/// Records `change` to the task `id`, made by `author`, the human as `None`; answers the event's id.
 ///
 /// # Errors
 ///
@@ -226,21 +226,14 @@ pub(crate) fn change_task(
                     ("state", text(to.as_str())),
                     ("note", Value::Null),
                     ("finished_at", Value::Null),
-                    (
-                        "owner_agent_id",
-                        optional(p.owner_agent_id.as_ref().map(Id::as_str)),
-                    ),
-                    (
-                        "delegated_from",
-                        optional(p.delegated_from.as_ref().map(Id::as_str)),
-                    ),
+                    ("finished_by", Value::Null),
                 ],
             )?;
             if let Some(note) = &p.note {
                 add_note(tx, &recorded, id, author, (None, note))?;
             }
         }
-        TaskChange::Finished(p) => finish(tx, &recorded, id, to, p)?,
+        TaskChange::Finished(p) => finish(tx, &recorded, id, (to, author), p)?,
         TaskChange::Noted(p) => {
             add_note(tx, &recorded, id, author, (p.role.as_ref(), &p.text))?;
             if let Some(author) = author {
@@ -275,12 +268,12 @@ fn set_waits(tx: &LayerTx<'_>, event: u64, id: &str, set: &WaitsSet) -> Result<(
     Ok(())
 }
 
-/// Finishes the task `id` as `to`, and ends every assignment of it.
+/// Finishes the task `id` as `to`, by `by`, the human as `None`, and ends every assignment of it.
 fn finish(
     gated: &Gated<'_>,
     recorded: &Recorded,
     id: &str,
-    to: TaskState,
+    (to, by): (TaskState, Option<&AgentId>),
     finished: &TaskFinished,
 ) -> Result<(), AppendError> {
     let event = recorded.id;
@@ -293,6 +286,7 @@ fn finish(
             ("state", text(to.as_str())),
             ("note", optional(finished.note.as_deref())),
             ("finished_at", text(recorded.ts.as_str())),
+            ("finished_by", text(by.map_or("human", Id::as_str))),
             ("put_off", Value::Integer(0)),
         ],
     )?;
@@ -368,14 +362,13 @@ pub(crate) fn grant_assignment(
         .id;
     tx.execute(
         "INSERT INTO assignments (id, task_id, agent_session_id, role,
-           parent_assignment_id, state, created_event_id, updated_event_id)
-         VALUES (?, ?, ?, ?, ?, 'active', ?, ?)",
+           state, created_event_id, updated_event_id)
+         VALUES (?, ?, ?, ?, 'active', ?, ?)",
         (
             id,
             granted.task_id.as_str(),
             granted.agent_id.as_str(),
             granted.role.as_str(),
-            granted.parent_assignment_id.as_ref().map(Id::as_str),
             int(event)?,
             int(event)?,
         ),

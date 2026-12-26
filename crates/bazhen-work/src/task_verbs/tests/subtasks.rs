@@ -1,4 +1,4 @@
-//! A subtask an agent owns, given out under its standing on the task it is part of.
+//! A subtask an agent makes and gives out, and what that agent hears of it.
 
 use super::*;
 
@@ -76,66 +76,45 @@ fn third(f: &Fixture) -> AgentId {
     f.launched_in("launch-3", "worker")
 }
 
-/// A task's id, owner, parent and the assignment it was delegated from.
-pub(super) type TaskRow = (String, Option<String>, Option<String>, Option<String>);
+/// A task's id, the agent that made it, and its parent.
+pub(super) type TaskRow = (String, Option<String>, Option<String>);
 
 /// Each task, oldest first.
 pub(super) fn tasks(f: &Fixture) -> Vec<TaskRow> {
     sql(f, |db| {
         db.prepare(
-            "SELECT id, owner_agent_id, parent_task_id, delegated_from FROM tasks
+            "SELECT id, nullif(created_by, 'human'), parent_task_id FROM tasks
              ORDER BY created_event_id",
         )?
-        .query_map((), |row| {
-            Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
-        })?
+        .query_map((), |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
         .collect()
-    })
-}
-
-/// The assignment `assignment` was granted under.
-pub(super) fn granted_under(f: &Fixture, assignment: &Value) -> Option<String> {
-    let id = assignment.as_str().unwrap().to_owned();
-    sql(f, move |db| {
-        db.query_row(
-            "SELECT parent_assignment_id FROM assignments WHERE id = ?",
-            [id],
-            |row| row.get(0),
-        )
     })
 }
 
 #[test]
 fn makes_a_subtask_the_delegator_owns_under_its_task_and_mails_the_worker_what_it_is_part_of() {
     let f = fixture();
-    let (parent, leading) = led(&f, "p", &f.to);
+    let (parent, _) = led(&f, "p", &f.to);
     let answer = part_given(&f, &f.to, "d", f.peer.as_str(), "worker", None);
     let sub = subtask(&answer);
     let last = bodies(&f).last().unwrap().clone();
     assert_eq!(
         (
             tasks(&f),
-            granted_under(&f, &answer.1["assignmentId"]),
             last.contains(&format!("part of task {}", f.called(&parent)))
         ),
         (
             vec![
-                (parent.clone(), None, None, None),
-                (
-                    sub,
-                    Some(f.to.as_str().to_owned()),
-                    Some(parent),
-                    Some(leading.clone())
-                ),
+                (parent.clone(), None, None),
+                (sub, Some(f.to.as_str().to_owned()), Some(parent)),
             ],
-            Some(leading),
             true
         )
     );
 }
 
 #[test]
-fn delegates_from_a_task_the_agent_owns_holding_no_role_on_it_under_no_assignment() {
+fn gives_out_a_part_of_a_task_the_agent_made_and_is_not_on() {
     let f = fixture();
     let body = json!({ "idempotencyKey": "c", "title": "Fix the build", "brief": "b" });
     let (status, made) = create_as(&f, Some(&f.to), &body);
@@ -145,14 +124,11 @@ fn delegates_from_a_task_the_agent_owns_holding_no_role_on_it_under_no_assignmen
     let sub = subtask(&answer);
     let delegator = Some(f.to.as_str().to_owned());
     assert_eq!(
-        (tasks(&f), granted_under(&f, &answer.1["assignmentId"])),
-        (
-            vec![
-                (owned.clone(), delegator.clone(), None, None),
-                (sub, delegator, Some(owned), None),
-            ],
-            None
-        )
+        tasks(&f),
+        [
+            (owned.clone(), delegator.clone(), None),
+            (sub, delegator, Some(owned)),
+        ]
     );
 }
 
@@ -178,11 +154,11 @@ fn tells_the_delegator_when_the_worker_finishes_the_subtask() {
 fn hands_a_part_to_another_lead_who_hands_on_a_part_of_that() {
     let f = fixture();
     let worker = third(&f);
-    let (_, leading) = led(&f, "p", &f.to);
+    let (above, _) = led(&f, "p", &f.to);
     let part = subtask(&part_given(&f, &f.to, "d1", f.peer.as_str(), "lead", None));
     assert_eq!(
-        tasks(&f).last().map(|row| (row.0.clone(), row.3.clone())),
-        Some((part.clone(), Some(leading)))
+        tasks(&f).last().map(|row| (row.0.clone(), row.2.clone())),
+        Some((part.clone(), Some(above)))
     );
     let below = part_given(&f, &f.peer, "d2", worker.as_str(), "worker", Some(&part));
     assert_eq!(below.0, 200, "{}", below.1);

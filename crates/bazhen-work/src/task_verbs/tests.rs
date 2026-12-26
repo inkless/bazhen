@@ -258,7 +258,6 @@ pub(super) fn assign_as(
                     agent: &agent,
                     role: &role,
                     key: &key,
-                    giver: by.as_ref(),
                     reopening: None,
                     folders: &folders,
                 }
@@ -363,18 +362,8 @@ fn mails_an_assignee_the_brief_alone_handed_over_once_committed() {
     let detail = f.detail(&task);
     let held = &detail.assignments[0];
     assert_eq!(
-        (
-            held.id.as_str(),
-            &held.agent_id,
-            held.role.as_str(),
-            &held.parent_assignment_id
-        ),
-        (
-            answer.1["assignmentId"].as_str().unwrap(),
-            &f.to,
-            "worker",
-            &None
-        )
+        (held.id.as_str(), &held.agent_id, held.role.as_str()),
+        (answer.1["assignmentId"].as_str().unwrap(), &f.to, "worker")
     );
     assert_eq!(answer.1["eventIds"].as_array().unwrap().len(), 2);
 }
@@ -607,30 +596,20 @@ fn closing_an_agent_ends_its_own_assignments_and_none_granted_under_them() {
     let f = fixture();
     let task = made(&f, "c", "b");
     let [a1, a2, a3, a4] = [1, 2, 3, 4].map(|n| format!("asgn_0190a7b2c3d47e8f9a0b1c2d3e4f5a6{n}"));
-    // The peer leads; `to` works under it, and again under that; and `to` works on its own.
+    // The peer leads, and `to` works on what it gave out.
     let rows = [
-        (a1.clone(), f.peer.as_str().to_owned(), "lead", None),
-        (
-            a2.clone(),
-            f.to.as_str().to_owned(),
-            "worker",
-            Some(a1.clone()),
-        ),
-        (
-            a3.clone(),
-            f.to.as_str().to_owned(),
-            "worker",
-            Some(a2.clone()),
-        ),
-        (a4.clone(), f.to.as_str().to_owned(), "worker", None),
+        (a1.clone(), f.peer.as_str().to_owned(), "lead"),
+        (a2.clone(), f.to.as_str().to_owned(), "worker"),
+        (a3.clone(), f.to.as_str().to_owned(), "worker"),
+        (a4.clone(), f.to.as_str().to_owned(), "worker"),
     ];
     sql(&f, move |db| {
-        for (id, agent, role, parent) in rows {
+        for (id, agent, role) in rows {
             db.execute(
-                "INSERT INTO assignments (id, task_id, agent_session_id, role,
-                   parent_assignment_id, state, created_event_id, updated_event_id)
-                 VALUES (?, ?, ?, ?, ?, 'active', 1, 1)",
-                (id, &task, agent, role, parent),
+                "INSERT INTO assignments (id, task_id, agent_session_id, role, state,
+                   created_event_id, updated_event_id)
+                 VALUES (?, ?, ?, ?, 'active', 1, 1)",
+                (id, &task, agent, role),
             )?;
         }
         Ok(())
@@ -756,25 +735,23 @@ fn finished(f: &Fixture) -> Vec<(String, Option<String>)> {
 const UNDER_WORKER: &str = "task_0190a1b2c3d47abc8def0123456789e1";
 const UNDER_WORKER_ASGN: &str = "asgn_0190a1b2c3d47abc8def0123456789e2";
 
-/// A subtask of `task` delegated by `worker` from its assignment `from`, with `agent` granted on
-/// it under that assignment: what a worker holds no role to make, and a role book edited since
-/// can leave.
-fn under_a_worker(f: &Fixture, task: &str, worker: &AgentId, from: &str, agent: &AgentId) {
+/// A subtask of `task` made by `worker`, with `agent` on it.
+fn under_a_worker(f: &Fixture, task: &str, worker: &AgentId, agent: &AgentId) {
     let sql_text = format!(
-        "INSERT INTO tasks (id, title, brief, state, owner_agent_id, parent_task_id,
-           delegated_from, created_by, created_event_id, updated_event_id)
-           SELECT '{UNDER_WORKER}', 'Part of it', 'b', 'open', '{worker}', '{task}', '{from}',
-             '{worker}', max(id), max(id) FROM events;
-         INSERT INTO assignments (id, task_id, agent_session_id, role, parent_assignment_id,
-           state, created_event_id, updated_event_id)
-           SELECT '{UNDER_WORKER_ASGN}', '{UNDER_WORKER}', '{agent}', 'worker', '{from}',
-             'active', max(id), max(id) FROM events;"
+        "INSERT INTO tasks (id, title, brief, state, parent_task_id, created_by, created_event_id,
+           updated_event_id)
+           SELECT '{UNDER_WORKER}', 'Part of it', 'b', 'open', '{task}', '{worker}', max(id),
+             max(id) FROM events;
+         INSERT INTO assignments (id, task_id, agent_session_id, role, state, created_event_id,
+           updated_event_id)
+           SELECT '{UNDER_WORKER_ASGN}', '{UNDER_WORKER}', '{agent}', 'worker', 'active', max(id),
+             max(id) FROM events;"
     );
     sql(f, move |db| db.execute_batch(&sql_text));
 }
 
 #[test]
-fn finishes_a_task_ending_every_assignment_telling_who_gave_it_out_and_who_was_on_it_apart() {
+fn finishes_a_task_ending_every_assignment_and_telling_each_agent_on_it_to_stop() {
     let f = fixture();
     let task = made(&f, "c", "b");
     let lead = granted_id(&assign_as(&f, None, &task, "a", f.peer.as_str(), "lead"));
@@ -813,10 +790,7 @@ fn finishes_a_task_ending_every_assignment_telling_who_gave_it_out_and_who_was_o
         (
             vec![("cancelled".to_owned(), Some("moot".to_owned()))],
             vec![ended(&lead), ended(&worker)],
-            vec![
-                finished_mail(&named, TaskOutcome::Cancelled, None, Some("moot")),
-                cancelled_mail(&named, None)
-            ],
+            vec![cancelled_mail(&named, None), cancelled_mail(&named, None),],
             3,
             Vec::new()
         )
@@ -848,7 +822,7 @@ fn tells_only_the_owner_of_a_done_task_how_to_open_it_again() {
         (
             200,
             vec![
-                giver_told(&named, TaskOutcome::Done, None, None),
+                hearer_told(&named, TaskOutcome::Done, None, None),
                 finished_mail(&named, TaskOutcome::Done, None, None),
             ]
         )
@@ -890,7 +864,7 @@ fn finishes_the_task_for_any_agent_on_it_telling_who_gave_it_out_and_the_others_
             vec![("done".to_owned(), note.map(str::to_owned))],
             vec![Some("task_finished".to_owned()); 2],
             vec![
-                giver_told(&named, TaskOutcome::Done, Some(by), note),
+                hearer_told(&named, TaskOutcome::Done, Some(by), note),
                 finished_mail(&named, TaskOutcome::Done, Some(by), note),
             ]
         )
@@ -959,7 +933,7 @@ fn tells_the_agent_that_gave_the_task_that_its_only_worker_finished_it_and_how_t
         (answer.0, bodies(&f)[before..].to_vec()),
         (
             200,
-            vec![giver_told(
+            vec![hearer_told(
                 &named(&f, &task),
                 TaskOutcome::Done,
                 Some(by),
@@ -970,35 +944,31 @@ fn tells_the_agent_that_gave_the_task_that_its_only_worker_finished_it_and_how_t
 }
 
 #[test]
-fn holds_the_only_worker_s_done_to_the_open_subtasks_until_it_cancels_them_with_it() {
-    let f = fixture();
-    let task = given_to(&f, None, &f.to);
-    let own = assignments(&f)[0].0.clone();
-    under_a_worker(&f, &task, &f.to, &own, &f.peer);
-    let before = events(&f);
-    let done = |key: &str, cascade| {
-        refused(&finish_as(
+fn finishes_a_task_over_its_open_parts_saying_how_many_stay_open_unless_it_cancels_them_with_it() {
+    let finished_over_parts = |cascade| {
+        let f = fixture();
+        let task = given_to(&f, None, &f.to);
+        let part = |key: &str, parent: &str| {
+            subtasks::subtask(&create_as(&f, Some(&f.to), &under(key, parent)))
+        };
+        let above = part("s", &task);
+        part("d", &above);
+        let answer = finish_as(
             &f,
             Some(&f.to),
             &task,
-            &finishing(key, "done", None, cascade),
-        ))
+            &finishing("f", "done", None, cascade),
+        );
+        let states: Vec<String> = finished(&f).into_iter().map(|row| row.0).collect();
+        (answer.0, answer.1.get("openBelowCount").cloned(), states)
     };
-    let over = done("f1", false);
-    let after = events(&f);
+    let states = |all: [&str; 3]| all.map(str::to_owned).to_vec();
     assert_eq!(
-        (over, after, done("f2", true).0),
-        (
-            (
-                409,
-                format!(
-                    "the task has open subtasks ({UNDER_WORKER}): finish them first, or cancel \
-                     them with it"
-                )
-            ),
-            before,
-            200
-        )
+        [false, true].map(finished_over_parts),
+        [
+            (200, Some(json!(2)), states(["done", "open", "open"])),
+            (200, None, states(["done", "cancelled", "cancelled"])),
+        ]
     );
 }
 
@@ -1129,8 +1099,6 @@ fn refuses_what_it_cant_finish_recording_nothing() {
     let f = fixture();
     let task = made(&f, "c", "b");
     granted_id(&assign_as(&f, None, &task, "a1", f.peer.as_str(), "lead"));
-    let (_, sub) = create_as(&f, None, &under("s", &task));
-    let sub = sub["taskId"].as_str().unwrap().to_owned();
     let gone = made(&f, "c2", "b");
     assert_eq!(
         finish_as(&f, None, &gone, &finishing("f0", "done", None, false)).0,
@@ -1146,12 +1114,6 @@ fn refuses_what_it_cant_finish_recording_nothing() {
                 &gone,
                 &finishing("f2", "done", None, false)
             )),
-            refused(&finish_as(
-                &f,
-                None,
-                &task,
-                &finishing("f3", "done", None, false)
-            )),
             (
                 finish_as(
                     &f,
@@ -1165,13 +1127,6 @@ fn refuses_what_it_cant_finish_recording_nothing() {
         ],
         [
             (409, "the task is already done".to_owned()),
-            (
-                409,
-                format!(
-                    "the task has open subtasks ({}): finish them first, or cancel them with it",
-                    f.called(&sub)
-                )
-            ),
             (400, String::new()),
         ]
     );
@@ -1204,7 +1159,7 @@ fn finishes_nothing_when_a_tell_in_its_write_fails_and_hands_nothing_over() {
     let f = fixture();
     let task = made(&f, "c", "b");
     granted_id(&assign_as(&f, None, &task, "a", f.peer.as_str(), "lead"));
-    let worker = granted_id(&assign_as(
+    granted_id(&assign_as(
         &f,
         Some(&f.peer),
         &task,
@@ -1212,7 +1167,7 @@ fn finishes_nothing_when_a_tell_in_its_write_fails_and_hands_nothing_over() {
         f.to.as_str(),
         "worker",
     ));
-    under_a_worker(&f, &task, &f.to, &worker, &f.peer);
+    under_a_worker(&f, &task, &f.to, &f.peer);
     f.handed_to();
     sql(&f, |db| {
         db.execute_batch(

@@ -1093,13 +1093,6 @@
           "pattern": "^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
           "type": "string"
         },
-        "parentAssignmentId": {
-          "pattern": "^asgn_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
-          "type": [
-            "string",
-            "null"
-          ]
-        },
         "role": {
           "pattern": "^[a-z][a-z0-9-]{0,31}$",
           "type": "string"
@@ -1112,8 +1105,7 @@
       "required": [
         "taskId",
         "agentId",
-        "role",
-        "parentAssignmentId"
+        "role"
       ],
       "type": "object"
     }
@@ -1873,20 +1865,6 @@
           "minLength": 1,
           "type": "string"
         },
-        "delegatedFrom": {
-          "pattern": "^asgn_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "ownerAgentId": {
-          "pattern": "^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
-          "type": [
-            "string",
-            "null"
-          ]
-        },
         "parentTaskId": {
           "pattern": "^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
           "type": [
@@ -1904,7 +1882,6 @@
       "required": [
         "title",
         "brief",
-        "ownerAgentId",
         "parentTaskId"
       ],
       "type": "object"
@@ -1912,21 +1889,6 @@
     "streamed": {
       "description": "The payload of `task.created`, in the order the TypeScript daemon writes it.",
       "properties": {
-        "delegatedFrom": {
-          "description": "The assignment an agent delegated it under; null when delegated as the parent's owner, and\nabsent from a daemon from before the field.",
-          "pattern": "^asgn_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "ownerAgentId": {
-          "pattern": "^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
-          "type": [
-            "string",
-            "null"
-          ]
-        },
         "parentTaskId": {
           "pattern": "^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
           "type": [
@@ -1940,7 +1902,6 @@
       },
       "required": [
         "title",
-        "ownerAgentId",
         "parentTaskId"
       ],
       "type": "object"
@@ -2129,56 +2090,22 @@
     "entity": "task",
     "payload": {
       "properties": {
-        "delegatedFrom": {
-          "pattern": "^asgn_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
-          "type": [
-            "string",
-            "null"
-          ]
-        },
         "note": {
           "type": [
             "string",
             "null"
           ]
-        },
-        "ownerAgentId": {
-          "pattern": "^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
-          "type": [
-            "string",
-            "null"
-          ]
         }
       },
       "required": [
-        "ownerAgentId",
-        "delegatedFrom",
         "note"
       ],
       "type": "object"
     },
     "streamed": {
-      "description": "The payload of `task.reopened`: a finished task open again, who gives it out from then on, and\nwhat they said to change. The assignment that gives it back is an event of its own.",
-      "properties": {
-        "delegatedFrom": {
-          "pattern": "^asgn_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "ownerAgentId": {
-          "pattern": "^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
-          "type": [
-            "string",
-            "null"
-          ]
-        }
-      },
-      "required": [
-        "ownerAgentId",
-        "delegatedFrom"
-      ],
+      "description": "The payload of `task.reopened`: a finished task open again, and what whoever opened it said to\nchange. The assignment that gives it back is an event of its own.",
+      "properties": {},
+      "required": [],
       "type": "object"
     }
   },
