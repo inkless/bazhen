@@ -87,7 +87,7 @@
       ],
       "problems": [
         {
-          "key": "app.Goto",
+          "key": "keys.app.Goto",
           "problem": "an action's name is lowercase words joined by dots, as agent.next"
         }
       ]
@@ -178,7 +178,7 @@
       ],
       "problems": [
         {
-          "key": "app.Goto",
+          "key": "keys.app.Goto",
           "problem": "an action's name is lowercase words joined by dots, as agent.next"
         }
       ]
@@ -365,7 +365,7 @@
       ],
       "problems": [
         {
-          "key": "app.Goto",
+          "key": "keys.app.Goto",
           "problem": "an action's name is lowercase words joined by dots, as agent.next",
           "fieldFromANewerDaemon": {
             "any": [
@@ -466,7 +466,7 @@
       ],
       "problems": [
         {
-          "key": "app.Goto",
+          "key": "keys.app.Goto",
           "problem": "an action's name is lowercase words joined by dots, as agent.next"
         }
       ]

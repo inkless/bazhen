@@ -1,4 +1,4 @@
-[terminal]
+[keys.terminal]
 "mod+k" = "x"
 "ctrl+a" = 1
 "ctrl+b" = ""

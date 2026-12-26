@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import type { ViewBody } from "@bazhen/protocol/web";
 import { act, createElement } from "react";
 import { type Root, createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -33,7 +34,7 @@ function open(
   }: { answer?: unknown; blocked?: boolean; size?: SizeClass } = {},
 ) {
   const device = fakeDevice(stored, how);
-  const { Provide, sent } = fakeSubjects((path) =>
+  const { Provide, sent, view } = fakeSubjects((path) =>
     path === "/v1/devices" ? devicesAnswer([], null) : answer,
   );
   const root = createRoot(document.body.appendChild(document.createElement("div")));
@@ -45,7 +46,12 @@ function open(
   );
   const page = createElement(Provide, null, createElement(ProjectsProvider, null, screen));
   act(() => root.render(createElement(HostContext, { value: fakeHost().host }, page)));
-  return { ...device, sent };
+  /** Serves the view `name` with `fields` and nothing in its lists. */
+  const serve = (name: string, fields: ViewBody["fields"]) => {
+    const sub = sent.filter((s) => s.type === "open").find((s) => s.view === name)?.sub;
+    act(() => view(Number(sub), { fields, lists: {} }));
+  };
+  return { ...device, sent, serve };
 }
 
 const group = (label: string) => document.querySelector(`[role=radiogroup][aria-label="${label}"]`);
@@ -76,6 +82,11 @@ const keys = () => {
     [...(area.form?.querySelectorAll("button") ?? [])].find((b) => b.textContent === name);
   return { area, press: (name: string) => act(() => button(name)?.click()) };
 };
+/** What the terminal keys' setting says of a keys.toml. */
+const keysFileSaid = () =>
+  [...document.querySelectorAll("form p")]
+    .map((p) => p.textContent)
+    .filter((text) => text.startsWith("keys.toml"));
 const typeKeys = (text: string) =>
   act(() => {
     Reflect.set(HTMLTextAreaElement.prototype, "value", text, keys().area);
@@ -301,6 +312,22 @@ describe("the settings screen", () => {
       [text, [["ctrl+j", "x"]]],
       0,
       "",
+    ]);
+  });
+
+  it("says an old keys.toml isn't read while it is there, and where its tables go", () => {
+    const { serve } = open();
+    const loading = keysFileSaid();
+    serve("keys", { problemCount: 0, keysFileLeft: false });
+    const gone = keysFileSaid();
+    serve("keys", { problemCount: 0, keysFileLeft: true });
+    expect([loading, gone, keysFileSaid()]).toEqual([
+      [],
+      [],
+      [
+        "keys.toml isn't read any more. Move its tables to [keys] in config.toml, for example " +
+          "[terminal] to [keys.terminal].",
+      ],
     ]);
   });
 

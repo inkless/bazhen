@@ -15,7 +15,7 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-/** The list as drawn for Linux with `served` in keys.toml: the page's text by selector. */
+/** The list as drawn for Linux with `served` in config.toml: the page's text by selector. */
 function drawn(served: ServedKeys) {
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   roots.push(root);
@@ -29,43 +29,43 @@ function drawn(served: ServedKeys) {
   return (selector: string) => [...document.querySelectorAll(selector)].map((e) => e.textContent);
 }
 
-it("says an action keys.toml unbinds has no key", () => {
+it("says an action config.toml unbinds has no key", () => {
   const text = drawn({ ...NOTHING_SERVED, app: [{ id: "goto", chords: [] }] });
   expect(text(".shortcut-row")[0]).toBe("Go toNo key");
 });
 
-it("names each entry of keys.toml that wasn't applied and why, and counts those not shown", () => {
+it("names each entry of config.toml that wasn't applied and why, and counts those not shown", () => {
   const text = drawn({
     ...NOTHING_SERVED,
     app: [{ id: "zoom", chords: ["mod+j"] }],
-    problems: [{ id: "0", key: "app.Goto", problem: "not a name" }],
+    problems: [{ id: "0", key: "keys.app.Goto", problem: "not a name" }],
     problemCount: 4,
   });
   expect(text(".shortcut-problems > *")).toEqual([
-    "Some of keys.toml was not applied",
-    "app.Goto: not a nameapp.zoom: this app has no such action",
+    "Some keys in config.toml were not applied",
+    "keys.app.Goto: not a namekeys.app.zoom: this app has no such action",
     "And 3 more.",
   ]);
 });
 
-it("says nothing of keys.toml when all of it was applied", () => {
+it("says nothing of config.toml when all of it was applied", () => {
   expect(drawn(NOTHING_SERVED)(".shortcut-problems")).toEqual([]);
 });
 
-it("says some of keys.toml may not have been applied when how much can't be read", () => {
+it("says some of config.toml may not have been applied when how much can't be read", () => {
   const text = drawn({ ...NOTHING_SERVED, problemCount: null });
   expect(text(".shortcut-problems > *")).toEqual([
-    "Some of keys.toml may not have been applied: what wasn't can't be read.",
+    "Some keys in config.toml may not have been applied: what wasn't can't be read.",
   ]);
 });
 
 it("says there may be more problems than those named when how many can't be read", () => {
-  const problems = [{ id: "0", key: "app.Goto", problem: "not a name" }];
+  const problems = [{ id: "0", key: "keys.app.Goto", problem: "not a name" }];
   const text = drawn({ ...NOTHING_SERVED, problems, problemCount: null });
   expect(text(".shortcut-problems > *").at(-1)).toBe("There may be more.");
 });
 
-it("draws the chords keys.toml binds in terminals, for the platform shown", () => {
+it("draws the chords config.toml binds in terminals, for the platform shown", () => {
   const text = drawn({ ...NOTHING_SERVED, terminal: [{ id: "ctrl+enter", text: "s3cret" }] });
   expect(text(".shortcut-row")).toEqual(
     expect.arrayContaining([

@@ -4,6 +4,10 @@
   "properties": {
     "fields": {
       "properties": {
+        "keysFileLeft": {
+          "default": false,
+          "type": "boolean"
+        },
         "problemCount": {
           "format": "uint64",
           "maximum": 9007199254740991,

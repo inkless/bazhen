@@ -1,10 +1,7 @@
-import { rm, writeFile } from "node:fs/promises";
-import { join } from "node:path";
 import type { Browser, Page } from "@playwright/test";
 import {
   appPage,
   atBottom,
-  daemonHome,
   expect,
   foregrounds,
   onAlternateScreen,
@@ -15,6 +12,7 @@ import {
   terminalGrid,
   test,
   viewportTop,
+  withConfig,
 } from "./page.ts";
 import {
   closeLater,
@@ -99,23 +97,17 @@ test("sends the text a device bound to a chord, and leaves one it unbound to the
   await expect.poll(() => program.received(since)).toBe(hex("bound\r"));
 });
 
-test("sends what keys.toml comes to bind, in a terminal already open", async ({ page }) => {
-  // The daemon reads the file again within 30 seconds.
-  test.setTimeout(90_000);
-  const file = join(daemonHome(), "config/keys.toml");
+test("sends what config.toml comes to bind, in a terminal already open", async ({ page }) => {
   const program = await probe(page);
-  await writeFile(file, '[terminal]\n"ctrl+f9" = "from the file"\n', { flag: "wx" });
-  try {
-    await expect(async () => {
+  await withConfig('[keys.terminal]\n"ctrl+f9" = "from the file"\n', () =>
+    expect(async () => {
       const since = program.mark();
       await page.keyboard.press("Control+F9");
       await expect
         .poll(() => program.received(since), { timeout: 1_000 })
         .toBe(hex("from the file"));
-    }).toPass({ timeout: 45_000 });
-  } finally {
-    await rm(file);
-  }
+    }).toPass(),
+  );
 });
 
 test("sends Esc and the letter for Option+letter on a Mac that asked for it", async ({ page }) => {

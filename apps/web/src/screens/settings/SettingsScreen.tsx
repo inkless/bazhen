@@ -14,6 +14,7 @@ import { ScrollPane } from "../../shell/ScrollPane.tsx";
 import type { SizeClass } from "../../shell/Shell.tsx";
 import { defaultFontSize } from "../../terminal/font-size.ts";
 import { FONT_SIZES } from "../../terminal/settings.ts";
+import { useKeys } from "../../subjects/keys.ts";
 import { ConfigFile } from "./ConfigFile.tsx";
 import { Devices } from "./Devices.tsx";
 import { Programs } from "./Programs.tsx";
@@ -50,6 +51,8 @@ const KEYS_EXAMPLE = String.raw`{"shift+enter": "\u001b\r"}`;
 export function SettingsScreen({ size }: { readonly size: SizeClass }) {
   const device = useDevice();
   const { isKept } = useDeviceState(device);
+  const keys = useKeys();
+  const keysFileLeft = keys.status !== "loading" && keys.data?.keysFileLeft === true;
   return (
     <div className="settings">
       <header className="settings-head">
@@ -89,10 +92,19 @@ export function SettingsScreen({ size }: { readonly size: SizeClass }) {
             label="Terminal keys"
             placeholder={KEYS_EXAMPLE}
             rows={5}
+            notice={
+              keysFileLeft && (
+                <p>
+                  keys.toml isn&apos;t read any more. Move its tables to <code>[keys]</code> in
+                  config.toml, for example <code>[terminal]</code> to <code>[keys.terminal]</code>.
+                </p>
+              )
+            }
           >
-            What keys send in a terminal on this device, over the ones in keys.toml, as JSON:{" "}
-            <code>{KEYS_EXAMPLE}</code> has Shift+Enter send Esc and Enter. <code>null</code>{" "}
-            unbinds a key. The list of keyboard shortcuts shows every key that applies.
+            What keys send in a terminal on this device, over <code>[keys.terminal]</code> in
+            config.toml, as JSON: <code>{KEYS_EXAMPLE}</code> has Shift+Enter send Esc and Enter.{" "}
+            <code>null</code> unbinds a key. The list of keyboard shortcuts shows every key that
+            applies.
           </TextField>
           {isApple(navigator.userAgent) && (
             <Choice device={device} name="optionIsMeta" label="Option key" items={OPTION_KEY}>
@@ -264,11 +276,21 @@ interface TextFieldProps {
   readonly placeholder: string;
   /** The lines it shows, for text that may take several. */
   readonly rows?: number;
+  /** What to say after its help, or false for nothing. */
+  readonly notice?: ReactNode;
   readonly children: ReactNode;
 }
 
 /** A setting typed as text, kept as typed until it is saved. */
-function TextField({ device, name, label, placeholder, rows, children }: TextFieldProps) {
+function TextField({
+  device,
+  name,
+  label,
+  placeholder,
+  rows,
+  notice = false,
+  children,
+}: TextFieldProps) {
   const id = useId();
   const { text, why } = useDeviceState(device).stored[name];
   /** What is typed and not saved, or null, which shows what is stored, as another tab changes it too. */
@@ -329,6 +351,7 @@ function TextField({ device, name, label, placeholder, rows, children }: TextFie
         <textarea ref={input} {...field} rows={rows} />
       )}
       <p id={`${id}-help`}>{children}</p>
+      {notice}
       {problem !== null && (
         <p id={`${id}-why`} role="alert" className="settings-problem">
           {problem}

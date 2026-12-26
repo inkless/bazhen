@@ -1,5 +1,5 @@
-//! `keys`: the human's key bindings from `keys.toml`, the app's and its terminals', under which each
-//! app keeps its defaults, and what of the file wasn't used.
+//! `keys`: the human's key bindings from `[keys]` in `config.toml`, the app's and its terminals',
+//! under which each app keeps its defaults, and what of the section wasn't used.
 
 use std::fmt;
 
@@ -37,19 +37,22 @@ pub struct KeysView {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "KeysFields", rename_all = "camelCase")]
 pub struct KeysFields {
-    /// How many problems the file has, all of them, of which `problems` shows the first
+    /// How many problems the section has, all of them, of which `problems` shows the first
     /// [`KEY_PROBLEMS_SHOWN`].
     pub problem_count: u64,
+    /// Whether a `keys.toml` is still there, which isn't read any more.
+    #[serde(default)]
+    pub keys_file_left: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "KeysLists")]
 pub struct KeysLists {
-    /// The actions the file binds, by name. An app says which it has none of.
+    /// The actions the section binds, by name. An app says which it has none of.
     #[cfg_attr(feature = "schema", schemars(length(max = KEY_ACTIONS_MAX)))]
     pub app: Vec<KeyBindingRow>,
-    /// The chords the file binds for terminals, by name.
+    /// The chords the section binds for terminals, by name.
     #[cfg_attr(feature = "schema", schemars(length(max = KEY_CHORDS_MAX)))]
     pub terminal: Vec<KeyTextRow>,
     #[cfg_attr(feature = "schema", schemars(length(max = KEY_PROBLEMS_SHOWN)))]
@@ -96,13 +99,13 @@ impl fmt::Debug for KeyTextRow {
     }
 }
 
-/// An entry of the file that was skipped, or the whole file, and why; never what it held.
+/// An entry of `[keys]` that was skipped, or the whole section, and why; never what it held.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "KeyProblemRow")]
 pub struct KeyProblemRow {
-    /// Its place among the file's problems, since two entries may be shown under one key, or `app`
-    /// for the actions past [`KEY_ACTIONS_MAX`] and `terminal` for the chords past
+    /// Its place among the section's problems, since two entries may be shown under one key, or
+    /// `keys.app` for the actions past [`KEY_ACTIONS_MAX`] and `keys.terminal` for the chords past
     /// [`KEY_CHORDS_MAX`].
     pub id: String,
     /// As [`crate::keys::KeysProblem`]'s, cut to fit a row.
@@ -111,7 +114,7 @@ pub struct KeyProblemRow {
     pub problem: String,
 }
 
-/// A key the file got wrong is what the human wrote, and may be anything: this shows its place.
+/// A key the section got wrong is what the human wrote, and may be anything: this shows its place.
 impl fmt::Debug for KeyProblemRow {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("KeyProblemRow")

@@ -185,7 +185,7 @@ impl Shared {
             mail: crate::mail::unworded(),
             on_items: crate::layer::OnItems::default(),
             reminders: Arc::default(),
-            keys: Arc::new(Keys::new(None)),
+            keys: Arc::default(),
             live: Live::default(),
             programs: Arc::default(),
             applier: None,
@@ -264,9 +264,9 @@ impl Shared {
         self
     }
 
-    /// The same, reading the user's key bindings from `file`.
-    pub(crate) fn with_keys(mut self, file: std::path::PathBuf) -> Self {
-        self.keys = Arc::new(Keys::new(Some(file)));
+    /// The same, serving the user's key bindings, `keys`.
+    pub(crate) fn with_keys(mut self, keys: Keys) -> Self {
+        self.keys = Arc::new(keys);
         self
     }
 
@@ -438,13 +438,9 @@ async fn health(
     axum::Json(health).into_response()
 }
 
-/// The user's key bindings, the file read again if it changed since the last answer.
+/// The user's key bindings, as they are in force now.
 async fn keys(State(shared): State<Shared>) -> Response {
-    let keys = Arc::clone(&shared.keys);
-    match tokio::task::spawn_blocking(move || keys.current()).await {
-        Ok(now) => axum::Json(now.as_ref()).into_response(),
-        Err(err) => internal(&crate::joined::said(&err)),
-    }
+    axum::Json(shared.keys.current().as_ref()).into_response()
 }
 
 /// Stops the daemon once this answer is written: the listeners stop taking connections and finish
@@ -2045,7 +2041,7 @@ mod tests {
     }
 
     #[test]
-    fn answers_no_key_bindings_for_a_daemon_given_no_config_directory() {
+    fn answers_no_key_bindings_for_a_daemon_given_none() {
         let empty = (200, json!({ "app": [], "terminal": [], "problems": [] }));
         let socket = send(socket_router(shared()), request("GET", "/v1/keys", &[]));
         assert!(

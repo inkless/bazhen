@@ -120,6 +120,11 @@ fn check_names_every_mistake_in_the_config_and_makes_nothing_in_the_home() {
     assert_eq!(check(), (Some(1), two));
     std::fs::write(&file, "[daemon]\nport = 7901\n").unwrap();
     assert_eq!(check(), (Some(0), format!("{shown}: no mistakes\n")));
+    std::fs::write(config.join("keys.toml"), "[app]\ngoto = 1\n").unwrap();
+    let left = "keys.toml isn't read any more. Move its tables to [keys] in config.toml, for \
+                example [terminal] to [keys.terminal].";
+    let said = format!("{shown}: no mistakes\n{left}\n");
+    assert_eq!(check(), (Some(0), said));
     let names = |dir: &std::path::Path| {
         let entries = std::fs::read_dir(dir).unwrap();
         let mut names: Vec<_> = entries.map(|e| e.unwrap().file_name()).collect();
@@ -127,5 +132,5 @@ fn check_names_every_mistake_in_the_config_and_makes_nothing_in_the_home() {
         names
     };
     assert_eq!(names(&home.0), ["config", "run"]);
-    assert_eq!(names(&config), ["config.toml"]);
+    assert_eq!(names(&config), ["config.toml", "keys.toml"]);
 }

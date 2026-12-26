@@ -183,7 +183,7 @@ impl Inputs {
         Self {
             inbox: Inbox(Arc::default(), Arc::clone(&kinds)),
             kinds,
-            keys: Arc::new(crate::keys::Keys::new(None)),
+            keys: Arc::default(),
             programs: Arc::default(),
             applier: None,
             own: None,

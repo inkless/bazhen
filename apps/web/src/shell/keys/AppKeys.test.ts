@@ -28,7 +28,7 @@ function press(key: string, code: string): boolean {
   return !window.dispatchEvent(event);
 }
 
-it("takes the key keys.toml gives an action once it changes, on the one listener", () => {
+it("takes the key config.toml gives an action once it changes, on the one listener", () => {
   const listens = vi.spyOn(window, "addEventListener");
   const root = createRoot(document.createElement("div"));
   roots.push(root);
@@ -75,7 +75,7 @@ it("gives terminals the keys of the platform the page runs on", () => {
   ]).toEqual([[{ "shift+enter": "\x1b\r", "meta+.": "\x1b" }], [{ "shift+enter": "\x1b\r" }]]);
 });
 
-/** keys.toml with Shift+Enter unbound, and Ctrl+J and Ctrl+K sending `text`. */
+/** config.toml with Shift+Enter unbound, and Ctrl+J and Ctrl+K sending `text`. */
 const served = (text: string) => ({
   ...NOTHING_SERVED,
   terminal: [
@@ -85,14 +85,14 @@ const served = (text: string) => ({
   ],
 });
 
-it("gives terminals keys.toml's keys as they change, under the device's own", () => {
+it("gives terminals config.toml's keys as they change, under the device's own", () => {
   expect(keyMapsOn("X11; Linux x86_64", { "ctrl+k": "mine" }, served("a"), served("b"))).toEqual([
     { "ctrl+j": "a", "ctrl+k": "mine" },
     { "ctrl+j": "b", "ctrl+k": "mine" },
   ]);
 });
 
-it("gives terminals the device's own keys as they change, over keys.toml's", () => {
+it("gives terminals the device's own keys as they change, over config.toml's", () => {
   const root = createRoot(document.createElement("div"));
   roots.push(root);
   const seen: unknown[] = [];

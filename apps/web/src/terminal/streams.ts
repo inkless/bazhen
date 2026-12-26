@@ -15,7 +15,7 @@ export const SettingsContext = createContext(BUILT_IN);
 /** The keys this device stored for its terminals, over everyone's. */
 export const DeviceKeysContext = createContext(NO_CHANGES);
 
-/** What a terminal's keys send now, which keys.toml can change while terminals are open. */
+/** What a terminal's keys send now, which config.toml can change while terminals are open. */
 export const KeyMapContext = createContext<KeyMap>(DEFAULT_KEY_MAP);
 
 /** Copies a text to the device's clipboard; null where the page has none. */

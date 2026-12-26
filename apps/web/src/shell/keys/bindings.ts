@@ -9,6 +9,7 @@ export const NOTHING_SERVED: ServedKeys = {
   terminal: [],
   problems: [],
   problemCount: 0,
+  keysFileLeft: false,
 };
 
 /** The most problems shown; the rest are counted. */
@@ -45,12 +46,12 @@ export function pressOf(chord: string, apple: boolean): string | null {
   return UNSHIFTED.has(key) ? key : `shift+${key}`;
 }
 
-/** An action as keys.toml would write it: bare when TOML takes it bare, as the daemon names keys. */
+/** An action as config.toml would write it: bare when TOML takes it bare, as the daemon names keys. */
 const written = (action: string) =>
-  `app.${/^[A-Za-z0-9_-]+$/.test(action) ? action : JSON.stringify(action)}`;
+  `keys.app.${/^[A-Za-z0-9_-]+$/.test(action) ? action : JSON.stringify(action)}`;
 
 /**
- * The person's keys over the defaults. An action keys.toml binds has only its keys there, and none
+ * The person's keys over the defaults. An action config.toml binds has only its keys there, and none
  * when they are none; any other keeps its defaults but those whose press the person gave to
  * another action. An action this app hasn't is a problem: the daemon serves any name of the form.
  */

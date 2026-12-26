@@ -5,7 +5,7 @@ export const PROJECT_PLACES = [1, 2, 3, 4, 5, 6, 7, 8, 9] as const;
 
 export type ProjectAction = `project.${(typeof PROJECT_PLACES)[number]}`;
 
-/** What the app does on a key, by the name keys.toml's `[app]` binds it by: those this app has. */
+/** What the app does on a key, by the name `[keys.app]` binds it by: those this app has. */
 export type AppAction =
   | "goto"
   | "needs-you"
@@ -223,7 +223,7 @@ export interface ListKeyRow {
 /**
  * The page's own key outside a terminal (`page-keys.ts`), and the keys of Needs you's and Tasks'
  * lists (`screens/row-keys.ts`) and of a card in Needs you (`screens/needs-you/NeedRowView.tsx`),
- * which keys.toml doesn't move. The fleet's list (`screens/fleet/line-keys.ts`) has keys too, for
+ * which config.toml doesn't move. The fleet's list (`screens/fleet/line-keys.ts`) has keys too, for
  * someone without a mouse, which the shortcut list leaves out.
  */
 export const LIST_KEY_TABLE: readonly ListKeyRow[] = [
@@ -255,7 +255,7 @@ const defaults = (desktop: boolean): readonly AppKey[] =>
     chords: desktop ? [...desktopChords, ...chords] : [...chords],
   }));
 
-/** The table's keys, as the daemon serves keys.toml's, so its keys can be laid over them. */
+/** The table's keys, as the daemon serves config.toml's, so its keys can be laid over them. */
 export const DEFAULT_BINDINGS = defaults(false);
 
 /** The table's keys in the desktop window, which has those a browser keeps too. */

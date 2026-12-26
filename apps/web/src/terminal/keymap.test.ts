@@ -104,7 +104,7 @@ describe("keyMapFrom", () => {
     ]);
   });
 
-  it("lays keys.toml's keys over the platform's, and the device's over both", () => {
+  it("lays config.toml's keys over the platform's, and the device's over both", () => {
     const served = [
       { id: "shift+enter", text: "file" },
       { id: "ctrl+j", text: "file" },

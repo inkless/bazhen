@@ -8,9 +8,11 @@ use toml::de::{DeTable, DeValue};
 
 use super::schema::{self, Issue, LAUNCHERS, PROGRAMS};
 use super::{
-    Config, FileConfig, InvalidConfig, config_bytes, config_file, document, resolve_config,
+    Config, FileConfig, InvalidConfig, config_bytes, config_file, document, is_there,
+    resolve_config,
 };
 use crate::in_force::Place;
+use crate::keys::{self, KEYS_FILE};
 
 /// What checking the config file found.
 #[derive(Debug, PartialEq, Eq)]
@@ -18,12 +20,13 @@ pub(crate) struct Report {
     path: String,
     found: bool,
     mistakes: Vec<Mistake>,
-    /// Whether an [`ANSWERS_FILE`] is beside it, which is no mistake: nothing reads it.
-    answers_left: bool,
+    /// What to do with each file beside it that isn't read any more, which is no mistake.
+    left: Vec<&'static str>,
 }
 
 /// The file of the lists that said who is asked, which are no more.
 const ANSWERS_FILE: &str = "answers.toml";
+const ANSWERS_DO_NOTHING: &str = "answers.toml does nothing now, so you can delete it: [permissions] deny_after_minutes in config.toml is how long you are asked before the answer is no";
 
 /// Something to put right: in the file at `line`, or in how its settings and the environment go
 /// together.
@@ -73,12 +76,8 @@ impl fmt::Display for Report {
             (true, true) => writeln!(f, "{path}: no mistakes")?,
             (true, false) => writeln!(f, "{path}: no such file, so every setting has its default")?,
         }
-        if self.answers_left {
-            writeln!(
-                f,
-                "{ANSWERS_FILE} does nothing now, so you can delete it: [permissions] \
-                 deny_after_minutes in config.toml is how long you are asked before the answer is no"
-            )?;
+        for what_to_do in &self.left {
+            writeln!(f, "{what_to_do}")?;
         }
         Ok(())
     }
@@ -105,11 +104,16 @@ pub(crate) fn check(
     env: &dyn Fn(&str) -> Option<String>,
 ) -> Result<Report, InvalidConfig> {
     let (report, _) = read(inputs, env, config_bytes)?;
-    let answers = Path::new(&report.path).with_file_name(ANSWERS_FILE);
-    Ok(Report {
-        answers_left: std::fs::symlink_metadata(answers).is_ok(),
-        ..report
-    })
+    let left = [
+        (ANSWERS_FILE, ANSWERS_DO_NOTHING),
+        (KEYS_FILE, keys::MOVE_THE_FILE),
+    ];
+    let left = left
+        .into_iter()
+        .filter(|(file, _)| is_there(&Path::new(&report.path).with_file_name(file)))
+        .map(|(_, what_to_do)| what_to_do)
+        .collect();
+    Ok(Report { left, ..report })
 }
 
 /// The same of what `bytes_of` reads of the file, with the settings it gives where it has no
@@ -134,7 +138,7 @@ pub(crate) fn read(
         path,
         found,
         mistakes,
-        answers_left: false,
+        left: Vec::new(),
     };
     Ok((report, config))
 }
@@ -193,7 +197,7 @@ fn judged(bytes: &[u8], env: &dyn Fn(&str) -> Option<String>) -> Result<Config, 
 /// which begins what it says.
 const TOGETHER: [&str; 3] = ["agents.shell", "web.external_origins", "web.listen"];
 
-/// What keeps a program or a launcher from being used, which stops no daemon.
+/// What keeps a program, a launcher or a key binding from being used, which stops no daemon.
 fn unusable(root: &DeTable<'_>, config: &FileConfig) -> Vec<Issue> {
     let programs = config.programs.named.iter();
     let programs = programs.map(|(name, entry)| (name.as_str(), entry.as_ref().err()));
@@ -216,6 +220,11 @@ fn unusable(root: &DeTable<'_>, config: &FileConfig) -> Vec<Issue> {
             setting: Some(path),
         })
     })
+    .chain(config.keys.problems.iter().map(|problem| Issue {
+        at: Some(problem.at),
+        message: problem.to_string(),
+        setting: Some(problem.setting.to_owned()),
+    }))
     .collect()
 }
 
@@ -443,8 +452,8 @@ file = "~/bin/approver"
         let report = Report {
             path: "/c/config.toml".to_owned(),
             found: true,
-            answers_left: false,
             mistakes: mistakes(b"\"a\\nb\\u001b[2J\" = 1\n", NO_ENV),
+            left: Vec::new(),
         };
         assert_eq!(
             report.to_string(),
@@ -472,7 +481,7 @@ file = "~/bin/approver"
             path: "/c/config.toml".to_owned(),
             found,
             mistakes,
-            answers_left: false,
+            left: Vec::new(),
         };
         let mistake = |line, message: &str| Mistake {
             setting: None,
@@ -521,6 +530,31 @@ file = "~/bin/approver"
                 "{said:?}"
             );
         }
+    }
+
+    #[test]
+    fn finds_each_key_binding_that_cant_be_used_on_its_line_and_names_no_key_as_its_setting() {
+        let text = "[keys.app]\ngoto = \"mod+k\"\ntasks = \"mod+k\"\nagent.Next = \"x\"\n\
+                    [keys.terminal]\n\"Ctrl+A\" = \"x\"\n\"ctrl+a\" = \"y\"\n\"hyper+a\" = \"z\"\n\
+                    [keys.secret]\n";
+        let found = mistakes(text.as_bytes(), NO_ENV);
+        let places: Vec<_> = found
+            .iter()
+            .map(|found| (found.line, found.setting.as_deref()))
+            .collect();
+        let (app, terminal) = (Some("keys.app"), Some("keys.terminal"));
+        assert_eq!(
+            places,
+            [
+                (Some(2), app),
+                (Some(3), app),
+                (Some(4), app),
+                (Some(6), terminal),
+                (Some(7), terminal),
+                (Some(8), terminal),
+                (Some(9), Some("keys")),
+            ]
+        );
     }
 
     #[test]

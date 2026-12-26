@@ -5,7 +5,7 @@ import { DeviceContext } from "../../shell/device-settings.ts";
 import { fakeDevice } from "../../shell/device-settings.fixture.ts";
 import { ProjectsProvider } from "../../shell/project.tsx";
 import { devicesAnswer, pairedDevice } from "../../subjects/devices.fixture.ts";
-import { wireId } from "../../subjects/subjects.fixture.ts";
+import { type Serve, wireId } from "../../subjects/subjects.fixture.ts";
 import { FakeApp } from "../app.fixture.tsx";
 import { SettingsScreen } from "./SettingsScreen.tsx";
 
@@ -16,14 +16,23 @@ const DEVICES = devicesAnswer([THIS, pairedDevice(9, { name: "iPad" })], THIS.id
 
 const shells = (count: number) => Array.from({ length: count }, (_, n) => wireId("term", n + 1));
 
+interface OverProps {
+  readonly stored?: Record<string, string>;
+  readonly kept?: number;
+  readonly serve?: Serve;
+}
+
 /**
  * The screen over a device of the story's own, so it never changes this one's settings; `kept`
  * shells don't answer a change of the terminal theme.
  */
-function Over({ stored, kept = 0 }: { stored?: Record<string, string>; kept?: number }) {
+function Over({ stored, kept = 0, serve = () => undefined }: OverProps) {
   const [{ store }] = useState(() => fakeDevice(stored));
   return (
-    <FakeApp answer={(path) => (path === "/v1/devices" ? DEVICES : { kept: shells(kept) })}>
+    <FakeApp
+      answer={(path) => (path === "/v1/devices" ? DEVICES : { kept: shells(kept) })}
+      serve={serve}
+    >
       <DeviceContext value={store}>
         <ProjectsProvider>
           <SettingsScreen size="large" />
@@ -74,5 +83,16 @@ export const Unusable = () => (
       "bazhen.fontSize": "huge",
       "bazhen.keyMap": '{\n  "ctrl+j": "one"\n  "ctrl+k": "two"\n}',
     }}
+  />
+);
+
+/** An old keys.toml still there, which is said under Terminal keys. */
+export const KeysFileLeft = () => (
+  <Over
+    serve={({ view }) =>
+      view === "keys"
+        ? { body: { fields: { problemCount: 0, keysFileLeft: true }, lists: {} } }
+        : undefined
+    }
   />
 );

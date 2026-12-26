@@ -315,7 +315,7 @@ export type KeyTextRow = z.infer<typeof KeyTextRow>;
 export const KeysArgs = z.object({});
 export type KeysArgs = z.infer<typeof KeysArgs>;
 
-export const KeysFields = z.object({ problemCount: z.number().int().min(0).max(9007199254740991) });
+export const KeysFields = z.object({ keysFileLeft: z.boolean().default(false), problemCount: z.number().int().min(0).max(9007199254740991) });
 export type KeysFields = z.infer<typeof KeysFields>;
 
 export const KeysProblem = z.object({ key: z.string(), problem: z.string() });

@@ -224,7 +224,6 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-holder/src/process.rs::procargs2_env" = "proc_args"
 "crates/bazhen-daemon/src/config.rs::parse_config" = "config"
 "crates/bazhen-daemon/src/config/check.rs::mistakes" = "config"
-"crates/bazhen-daemon/src/keys.rs::parse_keys" = "keys"
 "crates/bazhen-pid/src/listener.rs::socket_inode" = "unix_diag"
 "crates/bazhen-pid/src/listener.rs::reply" = "unix_diag"
 "crates/bazhen-peer/src/tcp.rs::socket_ends" = "socket_fdinfo"
@@ -955,8 +954,6 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   what mistakes does, which the config target fuzzes, before the settings are dropped"""
 "crates/bazhen-daemon/src/in_force.rs::Applier::put" = """\
   has check.rs's read read config.toml, whose bytes the config target fuzzes through mistakes"""
-"crates/bazhen-daemon/src/keys.rs::toml_table" = """\
-  a step of parse_keys, which the keys target fuzzes"""
 "crates/bazhen-falsify/src/rust_half.rs::cargo_config_refused" = """\
   reads cargo configs only to hand their text to config_failures; parses nothing itself"""
 "crates/bazhen-falsify/src/rust_half.rs::read_sources" = """\

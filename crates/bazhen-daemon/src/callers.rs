@@ -2988,17 +2988,25 @@ mod tests {
             );
         }
 
-        /// A terminal's text in keys.toml is the human's writing: an agent is refused the bindings'
+        /// A terminal's text in `[keys]` is the human's writing: an agent is refused the bindings'
         /// route, on the socket and over HTTP.
         #[test]
         fn an_agent_gets_none_of_the_human_s_key_bindings() {
-            let (dir, store, thread) = daemon();
-            let file = dir.path().join("keys.toml");
-            std::fs::write(&file, "[terminal]\n\"ctrl+a\" = \"s3cret\"\n").unwrap();
+            let (_dir, store, thread) = daemon();
+            let live = crate::in_force::Live::new(crate::in_force::InForce {
+                keys: Arc::new(bazhen_protocol::keys::KeysResponse {
+                    terminal: vec![bazhen_protocol::keys::TerminalKey {
+                        chord: "ctrl+a".to_owned(),
+                        text: Some("s3cret".to_owned()),
+                    }],
+                    ..Default::default()
+                }),
+                ..Default::default()
+            });
             let shared = |peers: Option<Peers>| {
                 let mut shared =
                     Shared::new("f".repeat(64).as_str(), Stop::default(), store.clone())
-                        .with_keys(file.clone());
+                        .with_keys(crate::keys::Keys::new(live.clone(), None));
                 if let Some(peers) = peers {
                     shared.peers = peers;
                 }
