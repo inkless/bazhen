@@ -1,0 +1,70 @@
+.welcome {
+  --mark-square: 12px;
+  --mark-gap: 5px;
+
+  display: grid;
+  gap: var(--space-16);
+  justify-items: start;
+  inline-size: 100%;
+  max-inline-size: 512px;
+  margin: auto;
+  padding-block: var(--space-24) 12vh;
+}
+
+.welcome h1 {
+  margin: var(--space-4) 0 0;
+  font: var(--typography-display-compact);
+  letter-spacing: var(--typography-display-compact-letter-spacing);
+}
+
+.welcome p {
+  margin: 0;
+  text-wrap: pretty;
+}
+
+.welcome-what {
+  font: var(--typography-body-prose);
+  letter-spacing: var(--typography-body-prose-letter-spacing);
+  color: var(--color-text-secondary);
+}
+
+.welcome-ways {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-10);
+  inline-size: 100%;
+  margin-block-start: var(--space-4);
+}
+
+.welcome-ways > button {
+  min-block-size: max(40px, var(--size-control));
+  padding-inline: var(--space-16);
+}
+
+.welcome-kinds {
+  display: grid;
+  gap: var(--space-8);
+  margin-block-start: var(--space-4);
+}
+
+.welcome-note {
+  font: var(--typography-body-sm);
+  letter-spacing: var(--typography-body-sm-letter-spacing);
+  color: var(--color-text-muted);
+}
+
+.welcome-note b {
+  color: var(--color-text-secondary);
+}
+
+@media (width < 600px) {
+  .welcome {
+    margin-block-start: 0;
+    padding-block-end: 0;
+  }
+
+  .welcome-ways > button {
+    flex: 1 1 100%;
+    min-block-size: 44px;
+  }
+}

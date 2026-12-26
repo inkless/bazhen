@@ -5,6 +5,7 @@ import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
 import { useState } from "react";
 import { useHost } from "../../host/hooks.ts";
 import type { NotifyPermission } from "../../host/host.ts";
+import { useBeginning } from "../../shell/beginning.ts";
 import { ScrollPane } from "../../shell/ScrollPane.tsx";
 import { useAgentTasks } from "../../subjects/fleet.ts";
 import { type NeedsYou, useNeedsYou } from "../../subjects/needs-you.ts";
@@ -14,6 +15,7 @@ import { ClosedRowView, NeedRowView, ROW_KEYS } from "./NeedRowView.tsx";
 import { useDrawnRows } from "./drawn-rows.ts";
 import { useKeptFocus } from "./kept-focus.ts";
 import { useLinkedRow } from "./linked-row.ts";
+import { Welcome } from "./Welcome.tsx";
 import "./needs-you.css";
 
 /** How many more closed rows each ask shows: the protocol's step for a list's size. */
@@ -27,6 +29,8 @@ const TICK_MS = 30_000;
 
 /** For how long the foot says that a request nobody answered was refused. */
 const DAY_MS = 24 * 60 * 60_000;
+
+const HEADING = "needs-you-heading";
 
 /** The ask to notify, offered until the browser has been asked; a refusal is said once. */
 function NotifyControl() {
@@ -53,6 +57,7 @@ function NotifyControl() {
  * are than it shows, and the latest closed on request. J, K and the arrows move among the open ones.
  * One that closes under words the person hasn't sent stays among them until they are done with it.
  * The one an alert's link names has focus, or the screen says it isn't there.
+ * Where nothing is open and Bazhen has nothing in it, it welcomes the person in place of its head.
  * `now` pins the clock its waits are counted from, and `link` the row a link names.
  */
 export function NeedsYouScreen({ now, link }: { now?: number; link?: string }) {
@@ -64,30 +69,36 @@ export function NeedsYouScreen({ now, link }: { now?: number; link?: string }) {
   const drawn = useDrawnRows(shown);
   const kept = useKeptFocus(drawn, tasks, ROW_KEYS);
   const isMissing = useLinkedRow(drawn, link);
+  const { isEmpty } = useBeginning();
+  const isClear = shown?.openCount === 0 && drawn?.length === 0;
+  const isWelcome = isClear && isEmpty === true;
+  const isKnown = !isClear || isEmpty !== undefined;
 
   return (
     <section
       {...kept.screen}
       className="needs-you"
-      aria-labelledby="needs-you-heading"
+      aria-labelledby={HEADING}
       onKeyDown={(event) => stepRows(event, "[data-need]")}
     >
-      <header className="needs-you-head">
-        <h1 id="needs-you-heading">Needs you</h1>
-        {shown !== undefined && (
-          <span className="needs-you-count">
-            {shown.openCount}
-            <span className="visually-hidden"> open</span>
-          </span>
-        )}
-        <p className="needs-you-scope">All projects, most urgent first</p>
-        <NotifyControl />
-      </header>
+      {!isWelcome && (
+        <header className="needs-you-head">
+          <h1 id={HEADING}>Needs you</h1>
+          {shown !== undefined && (
+            <span className="needs-you-count">
+              {shown.openCount}
+              <span className="visually-hidden"> open</span>
+            </span>
+          )}
+          <p className="needs-you-scope">All projects, most urgent first</p>
+          <NotifyControl />
+        </header>
+      )}
       <ScrollPane label="Open and closed needs">
         <div className="needs-you-body">
           {needs.status === "error" && <ErrorState message={needs.error.message} />}
-          {shown === undefined || drawn === undefined ? (
-            needs.status === "loading" && <Skeleton label="Loading what needs you" />
+          {shown === undefined || drawn === undefined || !isKnown ? (
+            needs.status !== "error" && <Skeleton label="Loading what needs you" />
           ) : (
             <>
               {isMissing && (
@@ -97,8 +108,9 @@ export function NeedsYouScreen({ now, link }: { now?: number; link?: string }) {
                     : "The request from your alert is already closed."}
                 </p>
               )}
-              {shown.openCount === 0 && drawn.length === 0 ? (
-                <EmptyState title="Nothing needs you." />
+              {isWelcome && <Welcome headingId={HEADING} />}
+              {isClear ? (
+                !isWelcome && <EmptyState title="Nothing needs you." />
               ) : (
                 <ul className="needs-list" aria-label="Open">
                   {drawn.map(({ row, ended }) => (

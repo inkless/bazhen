@@ -121,25 +121,6 @@ body {
   white-space: nowrap;
 }
 
-.bz-shell-mark {
-  display: grid;
-  grid-template-columns: repeat(3, 5px);
-  gap: 2px;
-}
-
-.bz-shell-mark > span {
-  block-size: 5px;
-  background: var(--color-text);
-}
-
-.bz-shell-mark > :nth-child(5) {
-  background: none;
-}
-
-.bz-shell-mark > :nth-child(6) {
-  background: var(--color-tone-attention-solid);
-}
-
 .bz-shell-name {
   font: var(--typography-heading);
   letter-spacing: var(--typography-heading-letter-spacing);

@@ -1,4 +1,6 @@
 import { ShownOnce, Pressed, type StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
+import { BeginningContext } from "../../shell/beginning.ts";
+import { NewProjectContext } from "../../shell/new-project.ts";
 import type { Serve } from "../../subjects/subjects.fixture.ts";
 import { FakeApp } from "../app.fixture.tsx";
 import { NeedsYouScreen } from "./NeedsYou.tsx";
@@ -129,6 +131,19 @@ export const RefusedInTheNight = () => (
 export const ViewFailed = () => (
   <FakeApp serve={() => ({ gone: "too_large" })}>
     <NeedsYouScreen now={NOW} />
+  </FakeApp>
+);
+
+const doNothing = () => undefined;
+
+/** Bazhen with no project and no agent: the welcome, in place of the screen's head. */
+export const Welcome = () => (
+  <FakeApp serve={() => ({ body: needsBody([]) })}>
+    <NewProjectContext value={doNothing}>
+      <BeginningContext value={{ isEmpty: true, startAgent: doNothing }}>
+        <NeedsYouScreen now={NOW} />
+      </BeginningContext>
+    </NewProjectContext>
   </FakeApp>
 );
 
