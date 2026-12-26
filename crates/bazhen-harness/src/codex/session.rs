@@ -23,7 +23,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 /// The threads `thread/list` answers with in one page.
-const LIST_PAGE: u64 = 50;
+pub(super) const LIST_PAGE: u64 = 50;
 /// The most pages a move's first try reads, for a thread the TUI resumed from far back; its
 /// retries read only the first, where a thread saved since sorts.
 const LIST_PAGES: usize = 40;
@@ -438,6 +438,36 @@ impl Session for CodexSession {
         channel: &'a dyn ChannelPort,
     ) -> BoxFuture<'a, Result<(), ChannelError>> {
         Box::pin(async move { super::launch::unsubscribe(&session.0, channel).await })
+    }
+
+    fn stop<'a>(
+        &'a mut self,
+        session: &'a SessionKey,
+        channel: &'a dyn ChannelPort,
+    ) -> BoxFuture<'a, Result<(), ChannelError>> {
+        Box::pin(async move { super::launch::stop(&session.0, channel).await })
+    }
+
+    fn subagents<'a>(
+        &'a mut self,
+        session: &'a SessionKey,
+        channel: &'a dyn ChannelPort,
+    ) -> BoxFuture<'a, Result<Vec<SessionKey>, ChannelError>> {
+        Box::pin(async move {
+            let mut threads = Vec::new();
+            let mut cursor: Option<String> = None;
+            for _ in 0..LIST_PAGES {
+                let page =
+                    super::launch::descendants(&session.0, cursor.as_deref(), channel).await?;
+                threads.extend(page.threads.into_iter().map(SessionKey));
+                cursor = page.next_cursor;
+                if cursor.is_none() {
+                    break;
+                }
+            }
+            threads.reverse();
+            Ok(threads)
+        })
     }
 
     /// A connection ends only when its server exits, and a turn running then ends with it. What

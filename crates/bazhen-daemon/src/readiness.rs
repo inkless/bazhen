@@ -56,11 +56,10 @@ const LEFT: [&str; 4] = [
     "agent.respawn_rejected",
 ];
 
-/// The events after which the agent is off the session it is bound to, unless it starts again.
-const OFF: [&str; 5] = [
+/// The events after which the agent's program has ended, unless it starts again.
+const ENDED: [&str; 4] = [
     "agent.exited",
     "agent.lost",
-    "agent.closing",
     "agent.respawn_rejected",
     "agent.relaunch_rejected",
 ];
@@ -380,7 +379,9 @@ impl<S: Source> Follower<S> {
             hooks.signs.forget_before(&agent, event.id);
             hooks.reports.forget_before(&agent, event.id);
         }
-        if OFF.contains(&kind) {
+        if kind == "agent.closing" {
+            hooks.releases.closing(&agent);
+        } else if ENDED.contains(&kind) {
             hooks.releases.ended(&agent);
         }
         if kind == "agent.closed" {

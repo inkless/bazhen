@@ -454,6 +454,29 @@ pub trait Session: Send {
         session: &'a SessionKey,
         channel: &'a dyn ChannelPort,
     ) -> BoxFuture<'a, Result<(), ChannelError>>;
+    /// Ends what the server runs in `session`, whose agent's program has ended: its turn, and every
+    /// command left running there, those put in the background too. Nothing running there is no
+    /// error. A subagent's work is its own session's ([`Session::subagents`]).
+    ///
+    /// # Errors
+    ///
+    /// That of the first request to fail; the rest are asked all the same.
+    fn stop<'a>(
+        &'a mut self,
+        session: &'a SessionKey,
+        channel: &'a dyn ChannelPort,
+    ) -> BoxFuture<'a, Result<(), ChannelError>>;
+    /// The sessions the server has loaded for the subagents of `session`, and for theirs, each
+    /// after the one that started it.
+    ///
+    /// # Errors
+    ///
+    /// The request's.
+    fn subagents<'a>(
+        &'a mut self,
+        session: &'a SessionKey,
+        channel: &'a dyn ChannelPort,
+    ) -> BoxFuture<'a, Result<Vec<SessionKey>, ChannelError>>;
     /// The connection went down.
     fn disconnected(&mut self) -> Vec<Keyed>;
     /// The server can't be reached, and nothing starts it but a launch: what holds of each

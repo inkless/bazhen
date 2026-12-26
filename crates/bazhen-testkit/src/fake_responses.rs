@@ -8,6 +8,8 @@
 //!   reply, never a call it would refuse.
 //! - `[[fake:sandboxed:<command>]]`: the same call, running `<command>` in the sandbox the
 //!   thread's mode gives it.
+//! - `[[fake:subagent:<command>]]`: a call that starts a subagent of Codex's, which runs `<command>`
+//!   in the sandbox; then `done`, the subagent's turn going on.
 //! - `[[fake:patch:<file> ...]]`: a call to `apply_patch` through the shell tool, in the sandbox,
 //!   that adds each `<file>`; then `done`.
 //! - `[[fake:slow:<ms>]]`: the reply, sent `<ms>` milliseconds late.
@@ -100,6 +102,9 @@ fn reply_to(path: &str, body: &[u8], requests: &Mutex<Vec<String>>) -> Reply {
         shells.iter().flat_map(call).collect()
     } else if let Some(command) = markers(&user, "sandboxed").first() {
         shell_call(request.get("tools"), command, false)
+    } else if let Some(command) = markers(&user, "subagent").first() {
+        let task = json!({ "message": format!("[[fake:sandboxed:{command}]]") });
+        mcp_call(request.get("tools"), "spawn_agent", &task)
     } else if let Some(files) = markers(&user, "patch").first() {
         shell_call(request.get("tools"), &patch(files), false)
     } else if user.contains("[[fake:ask]]") {
@@ -399,6 +404,22 @@ mod tests {
         assert_eq!(
             (call.get("name"), arguments(&call)),
             (Some(&json!("exec_command")), json!({ "cmd": "touch x" }))
+        );
+    }
+
+    #[test]
+    fn starts_a_subagent_that_runs_the_command_a_subagent_marker_gives() {
+        let (call, _) = answered(
+            &json!([user("[[fake:subagent:touch x]]")]),
+            &json!([{ "type": "namespace", "name": "agents", "tools": [{ "name": "spawn_agent" }] }]),
+        );
+        assert_eq!(
+            (call.get("name"), call.get("namespace"), arguments(&call)),
+            (
+                Some(&json!("spawn_agent")),
+                Some(&json!("agents")),
+                json!({ "message": "[[fake:sandboxed:touch x]]" })
+            )
         );
     }
 

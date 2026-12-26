@@ -18,6 +18,7 @@ mod codex_launch;
 mod codex_launchers;
 mod codex_modes;
 mod codex_past;
+mod codex_stops;
 mod codex_threads;
 mod config_reload;
 mod costs;

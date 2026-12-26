@@ -518,6 +518,7 @@ impl Agents {
         if found.state != AgentState::Lost {
             self.end(&found, force).await?;
         }
+        self.stopped(&agent).await?;
         let (closed, deps, asker) = (agent.clone(), self.closing(), asker(by));
         let (response, mail) = self
             .finish_with(&agent, key, &request, move |w| {

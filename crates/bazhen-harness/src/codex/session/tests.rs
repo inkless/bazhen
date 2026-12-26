@@ -1273,3 +1273,73 @@ fn a_turn_started_before_a_connection_ended_isnt_taken_for_the_new_servers_own()
     let item = json!({ "threadId": THREAD, "turnId": "t1", "item": { "type": "agentMessage", "id": "i1" } });
     assert_eq!(notify(&codex, Some(&a), "item/started", &item), vec![]);
 }
+
+fn stop_of(thread: &str) -> [Value; 2] {
+    [
+        json!({ "method": "turn/interrupt", "params": { "threadId": thread, "turnId": "" } }),
+        json!({ "method": "thread/backgroundTerminals/clean", "params": { "threadId": thread } }),
+    ]
+}
+
+/// What stopping [`THREAD`] says, and what `wire` was asked for it.
+fn stopped(wire: &Wire) -> (Result<(), String>, Vec<Value>) {
+    let codex = served(&[]);
+    let stopped = ready(session(&codex).stop(&SessionKey(THREAD.to_owned()), wire));
+    (stopped.map_err(|err| err.message), wire.sent())
+}
+
+#[test]
+fn ends_the_turn_a_thread_runs_whichever_it_is_and_then_its_commands() {
+    let wire = Wire::new(|_, _| Ok(json!({})));
+    assert_eq!(stopped(&wire), (Ok(()), stop_of(THREAD).to_vec()));
+}
+
+#[test]
+fn ends_a_threads_commands_though_its_turn_couldnt_be_ended_and_says_why() {
+    let wire = Wire::new(|method, _| match method {
+        "turn/interrupt" => Err(refused("not now")),
+        _ => Ok(json!({})),
+    });
+    assert_eq!(
+        stopped(&wire),
+        (Err("not now".to_owned()), stop_of(THREAD).to_vec())
+    );
+}
+
+#[test]
+fn has_nothing_to_end_on_a_thread_its_server_hasnt_loaded() {
+    let wire = Wire::new(|method, _| {
+        Err(refused(&format!(
+            "{method}: thread not found: {THREAD} (-32600)"
+        )))
+    });
+    assert_eq!(stopped(&wire).0, Ok(()));
+}
+
+#[test]
+fn names_a_threads_loaded_subagents_each_after_the_one_that_started_it() {
+    let codex = served(&[]);
+    let wire = Wire::new(|_, params| {
+        let thread = |id: &str, status: &str| json!({ "id": id, "status": { "type": status } });
+        Ok(if params["cursor"] == "c2" {
+            json!({ "data": [thread("t-done", "notLoaded"), thread("t-first", "idle")] })
+        } else {
+            json!({ "data": [thread("t-its-own", "active")], "nextCursor": "c2" })
+        })
+    });
+    let named = ready(session(&codex).subagents(&SessionKey(THREAD.to_owned()), &wire));
+    let page = |cursor: Value| {
+        json!({
+            "ancestorThreadId": THREAD, "cursor": cursor, "limit": 50, "useStateDbOnly": true,
+        })
+    };
+    assert_eq!(
+        (named, listed_at(&wire)),
+        (
+            Ok(["t-first", "t-its-own"]
+                .map(|id| SessionKey(id.to_owned()))
+                .to_vec()),
+            vec![page(Value::Null), page(json!("c2"))]
+        )
+    );
+}

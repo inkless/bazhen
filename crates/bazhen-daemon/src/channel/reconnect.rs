@@ -1119,6 +1119,22 @@ mod tests {
             Box::pin(async { Ok(()) })
         }
 
+        fn stop<'a>(
+            &'a mut self,
+            _session: &'a SessionKey,
+            _channel: &'a dyn ChannelPort,
+        ) -> BoxFuture<'a, Result<(), ChannelError>> {
+            Box::pin(async { Ok(()) })
+        }
+
+        fn subagents<'a>(
+            &'a mut self,
+            _session: &'a SessionKey,
+            _channel: &'a dyn ChannelPort,
+        ) -> BoxFuture<'a, Result<Vec<SessionKey>, ChannelError>> {
+            Box::pin(async { Ok(Vec::new()) })
+        }
+
         fn disconnected(&mut self) -> Vec<Keyed> {
             vec![ended()]
         }
