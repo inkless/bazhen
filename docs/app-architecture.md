@@ -258,6 +258,9 @@ and no message from the page:
 - When nothing answers on the socket it says that Bazhen isn't running on this computer and how to
   start it, and does nothing else. A page that was open stays for ten seconds first, longer than a
   restart takes. It doesn't start the daemon, nor ask the port to prove itself.
+- When the page's process ends, the window says so and opens the page once more; if that one soon
+  ends too, the notice stands. On stock Ubuntu a page that crashes likely stays on screen, frozen,
+  for some seconds first, while the system's crash handler has it: seen in CI, the reason not proven.
 - It opens no other computer's Bazhen, also not through a forwarded port: that is for a browser.
 - The page runs in Chromium's sandbox, in an isolated context, held to that origin. Links and pages
   elsewhere go to the browser, http(s) only, and a redirect elsewhere is refused. The page may
