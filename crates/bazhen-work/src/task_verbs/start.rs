@@ -9,15 +9,16 @@ use axum::Extension;
 use axum::body::Bytes;
 use axum::extract::State;
 use axum::response::Response;
-use bazhen_core::task::{Refusal, TaskRefused};
+use bazhen_core::task::{Refusal, TaskRefused, check_start_in_worktree};
 use bazhen_daemon::layer::{
-    Caller, Folders, LabelWord, Launch, LaunchError, LayerTx, PathId, RouteCore, Undelivered,
+    Caller, Folders, LabelWord, Launch, LaunchError, LaunchedNamed, LayerTx, Naming, PathId,
+    RouteCore, Undelivered, Worktree,
 };
 use bazhen_protocol::agents::{AgentState, HarnessId};
 use bazhen_protocol::edge::{EdgeCheck, KEY_RULE, Refused, edge, is_key, task_launch};
-use bazhen_protocol::ids::{AgentId, TaskId};
+use bazhen_protocol::ids::{AgentId, TaskId, kind};
 use bazhen_protocol::names::{AgentName, LauncherName, NameOrNone, Role};
-use bazhen_protocol::short_ids::ShortId;
+use bazhen_protocol::short_ids::{Named, ShortId};
 use bazhen_protocol::tasks::{CreateTaskResponse, Launch as Launching, TaskState};
 use bazhen_store::Gated;
 use bazhen_work_config::Snapshot;
@@ -28,7 +29,7 @@ use super::{
     roles, task_of,
 };
 use crate::roles::role_labels;
-use crate::store::projects::labelled;
+use crate::store::projects::{gives_worktrees, labelled};
 use crate::store::task_reads::TaskReads;
 use crate::store::tasks::{NewTask, create_task};
 use crate::task_mail::named;
@@ -44,6 +45,11 @@ fn task_labels(task: &TaskId) -> Result<BTreeMap<LabelWord, LabelWord>, Granting
     };
     Ok(BTreeMap::from([(word(TASK_LABEL)?, word(task.as_str())?)]))
 }
+
+/// What a task's id or short id matches, whole, as [`Named`] reads it.
+#[cfg(feature = "schema")]
+const NAMED_TASK: &str =
+    "^(?:task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}|[A-Za-z]{1,4}-[1-9][0-9]{0,8})$";
 
 /// `POST /v1/tasks/{id}/start`: a new agent launched for an open task nobody holds, as a create's
 /// `launch` asks for one. It answers what that create does.
@@ -83,6 +89,33 @@ pub struct StartTaskRequest {
         schemars(with = "String", regex(pattern = "^[0-9a-f]{64}$"))
     )]
     pub launcher_digest: Option<String>,
+    /// Whether it starts in a git worktree of its task's own, made for it where there is none yet.
+    /// Without this, as the task's project says.
+    #[serde(
+        default,
+        deserialize_with = "bazhen_protocol::nullable::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "bool"))]
+    pub worktree: Option<bool>,
+    /// The task whose worktree it starts in, in place of its own task's. For the human and that
+    /// task's owner.
+    #[serde(
+        default,
+        deserialize_with = "bazhen_protocol::nullable::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "String", regex(pattern = NAMED_TASK)))]
+    pub worktree_of: Option<Named<kind::Task>>,
+    /// The task whose worktree has the commit its new worktree starts from, in place of the
+    /// repository's main branch.
+    #[serde(
+        default,
+        deserialize_with = "bazhen_protocol::nullable::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "String", regex(pattern = NAMED_TASK)))]
+    pub worktree_from: Option<Named<kind::Task>>,
 }
 
 impl StartTaskRequest {
@@ -94,6 +127,9 @@ impl StartTaskRequest {
             cwd: self.cwd.clone(),
             launcher: self.launcher.clone(),
             launcher_digest: self.launcher_digest.clone(),
+            worktree: self.worktree,
+            worktree_of: self.worktree_of.clone(),
+            worktree_from: self.worktree_from.clone(),
         }
     }
 }
@@ -136,10 +172,12 @@ async fn started(
 ) -> Result<CreateTaskResponse, Granting> {
     let req = edge::<StartTaskRequest>(body).map_err(|refused| Undelivered::invalid(refused.0))?;
     let given = given(id)?;
-    let task = core
-        .read(move |gated| Ok(task_of(gated, &given)))
+    let asked = req.launch();
+    let (task, launch) = core
+        .read(move |gated| {
+            Ok(task_of(gated, &given).and_then(|task| Ok((task, by_long_ids(gated, asked)?))))
+        })
         .await???;
-    let launch = req.launch();
     let kept = serde_json::to_string(&KeptStart {
         caller: caller.agent().map(AgentId::as_str),
         task_id: task.as_str(),
@@ -153,6 +191,24 @@ async fn started(
         launch,
     };
     starting.run(core, caller).await
+}
+
+/// `launch`, the tasks it names by their long ids, so that a repeat by the other ones is the same
+/// request.
+///
+/// # Errors
+///
+/// [`Granting::NoTask`] for a short id no task has.
+pub(crate) fn by_long_ids(gated: &Gated<'_>, launch: Launching) -> Result<Launching, Granting> {
+    let long = |named: Option<Named<kind::Task>>| {
+        let task = named.map(|named| task_of(gated, &named)).transpose()?;
+        Ok::<_, Granting>(task.map(Named::Long))
+    };
+    Ok(Launching {
+        worktree_of: long(launch.worktree_of)?,
+        worktree_from: long(launch.worktree_from)?,
+        ..launch
+    })
 }
 
 /// What a start gives its agent.
@@ -188,6 +244,7 @@ struct Place {
     cwd: String,
     /// None for the launch's own, found by where it starts.
     project: Option<NameOrNone>,
+    worktree: Worktree,
 }
 
 impl Starting {
@@ -224,17 +281,32 @@ impl Starting {
             .launch_named(agent, move |tx, project| {
                 let given = start.task(tx, project, &roles)?;
                 let name = agent_name(tx, start.caller.as_ref(), &given)?;
-                let give = move |tx: &LayerTx<'_>, agent: &AgentId| {
+                let worktree = match start.launch.worktree {
+                    Some(asked) => asked,
+                    None => start.launch.worktree_from.is_some() || gives_worktrees(tx, project)?,
+                };
+                let also = move |tx: &LayerTx<'_>, agent: &AgentId| {
                     start.give(tx, &roles, given, agent, &folders)
                 };
-                Ok((name, give))
+                Ok(Naming {
+                    name,
+                    worktree,
+                    also,
+                })
             })
             .await;
         match launched {
-            Ok((_, Some(response))) => Ok(response),
+            Ok(LaunchedNamed {
+                wrote: Some(response),
+                folder,
+                ..
+            }) => Ok(CreateTaskResponse {
+                notice: folder,
+                ..response
+            }),
             // A launch its key already made, by a request like this one that ran beside it: what
             // that request answered.
-            Ok((_, None)) => acting
+            Ok(LaunchedNamed { wrote: None, .. }) => acting
                 .write(move |tx| this.replayed(tx))
                 .await??
                 .ok_or_else(|| Granting::Internal("a repeated launch started no task".to_owned())),
@@ -289,13 +361,27 @@ impl Starting {
             }
             None => None,
         };
+        let worktree = self.worktree(gated)?;
         let Some(by) = &self.caller else {
-            let cwd = self.launch.cwd.clone().ok_or_else(|| {
-                Undelivered::invalid("say where the agent works, in launch.cwd".to_owned())
-            })?;
+            let cwd = match &worktree {
+                // The launch finds it from the worktree.
+                Worktree::Of(_) => String::new(),
+                _ => self.launch.cwd.clone().ok_or_else(|| {
+                    Undelivered::invalid("say where the agent works, in launch.cwd".to_owned())
+                })?,
+            };
+            // No project's folder holds a worktree, so the launch can't find it from there.
+            let project = match (project, &self.launch.worktree_of) {
+                (None, Some(named)) => {
+                    let joined = task_of(gated, named)?;
+                    labelled(gated, TaskReads(gated).project(&joined)?)?
+                }
+                (project, _) => project,
+            };
             return Ok(Place {
                 cwd,
                 project: project.map(NameOrNone::Name),
+                worktree,
             });
         };
         check_caller(gated, Some(by))?;
@@ -311,6 +397,34 @@ impl Starting {
         Ok(Place {
             cwd: self.launch.cwd.clone().unwrap_or(own.cwd),
             project: Some(project.map_or(NameOrNone::None, NameOrNone::Name)),
+            worktree,
+        })
+    }
+
+    /// The worktree the launch asks for, by the short ids worktrees are named for.
+    fn worktree(&self, gated: &Gated<'_>) -> Result<Worktree, Granting> {
+        let reads = TaskReads(gated);
+        let short = |named: &Named<kind::Task>| {
+            let task = task_of(gated, named)?;
+            let short = reads
+                .task(&task)?
+                .ok_or_else(|| no_such(&task))?
+                .short_id
+                .ok_or_else(|| conflict(format!("task {task} has no short id, so no worktree")))?;
+            Ok::<_, Granting>((task, short.to_string()))
+        };
+        if let Some(named) = &self.launch.worktree_of {
+            let (task, short) = short(named)?;
+            let view = reads.task_view(&task)?.ok_or_else(|| no_such(&task))?;
+            check_start_in_worktree(&view, self.caller.as_ref()).map_err(Granting::Refused)?;
+            return Ok(Worktree::Of(short));
+        }
+        if self.launch.worktree == Some(false) {
+            return Ok(Worktree::Folder);
+        }
+        let from = self.launch.worktree_from.as_ref().map(short).transpose()?;
+        Ok(Worktree::Own {
+            from: from.map(|(_, short)| short),
         })
     }
 
@@ -334,6 +448,7 @@ impl Starting {
             prompt: roles.launch_prompt(Some(role)),
             labels: role_labels(role).map_err(|err| Granting::Internal(err.to_owned()))?,
             by: None,
+            worktree: place.worktree,
         })
     }
 
@@ -430,6 +545,7 @@ impl Starting {
             assignment_id: Some(granted.assignment_id),
             agent_id: Some(agent.clone()),
             event_ids,
+            notice: None,
         };
         tx.answered(&self.key, &self.kept, &response)
             .map_err(|err| once_named(&self.key, err))?;

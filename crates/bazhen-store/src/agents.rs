@@ -349,6 +349,42 @@ impl Reads<'_> {
         self.first("SELECT cwd FROM agent_sessions WHERE id = ?", agent_id)
     }
 
+    /// Whether an agent was ever launched in `folder` or below it, and whether one ever ran there.
+    ///
+    /// # Errors
+    ///
+    /// `SQLite`'s.
+    pub fn used_folder(self, folder: &str) -> rusqlite::Result<UsedFolder> {
+        // A terminal has a locator once its runtime said it runs, and keeps it.
+        self.0.query_row(
+            "SELECT count(*) > 0, coalesce(max(EXISTS (
+                 SELECT 1 FROM terminals
+                  WHERE agent_session_id = a.id AND locator IS NOT NULL)), 0)
+               FROM agent_sessions a
+              WHERE cwd = ?1 OR substr(cwd, 1, length(?1) + 1) = ?1 || '/'",
+            [folder],
+            |row| {
+                Ok(UsedFolder {
+                    known: row.get(0)?,
+                    ran: row.get(1)?,
+                })
+            },
+        )
+    }
+
+    /// The folder below `folder` that an agent was last launched in.
+    ///
+    /// # Errors
+    ///
+    /// `SQLite`'s.
+    pub fn last_cwd_below(self, folder: &str) -> rusqlite::Result<Option<String>> {
+        self.first(
+            "SELECT cwd FROM agent_sessions WHERE substr(cwd, 1, length(?1) + 1) = ?1 || '/'
+              ORDER BY created_event_id DESC LIMIT 1",
+            folder,
+        )
+    }
+
     /// The prompt `agent_id` was given at its launch, when the core didn't compose it.
     ///
     /// # Errors
@@ -611,6 +647,14 @@ impl Reads<'_> {
     }
 }
 
+/// How agents used a folder.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct UsedFolder {
+    /// Whether one was ever launched there, started or not.
+    pub known: bool,
+    pub ran: bool,
+}
+
 impl Writer<'_> {
     /// Makes `hash` the agent's token's, which takes the place of the last at once: the start it
     /// was minted for may call before that start returns.
@@ -648,6 +692,24 @@ impl Writer<'_> {
         self.connection().execute(
             "INSERT INTO agent_prompts (agent_id, text) VALUES (?, ?)",
             (agent_id, text),
+        )?;
+        Ok(())
+    }
+
+    /// Has `agent_id`, launched and not started yet, start on the prompt `text`, whose hash is `hash`,
+    /// in place of the one its launch gave it.
+    ///
+    /// # Errors
+    ///
+    /// `SQLite`'s.
+    pub fn replace_prompt(&self, agent_id: &str, text: &str, hash: &str) -> rusqlite::Result<()> {
+        self.connection().execute(
+            "UPDATE agent_prompts SET text = ? WHERE agent_id = ?",
+            (text, agent_id),
+        )?;
+        self.connection().execute(
+            "UPDATE agent_sessions SET prompt_hash = ? WHERE id = ?",
+            (hash, agent_id),
         )?;
         Ok(())
     }
@@ -1046,6 +1108,65 @@ mod tests {
                     launcher: None,
                 })),
             )
+        );
+    }
+
+    #[test]
+    fn knows_a_folder_agents_were_launched_in_or_below_and_whether_one_ever_ran_there() {
+        let dir = TempDir::new("agent-folders");
+        let store = store(&dir);
+        for (id, cwd) in [
+            ("agent_01", "/w/LK-1/app"),
+            ("agent_02", "/w/LK-1/app/web"),
+            ("agent_03", "/w/LK-10/app"),
+            ("agent_04", "/w/LK_1/app"),
+        ] {
+            seed(&store, &Agent { id, ..AGENT });
+            store
+                .db
+                .execute("UPDATE agent_sessions SET cwd = ? WHERE id = ?", [cwd, id])
+                .unwrap();
+        }
+        store
+            .db
+            .execute_batch(
+                "INSERT INTO events (host_id, ts, type, entity_type, entity_id, actor, payload)
+                   SELECT id, '', 'x', 'x', 'x', 'system', '{}' FROM host;
+                 UPDATE agent_sessions SET created_event_id = (SELECT max(id) FROM events)
+                   WHERE id = 'agent_02';",
+            )
+            .unwrap();
+        terminal(&store, "term_1", "agent", "lost", Some("agent_03"), None);
+        terminal(
+            &store,
+            "term_2",
+            "agent",
+            "exited",
+            Some("agent_02"),
+            Some("{}"),
+        );
+        let reads = store.reads();
+        let used = |folder: &str| {
+            let used = reads.used_folder(folder).unwrap();
+            (used.known, used.ran)
+        };
+        assert_eq!(
+            [
+                used("/w/LK-1/app"),
+                used("/w/LK-1/app/web"),
+                used("/w/LK-10/app"),
+                used("/w/LK-1/ap"),
+            ],
+            [(true, true), (true, true), (true, false), (false, false)]
+        );
+        let last = |folder: &str| reads.last_cwd_below(folder).unwrap();
+        assert_eq!(
+            [last("/w/LK-1"), last("/w/LK-10"), last("/w/LK-2")],
+            [
+                Some("/w/LK-1/app/web".to_owned()),
+                Some("/w/LK-10/app".to_owned()),
+                None
+            ]
         );
     }
 

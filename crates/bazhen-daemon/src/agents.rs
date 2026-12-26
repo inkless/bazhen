@@ -29,7 +29,7 @@ use bazhen_protocol::agents::{
 use bazhen_protocol::events::RuntimeRefPayload;
 use bazhen_protocol::ids::{AgentId, EnvironmentId, TerminalId};
 use bazhen_protocol::names::{
-    AgentName, LabelWord, LauncherName, ModelName, NameOrNone, PastSessionId, folder_name,
+    LabelWord, LauncherName, ModelName, NameOrNone, PastSessionId, folder_name,
 };
 use bazhen_protocol::record::Record;
 use bazhen_protocol::shells::TuiTheme;
@@ -37,6 +37,7 @@ use bazhen_store::{
     AgentChange, AppendError, LabelRefused, NewEvent, OnceError, Writer as StoreWriter,
 };
 use serde::{Deserialize, Serialize};
+use tokio::time::Instant;
 use tokio_util::task::TaskTracker;
 
 use self::lifecycle::{Doing, from_runtime};
@@ -49,12 +50,13 @@ use crate::failure::failure_detail;
 use crate::hooks::limits;
 use crate::in_force::{InForce, Live};
 use crate::launchers::Found;
-use crate::layer::PlaceAsked;
+use crate::layer::{Naming, PlaceAsked, Worktree};
 use crate::pairing::random_bytes;
 use crate::shells::{RUNTIME, ShellError, resolve_directory};
 use crate::terminals::{Kind, NewTerminal, TerminalError, Terminals};
 use crate::tokens::AgentTokens;
 use crate::turns::Turns;
+use crate::worktrees::{Site, Step, Worktrees};
 use crate::writer::Writer;
 
 /// Why a command on an agent did nothing, in the kinds its answer tells apart.
@@ -193,6 +195,8 @@ struct Asked {
     instructions: Option<LaunchInstructions>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     launcher: Option<LauncherName>,
+    #[serde(default, skip_serializing_if = "Worktree::is_folder")]
+    worktree: Worktree,
 }
 
 /// What a layer gives its launch beyond what a request asks: the prompt, which the core files,
@@ -204,6 +208,7 @@ pub(crate) struct Given {
     pub(crate) labels: BTreeMap<LabelWord, LabelWord>,
     /// Whether a person's call asks for it.
     pub(crate) by_person: bool,
+    pub(crate) worktree: Worktree,
 }
 
 impl Asked {
@@ -220,6 +225,7 @@ impl Asked {
             session: req.session.as_ref().map(|s| s.as_str().to_owned()),
             instructions: req.instructions,
             launcher: req.launcher.clone(),
+            worktree: given.map_or(Worktree::Folder, |given| given.worktree.clone()),
         }
     }
 }
@@ -393,6 +399,7 @@ pub(crate) struct AgentsDeps {
     /// The project each agent starts in.
     pub(crate) places: crate::layer::Places,
     pub(crate) harnesses: Arc<Harnesses>,
+    pub(crate) worktrees: Worktrees,
     /// The launchers, and the size a launch that names none has its harness compact at.
     pub(crate) live: Live,
     /// Whether a hook client is built, which every agent reports through.
@@ -601,6 +608,7 @@ struct Recording {
     launched_by: Option<AgentId>,
     /// What a layer labels it with.
     labels: BTreeMap<LabelWord, LabelWord>,
+    worktree: Option<Site>,
 }
 
 /// What a recorded launch goes on to start with.
@@ -653,6 +661,8 @@ pub(crate) struct Agents {
     unreconciled: std::sync::Mutex<reconcile::Unreconciled>,
     /// Each served harness's channel to its server, once the daemon has started them.
     channels: OnceLock<Channels>,
+    /// The agents being started in a worktree.
+    preparing: std::sync::Mutex<HashMap<AgentId, Preparing>>,
 }
 
 impl Agents {
@@ -663,6 +673,7 @@ impl Agents {
             refused: std::sync::Mutex::default(),
             unreconciled: std::sync::Mutex::default(),
             channels: OnceLock::new(),
+            preparing: std::sync::Mutex::default(),
         }
     }
 
@@ -889,6 +900,7 @@ impl Agents {
             folders: deps.folders.clone(),
             places: deps.places,
             harnesses: Arc::clone(&deps.harnesses),
+            worktrees: deps.worktrees.clone(),
             live,
             hook_built,
             tokens: deps.tokens.clone(),
@@ -977,7 +989,7 @@ impl Agents {
     ) -> Result<(LaunchAgentResponse, bool), AgentError> {
         let nothing = |_: &StoreWriter<'_>, _: &AgentId| Ok::<(), Infallible>(());
         match self.launch_recorded(req, by, None, unnamed(nothing)).await {
-            Ok((answer, settled, _)) => Ok((answer, settled)),
+            Ok(launched) => Ok((launched.answer, launched.settled)),
             Err(Refusal::Agent(err)) => Err(err),
         }
     }
@@ -994,8 +1006,8 @@ impl Agents {
         req: &LaunchAgentRequest,
         given: Given,
         by: Option<&AgentId>,
-        naming: impl FnOnce(&StoreWriter<'_>, &str) -> Result<Named<A>, E> + Send + 'static,
-    ) -> Result<(LaunchAgentResponse, Option<T>), Refusal<E>>
+        naming: impl FnOnce(&StoreWriter<'_>, &str) -> Result<Naming<A>, E> + Send + 'static,
+    ) -> Result<Launched<T>, Refusal<E>>
     where
         A: FnOnce(&StoreWriter<'_>, &AgentId) -> Result<T, E>,
         T: Send + 'static,
@@ -1005,19 +1017,25 @@ impl Agents {
             Some(by) => self.in_launchers_mode(req, by).await?,
             None => req.clone(),
         };
-        let (answer, settled, wrote) = self
+        let launched = self
             .launch_recorded(req, by, Some(given.clone()), naming)
             .await?;
-        if settled {
-            return Ok((answer, wrote));
+        if launched.settled {
+            return Ok(launched);
         }
-        drop(self.deps.turns.take(answer.agent_id.as_str()).await);
+        let agent = launched.answer.agent_id.as_str();
+        drop(self.deps.turns.take(agent).await);
         let nothing = |_: &StoreWriter<'_>, _: &AgentId| Ok::<(), Infallible>(());
         match self
             .launch_recorded(req, by, Some(given), unnamed(nothing))
             .await
         {
-            Ok((answer, _, _)) => Ok((answer, None)),
+            Ok(launched) => Ok(Launched {
+                answer: launched.answer,
+                settled: true,
+                wrote: None,
+                said: None,
+            }),
             Err(Refusal::Agent(err)) => Err(err.into()),
             Err(Refusal::Also(never)) => match never {},
         }
@@ -1086,6 +1104,11 @@ impl Agents {
         launcher_of(&self.in_force(), name, tool)
     }
 
+    /// What makes the worktrees agents start in.
+    pub(crate) fn worktrees(&self) -> &Worktrees {
+        &self.deps.worktrees
+    }
+
     /// The settings that count at once, the launchers among them, as they are now.
     pub(crate) fn in_force(&self) -> Arc<InForce> {
         self.deps.live.now()
@@ -1096,13 +1119,51 @@ impl Agents {
         Ok(resolve_directory(asked, &self.deps.home)?)
     }
 
+    /// The folder the last agent in the worktree of `name` works in.
+    async fn folder_of(&self, name: &str) -> Result<String, AgentError> {
+        let within = format!("{}/{name}", self.deps.worktrees.root());
+        let last = self.write(move |w| Ok(w.reads().last_cwd_below(&within)?));
+        last.await?
+            .filter(|cwd| Path::new(cwd).is_dir())
+            .ok_or_else(|| {
+                AgentError::Invalid(format!(
+                    "{name} has no worktree to start in: no agent was started in one, or it is gone"
+                ))
+            })
+    }
+
+    /// What the launch of `given` in `cwd`, by `by`, can start its agent in beside that folder.
+    async fn worktree(
+        &self,
+        given: Option<&Given>,
+        cwd: &str,
+        by: Option<&AgentId>,
+    ) -> Result<Option<Site>, AgentError> {
+        let Some(given) = given else {
+            return Ok(None);
+        };
+        let own = match by.cloned() {
+            Some(by) if matches!(given.worktree, Worktree::Own { .. }) => {
+                let own = self.write(move |w| Ok(w.reads().agent_cwd(by.as_str())?));
+                Some(own.await?.unwrap_or_default())
+            }
+            _ => None,
+        };
+        let worktrees = &self.deps.worktrees;
+        Ok(worktrees.found(&given.worktree, cwd, own.as_deref()).await)
+    }
+
     /// The folder `req` launches in, resolved, and beneath `by`'s own when an agent launches it,
     /// having listed the past session `req` names, if it names one.
     async fn launch_folder(
         &self,
         req: &LaunchAgentRequest,
         by: Option<&AgentId>,
+        worktree: &Worktree,
     ) -> Result<String, AgentError> {
+        if let Worktree::Of(name) = worktree {
+            return self.folder_of(name).await;
+        }
         let cwd = resolve_directory(&req.cwd, &self.deps.home)?;
         let cwd = match by {
             Some(by) => self.beneath_launcher(cwd, by).await?,
@@ -1122,8 +1183,8 @@ impl Agents {
         req: &LaunchAgentRequest,
         by: Option<&AgentId>,
         given: Option<Given>,
-        naming: impl FnOnce(&StoreWriter<'_>, &str) -> Result<Named<A>, E> + Send + 'static,
-    ) -> Result<(LaunchAgentResponse, bool, Option<T>), Refusal<E>>
+        naming: impl FnOnce(&StoreWriter<'_>, &str) -> Result<Naming<A>, E> + Send + 'static,
+    ) -> Result<Launched<T>, Refusal<E>>
     where
         A: FnOnce(&StoreWriter<'_>, &AgentId) -> Result<T, E>,
         T: Send + 'static,
@@ -1134,7 +1195,7 @@ impl Agents {
         // A retry gets the first answer, whatever has happened to the directory since.
         let (k, a) = (key.clone(), asked.clone());
         if let Some(prior) = self.write(move |w| replayed(w, &k, &a)).await? {
-            return Ok((prior.response, prior.settled, None));
+            return Ok(prior.into());
         }
         if !self.deps.hook_built {
             return Err(AgentError::Unavailable(NO_HOOK.to_owned()).into());
@@ -1146,7 +1207,8 @@ impl Agents {
         let harness = self.harness_at(&server)?;
         check_past(harness, &server, req.session.as_ref())?;
         let channel = self.channel(&server)?;
-        let cwd = self.launch_folder(req, by).await?;
+        let cwd = self.launch_folder(req, by, &asked.worktree).await?;
+        let worktree = self.worktree(given.as_ref(), &cwd, by).await?;
         let project = self.project(req.project.clone(), by, &cwd).await?;
         let agent: AgentId = minted()?;
         let terminal: TerminalId = minted()?;
@@ -1184,15 +1246,16 @@ impl Agents {
             rows: req.rows,
             launched_by: by.cloned(),
             labels: given.map_or_else(BTreeMap::new, |given| given.labels),
+            worktree,
         };
         let recorded = self
             .record_launch(&key, asked.clone(), recording, naming)
             .await;
-        let ((launched, name, environment), wrote) = match recorded {
+        let ((launched, name, environment, step), wrote) = match recorded {
             Ok(Ok(recorded)) => recorded,
             Ok(Err(prior)) => {
                 self.deps.prompts.remove(&agent);
-                return Ok((prior.response, prior.settled, None));
+                return Ok(prior.into());
             }
             Err(err) => {
                 self.deps.prompts.remove(&agent);
@@ -1206,7 +1269,7 @@ impl Agents {
             agent,
             terminal,
             environment,
-            cwd,
+            cwd: step.as_ref().map_or(cwd, Step::cwd),
             name,
             prompt,
             prompt_file,
@@ -1220,11 +1283,15 @@ impl Agents {
             folder,
             session: req.session.clone(),
         };
-        Ok((
-            self.settle_start(&key, asked, launched, launching).await?,
-            true,
-            Some(wrote),
-        ))
+        let (answer, said) = self
+            .settle_start(&key, asked, launched, launching, step)
+            .await?;
+        Ok(Launched {
+            answer,
+            settled: true,
+            wrote: Some(wrote),
+            said,
+        })
     }
 
     /// The folder `cwd`'s past sessions on harness `id`, as it lists them. It lists them off the
@@ -1392,21 +1459,74 @@ impl Agents {
             })?
     }
 
-    /// Starts what `launched` recorded, and records how it went, answering the key with it.
+    /// Has the folder `launching` starts in there, as `step` says, and tells the agent what there is
+    /// to say of it, answering that too.
+    async fn prepared(
+        &self,
+        launching: &mut Launching<'_>,
+        step: Option<Step>,
+    ) -> Result<Option<String>, StartFailed> {
+        let Some(step) = step else {
+            return Ok(None);
+        };
+        let agent = launching.agent.clone();
+        self.note_preparing(&agent, Preparing::Making);
+        let said = self.deps.worktrees.take(step).await;
+        self.note_preparing(&agent, Preparing::ThereSince(Instant::now()));
+        let said = said.map_err(StartFailed::Refused)?;
+        let prompt = format!("{}\n\n{said}", launching.prompt.text);
+        let prompt = Composed::given(prompt.trim_start());
+        let (id, given) = (agent.clone(), prompt.clone());
+        let kept = self
+            .write(move |w| Ok(w.replace_prompt(id.as_str(), &given.text, &given.hash)?))
+            .await;
+        launching.prompt_file = kept
+            .and_then(|()| self.file_prompt(&agent, &prompt))
+            .map_err(|err| StartFailed::Refused(err.to_string()))?;
+        launching.prompt = prompt;
+        Ok(Some(said))
+    }
+
+    fn note_preparing(&self, agent: &AgentId, how_far: Preparing) {
+        if let Ok(mut preparing) = self.preparing.lock() {
+            preparing.insert(agent.clone(), how_far);
+        }
+    }
+
+    /// How far the worktree is that `agent` is started in: none for an agent that starts in no
+    /// worktree, or whose start has settled.
+    pub(crate) fn preparing(&self, agent: &str) -> Option<Preparing> {
+        let preparing = self.preparing.lock().ok()?;
+        let (_, how_far) = preparing.iter().find(|(id, _)| id.as_str() == agent)?;
+        Some(*how_far)
+    }
+
+    /// Starts what `launched` recorded, once the folder `step` names is there, and records how it
+    /// went, answering the key with it, and what there is to say of that folder.
     async fn settle_start(
         &self,
         key: &str,
         asked: Asked,
         launched: LaunchAgentResponse,
-        launching: Launching<'_>,
-    ) -> Result<LaunchAgentResponse, AgentError> {
+        mut launching: Launching<'_>,
+        step: Option<Step>,
+    ) -> Result<(LaunchAgentResponse, Option<String>), AgentError> {
         let agent = launching.agent.clone();
         let name = launching.name.clone();
         let channel = launching.channel;
-        match self.start(launching).await {
+        let prepared = self.prepared(&mut launching, step).await;
+        let (started, said) = match prepared {
+            Ok(said) => (self.start(launching).await, said),
+            Err(err) => (Err(err), None),
+        };
+        if let Ok(mut preparing) = self.preparing.lock() {
+            preparing.remove(&agent);
+        }
+        match started {
             Ok(started) => {
                 let running = self.running(key, asked, launched, &name, started).await;
-                self.keep_connected(channel, running)
+                let answer = self.keep_connected(channel, running)?;
+                Ok((answer, said))
             }
             Err(StartFailed::Unknown(cause)) => {
                 let detail = failure_detail(&cause);
@@ -1443,7 +1563,7 @@ impl Agents {
         key: &str,
         asked: Asked,
         launch: Recording,
-        naming: impl FnOnce(&StoreWriter<'_>, &str) -> Result<Named<A>, E> + Send + 'static,
+        naming: impl FnOnce(&StoreWriter<'_>, &str) -> Result<Naming<A>, E> + Send + 'static,
     ) -> Result<Result<(Recorded, T), Replayed>, Refusal<E>>
     where
         A: FnOnce(&StoreWriter<'_>, &AgentId) -> Result<T, E>,
@@ -1480,16 +1600,51 @@ impl Agents {
     }
 }
 
-/// What a recorded launch answers: the key's answer, the name it took and where it runs.
-type Recorded = (LaunchAgentResponse, String, EnvironmentId);
+/// What a recorded launch answers: the key's answer, the name it took, where it runs, and what is
+/// left to do for its folder.
+type Recorded = (LaunchAgentResponse, String, EnvironmentId, Option<Step>);
 
-/// What a launch's caller names its agent in the launch's own write, or none for the name the
-/// request gives, or else the next default one; and the write it adds once the agent is recorded.
-pub(crate) type Named<A> = (Option<AgentName>, A);
+/// How far the worktree is that an agent is started in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Preparing {
+    Making,
+    /// It is there, and the agent's harness starts.
+    ThereSince(Instant),
+}
+
+/// What a launch answers.
+pub(crate) struct Launched<T> {
+    pub(crate) answer: LaunchAgentResponse,
+    /// Whether its start has settled: one this call made has, one its key replays may not have.
+    pub(crate) settled: bool,
+    /// What the write its caller added wrote, none for a replay.
+    pub(crate) wrote: Option<T>,
+    /// What there is to say of the agent's folder, none for a replay.
+    pub(crate) said: Option<String>,
+}
+
+impl<T> From<Replayed> for Launched<T> {
+    fn from(prior: Replayed) -> Self {
+        Self {
+            answer: prior.response,
+            settled: prior.settled,
+            wrote: None,
+            said: None,
+        }
+    }
+}
 
 /// `also` as the write a launch adds, its agent named as its request says.
-pub(crate) fn unnamed<A, E>(also: A) -> impl FnOnce(&StoreWriter<'_>, &str) -> Result<Named<A>, E> {
-    |_, _| Ok((None, also))
+pub(crate) fn unnamed<A, E>(
+    also: A,
+) -> impl FnOnce(&StoreWriter<'_>, &str) -> Result<Naming<A>, E> {
+    |_, _| {
+        Ok(Naming {
+            name: None,
+            worktree: false,
+            also,
+        })
+    }
 }
 
 /// Why a launch was refused: the core's reason, or what the write its caller added refused.
@@ -1520,7 +1675,7 @@ fn record<A, E>(
     launch: Recording,
     budget: &Budget,
     limits: LaunchLimits,
-    naming: impl FnOnce(&StoreWriter<'_>, &str) -> Result<Named<A>, E>,
+    naming: impl FnOnce(&StoreWriter<'_>, &str) -> Result<Naming<A>, E>,
 ) -> Result<Result<(Recorded, A), Replayed>, Refusal<E>> {
     // Under the same transaction as the record, so two launches with one key make one.
     if let Some(prior) = replayed(w, key, &asked)? {
@@ -1544,7 +1699,11 @@ fn record<A, E>(
         .launcher
         .map(|through| (through.name, through.digest))
         .unzip();
-    let (named, also) = naming(w, &launch.project).map_err(Refusal::Also)?;
+    let Naming {
+        name: named,
+        worktree: new,
+        also,
+    } = naming(w, &launch.project).map_err(Refusal::Also)?;
     let named = named.map(|name| name.as_str().to_owned());
     let (name, name_ordinal) = match named.as_ref().or(asked.name.as_ref()) {
         None => {
@@ -1555,6 +1714,10 @@ fn record<A, E>(
             return Err(AgentError::NameTaken(name.clone()).into());
         }
         Some(name) => (name.clone(), None),
+    };
+    let step = match launch.worktree {
+        Some(found) => found.choose(reads, named.as_deref(), new)?,
+        None => None,
     };
     budget
         .admit(Counts {
@@ -1571,7 +1734,7 @@ fn record<A, E>(
                 environment_id: environment.clone(),
                 harness: launch.harness,
                 project: launch.project,
-                cwd: launch.cwd,
+                cwd: step.as_ref().map_or(launch.cwd, Step::cwd),
                 terminal_id: Some(launch.terminal.clone()),
                 launched_by: launch.launched_by.clone(),
                 name: Some(name.clone()),
@@ -1601,7 +1764,7 @@ fn record<A, E>(
         },
     )
     .map_err(AgentError::from)?;
-    Ok(Ok(((response, name, environment), also)))
+    Ok(Ok(((response, name, environment, step), also)))
 }
 
 impl Agents {
@@ -1885,7 +2048,7 @@ pub(crate) mod tests {
         pub(crate) agents: Arc<Agents>,
         fake: Fake,
         pub(crate) store: Writer,
-        home: String,
+        pub(crate) home: String,
         run: PathBuf,
         /// What the agents hand over for delivery.
         handed: StdMutex<tokio::sync::mpsc::UnboundedReceiver<crate::mail::Queued>>,
@@ -1919,6 +2082,8 @@ pub(crate) mod tests {
         pub(crate) folders: crate::layer::Folders,
         /// The layer that says which project each agent starts in, among `layers`.
         pub(crate) placing: &'static [crate::layer::Layer],
+        /// What makes its agents' worktrees, in place of the git of its home.
+        pub(crate) worktrees: Option<Worktrees>,
         /// Leaves a database at its store's path before the store opens.
         pub(crate) stored: fn(&std::path::Path),
     }
@@ -1938,6 +2103,7 @@ pub(crate) mod tests {
                 told: crate::testing::told(),
                 folders: crate::layer::Folders::default(),
                 placing: &[],
+                worktrees: None,
                 stored: |_| {},
             }
         }
@@ -1973,6 +2139,9 @@ pub(crate) mod tests {
             folders: setup.folders,
             places: crate::layer::Places::of(&store, setup.placing).unwrap(),
             harnesses: Arc::new(setup.harnesses),
+            worktrees: setup
+                .worktrees
+                .unwrap_or_else(|| Worktrees::for_test(&home)),
             live: Live::new(InForce {
                 launchers: setup.launchers,
                 shorten_at: setup.shorten_at,
@@ -2002,6 +2171,42 @@ pub(crate) mod tests {
 
     fn setup() -> Fixture {
         setup_with(Setup::default())
+    }
+
+    /// The launch `req` asks for, in a worktree of the agent's own, named LK-1.
+    pub(crate) async fn launched_in_worktree(
+        agents: &Arc<Agents>,
+        req: &LaunchAgentRequest,
+    ) -> Result<LaunchAgentResponse, AgentError> {
+        let given = Given {
+            prompt: "Keep the notes short.".to_owned(),
+            labels: BTreeMap::new(),
+            by_person: true,
+            worktree: Worktree::Own { from: None },
+        };
+        let naming = |_: &bazhen_store::Writer<'_>, _: &str| {
+            Ok(Naming {
+                name: bazhen_protocol::names::AgentName::parse("LK-1").ok(),
+                worktree: true,
+                also: |_: &bazhen_store::Writer<'_>, _: &AgentId| Ok::<(), Infallible>(()),
+            })
+        };
+        match agents.launch_given(req, given, None, naming).await {
+            Ok(launched) => Ok(launched.answer),
+            Err(Refusal::Agent(err)) => Err(err),
+            Err(Refusal::Also(never)) => match never {},
+        }
+    }
+
+    /// Until `agents` makes the worktree of an agent it launches, which it answers.
+    pub(crate) async fn making_a_worktree(agents: &Agents) -> AgentId {
+        loop {
+            let making = agents.preparing.lock().unwrap().keys().next().cloned();
+            if let Some(agent) = making {
+                return agent;
+            }
+            tokio::task::yield_now().await;
+        }
     }
 
     /// The stub `setup` serves, with what it was asked.
@@ -2034,7 +2239,7 @@ pub(crate) mod tests {
 
     fn named(key: &str, name: &str) -> LaunchAgentRequest {
         LaunchAgentRequest {
-            name: Some(AgentName::parse(name).unwrap()),
+            name: Some(bazhen_protocol::names::AgentName::parse(name).unwrap()),
             ..request(key)
         }
     }
@@ -3385,6 +3590,7 @@ pub(crate) mod tests {
             prompt: "Write in {{folder}}, only {{folder}}.".to_owned(),
             labels: BTreeMap::new(),
             by_person: true,
+            worktree: Worktree::Folder,
         };
         let nothing = |_: &bazhen_store::Writer<'_>, _: &AgentId| Ok::<(), Infallible>(());
         runtime()

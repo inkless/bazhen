@@ -768,6 +768,12 @@ struct Starting {
     launcher: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     launcher_digest: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    worktree: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    worktree_of: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    worktree_from: Option<String>,
 }
 
 /// What a task waits for and whether it is put off, as the work layer reads it.

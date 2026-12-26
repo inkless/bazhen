@@ -417,6 +417,7 @@ impl Verb<'_> {
         let sub = self.word(1);
         let sets = name == "tasks" && sub == Some("set");
         let links = name == "tasks" && sub == Some("link");
+        let starts = name == "tasks" && matches!(sub, Some("create" | "start"));
         let sends = name == "send";
         if !sends && self.has("file") {
             return usage("--file is for agents send; a brief takes --brief-file");
@@ -438,6 +439,10 @@ impl Verb<'_> {
                 name != "tasks" || matches!(sub, Some("create" | "start" | "note")),
                 "tasks create and tasks start",
             ),
+            ("worktree", starts, "tasks create and tasks start"),
+            ("no-worktree", starts, "tasks create and tasks start"),
+            ("in", starts, "tasks create and tasks start"),
+            ("from", starts, "tasks create and tasks start"),
             ("waits-on", sets, "tasks set"),
             ("later", sets, "tasks set"),
             ("now", sets, "tasks set"),
@@ -705,7 +710,16 @@ impl Verb<'_> {
             );
         }
         let Some(given) = self.value("launch") else {
-            return match ["dir", "launcher", "role"].iter().find(|o| self.has(o)) {
+            let its = [
+                "dir",
+                "launcher",
+                "role",
+                "worktree",
+                "no-worktree",
+                "in",
+                "from",
+            ];
+            return match its.iter().find(|o| self.has(o)) {
                 Some(option) => usage(format!(
                     "--{option} is for the agent --launch starts; give --launch too"
                 )),
@@ -720,6 +734,15 @@ impl Verb<'_> {
                 printable(given)
             ));
         };
+        let worktrees = ["worktree", "no-worktree", "in", "from"];
+        let said: Vec<_> = worktrees.iter().filter(|o| self.has(o)).collect();
+        if let [one, other, ..] = said[..] {
+            return usage(format!("give one of --{one} and --{other}"));
+        }
+        if self.has("in") && self.has("dir") {
+            return usage("--in starts the agent in that task's worktree, so it takes no --dir");
+        }
+        let (worktree_of, worktree_from) = (self.other_task("in")?, self.other_task("from")?);
         let role = self.role("worker")?;
         let through = self.value("launcher").map(launcher).transpose()?;
         // Another build's daemon could make the task and drop the launch, or its launcher.
@@ -729,7 +752,7 @@ impl Verb<'_> {
         let person = self.me()?.is_none();
         let cwd = match self.value("dir") {
             Some(dir) => Some(start_dir(dir)),
-            None => person.then(|| start_dir(".")),
+            None => (person && !self.has("in")).then(|| start_dir(".")),
         };
         let listed: Option<ListedLauncher> = match &through {
             Some(name) if person => {
@@ -745,7 +768,24 @@ impl Verb<'_> {
             cwd,
             launcher: through,
             launcher_digest: listed.and_then(|l| l.digest),
+            worktree: self
+                .has("worktree")
+                .then_some(true)
+                .or_else(|| self.has("no-worktree").then_some(false)),
+            worktree_of,
+            worktree_from,
         }))
+    }
+
+    /// The task that `option` names, if it is given.
+    fn other_task(&self, option: &str) -> Step<Option<Named<kind::Task>>> {
+        let Some(given) = self.value(option) else {
+            return Ok(None);
+        };
+        match Named::parse(given) {
+            Some(task) => Ok(Some(task)),
+            None => usage(format!("--{option} is a task, not {}", printable(given))),
+        }
     }
 
     /// Sends a request that launches an agent, or none when the launch is under way still. The
@@ -799,9 +839,18 @@ impl Verb<'_> {
         };
         let route = format!("/v1/tasks/{}/start", encode_uri_component(task));
         Ok(match self.launched(&route, &request, harness, out)? {
-            Some(r) => started(&format!("started {}", made(&r)), self.on(&r)).into(),
+            Some(r) => self.started("started", &r).into(),
             None => UNDER_WAY,
         })
+    }
+
+    /// What was `done` to the task, the agent on it, and what there is to say of its folder.
+    fn started(&self, done: &str, r: &CreateTaskResponse) -> String {
+        let done = started(&format!("{done} {}", made(r)), self.on(r));
+        match &r.notice {
+            Some(notice) => format!("{done}\n{}", printable(notice)),
+            None => done,
+        }
     }
 
     /// The agent an answer says was launched, by name.
@@ -863,7 +912,7 @@ impl Verb<'_> {
             Some(harness) => self.launched(CREATE, &request, harness, out)?,
         };
         Ok(match r {
-            Some(r) => started(&format!("created {}", made(&r)), self.on(&r)).into(),
+            Some(r) => self.started("created", &r).into(),
             None => UNDER_WAY,
         })
     }

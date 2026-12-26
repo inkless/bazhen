@@ -12,7 +12,9 @@ use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
 use super::*;
+use crate::agents::tests::{launched_in_worktree, making_a_worktree};
 use crate::readiness::{Source, StoreSource, follow};
+use crate::worktrees::held::{Held, repository};
 
 /// A deadline short enough to wait out, and long enough that a look before it comes in time.
 const SOON: Duration = Duration::from_millis(600);
@@ -239,6 +241,41 @@ fn tells_the_human_once_a_start_has_waited_its_deadline_and_not_before() {
         assert!(eventually(|| !f.stuck().is_empty()).await);
         tokio::time::sleep(SOON * 2).await;
         assert_eq!((early, f.stuck()), (vec![], vec![SAID.to_owned()]));
+        assert!(following.stopped().await);
+    });
+}
+
+#[test]
+fn times_a_start_from_when_its_worktree_is_there_however_long_git_takes_to_make_it() {
+    let held = Held::new();
+    let (shared, agents, dir, thread) = unlaunched(
+        Duration::from_millis(50),
+        Fake::default(),
+        Some(held.worktrees()),
+    );
+    repository(&dir.path().join("home/repo"));
+    runtime().block_on(async {
+        let starting = {
+            let agents = Arc::clone(&agents);
+            TaskTracker::new().spawn(async move { launched_in_worktree(&agents, &launch()).await })
+        };
+        let f = Fixture {
+            shared,
+            agent: making_a_worktree(&agents).await,
+            dir,
+            thread: Some(thread),
+        };
+        let following = follows(&f, SOON);
+        tokio::time::sleep(SOON * 2).await;
+        let made_still = f.stuck();
+        held.let_go();
+        starting.await.unwrap().unwrap();
+        let there = f.stuck();
+        assert!(eventually(|| !f.stuck().is_empty()).await);
+        assert_eq!(
+            (made_still, there, f.stuck()),
+            (vec![], vec![], vec![SAID.to_owned()])
+        );
         assert!(following.stopped().await);
     });
 }

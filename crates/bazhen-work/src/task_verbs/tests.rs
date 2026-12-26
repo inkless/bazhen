@@ -3,7 +3,7 @@
 use std::ops::Deref;
 
 use bazhen_daemon::config::LaunchLimits;
-use bazhen_daemon::layer::{Launch, MAIL_LIMIT, Undelivered, length};
+use bazhen_daemon::layer::{Launch, MAIL_LIMIT, Undelivered, Worktree, length};
 use bazhen_daemon::testing::{Daemon, StubHarness, caller, pull, taking};
 use bazhen_harness::Delivery;
 use bazhen_protocol::agents::HarnessId;
@@ -31,6 +31,7 @@ mod state;
 mod subtasks;
 mod views;
 mod wait;
+mod worktrees;
 
 /// The daemon, its store opened with the work layer, and the handle the layer's routes are given.
 pub(super) struct Fixture {
@@ -128,6 +129,7 @@ impl Fixture {
             prompt: String::new(),
             labels: crate::roles::role_labels(&Role::parse(role).unwrap()).unwrap(),
             by: None,
+            worktree: Worktree::Folder,
         };
         let acting = acting(self, None);
         let (launched, _) = self

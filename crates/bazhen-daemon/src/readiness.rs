@@ -24,6 +24,7 @@ use bazhen_store::{REQUESTS, STARTS, StoredEvent, Waiting};
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
+use crate::agents::Preparing;
 use crate::routes::Shared;
 
 /// The most events one read takes.
@@ -492,6 +493,17 @@ impl<S: Source> Follower<S> {
         Duration::try_from(left).unwrap_or(Duration::ZERO)
     }
 
+    /// When a start is due whose harness starts only once its agent's worktree is made: the whole
+    /// deadline from then, or from now while git makes it still, under limits of its own.
+    fn after_worktree(&self, agent: &AgentId) -> Option<Instant> {
+        let agents = self.shared.agents.as_ref()?;
+        let from = match agents.preparing(agent.as_str())? {
+            Preparing::Making => Instant::now(),
+            Preparing::ThereSince(there) => there,
+        };
+        Some(from + self.deadline)
+    }
+
     /// Tells the human of each start whose deadline has come, unless it has settled or they were
     /// told of it already. One that can't be told is timed again.
     async fn fire_due(&mut self) {
@@ -503,6 +515,10 @@ impl<S: Source> Follower<S> {
             .map(|(agent, armed)| (agent.clone(), *armed))
             .collect();
         for (agent, armed) in due {
+            if let Some(due) = self.after_worktree(&agent).filter(|due| *due > now) {
+                self.armed.insert(agent, Armed { due, ..armed });
+                continue;
+            }
             self.armed.remove(&agent);
             let summary = if armed.confirmed {
                 summary(&self.shared, self.deadline, &agent).await

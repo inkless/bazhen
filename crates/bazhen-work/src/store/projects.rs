@@ -218,6 +218,12 @@ pub(crate) fn labelled(
     }
 }
 
+/// Whether an agent started on a task in `project` gets a git worktree: as the project says, or
+/// yes in none.
+pub(crate) fn gives_worktrees(gated: &Gated<'_>, project: &str) -> rusqlite::Result<bool> {
+    Ok(find(gated, project)?.is_none_or(|found| found.worktrees))
+}
+
 fn append(
     tx: &LayerTx<'_>,
     kind: &'static str,

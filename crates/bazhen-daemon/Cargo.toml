@@ -27,6 +27,7 @@ bazhen-pid = { workspace = true }
 bazhen-protocol = { workspace = true }
 bazhen-runtime-holder = { workspace = true }
 bazhen-store = { workspace = true }
+bazhen-worktrees = { workspace = true }
 futures-util = { workspace = true }
 hyper = { workspace = true }
 hyper-util = { workspace = true }

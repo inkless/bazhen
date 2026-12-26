@@ -210,6 +210,7 @@ dependencies = [
  "bazhen-runtime-holder",
  "bazhen-store",
  "bazhen-test-signal",
+ "bazhen-worktrees",
  "futures-util",
  "hyper",
  "hyper-util",
@@ -655,6 +656,15 @@ dependencies = [
  "sha2",
  "tracing",
  "tracing-subscriber",
+]
+
+[[package]]
+name = "bazhen-worktrees"
+version = "0.1.0"
+dependencies = [
+ "bazhen-fs-trust",
+ "bazhen-harness",
+ "thiserror",
 ]
 
 [[package]]

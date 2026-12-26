@@ -66,3 +66,4 @@ mod teardown;
 mod upgrade;
 mod views;
 mod waits;
+mod worktrees;

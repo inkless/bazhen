@@ -1,6 +1,7 @@
 //! Commands run in a process group of their own, which is ended whole once they outlive their
 //! time.
 
+use std::fs::File;
 use std::io;
 use std::process::{ExitStatus, Stdio};
 use std::time::Duration;
@@ -125,7 +126,7 @@ impl Ran {
 /// where it couldn't read this process's ancestry, or the kill failed. The group is then left running. How the command itself ended is
 /// never an error.
 pub async fn run_bounded(command: Command, limit: Duration) -> Result<Ended, Error> {
-    Ok(run(command, limit, 0, None).await?.ended)
+    Ok(run(command, limit, 0, Stdio::null(), &[]).await?.ended)
 }
 
 /// `run_bounded`, keeping the first `OUTPUT_MAX` bytes of the command's stdout and stderr.
@@ -134,7 +135,17 @@ pub async fn run_bounded(command: Command, limit: Duration) -> Result<Ended, Err
 ///
 /// `run_bounded`'s.
 pub async fn run_kept(command: Command, limit: Duration) -> Result<Ran, Error> {
-    run(command, limit, OUTPUT_MAX, None).await
+    run(command, limit, OUTPUT_MAX, Stdio::null(), &[]).await
+}
+
+/// `run_kept`, with `held` as the command's stdin: a lock on it lasts as long as the command does,
+/// though this process ends first.
+///
+/// # Errors
+///
+/// `run_bounded`'s.
+pub async fn run_holding(command: Command, held: File, limit: Duration) -> Result<Ran, Error> {
+    run(command, limit, OUTPUT_MAX, held.into(), &[]).await
 }
 
 /// `run_kept`, with `input` and then its end on the command's stdin, keeping the first `keep`
@@ -150,17 +161,18 @@ pub async fn run_fed(
     keep: usize,
     limit: Duration,
 ) -> Result<Ran, Error> {
-    run(command, limit, keep, Some(input)).await
+    run(command, limit, keep, Stdio::piped(), input).await
 }
 
 async fn run(
     mut command: Command,
     limit: Duration,
     keep: usize,
-    input: Option<&[u8]>,
+    stdin: Stdio,
+    input: &[u8],
 ) -> Result<Ran, Error> {
     command
-        .stdin(input.map_or_else(Stdio::null, |_| Stdio::piped()))
+        .stdin(stdin)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     let start = Instant::now();
@@ -178,7 +190,7 @@ async fn run(
             });
         }
     };
-    let fed = feed(group.child.stdin.take(), input.unwrap_or_default());
+    let fed = feed(group.child.stdin.take(), input);
     let out = group.child.stdout.take();
     let err = group.child.stderr.take();
     // The output is read to its end before the leader is waited for, so a leader that has exited
@@ -243,7 +255,7 @@ mod tests {
     use rustix::process::{Pid, Signal, WaitOptions};
     use tokio::process::Command;
 
-    use super::{Ended, OUTPUT_MAX, OwnGroup, Ran, run_bounded, run_fed, run_kept};
+    use super::{Ended, OUTPUT_MAX, OwnGroup, Ran, run_bounded, run_fed, run_holding, run_kept};
     use crate::{Error, Target, Unsafe, children_kept, keep_exited_children};
 
     fn block_on<F: Future>(future: F) -> F::Output {
@@ -370,6 +382,18 @@ mod tests {
             run.ended
         );
         assert!(run.stdout == input && !run.cut);
+    }
+
+    #[test]
+    #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+    fn gives_a_run_the_very_file_it_is_to_hold() {
+        bazhen_test_signal::require_sandbox().unwrap();
+        let path = std::env::temp_dir().join(format!("bazhen-held-{}", std::process::id()));
+        std::fs::write(&path, "held").unwrap();
+        let held = std::fs::File::open(&path).unwrap();
+        std::fs::remove_file(&path).unwrap();
+        let run = block_on(run_holding(sh("cat"), held, Duration::from_secs(10))).unwrap();
+        assert_eq!(run.stdout, b"held", "{:?}", run.ended);
     }
 
     #[test]

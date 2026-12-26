@@ -832,7 +832,7 @@ never given another task: send it a message, or start a new agent on the new wor
 | `bazhen tasks list [--all]`                                                        | Open tasks; inside an agent, its own                                                             |
 | `bazhen tasks show <task>`                                                         | One task in full: brief, assignments, subtasks, note                                             |
 | `bazhen tasks create --title … --brief …\|--brief-file … [--parent <task>]`        | A new task, or a part of `<task>`; with `--launch` as below, started at once                     |
-| `bazhen tasks start <task> --launch <harness> [--launcher …] [--dir …] [--role …]` | Start a new agent on a task nobody has, where you are or in `--dir`                              |
+| `bazhen tasks start <task> --launch <harness> [--launcher …] [--dir …] [--role …]` | Start a new agent on a task nobody has, in a git worktree of its own (see below)                 |
 | `bazhen tasks done [<task>] [--note …] [--cascade]`                                | Finish it; a worker, only its part while others are on it. `--cascade` cancels subtasks          |
 | `bazhen tasks cancel <task> [--note …] [--cascade]`                                | Cancel it                                                                                        |
 | `bazhen tasks reopen <task> [--note …]`                                            | Open a finished task again, with what to change: back to the agent last on it, if it can take it |
@@ -852,6 +852,23 @@ never given another task: send it a message, or start a new agent on the new wor
 when it is made, however it is made, and keeps it: its project's letters, taken from the project's
 name until you choose others with `bazhen projects prefix`, and the project's next number. A task in
 no project starts with `T`.
+
+An agent started on a task in a git repository works in a worktree of its own: the folder
+`~/.bazhen/worktrees/LK-214/<repository>` (in `$BAZHEN_HOME` when that is set), on a new branch
+`LK-214` that starts from the repository's main branch as its origin has it now. The task's next
+agent goes on in the same one, with what is there. Files git ignores aren't in it, but for those
+that `.worktreeinclude` in the repository's own folder names, in `.gitignore`'s form. What the start
+says of the folder is printed, and is the last thing in the agent's prompt. `bazhen projects
+worktrees <project> off` turns this off for a project, and for one start `--no-worktree` does, or
+`--worktree` turns it on. `--from LK-213` starts the new worktree from what is committed in that
+task's, and `--in LK-213` starts the agent in that task's worktree itself, as to review it: only you
+and the agent that owns that task may. An agent starts others in worktrees only of the repository it
+was launched in. A worktree keeps agents out of each other's way; nothing keeps an agent in it.
+
+Claude Code and Codex ask before they first work in a repository you haven't told them to trust, in a
+worktree or not. The agent waits at that question in its terminal, shown as starting, until you
+answer it there; after a minute it is in Needs you too. Codex keeps your answer for the repository
+and all its worktrees.
 
 `<agent>` is an agent's name, with an `@` before it or not, as `@LK-214`, or its id. Every agent has
 a name, unique among those not closed or failed: the one it was launched with (`--name`), or

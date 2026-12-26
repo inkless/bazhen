@@ -523,12 +523,16 @@ async fn created(
     launch: Option<Launch>,
 ) -> Result<CreateTaskResponse, Granting> {
     // Its key keeps its parent by the long id, so a repeat by the other one is the same request.
-    let task = core
+    let (task, launch) = core
         .read(move |gated| {
-            let parent = task.parent_in(gated);
-            Ok(parent.map(|parent| NewTask {
-                parent: parent.map(Named::Long),
-                ..task
+            let parent = task.parent_in(gated).map_err(Granting::from);
+            Ok(parent.and_then(|parent| {
+                let launch = launch.map(|launch| start::by_long_ids(gated, launch));
+                let task = NewTask {
+                    parent: parent.map(Named::Long),
+                    ..task
+                };
+                Ok((task, launch.transpose()?))
             }))
         })
         .await???;
@@ -554,6 +558,7 @@ async fn created(
                     assignment_id: None,
                     agent_id: None,
                     event_ids: vec![made.event],
+                    notice: None,
                 })
             })
         })

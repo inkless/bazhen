@@ -198,6 +198,17 @@ pub fn folder_beneath(root: &Path, below: &Path) -> io::Result<File> {
     Ok(at)
 }
 
+/// A new file to write at `below`, plain names under the folder `root`, with the permissions `mode`
+/// less the umask's: reached as `open_beneath` reaches one, so nothing is made through a link.
+///
+/// # Errors
+///
+/// As `open_beneath`'s, and `AlreadyExists` for anything there, a link too.
+pub fn create_beneath(root: &Path, below: &Path, mode: u32) -> io::Result<File> {
+    plain(below)?;
+    created(root, below, mode)
+}
+
 /// Puts `bytes` in the file at `below`, plain names under the folder `root`, in place of what is
 /// there, with `modified` as its time: whole or not at all. Its folder is made as `folder_beneath`
 /// makes one, and a link in the file's place is replaced, never followed. The file is its owner's
@@ -226,7 +237,7 @@ pub fn put_beneath(
     partial.push(".tmp");
     // One left by a write that was cut short, which nothing else makes.
     let _ = unlinkat(&folder, &partial, AtFlags::empty());
-    let mut file = created(root, &beside.join(&partial))?;
+    let mut file = created(root, &beside.join(&partial), 0o600)?;
     let written = file
         .write_all(bytes)
         .and_then(|()| file.set_modified(modified))
@@ -305,12 +316,12 @@ fn opened(root: &Path, below: &Path) -> io::Result<File> {
     beneath(root, below, flags, Mode::empty())
 }
 
-/// A new file at `below`, its owner's alone, reached as `opened` reaches one.
+/// A new file at `below` with the permissions `mode`, less the umask's, reached as `opened` reaches one.
 #[cfg(target_os = "linux")]
-fn created(root: &Path, below: &Path) -> io::Result<File> {
+fn created(root: &Path, below: &Path, mode: u32) -> io::Result<File> {
     use rustix::fs::{Mode, OFlags};
     let flags = OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL;
-    beneath(root, below, flags, Mode::from_raw_mode(0o600))
+    beneath(root, below, flags, Mode::from_raw_mode(mode))
 }
 
 #[cfg(target_os = "linux")]
@@ -345,12 +356,12 @@ fn opened(root: &Path, below: &Path) -> io::Result<File> {
     )
 }
 
-/// A new file at `below`, its owner's alone, reached as `opened` reaches one.
+/// A new file at `below` with the permissions `mode`, less the umask's, reached as `opened` reaches one.
 #[cfg(target_os = "macos")]
-fn created(root: &Path, below: &Path) -> io::Result<File> {
+fn created(root: &Path, below: &Path, mode: u32) -> io::Result<File> {
     use std::os::unix::fs::OpenOptionsExt as _;
     let mut options = File::options();
-    options.write(true).create_new(true).mode(0o600);
+    options.write(true).create_new(true).mode(mode);
     beneath(root, below, &mut options, rustix::fs::OFlags::empty())
 }
 
@@ -699,6 +710,31 @@ mod tests {
                 .contains(rustix::io::FdFlags::CLOEXEC)),
             [true, true]
         );
+    }
+
+    #[test]
+    fn makes_a_file_only_where_nothing_is_and_no_link_is_on_the_way() {
+        let (dir, away) = (TempDir::new(), TempDir::new());
+        fs::create_dir(dir.0.join("in")).unwrap();
+        fs::write(dir.0.join("in/there"), "theirs").unwrap();
+        std::os::unix::fs::symlink(&away.0, dir.0.join("link")).unwrap();
+        std::os::unix::fs::symlink(away.0.join("file"), dir.0.join("in/link")).unwrap();
+        let made = |below: &str| create_beneath(&dir.0, Path::new(below), 0o700);
+        let bits = made("in/new").unwrap().metadata().unwrap().mode();
+        let kinds = ["in/there", "in/link", "../out", ""].map(|at| made(at).unwrap_err().kind());
+        assert_eq!(bits & 0o777, 0o700);
+        assert_eq!(
+            kinds,
+            [
+                io::ErrorKind::AlreadyExists,
+                io::ErrorKind::AlreadyExists,
+                io::ErrorKind::InvalidInput,
+                io::ErrorKind::InvalidInput
+            ]
+        );
+        assert!(made("link/file").is_err());
+        assert_eq!(fs::read(dir.0.join("in/there")).unwrap(), b"theirs");
+        assert_eq!(fs::read_dir(&away.0).unwrap().count(), 0);
     }
 
     #[test]

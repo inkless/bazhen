@@ -15,12 +15,15 @@ use crate::events::{Reads, unsigned};
 /// folder is trimmed as the `shells` view trims it. A shell restarted is a new
 /// terminal, so its opening is its last start.
 const USED: &str = "
-    WITH uses AS (
+    WITH started AS (
       SELECT cwd, coalesce(last_started_event_id, created_event_id) AS event_id
         FROM agent_sessions WHERE launched_by IS NULL
       UNION ALL
       SELECT cwd, created_event_id FROM terminals
         WHERE kind = 'shell' AND linked_agent_id IS NULL AND cwd IS NOT NULL
+    ), uses AS (
+      SELECT cwd, event_id FROM started
+        WHERE cwd <> ?3 AND substr(cwd, 1, length(?3) + 1) <> ?3 || '/'
     ), folders AS MATERIALIZED (
       SELECT coalesce(nullif(rtrim(cwd, '/'), ''), '/') AS folder, max(event_id) AS event_id
       FROM uses GROUP BY folder
@@ -36,12 +39,16 @@ const USED: &str = "
       FROM counts LEFT JOIN latest ORDER BY event_id DESC";
 
 impl Reads<'_> {
-    /// The `recent_folders` view.
+    /// The `recent_folders` view, without `besides`, a folder's path, and what is below it.
     ///
     /// # Errors
     ///
     /// `SQLite`'s.
-    pub fn recent_folders(self, args: RecentFoldersArgs) -> Result<RecentFoldersView, ViewError> {
+    pub fn recent_folders(
+        self,
+        args: RecentFoldersArgs,
+        besides: &str,
+    ) -> Result<RecentFoldersView, ViewError> {
         let mut fields = RecentFoldersFields {
             folder_count: 0,
             too_long_count: 0,
@@ -49,7 +56,7 @@ impl Reads<'_> {
         let mut folders = Vec::new();
         let mut used = self.0.prepare(USED)?;
         let longest = i64::try_from(RECENT_FOLDER_MAX_BYTES).unwrap_or(i64::MAX);
-        let mut rows = used.query((args.shown, longest))?;
+        let mut rows = used.query((args.shown, longest, besides))?;
         while let Some(row) = rows.next()? {
             fields.folder_count = unsigned(row, 0)?;
             fields.too_long_count = unsigned(row, 1)?;

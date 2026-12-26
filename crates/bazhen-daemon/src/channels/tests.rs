@@ -104,6 +104,9 @@ fn agents_over(
         folders: crate::layer::Folders::default(),
         places: crate::layer::Places::default(),
         harnesses: Arc::new(harnesses),
+        worktrees: crate::worktrees::Worktrees::for_test(
+            &dir.path().join("home").to_string_lossy(),
+        ),
         live: crate::in_force::Live::default(),
         hook_built: true,
         turns: Arc::default(),

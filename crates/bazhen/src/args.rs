@@ -8,7 +8,7 @@ use clap::parser::ValueSource;
 use clap::{Arg, ArgAction, ArgMatches, Command};
 
 /// The options that take a value.
-const VALUED: [&str; 25] = [
+const VALUED: [&str; 27] = [
     "title",
     "brief",
     "brief-file",
@@ -33,11 +33,13 @@ const VALUED: [&str; 25] = [
     "history",
     "detach-keys",
     "waits-on",
+    "in",
+    "from",
     "labels",
 ];
 
 /// The options that are on or off.
-const SWITCHES: [&str; 13] = [
+const SWITCHES: [&str; 15] = [
     "all",
     "cascade",
     "json",
@@ -50,6 +52,8 @@ const SWITCHES: [&str; 13] = [
     "later",
     "now",
     "no-worktrees",
+    "worktree",
+    "no-worktree",
     "remove",
 ];
 

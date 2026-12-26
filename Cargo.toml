@@ -47,6 +47,7 @@ bazhen-testkit = { path = "crates/bazhen-testkit" }
 bazhen-tools = { path = "crates/bazhen-tools" }
 bazhen-work = { path = "crates/bazhen-work" }
 bazhen-work-config = { path = "crates/bazhen-work-config" }
+bazhen-worktrees = { path = "crates/bazhen-worktrees" }
 clap = { version = "=4.6.10", default-features = false, features = [
   "std",
   "help",

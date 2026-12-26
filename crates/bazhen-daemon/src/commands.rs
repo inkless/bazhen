@@ -8,7 +8,7 @@
 use std::time::Duration;
 
 use bazhen_harness::{BoxFuture, Output, RunError, RunPort};
-use bazhen_host_guard::{Ended, Ran, run_fed, run_kept};
+use bazhen_host_guard::{Ended, Ran, run_fed, run_holding, run_kept};
 use tokio::process::Command;
 
 use crate::env::Env;
@@ -106,6 +106,18 @@ impl RunPort for Commands {
                 return Err(refused(format!("it printed more than {keep} bytes")));
             }
             output(timeout, ran)
+        })
+    }
+
+    fn run_holding<'a>(
+        &'a self,
+        argv: &'a [String],
+        held: std::fs::File,
+        timeout: Duration,
+    ) -> BoxFuture<'a, Result<Output, RunError>> {
+        Box::pin(async move {
+            let command = self.command(argv)?;
+            output(timeout, run_holding(command, held, timeout).await)
         })
     }
 }

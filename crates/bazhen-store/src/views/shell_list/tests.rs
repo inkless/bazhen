@@ -144,7 +144,10 @@ fn groups_a_folder_with_a_trailing_slash_as_one_under_the_id_recent_folders_give
     let recent = f
         .store
         .reads()
-        .recent_folders(bazhen_protocol::views::RecentFoldersArgs { shown: 20 })
+        .recent_folders(
+            bazhen_protocol::views::RecentFoldersArgs { shown: 20 },
+            "/worktrees",
+        )
         .unwrap();
     let ids = |folder: &str| {
         let row = recent.lists.folders.iter().find(|row| row.folder == folder);

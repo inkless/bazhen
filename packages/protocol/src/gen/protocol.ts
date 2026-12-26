@@ -585,7 +585,7 @@ export type SocketConnections = z.infer<typeof SocketConnections>;
 export const StartPhase = z.enum(["installing", "launching"]);
 export type StartPhase = z.infer<typeof StartPhase>;
 
-export const StartTaskRequest = z.object({ cwd: z.string().min(1).optional(), harness: z.string(), idempotencyKey: z.string().min(1).max(200), launcher: z.string().optional(), launcherDigest: z.string().regex(new RegExp("^[0-9a-f]{64}$")).optional(), role: z.string().default("worker") });
+export const StartTaskRequest = z.object({ cwd: z.string().min(1).optional(), harness: z.string(), idempotencyKey: z.string().min(1).max(200), launcher: z.string().optional(), launcherDigest: z.string().regex(new RegExp("^[0-9a-f]{64}$")).optional(), role: z.string().default("worker"), worktree: z.boolean().optional(), worktreeFrom: z.string().regex(new RegExp("^(?:task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}|[A-Za-z]{1,4}-[1-9][0-9]{0,8})$")).optional(), worktreeOf: z.string().regex(new RegExp("^(?:task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}|[A-Za-z]{1,4}-[1-9][0-9]{0,8})$")).optional() });
 export type StartTaskRequest = z.infer<typeof StartTaskRequest>;
 
 export const StopResponse = z.object({});
@@ -756,7 +756,7 @@ export type ConfigLists = z.infer<typeof ConfigLists>;
 export const Containment = z.discriminatedUnion("state", [z.object({ oomPolicy: z.boolean(), state: z.literal("scoped"), swap: MemoryCap, systemd: z.number().int().min(1).max(9007199254740991), terminal: MemoryCap, total: MemoryCap }), z.object({ state: z.literal("uncontained"), why: z.string() }), z.object({ state: z.literal("unchecked") })]);
 export type Containment = z.infer<typeof Containment>;
 
-export const CreateTaskResponse = z.object({ agentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).optional(), assignmentId: z.string().regex(new RegExp("^asgn_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable(), eventIds: z.array(EventId), shortId: z.string().regex(new RegExp("^[A-Z]{1,4}-[1-9][0-9]{0,8}$")).optional(), taskId: z.string().regex(new RegExp("^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")) });
+export const CreateTaskResponse = z.object({ agentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).optional(), assignmentId: z.string().regex(new RegExp("^asgn_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable(), eventIds: z.array(EventId), notice: z.string().optional(), shortId: z.string().regex(new RegExp("^[A-Z]{1,4}-[1-9][0-9]{0,8}$")).optional(), taskId: z.string().regex(new RegExp("^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")) });
 export type CreateTaskResponse = z.infer<typeof CreateTaskResponse>;
 
 export const DefaultAgentNameRequest = z.object({ cwd: z.string().min(1), project: NameOrNone.optional() });
@@ -870,7 +870,7 @@ export type KeysLists = z.infer<typeof KeysLists>;
 export const KeysResponse = z.object({ app: z.array(AppKey), problems: z.array(KeysProblem), terminal: z.array(TerminalKey) });
 export type KeysResponse = z.infer<typeof KeysResponse>;
 
-export const Launch = z.object({ cwd: z.string().min(1).optional(), harness: HarnessId, launcher: LauncherName.optional(), launcherDigest: z.string().regex(new RegExp("^[0-9a-f]{64}$")).optional(), role: Role.default("worker") });
+export const Launch = z.object({ cwd: z.string().min(1).optional(), harness: HarnessId, launcher: LauncherName.optional(), launcherDigest: z.string().regex(new RegExp("^[0-9a-f]{64}$")).optional(), role: Role.default("worker"), worktree: z.boolean().optional(), worktreeFrom: z.string().regex(new RegExp("^(?:task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}|[A-Za-z]{1,4}-[1-9][0-9]{0,8})$")).optional(), worktreeOf: z.string().regex(new RegExp("^(?:task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}|[A-Za-z]{1,4}-[1-9][0-9]{0,8})$")).optional() });
 export type Launch = z.infer<typeof Launch>;
 
 export const LaunchAgentRequest = z.object({ cols: z.number().int().min(2).max(1000).optional(), compactWindowTokens: CompactWindowTokens.optional(), cwd: z.string().min(1), harness: HarnessId, idempotencyKey: IdempotencyKey, instructions: LaunchInstructions.optional(), launcher: LauncherName.optional(), launcherDigest: z.string().regex(new RegExp("^[0-9a-f]{64}$")).optional(), model: ModelName.optional(), name: AgentName.optional(), permissionMode: PermissionMode.optional(), project: NameOrNone.optional(), rows: z.number().int().min(2).max(1000).optional(), session: PastSessionId.optional(), theme: TuiTheme.optional() }).refine(checks.permissionModeFitsHarness, checks.permissionModeFitsHarness.message);

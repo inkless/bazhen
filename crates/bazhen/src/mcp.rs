@@ -183,6 +183,10 @@ const AGENT: &str = "an agent's name or id";
 const ROLE: &str = "the launched agent's role, one bazhen roles lists; worker unless given";
 const LAUNCH: &str = "the harness of the new agent, as bazhen agents launch takes it";
 const LAUNCHER: &str = "the launcher in config.toml to start it through";
+const WORKTREE: &str = "give the agent a git worktree of its own, whatever its project says";
+const NO_WORKTREE: &str = "start the agent in your directory itself, not in a git worktree";
+const IN: &str = "the task whose worktree the agent starts in, one you own, as to review its work";
+const FROM: &str = "the task whose commit the agent's new worktree starts from; main unless given";
 const TIMEOUT: &str = "how long to wait, in whole seconds; 60 unless given";
 
 /// A tool's description, its arguments, and the words after them that its verb always takes.
@@ -258,8 +262,8 @@ const SPECS: [(&str, &str, &[Param], &[&str]); 19] = [
     ),
     (
         "tasks_create",
-        "Create a task, and with launch, start a new agent on it in your own directory. Bazhen \
-             names the agent by the task's short id.",
+        "Create a task, and with launch, start a new agent on it, in a git worktree of its \
+             own unless the project has them off. Bazhen names the agent by the task's short id.",
         &[
             option("title", Text, true, "the task's title"),
             option("brief", Text, true, "what the task is"),
@@ -267,18 +271,26 @@ const SPECS: [(&str, &str, &[Param], &[&str]); 19] = [
             option("launch", Text, false, LAUNCH),
             option("launcher", Text, false, LAUNCHER),
             option("role", Text, false, ROLE),
+            option("worktree", Flag, false, WORKTREE),
+            option("no-worktree", Flag, false, NO_WORKTREE),
+            option("in", Task, false, IN),
+            option("from", Task, false, FROM),
         ],
         &[],
     ),
     (
         "tasks_start",
-        "Start a new agent on an open task nobody is on, in your own directory. Bazhen names the \
-             agent by the task's short id.",
+        "Start a new agent on an open task nobody is on, in a git worktree of its own unless the \
+             project has them off. Bazhen names the agent by the task's short id.",
         &[
             word("task", Task, true, "the task's id"),
             option("launch", Text, true, LAUNCH),
             option("launcher", Text, false, LAUNCHER),
             option("role", Text, false, ROLE),
+            option("worktree", Flag, false, WORKTREE),
+            option("no-worktree", Flag, false, NO_WORKTREE),
+            option("in", Task, false, IN),
+            option("from", Task, false, FROM),
         ],
         &[],
     ),
@@ -1027,6 +1039,33 @@ mod tests {
         assert!(line("tasks_start", &json!({ "task": TASK })).is_err());
         let named = json!({ "task": TASK, "launch": "codex", "name": "dev-27" });
         assert!(line("tasks_start", &named).is_err());
+    }
+
+    #[test]
+    fn starting_an_agent_says_of_its_worktree_what_the_cli_does() {
+        let asked = json!({
+            "task": TASK, "launch": "codex", "worktree": true, "no-worktree": false,
+            "in": "LK-213", "from": "lk-212",
+        });
+        let made = json!({
+            "title": "t", "brief": "b", "launch": "codex", "no-worktree": true,
+        });
+        let started = line("tasks_start", &asked).unwrap();
+        let created = line("tasks_create", &made).unwrap();
+        assert_eq!(
+            [&started, &created].map(|parsed| (
+                parsed.has("worktree"),
+                parsed.has("no-worktree"),
+                parsed.value("in"),
+                parsed.value("from")
+            )),
+            [
+                (true, false, Some("LK-213"), Some("lk-212")),
+                (false, true, None, None)
+            ]
+        );
+        let unknown = json!({ "task": TASK, "launch": "codex", "in": "/w/app" });
+        assert!(line("tasks_start", &unknown).is_err());
     }
 
     /// Codex ends a tool call it has waited `AGENT_TOOL_TIMEOUT_S` on: the longest wait, with

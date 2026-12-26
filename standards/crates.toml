@@ -382,6 +382,7 @@ bazhen-cgroup = "the cgroups a holder joins, which the holder and the signal cho
 bazhen-malloc = "the allocator settings the daemon and each holder start with"
 bazhen-panic = "the panic hook each product binary sets first: the daemon, the holder, the CLI, the hook and bazhen-peer"
 bazhen-fs-trust = "the checks on files the daemon and its holder runtime trust"
+bazhen-worktrees = "git worktrees, which the daemon starts agents in"
 bazhen-test-signal = "test tooling the core's tests build: the guard on tests that signal"
 bazhen-testkit = """\
   test tooling, kept in the core: a crate leaves only by leaving the workspace; no core crate \

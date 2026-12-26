@@ -50,7 +50,7 @@ fn fixture_waiting(start_wait: Duration) -> Fixture {
 
 /// The same, its agent launched as `asked`.
 fn launched_as(start_wait: Duration, asked: &LaunchAgentRequest) -> Fixture {
-    let (shared, agents, dir, thread) = unlaunched(start_wait, Fake::default());
+    let (shared, agents, dir, thread) = unlaunched(start_wait, Fake::default(), None);
     let launched = runtime().block_on(agents.launch(asked)).unwrap();
     Fixture {
         shared,
@@ -61,8 +61,12 @@ fn launched_as(start_wait: Duration, asked: &LaunchAgentRequest) -> Fixture {
 }
 
 /// The fixture's daemon on `fake`, its hooks waiting at most `start_wait` on a start still being
-/// recorded, before anything is launched: its agents, its home and its writer's thread.
-fn unlaunched(start_wait: Duration, fake: Fake) -> (Shared, Arc<Agents>, TempDir, Thread) {
+/// recorded, before anything is launched, its worktrees made by `worktrees` if given: its agents, its home and its writer's thread.
+fn unlaunched(
+    start_wait: Duration,
+    fake: Fake,
+    worktrees: Option<crate::worktrees::Worktrees>,
+) -> (Shared, Arc<Agents>, TempDir, Thread) {
     let dir = TempDir::new("hooks");
     let path = dir.path().join("bazhen.db");
     let (store, thread) =
@@ -88,6 +92,8 @@ fn unlaunched(start_wait: Duration, fake: Fake) -> (Shared, Arc<Agents>, TempDir
         folders: crate::layer::Folders::default(),
         places: crate::layer::Places::default(),
         harnesses: Arc::new(production_for_test()),
+        worktrees: worktrees
+            .unwrap_or_else(|| crate::worktrees::Worktrees::for_test(&home.to_string_lossy())),
         live: crate::in_force::Live::new(crate::in_force::InForce {
             launchers: crate::agents::tests::gateway(&["wrapper", "claude"]),
             ..Default::default()
@@ -1217,7 +1223,7 @@ fn launching(start_wait: Duration) -> Launching {
     let held = crate::terminals::fake::Held::shut();
     let fake = Fake::default();
     fake.set(|state| state.hold_creates = Some(held.clone()));
-    let (shared, agents, dir, thread) = unlaunched(start_wait, fake.clone());
+    let (shared, agents, dir, thread) = unlaunched(start_wait, fake.clone(), None);
     let rt = runtime();
     let launch = rt.spawn(async move { agents.launch(&launch()).await });
     let agent = rt.block_on(async {

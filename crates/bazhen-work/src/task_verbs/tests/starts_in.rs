@@ -42,6 +42,7 @@ fn starts(
         prompt: String::new(),
         labels: BTreeMap::new(),
         by: None,
+        worktree: Worktree::Folder,
     };
     let launched = f
         .runtime

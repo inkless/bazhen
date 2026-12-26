@@ -327,6 +327,18 @@ pub trait RunPort: Send + Sync {
             message: "commands are given no input here".to_owned(),
         })))
     }
+    /// The same with `held` as its stdin, so that a lock on it lasts as long as the command does. A
+    /// port that can't give it refuses it.
+    fn run_holding<'a>(
+        &'a self,
+        _argv: &'a [String],
+        _held: std::fs::File,
+        _timeout: Duration,
+    ) -> BoxFuture<'a, Result<Output, RunError>> {
+        Box::pin(std::future::ready(Err(RunError {
+            message: "commands are given nothing to hold here".to_owned(),
+        })))
+    }
 }
 
 /// What a command printed, as UTF-8 with any other byte replaced, and how it ended: none when a

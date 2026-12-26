@@ -4,9 +4,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::agents::HarnessId;
 use crate::edge::is_task_title_length;
-use crate::ids::{AgentId, AssignmentId, AttentionId, LinkId, TaskId};
+use crate::ids::{AgentId, AssignmentId, AttentionId, LinkId, TaskId, kind};
 use crate::names::{LauncherName, Role};
-use crate::short_ids::ShortId;
+use crate::short_ids::{Named, ShortId};
 use crate::text::trim;
 use crate::views::Tone;
 
@@ -405,6 +405,15 @@ pub struct CreateTaskResponse {
     pub agent_id: Option<AgentId>,
     #[cfg_attr(feature = "schema", schemars(with = "Vec<crate::schema::EventId>"))]
     pub event_ids: Vec<u64>,
+    /// What there is to say of the folder that agent works in, where it isn't the one asked for. A
+    /// repeat of the request leaves it out.
+    #[serde(
+        default,
+        deserialize_with = "crate::nullable::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "String"))]
+    pub notice: Option<String>,
 }
 
 /// `POST /v1/tasks/:id/finish`.
@@ -512,6 +521,33 @@ pub struct Launch {
         schemars(with = "String", regex(pattern = "^[0-9a-f]{64}$"))
     )]
     pub launcher_digest: Option<String>,
+    /// Whether it starts in a git worktree of its task's own, made for it where there is none yet.
+    /// Without this, as the task's project says.
+    #[serde(
+        default,
+        deserialize_with = "crate::nullable::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "bool"))]
+    pub worktree: Option<bool>,
+    /// The task whose worktree it starts in, in place of its own task's. For the human and that
+    /// task's owner.
+    #[serde(
+        default,
+        deserialize_with = "crate::nullable::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "Named<kind::Task>"))]
+    pub worktree_of: Option<Named<kind::Task>>,
+    /// The task whose worktree has the commit its new worktree starts from, in place of the
+    /// repository's main branch.
+    #[serde(
+        default,
+        deserialize_with = "crate::nullable::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "Named<kind::Task>"))]
+    pub worktree_from: Option<Named<kind::Task>>,
 }
 
 /// `POST /v1/escalations`.

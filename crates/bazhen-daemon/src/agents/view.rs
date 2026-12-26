@@ -241,6 +241,7 @@ mod tests {
                     prompt: "Keep the notes short.".to_owned(),
                     labels: std::collections::BTreeMap::new(),
                     by_person: true,
+                    worktree: crate::layer::Worktree::Folder,
                 },
                 None,
                 crate::agents::unnamed(nothing),

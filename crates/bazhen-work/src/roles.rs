@@ -12,8 +12,8 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use bazhen_core::roles::RoleBook;
 use bazhen_daemon::layer::{
-    Caller, LabelWord, Launch, LaunchError, LayerTx, PathId, RouteCore, Told, fail, internal,
-    names_role,
+    Caller, LabelWord, Launch, LaunchError, LayerTx, PathId, RouteCore, Told, Worktree, fail,
+    internal, names_role,
 };
 use bazhen_protocol::agents::LaunchAgentRequest;
 use bazhen_protocol::daemon::ErrorCode;
@@ -180,6 +180,7 @@ fn launch_of(
         prompt,
         labels,
         by: None,
+        worktree: Worktree::Folder,
     }
 }
 

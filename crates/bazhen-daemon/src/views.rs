@@ -397,13 +397,17 @@ fn shell_list(
 
 fn recent_folders(
     reads: Reads<'_>,
-    _: &Inputs,
+    inputs: &Inputs,
     args: &JsonObject,
     _: ViewerClass,
 ) -> Result<ViewBody, BuildError> {
     let args = serde_json::from_value::<RecentFoldersArgs>(Value::Object(args.clone()))
         .map_err(|_| BuildError::Args)?;
-    body_of(&reads.recent_folders(args)?)
+    let worktrees = inputs
+        .agents
+        .as_ref()
+        .map(|agents| agents.worktrees().root());
+    body_of(&reads.recent_folders(args, &worktrees.unwrap_or_default())?)
 }
 
 fn shell(
