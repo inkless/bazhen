@@ -59,6 +59,31 @@ test("a page theme picked in Settings applies at once and outlives a reload", as
   await expect(page.getByRole("radio", { name: "Dark" }).first()).toBeChecked();
 });
 
+test("Settings has no fleet beside it, starts its heading and its body on one line, and goes back to the terminal", async ({
+  page,
+}) => {
+  const { agentId } = await launchProbe(page);
+  await page.goto(`${appPage()}/agents/${agentId}`);
+  const rail = page.getByRole("navigation", { name: "Rail" });
+  await expect(rail).toBeVisible();
+  await page.getByRole("banner").getByRole("link", { name: "Settings" }).click();
+  const heading = page.getByRole("heading", { name: "Settings", exact: true });
+  await expect(heading).toBeVisible();
+  await expect(rail).toHaveCount(0);
+  const first = page.getByRole("heading", { name: "config.toml", exact: true });
+  for (const width of [1920, 820]) {
+    await page.setViewportSize({ width, height: 900 });
+    const [head, body] = [await heading.boundingBox(), await first.boundingBox()];
+    expect(body?.x).toBeGreaterThan(16);
+    expect(body?.x).toBe(head?.x);
+  }
+  // A reload keeps where they came from.
+  await page.reload();
+  await page.getByRole("link", { name: "Back", exact: true }).press("Enter");
+  await expect(page).toHaveURL(new RegExp(`/agents/${agentId}$`));
+  await expect(page.getByRole("textbox", { name: "Terminal input" })).toBeFocused();
+});
+
 test("the new app says when no screen is at an address", async ({ page }) => {
   await page.goto(`${appPage()}/nowhere`);
   await expect(page.getByRole("main")).toContainText("Nothing is at this address.");

@@ -5,10 +5,33 @@
   min-block-size: 0;
 }
 
+/* Both keep a scrollbar's room, so the heading and what scrolls under it start on one line. */
+.settings-head,
+.settings > .bz-scroll-pane {
+  scrollbar-gutter: stable;
+}
+
 .settings-head {
   flex: none;
-  padding: var(--space-10) var(--space-16);
+  overflow: hidden;
   border-block-end: var(--stroke-hairline) solid var(--color-border);
+}
+
+.settings-head-line,
+.settings-body {
+  box-sizing: border-box;
+  inline-size: 100%;
+  max-inline-size: 44rem;
+  margin-inline: auto;
+}
+
+.settings-head-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+  padding: var(--space-10) var(--space-16);
 }
 
 .settings-head h1 {
@@ -21,9 +44,19 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-24);
-  box-sizing: border-box;
-  max-inline-size: 40rem;
   padding: var(--space-16) var(--space-16) var(--space-24);
+}
+
+/* The parts of the screen, each headed and parted from the next alike, whichever file draws it. */
+.settings-body h2 {
+  margin: 0;
+  font: var(--typography-heading);
+  letter-spacing: var(--typography-heading-letter-spacing);
+}
+
+.settings-body > :is(section, form):not(:last-child) {
+  padding-block-end: var(--space-24);
+  border-block-end: var(--stroke-hairline) solid var(--color-border);
 }
 
 .settings-body p {
@@ -44,10 +77,10 @@
   gap: var(--space-8);
 }
 
-.settings-item h2 {
-  margin: 0;
-  font: var(--typography-body-bold);
-  letter-spacing: var(--typography-body-bold-letter-spacing);
+/* A place that says how something went takes no gap until it does. It stays drawn, to be announced. */
+:is(.settings-item, .program-setting > .program, .programs-list:last-child > :last-child)
+  > [role="status"]:empty {
+  margin-block-start: calc(-1 * var(--space-8));
 }
 
 .settings-item :is(input, textarea) {

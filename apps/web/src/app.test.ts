@@ -8,6 +8,7 @@ import { fakeHost } from "./host/host.fixture.ts";
 import { type Host, browserHost } from "./host/host.ts";
 import { DeviceContext } from "./shell/device-settings.ts";
 import { navigate } from "./shell/router.tsx";
+import type { Route } from "./shell/routes.ts";
 import { useStores } from "./store/hooks.ts";
 import { fakeStores } from "./store/stores.fixture.ts";
 import { useNeedsYou } from "./subjects/needs-you.ts";
@@ -158,10 +159,30 @@ describe("the page", () => {
     expect([unpaired, rail(), centre()]).toEqual([["Pair this browser", false], true, "Settings"]);
   });
 
-  it("holds the live agents in the rail, read once, on every screen", () => {
+  it("holds the live agents, read once, on every screen, Settings with no rail for them included", () => {
     const { sent } = openPage("/needs-you");
     act(() => navigate({ name: "settings" }));
+    expect(document.querySelector('nav[aria-label="Rail"]')).toBeNull();
+    act(() => navigate({ name: "tasks" }));
     expect(opensOf(sent, "agents")).toEqual([{ live: 200, ended: 0 }]);
+  });
+
+  it("draws the rail beside every screen but Settings", () => {
+    openPage("/needs-you");
+    const routes: Route[] = [
+      { name: "needs-you" },
+      { name: "agent", id: "agent_1" },
+      { name: "shell", id: "term_1" },
+      { name: "tasks" },
+      { name: "task", id: "t1" },
+      { name: "task-file", id: "t1", path: "plan.md" },
+      { name: "settings" },
+    ];
+    const without = routes.filter((route) => {
+      act(() => navigate(route));
+      return document.querySelector('nav[aria-label="Rail"]') === null;
+    });
+    expect(without).toEqual([{ name: "settings" }]);
   });
 
   it("says once, in one toast that stays, which stored settings can't be used and why", () => {

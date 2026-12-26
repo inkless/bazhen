@@ -80,7 +80,7 @@ const SCREENS: Screens = {
     centre: (route) =>
       route.name === "task-file" && <ReaderScreen key={route.id} id={route.id} path={route.path} />,
   },
-  settings: { centre: () => <SettingsScreen /> },
+  settings: { centre: (_, size) => <SettingsScreen size={size} />, noRail: true },
 };
 
 /**

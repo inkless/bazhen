@@ -7,6 +7,7 @@ import { fakeDevice } from "../../shell/device-settings.fixture.ts";
 import { fakeHost } from "../../host/host.fixture.ts";
 import { HostContext } from "../../host/hooks.ts";
 import { ProjectsProvider } from "../../shell/project.tsx";
+import type { SizeClass } from "../../shell/Shell.tsx";
 import { fakeSubjects, wireId } from "../../subjects/subjects.fixture.ts";
 import { SettingsScreen } from "./SettingsScreen.tsx";
 
@@ -24,7 +25,11 @@ afterEach(() => {
 /** The screen over a device holding `stored`, its daemon answering every action with `answer`. */
 function open(
   stored?: Record<string, string>,
-  { answer = NONE_KEPT, ...how }: { answer?: unknown; blocked?: boolean } = {},
+  {
+    answer = NONE_KEPT,
+    size = "large",
+    ...how
+  }: { answer?: unknown; blocked?: boolean; size?: SizeClass } = {},
 ) {
   const device = fakeDevice(stored, how);
   const { Provide, sent } = fakeSubjects(() => answer);
@@ -33,7 +38,7 @@ function open(
   const screen = createElement(
     DeviceContext,
     { value: device.store },
-    createElement(SettingsScreen),
+    createElement(SettingsScreen, { size }),
   );
   const page = createElement(Provide, null, createElement(ProjectsProvider, null, screen));
   act(() => root.render(createElement(HostContext, { value: fakeHost().host }, page)));
@@ -117,6 +122,17 @@ const LARGER = "Larger terminal text";
 const DEFAULT = "Use the default size";
 
 describe("the settings screen", () => {
+  it("has a way back beside its heading at every size but compact, whose tabs lead elsewhere", () => {
+    const sizes = ["large", "expanded", "medium", "compact"] as const;
+    const ways = sizes.map((size) => {
+      open({}, { size });
+      const found = [...document.querySelectorAll("header a")].map((link) => link.textContent);
+      for (const root of roots.splice(0)) act(() => root.unmount());
+      return found;
+    });
+    expect(ways).toEqual([["Back"], ["Back"], ["Back"], []]);
+  });
+
   it("applies a choice as it is picked, and forgets it for the default", () => {
     const { items } = open();
     const before = picked("Page theme");

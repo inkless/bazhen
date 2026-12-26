@@ -22,7 +22,7 @@ function Over({ stored, kept = 0 }: { stored?: Record<string, string>; kept?: nu
     <FakeApp answer={() => ({ kept: shells(kept) })}>
       <DeviceContext value={store}>
         <ProjectsProvider>
-          <SettingsScreen />
+          <SettingsScreen size="large" />
         </ProjectsProvider>
       </DeviceContext>
     </FakeApp>

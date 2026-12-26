@@ -392,7 +392,10 @@ Details can be hidden there; expanded puts Details in a sheet; medium puts the r
 opened from a strip beside the centre; compact shows one region at a time over
 tabs at its foot: Needs you, Fleet, the agent or shell opened last, and Tasks, whose tab holds a
 task's page too and goes from it to the list. Settings takes the agent's tab while it is open.
-There the shell hands the screen what opens
+A screen can go without the rail (`noRail`), as Settings does: there no size with a top bar has the
+rail, its strip or drawer, or the button that shows it, and its key does nothing. Settings has a
+link back instead, to the page it was opened from, which `navigate` keeps with the history entry, or
+home. In a compact window the shell hands the screen what opens
 its Details, through `DetailsContext`, for the screen to draw on its terminal's one line; Details
 then takes the screen's place until its Close. The shell hands each screen the class it
 is drawn in, as an agent's shells are tabs when compact; at any other size they sit in a dock, or are
