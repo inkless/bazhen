@@ -5,6 +5,7 @@ import { presetDefinition } from "./presets.fixture.ts";
 const agent = (id: string, preset?: string) => ({
   id,
   labels: preset === undefined ? {} : { role: preset },
+  pinned: false,
 });
 
 const book = (...presets: ReturnType<typeof presetDefinition>[]): PresetBook =>
@@ -44,6 +45,22 @@ describe("byPriority", () => {
       order(agents, unlisted),
       order(agents.toReversed(), workerFirst),
     ]).toEqual(["wrlc-", "wrlc-", "w-clr"]);
+  });
+});
+
+describe("byPriority of pinned agents", () => {
+  it("puts them before the rest, each part by priority, and equals as they come", () => {
+    const presets = book(presetDefinition("dev"), presetDefinition("boss", { priority: 5 }));
+    const pinned = (id: string, preset: string) => ({ ...agent(id, preset), pinned: true });
+    const agents = [
+      agent("a", "dev"),
+      agent("b", "boss"),
+      pinned("c", "dev"),
+      pinned("d", "dev"),
+      pinned("e", "boss"),
+      agent("f", "dev"),
+    ];
+    expect(order(agents, presets)).toBe("ecdbaf");
   });
 });
 

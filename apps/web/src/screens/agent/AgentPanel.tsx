@@ -6,7 +6,7 @@ import { useProjectName } from "../../shell/project.tsx";
 import { useAgentMail } from "../../subjects/agent-mail.ts";
 import { agentLabel } from "../../subjects/agent-name.tsx";
 import { type ShellRow, useAgent } from "../../subjects/agent.ts";
-import { type TasksOf, useTasksOf } from "../../subjects/fleet.ts";
+import { type TasksOf, useFleet, useTasksOf } from "../../subjects/fleet.ts";
 import { useLaunchers } from "../../subjects/launchers.ts";
 import { presetOf } from "../../subjects/presets.ts";
 import { ended } from "../fleet/line.ts";
@@ -17,6 +17,7 @@ import { AgentTask } from "./AgentTask.tsx";
 import { type ReadAgent, isMissing } from "./agent.ts";
 import type { LinkedShell } from "./CloseAgent.tsx";
 import { useAgentCommands } from "./commands.ts";
+import { usePinAgent } from "../../shell/pin-agent.ts";
 import { failureOf } from "../needs-you/NeedRowView.tsx";
 
 /** How often how long it has run moves on. */
@@ -67,6 +68,10 @@ function Panel({ agent, tasks: { held, last }, now, gone }: PanelProps) {
   const { card, live, shells, shellCount } = agent;
   const clock = useClock(TICK_MS, now);
   const projectNameOf = useProjectName();
+  const fleet = useFleet();
+  const listedAs =
+    fleet.status === "loading" ? undefined : fleet.data?.agents.find(({ id }) => id === card.id);
+  const pin = usePinAgent();
   const { launchedBy, launchedByLabel, generation } = card;
   const { read, readAgain } = useLaunchers(card.launcher !== null, generation);
   const { onRename, ...commands } = useAgentCommands(card, shells, readAgain);
@@ -80,6 +85,7 @@ function Panel({ agent, tasks: { held, last }, now, gone }: PanelProps) {
       agent={{
         name: card.name,
         label: agentLabel(card, false),
+        pinned: listedAs?.pinned,
         state: card.state,
         harness: card.harness,
         launcher: card.launcher,
@@ -98,6 +104,7 @@ function Panel({ agent, tasks: { held, last }, now, gone }: PanelProps) {
       }}
       now={clock}
       onRename={gone || ended(card.state) ? undefined : onRename}
+      onPin={(pinned) => pin(card.id, agentLabel(card, false), pinned)}
       shells={shells.filter(({ state }) => state !== "closing").map(linkedShell)}
       unlisted={Math.max(0, (shellCount ?? 0) - shells.length)}
       // Every command names the generation it was seen at, so none can be sent without one.

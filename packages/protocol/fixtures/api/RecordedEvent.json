@@ -242,6 +242,28 @@
     }
   },
   {
+    "name": "agent.pinned",
+    "wire": {
+      "type": "agent.pinned",
+      "payload": {}
+    },
+    "parsed": {
+      "type": "agent.pinned",
+      "payload": {}
+    }
+  },
+  {
+    "name": "agent.unpinned",
+    "wire": {
+      "type": "agent.unpinned",
+      "payload": {}
+    },
+    "parsed": {
+      "type": "agent.unpinned",
+      "payload": {}
+    }
+  },
+  {
     "name": "example 13",
     "wire": {
       "type": "agent.process_adopted",
@@ -4482,6 +4504,50 @@
     },
     "parsed": {
       "type": "agent.lost",
+      "payload": {}
+    }
+  },
+  {
+    "name": "agent.pinned, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "agent.pinned",
+      "payload": {
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "type": "agent.pinned",
+      "payload": {}
+    }
+  },
+  {
+    "name": "agent.unpinned, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "agent.unpinned",
+      "payload": {
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "type": "agent.unpinned",
       "payload": {}
     }
   },

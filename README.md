@@ -285,11 +285,12 @@ one press on any platform are both skipped, however each is written: off Apple, 
 
 `[keys.app]` binds the web app's actions: `goto`, `needs-you`, `fleet.toggle`, `details.toggle`,
 `agent.previous`, `agent.next`, `shortcuts`, `"project.1"` to `"project.9"`, which switch to the
-project at that place in your order, and `settings`. An
-action it doesn't name keeps its default keys, but for one you gave to another action. The app's
-shortcut list shows the keys as they are now, and names each entry it couldn't apply and why. It
-lists `[keys.terminal]`'s chords too, without the text they send, and says where the app or the
-browser takes one first. At most 200 actions and 200 terminal chords are served.
+project at that place in your order, `settings`, and `agent.pin`, which pins or unpins the agent
+shown and has no key until you give it one. An action it doesn't name keeps its default keys, but
+for one you gave to another action. The app's shortcut list shows the keys as they are now, and
+names each entry it couldn't apply and why. It lists `[keys.terminal]`'s chords too, without the
+text they send, and says where the app or the browser takes one first. At most 200 actions and 200
+terminal chords are served.
 
 A terminal's text is at most 256 bytes. An entry Bazhen can't use never stops a start: it is skipped,
 and the app's shortcut list says what was and why. A Reload or an apply takes nothing of a file with
@@ -1052,7 +1053,8 @@ Presets were called roles before: nothing reads `~/.config/bazhen/roles/` now, s
 `bazhen presets` lists the presets, and any file reported.
 
 A project's agents are listed by their preset's `priority`, a whole number, the highest first; it is
-0 for a preset that gives none and for an agent from none, and may be below 0. `icon` draws one of
+0 for a preset that gives none and for an agent from none, and may be below 0. Those you pin, with
+Pin in an agent's Details, stand before the others on every device, in the same order. `icon` draws one of
 `flag`, `hammer`, `eye`, `compass`, `flask`, `bug`, `book`, `pen`, `shield` or `star` beside the
 agent, and `color` gives that icon one of `purple`, `pink` or `cyan`. The built-in lead has priority
 100 and a purple flag, and the other two have none of these. A value that isn't one of these is

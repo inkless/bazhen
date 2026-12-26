@@ -47,6 +47,7 @@ const agent = (n: number, over: object = {}) => ({
   activity: "working",
   needsYou: false,
   shells: { total: 0, busy: 0 },
+  pinned: false,
   startOverdueAt: null,
   startPhase: null,
   headline: null,

@@ -68,6 +68,8 @@ pub const PAYLOADS: &[(&str, Payload)] = &[
     ),
     ("agent.launched", of::<AgentLaunched>()),
     ("agent.renamed", of::<AgentRenamed>()),
+    ("agent.pinned", of::<super::Noted>()),
+    ("agent.unpinned", of::<super::Noted>()),
     ("agent.running", of::<AgentRunning>()),
     ("agent.ready", of::<AgentReady>()),
     ("agent.failed", of::<AgentFailed>()),

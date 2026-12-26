@@ -8,7 +8,7 @@ import { AttachCommand } from "../attach/AttachCommand.tsx";
 import { contextTone, since } from "../fleet/line.ts";
 import { harnessName, presetName } from "./agent.ts";
 import { type ContextUse, contextSaid } from "./context.ts";
-import { RenameAgent, type RenameAgentProps } from "./RenameAgent.tsx";
+import { type PinProps, RenameAgent, type RenameAgentProps } from "./RenameAgent.tsx";
 
 export type AgentFactsProps = {
   agent: {
@@ -16,6 +16,8 @@ export type AgentFactsProps = {
     name: string;
     /** What a screen calls it. */
     label: string;
+    /** Not known before the fleet is read. */
+    pinned: boolean | undefined;
     state: AgentState;
     harness: HarnessId;
     /** The launcher in `config.toml` it was started through; null for none. */
@@ -41,6 +43,7 @@ export type AgentFactsProps = {
   now: number;
   /** Left out for an agent that can't be renamed, as one that has ended. */
   onRename?: RenameAgentProps["onRename"] | undefined;
+  onPin: PinProps["onPin"];
 };
 
 function Fact({ name, children }: { name: string; children: ReactNode }) {
@@ -69,7 +72,7 @@ function ContextFact({ use }: { use: ContextUse }) {
 }
 
 /** What there is to know of an agent, a line each. What it hasn't reported has no line. */
-export function AgentFacts({ agent, now, onRename }: AgentFactsProps) {
+export function AgentFacts({ agent, now, onRename, onPin }: AgentFactsProps) {
   const { startedBy, context, lastStartedAt } = agent;
   const harness = [agent.launcher, harnessName(agent.harness), agent.model];
   return (
@@ -85,6 +88,8 @@ export function AgentFacts({ agent, now, onRename }: AgentFactsProps) {
             called={agent.label}
             harness={agent.harness}
             onRename={onRename}
+            pinned={agent.pinned}
+            onPin={onPin}
           />
         )}
       </Fact>

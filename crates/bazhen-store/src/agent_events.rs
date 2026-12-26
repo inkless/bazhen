@@ -24,6 +24,8 @@ use crate::terminals::{Step, adopted_generation};
 pub enum AgentChange {
     Launched(AgentLaunched),
     Renamed(AgentRenamed),
+    Pinned,
+    Unpinned,
     Running(AgentRunning),
     Ready(AgentReady),
     Failed(AgentFailed),
@@ -55,6 +57,8 @@ impl AgentChange {
         match self {
             Self::Launched(_) => "agent.launched",
             Self::Renamed(_) => "agent.renamed",
+            Self::Pinned => "agent.pinned",
+            Self::Unpinned => "agent.unpinned",
             Self::Running(_) => "agent.running",
             Self::Ready(_) => "agent.ready",
             Self::Failed(_) => "agent.failed",
@@ -97,9 +101,12 @@ impl AgentChange {
             Self::Usage(p) => serde_json::to_string(p),
             Self::Compacted(p) => serde_json::to_string(p),
             Self::Exited(p) => serde_json::to_string(p),
-            Self::Lost | Self::RespawnRequested | Self::Closing | Self::Closed => {
-                serde_json::to_string(&Empty {})
-            }
+            Self::Pinned
+            | Self::Unpinned
+            | Self::Lost
+            | Self::RespawnRequested
+            | Self::Closing
+            | Self::Closed => serde_json::to_string(&Empty {}),
         }
     }
 }
@@ -166,6 +173,8 @@ pub(crate) fn project(
             id,
             &[("name", text(payload.name.clone()))],
         ),
+        AgentChange::Pinned => update(tx, at, "agent_sessions", id, &[("pinned", 1.into())]),
+        AgentChange::Unpinned => update(tx, at, "agent_sessions", id, &[("pinned", 0.into())]),
         AgentChange::Signalled(_) | AgentChange::Compacted(_) => Ok(()),
         AgentChange::Activity(activity) => {
             let was: Option<Option<String>> = tx
@@ -208,7 +217,7 @@ pub(crate) fn project(
             moving.advance(
                 AgentEvent::CloseCompleted,
                 Some(Step::CloseCompleted),
-                vec![("usage", Value::Null)],
+                vec![("usage", Value::Null), ("pinned", 0.into())],
                 vec![],
             )?;
             forget_activity(tx, at, id)

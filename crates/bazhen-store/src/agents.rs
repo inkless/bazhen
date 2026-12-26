@@ -868,6 +868,67 @@ impl Store {
     }
 }
 
+/// Why an agent was neither pinned nor unpinned.
+#[derive(Debug, thiserror::Error)]
+pub enum PinError {
+    #[error("agent {agent} is {state}; only an agent not ended can be pinned")]
+    Ended { agent: String, state: String },
+    #[error(transparent)]
+    Once(#[from] OnceError),
+    #[error(transparent)]
+    Append(#[from] AppendError),
+    #[error(transparent)]
+    Sqlite(#[from] rusqlite::Error),
+}
+
+impl Store {
+    /// Pins an agent, or unpins it, or answers what `key` was first answered. The human pins any
+    /// agent, asked for by no `caller`, and so does an agent. One that is so already is no change.
+    ///
+    /// # Errors
+    ///
+    /// [`PinError`]; nothing is recorded then.
+    pub fn pin_agent(
+        &mut self,
+        key: &str,
+        caller: Option<&AgentId>,
+        agent: &AgentId,
+        pinned: bool,
+    ) -> Result<AgentCommandResponse, PinError> {
+        let by = caller.map_or("user", AgentId::as_str);
+        let request = format!("{by} {} {pinned}", agent.as_str());
+        self.once(key, &request, |w| {
+            let (is_pinned, state): (bool, String) = w.connection().query_row(
+                "SELECT pinned, state FROM agent_sessions WHERE id = ?",
+                [agent.as_str()],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )?;
+            if ENDED.contains(&state.as_str()) {
+                return Err(PinError::Ended {
+                    agent: agent.as_str().to_owned(),
+                    state,
+                });
+            }
+            let mut event_ids = Vec::new();
+            if is_pinned != pinned {
+                event_ids.push(w.append(&NewEvent::Agent {
+                    agent: agent.clone(),
+                    actor: by.to_owned(),
+                    change: if pinned {
+                        AgentChange::Pinned
+                    } else {
+                        AgentChange::Unpinned
+                    },
+                })?);
+            }
+            Ok(AgentCommandResponse {
+                agent_id: agent.clone(),
+                event_ids,
+            })
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use crate::testing::TempDir;
@@ -2213,6 +2274,87 @@ mod tests {
                 "agent {} is {state}; only an agent not ended can be renamed",
                 lead.as_str()
             )))
+        );
+    }
+
+    impl Named {
+        fn pin(
+            &mut self,
+            key: &str,
+            caller: Option<&AgentId>,
+            pinned: bool,
+        ) -> Result<bazhen_protocol::agents::AgentCommandResponse, crate::PinError> {
+            self.store.pin_agent(key, caller, &self.lead, pinned)
+        }
+
+        /// Each pin and unpin recorded, as its actor and kind, oldest first.
+        fn pins(&self) -> Vec<(String, String)> {
+            let events = self.store.reads().events(0, 100).unwrap();
+            events
+                .into_iter()
+                .filter(|e| ["agent.pinned", "agent.unpinned"].contains(&e.kind.as_str()))
+                .map(|e| (e.actor, e.kind))
+                .collect()
+        }
+    }
+
+    #[test]
+    fn pins_and_unpins_for_the_human_and_any_agent_recording_who_and_only_a_change() {
+        let mut n = two_named();
+        let (lead, peer) = (n.lead.clone(), n.peer.clone());
+        let recorded = [
+            n.pin("a", None, false),
+            n.pin("b", None, true),
+            n.pin("c", Some(&lead), true),
+            n.pin("d", Some(&lead), false),
+            n.pin("e", Some(&peer), true),
+        ]
+        .map(|answer| answer.unwrap().event_ids.len());
+        assert_eq!(recorded, [0, 1, 0, 1, 1]);
+        assert_eq!(
+            n.pins(),
+            [
+                ("user".to_owned(), "agent.pinned".to_owned()),
+                (lead.to_string(), "agent.unpinned".to_owned()),
+                (peer.to_string(), "agent.pinned".to_owned()),
+            ]
+        );
+    }
+
+    #[test]
+    fn answers_a_repeated_pin_as_the_first_and_its_key_for_an_unpin_as_a_conflict() {
+        let mut n = two_named();
+        let first = n.pin("p", None, true).unwrap();
+        // The repeat would be no change now, but answers what the first did.
+        let repeat = n.pin("p", None, true).unwrap();
+        let other = n.pin("p", None, false);
+        assert_eq!(repeat, first);
+        assert!(
+            matches!(
+                other,
+                Err(crate::PinError::Once(crate::OnceError::Conflict(_)))
+            ),
+            "{other:?}"
+        );
+    }
+
+    #[test]
+    fn refuses_to_pin_an_agent_that_has_ended() {
+        let mut n = two_named();
+        n.store
+            .db
+            .execute(
+                "UPDATE agent_sessions SET state = 'closed' WHERE id = ?",
+                [n.lead.as_str()],
+            )
+            .unwrap();
+        let refused = n.pin("p", None, true).map_err(|e| e.to_string());
+        assert_eq!(
+            refused,
+            Err(format!(
+                "agent {} is closed; only an agent not ended can be pinned",
+                n.lead
+            ))
         );
     }
 

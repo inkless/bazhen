@@ -14,6 +14,7 @@ const row = (n: number, project: string, needsYou: boolean): AgentListRow => ({
   state: "running",
   activity: "working",
   needsYou,
+  pinned: false,
   shells: { total: 0, busy: 0 },
   startOverdueAt: null,
   startPhase: null,

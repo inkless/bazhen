@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { usePinAgent } from "../pin-agent.ts";
 import { useProjects } from "../project.tsx";
 import { navigate, useRoute } from "../router.tsx";
 import { useAppKey } from "./AppKeys.tsx";
@@ -36,5 +37,8 @@ export function AgentKeys() {
     "agent.last",
     back !== null && live ? () => navigate({ name: "agent", id: back }) : undefined,
   );
+  const pin = usePinAgent();
+  const shown = projects.flatMap((project) => project.agents).find(({ id }) => id === open);
+  useAppKey("agent.pin", shown && (() => pin(shown.id, shown.label, !shown.pinned)));
   return null;
 }

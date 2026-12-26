@@ -138,6 +138,10 @@ const PAST_THE_GOLDEN: &[(&str, &str)] = &[
         "2026-12-25-device-origin",
         "keeps_where_each_device_paired_from_and_no_notice_of_a_pairing",
     ),
+    (
+        "2026-12-26-agent-pins",
+        "reads_agents_from_before_pins_as_not_pinned",
+    ),
 ];
 
 const MIGRATION_TESTS: &str = include_str!("migrations/tests.rs");

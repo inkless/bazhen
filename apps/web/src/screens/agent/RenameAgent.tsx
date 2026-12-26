@@ -1,4 +1,5 @@
 import { AgentName, type HarnessId } from "@bazhen/protocol/web";
+import { Button } from "@bazhen/web-ui/Button.tsx";
 import { AgentLabel } from "../../subjects/agent-name.tsx";
 import { type Checked, Rename, RenameForm, type RenameProps } from "../rename/Rename.tsx";
 
@@ -25,10 +26,22 @@ const formOf = ({ name, harness, onRename }: RenameAgentProps) => ({
   onRename,
 });
 
-/** What an agent is called, and its Rename. */
-export function RenameAgent({ called, ...props }: RenameAgentProps & { called: string }) {
+export type PinProps = { pinned: boolean | undefined; onPin: (pinned: boolean) => void };
+
+/** What an agent is called, its Rename, and its Pin or Unpin. */
+export function RenameAgent({
+  called,
+  pinned,
+  onPin,
+  ...props
+}: RenameAgentProps & PinProps & { called: string }) {
+  const pin = pinned !== undefined && (
+    <Button size="sm" onPress={() => onPin(!pinned)}>
+      {pinned ? "Unpin" : "Pin"}
+    </Button>
+  );
   return (
-    <Rename {...formOf(props)}>
+    <Rename {...formOf(props)} beside={pin}>
       <span className="agent-name-shown">
         <AgentLabel label={called} />
       </span>

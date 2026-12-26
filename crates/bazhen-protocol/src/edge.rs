@@ -13,7 +13,8 @@ use serde_json::error::Category;
 
 use crate::agents::{
     COMPACT_WINDOW_TOKENS, CloseAgentRequest, DefaultAgentNameRequest, LaunchAgentRequest,
-    RelaunchAgentRequest, RenameAgentRequest, RespawnAgentRequest, SignalAgentRequest,
+    PinAgentRequest, RelaunchAgentRequest, RenameAgentRequest, RespawnAgentRequest,
+    SignalAgentRequest,
 };
 use crate::daemon::EnvRefreshRequest;
 use crate::ids::kind::Task;
@@ -548,6 +549,13 @@ impl EdgeCheck for DefaultAgentNameRequest {
 }
 
 impl EdgeCheck for RenameAgentRequest {
+    fn checked(self) -> Result<Self, Refused> {
+        keyed(&self.idempotency_key)?;
+        Ok(self)
+    }
+}
+
+impl EdgeCheck for PinAgentRequest {
     fn checked(self) -> Result<Self, Refused> {
         keyed(&self.idempotency_key)?;
         Ok(self)

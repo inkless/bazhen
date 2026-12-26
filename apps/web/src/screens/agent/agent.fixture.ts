@@ -60,6 +60,7 @@ export function agentDetails(
     agent: {
       name: "lark-3",
       label: "@lark-3",
+      pinned: false,
       state: "running",
       harness: "claude-code",
       launcher: null,
@@ -76,6 +77,7 @@ export function agentDetails(
     },
     now: NOW,
     onRename: () => Promise.resolve(null),
+    onPin: nothing,
     shells: [],
     unlisted: 0,
     found: [],

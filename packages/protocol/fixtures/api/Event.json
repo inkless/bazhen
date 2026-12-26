@@ -410,6 +410,56 @@
     }
   },
   {
+    "name": "agent.pinned",
+    "wire": {
+      "id": 800,
+      "ts": "2026-11-16T12:00:00.000Z",
+      "type": "agent.pinned",
+      "entityType": "agent",
+      "entityId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "actor": "user",
+      "causationId": null,
+      "correlationId": null,
+      "payload": {}
+    },
+    "parsed": {
+      "id": 800,
+      "ts": "2026-11-16T12:00:00.000Z",
+      "type": "agent.pinned",
+      "entityType": "agent",
+      "entityId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "actor": "user",
+      "causationId": null,
+      "correlationId": null,
+      "payload": {}
+    }
+  },
+  {
+    "name": "agent.unpinned",
+    "wire": {
+      "id": 800,
+      "ts": "2026-11-16T12:00:00.000Z",
+      "type": "agent.unpinned",
+      "entityType": "agent",
+      "entityId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "actor": "user",
+      "causationId": null,
+      "correlationId": null,
+      "payload": {}
+    },
+    "parsed": {
+      "id": 800,
+      "ts": "2026-11-16T12:00:00.000Z",
+      "type": "agent.unpinned",
+      "entityType": "agent",
+      "entityId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "actor": "user",
+      "causationId": null,
+      "correlationId": null,
+      "payload": {}
+    }
+  },
+  {
     "name": "example 13",
     "wire": {
       "id": 900,
@@ -7514,6 +7564,78 @@
       "id": 800,
       "ts": "2026-11-16T12:00:00.000Z",
       "type": "agent.lost",
+      "entityType": "agent",
+      "entityId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "actor": "user",
+      "causationId": null,
+      "correlationId": null,
+      "payload": {}
+    }
+  },
+  {
+    "name": "agent.pinned, with a field no version defines in each of its objects",
+    "wire": {
+      "id": 800,
+      "ts": "2026-11-16T12:00:00.000Z",
+      "type": "agent.pinned",
+      "entityType": "agent",
+      "entityId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "actor": "user",
+      "causationId": null,
+      "correlationId": null,
+      "payload": {
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "id": 800,
+      "ts": "2026-11-16T12:00:00.000Z",
+      "type": "agent.pinned",
+      "entityType": "agent",
+      "entityId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "actor": "user",
+      "causationId": null,
+      "correlationId": null,
+      "payload": {}
+    }
+  },
+  {
+    "name": "agent.unpinned, with a field no version defines in each of its objects",
+    "wire": {
+      "id": 800,
+      "ts": "2026-11-16T12:00:00.000Z",
+      "type": "agent.unpinned",
+      "entityType": "agent",
+      "entityId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "actor": "user",
+      "causationId": null,
+      "correlationId": null,
+      "payload": {
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "id": 800,
+      "ts": "2026-11-16T12:00:00.000Z",
+      "type": "agent.unpinned",
       "entityType": "agent",
       "entityId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
       "actor": "user",

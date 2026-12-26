@@ -12,6 +12,8 @@ export type RenameProps<Name> = {
   label: string;
   /** The name as it is drawn beside the button. */
   children: ReactNode;
+  /** A button after Rename. */
+  beside?: ReactNode;
   /** Reads what was typed, its outer spaces gone. */
   check: (typed: string) => Checked<Name>;
   /** Said under the field while renaming. */
@@ -46,6 +48,7 @@ export function Rename<Name>(props: RenameProps<Name>) {
       <Button ref={button} size="sm" onPress={() => setRenaming(true)}>
         Rename
       </Button>
+      {props.beside}
     </div>
   );
 }

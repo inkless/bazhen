@@ -70,6 +70,7 @@ const FLEET = {
         labels: {},
         needsYou: false,
         shells: { total: 0, busy: 0 },
+        pinned: false,
         startOverdueAt: null,
         startPhase: null,
         stateChangedAt: at(0),

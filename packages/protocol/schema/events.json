@@ -441,6 +441,12 @@
       "type": "object"
     }
   },
+  "agent.pinned": {
+    "entity": "agent",
+    "payload": {
+      "type": "object"
+    }
+  },
   "agent.process_adopted": {
     "entity": "agent",
     "payload": {
@@ -978,6 +984,12 @@
       "required": [
         "sessionId"
       ],
+      "type": "object"
+    }
+  },
+  "agent.unpinned": {
+    "entity": "agent",
+    "payload": {
       "type": "object"
     }
   },

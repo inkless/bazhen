@@ -999,6 +999,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/PermissionMode.json"),
     ),
     (
+        "PinAgentRequest.json",
+        include_str!("../../../../packages/protocol/schema/PinAgentRequest.json"),
+    ),
+    (
         "PrefixArgs.json",
         include_str!("../../../../packages/protocol/schema/PrefixArgs.json"),
     ),
