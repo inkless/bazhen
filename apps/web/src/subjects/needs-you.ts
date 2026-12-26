@@ -9,6 +9,7 @@ import {
   ReplyAttentionResponse,
   ResendAttentionResponse,
   SwitchApproverResponse,
+  TryProgramResponse,
   type ViewBody,
 } from "@bazhen/protocol/web";
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
@@ -20,9 +21,13 @@ import { type Read, fieldsReader, rowReader } from "./rows.ts";
 export type { NeedRow };
 export { DISMISSED_MS, type Outcome } from "../store/drafts.ts";
 
-/** Whether the person's approver is switched on. */
+/** Whether the person's approver is switched on, and the rules it answers by. */
 export interface ApproverState {
   readonly isOn: boolean;
+  /** Whose rules, on or off; null when the daemon doesn't say. */
+  readonly by: NonNullable<NeedsYouFields["approverBy"]> | null;
+  /** Why the person's own rules can't be used, in the daemon's words. */
+  readonly problem: string | null;
 }
 
 /** What needs the person: the open rows the daemon shows, the closed ones asked for, and how many
@@ -49,6 +54,12 @@ const LISTS = ["open", "closed"] as const;
 const readerOf = rowReader(VIEW, NeedRow);
 const countReader = fieldsReader(VIEW, NeedsYouFields);
 
+const approverOf = (fields: NeedsYouFields): ApproverState => ({
+  isOn: fields.approverOn,
+  by: fields.approverBy ?? null,
+  problem: fields.approverProblem ?? null,
+});
+
 function needsYou(body: ViewBody, read: Read<NeedRow>, fields: Read<NeedsYouFields>): NeedsYou {
   const rows = (list: string) => (body.lists[list] ?? []).flatMap((raw) => read(raw) ?? []);
   const counts = fields(body.fields);
@@ -60,7 +71,7 @@ function needsYou(body: ViewBody, read: Read<NeedRow>, fields: Read<NeedsYouFiel
       open.filter((row) => row.source === "attention").map((row) => row.openedEvent),
     closedCount: counts?.closedCount ?? null,
     unansweredAt: counts?.unansweredAt ?? [],
-    approver: counts === null ? null : { isOn: counts.approverOn },
+    approver: counts === null ? null : approverOf(counts),
     open,
     closed: rows("closed"),
   };
@@ -86,7 +97,7 @@ export function useOpenCount(): number | undefined {
   return needs.status === "loading" ? undefined : needs.data?.openCount;
 }
 
-/** Whether the approver is on, once known. */
+/** How the approver stands, once known. */
 export function useApprover(): ApproverState | undefined {
   const needs = useNeedsYou(0);
   return needs.status === "loading" ? undefined : (needs.data?.approver ?? undefined);
@@ -208,6 +219,15 @@ export function useSwitchApprover(): (on: boolean) => Promise<void> {
     async (on) => {
       await client.act("/v1/approver", { on }, client.newKey(), SwitchApproverResponse);
     },
+    [client],
+  );
+}
+
+/** Asks the approver about a sample request: a real call of the model, on or off. */
+export function useTryApprover(): () => Promise<TryProgramResponse> {
+  const { client } = useStores();
+  return useCallback(
+    () => client.act("/v1/approver/try", {}, client.newKey(), TryProgramResponse),
     [client],
   );
 }

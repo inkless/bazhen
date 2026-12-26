@@ -1,12 +1,10 @@
 import { Button } from "@bazhen/web-ui/Button.tsx";
-import { useScrollFocus } from "@bazhen/web-ui/scroll-focus.ts";
 import { type RefObject, useRef, useState } from "react";
 import { useApprover } from "../../subjects/needs-you.ts";
 import {
   LIST,
   type ProgramChangeRow,
   type ProgramRow,
-  type TryProgramResponse,
   useProgramActions,
   usePrograms,
   waits,
@@ -14,7 +12,8 @@ import {
 import { refusalOf } from "../../subjects/refusal.ts";
 import { Approver } from "./Approver.tsx";
 import { PairFirst, ProgramSheet } from "./ProgramSheet.tsx";
-import { changeOf, messageOf, standing, stopWords, tried, when } from "./program-words.ts";
+import { Refused, TryOutcome, useTry } from "./ProgramTry.tsx";
+import { changeOf, messageOf, rulesFile, standing, stopWords, when } from "./program-words.ts";
 import "./programs.css";
 
 const NONE = {
@@ -57,7 +56,12 @@ export function Programs() {
         changes={changes.filter(({ name }) => name === LIST)}
       />
       {approver !== undefined && (
-        <Approver approver={approver} mayAct={mayAct} asksToPair={asksToPair === "approver"} />
+        <Approver
+          approver={approver}
+          rules={rulesFile(askedFile)}
+          mayAct={mayAct}
+          asksToPair={asksToPair === "approver"}
+        />
       )}
       <Confirmed
         id="programs"
@@ -143,8 +147,7 @@ function Confirmed({
   );
 }
 
-/** What came of the last Try; and of the last Stop, with when what it was to stop was confirmed. */
-type Tried = "pending" | { readonly why: string } | { readonly ran: TryProgramResponse };
+/** What came of the last Stop, with when what it was to stop was confirmed. */
 type Stopping = "pending" | { readonly why: string; readonly of: string | undefined };
 
 interface ProgramProps {
@@ -157,7 +160,7 @@ interface ProgramProps {
 function Program({ program, mayAct, heading }: ProgramProps) {
   const actions = useProgramActions();
   const [isOpen, setOpen] = useState(false);
-  const [run, setRun] = useState<Tried | null>(null);
+  const trial = useTry(() => actions.tryNow(program.id));
   const [stopping, setStopping] = useState<Stopping | null>(null);
   const { id: name, file, timeLimitSeconds } = program;
   const { said, read, runs } = standing(program);
@@ -165,24 +168,16 @@ function Program({ program, mayAct, heading }: ProgramProps) {
   const confirmedAt = program.confirmation?.at;
   // Once the row shows another confirmation, or none, what came of a Stop is of the past.
   const refused = stopping !== "pending" && stopping?.of === confirmedAt ? stopping : null;
-  const ran = run !== null && run !== "pending" && "ran" in run ? run.ran : null;
 
   const stop = () => {
     setStopping("pending");
     actions.stop(name).then(
       () => {
         setStopping(null);
-        setRun((last) => (last === "pending" ? last : null));
+        trial.clear();
         heading.current?.focus();
       },
       (error: unknown) => setStopping({ why: notStopped(name, error), of: confirmedAt }),
-    );
-  };
-  const tryNow = () => {
-    setRun("pending");
-    actions.tryNow(name).then(
-      (answer) => setRun({ ran: answer }),
-      (error: unknown) => setRun({ why: messageOf(error) }),
     );
   };
 
@@ -209,9 +204,9 @@ function Program({ program, mayAct, heading }: ProgramProps) {
         {runs && mayAct && (
           <Button
             aria-label={`Try, ${name}`}
-            isPending={run === "pending"}
+            isPending={trial.run === "pending"}
             isDisabled={stopping === "pending"}
-            onPress={tryNow}
+            onPress={trial.start}
           >
             Try
           </Button>
@@ -227,14 +222,7 @@ function Program({ program, mayAct, heading }: ProgramProps) {
         )}
       </div>
       <Refused by={refused} />
-      <Refused by={run} />
-      <div role="status">{ran !== null && <p>{tried(ran)}</p>}</div>
-      {ran !== null && (
-        <>
-          <Output label="Output" text={ran.stdout} />
-          <Output label="Errors" text={ran.stderr} />
-        </>
-      )}
+      <TryOutcome run={trial.run} />
       <ProgramSheet name={name} mayAct={mayAct} isOpen={isOpen} onOpenChange={setOpen} />
     </li>
   );
@@ -244,26 +232,6 @@ function Program({ program, mayAct, heading }: ProgramProps) {
 function notStopped(name: string, error: unknown): string {
   const { refused, unknown } = stopWords(name);
   return `${typeof refusalOf(error).code === "string" ? refused : unknown}: ${messageOf(error)}`;
-}
-
-/** Why a Try or a Stop didn't happen, if it was refused. */
-function Refused({ by }: { by: Tried | Stopping | null }) {
-  if (by === null || by === "pending" || !("why" in by)) return null;
-  return (
-    <p role="alert" className="settings-problem">
-      {by.why}
-    </p>
-  );
-}
-
-function Output({ label, text }: { label: string; text: string }) {
-  const scroll = useScrollFocus();
-  if (text === "") return null;
-  return (
-    <div className="program-output" role="group" aria-label={label} {...scroll}>
-      <pre className="program-text">{text}</pre>
-    </div>
-  );
 }
 
 /** Each opens to the id of its device, as `bazhen devices revoke` takes it whole. */

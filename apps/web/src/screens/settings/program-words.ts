@@ -137,6 +137,10 @@ export function standing(program: ProgramRow): Standing {
   return { ...words[state], runs };
 }
 
+/** Where the person's rules for the approver go: beside `listFile`, the list of who is asked. */
+export const rulesFile = (listFile: string | null) =>
+  `${listFile?.slice(0, listFile.lastIndexOf("/") + 1) ?? ""}prompts/approver.md`;
+
 /** How a try ended. */
 export function tried({ exitCode, problem }: TryProgramResponse): string {
   if (problem !== null) return `The try failed: ${problem}.`;
