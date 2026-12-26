@@ -1,3 +1,4 @@
+import { followFocusRing } from "@bazhen/web-ui/focus-ring.ts";
 import { startPageFaces } from "@bazhen/web-ui/font.ts";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
@@ -40,6 +41,7 @@ const browserEnv = (): ClientEnv => ({
   log: (message, detail) => console.warn(message, detail),
 });
 
+followFocusRing({ window, root: document.documentElement });
 startPageFaces();
 followPresses();
 

@@ -56,9 +56,10 @@
   text-align: start;
 }
 
-/* The room the field's focus ring takes, which the dialog's scrolling body would cut. */
+/* The room the field's outline takes in forced colours, which the dialog's scrolling body would
+   cut. */
 .project-filter {
-  padding: calc(var(--focus-ring-width) + var(--focus-ring-offset));
+  padding: var(--space-4);
 }
 
 .project-list {
@@ -91,18 +92,21 @@
   background: var(--color-surface-hover);
 }
 
-.project-row[aria-current] {
-  box-shadow: var(--selection-edge);
-  background: var(--color-surface-selected);
+/* The grey itself goes where the keyboard is, with no ring. */
+.project-list:not(:has(.project-row:focus-visible)) > li > .project-row[aria-current],
+.project-held > .project-row[aria-current],
+.project-row:focus-visible {
+  background: var(--selection-ground);
 }
 
-.project-row[aria-current]:hover {
+.project-list:not(:has(.project-row:focus-visible)) > li > .project-row[aria-current]:hover {
   background: var(--color-surface-selected-hover);
 }
 
-.project-row:focus-visible {
-  outline: var(--focus-ring-width) solid var(--color-focus-ring);
-  outline-offset: var(--focus-ring-offset);
+@media (forced-colors: none) {
+  .project-row:focus-visible {
+    outline: none;
+  }
 }
 
 .project-row-name {

@@ -25,6 +25,12 @@
       "hover": {
         "$value": "{color.well.5}"
       },
+      "selected": {
+        "$value": { "colorSpace": "oklch", "components": [0.375, 0.014, 200], "hex": "#394344" }
+      },
+      "focus-ring": {
+        "$value": { "colorSpace": "oklch", "components": [0.56, 0.012, 200], "hex": "#6d7777" }
+      },
       "bright": {
         "$value": "{color.well.12}"
       },

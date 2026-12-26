@@ -118,22 +118,16 @@
 
 .start-agent-projects > input {
   border: 0;
-  border-block-end: var(--stroke-hairline) solid var(--color-border-strong);
+  border-block-end: var(--stroke-hairline) solid var(--color-border);
   border-radius: 0;
   padding-inline: var(--space-12);
-}
-
-/* Inside its edge, as the list clips what is drawn past it. */
-.start-agent-projects > input:focus-visible {
-  outline: var(--focus-ring-width) solid var(--color-focus-ring);
-  outline-offset: calc(-1 * var(--focus-ring-width));
 }
 
 .start-agent-projects > ul {
   overflow-y: auto;
   max-block-size: 220px;
   margin: 0;
-  /* The room a row's focus ring takes, which the list would cut. */
+  /* The room a row's outline takes in forced colours, which the list would cut. */
   padding: var(--space-4);
   scroll-padding-block: var(--space-4);
   list-style: none;
@@ -172,12 +166,19 @@
   background: var(--color-surface-hover);
 }
 
-.start-agent-projects li > button[aria-current] {
-  box-shadow: var(--selection-edge);
-  background: var(--color-surface-selected);
+/* As in the project switcher's list, the grey goes where the keyboard is. */
+.start-agent-projects:not(:has(li > button:focus-visible)) li > button[aria-current],
+.start-agent-projects li > button:focus-visible {
+  background: var(--selection-ground);
 }
 
-.start-agent-projects li > button[aria-current]:hover {
+@media (forced-colors: none) {
+  .start-agent-projects li > button:focus-visible {
+    outline: none;
+  }
+}
+
+.start-agent-projects:not(:has(li > button:focus-visible)) li > button[aria-current]:hover {
   background: var(--color-surface-selected-hover);
 }
 
@@ -275,8 +276,7 @@
 }
 
 .start-agent-role:has(:checked) {
-  box-shadow: var(--selection-edge);
-  background: var(--color-surface-selected);
+  background: var(--selection-ground);
 }
 
 .start-agent-role input {
@@ -375,6 +375,11 @@
 }
 
 @media (forced-colors: active) {
+  /* Inside its edge, as the list clips what is drawn past it. */
+  .start-agent-projects > input:focus-visible {
+    outline-offset: calc(-1 * var(--focus-ring-width));
+  }
+
   .start-agent-projects li > button[aria-current] {
     outline: var(--focus-ring-width) solid Highlight;
     outline-offset: calc(-1 * var(--focus-ring-width));

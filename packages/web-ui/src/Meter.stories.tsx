@@ -21,6 +21,7 @@ export const Ends = () =>
 /** On the selected row's fill, where the track must still show. */
 export const OnSelectedRow = () => (
   <div
+    data-current
     style={{ display: "grid", gap: "var(--space-8)", background: "var(--color-surface-selected)" }}
   >
     {(["neutral", "caution", "attention"] as const).map((tone) => (

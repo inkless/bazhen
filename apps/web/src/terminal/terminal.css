@@ -7,9 +7,9 @@
 
 /* The page may be in the other theme, so what is selected or focused here takes the terminal's. */
 [data-terminal] {
-  --selection-edge: inset 0 0 0 var(--stroke-selection) var(--color-terminal-tone-accent);
+  --selection-ground: var(--color-terminal-selected);
   --selection-fill: var(--color-terminal-tone-accent);
-  --color-focus-ring: var(--color-terminal-bright);
+  --color-focus-ring: var(--color-terminal-focus-ring);
 }
 
 /* The innermost of a terminal's surfaces clears the screen's foot, so that a terminal does it in the
@@ -202,6 +202,8 @@
 }
 
 [data-terminal] .terminal-live .button {
+  --focus-ring-offset: var(--focus-ring-offset-filled);
+
   border-color: var(--color-terminal-bright);
   border-radius: var(--radius-pill);
   background: var(--color-terminal-bright);

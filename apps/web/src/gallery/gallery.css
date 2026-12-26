@@ -64,14 +64,8 @@
   letter-spacing: var(--typography-body-sm-letter-spacing);
 }
 
-/* Within the current entry's edge, so both are seen. */
-.gallery-index a:focus-visible {
-  outline-offset: calc(-1 * (var(--focus-ring-width) + var(--focus-ring-offset)));
-}
-
 .gallery-index a[aria-current] {
-  box-shadow: var(--selection-edge);
-  background: var(--color-surface-selected);
+  background: var(--selection-ground);
   color: var(--color-text);
 }
 
@@ -94,10 +88,6 @@
   flex-direction: column;
   gap: var(--space-16);
   padding: var(--space-16);
-}
-
-.gallery-content:focus-visible {
-  outline-offset: calc(-1 * var(--focus-ring-width));
 }
 
 /* A hash scrolls to either: each stops clear of the edge, and the heading at the very top. */
@@ -152,6 +142,14 @@
 
 /* Forced colours drop the shadow that marks the current entry. */
 @media (forced-colors: active) {
+  .gallery-index a:focus-visible {
+    outline-offset: calc(-1 * (var(--focus-ring-width) + var(--focus-ring-offset)));
+  }
+
+  .gallery-content:focus-visible {
+    outline-offset: calc(-1 * var(--focus-ring-width));
+  }
+
   .gallery-index a[aria-current] {
     outline: var(--focus-ring-width) solid Highlight;
     outline-offset: calc(-1 * var(--focus-ring-width));

@@ -69,7 +69,7 @@ function HeldProjects({ current }: { current: Project }) {
       {keyed.map((project) => (
         <li
           key={project.id}
-          className="project-row"
+          className="project-row picks"
           aria-current={project.id === current.id ? "true" : undefined}
         >
           <span className="project-row-name">{project.name}</span>
@@ -208,7 +208,7 @@ export function ProjectSwitcher({
               <li key={project.id}>
                 <button
                   type="button"
-                  className="project-row"
+                  className="project-row picks"
                   aria-current={project.id === current.id ? "true" : undefined}
                   onClick={() => choose(project)}
                 >

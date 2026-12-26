@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { cssDeclarations } from "../packages/web-ui/src/token-sheet.ts";
 import { isMain } from "./is-main.ts";
 import { type Area, MATRIX } from "./lint-config.ts";
-import { selectionFailures } from "./selection-marks.ts";
+import { ringFailures, selectionFailures } from "./selection-marks.ts";
 import {
   SIGNAL_CHOKEPOINTS,
   allowedSignalFailures,
@@ -1075,7 +1075,7 @@ function checkSelections(): void {
   const sheets = STORY_DIRS.flatMap((dir) => filesUnder(dir.slice(0, -1))).filter((f) =>
     f.endsWith(".css"),
   );
-  failures.push(...selectionFailures(sourcesOf(sheets)));
+  failures.push(...selectionFailures(sourcesOf(sheets)), ...ringFailures(sourcesOf(sheets)));
 }
 
 /** Every check `make check` runs, in order. */

@@ -12,7 +12,7 @@
         "$value": "{color.neutral.4}"
       },
       "selected": {
-        "$value": { "colorSpace": "oklch", "components": [0.931, 0.023, 269.4], "hex": "#e2e8f8" }
+        "$value": { "colorSpace": "oklch", "components": [0.85, 0.007, 118], "hex": "#cdcec9" }
       },
       "raised": {
         "$value": "{color.white}"
@@ -20,8 +20,12 @@
       "rail": {
         "$value": "{color.neutral.3}"
       },
+      "sunken": {
+        "$description": "The track a segmented control's choices lie in.",
+        "$value": { "colorSpace": "oklch", "components": [0.935, 0.006, 118], "hex": "#e9eae6" }
+      },
       "selected-hover": {
-        "$value": { "colorSpace": "oklch", "components": [0.924, 0.036, 266.7], "hex": "#dbe6ff" }
+        "$value": { "colorSpace": "oklch", "components": [0.83, 0.008, 118], "hex": "#c7c8c2" }
       }
     },
     "border": {
@@ -81,10 +85,51 @@
     "link": {
       "$value": "{color.blue.9}"
     },
+    "on-selected": {
+      "$description": "Text and icons on `color.surface.selected`, a stronger ground than the others, where the usual ones fall under 4.5:1.",
+      "muted": {
+        "$value": "{color.text.secondary}"
+      },
+      "tone": {
+        "neutral": {
+          "$value": "{color.text.secondary}"
+        },
+        "accent": {
+          "$value": { "colorSpace": "oklch", "components": [0.42, 0.15, 262], "hex": "#1a469d" }
+        },
+        "positive": {
+          "$value": { "colorSpace": "oklch", "components": [0.42, 0.095, 160], "hex": "#005c3b" }
+        },
+        "caution": {
+          "$value": { "colorSpace": "oklch", "components": [0.42, 0.093, 67], "hex": "#6e4100" }
+        },
+        "attention": {
+          "$value": { "colorSpace": "oklch", "components": [0.45, 0.165, 33], "hex": "#9c1e01" }
+        },
+        "danger": {
+          "$value": "{color.on-selected.tone.attention}"
+        }
+      },
+      "role": {
+        "purple": {
+          "$value": "{color.role.purple}"
+        },
+        "pink": {
+          "$value": "{color.role.pink}"
+        },
+        "cyan": {
+          "$value": {
+            "colorSpace": "oklch",
+            "components": [0.397, 0.033, 208.9],
+            "hex": "#314c50"
+          }
+        }
+      }
+    },
     "focus-ring": {
-      "$description": "The keyboard focus ring, in the text's colour, so it isn't taken for the accent edge of a selected thing. `on-inverse` is the ring on a `color.inverse` fill, such as a toast's buttons.",
+      "$description": "The ring Tab and a list's arrows draw: a light grey line. `on-inverse` is the ring on a `color.inverse` fill, such as a toast's buttons.",
       "$root": {
-        "$value": "{color.text.$root}"
+        "$value": { "colorSpace": "oklch", "components": [0.6, 0.01, 118], "hex": "#7f817a" }
       },
       "on-inverse": {
         "$value": "{color.on-inverse}"
@@ -187,6 +232,10 @@
         },
         "solid-hover": {
           "$value": { "colorSpace": "oklch", "components": [0.564, 0.192, 32.7], "hex": "#ce371a" }
+        },
+        "solid-current": {
+          "$description": "The fill of the link to Needs you on its own page, a step darker.",
+          "$value": { "colorSpace": "oklch", "components": [0.4, 0.136, 32.8], "hex": "#811f0c" }
         },
         "on-solid": {
           "$value": "{color.neutral.1}"
@@ -693,20 +742,21 @@
     "hairline": {
       "$description": "A border or a divider: a surface's edge, a field's, a row's rule.",
       "$value": { "value": 1, "unit": "px" }
-    },
-    "selection": {
-      "$description": "The edge all round a selected row or tab, so it differs from a hover by shape as well as fill.",
-      "$value": { "value": 1.5, "unit": "px" }
     }
   },
   "focus": {
     "ring": {
       "$type": "dimension",
       "width": {
-        "$value": { "value": 2, "unit": "px" }
+        "$value": { "value": 1.5, "unit": "px" }
       },
       "offset": {
-        "$value": { "value": 2, "unit": "px" }
+        "$description": "Over the control's own edge.",
+        "$value": { "value": -1, "unit": "px" }
+      },
+      "offset-filled": {
+        "$description": "Just outside a control with a fill or a strong edge, on which the ring would be lost.",
+        "$value": { "value": 1, "unit": "px" }
       }
     }
   },

@@ -18,9 +18,10 @@ export const Labelled = () =>
     </Case>
   ));
 
-/** On the selected row's fill, the darkest surface a lamp sits on. */
+/** On the selected row's ground, the strongest a lamp sits on. */
 export const OnSelectedRow = () => (
   <div
+    data-current
     style={{ display: "grid", gap: "var(--space-8)", background: "var(--color-surface-selected)" }}
   >
     {LAMP_STATES.map((state) => (

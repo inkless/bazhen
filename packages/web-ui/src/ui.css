@@ -9,11 +9,33 @@
   --edge-left: env(safe-area-inset-left, 0px);
 }
 
-/* How what is selected, current or on is drawn, everywhere: a row, a tab or a link by the edge, a
-   switch or a button by the fill (docs/standards/ui.md § Interactive widgets). */
+/* How what is picked, current or on is drawn, everywhere: a row, a tab, a link or a choice by a grey
+   ground, a switch or a held button by the fill (docs/standards/ui.md § Interactive widgets). */
 :root {
-  --selection-edge: inset 0 0 0 var(--stroke-selection) var(--color-accent);
+  --selection-ground: var(--color-surface-selected);
   --selection-fill: var(--color-accent);
+}
+
+/* What is drawn on that ground takes the colours made for it. `.picks` is on a row whose picked
+   state is that of something in it, or its focus. A switch or a checkbox that is on has no ground. */
+:where(
+  [data-current],
+  [data-selected]:not(.switch, .checkbox, :has(> .switch, > .checkbox)),
+  [aria-current],
+  .command-palette-item[data-focused],
+  .picks:focus-visible,
+  .picks:has(:checked, [aria-current])
+) {
+  --color-text-muted: var(--color-on-selected-muted);
+  --color-tone-neutral-fg: var(--color-on-selected-tone-neutral);
+  --color-tone-accent-fg: var(--color-on-selected-tone-accent);
+  --color-tone-positive-fg: var(--color-on-selected-tone-positive);
+  --color-tone-caution-fg: var(--color-on-selected-tone-caution);
+  --color-tone-attention-fg: var(--color-on-selected-tone-attention);
+  --color-tone-danger-fg: var(--color-on-selected-tone-danger);
+  --color-role-purple: var(--color-on-selected-role-purple);
+  --color-role-pink: var(--color-on-selected-role-pink);
+  --color-role-cyan: var(--color-on-selected-role-cyan);
 }
 
 /* The keyboard covers the home indicator. */
@@ -38,9 +60,50 @@ h3 {
   font-weight: var(--font-weight-bold);
 }
 
-:focus-visible {
-  outline: var(--focus-ring-width) solid var(--color-focus-ring);
+/* The focus ring, and the one place that says when it is drawn: focus-ring.ts marks the root while
+   Tab or a list's arrows are what moved focus last (docs/standards/ui.md § Tokens, Focus). A row
+   that draws the ring of a link inside it draws this same line. */
+:root {
+  --focus-ring-style: none;
+}
+
+:root[data-focus-ring] {
+  --focus-ring-style: solid;
+}
+
+:where(:focus-visible, [data-focus-visible]):where(:not(.switch, .checkbox)),
+:is(.switch[data-focus-visible] .switch-track, .checkbox[data-focus-visible] .checkbox-box) {
+  outline: var(--focus-ring-width) var(--focus-ring-style) var(--color-focus-ring);
   outline-offset: var(--focus-ring-offset);
+}
+
+/* What has a fill or a strong edge, which would hide a ring on it. */
+:where(
+  .button-primary,
+  .button-attention,
+  .button-danger,
+  .toggle-button,
+  .switch-track,
+  .checkbox-box,
+  select,
+  input:is([type="checkbox"], [type="radio"])
+) {
+  --focus-ring-offset: var(--focus-ring-offset-filled);
+}
+
+/* What is typed in has its caret, and a ring round a whole region says nothing. */
+@media (forced-colors: none) {
+  :where(
+    input:not([type="checkbox"], [type="radio"]),
+    textarea,
+    main,
+    nav,
+    aside,
+    section,
+    .dialog-body
+  ):focus-visible {
+    outline: none;
+  }
 }
 
 button,
@@ -102,6 +165,13 @@ pre {
 
 /* Forced colours drop backgrounds, so anything a background alone marks needs a border too. */
 @media (forced-colors: active) {
+  :root {
+    --focus-ring-style: solid;
+    --focus-ring-width: 2px;
+    --focus-ring-offset: 2px;
+    --focus-ring-offset-filled: 2px;
+  }
+
   :focus-visible {
     outline-color: Highlight;
   }
@@ -188,12 +258,6 @@ pre {
   }
 }
 
-.button[data-focus-visible],
-.segment[data-focus-visible] {
-  outline: var(--focus-ring-width) solid var(--color-focus-ring);
-  outline-offset: var(--focus-ring-offset);
-}
-
 .button-primary {
   border-color: var(--color-inverse);
   background: var(--color-inverse);
@@ -272,7 +336,8 @@ pre {
   cursor: default;
 }
 
-/* A search field: its icon and clear button sit inside the box, which takes the input's border. */
+/* A search field: its icon and clear button sit inside the box. Its edge is quiet, with the caret in
+   it or not, as its icon and its words say what it is, and a bright one would look like the focus. */
 .search-field {
   display: flex;
   flex-direction: column;
@@ -289,20 +354,16 @@ pre {
   align-items: center;
   gap: var(--space-4);
   padding-inline: var(--space-8) 0;
-  border: var(--stroke-hairline) solid var(--color-border-strong);
+  border: var(--stroke-hairline) solid var(--color-border);
   border-radius: var(--radius-xs);
   background: var(--color-bg);
   color: var(--color-text-muted);
 }
 
-.search-box:focus-within {
-  outline: var(--focus-ring-width) solid var(--color-focus-ring);
-  outline-offset: var(--focus-ring-offset);
-}
-
 @media (forced-colors: active) {
   .search-box:focus-within {
-    outline-color: Highlight;
+    outline: var(--focus-ring-width) solid Highlight;
+    outline-offset: var(--focus-ring-offset);
   }
 }
 
@@ -379,15 +440,13 @@ pre {
   position: relative;
 }
 
-/* The mockup's track, the rail's colour. The chosen segment is the accent fill rather than the
-   mockup's raised thumb, which in dark is 1.07:1 on the track. */
+/* A sunken track, on which the chosen segment is the picked grey. */
 .segmented {
   display: inline-flex;
-  gap: var(--space-4);
   width: fit-content;
-  padding: var(--space-4);
+  padding: var(--space-2);
   border-radius: var(--radius-l);
-  background: var(--color-surface-rail);
+  background: var(--color-surface-sunken);
 }
 
 .segment {
@@ -410,8 +469,8 @@ pre {
 }
 
 .segment[data-selected] {
-  background: var(--selection-fill);
-  color: var(--color-on-accent);
+  background: var(--selection-ground);
+  color: var(--color-text);
 }
 
 /* As every disabled control; a disabled control is exempt from contrast. */
@@ -491,9 +550,10 @@ pre {
 }
 
 /* Inside the body's edge, as the modal clips what is drawn past its sides. */
-.dialog-body:focus-visible {
-  outline: var(--focus-ring-width) solid var(--color-focus-ring);
-  outline-offset: calc(-1 * var(--focus-ring-width));
+@media (forced-colors: active) {
+  .dialog-body:focus-visible {
+    outline-offset: calc(-1 * var(--focus-ring-width));
+  }
 }
 
 .dialog-title {
@@ -560,7 +620,7 @@ pre {
   padding: 0 var(--space-8) 0 var(--space-10);
   border: 0;
   border-radius: var(--radius-pill);
-  background: var(--color-surface-selected);
+  background: var(--color-tone-accent-subtle);
   color: var(--color-accent);
   font: var(--typography-label);
   letter-spacing: var(--typography-label-letter-spacing);
@@ -569,11 +629,6 @@ pre {
 
 .command-palette-chip > .icon {
   color: var(--color-text-muted);
-}
-
-.command-palette-chip[data-focus-visible] {
-  outline: var(--focus-ring-width) solid var(--color-focus-ring);
-  outline-offset: var(--focus-ring-offset);
 }
 
 .command-palette-field {
@@ -588,7 +643,7 @@ pre {
   height: 44px;
   box-sizing: border-box;
   padding: 0 var(--space-12);
-  border: var(--stroke-hairline) solid var(--color-border-strong);
+  border: var(--stroke-hairline) solid var(--color-border);
   border-radius: var(--radius-m);
   background: var(--color-bg);
   color: var(--color-text);
@@ -598,11 +653,6 @@ pre {
 
 .command-palette-input::placeholder {
   color: var(--color-text-muted);
-}
-
-.command-palette-input[data-focused] {
-  outline: var(--focus-ring-width) solid var(--color-focus-ring);
-  outline-offset: calc(-1 * var(--focus-ring-width));
 }
 
 .command-palette-head > .button {
@@ -641,8 +691,7 @@ pre {
 }
 
 .command-palette-item[data-focused] {
-  background: var(--color-surface-selected);
-  box-shadow: var(--selection-edge);
+  background: var(--selection-ground);
 }
 
 .command-palette-kind {
@@ -703,6 +752,11 @@ pre {
 }
 
 @media (forced-colors: active) {
+  .command-palette-input:focus {
+    outline: var(--focus-ring-width) solid Highlight;
+    outline-offset: calc(-1 * var(--focus-ring-width));
+  }
+
   .command-palette-item[data-focused] {
     outline: var(--focus-ring-width) solid Highlight;
     outline-offset: calc(-1 * var(--focus-ring-width));
@@ -811,7 +865,8 @@ pre {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-4);
-  /* The room a tab's focus ring takes, which a row that pans, or the window's edge, would cut. */
+  /* The room a tab's outline takes in forced colours, which a row that pans, or the window's edge,
+     would cut. */
   padding: var(--space-4);
   scroll-padding-inline: var(--space-4);
   border-bottom: var(--stroke-hairline) solid var(--color-border-strong);
@@ -823,32 +878,24 @@ pre {
   gap: var(--space-4);
   min-height: var(--size-hit-min);
   padding: 0 var(--space-8);
-  border-radius: var(--radius-s);
+  border-radius: var(--radius-m);
   color: var(--color-text-muted);
   font: var(--typography-label);
   letter-spacing: var(--typography-label-letter-spacing);
   cursor: pointer;
-  outline: none;
 }
 
 .tab[data-hovered] {
   background: var(--color-surface-hover);
 }
 
-/* The selected row's tint and edge, as everywhere a selection is drawn. */
 .tab[data-selected] {
-  box-shadow: var(--selection-edge);
-  background: var(--color-surface-selected);
+  background: var(--selection-ground);
   color: var(--color-text);
 }
 
 .tab[data-selected][data-hovered] {
   background: var(--color-surface-selected-hover);
-}
-
-.tab[data-focus-visible] {
-  outline: var(--focus-ring-width) solid var(--color-focus-ring);
-  outline-offset: var(--focus-ring-offset);
 }
 
 /* One row: the tabs give way, and what follows them doesn't. */
@@ -1095,11 +1142,6 @@ pre {
   background: var(--color-surface-hover);
 }
 
-:is(.switch[data-focus-visible] .switch-track, .checkbox[data-focus-visible] .checkbox-box) {
-  outline: var(--focus-ring-width) solid var(--color-focus-ring);
-  outline-offset: var(--focus-ring-offset);
-}
-
 :is(.switch, .checkbox)[data-disabled] {
   cursor: default;
 }
@@ -1243,7 +1285,6 @@ pre {
   border-radius: var(--radius-xs);
   color: var(--color-text);
   cursor: default;
-  outline: none;
 }
 
 .menu-item-check {
@@ -1272,11 +1313,6 @@ pre {
 .menu-item[data-focused],
 .menu-item[data-hovered] {
   background: var(--color-surface-hover);
-}
-
-.menu-item[data-focus-visible] {
-  outline: var(--focus-ring-width) solid var(--color-focus-ring);
-  outline-offset: calc(-1 * var(--focus-ring-width));
 }
 
 .menu-item[data-disabled] {

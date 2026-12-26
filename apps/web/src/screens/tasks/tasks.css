@@ -142,7 +142,7 @@
 }
 
 .task-row:has(.task-row-title:focus-visible) {
-  outline: var(--focus-ring-width) solid var(--color-focus-ring);
+  outline: var(--focus-ring-width) var(--focus-ring-style) var(--color-focus-ring);
   outline-offset: calc(-1 * var(--focus-ring-width));
 }
 
