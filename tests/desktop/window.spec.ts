@@ -189,32 +189,38 @@ test("says when Bazhen is too old to tell where its page is", async ({ desktop }
   ).toBeVisible();
 });
 
-test("lets the notice stand when the page keeps stopping", async ({ desktop }) => {
+test("opens a page again that stopped, and lets the notice stand when it stops again", async ({
+  desktop,
+}) => {
   const { origin } = await serve();
   const { app, page } = await desktop.launch(origin);
   await expect(page.getByRole("heading", { name: "Stand-in" })).toBeVisible();
-  // Of the window, as Playwright's page ends with its process. While it ends, it has none.
-  const heading = () =>
-    app
-      .evaluate(({ BrowserWindow }) =>
-        BrowserWindow.getAllWindows()[0]?.webContents.executeJavaScript(
-          "document.querySelector('h1').innerText",
-        ),
-      )
-      .catch(() => "none");
-  const crash = () =>
-    app.evaluate(({ BrowserWindow }) =>
-      BrowserWindow.getAllWindows()[0]?.webContents.forcefullyCrashRenderer(),
-    );
-  const says = (what: string) => expect.poll(heading, { intervals: [100] }).toBe(what);
-  await crash();
-  await says("Bazhen's page stopped working.");
-  await says("Stand-in");
-  await crash();
-  await says("Bazhen's page keeps stopping.");
+  // Told by main, as a page whose process is ending answers only once it has ended.
+  await app.evaluate(({ BrowserWindow }) => {
+    globalThis.went = [];
+    BrowserWindow.getAllWindows()[0]?.webContents.on("did-navigate", (_event, url) => {
+      globalThis.went.push(decodeURIComponent(url));
+    });
+  });
+  /** Where the window went last: a notice by its heading, a page by its address. */
+  const last = async () => {
+    const shown = (await app.evaluate(() => globalThis.went)).at(-1) ?? "nowhere";
+    return /<h1>(.*)<\/h1>/.exec(shown)?.[1] ?? shown;
+  };
+  // Chromium's own page for this: the process exits. A crash waits on the system's crash handler.
+  const stop = () =>
+    app.evaluate(({ BrowserWindow }) => {
+      BrowserWindow.getAllWindows()[0]
+        ?.webContents.loadURL("chrome://kill")
+        .catch(() => undefined);
+    });
+  await stop();
+  await expect.poll(last).toBe(`${origin}/`);
+  await stop();
+  await expect.poll(last).toBe("Bazhen's page keeps stopping.");
   // Time for the app to look twice more.
   await new Promise((resolve) => setTimeout(resolve, 5_000));
-  expect(await heading()).toBe("Bazhen's page keeps stopping.");
+  expect(await last()).toBe("Bazhen's page keeps stopping.");
 });
 
 test("brings the running window up when it is started again", async ({ desktop }) => {

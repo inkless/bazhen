@@ -115,6 +115,8 @@ type Recorded = { opened: string[]; counts: number[] };
 declare global {
   /** In the app: what it asked the system for. */
   var recorded: Recorded;
+  /** In the app: the pages the window went to, once a test asks for them. */
+  var went: string[];
   /** In the stand-in's page: the chords it was given. */
   var keys: string[];
 }
