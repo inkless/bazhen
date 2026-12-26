@@ -1528,84 +1528,92 @@ mod tests {
     }
 
     #[test]
-    fn closes_an_agent_for_the_agent_that_launched_it_and_records_who_closed_it() {
+    fn closes_any_agent_for_an_agent_itself_included_and_records_who_closed_it() {
         use crate::testing::stub_harness::{StubHarness, pull};
         let f = crate::agents::tests::stubbed(&StubHarness::new(pull()));
-        let launcher = f.launched_by(None, "k-1");
-        let [by_agent, by_human] = ["k-2", "k-3"].map(|key| f.launched_by(Some(&launcher), key));
-        let closed = [
-            commanded(&f, Some(&launcher), &by_agent, "close", &json!({})).0,
-            commanded(&f, None, &by_human, "close", &json!({})).0,
-        ];
-        let who = [
-            (by_agent.to_string(), launcher.to_string()),
-            (by_human.to_string(), "user".to_owned()),
-        ];
+        let [own, humans, by_human] = ["k-1", "k-2", "k-3"].map(|key| f.launched_by(None, key));
+        let anothers = f.launched_by(Some(&humans), "k-4");
+        let caller = f.launched_by(Some(&own), "k-5");
+        let close = |by, agent| commanded(&f, by, agent, "close", &json!({})).0;
+        let mut answered = vec![close(None, &by_human)];
+        let mut who = vec![(by_human.to_string(), "user".to_owned())];
+        for agent in [&anothers, &humans, &own, &caller] {
+            answered.push(close(Some(&caller), agent));
+            who.push((agent.to_string(), caller.to_string()));
+        }
         assert_eq!(
             (
-                closed,
+                answered,
                 closers(&f, "agent.closing"),
                 closers(&f, "agent.closed")
             ),
-            ([200, 200], who.to_vec(), who.to_vec())
+            (vec![200; 5], who.clone(), who)
         );
     }
 
-    #[test]
-    fn refuses_an_agent_the_close_of_any_agent_it_did_not_launch_itself_included() {
-        use crate::testing::stub_harness::{StubHarness, pull};
-        let f = crate::agents::tests::stubbed(&StubHarness::new(pull()));
-        let [caller, humans] = ["k-1", "k-2"].map(|key| f.launched_by(None, key));
-        let child = f.launched_by(Some(&caller), "k-3");
-        let grandchild = f.launched_by(Some(&child), "k-4");
-        let anothers = f.launched_by(Some(&humans), "k-5");
-        let close = |by, agent| commanded(&f, Some(by), agent, "close", &json!({}));
-        let refusal = (
-            403,
-            refused("forbidden", "an agent can close only an agent it launched"),
-        );
-        assert_eq!(
-            [
-                ("the human's", close(&caller, &humans)),
-                ("another's", close(&caller, &anothers)),
-                ("a grandchild", close(&caller, &grandchild)),
-                ("its launcher", close(&child, &caller)),
-                ("itself", close(&child, &child)),
-            ],
-            [
-                ("the human's", refusal.clone()),
-                ("another's", refusal.clone()),
-                ("a grandchild", refusal.clone()),
-                ("its launcher", refusal.clone()),
-                ("itself", refusal),
-            ]
-        );
-        assert_eq!(closers(&f, "agent.closing"), []);
+    /// The kinds of the events recorded as `by`'s, oldest first.
+    fn done_by(f: &crate::agents::tests::Fixture, by: &AgentId) -> Vec<String> {
+        let reader = f.store.reader().unwrap();
+        let events = reader.reads().events(0, 1000).unwrap();
+        let theirs = events.into_iter().filter(|e| e.actor == by.as_str());
+        theirs.map(|e| e.kind).collect()
     }
 
     #[test]
-    fn refuses_an_agent_every_other_command_on_an_agent_it_launched() {
+    fn starts_a_lost_agent_again_for_any_agent_recording_who_asked_and_whose_start_failed() {
         use crate::testing::stub_harness::{StubHarness, pull};
-        let f = crate::agents::tests::stubbed(&StubHarness::new(pull()));
-        let launcher = f.launched_by(None, "k-1");
-        let agent = f.launched_by(Some(&launcher), "k-2");
-        let before = f.types().len();
-        let ask = |command, extra| commanded(&f, Some(&launcher), &agent, command, &extra);
-        let refusal = |what: &str| {
-            (
-                403,
-                refused("forbidden", &format!("an agent can't {what} an agent")),
-            )
+        let asked = |refused: Option<crate::terminals::TerminalError>| {
+            let stub = StubHarness::new(pull()).resuming();
+            let (f, agent, generation) = crate::agents::restart::tests::lost(&stub);
+            let by = f.launched_by(None, "k-9");
+            f.fake().set(|state| state.creates_refused = refused);
+            let at = json!({ "generation": generation });
+            let (status, _) = commanded(&f, Some(&by), &agent, "relaunch", &at);
+            (status == 200, done_by(&f, &by))
         };
         assert_eq!(
+            [asked(None), asked(Some(crate::terminals::fake::refused())),],
             [
-                ask("signal", json!({ "signal": "SIGINT" })),
-                ask("respawn", json!({})),
-                ask("relaunch", json!({})),
-            ],
-            [refusal("signal"), refusal("respawn"), refusal("relaunch")]
+                (true, "agent.relaunched"),
+                (false, "agent.relaunch_rejected")
+            ]
+            .map(|(ok, then)| (
+                ok,
+                vec!["agent.relaunch_requested".to_owned(), then.to_owned()]
+            ))
         );
-        assert_eq!(f.types().len(), before);
+    }
+
+    #[test]
+    #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+    fn starts_an_exited_agent_again_and_signals_it_for_any_agent_recording_who_asked() {
+        bazhen_test_signal::require_sandbox().unwrap();
+        let stub =
+            crate::testing::stub_harness::StubHarness::new(crate::testing::stub_harness::pull())
+                .resuming();
+        let (f, agent, generation) = crate::agents::restart::tests::exited(&stub);
+        let by = f.launched_by(None, "k-9");
+        let ask = |command, extra| commanded(&f, Some(&by), &agent, command, &extra).0;
+        let answered = [
+            ask("respawn", json!({ "generation": generation })),
+            ask(
+                "signal",
+                json!({ "generation": generation + 1, "signal": "SIGINT" }),
+            ),
+        ];
+        assert_eq!(
+            (answered, done_by(&f, &by)),
+            (
+                [200, 200],
+                [
+                    "agent.respawn_requested",
+                    "agent.respawned",
+                    "agent.signalled"
+                ]
+                .map(str::to_owned)
+                .to_vec()
+            )
+        );
     }
 
     #[test]

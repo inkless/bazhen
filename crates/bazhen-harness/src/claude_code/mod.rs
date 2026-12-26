@@ -107,7 +107,7 @@ const APPROVAL_TIMEOUT_S: u32 = 22 * 24 * 60 * 60;
 /// The bazhen verbs an agent is taught, which run without a permission prompt: the daemon decides
 /// what each caller may do with them. Its admin verbs, and answering approvals, still ask; so
 /// `agents` is allowed verb by verb, since `agents launch` and `signal` are admin verbs. `close` is
-/// both: the daemon takes an agent's only on an agent it launched, and with no option.
+/// both: the daemon takes an agent's only with no option.
 const AGENT_VERBS: [&str; 10] = [
     "agents list",
     "agents whoami",

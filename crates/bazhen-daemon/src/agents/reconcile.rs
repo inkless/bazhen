@@ -957,7 +957,7 @@ mod tests {
             launcher_digest: None,
         };
         stopped_at(f, "agent.relaunch_requested", async move {
-            agents.relaunch(&id, &req, never).await
+            agents.relaunch(&id, &req, None, never).await
         });
     }
 
@@ -971,7 +971,7 @@ mod tests {
             launcher_digest: None,
         };
         stopped_at(f, "agent.respawn_requested", async move {
-            agents.respawn(&id, &req, never).await
+            agents.respawn(&id, &req, None, never).await
         });
     }
 
@@ -1252,11 +1252,11 @@ mod tests {
         let before = f.token_files().len();
         let mut answer = None;
         let events = recorded(&f, || {
-            answer = Some(runtime().block_on(f.agents.respawn(id, &req, replaced_now)));
+            answer = Some(runtime().block_on(f.agents.respawn(id, &req, None, replaced_now)));
         });
         // The new start's file is kept beside the last one's, which its close removes.
         let (files, held) = (f.token_files().len() - before, token_hash(&f, &agent));
-        let retried = runtime().block_on(f.agents.respawn(id, &req, replaced_now));
+        let retried = runtime().block_on(f.agents.respawn(id, &req, None, replaced_now));
         f.fake().set(|state| state.answers_unknown = false);
         let settled = recorded(&f, || reconciled(&f.restarted()));
         let now = agent_of(&f, &agent);
@@ -1302,7 +1302,7 @@ mod tests {
             theme: None,
             launcher_digest: None,
         };
-        let answer = runtime().block_on(f.agents.respawn(agent.as_str(), &req, replaced_now));
+        let answer = runtime().block_on(f.agents.respawn(agent.as_str(), &req, None, replaced_now));
         f.fake().set(|state| state.respawns_refused = None);
         ticked(&f);
         let rejected = (f.last("agent.respawn_rejected"), state(&f, &agent));
@@ -1357,7 +1357,7 @@ mod tests {
         let before = f.token_files().len();
         let mut answer = None;
         let events = recorded(&f, || {
-            answer = Some(runtime().block_on(f.agents.relaunch(id, &req, replaced_now)));
+            answer = Some(runtime().block_on(f.agents.relaunch(id, &req, None, replaced_now)));
         });
         let files = f.token_files().len() - before;
         f.fake().set(|state| state.creates_refused = None);
@@ -1503,7 +1503,7 @@ mod tests {
             launcher_digest: None,
         };
         let id = agent.as_str();
-        let answer = runtime().block_on(f.agents.respawn(id, &req, replaced_now));
+        let answer = runtime().block_on(f.agents.respawn(id, &req, None, replaced_now));
         f.fake().set(|state| state.answers_unknown = false);
         let closed_now =
             runtime().block_on(f.agents.close(id, &closing("c-1", generation, false), None));
@@ -1989,6 +1989,7 @@ mod tests {
                         fresh: None,
                         launcher_digest: None,
                     },
+                    None,
                     |_| -> BoxFuture<'static, ()> { Box::pin(async {}) },
                 )
                 .await

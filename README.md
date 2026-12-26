@@ -167,11 +167,9 @@ command must pass them on, and must end by replacing itself with Claude Code (`e
 script), or Bazhen can't tell the agent is up. Put no secret in `command`: it is shown in
 `bazhen doctor` and to other programs on this machine. After a change, press Reload in Settings; a
 launcher for Codex counts once the daemon is restarted. An agent keeps its launcher for every later
-start, and one whose launcher is gone from the file doesn't start until it is back. An agent can
-start others through a launcher only once you have asked for a start through it yourself, whether or
-not that start then worked, and again after its entry changes. A respawn or relaunch of yours counts
-once it has worked. It runs the entry as it is now, after showing you its command if you haven't
-started it as it is, and a start of yours is refused if the entry isn't as you were shown it. An
+start, and one whose launcher is gone from the file doesn't start until it is back. Every start runs
+the entry as it is now. One of yours shows you its command first if you haven't started it as it is,
+and is refused if the entry isn't as you were shown it. An agent's start is held to neither. An
 agent running through a launcher that starts others with a plain `--launch claude-code` gets Claude
 Code by itself: it names the launcher with `--launcher` to use it. A Claude Code agent started
 through a launcher doesn't report its cost or how full its memory is, and isn't given Bazhen's light
@@ -193,7 +191,7 @@ Bazhen can't show it asking you to sign in, and Codex may install its server fir
 command once in a terminal before you first launch through it. Name it by its full path if only your
 login shell finds it.
 
-Bazhen runs the command when you or an agent you allowed launches or respawns an agent through it
+Bazhen runs the command when you or an agent launches or respawns an agent through it
 and the server isn't up, and once by itself if the server goes away while agents are on it. If the
 server goes away again soon, its agents' activity says so: respawn one, or launch another through
 the launcher, to start it again. A restart of the daemon joins the server that is running. Mail to an agent waits while its server is
@@ -971,19 +969,18 @@ of hours are untried.
 A Claude Code agent runs `bazhen agents list`, `agents whoami`, `agents rename`, `agents send`,
 `agents wait`, `agents close`, every `bazhen tasks` verb, `bazhen inbox escalate`, `inbox withdraw`
 and `bazhen presets` without a permission prompt: the settings it starts with allow them, beside
-your own, and the daemon decides what each agent may do with them: it closes only an agent it
-launched, and with no option. Other `bazhen` commands still ask, the other `agents` verbs among
-them. It can send any file it can read, up to 1 MiB, with `--file` and `--brief-file`, without
-asking either. An agent starts others (`--launch` on `tasks create` and `tasks start`) in any
-folder, as you do, and in its own when it names none. The new agent is in its task's project,
-whatever its folder is called: a task an agent makes is in that agent's project, or else in its
-parent's. For a task in no project, it is in the project of the agent that starts it, or, when you
-do, in the project whose folder it starts in or under. An agent that messages another with Claude
-Code's own SendMessage instead of `bazhen agents send` shows the message on both agents' pages, as
-sent and with delivery not tracked: Bazhen sees it leave, never arrive. It is matched to the agent
-whose session answers to the name it was sent to, the name that agent was last started with. The web
-app lists both kinds under Agent messages in an agent's Details, with what Bazhen told it, but not
-what you sent it.
+your own, and the daemon decides what each agent may do with them: it closes any agent, but with no
+option. Other `bazhen` commands still ask, the other `agents` verbs among them. It can send any file
+it can read, up to 1 MiB, with `--file` and `--brief-file`, without asking either. An agent starts
+others (`--launch` on `tasks create` and `tasks start`) in any folder, as you do, and in its own
+when it names none. The new agent is in its task's project, whatever its folder is called: a task an
+agent makes is in that agent's project, or else in its parent's. For a task in no project, it is in
+the project of the agent that starts it, or, when you do, in the project whose folder it starts in
+or under. An agent that messages another with Claude Code's own SendMessage instead of `bazhen
+agents send` shows the message on both agents' pages, as sent and with delivery not tracked: Bazhen
+sees it leave, never arrive. It is matched to the agent whose session answers to the name it was
+sent to, the name that agent was last started with. The web app lists both kinds under Agent
+messages in an agent's Details, with what Bazhen told it, but not what you sent it.
 
 A Codex agent calls the same verbs as tools (`agents_list`, `tasks_start`, …) of `bazhen mcp`, an
 MCP server Bazhen gives each of its threads: a command in Codex's `workspace-write` sandbox can't
@@ -1172,7 +1169,7 @@ The verbs the web client's agent controls use, for a terminal or a script:
 | Command                                                                                                                                                         | Does                                                                                                                                                                                                                                                                                                                                                              |
 | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `bazhen agents launch claude-code\|codex\|<launcher> [--dir …] [--name …] [--project …] [--as …] [--compact-window <tokens>] [--model …] [--permission-mode …]` | Start an agent in `--dir`, else where the command runs, in the project `--project` names, else in the one whose folder that is in; `--compact-window` sets when its harness compacts, `--model` its model, and `--permission-mode` what it may do unasked (`ask`, `acceptEdits` or `plan` for Claude Code; `ask`, `auto` or `readOnly` for Codex), on every start |
-| `bazhen agents close <agent> [--confirm-busy] [--force]`                                                                                                        | Close it; `--confirm-busy` also ends what runs in its shells. An agent may close only an agent it launched, with neither option                                                                                                                                                                                                                                   |
+| `bazhen agents close <agent> [--confirm-busy] [--force]`                                                                                                        | Close it; `--confirm-busy` also ends what runs in its shells. An agent may close any agent, with neither option                                                                                                                                                                                                                                                   |
 | `bazhen agents respawn <agent>`                                                                                                                                 | Start an exited agent again, on its harness session                                                                                                                                                                                                                                                                                                               |
 | `bazhen agents relaunch <agent> [--fresh]`                                                                                                                      | Start a lost agent again on a new terminal; `--fresh` if its session can't resume                                                                                                                                                                                                                                                                                 |
 | `bazhen agents signal <agent> INT\|TERM\|HUP\|KILL`                                                                                                             | Send its process a signal, named with or without `SIG`                                                                                                                                                                                                                                                                                                            |
@@ -1190,10 +1187,11 @@ The verbs the web client's agent controls use, for a terminal or a script:
 | `bazhen worktrees remove <task> [--force]`                                                                                                                      | Take a task's worktree away, and its branch, where nothing would be lost; `--force` though something would                                                                                                                                                                                                                                                        |
 | `bazhen events follow [--after <event>]`                                                                                                                        | Each event as it happens, until Ctrl-C; it tries again while the daemon is away                                                                                                                                                                                                                                                                                   |
 
-All but `shells list`, which only reads, `agents close`, for an agent it launched, and those on
-worktrees are yours alone: the daemon refuses them to an agent, and the CLI prints its refusal. A command acts on the agent or shell as `/v1/state` shows it at that
-moment, by its id; if it moved on before the command arrived, the daemon refuses it as stale and
-the CLI doesn't send it again. Only a start whose call ended unanswered is asked after, as below.
+All but `shells list`, which only reads, `respawn`, `relaunch`, `signal`, a `close` with no option
+and those on worktrees are yours alone: the daemon refuses them to an agent, and the CLI prints its
+refusal. A command acts on the agent or shell as `/v1/state` shows it at that moment, by its id; if
+it moved on before the command arrived, the daemon refuses it as stale and the CLI doesn't send it
+again. Only a start whose call ended unanswered is asked after, as below.
 Each exits 0 when done (or there was nothing to do), 1 when refused, 2 on a
 mistake in the command line, with nothing sent, and 3 when no daemon is running. `--json` prints the
 CLI's reading of the daemon's answer: `{ agentId, eventIds }`, and a launch's `terminalId`; for a

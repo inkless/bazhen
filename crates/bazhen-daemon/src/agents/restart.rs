@@ -23,9 +23,9 @@ use bazhen_protocol::events::RuntimeRefPayload;
 use bazhen_protocol::ids::{AgentId, EnvironmentId, TerminalId};
 use bazhen_protocol::record::Record;
 use bazhen_protocol::shells::TuiTheme;
-use bazhen_store::{Actor, AgentChange, AgentLaunch, AgentTerminal, Writer as StoreWriter};
+use bazhen_store::{AgentChange, AgentLaunch, AgentTerminal, Writer as StoreWriter};
 
-use super::lifecycle::{Begun, Doing, append, asked, from_runtime, offers, recorded};
+use super::lifecycle::{Begun, Doing, append_as, asked, asker, from_runtime, offers, recorded};
 use super::prompts::Composed;
 use super::{
     AgentError, Agents, Through, check_launcher_shown, minted, reach_through, session_tag,
@@ -210,13 +210,15 @@ struct Command {
 /// A start again that started, to be recorded with its key's answer.
 struct Done {
     agent: AgentId,
+    /// Who asked for it, as the event says it.
+    by: String,
     /// `agent.respawned` or `agent.relaunched`.
     change: fn(AgentRestarted) -> AgentChange,
     /// The session it was bound to before it started.
     was: Option<String>,
     harness_name: Option<String>,
     prompt_hash: String,
-    /// The launcher it went through as it is now, which the person who asked says yes to.
+    /// The launcher it went through as it is now, where a person asked: they were shown it.
     launcher_digest: Option<String>,
     resumed: Resumed,
 }
@@ -243,7 +245,7 @@ impl Done {
             prompt_hash: Some(self.prompt_hash),
             launcher_digest: self.launcher_digest,
         });
-        let recorded = append(w, &self.agent, Actor::User, started)?;
+        let recorded = append_as(w, &self.agent, &self.by, started)?;
         // On the session it moved to instead, this isn't the one it is on.
         if let Some(model) = self.resumed.model.filter(|_| !moved) {
             limits::runs_on(w, &self.agent, model)?;
@@ -267,6 +269,7 @@ impl Agents {
         &self,
         id: &str,
         req: &RespawnAgentRequest,
+        by: Option<&AgentId>,
         replaced: F,
     ) -> Result<AgentCommandResponse, AgentError>
     where
@@ -290,14 +293,14 @@ impl Agents {
         let session = self.resumable(id, &launch, "")?;
         let channel = self.channel(&launch.server())?;
         let shown = req.launcher_digest.as_deref();
-        let (launcher, launcher_digest) = self.launched_through(id, &launch, shown).await?;
+        let (launcher, launcher_digest) = self.launched_through(id, &launch, by, shown).await?;
         let (prompt, prompt_file) = self.prompt_for(&agent, &launch).await?;
-        let (requesting, held_alone, resuming) =
-            (agent.clone(), self.held_alone(&launch), session.clone());
+        let (requesting, actor) = (agent.clone(), asker(by));
+        let (held_alone, resuming) = (self.held_alone(&launch), session.clone());
         let requested = self
             .write(move |w| {
                 refuse_taken(w, &requesting, &resuming, held_alone, "")?;
-                append(w, &requesting, Actor::User, AgentChange::RespawnRequested)
+                append_as(w, &requesting, &actor, AgentChange::RespawnRequested)
             })
             .await?;
         replaced(agent.clone()).await;
@@ -319,15 +322,16 @@ impl Agents {
             // Left requested, for the daemon to settle once it can tell.
             Err(failed) if failed.unknown() => Err(failed.answer(id)),
             Err(failed) => {
-                let rejecting = agent.clone();
+                let (rejecting, by) = (agent.clone(), asker(by));
                 let rejected = AgentChange::RespawnRejected(failed.respawn_rejected());
-                self.write(move |w| append(w, &rejecting, Actor::User, rejected))
+                self.write(move |w| append_as(w, &rejecting, &by, rejected))
                     .await?;
                 Err(failed.answer(id))
             }
             Ok(resumed) => {
                 let done = Done {
                     agent: agent.clone(),
+                    by: asker(by),
                     change: AgentChange::Respawned,
                     was: Some(session.id.clone()),
                     harness_name: launch.name.clone(),
@@ -351,6 +355,7 @@ impl Agents {
         &self,
         id: &str,
         req: &RelaunchAgentRequest,
+        by: Option<&AgentId>,
         replaced: F,
     ) -> Result<AgentCommandResponse, AgentError>
     where
@@ -374,7 +379,7 @@ impl Agents {
         // Known before anything happens, so it is refused with nothing recorded.
         let channel = self.channel(&launch.server())?;
         let shown = req.launcher_digest.as_deref();
-        let (launcher, launcher_digest) = self.launched_through(id, &launch, shown).await?;
+        let (launcher, launcher_digest) = self.launched_through(id, &launch, by, shown).await?;
         let session = if fresh {
             None
         } else {
@@ -385,7 +390,7 @@ impl Agents {
         let generation = generation + 1;
         let budget = Arc::clone(&self.deps.budget);
         let (held_alone, resuming) = (self.held_alone(&launch), session.cloned());
-        let requesting = agent.clone();
+        let (requesting, actor) = (agent.clone(), asker(by));
         let change = AgentChange::RelaunchRequested(AgentRelaunchRequested {
             terminal_id: terminal.clone(),
             generation,
@@ -404,7 +409,7 @@ impl Agents {
                     starting: reads.starting_terminals()?,
                 })?;
                 let environment = w.local_environment()?;
-                let requested = append(w, &requesting, Actor::User, change)?;
+                let requested = append_as(w, &requesting, &actor, change)?;
                 let size = reads.terminal_size(lost.as_str())?;
                 w.note_terminal_size(new.as_str(), size.0, size.1)?;
                 Ok((requested, environment, size))
@@ -430,15 +435,16 @@ impl Agents {
             // Left requested, for the daemon to settle once it can tell.
             Err(failed) if failed.unknown() => Err(failed.answer(id)),
             Err(failed) => {
-                let rejecting = agent.clone();
+                let (rejecting, by) = (agent.clone(), asker(by));
                 let rejected = AgentChange::RelaunchRejected(failed.relaunch_rejected());
-                self.write(move |w| append(w, &rejecting, Actor::User, rejected))
+                self.write(move |w| append_as(w, &rejecting, &by, rejected))
                     .await?;
                 Err(failed.answer(id))
             }
             Ok(resumed) => {
                 let done = Done {
                     agent: agent.clone(),
+                    by: asker(by),
                     change: AgentChange::Relaunched,
                     was: session_of(&launch),
                     harness_name: launch.name.clone(),
@@ -523,12 +529,14 @@ impl Agents {
         Err(AgentError::NotResumable(format!("{why}{instead}")))
     }
 
-    /// The launcher the agent was launched through, as `config.toml` has it now, and its digest;
-    /// refused unless it is as the person asking was `shown` it, or they have started it so.
+    /// The launcher the agent was launched through, as `config.toml` has it now. Where a
+    /// person asks, not the agent `by`, also its digest, and refused unless it is as they were
+    /// `shown` it, or they have started it so.
     async fn launched_through(
         &self,
         id: &str,
         launch: &AgentLaunch,
+        by: Option<&AgentId>,
         shown: Option<&str>,
     ) -> Result<(Option<Launcher>, Option<String>), AgentError> {
         let found = self
@@ -539,6 +547,9 @@ impl Agents {
         let Some(found) = found else {
             return Ok((None, None));
         };
+        if by.is_some() {
+            return Ok((Some(found.launcher), None));
+        }
         let through = Through::of(&found, shown);
         self.write(move |w| check_launcher_shown(w.reads(), &through))
             .await?;
@@ -917,7 +928,7 @@ pub(crate) mod tests {
                 store.write(|w| {
                     w.append(&NewEvent::Agent {
                         agent: recorded,
-                        actor: Actor::System.as_str().to_owned(),
+                        actor: bazhen_store::Actor::System.as_str().to_owned(),
                         change,
                     })
                 })
@@ -1051,6 +1062,7 @@ pub(crate) mod tests {
             runtime().block_on(f.agents.respawn(
                 id,
                 &respawning("r-1", generation),
+                None,
                 recording(&f, &calls),
             ))
         });
@@ -1114,6 +1126,7 @@ pub(crate) mod tests {
         let refused = runtime().block_on(f.agents.respawn(
             id,
             &respawning("r-1", generation),
+            None,
             recording(&f, &calls),
         ));
         assert_eq!(
@@ -1152,6 +1165,7 @@ pub(crate) mod tests {
         let refused = runtime().block_on(f.agents.respawn(
             id,
             &respawning("r-1", generation),
+            None,
             recording(&f, &calls),
         ));
         let now = found(&f, &agent);
@@ -1194,6 +1208,7 @@ pub(crate) mod tests {
         let refused = runtime().block_on(f.agents.respawn(
             id,
             &respawning("r-1", generation),
+            None,
             recording(&f, &calls),
         ));
         assert_eq!(
@@ -1242,7 +1257,7 @@ pub(crate) mod tests {
                         store.write(|w| {
                             w.append(&bazhen_store::NewEvent::Agent {
                                 agent,
-                                actor: Actor::System.as_str().to_owned(),
+                                actor: bazhen_store::Actor::System.as_str().to_owned(),
                                 change: AgentChange::ExternalRefUpdated(
                                     bazhen_protocol::agent_events::AgentExternalRefUpdated {
                                         external_ref: moving,
@@ -1259,6 +1274,7 @@ pub(crate) mod tests {
         let answer = runtime().block_on(f.agents.respawn(
             agent.as_str(),
             &respawning("r-1", generation),
+            None,
             replaced,
         ));
         assert_eq!(
@@ -1300,11 +1316,13 @@ pub(crate) mod tests {
         let respawned = status(runtime().block_on(f.agents.respawn(
             id,
             &respawning("r-1", generation),
+            None,
             recording(&f, &Calls::default()),
         )));
         let relaunched = status(runtime().block_on(f.agents.relaunch(
             id,
             &relaunching("l-1", generation, None),
+            None,
             recording(&f, &Calls::default()),
         )));
         let then = found(&f, &agent).state;
@@ -1349,6 +1367,7 @@ pub(crate) mod tests {
             runtime().block_on(f.agents.relaunch(
                 id,
                 &relaunching("r-1", generation, None),
+                None,
                 recording(&f, &calls),
             ))
         });
@@ -1400,6 +1419,7 @@ pub(crate) mod tests {
             let failed = runtime().block_on(f.agents.relaunch(
                 agent.as_str(),
                 &relaunching("r-1", generation, None),
+                None,
                 recording(&f, &Calls::default()),
             ));
             let recorded = f.last("agent.relaunch_rejected")["detail"].to_string();
@@ -1430,6 +1450,7 @@ pub(crate) mod tests {
                 .block_on(f.agents.relaunch(
                     agent.as_str(),
                     &relaunching(key, generation, None),
+                    None,
                     recording(f, &Calls::default()),
                 ))
                 .unwrap();
@@ -1457,6 +1478,7 @@ pub(crate) mod tests {
             .block_on(f.agents.relaunch(
                 agent.as_str(),
                 &relaunching("r-1", generation, None),
+                None,
                 recording(&f, &Calls::default()),
             ))
             .unwrap();
@@ -1483,6 +1505,7 @@ pub(crate) mod tests {
             .block_on(f.agents.relaunch(
                 agent.as_str(),
                 &relaunching("r-1", generation, None),
+                None,
                 recording(&f, &calls),
             ))
             .unwrap();
@@ -1525,6 +1548,7 @@ pub(crate) mod tests {
                     launcher_digest: Some(gateway_digest(&["moved", "claude"])),
                     ..relaunching("r-1", generation, None)
                 },
+                None,
                 recording(&f, &Calls::default()),
             ))
             .unwrap();
@@ -1552,6 +1576,7 @@ pub(crate) mod tests {
             .block_on(f.agents.relaunch(
                 agent.as_str(),
                 &relaunching("r-1", generation, Some(true)),
+                None,
                 recording(&f, &Calls::default()),
             ))
             .unwrap();
@@ -1587,11 +1612,41 @@ pub(crate) mod tests {
                     launcher_digest: shown,
                     ..relaunching("r-1", generation, None)
                 },
+                None,
                 recording(&f, &Calls::default()),
             ));
             assert_eq!((relaunched, f.types().len()), (moved_unseen(), before));
             assert_eq!(stub.resumes_asked.lock().unwrap().len(), 0);
         }
+    }
+
+    #[test]
+    fn relaunches_an_agent_for_another_through_a_launcher_no_person_was_shown_recording_no_digest()
+    {
+        let stub = StubHarness::new(pull()).resuming();
+        let (f, agent, generation) = lost_behind_gateway(&stub);
+        let by = f.launched_by(None, "k-2");
+        let later = f
+            .agents
+            .restarted_naming(true, gateway(&["moved", "claude"]));
+        runtime()
+            .block_on(later.relaunch(
+                agent.as_str(),
+                &RelaunchAgentRequest {
+                    launcher_digest: Some(gateway_digest(&["moved", "claude"])),
+                    ..relaunching("r-1", generation, None)
+                },
+                Some(&by),
+                recording(&f, &Calls::default()),
+            ))
+            .unwrap();
+        let asked = stub.resumes_asked.lock().unwrap();
+        let (request, _) = asked.last().unwrap();
+        assert_eq!(
+            request.launcher.as_ref().unwrap().command,
+            ["moved", "claude"]
+        );
+        assert_eq!(f.last("agent.relaunched").get("launcherDigest"), None);
     }
 
     #[test]
@@ -1618,6 +1673,7 @@ pub(crate) mod tests {
                     launcher_digest: shown,
                     ..respawning("r-1", generation)
                 },
+                None,
                 recording(&f, &Calls::default()),
             ));
             assert_eq!((respawned, f.types().len()), (moved_unseen(), before));
@@ -1635,6 +1691,7 @@ pub(crate) mod tests {
         let refused = runtime().block_on(later.relaunch(
             id,
             &relaunching("r-1", generation, Some(true)),
+            None,
             recording(&f, &Calls::default()),
         ));
         assert_eq!(
@@ -1668,6 +1725,7 @@ pub(crate) mod tests {
             .block_on(f.agents.respawn(
                 agent.as_str(),
                 &respawning("r-1", generation),
+                None,
                 recording(&f, &Calls::default()),
             ))
             .unwrap();
@@ -1692,6 +1750,7 @@ pub(crate) mod tests {
         let answer = runtime().block_on(f.agents.relaunch(
             id,
             &relaunching("r-1", generation, Some(true)),
+            None,
             recording(&f, &Calls::default()),
         ));
         let started = created(&f, &agent).map(|(_, argv, at, _)| (argv == launched, at));
@@ -1728,6 +1787,7 @@ pub(crate) mod tests {
         let refused = runtime().block_on(f.agents.relaunch(
             id,
             &relaunching("r-1", generation, None),
+            None,
             recording(&f, &Calls::default()),
         ));
         assert_eq!(
@@ -1753,6 +1813,7 @@ pub(crate) mod tests {
         let refused = runtime().block_on(f.agents.relaunch(
             id,
             &relaunching("r-1", generation, None),
+            None,
             recording(&f, &calls),
         ));
         assert_eq!(
@@ -1789,6 +1850,7 @@ pub(crate) mod tests {
         let refused = runtime().block_on(f.agents.relaunch(
             agent.as_str(),
             &relaunching("r-1", generation, None),
+            None,
             recording(&f, &Calls::default()),
         ));
         assert!(matches!(refused, Err(AgentError::Limit(_))), "{refused:?}");
@@ -1821,6 +1883,7 @@ pub(crate) mod tests {
         let answer = runtime().block_on(f.agents.relaunch(
             agent.as_str(),
             &relaunching("r-1", generation, None),
+            None,
             recording(&f, &Calls::default()),
         ));
         let now = found(&f, &agent);
@@ -1897,6 +1960,7 @@ pub(crate) mod tests {
             runtime().block_on(f.agents.relaunch(
                 agent.as_str(),
                 &relaunching(key, generation, None),
+                None,
                 recording(&f, &Calls::default()),
             ))
         };
@@ -1988,6 +2052,7 @@ pub(crate) mod tests {
         let refused = runtime().block_on(f.agents.relaunch(
             id,
             &relaunching("l-1", generation, None),
+            None,
             recording(&f, &Calls::default()),
         ));
         assert_eq!(
@@ -2153,7 +2218,9 @@ pub(crate) mod tests {
             |agents, id, generation| {
                 Box::pin(async move {
                     agents
-                        .respawn(&id, &respawning("r-1", generation), |_| Box::pin(async {}))
+                        .respawn(&id, &respawning("r-1", generation), None, |_| {
+                            Box::pin(async {})
+                        })
                         .await
                 })
             },
@@ -2168,7 +2235,7 @@ pub(crate) mod tests {
             |agents, id, generation| {
                 Box::pin(async move {
                     agents
-                        .relaunch(&id, &relaunching("l-1", generation, None), |_| {
+                        .relaunch(&id, &relaunching("l-1", generation, None), None, |_| {
                             Box::pin(async {})
                         })
                         .await
@@ -2204,6 +2271,7 @@ pub(crate) mod tests {
             .block_on(f.agents.relaunch(
                 agent.as_str(),
                 &relaunching("r-1", generation, Some(true)),
+                None,
                 recording(&f, &Calls::default()),
             ))
             .unwrap();
@@ -2248,6 +2316,7 @@ pub(crate) mod tests {
             .block_on(f.agents.relaunch(
                 agent.as_str(),
                 &relaunching("r-1", generation, Some(true)),
+                None,
                 recording(&f, &Calls::default()),
             ))
             .unwrap();
@@ -2289,6 +2358,7 @@ pub(crate) mod tests {
             .block_on(f.agents.relaunch(
                 agent.as_str(),
                 &relaunching("r-1", generation, Some(true)),
+                None,
                 recording(&f, &Calls::default()),
             ))
             .unwrap();
@@ -2321,6 +2391,7 @@ pub(crate) mod tests {
             .block_on(f.agents.relaunch(
                 agent.as_str(),
                 &relaunching("r-1", generation, Some(true)),
+                None,
                 recording(&f, &Calls::default()),
             ))
             .unwrap();
@@ -2379,6 +2450,7 @@ pub(crate) mod tests {
             .block_on(f.agents.relaunch(
                 agent.as_str(),
                 &relaunching("r-1", at, Some(true)),
+                None,
                 recording(&f, &Calls::default()),
             ))
             .unwrap();
@@ -2452,6 +2524,7 @@ pub(crate) mod tests {
                 .block_on(f.agents.relaunch(
                     agent,
                     &relaunching(agent, 0, Some(true)),
+                    None,
                     recording(&f, &Calls::default()),
                 ))
                 .unwrap();
@@ -2506,6 +2579,7 @@ pub(crate) mod tests {
                 .block_on(f.agents.relaunch(
                     agent.as_str(),
                     &relaunching(key, generation, Some(true)),
+                    None,
                     recording(&f, &Calls::default()),
                 ))
                 .unwrap();

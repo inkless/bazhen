@@ -1468,7 +1468,9 @@ fn respawns_a_codex_agent_on_its_thread_resumed_over_the_channel() {
         };
         let mut respawned = f.tracker.spawn(async move {
             let replaced = |_| -> BoxFuture<'static, ()> { Box::pin(async {}) };
-            agents.respawn(agent.as_str(), &respawn, replaced).await
+            agents
+                .respawn(agent.as_str(), &respawn, None, replaced)
+                .await
         });
         let asked = tokio::select! {
             asked = heard(&mut server) => asked,
@@ -1504,7 +1506,9 @@ fn relaunches_a_lost_codex_agent_on_its_thread_resumed_over_the_channel() {
         };
         let mut relaunched = f.tracker.spawn(async move {
             let replaced = |_| -> BoxFuture<'static, ()> { Box::pin(async {}) };
-            agents.relaunch(agent.as_str(), &relaunch, replaced).await
+            agents
+                .relaunch(agent.as_str(), &relaunch, None, replaced)
+                .await
         });
         let asked = tokio::select! {
             asked = heard(&mut server) => asked,
@@ -4233,7 +4237,9 @@ fn relaunched_fresh(f: &Fixture) -> (bool, BTreeMap<String, bool>) {
         let agent = f.agent.clone();
         let relaunched = f.tracker.spawn(async move {
             let replaced = |_| -> BoxFuture<'static, ()> { Box::pin(async {}) };
-            agents.relaunch(agent.as_str(), &relaunch, replaced).await
+            agents
+                .relaunch(agent.as_str(), &relaunch, None, replaced)
+                .await
         });
         let start = asked_next(&mut server).await;
         // Let go while the agent starts, still bound to it.
@@ -4294,7 +4300,9 @@ fn asks_again_for_the_thread_of_a_respawn_its_server_was_still_unloading() {
         };
         let respawned = f.tracker.spawn(async move {
             let replaced = |_| -> BoxFuture<'static, ()> { Box::pin(async {}) };
-            agents.respawn(agent.as_str(), &respawn, replaced).await
+            agents
+                .respawn(agent.as_str(), &respawn, None, replaced)
+                .await
         });
         let first = asked_next(&mut server).await;
         let why = "thread t-new is closing; retry thread/resume after the thread is closed";

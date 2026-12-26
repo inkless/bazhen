@@ -11,8 +11,7 @@ export const CommandOf = ({ launcher }: { launcher: ListedLauncher }) => (
 );
 
 /**
- * Whether a start of the person's through `launcher` would be their first as it is now, from which
- * on agents can start others through it too.
+ * Whether a start of the person's through `launcher` would be their first as it is now.
  */
 export const isFirstStart = (launcher: ListedLauncher | null): launcher is ListedLauncher =>
   launcher !== null && launcher.problem === null && launcher.started !== "yes";
@@ -22,14 +21,14 @@ export function FirstStart({ launcher, action }: { launcher: ListedLauncher; act
   if (launcher.started !== "changed") {
     return (
       <>
-        {action} runs <CommandOf launcher={launcher} />, and your agents can use it too.
+        {action} runs <CommandOf launcher={launcher} />.
       </>
     );
   }
   return (
     <>
       The launcher {launcher.name} has changed since you last started it. {action} now runs{" "}
-      <CommandOf launcher={launcher} />, and your agents can use it too.
+      <CommandOf launcher={launcher} />.
     </>
   );
 }

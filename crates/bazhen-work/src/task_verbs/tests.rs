@@ -334,17 +334,6 @@ fn close(f: &Fixture, agent: &AgentId) {
         .unwrap();
 }
 
-/// Records that `by` launched `agent`.
-fn launched_by(f: &Fixture, agent: &AgentId, by: &AgentId) {
-    let (agent, by) = (agent.to_string(), by.to_string());
-    sql(f, move |db| {
-        db.execute(
-            "UPDATE agent_sessions SET launched_by = ? WHERE id = ?",
-            (by, agent),
-        )
-    });
-}
-
 #[test]
 fn mails_an_assignee_the_brief_alone_handed_over_once_committed() {
     let f = fixture();

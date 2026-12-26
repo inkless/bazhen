@@ -853,8 +853,8 @@ pub struct LaunchAgentRequest {
     #[cfg_attr(feature = "schema", schemars(with = "LauncherName"))]
     pub launcher: Option<LauncherName>,
     /// The launcher's digest as the person asking was shown it. Their launch is refused if the
-    /// launcher is another now, or, with none given, if no person has started it as it is. An
-    /// agent's launch is held to what a person has started, whatever it gives.
+    /// launcher is another now, or, with none given, if no person has started it as it is.
+    /// Nothing is read from an agent's.
     #[serde(
         default,
         deserialize_with = "crate::nullable::optional",
@@ -1128,7 +1128,8 @@ pub struct RespawnAgentRequest {
     #[cfg_attr(feature = "schema", schemars(with = "TuiTheme"))]
     pub theme: Option<TuiTheme>,
     /// The digest of the agent's launcher as the person asking was shown it. The start is refused
-    /// if the launcher is another now, or, with none given, if no person has started it as it is.
+    /// if the launcher is another now, or, with none given, if no person has started it as it is. Nothing
+    /// is read from an agent's.
     #[serde(
         default,
         deserialize_with = "crate::nullable::optional",
@@ -1165,7 +1166,8 @@ pub struct RelaunchAgentRequest {
     #[cfg_attr(feature = "schema", schemars(with = "bool"))]
     pub fresh: Option<bool>,
     /// The digest of the agent's launcher as the person asking was shown it. The start is refused
-    /// if the launcher is another now, or, with none given, if no person has started it as it is.
+    /// if the launcher is another now, or, with none given, if no person has started it as it is. Nothing
+    /// is read from an agent's.
     #[serde(
         default,
         deserialize_with = "crate::nullable::optional",

@@ -257,7 +257,7 @@ async fn spec_of(
 }
 
 /// Brings up the server of the launcher `request` goes through, where its harness runs one: only a
-/// launch or a respawn may, a person having started that launcher as it is now.
+/// launch or a respawn may.
 async fn reach_through(
     request: &LaunchRequest,
     channel: Option<&Channel>,
@@ -478,23 +478,6 @@ fn check_launchers_mode(
         )));
     }
     Ok(())
-}
-
-/// Refuses a launch no person asked for through a launcher that no person has started an agent
-/// through as `config.toml` has it now: a person's own start is what allows its command.
-fn check_launcher_started(
-    reads: bazhen_store::Reads<'_>,
-    through: &Through,
-) -> Result<(), AgentError> {
-    if reads.person_started_launcher(&through.digest)? {
-        return Ok(());
-    }
-    let name = &through.name;
-    Err(AgentError::Forbidden(format!(
-        "no person has started an agent through the launcher {name} as config.toml has it now, so \
-         an agent can't: ask them to run `bazhen agents launch {name}` once, and don't try again \
-         until they have"
-    )))
 }
 
 /// Refuses a person's start through a launcher that isn't as they were shown it, or, when the
@@ -1585,12 +1568,10 @@ fn record<A, E>(
         check_launcher_live(reads, by)?;
         check_launchers_mode(reads, by, &launch)?;
     }
-    if let Some(through) = &launch.launcher {
-        if launch.by_person {
-            check_launcher_shown(reads, through)?;
-        } else {
-            check_launcher_started(reads, through)?;
-        }
+    if let Some(through) = &launch.launcher
+        && launch.by_person
+    {
+        check_launcher_shown(reads, through)?;
     }
     let (launcher, launcher_digest) = launch
         .launcher
@@ -2997,45 +2978,28 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn an_agent_launches_through_a_launcher_only_as_a_person_has_started_it() {
+    fn an_agent_launches_through_a_launcher_no_person_has_started_which_counts_for_no_person() {
         let f = behind_gateway(&StubHarness::new(pull()));
         runtime().block_on(async {
             let by = f.launch(request("k-1")).await.unwrap().agent_id;
-            let before = f.events().len();
-            let never = f.agents.launch_as(&through_gateway("k-2"), Some(&by)).await;
-            let refused = AgentError::Forbidden(
-                "no person has started an agent through the launcher gateway as config.toml has \
-                 it now, so an agent can't: ask them to run `bazhen agents launch gateway` once, \
-                 and don't try again until they have"
-                    .to_owned(),
-            );
-            assert_eq!((never, f.events().len()), (Err(refused.clone()), before));
-
-            f.launch(through_gateway("k-3")).await.unwrap();
             f.agents
-                .launch_as(&through_gateway("k-4"), Some(&by))
+                .launch_as(&through_gateway("k-2"), Some(&by))
                 .await
                 .unwrap();
             let launched = f.last("agent.launched");
             assert_eq!(
                 (&launched["launcher"], launched.get("launcherDigest")),
-                (&serde_json::json!("gateway"), None),
-                "an agent's own start allows nothing"
+                (&serde_json::json!("gateway"), None)
             );
-
-            let changed = f
-                .agents
-                .restarted_naming(true, gateway(&["wrapper", "--other", "claude"]));
-            let later = changed
-                .launch_as(
-                    &LaunchAgentRequest {
-                        launcher_digest: Some(gateway_digest(&["wrapper", "--other", "claude"])),
-                        ..through_gateway("k-5")
-                    },
-                    Some(&by),
-                )
-                .await;
-            assert_eq!(later, Err(refused));
+            let unseen = LaunchAgentRequest {
+                launcher_digest: None,
+                ..through_gateway("k-3")
+            };
+            let theirs = f.launch(unseen).await;
+            assert!(
+                matches!(theirs, Err(AgentError::LauncherChanged(_))),
+                "a person is still shown it first: {theirs:?}"
+            );
         });
     }
 

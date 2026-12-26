@@ -308,12 +308,9 @@ pub(crate) fn show_first(launcher: &ListedLauncher, out: &mut Out) {
     let runs = printable(&typed(&launcher.command));
     match launcher.started {
         LauncherStarted::Yes => return,
-        LauncherStarted::No => out.err(&format!(
-            "This runs {runs}. Once it starts, your agents can use it too."
-        )),
+        LauncherStarted::No => out.err(&format!("This runs {runs}.")),
         LauncherStarted::Changed => out.err(&format!(
-            "The launcher {} has changed since you last started it. It now runs {runs}. Once it \
-             starts, your agents can use it too.",
+            "The launcher {} has changed since you last started it. It now runs {runs}.",
             launcher.name
         )),
     }

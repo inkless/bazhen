@@ -279,14 +279,13 @@ interface HarnessFieldProps {
   readonly onChoose: (startWith: StartWith) => void;
 }
 
-/** What a start through a launcher runs, and that agents can use it too once a person has. */
+/** What a start through a launcher runs, and whether that changed since a person last started it. */
 function LauncherHint({ startWith: { harness, launcher, problem } }: { startWith: StartWith }) {
   if (launcher === null || problem !== null) return null;
   return (
     <>
       {harnessName(harness)}, started with <CommandOf launcher={launcher} />.
       {launcher.started === "changed" && " The launcher has changed since you last started it."}
-      {launcher.started !== "yes" && " Once you start it, your agents can use it too."}
     </>
   );
 }

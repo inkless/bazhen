@@ -318,7 +318,7 @@ fn asks_as_the_agent_it_runs_in() -> Res<()> {
     let s = Scene::new()?;
     holding(&s, &[running()], &[7])?;
     let signal = format!("/v1/agents/{AGENT}/signal");
-    let forbidden = r#"{"error":"forbidden","message":"an agent can't signal an agent"}"#;
+    let forbidden = r#"{"error":"forbidden","message":"an agent can't do that"}"#;
     s.daemon.fail(
         &format!("POST {signal}"),
         403,
@@ -830,10 +830,10 @@ fn a_first_start_through_a_launcher_as_it_is_now_shows_what_runs_before_it_does(
             ran("no", Some("no program wrapper"))?,
         ],
         [
-            says("This runs wrapper 'exec claude'. Once it starts, your agents can use it too.\n"),
+            says("This runs wrapper 'exec claude'.\n"),
             says(
                 "The launcher gateway has changed since you last started it. It now runs wrapper \
-                 'exec claude'. Once it starts, your agents can use it too.\n"
+                 'exec claude'.\n"
             ),
             says(""),
             says(""),

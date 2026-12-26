@@ -246,9 +246,9 @@ const SPECS: [(&str, &str, &[Param], &[&str]); 20] = [
     ),
     (
         "agents_close",
-        "Close an agent you launched, once its work is finished and you have checked it: its \
-             conversation ends, the task and its notes stay. No other agent is yours to close, nor \
-             is one with a program running in its shells: that is the human's.",
+        "Close an agent, once its work is finished and you have checked it: its conversation \
+             ends, the task and its notes stay. One with a program running in its shells is the \
+             human's to close.",
         &[word("agent", Text, true, AGENT)],
         &[],
     ),

@@ -525,8 +525,7 @@ pub struct Launch {
     )]
     #[cfg_attr(feature = "schema", schemars(with = "String", length(min = 1)))]
     pub cwd: Option<String>,
-    /// The launcher to start it through, as a launch's `launcher`. One that no person has started an
-    /// agent through, or that changed since one last did, is refused (403) to an agent.
+    /// The launcher to start it through, as a launch's `launcher`.
     #[serde(
         default,
         deserialize_with = "crate::nullable::optional",

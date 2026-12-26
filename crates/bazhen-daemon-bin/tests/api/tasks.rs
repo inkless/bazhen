@@ -152,7 +152,7 @@ fn closes(
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn lets_a_lead_close_only_the_agents_it_launched_and_tells_it_of_one_the_human_closed() {
+fn lets_an_agent_start_again_and_close_one_another_launched_and_tells_that_one_of_the_close() {
     bazhen_test_signal::require_sandbox().unwrap();
     let model = FakeAnthropic::start().unwrap();
     let daemon = Daemon::start_with(&[("ANTHROPIC_BASE_URL", model.url())]).unwrap();
@@ -160,43 +160,51 @@ fn lets_a_lead_close_only_the_agents_it_launched_and_tells_it_of_one_the_human_c
         let (leading, part) = fleet(&daemon)?;
         let (lead, worker) = (leading.id(), part.id());
         let other = daemon.part(lead, &leading.task, "claude-code")?;
-        let others = "an agent can close only an agent it launched";
         let options = "an agent's close takes no options";
         let refused = [
-            closes(&daemon, worker, lead, &[], others)?,
-            closes(&daemon, worker, other.id(), &[], others)?,
             closes(&daemon, lead, worker, &["--force"], options)?,
             closes(&daemon, lead, worker, &["--confirm-busy"], options)?,
         ];
+        wait_within("a turn to go on from", UP, || {
+            let transcript = daemon.transcript(other.id())?;
+            Ok(transcript.contains(r#""type":"assistant""#))
+        })?;
+        let killed = daemon.as_agent(worker, &["agents", "signal", other.id(), "KILL"])?;
+        daemon.agent_becomes(other.id(), AgentState::Exited)?;
+        let again = daemon.as_agent(worker, &["agents", "respawn", other.id()])?;
+        daemon.agent_running(other.id())?;
         let before = mail_to(&daemon, lead)?;
-        let own = closes(&daemon, lead, worker, &[], "closed ")?;
-        let after_own = mail_to(&daemon, lead)? - before;
-        let by_human = daemon.bazhen(&["agents", "close", other.id()])?;
+        let closed = closes(&daemon, worker, other.id(), &[], "closed ")?;
         wait_within("the lead told", UP, || {
             Ok(mail_to(&daemon, lead)? == before + 1)
         })?;
         let wait = ["tasks", "wait", &other.task, "done", "--timeout", "20"];
         let waited = daemon.as_agent(lead, &wait)?;
+        let told = mail_to(&daemon, lead)?;
+        let own = closes(&daemon, lead, worker, &[], "closed ")?;
+        let after_own = mail_to(&daemon, lead)? - told;
         Ok((
             refused,
-            (own, after_own),
-            (by_human.code, waited.code),
+            (killed.code, again.code, closed),
+            waited.code,
             waited
                 .out()
                 .contains("the last agent on it closed or failed to start"),
+            (own, after_own),
         ))
     };
     let kept = (Some(1), true, false);
     assert_eq!(
         daemon.explained(run()).unwrap(),
         (
-            [kept; 4],
+            [kept; 2],
+            (Some(0), Some(0), (Some(0), true, true)),
+            Some(1),
+            true,
             ((Some(0), true, true), 0),
-            (Some(0), Some(1)),
-            true
         ),
-        "refused each other close, closed its own untold, and was told of the human's, which \
-         ended its wait"
+        "refused each option, started again and closed another's worker, whose lead was told, which \
+         ended its wait, and untold of the one it closed itself"
     );
 }
 

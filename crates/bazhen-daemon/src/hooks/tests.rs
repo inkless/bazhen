@@ -1480,7 +1480,7 @@ fn asks_the_waiter_of_a_fresh_relaunch_again_until_it_is_recorded() {
                 launcher_digest: None,
             };
             let replaced = |_| -> BoxFuture<'static, ()> { Box::pin(std::future::ready(())) };
-            agents.relaunch(id.as_str(), &req, replaced).await
+            agents.relaunch(id.as_str(), &req, None, replaced).await
         });
         gate.reached().await;
         let mut minted = tokens_of(&f);

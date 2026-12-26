@@ -207,7 +207,7 @@ describe("AgentPanel", () => {
     }
     expect(seen).toEqual([
       [0, undefined],
-      [1, "Respawn runs wrapper claude, and your agents can use it too."],
+      [1, "Respawn runs wrapper claude."],
       [2, undefined],
     ]);
   });

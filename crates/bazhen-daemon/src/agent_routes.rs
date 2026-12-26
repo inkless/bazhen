@@ -25,7 +25,6 @@ use crate::agents::{AgentError, Agents};
 use crate::callers::{Caller, caller_of};
 use crate::routes::{PathId, Shared, fail, internal};
 use crate::shells::ShellError;
-use crate::writer::Writer;
 
 /// The protocol's error for an agent's failure.
 pub(crate) fn refusal(err: &AgentError) -> Response {
@@ -240,26 +239,21 @@ where
     }
 }
 
-/// `POST /v1/agents/:id/close`, over either listener: the agent with its linked shells. The human
-/// closes any agent, an agent only one it launched.
+/// `POST /v1/agents/:id/close`, over either listener: the agent with its linked shells.
 pub(crate) async fn close(
     State(shared): State<Shared>,
     PathId(reference): PathId,
     caller: Option<axum::Extension<Caller>>,
     body: Bytes,
 ) -> Response {
-    let (shells, store, by) = (
-        shared.shells.clone(),
-        shared.store.clone(),
-        caller_of(caller),
-    );
+    let (shells, by) = (shared.shells.clone(), caller_of(caller));
     command(
         &shared,
         reference,
         &body,
         move |agents, id, req: CloseAgentRequest| async move {
-            if let Some(by) = &by {
-                check_agents_close(&store, by, &id, &req).await?;
+            if by.is_some() {
+                check_agents_close(&req)?;
             }
             let close = agents.close(&id, &req, by.as_ref());
             let closed = match shells {
@@ -301,27 +295,9 @@ fn as_told_an_agent(id: &str, err: AgentError) -> AgentError {
     }
 }
 
-/// Refuses the agent `by` a close of an agent it didn't launch, and one that carries any option:
-/// only the human opens a shell, so an agent neither ends what runs in one nor unlinks it.
-async fn check_agents_close(
-    store: &Writer,
-    by: &AgentId,
-    id: &str,
-    req: &CloseAgentRequest,
-) -> Result<(), AgentError> {
-    let launched_by = {
-        let id = id.to_owned();
-        store
-            .run(move |store| {
-                AgentId::parse(&id).map_or(Ok(None), |id| store.reads().launched_by(&id))
-            })
-            .await??
-    };
-    if launched_by.as_ref() != Some(by) {
-        return Err(AgentError::Forbidden(
-            "an agent can close only an agent it launched".to_owned(),
-        ));
-    }
+/// Refuses an agent's close that carries any option: only the human opens a shell, so an agent
+/// neither ends what runs in one nor unlinks it.
+fn check_agents_close(req: &CloseAgentRequest) -> Result<(), AgentError> {
     let CloseAgentRequest {
         idempotency_key: _,
         generation: _,
@@ -349,9 +325,10 @@ async fn check_agents_close(
 pub(crate) async fn respawn(
     State(shared): State<Shared>,
     PathId(reference): PathId,
+    caller: Option<axum::Extension<Caller>>,
     body: Bytes,
 ) -> Response {
-    let hooks = shared.clone();
+    let (hooks, by) = (shared.clone(), caller_of(caller));
     command(
         &shared,
         reference,
@@ -360,7 +337,7 @@ pub(crate) async fn respawn(
             let replaced = move |agent: AgentId| -> BoxFuture<'static, ()> {
                 Box::pin(async move { crate::hooks::replaced(&hooks, &agent).await })
             };
-            agents.respawn(&id, &req, replaced).await
+            agents.respawn(&id, &req, by.as_ref(), replaced).await
         },
     )
     .await
@@ -371,9 +348,10 @@ pub(crate) async fn respawn(
 pub(crate) async fn relaunch(
     State(shared): State<Shared>,
     PathId(reference): PathId,
+    caller: Option<axum::Extension<Caller>>,
     body: Bytes,
 ) -> Response {
-    let hooks = shared.clone();
+    let (hooks, by) = (shared.clone(), caller_of(caller));
     command(
         &shared,
         reference,
@@ -382,7 +360,7 @@ pub(crate) async fn relaunch(
             let replaced = move |agent: AgentId| -> BoxFuture<'static, ()> {
                 Box::pin(async move { crate::hooks::replaced(&hooks, &agent).await })
             };
-            agents.relaunch(&id, &req, replaced).await
+            agents.relaunch(&id, &req, by.as_ref(), replaced).await
         },
     )
     .await
@@ -392,13 +370,17 @@ pub(crate) async fn relaunch(
 pub(crate) async fn signal(
     State(shared): State<Shared>,
     PathId(reference): PathId,
+    caller: Option<axum::Extension<Caller>>,
     body: Bytes,
 ) -> Response {
+    let by = caller_of(caller);
     command(
         &shared,
         reference,
         &body,
-        |agents, id, req: SignalAgentRequest| async move { agents.signal(&id, &req).await },
+        |agents, id, req: SignalAgentRequest| async move {
+            agents.signal(&id, &req, by.as_ref()).await
+        },
     )
     .await
 }
