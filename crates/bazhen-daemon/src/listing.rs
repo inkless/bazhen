@@ -12,6 +12,7 @@ use std::fmt::Write as _;
 use std::fs::File;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime};
 
 use bazhen_fs_trust::open_beneath;
 use bazhen_protocol::edge::MAX_SAFE_INTEGER;
@@ -22,14 +23,42 @@ use rustix::io::Errno;
 use crate::keep::{Rule, copied_from, copies_beside};
 use crate::web::plain_name;
 
-/// The most files listed.
-const FILES: usize = 500;
-/// The most entries looked at, whatever they are.
-const LOOKED: usize = 5_000;
+/// The most of one folder.
+const FOLDER: Most = Most {
+    files: 500,
+    looked: 5_000,
+};
+/// The most of a whole list: some 500 folders of 20 files.
+const EVERYTHING: Most = Most {
+    files: 10_000,
+    looked: 50_000,
+};
 /// How many folders within folders are gone into.
 const DEPTH: usize = 8;
 /// The latest second `iso` can write, in the last days of the year 9999.
 const LATEST: i64 = 253_402_207_200;
+
+/// How far ahead of the daemon's clock a time may be and still be believed, as a disk elsewhere has
+/// a clock of its own.
+const AHEAD: Duration = Duration::from_mins(5);
+
+/// How much is read before a list is cut short.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Most {
+    /// Files listed.
+    files: usize,
+    /// Entries looked at, whatever they are.
+    looked: usize,
+}
+
+/// Every folder below the one served that holds a file, each by its path there.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Everything {
+    pub folders: Vec<(PathBuf, FolderFiles)>,
+    /// Whether there may be folders beyond those listed. One that is listed says itself whether it
+    /// may hold more.
+    pub more: bool,
+}
 
 /// How much of what is below a folder is listed as in it. Either way a file's old versions are where
 /// that file is, whatever folder they lie in.
@@ -49,6 +78,7 @@ struct Listing<'a> {
     first: &'a [&'a str],
     /// What old versions are kept by, which tells the files that hold them.
     rules: &'a [Rule],
+    most: Most,
     looked: usize,
     listed: FolderFiles,
 }
@@ -72,6 +102,103 @@ pub(crate) fn list(
     let mut listing = Listing::of(below, reach, first, rules);
     listing.look(root)?;
     Ok(listing.listed)
+}
+
+/// Every file below `root`, by folder: `whole` says of a folder whether all below it is one, and one
+/// that isn't has only its own files. Each is read as [`list`] reads it, until `EVERYTHING` is
+/// reached: those that aren't whole first, then the others, the one changed last first, so what is
+/// left out is what has lain still the longest. A folder dated after `now` is read last of all, or
+/// it would keep its place at the top for years.
+///
+/// # Errors
+///
+/// As [`list`]'s.
+pub(crate) fn everything(
+    root: &Path,
+    whole: impl Fn(&Path) -> bool,
+    first: &[&str],
+    rules: &[Rule],
+    now: SystemTime,
+) -> io::Result<Everything> {
+    everything_within(EVERYTHING, root, whole, first, rules, now)
+}
+
+fn everything_within(
+    mut left: Most,
+    root: &Path,
+    whole: impl Fn(&Path) -> bool,
+    first: &[&str],
+    rules: &[Rule],
+    now: SystemTime,
+) -> io::Result<Everything> {
+    let mut all = Everything::default();
+    let (mut above, mut wholes) = (VecDeque::from([PathBuf::new()]), Vec::new());
+    while let Some(at) = above.pop_front() {
+        let mut listing = Listing::of(&at, Reach::Own, first, rules);
+        // It may hold a folder for each piece of work, so more are looked at than in a whole one.
+        listing.most = Most {
+            files: FOLDER.files.min(left.files),
+            looked: left.looked,
+        };
+        let folders = listing.look(root)?;
+        all.more |= listing.listed.more;
+        left.take(&listing);
+        for folder in folders {
+            let folder = at.join(folder);
+            if whole(&folder) {
+                wholes.push((changed(root, &folder, now), folder));
+            } else {
+                above.push_back(folder);
+            }
+        }
+        let listed = listing.listed;
+        all.add(at, listed);
+    }
+    wholes.sort_unstable_by(|(a, at), (b, other)| b.cmp(a).then_with(|| at.cmp(other)));
+    for (_, at) in wholes {
+        if left.files == 0 || left.looked == 0 {
+            all.more = true;
+            break;
+        }
+        let mut listing = Listing::of(&at, Reach::Whole, first, rules);
+        listing.most = Most {
+            files: FOLDER.files.min(left.files),
+            looked: FOLDER.looked.min(left.looked),
+        };
+        listing.look(root)?;
+        left.take(&listing);
+        let listed = listing.listed;
+        all.add(at, listed);
+    }
+    Ok(all)
+}
+
+impl Most {
+    /// Takes off what `listing` read.
+    fn take(&mut self, listing: &Listing<'_>) {
+        self.files = self.files.saturating_sub(listing.listed.files.len());
+        self.looked = self.looked.saturating_sub(listing.looked);
+    }
+}
+
+impl Everything {
+    /// Adds the folder at `at` where it holds a file. One closed to the daemon may, but can't be
+    /// shown.
+    fn add(&mut self, at: PathBuf, listed: FolderFiles) {
+        if listed.files.is_empty() {
+            self.more |= listed.more;
+        } else {
+            self.folders.push((at, listed));
+        }
+    }
+}
+
+/// When the folder at `below` last had an entry come or go, by a time that isn't after `now`. It is
+/// opened to ask, as `root`'s walk is, so a disk an agent mounted there isn't waited on.
+fn changed(root: &Path, below: &Path, now: SystemTime) -> Option<SystemTime> {
+    let folder = open_beneath(root, below).ok()?;
+    let at = folder.metadata().ok()?.modified().ok()?;
+    (at <= now + AHEAD).then_some(at)
 }
 
 /// The folder at `below` under `root`, or `root` itself, which is the user's own to place.
@@ -105,6 +232,7 @@ impl<'a> Listing<'a> {
             reach,
             first,
             rules,
+            most: FOLDER,
             looked: 0,
             listed: FolderFiles::default(),
         }
@@ -160,7 +288,7 @@ impl<'a> Listing<'a> {
 
     /// Whether no more is to be looked at.
     fn full(&self) -> bool {
-        self.looked >= LOOKED || self.listed.files.len() >= FILES
+        self.looked >= self.most.looked || self.listed.files.len() >= self.most.files
     }
 
     /// What `name` is in the folder `at`, a link as itself. One that is there and can't be told may
@@ -204,7 +332,7 @@ impl<'a> Listing<'a> {
             if matches!(name.to_bytes(), b"." | b"..") {
                 continue;
             }
-            if self.looked >= LOOKED {
+            if self.looked >= self.most.looked {
                 self.listed.more = true;
                 break;
             }
@@ -252,7 +380,7 @@ impl<'a> Listing<'a> {
         if !self.holds(path, original.as_deref()) {
             return;
         }
-        if self.listed.files.len() >= FILES {
+        if self.listed.files.len() >= self.most.files {
             self.listed.more = true;
             return;
         }
@@ -559,21 +687,21 @@ mod tests {
     #[test]
     fn stops_at_its_most_files_and_still_lists_those_told_of() {
         let served = Served::new();
-        let many: Vec<String> = (0..FILES).map(|n| format!("a{n:04}")).collect();
+        let many: Vec<String> = (0..FOLDER.files).map(|n| format!("a{n:04}")).collect();
         let many: Vec<&str> = many.iter().map(String::as_str).collect();
         served.write(&many);
         let exactly = served.list();
-        assert_eq!((exactly.files.len(), exactly.more), (FILES, false));
+        assert_eq!((exactly.files.len(), exactly.more), (FOLDER.files, false));
         served.write(&["plan.md", "notes.md"]);
         let listed = served.list();
-        assert_eq!((listed.files.len(), listed.more), (FILES, true));
+        assert_eq!((listed.files.len(), listed.more), (FOLDER.files, true));
         assert_eq!(listed.files[1].path, "notes.md");
 
         let served = Served::new();
         served.write(&many);
         served.write(&["z/one-more"]);
         let listed = served.list();
-        assert_eq!((listed.files.len(), listed.more), (FILES, true));
+        assert_eq!((listed.files.len(), listed.more), (FOLDER.files, true));
     }
 
     #[test]
@@ -599,7 +727,7 @@ mod tests {
         for kind in kinds {
             let served = Served::new();
             served.write(&["plan.md", "z/last.md"]);
-            for n in 0..LOOKED {
+            for n in 0..FOLDER.looked {
                 let name = [kind, n.to_string().as_bytes()].concat();
                 let folder = served
                     .root
@@ -616,9 +744,200 @@ mod tests {
             listing.folder(&top, Path::new(""), &mut folders).unwrap();
             assert_eq!(
                 (listing.looked, listing.listed.more),
-                (LOOKED, true),
+                (FOLDER.looked, true),
                 "{kind:?}"
             );
         }
+    }
+
+    /// A notebook of `files`, by its canonical path.
+    fn notebook(files: &[&str]) -> Served {
+        let served = Served::new();
+        for file in files {
+            let whole = served.root.join(file);
+            fs::create_dir_all(whole.parent().unwrap()).unwrap();
+            fs::write(whole, "x").unwrap();
+        }
+        served
+    }
+
+    /// Whether all below `folder` is one, in a notebook of two projects, `p` and `q`.
+    fn whole(folder: &Path) -> bool {
+        !["", "p", "p/tasks", "q"].map(Path::new).contains(&folder)
+    }
+
+    fn dated(served: &Served, folder: &str, at: SystemTime) {
+        let folder = File::open(served.root.join(folder)).unwrap();
+        folder.set_modified(at).unwrap();
+    }
+
+    /// Each folder listed with its files, and whether there may be more folders.
+    fn all_of(served: &Served, most: Most, now: SystemTime) -> (Vec<(String, Vec<String>)>, bool) {
+        let rule = Rule::new("**/plan.md", "old/{date}.md", crate::keep::When::Daily).unwrap();
+        let all = everything_within(most, &served.root, whole, &["plan.md"], &[rule], now).unwrap();
+        let folders = all.folders.into_iter().map(|(at, listed)| {
+            let paths = listed.files.into_iter().map(|file| file.path).collect();
+            (at.to_str().unwrap().to_owned(), paths)
+        });
+        (folders.collect(), all.more)
+    }
+
+    fn told(folders: &[(&str, &[&str])]) -> Vec<(String, Vec<String>)> {
+        let owned = |files: &[&str]| files.iter().map(|&file| file.to_owned()).collect();
+        let folders = folders.iter();
+        folders
+            .map(|(at, files)| ((*at).to_owned(), owned(files)))
+            .collect()
+    }
+
+    #[test]
+    fn lists_every_folder_that_holds_a_file_the_one_changed_last_first_after_those_above() {
+        let served = notebook(&[
+            "stray.md",
+            "p/plan.md",
+            "p/old/2026-12-24.md",
+            "p/tasks/T-1/plan.md",
+            "p/tasks/T-1/files/a.png",
+            "p/tasks/T-1/old/2026-12-24.md",
+            "p/tasks/T-2/plan.md",
+            "p/research/deep/er/b.html",
+            "q/c.md",
+        ]);
+        fs::create_dir(served.root.join("q/empty")).unwrap();
+        let now = SystemTime::now();
+        for (folder, hours) in [("p/tasks/T-1", 3), ("p/tasks/T-2", 1), ("p/research", 2)] {
+            dated(&served, folder, now - Duration::from_hours(hours));
+        }
+        assert_eq!(
+            all_of(&served, EVERYTHING, now),
+            (
+                told(&[
+                    ("", &["stray.md"]),
+                    ("p", &["plan.md", "old/2026-12-24.md"]),
+                    ("q", &["c.md"]),
+                    ("p/tasks/T-2", &["plan.md"]),
+                    ("p/research", &["deep/er/b.html"]),
+                    (
+                        "p/tasks/T-1",
+                        &["plan.md", "files/a.png", "old/2026-12-24.md"]
+                    ),
+                ]),
+                false
+            )
+        );
+    }
+
+    #[test]
+    fn cuts_a_whole_list_short_at_what_has_lain_still_longest_and_says_so() {
+        let served = notebook(&["p/new/a", "p/new/b", "p/mid/a", "p/mid/b", "p/still/a"]);
+        let now = SystemTime::now();
+        for (folder, hours) in [("p/new", 1), ("p/mid", 2), ("p/still", 3)] {
+            dated(&served, folder, now - Duration::from_hours(hours));
+        }
+        let within = |files, looked| all_of(&served, Most { files, looked }, now);
+        let (new, mid) = (("p/new", &["a", "b"][..]), ("p/mid", &["a", "b"][..]));
+        let still = ("p/still", &["a"][..]);
+        assert_eq!(within(5, 100), (told(&[new, mid, still]), false));
+        assert_eq!(within(4, 100), (told(&[new, mid]), true));
+        // Three folders in the top and in `p`, then two entries in each of the first two.
+        let above = fs::read_dir(&served.root).unwrap().count() + 3;
+        assert_eq!(within(100, above + 5), (told(&[new, mid, still]), false));
+        assert_eq!(within(100, above + 4), (told(&[new, mid]), true));
+    }
+
+    #[test]
+    fn says_which_folder_a_whole_list_stopped_in() {
+        let served = notebook(&["p/new/a", "p/new/b"]);
+        let most = Most {
+            files: 1,
+            looked: 100,
+        };
+        let now = SystemTime::now();
+        let all = everything_within(most, &served.root, whole, &[], &[], now).unwrap();
+        let listed = all.folders.first().unwrap();
+        assert_eq!((listed.1.files.len(), listed.1.more), (1, true));
+    }
+
+    #[test]
+    fn one_folder_past_its_own_limit_takes_no_other_s_place() {
+        let served = notebook(&["p/still/a"]);
+        let many: Vec<String> = (0..=FOLDER.files).map(|n| format!("p/new/{n}")).collect();
+        fs::create_dir(served.root.join("p/new")).unwrap();
+        for file in many {
+            fs::write(served.root.join(file), "x").unwrap();
+        }
+        let now = SystemTime::now();
+        dated(&served, "p/still", now - Duration::from_hours(1));
+        let all = everything(&served.root, whole, &[], &[], now).unwrap();
+        let folders = all.folders.iter();
+        let counts: Vec<_> = folders
+            .map(|(at, listed)| (at.to_str().unwrap(), listed.files.len(), listed.more))
+            .collect();
+        assert_eq!(
+            (counts, all.more),
+            (
+                vec![("p/new", FOLDER.files, true), ("p/still", 1, false)],
+                false
+            )
+        );
+    }
+
+    #[test]
+    fn a_folder_or_file_dated_in_the_future_or_before_1970_leaves_the_rest_in_order() {
+        let served = notebook(&[
+            "p/later/a",
+            "p/new/a",
+            "p/soon/a",
+            "p/still/a",
+            "p/ancient/a",
+        ]);
+        let now = SystemTime::now();
+        let hours = |hours| Duration::from_hours(hours);
+        for (folder, at) in [
+            ("p/later", now + hours(24 * 365 * 70)),
+            ("p/soon", now + Duration::from_mins(1)),
+            ("p/new", now - hours(1)),
+            ("p/still", now - hours(2)),
+            ("p/ancient", SystemTime::UNIX_EPOCH - hours(24)),
+        ] {
+            dated(&served, folder, at);
+            dated(&served, &format!("{folder}/a"), at);
+        }
+        let (folders, more) = all_of(&served, EVERYTHING, now);
+        let order: Vec<_> = folders.iter().map(|(at, _)| at.as_str()).collect();
+        assert_eq!(
+            (order, more),
+            (
+                vec!["p/soon", "p/new", "p/still", "p/ancient", "p/later"],
+                false
+            )
+        );
+    }
+
+    #[test]
+    fn a_whole_list_goes_into_no_link_and_says_a_closed_folder_may_hold_more() {
+        let served = notebook(&["p/kept/a", "beyond/secret"]);
+        symlink(served.root.join("beyond"), served.root.join("p/link")).unwrap();
+        fs::remove_dir(served.root.join("t")).unwrap();
+        let now = SystemTime::now();
+        let folders = |(folders, more): (Vec<(String, Vec<String>)>, bool)| {
+            let at: Vec<_> = folders.into_iter().map(|(at, _)| at).collect();
+            (at, more)
+        };
+        dated(&served, "beyond", now - Duration::from_hours(1));
+        let open = folders(all_of(&served, EVERYTHING, now));
+        assert_eq!(
+            open,
+            (vec!["p/kept".to_owned(), "beyond".to_owned()], false)
+        );
+        // Root reads past any mode.
+        if rustix::process::geteuid().is_root() {
+            return;
+        }
+        let kept = served.root.join("p/kept");
+        fs::set_permissions(&kept, Permissions::from_mode(0o0)).unwrap();
+        let closed = folders(all_of(&served, EVERYTHING, now));
+        fs::set_permissions(&kept, Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(closed, (vec!["beyond".to_owned()], true));
     }
 }
