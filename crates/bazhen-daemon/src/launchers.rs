@@ -7,7 +7,7 @@ use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use bazhen_harness::{Harnesses, Launcher, LauncherFile};
+use bazhen_harness::{Harnesses, Launcher, LauncherFile, OwnProgram, own_program};
 use bazhen_protocol::agents::{HarnessId, LauncherStarted, LaunchersResponse, ListedLauncher};
 use bazhen_protocol::names::LauncherName;
 use sha2::{Digest as _, Sha256};
@@ -286,12 +286,7 @@ impl Launchers {
         if self.login && !whole {
             return None;
         }
-        let search = self
-            .search
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone();
-        if search.find(program).is_some() {
+        if self.search().find(program).is_some() {
             return None;
         }
         let why = if whole {
@@ -300,6 +295,28 @@ impl Launchers {
             "isn't on the PATH agents start with"
         };
         Some((program, why))
+    }
+
+    /// Why an agent of `tool`, through no launcher, can't have started: its own program is nowhere
+    /// on the `PATH` agents start with. None where it is there, or where only the login shell, or
+    /// no `PATH`, can say.
+    pub(crate) fn unfound(&self, tool: HarnessId) -> Option<String> {
+        let OwnProgram { name, program } = own_program(tool);
+        let search = self.search();
+        if self.login || !search.has_path() || search.find(program).is_some() {
+            return None;
+        }
+        Some(format!(
+            "Bazhen can't find {name}: it isn't installed, or isn't on the PATH Bazhen was started \
+             with. Once `{program}` runs in a terminal, run `bazhen env refresh` there"
+        ))
+    }
+
+    fn search(&self) -> Search {
+        self.search
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
     }
 }
 
@@ -603,6 +620,36 @@ mod tests {
             "the launcher whole can't be used: its program isn't a program that can run (`bazhen \
              doctor` names it)"
         );
+    }
+
+    #[test]
+    fn says_a_harness_s_own_program_is_nowhere_on_the_path_and_how_it_is_found_once_it_is() {
+        let mut world = world(&[]);
+        let unfound = |world: &World| HarnessId::ALL.map(|tool| world.launchers().unfound(tool));
+        let says = |name: &str, program: &str| {
+            Some(format!(
+                "Bazhen can't find {name}: it isn't installed, or isn't on the PATH Bazhen was \
+                 started with. Once `{program}` runs in a terminal, run `bazhen env refresh` there"
+            ))
+        };
+        let codex = says("Codex", "codex");
+        assert_eq!(
+            unfound(&world),
+            [says("Claude Code", "claude"), codex.clone()]
+        );
+        program(&world.bin().join("claude"));
+        assert_eq!(unfound(&world), [None, codex]);
+        world.login = true;
+        assert_eq!(
+            unfound(&world),
+            [None, None],
+            "only the login shell can say"
+        );
+    }
+
+    #[test]
+    fn says_no_program_is_missing_with_no_path_to_look_on() {
+        assert_eq!(Launchers::default().unfound(HarnessId::Codex), None);
     }
 
     #[test]

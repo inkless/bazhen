@@ -144,6 +144,28 @@ fn respawns_an_exited_agent_under_the_same_id_at_the_next_generation_on_its_sess
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn names_the_program_a_respawn_failed_for_want_of_and_respawns_once_the_env_is_refreshed() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let daemon = Daemon::start().unwrap();
+    let agent = exited_agent(&daemon).unwrap();
+    let without = [("PATH", "/usr/bin:/bin")];
+    let refreshed = daemon.bazhen_with(&["env", "refresh"], &without).unwrap();
+    assert_eq!(refreshed.code, Some(0), "{}", refreshed.out());
+    let refused = command(&daemon, &agent, "respawn", "without", 0, json!({})).unwrap();
+    let said = refused.error().unwrap().message;
+    assert!(
+        said.contains("Bazhen can't find Claude Code: "),
+        "{} {said}",
+        refused.status
+    );
+    // What the words say to do, from where the program is found.
+    daemon.bazhen(&["env", "refresh"]).unwrap();
+    let respawned = daemon.respawn_as(&agent, 0, &["sleep", "300"]).unwrap();
+    assert_eq!(respawned.status, 200, "{}", respawned.text());
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn signals_a_running_agent_s_own_process_through_the_daemon_which_then_shows_exited() {
     bazhen_test_signal::require_sandbox().unwrap();
     let daemon = Daemon::start().unwrap();

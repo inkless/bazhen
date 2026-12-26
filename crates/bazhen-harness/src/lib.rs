@@ -687,6 +687,23 @@ pub fn through(
     }
 }
 
+/// The program that is a harness, where no launcher starts it.
+#[derive(Debug, Clone, Copy)]
+pub struct OwnProgram {
+    /// What a person calls it.
+    pub name: &'static str,
+    /// The command that runs it.
+    pub program: &'static str,
+}
+
+pub fn own_program(harness: HarnessId) -> OwnProgram {
+    let (name, program) = match harness {
+        HarnessId::ClaudeCode => ("Claude Code", "claude"),
+        HarnessId::Codex => ("Codex", "codex"),
+    };
+    OwnProgram { name, program }
+}
+
 /// The harnesses this build serves, each on its own server.
 pub fn production(deps: HarnessDeps) -> Harnesses {
     let codex = codex_on(&deps);

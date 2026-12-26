@@ -9,7 +9,9 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
 
-use bazhen_harness::{BoxFuture, ChannelPort, LaunchError, LaunchRequest, LaunchSpec, Launcher};
+use bazhen_harness::{
+    BoxFuture, ChannelPort, LaunchError, LaunchRequest, LaunchSpec, Launcher, ServerId,
+};
 use bazhen_protocol::agent_events::{
     AgentRelaunchRejected, AgentRelaunchRequested, AgentRespawnRejected, AgentRestarted,
     RelaunchRejectedReason, RespawnRejectedReason,
@@ -37,7 +39,7 @@ use crate::terminals::{Kind, NewTerminal, Recorded, Restart, TerminalError};
 use crate::tokens::Minted;
 
 /// What stopped a start once it was recorded requested.
-enum Failed {
+pub(super) enum Failed {
     /// The harness wouldn't, or couldn't, give the command to start its session.
     Harness(LaunchError),
     /// The runtime didn't start the process.
@@ -57,7 +59,12 @@ enum Failed {
 
 impl Failed {
     fn detail(&self) -> String {
-        failure_detail(&match self {
+        failure_detail(&self.why())
+    }
+
+    /// The failure's own words, as nothing has cut or redacted them yet.
+    pub(super) fn why(&self) -> String {
+        match self {
             Self::Harness(
                 LaunchError::Refused(why)
                 | LaunchError::Unavailable(why)
@@ -68,7 +75,7 @@ impl Failed {
             Self::Exists(terminal) => format!("terminal {terminal} isn't proved gone"),
             Self::Starting(terminal) => format!("terminal {terminal} may still be starting"),
             Self::Unlocated => "no runtime confirmed where its last terminal ran".to_owned(),
-        })
+        }
     }
 
     /// Whether the start may have happened: the runtime was asked, and didn't say.
@@ -307,7 +314,8 @@ impl Agents {
             launcher,
         };
         let prompt_hash = again.prompt.hash.clone();
-        match self.start_again(&agent, terminal, again).await {
+        let started = self.start_again(&agent, terminal, again).await;
+        match started.map_err(|failed| self.worded(&launch.server(), failed)) {
             // Left requested, for the daemon to settle once it can tell.
             Err(failed) if failed.unknown() => Err(failed.answer(id)),
             Err(failed) => {
@@ -415,10 +423,10 @@ impl Agents {
             launcher,
         };
         let prompt_hash = again.prompt.hash.clone();
-        match self
+        let started = self
             .start_new(&agent, recorded(&found), terminal, size, again)
-            .await
-        {
+            .await;
+        match started.map_err(|failed| self.worded(&launch.server(), failed)) {
             // Left requested, for the daemon to settle once it can tell.
             Err(failed) if failed.unknown() => Err(failed.answer(id)),
             Err(failed) => {
@@ -446,6 +454,21 @@ impl Agents {
                 self.keep_connected(channel, finished)
             }
         }
+    }
+
+    /// `failed`, a start on `server`, saying so where it is for want of the harness's program. A
+    /// launcher's command is the person's own, and keeps its error.
+    pub(super) fn worded(&self, server: &ServerId, failed: Failed) -> Failed {
+        let why = match &failed {
+            Failed::Harness(LaunchError::Unavailable(_))
+            | Failed::Terminal(TerminalError::Other(_))
+                if server.launcher.is_none() =>
+            {
+                self.in_force().launchers.unfound(server.harness)
+            }
+            _ => None,
+        };
+        why.map_or(failed, |why| Failed::Harness(LaunchError::Unavailable(why)))
     }
 
     /// Lets go of the session an agent relaunched `fresh` was on. It was bound to it while it
@@ -839,7 +862,8 @@ pub(crate) mod tests {
 
     use super::*;
     use crate::agents::tests::{
-        Fixture, behind_gateway, gateway, gateway_digest, request, stubbed, through_gateway,
+        Fixture, UNFOUND, behind_gateway, gateway, gateway_digest, no_claude, request, stubbed,
+        through_gateway,
     };
     use crate::launchers::Launchers;
     use crate::testing::runtime;
@@ -1362,6 +1386,31 @@ pub(crate) mod tests {
                 Some((true, resumed, generation + 1, Some(id.to_owned()))),
                 (AgentState::Starting, Some(generation + 1)),
             )
+        );
+    }
+
+    #[test]
+    fn says_a_relaunch_failed_for_want_of_its_program_as_a_launch_does() {
+        let (_bin, env) = no_claude();
+        let stub = StubHarness::new(pull()).resuming();
+        let unfound = |refused| {
+            let (f, agent, generation) = lost(&stub);
+            f.agents.in_force().launchers.look_in(&env);
+            f.fake().set(|state| state.creates_refused = Some(refused));
+            let failed = runtime().block_on(f.agents.relaunch(
+                agent.as_str(),
+                &relaunching("r-1", generation, None),
+                recording(&f, &Calls::default()),
+            ));
+            let recorded = f.last("agent.relaunch_rejected")["detail"].to_string();
+            [failed.unwrap_err().to_string(), recorded].map(|said| said.contains(UNFOUND))
+        };
+        assert_eq!(
+            [
+                unfound(TerminalError::Other("no holder".to_owned())),
+                unfound(TerminalError::Gone("no terminal".to_owned())),
+            ],
+            [[true, true], [false, false]]
         );
     }
 

@@ -1346,26 +1346,32 @@ fn answers_a_persons_start_repeated_while_its_launch_fails_as_failed_too_naming_
     let held = hold(&f);
     f.refuse_creates();
     let body = json!({ "cwd": "~/repo" });
-    let (starting_on, both) = f.runtime.block_on(async {
+    let both = f.runtime.block_on(async {
         let first = f.runtime.spawn(starting(&f, None, &task, "s", &body));
         reached(&held).await;
         let agent = newest(&f).await;
         let again = f.runtime.spawn(starting(&f, None, &task, "s", &body));
         until_waiting(&f, &agent, &again).await;
         held.release(1);
-        (agent, [joined(first).await, joined(again).await])
+        [joined(first).await, joined(again).await]
     });
     let task = f.called(&task);
     let left = format!(
-        ". Task {task} is open with nobody on it: start another agent on it with bazhen tasks start \
+        "Task {task} is open with nobody on it: start another agent on it with bazhen tasks start \
          {task} --launch <claude-code or codex>"
     );
-    for answer in &both {
-        let (status, why) = refused(answer);
-        assert_eq!((status, &answer.1["error"]), (502, &json!("launch_failed")));
-        let failed = format!("agent {starting_on} failed to launch: ");
-        assert!(why.starts_with(&failed) && why.ends_with(&left), "{why}");
-    }
+    let failed = |why: &str| (502, json!("launch_failed"), format!("{why}. {left}"));
+    let said = both.map(|answer| {
+        let (status, why) = refused(&answer);
+        (status, answer.1["error"].clone(), why.clone())
+    });
+    assert_eq!(
+        said,
+        [
+            failed("the fake refused"),
+            failed("an earlier attempt failed: the fake refused")
+        ]
+    );
     assert_eq!(agents(&f), count + 1);
 }
 
