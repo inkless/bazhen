@@ -24,7 +24,6 @@ use crate::channel::rpc::{Inbound, Rpc};
 use crate::commands::Commands;
 use crate::hooks::approvals::{Hold, ServerHold};
 use crate::hooks::channel::{served_on_each, served_with_session};
-use crate::hooks::quiet::Heard;
 use crate::reminders;
 use crate::routes::Shared;
 use crate::writer::Writer;
@@ -248,7 +247,6 @@ async fn heard(shared: &Shared, clocks: &Arc<Clocks>, event: Event) -> Result<()
                 .hooks
                 .channel(shared, server, observed, None, None)
                 .await;
-            shared.hooks.quiet.unserved(server);
             applied.map(drop)
         }
     }
@@ -329,17 +327,6 @@ async fn inbound(
         if let (Key::Account, Observed::SessionAnnounced { session }) = (&keyed.key, &keyed.fact) {
             shared.hooks.follows.announced(server, session.clone());
         }
-    }
-    // Whatever the server tells of the agent's session is a step of its, a word its model says
-    // among it.
-    if asked.is_none()
-        && let Some(agent) = &agent
-    {
-        let step = (None, Heard::Step);
-        shared
-            .hooks
-            .stepped(shared, agent, Some(server), step)
-            .await;
     }
     // Apart from what else the server says, which waits for none of it.
     if let (Some(session), Some(agent)) = (&session, &agent)

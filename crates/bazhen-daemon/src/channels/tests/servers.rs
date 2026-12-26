@@ -254,37 +254,6 @@ fn stales_only_what_the_server_that_went_had_asked() {
     );
 }
 
-/// An agent in the middle of a turn is still watched when another server goes, and no longer once
-/// its own does.
-#[test]
-fn stops_watching_for_quiet_only_the_agents_of_the_server_that_went() {
-    let quiet_once_gone = |server: ServerId| {
-        let (f, _bob) = on_two_servers();
-        let turn =
-            json!({ "threadId": STUB_SESSION, "turn": { "id": "u-1", "status": "inProgress" } });
-        runtime().block_on(async {
-            let (on, _inbox, _server, _dir) = connection(&f).await;
-            let message = Inbound::Notification {
-                method: "turn/started".to_owned(),
-                params: Some(turn),
-            };
-            super::super::inbound(&f.shared, &f.clocks(), message, on)
-                .await
-                .unwrap();
-        });
-        heard_by(&f, server, Event::Disconnected(vec![]));
-        runtime().block_on(crate::hooks::quiet::look_now(&f.shared));
-        f.items().len()
-    };
-    assert_eq!(
-        [
-            quiet_once_gone(gateway()),
-            quiet_once_gone(ServerId::own(HarnessId::Codex))
-        ],
-        [1, 0]
-    );
-}
-
 /// Each server may be signed in to an account of its own.
 #[test]
 fn gives_an_accounts_limits_only_to_the_agents_of_the_server_that_told_them() {

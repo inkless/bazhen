@@ -716,43 +716,6 @@
     }
   },
   {
-    "name": "attention[].kind = \"quiet\"",
-    "wire": {
-      "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-      "name": "dev-27",
-      "harness": "codex",
-      "state": "running",
-      "project": "bazhen",
-      "cwd": "/work",
-      "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
-      "signal": {
-        "value": "limited",
-        "source": "native",
-        "ageSeconds": 125,
-        "resetsAt": "2026-11-16T12:00:00.000Z"
-      },
-      "listening": true,
-      "headline": {
-        "text": "Halfway.",
-        "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "ageSeconds": 30
-      },
-      "tasks": [
-        {
-          "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "assignmentId": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker"
-        }
-      ],
-      "attention": [
-        {
-          "id": "attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "kind": "quiet"
-        }
-      ]
-    }
-  },
-  {
     "name": "example 1, with a field no version defines in each of its objects",
     "wire": {
       "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",

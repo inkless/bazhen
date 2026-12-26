@@ -297,8 +297,7 @@ async fn wait(stop: &CancellationToken, delay: Duration) -> bool {
     }
 }
 
-/// Sleeps until `at`, for ever where there is none.
-pub(crate) async fn sleep_until(at: Option<Instant>) {
+async fn sleep_until(at: Option<Instant>) {
     match at {
         Some(at) => tokio::time::sleep_until(at).await,
         None => std::future::pending().await,
@@ -388,7 +387,6 @@ impl<S: Source> Follower<S> {
             hooks.reports.forget(&agent);
             hooks.forget_lines(&agent);
             hooks.forget_asks(&agent);
-            hooks.forget_steps(&agent);
             self.shared.reminders.forget(&agent);
         }
     }

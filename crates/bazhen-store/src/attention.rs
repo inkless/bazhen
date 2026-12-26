@@ -24,6 +24,9 @@ const HARNESS_HELD: [AttentionKind; 2] = [AttentionKind::Approval, AttentionKind
 /// They stay open until the human dismisses them.
 const HUMAN_HELD: [AttentionKind; 2] = [AttentionKind::Escalation, AttentionKind::TaskDone];
 
+/// The kind older builds told the human of an agent gone quiet with, which nothing raises now.
+const RETIRED_QUIET: &str = "quiet";
+
 /// A kind of item a layer raises for the human, declared with the layer and named as no core kind
 /// and no other layer's is. Every caller sees an item of it, an agent too: its name and actions are
 /// what the layer was built with, and its summary is what the layer raised it saying.
@@ -200,25 +203,6 @@ fn word<T: serde::de::DeserializeOwned>(at: usize, text: String) -> rusqlite::Re
 
 fn unreadable(at: usize, why: &'static str) -> rusqlite::Error {
     rusqlite::Error::FromSqlConversionFailure(at, rusqlite::types::Type::Text, why.into())
-}
-
-impl Reads<'_> {
-    /// The agents an open item says have gone quiet.
-    ///
-    /// # Errors
-    ///
-    /// `SQLite`'s.
-    pub fn quiet_agents(self) -> rusqlite::Result<Vec<AgentId>> {
-        let agents: Vec<String> = self
-            .0
-            .prepare(
-                "SELECT DISTINCT agent_session_id FROM attention_items
-                 WHERE state = 'open' AND kind = ?",
-            )?
-            .query_map([AttentionKind::Quiet.as_str()], |row| row.get(0))?
-            .collect::<rusqlite::Result<_>>()?;
-        Ok(agents.iter().filter_map(|id| AgentId::parse(id)).collect())
-    }
 }
 
 /// An id for an item yet to open.
@@ -504,50 +488,10 @@ impl Writer<'_> {
         Ok(())
     }
 
-    /// Tells the human that `agent` has gone quiet, saying `summary`: one item while it stays so,
-    /// and none for an agent that isn't running. Answers the item opened.
-    ///
-    /// # Errors
-    ///
-    /// The reads' and the append's.
-    pub fn went_quiet(
-        &self,
-        agent: &AgentId,
-        summary: &str,
-    ) -> Result<Option<AttentionId>, AppendError> {
-        let state: Option<String> = self
-            .connection()
-            .query_row(
-                "SELECT state FROM agent_sessions WHERE id = ?",
-                [agent.as_str()],
-                |row| row.get(0),
-            )
-            .optional()?;
-        if state.is_none_or(|state| state != "running")
-            || self.open_of(agent, &AttentionKind::Quiet)?.next().is_some()
-        {
-            return Ok(None);
-        }
-        let opened = raised(agent, AttentionKind::Quiet, summary, None);
-        Ok(Some(self.open_attention(opened)?.0))
-    }
-
-    /// Closes the item that says `agent` has gone quiet, as it went on.
-    ///
-    /// # Errors
-    ///
-    /// The read's and the appends'.
-    pub fn went_on(&self, agent: &AgentId) -> Result<(), AppendError> {
-        let quiet: Vec<AttentionId> = self.open_of(agent, &AttentionKind::Quiet)?.collect();
-        for id in quiet {
-            self.close_attention(&id, AttentionClosedReason::Superseded, "system")?;
-        }
-        Ok(())
-    }
-
     /// Closes as stale every approval and question left open by a daemon that stopped: the
     /// connection each would be answered on went with it, and a request still waiting is asked
-    /// again, opening another. Answers how many.
+    /// again, opening another. So too what an older build opened of an agent gone quiet, a kind no
+    /// longer raised. Answers how many.
     ///
     /// # Errors
     ///
@@ -556,13 +500,14 @@ impl Writer<'_> {
         let abandoned: Vec<String> = self
             .connection()
             .prepare(
-                "SELECT id FROM attention_items WHERE state = 'open' AND kind IN (?, ?)
+                "SELECT id FROM attention_items WHERE state = 'open' AND kind IN (?, ?, ?)
                  ORDER BY created_event_id",
             )?
             .query_map(
                 (
                     AttentionKind::Approval.as_str(),
                     AttentionKind::Question.as_str(),
+                    RETIRED_QUIET,
                 ),
                 |row| row.get(0),
             )?
@@ -609,8 +554,8 @@ pub(crate) fn raised(
     }
 }
 
-/// How `change` ends what an open stuck-starting or quiet item is about, if it does: the harness
-/// came up, or the start is over, as its process went or another start replaced it.
+/// How `change` ends the start an open stuck-starting item is about, if it does: the harness came
+/// up, or the start is over, as its process went or another start replaced it.
 fn start_ended(change: &AgentChange) -> Option<AttentionClosedReason> {
     match change {
         AgentChange::Ready(_) => Some(AttentionClosedReason::AnsweredInTui),
@@ -627,17 +572,14 @@ fn start_ended(change: &AgentChange) -> Option<AttentionClosedReason> {
 }
 
 /// Opens or closes the items `event`, just recorded, causes: mail given up on opens one, the end
-/// of a start closes the items saying it hasn't come up or has gone quiet, and an agent closing
-/// closes those only it could have answered.
+/// of a start closes the item saying it hasn't come up, and an agent closing closes those only it
+/// could have answered.
 pub(crate) fn react(w: &Writer<'_>, event: &NewEvent) -> Result<(), AppendError> {
     if let NewEvent::Agent { agent, change, .. } = event
         && let Some(reason) = start_ended(change)
     {
-        let stuck = w.open_of(agent, &AttentionKind::StuckStarting)?;
-        let over: Vec<AttentionId> = stuck
-            .chain(w.open_of(agent, &AttentionKind::Quiet)?)
-            .collect();
-        for id in over {
+        let stuck: Vec<AttentionId> = w.open_of(agent, &AttentionKind::StuckStarting)?.collect();
+        for id in stuck {
             w.close_attention(&id, reason, "system")?;
         }
     }
@@ -925,80 +867,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn a_running_agent_gone_quiet_has_one_item_until_it_goes_on_and_another_when_it_stops_again() {
-        let dir = TempDir::new("quiet");
-        let mut store = store(&dir, "running");
-        let quiet = |store: &mut Store| {
-            store
-                .write(|w| w.went_quiet(&agent(), "s"))
-                .unwrap()
-                .is_some()
-        };
-        let opened = [quiet(&mut store), quiet(&mut store)];
-        store.write(|w| w.went_on(&agent())).unwrap();
-        let again = quiet(&mut store);
-        assert_eq!(
-            ((opened, again), items(&store)),
-            (
-                ([true, false], true),
-                vec![
-                    row("quiet", "closed", Some("superseded")),
-                    row("quiet", "open", None)
-                ]
-            )
-        );
-    }
-
-    #[test]
-    fn an_agent_that_isnt_running_never_goes_quiet() {
-        let opened: Vec<&str> = ["running", "starting", "exited", "lost", "closing", "closed"]
-            .into_iter()
-            .filter(|state| {
-                let dir = TempDir::new("quiet-state");
-                let mut store = store(&dir, state);
-                store
-                    .write(|w| w.went_quiet(&agent(), "s"))
-                    .unwrap()
-                    .is_some()
-            })
-            .collect();
-        assert_eq!(opened, ["running"]);
-    }
-
-    #[test]
-    fn going_on_closes_no_item_but_the_quiet_one() {
-        let dir = TempDir::new("quiet-others");
-        let mut store = store(&dir, "running");
-        open(&mut store, AttentionKind::Failed);
-        open(&mut store, AttentionKind::Quiet);
-        store.write(|w| w.went_on(&agent())).unwrap();
-        assert_eq!(
-            items(&store),
-            [
-                row("failed", "open", None),
-                row("quiet", "closed", Some("superseded"))
-            ]
-        );
-    }
-
-    #[test]
-    fn a_quiet_agents_process_going_closes_the_item_that_says_so() {
-        let dir = TempDir::new("quiet-gone");
-        let mut store = store(&dir, "running");
-        open(&mut store, AttentionKind::Quiet);
-        store
-            .write(|w| {
-                w.append(&NewEvent::Agent {
-                    agent: agent(),
-                    actor: "system".to_owned(),
-                    change: AgentChange::Lost,
-                })
-            })
-            .unwrap();
-        assert_eq!(items(&store), [row("quiet", "closed", Some("stale"))]);
-    }
-
     fn detail() -> ApprovalDetail {
         ApprovalDetail {
             tool: "Bash".to_owned(),
@@ -1216,7 +1084,6 @@ mod tests {
             AttentionKind::Failed,
             AttentionKind::Approval,
             AttentionKind::StuckStarting,
-            AttentionKind::Quiet,
             AttentionKind::Escalation,
             AttentionKind::Question,
             AttentionKind::TaskDone,
@@ -1238,7 +1105,6 @@ mod tests {
                 row("failed", "closed", Some("agent_closed")),
                 row("approval", "open", None),
                 row("stuck_starting", "closed", Some("agent_closed")),
-                row("quiet", "closed", Some("agent_closed")),
                 row("escalation", "open", None),
                 row("question", "open", None),
                 row("task_done", "open", None),
@@ -1400,6 +1266,32 @@ mod tests {
             )
         );
     }
+
+    /// An older build's daemon opened them, and nothing in this one closes them otherwise.
+    #[test]
+    fn closes_as_stale_the_items_an_older_build_left_open_of_an_agent_gone_quiet() {
+        let dir = TempDir::new("abandoned-quiet");
+        let mut store = store(&dir, "running");
+        open(&mut store, AttentionKind::Unknown("quiet".to_owned()));
+        open(&mut store, AttentionKind::Unknown("other".to_owned()));
+        let closed = store
+            .write(|w| {
+                let closed = w.close_abandoned()?;
+                Ok::<_, crate::AppendError>(closed)
+            })
+            .unwrap();
+        assert_eq!(
+            (closed, items(&store)),
+            (
+                1,
+                vec![
+                    row("quiet", "closed", Some("stale")),
+                    row("other", "open", None),
+                ]
+            )
+        );
+    }
+
     #[test]
     fn counts_only_the_abandoned_items_it_closed() {
         let dir = TempDir::new("abandoned-unreadable");
