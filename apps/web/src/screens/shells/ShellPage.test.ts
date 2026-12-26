@@ -2,6 +2,9 @@
 import { act, createElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { mounted } from "../needs-you/needs.fixture.ts";
+import { AppKeysProvider } from "../../shell/keys/AppKeys.tsx";
+import { NOTHING_SERVED } from "../../shell/keys/bindings.ts";
+import { UNSERVED } from "../agent/dock.fixture.ts";
 import { ProjectsProvider } from "../../shell/project.tsx";
 import { rowsBody } from "../../shell/projects.fixture.ts";
 import { navigate, useRoute } from "../../shell/router.tsx";
@@ -44,7 +47,9 @@ function page(answer: (path: string) => unknown = done, before: readonly Route[]
   if (before.length === 0) window.history.replaceState(null, "", `/shells/${ID}`);
   else navigate({ name: "shell", id: ID });
   const drawn = mount((path) => (path === "/v1/roles" ? rolesAnswer([]) : answer(path)));
-  drawn.render(createElement(ProjectsProvider, null, createElement(Routed)));
+  const served = { ...NOTHING_SERVED, app: [{ id: "shell.close", chords: ["mod+w"] }] };
+  const routed = createElement(ProjectsProvider, null, createElement(Routed));
+  drawn.render(createElement(AppKeysProvider, { served }, routed));
   /** Lists the shells `open`, by number, the agents `agents` and the projects `made`. */
   const others = (
     open: readonly number[],
@@ -68,6 +73,13 @@ const press = (name: string) =>
     [...document.querySelectorAll("button")].find((b) => b.textContent === name)?.click(),
   );
 
+/** Presses the key that closes a shell, and gives what is asked then. */
+const keyW = async () => {
+  const init = { code: "KeyW", key: "W", ctrlKey: true, shiftKey: true };
+  await act(async () => void window.dispatchEvent(new KeyboardEvent("keydown", init)));
+  return document.querySelector("[role=alertdialog]")?.getAttribute("aria-label");
+};
+
 describe("ShellPage", () => {
   it("draws the shell its address names, and restarts it in the shell it goes to", async () => {
     const { fake } = page();
@@ -82,6 +94,31 @@ describe("ShellPage", () => {
         expect.objectContaining({ path: `/v1/shells/${ID}/restart`, body: { generation: 3 } }),
       ],
       `/shells/${wireId("term", 9)}`,
+    ]);
+  });
+
+  it("asks on its key before it ends a program, and closes the shell once told to and leaves", async () => {
+    const { fake, posts, others } = page(done, [agent(1)]);
+    others([1, 2], [1]);
+    const foreground = { command: "vim", since: ago(60) };
+    act(() => fake.view(1, shellBody(1, { ...UNSERVED, label: "notes", foreground })));
+    const host = document.createElement("div");
+    host.className = "terminal-host";
+    const input = host.appendChild(document.createElement("textarea"));
+    input.className = "xterm-helper-textarea";
+    document.querySelector(".shell-well")?.append(host);
+    const elsewhere = await keyW();
+    input.focus();
+    const asked = await keyW();
+    const before = posts().length;
+    await press("Close it");
+    act(() => fake.gone(1, "not_found"));
+    expect([elsewhere, asked, before, posts().length, window.location.pathname]).toEqual([
+      undefined,
+      "vim is still running in notes. Closing the shell stops it.",
+      0,
+      1,
+      `/agents/${wireId("agent", 1)}`,
     ]);
   });
 

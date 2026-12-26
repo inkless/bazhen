@@ -3,10 +3,11 @@ import { Lamp } from "@bazhen/web-ui/Lamp.tsx";
 import { Landmark } from "@bazhen/web-ui/Landmark.tsx";
 import { Tabs } from "@bazhen/web-ui/Tabs.tsx";
 import type { TuiTheme } from "@bazhen/protocol/web";
-import { type KeyboardEvent, useEffect, useRef, useState } from "react";
-import { ShellNotice } from "../shells/ShellNotice.tsx";
+import { useEffect, useRef } from "react";
+import { inTabs, useShellClosing } from "../shells/closing.tsx";
+import { closes, shellClose } from "../shells/shell-close.ts";
 import { ShellPane, type ShellPaneProps, standingOf } from "../shells/ShellPane.tsx";
-import { type DockedShell, closes, shownShell, tabClose, tabNames } from "./dock-shells.ts";
+import { type DockedShell, shownShell, tabNames } from "./dock-shells.ts";
 import "./dock.css";
 
 export type DockPosition = "bottom" | "right";
@@ -69,45 +70,6 @@ export const ShellTab = ({
   );
 };
 
-/** Asks whether to end `program`. Its last button, which ends nothing, takes focus. */
-function CloseAsk({
-  program,
-  label,
-  pending,
-  onYes,
-  onNo,
-}: {
-  program: string;
-  label: string;
-  pending: boolean;
-  onYes: () => void;
-  onNo: () => void;
-}) {
-  const strip = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    [...(strip.current?.querySelectorAll("button") ?? [])].at(-1)?.focus();
-  }, []);
-  const onKeyDown = (event: KeyboardEvent) => {
-    if (event.key !== "Escape" || pending) return;
-    event.stopPropagation();
-    onNo();
-  };
-  const text = `${program} is still running in ${label}. Closing the shell stops it.`;
-  return (
-    <div role="alertdialog" aria-label={text} onKeyDown={onKeyDown}>
-      <ShellNotice
-        ref={strip}
-        words={{ tone: "caution", title: "", text }}
-        acts={[
-          { label: "Close it", onPress: onYes },
-          { label: "Keep", onPress: onNo },
-        ]}
-        pending={pending}
-      />
-    </div>
-  );
-}
-
 /**
  * Keeps focus in the dock's row when what held it there goes, as a closed tab does: it moves to the
  * selected tab, or to the row's first button once there is none.
@@ -157,36 +119,23 @@ export function ShellDock({
   onExpand,
   onHide,
 }: ShellDockProps) {
-  const [asked, setAsked] = useState<{ id: string; program: string } | null>(null);
-  const [closing, setClosing] = useState<ReadonlySet<string>>(new Set());
   const { row, land, onFocus, onBlur } = useKeptFocus();
   const names = tabNames(shells);
   const shown = shownShell(shells, picked);
-  const send = (shell: DockedShell, confirmed: string | null) => {
-    if (closing.has(shell.id)) return;
-    setClosing((all) => new Set(all).add(shell.id));
-    onClose(shell, confirmed)
-      .then(
-        (found) => setAsked(found === null ? null : { id: shell.id, program: found }),
-        () => setAsked(null),
-      )
-      .finally(() => setClosing((all) => new Set([...all].filter((id) => id !== shell.id))));
-  };
-  const close = (id: string) => {
-    const shell = shells.find((one) => one.id === id);
-    if (shell === undefined) return;
-    const how = tabClose(shell, standingOf(shell, now, closedAt.get(id)));
-    const asks = how.by === "close" && how.program !== null;
-    if (how.by !== "nothing" && !asks) onLeave(id);
-    if (how.by === "offer") onOffer(id, how.offer);
-    else if (how.by === "close" && how.program === null) send(shell, null);
-    else if (how.by === "close" && how.program !== null) {
-      onPick(id);
-      setAsked({ id, program: how.program });
-    }
-  };
   const label = shown === undefined ? "" : (names.get(shown.id) ?? shown.label);
-  const asking = asked !== null && asked.id === shown?.id ? asked.program : null;
+  const { close, ask, forget } = useShellClosing({
+    shells,
+    shown,
+    label,
+    now,
+    closedAt,
+    onOffer,
+    onClose,
+    onLeave,
+    onPick,
+    land,
+    focused: () => inTabs(row.current),
+  });
   return (
     <Landmark
       as="aside"
@@ -204,13 +153,13 @@ export function ShellDock({
             return {
               id: shell.id,
               name,
-              closes: tabClose(shell, standingOf(shell, now, at)).by !== "nothing",
+              closes: shellClose(shell, standingOf(shell, now, at)).by !== "nothing",
               label: <ShellTab shell={shell} name={name} now={now} closedAt={at} />,
             };
           })}
           selected={shown?.id ?? ""}
           onSelect={(id) => {
-            setAsked(null);
+            forget();
             onPick(id);
           }}
           onOpen={onOpen}
@@ -255,24 +204,7 @@ export function ShellDock({
                 onOffer(id, offer);
               }}
             >
-              {asking !== null && (
-                <CloseAsk
-                  key={asking}
-                  program={asking}
-                  label={label}
-                  pending={closing.has(shown.id)}
-                  onYes={() => {
-                    send(shown, asking);
-                    // Its button is disabled while the close is on its way, which drops focus.
-                    land();
-                    onLeave(shown.id);
-                  }}
-                  onNo={() => {
-                    setAsked(null);
-                    land();
-                  }}
-                />
-              )}
+              {ask}
             </ShellPane>
           )}
         </Tabs>

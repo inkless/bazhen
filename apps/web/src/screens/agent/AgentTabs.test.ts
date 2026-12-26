@@ -40,6 +40,8 @@ function tabs(
     closedAt: new Map<string, number>(),
     pending: new Set<string>(),
     onOffer: () => undefined,
+    onClose: async () => null,
+    onLeave: () => undefined,
     onNew: over.onNew,
     opening: false,
     terminal: createElement("i", { id: "own" }),

@@ -1,7 +1,7 @@
 import type { AppKey, KeyProblemRow } from "@bazhen/protocol/web";
 import { canonical, chordKeys } from "@bazhen/web-ui/keys.ts";
 import type { ServedKeys } from "../../subjects/keys.ts";
-import { DEFAULT_BINDINGS } from "./table.ts";
+import { DEFAULT_BINDINGS, DESKTOP_BINDINGS } from "./table.ts";
 
 /** Nothing set: every key keeps its default. */
 export const NOTHING_SERVED: ServedKeys = {
@@ -54,20 +54,21 @@ const written = (action: string) =>
  * when they are none; any other keeps its defaults but those whose press the person gave to
  * another action. An action this app hasn't is a problem: the daemon serves any name of the form.
  */
-export function bindingsFrom(served: ServedKeys, apple: boolean): AppBindings {
-  const known = new Set<string>(DEFAULT_BINDINGS.map(({ action }) => action));
+export function bindingsFrom(served: ServedKeys, apple: boolean, desktop: boolean): AppBindings {
+  const table = desktop ? DESKTOP_BINDINGS : DEFAULT_BINDINGS;
+  const known = new Set<string>(table.map(({ action }) => action));
   const own = served.app
     .filter(({ id }) => known.has(id))
     .map(({ id, chords }) => ({ action: id, chords }));
   const unknown = served.app.filter(({ id }) => !known.has(id));
   const bound = new Set(own.map(({ action }) => action));
   const taken = new Set(own.flatMap(({ chords }) => chords.map((c) => pressOf(c, apple))));
-  const defaults = DEFAULT_BINDINGS.filter(({ action }) => !bound.has(action)).map(
-    ({ action, chords }) => ({
+  const defaults = table
+    .filter(({ action }) => !bound.has(action))
+    .map(({ action, chords }) => ({
       action,
       chords: chords.filter((chord) => !taken.has(pressOf(chord, apple))),
-    }),
-  );
+    }));
   const problems = [
     ...served.problems,
     ...unknown.map(({ id }) => ({

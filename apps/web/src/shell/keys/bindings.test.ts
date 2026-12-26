@@ -1,15 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { bindingsFrom, NOTHING_SERVED, PROBLEMS_SHOWN } from "./bindings.ts";
-import { chordFor, DEFAULT_BINDINGS } from "./table.ts";
+import { chordFor, DEFAULT_BINDINGS, DESKTOP_BINDINGS } from "./table.ts";
 
 const MAC = true;
 const LINUX = false;
 
 /** The bindings with `app` in keys.toml, as each action's chords. */
-const bound = (app: Record<string, string[]>, apple = LINUX) =>
+const bound = (app: Record<string, string[]>, apple = LINUX, desktop = false) =>
   bindingsFrom(
     { ...NOTHING_SERVED, app: Object.entries(app).map(([id, chords]) => ({ id, chords })) },
     apple,
+    desktop,
   );
 
 const problem = (n: number) => ({ id: String(n), key: `app.K${n}`, problem: "no" });
@@ -24,11 +25,23 @@ const shortcutsUnder = (chord: string, apple: boolean) =>
 
 describe("bindingsFrom", () => {
   it("keeps every default when keys.toml sets nothing", () => {
-    expect(bindingsFrom(NOTHING_SERVED, LINUX)).toEqual({
+    expect(bindingsFrom(NOTHING_SERVED, LINUX, false)).toEqual({
       keys: DEFAULT_BINDINGS,
       problems: [],
       problemCount: 0,
     });
+  });
+
+  it("gives the desktop window the keys a browser keeps, under keys.toml's as any default", () => {
+    const keys = (app: Record<string, string[]>) =>
+      ["agent.start", "shell.new", "shell.close"].map(
+        (action) => bound(app, LINUX, true).keys.find((b) => b.action === action)?.chords,
+      );
+    expect([bound({}, LINUX, true).keys, keys({}), keys({ goto: ["mod+w"] })]).toEqual([
+      DESKTOP_BINDINGS,
+      [["mod+n"], ["mod+t", "mod+\\"], ["mod+w"]],
+      [["mod+n"], ["mod+t", "mod+\\"], []],
+    ]);
   });
 
   it("gives an action keys.toml binds exactly its keys there, and leaves the others theirs", () => {
@@ -88,6 +101,7 @@ describe("bindingsFrom", () => {
         problemCount: 30,
       },
       LINUX,
+      false,
     );
     expect([problems.length, new Set(problems.map((p) => p.id)).size, problemCount]).toEqual([
       PROBLEMS_SHOWN,
@@ -102,6 +116,7 @@ describe("bindingsFrom", () => {
     const { problems, problemCount } = bindingsFrom(
       { ...NOTHING_SERVED, app, problemCount: null },
       LINUX,
+      false,
     );
     expect([problems.length, problemCount]).toEqual([1, null]);
   });

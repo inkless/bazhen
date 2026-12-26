@@ -4,18 +4,22 @@ import { useMemo } from "react";
 import { NoDetails } from "../../shell/frame.ts";
 import { FleetWay, PageMessage, WayOut } from "../../shell/PageMessage.tsx";
 import { useShell } from "../../subjects/shells.ts";
+import { terminalInput, inTerminal } from "../../terminal/focus.ts";
 import { useClock } from "../live.ts";
+import { useShellAttempts, useShellClose } from "./close.ts";
+import { useShellClosing } from "./closing.tsx";
 import { useLeaveClosed } from "./leave.ts";
 import { useNewShell } from "./new-shell.ts";
 import { NewShellButton } from "./NewShellButton.tsx";
 import { type OfferedShell, useOffers } from "./offers.ts";
+import type { ClosableShell } from "./shell-close.ts";
 import { ShellScreen } from "./ShellScreen.tsx";
 
 /** How often a wait moves on while the shell opens or closes, and how often the clock does else. */
 const WAIT_TICK_MS = 1_000;
 const TICK_MS = 30_000;
 
-const NONE: readonly OfferedShell[] = [];
+const NONE: readonly (OfferedShell & ClosableShell)[] = [];
 
 type ShellPageProps = {
   id: string;
@@ -45,6 +49,21 @@ function OnePage({ id, now }: ShellPageProps) {
   const clock = useClock(waiting ? WAIT_TICK_MS : TICK_MS, now);
   const offered = useMemo(() => (shell ? [shell] : NONE), [shell]);
   const { pending, closedAt, onOffer } = useOffers(offered);
+  const onClose = useShellClose(useShellAttempts());
+  const { ask } = useShellClosing({
+    shells: offered,
+    shown: offered[0],
+    label: shell?.label ?? "",
+    now: clock,
+    closedAt,
+    onOffer,
+    onClose,
+    // `useLeaveClosed` takes them on once it has closed.
+    onLeave: () => undefined,
+    onPick: () => undefined,
+    land: () => terminalInput(document)?.focus(),
+    focused: () => inTerminal(document.activeElement),
+  });
   if (live.status === "loading") return <Skeleton label="Loading the shell" />;
   const failed = live.status === "error" ? live.error : undefined;
   if (failed?.code === "invalid_request") {
@@ -73,7 +92,9 @@ function OnePage({ id, now }: ShellPageProps) {
         closedAt={closedAt.get(id)}
         pending={pending.has(id)}
         onOffer={onOffer}
-      />
+      >
+        {ask}
+      </ShellScreen>
     </>
   );
 }

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { browserHost, osOf } from "./host.ts";
+import { browserHost, isDesktop, osOf } from "./host.ts";
 
 /** The test's page, titled "Bazhen", with notifications only if `shown` gives them. */
 function page(shown?: unknown): Window & typeof globalThis {
@@ -38,6 +38,14 @@ function notifications(permission: NotificationPermission) {
 }
 
 describe("browserHost", () => {
+  it("tells the desktop window from a tab by the engine its user agent names", () => {
+    const chrome = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/150.0.0.0";
+    expect([chrome, `${chrome} Electron/45.8.2 Safari/537.36`].map(isDesktop)).toEqual([
+      false,
+      true,
+    ]);
+  });
+
   it("names the OS from the platform the browser gives", () => {
     expect(["MacIntel", "Win32", "Linux x86_64", "iPad", "FreeBSD"].map(osOf)).toEqual([
       "mac",

@@ -38,14 +38,14 @@ const folded = (text: string) => text.toLocaleLowerCase().replaceAll(/\s+/g, "")
 const isF6 = (chord: string) => chord.split("+").at(-1) === "f6";
 
 /** Why the page never gets `chord` as an app key, or undefined when it may. */
-function unreachable(chord: string, apple: boolean): string | undefined {
+function unreachable(chord: string, apple: boolean, desktop: boolean): string | undefined {
   if (isF6(chord)) return "F6 moves between the parts of the page.";
-  return kept(chord, apple);
+  return kept(chord, apple, desktop);
 }
 
-function kept(chord: string, apple: boolean): string | undefined {
+function kept(chord: string, apple: boolean, desktop: boolean): string | undefined {
   // A terminal's chord names what Shift types, as `{`; the browser's name the key it is typed with.
-  if (!browserKeeps(pressOf(chord, apple) ?? chord, apple)) return undefined;
+  if (desktop || !browserKeeps(pressOf(chord, apple) ?? chord, apple)) return undefined;
   return `The browser keeps ${chordLabel(chord, apple).shown} for its tabs and windows.`;
 }
 
@@ -59,19 +59,26 @@ function takenBy(chord: string, apple: boolean, bindings: readonly AppKey[]): st
 }
 
 /** A group's app actions, with their keys in `bindings`. */
-function appRows(group: KeyGroup, apple: boolean, bindings: readonly AppKey[]): ShortcutRow[] {
+function appRows(
+  group: KeyGroup,
+  apple: boolean,
+  bindings: readonly AppKey[],
+  desktop: boolean,
+): ShortcutRow[] {
   return APP_KEY_TABLE.filter((row) => row.group === group).map(
     ({ action, label, chords: defaults, caveats }) => {
       const chords = bindings.find((b) => b.action === action)?.chords ?? [];
-      const caveat = chords.some((chord) => chord === defaults[0])
-        ? caveats?.find((c) => c.apple === apple)?.reason
-        : undefined;
+      // Each is of a browser or its extensions, which the desktop window hasn't.
+      const caveat =
+        !desktop && chords.some((chord) => chord === defaults[0])
+          ? caveats?.find((c) => c.apple === apple)?.reason
+          : undefined;
       return {
         id: action,
         label,
         chords,
         ...(caveat !== undefined && { caveat }),
-        unreachable: chords.flatMap((chord) => unreachable(chord, apple) ?? []),
+        unreachable: chords.flatMap((chord) => unreachable(chord, apple, desktop) ?? []),
       };
     },
   );
@@ -132,12 +139,20 @@ function takenFromTerminal(chord: string, apple: boolean, bindings: readonly App
 }
 
 /** The chords a terminal is sent text for. */
-function terminalRows(apple: boolean, bindings: readonly AppKey[], keyMap: KeyMap): ShortcutRow[] {
+function terminalRows(
+  apple: boolean,
+  bindings: readonly AppKey[],
+  keyMap: KeyMap,
+  desktop: boolean,
+): ShortcutRow[] {
   return [...keyMap].map(([chord, text]) => ({
     id: `terminal.${chord}`,
     label: sends(text),
     chords: [chord],
-    unreachable: [kept(chord, apple) ?? [], takenFromTerminal(chord, apple, bindings)].flat(),
+    unreachable: [
+      kept(chord, apple, desktop) ?? [],
+      takenFromTerminal(chord, apple, bindings),
+    ].flat(),
   }));
 }
 
@@ -152,6 +167,7 @@ export function shortcutGroups(
   apple: boolean,
   bindings: readonly AppKey[],
   keyMap: KeyMap,
+  desktop: boolean,
 ): ShortcutGroup[] {
   const wanted = folded(filter);
   const holds = ({ label, chords }: ShortcutRow) => {
@@ -160,8 +176,8 @@ export function shortcutGroups(
   };
   return KEY_GROUPS.flatMap((group) => {
     const all = [
-      ...appRows(group, apple, bindings),
-      ...(group === "In a terminal" ? terminalRows(apple, bindings, keyMap) : []),
+      ...appRows(group, apple, bindings, desktop),
+      ...(group === "In a terminal" ? terminalRows(apple, bindings, keyMap, desktop) : []),
       ...listRows(group, apple, bindings),
     ];
     // One the filter doesn't hold may still stand for a key it does, as "project 3".

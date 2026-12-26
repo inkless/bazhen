@@ -191,6 +191,8 @@ function Phone({ theme = "dark", shells = PAIR, picked: first }: PhoneProps) {
           picked={picked}
           onPick={setPicked}
           onOpen={nothing}
+          onClose={async () => null}
+          onLeave={nothing}
           now={NOW}
           closedAt={new Map()}
           pending={new Set()}
