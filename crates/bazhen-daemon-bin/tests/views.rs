@@ -1,10 +1,10 @@
-//! The views the daemon serves beside the layers it ships: none reaches an agent.
+//! The views the daemon serves beside the layers it ships: the projects alone reach an agent.
 
 use bazhen_daemon::testing::{Daemon, ViewRead, pull, try_runtime};
 use bazhen_daemon_bin::LAYERS;
 
 #[test]
-fn refuses_an_agent_every_view_the_daemon_serves_beside_the_layers_it_ships() {
+fn lets_an_agent_read_the_projects_and_no_other_view_of_the_core_or_the_layers_it_ships() {
     let f = Daemon::try_layered(pull(), 100, &LAYERS).unwrap();
     let shell = "term_01900000000070008000000000000001";
     let task = "task_01900000000070008000000000000001";
@@ -46,13 +46,18 @@ fn refuses_an_agent_every_view_the_daemon_serves_beside_the_layers_it_ships() {
                 .any(|read| read.path.split('?').next() == Some(path.as_str()))
         })
         .collect();
+    let projects = ViewRead {
+        path: "/v1/views/work.projects".to_owned(),
+        agent: 200,
+        human: 200,
+    };
     let let_through: Vec<&ViewRead> = read
         .iter()
         .filter(|read| (read.agent, read.human) != (403, 200))
         .collect();
     assert_eq!(
         (layered.is_empty(), unread, let_through),
-        (false, Vec::<&String>::new(), Vec::<&ViewRead>::new()),
+        (false, Vec::<&String>::new(), vec![&projects]),
         "{read:?}"
     );
 }

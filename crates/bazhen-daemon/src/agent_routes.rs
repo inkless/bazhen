@@ -385,7 +385,7 @@ pub(crate) async fn signal(
     .await
 }
 
-/// `POST /v1/agents/:id/rename`: the human renames any agent, an agent only itself, over either
+/// `POST /v1/agents/:id/rename`: the human or an agent renames any agent, over either
 /// listener. The path names the agent by its id or its live name, resolved before
 /// the key is replayed.
 pub(crate) async fn rename(
@@ -437,11 +437,6 @@ fn renaming(renamed: Result<AgentCommandResponse, Renaming>) -> Response {
             };
             fail(StatusCode::NOT_FOUND, ErrorCode::NotFound, &message)
         }
-        Err(Renaming::Refused(err @ RenameError::Forbidden)) => fail(
-            StatusCode::FORBIDDEN,
-            ErrorCode::Forbidden,
-            &err.to_string(),
-        ),
         Err(Renaming::Refused(err @ RenameError::Unknown(_))) => {
             fail(StatusCode::NOT_FOUND, ErrorCode::NotFound, &err.to_string())
         }

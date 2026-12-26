@@ -153,7 +153,7 @@ fn answers_a_wait_on_an_agent_once_a_commit_ends_it_and_refuses_one_the_caller_c
 }
 
 #[test]
-fn refuses_a_reply_wait_by_anyone_but_the_agent_that_sent_it_and_answers_once_the_recipient_ends() {
+fn waits_for_the_reply_to_anyone_s_message_until_its_recipient_ends_and_refuses_one_never_sent() {
     let f = fixture(pull());
     let (status, sent) = f.send(Some(&f.peer), &f.to, "key-1", "hi");
     assert_eq!(status, 200);
@@ -166,43 +166,36 @@ fn refuses_a_reply_wait_by_anyone_but_the_agent_that_sent_it_and_answers_once_th
         |id: &str| json!({ "condition": { "on": "reply", "messageId": id }, "timeoutMs": 60_000 });
     let unsent = "msg_01900000000070008000000000000099";
     crate::testing::runtime().block_on(async {
-        let mut refused = Vec::new();
-        for caller in [None, Some(f.to.clone())] {
-            refused.push(wait(f.shared.clone(), caller, on_reply(&message)).await);
-        }
-        refused.push(wait(f.shared.clone(), None, on_reply(&humans)).await);
-        refused.push(wait(f.shared.clone(), Some(f.peer.clone()), on_reply(unsent)).await);
-        let not_sender = format!("only the agent that sent {message} may wait for its reply");
-        let not_an_agent = format!("only the agent that sent {humans} may wait for its reply");
+        let refused = wait(f.shared.clone(), Some(f.peer.clone()), on_reply(unsent)).await;
         assert_eq!(
-            refused.iter().map(said).collect::<Vec<_>>(),
-            [
-                (403, "", not_sender.as_str()),
-                (403, "", not_sender.as_str()),
-                (403, "", not_an_agent.as_str()),
-                (404, "", format!("no message {unsent}").as_str()),
-            ]
+            said(&refused),
+            (404, "", format!("no message {unsent}").as_str())
         );
         let mut waiting = tokio::task::JoinSet::new();
-        waiting.spawn(wait(
-            f.shared.clone(),
-            Some(f.peer.clone()),
-            on_reply(&message),
-        ));
-        holding(&f.shared.waits, 1).await;
+        for (caller, id) in [
+            (Some(f.peer.clone()), &message),
+            (Some(f.to.clone()), &message),
+            (None, &message),
+            (Some(f.peer.clone()), &humans),
+        ] {
+            waiting.spawn(wait(f.shared.clone(), caller, on_reply(id)));
+        }
+        let early = tokio::select! {
+            () = holding(&f.shared.waits, 4) => None,
+            answer = waiting.join_next() => answer,
+        };
+        assert!(
+            early.is_none(),
+            "answered before the recipient ended: {early:?}"
+        );
         set_state(&f.shared, &f.to, "closed").await;
-        let answer = tokio::time::timeout(DEADLINE, waiting.join_next())
+        let answers = tokio::time::timeout(DEADLINE, waiting.join_all())
             .await
-            .expect("still waiting once the recipient closed")
-            .unwrap()
-            .unwrap();
+            .expect("still waiting once the recipient closed");
+        let never = format!("{to} is closed, and can't reply now");
         assert_eq!(
-            said(&answer),
-            (
-                200,
-                "never",
-                format!("{to} is closed, and can't reply now").as_str()
-            )
+            answers.iter().map(said).collect::<Vec<_>>(),
+            [(200, "never", never.as_str()); 4]
         );
     });
 }

@@ -102,8 +102,7 @@ pub(crate) fn routes(core: RouteCore) -> Routes {
 }
 
 /// What of [`routes`] an agent may call: all of it but a launch from a preset, which is the human's,
-/// as the core's launch is, the projects, which are the human's to make, and the list of a task's
-/// files, which an agent reads on the disk.
+/// as the core's launch is, and the list of a task's files, which an agent reads on the disk.
 pub(crate) const AGENT_OPEN: &[(&str, &str)] = &[
     ("POST", "/tasks"),
     ("GET", "/tasks/{id}"),
@@ -116,6 +115,13 @@ pub(crate) const AGENT_OPEN: &[(&str, &str)] = &[
     ("POST", "/escalations"),
     ("POST", "/escalations/{id}/withdraw"),
     ("GET", "/presets"),
+    ("POST", "/projects"),
+    ("POST", "/projects/{id}/folder"),
+    ("POST", "/projects/{id}/prefix"),
+    ("POST", "/projects/{id}/worktrees"),
+    ("POST", "/projects/{id}/set"),
+    ("POST", "/projects/{id}/move"),
+    ("POST", "/projects/{id}/forget"),
 ];
 
 /// What a verb answers when the store did nothing: the status the TypeScript daemon gave each.

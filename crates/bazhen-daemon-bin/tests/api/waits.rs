@@ -91,11 +91,13 @@ fn reply(daemon: &Daemon, lead: &str, worker: &str) -> Res<(Code, Option<String>
     Ok((asked.code, message(daemon, &id)?.map(|m| m.1)))
 }
 
-/// A wait on a reply to the lead's message, by the worker and by the human: their
-/// statuses.
-fn reply_waits(daemon: &Daemon, lead: &str, worker: &str) -> Res<(u16, u16)> {
+/// A wait on a reply to the lead's message, by the worker and by the human, then the human's on a
+/// message never sent: their statuses.
+fn reply_waits(daemon: &Daemon, lead: &str, worker: &str) -> Res<[u16; 3]> {
     let id = sent(daemon, lead, worker, "Thanks.")?;
-    let body = json!({ "condition": { "on": "reply", "messageId": id }, "timeoutMs": 1000 });
+    let on =
+        |id: &str| json!({ "condition": { "on": "reply", "messageId": id }, "timeoutMs": 1000 });
+    let body = on(&id);
     let token = daemon.token_of(worker)?;
     let as_worker = daemon.call_with(
         "POST",
@@ -104,7 +106,9 @@ fn reply_waits(daemon: &Daemon, lead: &str, worker: &str) -> Res<(u16, u16)> {
         Some(&body),
     )?;
     let as_human = daemon.call("POST", "/v1/waits", Some(&body))?;
-    Ok((as_worker.status, as_human.status))
+    let unsent = on("msg_01900000000070008000000000000001");
+    let on_none = daemon.call("POST", "/v1/waits", Some(&unsent))?;
+    Ok([as_worker.status, as_human.status, on_none.status])
 }
 
 #[test]
@@ -125,18 +129,18 @@ fn wakes_on_an_agent_idle_past_its_mail_a_part_done_and_a_reply_from_its_receive
             lead.to_owned(),
         ))
     };
-    let (idle, task, reply, refused, lead) = daemon.explained(run()).unwrap();
+    let (idle, task, reply, waits, lead) = daemon.explained(run()).unwrap();
     assert_eq!(
-        (idle, task, reply, refused),
+        (idle, task, reply, waits),
         (
             // Idle before the message arrived would be the turn before it.
             (Some(0), true, Some(MailboxState::Delivered)),
             (Some(5), Some(0), Some(0), true),
             (Some(0), Some(lead)),
-            (403, 403)
+            [200, 200, 404]
         ),
         "the idle wait past delivery, the task wait open then done, the reply's receiver, and a \
-         reply wait refused the worker and the human"
+         reply wait taken from the worker and the human but on no message never sent"
     );
 }
 

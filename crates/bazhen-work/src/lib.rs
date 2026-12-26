@@ -118,6 +118,7 @@ pub const fn layer() -> Layer {
         keep: &notebook::KEEP,
         waits: task_wait::WAITS,
         views: views::VIEWS,
+        agent_views: &[views::PROJECTS],
         state: Some(state::STATE),
         ..Layer::named("work")
     }

@@ -482,7 +482,7 @@ fn gives_agents_started_after_bazhen_env_refresh_the_refreshing_shells_environme
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn makes_moves_and_forgets_the_humans_projects_and_refuses_an_agent_one() -> Res<()> {
+fn makes_moves_and_forgets_projects_for_the_human_and_changes_them_for_an_agent() -> Res<()> {
     bazhen_test_signal::require_sandbox()?;
     let daemon = Daemon::start()?;
     let (agent, _terminal) = daemon.program(&["sh", "-c", "exec sleep 600"])?;
@@ -498,6 +498,7 @@ fn makes_moves_and_forgets_the_humans_projects_and_refuses_an_agent_one() -> Res
     let by_agent = daemon.as_agent(&agent, &["projects", "add", "Theirs", "/tmp"])?;
     let chosen_by_agent = daemon.as_agent(&agent, &["projects", "prefix", "My app", "AB"])?;
     let turned_by_agent = daemon.as_agent(&agent, &["projects", "worktrees", "My app", "on"])?;
+    let changed = said(&["projects"])?;
     let forgot = said(&["projects", "forget", "My app"])?;
     let left = said(&["projects"])?;
     assert_eq!(added.0, Some(0), "{}", added.1);
@@ -515,13 +516,6 @@ fn makes_moves_and_forgets_the_humans_projects_and_refuses_an_agent_one() -> Res
             "new tasks of My app are LK-<number>; those there are keep their ids\n".to_owned()
         )
     );
-    assert_eq!(by_agent.code, Some(1), "{}", printed(&by_agent));
-    assert_eq!(
-        chosen_by_agent.code,
-        Some(1),
-        "{}",
-        printed(&chosen_by_agent)
-    );
     assert_eq!(
         turned,
         (
@@ -529,14 +523,20 @@ fn makes_moves_and_forgets_the_humans_projects_and_refuses_an_agent_one() -> Res
             "worktrees are now off for My app; those there are stay\n".to_owned()
         )
     );
-    assert_eq!(
-        turned_by_agent.code,
-        Some(1),
+    for by_agent in [by_agent, chosen_by_agent, turned_by_agent] {
+        assert_eq!(by_agent.code, Some(0), "{}", printed(&by_agent));
+    }
+    assert!(
+        changed.1.contains("  /  tasks AB-  worktrees on\n") && changed.1.contains("Theirs  proj_"),
         "{}",
-        printed(&turned_by_agent)
+        changed.1
     );
     assert_eq!(forgot, (Some(0), "forgot My app\n".to_owned()));
-    assert_eq!(left, (Some(0), "no projects\n".to_owned()));
+    assert!(
+        left.1.starts_with("Theirs  proj_") && !left.1.contains("My app"),
+        "{}",
+        left.1
+    );
     Ok(())
 }
 
