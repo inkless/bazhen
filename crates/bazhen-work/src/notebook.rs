@@ -54,20 +54,47 @@ pub(crate) fn of_task(project: &str, task: &str) -> PathBuf {
     Path::new(tasks).join(task)
 }
 
+/// The names in `path`, unless one isn't text.
+fn parts(path: &Path) -> Option<Vec<&str>> {
+    path.iter().map(|part| part.to_str()).collect()
+}
+
+/// The task whose folder would be called `name`, if a task's can be.
+fn task_of(name: &str) -> Option<Named<kind::Task>> {
+    Named::parse(name).filter(|task| task.to_string() == name)
+}
+
+/// The task in whose folder `path` lies, a path below the notebook, and its path in there: empty for
+/// that folder itself.
+pub(crate) fn in_task(path: &Path) -> Option<(Named<kind::Task>, PathBuf)> {
+    match parts(path)?.as_slice() {
+        ["projects", _, "tasks", task, rest @ ..] | ["tasks", task, rest @ ..] => {
+            Some((task_of(task)?, rest.iter().collect()))
+        }
+        _ => None,
+    }
+}
+
+/// The name of the project's folder that `dir`, a path below the notebook, is in or is, if it is one's,
+/// and its path from there, or from the folder of the tasks in no project.
+pub(crate) fn below_project(dir: &Path) -> (Option<String>, PathBuf) {
+    let parts: Vec<_> = dir.iter().map(|part| part.to_string_lossy()).collect();
+    let names: Vec<&str> = parts.iter().map(AsRef::as_ref).collect();
+    match names.as_slice() {
+        ["projects", project, below @ ..] => (Some((*project).to_owned()), below.iter().collect()),
+        ["tasks", below @ ..] | below => (None, below.iter().collect()),
+    }
+}
+
 /// Whether everything in `dir`, a path below the notebook, belongs together, as a task's files do or
 /// an agent's own. A folder that only holds such folders isn't one, nor is a project's.
 pub(crate) fn whole(now: &Snapshot, dir: &Path) -> bool {
-    let Some(parts) = dir
-        .iter()
-        .map(|part| part.to_str())
-        .collect::<Option<Vec<_>>>()
-    else {
+    let Some(parts) = parts(dir) else {
         return true;
     };
-    let is_task = |name: &str| Named::<kind::Task>::parse(name).is_some();
     match parts.as_slice() {
         [] | ["projects" | "tasks"] | ["projects", _] | ["projects", _, "tasks"] => false,
-        ["projects", _, "tasks", task, ..] | ["tasks", task, ..] if is_task(task) => true,
+        ["projects", _, "tasks", task, ..] | ["tasks", task, ..] if task_of(task).is_some() => true,
         ["projects", _, below @ ..] | ["tasks", below @ ..] => !now.leads_to_notes(below),
         _ => true,
     }

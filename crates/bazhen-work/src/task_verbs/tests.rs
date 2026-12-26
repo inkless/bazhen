@@ -19,6 +19,7 @@ mod escalate;
 mod folders;
 mod link;
 mod link_script;
+mod notebook_file;
 mod projects;
 mod reopen;
 mod routes;

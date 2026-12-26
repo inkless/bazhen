@@ -2,9 +2,6 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::ids::TaskId;
-use crate::short_ids::ShortId;
-
 /// `GET /v1/tasks/:id/files` and `GET /v1/agents/:id/files`: what the folder holds, as it is now.
 /// One that isn't there holds nothing.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -38,47 +35,4 @@ pub struct FolderFile {
     pub kept: bool,
 }
 
-/// A folder of the notebook whose files belong together: a task's, an agent's own, or any other as
-/// far as it goes, or the files lying directly in one that holds such folders.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(remote = "NotebookFolder", rename_all = "camelCase")]
-pub struct NotebookFolder {
-    /// Its path in the notebook, to show; empty for the notebook itself.
-    pub path: String,
-    /// The project it is in, by its name, or by its folder's where the project was forgotten; null for
-    /// none.
-    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
-    pub project: Option<String>,
-    /// Its path below its project's folder, or below the one of the tasks in no project; empty for
-    /// that folder itself.
-    pub below: String,
-    /// The task it is the folder of; null for any other folder, or a task that isn't there.
-    #[cfg_attr(
-        feature = "schema",
-        schemars(with = "crate::schema::Required<FolderTask>")
-    )]
-    pub task: Option<FolderTask>,
-    /// As [`FolderFiles::files`].
-    pub files: Vec<FolderFile>,
-    /// As [`FolderFiles::more`].
-    pub more: bool,
-}
-
-/// The task a folder is of.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(remote = "FolderTask", rename_all = "camelCase")]
-pub struct FolderTask {
-    pub id: TaskId,
-    #[serde(
-        default,
-        deserialize_with = "crate::nullable::optional",
-        skip_serializing_if = "Option::is_none"
-    )]
-    #[cfg_attr(feature = "schema", schemars(with = "ShortId"))]
-    pub short_id: Option<ShortId>,
-    pub title: String,
-}
-
-crate::object::objects!(FolderFiles, FolderFile, NotebookFolder, FolderTask);
+crate::object::objects!(FolderFiles, FolderFile);

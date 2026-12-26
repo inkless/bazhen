@@ -648,6 +648,19 @@ impl Folders {
     pub fn copied_from(&self, path: &Path) -> Option<PathBuf> {
         copied_from(&(self.0.as_ref()?.rules)(), path)
     }
+
+    /// What follows `/v1/files/` in the address of the plain file at `path`, plain names below the
+    /// folder served; none where no such file is there, or only through a link. It reads the disk, so
+    /// never call it on the async threads.
+    #[must_use]
+    pub fn address_of(&self, path: &Path) -> Option<String> {
+        let served = self.0.as_ref()?.served.canonicalize().ok()?;
+        let file = bazhen_fs_trust::open_beneath(&served, path).ok()?;
+        file.metadata()
+            .ok()?
+            .is_file()
+            .then(|| listing::address(path))?
+    }
 }
 
 /// The folder at `below` in the one `of` names under `served`, made if it isn't there. `served` may

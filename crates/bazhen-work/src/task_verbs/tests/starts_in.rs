@@ -63,7 +63,7 @@ fn named(name: &str) -> NameOrNone {
     NameOrNone::Name(name.to_owned())
 }
 
-fn forget(f: &Fixture, name: &'static str) {
+pub(super) fn forget(f: &Fixture, name: &'static str) {
     on_store(f, move |store| {
         store.write(|w| {
             w.connection()

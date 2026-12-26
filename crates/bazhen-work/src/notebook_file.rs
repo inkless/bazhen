@@ -1,0 +1,256 @@
+//! One file of the notebook, with the files shown beside it.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use axum::extract::State;
+use axum::http::{StatusCode, Uri};
+use axum::response::{IntoResponse as _, Response};
+use bazhen_daemon::files::below;
+use bazhen_daemon::layer::{Folders, Reach, RouteCore, fail, internal};
+use bazhen_protocol::daemon::ErrorCode;
+use bazhen_protocol::folders::{FolderFile, FolderFiles};
+use bazhen_protocol::ids::TaskId;
+use bazhen_protocol::short_ids::ShortId;
+use bazhen_store::Gated;
+use bazhen_work_config::Snapshot;
+use serde::{Deserialize, Serialize};
+
+use crate::notebook::{TOLD, below_project, folder, folder_of, in_task, whole};
+use crate::store::projects;
+use crate::store::short_ids::task_named;
+use crate::store::task_reads::{TaskReadError, TaskReads};
+use crate::task_verbs::place_of;
+
+/// `GET /v1/notebook/<path>`: one file of the notebook, with the files shown beside it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct NotebookFile {
+    /// Its [`FolderFile::address`] now, which isn't the path asked for where its task has been given a
+    /// project since.
+    pub address: String,
+    pub folder: NotebookFolder,
+}
+
+/// A folder of the notebook whose files belong together: a task's, an agent's own, or any other as
+/// far as it goes, or the files lying directly in one that holds such folders.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct NotebookFolder {
+    /// Its path in the notebook, to show; empty for the notebook itself.
+    pub path: String,
+    /// The project it is in, by its name, or by its folder's where the project was forgotten; null for
+    /// none.
+    #[cfg_attr(feature = "schema", schemars(schema_with = "project_schema"))]
+    pub project: Option<String>,
+    /// Its path below its project's folder, or below the one of the tasks in no project; empty for
+    /// that folder itself.
+    pub below: String,
+    /// The task it is the folder of; null for any other folder, or a task that isn't there.
+    #[cfg_attr(feature = "schema", schemars(schema_with = "task_schema"))]
+    pub task: Option<FolderTask>,
+    /// As [`FolderFiles::files`].
+    #[cfg_attr(feature = "schema", schemars(schema_with = "files_schema"))]
+    pub files: Vec<FolderFile>,
+    /// As [`FolderFiles::more`].
+    pub more: bool,
+}
+
+/// The task a folder is of.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct FolderTask {
+    #[cfg_attr(
+        feature = "schema",
+        schemars(schema_with = "crate::views::id_schema::<bazhen_protocol::ids::kind::Task>")
+    )]
+    pub id: TaskId,
+    #[serde(
+        default,
+        deserialize_with = "bazhen_protocol::nullable::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "schema", schemars(schema_with = "short_id_schema"))]
+    pub short_id: Option<ShortId>,
+    pub title: String,
+}
+
+#[cfg(feature = "schema")]
+fn project_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+    schemars::json_schema!({ "type": ["string", "null"] })
+}
+
+#[cfg(feature = "schema")]
+fn task_schema(generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
+    schemars::json_schema!({
+        "anyOf": [generator.subschema_for::<FolderTask>(), { "type": "null" }],
+    })
+}
+
+#[cfg(feature = "schema")]
+fn short_id_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+    schemars::json_schema!({
+        "type": "string",
+        "pattern": bazhen_protocol::short_ids::SHORT_ID_PATTERN,
+    })
+}
+
+/// [`FolderFile`]s, whose own schema is the protocol's to publish.
+#[cfg(feature = "schema")]
+fn files_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+    schemars::json_schema!({
+        "type": "array",
+        "items": {
+            "type": "object",
+            "properties": {
+                "path": { "type": "string" },
+                "address": { "type": "string" },
+                "bytes": { "type": "integer", "format": "uint64", "minimum": 0 },
+                "modifiedAt": {
+                    "type": "string",
+                    "pattern": bazhen_protocol::time::TIMESTAMP_PATTERN,
+                },
+                "kept": { "type": "boolean" },
+            },
+            "required": ["path", "address", "bytes", "modifiedAt", "kept"],
+        },
+    })
+}
+
+/// The name of each project, by its folder's in the notebook.
+pub(crate) type Projects = BTreeMap<String, String>;
+
+pub(crate) fn projects(gated: &Gated<'_>) -> rusqlite::Result<Projects> {
+    let folder_name = |name: &str| {
+        let folder = folder(Path::new(""), name);
+        folder
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+    };
+    let all = projects::all(gated)?.into_iter();
+    Ok(all
+        .filter_map(|project| Some((folder_name(&project.name)?, project.name)))
+        .collect())
+}
+
+/// The folder at `dir`, a path below the notebook, holding `files`.
+pub(crate) fn shown(
+    gated: &Gated<'_>,
+    projects: &Projects,
+    dir: &Path,
+    files: FolderFiles,
+) -> Result<NotebookFolder, TaskReadError> {
+    let (project, below) = below_project(dir);
+    let task = match in_task(dir) {
+        Some((task, within)) if within.as_os_str().is_empty() => task_named(gated, &task)?,
+        _ => None,
+    };
+    let task = task
+        .map(|task| TaskReads(gated).task(&task))
+        .transpose()?
+        .flatten();
+    Ok(NotebookFolder {
+        path: dir.to_string_lossy().into_owned(),
+        project: project.map(|folder| projects.get(&folder).cloned().unwrap_or(folder)),
+        below: below.to_string_lossy().into_owned(),
+        task: task.map(|task| FolderTask {
+            id: task.id,
+            short_id: task.short_id,
+            title: task.title,
+        }),
+        files: files.files,
+        more: files.more,
+    })
+}
+
+/// Where the file at `path`, in a task's folder, would be in the one the task has now: another once
+/// the task is given a project.
+fn moved(gated: &Gated<'_>, path: &Path) -> Result<Option<PathBuf>, TaskReadError> {
+    let Some((task, within)) = in_task(path) else {
+        return Ok(None);
+    };
+    let Some(task) = task_named(gated, &task)? else {
+        return Ok(None);
+    };
+    Ok(TaskReads(gated).task_detail(&task)?.map(|task| {
+        let (project, below) = place_of(&task);
+        folder(Path::new(""), project).join(below).join(within)
+    }))
+}
+
+struct Found {
+    address: String,
+    dir: PathBuf,
+    files: FolderFiles,
+}
+
+/// The first of `paths` that a file is at, and the files of the folder it is shown in.
+fn found(
+    folders: &Folders,
+    now: &Snapshot,
+    paths: impl IntoIterator<Item = PathBuf>,
+) -> std::io::Result<Option<Found>> {
+    let at = |path: PathBuf| folders.address_of(&path).map(|address| (path, address));
+    let Some((path, address)) = paths.into_iter().find_map(at) else {
+        return Ok(None);
+    };
+    let original = folders.copied_from(&path).unwrap_or(path);
+    let dir = folder_of(now, &original).to_owned();
+    let reach = if whole(now, &dir) {
+        Reach::Whole
+    } else {
+        Reach::Own
+    };
+    let files = folders.files_at(&dir, reach, &TOLD)?;
+    Ok(Some(Found {
+        address,
+        dir,
+        files,
+    }))
+}
+
+/// `GET /v1/notebook/<path>`: the file, to the human. The one at the path wins over one in the folder its
+/// task has now.
+pub(crate) async fn file(State(core): State<RouteCore>, uri: Uri) -> Response {
+    let Some(asked) = uri.path().strip_prefix("/notebook/").and_then(below) else {
+        return missing();
+    };
+    let path = asked.clone();
+    let moved = match core.read(move |gated| Ok(moved(gated, &path))).await {
+        Ok(Ok(Ok(moved))) => moved,
+        Ok(Ok(Err(err))) => return internal(&err),
+        Ok(Err(err)) => return internal(&err),
+        Err(err) => return internal(&err),
+    };
+    let (config, folders) = (crate::config::at(core.config()), core.folders());
+    let paths = std::iter::once(asked).chain(moved);
+    let read = core
+        .blocking(move || found(&folders, &config.current(), paths))
+        .await;
+    let Found {
+        address,
+        dir,
+        files,
+    } = match read {
+        Ok(Ok(Some(found))) => found,
+        Ok(Ok(None)) => return missing(),
+        Ok(Err(err)) => return internal(&err),
+        Err(err) => return internal(&err),
+    };
+    let read = core
+        .read(move |gated| Ok(shown(gated, &projects(gated)?, &dir, files)))
+        .await;
+    match read {
+        Ok(Ok(Ok(folder))) => axum::Json(NotebookFile { address, folder }).into_response(),
+        Ok(Ok(Err(err))) => internal(&err),
+        Ok(Err(err)) => internal(&err),
+        Err(err) => internal(&err),
+    }
+}
+
+fn missing() -> Response {
+    fail(StatusCode::NOT_FOUND, ErrorCode::NotFound, "no such file")
+}

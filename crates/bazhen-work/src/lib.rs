@@ -18,6 +18,7 @@ mod mail;
 mod migrations;
 mod names_made;
 mod notebook;
+mod notebook_file;
 mod presets;
 mod projects;
 mod reminders;
@@ -36,6 +37,7 @@ mod views;
 mod waiting_questions;
 
 pub use link_script::{LinksScriptAnswer, check_links};
+pub use notebook_file::{FolderTask, NotebookFile, NotebookFolder};
 pub use projects::{
     ChangeProjectFolderRequest, ChooseProjectPrefixRequest, CreateProjectRequest,
     ForgetProjectRequest, MoveProjectRequest, PROJECT_FOLDER_MAX_BYTES, PROJECT_NAME_MAX_CHARS,

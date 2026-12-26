@@ -272,7 +272,7 @@ impl<'a> Listing<'a> {
 }
 
 /// `below` as `/v1/files/` takes it: each byte escaped but those that mean nothing in an address.
-fn address(below: &Path) -> Option<String> {
+pub(crate) fn address(below: &Path) -> Option<String> {
     let mut address = String::new();
     for part in below {
         if !address.is_empty() {
