@@ -2,6 +2,7 @@
 //! binary through `bazhen_daemon::layer`. It brings nothing yet; its tables, events, routes and
 //! work move here from the core a step at a time.
 
+mod agent_end;
 mod attention;
 #[cfg(test)]
 mod commute;
@@ -23,7 +24,6 @@ mod starts_in;
 mod state;
 mod store;
 mod tables;
-mod task_lift;
 mod task_mail;
 mod task_verbs;
 mod task_wait;
@@ -63,8 +63,7 @@ use bazhen_daemon::layer::Layer;
 /// What the layer does as the daemon starts, before it takes any command: files the notes agents
 /// wrote before it filed each with the core, makes a project of each name agents ran under before only
 /// the human's were projects, asks the human what waited for another agent, gives No project its
-/// place, gives each task without a short id one, then lifts what the store was left holding
-/// stranded.
+/// place, gives each task without a short id one, then ends what agents that have ended still hold.
 fn at_start(
     tx: &bazhen_daemon::layer::StartTx<'_, '_>,
 ) -> Result<(), bazhen_daemon::layer::HookError> {
@@ -73,7 +72,7 @@ fn at_start(
     waiting_questions::ask(tx)?;
     store::projects::place_no_project(tx)?;
     store::short_ids::number_tasks(tx)?;
-    task_lift::at_start(tx)
+    agent_end::at_start(tx)
 }
 
 /// What the layer does as an agent closes: ends what it held.
@@ -82,7 +81,7 @@ fn on_close(
     agent: &bazhen_daemon::layer::AgentId,
     ended: u64,
 ) -> Result<Vec<u64>, bazhen_daemon::layer::HookError> {
-    task_lift::on_close(tx, agent, ended)
+    agent_end::on_close(tx, agent, ended)
 }
 
 /// Starts what the layer does beside the daemon: it asks the human's links script.

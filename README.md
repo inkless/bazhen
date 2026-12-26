@@ -1074,11 +1074,12 @@ longer limits an agent that owns a task, which grants what lead grants: to limit
 `lead.md`. `bazhen roles` notes such a file. An agent whose role grants something runs the task: its `done` finishes it. One
 whose role grants nothing finishes it only when no one else is on it, and until then only its own
 part, with its note kept on the task, so a role file that drops a role's grants also takes away its
-say over the task. Ending an assignment ends everything granted under it. When the last agent on a
-task is closed or fails to start, the agent that owns the task is mailed that no one is on it, with
-the command that starts another, unless it closed that agent itself. Every agent
-Bazhen launches is told these commands as it starts, beside its harness's own instructions. When a
-subtask falls to you, it shows in your inbox; a finished task shows in the list of tasks.
+say over the task. Closing an agent ends its own work and no one else's: the agents a closed lead
+started stay on their parts, and the agent that leads the task next is mailed when each part is
+done. When the last agent on a task is closed or fails to start, the agent that owns the task is
+mailed that no one is on it, with the command that starts another, unless it closed that agent
+itself. Every agent Bazhen launches is told these commands as it starts, beside its harness's own
+instructions. A finished task shows in the list of tasks.
 
 **Who is asking.** Inside an agent, the CLI says which agent it is, by `BAZHEN_AGENT_ID` and the
 token in `BAZHEN_AGENT_AUTH_FILE`, over the daemon's 0600 Unix socket, the one in `BAZHEN_SOCKET`:

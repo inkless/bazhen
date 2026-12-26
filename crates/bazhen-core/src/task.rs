@@ -89,10 +89,6 @@ pub struct ActiveAssignment {
 pub struct TaskView {
     pub state: TaskState,
     pub owner_agent_id: Option<AgentId>,
-    /// Whether the owner still holds what made it the owner. A subtask an agent delegated is its
-    /// owner's only while the assignment it was delegated under is active, or, delegated as the
-    /// parent's owner, while it still owns the parent; until it moves up, it gives no authority.
-    pub owner_holds: bool,
     pub active: Vec<ActiveAssignment>,
     /// Its subtasks still open, each as people call it, which keep it from finishing unless they are
     /// cancelled with it.
@@ -134,7 +130,7 @@ const OWNER_GRANTS_AS: &str = "lead";
 
 /// Whether `caller` is the task's agent owner, with the authority owning it gives.
 fn owns(view: &TaskView, caller: Caller<'_>) -> bool {
-    caller.is_some() && view.owner_holds && view.owner_agent_id.as_ref() == caller
+    caller.is_some() && view.owner_agent_id.as_ref() == caller
 }
 
 /// The assignment a caller grants from on a task, or `None` for the human. The agent that created
