@@ -16,7 +16,7 @@ const ASK: [&str; 13] = [
     "--output-format",
     "stream-json",
     "--verbose",
-    "--strict-mcp-config",
+    "--safe-mode",
     "--no-session-persistence",
     "--setting-sources",
     "user",

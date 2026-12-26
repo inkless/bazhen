@@ -14,7 +14,7 @@ use bazhen_protocol::views::ViewResponse;
 use bazhen_testkit::fake_anthropic::FakeAnthropic;
 use serde::Serialize;
 
-use crate::support::{Daemon, NO_WAY_OUT, Reply, Res, UP, wait_within};
+use crate::support::{Daemon, Reply, Res, UP, wait_within};
 
 const CONFIG: &str = "[programs.notify]\nfile = \"~/alert.sh\"\n";
 const ONE: &str = "#!/bin/sh\necho one\n";
@@ -404,7 +404,7 @@ fn a_request_with_no_page_open_runs_the_confirmed_notify_with_its_project_and_a_
 fn claude_code_answers_by_the_users_rules_from_the_switch_on_until_the_switch_off() {
     bazhen_test_signal::require_sandbox().unwrap();
     let model = FakeAnthropic::start().unwrap();
-    let env = [&[("ANTHROPIC_BASE_URL", model.url())][..], &NO_WAY_OUT].concat();
+    let env = [("ANTHROPIC_BASE_URL", model.url())];
     let daemon = Daemon::configured_with(&env, "").unwrap();
     let run = || -> Res<_> {
         let rules = daemon.home.join("config/prompts");
