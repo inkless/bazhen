@@ -63,8 +63,6 @@ pub struct RemoveWorktreeResponse {
     pub removed: Vec<String>,
     /// Of each that stays, with why.
     pub kept: Vec<String>,
-    /// The folders of those that may go, which the caller's own git is to take away.
-    pub yours: Vec<String>,
 }
 
 crate::object::objects!(

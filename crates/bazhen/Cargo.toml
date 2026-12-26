@@ -12,7 +12,6 @@ bazhen-holder-proto = { workspace = true }
 bazhen-json = { workspace = true }
 bazhen-panic = { workspace = true }
 bazhen-protocol = { workspace = true }
-bazhen-worktrees = { workspace = true }
 clap = { workspace = true }
 jiff = { workspace = true }
 rustix = { workspace = true }

@@ -134,7 +134,6 @@ dependencies = [
  "bazhen-panic",
  "bazhen-protocol",
  "bazhen-test-signal",
- "bazhen-worktrees",
  "clap",
  "jiff",
  "proptest",

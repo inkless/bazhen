@@ -86,29 +86,6 @@ fn remove(p: &Parsed, daemon: &Daemon) -> Step<RemoveWorktreeResponse> {
     takes(p, "remove", &["force"], 3)?;
     let task = need(p.word(2), "the task")?;
     let path = format!("/v1/worktrees/{}/remove", encode_uri_component(task));
-    let forced = p.has("force");
-    let ask = || -> Result<RemoveWorktreeResponse, Failed> {
-        let force = forced.then_some(true);
-        daemon.post(&path, &RemoveWorktreeRequest { force }, GIT)
-    };
-    let mut answer = ask()?;
-    for folder in std::mem::take(&mut answer.yours) {
-        // Asked again once nothing can start in there any more.
-        let free = || {
-            let now = ask().unwrap_or_default();
-            if now.yours.contains(&folder) {
-                return Ok(());
-            }
-            let stays = format!("{folder} stays: ");
-            let why = now.kept.iter().find_map(|said| said.strip_prefix(&stays));
-            Err(why
-                .unwrap_or("the daemon didn't say again that it may go")
-                .to_owned())
-        };
-        match bazhen_worktrees::remove_here(std::env::vars_os(), &folder, forced, free) {
-            Ok(said) => answer.removed.push(said),
-            Err(err) => answer.kept.push(err.to_string()),
-        }
-    }
-    Ok(answer)
+    let force = p.has("force").then_some(true);
+    Ok(daemon.post(&path, &RemoveWorktreeRequest { force }, GIT)?)
 }

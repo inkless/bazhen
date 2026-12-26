@@ -492,7 +492,7 @@ export type ReloadConfigResponse = z.infer<typeof ReloadConfigResponse>;
 export const RemoveWorktreeRequest = z.object({ force: z.boolean().optional() });
 export type RemoveWorktreeRequest = z.infer<typeof RemoveWorktreeRequest>;
 
-export const RemoveWorktreeResponse = z.object({ kept: z.array(z.string()), removed: z.array(z.string()), yours: z.array(z.string()) });
+export const RemoveWorktreeResponse = z.object({ kept: z.array(z.string()), removed: z.array(z.string()) });
 export type RemoveWorktreeResponse = z.infer<typeof RemoveWorktreeResponse>;
 
 export const ReopenTaskRequest = z.object({ idempotencyKey: z.string().min(1).max(200), note: z.string().optional() });

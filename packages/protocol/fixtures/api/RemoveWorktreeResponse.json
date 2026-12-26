@@ -7,9 +7,6 @@
       ],
       "kept": [
         "/home/me/.bazhen/worktrees/LK-214/other stays: 1 change in it isn't committed"
-      ],
-      "yours": [
-        "/home/me/.bazhen/worktrees/LK-214/third"
       ]
     },
     "parsed": {
@@ -18,9 +15,6 @@
       ],
       "kept": [
         "/home/me/.bazhen/worktrees/LK-214/other stays: 1 change in it isn't committed"
-      ],
-      "yours": [
-        "/home/me/.bazhen/worktrees/LK-214/third"
       ]
     }
   },
@@ -28,13 +22,11 @@
     "name": "example 2",
     "wire": {
       "removed": [],
-      "kept": [],
-      "yours": []
+      "kept": []
     },
     "parsed": {
       "removed": [],
-      "kept": [],
-      "yours": []
+      "kept": []
     }
   },
   {
@@ -46,9 +38,6 @@
       "kept": [
         "/home/me/.bazhen/worktrees/LK-214/other stays: 1 change in it isn't committed"
       ],
-      "yours": [
-        "/home/me/.bazhen/worktrees/LK-214/third"
-      ],
       "fieldFromANewerDaemon": {
         "any": [
           1
@@ -61,9 +50,6 @@
       ],
       "kept": [
         "/home/me/.bazhen/worktrees/LK-214/other stays: 1 change in it isn't committed"
-      ],
-      "yours": [
-        "/home/me/.bazhen/worktrees/LK-214/third"
       ]
     }
   },
@@ -72,7 +58,6 @@
     "wire": {
       "removed": [],
       "kept": [],
-      "yours": [],
       "fieldFromANewerDaemon": {
         "any": [
           1
@@ -81,8 +66,7 @@
     },
     "parsed": {
       "removed": [],
-      "kept": [],
-      "yours": []
+      "kept": []
     }
   }
 ]

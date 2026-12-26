@@ -12,7 +12,7 @@ use bazhen_protocol::worktrees::{
     ListedWorktree, RemoveWorktreeRequest, RemoveWorktreeResponse, WorktreesResponse,
 };
 use bazhen_store::InFolder;
-use bazhen_worktrees::{Error, Git, Main, Owner, Place};
+use bazhen_worktrees::{Error, Git, Main, Owner, Place, by_hand};
 
 use crate::agent_routes::{agents_of, refusal};
 use crate::agents::AgentError;
@@ -103,7 +103,6 @@ async fn removed(
     }
     let mut answer = RemoveWorktreeResponse::default();
     for place in places {
-        let checkout = place.checkout();
         let owner = match owner_of(&place).await {
             Ok(owner) => owner,
             Err(err) => {
@@ -114,21 +113,17 @@ async fn removed(
         let free = async {
             let there = who_is_in(store, place.checkout()).await;
             let held = held_by(&there.map_err(|err| err.to_string())?);
-            if held.is_empty() {
-                return Ok(());
+            if !held.is_empty() {
+                return Err(held.join("; "));
             }
-            Err(held.join("; "))
+            let unknown = worktrees.git().unknown_setting(&owner).await;
+            match unknown.map_err(|err| err.to_string())? {
+                Some(setting) => Err(by_hand(&place, &owner, &setting)),
+                None => Ok(()),
+            }
         };
-        match worktrees.git().unknown_setting(&owner).await {
-            Ok(None) => match worktrees.git().remove(&place, &owner, forced, free).await {
-                Ok(said) => answer.removed.push(said),
-                Err(err) => answer.kept.push(err.to_string()),
-            },
-            // The caller's git asks this again once no start can go in there any more.
-            Ok(Some(_)) => match free.await {
-                Ok(()) => answer.yours.push(checkout),
-                Err(why) => answer.kept.push(Error::Kept(checkout, why).to_string()),
-            },
+        match worktrees.git().remove(&place, &owner, forced, free).await {
+            Ok(said) => answer.removed.push(said),
             Err(err) => answer.kept.push(err.to_string()),
         }
     }
@@ -153,10 +148,7 @@ async fn told_by_git(
         let owner = owner_of(place).await.map_err(|err| err.to_string())?;
         let unknown = git.unknown_setting(&owner).await;
         if let Some(setting) = unknown.map_err(|err| err.to_string())? {
-            return Err(format!(
-                "its repository sets {setting}, so only bazhen worktrees remove {} can tell",
-                place.name
-            ));
+            return Err(by_hand(place, &owner, &setting));
         }
         if !mains.contains_key(&owner.shared) {
             let main = git.main_branch(&owner).await;
@@ -316,7 +308,7 @@ mod tests {
     }
 
     fn one(of: &str, said: &str) -> (u16, serde_json::Value) {
-        let mut body = serde_json::json!({ "removed": [], "kept": [], "yours": [] });
+        let mut body = serde_json::json!({ "removed": [], "kept": [] });
         body[of] = serde_json::json!([said]);
         (200, body)
     }
@@ -384,23 +376,25 @@ mod tests {
     }
 
     #[test]
-    fn a_worktree_of_a_repository_with_a_setting_it_doesnt_know_is_left_to_the_callers_git() {
+    fn a_worktree_of_a_repository_with_a_setting_it_doesnt_know_stays_with_what_to_run_for_it() {
         let there = There::new();
         let repo = Path::new(&there.f.home).join("repo");
         git(&repo, &["config", "lark.song", "1"]);
-        let stays = format!("{} stays: agent LK-1 isn't closed", there.folder());
-        assert_eq!(there.remove(None, "LK-1", "{}"), one("kept", &stays));
         there.set("state", "closed");
-        assert_eq!(
-            there.remove(None, "LK-1", "{}"),
-            one("yours", &there.folder())
+        let folder = there.folder();
+        let shared = format!("{}/.git", repo.display());
+        let why = format!(
+            "its repository sets lark.song, so Bazhen runs no git there. Once you need nothing in \
+             it, run: git -C {shared} worktree remove {folder}"
         );
         let listed = there.listed().remove(0);
         assert_eq!((listed.repository, listed.branch), (None, None));
-        assert_eq!(
-            listed.keeps,
-            ["its repository sets lark.song, so only bazhen worktrees remove LK-1 can tell"]
-        );
-        assert!(Path::new(&there.folder()).exists());
+        assert_eq!(listed.keeps, std::slice::from_ref(&why));
+        let stays = format!("{folder} stays: {why}");
+        for body in ["{}", r#"{"force":true}"#] {
+            assert_eq!(there.remove(None, "LK-1", body), one("kept", &stays));
+        }
+        git(Path::new(&shared), &["worktree", "remove", &folder]);
+        assert_eq!(there.listed(), []);
     }
 }

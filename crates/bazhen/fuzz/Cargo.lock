@@ -23,7 +23,6 @@ dependencies = [
  "bazhen-json",
  "bazhen-panic",
  "bazhen-protocol",
- "bazhen-worktrees",
  "clap",
  "jiff",
  "rustix",
@@ -42,38 +41,11 @@ dependencies = [
 ]
 
 [[package]]
-name = "bazhen-core"
-version = "0.1.0"
-dependencies = [
- "bazhen-protocol",
- "thiserror",
-]
-
-[[package]]
-name = "bazhen-fs-trust"
-version = "0.1.0"
-dependencies = [
- "rustix",
- "thiserror",
-]
-
-[[package]]
 name = "bazhen-fuzz"
 version = "0.0.0"
 dependencies = [
  "bazhen",
  "libfuzzer-sys",
-]
-
-[[package]]
-name = "bazhen-harness"
-version = "0.1.0"
-dependencies = [
- "bazhen-core",
- "bazhen-protocol",
- "jiff",
- "serde",
- "serde_json",
 ]
 
 [[package]]
@@ -112,15 +84,6 @@ dependencies = [
  "serde_json",
  "serde_path_to_error",
  "sha2",
-]
-
-[[package]]
-name = "bazhen-worktrees"
-version = "0.1.0"
-dependencies = [
- "bazhen-fs-trust",
- "bazhen-harness",
- "thiserror",
 ]
 
 [[package]]

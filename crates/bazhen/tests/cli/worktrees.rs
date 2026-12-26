@@ -1,8 +1,4 @@
-//! `bazhen worktrees`: list them with why each can't go, and take one away, by the daemon's git or
-//! by its own where the daemon leaves it to it.
-
-use std::path::Path;
-use std::process::Command;
+//! `bazhen worktrees`: list them with why each can't go, and take one away.
 
 use bazhen::bazhen_protocol::worktrees::{RemoveWorktreeResponse, WorktreesResponse};
 use serde_json::{Value, json};
@@ -11,38 +7,8 @@ use crate::support::{Res, Scene};
 
 const REMOVE: &str = "POST /v1/worktrees/LK-1/remove";
 
-fn git(at: &Path, args: &[&str]) -> Res<String> {
-    let ran = Command::new("git")
-        .args(args)
-        .current_dir(at)
-        .env_clear()
-        .env("PATH", "/usr/local/bin:/usr/bin:/bin")
-        .env("HOME", at)
-        .env("GIT_CONFIG_NOSYSTEM", "1")
-        .envs(["AUTHOR", "COMMITTER"].map(|who| (format!("GIT_{who}_NAME"), "t")))
-        .envs(["AUTHOR", "COMMITTER"].map(|who| (format!("GIT_{who}_EMAIL"), "t@example.invalid")))
-        .output()?;
-    if !ran.status.success() {
-        return Err(format!("git {args:?}: {}", String::from_utf8_lossy(&ran.stderr)).into());
-    }
-    Ok(String::from_utf8(ran.stdout)?.trim_end().to_owned())
-}
-
-/// A repository in the scene with the worktree LK-1, whose folder it answers.
-fn worktree(s: &Scene) -> Res<String> {
-    git(&s.dir, &["init", "--quiet", "-b", "trunk"])?;
-    git(&s.dir, &["commit", "--quiet", "--allow-empty", "-m", "one"])?;
-    let folder = s.root.canonicalize()?.join("trees/LK-1/app");
-    let folder = folder.to_str().ok_or("a path that isn't text")?.to_owned();
-    git(
-        &s.dir,
-        &["worktree", "add", "--quiet", "-b", "LK-1", &folder],
-    )?;
-    Ok(folder)
-}
-
 fn answer(of: &str, said: &str) -> Value {
-    let mut answer = json!({ "removed": [], "kept": [], "yours": [] });
+    let mut answer = json!({ "removed": [], "kept": [] });
     if let Some(list) = answer.get_mut(of) {
         *list = json!([said]);
     }
@@ -100,35 +66,6 @@ fn remove_says_what_went_and_exits_1_with_why_for_what_stays() -> Res<()> {
     assert_eq!(
         [s.daemon.body(REMOVE, 0)?, s.daemon.body(REMOVE, 1)?],
         [json!({}), json!({ "force": true })]
-    );
-    Ok(())
-}
-
-#[test]
-fn remove_takes_one_the_daemon_leaves_to_it_away_by_its_own_git_once_it_is_told_again() -> Res<()> {
-    let s = Scene::new()?;
-    let folder = worktree(&s)?;
-    let taken = format!("{folder} stays: agent lark isn't closed");
-    s.daemon.answer_each::<RemoveWorktreeResponse>(
-        REMOVE,
-        vec![
-            answer("yours", &folder),
-            answer("kept", &taken),
-            answer("yours", &folder),
-        ],
-    )?;
-    let stays = s.bazhen(&["worktrees", "remove", "LK-1"])?;
-    assert_eq!((stays.code, stays.stderr), (1, format!("{taken}\n")));
-    assert!(Path::new(&folder).exists());
-    let gone = s.bazhen(&["worktrees", "remove", "LK-1"])?;
-    assert_eq!(
-        (gone.code, gone.stdout),
-        (0, format!("Removed {folder} and its branch LK-1.\n"))
-    );
-    assert!(!Path::new(&folder).exists());
-    assert_eq!(
-        git(&s.dir, &["branch", "--format=%(refname:short)"])?,
-        "trunk"
     );
     Ok(())
 }

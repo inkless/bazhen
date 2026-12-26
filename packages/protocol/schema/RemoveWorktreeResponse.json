@@ -13,18 +13,11 @@
         "type": "string"
       },
       "type": "array"
-    },
-    "yours": {
-      "items": {
-        "type": "string"
-      },
-      "type": "array"
     }
   },
   "required": [
     "removed",
-    "kept",
-    "yours"
+    "kept"
   ],
   "type": "object"
 }

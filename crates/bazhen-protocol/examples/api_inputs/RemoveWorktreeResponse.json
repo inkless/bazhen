@@ -3,16 +3,14 @@
     "name": "example 1",
     "wire": {
       "removed": ["Removed /home/me/.bazhen/worktrees/LK-214/shop and its branch LK-214."],
-      "kept": ["/home/me/.bazhen/worktrees/LK-214/other stays: 1 change in it isn't committed"],
-      "yours": ["/home/me/.bazhen/worktrees/LK-214/third"]
+      "kept": ["/home/me/.bazhen/worktrees/LK-214/other stays: 1 change in it isn't committed"]
     }
   },
   {
     "name": "example 2",
     "wire": {
       "removed": [],
-      "kept": [],
-      "yours": []
+      "kept": []
     }
   },
   {
@@ -20,7 +18,6 @@
     "wire": {
       "removed": ["Removed /home/me/.bazhen/worktrees/LK-214/shop and its branch LK-214."],
       "kept": ["/home/me/.bazhen/worktrees/LK-214/other stays: 1 change in it isn't committed"],
-      "yours": ["/home/me/.bazhen/worktrees/LK-214/third"],
       "fieldFromANewerDaemon": {
         "any": [1]
       }
@@ -31,7 +28,6 @@
     "wire": {
       "removed": [],
       "kept": [],
-      "yours": [],
       "fieldFromANewerDaemon": {
         "any": [1]
       }
