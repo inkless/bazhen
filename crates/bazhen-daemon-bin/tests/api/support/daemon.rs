@@ -240,6 +240,15 @@ impl Daemon {
         Ok((daemon, shell))
     }
 
+    /// A program that goes by `vim` in a terminal's foreground, for the machines that have no
+    /// editor: it says nothing and sleeps the seconds it is given. A copy, as macOS names a
+    /// program run through a link after the file linked to, and its `sh` runs another shell.
+    pub(crate) fn editor(&self) -> Res<PathBuf> {
+        let editor = self.home.join("vim");
+        fs::copy(beside_daemon("bazhen-test-sleeper")?, &editor)?;
+        Ok(editor)
+    }
+
     /// A daemon laid out on a fresh home, never started.
     pub(crate) fn unstarted() -> Res<Self> {
         Self::prepared(&[])
