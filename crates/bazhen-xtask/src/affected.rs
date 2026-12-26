@@ -446,7 +446,7 @@ pub(crate) const READERS: [Reader; 3] = [
 /// Sources that list the repository's files but that no test runs over this repository, each
 /// with why. Kept, with `READERS`, to every source that runs `git ls-files`.
 #[cfg(test)]
-const NOT_READERS: [(&str, &str); 6] = [
+const NOT_READERS: [(&str, &str); 7] = [
     (
         "crates/bazhen-standards/src/tree.rs",
         "lists the tree the standards run over; its test lists a scratch repository",
@@ -473,6 +473,10 @@ const NOT_READERS: [(&str, &str); 6] = [
     (
         "crates/bazhen-worktrees/src/included.rs",
         "lists a user's repository as an agent starts in it; its tests list throwaway repositories",
+    ),
+    (
+        "crates/bazhen-worktrees/src/gone.rs",
+        "lists a user's worktree before it is taken away; its tests list throwaway repositories",
     ),
 ];
 
