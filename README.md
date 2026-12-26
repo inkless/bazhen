@@ -409,8 +409,20 @@ Closing a shell asks first while a program runs in it, and never closes an agent
 Ctrl+W reach the terminal. `keys.toml` rebinds the first three.
 
 The Mac app is signed by no one, which macOS accepts from an app built on the same Mac. Nothing here
-has been tried on a Mac yet. On Linux the app keeps Chromium's sandbox, so it doesn't start where
-the system refuses that, as Ubuntu 24.04 does to a program without an AppArmor profile.
+has been tried on a Mac yet.
+
+On Linux the app never runs without Chromium's sandbox. Ubuntu 24.04 refuses the sandbox to a
+program that has no AppArmor profile, so there the app stops before its window opens. To allow it,
+put this in `/etc/apparmor.d/bazhen-desktop`, with your own home folder in the path, and run
+`sudo apparmor_parser --replace /etc/apparmor.d/bazhen-desktop`:
+
+```
+abi <abi/4.0>,
+include <tunables/global>
+profile bazhen-desktop /home/you/.local/share/bazhen-desktop/bazhen-desktop flags=(unconfined) {
+  userns,
+}
+```
 
 ## Installing Bazhen as an app on Linux and Windows
 
