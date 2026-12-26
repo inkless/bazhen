@@ -59,6 +59,15 @@ test("a page theme picked in Settings applies at once and outlives a reload", as
   await expect(page.getByRole("radio", { name: "Dark" }).first()).toBeChecked();
 });
 
+test("a theme picked low in Settings doesn't scroll the app out of view", async ({ page }) => {
+  // Short, so the choice is further down the page than the window is tall.
+  await page.setViewportSize({ width: 1280, height: 400 });
+  await page.goto(`${appPage()}/settings`);
+  await page.getByRole("radiogroup", { name: "Page theme" }).getByText("Light").click();
+  await expect(page.getByRole("radio", { name: "Light" }).first()).toBeFocused();
+  expect(await page.locator(".bz-shell").evaluate((shell) => shell.scrollTop)).toBe(0);
+});
+
 test("Settings has no fleet beside it, starts its heading and its body on one line, and goes back to the terminal", async ({
   page,
 }) => {
