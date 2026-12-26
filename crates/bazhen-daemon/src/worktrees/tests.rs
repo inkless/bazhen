@@ -11,8 +11,15 @@ use crate::testing::TempDir;
 /// Longer than git takes to get to where a test holds it up.
 const CUT: Duration = Duration::from_secs(3);
 const LONG: Duration = Duration::from_secs(30);
+/// What is said of a fetch that `CUT` ended, not git itself.
+const ENDED: &str = "origin couldn't be reached: git fetch failed: it didn't end within 3s";
 /// What `ssh` does with what it is to run on the host.
 const RUN: &str = r#"eval "$last""#;
+/// Hands on half of what a fetch gets, each piece as it comes. Through a Mac's `dd` nothing came, and
+/// git waited for ever.
+const HALF: &str = "my $left = 1_000_000; \
+    while ($left > 0 and my $n = sysread STDIN, my $piece, 65536) \
+    { syswrite STDOUT, $piece; $left -= $n }";
 
 /// A repository `app` cloned from `origin`, which it reaches by the program `bin/ssh`.
 struct Repo {
@@ -138,7 +145,7 @@ fn an_origin_that_never_answers_holds_a_worktree_up_no_longer_than_its_limit() {
     let said = repo.ready(CUT).unwrap();
     assert_eq!(repo.reached(), 1);
     assert!(
-        said.contains("as it was last fetched") && said.contains("origin couldn't be reached"),
+        said.contains("as it was last fetched") && said.contains(ENDED),
         "{said}"
     );
     assert_eq!(repo.made("one").as_deref(), Some(&b"one"[..]));
@@ -164,7 +171,7 @@ fn a_fetch_cut_off_as_it_writes_moves_no_ref_of_the_users_and_the_worktree_is_ma
     let trunk = git(&app, &["rev-parse", "origin/trunk"]);
     git(&app, &["config", "fetch.unpackLimit", "1"]);
     repo.ssh(&format!(
-        r#"eval "$last" | {{ dd bs=1024 count=1000 2>/dev/null; {}; }}"#,
+        r#"eval "$last" | {{ perl -e '{HALF}'; {}; }}"#,
         repo.hangs()
     ));
     let said = repo.ready(CUT).unwrap();
@@ -174,8 +181,8 @@ fn a_fetch_cut_off_as_it_writes_moves_no_ref_of_the_users_and_the_worktree_is_ma
             let name = entry.unwrap().file_name();
             name.to_string_lossy().starts_with("tmp_pack_")
         });
-    assert!(half_written && repo.reached() == 1, "it was cut off before");
-    assert!(said.contains("origin couldn't be reached"), "{said}");
+    assert_eq!((half_written, repo.reached()), (true, 1));
+    assert!(said.contains(ENDED), "{said}");
     assert_eq!(git(&app, &["rev-parse", "origin/trunk"]), trunk);
     assert_eq!(
         (repo.made("one").is_some(), repo.made("noise")),
