@@ -89,6 +89,8 @@ pub(crate) enum AgentError {
     /// The past session a launch names isn't one its harness lists for the folder.
     #[error("{0}")]
     NoSession(String),
+    #[error("there is no worktree {0}: bazhen worktrees list shows those there are")]
+    NoWorktree(String),
     /// Its state doesn't allow the command, or its terminal isn't the one recorded.
     #[error("{0}")]
     Conflict(String),

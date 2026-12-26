@@ -100,6 +100,10 @@ impl Worktrees {
         }
     }
 
+    pub(crate) const fn git(&self) -> &Git {
+        &self.git
+    }
+
     /// The folder they are in, as git lists what is in it.
     pub(crate) fn root(&self) -> String {
         real(&self.root)

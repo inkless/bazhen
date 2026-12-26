@@ -187,7 +187,7 @@ impl Git {
         place: &Place,
         owner: &Owner,
         forced: bool,
-        free: impl Future<Output = Result<(), String>>,
+        free: impl Future<Output = Result<(), String>> + Send,
     ) -> Result<String, Error> {
         let checkout = place.checkout();
         let folder = format!("{}/{}", place.root, place.name);

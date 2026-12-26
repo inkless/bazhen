@@ -29,7 +29,7 @@ impl Repo {
     fn remove_as(
         &self,
         forced: bool,
-        free: impl FnOnce() -> Result<(), String>,
+        free: impl FnOnce() -> Result<(), String> + Send,
     ) -> Result<String, Error> {
         let free = async { free() };
         at_once(self.git.remove(&self.place(), &self.owner(), forced, free))
