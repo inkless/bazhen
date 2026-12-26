@@ -17,6 +17,7 @@ mod shells;
 mod view;
 mod views_socket;
 
+use std::process::Command;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -65,4 +66,16 @@ pub(crate) fn wait_within(
         thread::sleep(Duration::from_millis(100));
     }
     Ok(())
+}
+
+/// Every process's command line, as `ps` shows it on Linux and macOS.
+pub(crate) fn command_lines() -> Res<Vec<String>> {
+    let ps = Command::new("ps")
+        .args(["-A", "-ww", "-o", "args="])
+        .output()?;
+    if !ps.status.success() {
+        return Err(format!("ps ended with {}", ps.status).into());
+    }
+    let lines = String::from_utf8_lossy(&ps.stdout);
+    Ok(lines.lines().map(str::to_owned).collect())
 }

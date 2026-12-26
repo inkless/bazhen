@@ -2,7 +2,6 @@
 //! again and given up on, and what the agent's activity and status line say meanwhile.
 
 use std::path::Path;
-use std::process::Command;
 use std::thread;
 use std::time::Duration;
 
@@ -23,7 +22,7 @@ use bazhen_protocol::tasks::CreateTaskResponse;
 use bazhen_testkit::fake_anthropic::{FAKE_QUESTION, FakeAnthropic};
 use serde_json::json;
 
-use crate::support::{Cursor, Daemon, EventStream, Res, UP, terminal, wait_within};
+use crate::support::{Cursor, Daemon, EventStream, Res, UP, command_lines, terminal, wait_within};
 
 /// Why the human denies a request.
 const DENIED_FOR: &str = "Use the staging copy instead.";
@@ -381,14 +380,8 @@ fn asking_clients(daemon: &Daemon) -> Res<usize> {
     let home = socket.ancestors().nth(2).and_then(Path::file_name);
     // macOS names the same home under /tmp and /private/tmp.
     let home = format!("/{}/", home.ok_or("no home")?.display());
-    let ps = Command::new("ps")
-        .args(["-A", "-ww", "-o", "args="])
-        .output()?;
-    if !ps.status.success() {
-        return Err(format!("ps ended with {}", ps.status).into());
-    }
-    let asking = String::from_utf8_lossy(&ps.stdout)
-        .lines()
+    let asking = command_lines()?
+        .iter()
         .filter(|line| {
             let mut args = line.split_whitespace();
             args.next()
