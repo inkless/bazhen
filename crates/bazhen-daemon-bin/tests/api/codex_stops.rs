@@ -10,7 +10,7 @@ use bazhen_protocol::agents::{AgentState, LaunchAgentResponse};
 use bazhen_testkit::fake_responses::FakeResponses;
 use serde_json::json;
 
-use crate::support::{Daemon, Res, SETTLE, UP, wait_within};
+use crate::support::{Daemon, Res, SETTLE, UP, command_lines, wait_within};
 
 /// A command that writes a line to `ticks-<its argument>` five times a second for two minutes.
 const TICKS: &str =
@@ -46,15 +46,10 @@ fn goes_on(daemon: &Daemon, key: &str) -> bool {
 
 /// Whether a process of the command of `key` is left.
 fn runs(key: &str) -> Res<bool> {
-    let command = format!("ticks.sh\0{key}\0");
-    for process in fs::read_dir("/proc")? {
-        // One that ended as it was listed has nothing to read.
-        let argv = fs::read(process?.path().join("cmdline")).unwrap_or_default();
-        if String::from_utf8_lossy(&argv).contains(&command) {
-            return Ok(true);
-        }
-    }
-    Ok(false)
+    let command = ["sh", "ticks.sh", key];
+    Ok(command_lines()?
+        .iter()
+        .any(|line| line.split_whitespace().eq(command)))
 }
 
 fn gone(key: &str, within: Duration) -> bool {
