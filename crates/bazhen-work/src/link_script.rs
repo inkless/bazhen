@@ -224,6 +224,10 @@ fn settle(tx: &LayerTx<'_>, asked: &Asked, link: Link, read: Option<i64>) -> Res
 #[derive(Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct LinksScriptAnswer {
+    #[cfg_attr(
+        feature = "schema",
+        schemars(schema_with = "crate::views::id_schema::<bazhen_protocol::ids::kind::Link>")
+    )]
     pub id: LinkId,
     /// Null, as a link with no name has it, says nothing.
     #[serde(
@@ -233,7 +237,7 @@ pub struct LinksScriptAnswer {
     )]
     #[cfg_attr(
         feature = "schema",
-        schemars(length(min = 1, max = LINK_WORDS_MAX_CHARS))
+        schemars(with = "Option<String>", length(min = 1, max = LINK_WORDS_MAX_CHARS))
     )]
     pub name: Nullable<String>,
     /// All its labels from now on.
