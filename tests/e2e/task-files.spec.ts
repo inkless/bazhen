@@ -9,12 +9,17 @@ import { actOf, startOn } from "./tasks.ts";
 
 type Files = Readonly<Record<string, string | Uint8Array>>;
 
-/** Writes `files` in `folder`, by their paths, each written to after the one before. */
+/**
+ * Writes `files` in `folder`, by their paths, each written to after the one before, and all just
+ * now: the daemon copies a handoff.md that was left alone for five minutes, a file more to list.
+ */
 function write(folder: string, files: Files) {
-  for (const [i, [path, text]] of Object.entries(files).entries()) {
+  const all = Object.entries(files);
+  const first = Date.now() / 1000 - all.length;
+  for (const [i, [path, text]] of all.entries()) {
     mkdirSync(dirname(join(folder, path)), { recursive: true });
     writeFileSync(join(folder, path), text);
-    utimesSync(join(folder, path), i + 1, i + 1);
+    utimesSync(join(folder, path), first + i, first + i);
   }
 }
 
