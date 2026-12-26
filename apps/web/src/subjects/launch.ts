@@ -27,8 +27,8 @@ export type AgentLaunch = Pick<
   | "cols"
   | "rows"
 > & {
-  /** The key of the role to start it in, which gives its instructions; left out for none. */
-  readonly role?: string;
+  /** The key of the preset to start it in, which gives its instructions; left out for none. */
+  readonly preset?: string;
 };
 
 /** A read of the `agent` view for its card. */
@@ -50,8 +50,8 @@ export function useLaunchActions(): LaunchActions {
   return useMemo(() => {
     return {
       newKey: () => client.newKey(),
-      launch: async ({ role, ...asked }, key) => {
-        const path = role === undefined ? "/v1/agents" : `/v1/roles/${role}/agents`;
+      launch: async ({ preset, ...asked }, key) => {
+        const path = preset === undefined ? "/v1/agents" : `/v1/presets/${preset}/agents`;
         const done = await client.act(
           path,
           { ...inTheme(startTheme), ...asked },

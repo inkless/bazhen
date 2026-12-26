@@ -2,11 +2,16 @@ import { createContext, type ReactNode, use, useEffect, useMemo, useState } from
 import { useHost } from "../host/hooks.ts";
 import { type AgentListRow, type Fleet, useFleet } from "../subjects/fleet.ts";
 import { type ProjectRow, useProjectRows } from "../subjects/projects.ts";
-import { type RoleBook, byPriority, useFreshRoles, useRoleBook } from "../subjects/roles.ts";
+import {
+  type PresetBook,
+  byPriority,
+  useFreshPresets,
+  usePresetBook,
+} from "../subjects/presets.ts";
 import { navigate, useRoute } from "./router.tsx";
 
 /**
- * A project the person made, or No project, with its live agents: those whose role has a higher
+ * A project the person made, or No project, with its live agents: those whose preset has a higher
  * priority first, and equals in the fleet's order.
  */
 export interface Project {
@@ -31,7 +36,7 @@ export interface Projects {
   readonly current: Project | undefined;
   /** Whether `projects` is read, so that none there means there are none. */
   readonly isRead: boolean;
-  /** Whether their agents are in order: not while the roles that order them are awaited. */
+  /** Whether their agents are in order: not while the presets that order them are awaited. */
   readonly isOrdered: boolean;
   readonly pick: (project: Pick<Project, "id">) => void;
   /** Lists a project just made, and makes it current. */
@@ -81,7 +86,7 @@ function withMade(rows: readonly ProjectRow[], made: ProjectRow | null): readonl
 function projectsOf(
   { groups, agents }: Fleet,
   rows: readonly ProjectRow[],
-  book: RoleBook,
+  book: PresetBook,
 ): readonly Project[] {
   const all = rows.some(({ name }) => name === "") ? rows : [...rows, NO_PROJECT];
   const listed = all.map(({ id, name, folder }, at) => ({
@@ -104,18 +109,18 @@ function projectsOf(
   }));
 }
 
-/** How long the first list waits for the roles that order it, so that it needn't move at once. */
-const ROLES_WAIT_MS = 1000;
+/** How long the first list waits for the presets that order it, so that it needn't move at once. */
+const PRESETS_WAIT_MS = 1000;
 
-/** Whether agents are in order: once the roles are read or can't be, or have been waited for. */
+/** Whether agents are in order: once the presets are read or can't be, or have been waited for. */
 function useOrdered(isFleetRead: boolean): boolean {
-  const { status } = useFreshRoles(useHost().onShown);
+  const { status } = useFreshPresets(useHost().onShown);
   const [isOrdered, setOrdered] = useState(false);
   if (!isOrdered && status !== "loading") setOrdered(true);
   const isWaiting = isFleetRead && !isOrdered;
   useEffect(() => {
     if (!isWaiting) return undefined;
-    const timer = setTimeout(() => setOrdered(true), ROLES_WAIT_MS);
+    const timer = setTimeout(() => setOrdered(true), PRESETS_WAIT_MS);
     return () => clearTimeout(timer);
   }, [isWaiting]);
   return isOrdered;
@@ -170,7 +175,7 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
   const live = useFleet();
   const fleet = live.status === "loading" ? undefined : live.data;
   const isOrdered = useOrdered(fleet !== undefined);
-  const book = useRoleBook();
+  const book = usePresetBook();
   const stored = useProjectRows();
   const read = stored.status === "loading" ? undefined : stored.data;
   const isRead = fleet !== undefined && stored.status !== "loading";

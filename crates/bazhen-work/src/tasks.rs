@@ -41,7 +41,7 @@ pub(crate) async fn create_task(
 }
 
 /// The rule the agent a task is started on holds to, as a refusal names it.
-const LAUNCH_RULE: &str = "launch is a harness, with a role, a cwd and a launcher if any";
+const LAUNCH_RULE: &str = "launch is a harness, with a preset, a cwd and a launcher if any";
 
 /// Why a body makes no task.
 #[derive(Debug, PartialEq, Eq)]
@@ -201,11 +201,11 @@ mod tests {
             (with("parentTaskId", json!(null)), "parentTaskId"),
             (with("parentTaskId", json!("task_1")), "parentTaskId"),
             (
-                with("launch", json!({ "harness": "codex", "role": "Worker!" })),
+                with("launch", json!({ "harness": "codex", "preset": "Worker!" })),
                 "launch",
             ),
             (
-                with("assign", json!({ "agentId": "lark-2", "role": "worker" })),
+                with("assign", json!({ "agentId": "lark-2", "preset": "worker" })),
                 "a task is only started on a new one",
             ),
         ];
@@ -242,12 +242,12 @@ mod tests {
     fn takes_the_launch_a_valid_body_asks_for_with_the_task_its_role_a_worker_s_unless_it_says() {
         let launch = |launch: Value| {
             let (_, launch) = asked(&with("launch", launch)).unwrap();
-            launch.map(|l| (l.harness.as_str().to_owned(), l.role.as_str().to_owned()))
+            launch.map(|l| (l.harness.as_str().to_owned(), l.preset.as_str().to_owned()))
         };
-        let asked_for = |harness: &str, role: &str| Some((harness.to_owned(), role.to_owned()));
+        let asked_for = |harness: &str, preset: &str| Some((harness.to_owned(), preset.to_owned()));
         assert_eq!(
             [
-                launch(json!({ "harness": "codex", "role": "reviewer" })),
+                launch(json!({ "harness": "codex", "preset": "reviewer" })),
                 launch(json!({ "harness": "claude-code" })),
             ],
             [
@@ -273,7 +273,7 @@ mod tests {
         assert!(asked(&body(&valid())).is_ok());
         let wrapped = json!({ token: valid().to_string() });
         assert!(asked(&body(&wrapped)).is_err(), "{wrapped}");
-        let launch = json!({ "harness": "codex", "role": "worker" });
+        let launch = json!({ "harness": "codex", "preset": "worker" });
         assert!(asked(&with("launch", launch.clone())).is_ok());
         let wrapped = with("launch", json!({ token: launch.to_string() }));
         assert!(asked(&wrapped).is_err());

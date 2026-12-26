@@ -353,7 +353,7 @@ describe("config.toml's keys in the shell", () => {
 const said = (element: Element | null) =>
   (element?.closest("button")?.querySelector(".button-label") ?? element)?.textContent ?? "";
 
-/** The shell's landmarks and controls that show in `container`, by role and name. */
+/** The shell's landmarks and controls that show in `container`, by preset and name. */
 function regions(container: HTMLElement) {
   const found = (selector: string) =>
     [...container.querySelectorAll(selector)].map(

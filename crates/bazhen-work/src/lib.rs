@@ -17,9 +17,9 @@ mod mail;
 mod migrations;
 mod names_made;
 mod notebook;
+mod presets;
 mod projects;
 mod reminders;
-mod roles;
 mod starts_in;
 mod state;
 mod store;
@@ -109,7 +109,7 @@ pub const fn layer() -> Layer {
         start,
         routes: task_verbs::routes,
         agent_open: task_verbs::AGENT_OPEN,
-        told: Some(roles::told),
+        told: Some(presets::told),
         mail: Some(mail::word),
         reminds: Some(reminders::reminds),
         folder: Some(notebook::folder),

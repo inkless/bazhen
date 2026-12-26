@@ -1,7 +1,7 @@
 import { AgentColor, AgentIcon } from "@bazhen/protocol/web";
 import type { StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
-import { type RoleBook, definitionOf } from "../../subjects/roles.ts";
-import { LEAD, roleDefinition } from "../../subjects/roles.fixture.ts";
+import { type PresetBook, definitionOf } from "../../subjects/presets.ts";
+import { LEAD, presetDefinition } from "../../subjects/presets.fixture.ts";
 import { AgentLine } from "./AgentLine.tsx";
 import { NOW, ago, fleetLine } from "./fleet.fixture.ts";
 import { type FleetLine, changedAt, since } from "./line.ts";
@@ -9,20 +9,23 @@ import "./fleet.css";
 
 export default { title: "Agent line", component: AgentLine } satisfies StoryMeta;
 
-/** The roles the lines are drawn with: the lead's icon is the one that ships. */
-const ROLES = new Map(
-  [LEAD, roleDefinition("worker"), roleDefinition("reviewer")].map((role) => [role.key, role]),
+/** The presets the lines are drawn with: the lead's icon is the one that ships. */
+const PRESETS = new Map(
+  [LEAD, presetDefinition("worker"), presetDefinition("reviewer")].map((preset) => [
+    preset.key,
+    preset,
+  ]),
 );
 
 /** Lines as the rail lists them, at the rail's width, on its surface. */
 function Rail({
   lines,
   current,
-  roles = ROLES,
+  presets = PRESETS,
 }: {
   lines: FleetLine[];
   current?: string;
-  roles?: RoleBook;
+  presets?: PresetBook;
 }) {
   return (
     <ul
@@ -38,7 +41,7 @@ function Rail({
         <li key={line.id}>
           <AgentLine
             line={line}
-            role={definitionOf(line, roles)}
+            preset={definitionOf(line, presets)}
             delta={since(changedAt(line), NOW)}
             current={line.id === current}
           />
@@ -109,8 +112,8 @@ const MODELS = [
 /** The model each runs on: short, long, not known, with no percent, and as long as one gets. */
 export const Models = () => <Rail lines={MODELS} />;
 
-/** A lead marked, a reviewer, a one-off with no role, one with no name, and long text cut. */
-export const Roles = () => (
+/** A lead marked, a reviewer, a one-off with no preset, one with no name, and long text cut. */
+export const Presets = () => (
   <Rail
     lines={[
       fleetLine("lark-lead", {
@@ -146,13 +149,13 @@ export const Current = () => (
 );
 
 const ICONS = AgentIcon.options.map((icon, i) =>
-  roleDefinition(icon, { icon, color: [...AgentColor.options, null][i % 4] ?? null }),
+  presetDefinition(icon, { icon, color: [...AgentColor.options, null][i % 4] ?? null }),
 );
 
-/** Every icon a role's file can name, in each color and in none. */
-export const RoleIcons = () => (
+/** Every icon a preset's file can name, in each color and in none. */
+export const PresetIcons = () => (
   <Rail
-    roles={new Map(ICONS.map((role) => [role.key, role]))}
+    presets={new Map(ICONS.map((preset) => [preset.key, preset]))}
     lines={ICONS.map(({ key }) =>
       fleetLine(`lark-${key}`, { labels: { role: key }, headline: null }),
     )}

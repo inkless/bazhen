@@ -4,13 +4,13 @@ import { RailFleet } from "../fleet/RailFleet.tsx";
 import { FakeApp } from "../app.fixture.tsx";
 import { RailShells } from "./RailShells.tsx";
 import { NOW, ago, shellsBody, wireShell } from "./shells.fixture.ts";
-import { LEAD, roleDefinition, rolesAnswer } from "../../subjects/roles.fixture.ts";
+import { LEAD, presetDefinition, presetsAnswer } from "../../subjects/presets.fixture.ts";
 import { ProjectsProvider } from "../../shell/project.tsx";
 import { RailLists } from "../../shell/RailLists.tsx";
 
 export default { title: "Rail sidebar", component: RailLists } satisfies StoryMeta;
 
-const ROLES = [LEAD, roleDefinition("worker")];
+const PRESETS = [LEAD, presetDefinition("worker")];
 
 type SidebarProps = { agents: number; shells: number; height?: number; phone?: boolean };
 
@@ -24,8 +24,8 @@ function Sidebar({ agents, shells, height = 760, phone = false }: SidebarProps) 
   );
   return (
     <FakeApp
-      roles={ROLES}
-      answer={() => rolesAnswer(ROLES)}
+      presets={PRESETS}
+      answer={() => presetsAnswer(PRESETS)}
       serve={({ view }) => ({
         body: view === "agents" ? fleet : view === "shells" ? open : tasksBody({}),
       })}

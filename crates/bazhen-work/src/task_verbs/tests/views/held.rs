@@ -33,7 +33,7 @@ fn shows_only_what_the_agent_asked_for_holds() {
     let held = worker_on(&f, &ship, "d", &f.to);
     let row = json!({
         "id": held, "agentId": f.to.as_str(), "taskId": ship, "shortId": f.called(&ship),
-        "title": "Ship it", "role": "worker",
+        "title": "Ship it", "preset": "worker",
     });
     assert_eq!(
         of(&f, &f.to),
@@ -55,7 +55,7 @@ fn names_the_task_an_agent_worked_on_last_once_it_is_finished() {
     done_by(&f, None, &second, "f");
     let row = json!({
         "id": ended, "agentId": f.to.as_str(), "taskId": second, "shortId": f.called(&second),
-        "title": "Ship it", "role": "worker",
+        "title": "Ship it", "preset": "worker",
     });
     assert_eq!(
         of(&f, &f.to),

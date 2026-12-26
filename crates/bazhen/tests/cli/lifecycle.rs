@@ -42,7 +42,7 @@ fn holding(s: &Scene, agents: &[Value], event_ids: &[u64]) -> Res<()> {
 }
 
 fn launched(s: &Scene) -> Res<()> {
-    for route in [LAUNCH, "POST /v1/roles/worker/agents"] {
+    for route in [LAUNCH, "POST /v1/presets/worker/agents"] {
         s.daemon.answer::<agents::LaunchAgentResponse>(
             route,
             json!({ "agentId": AGENT, "terminalId": TERM, "eventIds": [1, 2] }),
@@ -90,7 +90,7 @@ fn launch_starts_the_harness_where_it_runs_or_in_dir_named_with_the_role_and_win
         "reviewer",
         "--project",
         "Lark",
-        "--role",
+        "--as",
         "worker",
     ])?;
     s.bazhen(&["agents", "launch", "codex", "--compact-window", "300000"])?;
@@ -120,7 +120,7 @@ fn launch_starts_the_harness_where_it_runs_or_in_dir_named_with_the_role_and_win
     assert_eq!(
         paths[..2],
         [
-            "/v1/roles/worker/agents".to_owned(),
+            "/v1/presets/worker/agents".to_owned(),
             "/v1/agents".to_owned()
         ]
     );
@@ -960,8 +960,8 @@ fn refuses_a_malformed_lifecycle_command_as_usage() -> Res<()> {
             "a name is 1 to 40 letters",
         ),
         (
-            &["agents", "launch", "codex", "--role", "Lead"],
-            "--role is a role bazhen roles lists, not Lead",
+            &["agents", "launch", "codex", "--as", "Lead"],
+            "--as is a preset bazhen presets lists, not Lead",
         ),
         (
             &["agents", "launch", "codex", "now"],

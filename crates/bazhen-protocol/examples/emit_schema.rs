@@ -44,7 +44,7 @@ fn schema() -> Result<Value, String> {
                 "HOLDER_MAX_REQUEST_BYTES": bazhen_holder_proto::MAX_REQUEST_BYTES,
                 "HOLDER_MAX_REPLY_BYTES": bazhen_holder_proto::MAX_REPLY_BYTES,
                 "HOLDER_ERROR_CODES": ErrorCode::ALL.map(ErrorCode::as_str),
-                "BUILTIN_ROLES": bazhen_protocol::roles::BUILTIN_ROLES,
+                "BUILTIN_PRESETS": bazhen_protocol::presets::BUILTIN_PRESETS,
                 "HARNESS_IDS": HarnessId::ALL.map(HarnessId::as_str),
                 "TERMINAL_COLOURS": terminal_colours(),
             },

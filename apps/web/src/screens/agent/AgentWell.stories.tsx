@@ -83,7 +83,7 @@ export const Long = () => (
     wells={[
       {
         agent: agentSummary({
-          role: null,
+          preset: null,
           project: null,
           cwd: "/home/ada/src/experiments/2026/conflicts-without-a-reload/packages/merge-replay",
         }),

@@ -1,5 +1,5 @@
 //! The names the API checks: an agent's name, a reference to an agent by its name or id, and a
-//! role's key. Each decodes only from text the protocol accepts, so a reply naming anything else is
+//! preset's key. Each decodes only from text the protocol accepts, so a reply naming anything else is
 //! refused as zod refuses it.
 
 use std::fmt;
@@ -212,16 +212,16 @@ impl AgentRef {
     }
 }
 
-/// A role's key: 1 to 32 lowercase letters, digits or `-`, starting with a letter. Which keys are
+/// A preset's key: 1 to 32 lowercase letters, digits or `-`, starting with a letter. Which keys are
 /// defined is the daemon's to check.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
-pub struct Role(String);
+pub struct Preset(String);
 
-/// The role a request gives when it names none.
-pub const DEFAULT_ROLE: &str = "worker";
+/// The preset a request gives when it names none.
+pub const DEFAULT_PRESET: &str = "worker";
 
-impl Role {
+impl Preset {
     pub fn parse(text: &str) -> Option<Self> {
         let mut bytes = text.bytes();
         let starts = bytes.next().is_some_and(|b| b.is_ascii_lowercase());
@@ -230,7 +230,7 @@ impl Role {
     }
 
     pub fn worker() -> Self {
-        Self(DEFAULT_ROLE.to_owned())
+        Self(DEFAULT_PRESET.to_owned())
     }
 
     pub fn as_str(&self) -> &str {
@@ -238,7 +238,7 @@ impl Role {
     }
 }
 
-impl Default for Role {
+impl Default for Preset {
     fn default() -> Self {
         Self::worker()
     }
@@ -352,9 +352,9 @@ impl schemars::JsonSchema for PastSessionId {
 }
 
 #[cfg(feature = "schema")]
-impl schemars::JsonSchema for Role {
+impl schemars::JsonSchema for Preset {
     fn schema_name() -> std::borrow::Cow<'static, str> {
-        "Role".into()
+        "Preset".into()
     }
 
     fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
@@ -422,11 +422,11 @@ impl TryFrom<String> for PastSessionId {
     }
 }
 
-impl TryFrom<String> for Role {
+impl TryFrom<String> for Preset {
     type Error = Refused;
     fn try_from(value: String) -> Result<Self, Refused> {
         Self::parse(&value).ok_or(Refused {
-            what: "a role",
+            what: "a preset",
             value,
         })
     }
@@ -468,9 +468,9 @@ impl From<PastSessionId> for String {
     }
 }
 
-impl From<Role> for String {
-    fn from(role: Role) -> Self {
-        role.0
+impl From<Preset> for String {
+    fn from(preset: Preset) -> Self {
+        preset.0
     }
 }
 
@@ -504,7 +504,7 @@ impl fmt::Display for LabelWord {
     }
 }
 
-impl fmt::Display for Role {
+impl fmt::Display for Preset {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.0)
     }

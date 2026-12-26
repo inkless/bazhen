@@ -1,13 +1,13 @@
-//! What holds over any role files and any role file's bytes.
+//! What holds over any preset files and any preset file's bytes.
 
-use bazhen_protocol::roles::RoleSource;
+use bazhen_protocol::presets::PresetSource;
 use bazhen_protocol::text::trim;
-use bazhen_work_config::role_file::{FILE_MAX, PROMPT_MAX, RoleFile, parse_role};
+use bazhen_work_config::preset_file::{FILE_MAX, PROMPT_MAX, PresetFile, parse_preset};
 use proptest::prelude::*;
 
-/// A role file's text, which bytes at random almost never are: a title near the cap of 80, and a
+/// A preset file's text, which bytes at random almost never are: a title near the cap of 80, and a
 /// prompt that is empty, blank, short, or near the cap of `PROMPT_MAX`.
-fn role_text() -> impl Strategy<Value = Vec<u8>> {
+fn preset_text() -> impl Strategy<Value = Vec<u8>> {
     let prompt = prop_oneof![
         "[ \t\n]{0,3}".prop_map(String::from),
         "[ \n]{0,2}[a-z]{1,8}".prop_map(String::from),
@@ -20,12 +20,12 @@ fn role_text() -> impl Strategy<Value = Vec<u8>> {
 proptest! {
     #[test]
     fn reads_any_bytes_without_panicking_and_keeps_only_what_a_role_may_be(
-        bytes in prop_oneof![prop::collection::vec(any::<u8>(), 0..2048), role_text()],
+        bytes in prop_oneof![prop::collection::vec(any::<u8>(), 0..2048), preset_text()],
     ) {
-        if let Ok(RoleFile { role, .. }) = parse_role("tester", &bytes, RoleSource::User) {
-            prop_assert!(role.title.chars().count() <= 80);
-            prop_assert!(role.prompt.encode_utf16().count() <= PROMPT_MAX);
-            prop_assert!(!role.prompt.is_empty());
+        if let Ok(PresetFile { preset, .. }) = parse_preset("tester", &bytes, PresetSource::User) {
+            prop_assert!(preset.title.chars().count() <= 80);
+            prop_assert!(preset.prompt.encode_utf16().count() <= PROMPT_MAX);
+            prop_assert!(!preset.prompt.is_empty());
         }
     }
 
@@ -36,8 +36,8 @@ proptest! {
     ) {
         let text = format!("---\n{front}\n---\n{body}");
         prop_assert!(text.len() < FILE_MAX);
-        if let Ok(RoleFile { role, .. }) = parse_role("tester", text.as_bytes(), RoleSource::User) {
-            prop_assert!(!trim(&role.title).is_empty());
+        if let Ok(PresetFile { preset, .. }) = parse_preset("tester", text.as_bytes(), PresetSource::User) {
+            prop_assert!(!trim(&preset.title).is_empty());
         }
     }
 
@@ -53,10 +53,10 @@ proptest! {
         let text = format!(
             "---\ntitle: T\npriority: {priority}\nicon: {icon}\ncolor: {color}\n---\nWork."
         );
-        let read = parse_role("tester", text.as_bytes(), RoleSource::User);
+        let read = parse_preset("tester", text.as_bytes(), PresetSource::User);
         prop_assert!(read.is_ok(), "{read:?}");
-        if let Ok(RoleFile { role, notices }) = read {
-            for (key, written, taken) in [("icon", icon, role.icon), ("color", color, role.color)] {
+        if let Ok(PresetFile { preset, notices }) = read {
+            for (key, written, taken) in [("icon", icon, preset.icon), ("color", color, preset.color)] {
                 let is_told = notices.iter().any(|notice| notice.contains(&format!(": {key} must be ")));
                 let is_null = ["", "~", "null", "Null", "NULL"].contains(&written.as_str());
                 prop_assert_eq!(taken.is_none(), is_told || is_null);

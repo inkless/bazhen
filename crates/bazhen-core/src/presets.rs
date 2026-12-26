@@ -1,44 +1,44 @@
-//! The roles defined.
+//! The presets defined.
 
-use bazhen_protocol::names::Role;
-use bazhen_protocol::roles::RoleDefinition;
+use bazhen_protocol::names::Preset;
+use bazhen_protocol::presets::PresetDefinition;
 
-/// The roles defined now, by key, in the order they were defined.
+/// The presets defined now, by key, in the order they were defined.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RoleBook {
-    roles: Vec<RoleDefinition>,
+pub struct PresetBook {
+    presets: Vec<PresetDefinition>,
     /// Keys no longer in use, each with the key that took its place.
-    renames: Vec<(Role, Role)>,
+    renames: Vec<(Preset, Preset)>,
 }
 
-impl RoleBook {
-    pub fn new(roles: Vec<RoleDefinition>) -> Self {
+impl PresetBook {
+    pub fn new(presets: Vec<PresetDefinition>) -> Self {
         Self {
-            roles,
+            presets,
             renames: Vec::new(),
         }
     }
 
-    /// The same roles, with keys that were renamed, each to the second of its pair. An assignment
-    /// or a launch made under an old key keeps the role that took its place, but the old key is
-    /// not a role to give: [`get`](Self::get) doesn't find it. A definition of the old key comes
+    /// The same presets, with keys that were renamed, each to the second of its pair. An assignment
+    /// or a launch made under an old key keeps the preset that took its place, but the old key is
+    /// not a preset to give: [`get`](Self::get) doesn't find it. A definition of the old key comes
     /// before its rename.
     #[must_use]
-    pub fn with_renames(mut self, renames: Vec<(Role, Role)>) -> Self {
+    pub fn with_renames(mut self, renames: Vec<(Preset, Preset)>) -> Self {
         self.renames = renames;
         self
     }
 
-    pub fn roles(&self) -> &[RoleDefinition] {
-        &self.roles
+    pub fn presets(&self) -> &[PresetDefinition] {
+        &self.presets
     }
 
-    pub fn get(&self, key: &Role) -> Option<&RoleDefinition> {
+    pub fn get(&self, key: &Preset) -> Option<&PresetDefinition> {
         self.find(key.as_str())
     }
 
-    /// The role that took the place of `key`, when nothing defines `key` and it was renamed.
-    pub fn renamed(&self, key: &Role) -> Option<&RoleDefinition> {
+    /// The preset that took the place of `key`, when nothing defines `key` and it was renamed.
+    pub fn renamed(&self, key: &Preset) -> Option<&PresetDefinition> {
         if self.get(key).is_some() {
             return None;
         }
@@ -46,29 +46,29 @@ impl RoleBook {
         self.get(now)
     }
 
-    /// The role someone given `key` has now: its definition, or that of the role that took its
+    /// The preset someone given `key` has now: its definition, or that of the preset that took its
     /// place.
-    pub fn held(&self, key: &Role) -> Option<&RoleDefinition> {
+    pub fn held(&self, key: &Preset) -> Option<&PresetDefinition> {
         self.get(key).or_else(|| self.renamed(key))
     }
 
-    fn find(&self, key: &str) -> Option<&RoleDefinition> {
-        self.roles.iter().find(|r| r.key.as_str() == key)
+    fn find(&self, key: &str) -> Option<&PresetDefinition> {
+        self.presets.iter().find(|r| r.key.as_str() == key)
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use bazhen_protocol::roles::RoleSource;
+    use bazhen_protocol::presets::PresetSource;
 
     use super::*;
 
-    fn key(key: &str) -> Role {
-        Role::parse(key).unwrap()
+    fn key(key: &str) -> Preset {
+        Preset::parse(key).unwrap()
     }
 
-    fn definition(name: &str) -> RoleDefinition {
-        RoleDefinition {
+    fn definition(name: &str) -> PresetDefinition {
+        PresetDefinition {
             key: key(name),
             title: name.to_owned(),
             description: String::new(),
@@ -76,12 +76,12 @@ mod tests {
             icon: None,
             color: None,
             prompt: name.to_owned(),
-            source: RoleSource::Builtin,
+            source: PresetSource::Builtin,
         }
     }
 
-    fn renamed(roles: Vec<RoleDefinition>) -> RoleBook {
-        RoleBook::new(roles).with_renames(vec![(key("chief"), key("lead"))])
+    fn renamed(presets: Vec<PresetDefinition>) -> PresetBook {
+        PresetBook::new(presets).with_renames(vec![(key("chief"), key("lead"))])
     }
 
     #[test]

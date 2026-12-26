@@ -108,7 +108,7 @@ fn command() -> Command {
             Command::new("schema")
                 .about(
                     "Write the protocol's JSON Schema and corpus into target/protocol-shadow, \
-                     its zod into packages/protocol/src/gen, and the holder's and role files' \
+                     its zod into packages/protocol/src/gen, and the holder's and preset files' \
                      fixtures into packages/protocol/fixtures; with --check, write none: hold \
                      the committed files to them, and schemars to the protocol crates' tests",
                 )

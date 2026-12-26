@@ -5,7 +5,7 @@ import { FrameContext } from "../../shell/frame.ts";
 import { ProjectsProvider } from "../../shell/project.tsx";
 import { rowsBody } from "../../shell/projects.fixture.ts";
 import { mounted } from "../needs-you/needs.fixture.ts";
-import { rolesAnswer } from "../../subjects/roles.fixture.ts";
+import { presetsAnswer } from "../../subjects/presets.fixture.ts";
 import { ShellPageDetails } from "./ShellPageDetails.tsx";
 import { NOW, shellBody, shellsBody, wireId, wireShell } from "./shells.fixture.ts";
 import { fleetBody } from "../fleet/fleet.fixture.ts";
@@ -28,7 +28,7 @@ const drawn = () =>
 
 /** The Details of a shell the view gives as `over` makes it, its actions answered by `answer`. */
 function details(over: Parameters<typeof shellBody>[1] = {}, answer: () => unknown = done) {
-  const { fake, render } = mount((path) => (path === "/v1/roles" ? rolesAnswer([]) : answer()));
+  const { fake, render } = mount((path) => (path === "/v1/presets" ? presetsAnswer([]) : answer()));
   render(drawn());
   act(() => fake.view(1, shellBody(1, over)));
   const posts = () => fake.sent.flatMap((s) => (s.type === "act" ? [[s.path, s.body]] : []));

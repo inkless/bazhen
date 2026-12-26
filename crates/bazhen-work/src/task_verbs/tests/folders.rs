@@ -101,7 +101,7 @@ fn gives_no_task_whose_folder_can_t_be_made_and_makes_none_where_a_link_leads() 
         None,
         &task,
         "s",
-        &json!({ "cwd": "~/repo", "role": "worker" }),
+        &json!({ "cwd": "~/repo", "preset": "worker" }),
     );
     assert_eq!(
         refused(&answer),

@@ -64,7 +64,7 @@ fn each_task_has_a_worktree_its_agents_share_and_a_reviewer_joins_it() -> Res<()
     let folder = |agent: &Started| -> Res<String> { Ok(daemon.shown_agent(agent.id())?.cwd) };
     let task = ["create", "--title", "t", "--brief", "b"];
 
-    let lead = [&task[..], &["--role", "lead", "--dir", &work]].concat();
+    let lead = [&task[..], &["--as", "lead", "--dir", &work]].concat();
     let (lead, told) = starts(&daemon, None, &lead)?;
     let leads = folder(&lead)?;
     assert!(told.contains(&leads), "{told}");
@@ -81,7 +81,7 @@ fn each_task_has_a_worktree_its_agents_share_and_a_reviewer_joins_it() -> Res<()
     assert_eq!(git(&parts, &["branch", "--show-current"])?, first.task);
     git(&parts, &["commit", "--quiet", "--allow-empty", "-m", "two"])?;
 
-    let review = [&task[..], &["--role", "reviewer", "--in", &first.task]].concat();
+    let review = [&task[..], &["--as", "reviewer", "--in", &first.task]].concat();
     let (reviewer, _) = starts(&daemon, Some(lead.id()), &review)?;
     assert_eq!(folder(&reviewer)?, parts);
 
@@ -108,7 +108,7 @@ fn an_agent_takes_anothers_worktree_away_once_that_one_is_closed_whoever_launche
     repository(&work)?;
     daemon.make_work_project("app")?;
     let task = ["create", "--title", "t", "--brief", "b"];
-    let lead = [&task[..], &["--role", "lead", "--dir", &work]].concat();
+    let lead = [&task[..], &["--as", "lead", "--dir", &work]].concat();
     let (lead, _) = starts(&daemon, None, &lead)?;
     let part = [&task[..], &["--parent", &lead.task]].concat();
     let (part, _) = starts(&daemon, Some(lead.id()), &part)?;

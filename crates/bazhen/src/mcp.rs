@@ -182,7 +182,7 @@ const fn option(name: &'static str, kind: Kind, required: bool, about: &'static 
 }
 
 const AGENT: &str = "an agent's name or id";
-const ROLE: &str = "the launched agent's role, one bazhen roles lists; worker unless given";
+const PRESET: &str = "the launched agent's preset, one bazhen presets lists; worker unless given";
 const LAUNCH: &str = "the harness of the new agent, as bazhen agents launch takes it";
 const LAUNCHER: &str = "the launcher in config.toml to start it through";
 const WORKTREE: &str = "give the agent a git worktree of its own, whatever its project says";
@@ -274,7 +274,7 @@ const SPECS: [(&str, &str, &[Param], &[&str]); 20] = [
             option("parent", Text, false, "the parent task's id"),
             option("launch", Text, false, LAUNCH),
             option("launcher", Text, false, LAUNCHER),
-            option("role", Text, false, ROLE),
+            option("as", Text, false, PRESET),
             option("dir", Folder, false, DIR),
             option("worktree", Flag, false, WORKTREE),
             option("no-worktree", Flag, false, NO_WORKTREE),
@@ -291,7 +291,7 @@ const SPECS: [(&str, &str, &[Param], &[&str]); 20] = [
             word("task", Task, true, "the task's id"),
             option("launch", Text, true, LAUNCH),
             option("launcher", Text, false, LAUNCHER),
-            option("role", Text, false, ROLE),
+            option("as", Text, false, PRESET),
             option("dir", Folder, false, DIR),
             option("worktree", Flag, false, WORKTREE),
             option("no-worktree", Flag, false, NO_WORKTREE),
@@ -416,7 +416,12 @@ const SPECS: [(&str, &str, &[Param], &[&str]); 20] = [
         )],
         &[],
     ),
-    ("roles_list", "List the roles an agent can have.", &[], &[]),
+    (
+        "presets_list",
+        "List the presets an agent can have.",
+        &[],
+        &[],
+    ),
 ];
 
 /// Tool `name`'s description and arguments.
@@ -493,7 +498,12 @@ fn command(tool: &AgentTool, arguments: &Value) -> Result<Parsed, String> {
         .keys()
         .find(|k| !spec.params.iter().any(|p| p.name == k.as_str()))
     {
-        return Err(format!("{} takes no argument {unknown}", tool.name));
+        let now = if unknown == "role" {
+            ": roles are presets now, so name one with as"
+        } else {
+            ""
+        };
+        return Err(format!("{} takes no argument {unknown}{now}", tool.name));
     }
     let mut words: Vec<String> = tool.verb.split(' ').map(str::to_owned).collect();
     let mut options = Vec::new();
@@ -679,7 +689,12 @@ impl Server {
     ) -> Option<Value> {
         let name = params.get("name").and_then(Value::as_str).unwrap_or("");
         let Some(tool) = self.tools.iter().find(|t| t.name == name).copied() else {
-            return Some(success(&id, &refused(&format!("no tool {name} here"))));
+            let now = if name == "roles_list" {
+                ": roles are presets now, so call presets_list"
+            } else {
+                ""
+            };
+            return Some(success(&id, &refused(&format!("no tool {name} here{now}"))));
         };
         let thread = match self.thread_of(params.get("_meta")) {
             Ok(thread) => thread,
@@ -1079,14 +1094,14 @@ mod tests {
     fn starting_a_task_names_it_and_the_harness_and_no_agent() {
         let parsed = line(
             "tasks_start",
-            &json!({ "task": TASK, "launch": "codex", "role": "reviewer" }),
+            &json!({ "task": TASK, "launch": "codex", "as": "reviewer" }),
         )
         .unwrap();
         assert_eq!(
             (
                 parsed.words_from(0),
                 parsed.value("launch"),
-                parsed.value("role")
+                parsed.value("as")
             ),
             (
                 vec!["tasks", "start", TASK],
@@ -1250,7 +1265,7 @@ mod tests {
             "tasks_list",
             "tasks_show",
             "tasks_wait",
-            "roles_list",
+            "presets_list",
         ];
         let want: Vec<(&str, Value)> = AGENT_TOOLS
             .iter()

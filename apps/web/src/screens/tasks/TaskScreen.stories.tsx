@@ -87,7 +87,7 @@ const FULL = readTask({
   notes: [
     noteRow(1, {
       agentId: wireId("agent", 1),
-      role: "lead",
+      preset: "lead",
       text: "The merge step passes.\n\nLeft to do:\n- say which window won\n- the reload test",
     }),
     noteRow(9, { text: "Keep the last writer's cursor where it was." }),
@@ -162,7 +162,7 @@ export const LongBrief = () => (
           notes: [
             noteRow(1, {
               agentId: wireId("agent", 1),
-              role: "worker",
+              preset: "worker",
               text: "The merge step passes; see [the plan](plan.md).\n\n**Left to do**\n- [x] say which window won\n- [ ] the reload test, in `sync/reload.test.ts`\n\n```sh\nmake replay ARGS=two-windows\n```",
             }),
           ],

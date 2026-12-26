@@ -29,7 +29,7 @@ function draw(
   const show = (over: Partial<FleetListProps> = {}) => {
     const { agents } = { ...props, ...over };
     const all = { project: "lark", agents, read: agents.length, liveCount: agents.length };
-    const line = { roles: new Map(), now: NOW, current: undefined, onOpen };
+    const line = { presets: new Map(), now: NOW, current: undefined, onOpen };
     act(() =>
       root.render(
         createElement(

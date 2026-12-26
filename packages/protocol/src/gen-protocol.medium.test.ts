@@ -127,7 +127,7 @@ const Verdict = z.object({
 /** The verdicts of the checks the generated schemas make, as the Rust protocol gives them. */
 const Checks = z.object({
   agentName: z.array(Verdict).min(1),
-  role: z.array(Verdict).min(1),
+  preset: z.array(Verdict).min(1),
   modelName: z.array(Verdict).min(1),
   pastSessionId: z.array(Verdict).min(1),
   offerToken: z.array(Verdict).min(1),
@@ -176,7 +176,7 @@ describe("the zod the Rust protocol writes", () => {
   it("gives each check's verdict the Rust protocol's fixtures hold", () => {
     const read = {
       agentName: judged(generated.AgentName, checks.agentName),
-      role: judged(generated.Role, checks.role),
+      preset: judged(generated.Preset, checks.preset),
       modelName: judged(generated.ModelName, checks.modelName),
       pastSessionId: judged(generated.PastSessionId, checks.pastSessionId),
       offerToken: judged(generated.OfferToken, checks.offerToken),

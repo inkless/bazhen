@@ -50,10 +50,10 @@ async function chooseProject(page: Page, dialog: Locator, name: string): Promise
   await expect(chosen).toContainText(name);
 }
 
-/** Holds each of the roles of `titles` to show whole in the role list, which scrolls. */
+/** Holds each of the presets of `titles` to show whole from the preset list, which scrolls. */
 async function expectWholeInView(dialog: Locator, ...titles: string[]): Promise<void> {
   for (const title of titles) {
-    const row = dialog.locator(".start-agent-role", {
+    const row = dialog.locator(".start-agent-preset", {
       has: dialog.page().getByText(title, { exact: true }),
     });
     await expect(row).toBeInViewport({ ratio: 1 });
@@ -238,7 +238,7 @@ test("Name and the chosen role show as the start dialog opens, on a laptop and a
   await dialog.getByRole("button", { name: /^Fewer options/ }).click();
   await expect(permissions).toHaveCount(0);
 
-  // The project list takes more than the role list can give, so the body scrolls, to More and the
+  // The project list takes more than the preset list can give, so the body scrolls, to More and the
   // space under it.
   await page.setViewportSize({ width: 1280, height: 600 });
   await dialog.getByRole("button", { name: /^Project:/ }).click();

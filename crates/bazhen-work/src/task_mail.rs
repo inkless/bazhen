@@ -3,7 +3,7 @@
 
 use bazhen_daemon::layer::{MAIL_LIMIT, length, whole};
 use bazhen_protocol::ids::{AgentId, AttentionId};
-use bazhen_protocol::names::Role;
+use bazhen_protocol::names::Preset;
 use bazhen_protocol::short_ids::called;
 use bazhen_protocol::tasks::{Task, TaskDetail, TaskOutcome};
 use bazhen_protocol::text::{literal, note_escaped, quote_note};
@@ -69,11 +69,11 @@ fn by(who: Who<'_>) -> String {
 /// given.
 pub(crate) fn assigned_mail(
     task: &TaskDetail,
-    role: &Role,
+    preset: &Preset,
     from: Who<'_>,
     brief_by: Who<'_>,
 ) -> String {
-    brief_mail(task, role, (from, brief_by), None)
+    brief_mail(task, preset, (from, brief_by), None)
 }
 
 /// What an agent is told when it is given its task back: as [`assigned_mail`], with who gave it
@@ -81,16 +81,16 @@ pub(crate) fn assigned_mail(
 /// with.
 pub(crate) fn opened_mail(
     task: &TaskDetail,
-    role: &Role,
+    preset: &Preset,
     brief_by: Who<'_>,
     opened: Opened<'_>,
 ) -> String {
-    brief_mail(task, role, (opened.by, brief_by), Some(opened))
+    brief_mail(task, preset, (opened.by, brief_by), Some(opened))
 }
 
 fn brief_mail(
     task: &TaskDetail,
-    role: &Role,
+    preset: &Preset,
     (from, brief_by): (Who<'_>, Who<'_>),
     opened: Option<Opened<'_>>,
 ) -> String {
@@ -102,7 +102,7 @@ fn brief_mail(
     if let Some(said) = opened.and_then(|opened| opened.said) {
         before.extend(said_lines(said));
     }
-    let mail = |kept: Option<usize>| assigned(task, role, from, brief_by, &before, kept);
+    let mail = |kept: Option<usize>| assigned(task, preset, from, brief_by, &before, kept);
     let uncut = mail(None);
     if length(&uncut) <= MAIL_LIMIT {
         return uncut;
@@ -208,7 +208,7 @@ fn brief(task: &TaskDetail, by: Who<'_>, kept: Option<usize>) -> String {
 
 fn assigned(
     task: &TaskDetail,
-    role: &Role,
+    preset: &Preset,
     from: Who<'_>,
     brief_by: Who<'_>,
     before: &[String],
@@ -224,7 +224,7 @@ fn assigned(
         });
     let mut lines = vec![
         format!(
-            "You are assigned to task {id} as its {role}, by {}.{part}",
+            "You are assigned to task {id} as its {preset}, by {}.{part}",
             by(from)
         ),
         format!("Title: {}", literal(&task.title)),

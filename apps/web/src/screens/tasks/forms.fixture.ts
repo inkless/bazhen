@@ -5,7 +5,7 @@ import { wireId } from "../../subjects/subjects.fixture.ts";
 export function taken(path: string) {
   if (path.endsWith("/files")) return { files: [], more: false };
   const assignmentId = path.endsWith("/reopen") ? wireId("asgn", 9) : null;
-  return { eventIds: [], assignmentId, role: "worker" };
+  return { eventIds: [], assignmentId, preset: "worker" };
 }
 
 type Refusal = readonly [code: string | null, message: string];

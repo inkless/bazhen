@@ -5,20 +5,20 @@ import { ProjectsProvider } from "../../shell/project.tsx";
 import { rowsBody } from "../../shell/projects.fixture.ts";
 import { RailLists } from "../../shell/RailLists.tsx";
 import type { Serve } from "../../subjects/subjects.fixture.ts";
-import { LEAD, roleDefinition, rolesAnswer } from "../../subjects/roles.fixture.ts";
+import { LEAD, presetDefinition, presetsAnswer } from "../../subjects/presets.fixture.ts";
 import { FakeApp } from "../app.fixture.tsx";
 import { NOW, ago, fleetBody, wireAgent } from "./fleet.fixture.ts";
 import { RailFleet } from "./RailFleet.tsx";
 
 export default { title: "Rail fleet", component: RailFleet } satisfies StoryMeta;
 
-const ROLES = [LEAD, roleDefinition("worker")];
+const PRESETS = [LEAD, presetDefinition("worker")];
 
 /** The rail's agents at its width, over a daemon that answers as `serve` says. */
 const Rail = ({ serve }: { serve?: Serve }) => (
   <FakeApp
-    roles={ROLES}
-    answer={() => rolesAnswer(ROLES)}
+    presets={PRESETS}
+    answer={() => presetsAnswer(PRESETS)}
     {...(serve === undefined ? {} : { serve })}
   >
     <Surface>

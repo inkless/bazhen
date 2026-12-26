@@ -45,7 +45,7 @@ pub const AGENT_TOOLS: [AgentTool; 20] = [
     tool("tasks_wait", "tasks wait", true),
     tool("inbox_escalate", "inbox escalate", true),
     tool("inbox_withdraw", "inbox withdraw", true),
-    tool("roles_list", "roles list", true),
+    tool("presets_list", "presets list", true),
 ];
 
 /// The tools a thread in `mode` is offered. A mode that lets the agent act (ask, auto,
@@ -101,7 +101,7 @@ mod tests {
             "tasks_wait",
             "inbox_escalate",
             "inbox_withdraw",
-            "roles_list",
+            "presets_list",
         ];
         assert_eq!(names(Some(PermissionMode::ReadOnly)), reads);
     }

@@ -118,7 +118,7 @@ const AGENT_VERBS: [&str; 10] = [
     "tasks",
     "inbox escalate",
     "inbox withdraw",
-    "roles",
+    "presets",
 ];
 
 /// The characters a permission rule, or the flag that lists the rules, gives a meaning of its own,
@@ -270,7 +270,7 @@ impl ClaudeCode {
         if let Some(mode) = mode {
             argv.extend(["--permission-mode".to_owned(), mode.to_owned()]);
         }
-        // From their file when there is one, which keeps a user's role prompt out of the
+        // From their file when there is one, which keeps a user's preset prompt out of the
         // process's arguments.
         match (&request.instructions_file, &request.instructions) {
             (Some(file), _) => {

@@ -1,4 +1,4 @@
-//! What an agent in a role is reminded of as its memory fills up and once it was shortened, by the
+//! What an agent from a preset is reminded of as its memory fills up and once it was shortened, by the
 //! real harnesses.
 
 use std::fs;
@@ -66,7 +66,7 @@ fn mails_a_claude_code_agent_in_a_role_each_reminder_and_a_plain_one_none() {
         write_reminders(&daemon)?;
         let plain = daemon.launch_agent("plain")?;
         let worker =
-            daemon.launch_agent_with(json!({ "idempotencyKey": "worker", "role": "worker" }))?;
+            daemon.launch_agent_with(json!({ "idempotencyKey": "worker", "preset": "worker" }))?;
         for launched in [&plain, &worker] {
             daemon.agent_shows(launched, BANNER)?;
             let agent = launched.agent_id.as_str();

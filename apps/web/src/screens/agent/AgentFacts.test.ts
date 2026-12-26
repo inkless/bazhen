@@ -27,7 +27,7 @@ describe("AgentFacts", () => {
         agent: { model: null, project: null, context: null, lastStartedAt: null },
       }),
     );
-    expect(facts(box)).toEqual(["Name", "Harness", "Role", "Started by", "Directory"]);
+    expect(facts(box)).toEqual(["Name", "Harness", "Started as", "Started by", "Directory"]);
   });
 
   it("names an agent's launcher before its harness, whose memory isn't reported through one", () => {
@@ -35,7 +35,7 @@ describe("AgentFacts", () => {
     const { box } = draw(AgentFacts, agentDetails({ agent }));
     const said = [...box.querySelectorAll("dd")].map((dd) => dd.textContent);
     expect([facts(box).slice(2, 6), said[2], said[5]]).toEqual([
-      ["Harness", "Role", "Started by", "Context"],
+      ["Harness", "Started as", "Started by", "Context"],
       "claude-gateway · Claude Code · some-model",
       "Not reported through a launcher",
     ]);

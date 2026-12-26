@@ -2,11 +2,11 @@ import type {
   ActivityValue,
   AgentListRow,
   AgentState,
-  RoleDefinition,
+  PresetDefinition,
   StartPhase,
 } from "@bazhen/protocol/web";
 import type { LampState, Tone } from "@bazhen/web-ui/tone.ts";
-import { roleOf } from "../../subjects/roles.ts";
+import { presetOf } from "../../subjects/presets.ts";
 
 /** One agent as its fleet line shows it: the part of the fleet view's row it reads. */
 export type FleetLine = Pick<
@@ -133,14 +133,14 @@ export function contextTone(percent: number): Tone {
 }
 
 /**
- * What an agent's role is called: its title, or its key for one there is no more or that isn't read
- * yet; null for an agent with no role.
+ * What an agent's preset is called: its title, or its key for one there is no more or that isn't read
+ * yet; null for an agent with no preset.
  */
-export function roleNameOf(
+export function presetNameOf(
   line: Pick<FleetLine, "labels">,
-  role: Pick<RoleDefinition, "title"> | undefined,
+  preset: Pick<PresetDefinition, "title"> | undefined,
 ): string | null {
-  if (role !== undefined) return role.title;
-  const key = roleOf(line);
+  if (preset !== undefined) return preset.title;
+  const key = presetOf(line);
   return key === null ? null : key.charAt(0).toUpperCase() + key.slice(1);
 }

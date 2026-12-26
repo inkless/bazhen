@@ -30,7 +30,7 @@ import { type Screens, Shell } from "./shell/Shell.tsx";
 import { createCloseTimes } from "./store/close-times.ts";
 import { createDock } from "./store/dock.ts";
 import { createDrafts } from "./store/drafts.ts";
-import { createRoles } from "./store/roles.ts";
+import { createPresets } from "./store/presets.ts";
 import { createShellTries } from "./store/shell-tries.ts";
 import { createConnection } from "./store/connection.ts";
 import { type Stores, StoresContext } from "./store/hooks.ts";
@@ -126,7 +126,7 @@ export function createApp(client: Client, host: Host, streams: StreamEnv): App {
     log,
   });
   const connection = createConnection(client);
-  const roles = createRoles(client);
+  const presets = createPresets(client);
   const guardsClose = offersInstall(thisPlatform(host.platform));
   const copy = host.capabilities.has("copy") ? (text: string) => host.copy(text) : null;
   const device = createDeviceStore({ ...windowPage(window), storage: host.storage });
@@ -134,7 +134,7 @@ export function createApp(client: Client, host: Host, streams: StreamEnv): App {
     client,
     views,
     connection,
-    roles,
+    presets,
     closeTimes: createCloseTimes(),
     shellTries: createShellTries(),
     dock: createDock(host.storage),
@@ -172,7 +172,7 @@ export function createApp(client: Client, host: Host, streams: StreamEnv): App {
     dispose: () => {
       views.dispose();
       connection.dispose();
-      roles.dispose();
+      presets.dispose();
       host.badge(0);
     },
   };

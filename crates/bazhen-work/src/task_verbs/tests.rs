@@ -52,11 +52,11 @@ impl Fixture {
         self.try_mail().unwrap()
     }
 
-    /// Writes the user's role file `key`, as `text`, to the daemon's config folder.
-    pub(super) fn role_file(&self, key: &str, text: &str) {
-        let roles = self.config().join("roles");
-        std::fs::create_dir_all(&roles).unwrap();
-        std::fs::write(roles.join(format!("{key}.md")), text).unwrap();
+    /// Writes the user's preset file `key`, as `text`, to the daemon's config folder.
+    pub(super) fn preset_file(&self, key: &str, text: &str) {
+        let presets = self.config().join("presets");
+        std::fs::create_dir_all(&presets).unwrap();
+        std::fs::write(presets.join(format!("{key}.md")), text).unwrap();
     }
 
     /// Sets an agent's state as its row records it.
@@ -89,9 +89,9 @@ impl Fixture {
         self.try_start_hooks(&[crate::layer()]).unwrap();
     }
 
-    /// An agent the human launched in `role` under `key`, running.
-    pub(super) fn launched_in(&self, key: &str, role: &str) -> AgentId {
-        self.launched(key, role, "~/repo", None)
+    /// An agent the human launched from `preset` under `key`, running.
+    pub(super) fn launched_in(&self, key: &str, preset: &str) -> AgentId {
+        self.launched(key, preset, "~/repo", None)
     }
 
     /// An agent the human launched as a worker in no project under `key`, running.
@@ -106,7 +106,7 @@ impl Fixture {
     }
 
     /// An agent the human launched, running, the project it names there.
-    fn launched(&self, key: &str, role: &str, cwd: &str, project: Option<NameOrNone>) -> AgentId {
+    fn launched(&self, key: &str, preset: &str, cwd: &str, project: Option<NameOrNone>) -> AgentId {
         if let Some(NameOrNone::Name(name)) = &project {
             with_project(self, name, &format!("/nowhere/{name}"));
         }
@@ -126,7 +126,7 @@ impl Fixture {
             launcher: None,
             launcher_digest: None,
             prompt: String::new(),
-            labels: crate::roles::role_labels(&Role::parse(role).unwrap()).unwrap(),
+            labels: crate::presets::preset_labels(&Preset::parse(preset).unwrap()).unwrap(),
             by: None,
             worktree: Worktree::Folder,
         };
@@ -230,7 +230,7 @@ pub(super) fn made_titled(f: &Fixture, key: &str, title: &str, brief: &str) -> S
     answer.1["taskId"].as_str().unwrap().to_owned()
 }
 
-/// Puts `agent` on `task` in `role` for `by`, as a start gives its agent the task once the agent is
+/// Puts `agent` on `task` in `preset` for `by`, as a start gives its agent the task once the agent is
 /// launched: the same grant, without the launch, so a test can say which agent it is, and put more
 /// than one on a task, as a store written before starts were the only way may hold.
 pub(super) fn assign_as(
@@ -239,24 +239,24 @@ pub(super) fn assign_as(
     task: &str,
     key: &str,
     agent: &str,
-    role: &str,
+    preset: &str,
 ) -> (u16, Value) {
     let (by, key) = (by.cloned(), key.to_owned());
     let task = TaskId::parse(task).unwrap();
     let agent = AgentId::parse(agent).unwrap();
-    let role = Role::parse(role).unwrap();
+    let preset = Preset::parse(preset).unwrap();
     f.answer(async {
-        let (roles, folders) = (roles(&f.core).await.unwrap(), f.core.folders());
+        let (presets, folders) = (presets(&f.core).await.unwrap(), f.core.folders());
         let granted = f
             .core
             .acting_for(&caller(by.clone()))
             .write(move |tx| {
-                check_role(roles.book(), &role)?;
+                check_preset(presets.book(), &preset)?;
                 Grant {
                     caller: by.as_ref(),
                     task: &task,
                     agent: &agent,
-                    role: &role,
+                    preset: &preset,
                     key: &key,
                     reopening: None,
                     folders: &folders,
@@ -362,7 +362,7 @@ fn mails_an_assignee_the_brief_alone_handed_over_once_committed() {
     let detail = f.detail(&task);
     let held = &detail.assignments[0];
     assert_eq!(
-        (held.id.as_str(), &held.agent_id, held.role.as_str()),
+        (held.id.as_str(), &held.agent_id, held.preset.as_str()),
         (answer.1["assignmentId"].as_str().unwrap(), &f.to, "worker")
     );
     assert_eq!(answer.1["eventIds"].as_array().unwrap().len(), 2);
@@ -373,7 +373,7 @@ fn grants_a_role_the_user_wrote_after_the_daemon_started_and_by_its_file_as_it_r
     let f = fixture();
     let task = made(&f, "c", "b");
     let before = refused(&assign_as(&f, None, &task, "a1", f.to.as_str(), "tester"));
-    f.role_file(
+    f.preset_file(
         "tester",
         "---\ntitle: Tester\ngrants: [worker]\n---\nTest it.\n",
     );
@@ -383,7 +383,7 @@ fn grants_a_role_the_user_wrote_after_the_daemon_started_and_by_its_file_as_it_r
         (
             (
                 400,
-                "no role is defined as tester: bazhen roles lists them".to_owned()
+                "no preset is defined as tester: bazhen presets lists them".to_owned()
             ),
             200
         ),
@@ -396,9 +396,17 @@ fn grants_a_role_the_user_wrote_after_the_daemon_started_and_by_its_file_as_it_r
 fn gives_an_agent_in_no_project_any_role() {
     let f = fixture();
     let alone = f.launched_alone("launch-3");
-    let given = ["lead", "worker"].map(|role| {
-        let task = made(&f, role, "b");
-        assign_as(&f, None, &task, &format!("a-{role}"), alone.as_str(), role).0
+    let given = ["lead", "worker"].map(|preset| {
+        let task = made(&f, preset, "b");
+        assign_as(
+            &f,
+            None,
+            &task,
+            &format!("a-{preset}"),
+            alone.as_str(),
+            preset,
+        )
+        .0
     });
     assert_eq!(given, [200, 200]);
 }
@@ -604,12 +612,12 @@ fn closing_an_agent_ends_its_own_assignments_and_none_granted_under_them() {
         (a4.clone(), f.to.as_str().to_owned(), "worker"),
     ];
     sql(&f, move |db| {
-        for (id, agent, role) in rows {
+        for (id, agent, preset) in rows {
             db.execute(
                 "INSERT INTO assignments (id, task_id, agent_session_id, role, state,
                    created_event_id, updated_event_id)
                  VALUES (?, ?, ?, ?, 'active', 1, 1)",
-                (id, &task, agent, role),
+                (id, &task, agent, preset),
             )?;
         }
         Ok(())

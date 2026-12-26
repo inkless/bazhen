@@ -98,44 +98,44 @@
           {
             "id": "asgn_01a29b14fb607e3f8a7c9e1b3d5f7a9c",
             "agentId": "agent_01a29b14fb5f740a94032adf71c37177",
-            "role": "lead"
+            "preset": "lead"
           }
         ],
         "past": [
           {
             "id": "asgn_01a29b14fb617e3f8a7c9e1b3d5f7a9c",
             "agentId": "agent_01a29b14fb5f740a94032adf71c37177",
-            "role": "worker",
+            "preset": "worker",
             "endReason": "unassigned"
           },
           {
             "id": "asgn_01a29b14fb627e3f8a7c9e1b3d5f7a9c",
             "agentId": "agent_01a29b14fb5f740a94032adf71c37177",
-            "role": "worker",
+            "preset": "worker",
             "endReason": "completed"
           },
           {
             "id": "asgn_01a29b14fb637e3f8a7c9e1b3d5f7a9c",
             "agentId": "agent_01a29b14fb5f740a94032adf71c37177",
-            "role": "worker",
+            "preset": "worker",
             "endReason": "task_finished"
           },
           {
             "id": "asgn_01a29b14fb647e3f8a7c9e1b3d5f7a9c",
             "agentId": "agent_01a29b14fb5f740a94032adf71c37177",
-            "role": "worker",
+            "preset": "worker",
             "endReason": "agent_closed"
           },
           {
             "id": "asgn_01a29b14fb657e3f8a7c9e1b3d5f7a9c",
             "agentId": "agent_01a29b14fb5f740a94032adf71c37177",
-            "role": "worker",
+            "preset": "worker",
             "endReason": "parent_ended"
           },
           {
             "id": "asgn_01a29b14fb667e3f8a7c9e1b3d5f7a9c",
             "agentId": "agent_01a29b14fb5f740a94032adf71c37177",
-            "role": "worker",
+            "preset": "worker",
             "endReason": null
           }
         ],
@@ -192,7 +192,7 @@
           {
             "id": "42",
             "agentId": "agent_01a29b14fb5f740a94032adf71c37177",
-            "role": "lead",
+            "preset": "lead",
             "text": "Half done.\nThe rest is the docs.",
             "textCut": false,
             "at": "2026-12-22T11:40:00.000Z"
@@ -200,7 +200,7 @@
           {
             "id": "41",
             "agentId": null,
-            "role": null,
+            "preset": null,
             "text": "Start with the build",
             "textCut": true,
             "at": "2026-12-22T11:35:00.000Z"
@@ -543,7 +543,7 @@
           {
             "id": "asgn_01a29b14fb607e3f8a7c9e1b3d5f7a9c",
             "agentId": "agent_01a29b14fb5f740a94032adf71c37177",
-            "role": "lead",
+            "preset": "lead",
             "fieldFromANewerDaemon": {
               "any": [1]
             }
@@ -553,7 +553,7 @@
           {
             "id": "asgn_01a29b14fb617e3f8a7c9e1b3d5f7a9c",
             "agentId": "agent_01a29b14fb5f740a94032adf71c37177",
-            "role": "worker",
+            "preset": "worker",
             "endReason": "unassigned",
             "fieldFromANewerDaemon": {
               "any": [1]
@@ -562,7 +562,7 @@
           {
             "id": "asgn_01a29b14fb627e3f8a7c9e1b3d5f7a9c",
             "agentId": "agent_01a29b14fb5f740a94032adf71c37177",
-            "role": "worker",
+            "preset": "worker",
             "endReason": "completed",
             "fieldFromANewerDaemon": {
               "any": [1]
@@ -571,7 +571,7 @@
           {
             "id": "asgn_01a29b14fb637e3f8a7c9e1b3d5f7a9c",
             "agentId": "agent_01a29b14fb5f740a94032adf71c37177",
-            "role": "worker",
+            "preset": "worker",
             "endReason": "task_finished",
             "fieldFromANewerDaemon": {
               "any": [1]
@@ -580,7 +580,7 @@
           {
             "id": "asgn_01a29b14fb647e3f8a7c9e1b3d5f7a9c",
             "agentId": "agent_01a29b14fb5f740a94032adf71c37177",
-            "role": "worker",
+            "preset": "worker",
             "endReason": "agent_closed",
             "fieldFromANewerDaemon": {
               "any": [1]
@@ -589,7 +589,7 @@
           {
             "id": "asgn_01a29b14fb657e3f8a7c9e1b3d5f7a9c",
             "agentId": "agent_01a29b14fb5f740a94032adf71c37177",
-            "role": "worker",
+            "preset": "worker",
             "endReason": "parent_ended",
             "fieldFromANewerDaemon": {
               "any": [1]
@@ -598,7 +598,7 @@
           {
             "id": "asgn_01a29b14fb667e3f8a7c9e1b3d5f7a9c",
             "agentId": "agent_01a29b14fb5f740a94032adf71c37177",
-            "role": "worker",
+            "preset": "worker",
             "endReason": null,
             "fieldFromANewerDaemon": {
               "any": [1]
@@ -679,7 +679,7 @@
           {
             "id": "42",
             "agentId": "agent_01a29b14fb5f740a94032adf71c37177",
-            "role": "lead",
+            "preset": "lead",
             "text": "Half done.\nThe rest is the docs.",
             "textCut": false,
             "at": "2026-12-22T11:40:00.000Z",
@@ -690,7 +690,7 @@
           {
             "id": "41",
             "agentId": null,
-            "role": null,
+            "preset": null,
             "text": "Start with the build",
             "textCut": true,
             "at": "2026-12-22T11:35:00.000Z",

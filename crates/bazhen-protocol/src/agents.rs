@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::ids::{AgentId, AssignmentId, AttentionId, EnvironmentId, TaskId, TerminalId};
 use crate::mail::{Attention, AttentionKind, Message, ObservedMessage};
 use crate::names::{
-    AgentName, LabelWord, LauncherName, ModelName, NameOrNone, PastSessionId, Role,
+    AgentName, LabelWord, LauncherName, ModelName, NameOrNone, PastSessionId, Preset,
 };
 use crate::notices::Notice;
 use crate::shells::{BusyShell, NeedsRestart, Shell, TuiTheme};
@@ -618,7 +618,7 @@ pub struct FleetTask {
     #[cfg_attr(feature = "schema", schemars(with = "ShortId"))]
     pub short_id: Option<ShortId>,
     pub assignment_id: AssignmentId,
-    pub role: Role,
+    pub preset: Preset,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -834,7 +834,7 @@ pub struct LaunchAgentRequest {
     #[cfg_attr(feature = "schema", schemars(with = "PastSessionId"))]
     pub session: Option<PastSessionId>,
     /// `none` starts the agent with no instructions of Bazhen's; absent, it is told what every
-    /// agent is by default. `POST /v1/roles/{role}/agents` refuses it.
+    /// agent is by default. `POST /v1/presets/{preset}/agents` refuses it.
     #[serde(
         default,
         deserialize_with = "crate::nullable::optional",

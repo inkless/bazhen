@@ -335,7 +335,7 @@ mod tests {
         serde_json::from_str::<T>(text).is_ok()
     }
 
-    const LAUNCH: &str = r#"{"harness":"codex","role":"reviewer"}"#;
+    const LAUNCH: &str = r#"{"harness":"codex","preset":"reviewer"}"#;
     const RESUMES: &str = r#"{"attachmentId":"att_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d","token":"t"}"#;
 
     #[test]

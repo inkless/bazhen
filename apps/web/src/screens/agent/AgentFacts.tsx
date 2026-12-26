@@ -6,7 +6,7 @@ import { taskRoute } from "../../shell/routes.ts";
 import { AgentLabel } from "../../subjects/agent-name.tsx";
 import { AttachCommand } from "../attach/AttachCommand.tsx";
 import { contextTone, since } from "../fleet/line.ts";
-import { harnessName, roleName } from "./agent.ts";
+import { harnessName, presetName } from "./agent.ts";
 import { type ContextUse, contextSaid } from "./context.ts";
 import { RenameAgent, type RenameAgentProps } from "./RenameAgent.tsx";
 
@@ -22,8 +22,8 @@ export type AgentFactsProps = {
     launcher: string | null;
     /** Null until its harness reports one. */
     model: string | null;
-    /** The key of the role it was started in; null for none. */
-    role: string | null;
+    /** The key of the preset it was started from; null for none. */
+    preset: string | null;
     /** The agent that launched it, or null when the person did. */
     startedBy: { id: string; label: string } | null;
     /** The tasks it holds besides the one shown over these. */
@@ -102,7 +102,7 @@ export function AgentFacts({ agent, now, onRename }: AgentFactsProps) {
       ))}
       {agent.project !== null && <Fact name="Project">{agent.project}</Fact>}
       <Fact name="Harness">{harness.filter((part) => part !== null).join(" · ")}</Fact>
-      <Fact name="Role">{roleName(agent.role)}</Fact>
+      <Fact name="Started as">{presetName(agent.preset)}</Fact>
       <Fact name="Started by">
         {startedBy === null ? (
           "You"

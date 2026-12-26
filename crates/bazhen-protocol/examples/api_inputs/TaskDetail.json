@@ -16,7 +16,7 @@
           "id": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker",
+          "preset": "worker",
           "state": "ended",
           "endReason": "unassigned"
         },
@@ -24,7 +24,7 @@
           "id": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker",
+          "preset": "worker",
           "state": "active",
           "endReason": null
         }
@@ -44,7 +44,7 @@
           "eventId": 7,
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker",
+          "preset": "worker",
           "text": "Halfway.",
           "at": "2026-11-16T12:00:00.000Z"
         },
@@ -52,7 +52,7 @@
           "eventId": 7,
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": null,
-          "role": null,
+          "preset": null,
           "text": "Halfway.",
           "at": "2026-11-16T12:00:00.000Z"
         }
@@ -218,7 +218,7 @@
           "id": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker",
+          "preset": "worker",
           "state": "active",
           "endReason": "unassigned"
         },
@@ -226,7 +226,7 @@
           "id": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker",
+          "preset": "worker",
           "state": "active",
           "endReason": null
         }
@@ -245,7 +245,7 @@
           "eventId": 7,
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker",
+          "preset": "worker",
           "text": "Halfway.",
           "at": "2026-11-16T12:00:00.000Z"
         },
@@ -253,7 +253,7 @@
           "eventId": 7,
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": null,
-          "role": null,
+          "preset": null,
           "text": "Halfway.",
           "at": "2026-11-16T12:00:00.000Z"
         }
@@ -293,7 +293,7 @@
           "id": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker",
+          "preset": "worker",
           "state": "ended",
           "endReason": "unassigned"
         },
@@ -301,7 +301,7 @@
           "id": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker",
+          "preset": "worker",
           "state": "ended",
           "endReason": null
         }
@@ -320,7 +320,7 @@
           "eventId": 7,
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker",
+          "preset": "worker",
           "text": "Halfway.",
           "at": "2026-11-16T12:00:00.000Z"
         },
@@ -328,7 +328,7 @@
           "eventId": 7,
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": null,
-          "role": null,
+          "preset": null,
           "text": "Halfway.",
           "at": "2026-11-16T12:00:00.000Z"
         }
@@ -368,7 +368,7 @@
           "id": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker",
+          "preset": "worker",
           "state": "ended",
           "endReason": "unassigned"
         },
@@ -376,7 +376,7 @@
           "id": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker",
+          "preset": "worker",
           "state": "active",
           "endReason": null
         }
@@ -395,7 +395,7 @@
           "eventId": 7,
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker",
+          "preset": "worker",
           "text": "Halfway.",
           "at": "2026-11-16T12:00:00.000Z"
         },
@@ -403,7 +403,7 @@
           "eventId": 7,
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": null,
-          "role": null,
+          "preset": null,
           "text": "Halfway.",
           "at": "2026-11-16T12:00:00.000Z"
         }
@@ -443,7 +443,7 @@
           "id": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker",
+          "preset": "worker",
           "state": "ended",
           "endReason": "completed"
         },
@@ -451,7 +451,7 @@
           "id": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker",
+          "preset": "worker",
           "state": "active",
           "endReason": null
         }
@@ -470,7 +470,7 @@
           "eventId": 7,
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker",
+          "preset": "worker",
           "text": "Halfway.",
           "at": "2026-11-16T12:00:00.000Z"
         },
@@ -478,7 +478,7 @@
           "eventId": 7,
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": null,
-          "role": null,
+          "preset": null,
           "text": "Halfway.",
           "at": "2026-11-16T12:00:00.000Z"
         }
@@ -518,7 +518,7 @@
           "id": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker",
+          "preset": "worker",
           "state": "ended",
           "endReason": "task_finished"
         },
@@ -526,7 +526,7 @@
           "id": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker",
+          "preset": "worker",
           "state": "active",
           "endReason": null
         }
@@ -545,7 +545,7 @@
           "eventId": 7,
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker",
+          "preset": "worker",
           "text": "Halfway.",
           "at": "2026-11-16T12:00:00.000Z"
         },
@@ -553,7 +553,7 @@
           "eventId": 7,
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": null,
-          "role": null,
+          "preset": null,
           "text": "Halfway.",
           "at": "2026-11-16T12:00:00.000Z"
         }
@@ -593,7 +593,7 @@
           "id": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker",
+          "preset": "worker",
           "state": "ended",
           "endReason": "agent_closed"
         },
@@ -601,7 +601,7 @@
           "id": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker",
+          "preset": "worker",
           "state": "active",
           "endReason": null
         }
@@ -620,7 +620,7 @@
           "eventId": 7,
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker",
+          "preset": "worker",
           "text": "Halfway.",
           "at": "2026-11-16T12:00:00.000Z"
         },
@@ -628,7 +628,7 @@
           "eventId": 7,
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": null,
-          "role": null,
+          "preset": null,
           "text": "Halfway.",
           "at": "2026-11-16T12:00:00.000Z"
         }
@@ -668,7 +668,7 @@
           "id": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker",
+          "preset": "worker",
           "state": "ended",
           "endReason": "parent_ended"
         },
@@ -676,7 +676,7 @@
           "id": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker",
+          "preset": "worker",
           "state": "active",
           "endReason": null
         }
@@ -695,7 +695,7 @@
           "eventId": 7,
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker",
+          "preset": "worker",
           "text": "Halfway.",
           "at": "2026-11-16T12:00:00.000Z"
         },
@@ -703,7 +703,7 @@
           "eventId": 7,
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": null,
-          "role": null,
+          "preset": null,
           "text": "Halfway.",
           "at": "2026-11-16T12:00:00.000Z"
         }
@@ -743,7 +743,7 @@
           "id": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker",
+          "preset": "worker",
           "state": "ended",
           "endReason": "unassigned"
         },
@@ -751,7 +751,7 @@
           "id": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker",
+          "preset": "worker",
           "state": "active",
           "endReason": null
         }
@@ -770,7 +770,7 @@
           "eventId": 7,
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker",
+          "preset": "worker",
           "text": "Halfway.",
           "at": "2026-11-16T12:00:00.000Z"
         },
@@ -778,7 +778,7 @@
           "eventId": 7,
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": null,
-          "role": null,
+          "preset": null,
           "text": "Halfway.",
           "at": "2026-11-16T12:00:00.000Z"
         }
@@ -818,7 +818,7 @@
           "id": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker",
+          "preset": "worker",
           "state": "ended",
           "endReason": "unassigned"
         },
@@ -826,7 +826,7 @@
           "id": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker",
+          "preset": "worker",
           "state": "active",
           "endReason": null
         }
@@ -845,7 +845,7 @@
           "eventId": 7,
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker",
+          "preset": "worker",
           "text": "Halfway.",
           "at": "2026-11-16T12:00:00.000Z"
         },
@@ -853,7 +853,7 @@
           "eventId": 7,
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": null,
-          "role": null,
+          "preset": null,
           "text": "Halfway.",
           "at": "2026-11-16T12:00:00.000Z"
         }
@@ -893,7 +893,7 @@
           "id": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker",
+          "preset": "worker",
           "state": "ended",
           "endReason": "unassigned"
         },
@@ -901,7 +901,7 @@
           "id": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker",
+          "preset": "worker",
           "state": "active",
           "endReason": null
         }
@@ -920,7 +920,7 @@
           "eventId": 7,
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker",
+          "preset": "worker",
           "text": "Halfway.",
           "at": "2026-11-16T12:00:00.000Z"
         },
@@ -928,7 +928,7 @@
           "eventId": 7,
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": null,
-          "role": null,
+          "preset": null,
           "text": "Halfway.",
           "at": "2026-11-16T12:00:00.000Z"
         }
@@ -968,7 +968,7 @@
           "id": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker",
+          "preset": "worker",
           "state": "ended",
           "endReason": "unassigned"
         },
@@ -976,7 +976,7 @@
           "id": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker",
+          "preset": "worker",
           "state": "active",
           "endReason": null
         }
@@ -995,7 +995,7 @@
           "eventId": 7,
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker",
+          "preset": "worker",
           "text": "Halfway.",
           "at": "2026-11-16T12:00:00.000Z"
         },
@@ -1003,7 +1003,7 @@
           "eventId": 7,
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": null,
-          "role": null,
+          "preset": null,
           "text": "Halfway.",
           "at": "2026-11-16T12:00:00.000Z"
         }
@@ -1043,7 +1043,7 @@
           "id": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker",
+          "preset": "worker",
           "state": "ended",
           "endReason": "unassigned"
         },
@@ -1051,7 +1051,7 @@
           "id": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker",
+          "preset": "worker",
           "state": "active",
           "endReason": null
         }
@@ -1070,7 +1070,7 @@
           "eventId": 7,
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker",
+          "preset": "worker",
           "text": "Halfway.",
           "at": "2026-11-16T12:00:00.000Z"
         },
@@ -1078,7 +1078,7 @@
           "eventId": 7,
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": null,
-          "role": null,
+          "preset": null,
           "text": "Halfway.",
           "at": "2026-11-16T12:00:00.000Z"
         }
@@ -1118,7 +1118,7 @@
           "id": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker",
+          "preset": "worker",
           "state": "ended",
           "endReason": "unassigned"
         },
@@ -1126,7 +1126,7 @@
           "id": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker",
+          "preset": "worker",
           "state": "active",
           "endReason": null
         }
@@ -1145,7 +1145,7 @@
           "eventId": 7,
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker",
+          "preset": "worker",
           "text": "Halfway.",
           "at": "2026-11-16T12:00:00.000Z"
         },
@@ -1153,7 +1153,7 @@
           "eventId": 7,
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": null,
-          "role": null,
+          "preset": null,
           "text": "Halfway.",
           "at": "2026-11-16T12:00:00.000Z"
         }
@@ -1195,7 +1195,7 @@
           "id": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker",
+          "preset": "worker",
           "state": "ended",
           "endReason": "unassigned",
           "fieldFromANewerDaemon": {
@@ -1206,7 +1206,7 @@
           "id": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker",
+          "preset": "worker",
           "state": "active",
           "endReason": null,
           "fieldFromANewerDaemon": {
@@ -1232,7 +1232,7 @@
           "eventId": 7,
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker",
+          "preset": "worker",
           "text": "Halfway.",
           "at": "2026-11-16T12:00:00.000Z",
           "fieldFromANewerDaemon": {
@@ -1243,7 +1243,7 @@
           "eventId": 7,
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": null,
-          "role": null,
+          "preset": null,
           "text": "Halfway.",
           "at": "2026-11-16T12:00:00.000Z",
           "fieldFromANewerDaemon": {

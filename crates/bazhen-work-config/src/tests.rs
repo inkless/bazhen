@@ -1,9 +1,9 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use crate::role_file::{FILE_MAX, RoleSource, parse_role};
-use bazhen_protocol::names::Role;
-use bazhen_protocol::roles::RoleProblem;
+use crate::preset_file::{FILE_MAX, PresetSource, parse_preset};
+use bazhen_protocol::names::Preset;
+use bazhen_protocol::presets::PresetProblem;
 
 use crate::test_log::logged;
 use crate::{AgentMail, Config, Snapshot};
@@ -40,42 +40,46 @@ impl Drop for TempDir {
 }
 
 fn keys(now: &Snapshot) -> Vec<&str> {
-    now.book().roles().iter().map(|r| r.key.as_str()).collect()
+    now.book()
+        .presets()
+        .iter()
+        .map(|r| r.key.as_str())
+        .collect()
 }
 
-fn problem(file: &str, problem: &str) -> RoleProblem {
-    RoleProblem {
+fn problem(file: &str, problem: &str) -> PresetProblem {
+    PresetProblem {
         file: file.to_owned(),
         problem: problem.to_owned(),
     }
 }
 
-fn role(key: &str) -> Role {
-    Role::parse(key).unwrap()
+fn preset(key: &str) -> Preset {
+    Preset::parse(key).unwrap()
 }
 
 #[test]
 fn reads_the_user_s_files_again_once_one_changes_and_names_each_problem_from_the_config_folder() {
     let config = TempDir::new("reread");
-    config.write("roles/tester.md", "---\ntitle: Tester\n---\nTest it.\n");
-    config.write("roles/Bad.md", "---\ntitle: B\n---\nx\n");
-    config.write("roles/.hidden.md", "not read");
-    config.write("roles/notes.txt", "not read");
+    config.write("presets/tester.md", "---\ntitle: Tester\n---\nTest it.\n");
+    config.write("presets/Bad.md", "---\ntitle: B\n---\nx\n");
+    config.write("presets/.hidden.md", "not read");
+    config.write("presets/notes.txt", "not read");
     let read = Config::new(Some(config.path().to_owned()));
     let first = read.current();
     assert_eq!(keys(&first), ["lead", "worker", "reviewer", "tester"]);
     assert_eq!(
         first.problems(),
         [problem(
-            "roles/Bad.md",
-            "a role file is named <role>.md, the role lowercase letters, digits or -"
+            "presets/Bad.md",
+            "a preset file is named <preset>.md, the preset lowercase letters, digits or -"
         )]
     );
     assert!(
         Arc::ptr_eq(&first, &read.current()),
         "read again with nothing changed"
     );
-    config.write("roles/Bad.md", "---\ntitle: Bad\n---\nchanged\n");
+    config.write("presets/Bad.md", "---\ntitle: Bad\n---\nchanged\n");
     let second = read.current();
     assert!(!Arc::ptr_eq(&first, &second), "not read again on a change");
 }
@@ -85,16 +89,16 @@ fn reads_no_user_files_from_a_folder_that_isn_t_there_and_refuses_what_isn_t_a_f
     let config = TempDir::new("absent");
     let read = Config::new(Some(config.path().to_owned()));
     assert_eq!(keys(&read.current()).len(), 3);
-    std::fs::create_dir_all(config.path().join("roles/lead.md")).unwrap();
-    config.write("roles/big.md", &"x".repeat(FILE_MAX + 1));
+    std::fs::create_dir_all(config.path().join("presets/lead.md")).unwrap();
+    config.write("presets/big.md", &"x".repeat(FILE_MAX + 1));
     assert_eq!(
         read.current().problems(),
         [
             problem(
-                "roles/big.md",
-                &format!("it is over {FILE_MAX} bytes, longer than a role file is")
+                "presets/big.md",
+                &format!("it is over {FILE_MAX} bytes, longer than a preset file is")
             ),
-            problem("roles/lead.md", "it isn't a regular file"),
+            problem("presets/lead.md", "it isn't a regular file"),
         ]
     );
 }
@@ -102,14 +106,14 @@ fn reads_no_user_files_from_a_folder_that_isn_t_there_and_refuses_what_isn_t_a_f
 #[test]
 fn keeps_a_role_file_s_last_good_copy_once_it_stops_parsing() {
     let config = TempDir::new("last-good");
-    config.write("roles/tester.md", "---\ntitle: Tester\n---\nTest it.\n");
+    config.write("presets/tester.md", "---\ntitle: Tester\n---\nTest it.\n");
     let read = Config::new(Some(config.path().to_owned()));
     assert_eq!(
-        read.current().book().get(&role("tester")).unwrap().prompt,
+        read.current().book().get(&preset("tester")).unwrap().prompt,
         "Test it."
     );
     config.write(
-        "roles/tester.md",
+        "presets/tester.md",
         "---\ntitle: Tester\nshout: yes\n---\nTest it now.\n",
     );
     let unparsed = read.current();
@@ -117,15 +121,15 @@ fn keeps_a_role_file_s_last_good_copy_once_it_stops_parsing() {
         (
             unparsed
                 .book()
-                .get(&role("tester"))
+                .get(&preset("tester"))
                 .map(|r| r.prompt.as_str()),
             unparsed.problems()
         ),
         (
             Some("Test it."),
             &[problem(
-                "roles/tester.md",
-                "line 3: its front matter has a key a role file doesn't take; it takes title, \
+                "presets/tester.md",
+                "line 3: its front matter has a key a preset file doesn't take; it takes title, \
                  description, priority, icon and color; the copy read before stands"
             )][..]
         )
@@ -136,15 +140,15 @@ fn keeps_a_role_file_s_last_good_copy_once_it_stops_parsing() {
 fn skips_a_role_file_that_never_parsed_leaving_bazhen_s_own_role_of_its_key() {
     let config = TempDir::new("never-good");
     config.write(
-        "roles/lead.md",
+        "presets/lead.md",
         "---\ntitle: Lead\nshout: yes\n---\nLead it.\n",
     );
     let now = Config::new(Some(config.path().to_owned())).current();
     assert_eq!(
         (
-            now.book().get(&role("lead")).map(|r| r.title.as_str()),
+            now.book().get(&preset("lead")).map(|r| r.title.as_str()),
             now.book()
-                .get(&role("lead"))
+                .get(&preset("lead"))
                 .is_some_and(|r| r.prompt != "Lead it."),
             now.problems()
         ),
@@ -152,8 +156,8 @@ fn skips_a_role_file_that_never_parsed_leaving_bazhen_s_own_role_of_its_key() {
             Some("Lead"),
             true,
             &[problem(
-                "roles/lead.md",
-                "line 3: its front matter has a key a role file doesn't take; it takes title, \
+                "presets/lead.md",
+                "line 3: its front matter has a key a preset file doesn't take; it takes title, \
                  description, priority, icon and color"
             )][..]
         )
@@ -165,16 +169,16 @@ fn takes_a_role_file_that_still_limits_what_an_agent_in_it_may_do_and_says_which
 {
     let config = TempDir::new("former-keys");
     config.write(
-        "roles/lead.md",
+        "presets/lead.md",
         "---\ntitle: Boss\ngrants: [nobody, lead]\nmaxActiveTasks: 1\n---\nLead it.\n",
     );
     config.write(
-        "roles/chief.md",
+        "presets/chief.md",
         "---\nneeds: secret\nsinglePerTask: maybe\ntitle: Chief\n---\nRun it.\n",
     );
     let now = Config::new(Some(config.path().to_owned())).current();
     let notice = |file: &str, line: &str| {
-        let words = format!("{line} limits nothing any more; the role is used without it");
+        let words = format!("{line} limits nothing any more; the preset is used without it");
         problem(file, &words)
     };
     assert_eq!(
@@ -183,28 +187,28 @@ fn takes_a_role_file_that_still_limits_what_an_agent_in_it_may_do_and_says_which
             vec!["lead", "worker", "reviewer", "chief"],
             &[][..],
             &[
-                notice("roles/chief.md", "line 3: singlePerTask"),
-                notice("roles/chief.md", "line 2: needs"),
-                notice("roles/lead.md", "line 3: grants"),
-                notice("roles/lead.md", "line 4: maxActiveTasks"),
+                notice("presets/chief.md", "line 3: singlePerTask"),
+                notice("presets/chief.md", "line 2: needs"),
+                notice("presets/lead.md", "line 3: grants"),
+                notice("presets/lead.md", "line 4: maxActiveTasks"),
             ][..]
         )
     );
     assert!(
-        now.launch_prompt(Some(&role("lead")))
-            .ends_with("## Your role: Boss\n\nLead it.")
+        now.launch_prompt(Some(&preset("lead")))
+            .ends_with("## You were started as: Boss\n\nLead it.")
     );
 }
 
 #[test]
 fn gives_a_holder_of_coordinator_the_lead_s_words_without_defining_it() {
     let now = Config::new(None).current();
-    let old = role("coordinator");
+    let old = preset("coordinator");
     assert_eq!(now.book().get(&old), None);
-    assert_eq!(now.book().held(&old), now.book().get(&role("lead")));
+    assert_eq!(now.book().held(&old), now.book().get(&preset("lead")));
     assert_eq!(
         now.launch_prompt(Some(&old)),
-        now.launch_prompt(Some(&role("lead")))
+        now.launch_prompt(Some(&preset("lead")))
     );
 }
 
@@ -214,37 +218,37 @@ fn says_a_person_s_own_coordinator_no_longer_limits_a_task_s_owner() {
     let read = Config::new(Some(config.path().to_owned()));
     assert_eq!(read.current().notices(), []);
     config.write(
-        "roles/coordinator.md",
+        "presets/coordinator.md",
         "---\ntitle: Dispatcher\n---\nDispatch it.\n",
     );
     let (now, log) = logged(|| read.current());
     assert_eq!(
         now.notices(),
         [problem(
-            "roles/coordinator.md",
+            "presets/coordinator.md",
             "Bazhen's own coordinator is now lead; this file is used as written, and changes \
-             nothing of lead: to change that, write roles/lead.md"
+             nothing of lead: to change that, write presets/lead.md"
         )]
     );
-    assert!(log.contains("roles/coordinator.md"), "{log}");
+    assert!(log.contains("presets/coordinator.md"), "{log}");
 }
 
 #[test]
 fn keeps_a_person_s_own_coordinator_as_they_wrote_it() {
     let config = TempDir::new("own-coordinator");
     config.write(
-        "roles/coordinator.md",
+        "presets/coordinator.md",
         "---\ntitle: Dispatcher\n---\nDispatch it.\n",
     );
     let now = Config::new(Some(config.path().to_owned())).current();
-    let own = role("coordinator");
+    let own = preset("coordinator");
     assert_eq!(
         (keys(&now), now.problems()),
         (vec!["lead", "worker", "reviewer", "coordinator"], &[][..])
     );
     assert!(
         now.launch_prompt(Some(&own))
-            .ends_with("## Your role: Dispatcher\n\nDispatch it.")
+            .ends_with("## You were started as: Dispatcher\n\nDispatch it.")
     );
 }
 
@@ -253,20 +257,20 @@ fn composes_from_the_user_s_prompt_files_in_place_of_bazhen_s_own() {
     let config = TempDir::new("prompts");
     config.write("prompts/fleet.md", "You are in a fleet.\n");
     config.write(
-        "prompts/role.md",
-        "{{fleet}}\n\nRole {{title}}:\n{{prompt}}\n",
+        "prompts/preset.md",
+        "{{fleet}}\n\nPreset {{title}}:\n{{prompt}}\n",
     );
     let now = Config::new(Some(config.path().to_owned())).current();
-    let worker = now.book().get(&role("worker")).unwrap().clone();
+    let worker = now.book().get(&preset("worker")).unwrap().clone();
     assert_eq!(
         (
             now.launch_prompt(None),
-            now.launch_prompt(Some(&role("worker"))),
-            now.launch_prompt(Some(&role("gone"))),
+            now.launch_prompt(Some(&preset("worker"))),
+            now.launch_prompt(Some(&preset("gone"))),
         ),
         (
             "You are in a fleet.".to_owned(),
-            format!("You are in a fleet.\n\nRole Worker:\n{}", worker.prompt),
+            format!("You are in a fleet.\n\nPreset Worker:\n{}", worker.prompt),
             "You are in a fleet.".to_owned(),
         )
     );
@@ -275,36 +279,36 @@ fn composes_from_the_user_s_prompt_files_in_place_of_bazhen_s_own() {
 #[test]
 fn names_a_prompt_placeholder_it_doesn_t_take_and_keeps_the_last_good_or_bazhen_s_own() {
     let config = TempDir::new("bad-prompt");
-    config.write("prompts/role.md", "{{fleet}} on {{task}}\n");
+    config.write("prompts/preset.md", "{{fleet}} on {{task}}\n");
     config.write("prompts/greeting.md", "Hello\n");
     let read = Config::new(Some(config.path().to_owned()));
     let first = read.current();
-    let worker = first.book().get(&role("worker")).unwrap().clone();
+    let worker = first.book().get(&preset("worker")).unwrap().clone();
     assert_eq!(
         first.problems(),
         [
             problem(
-                "prompts/role.md",
+                "prompts/preset.md",
                 "line 1: a placeholder this template doesn't take; it takes {{fleet}}, {{title}} \
                  and {{prompt}}; Bazhen's own stands"
             ),
             problem(
                 "prompts/greeting.md",
-                "Bazhen has no prompt named greeting; it has fleet, role, agent-mail, approver"
+                "Bazhen has no prompt named greeting; it has fleet, preset, agent-mail, approver"
             ),
         ]
     );
     assert!(
         first
             .launch_prompt(Some(&worker.key))
-            .contains("\n\n## Your role: Worker\n\n")
+            .contains("\n\n## You were started as: Worker\n\n")
     );
-    config.write("prompts/role.md", "Now {{title}} {{prompt}}\n");
+    config.write("prompts/preset.md", "Now {{title}} {{prompt}}\n");
     assert_eq!(
         read.current().launch_prompt(Some(&worker.key)),
         format!("Now Worker {}", worker.prompt)
     );
-    config.write("prompts/role.md", "Broken {{ again\n");
+    config.write("prompts/preset.md", "Broken {{ again\n");
     let kept = read.current();
     assert_eq!(
         (
@@ -323,19 +327,19 @@ fn names_a_prompt_placeholder_it_doesn_t_take_and_keeps_the_last_good_or_bazhen_
 #[test]
 fn takes_a_prompt_that_leaves_out_a_placeholder_and_says_so_as_a_notice() {
     let config = TempDir::new("omits");
-    config.write("prompts/role.md", "{{fleet}}\n\nYou are a {{title}}.\n");
+    config.write("prompts/preset.md", "{{fleet}}\n\nYou are a {{title}}.\n");
     let now = Config::new(Some(config.path().to_owned())).current();
     assert_eq!(
         (
             now.problems(),
             now.notices(),
-            now.launch_prompt(Some(&role("lead")))
+            now.launch_prompt(Some(&preset("lead")))
                 .ends_with("You are a Lead.")
         ),
         (
             &[][..],
             &[problem(
-                "prompts/role.md",
+                "prompts/preset.md",
                 "it leaves out {{prompt}}, which Bazhen's own fills in; it is used as written"
             )][..],
             true
@@ -347,17 +351,20 @@ fn takes_a_prompt_that_leaves_out_a_placeholder_and_says_so_as_a_notice() {
 fn logs_a_bad_file_by_its_name_and_kind_never_by_words_from_it() {
     let config = TempDir::new("log");
     config.write(
-        "roles/keyed.md",
+        "presets/keyed.md",
         "---\ntitle: Keyed\nzzleakkey: 1\n---\nx\n",
     );
-    config.write("roles/quoted.md", "---\ntitle: [\"zzleakquoted\"\n---\nx\n");
-    config.write("prompts/role.md", "{{zzleakplaceholder}}\n");
+    config.write(
+        "presets/quoted.md",
+        "---\ntitle: [\"zzleakquoted\"\n---\nx\n",
+    );
+    config.write("prompts/preset.md", "{{zzleakplaceholder}}\n");
     let (_, log) = logged(|| Config::new(Some(config.path().to_owned())).current());
     assert!(!log.contains("zzleak"), "{log}");
     for (file, kind) in [
-        ("roles/keyed.md", "role"),
-        ("roles/quoted.md", "role"),
-        ("prompts/role.md", "template"),
+        ("presets/keyed.md", "preset"),
+        ("presets/quoted.md", "preset"),
+        ("prompts/preset.md", "template"),
     ] {
         assert!(
             log.lines()
@@ -373,44 +380,45 @@ fn says_nothing_a_person_typed_in_a_role_or_prompt_file_to_agents_or_the_log() {
     let config = TempDir::new("secret");
     config.write("prompts/fleet.md", "Fleet.\n\n{{my secret note}}\n");
     config.write(
-        "prompts/role.md",
+        "prompts/preset.md",
         "{{fleet}}\n{{mysecretnote}} {{title}} {{prompt}}\n",
     );
     config.write(
-        "roles/keyed.md",
+        "presets/keyed.md",
         "---\ntitle: Keyed\nmy_secret_note: 1\n---\nKey it.\n",
     );
     config.write(
-        "roles/named.md",
+        "presets/named.md",
         "---\ntitle: Named\ngrants: [\"My Secret Note\"]\n---\nName it.\n",
     );
     config.write(
-        "roles/quoted.md",
+        "presets/quoted.md",
         "---\ntitle: [\"my secret note\"\n---\nQuote it.\n",
     );
     let (now, log) = logged(|| Config::new(Some(config.path().to_owned())).current());
-    let served: Vec<&RoleProblem> = now.problems().iter().chain(now.notices()).collect();
+    let served: Vec<&PresetProblem> = now.problems().iter().chain(now.notices()).collect();
     assert_eq!(
         served
             .iter()
             .map(|p| format!("{}: {}", p.file, p.problem))
             .collect::<Vec<_>>(),
         [
-            "roles/keyed.md: line 3: its front matter has a key a role file doesn't take; it \
+            "presets/keyed.md: line 3: its front matter has a key a preset file doesn't take; it \
              takes title, description, priority, icon and color",
-            "roles/quoted.md: line 3: its front matter isn't YAML",
+            "presets/quoted.md: line 3: its front matter isn't YAML",
             "prompts/fleet.md: line 3: a {{ that starts no placeholder: a placeholder is a name \
              of lowercase letters or -, then }}; Bazhen's own stands",
-            "prompts/role.md: line 2: a placeholder this template doesn't take; it takes \
+            "prompts/preset.md: line 2: a placeholder this template doesn't take; it takes \
              {{fleet}}, {{title}} and {{prompt}}; Bazhen's own stands",
-            "roles/named.md: line 3: grants limits nothing any more; the role is used without it",
+            "presets/named.md: line 3: grants limits nothing any more; the preset is used without it",
         ]
     );
-    let read = |file: &str| std::fs::read(config.path().join("roles").join(file)).unwrap();
+    let read = |file: &str| std::fs::read(config.path().join("presets").join(file)).unwrap();
     let mut kept = Vec::new();
     let mut debugged = Vec::new();
     for key in ["keyed", "quoted"] {
-        let problem = parse_role(key, &read(&format!("{key}.md")), RoleSource::User).unwrap_err();
+        let problem =
+            parse_preset(key, &read(&format!("{key}.md")), PresetSource::User).unwrap_err();
         kept.push(problem.words.clone());
         debugged.push(format!("{problem:?}"));
     }
@@ -421,7 +429,7 @@ fn says_nothing_a_person_typed_in_a_role_or_prompt_file_to_agents_or_the_log() {
 }
 
 /// Each prompt Bazhen's own files compose, by the SHA-256 of its text, so none changes unnoticed:
-/// for no role and each built-in role at launch, and each role's mail on a task.
+/// for no preset and each built-in preset at launch, and each preset's mail on a task.
 #[test]
 fn composes_each_shipped_prompt_byte_for_byte_as_it_is_recorded_here() {
     use sha2::Digest as _;
@@ -436,10 +444,10 @@ fn composes_each_shipped_prompt_byte_for_byte_as_it_is_recorded_here() {
     };
     let now = Config::new(None).current();
     let mut composed = vec![("launch".to_owned(), hash(&now.launch_prompt(None)))];
-    for key in bazhen_protocol::roles::BUILTIN_ROLES {
+    for key in bazhen_protocol::presets::BUILTIN_PRESETS {
         composed.push((
             format!("launch {key}"),
-            hash(&now.launch_prompt(Some(&role(key)))),
+            hash(&now.launch_prompt(Some(&preset(key)))),
         ));
     }
     let recorded = [
@@ -449,15 +457,15 @@ fn composes_each_shipped_prompt_byte_for_byte_as_it_is_recorded_here() {
         ),
         (
             "launch lead",
-            "123d3a2f29712ff5f47033269e003257d001ee0666319156223dfe324227e9fb",
+            "fdfd0afe8e5a2cb95de0d7a3f0922e31433490dde771b6db69aee74951511f4b",
         ),
         (
             "launch worker",
-            "19cafb63ae9978032d9114c5d684eb89bfc3549b81b766b5fc381cd47b2ac7e1",
+            "5917b27fd19114df781395b7ee2433dfafb41781b9b6b742700a5854d49a8d33",
         ),
         (
             "launch reviewer",
-            "a7cf81adcc1a434c14135771ca167e19b9fc4b90237288dbe3b70f6ed709d5d7",
+            "2b7d7c28170610acfa9084c9960c2113f84abd3fa6d2b5a13b5e263521688baa",
         ),
     ]
     .map(|(what, sha)| (what.to_owned(), sha.to_owned()));
@@ -611,10 +619,10 @@ fn refuses_an_agent_mail_prompt_without_the_sender_and_sends_with_bazhen_s_own()
     );
 }
 
-/// How each role in force is listed: its key, priority, icon and color.
+/// How each preset in force is listed: its key, priority, icon and color.
 fn listed(now: &Snapshot) -> Vec<(&str, i64, Option<&str>, Option<&str>)> {
-    let roles = now.book().roles().iter();
-    roles
+    let presets = now.book().presets().iter();
+    presets
         .map(|r| {
             let (icon, color) = (r.icon.as_deref(), r.color.as_deref());
             (r.key.as_str(), r.priority, icon, color)
@@ -635,9 +643,9 @@ fn lists_each_role_by_its_file_alone_whatever_its_key() {
             plain("reviewer")
         ]
     );
-    config.write("roles/lead.md", "---\ntitle: Lead\n---\nLead it.\n");
+    config.write("presets/lead.md", "---\ntitle: Lead\n---\nLead it.\n");
     config.write(
-        "roles/worker.md",
+        "presets/worker.md",
         "---\ntitle: Worker\npriority: -3\nicon: hammer\ncolor: cyan\n---\nWork it.\n",
     );
     let now = read.current();
@@ -657,13 +665,13 @@ fn takes_a_role_without_a_line_of_how_it_is_listed_that_is_wrong_and_says_which_
     let config = TempDir::new("unlisted");
     let read = Config::new(Some(config.path().to_owned()));
     config.write(
-        "roles/tester.md",
+        "presets/tester.md",
         "---\ntitle: Tester\npriority: my secret\nicon: mysecret\ncolor: [secret]\n---\nTest it.\n",
     );
     let now = read.current();
     let notice = |words: &str| {
-        let words = format!("{words}; the role is used without it");
-        problem("roles/tester.md", &words)
+        let words = format!("{words}; the preset is used without it");
+        problem("presets/tester.md", &words)
     };
     assert_eq!(
         now.notices(),
@@ -679,7 +687,7 @@ fn takes_a_role_without_a_line_of_how_it_is_listed_that_is_wrong_and_says_which_
     assert_eq!(now.problems(), []);
     assert_eq!(listed(&now).last(), Some(&("tester", 0, None, None)));
     assert!(
-        now.launch_prompt(Some(&role("tester")))
+        now.launch_prompt(Some(&preset("tester")))
             .ends_with("Test it.")
     );
 }
@@ -689,12 +697,12 @@ fn says_no_notice_of_a_file_that_isnt_taken() {
     let config = TempDir::new("untaken");
     let read = Config::new(Some(config.path().to_owned()));
     config.write(
-        "roles/tester.md",
+        "presets/tester.md",
         "---\ntitle: Tester\npriority: 7\n---\nTest it.\n",
     );
     read.current();
     config.write(
-        "roles/tester.md",
+        "presets/tester.md",
         "---\ntitle: Tester\npriority: high\nshout: yes\n---\nTest it.\n",
     );
     let now = read.current();
@@ -708,4 +716,34 @@ fn reports_no_problem_with_a_prompt_named_approver() {
     folder.write("prompts/approver.md", "Say pass.");
     let config = Config::new(Some(folder.path().to_owned()));
     assert_eq!(config.current().problems(), &[]);
+}
+
+#[test]
+fn says_to_move_the_files_left_in_roles_until_they_are_in_presets_and_reads_them_there() {
+    let dir = TempDir::new("unmoved");
+    dir.write("roles/dev.md", "---\ntitle: Dev\n---\nBuild it.\n");
+    let config = Config::new(Some(dir.path().to_owned()));
+    let read = || {
+        let now = config.current();
+        (
+            now.book().get(&preset("dev")).map(|dev| dev.title.clone()),
+            now.notices().to_vec(),
+        )
+    };
+    let before = read();
+    std::fs::rename(dir.path().join("roles"), dir.path().join("presets")).unwrap();
+    assert_eq!(
+        [before, read()],
+        [
+            (
+                None,
+                vec![problem(
+                    "roles",
+                    "roles are presets now, and nothing reads this folder: move its files to \
+                     presets/",
+                )]
+            ),
+            (Some("Dev".to_owned()), Vec::new()),
+        ]
+    );
 }

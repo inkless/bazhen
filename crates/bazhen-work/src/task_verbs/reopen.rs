@@ -6,12 +6,12 @@ use axum::Extension;
 use axum::body::Bytes;
 use axum::extract::State;
 use axum::response::Response;
-use bazhen_core::roles::RoleBook;
+use bazhen_core::presets::PresetBook;
 use bazhen_core::task::{Refusal, TaskRefused, check_reopen};
 use bazhen_daemon::layer::{Caller, Folders, LayerTx, PathId, RouteCore, Undelivered};
 use bazhen_protocol::edge::{EdgeCheck, KEY_RULE, Refused, edge, is_key};
 use bazhen_protocol::ids::{AgentId, AssignmentId, TaskId};
-use bazhen_protocol::names::Role;
+use bazhen_protocol::names::Preset;
 use bazhen_protocol::short_ids::called;
 use bazhen_protocol::task_events::{OpenedAgain, TaskNoted};
 use bazhen_protocol::tasks::TaskState;
@@ -21,8 +21,8 @@ use bazhen_work_config::Snapshot;
 use serde::{Deserialize, Serialize};
 
 use super::{
-    Grant, Granting, Reopening, answer, check_caller, check_role, given, hearers, name_of,
-    names_no_agent, no_such, once_in, roles, task_of,
+    Grant, Granting, Reopening, answer, check_caller, check_preset, given, hearers, name_of,
+    names_no_agent, no_such, once_in, presets, task_of,
 };
 use crate::store::task_reads::TaskReads;
 use crate::store::task_verbs::{add_note, reopen_task};
@@ -69,7 +69,7 @@ impl EdgeCheck for ReopenTaskRequest {
     }
 }
 
-/// What it answers: the assignment that gives the task back and the role it was given in, or
+/// What it answers: the assignment that gives the task back and the preset it was given in, or
 /// neither when its agent can't take it back and nobody is on it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -93,7 +93,7 @@ pub struct ReopenTaskResponse {
         skip_serializing_if = "Option::is_none"
     )]
     #[cfg_attr(feature = "schema", schemars(with = "String"))]
-    pub role: Option<Role>,
+    pub preset: Option<Preset>,
     pub event_ids: Vec<u64>,
 }
 
@@ -127,7 +127,7 @@ async fn reopened(
     let req = edge::<ReopenTaskRequest>(body).map_err(|refused| Undelivered::invalid(refused.0))?;
     let given = given(id)?;
     let by = caller.agent().cloned();
-    let (roles, folders) = (roles(core).await?, core.folders());
+    let (presets, folders) = (presets(core).await?, core.folders());
     core.acting_for(caller)
         .write(move |tx| {
             let task = task_of(tx, &given)?;
@@ -141,7 +141,7 @@ async fn reopened(
                     caller: by.as_ref(),
                     task: &task,
                     note: req.note.as_deref(),
-                    roles: &roles,
+                    presets: &presets,
                     key: &req.idempotency_key,
                     folders: &folders,
                 }
@@ -156,7 +156,7 @@ struct Opening<'a> {
     caller: Option<&'a AgentId>,
     task: &'a TaskId,
     note: Option<&'a str>,
-    roles: &'a Snapshot,
+    presets: &'a Snapshot,
     /// The verb's key, which the mail's keys are derived from.
     key: &'a str,
     /// Where the task's own folder is made.
@@ -169,7 +169,7 @@ impl Opening<'_> {
     fn record(&self, tx: &LayerTx<'_>) -> Result<ReopenTaskResponse, Granting> {
         check_caller(tx, self.caller)?;
         let reads = TaskReads(tx);
-        let book = self.roles.book();
+        let book = self.presets.book();
         let view = reads
             .task_view(self.task)?
             .ok_or_else(|| no_such(self.task))?;
@@ -209,15 +209,15 @@ impl Opening<'_> {
         let mut event_ids: Vec<u64> = opened.into_iter().collect();
         let mut response = ReopenTaskResponse {
             assignment_id: None,
-            role: None,
+            preset: None,
             event_ids: Vec::new(),
         };
-        if let Some((agent, role)) = &back {
+        if let Some((agent, preset)) = &back {
             let granted = Grant {
                 caller: self.caller,
                 task: self.task,
                 agent,
-                role,
+                preset,
                 key: self.key,
                 reopening: Some(Reopening {
                     finished,
@@ -229,7 +229,7 @@ impl Opening<'_> {
             .record(tx)?;
             event_ids.extend(granted.event_ids);
             response.assignment_id = Some(granted.assignment_id);
-            response.role = Some(role.clone());
+            response.preset = Some(preset.clone());
         }
         let to = back.map(|(agent, _)| agent);
         if let (None, Some(opened)) = (self.caller, opened) {
@@ -263,20 +263,20 @@ impl Opening<'_> {
         };
         let noted = TaskNoted {
             text: note.to_owned(),
-            role: None,
+            preset: None,
         };
         Ok(Some(add_note(tx, self.task, self.caller, noted)?))
     }
 }
 
 /// The agent `task` goes back to when it is opened again, the last on it, while that one can take
-/// it, and the role it had: by the name the role has now, or the default when nothing defines it any
+/// it, and the preset it had: by the name the preset has now, or the default when nothing defines it any
 /// more. One on another task can't.
 pub(super) fn goes_back(
     gated: &Gated<'_>,
-    book: &RoleBook,
+    book: &PresetBook,
     task: &TaskId,
-) -> Result<Option<(AgentId, Role)>, Granting> {
+) -> Result<Option<(AgentId, Preset)>, Granting> {
     let reads = TaskReads(gated);
     let Some(last) = reads.last_on(task)? else {
         return Ok(None);
@@ -284,10 +284,10 @@ pub(super) fn goes_back(
     if !reachable(gated, &last)? || !reads.active_assignments_of(&last)?.is_empty() {
         return Ok(None);
     }
-    let role = reads
-        .last_role(task, &last)?
-        .and_then(|role| book.held(&role).map(|now| now.key.clone()))
+    let preset = reads
+        .last_preset(task, &last)?
+        .and_then(|preset| book.held(&preset).map(|now| now.key.clone()))
         .unwrap_or_default();
-    check_role(book, &role)?;
-    Ok(Some((last, role)))
+    check_preset(book, &preset)?;
+    Ok(Some((last, preset)))
 }

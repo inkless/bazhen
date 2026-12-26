@@ -6,14 +6,14 @@
       "eventIds": [
         3
       ],
-      "role": "worker"
+      "preset": "worker"
     },
     "wire": {
       "assignmentId": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
       "eventIds": [
         3
       ],
-      "role": "worker"
+      "preset": "worker"
     }
   },
   {
@@ -36,7 +36,7 @@
       "eventIds": [
         3
       ],
-      "role": "worker"
+      "preset": "worker"
     },
     "wire": {
       "assignmentId": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -48,7 +48,7 @@
           1
         ]
       },
-      "role": "worker"
+      "preset": "worker"
     }
   },
   {

@@ -13,7 +13,8 @@ use bazhen_protocol::agents::{
     StartDetail, StateSnapshot, typed,
 };
 use bazhen_protocol::names::{
-    LauncherName, MODEL_NAME_RULE, ModelName, NameOrNone, PAST_SESSION_ID_RULE, PastSessionId, Role,
+    LauncherName, MODEL_NAME_RULE, ModelName, NameOrNone, PAST_SESSION_ID_RULE, PastSessionId,
+    Preset,
 };
 use serde::Serialize;
 
@@ -35,7 +36,7 @@ fn options(verb: &str) -> &'static [&'static str] {
             "dir",
             "name",
             "project",
-            "role",
+            "as",
             "compact-window",
             "model",
             "permission-mode",
@@ -480,11 +481,11 @@ fn started_on(p: &Parsed, daemon: &Daemon) -> Step<(HarnessId, Option<ListedLaun
 fn launch(p: &Parsed, daemon: &Daemon, out: &mut Out) -> Step<Said> {
     let (harness, launcher) = started_on(p, daemon)?;
     let name = p.value("name").map(new_name).transpose()?;
-    let role = p
-        .value("role")
+    let preset = p
+        .value("as")
         .map(|r| {
-            Role::parse(r).map_or_else(
-                || usage(format!("--role is a role bazhen roles lists, not {r}")),
+            Preset::parse(r).map_or_else(
+                || usage(format!("--as is a preset bazhen presets lists, not {r}")),
                 Ok,
             )
         })
@@ -539,10 +540,10 @@ fn launch(p: &Parsed, daemon: &Daemon, out: &mut Out) -> Step<Said> {
     if let Some(launcher) = &launcher {
         show_first(launcher, out);
     }
-    // A launch in a role is the work layer's, which words the role's prompt.
-    let route = role.map_or_else(
+    // A launch from a preset is the work layer's, which words the preset's prompt.
+    let route = preset.map_or_else(
         || "/v1/agents".to_owned(),
-        |role| format!("/v1/roles/{}/agents", role.as_str()),
+        |preset| format!("/v1/presets/{}/agents", preset.as_str()),
     );
     let (r, cut): (LaunchAgentResponse, bool) = match daemon.post(&route, &request, START) {
         Ok(r) => (r, false),

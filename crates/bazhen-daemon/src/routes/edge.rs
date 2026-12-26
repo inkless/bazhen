@@ -279,7 +279,7 @@ fn launched_with(extra: &str) -> (bool, u16, Value) {
 
 #[test]
 fn a_launch_naming_an_optional_field_null_is_refused_as_invalid() {
-    for field in ["project", "theme", "name", "role", "compactWindowTokens"] {
+    for field in ["project", "theme", "name", "preset", "compactWindowTokens"] {
         let (invalid, status, message) = launched_with(&format!(r#","{field}":null"#));
         assert_eq!((invalid, status), (true, 400), "{field}: {message}");
     }

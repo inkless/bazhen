@@ -5,7 +5,7 @@ use bazhen_protocol::agents::{
 };
 use bazhen_protocol::ids::{AgentId, TaskId};
 use bazhen_protocol::mail::AttentionState;
-use bazhen_protocol::roles::RolesResponse;
+use bazhen_protocol::presets::PresetsResponse;
 use bazhen_protocol::short_ids::{ShortId, called};
 use bazhen_protocol::tasks::{Assignment, AssignmentState, Task, TaskDetail, TaskNote, TaskState};
 use bazhen_protocol::text::{literal, note_escaped, quote_note};
@@ -110,7 +110,7 @@ pub(crate) fn fleet(s: &StateSnapshot, now_ms: i64) -> Vec<FleetAgent> {
                     task_id: t.task_id.clone(),
                     short_id: short_id(s, &t.task_id),
                     assignment_id: t.id.clone(),
-                    role: t.role.clone(),
+                    preset: t.preset.clone(),
                 })
                 .collect(),
             attention: s
@@ -126,16 +126,16 @@ pub(crate) fn fleet(s: &StateSnapshot, now_ms: i64) -> Vec<FleetAgent> {
         .collect()
 }
 
-/// Each role with what it says of itself, then each file that was skipped and why, then each
+/// Each preset with what it says of itself, then each file that was skipped and why, then each
 /// taken with a notice.
-pub(crate) fn list_roles(r: &RolesResponse) -> String {
+pub(crate) fn list_presets(r: &PresetsResponse) -> String {
     let mut lines: Vec<String> = r
-        .roles
+        .presets
         .iter()
-        .map(|role| {
-            let mut parts = vec![format!("{}  {}", role.key, role.title)];
-            if !role.description.is_empty() {
-                parts.push(role.description.clone());
+        .map(|preset| {
+            let mut parts = vec![format!("{}  {}", preset.key, preset.title)];
+            if !preset.description.is_empty() {
+                parts.push(preset.description.clone());
             }
             parts.join("  ")
         })
@@ -157,7 +157,7 @@ pub(crate) fn list_roles(r: &RolesResponse) -> String {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct NoSuchAgent(pub(crate) String);
 
-/// The asking agent: its name and where it runs, each task it is on with its role, and whom it
+/// The asking agent: its name and where it runs, each task it is on with its preset, and whom it
 /// reports to there ([`told_of`]).
 pub(crate) fn whoami(s: &StateSnapshot, agent: &str) -> Result<String, NoSuchAgent> {
     let me = s
@@ -169,11 +169,13 @@ pub(crate) fn whoami(s: &StateSnapshot, agent: &str) -> Result<String, NoSuchAge
         .launched_by
         .as_ref()
         .map_or_else(|| "the human".to_owned(), |by| shown(s, by));
-    let role = me
+    let preset = me
         .labels
         .iter()
         .find(|(key, _)| key.as_str() == "role")
-        .map_or_else(String::new, |(_, role)| format!(", as a {}", role.as_str()));
+        .map_or_else(String::new, |(_, preset)| {
+            format!(", as a {}", preset.as_str())
+        });
     let tasks: Vec<String> = active_for(s, agent)
         .into_iter()
         .map(|a| {
@@ -183,7 +185,7 @@ pub(crate) fn whoami(s: &StateSnapshot, agent: &str) -> Result<String, NoSuchAge
             format!(
                 "  {}  {title}  as {}, reporting to {to}",
                 task_shown(s, &a.task_id),
-                a.role
+                a.preset
             )
         })
         .collect();
@@ -196,7 +198,7 @@ pub(crate) fn whoami(s: &StateSnapshot, agent: &str) -> Result<String, NoSuchAge
             named(&me.project),
             me.cwd
         ),
-        format!("launched by {launcher}{role}"),
+        format!("launched by {launcher}{preset}"),
     ];
     if tasks.is_empty() {
         lines.push("no tasks".to_owned());
@@ -270,7 +272,7 @@ pub(crate) fn list_tasks(s: &StateSnapshot, agent: Option<&str>) -> String {
             let who: Vec<String> = active
                 .iter()
                 .filter(|a| a.task_id == t.id)
-                .map(|a| format!("{} {}", a.role, shown(s, &a.agent_id)))
+                .map(|a| format!("{} {}", a.preset, shown(s, &a.agent_id)))
                 .collect();
             let who = if who.is_empty() {
                 "unassigned".to_owned()
@@ -289,8 +291,8 @@ pub(crate) fn list_tasks(s: &StateSnapshot, agent: Option<&str>) -> String {
 
 fn note_writer(s: &StateSnapshot, n: &TaskNote) -> String {
     let by = who(s, n.agent_id.as_ref());
-    match &n.role {
-        Some(role) => format!("{by}, its {}", role.as_str()),
+    match &n.preset {
+        Some(preset) => format!("{by}, its {}", preset.as_str()),
         None => by,
     }
 }
@@ -354,7 +356,7 @@ pub(crate) fn show_task(d: &TaskDetail, s: &StateSnapshot) -> String {
             let reason = a.end_reason.map_or("?", |r| r.as_str());
             format!("ended ({reason})")
         };
-        lines.push(format!("  {} {}  {state}", a.role, shown(s, &a.agent_id)));
+        lines.push(format!("  {} {}  {state}", a.preset, shown(s, &a.agent_id)));
     }
     for t in &d.subtasks {
         lines.push(format!(

@@ -14,7 +14,7 @@ const VALUED: [&str; 27] = [
     "brief-file",
     "file",
     "parent",
-    "role",
+    "as",
     "note",
     "task",
     "launch",
@@ -160,7 +160,11 @@ fn given(
 fn error_text(error: &clap::Error) -> String {
     let text = error.to_string();
     let first = text.lines().next().unwrap_or_default();
-    first.strip_prefix("error: ").unwrap_or(first).to_owned()
+    let first = first.strip_prefix("error: ").unwrap_or(first);
+    if first.contains("'--role'") {
+        return format!("{first}: roles are presets now, so name one with --as");
+    }
+    first.to_owned()
 }
 
 impl Parsed {

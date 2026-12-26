@@ -239,8 +239,8 @@ fn json_gives_a_program_each_live_agents_signal_listening_headline_tasks_and_ope
             "listening": true,
             "headline": { "text": "Halfway through the tests.", "taskId": TASK, "shortId": "LK-214", "ageSeconds": null },
             "tasks": [
-                { "taskId": TASK, "shortId": "LK-214", "assignmentId": assigned(TASK, AGENT, json!({}))["id"], "role": "worker" },
-                { "taskId": TASK3, "assignmentId": assigned(TASK3, AGENT, json!({}))["id"], "role": "worker" },
+                { "taskId": TASK, "shortId": "LK-214", "assignmentId": assigned(TASK, AGENT, json!({}))["id"], "preset": "worker" },
+                { "taskId": TASK3, "assignmentId": assigned(TASK3, AGENT, json!({}))["id"], "preset": "worker" },
             ],
             "attention": [{ "id": open, "kind": "approval" }],
         }])
@@ -306,7 +306,7 @@ fn whoami_says_who_the_agent_is_who_launched_it_and_whom_it_reports_to_on_each_t
         &s,
         json!({
             "tasks": [task(TASK2, "Ship it", json!({})), task(TASK, "Write the notes", json!({ "parentTaskId": TASK2 }))],
-            "assignments": [assigned(TASK2, OTHER, json!({ "role": "lead" })), assigned(TASK, AGENT, json!({}))],
+            "assignments": [assigned(TASK2, OTHER, json!({ "preset": "lead" })), assigned(TASK, AGENT, json!({}))],
             "agents": [agent(AGENT, "dev-27", json!({ "launchedBy": OTHER })), agent(OTHER, "coordinator-1", json!({}))],
         }),
     )?;

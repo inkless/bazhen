@@ -1,7 +1,7 @@
 import { Button } from "@bazhen/web-ui/Button.tsx";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { RailHead, useStartFirst } from "../../shell/RailLists.tsx";
-import { type RoleBook, definitionOf } from "../../subjects/roles.ts";
+import { type PresetBook, definitionOf } from "../../subjects/presets.ts";
 import { RenameAgentForm } from "../agent/RenameAgent.tsx";
 import { AgentLine } from "./AgentLine.tsx";
 import { useHeldOrder } from "./hold.ts";
@@ -10,7 +10,7 @@ import { useLineKeys } from "./line-keys.ts";
 import "./fleet.css";
 
 type LineProps = {
-  roles: RoleBook;
+  presets: PresetBook;
   /** The clock their ages are counted to. */
   now: number;
   /** The id of the agent open in the centre, if one is. */
@@ -80,7 +80,7 @@ export function FleetList({
           ) : (
             <AgentLine
               line={line}
-              role={definitionOf(line, lineProps.roles)}
+              preset={definitionOf(line, lineProps.presets)}
               delta={since(changedAt(line), lineProps.now)}
               current={line.id === lineProps.current}
               tabStop={line.id === keys.stop}

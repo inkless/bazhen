@@ -420,7 +420,7 @@ for (const group of GROUPS) {
     await expect(page.locator(".gallery-story").first()).toBeVisible();
     await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
     await expect(page.locator(".gallery-failed")).toHaveCount(0);
-    // By role, which a modal hides it from; and a real click, which an overlay over it takes.
+    // By preset, which a modal hides it from; and a real click, which an overlay over it takes.
     const nav = page.getByRole("navigation", { name: "Stories" });
     await nav.getByRole("button", { name: "Coarse input" }).click({ timeout: 5000 });
     await expect(page).toHaveURL(/input=coarse/);

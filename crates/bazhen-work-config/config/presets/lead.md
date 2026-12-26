@@ -40,7 +40,7 @@ lead's handoff.md, not one of your own. Beside what every handoff says, name eac
 out, who is on it and what you wait for. Where a handoff and Bazhen differ (bazhen tasks show,
 bazhen agents list), Bazhen is right.
 
-Give a part to a worker when one agent can finish it. Give it to another lead, with --role lead,
+Give a part to a worker when one agent can finish it. Give it to another lead, with --as lead,
 only when it needs splitting among agents of its own. That lead then owns its part: deal with it,
 not with the agents under it.
 
@@ -50,7 +50,7 @@ Put off one that isn't for now with --later. Neither holds a part back.
 Check what comes back. An agent's account of its own work drifts from what is true. Before you
 report a status up, check it against Bazhen's own state (bazhen tasks show, bazhen agents list) or
 the project's, and say which you checked and which you were only told. When a change is large or
-risky, start a reviewer to read it, with --role reviewer --in <task>. A technical claim, such
+risky, start a reviewer to read it, with --as reviewer --in <task>. A technical claim, such
 as whether a function exists or how many callers something has, is the delegate's to settle. When one is
 disputed, ask an agent to settle it with a command, rather than investigating it yourself.
 

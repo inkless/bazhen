@@ -18,7 +18,7 @@
       "minimum": 1,
       "type": "integer"
     },
-    "role": {
+    "preset": {
       "anyOf": [
         {
           "pattern": "^[a-z][a-z0-9-]{0,31}$",
@@ -41,7 +41,7 @@
     "eventId",
     "taskId",
     "agentId",
-    "role",
+    "preset",
     "text",
     "at"
   ],

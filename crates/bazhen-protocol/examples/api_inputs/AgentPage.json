@@ -50,7 +50,9 @@
             },
             "model": null,
             "permissionMode": null,
-            "labels": { "role": "reviewer" },
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "starting": {
               "phase": "installing",
@@ -144,7 +146,10 @@
               "command": "cargo test",
               "path": "/home/someone/work/a.rs",
               "cwd": "/home/someone/work",
-              "files": { "names": ["/w/lk-198/src/a.rs", "/w/lk-198/src/b.rs"], "total": 3 },
+              "files": {
+                "names": ["/w/lk-198/src/a.rs", "/w/lk-198/src/b.rs"],
+                "total": 3
+              },
               "cut": ["tool", "command", "path", "cwd", "files"]
             }
           }
@@ -1286,7 +1291,9 @@
             },
             "model": null,
             "permissionMode": null,
-            "labels": { "role": "reviewer" },
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "starting": null,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
@@ -1406,7 +1413,9 @@
             },
             "model": null,
             "permissionMode": null,
-            "labels": { "role": "reviewer" },
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "starting": null,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
@@ -1526,7 +1535,9 @@
             },
             "model": null,
             "permissionMode": null,
-            "labels": { "role": "reviewer" },
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "starting": null,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
@@ -1646,7 +1657,9 @@
             },
             "model": null,
             "permissionMode": null,
-            "labels": { "role": "reviewer" },
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "starting": null,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
@@ -1766,7 +1779,9 @@
             },
             "model": null,
             "permissionMode": null,
-            "labels": { "role": "reviewer" },
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "starting": null,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
@@ -1886,7 +1901,9 @@
             },
             "model": null,
             "permissionMode": null,
-            "labels": { "role": "reviewer" },
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "starting": null,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
@@ -2009,7 +2026,9 @@
             },
             "model": null,
             "permissionMode": null,
-            "labels": { "role": "reviewer" },
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "starting": null,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
@@ -2132,7 +2151,9 @@
             },
             "model": null,
             "permissionMode": null,
-            "labels": { "role": "reviewer" },
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "starting": null,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
@@ -2255,7 +2276,9 @@
             },
             "model": null,
             "permissionMode": null,
-            "labels": { "role": "reviewer" },
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "starting": null,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
@@ -2381,7 +2404,9 @@
             },
             "model": null,
             "permissionMode": null,
-            "labels": { "role": "reviewer" },
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "starting": null,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
@@ -2502,7 +2527,9 @@
             },
             "model": null,
             "permissionMode": null,
-            "labels": { "role": "reviewer" },
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "starting": null,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
@@ -2622,7 +2649,9 @@
             },
             "model": null,
             "permissionMode": null,
-            "labels": { "role": "reviewer" },
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "starting": null,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
@@ -2739,7 +2768,9 @@
             },
             "model": null,
             "permissionMode": null,
-            "labels": { "role": "reviewer" },
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "starting": null,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
@@ -2855,7 +2886,9 @@
             },
             "model": null,
             "permissionMode": null,
-            "labels": { "role": "reviewer" },
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "starting": null,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
@@ -2950,7 +2983,9 @@
             },
             "model": null,
             "permissionMode": null,
-            "labels": { "role": "reviewer" },
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "starting": null,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
@@ -3045,7 +3080,9 @@
             },
             "model": null,
             "permissionMode": null,
-            "labels": { "role": "reviewer" },
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "starting": null,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
@@ -3140,7 +3177,9 @@
             },
             "model": null,
             "permissionMode": null,
-            "labels": { "role": "reviewer" },
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "starting": null,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
@@ -3235,7 +3274,9 @@
             },
             "model": null,
             "permissionMode": null,
-            "labels": { "role": "reviewer" },
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "starting": null,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
@@ -3828,7 +3869,9 @@
             },
             "model": null,
             "permissionMode": null,
-            "labels": { "role": "reviewer" },
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "starting": {
               "phase": "installing",
@@ -5433,7 +5476,9 @@
             },
             "model": null,
             "permissionMode": null,
-            "labels": { "role": "reviewer" },
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "starting": {
               "phase": "installing",
@@ -5607,7 +5652,9 @@
             },
             "model": null,
             "permissionMode": null,
-            "labels": { "role": "reviewer" },
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "starting": {
               "phase": "installing",
@@ -5781,7 +5828,9 @@
             },
             "model": null,
             "permissionMode": null,
-            "labels": { "role": "reviewer" },
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "starting": {
               "phase": "installing",
@@ -5955,7 +6004,9 @@
             },
             "model": null,
             "permissionMode": null,
-            "labels": { "role": "reviewer" },
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "starting": {
               "phase": "installing",
@@ -6129,7 +6180,9 @@
             },
             "model": null,
             "permissionMode": null,
-            "labels": { "role": "reviewer" },
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "starting": {
               "phase": "installing",
@@ -6303,7 +6356,9 @@
             },
             "model": null,
             "permissionMode": null,
-            "labels": { "role": "reviewer" },
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "starting": {
               "phase": "installing",
@@ -6480,7 +6535,9 @@
             },
             "model": null,
             "permissionMode": null,
-            "labels": { "role": "reviewer" },
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "starting": {
               "phase": "installing",
@@ -6657,7 +6714,9 @@
             },
             "model": null,
             "permissionMode": null,
-            "labels": { "role": "reviewer" },
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "starting": {
               "phase": "installing",
@@ -6834,7 +6893,9 @@
             },
             "model": null,
             "permissionMode": null,
-            "labels": { "role": "reviewer" },
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "starting": {
               "phase": "installing",
@@ -7014,7 +7075,9 @@
             },
             "model": null,
             "permissionMode": null,
-            "labels": { "role": "reviewer" },
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "starting": {
               "phase": "installing",
@@ -7186,7 +7249,9 @@
             },
             "model": null,
             "permissionMode": null,
-            "labels": { "role": "reviewer" },
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "starting": {
               "phase": "installing",
@@ -7357,7 +7422,9 @@
             },
             "model": null,
             "permissionMode": null,
-            "labels": { "role": "reviewer" },
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "starting": {
               "phase": "installing",
@@ -7522,7 +7589,9 @@
             },
             "model": null,
             "permissionMode": null,
-            "labels": { "role": "reviewer" },
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "starting": {
               "phase": "installing",
@@ -7686,7 +7755,9 @@
             },
             "model": null,
             "permissionMode": null,
-            "labels": { "role": "reviewer" },
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "starting": {
               "phase": "installing",
@@ -7826,7 +7897,9 @@
             },
             "model": null,
             "permissionMode": null,
-            "labels": { "role": "reviewer" },
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "starting": {
               "phase": "installing",
@@ -7966,7 +8039,9 @@
             },
             "model": null,
             "permissionMode": null,
-            "labels": { "role": "reviewer" },
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "starting": {
               "phase": "installing",
@@ -8106,7 +8181,9 @@
             },
             "model": null,
             "permissionMode": null,
-            "labels": { "role": "reviewer" },
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "starting": {
               "phase": "installing",
@@ -8246,7 +8323,9 @@
             },
             "model": null,
             "permissionMode": null,
-            "labels": { "role": "reviewer" },
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "starting": {
               "phase": "installing",

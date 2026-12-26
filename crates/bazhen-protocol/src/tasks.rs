@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::agents::HarnessId;
 use crate::edge::is_task_title_length;
 use crate::ids::{AgentId, AssignmentId, AttentionId, LinkId, TaskId, kind};
-use crate::names::{LauncherName, Role};
+use crate::names::{LauncherName, Preset};
 use crate::short_ids::{Named, ShortId};
 use crate::text::trim;
 use crate::views::Tone;
@@ -136,7 +136,7 @@ pub struct Assignment {
     pub id: AssignmentId,
     pub task_id: TaskId,
     pub agent_id: AgentId,
-    pub role: Role,
+    pub preset: Preset,
     pub state: AssignmentState,
     #[cfg_attr(
         feature = "schema",
@@ -158,8 +158,8 @@ pub struct TaskNote {
         schemars(with = "crate::schema::Required<AgentId>")
     )]
     pub agent_id: Option<AgentId>,
-    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<Role>"))]
-    pub role: Option<Role>,
+    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<Preset>"))]
+    pub preset: Option<Preset>,
     pub text: String,
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Timestamp"))]
     pub at: String,
@@ -172,7 +172,7 @@ impl std::fmt::Debug for TaskNote {
             .field("event_id", &self.event_id)
             .field("task_id", &self.task_id)
             .field("agent_id", &self.agent_id)
-            .field("role", &self.role)
+            .field("preset", &self.preset)
             .field("text", &self.text.len())
             .field("at", &self.at)
             .finish()
@@ -513,9 +513,9 @@ pub struct TaskCommandResponse {
 #[serde(remote = "Launch", rename_all = "camelCase")]
 pub struct Launch {
     pub harness: HarnessId,
-    /// Its role on the task, and the one it is launched in.
+    /// Its preset on the task, and the one it is launched from.
     #[serde(default)]
-    pub role: Role,
+    pub preset: Preset,
     /// Where the agent starts; without it, one an agent starts runs in that agent's own directory.
     /// A person's start names it.
     #[serde(
@@ -667,7 +667,7 @@ mod tests {
                 "eventId": 1,
                 "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
                 "agentId": null,
-                "role": null,
+                "preset": null,
                 "text": "export TOKEN=s3cret",
                 "at": "2026-11-16T12:00:00.000Z"
             }"#,

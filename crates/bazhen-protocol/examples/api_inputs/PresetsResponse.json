@@ -2,7 +2,7 @@
   {
     "name": "example 1",
     "wire": {
-      "roles": [
+      "presets": [
         {
           "key": "lead",
           "title": "Lead",
@@ -32,16 +32,16 @@
       ],
       "notices": [
         {
-          "file": "prompts/role.md",
+          "file": "prompts/preset.md",
           "problem": "it leaves out {{prompt}}, which Bazhen's own fills in; it is used as written"
         }
       ]
     }
   },
   {
-    "name": "roles[].source = \"builtin\"",
+    "name": "presets[].source = \"builtin\"",
     "wire": {
-      "roles": [
+      "presets": [
         {
           "key": "lead",
           "title": "Lead",
@@ -73,9 +73,9 @@
     }
   },
   {
-    "name": "roles[].source = \"user\"",
+    "name": "presets[].source = \"user\"",
     "wire": {
-      "roles": [
+      "presets": [
         {
           "key": "lead",
           "title": "Lead",
@@ -109,7 +109,7 @@
   {
     "name": "example 1, with a field no version defines in each of its objects",
     "wire": {
-      "roles": [
+      "presets": [
         {
           "key": "lead",
           "title": "Lead",
@@ -148,7 +148,7 @@
       ],
       "notices": [
         {
-          "file": "prompts/role.md",
+          "file": "prompts/preset.md",
           "problem": "it leaves out {{prompt}}, which Bazhen's own fills in; it is used as written",
           "fieldFromANewerDaemon": {
             "any": [1]
@@ -163,7 +163,7 @@
   {
     "name": "each other icon and color",
     "wire": {
-      "roles": [
+      "presets": [
         {
           "key": "hammers",
           "title": "Role",
@@ -260,9 +260,9 @@
     }
   },
   {
-    "name": "a role with no priority, icon or color, and one with an icon and a color of another version",
+    "name": "a preset with no priority, icon or color, and one with an icon and a color of another version",
     "wire": {
-      "roles": [
+      "presets": [
         {
           "key": "lead",
           "title": "Lead",

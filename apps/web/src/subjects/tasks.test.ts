@@ -35,7 +35,7 @@ const held = (n: number, over: object = {}) => ({
   id: wireId("task", n),
   shortId: `LK-${n}`,
   title: `Task ${n}`,
-  holders: [{ agentId: wireId("agent", n), role: "worker" }],
+  holders: [{ agentId: wireId("agent", n), preset: "worker" }],
   holderCount: 1,
   heldSince: "2026-12-20T10:00:00.000Z",
   parentShortId: null,

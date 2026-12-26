@@ -90,7 +90,7 @@ pub struct Sha256 {
     len: u64,
 }
 
-/// How much it has taken alone: its block holds the input's last bytes, which may be a role's
+/// How much it has taken alone: its block holds the input's last bytes, which may be a preset's
 /// prompt or a token.
 impl std::fmt::Debug for Sha256 {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

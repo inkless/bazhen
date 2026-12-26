@@ -1,8 +1,8 @@
 //! The crate against what the TypeScript daemon's packages/core decided, frozen in
 //! packages/protocol/fixtures/core/ when the Rust daemon took over: every machine's every state and
 //! event, every command offered and every mail label, each with the same answer in the same words.
-//! A fixture file no test reads fails; the role fixtures, listed here too, are read by
-//! bazhen-work-config's tests, which hold the role parser. The frozen fixtures are never edited:
+//! A fixture file no test reads fails; the preset fixtures, listed here too, are read by
+//! bazhen-work-config's tests, which hold the preset parser. The frozen fixtures are never edited:
 //! test a change of behaviour in Rust.
 
 use std::collections::BTreeSet;
@@ -288,7 +288,7 @@ fn reads_every_fixture_file_it_is_given() -> Result<()> {
             "core",
             ["commands.json", "machines.json", "mail.json", "roles.json"].as_slice(),
         ),
-        ("roles", ["builtins.json", "cases.json"].as_slice()),
+        ("presets", ["builtins.json", "cases.json"].as_slice()),
     ] {
         let files: BTreeSet<String> = fs::read_dir(dir(name))
             .map_err(|e| e.to_string())?

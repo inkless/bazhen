@@ -3,7 +3,7 @@
 //! into the protocol id; the zod and the constants written from it into
 //! `packages/protocol/src/gen/`, where the web reads them; and the schema itself, with the planted corpus (`corpus`) and the daemon edge's
 //! verdict on each case, into `target/protocol-shadow/`; and the fixtures the Rust crates write
-//! for other speakers of the holder protocol and readers of role files, and the widths the web
+//! for other speakers of the holder protocol and readers of preset files, and the widths the web
 //! client measures with (`fixtures`). The work
 //! layer's views are published with the protocol's messages, from its own example. With
 //! `--check` it writes nothing into the tree: it fails where a committed file isn't what it would
@@ -737,7 +737,7 @@ mod tests {
             fixtures::TRACKED.join(" "),
             fixtures::EMIT_API.join(" "),
             fixtures::EMIT_HOLDER.join(" "),
-            fixtures::EMIT_ROLES.join(" "),
+            fixtures::EMIT_PRESETS.join(" "),
             fixtures::EMIT_VIEWS.join(" "),
             fixtures::EMIT_WORK.join(" "),
             fixtures::EMIT_WIDTHS.join(" "),
@@ -751,9 +751,9 @@ mod tests {
         let holder = json!({ "1.8/frames.json": "[]\n" }).to_string();
         host.printed
             .insert(fixtures::EMIT_HOLDER.join(" "), Some(holder));
-        let roles = json!({ "cases.json": "[]\n" }).to_string();
+        let presets = json!({ "cases.json": "[]\n" }).to_string();
         host.printed
-            .insert(fixtures::EMIT_ROLES.join(" "), Some(roles));
+            .insert(fixtures::EMIT_PRESETS.join(" "), Some(presets));
         let views = json!({ "apply.json": "[]\n" }).to_string();
         host.printed
             .insert(fixtures::EMIT_VIEWS.join(" "), Some(views));
@@ -771,7 +771,7 @@ mod tests {
         for (path, text) in [
             ("packages/protocol/fixtures/api/Role.json", role),
             ("packages/protocol/fixtures/holder/1.8/frames.json", "[]\n"),
-            ("packages/protocol/fixtures/roles/cases.json", "[]\n"),
+            ("packages/protocol/fixtures/presets/cases.json", "[]\n"),
             ("packages/protocol/fixtures/views/apply.json", "[]\n"),
             ("packages/protocol/fixtures/work/Count.json", COUNT),
             ("packages/protocol/widths/cells.json", "[]\n"),
@@ -800,9 +800,9 @@ mod tests {
             let holder = json!({ "1.8/frames.json": "[]\n" }).to_string();
             host.printed
                 .insert(fixtures::EMIT_HOLDER.join(" "), Some(holder));
-            let roles = json!({ "cases.json": "[]\n" }).to_string();
+            let presets = json!({ "cases.json": "[]\n" }).to_string();
             host.printed
-                .insert(fixtures::EMIT_ROLES.join(" "), Some(roles));
+                .insert(fixtures::EMIT_PRESETS.join(" "), Some(presets));
             let views = json!({ "apply.json": "[]\n" }).to_string();
             host.printed
                 .insert(fixtures::EMIT_VIEWS.join(" "), Some(views));

@@ -1,6 +1,6 @@
-//! A role file's front matter, read from saphyr's events into the values JavaScript's `yaml`
+//! A preset file's front matter, read from saphyr's events into the values JavaScript's `yaml`
 //! package makes of it under its default YAML 1.2 core schema: a plain scalar is null, a bool, a
-//! number or a string by the same tests, and any other scalar is a string. What a role file has
+//! number or a string by the same tests, and any other scalar is a string. What a preset file has
 //! no use for, and what that schema would read another way, is refused: anchors, aliases, tags,
 //! directives and more than one document.
 
@@ -25,16 +25,16 @@ pub(crate) enum Value {
 pub(crate) enum Refused {
     /// It isn't YAML, in the parser's words, which name a place and never quote the file.
     Syntax(String),
-    /// It is YAML a role file doesn't take.
+    /// It is YAML a preset file doesn't take.
     Unsupported(&'static str),
 }
 
-/// The deepest a role file's front matter nests. Its keys hold at most a list of words, so this is
+/// The deepest a preset file's front matter nests. Its keys hold at most a list of words, so this is
 /// far more than any needs; deeper is refused before the value is built, as a value nested much
 /// deeper would take more stack to drop than a blocking thread has.
 pub(crate) const DEPTH_MAX: usize = 32;
 
-/// The most keys one map holds. A role file has nine; each key is checked against the map's others,
+/// The most keys one map holds. A preset file has nine; each key is checked against the map's others,
 /// so a cap keeps that work small.
 pub(crate) const KEYS_MAX: usize = 256;
 
@@ -344,8 +344,8 @@ mod tests {
         assert_eq!(at_cap, Ok(true));
         let refused = Err(Refused::Unsupported("YAML nested more than 32 deep"));
         assert_eq!(parse(&deep(33)), refused);
-        let whole_file = deep(crate::role_file::FILE_MAX / 2 - 2);
-        assert!(whole_file.len() <= crate::role_file::FILE_MAX);
+        let whole_file = deep(crate::preset_file::FILE_MAX / 2 - 2);
+        assert!(whole_file.len() <= crate::preset_file::FILE_MAX);
         assert_eq!(parse_on_a_small_stack(whole_file), refused);
         let flow = format!("{}{}", "[".repeat(33), "]".repeat(33));
         assert_eq!(parse(&flow), refused);

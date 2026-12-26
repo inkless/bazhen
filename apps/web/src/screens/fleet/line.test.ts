@@ -1,6 +1,6 @@
 import { ActivityValue, AgentState } from "@bazhen/protocol/web";
 import { describe, expect, it } from "vitest";
-import { ago, changedAt, contextTone, ended, lampOf, paceOf, roleNameOf, since } from "./line.ts";
+import { ago, changedAt, contextTone, ended, lampOf, paceOf, presetNameOf, since } from "./line.ts";
 
 const AT = "2026-12-20T10:00:00Z";
 const later = (seconds: number) => Date.parse(AT) + seconds * 1000;
@@ -179,10 +179,10 @@ describe("contextTone", () => {
 describe("roleNameOf", () => {
   it("is the role's title, or its key where there is no such role, and null for no role", () => {
     expect([
-      roleNameOf({ labels: { role: "qa" } }, { title: "QA tester" }),
-      roleNameOf({ labels: { role: "worker" } }, { title: "Worker" }),
-      roleNameOf({ labels: { role: "coordinator" } }, undefined),
-      roleNameOf({ labels: {} }, undefined),
+      presetNameOf({ labels: { role: "qa" } }, { title: "QA tester" }),
+      presetNameOf({ labels: { role: "worker" } }, { title: "Worker" }),
+      presetNameOf({ labels: { role: "coordinator" } }, undefined),
+      presetNameOf({ labels: {} }, undefined),
     ]).toEqual(["QA tester", "Worker", "Coordinator", null]);
   });
 });

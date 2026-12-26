@@ -32,11 +32,11 @@ use crate::notices::{
     DevicesResponse, DismissNoticeRequest, DismissNoticeResponse, PairRequest, PairResponse,
     PairingCodeResponse, RevokeDeviceResponse,
 };
+use crate::presets::{AgentColor, AgentIcon, PresetsResponse};
 use crate::programs::{
     ConfirmProgramRequest, ProgramOffer, SwitchApproverRequest, SwitchApproverResponse,
     TryProgramResponse,
 };
-use crate::roles::{AgentColor, AgentIcon, RolesResponse};
 use crate::shells::{
     CloseShellRequest, OpenShellRequest, RenameShellRequest, RestartShellRequest,
     ShellCommandResponse, ShellDecline, ShellPrompt, ShellReport, ShellsThemeRequest,
@@ -173,7 +173,7 @@ pub fn add_messages(generator: &mut SchemaGenerator) -> Result<Vec<String>, Stri
         generator.subschema_for::<RestartShellRequest>(),
         generator.subschema_for::<RespawnAgentRequest>(),
         generator.subschema_for::<RevokeDeviceResponse>(),
-        generator.subschema_for::<RolesResponse>(),
+        generator.subschema_for::<PresetsResponse>(),
         generator.subschema_for::<SendMessageRequest>(),
         generator.subschema_for::<SendMessageResponse>(),
         generator.subschema_for::<ShellCommandResponse>(),

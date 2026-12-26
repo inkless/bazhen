@@ -35,8 +35,8 @@ fn body(n: usize) -> String {
     format!("{n:012x}7000a{n:015x}")
 }
 
-fn given(f: &Fixture, task: &str, key: &str, agent: &AgentId, role: &str) {
-    let answer = assign_as(f, None, task, key, agent.as_str(), role);
+fn given(f: &Fixture, task: &str, key: &str, agent: &AgentId, preset: &str) {
+    let answer = assign_as(f, None, task, key, agent.as_str(), preset);
     assert_eq!(answer.0, 200, "{}", answer.1);
 }
 
@@ -84,8 +84,8 @@ fn lists_a_task_as_held_while_an_assignment_is_in_force_and_as_available_with_no
                         "shortId": "T-3",
                         "title": "Ship the release",
                         "holders": [
-                            { "agentId": f.to.as_str(), "role": "lead" },
-                            { "agentId": f.peer.as_str(), "role": "worker" },
+                            { "agentId": f.to.as_str(), "preset": "lead" },
+                            { "agentId": f.peer.as_str(), "preset": "worker" },
                         ],
                         "holderCount": 2,
                         "heldSince": view["lists"]["held"][0]["heldSince"],

@@ -1,15 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { Role, RolesResponse } from "./roles.ts";
+import { Preset, PresetsResponse } from "./presets.ts";
 
 describe("role schemas", () => {
   it("takes a role the user defined, and refuses one no file could be named", () => {
     expect(
-      ["reviewer", "qa-2", "Lead", "-x", "a".repeat(33)].map((r) => Role.safeParse(r).success),
+      ["reviewer", "qa-2", "Lead", "-x", "a".repeat(33)].map((r) => Preset.safeParse(r).success),
     ).toEqual([true, true, false, false, false]);
   });
 
   it("refuses a role list whose priority isn't a whole number", () => {
-    const role = {
+    const preset = {
       key: "worker",
       title: "Worker",
       description: "",
@@ -19,12 +19,12 @@ describe("role schemas", () => {
       prompt: "p",
       source: "builtin",
     };
-    expect(RolesResponse.safeParse({ roles: [role], problems: [], notices: [] }).success).toBe(
-      false,
-    );
     expect(
-      RolesResponse.safeParse({
-        roles: [{ ...role, priority: -1 }],
+      PresetsResponse.safeParse({ presets: [preset], problems: [], notices: [] }).success,
+    ).toBe(false);
+    expect(
+      PresetsResponse.safeParse({
+        presets: [{ ...preset, priority: -1 }],
         problems: [],
         notices: [],
       }).success,

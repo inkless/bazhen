@@ -555,7 +555,7 @@ describe("NeedsYouScreen", () => {
       taskId: wireId("task", n),
       shortId: null,
       title,
-      role: "worker",
+      preset: "worker",
     }));
     const fields = { openTasks: 3, assignmentCount: 3 };
     act(() => fake.view(tasks(), { fields, lists: { assignments } }));

@@ -14,7 +14,7 @@ describe("subtitleOf", () => {
   });
 
   it("gives an agent in no project by its directory, and one with no role as Plain", () => {
-    expect(subtitleOf(agentSummary({ role: null, project: null, harness: "codex" }))).toBe(
+    expect(subtitleOf(agentSummary({ preset: null, project: null, harness: "codex" }))).toBe(
       "Plain · No project · /home/ada/src/lark · Codex",
     );
   });
@@ -39,10 +39,10 @@ describe("summaryOf", () => {
       messages: [],
       messageCount: 0,
     };
-    const roles = [{ role: "lead" }, {}].map(
-      (labels) => summaryOf({ ...rest, card: wireCard({ labels }) }, null).role,
+    const presets = [{ role: "lead" }, {}].map(
+      (labels) => summaryOf({ ...rest, card: wireCard({ labels }) }, null).preset,
     );
-    expect(roles).toEqual(["lead", null]);
+    expect(presets).toEqual(["lead", null]);
   });
 });
 

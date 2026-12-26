@@ -27,7 +27,7 @@ fn state(reads: ViewReads<'_, '_>) -> Result<StateRows, ViewError> {
             "assignments",
             rows(
                 reads,
-                "SELECT id, task_id AS taskId, agent_session_id AS agentId, role,
+                "SELECT id, task_id AS taskId, agent_session_id AS agentId, role AS preset,
                    state, end_reason AS endReason
                  FROM assignments ORDER BY created_event_id",
             )?,

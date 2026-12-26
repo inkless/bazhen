@@ -261,7 +261,7 @@
           "id": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker",
+          "preset": "worker",
           "state": "ended",
           "endReason": "unassigned"
         },
@@ -269,7 +269,7 @@
           "id": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker",
+          "preset": "worker",
           "state": "active",
           "endReason": null
         }
@@ -558,7 +558,7 @@
           "id": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker",
+          "preset": "worker",
           "state": "ended",
           "endReason": "unassigned"
         }
@@ -3729,7 +3729,7 @@
           "id": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker",
+          "preset": "worker",
           "state": "active",
           "endReason": "unassigned"
         }
@@ -3750,7 +3750,7 @@
           "id": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker",
+          "preset": "worker",
           "state": "ended",
           "endReason": "unassigned"
         }
@@ -3771,7 +3771,7 @@
           "id": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker",
+          "preset": "worker",
           "state": "ended",
           "endReason": "unassigned"
         }
@@ -3792,7 +3792,7 @@
           "id": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker",
+          "preset": "worker",
           "state": "ended",
           "endReason": "completed"
         }
@@ -3813,7 +3813,7 @@
           "id": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker",
+          "preset": "worker",
           "state": "ended",
           "endReason": "task_finished"
         }
@@ -3834,7 +3834,7 @@
           "id": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker",
+          "preset": "worker",
           "state": "ended",
           "endReason": "agent_closed"
         }
@@ -3855,7 +3855,7 @@
           "id": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker",
+          "preset": "worker",
           "state": "ended",
           "endReason": "parent_ended"
         }
@@ -4247,7 +4247,7 @@
           "id": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker",
+          "preset": "worker",
           "state": "ended",
           "endReason": "unassigned",
           "fieldFromANewerDaemon": {
@@ -4258,7 +4258,7 @@
           "id": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker",
+          "preset": "worker",
           "state": "active",
           "endReason": null,
           "fieldFromANewerDaemon": {
@@ -4652,7 +4652,7 @@
           "id": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker",
+          "preset": "worker",
           "state": "ended",
           "endReason": "unassigned",
           "fieldFromANewerDaemon": {
@@ -5009,7 +5009,7 @@
           "id": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker",
+          "preset": "worker",
           "state": "ended",
           "endReason": "unassigned"
         },
@@ -5017,7 +5017,7 @@
           "id": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker",
+          "preset": "worker",
           "state": "active",
           "endReason": null
         }
@@ -5326,7 +5326,7 @@
           "id": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker",
+          "preset": "worker",
           "state": "ended",
           "endReason": "unassigned"
         },
@@ -5334,7 +5334,7 @@
           "id": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker",
+          "preset": "worker",
           "state": "active",
           "endReason": null
         }
@@ -5725,7 +5725,7 @@
           "id": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker",
+          "preset": "worker",
           "state": "ended",
           "endReason": "unassigned"
         },
@@ -5733,7 +5733,7 @@
           "id": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker",
+          "preset": "worker",
           "state": "active",
           "endReason": null
         }
@@ -6067,7 +6067,7 @@
           "id": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker",
+          "preset": "worker",
           "state": "ended",
           "endReason": "unassigned"
         },
@@ -6075,7 +6075,7 @@
           "id": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker",
+          "preset": "worker",
           "state": "active",
           "endReason": null
         }
@@ -6517,7 +6517,7 @@
           "id": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker",
+          "preset": "worker",
           "state": "ended",
           "endReason": "unassigned",
           "fieldFromANewerDaemon": {
@@ -6528,7 +6528,7 @@
           "id": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker",
+          "preset": "worker",
           "state": "active",
           "endReason": null,
           "fieldFromANewerDaemon": {
@@ -6856,7 +6856,7 @@
           "id": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker",
+          "preset": "worker",
           "state": "ended",
           "endReason": "unassigned"
         },
@@ -6864,7 +6864,7 @@
           "id": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "role": "worker",
+          "preset": "worker",
           "state": "active",
           "endReason": null
         }

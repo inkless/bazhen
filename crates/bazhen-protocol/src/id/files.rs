@@ -1015,6 +1015,26 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/PrefixView.json"),
     ),
     (
+        "Preset.json",
+        include_str!("../../../../packages/protocol/schema/Preset.json"),
+    ),
+    (
+        "PresetDefinition.json",
+        include_str!("../../../../packages/protocol/schema/PresetDefinition.json"),
+    ),
+    (
+        "PresetProblem.json",
+        include_str!("../../../../packages/protocol/schema/PresetProblem.json"),
+    ),
+    (
+        "PresetSource.json",
+        include_str!("../../../../packages/protocol/schema/PresetSource.json"),
+    ),
+    (
+        "PresetsResponse.json",
+        include_str!("../../../../packages/protocol/schema/PresetsResponse.json"),
+    ),
+    (
         "ProgramChangeRow.json",
         include_str!("../../../../packages/protocol/schema/ProgramChangeRow.json"),
     ),
@@ -1205,26 +1225,6 @@ pub(super) const FILES: &[(&str, &str)] = &[
     (
         "RevokeDeviceResponse.json",
         include_str!("../../../../packages/protocol/schema/RevokeDeviceResponse.json"),
-    ),
-    (
-        "Role.json",
-        include_str!("../../../../packages/protocol/schema/Role.json"),
-    ),
-    (
-        "RoleDefinition.json",
-        include_str!("../../../../packages/protocol/schema/RoleDefinition.json"),
-    ),
-    (
-        "RoleProblem.json",
-        include_str!("../../../../packages/protocol/schema/RoleProblem.json"),
-    ),
-    (
-        "RoleSource.json",
-        include_str!("../../../../packages/protocol/schema/RoleSource.json"),
-    ),
-    (
-        "RolesResponse.json",
-        include_str!("../../../../packages/protocol/schema/RolesResponse.json"),
     ),
     (
         "RunningHolder.json",

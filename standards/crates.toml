@@ -409,7 +409,7 @@ bazhen-work = """\
   the work layer: the AI workflow, which joins the daemon in its binary and which the core never \
   builds"""
 bazhen-work-config = """\
-  the work layer's configuration: its roles and prompts, read from files and checked; kept apart \
+  the work layer's configuration: its presets and prompts, read from files and checked; kept apart \
   from the work layer so its fuzz targets build none of the daemon"""
 bazhen-xtask = "the repository's own commands, run as cargo xtask"
 
@@ -418,7 +418,8 @@ bazhen-xtask = "the repository's own commands, run as cargo xtask"
 # that way. Held to main: a word is never dropped.
 [WORKFLOW_WORDS]
 task = "tasks and the commands, waits and fields on them"
-role = "roles, which the work layer loads from configuration"
+role = "the former name of presets"
+preset = "presets, which the work layer loads from configuration"
 project = "projects, which a session carries only as a label"
 assign = "assignments of a task to an agent"
 delegat = "delegation from one agent to another"
@@ -439,18 +440,18 @@ fleet = "the fleet: its prompt, and agents seen as a team on tasks"
   the notebook's folder: the work layer's to place and serve"""
 "bazhen-core".names = [
   "ActiveAssignment",
-  "role",
-  "RoleBook",
-  "roles",
+  "preset",
+  "PresetBook",
+  "presets",
   "task",
   "TaskRefused",
   "TaskView",
 ]
 "bazhen-core".why = """\
-  tasks, assignments and the built-in roles' rules, which move to the work layer"""
+  tasks, assignments and the built-in presets, which move to the work layer"""
 "bazhen-daemon".names = ["assignment", "HANDOFF", "Handoff", "notebook", "project", "tasks"]
 "bazhen-daemon".why = """\
-  task commands and their mail, delegation, escalation, handoffs, the fleet prompt, roles and an \
+  task commands and their mail, delegation, escalation, handoffs, the fleet prompt, presets and an \
   agent's project, which move to the work layer"""
 "bazhen-protocol".names = [
   "AddTaskNoteRequest",
@@ -463,10 +464,10 @@ fleet = "the fleet: its prompt, and agents seen as a team on tasks"
   "AssignmentId",
   "assignments",
   "AssignmentState",
-  "BUILTIN_ROLES",
+  "BUILTIN_PRESETS",
   "CreateTaskRequest",
   "CreateTaskResponse",
-  "DEFAULT_ROLE",
+  "DEFAULT_PRESET",
   "delegated_from",
   "EscalateRequest",
   "EscalateResponse",
@@ -484,13 +485,13 @@ fleet = "the fleet: its prompt, and agents seen as a team on tasks"
   "NewTaskTitle",
   "parent_task_id",
   "project",
-  "Role",
-  "role",
-  "RoleDefinition",
-  "RoleProblem",
-  "roles",
-  "RoleSource",
-  "RolesResponse",
+  "Preset",
+  "preset",
+  "PresetDefinition",
+  "PresetProblem",
+  "presets",
+  "PresetSource",
+  "PresetsResponse",
   "subtasks",
   "Task",
   "TASK_BRIEF_MAX_CHARS",
@@ -517,7 +518,7 @@ fleet = "the fleet: its prompt, and agents seen as a team on tasks"
   "Unassigned",
 ]
 "bazhen-protocol".why = """\
-  the task, assignment and role wire, and the task fields on agents and events, which leave for \
+  the task, assignment and preset wire, and the task fields on agents and events, which leave for \
   the work layer's own"""
 "bazhen-store".names = ["project", "task_id"]
 "bazhen-store".why = """\
@@ -563,3 +564,19 @@ attention_items = { columns = ["task_id"], why = """\
 # check names it to drop. A change that adds, changes or removes any entry here drops every one,
 # and a change that drops a renamed name from WORKFLOW_NAMED drops its entry too.
 [WORKFLOW_RENAMED]
+
+[WORKFLOW_RENAMED.bazhen-core]
+PresetBook = { was = "RoleBook", why = "roles are presets now" }
+preset = { was = "role", why = "roles are presets now" }
+presets = { was = "roles", why = "roles are presets now" }
+
+[WORKFLOW_RENAMED.bazhen-protocol]
+BUILTIN_PRESETS = { was = "BUILTIN_ROLES", why = "roles are presets now" }
+DEFAULT_PRESET = { was = "DEFAULT_ROLE", why = "roles are presets now" }
+Preset = { was = "Role", why = "roles are presets now" }
+preset = { was = "role", why = "roles are presets now" }
+PresetDefinition = { was = "RoleDefinition", why = "roles are presets now" }
+PresetProblem = { was = "RoleProblem", why = "roles are presets now" }
+presets = { was = "roles", why = "roles are presets now" }
+PresetSource = { was = "RoleSource", why = "roles are presets now" }
+PresetsResponse = { was = "RolesResponse", why = "roles are presets now" }

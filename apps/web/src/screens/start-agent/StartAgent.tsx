@@ -2,7 +2,7 @@ import type {
   HarnessId,
   HarnessModel,
   PermissionMode,
-  RoleDefinition,
+  PresetDefinition,
   StartPhase,
 } from "@bazhen/protocol/web";
 import { Button } from "@bazhen/web-ui/Button.tsx";
@@ -25,12 +25,12 @@ import type { Conversation } from "../../subjects/conversations.ts";
 import { type ReadLaunchers, useLaunchers } from "../../subjects/launchers.ts";
 import { useProjectRows } from "../../subjects/projects.ts";
 import { refusalOf } from "../../subjects/refusal.ts";
-import { useRoles } from "../../subjects/roles.ts";
+import { usePresets } from "../../subjects/presets.ts";
 import { useLastRoom } from "../../terminal/last-room.ts";
 import { harnessName, MAY_WAIT_FOR_SIGN_IN } from "../agent/agent.ts";
 import { CommandOf } from "../agent/LauncherWords.tsx";
 import { checkAgentName } from "../agent/RenameAgent.tsx";
-import { RoleIcon } from "../fleet/RoleIcon.tsx";
+import { PresetIcon } from "../fleet/PresetIcon.tsx";
 import { failureOf } from "../needs-you/NeedRowView.tsx";
 import { useKeyOf } from "../request-key.ts";
 import { FolderField, Problem, showWhole } from "./fields.tsx";
@@ -99,12 +99,12 @@ interface Refused {
 /**
  * The field a refusal of `launch` is about, as near as the daemon's code tells: only a name taken
  * conflicts, and once the name is checked only the folder can be invalid, or a project that has
- * gone, which the refusal then says by name, under the folder. Or the role or launcher, if one is asked for and has gone since it was read, so then it is said of the start as a whole.
+ * gone, which the refusal then says by name, under the folder. Or the preset or launcher, if one is asked for and has gone since it was read, so then it is said of the start as a whole.
  */
 function aboutOf(error: unknown, launch: AgentLaunch): About {
   const { code } = refusalOf(error);
   if (code === "invalid_request") {
-    return launch.role === undefined && launch.launcher === undefined ? "directory" : null;
+    return launch.preset === undefined && launch.launcher === undefined ? "directory" : null;
   }
   return code === "conflict" && launch.name !== undefined ? "name" : null;
 }
@@ -157,42 +157,44 @@ function useStart({ onStarted, onGone, onLauncherChanged }: StartEvents) {
   return { start, pending, refused, forgetRefusal: () => setRefused(null) };
 }
 
-/** The choice of no role, which no role's key can be. */
-const PLAIN: Pick<RoleDefinition, "key" | "title" | "description" | "icon" | "color"> = {
+/** The choice of no preset, which no preset's key can be. */
+const PLAIN: Pick<PresetDefinition, "key" | "title" | "description" | "icon" | "color"> = {
   key: "",
   title: "Plain",
-  description: "No role, and no instructions from Bazhen. For a quick question or another repo.",
+  description: "No preset, and no instructions from Bazhen. For a quick question or another repo.",
   icon: null,
   color: null,
 };
 
-/** The role an agent of a project starts in unless the person picks another. */
-const PROJECT_ROLE = "worker";
+/** The preset an agent of a project starts in unless the person picks another. */
+const PROJECT_PRESET = "worker";
 
 /**
- * The role picked, or else the default: Plain for No project, and Worker for a project.
+ * The preset picked, or else the default: Plain for No project, and Worker for a project.
  */
-function useRoleChoice(isOpen: boolean, isNone: boolean) {
-  const { read, readAgain } = useRoles(isOpen);
+function usePresetChoice(isOpen: boolean, isNone: boolean) {
+  const { read, readAgain } = usePresets(isOpen);
   const [picked, pick] = useState<string | null>(null);
-  const roles = [...(read.status === "ready" ? read.roles : []), PLAIN];
-  const key = picked ?? (isNone ? PLAIN.key : PROJECT_ROLE);
-  const role = roles.find((one) => one.key === key) ?? (read.status === "loading" ? null : PLAIN);
-  const why = read.status === "failed" ? `Couldn't read the roles: ${failureOf(read.error)}` : null;
+  const presets = [...(read.status === "ready" ? read.presets : []), PLAIN];
+  const key = picked ?? (isNone ? PLAIN.key : PROJECT_PRESET);
+  const preset =
+    presets.find((one) => one.key === key) ?? (read.status === "loading" ? null : PLAIN);
+  const why =
+    read.status === "failed" ? `Couldn't read the presets: ${failureOf(read.error)}` : null;
   /** Whether the person picked it, and it isn't the project's own. */
-  const isPicked = role !== null && role.key === picked;
+  const isPicked = preset !== null && preset.key === picked;
   const isReading = read.status === "loading";
-  return { roles, role, isPicked, isReading, why, pick, readAgain };
+  return { presets, preset, isPicked, isReading, why, pick, readAgain };
 }
 
-interface RoleFieldProps extends ReturnType<typeof useRoleChoice> {
+interface PresetFieldProps extends ReturnType<typeof usePresetChoice> {
   readonly id: string;
   readonly isDisabled: boolean;
 }
 
 /**
- * Scrolls `list` alone, and no further than it takes to show its checked role whole: from where it
- * is for a role the person picked, and else from its top, so the roles above it show if they fit.
+ * Scrolls `list` alone, and no further than it takes to show its checked preset whole: from where it
+ * is for a preset the person picked, and else from its top, so the presets above it show if they fit.
  */
 function showChecked(list: HTMLElement, isPicked: boolean) {
   const row = list.querySelector(":checked")?.closest("label");
@@ -206,13 +208,13 @@ function showChecked(list: HTMLElement, isPicked: boolean) {
   else if (below > 0) list.scrollTop += below;
 }
 
-/** The role list's ref, which keeps the role of `key` in view as it is chosen and as the list shrinks. */
+/** The preset list's ref, which keeps the preset of `key` in view as it is chosen and as the list shrinks. */
 function useCheckedInView(key: string | undefined, isPicked: boolean) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const list = ref.current;
     if (list === null || key === undefined) return undefined;
-    // It reports once as it starts, which shows the role just chosen.
+    // It reports once as it starts, which shows the preset just chosen.
     const observer = new ResizeObserver(() => showChecked(list, isPicked));
     observer.observe(list);
     return () => observer.disconnect();
@@ -220,35 +222,35 @@ function useCheckedInView(key: string | undefined, isPicked: boolean) {
   return ref;
 }
 
-function RoleField({ id, isDisabled, ...choice }: RoleFieldProps) {
-  const { roles, role, isPicked, isReading, why, pick, readAgain } = choice;
-  const list = useCheckedInView(role?.key, isPicked);
+function PresetField({ id, isDisabled, ...choice }: PresetFieldProps) {
+  const { presets, preset, isPicked, isReading, why, pick, readAgain } = choice;
+  const list = useCheckedInView(preset?.key, isPicked);
   return (
     <>
-      <fieldset className="start-agent-roles start-agent-group" disabled={isDisabled}>
-        <legend>Role</legend>
-        <div ref={list} className="start-agent-role-list">
-          {roles.map(({ key, title, description, icon, color }) => (
-            <label key={key} className="start-agent-role picks">
+      <fieldset className="start-agent-presets start-agent-group" disabled={isDisabled}>
+        <legend>Start as</legend>
+        <div ref={list} className="start-agent-preset-list">
+          {presets.map(({ key, title, description, icon, color }) => (
+            <label key={key} className="start-agent-preset picks">
               <input
                 type="radio"
                 name={id}
                 value={key}
-                checked={key === role?.key}
+                checked={key === preset?.key}
                 onChange={() => pick(key)}
               />
-              <span className="start-agent-role-title">
-                <RoleIcon role={{ icon, color }} />
+              <span className="start-agent-preset-title">
+                <PresetIcon preset={{ icon, color }} />
                 {title}
               </span>{" "}
-              <span className="start-agent-role-description">{description}</span>
+              <span className="start-agent-preset-description">{description}</span>
             </label>
           ))}
         </div>
       </fieldset>
       {isReading && (
         <p className="start-agent-hint" role="status">
-          Reading the roles…
+          Reading the presets…
         </p>
       )}
       <Problem id={`${id}-problem`} why={why} />
@@ -257,12 +259,12 @@ function RoleField({ id, isDisabled, ...choice }: RoleFieldProps) {
           size="sm"
           isDisabled={isDisabled}
           onPress={() => {
-            // The button goes as the roles are read, so focus goes to the ones there are.
+            // The button goes as the presets are read, so focus goes to the ones there are.
             list.current?.querySelector<HTMLElement>("input")?.focus();
             readAgain();
           }}
         >
-          Read the roles again
+          Read the presets again
         </Button>
       )}
     </>
@@ -384,10 +386,10 @@ function StartForm({ isOpen, onOpenChange, onStarted, project: startsIn }: Start
   const cwd = project.folder ?? directory.trim();
   /** Whether Directory takes focus as it is drawn: not when it is back for another project. */
   const [takesFocus, setTakesFocus] = useState(project.isNone);
-  const roleChoice = useRoleChoice(isOpen, project.isNone);
-  const { role } = roleChoice;
+  const presetChoice = usePresetChoice(isOpen, project.isNone);
+  const { preset } = presetChoice;
   const isUsable = startWith.problem === null;
-  const canStart = cwd !== "" && role !== null && isUsable;
+  const canStart = cwd !== "" && preset !== null && isUsable;
   const preview = useStartPreview(isOpen ? cwd : "", project.project);
   const defaultName = preview.name;
   /** Each harness has conversations of its own in each folder, so one picked holds there alone. */
@@ -397,7 +399,7 @@ function StartForm({ isOpen, onOpenChange, onStarted, project: startsIn }: Start
   const refusalFor = (about: About) =>
     refused !== null && refused.about === about ? refused.why : null;
   const folderProblem = preview.refusal === null ? null : failureOf(preview.refusal);
-  /** A start in a role is refused for its folder in the same words. */
+  /** A start from a preset is refused for its folder in the same words. */
   const isOfFolder = folderProblem !== null && refusalFor(null) === folderProblem;
   const saysFolder = project.folder !== undefined || leftDirectory || isOfFolder;
   const directoryProblem = refusalFor("directory") ?? (saysFolder ? folderProblem : null);
@@ -431,7 +433,7 @@ function StartForm({ isOpen, onOpenChange, onStarted, project: startsIn }: Start
       ...(launcher?.digest ? { launcherDigest: launcher.digest } : {}),
       cwd,
       project: project.project,
-      ...(role.key === PLAIN.key ? { instructions: "none" as const } : { role: role.key }),
+      ...(preset.key === PLAIN.key ? { instructions: "none" as const } : { preset: preset.key }),
       ...(model === null ? {} : { model: model.id }),
       ...(mode === null ? {} : { permissionMode: mode }),
       ...(continued === null ? {} : { session: continued.id }),
@@ -443,7 +445,7 @@ function StartForm({ isOpen, onOpenChange, onStarted, project: startsIn }: Start
   const summary = [
     name.trim() || defaultName,
     startWith.name,
-    role?.title,
+    preset?.title,
     model === null ? null : `model: ${modelLabel(model, modelsOf(startWith, models))}`,
     mode === null ? null : `permissions: ${modeName(harness, mode)}`,
     continued === null ? null : "past conversation",
@@ -550,7 +552,7 @@ function StartForm({ isOpen, onOpenChange, onStarted, project: startsIn }: Start
           isDisabled={pending}
           onChoose={setPickedStart}
         />
-        <RoleField {...roleChoice} id={`${id}-role`} isDisabled={pending} />
+        <PresetField {...presetChoice} id={`${id}-preset`} isDisabled={pending} />
         <label className="start-agent-field start-agent-group">
           <span className="start-agent-label">Name</span>
           <input

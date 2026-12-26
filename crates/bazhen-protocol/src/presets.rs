@@ -1,22 +1,22 @@
-//! Roles, as their files define them.
+//! Presets, as their files define them.
 
 use serde::{Deserialize, Serialize};
 
-use crate::names::Role;
+use crate::names::Preset;
 
-/// The roles Bazhen ships a definition of, in the order a client lists them. A user's file may
+/// The presets Bazhen ships a definition of, in the order a client lists them. A user's file may
 /// replace any, but none goes away.
-pub const BUILTIN_ROLES: [&str; 3] = ["lead", "worker", "reviewer"];
+pub const BUILTIN_PRESETS: [&str; 3] = ["lead", "worker", "reviewer"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "lowercase")]
-pub enum RoleSource {
+pub enum PresetSource {
     Builtin,
     User,
 }
 
-/// The picture a client may draw beside an agent started in a role.
+/// The picture a client may draw beside an agent started from a preset.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "lowercase")]
@@ -89,12 +89,12 @@ impl AgentColor {
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(remote = "RoleDefinition", rename_all = "camelCase")]
-pub struct RoleDefinition {
-    pub key: Role,
+#[serde(remote = "PresetDefinition", rename_all = "camelCase")]
+pub struct PresetDefinition {
+    pub key: Preset,
     pub title: String,
     pub description: String,
-    /// Where a client lists the role's agents among the others: the higher, the nearer the top.
+    /// Where a client lists the preset's agents among the others: the higher, the nearer the top.
     #[serde(default)]
     #[cfg_attr(
         feature = "schema",
@@ -109,13 +109,13 @@ pub struct RoleDefinition {
     #[serde(default)]
     pub color: Option<String>,
     pub prompt: String,
-    pub source: RoleSource,
+    pub source: PresetSource,
 }
 
-/// A role's prompt is text an agent is told: it shows only how long it is.
-impl std::fmt::Debug for RoleDefinition {
+/// A preset's prompt is text an agent is told: it shows only how long it is.
+impl std::fmt::Debug for PresetDefinition {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("RoleDefinition")
+        f.debug_struct("PresetDefinition")
             .field("key", &self.key)
             .field("title", &self.title)
             .field("description", &self.description)
@@ -128,29 +128,29 @@ impl std::fmt::Debug for RoleDefinition {
     }
 }
 
-/// A role or prompt file that was skipped, or taken with a notice, and why. Agents may read it, so
+/// A preset or prompt file that was skipped, or taken with a notice, and why. Agents may read it, so
 /// it names a file, a line and a fixed kind of problem, and never quotes what a person wrote.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(remote = "RoleProblem")]
-pub struct RoleProblem {
+#[serde(remote = "PresetProblem")]
+pub struct PresetProblem {
     pub file: String,
     pub problem: String,
 }
 
-/// `GET /v1/roles`.
+/// `GET /v1/presets`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(remote = "RolesResponse")]
-pub struct RolesResponse {
-    pub roles: Vec<RoleDefinition>,
+#[serde(remote = "PresetsResponse")]
+pub struct PresetsResponse {
+    pub presets: Vec<PresetDefinition>,
     /// Each file that wasn't taken, and why.
-    pub problems: Vec<RoleProblem>,
+    pub problems: Vec<PresetProblem>,
     /// Each file taken as written that a human may not have meant to write so.
-    pub notices: Vec<RoleProblem>,
+    pub notices: Vec<PresetProblem>,
 }
 
-crate::object::objects!(RoleDefinition, RoleProblem, RolesResponse,);
+crate::object::objects!(PresetDefinition, PresetProblem, PresetsResponse,);
 
 #[cfg(test)]
 mod tests {
@@ -169,24 +169,24 @@ mod tests {
 
     #[test]
     fn reads_a_role_whose_priority_icon_or_color_is_missing_or_from_another_version() {
-        let role = |listed: &str| {
+        let preset = |listed: &str| {
             let text = format!(
                 r#"{{"key": "lead", "title": "Lead", "description": "", {listed}
                 "prompt": "Lead it.", "source": "user"}}"#
             );
-            let role: RoleDefinition = serde_json::from_str(&text).unwrap();
-            (role.priority, role.icon, role.color)
+            let preset: PresetDefinition = serde_json::from_str(&text).unwrap();
+            (preset.priority, preset.icon, preset.color)
         };
-        assert_eq!(role(""), (0, None, None));
+        assert_eq!(preset(""), (0, None, None));
         assert_eq!(
-            role(r#""priority": 5, "icon": "rocket", "color": "teal","#),
+            preset(r#""priority": 5, "icon": "rocket", "color": "teal","#),
             (5, Some("rocket".to_owned()), Some("teal".to_owned()))
         );
     }
 
     #[test]
     fn a_role_shows_how_long_its_prompt_is_but_never_the_prompt() {
-        let value: RoleDefinition = serde_json::from_str(
+        let value: PresetDefinition = serde_json::from_str(
             r#"{
                 "key": "lead",
                 "title": "Lead",

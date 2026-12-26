@@ -549,7 +549,10 @@ describe("TaskPage", () => {
   it("says who wrote each note, in what role, which hands it over, and how long ago", () => {
     const { texts } = page(
       readTask({
-        notes: [noteRow(1, { agentId: LARK.id, role: "worker", text: "Over to you." }), noteRow(2)],
+        notes: [
+          noteRow(1, { agentId: LARK.id, preset: "worker", text: "Over to you." }),
+          noteRow(2),
+        ],
       }),
     );
     expect([texts(".task-note-who"), texts(".task-age"), texts(".task-note .md")]).toEqual([

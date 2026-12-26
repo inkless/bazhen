@@ -552,3 +552,28 @@ fn refuses_a_message_it_cant_read_and_goes_on() -> Res<()> {
     assert_eq!((ran.code, ran.stderr.as_str()), (0, ""));
     Ok(())
 }
+
+#[test]
+fn a_call_in_the_words_from_before_presets_is_told_the_ones_there_are_now() -> Res<()> {
+    let s = Scene::new()?;
+    bound(&s, AGENT)?;
+    let start = json!({ "title": "t", "brief": "b", "launch": "codex", "role": "worker" });
+    let served = serve(
+        &s,
+        Some("ask"),
+        &[
+            call(1, Some(THREAD), "tasks_create", &start),
+            call(2, Some(THREAD), "roles_list", &json!({})),
+        ],
+        &[],
+    )?;
+    let told = |now: &str| (now.to_owned(), true);
+    assert_eq!(
+        [served.tool(1)?, served.tool(2)?],
+        [
+            told("tasks_create takes no argument role: roles are presets now, so name one with as"),
+            told("no tool roles_list here: roles are presets now, so call presets_list"),
+        ]
+    );
+    Ok(())
+}

@@ -436,6 +436,11 @@ fn adds_to_v1_state_the_tasks_and_assignments_the_typescript_store_snapshotted_o
             assert!(row.remove(dropped).is_some(), "{section}'s {dropped}");
         }
     }
+    for row in want["assignments"].as_array_mut().unwrap() {
+        let row = row.as_object_mut().unwrap();
+        let preset = row.remove("role").expect("the key a preset had");
+        row.insert("preset".to_owned(), preset);
+    }
     // The short id and who made it are the layer's own since the fixture was frozen.
     let since: Vec<[Option<Value>; 2]> = state["tasks"]
         .as_array_mut()

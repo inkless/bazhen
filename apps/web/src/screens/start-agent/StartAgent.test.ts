@@ -8,7 +8,7 @@ import { type Project, ProjectsProvider, useProjects } from "../../shell/project
 import { type Groups, projectsBody, rowsBody } from "../../shell/projects.fixture.ts";
 import { keepLastRoom } from "../../terminal/last-room.ts";
 import { StreamsContext } from "../../terminal/streams.ts";
-import { roleDefinition, rolesAnswer } from "../../subjects/roles.fixture.ts";
+import { presetDefinition, presetsAnswer } from "../../subjects/presets.fixture.ts";
 import { fakeStreams } from "../../terminal/terminal.fixture.ts";
 import { StartAgent } from "./StartAgent.tsx";
 
@@ -65,25 +65,25 @@ const Page = () => createElement(ProjectsProvider, null, createElement(Opened));
 
 const noAnswer = () => refused("unavailable", "");
 
-const ROLES = rolesAnswer([roleDefinition("lead"), roleDefinition("worker")]);
+const PRESETS = presetsAnswer([presetDefinition("lead"), presetDefinition("worker")]);
 
-const LAUNCH = /^\/v1\/(?:roles\/[^/]+\/)?agents$/;
+const LAUNCH = /^\/v1\/(?:presets\/[^/]+\/)?agents$/;
 
 /**
- * Draws the page; each launch is answered by `reply`, the roles by `roles`, the launchers by
+ * Draws the page; each launch is answered by `reply`, the presets by `presets`, the launchers by
  * `launchers`, and all else by `others`, given its path.
  */
 function open(
   reply: () => unknown,
   others: (path: string) => unknown = noAnswer,
-  roles: () => unknown = () => ROLES,
+  presets: () => unknown = () => PRESETS,
   launchers: () => unknown = () => ({ launchers: [], problem: null }),
 ) {
   window.history.replaceState(null, "", "/needs-you");
   const answer = (path: string) => {
     if (LAUNCH.test(path)) return reply();
     if (path === "/v1/launchers") return launchers();
-    return path === "/v1/roles" ? roles() : others(path);
+    return path === "/v1/presets" ? presets() : others(path);
   };
   const page = mount(answer, null);
   const streams = fakeStreams({ screen: "" });
@@ -95,7 +95,7 @@ function open(
 
 /** The path of a view it read once. */
 const viewRead = (s: ReturnType<typeof open>["fake"]["sent"][number]) =>
-  s.type === "get" && !["/v1/roles", "/v1/launchers"].includes(s.path) ? [s.path] : [];
+  s.type === "get" && !["/v1/presets", "/v1/launchers"].includes(s.path) ? [s.path] : [];
 
 const field = (label: string) =>
   [...document.querySelectorAll("label")]
@@ -192,9 +192,9 @@ const stopped = ({ sent, reads }: ReturnType<typeof open>["fake"]) =>
     .flatMap((s) => (s.type === "get" ? [s.path] : []))
     .filter((_, i) => reads[i]?.signal?.aborted);
 
-/** What the dialog says of the roles while it reads them. */
-const rolesWait = () =>
-  document.querySelector('.start-agent-roles ~ .start-agent-hint[role="status"]')?.textContent;
+/** What the dialog says of the presets while it reads them. */
+const presetsWait = () =>
+  document.querySelector('.start-agent-presets ~ .start-agent-hint[role="status"]')?.textContent;
 
 /** What the dialog says its start waits on. */
 const waitsOn = () => document.querySelector('.start-agent-wait[role="status"]')?.textContent;
@@ -214,17 +214,17 @@ async function choose(name: string) {
   });
 }
 
-const roles = () => [...document.querySelectorAll<HTMLInputElement>(".start-agent-role input")];
-const role = () => roles().find((input) => input.checked)?.value;
-const pickRole = (key: string) =>
+const presets = () => [...document.querySelectorAll<HTMLInputElement>(".start-agent-preset input")];
+const preset = () => presets().find((input) => input.checked)?.value;
+const pickPreset = (key: string) =>
   act(() =>
-    roles()
+    presets()
       .find((input) => input.value === key)
       ?.click(),
   );
 
-/** Lays the role list out, `height` tall over rows of 50px; `resize` changes that and says so. */
-function layRoles(height: number) {
+/** Lays the preset list out, `height` tall over rows of 50px; `resize` changes that and says so. */
+function layPresets(height: number) {
   const size = { height };
   const watched = new Map<Element, () => void>();
   vi.stubGlobal(
@@ -236,7 +236,7 @@ function layRoles(height: number) {
         this.#seen = seen;
       }
       observe(element: Element) {
-        if (!element.matches(".start-agent-role-list")) return;
+        if (!element.matches(".start-agent-preset-list")) return;
         this.#mine.add(element);
         watched.set(element, this.#seen);
         this.#seen();
@@ -247,8 +247,8 @@ function layRoles(height: number) {
     },
   );
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
-    if (this.matches(".start-agent-role-list")) return new DOMRect(0, 0, 500, size.height);
-    const row = [...document.querySelectorAll(".start-agent-role")].indexOf(this);
+    if (this.matches(".start-agent-preset-list")) return new DOMRect(0, 0, 500, size.height);
+    const row = [...document.querySelectorAll(".start-agent-preset")].indexOf(this);
     return new DOMRect(0, row * 50 - (this.parentElement?.scrollTop ?? 0), 500, 50);
   });
   return {
@@ -256,7 +256,7 @@ function layRoles(height: number) {
       size.height = to;
       for (const seen of watched.values()) seen();
     },
-    scrolled: () => document.querySelector(".start-agent-role-list")?.scrollTop,
+    scrolled: () => document.querySelector(".start-agent-preset-list")?.scrollTop,
   };
 }
 
@@ -574,11 +574,11 @@ describe("StartAgent", () => {
   });
 
   it("shows the roles above a project's own from the top, where they fit with it", async () => {
-    const { resize, scrolled } = layRoles(100);
+    const { resize, scrolled } = layPresets(100);
     const { fake } = open(() => STARTED);
     fleet(fake, [["lark", []]]);
     await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
-    // The roles read since it opened make the list taller, which the page would say.
+    // The presets read since it opened make the list taller, which the page would say.
     resize(100);
     const none = scrolled();
     await choose("lark");
@@ -588,15 +588,15 @@ describe("StartAgent", () => {
   });
 
   it("keeps the chosen role in view as the role list shrinks and as another is chosen", async () => {
-    const { resize, scrolled } = layRoles(150);
+    const { resize, scrolled } = layPresets(150);
     open(() => STARTED);
     await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
     const whole = scrolled();
     resize(100);
     const shrunk = scrolled();
-    pickRole("worker");
+    pickPreset("worker");
     const shown = scrolled();
-    pickRole("lead");
+    pickPreset("lead");
     expect({ whole, shrunk, shown, up: scrolled() }).toEqual({
       whole: 0,
       shrunk: 50,
@@ -613,7 +613,12 @@ describe("StartAgent", () => {
     await press("Start");
     expect([where, launches().map((l) => [l.path, l.body])]).toEqual([
       "Starts in /made/lark",
-      [["/v1/roles/worker/agents", { harness: "claude-code", cwd: "/made/lark", project: "lark" }]],
+      [
+        [
+          "/v1/presets/worker/agents",
+          { harness: "claude-code", cwd: "/made/lark", project: "lark" },
+        ],
+      ],
     ]);
   });
 
@@ -633,13 +638,13 @@ describe("StartAgent", () => {
   });
 
   it("says a start in a role was refused of the start, not of Directory", async () => {
-    open(() => refused("invalid_request", "no role is defined as worker"));
+    open(() => refused("invalid_request", "no preset is defined as worker"));
     await settled();
-    pickRole("worker");
+    pickPreset("worker");
     type("Directory", "~/src/lark");
     await press("Start");
     expect([alerts(), wrong("Directory")]).toEqual([
-      ["no role is defined as worker"],
+      ["no preset is defined as worker"],
       ["false", null],
     ]);
   });
@@ -647,12 +652,12 @@ describe("StartAgent", () => {
   it("starts an agent of no project in any role picked", async () => {
     const { launches } = open(() => STARTED);
     await settled();
-    pickRole("lead");
+    pickPreset("lead");
     type("Directory", "~/src/lark");
     await press("Start");
     expect(launches().map((l) => [l.path, l.body])).toEqual([
       [
-        "/v1/roles/lead/agents",
+        "/v1/presets/lead/agents",
         { harness: "claude-code", cwd: "~/src/lark", project: { none: true } },
       ],
     ]);
@@ -663,11 +668,11 @@ describe("StartAgent", () => {
     open(
       () => STARTED,
       noAnswer,
-      () => rolesAnswer([roleDefinition("lead"), roleDefinition("worker", marked)]),
+      () => presetsAnswer([presetDefinition("lead"), presetDefinition("worker", marked)]),
     );
     await settled();
-    const icons = roles().map((input) => {
-      const icon = input.parentElement?.querySelector<HTMLElement>(".role-icon");
+    const icons = presets().map((input) => {
+      const icon = input.parentElement?.querySelector<HTMLElement>(".preset-icon");
       return [input.value, icon?.dataset["color"]];
     });
     expect(icons).toEqual([
@@ -681,14 +686,14 @@ describe("StartAgent", () => {
     const { fake } = open(() => STARTED);
     await settled();
     fleet(fake, [["lark", [1]]]);
-    const seen = [role()];
+    const seen = [preset()];
     await choose("lark");
-    seen.push(role());
+    seen.push(preset());
     await choose("No project");
-    seen.push(role());
-    pickRole("worker");
+    seen.push(preset());
+    pickPreset("worker");
     await choose("lark");
-    seen.push(role());
+    seen.push(preset());
     expect(seen).toEqual(["", "worker", "", "worker"]);
   });
 
@@ -696,7 +701,7 @@ describe("StartAgent", () => {
     const { fake, launches } = open(() => STARTED);
     fleet(fake, [["lark", [1, 2]]]);
     await choose("lark");
-    pickRole("");
+    pickPreset("");
     await press("Start");
     expect(launches().map((l) => [l.path, l.body])).toEqual([
       [
@@ -714,14 +719,14 @@ describe("StartAgent", () => {
     pickMode("Plan only");
     const said = summary();
     await press("Start");
-    pickRole("worker");
+    pickPreset("worker");
     await press("Start");
     expect([offered, said, launches().map((l) => [l.path, l.body])]).toEqual([
       ["Default", "Ask first", "Accept edits", "Plan only"],
       expect.stringContaining("Plain · permissions: Plan only"),
       [
         ["/v1/agents", expect.objectContaining({ permissionMode: "plan" })],
-        ["/v1/roles/worker/agents", expect.objectContaining({ permissionMode: "plan" })],
+        ["/v1/presets/worker/agents", expect.objectContaining({ permissionMode: "plan" })],
       ],
     ]);
   });
@@ -800,7 +805,7 @@ describe("StartAgent", () => {
     await press("Fewer options");
     const said = summary();
     await press("Start");
-    pickRole("worker");
+    pickPreset("worker");
     await press("More");
     const shown = document.querySelector("select")?.value;
     await press("Start");
@@ -809,7 +814,7 @@ describe("StartAgent", () => {
       "opus",
       [
         ["/v1/agents", expect.objectContaining({ model: "opus" })],
-        ["/v1/roles/worker/agents", expect.objectContaining({ model: "opus" })],
+        ["/v1/presets/worker/agents", expect.objectContaining({ model: "opus" })],
       ],
     ]);
     expect(modelReads(fake)).toBe(1);
@@ -1192,7 +1197,7 @@ describe("StartAgent", () => {
       () => refused("internal", "no config folder"),
     );
     await settled();
-    const said = [alerts(), roles().length];
+    const said = [alerts(), presets().length];
     type("Directory", "~/src/lark");
     await press("Start");
     expect([...said, launches().map((l) => l.path)]).toEqual([
@@ -1209,10 +1214,10 @@ describe("StartAgent", () => {
       () => new Promise(() => undefined),
     );
     await settled();
-    const said = rolesWait();
+    const said = presetsWait();
     type("Directory", "~/src/lark");
     await press("Start");
-    expect([said, launches().map((l) => l.path)]).toEqual(["Reading the roles…", ["/v1/agents"]]);
+    expect([said, launches().map((l) => l.path)]).toEqual(["Reading the presets…", ["/v1/agents"]]);
   });
 
   it("reads the roles again once they couldn't be read, when asked to", async () => {
@@ -1226,14 +1231,14 @@ describe("StartAgent", () => {
     );
     await settled();
     answer = late.promise;
-    const failed = [alerts(), rolesWait()];
-    await press("Read the roles again");
-    const again = [alerts(), rolesWait(), button("Read the roles again")];
-    const focused = document.activeElement?.closest(".start-agent-role")?.textContent;
-    await act(async () => late.resolve(ROLES));
-    expect([failed, again, focused, roles().map(({ value }) => value), rolesWait()]).toEqual([
-      [["Couldn't read the roles: Bazhen is too busy to answer right now."], undefined],
-      [[], "Reading the roles…", undefined],
+    const failed = [alerts(), presetsWait()];
+    await press("Read the presets again");
+    const again = [alerts(), presetsWait(), button("Read the presets again")];
+    const focused = document.activeElement?.closest(".start-agent-preset")?.textContent;
+    await act(async () => late.resolve(PRESETS));
+    expect([failed, again, focused, presets().map(({ value }) => value), presetsWait()]).toEqual([
+      [["Couldn't read the presets: Bazhen is too busy to answer right now."], undefined],
+      [[], "Reading the presets…", undefined],
       expect.stringContaining("Plain"),
       ["lead", "worker", ""],
       undefined,
@@ -1246,8 +1251,8 @@ describe("StartAgent", () => {
     const before = stopped(fake);
     await press("Cancel");
     expect([before, stopped(fake)]).toEqual([
-      ["/v1/roles"],
-      ["/v1/launchers", "/v1/roles", "/v1/harnesses/claude-code/models"],
+      ["/v1/presets"],
+      ["/v1/launchers", "/v1/presets", "/v1/harnesses/claude-code/models"],
     ]);
   });
 
@@ -1260,10 +1265,10 @@ describe("StartAgent", () => {
     );
     fleet(fake, [["lark", [1]]]);
     await choose("lark");
-    const before = role();
-    pickRole("");
-    await act(async () => late.resolve(ROLES));
-    expect([before, roles().length, role()]).toEqual([undefined, 3, ""]);
+    const before = preset();
+    pickPreset("");
+    await act(async () => late.resolve(PRESETS));
+    expect([before, presets().length, preset()]).toEqual([undefined, 3, ""]);
   });
 
   it("starts an agent at the room the page last gave a terminal, a try again under its key", async () => {

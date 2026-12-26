@@ -1,7 +1,7 @@
 {
   "constants": {
     "AGENT_NAME_MAX": 40,
-    "BUILTIN_ROLES": [
+    "BUILTIN_PRESETS": [
       "lead",
       "worker",
       "reviewer"

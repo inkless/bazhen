@@ -1,4 +1,4 @@
-/* The form takes the room the dialog has, and of its parts only the role list gives way. */
+/* The form takes the room the dialog has, and of its parts only the preset list gives way. */
 .dialog-body:has(> .start-agent) {
   display: flex;
   flex-direction: column;
@@ -62,7 +62,7 @@
 }
 
 .start-agent-label,
-.start-agent-roles > legend {
+.start-agent-presets > legend {
   color: var(--color-text-muted);
   font: var(--typography-caption-bold);
   letter-spacing: var(--typography-caption-bold-letter-spacing);
@@ -217,7 +217,7 @@
   align-self: start;
 }
 
-.start-agent > .start-agent-roles {
+.start-agent > .start-agent-presets {
   display: flex;
   flex: 0 1 auto;
   flex-direction: column;
@@ -228,23 +228,23 @@
   min-inline-size: 0;
 }
 
-/* Its label and about two roles, where it has two; with less room, the dialog's body scrolls. */
-.start-agent > .start-agent-roles:has(.start-agent-role + .start-agent-role) {
+/* Its label and about two presets, where it has two; with less room, the dialog's body scrolls. */
+.start-agent > .start-agent-presets:has(.start-agent-preset + .start-agent-preset) {
   min-block-size: 9.5rem;
 }
 
-/* What a role does takes two lines here. */
+/* What a preset does takes two lines here. */
 @media (width < 600px) {
-  .start-agent > .start-agent-roles:has(.start-agent-role + .start-agent-role) {
+  .start-agent > .start-agent-presets:has(.start-agent-preset + .start-agent-preset) {
     min-block-size: 11.375rem;
   }
 }
 
-.start-agent-roles > legend {
+.start-agent-presets > legend {
   padding: 0 0 var(--space-8);
 }
 
-.start-agent-role-list {
+.start-agent-preset-list {
   overflow: hidden auto;
   overscroll-behavior: contain;
   min-block-size: 0;
@@ -253,8 +253,8 @@
   border-radius: var(--radius-l);
 }
 
-/* The title beside its radio, and what the role does under the title. */
-.start-agent-role {
+/* The title beside its radio, and what the preset does under the title. */
+.start-agent-preset {
   display: grid;
   grid-template-columns: auto auto 1fr;
   column-gap: var(--space-8);
@@ -265,25 +265,25 @@
 }
 
 /* Off, it fades as every disabled control does, but for why it is. */
-.start-agent-role:has(input:disabled) {
+.start-agent-preset:has(input:disabled) {
   cursor: default;
 }
-.start-agent-role + .start-agent-role {
+.start-agent-preset + .start-agent-preset {
   margin-block-start: var(--space-4);
 }
 
-.start-agent-role:has(:checked) {
+.start-agent-preset:has(:checked) {
   background: var(--selection-ground);
 }
 
-.start-agent-role input {
+.start-agent-preset input {
   margin: 0;
   /* The row is what is pressed, so the radio needs no height of its own. */
   min-block-size: 0;
   accent-color: var(--color-accent);
 }
 
-.start-agent-role-title {
+.start-agent-preset-title {
   display: inline-flex;
   align-items: center;
   gap: var(--space-6);
@@ -291,7 +291,7 @@
   letter-spacing: var(--typography-body-strong-letter-spacing);
 }
 
-.start-agent-role-description {
+.start-agent-preset-description {
   grid-column: 2 / -1;
   color: var(--color-text-muted);
   font: var(--typography-caption);
@@ -382,7 +382,7 @@
     outline-offset: calc(-1 * var(--focus-ring-width));
   }
 
-  .start-agent-role:has(:checked) {
+  .start-agent-preset:has(:checked) {
     outline: var(--focus-ring-width) solid Highlight;
     outline-offset: calc(-1 * var(--focus-ring-width));
   }

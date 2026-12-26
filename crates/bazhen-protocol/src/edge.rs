@@ -1041,7 +1041,7 @@ mod tests {
         let taken = verdict::<CreateTaskRequest>(&task(json!({ "harness": "codex", "cwd": "/w" })));
         assert_eq!(
             taken.map(|task| task["launch"].clone()),
-            Ok(json!({ "harness": "codex", "role": "worker", "cwd": "/w" }))
+            Ok(json!({ "harness": "codex", "preset": "worker", "cwd": "/w" }))
         );
         assert_eq!(
             verdict::<CreateTaskRequest>(&task(json!({ "harness": "codex", "cwd": "" }))),

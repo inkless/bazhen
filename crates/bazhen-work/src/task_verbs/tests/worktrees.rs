@@ -202,7 +202,7 @@ fn an_agent_started_in_no_repository_works_in_the_folder_itself_and_is_told_so()
 fn a_lead_in_a_worktree_of_its_own_starts_its_workers_in_theirs_of_the_same_repository() {
     let (f, home) = in_a_repository();
     let task = made(&f, "c", "b");
-    let lead = assignee(&f, &start(&f, &task, "s", &json!({ "role": "lead" })));
+    let lead = assignee(&f, &start(&f, &task, "s", &json!({ "preset": "lead" })));
     let answer = create_as(&f, Some(&lead), &launching("w", "worker", Some(&task)));
     let cwd = folder(&f, &answer);
     let name = answer.1["shortId"].as_str().unwrap();

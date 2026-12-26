@@ -1,11 +1,11 @@
 // @vitest-environment happy-dom
-import type { RoleDefinition } from "@bazhen/protocol/web";
+import type { PresetDefinition } from "@bazhen/protocol/web";
 import { act, createElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ProjectsProvider, useProjects } from "../../shell/project.tsx";
 import { type Listed, rowsBody } from "../../shell/projects.fixture.ts";
 import { RailLists } from "../../shell/RailLists.tsx";
-import { LEAD, roleDefinition, rolesAnswer } from "../../subjects/roles.fixture.ts";
+import { LEAD, presetDefinition, presetsAnswer } from "../../subjects/presets.fixture.ts";
 import { wireId } from "../../subjects/subjects.fixture.ts";
 import { mounted } from "../needs-you/needs.fixture.ts";
 import { NOW, fleetBody, wireAgent } from "./fleet.fixture.ts";
@@ -47,8 +47,8 @@ const MADE: readonly Listed[] = [
 
 const WAYS = { startFirst: createElement("button", null, "Start the first") };
 
-function rail(answer?: (path: string) => unknown, roles?: readonly RoleDefinition[] | null) {
-  const page = mount(answer, roles);
+function rail(answer?: (path: string) => unknown, presets?: readonly PresetDefinition[] | null) {
+  const page = mount(answer, presets);
   const lists = createElement(RailLists, { ways: WAYS }, createElement(RailFleet, { now: NOW }));
   page.render(
     createElement(ProjectsProvider, null, lists, createElement(PickFern), createElement(AddWillow)),
@@ -214,13 +214,13 @@ describe("RailFleet", () => {
   });
 });
 
-/** Answers every read but the roles', which are none, with `answer`'s. */
+/** Answers every read but the presets', which are none, with `answer`'s. */
 const answering = (answer: () => unknown) => (path: string) =>
-  path === "/v1/roles" ? rolesAnswer([]) : answer();
+  path === "/v1/presets" ? presetsAnswer([]) : answer();
 
 /** A lead that moved before a worker did, so the fleet lists the worker first. */
 const LED = [wireAgent(1), wireAgent(2, { name: "lark-lead", labels: { role: "lead" } })];
-const WORKER = roleDefinition("worker");
+const WORKER = presetDefinition("worker");
 const BY_FLEET = ["@lark-1", "@lark-lead"];
 const LEAD_FIRST = ["@lark-lead", "@lark-1"];
 
@@ -232,7 +232,7 @@ describe("RailFleet and the roles", () => {
     const { fake, sub, titles, element } = rail(() => read.promise, null);
     act(() => fake.view(sub("agents"), fleetBody(LED)));
     const before = element.querySelector(".fleet-list");
-    await act(async () => read.resolve(rolesAnswer([LEAD, WORKER])));
+    await act(async () => read.resolve(presetsAnswer([LEAD, WORKER])));
     expect([before, titles()]).toEqual([null, LEAD_FIRST]);
   });
 
@@ -253,10 +253,10 @@ describe("RailFleet and the roles", () => {
     await later(1);
     seen.push(titles());
     point();
-    read.resolve(rolesAnswer([LEAD, WORKER]));
+    read.resolve(presetsAnswer([LEAD, WORKER]));
     await later();
     seen.push(titles(), buttons());
-    const icons = element.querySelectorAll(".role-icon").length;
+    const icons = element.querySelectorAll(".preset-icon").length;
     await press("1 update");
     expect([...seen, icons, titles()]).toEqual([
       [],
@@ -270,18 +270,18 @@ describe("RailFleet and the roles", () => {
 
   it("follows a role file changed since, as the page is shown again or the daemon is back", async () => {
     const answers = [
-      rolesAnswer([LEAD, WORKER]),
-      rolesAnswer([
+      presetsAnswer([LEAD, WORKER]),
+      presetsAnswer([
         { ...LEAD, priority: 0 },
         { ...WORKER, icon: "hammer" },
       ]),
-      rolesAnswer([{ ...LEAD, priority: 7, icon: null, title: "Captain" }, WORKER]),
+      presetsAnswer([{ ...LEAD, priority: 7, icon: null, title: "Captain" }, WORKER]),
     ];
     const { fake, host, sub, titles, element } = rail(() => answers.shift(), null);
     const marks = () => [
       titles(),
       [...element.querySelectorAll(".agent-line")].map(
-        (line) => line.querySelectorAll(".role-icon").length,
+        (line) => line.querySelectorAll(".preset-icon").length,
       ),
       [...element.querySelectorAll(".agent-line-sub")].map((sub_) => sub_.textContent),
     ];

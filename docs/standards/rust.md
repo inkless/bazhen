@@ -86,7 +86,7 @@ dependencies, but not its dev-dependencies, which only its tests build, through 
 names the chain that reaches one. A member that depends on a listed one reaches what that one
 reaches, so it needs an entry of its own: the daemon's crates go there, and the CLI never does.
 
-**The core knows no AI workflow.** The core serves terminals and harness sessions. Tasks, roles,
+**The core knows no AI workflow.** The core serves terminals and harness sessions. Tasks, presets,
 projects, delegation, prompts, pull requests and the notebook belong to the work layer, a crate
 the core can't build. `CORE_CRATES` in `standards/crates.toml` lists the core, with why: the
 daemon, the store, the protocol, the holder and every workspace crate they build. `OUTSIDE_CORE`
@@ -128,7 +128,7 @@ The crates this gives, by what builds them:
   kernel says a process's session, group or socket peer is. `bazhen-json`, JSON read into a
   `serde_json::Value` whose keys are only keys, which the holder shares with the daemon and the CLI.
 - **The daemon.** `bazhen-daemon`, the binary, which wires the rest together under tokio and serves
-  the API with axum. `bazhen-core`, what Bazhen decides about agents, mail, tasks and roles,
+  the API with axum. `bazhen-core`, what Bazhen decides about agents, mail, tasks and presets,
   without I/O. `bazhen-store`, the home's SQLite database. `bazhen-harness`, the harness adapters,
   one crate until their dependencies differ. `bazhen-runtime-holder`, the daemon's side of its
   holder terminals. `bazhen-host-guard`, its signals and process identity (§ Signals).

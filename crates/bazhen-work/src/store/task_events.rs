@@ -7,7 +7,7 @@
 use bazhen_core::task;
 use bazhen_daemon::layer::LayerTx;
 use bazhen_protocol::ids::{AgentId, Id, TaskId};
-use bazhen_protocol::names::Role;
+use bazhen_protocol::names::Preset;
 use bazhen_protocol::task_events::{
     AssignmentGranted, LinkRemoved, OpenedAgain, TaskFinished, TaskNoted, WaitsSet,
 };
@@ -235,7 +235,7 @@ pub(crate) fn change_task(
         }
         TaskChange::Finished(p) => finish(tx, &recorded, id, (to, author), p)?,
         TaskChange::Noted(p) => {
-            add_note(tx, &recorded, id, author, (p.role.as_ref(), &p.text))?;
+            add_note(tx, &recorded, id, author, (p.preset.as_ref(), &p.text))?;
             if let Some(author) = author {
                 tx.note_agent(recorded.id, author, id, &p.text)?;
             }
@@ -324,7 +324,7 @@ fn add_note(
     recorded: &Recorded,
     id: &str,
     author: Option<&AgentId>,
-    (role, text): (Option<&Role>, &str),
+    (role, text): (Option<&Preset>, &str),
 ) -> Result<(), AppendError> {
     gated.execute(
         "INSERT INTO task_notes (event_id, task_id, agent_session_id, author_role, text,
@@ -334,7 +334,7 @@ fn add_note(
             int(recorded.id)?,
             id,
             author.map(Id::as_str),
-            role.map(Role::as_str),
+            role.map(Preset::as_str),
             text,
             &recorded.ts,
         ),
@@ -368,7 +368,7 @@ pub(crate) fn grant_assignment(
             id,
             granted.task_id.as_str(),
             granted.agent_id.as_str(),
-            granted.role.as_str(),
+            granted.preset.as_str(),
             int(event)?,
             int(event)?,
         ),

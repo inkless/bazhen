@@ -140,7 +140,7 @@ pub struct HeldTaskRow {
     pub link_count: u64,
 }
 
-/// An agent holding a task, in a role.
+/// An agent holding a task, from a preset.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
@@ -150,7 +150,7 @@ pub struct TaskHolder {
         schemars(schema_with = "super::id_schema::<bazhen_protocol::ids::kind::Agent>")
     )]
     pub agent_id: AgentId,
-    pub role: String,
+    pub preset: String,
 }
 
 /// An open task no agent holds, put off or not.
@@ -373,7 +373,7 @@ fn held(gated: ViewReads<'_, '_>) -> rusqlite::Result<Vec<HeldTaskRow>> {
             let id: TaskId = id_at(row, 0)?;
             let holder = TaskHolder {
                 agent_id: id_at(row, 2)?,
-                role: row.get(3)?,
+                preset: row.get(3)?,
             };
             let parent = row.get::<_, Option<String>>(4)?;
             let parent: Option<TaskId> = parent.is_some().then(|| id_at(row, 4)).transpose()?;

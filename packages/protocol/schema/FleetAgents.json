@@ -162,7 +162,7 @@
               "pattern": "^asgn_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
               "type": "string"
             },
-            "role": {
+            "preset": {
               "pattern": "^[a-z][a-z0-9-]{0,31}$",
               "type": "string"
             },
@@ -178,7 +178,7 @@
           "required": [
             "taskId",
             "assignmentId",
-            "role"
+            "preset"
           ],
           "type": "object"
         },

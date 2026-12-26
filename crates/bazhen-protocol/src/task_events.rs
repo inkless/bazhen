@@ -4,7 +4,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::ids::{AgentId, AssignmentId, LinkId, TaskId};
-use crate::names::Role;
+use crate::names::Preset;
 use crate::tasks::TaskOutcome;
 
 /// The payload of `task.finished`, which ends every active assignment on the task.
@@ -70,9 +70,10 @@ pub struct TaskOwnerChanged {
 #[serde(remote = "TaskNoted")]
 pub struct TaskNoted {
     pub text: String,
-    /// The role its agent held on the task then; null for the human, and for an agent on none.
-    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<Role>"))]
-    pub role: Option<Role>,
+    /// The preset its agent held the task under then; null for the human, and for an agent on none.
+    #[serde(rename = "role")]
+    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<Preset>"))]
+    pub preset: Option<Preset>,
 }
 
 /// A note is text an agent wrote: it shows only how long it is.
@@ -80,7 +81,7 @@ impl std::fmt::Debug for TaskNoted {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("TaskNoted")
             .field("text", &self.text.len())
-            .field("role", &self.role)
+            .field("preset", &self.preset)
             .finish()
     }
 }
@@ -122,7 +123,8 @@ impl std::fmt::Debug for LinkRemoved {
 pub struct AssignmentGranted {
     pub task_id: TaskId,
     pub agent_id: AgentId,
-    pub role: Role,
+    #[serde(rename = "role")]
+    pub preset: Preset,
 }
 
 /// Why an assignment was ended by its own event: taken away, or its worker's part done. A task

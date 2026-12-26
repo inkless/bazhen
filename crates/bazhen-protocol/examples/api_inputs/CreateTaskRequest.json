@@ -28,7 +28,7 @@
       "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
       "launch": {
         "harness": "codex",
-        "role": "reviewer",
+        "preset": "reviewer",
         "cwd": "/w",
         "launcher": "gateway",
         "launcherDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -73,7 +73,7 @@
       "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
       "launch": {
         "harness": "codex",
-        "role": "reviewer",
+        "preset": "reviewer",
         "cwd": "/w",
         "launcher": "gateway",
         "launcherDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",

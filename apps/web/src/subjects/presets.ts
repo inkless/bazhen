@@ -1,0 +1,62 @@
+import type { AgentListRow, PresetDefinition } from "@bazhen/protocol/web";
+import { useEffect, useMemo, useSyncExternalStore } from "react";
+import { useStores } from "../store/hooks.ts";
+import type { Presets } from "../store/presets.ts";
+
+/** The presets the daemon has, by their keys: none while they aren't read. */
+export type PresetBook = ReadonlyMap<string, PresetDefinition>;
+
+type Labelled = Pick<AgentListRow, "labels">;
+
+/** The key of the preset an agent was started from, which the daemon labels it with; null for none. */
+export const presetOf = ({ labels }: Labelled): string | null => labels["role"] ?? null;
+
+/** The definition of an agent's preset; undefined for no preset, and for one there is no more. */
+export const definitionOf = (agent: Labelled, book: PresetBook): PresetDefinition | undefined =>
+  book.get(presetOf(agent) ?? "");
+
+/** `agents` with those of a higher priority first, and equals as they come. */
+export const byPriority = <A extends Labelled>(agents: readonly A[], book: PresetBook): A[] => {
+  const priority = (agent: A) => definitionOf(agent, book)?.priority ?? 0;
+  return agents.toSorted((a, b) => priority(b) - priority(a));
+};
+
+function useRead(): Presets {
+  const { presets } = useStores();
+  return useSyncExternalStore(presets.watch, presets.current);
+}
+
+/** The presets, read again once `isWanted`, and what reads them again. */
+export function usePresets(isWanted: boolean): { read: Presets; readAgain: () => void } {
+  const { presets } = useStores();
+  useEffect(() => {
+    if (isWanted) presets.read();
+  }, [presets, isWanted]);
+  return { read: useRead(), readAgain: presets.read };
+}
+
+/**
+ * Keeps the presets read, so that a changed preset file shows with no reload: as the daemon is reached,
+ * and each time `onShown` calls the listener it is given.
+ */
+export function useFreshPresets(onShown: (listener: () => void) => () => void): Presets {
+  const { client, presets } = useStores();
+  useEffect(() => {
+    if (client.isUp()) presets.read();
+    const stops = [client.onUp(presets.read), onShown(presets.read)];
+    return () => {
+      for (const stop of stops) stop();
+    };
+  }, [client, presets, onShown]);
+  return useRead();
+}
+
+/** The presets by key, the same map until they change. */
+export function usePresetBook(): PresetBook {
+  const read = useRead();
+  return useMemo(
+    () =>
+      new Map((read.status === "ready" ? read.presets : []).map((preset) => [preset.key, preset])),
+    [read],
+  );
+}

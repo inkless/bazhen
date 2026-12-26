@@ -20,7 +20,7 @@
     "id": {
       "type": "string"
     },
-    "role": {
+    "preset": {
       "anyOf": [
         {
           "type": "string"
@@ -40,7 +40,7 @@
   "required": [
     "id",
     "agentId",
-    "role",
+    "preset",
     "text",
     "textCut",
     "at"

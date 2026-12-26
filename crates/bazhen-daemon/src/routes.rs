@@ -1272,18 +1272,19 @@ mod tests {
         let named = [
             r#""worker""#,
             "null",
-            r#""worker","role":"lead""#,
+            r#""worker","preset":"lead""#,
             r#""worker","x":"\ud800""#,
             r#""worker","x":1e999"#,
             &nested,
         ];
-        let answers = named.map(|role| {
+        let answers = named.map(|preset| {
             let mut asked = request("POST", "/v1/agents", &[]);
-            let body = format!(r#"{},"role":{role}}}"#, ask.strip_suffix('}').unwrap());
+            let body = format!(r#"{},"preset":{preset}}}"#, ask.strip_suffix('}').unwrap());
             *asked.body_mut() = Body::from(body);
             send(router.clone(), asked)
         });
-        let why = "a launch names no role: POST /v1/roles/{role}/agents launches an agent in one";
+        let why =
+            "a launch names no preset: POST /v1/presets/{preset}/agents launches an agent in one";
         let refused = (400, json!({ "error": "invalid_request", "message": why }));
         assert_eq!(answers, named.map(|_| refused.clone()));
         let events = f.store.reader().unwrap().reads().events(0, 100).unwrap();

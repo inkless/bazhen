@@ -42,13 +42,13 @@ fn done(f: &Fixture, task: &str) {
     assert_eq!(answer.0, 200, "{}", answer.1);
 }
 
-/// Who is on `task` now, and in which role.
+/// Who is on `task` now, and in which preset.
 pub(super) fn on(f: &Fixture, task: &str) -> Vec<(AgentId, String)> {
     f.detail(task)
         .assignments
         .into_iter()
         .filter(|a| a.state == AssignmentState::Active)
-        .map(|a| (a.agent_id, a.role.as_str().to_owned()))
+        .map(|a| (a.agent_id, a.preset.as_str().to_owned()))
         .collect()
 }
 
@@ -99,7 +99,7 @@ fn gives_a_done_task_back_to_the_agent_on_it_with_one_brief_that_says_what_to_ch
         bodies(&f)[before..],
         [opened_mail(
             &detail,
-            &Role::parse("worker").unwrap(),
+            &Preset::parse("worker").unwrap(),
             None,
             Opened {
                 finished: true,
@@ -262,11 +262,11 @@ fn gives_it_to_the_last_agent_on_it_in_the_role_that_one_last_had() {
     done(&f, &task);
     let first = reopen_as(&f, None, &task, "r1", json!({}));
     done(&f, &task);
-    assert_eq!(first.1["role"], "worker", "{}", first.1);
+    assert_eq!(first.1["preset"], "worker", "{}", first.1);
     let (other, _) = led(&f, "p", &f.peer);
     done(&f, &other);
     let second = reopen_as(&f, None, &other, "r2", json!({}));
-    assert_eq!(second.1["role"], "lead", "{}", second.1);
+    assert_eq!(second.1["preset"], "lead", "{}", second.1);
     assert_eq!(
         (on(&f, &task), on(&f, &other)),
         (Vec::new(), vec![(f.peer.clone(), "lead".to_owned())])
@@ -295,7 +295,7 @@ fn opens_a_task_whose_agent_is_gone_or_never_was_with_nobody_on_it_keeping_what_
         (
             answer.0,
             answer.1.get("assignmentId").cloned(),
-            answer.1.get("role").cloned(),
+            answer.1.get("preset").cloned(),
             detail.state,
             on(&f, task).len(),
             notes,
@@ -429,7 +429,7 @@ fn gives_a_task_held_in_a_role_nothing_defines_now_as_a_worker_s_and_answers_so(
     done(&f, &task);
     let answer = reopen_as(&f, None, &task, "r", json!({}));
     assert_eq!(
-        (answer.0, &answer.1["role"], on(&f, &task)),
+        (answer.0, &answer.1["preset"], on(&f, &task)),
         (
             200,
             &json!("worker"),

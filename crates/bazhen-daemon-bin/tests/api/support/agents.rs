@@ -59,7 +59,7 @@ impl Daemon {
         self.launch_agent_with(serde_json::json!({ "idempotencyKey": key }))
     }
 
-    /// Launches Claude Code with `fields` over a launch in the work directory, in the role they
+    /// Launches Claude Code with `fields` over a launch in the work directory, from the preset they
     /// name, if they name one, through the work layer's route for it.
     pub(crate) fn launch_agent_with(&self, fields: serde_json::Value) -> Res<LaunchAgentResponse> {
         let mut request = serde_json::json!({ "harness": "claude-code", "cwd": self.work() });
@@ -75,12 +75,12 @@ impl Daemon {
             Some("codex") => Some(super::codex::start_slot()?),
             _ => None,
         };
-        // A launch in a role is the work layer's, on a route of its own.
+        // A launch from a preset is the work layer's, on a route of its own.
         let route = match request
             .as_object_mut()
-            .and_then(|request| request.remove("role"))
+            .and_then(|request| request.remove("preset"))
         {
-            Some(serde_json::Value::String(role)) => format!("/v1/roles/{role}/agents"),
+            Some(serde_json::Value::String(preset)) => format!("/v1/presets/{preset}/agents"),
             _ => "/v1/agents".to_owned(),
         };
         let reply = self.call_within("POST", &route, Some(&request), LAUNCHED);
@@ -183,10 +183,10 @@ impl Daemon {
             .status)
     }
 
-    /// A task the human makes, keyed by `key`, started on a new agent on `harness` as `role`, its
+    /// A task the human makes, keyed by `key`, started on a new agent on `harness` as `preset`, its
     /// TUI up. A lead's is in the project `lark`, made of the work directory.
-    pub(crate) fn started(&self, key: &str, harness: &str, role: &str) -> Res<Started> {
-        if role == "lead" {
+    pub(crate) fn started(&self, key: &str, harness: &str, preset: &str) -> Res<Started> {
+        if preset == "lead" {
             self.make_work_project("lark")?;
         }
         let slot = match harness {
@@ -197,7 +197,7 @@ impl Daemon {
             "idempotencyKey": key,
             "title": format!("task {key}"),
             "brief": "The brief.",
-            "launch": { "harness": harness, "role": role, "cwd": self.work() },
+            "launch": { "harness": harness, "preset": preset, "cwd": self.work() },
         });
         let reply = self.call_within("POST", "/v1/tasks", Some(&request), LAUNCHED);
         drop(slot);
