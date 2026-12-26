@@ -2,6 +2,7 @@ import { ResizeEdge } from "@bazhen/web-ui/ResizeEdge.tsx";
 import { type CSSProperties, useState, useSyncExternalStore } from "react";
 import { useHost } from "../host/hooks.ts";
 import { defaultFontSize } from "../terminal/font-size.ts";
+import { EDGE_PX } from "../terminal/sight.ts";
 import { useDevice, useDeviceState } from "./device-settings.ts";
 import { onWindowResize } from "./size.ts";
 
@@ -13,10 +14,9 @@ export const DETAILS_WIDTH = { usual: 372, least: 320 } as const;
 /** The rail's width in a large window, as shell.css has it. */
 const RAIL_WIDTH = 340;
 
-/** What a terminal beside Details keeps: its columns, each `CELL` of its text's size, and what is around them. */
+/** What a terminal beside Details keeps: its columns, each `CELL` of its text's size, and its edge on both sides. */
 const COLUMNS = 60;
 const CELL = 0.6;
-const AROUND_COLUMNS = 42;
 
 type Beside = {
   readonly isRailShown: boolean;
@@ -26,7 +26,7 @@ type Beside = {
 
 /** The widest Details can be in a window `width` wide: never less than they are until resized. */
 export function widestDetails(width: number, { isRailShown, fontSize }: Beside): number {
-  const terminal = COLUMNS * CELL * fontSize + AROUND_COLUMNS;
+  const terminal = COLUMNS * CELL * fontSize + 2 * EDGE_PX;
   const left = width - (isRailShown ? RAIL_WIDTH : 0) - terminal;
   return Math.max(DETAILS_WIDTH.usual, Math.floor(left));
 }

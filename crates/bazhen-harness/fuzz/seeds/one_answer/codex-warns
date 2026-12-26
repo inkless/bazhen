@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"t"}
+{"type":"item.completed","item":{"type":"error","message":"old flag"}}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"yes\nit reads"}}
+{"type":"turn.completed","usage":{}}

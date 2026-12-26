@@ -8,7 +8,7 @@ describe("widestDetails", () => {
       { isRailShown: true, fontSize: 20 },
       { isRailShown: false, fontSize: 14 },
     ].map((beside) => widestDetails(1600, beside));
-    expect(widths).toEqual([714, 498, 1054]);
+    expect(widths).toEqual([740, 524, 1080]);
   });
 
   it("is never less than Details are until resized", () => {

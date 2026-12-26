@@ -75,6 +75,10 @@ impl InForce {
             ),
             ("keep", self.keep != before.keep),
             (
+                "approver.harness",
+                self.approver.harness() != before.approver.harness(),
+            ),
+            (
                 "approver.model",
                 self.approver.model != before.approver.model,
             ),

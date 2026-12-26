@@ -135,6 +135,7 @@ impl Reads<'_> {
                 approver_on: self.approver_on()?,
                 // The rules are a file: the daemon says who it is.
                 approver_by: None,
+                approver_harness: None,
                 approver_problem: None,
                 open_count: u64::try_from(open_count).unwrap_or(u64::MAX),
                 openings,

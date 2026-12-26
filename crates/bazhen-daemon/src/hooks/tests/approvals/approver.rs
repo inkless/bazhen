@@ -2,7 +2,7 @@
 //! request, once and only the one it was asked of, and whatever else it does leaves the request to
 //! the human.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use bazhen_protocol::names::{LauncherName, ModelName};
 use bazhen_protocol::programs::TryProgramResponse;
@@ -93,6 +93,12 @@ async fn opens(f: &Fixture) -> AttentionId {
     open_items(f).remove(0)
 }
 
+/// Waits for it to tell of a failure, which it does only after the request's item opened. Whether
+/// it did, and of what, is for the test to say.
+async fn waits_for_a_failure(f: &Fixture) {
+    until(|| !f.failures().is_empty()).await;
+}
+
 #[test]
 fn answers_a_request_as_claude_code_says_and_records_why_as_the_approvers() {
     let answers = ["yes\nit only reads", "no\nit wipes the disk"].map(|says| {
@@ -164,6 +170,9 @@ fn leaves_a_request_to_the_human_unless_claude_code_says_yes_or_no_and_why() {
             f.answers(&prints(says)).await;
             let held = asking(&f, &to_run("ls"));
             let id = opens(&f).await;
+            if fails {
+                waits_for_a_failure(&f).await;
+            }
             flushed(&f).await;
             answered(&f, id.as_str(), "k", "deny").await;
             behavior(reply(held).await)
@@ -479,7 +488,7 @@ fn leaves_a_request_to_the_human_however_asking_claude_code_fails() {
             f.own(does, setup).await;
             let held = asking(&f, &to_run("ls"));
             let id = opens(&f).await;
-            flushed(&f).await;
+            waits_for_a_failure(&f).await;
             answered(&f, id.as_str(), "k", "deny").await;
             behavior(reply(held).await)
         });
@@ -488,6 +497,109 @@ fn leaves_a_request_to_the_human_however_asking_claude_code_fails() {
         assert!(
             matches!(&failures[..], [said] if said.contains(failed)),
             "{does:?}: {failures:?}"
+        );
+    }
+}
+
+/// What Codex does when it names one MCP server, then does `then` of the question, and puts what it
+/// was started with, and its home and proxy, each time on a line, in the file `seen`.
+fn codex(seen: &Path, then: &str) -> String {
+    let servers = r#"[{"name":"files","transport":{"type":"stdio"}}]"#;
+    format!(
+        "echo \"$@ home=$CODEX_HOME proxy=$HTTPS_PROXY\" | tr '\\n' ' ' >> '{0}'; echo >> '{0}'\n\
+         if [ \"$1\" = mcp ]; then echo '{servers}'; exit; fi\ncat > /dev/null; {then}",
+        seen.display()
+    )
+}
+
+/// The setup of an approver that is Codex.
+fn by_codex() -> Setup {
+    Setup {
+        settings: ApproverSettings {
+            harness: Some(HarnessId::Codex),
+            ..ApproverSettings::default()
+        },
+        program: "codex",
+        ..Setup::default()
+    }
+}
+
+#[test]
+fn asks_codex_where_the_config_names_it_with_each_mcp_server_it_lists_off() {
+    let mut f = fixture();
+    let seen = f.file("seen");
+    let events = concat!(
+        r#"{"type":"turn.started"}\n"#,
+        r#"{"type":"item.completed","item":{"type":"agent_message","text":"yes\\nit reads"}}\n"#,
+        r#"{"type":"turn.completed"}\n"#
+    );
+    let does = codex(&seen, &format!("printf '%b' '{events}'"));
+    let told = runtime().block_on(async {
+        f.own(Some(&does), by_codex()).await;
+        behavior(reply(asking(&f, &to_run("ls"))).await)
+    });
+    let seen = std::fs::read_to_string(seen).unwrap();
+    let runs: Vec<_> = seen.lines().collect();
+    assert_eq!(told.as_deref(), Some("allow"), "{:?}", f.failures());
+    let home = format!(
+        "home={} proxy=http://127.0.0.1:9",
+        f.file("empty").display()
+    );
+    assert_eq!(runs.len(), 2, "{seen}");
+    assert!(runs[0].starts_with("mcp list --json"), "{seen}");
+    assert!(runs[0].trim().ends_with(&home), "{seen}");
+    assert!(runs[1].trim().ends_with("home= proxy="), "{seen}");
+    assert!(runs[1].contains("--model gpt-6-luna"), "{seen}");
+    assert!(
+        runs[1].contains(r#"mcp_servers={"files"={command="false",enabled=false}}"#),
+        "{seen}"
+    );
+}
+
+#[test]
+fn leaves_a_request_to_the_human_when_codex_s_servers_can_t_be_listed_or_it_uses_a_tool() {
+    let tool = r#"echo '{"type":"item.started","item":{"type":"mcp_tool_call"}}'"#;
+    let quick = |does: &str| {
+        let mut f = fixture();
+        let (seen, setup) = (
+            f.file("seen"),
+            Setup {
+                seconds: 1,
+                ..by_codex()
+            },
+        );
+        runtime().block_on(async {
+            f.own(
+                Some(&does.replace("SEEN", &seen.display().to_string())),
+                setup,
+            )
+            .await;
+            let held = asking(&f, &to_run("ls"));
+            opens(&f).await;
+            waits_for_a_failure(&f).await;
+            held.abort();
+        });
+        f.failures()
+    };
+    let cases = [
+        (
+            codex(Path::new("SEEN"), tool),
+            "Codex did more than answer: mcp_tool_call",
+        ),
+        (
+            "echo 'Error: bad config' >&2; exit 1".to_owned(),
+            "Codex exited with 1: Error: bad config",
+        ),
+        (
+            "exec sleep 60".to_owned(),
+            "Codex didn't answer within 1 seconds",
+        ),
+    ];
+    for (does, why) in cases {
+        let failures = quick(&does);
+        assert!(
+            matches!(&failures[..], [said] if said.contains(why)),
+            "{does}: {failures:?}"
         );
     }
 }
@@ -505,7 +617,7 @@ fn asks_claude_code_nothing_when_the_user_s_rules_can_t_be_used() {
         f.rules("");
         let held = asking(&f, &to_run("ls"));
         opens(&f).await;
-        flushed(&f).await;
+        waits_for_a_failure(&f).await;
         held.abort();
     });
     let failures = f.failures();
@@ -613,6 +725,7 @@ fn asks_through_the_launcher_and_the_model_the_config_names_once_a_person_starte
         settings: ApproverSettings {
             model: ModelName::parse("haiku"),
             launcher: LauncherName::parse("gateway"),
+            ..ApproverSettings::default()
         },
         launchers: crate::agents::tests::gateway(&command),
         program: "wrapper",
@@ -642,6 +755,7 @@ fn shows_the_rules_it_answers_by_and_what_is_wrong_with_the_user_s() {
         (
             fields["approverBy"].clone(),
             fields["approverProblem"].clone(),
+            fields["approverHarness"].clone(),
         )
     };
     let states = runtime().block_on(async {
@@ -653,18 +767,19 @@ fn shows_the_rules_it_answers_by_and_what_is_wrong_with_the_user_s() {
         f.rules("Say pass.");
         let users = shown(&f);
         f.rules("");
+        f.own(None, by_codex()).await;
         [bare, on, off, users, shown(&f)]
     });
-    let by = |who: &str| (json!(who), Value::Null);
+    let by = |who: &str| (json!(who), Value::Null, json!("claude-code"));
     let empty = json!("prompts/approver.md can't be used: it is empty");
     assert_eq!(
         states,
         [
-            (Value::Null, Value::Null),
+            (Value::Null, Value::Null, Value::Null),
             by("bazhen_rules"),
             by("bazhen_rules"),
             by("user_rules"),
-            (json!("user_rules"), empty),
+            (json!("user_rules"), empty, json!("codex")),
         ]
     );
 }

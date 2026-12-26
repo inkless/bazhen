@@ -19,6 +19,7 @@ use std::time::Duration;
 
 use bazhen_client::paths::{self, Inputs, Paths};
 use bazhen_client::{Unread, read_regular};
+use bazhen_protocol::agents::HarnessId;
 use bazhen_protocol::names::{LauncherName, ModelName};
 use bazhen_protocol::stream::HISTORY_LINES;
 use bazhen_protocol::text::{is_origin, is_plain_remote};
@@ -97,13 +98,21 @@ pub struct Config {
     pub deny_after: Option<Duration>,
 }
 
-/// `[approver]`: how the automatic approver asks Claude Code.
+/// `[approver]`: who the automatic approver is, and how it is asked.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ApproverSettings {
-    /// `approver.model`, by Claude Code's name for it: the approver's own choice when none.
+    /// `approver.harness`: Claude Code when none.
+    pub harness: Option<HarnessId>,
+    /// `approver.model`, by the harness's name for it: the approver's own choice when none.
     pub model: Option<ModelName>,
-    /// `approver.launcher`: one of `[launchers]`, in place of the `claude` on the `PATH`.
+    /// `approver.launcher`: one of `[launchers]`, in place of the harness's program on the `PATH`.
     pub launcher: Option<LauncherName>,
+}
+
+impl ApproverSettings {
+    pub(crate) fn harness(&self) -> HarnessId {
+        self.harness.unwrap_or(HarnessId::ClaudeCode)
+    }
 }
 
 /// `[programs]`: what each name holds, and what is wrong with the table itself. Nothing in it
@@ -637,8 +646,8 @@ mod tests {
     use bazhen_client::paths::{self, Inputs};
 
     use super::{
-        ApproverSettings, FileConfig, InvalidConfig, LauncherName, ModelName, NamedProgram,
-        NamedPrograms, RemindAt, load_settings, parse_config, resolve_config,
+        ApproverSettings, FileConfig, HarnessId, InvalidConfig, LauncherName, ModelName,
+        NamedProgram, NamedPrograms, RemindAt, load_settings, parse_config, resolve_config,
     };
 
     /// A directory of the test's own, removed when the test ends, whether or not it passed.
@@ -1084,15 +1093,22 @@ mod tests {
             resolve_config(&file, NO_ENV).map(|config| config.approver)
         };
         let set = ApproverSettings {
+            harness: Some(HarnessId::Codex),
             model: ModelName::parse("opus"),
             launcher: LauncherName::parse("gateway"),
         };
         assert_eq!(read(""), Ok(ApproverSettings::default()));
-        assert_eq!(read("model = \"opus\"\nlauncher = \"gateway\""), Ok(set));
+        assert_eq!(
+            read("harness = \"codex\"\nmodel = \"opus\"\nlauncher = \"gateway\""),
+            Ok(set)
+        );
+        let unnamed = read("model = \"opus\"").map(|set| set.harness());
+        assert_eq!(unnamed, Ok(HarnessId::ClaudeCode));
         let refused = [
             ("model = \"--settings\"", "approver.model"),
             ("launcher = \"a b\"", "approver.launcher"),
             ("model = 3", "approver.model"),
+            ("harness = \"gemini\"", "approver.harness"),
             ("modle = \"opus\"", "modle"),
         ];
         for (body, key) in refused {

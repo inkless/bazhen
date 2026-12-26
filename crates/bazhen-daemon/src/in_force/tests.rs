@@ -432,32 +432,30 @@ fn reloads_for_a_paired_device_alone_saying_whether_the_file_was_applied_and_nev
 
 #[test]
 fn asks_the_next_request_as_the_approver_s_settings_are_once_they_are_applied() {
-    let home = Home::started_on("apply-approver", "");
+    let gate = CODEX.replace("started", "gateway");
+    let home = Home::started_on("apply-approver", &gate);
     let commands = Arc::new(crate::commands::Commands::new(Env::new()));
-    let own = crate::approver::Own::new(home.dir.path(), home.applier.live.clone(), commands);
+    let empty = home.dir.path().join("empty");
+    let own =
+        crate::approver::Own::new(home.dir.path(), empty, home.applier.live.clone(), commands);
     let asked = || {
-        let (model, through) = own.settings().unwrap();
-        (model, through.map(|found| found.launcher.command))
+        let who = own.asked().unwrap();
+        let through = who.through.map(|found| found.launcher.command);
+        (who.harness, who.model, through)
     };
     let before = asked();
-    let toml = r#"
-[approver]
-model = "opus"
-launcher = "gateway"
-[launchers.gateway]
-tool = "claude-code"
-command = ["gateway", "claude"]
-"#;
+    let set = "[approver]\nharness = \"codex\"\nmodel = \"opus\"\nlauncher = \"gate\"\n";
     assert_eq!(
-        home.applying(toml),
+        home.applying(&format!("{set}{gate}")),
         answer(
-            &["approver.model", "approver.launcher", "launchers.gateway"],
+            &["approver.harness", "approver.model", "approver.launcher"],
             &[]
         )
     );
-    let through = vec!["gateway".to_owned(), "claude".to_owned()];
-    assert_eq!(before, ("sonnet".to_owned(), None));
-    assert_eq!(asked(), ("opus".to_owned(), Some(through)));
+    let first = (HarnessId::ClaudeCode, "sonnet".to_owned(), None);
+    let through = Some(vec!["gateway".to_owned()]);
+    assert_eq!(before, first);
+    assert_eq!(asked(), (HarnessId::Codex, "opus".to_owned(), through));
 }
 
 #[test]

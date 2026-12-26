@@ -319,6 +319,22 @@ impl Daemon {
         }
     }
 
+    /// The Codex CLI with `args`, its stdin the file `input`, on this daemon's Codex home as its user
+    /// would run it, in the work folder, not yet run.
+    pub(crate) fn codex_command(&self, args: &[String], input: &Path) -> Command {
+        let mut command = Command::new("/bin/sh");
+        let env = self.env.iter().filter(|(k, _)| !k.starts_with("BAZHEN_"));
+        command
+            .args(["-c", r#"cli=$1; shift; exec "$cli" "$@" <"$0""#])
+            .arg(input)
+            .arg(CODEX)
+            .args(args)
+            .env_clear()
+            .envs(env.map(|(k, v)| (k, v)))
+            .current_dir(self.work());
+        command
+    }
+
     /// Runs the Codex CLI on this daemon's Codex home as its user would, with `extra` over its
     /// environment: without Bazhen's own variables, as the daemon runs it, since an app-server it
     /// starts hands its environment to every command it runs. One that takes past `CLI_WITHIN` is

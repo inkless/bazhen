@@ -26,6 +26,8 @@ export interface ApproverState {
   readonly isOn: boolean;
   /** Whose rules, on or off; null when the daemon doesn't say. */
   readonly by: NonNullable<NeedsYouFields["approverBy"]> | null;
+  /** The harness that answers; Claude Code where the daemon doesn't say, as one that can ask only it. */
+  readonly harness: NonNullable<NeedsYouFields["approverHarness"]>;
   /** Why the person's own rules can't be used, in the daemon's words. */
   readonly problem: string | null;
 }
@@ -57,6 +59,7 @@ const countReader = fieldsReader(VIEW, NeedsYouFields);
 const approverOf = (fields: NeedsYouFields): ApproverState => ({
   isOn: fields.approverOn,
   by: fields.approverBy ?? null,
+  harness: fields.approverHarness ?? "claude-code",
   problem: fields.approverProblem ?? null,
 });
 

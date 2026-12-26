@@ -1,15 +1,19 @@
-//! How the approver is asked: Claude Code, once for each request, by rules Bazhen ships or the user's
-//! `prompts/approver.md`, which replaces them whole. It can do nothing but answer: it is offered no
-//! tool, and no hook, setting or session of the user's is in the run, only their sign-in and what
-//! their organization puts in every run. However it ends without an answer, the human is asked.
+//! How the approver is asked: Claude Code or Codex, once for each request, by rules Bazhen ships or
+//! the user's `prompts/approver.md`, which replaces them whole. It can do nothing but answer: what a
+//! harness can still do beside that costs it the answer. However it ends without one, the human is
+//! asked.
 
+use std::ffi::OsString;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
 use bazhen_client::{Unread, errno_name, read_regular};
-use bazhen_harness::{HarnessId, one_answer_argv, one_answer_question, read_one_answer};
+use bazhen_harness::{
+    HarnessId, Listing, Output, one_answer_argv, one_answer_listing, one_answer_model,
+    one_answer_name, one_answer_program, one_answer_question, read_one_answer,
+};
 use bazhen_host_guard::{Ended, OUTPUT_MAX, Ran, run_fed};
 use bazhen_protocol::names::ModelName;
 use tokio::sync::Semaphore;
@@ -20,12 +24,11 @@ use crate::devices::sha256_hex;
 use crate::failure::failure_detail;
 use crate::in_force::Live;
 use crate::launchers::Found;
+use crate::private_dir::ensure_private_dir;
 use crate::writer::Writer;
 
 /// How long a request has, its wait for a turn too.
 const LIMIT: Duration = Duration::from_secs(60);
-/// The model asked when `[approver]` names none.
-const MODEL: &str = "sonnet";
 /// How many are asked at once; more wait, in the order they came.
 const AT_ONCE: usize = 4;
 /// The most of the user's file, in bytes: it is one argument of the command.
@@ -36,6 +39,8 @@ const SHIPPED: &str = include_str!("../../config/prompts/approver.md");
 
 pub(crate) struct Own {
     config: PathBuf,
+    /// A folder kept empty, for a harness that is to read nothing of the user's.
+    empty: PathBuf,
     live: Live,
     commands: Arc<Commands>,
     line: Semaphore,
@@ -67,16 +72,24 @@ impl Rules {
     }
 }
 
-/// What Claude Code answered, and the rules it was given, as [`Rules::named`] names them.
+/// Who is asked, and how, as `[approver]` says.
+pub(crate) struct Who {
+    pub(crate) harness: HarnessId,
+    pub(crate) model: String,
+    pub(crate) through: Option<Found>,
+}
+
+/// What it answered, and the rules it was given, as [`Rules::named`] names them.
 pub(crate) struct Answered {
     pub(crate) text: String,
     pub(crate) rules: String,
 }
 
 impl Own {
-    pub(crate) fn new(config: &Path, live: Live, commands: Arc<Commands>) -> Self {
+    pub(crate) fn new(config: &Path, empty: PathBuf, live: Live, commands: Arc<Commands>) -> Self {
         Self {
             config: config.to_owned(),
+            empty,
             live,
             commands,
             line: Semaphore::new(AT_ONCE),
@@ -125,17 +138,28 @@ impl Own {
         }
     }
 
-    /// The model and the launcher `[approver]` names now, each request's one reading of them.
-    pub(crate) fn settings(&self) -> Result<(String, Option<Found>), String> {
-        let now = self.live.now();
-        let found = now.approver.launcher.as_ref();
-        let found = found.map(|name| now.launchers.find(name, HarnessId::ClaudeCode));
-        let model = now.approver.model.as_ref().map_or(MODEL, ModelName::as_str);
-        Ok((model.to_owned(), found.transpose()?))
+    /// The harness `[approver]` names now.
+    pub(crate) fn harness(&self) -> HarnessId {
+        self.live.now().approver.harness()
     }
 
-    /// Asks Claude Code about `request`; none, which is no failure, when its time ran out for the
-    /// others before it or the rules changed meanwhile. Dropping what this answers ends the run.
+    /// Who `[approver]` names now, each request's one reading of it.
+    pub(crate) fn asked(&self) -> Result<Who, String> {
+        let now = self.live.now();
+        let harness = now.approver.harness();
+        let found = now.approver.launcher.as_ref();
+        let found = found.map(|name| now.launchers.find(name, harness));
+        let model = now.approver.model.as_ref();
+        let model = model.map_or(one_answer_model(harness), ModelName::as_str);
+        Ok(Who {
+            harness,
+            model: model.to_owned(),
+            through: found.transpose()?,
+        })
+    }
+
+    /// Asks it about `request`; none, which is no failure, when its time ran out for the others
+    /// before it or the rules changed meanwhile. Dropping what this answers ends the run.
     pub(crate) async fn ask(
         self: &Arc<Self>,
         store: &Writer,
@@ -143,12 +167,12 @@ impl Own {
     ) -> Result<Option<Answered>, String> {
         let until = Instant::now() + self.limit;
         let own = Arc::clone(self);
-        let read = tokio::task::spawn_blocking(move || Ok((own.rules()?, own.settings()?)));
-        let (rules, (model, through)) = read
+        let read = tokio::task::spawn_blocking(move || Ok((own.rules()?, own.asked()?)));
+        let (rules, who) = read
             .await
             .map_err(|err| crate::joined::ended(&err).to_owned())
             .and_then(|read: Result<_, String>| read)?;
-        if let Some(through) = &through {
+        if let Some(through) = &who.through {
             let (name, digest) = (&through.name, through.digest.clone());
             let started = store.run(move |store| store.reads().person_started_launcher(&digest));
             match started.await {
@@ -162,9 +186,7 @@ impl Own {
                 failed => return Err(format!("the launcher {name} couldn't be read: {failed:?}")),
             }
         }
-        let launcher = through.as_ref().map(|found| &found.launcher);
-        let question = one_answer_question(request);
-        let argv = one_answer_argv(launcher, &rules.text, &model);
+        let launcher = who.through.as_ref().map(|found| &found.launcher);
         let (_turn, waited) = match self.line.try_acquire() {
             Ok(turn) => (turn, false),
             Err(_) => match tokio::time::timeout_at(until, self.line.acquire()).await {
@@ -172,36 +194,24 @@ impl Own {
                 _ => return Ok(None),
             },
         };
-        let mut command = self.commands.command(&argv).map_err(|err| err.message)?;
-        command.current_dir("/");
-        let left = until.saturating_duration_since(Instant::now());
-        let ran = run_fed(command, question.as_bytes(), OUTPUT_MAX, left).await;
-        match &ran {
-            Ok(Ran {
-                ended: Ended::TimedOut,
-                ..
-            }) if waited => return Ok(None),
-            Ok(Ran {
-                ended: Ended::TimedOut,
-                ..
-            }) => {
-                let limit = self.limit.as_secs();
-                return Err(format!("Claude Code didn't answer within {limit} seconds"));
-            }
-            Ok(Ran {
-                ended: Ended::Unstarted(err),
-                ..
-            }) if err.kind() == ErrorKind::NotFound && through.is_none() => {
-                return Err(
-                    "claude isn't on your PATH: install Claude Code, or set launcher under \
-                     [approver] in config.toml to one of your [launchers]"
-                        .to_owned(),
-                );
-            }
-            _ => {}
-        }
-        let ran = output(left, ran).map_err(|err| err.message)?;
-        let text = read_one_answer(&ran).map_err(|how| failure_detail(&how))?;
+        let listed = match one_answer_listing(who.harness, launcher, &self.empty) {
+            None => None,
+            Some(listing) => match self.listed(&who, listing, until).await? {
+                None if waited => return Ok(None),
+                None => return Err(self.too_slow(&who)),
+                listed => listed,
+            },
+        };
+        let (rules_text, model) = (&rules.text, &who.model);
+        let argv = one_answer_argv(who.harness, launcher, rules_text, model, listed.as_ref())
+            .map_err(|how| failure_detail(&how))?;
+        let question = one_answer_question(request);
+        let ran = match self.ran(&who, &argv, Vec::new(), &question, until).await? {
+            None if waited => return Ok(None),
+            None => return Err(self.too_slow(&who)),
+            Some(ran) => ran,
+        };
+        let text = read_one_answer(who.harness, &ran).map_err(|how| failure_detail(&how))?;
         // The user may have forbidden this since, or have been saving the file as it was read.
         let own = Arc::clone(self);
         let now = tokio::task::spawn_blocking(move || own.rules()).await;
@@ -213,6 +223,60 @@ impl Own {
             rules: rules.named(),
         }))
     }
+
+    /// How the command to run before the question ended, as [`Self::ran`] says.
+    async fn listed(
+        &self,
+        who: &Who,
+        listing: Listing,
+        until: Instant,
+    ) -> Result<Option<Output>, String> {
+        let uid = rustix::process::getuid().as_raw();
+        ensure_private_dir(&self.empty, uid).map_err(|err| err.to_string())?;
+        self.ran(who, &listing.argv, listing.env, "", until).await
+    }
+
+    /// How `argv` ended, `env` added to its environment and given `input` on its stdin; none when it
+    /// hadn't by `until`.
+    async fn ran(
+        &self,
+        who: &Who,
+        argv: &[String],
+        env: Vec<(&str, OsString)>,
+        input: &str,
+        until: Instant,
+    ) -> Result<Option<Output>, String> {
+        let mut command = self.commands.command(argv).map_err(|err| err.message)?;
+        command.current_dir("/").envs(env);
+        let left = until.saturating_duration_since(Instant::now());
+        let ran = run_fed(command, input.as_bytes(), OUTPUT_MAX, left).await;
+        match &ran {
+            Ok(Ran {
+                ended: Ended::TimedOut,
+                ..
+            }) => return Ok(None),
+            Ok(Ran {
+                ended: Ended::Unstarted(err),
+                ..
+            }) if err.kind() == ErrorKind::NotFound && who.through.is_none() => {
+                let (program, name) = (
+                    one_answer_program(who.harness),
+                    one_answer_name(who.harness),
+                );
+                return Err(format!(
+                    "{program} isn't on your PATH: install {name}, or set launcher under \
+                     [approver] in config.toml to one of your [launchers]"
+                ));
+            }
+            _ => {}
+        }
+        output(left, ran).map(Some).map_err(|err| err.message)
+    }
+
+    fn too_slow(&self, who: &Who) -> String {
+        let (name, limit) = (one_answer_name(who.harness), self.limit.as_secs());
+        format!("{name} didn't answer within {limit} seconds")
+    }
 }
 
 #[cfg(test)]
@@ -223,7 +287,12 @@ mod tests {
     fn reading(dir: &TempDir) -> Own {
         std::fs::create_dir(dir.path().join("prompts")).unwrap();
         let commands = Arc::new(Commands::new(crate::env::Env::new()));
-        Own::new(dir.path(), Live::default(), commands)
+        Own::new(
+            dir.path(),
+            dir.path().join("empty"),
+            Live::default(),
+            commands,
+        )
     }
 
     #[test]

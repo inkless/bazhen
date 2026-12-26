@@ -140,8 +140,9 @@ detach_keys = "ctrl-],ctrl-]" # what detaches `bazhen terminals attach`, as ctrl
 deny_after_minutes = 30 # after how long the answer becomes no, 1 to 1260 (21 hours)
 
 [approver] # who answers permission requests while you have it switched on; see "The approver"
-model = "sonnet" # the model Claude Code is asked for; this one unless you say
-launcher = "gateway" # one of your [launchers], for claude-code; none unless you say
+harness = "claude-code" # this or "codex"; this one unless you say
+model = "sonnet" # the model it is asked for; this one, or "gpt-6-luna" for codex, unless you say
+launcher = "gateway" # one of your [launchers], for that harness; none unless you say
 
 [programs.notify] # a script Bazhen may run once you confirm it; see "Programs you confirm"
 file = "~/bin/notify" # absolute, or under your home as ~/
@@ -645,8 +646,8 @@ Switch it on in Settings, and each permission request goes to the approver befor
 it says yes or no, that is the answer, and you aren't asked. Whatever else it does, the request comes
 to you as if there were no approver. It is off until you switch it on.
 
-The approver is Claude Code, asked once for each request, by rules Bazhen ships
-([the text](crates/bazhen-daemon/config/prompts/approver.md)) or by rules of your own.
+The approver is Claude Code, or Codex if you choose it, asked once for each request, by rules Bazhen
+ships ([the text](crates/bazhen-daemon/config/prompts/approver.md)) or by rules of your own.
 
 **What it says counts as your answer.** It is a model's judgement, and it can be wrong. It is also
 asked about what a safety check of your own, such as a hook that makes the agent ask first, wanted you
@@ -655,10 +656,15 @@ to see. Leave the switch off where only you should decide.
 - **The switch** is in Settings. Only a paired device can turn it on, and each time a notice in the
   inbox names the device. Any browser can turn it off, and so can `bazhen approver off` from any
   terminal, which an agent may run too.
-- **Each request is a real call**, on the account Claude Code is signed in to on this machine. **Try**,
-  in Settings, is one too, about a sample request.
+- **Each request is a real call**, on the account Claude Code, or Codex, is signed in to on this
+  machine. **Try**, in Settings, is one too, about a sample request. Codex's sign-in has to be in its
+  `auth.json`, where it is unless you set `cli_auth_credentials_store`. With one in the system's
+  keyring, every request comes to you.
 - **It can do nothing but answer**: Claude Code is given no tools, and none of your hooks, settings or
-  `CLAUDE.md` files. Your organization's own settings still apply.
+  `CLAUDE.md` files. Codex has its tools switched off and is given none of your settings, and if it
+  uses a tool all the same, its answer doesn't count. It does read the `AGENTS.md` in its home folder,
+  and may start an MCP server that your organization's cloud config gives it. Your organization's own
+  settings still apply.
 - **A no** tells the agent that the automatic approver refused, and why. **Each answer** is in the
   inbox under what was closed, with its reason.
 - **A request it can't be shown whole** comes to you, as one with a very long command does. Only the
@@ -671,9 +677,10 @@ to see. Leave the switch off where only you should decide.
 - It is asked only about permission requests that Bazhen can hold and show in full detail, never
   about an agent's question.
 
-Under `[approver]` in `config.toml`, `model` is the model it is asked for, and `launcher` starts Claude
-Code through one of your `[launchers]`, once you have started an agent through that one yourself.
-After a change, press Reload in Settings: it counts from the next request on.
+Under `[approver]` in `config.toml`, `harness` says which of the two it is, `model` is the model it is
+asked for, and `launcher` starts it through one of your `[launchers]` for that harness, once you have
+started an agent through that one yourself. After a change, press Reload in Settings: it counts from
+the next request on.
 
 ### Rules of your own
 

@@ -1231,7 +1231,8 @@
           "2026-12-14T09:10:00.000Z"
         ],
         "approverOn": true,
-        "approverBy": "bazhen_rules"
+        "approverBy": "bazhen_rules",
+        "approverHarness": "claude-code"
       },
       "lists": {
         "open": [],
@@ -1250,7 +1251,8 @@
           "2026-12-14T09:10:00.000Z"
         ],
         "approverOn": true,
-        "approverBy": "bazhen_rules"
+        "approverBy": "bazhen_rules",
+        "approverHarness": "claude-code"
       },
       "lists": {
         "open": [],
@@ -1259,7 +1261,7 @@
     }
   },
   {
-    "name": "Claude Code answers first, by the user's rules, which can't be used",
+    "name": "Codex answers first, by the user's rules, which can't be used",
     "wire": {
       "fields": {
         "openCount": 7,
@@ -1273,6 +1275,7 @@
         ],
         "approverOn": true,
         "approverBy": "user_rules",
+        "approverHarness": "codex",
         "approverProblem": "prompts/approver.md can't be used: it is empty"
       },
       "lists": {
@@ -1293,6 +1296,7 @@
         ],
         "approverOn": true,
         "approverBy": "user_rules",
+        "approverHarness": "codex",
         "approverProblem": "prompts/approver.md can't be used: it is empty"
       },
       "lists": {

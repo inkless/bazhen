@@ -1,15 +1,13 @@
 import { Button } from "@bazhen/web-ui/Button.tsx";
 import { type ApproverState, useTryApprover } from "../../subjects/needs-you.ts";
+import { harnessName } from "../agent/agent.ts";
 import { ApproverSwitch } from "./ApproverSwitch.tsx";
 import { PairFirst } from "./ProgramSheet.tsx";
 import { TryOutcome, useTry } from "./ProgramTry.tsx";
 
-const BY = {
-  bazhen_rules: "Claude Code, by Bazhen's rules",
-  user_rules: "Claude Code, by your approver.md",
-};
+const BY = { bazhen_rules: "by Bazhen's rules", user_rules: "by your approver.md" };
 
-/** Claude Code, asked before the person is while they have it switched on. */
+/** Claude Code or Codex, asked before the person is while they have it switched on. */
 export function Approver({
   approver,
   rules,
@@ -33,30 +31,30 @@ export function Approver({
       </p>
       <div className="program-setting">
         <ApproverSwitch approver={approver} mayTurnOn={mayAct} />
-        {by !== null && <Rules by={by} problem={approver.problem} rules={rules} mayTry={mayAct} />}
+        {by !== null && <Rules by={by} approver={approver} rules={rules} mayTry={mayAct} />}
       </div>
       {asksToPair && <PairFirst isSaid />}
     </section>
   );
 }
 
-/** The rules it answers by, on or off, and a Try of them. */
+/** Which harness answers and by whose rules, on or off, and a Try of them. */
 function Rules({
   by,
-  problem,
+  approver: { harness, problem },
   rules,
   mayTry,
 }: {
   readonly by: keyof typeof BY;
-  /** Why the person's own rules can't be used. */
-  readonly problem: string | null;
+  readonly approver: ApproverState;
   readonly rules: string;
   readonly mayTry: boolean;
 }) {
   const trial = useTry(useTryApprover());
+  const name = `${harnessName(harness)}, ${BY[by]}`;
   return (
     <div className="program">
-      <h3>{BY[by]}</h3>
+      <h3>{name}</h3>
       {problem !== null && (
         <p role="alert" className="settings-problem">
           {problem}. Requests come to you.
@@ -69,14 +67,15 @@ function Rules({
       )}
       {problem === null && (
         <p>
-          Each request is a call to Claude on your account.
+          Each request is a call to {harness === "codex" ? "Codex" : "Claude"} on your account.
           {mayTry && " Try asks about a sample one."}
+          {harness === "codex" && " Codex also reads the AGENTS.md in its home folder."}
         </p>
       )}
       {problem === null && mayTry && (
         <div className="settings-actions">
           <Button
-            aria-label={`Try, ${BY[by]}`}
+            aria-label={`Try, ${name}`}
             isPending={trial.run === "pending"}
             onPress={trial.start}
           >
