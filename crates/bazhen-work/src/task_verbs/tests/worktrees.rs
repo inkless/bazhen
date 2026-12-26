@@ -157,9 +157,13 @@ fn what_the_start_says_of_worktrees_comes_before_what_its_project_says() {
         let key = extra.to_string();
         folder(&f, &start(&f, &created(&key), &format!("s{key}"), &extra))
     });
-    let repo = home.join("repo");
+    let repo = real(&home.join("repo"));
     assert_eq!(
-        (on, unsaid, asked.starts_with(home.join("worktrees"))),
+        (
+            real(&on),
+            real(&unsaid),
+            asked.starts_with(home.join("worktrees"))
+        ),
         (repo.clone(), repo, true)
     );
 }

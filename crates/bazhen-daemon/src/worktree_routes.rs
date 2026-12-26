@@ -231,6 +231,8 @@ async fn check_launched(store: &Writer, by: &AgentId, folder: &str) -> Result<()
 mod tests {
     use std::path::Path;
 
+    use bazhen_worktrees::real;
+
     use super::*;
     use crate::agents::tests::{Fixture, Setup, launched_in_worktree, request, setup_with};
     use crate::testing::runtime;
@@ -272,8 +274,13 @@ mod tests {
             runtime().block_on(set).unwrap().unwrap();
         }
 
+        /// Where its home is, as git says it: a Mac's temporary folder is a link.
+        fn home(&self) -> String {
+            real(&self.f.home)
+        }
+
         fn folder(&self) -> String {
-            format!("{}/worktrees/LK-1/repo", self.f.home)
+            format!("{}/worktrees/LK-1/repo", self.home())
         }
 
         fn listed(&self) -> Vec<ListedWorktree> {
@@ -320,7 +327,7 @@ mod tests {
         let mut listed = ListedWorktree {
             name: "LK-1".to_owned(),
             folder: folder.clone(),
-            repository: Some(format!("{}/repo", there.f.home)),
+            repository: Some(format!("{}/repo", there.home())),
             branch: Some("LK-1".to_owned()),
             keeps: vec!["agent LK-1 isn't closed".to_owned()],
         };
@@ -364,8 +371,8 @@ mod tests {
         there.set("state", "closed");
         let by = there.f.launched_by(None, "k-2");
         there.set("launched_by", by.as_str());
-        let other = format!("{}/worktrees/LK-1/shop", there.f.home);
-        let repo = Path::new(&there.f.home).join("repo");
+        let other = format!("{}/worktrees/LK-1/shop", there.home());
+        let repo = Path::new(&there.home()).join("repo");
         git(
             &repo,
             &["worktree", "add", "--quiet", "-b", "other", &other],
@@ -378,7 +385,7 @@ mod tests {
     #[test]
     fn a_worktree_of_a_repository_with_a_setting_it_doesnt_know_stays_with_what_to_run_for_it() {
         let there = There::new();
-        let repo = Path::new(&there.f.home).join("repo");
+        let repo = Path::new(&there.home()).join("repo");
         git(&repo, &["config", "lark.song", "1"]);
         there.set("state", "closed");
         let folder = there.folder();
