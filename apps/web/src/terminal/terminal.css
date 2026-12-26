@@ -148,9 +148,11 @@
   margin-right: 14px;
 }
 
-/* xterm.js paints this layer black, which would show in the padding. */
+/* xterm.js paints this layer black, which would show in the padding, and has it scroll, though it
+   draws a scrollbar of its own: where the system always shows scrollbars, an empty one stands. */
 .terminal-host .xterm .xterm-viewport {
   background: var(--color-terminal-bg);
+  scrollbar-width: none;
 }
 
 /* The grid keeps its size while the socket is lost, so a well the banner shortened shows its
