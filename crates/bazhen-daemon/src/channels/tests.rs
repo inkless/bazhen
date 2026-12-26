@@ -3879,6 +3879,26 @@ fn asked_of(asked: &Value) -> (Value, Value) {
     (asked["method"].clone(), asked["params"]["threadId"].clone())
 }
 
+/// Answers `asked` as the server does, a list of a thread's subagents with `subagents`.
+async fn replied(server: &mut Server, asked: &Value, subagents: &[&str]) {
+    let result = match asked["method"].as_str().unwrap_or_default() {
+        "thread/list" => {
+            let data: Vec<Value> = subagents
+                .iter()
+                .map(|id| json!({ "id": id, "status": { "type": "active" } }))
+                .collect();
+            json!({ "data": data, "nextCursor": null })
+        }
+        "thread/resume" => {
+            let thread = &asked["params"]["threadId"];
+            json!({ "thread": { "id": thread, "status": { "type": "idle" } } })
+        }
+        "config/read" => json!({ "config": {}, "origins": {} }),
+        _ => json!({}),
+    };
+    say(server, json!({ "id": asked["id"], "result": result })).await;
+}
+
 /// Answers what the daemon asks until it asks no more, a list of a thread's subagents with
 /// `subagents`: the method and thread of each but a read of Codex's config.
 async fn all_asked(server: &mut Server, subagents: &[&str]) -> Vec<String> {
@@ -3892,19 +3912,7 @@ async fn all_asked(server: &mut Server, subagents: &[&str]) -> Vec<String> {
         if method != "config/read" {
             all.push(format!("{method} {}", thread.unwrap_or_default()));
         }
-        let result = match method {
-            "thread/list" => {
-                let data: Vec<Value> = subagents
-                    .iter()
-                    .map(|id| json!({ "id": id, "status": { "type": "active" } }))
-                    .collect();
-                json!({ "data": data, "nextCursor": null })
-            }
-            "thread/resume" => json!({ "thread": { "id": thread, "status": { "type": "idle" } } }),
-            "config/read" => json!({ "config": {}, "origins": {} }),
-            _ => json!({}),
-        };
-        say(server, json!({ "id": asked["id"], "result": result })).await;
+        replied(server, &asked, subagents).await;
         let next = tokio::time::timeout(KEPT, crate::testing::heard(server)).await;
         asked = next.unwrap_or_default();
     }
@@ -4317,69 +4325,99 @@ fn a_new_connection_picks_up_no_ended_agents_thread() {
 }
 
 #[test]
-fn lets_go_of_the_thread_of_an_agent_lost_closing_or_not_started_again() {
-    const CASES: [&str; 4] = ["lost", "closing", "respawn", "relaunch"];
-    let respawn = || {
-        let rejected = AgentRespawnRejected {
-            reason: RespawnRejectedReason::Unavailable,
-            detail: None,
-        };
-        vec![
-            AgentChange::RespawnRequested,
-            AgentChange::RespawnRejected(rejected),
-        ]
+fn lets_go_of_the_thread_of_an_agent_lost_or_closing() {
+    for ends in [AgentChange::Lost, AgentChange::Closing] {
+        let f = releasing();
+        let case = format!("{ends:?}");
+        let asked = runtime().block_on(async {
+            let mut server = releasing_up(&f).await;
+            records(&f, &f.agent, ends).await;
+            told(&mut server).await
+        });
+        assert_eq!(asked_of(&asked), let_go_of(STUB_SESSION), "{case}");
+    }
+}
+
+/// A start again as the store records it, requested and then refused, of an agent that ended so.
+fn refused_starts() -> [(&'static str, AgentChange, [AgentChange; 2]); 2] {
+    let respawn = AgentRespawnRejected {
+        reason: RespawnRejectedReason::Unavailable,
+        detail: None,
     };
-    let relaunch = || {
-        let requested = AgentRelaunchRequested {
-            terminal_id: TerminalId::mint(1, [7; 16]),
-            generation: 2,
-            fresh: false,
-            runtime: None,
-        };
-        let rejected = AgentRelaunchRejected {
-            reason: RelaunchRejectedReason::Unavailable,
-            detail: None,
-        };
-        vec![
-            AgentChange::RelaunchRequested(requested),
-            AgentChange::RelaunchRejected(rejected),
-        ]
+    let requested = AgentRelaunchRequested {
+        terminal_id: TerminalId::mint(1, [7; 16]),
+        generation: 2,
+        fresh: false,
+        runtime: None,
+    };
+    let relaunch = AgentRelaunchRejected {
+        reason: RelaunchRejectedReason::Unavailable,
+        detail: None,
     };
     let exited = AgentExited {
         exit: ExitStatus::Unknown,
     };
-    let asked = CASES.map(|case| {
-        let f = releasing();
-        // Its end, let go of, then a start again that was rejected.
-        let (ends, again) = match case {
-            "lost" => (AgentChange::Lost, vec![]),
-            "closing" => (AgentChange::Closing, vec![]),
-            "respawn" => (AgentChange::Exited(exited.clone()), respawn()),
-            _ => (AgentChange::Lost, relaunch()),
-        };
-        let asked = runtime().block_on(async {
-            let mut server = releasing_up(&f).await;
-            records(&f, &f.agent, ends).await;
-            let ended = told(&mut server).await;
-            if again.is_empty() {
-                return ended;
-            }
-            unsubscribed(&mut server, &ended).await;
-            for change in again {
-                records(&f, &f.agent, change).await;
-            }
-            // Picked up again first where the start was seen before the first letting go was done.
-            loop {
-                let asked = asked_next(&mut server).await;
-                if asked["method"] != "thread/resume" {
-                    return asked;
+    [
+        (
+            "respawn",
+            AgentChange::Exited(exited),
+            [
+                AgentChange::RespawnRequested,
+                AgentChange::RespawnRejected(respawn),
+            ],
+        ),
+        (
+            "relaunch",
+            AgentChange::Lost,
+            [
+                AgentChange::RelaunchRequested(requested),
+                AgentChange::RelaunchRejected(relaunch),
+            ],
+        ),
+    ]
+}
+
+/// The start is requested either while the first letting go is unanswered, so the daemon finds the
+/// agent back on its thread, or once it has found nobody there and is ending what ran.
+#[test]
+fn lets_go_again_of_the_thread_of_an_agent_whose_start_again_was_refused() {
+    for found_back in [true, false] {
+        for (start, ends, [requested, rejected]) in refused_starts() {
+            let f = releasing();
+            let asked = runtime().block_on(async {
+                let mut server = releasing_up(&f).await;
+                records(&f, &f.agent, ends).await;
+                let off = told(&mut server).await;
+                assert_eq!(asked_of(&off), let_go_of(STUB_SESSION));
+                if found_back {
+                    records(&f, &f.agent, requested).await;
+                    unsubscribed(&mut server, &off).await;
+                } else {
+                    unsubscribed(&mut server, &off).await;
+                    let ending = asked_next(&mut server).await;
+                    assert_eq!(ending["method"], "turn/interrupt", "{ending}");
+                    records(&f, &f.agent, requested).await;
+                    records(&f, &f.agent, rejected.clone()).await;
+                    replied(&mut server, &ending, &[]).await;
                 }
-                loaded(&mut server, &asked).await;
-            }
-        });
-        (case, asked_of(&asked))
-    });
-    assert_eq!(asked, CASES.map(|case| (case, let_go_of(STUB_SESSION))));
+                let mut asked = asked_next(&mut server).await;
+                if found_back {
+                    assert_eq!(asked["method"], "thread/resume", "{asked}");
+                    records(&f, &f.agent, rejected).await;
+                }
+                while !asked.is_null() && asked["method"] != "thread/unsubscribe" {
+                    replied(&mut server, &asked, &[]).await;
+                    asked = asked_next(&mut server).await;
+                }
+                asked_of(&asked)
+            });
+            assert_eq!(
+                asked,
+                let_go_of(STUB_SESSION),
+                "{start}, found back: {found_back}"
+            );
+        }
+    }
 }
 
 #[test]
