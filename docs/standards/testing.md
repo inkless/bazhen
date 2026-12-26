@@ -79,7 +79,11 @@ they are the `make test-rust-all` and `make test-e2e` targets, `make test-make-d
 of `make dev`, `make test-fleet` for the fleet, and `make test-api` for what CI's api job runs:
 `make dev`'s suite, then the api tests of shell integration.
 
-The e2e and gallery suites take Playwright's arguments after a `--`, to run one spec or test with
+`make test-real ARGS=desktop` drives the desktop window (`tests/desktop`) on an X server and a
+Wayland compositor that draw to no screen, with Chromium's sandbox on. Its image is a stage of its
+own, so it runs alone, and only when it is named.
+
+The e2e, gallery and desktop suites take Playwright's arguments after a `--`, to run one spec or test with
 no config edited: `make test-real ARGS='e2e -- fleet.spec.ts'`, `make test-real ARGS='e2e -- -g "a
 test name"'`, `make test-real ARGS='gallery -- -g "a story"'`. test-real's own options go before
 the `--`. With both suites named each gets the same arguments, and other suites named beside them
