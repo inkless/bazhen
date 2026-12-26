@@ -452,6 +452,340 @@
     },
     {
       "files": [
+        "apps/electron/**/*.ts",
+        "apps/electron/**/*.tsx"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@bazhen/web",
+                  "@bazhen/web/**",
+                  "**/apps/web/**",
+                  "**/web/src/**"
+                ],
+                "message": "apps/electron (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
+              },
+              {
+                "group": [
+                  "@bazhen/web-ui",
+                  "@bazhen/web-ui/**",
+                  "**/packages/web-ui/**",
+                  "**/web-ui/src/**"
+                ],
+                "message": "apps/electron (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web-ui."
+              },
+              {
+                "group": [
+                  "@bazhen/protocol",
+                  "@bazhen/protocol/**",
+                  "**/packages/protocol/**",
+                  "**/protocol/src/**"
+                ],
+                "message": "apps/electron (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/protocol."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "apps/electron/**/*.test.ts",
+        "apps/electron/**/*.test.tsx"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@bazhen/web",
+                  "@bazhen/web/**",
+                  "**/apps/web/**",
+                  "**/web/src/**"
+                ],
+                "message": "apps/electron (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
+              },
+              {
+                "group": [
+                  "@bazhen/web-ui",
+                  "@bazhen/web-ui/**",
+                  "**/packages/web-ui/**",
+                  "**/web-ui/src/**"
+                ],
+                "message": "apps/electron (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web-ui."
+              },
+              {
+                "group": [
+                  "@bazhen/protocol",
+                  "@bazhen/protocol/**",
+                  "**/packages/protocol/**",
+                  "**/protocol/src/**"
+                ],
+                "message": "apps/electron (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/protocol."
+              },
+              {
+                "group": [
+                  "fs",
+                  "node:fs",
+                  "fs/promises",
+                  "node:fs/promises",
+                  "os",
+                  "node:os",
+                  "net",
+                  "node:net",
+                  "http",
+                  "node:http",
+                  "https",
+                  "node:https",
+                  "http2",
+                  "node:http2",
+                  "dgram",
+                  "node:dgram",
+                  "tls",
+                  "node:tls",
+                  "child_process",
+                  "node:child_process",
+                  "worker_threads",
+                  "node:worker_threads",
+                  "sqlite",
+                  "node:sqlite"
+                ],
+                "message": "A *.test.ts is a small test: no files, sockets, processes or databases. Rename it *.medium.test.ts (docs/standards/testing.md)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "apps/electron/**/*.medium.test.ts"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@bazhen/web",
+                  "@bazhen/web/**",
+                  "**/apps/web/**",
+                  "**/web/src/**"
+                ],
+                "message": "apps/electron (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
+              },
+              {
+                "group": [
+                  "@bazhen/web-ui",
+                  "@bazhen/web-ui/**",
+                  "**/packages/web-ui/**",
+                  "**/web-ui/src/**"
+                ],
+                "message": "apps/electron (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web-ui."
+              },
+              {
+                "group": [
+                  "@bazhen/protocol",
+                  "@bazhen/protocol/**",
+                  "**/packages/protocol/**",
+                  "**/protocol/src/**"
+                ],
+                "message": "apps/electron (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/protocol."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "tests/desktop/**/*.ts",
+        "tests/desktop/**/*.tsx"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@bazhen/web",
+                  "@bazhen/web/**",
+                  "**/apps/web/**",
+                  "**/web/src/**"
+                ],
+                "message": "tests/desktop (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
+              },
+              {
+                "group": [
+                  "@bazhen/web-ui",
+                  "@bazhen/web-ui/**",
+                  "**/packages/web-ui/**",
+                  "**/web-ui/src/**"
+                ],
+                "message": "tests/desktop (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web-ui."
+              },
+              {
+                "group": [
+                  "@playwright/test"
+                ],
+                "importNamePattern": "^(?:test|default)$",
+                "message": "tests/desktop (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes `test` from tests/desktop/desktop.ts, whose page stops its routes before the test's context closes."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "tests/desktop/desktop.ts"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@bazhen/web",
+                  "@bazhen/web/**",
+                  "**/apps/web/**",
+                  "**/web/src/**"
+                ],
+                "message": "tests/desktop (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
+              },
+              {
+                "group": [
+                  "@bazhen/web-ui",
+                  "@bazhen/web-ui/**",
+                  "**/packages/web-ui/**",
+                  "**/web-ui/src/**"
+                ],
+                "message": "tests/desktop (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web-ui."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "tests/desktop/**/*.test.ts",
+        "tests/desktop/**/*.test.tsx"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@bazhen/web",
+                  "@bazhen/web/**",
+                  "**/apps/web/**",
+                  "**/web/src/**"
+                ],
+                "message": "tests/desktop (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
+              },
+              {
+                "group": [
+                  "@bazhen/web-ui",
+                  "@bazhen/web-ui/**",
+                  "**/packages/web-ui/**",
+                  "**/web-ui/src/**"
+                ],
+                "message": "tests/desktop (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web-ui."
+              },
+              {
+                "group": [
+                  "@playwright/test"
+                ],
+                "importNamePattern": "^(?:test|default)$",
+                "message": "tests/desktop (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes `test` from tests/desktop/desktop.ts, whose page stops its routes before the test's context closes."
+              },
+              {
+                "group": [
+                  "fs",
+                  "node:fs",
+                  "fs/promises",
+                  "node:fs/promises",
+                  "os",
+                  "node:os",
+                  "net",
+                  "node:net",
+                  "http",
+                  "node:http",
+                  "https",
+                  "node:https",
+                  "http2",
+                  "node:http2",
+                  "dgram",
+                  "node:dgram",
+                  "tls",
+                  "node:tls",
+                  "child_process",
+                  "node:child_process",
+                  "worker_threads",
+                  "node:worker_threads",
+                  "sqlite",
+                  "node:sqlite"
+                ],
+                "message": "A *.test.ts is a small test: no files, sockets, processes or databases. Rename it *.medium.test.ts (docs/standards/testing.md)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "tests/desktop/**/*.medium.test.ts"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@bazhen/web",
+                  "@bazhen/web/**",
+                  "**/apps/web/**",
+                  "**/web/src/**"
+                ],
+                "message": "tests/desktop (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
+              },
+              {
+                "group": [
+                  "@bazhen/web-ui",
+                  "@bazhen/web-ui/**",
+                  "**/packages/web-ui/**",
+                  "**/web-ui/src/**"
+                ],
+                "message": "tests/desktop (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web-ui."
+              },
+              {
+                "group": [
+                  "@playwright/test"
+                ],
+                "importNamePattern": "^(?:test|default)$",
+                "message": "tests/desktop (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes `test` from tests/desktop/desktop.ts, whose page stops its routes before the test's context closes."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
         "packages/web-ui/**/*.ts",
         "packages/web-ui/**/*.tsx"
       ],

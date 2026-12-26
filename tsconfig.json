@@ -11,7 +11,13 @@
       "path": "apps/web"
     },
     {
+      "path": "apps/electron"
+    },
+    {
       "path": "tests/e2e"
+    },
+    {
+      "path": "tests/desktop"
     },
     {
       "path": "tsconfig.dev.json"

@@ -87,6 +87,7 @@ jobs:
       api: ${{ steps.affected.outputs.api }}
       e2e: ${{ steps.affected.outputs.e2e }}
       gallery: ${{ steps.affected.outputs.gallery }}
+      desktop: ${{ steps.affected.outputs.desktop }}
       gates: ${{ steps.affected.outputs.gates }}
       fuzz: ${{ steps.affected.outputs.fuzz }}
     steps:
@@ -565,6 +566,42 @@ jobs:
         run: |
           echo "gallery (renderer 1/5, 2/5, 3/5, 4/5, 5/5): $RESULT; select: $SELECT, gallery $RUNS"
           make -s job-passed ARGS="--job=$RESULT --select=$SELECT --runs=$RUNS"
+
+  # The desktop window (apps/electron), in Electron with Chromium's sandbox on, on an X server and on
+  # a Wayland compositor. It runs for a change to the window or its suite, and for what runs
+  # everything. No required check waits on it.
+  desktop:
+    needs: select
+    if: ${{ github.event_name != 'schedule' && !cancelled() && (needs.select.result != 'success' || needs.select.outputs.desktop != 'false') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - uses: ./.github/actions/apt-update
+      - name: Install what Electron draws with, and the two displays
+        uses: ./.github/actions/apt-install
+        with:
+          packages: libasound2t64 libgbm1 libgtk-3-0t64 libnss3 libxss1 libxtst6 sway xvfb
+          options: --no-install-recommends
+      - name: Mark the runner disposable
+        run: sudo touch /etc/bazhen-disposable-host
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install
+      - run: pnpm install --frozen-lockfile
+      - run: make desktop-program
+      - run: make test-desktop
+      - name: Upload the report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: desktop-report
+          path: tests/desktop/playwright-report
+          if-no-files-found: ignore
 
   # The branch's falsify, and the base's for a branch that changes falsify (`falsify --by-base`),
   # each on a runner of its own: one triggered base run does the head's work over again, and the two

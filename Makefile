@@ -455,6 +455,22 @@ test-e2e: ## The browser suite: a sandbox only
 	$(MAKE) build-testkit
 	cd tests/e2e && exec ../../scripts/xtask.sh capped --memory 10G --time 30m -- node_modules/.bin/playwright test $(value ARGS)
 
+# Electron's npm package holds no program. Its own script downloads the one the package's checksums
+# name, unless it is there already.
+.PHONY: desktop-program
+desktop-program: ## Download the Electron program apps/electron runs on
+	cd apps/electron && exec node node_modules/electron/install.js $(value ARGS)
+
+.PHONY: build-desktop
+build-desktop: ## Build the desktop window, apps/electron
+	exec node_modules/.bin/tsc -b apps/electron $(value ARGS)
+
+# Its windows open on an X server and a Wayland compositor that playwright.config.ts starts.
+.PHONY: test-desktop
+test-desktop: ## The desktop window's suite: a sandbox only
+	$(MAKE) build-desktop
+	cd tests/desktop && exec ../../scripts/xtask.sh capped --memory 4G --time 15m -- node_modules/.bin/playwright test $(value ARGS)
+
 # The gallery's stories, in the renderer their baselines were drawn in (tests/e2e/gallery.config.ts
 # refuses any other), the gallery stage of tests/real/Dockerfile: the gallery rail builds it and
 # runs test-gallery-in-renderer in it, through a plain docker on any host, as CI's gallery job does,

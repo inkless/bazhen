@@ -117,6 +117,7 @@ mod tests {
     use std::path::Path;
 
     use super::*;
+    use crate::affected::Drawn;
     use crate::gate::{Status, exited};
 
     fn only(names: &[&str]) -> Rust {
@@ -129,7 +130,10 @@ mod tests {
             rust,
             api: false,
             e2e: false,
-            gallery: false,
+            drawn: Drawn {
+                gallery: false,
+                desktop: false,
+            },
             gates: false,
             fuzz: only(&[]),
             why: "a reason".to_owned(),
@@ -191,7 +195,7 @@ mod tests {
         assert_eq!(
             left_to_ci(&Selection::full("x".to_owned())),
             "Rust tests that signal processes, check-mutants-holder, test-capped-namespace, \
-             api, e2e, gallery, fuzz, lint-shell, falsify"
+             api, e2e, gallery, desktop, fuzz, lint-shell, falsify"
         );
         assert_eq!(
             left_to_ci(&selection(only(&["a"]))),

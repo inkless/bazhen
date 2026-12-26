@@ -393,7 +393,9 @@ describe("each package.json, against the import matrix", () => {
       "packages/protocol": [],
       "packages/web-ui": [],
       "apps/web": [],
+      "apps/electron": [],
       "tests/e2e": [],
+      "tests/desktop": [],
     });
   });
 });

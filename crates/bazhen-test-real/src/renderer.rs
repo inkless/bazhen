@@ -220,10 +220,8 @@ fn draw(
         let tag = run_tag(host, &name);
         build_args.push((RUN_ARG.to_owned(), tag.clone()));
         made.tag = Some(tag);
-        let mut build = build_command(&image, &labels, &build_args, &dir);
-        let mut stage = owned(&["--target", STAGE]);
-        stage.extend(platform(request));
-        build.splice(1..1, stage);
+        let mut build = build_command(&image, &labels, &build_args, &dir, Some(STAGE));
+        build.splice(3..3, platform(request));
         if !runner.step(&build) {
             if runner.interrupted.get().is_none() {
                 host.tell("gallery: failed, its image unbuilt");
