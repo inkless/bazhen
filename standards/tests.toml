@@ -10,7 +10,12 @@ COUNTED_KILLS_TARGETS = ["test-falsify", "test-falsify-base", "test-mutants-hold
 [COVERED_ELSEWHERE]
 "apps/electron/src/main.ts" = "tests/desktop/window.spec.ts"
 "apps/electron/src/window.ts" = "tests/desktop/window.spec.ts"
+"apps/electron/src/app-id.ts" = "apps/electron/src/install/mac.medium.test.ts"
 "apps/electron/src/look.ts" = "apps/electron/src/notice.test.ts"
+"apps/electron/src/install/files.ts" = "apps/electron/src/install/linux.medium.test.ts"
+"apps/electron/src/install/main.ts" = "tests/desktop/window.spec.ts"
+"apps/electron/src/install/parts.fixture.ts" = "apps/electron/src/install/linux.medium.test.ts"
+"apps/web/src/screens/shells/closing.tsx" = "apps/web/src/screens/agent/AgentRoom.test.ts"
 "packages/protocol/src/gen/constants.ts" = "packages/protocol/src/web.test.ts"
 "packages/protocol/src/gen/protocol.ts" = "packages/protocol/src/gen-protocol.medium.test.ts"
 "scripts/child-process.ts" = "scripts/signal-paths.test.ts"
