@@ -281,9 +281,12 @@ and no message from the page:
   `~/Applications`, signed ad hoc. `make desktop-app-remove` takes away what it put there and leaves
   the pairing. It has no fuses set, no updater and no AppArmor profile.
 
-Its suite, `tests/desktop`, runs it on X11 and on Wayland (`make test-real ARGS=desktop`). Not seen
-yet, and known only from Electron's source and documentation: everything on a Mac, and whether a
-Wayland desktop gives the window the focus when the app is started again.
+Its suite, `tests/desktop`, runs it on X11 and on Wayland (`make test-real ARGS=desktop`). Once,
+by hand, the installed app ran on a Mac that no one sat at (macOS 26, Apple silicon): its signature
+held, its notice showed, a stand-in for the daemon was opened from its socket, the page got ⌘N, ⌘T
+and ⌘W, and ⌘ with = and 0 zoomed. Not seen yet, and known only from Electron's source and
+documentation: on a Mac, notifications, the count drawn on the Dock and a click there; on Wayland,
+whether the desktop gives the window the focus when the app is started again.
 
 **The desktop app is the install.** One download per platform carries Electron and the four
 programs: `bazhen-daemon`, `bazhen-holder`, `bazhen` and `bazhen-hook`. The app installs them into

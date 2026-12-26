@@ -408,8 +408,8 @@ What a tab can't have:
 Closing a shell asks first while a program runs in it, and never closes an agent. Ctrl+N, Ctrl+T and
 Ctrl+W reach the terminal. `keys.toml` rebinds the first three.
 
-The Mac app is signed by no one, which macOS accepts from an app built on the same Mac. Nothing here
-has been tried on a Mac yet.
+The Mac app is signed by no one, which macOS accepts from an app built on the same Mac. It has
+run on a Mac in a test only, and no one has used it on one yet.
 
 On Linux the app never runs without Chromium's sandbox. Ubuntu 24.04 refuses the sandbox to a
 program that has no AppArmor profile, so there the app stops before its window opens. To allow it,
