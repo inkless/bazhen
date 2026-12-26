@@ -606,6 +606,9 @@ jobs:
           profile bazhen-electron "$program" flags=(unconfined) {
             userns,
           }
+          profile bazhen-desktop /tmp/bazhen-desktop-*/share/bazhen-desktop/bazhen-desktop flags=(unconfined) {
+            userns,
+          }
           EOF
           sudo apparmor_parser --replace /etc/apparmor.d/bazhen-electron
       # Playwright says only that a program failed to launch, and what the program said only so.
