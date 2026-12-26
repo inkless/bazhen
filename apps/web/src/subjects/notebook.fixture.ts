@@ -29,3 +29,61 @@ export function folderOf(
   const path = below === "" ? top : `${top}/${below}`;
   return { path, project, below, task: null, files: filesIn(path, written), more: false, ...of };
 }
+
+const HOUR = 60;
+const DAY = 24 * HOUR;
+
+/** The folder of the task of short id `shortId`, called `title`, in `project` or in none. */
+export function taskFolder(
+  project: string | null,
+  shortId: string,
+  title: string,
+  written: Readonly<Record<string, number>>,
+): NotebookFolder {
+  const task = {
+    id: `task_${"0".repeat(12)}70008${shortId.replace(/\D/g, "").padStart(15, "0")}`,
+    shortId,
+    title,
+  };
+  return folderOf(project, project === null ? shortId : `tasks/${shortId}`, written, { task });
+}
+
+/** `count` files, each written an hour before the last and the first at `from` minutes. */
+const older = (count: number, from: number) =>
+  Object.fromEntries(
+    Array.from({ length: count }, (_, n) => [`notes/part-${n + 1}.md`, from + n * HOUR]),
+  );
+
+/** A notebook of three projects and some tasks in none, as a person has after a few weeks. */
+export const FOLDERS: readonly NotebookFolder[] = [
+  folderOf("larkspur", "", { "standing-decisions.md": DAY, "playbook.md": 6 * DAY }),
+  folderOf("larkspur", "releases/notes-0-9", { "what-changed.html": 4, "merged-since-0-8.md": 26 }),
+  taskFolder("larkspur", "LK-214", "Keep both when the same paragraph changed on two devices", {
+    "handoff.md": 12,
+    "timings.html": 20,
+    "merge-rules.md": HOUR,
+    ...older(17, 2 * HOUR),
+  }),
+  folderOf("larkspur", "research", { "sync-options.html": 2 * HOUR }),
+  taskFolder("larkspur", "LK-207", "Say which device a kept paragraph came from", {
+    "plan.md": 3 * HOUR,
+    "two-devices.png": 3 * HOUR,
+    "notes.md": 5 * HOUR,
+    ...older(11, 6 * HOUR),
+  }),
+  taskFolder("larkspur", "LK-198", "Move old notes to the new table", { "plan.md": DAY }),
+  taskFolder("field-notes", "FN-31", "Draw the map without the network", {
+    "handoff.md": 35,
+    "map-offline.png": 40,
+    "plan.md": 4 * HOUR,
+    ...older(8, 5 * HOUR),
+  }),
+  folderOf("quince", "", { "playbook.md": 9 * DAY }),
+  taskFolder(null, "T-3", "Try the new model", { "notes.md": 50 }),
+  taskFolder(null, "T-2", "Compare two laptops", { "laptops.html": 3 * DAY, "plan.md": 3 * DAY }),
+];
+
+/** Thirty tasks of twenty files each, in one project. */
+export const THIRTY: readonly NotebookFolder[] = Array.from({ length: 30 }, (_, n) =>
+  taskFolder("larkspur", `LK-${300 + n}`, `Piece of work ${n + 1}`, older(20, n * HOUR)),
+);
