@@ -33,6 +33,10 @@ const under = (n: number, shortId: string | null = null) => ({
 const named = () =>
   [...document.querySelectorAll("[role=alertdialog] li")].map((e) => e.textContent);
 
+/** Asked until it is as expected, as a closed dialog gives focus back in a later frame. */
+const focused = () => document.activeElement;
+const OFTEN = { interval: 5 };
+
 describe("TaskActs", () => {
   it("cancels the tasks under it only as the dialog has named them, or said how many more", async () => {
     const { posted } = await open({
@@ -72,11 +76,11 @@ describe("TaskActs", () => {
     const { show } = await open();
     await choose("Cancel task…");
     await press("Cancel");
-    expect(document.activeElement).toBe(button("More"));
+    await expect.poll(focused, OFTEN).toBe(button("More"));
     await choose("Cancel task…");
     await press("Cancel task");
     show({ ...HELD, card: { title: "Sync", state: "cancelled" } });
-    expect(document.activeElement).toBe(button("More"));
+    await expect.poll(focused, OFTEN).toBe(button("More"));
   });
 
   it("closes a dialog whose task has moved on under it", async () => {
@@ -85,6 +89,6 @@ describe("TaskActs", () => {
     show({ ...HELD, card: { title: "Sync", state: "done" } });
     await settle();
     expect(document.querySelector("[role=alertdialog]")).toBeNull();
-    expect(document.activeElement).toBe(button("More"));
+    await expect.poll(focused, OFTEN).toBe(button("More"));
   });
 });
