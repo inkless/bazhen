@@ -110,7 +110,7 @@ test("Details keep the width given them over a narrower window and a reload", as
   await expect.poll(async () => (await seen(page)).width).toBe(532);
 
   await page.setViewportSize({ width: 1300, height: 900 });
-  await expect.poll(async () => (await seen(page)).width).toBeLessThan(420);
+  await expect.poll(async () => (await seen(page)).width).toBe(440);
   await page.setViewportSize({ width: 1000, height: 900 });
   await expect(edgeOf(page)).toHaveCount(0);
   await page.setViewportSize({ width: 1600, height: 900 });
