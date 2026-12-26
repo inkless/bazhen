@@ -776,6 +776,7 @@ fn core_routes(on: On) -> Listed {
         .both("/harnesses/{harness}/models", get(agent_routes::models))
         .both("/launchers", get(agent_routes::launchers))
         .both("/worktrees", get(crate::worktree_routes::list))
+        .both("/worktrees/root", get(crate::worktree_routes::root))
         .both(
             "/worktrees/{name}/remove",
             post(crate::worktree_routes::remove),

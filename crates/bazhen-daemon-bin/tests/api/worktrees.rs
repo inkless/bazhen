@@ -100,8 +100,7 @@ fn each_task_has_a_worktree_its_agents_share_and_a_reviewer_joins_it() -> Res<()
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn a_lead_takes_its_workers_worktree_away_once_the_worker_is_closed_and_no_other_agent_can()
--> Res<()> {
+fn an_agent_takes_anothers_worktree_away_once_that_one_is_closed_whoever_launched_it() -> Res<()> {
     bazhen_test_signal::require_sandbox()?;
     let model = FakeAnthropic::start()?;
     let daemon = Daemon::start_with(&[("ANTHROPIC_BASE_URL", model.url())])?;
@@ -113,34 +112,77 @@ fn a_lead_takes_its_workers_worktree_away_once_the_worker_is_closed_and_no_other
     let (lead, _) = starts(&daemon, None, &lead)?;
     let part = [&task[..], &["--parent", &lead.task]].concat();
     let (part, _) = starts(&daemon, Some(lead.id()), &part)?;
-    let folder = daemon.shown_agent(part.id())?.cwd;
-    let remove = |by: &Started, task: &str| -> Res<_> {
-        let ran = daemon.as_agent(by.id(), &["worktrees", "remove", task])?;
+    let folder = daemon.shown_agent(lead.id())?.cwd;
+    let remove = || -> Res<_> {
+        let ran = daemon.as_agent(part.id(), &["worktrees", "remove", &lead.task])?;
         Ok((ran.code, ran.out()))
     };
 
-    let (code, said) = remove(&lead, &part.task)?;
+    let (code, said) = remove()?;
     assert_eq!(code, Some(1), "{said}");
     assert!(said.contains(&format!("{folder} stays: ")), "{said}");
-    let (code, said) = remove(&part, &lead.task)?;
-    assert_eq!(code, Some(1), "{said}");
 
     let generation = json!({ "generation": 0 });
-    let closed = daemon.agent_verb(part.id(), "close", "close-part", generation)?;
+    let closed = daemon.agent_verb(lead.id(), "close", "close-lead", generation)?;
     assert_eq!(closed, 200);
-    let listed = daemon.as_agent(lead.id(), &["worktrees"])?.out();
+    let listed = daemon.as_agent(part.id(), &["worktrees"])?.out();
     assert!(listed.contains(&format!("{folder}  can go")), "{listed}");
-    let (code, said) = remove(&lead, &part.task)?;
+    let (code, said) = remove()?;
     assert_eq!(code, Some(0), "{said}");
     assert!(!std::path::Path::new(&folder).exists());
-    assert_eq!(git(&work, &["branch", "--list", &part.task])?, "");
-    assert_eq!(
-        git(
-            &work,
-            &["branch", "--list", "--format=%(refname:short)", &lead.task]
-        )?,
-        lead.task
+    assert_eq!(git(&work, &["branch", "--list", &lead.task])?, "");
+    let left = ["branch", "--list", "--format=%(refname:short)", &part.task];
+    assert_eq!(git(&work, &left)?, part.task);
+    Ok(())
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn one_task_works_in_two_repositories_and_both_worktrees_go_once_their_commits_are_merged()
+-> Res<()> {
+    bazhen_test_signal::require_sandbox()?;
+    let model = FakeAnthropic::start()?;
+    let daemon = Daemon::start_with(&[("ANTHROPIC_BASE_URL", model.url())])?;
+    let work = daemon.work();
+    let other = daemon.home.join("other").display().to_string();
+    fs::create_dir(&other)?;
+    for of in [&work, &other] {
+        repository(of)?;
+    }
+    daemon.make_work_project("app")?;
+    let task = ["create", "--title", "t", "--brief", "b", "--dir", &work];
+    let (agent, _) = starts(&daemon, None, &task)?;
+    let first = daemon.shown_agent(agent.id())?.cwd;
+
+    let made = daemon.as_agent(agent.id(), &["worktrees", "create", &other, "--json"])?;
+    let made: serde_json::Value = serde_json::from_str(&made.out())?;
+    let second = made["folder"].as_str().ok_or("no folder")?.to_owned();
+    assert!(
+        second.ends_with(&format!("/worktrees/{}/other", agent.task)),
+        "{second}"
     );
+    for at in [&first, &second] {
+        git(at, &["commit", "--quiet", "--allow-empty", "-m", "two"])?;
+    }
+    let listed = daemon.bazhen(&["worktrees"])?.out();
+    let open = format!("agent {} isn't closed", agent.task);
+    assert_eq!(listed.matches(&open).count(), 2, "{listed}");
+
+    let generation = json!({ "generation": 0 });
+    assert_eq!(
+        daemon.agent_verb(agent.id(), "close", "close-it", generation)?,
+        200
+    );
+    let remove = || -> Res<_> { daemon.bazhen(&["worktrees", "remove", &agent.task]) };
+    git(&work, &["merge", "--quiet", "--ff-only", &agent.task])?;
+    let half = remove()?;
+    assert_eq!(half.code, Some(1), "{}", half.out());
+    let there = || [&first, &second].map(|at| std::path::Path::new(at).exists());
+    assert_eq!(there(), [false, true]);
+    git(&other, &["merge", "--quiet", "--ff-only", &agent.task])?;
+    let rest = remove()?;
+    assert_eq!(rest.code, Some(0), "{}", rest.out());
+    assert_eq!(there(), [false, false]);
     Ok(())
 }
 

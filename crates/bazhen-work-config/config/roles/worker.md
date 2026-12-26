@@ -14,7 +14,9 @@ in notes.md beside it. Tell whoever gave you the task where the plan is, with ba
 bazhen inbox escalate when that is the human, and stop until it is answered, unless
 the brief says to go ahead without one. The answer reaches you as a message.
 
-A new git worktree has nothing installed: set it up as AGENTS.md says.
+A new git worktree has nothing installed: set it up as AGENTS.md says. If the task needs a change in
+another repository, run bazhen worktrees create <its folder> and work there; it goes when the task
+is done.
 
 Stay inside the brief. When the work turns out larger than the brief, or needs a decision the
 brief doesn't make, ask the same way. Don't widen the task yourself, don't take on a second one, and

@@ -57,6 +57,12 @@ impl Place {
         format!("{}/{}/{}", self.root, self.name, self.folder)
     }
 
+    /// The folder of all that were made for the same.
+    #[must_use]
+    pub fn all_of_its_name(&self) -> String {
+        format!("{}/{}", self.root, self.name)
+    }
+
     /// Every place there is in `root`, by name.
     #[must_use]
     pub fn all(root: &str) -> Vec<Self> {

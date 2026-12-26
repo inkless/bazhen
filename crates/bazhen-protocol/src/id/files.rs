@@ -1655,6 +1655,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/WorktreesResponse.json"),
     ),
     (
+        "WorktreesRoot.json",
+        include_str!("../../../../packages/protocol/schema/WorktreesRoot.json"),
+    ),
+    (
         "events.json",
         include_str!("../../../../packages/protocol/schema/events.json"),
     ),

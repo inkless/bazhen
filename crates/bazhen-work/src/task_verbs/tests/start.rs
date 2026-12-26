@@ -191,7 +191,7 @@ fn launches_one_in_the_starters_directory_recording_who_launched_it_and_mails_it
         ),
         (
             Some(to.to_owned()),
-            real(&root_of(&f, &f.to)),
+            root_of(&f, &f.to).to_str().unwrap().to_owned(),
             true,
             format!(
                 r#"{{"caller":"{to}","title":"Pin Node","brief":"Pin Node 24 in CI.","launch":{{"harness":"claude-code","role":"worker"}}}}"#

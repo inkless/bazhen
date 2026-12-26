@@ -56,7 +56,9 @@ use crate::views::{
     ViewClientFrame, ViewResponse, ViewServerFrame,
 };
 use crate::waits::{WaitRequest, WaitResponse};
-use crate::worktrees::{RemoveWorktreeRequest, RemoveWorktreeResponse, WorktreesResponse};
+use crate::worktrees::{
+    RemoveWorktreeRequest, RemoveWorktreeResponse, WorktreesResponse, WorktreesRoot,
+};
 
 /// A generator of the protocol's dialect: JSON Schema 2020-12, each named type under `$defs`, each
 /// integer's range stated.
@@ -190,6 +192,7 @@ pub fn add_messages(generator: &mut SchemaGenerator) -> Result<Vec<String>, Stri
         generator.subschema_for::<TaskDetail>(),
         generator.subschema_for::<FolderFiles>(),
         generator.subschema_for::<WorktreesResponse>(),
+        generator.subschema_for::<WorktreesRoot>(),
         generator.subschema_for::<RemoveWorktreeRequest>(),
         generator.subschema_for::<RemoveWorktreeResponse>(),
         generator.subschema_for::<UnlinkShellRequest>(),

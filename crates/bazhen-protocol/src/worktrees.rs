@@ -10,6 +10,14 @@ pub struct WorktreesResponse {
     pub worktrees: Vec<ListedWorktree>,
 }
 
+/// `GET /v1/worktrees/root`: the folder each is in, two below it, as `LK-214/shop`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "WorktreesRoot", rename_all = "camelCase")]
+pub struct WorktreesRoot {
+    pub folder: String,
+}
+
 /// One of them.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -67,6 +75,7 @@ pub struct RemoveWorktreeResponse {
 
 crate::object::objects!(
     WorktreesResponse,
+    WorktreesRoot,
     ListedWorktree,
     RemoveWorktreeRequest,
     RemoveWorktreeResponse,
