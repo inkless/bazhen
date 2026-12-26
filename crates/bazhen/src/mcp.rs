@@ -202,7 +202,7 @@ struct Spec {
 
 /// Each tool's name, description and arguments, and the words after them its verb always takes:
 /// each verb's own arguments, less what names a file.
-const SPECS: [(&str, &str, &[Param], &[&str]); 20] = [
+const SPECS: [(&str, &str, &[Param], &[&str]); 21] = [
     (
         "agents_list",
         "List the agents Bazhen runs.",
@@ -420,6 +420,12 @@ const SPECS: [(&str, &str, &[Param], &[&str]); 20] = [
         "presets_list",
         "List the presets an agent can have.",
         &[],
+        &[],
+    ),
+    (
+        "terminals_screen",
+        "Read what an agent's screen shows now, as text, as when it seems to hang.",
+        &[word("agent", Text, true, AGENT)],
         &[],
     ),
 ];
@@ -994,7 +1000,8 @@ mod tests {
                 matches!(
                     routed,
                     Some(Handler::Fleet(_) | Handler::Wait(waits::Noun::Agent | waits::Noun::Task))
-                ) || (t.verb == "agents close" && matches!(routed, Some(Handler::Lifecycle))),
+                ) || (t.verb == "agents close" && matches!(routed, Some(Handler::Lifecycle)))
+                    || (t.verb == "terminals screen" && matches!(routed, Some(Handler::Screen))),
                 "{} routes to {routed:?}",
                 t.name
             );
@@ -1266,6 +1273,7 @@ mod tests {
             "tasks_show",
             "tasks_wait",
             "presets_list",
+            "terminals_screen",
         ];
         let want: Vec<(&str, Value)> = AGENT_TOOLS
             .iter()

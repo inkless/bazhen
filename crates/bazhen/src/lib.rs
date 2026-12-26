@@ -237,7 +237,8 @@ name, such as ctrl-p,ctrl-q; a second kill ends it at once, after which `reset` 
 terminal. --direct types only while no daemon is there, and lets go of the input once one is
 back. A passive CLI view with a different grid size can wrap and scroll differently from the holder.
 screen prints the screen shown as text, after the newest <n> rows of its history (0 unless
-given, at most 10000), and reads a terminal whose program has exited too.";
+given, at most 10000), and reads a terminal whose program has exited too. An agent may read any
+agent's screen, never a shell's.";
 
 /// The usage of every verb.
 pub(crate) fn usage() -> String {

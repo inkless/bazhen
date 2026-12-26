@@ -967,20 +967,21 @@ always does, as it must run outside the sandbox, and in `readOnly` it can't set 
 of hours are untried.
 
 A Claude Code agent runs `bazhen agents list`, `agents whoami`, `agents rename`, `agents send`,
-`agents wait`, `agents close`, every `bazhen tasks` verb, `bazhen inbox escalate`, `inbox withdraw`
-and `bazhen presets` without a permission prompt: the settings it starts with allow them, beside
-your own, and the daemon decides what each agent may do with them: it closes any agent, but with no
-option. Other `bazhen` commands still ask, the other `agents` verbs among them. It can send any file
-it can read, up to 1 MiB, with `--file` and `--brief-file`, without asking either. An agent starts
-others (`--launch` on `tasks create` and `tasks start`) in any folder, as you do, and in its own
-when it names none. The new agent is in its task's project, whatever its folder is called: a task an
-agent makes is in that agent's project, or else in its parent's. For a task in no project, it is in
-the project of the agent that starts it, or, when you do, in the project whose folder it starts in
-or under. An agent that messages another with Claude Code's own SendMessage instead of `bazhen
-agents send` shows the message on both agents' pages, as sent and with delivery not tracked: Bazhen
-sees it leave, never arrive. It is matched to the agent whose session answers to the name it was
-sent to, the name that agent was last started with. The web app lists both kinds under Agent
-messages in an agent's Details, with what Bazhen told it, but not what you sent it.
+`agents wait`, `agents close`, every `bazhen tasks` verb, `bazhen inbox escalate`, `inbox withdraw`,
+`bazhen presets` and `bazhen terminals screen` without a permission prompt: the settings it starts
+with allow them, beside your own, and the daemon decides what each agent may do with them: it closes
+any agent, but with no option. Other `bazhen` commands still ask, the other `agents` verbs among
+them. It can send any file it can read, up to 1 MiB, with `--file` and `--brief-file`, without
+asking either. An agent starts others (`--launch` on `tasks create` and `tasks start`) in any
+folder, as you do, and in its own when it names none. The new agent is in its task's project,
+whatever its folder is called: a task an agent makes is in that agent's project, or else in its
+parent's. For a task in no project, it is in the project of the agent that starts it, or, when you
+do, in the project whose folder it starts in or under. An agent that messages another with Claude
+Code's own SendMessage instead of `bazhen agents send` shows the message on both agents' pages, as
+sent and with delivery not tracked: Bazhen sees it leave, never arrive. It is matched to the agent
+whose session answers to the name it was sent to, the name that agent was last started with. The web
+app lists both kinds under Agent messages in an agent's Details, with what Bazhen told it, but not
+what you sent it.
 
 A Codex agent calls the same verbs as tools (`agents_list`, `tasks_start`, …) of `bazhen mcp`, an
 MCP server Bazhen gives each of its threads: a command in Codex's `workspace-write` sandbox can't

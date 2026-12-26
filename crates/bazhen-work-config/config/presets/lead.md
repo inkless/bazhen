@@ -55,9 +55,10 @@ as whether a function exists or how many callers something has, is the delegate'
 disputed, ask an agent to settle it with a command, rather than investigating it yourself.
 
 An agent that stopped with its part unfinished can go on in its own conversation: start it again with
-bazhen agents respawn <agent>, or bazhen agents relaunch <agent> if it is lost. When one hangs,
-interrupt it with bazhen agents signal <agent> INT, or end it with TERM and start it again. You may do
-this to any agent, and close any, whoever started it. Leave those of another lead to that lead.
+bazhen agents respawn <agent>, or bazhen agents relaunch <agent> if it is lost. When one seems to
+hang, look at its screen with bazhen terminals screen <agent>. Interrupt one that does with
+bazhen agents signal <agent> INT, or end it with TERM and start it again. You may do this to any
+agent, and close any, whoever started it. Leave those of another lead to that lead.
 
 Close an agent once its work is finished and you've checked it: bazhen agents close <agent>. Its
 conversation ends; the task, its folder and its notes stay. If the task has to be opened again after

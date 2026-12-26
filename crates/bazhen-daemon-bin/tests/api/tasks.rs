@@ -169,6 +169,9 @@ fn lets_an_agent_start_again_and_close_one_another_launched_and_tells_that_one_o
             let transcript = daemon.transcript(other.id())?;
             Ok(transcript.contains(r#""type":"assistant""#))
         })?;
+        let shell = daemon.open_shell(serde_json::json!({}))?;
+        let looked = daemon.as_agent(worker, &["terminals", "screen", other.id()])?;
+        let at_shell = daemon.as_agent(worker, &["terminals", "screen", &shell])?;
         let killed = daemon.as_agent(worker, &["agents", "signal", other.id(), "KILL"])?;
         daemon.agent_becomes(other.id(), AgentState::Exited)?;
         let again = daemon.as_agent(worker, &["agents", "respawn", other.id()])?;
@@ -185,6 +188,7 @@ fn lets_an_agent_start_again_and_close_one_another_launched_and_tells_that_one_o
         let after_own = mail_to(&daemon, lead)? - told;
         Ok((
             refused,
+            (looked.code, looked.out().trim().is_empty(), at_shell.code),
             (killed.code, again.code, closed),
             waited.code,
             waited
@@ -198,13 +202,14 @@ fn lets_an_agent_start_again_and_close_one_another_launched_and_tells_that_one_o
         daemon.explained(run()).unwrap(),
         (
             [kept; 2],
+            (Some(0), false, Some(1)),
             (Some(0), Some(0), (Some(0), true, true)),
             Some(1),
             true,
             ((Some(0), true, true), 0),
         ),
-        "refused each option, started again and closed another's worker, whose lead was told, which \
-         ended its wait, and untold of the one it closed itself"
+        "refused each option and a shell's screen, saw another's worker's, started that again and \
+         closed it, whose lead was told, which ended its wait, and untold of the one it closed itself"
     );
 }
 

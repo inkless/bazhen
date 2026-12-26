@@ -795,6 +795,7 @@ fn a_first_start_through_a_launcher_as_it_is_now_shows_what_runs_before_it_does(
     let s = Scene::new()?;
     let wrapped = json!({ "generation": 3, "terminalId": TERM, "launcher": "gateway" });
     holding(&s, &[agent(AGENT, "reviewer", wrapped)], &[7])?;
+    s.daemon.takes(None)?;
     let launched = json!({ "agentId": AGENT, "terminalId": TERM, "eventIds": [1, 2] });
     s.daemon
         .answer::<agents::LaunchAgentResponse>(LAUNCH, launched)?;
@@ -853,6 +854,37 @@ fn a_first_start_through_a_launcher_as_it_is_now_shows_what_runs_before_it_does(
     Ok(())
 }
 
+/// What a launcher runs is shown for a person's word, which an agent's start isn't.
+#[test]
+fn shows_an_agent_that_starts_another_again_nothing_of_its_launcher_and_sends_no_digest() -> Res<()>
+{
+    let s = Scene::new()?;
+    let wrapped = json!({ "generation": 3, "terminalId": TERM, "launcher": "gateway" });
+    holding(&s, &[agent(AGENT, "reviewer", wrapped)], &[7])?;
+    s.daemon.takes(Some(AGENT))?;
+    launchers(
+        &s,
+        &json!([{ "name": "gateway", "harness": "claude-code", "command": ["wrapper", "claude"], "models": [], "started": "no", "digest": "a".repeat(64), "problem": null }]),
+    )?;
+    let ran = [
+        s.bazhen(&["agents", "respawn", AGENT])?,
+        s.bazhen(&["agents", "relaunch", AGENT])?,
+    ];
+    assert_eq!(
+        ran,
+        [
+            ok(format!("respawned reviewer ({AGENT})\n")),
+            ok(format!("relaunched reviewer ({AGENT})\n")),
+        ]
+    );
+    let digests: Vec<_> = posted(&s)
+        .into_iter()
+        .map(|(_, body)| body["launcherDigest"].clone())
+        .collect();
+    assert_eq!(digests, [Value::Null, Value::Null]);
+    Ok(())
+}
+
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn ctrl_c_while_a_changed_launchers_command_is_shown_starts_nothing() {
@@ -860,6 +892,7 @@ fn ctrl_c_while_a_changed_launchers_command_is_shown_starts_nothing() {
     let s = Scene::new().unwrap();
     let wrapped = json!({ "generation": 3, "terminalId": TERM, "launcher": "gateway" });
     holding(&s, &[agent(AGENT, "reviewer", wrapped)], &[7]).unwrap();
+    s.daemon.takes(None).unwrap();
     launchers(
         &s,
         &json!([{ "name": "gateway", "harness": "claude-code", "command": ["wrapper", "claude"], "models": [], "started": "changed", "digest": "a".repeat(64), "problem": null }]),

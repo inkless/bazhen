@@ -7,7 +7,7 @@ use std::thread::sleep;
 use std::time::Duration;
 
 use bazhen_protocol::agents::{
-    Agent, AgentCommandResponse, CloseAgentRequest, HarnessId, LaunchAgentRequest,
+    Agent, AgentCommandResponse, CallerResponse, CloseAgentRequest, HarnessId, LaunchAgentRequest,
     LaunchAgentResponse, LauncherStarted, LaunchersResponse, ListedLauncher, PastSessionsResponse,
     PermissionMode, RelaunchAgentRequest, RespawnAgentRequest, Signal, SignalAgentRequest,
     StartDetail, StateSnapshot, typed,
@@ -253,7 +253,7 @@ fn verb(p: &Parsed, daemon: &Daemon, out: &mut Out) -> Step<Said> {
     let id = agent.id.as_str();
     let idempotency_key = key()?;
     let through = match &agent.launcher {
-        Some(name) if command.starts() => listed_as(daemon, name),
+        Some(name) if command.starts() && by_person(daemon)? => listed_as(daemon, name),
         _ => None,
     };
     if let Some(launcher) = &through {
@@ -289,6 +289,12 @@ fn said(command: Command, agent: &Agent, r: &AgentCommandResponse, json: bool) -
     } else {
         command.done(&label)
     }))
+}
+
+/// Whether the daemon takes this command's calls to be a person's, not an agent's.
+fn by_person(daemon: &Daemon) -> Step<bool> {
+    let caller: CallerResponse = daemon.get("/v1/caller", CALL)?;
+    Ok(caller.agent_id.is_none())
 }
 
 /// The launcher `name` as the daemon lists it; none when the list can't be read or doesn't name

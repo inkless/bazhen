@@ -25,7 +25,7 @@ const fn tool(name: &'static str, verb: &'static str, read_only: bool) -> AgentT
 
 /// Every tool. A read-only thread gets the verbs that only read, and `inbox_escalate` and
 /// `inbox_withdraw`, so it can still ask.
-pub const AGENT_TOOLS: [AgentTool; 20] = [
+pub const AGENT_TOOLS: [AgentTool; 21] = [
     tool("agents_list", "agents list", true),
     tool("agents_whoami", "agents whoami", true),
     tool("agents_rename", "agents rename", false),
@@ -46,6 +46,7 @@ pub const AGENT_TOOLS: [AgentTool; 20] = [
     tool("inbox_escalate", "inbox escalate", true),
     tool("inbox_withdraw", "inbox withdraw", true),
     tool("presets_list", "presets list", true),
+    tool("terminals_screen", "terminals screen", true),
 ];
 
 /// The tools a thread in `mode` is offered. A mode that lets the agent act (ask, auto,
@@ -91,7 +92,7 @@ mod tests {
     }
 
     #[test]
-    fn read_only_offers_the_verbs_that_read_and_asking_the_human_and_taking_it_back() {
+    fn read_only_offers_the_verbs_that_read_a_screen_s_too_and_asking_the_human() {
         let reads = [
             "agents_list",
             "agents_whoami",
@@ -102,6 +103,7 @@ mod tests {
             "inbox_escalate",
             "inbox_withdraw",
             "presets_list",
+            "terminals_screen",
         ];
         assert_eq!(names(Some(PermissionMode::ReadOnly)), reads);
     }

@@ -518,7 +518,8 @@ pub struct DoctorResponse {
     #[cfg_attr(feature = "schema", schemars(with = "SocketConnections"))]
     pub socket: Option<SocketConnections>,
     pub env: CapturedEnv,
-    /// Absent when `config.toml` names none, for an agent, and from an older daemon.
+    /// Absent when `config.toml` names none, from an older daemon, and for an agent from one that
+    /// kept them the human's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(with = "LaunchersResponse"))]
     pub launchers: Option<LaunchersResponse>,
