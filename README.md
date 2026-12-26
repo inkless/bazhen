@@ -40,7 +40,7 @@ arguments on to the target's command, which reads them as its shell would.
 | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `pnpm install --frozen-lockfile`   | Install exactly what the lockfile records, and the git hooks (husky)                                                                                |
 | `make dev`                         | Start the daemon (`http://127.0.0.1:7900`) and the web dev server (`http://127.0.0.1:7901`); no vite keyboard shortcuts                             |
-| `make bazhen ARGS='<noun> <verb>'` | The CLI: `start`, `stop`, `status`, `doctor`, `env refresh`, `config [check \| apply]`, `devices [list \| pair \| revoke <id>]`, and the rest below |
+| `make bazhen ARGS='<noun> <verb>'` | The CLI: `start`, `stop`, `status`, `doctor`, `env refresh`, `config <check \| apply>`, `devices [list \| pair \| revoke <id>]`, and the rest below |
 | `make check-pr`                    | The branch's `Control:` and `Guard:` lines, then the gates its change can affect, by CI's selection: before a PR                                    |
 | `make check`                       | Standards check, lint, format check, type-check, small and medium tests, clippy, cargo-deny, nextest                                                |
 | `make test`                        | Small tests                                                                                                                                         |
@@ -570,7 +570,7 @@ you can read: what you confirm is shown in Settings.
 ### What a task's links show
 
 A task can link to a pull request, a ticket or any other address. Each link has an address and, if you
-like, a name and up to 5 labels: a few words each, in a tone. You and the agents on the task set them
+like, a name and up to 5 labels: a few words each, in a tone. You and any agent set them
 with `bazhen tasks link`, and a program of yours named `links` can keep them up to date. Bazhen only
 shows them: it reads nothing at an address, gives no label a meaning, and tells no agent of one. An
 agent that wants to follow a pull request does so itself.
@@ -924,13 +924,13 @@ names any. The project's setting doesn't count for it.
 
 A worktree stays until it is taken away. `bazhen worktrees list` shows each one and what keeps it,
 and `bazhen worktrees remove LK-214` takes the task's away, and their branches with them: each once
-no agent of the task is open, everything in it is committed and its repository's main branch has it,
-squashed or not.
-Otherwise it says what would be lost and leaves it all as it is. Files git ignores go with the
-folder and it doesn't say so: what a build left, but also an `.env` an agent wrote there. Only those
-`.worktreeinclude` names keep it, while they differ from the ones in the repository's own folder.
-Any agent can remove one so. `--force`, which only you may give, removes the folder with what is in
-it, though not while an agent is open there, and leaves a branch whose commits main doesn't have.
+no agent of the task is open and no shell in any of them, everything in it is committed and its
+repository's main branch has it, squashed or not. Otherwise it says what would be lost and leaves it
+all as it is. Files git ignores go with the folder and it doesn't say so: what a build left, but also
+an `.env` an agent wrote there. Only those `.worktreeinclude` names keep it, while they differ from
+the ones in the repository's own folder. Any agent can remove one so. `--force`, which only you may
+give, removes the folder with what is in it, though not while such an agent or shell is open, and
+leaves a branch whose commits main doesn't have.
 
 Claude Code and Codex ask before they first work in a repository you haven't told them to trust, in a
 worktree or not. The agent waits at that question in its terminal, shown as starting, until you
@@ -1182,8 +1182,8 @@ The verbs the web client's agent controls use, for a terminal or a script:
 | `bazhen worktrees remove <task> [--force]`                                                                                                                        | Take a task's worktree away, and its branch, where nothing would be lost; `--force` though something would                                                                                                                                                                                                                                                        |
 | `bazhen events follow [--after <event>]`                                                                                                                          | Each event as it happens, until Ctrl-C; it tries again while the daemon is away                                                                                                                                                                                                                                                                                   |
 
-All but `shells list`, which only reads, and those on worktrees are yours alone: the daemon
-refuses them to an agent, and the CLI prints its refusal. A command acts on the agent or shell as `/v1/state` shows it at that
+All but `shells list`, which only reads, `agents close`, for an agent it launched, and those on
+worktrees are yours alone: the daemon refuses them to an agent, and the CLI prints its refusal. A command acts on the agent or shell as `/v1/state` shows it at that
 moment, by its id; if it moved on before the command arrived, the daemon refuses it as stale and
 the CLI doesn't send it again. Only a start whose call ended unanswered is asked after, as below.
 Each exits 0 when done (or there was nothing to do), 1 when refused, 2 on a
