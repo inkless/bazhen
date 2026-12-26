@@ -131,6 +131,10 @@ pub struct Layer {
     /// answers the ids of the events it appended, which join the close's. Where it fails, what it
     /// wrote is undone and said in the daemon's log, and the close goes ahead.
     pub on_close: Option<CloseHook>,
+    /// Whether the work a worktree was made for is finished, given the worktree's name, so it goes
+    /// as the last agent in it closes, where nothing in it would be lost. At most one layer says so,
+    /// or the daemon refuses to start; with none, each stays until it is taken away.
+    pub finished: Option<FinishedOf>,
     /// Run in the write that records the human dismissed an item of a kind in `attention`, or
     /// opened one again, its writes the system's; answers the ids of the events it appended, which
     /// join the write's. Where it fails, what it wrote is undone and said in the daemon's log, and
@@ -158,6 +162,10 @@ pub type HookError = Box<dyn std::error::Error + Send + Sync>;
 /// A layer's hook on an agent's close ([`Layer::on_close`]).
 /// It is given the agent closed and the id of the event that recorded it closed.
 pub type CloseHook = fn(&LayerTx<'_>, &AgentId, u64) -> Result<Vec<u64>, HookError>;
+
+/// Whether the work a worktree of this name was made for is finished ([`Layer::finished`]). It does
+/// its reads and returns.
+pub type FinishedOf = fn(&Gated<'_>, &str) -> rusqlite::Result<bool>;
 
 /// What the human did to an item, as a layer's hook on it is told.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -199,6 +207,7 @@ impl Layer {
             project: None,
             keep: &[],
             on_close: None,
+            finished: None,
             on_attention: None,
             at_start: None,
             views: &[],
@@ -2359,9 +2368,10 @@ fn given_by_one<T>(
 ///
 /// As [`owners`], before any layer's work starts. The layers' handles launch on `ran`, the
 /// daemon's agents, from here on, and on none when the daemon runs no terminals.
-/// The layers' hooks on an agent's close, each with the owner its writes are checked as.
+/// The layers' hooks on an agent's close, each with the owner its writes are checked as, and what
+/// says whether its worktree's work is finished.
 #[derive(Debug, Clone, Default)]
-pub(crate) struct OnCloses(Arc<[OnClose]>);
+pub(crate) struct OnCloses(Arc<[OnClose]>, Option<(FinishedOf, Owner)>);
 
 #[derive(Debug, Clone, Copy)]
 struct OnClose {
@@ -2375,9 +2385,17 @@ impl OnCloses {
     ///
     /// # Errors
     ///
-    /// A layer the store didn't open with.
+    /// A layer the store didn't open with, or a line naming the first two that both say whether a
+    /// worktree's work is finished.
     pub(crate) fn of(store: &Writer, layers: &[Layer]) -> Result<Self, String> {
-        let hooks = owners(store, layers)?
+        given_by_one(layers, "whether a worktree's work is finished", |layer| {
+            layer.finished
+        })?;
+        let owned = owners(store, layers)?;
+        let finished = owned
+            .iter()
+            .find_map(|(layer, owner)| layer.finished.map(|of| (of, *owner)));
+        let hooks = owned
             .into_iter()
             .filter_map(|(layer, owner)| {
                 layer.on_close.map(|run| OnClose {
@@ -2387,7 +2405,16 @@ impl OnCloses {
                 })
             })
             .collect();
-        Ok(Self(hooks))
+        Ok(Self(hooks, finished))
+    }
+
+    /// Whether the work the worktree `name` was made for is finished. It reads the store, so never
+    /// call it on the async threads.
+    pub(crate) fn finished(&self, store: &Writer, name: &str) -> rusqlite::Result<bool> {
+        match self.1 {
+            Some((of, owner)) => store.reader()?.gated(owner, |gated| of(gated, name))?,
+            None => Ok(false),
+        }
     }
 
     /// Runs each hook on `agent`'s close, in the close's write, adding the mail it queued to
@@ -3216,6 +3243,28 @@ mod tests {
             matches!(&started, Err(why) if why.contains(clash)),
             "{started:?}"
         );
+    }
+
+    #[test]
+    fn refuses_two_layers_that_both_say_whether_a_worktrees_work_is_finished() {
+        const fn layer(name: &'static str) -> Layer {
+            Layer {
+                finished: Some(|_, _| Ok(true)),
+                ..Layer::named(name)
+            }
+        }
+        let both = [layer("a"), layer("b")];
+        let dir = crate::testing::TempDir::new("finished-by-two");
+        let path = dir.path().join("bazhen.db");
+        let segments: Vec<_> = both.iter().map(Layer::segment).collect();
+        let opened = bazhen_store::Store::open_layered(&path, &segments).unwrap();
+        let (store, thread) = crate::writer::start(opened, &path).unwrap();
+        let refused = OnCloses::of(&store, &both).map(drop);
+        drop(store);
+        thread.finish();
+        let clash =
+            "layers a and b both give whether a worktree's work is finished, which one layer gives";
+        assert_eq!(refused, Err(clash.to_owned()));
     }
 
     #[test]

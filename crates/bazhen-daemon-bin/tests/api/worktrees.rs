@@ -9,7 +9,9 @@ use bazhen_testkit::fake_anthropic::FakeAnthropic;
 use bazhen_testkit::fake_responses::FakeResponses;
 use serde_json::json;
 
-use crate::support::{Daemon, LAUNCHED, Res, Started, UP, printed_after, terminal, wait_within};
+use crate::support::{
+    Daemon, LAUNCHED, Res, Started, UP, printed_after, terminal, wait_until, wait_within,
+};
 
 /// What git answers `args` in the folder `at`.
 fn git(at: &str, args: &[&str]) -> Res<String> {
@@ -183,6 +185,42 @@ fn one_task_works_in_two_repositories_and_both_worktrees_go_once_their_commits_a
     let rest = remove()?;
     assert_eq!(rest.code, Some(0), "{}", rest.out());
     assert_eq!(there(), [false, false]);
+    Ok(())
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn a_finished_tasks_worktrees_go_by_themselves_once_its_agent_is_closed() -> Res<()> {
+    bazhen_test_signal::require_sandbox()?;
+    let model = FakeAnthropic::start()?;
+    let daemon = Daemon::start_with(&[("ANTHROPIC_BASE_URL", model.url())])?;
+    let work = daemon.work();
+    let other = daemon.home.join("other").display().to_string();
+    fs::create_dir(&other)?;
+    for of in [&work, &other] {
+        repository(of)?;
+    }
+    daemon.make_work_project("app")?;
+    let task = ["create", "--title", "t", "--brief", "b", "--dir", &work];
+    let (agent, _) = starts(&daemon, None, &task)?;
+    let first = daemon.shown_agent(agent.id())?.cwd;
+    let second = daemon.as_agent(agent.id(), &["worktrees", "create", &other, "--json"])?;
+    let second: serde_json::Value = serde_json::from_str(&second.out())?;
+    let second = second["folder"].as_str().ok_or("no folder")?;
+    let done = daemon.as_agent(agent.id(), &["tasks", "done", "--note", "n"])?;
+    assert_eq!(done.code, Some(0), "{}", done.out());
+
+    let generation = json!({ "generation": 0 });
+    assert_eq!(
+        daemon.agent_verb(agent.id(), "close", "close-it", generation)?,
+        200
+    );
+    wait_until("both worktrees gone", || {
+        let there = [&first, second].map(|at| std::path::Path::new(at).exists());
+        Ok(there == [false, false])
+    })?;
+    let branch = ["branch", "--list", &agent.task];
+    assert_eq!([git(&work, &branch)?, git(&other, &branch)?], ["", ""]);
     Ok(())
 }
 
