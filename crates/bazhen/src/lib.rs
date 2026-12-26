@@ -30,6 +30,7 @@ mod tasks;
 #[cfg(test)]
 mod testing;
 mod waits;
+mod worktrees;
 
 /// The holder's frames, for the fuzz targets to name what a direct attachment sends.
 pub use bazhen_holder_proto;
@@ -191,6 +192,16 @@ whether each agent started on a task in it gets a git worktree of its own, as it
 that off; the worktrees there are stay. forget leaves its agents, its folder and what is in it as
 they are.";
 
+pub(crate) const WORKTREES_USAGE: &str = "usage:
+  bazhen worktrees [list] [--json]
+  bazhen worktrees remove <task> [--force] [--json]
+A worktree is the git worktree the agents of one task work in, on the branch of the same name.
+list shows each and why it can't go yet, if it can't. remove takes the task's away, and the branch
+with it, where nothing would be lost: no agent of it is open, no change in it isn't committed, and
+the repository's main branch has every commit. An agent can remove only those of agents it
+launched. --force, for a person alone, takes away what is in it too; a branch with commits that
+main doesn't have still stays.";
+
 pub(crate) const EVENTS_USAGE: &str = "usage:
   bazhen events follow [--after <event>] [--json]
 events follow prints each event as it happens, after the event --after names if given, until
@@ -235,6 +246,7 @@ pub(crate) fn usage() -> String {
         ROLES_USAGE,
         SHELLS_USAGE,
         PROJECTS_USAGE,
+        WORKTREES_USAGE,
         EVENTS_USAGE,
         mcp::MCP_USAGE,
     ]
@@ -242,13 +254,14 @@ pub(crate) fn usage() -> String {
 }
 
 /// Each namespace, with the usage a verb it doesn't have is answered with.
-const NAMESPACES: [(&str, &str); 12] = [
+const NAMESPACES: [(&str, &str); 13] = [
     ("agents", AGENTS_USAGE),
     ("tasks", TASKS_USAGE),
     ("inbox", INBOX_USAGE),
     ("roles", ROLES_USAGE),
     ("shells", SHELLS_USAGE),
     ("projects", PROJECTS_USAGE),
+    ("worktrees", WORKTREES_USAGE),
     ("events", EVENTS_USAGE),
     ("devices", DEVICES_USAGE),
     ("approver", APPROVER_USAGE),
@@ -265,6 +278,7 @@ enum Handler {
     Lifecycle,
     Shells,
     Projects,
+    Worktrees,
     Wait(waits::Noun),
     Follow,
     Attach,
@@ -290,6 +304,7 @@ fn route(p: &args::Parsed) -> Option<(Handler, usize)> {
     use Handler::{
         ApproverOff, Attach, ConfigApply, ConfigCheck, Devices, Doctor, EnvRefresh, Fleet, Follow,
         Lifecycle, Links, Mcp, Pair, Projects, Screen, Shells, Start, Status, Stop, Wait,
+        Worktrees,
     };
     Some(match (p.word(0)?, p.word(1)) {
         ("mcp", _) => (Mcp, 0),
@@ -320,6 +335,7 @@ fn route(p: &args::Parsed) -> Option<(Handler, usize)> {
             "projects",
             None | Some("list" | "add" | "folder" | "prefix" | "worktrees" | "forget"),
         ) => (Projects, 0),
+        ("worktrees", None | Some("list" | "remove")) => (Worktrees, 0),
         ("shells", Some("wait")) => (Wait(waits::Noun::Shell), 1),
         ("events", Some("follow")) => (Follow, 0),
         ("terminals", Some("attach")) => (Attach, 1),
@@ -469,6 +485,7 @@ fn dispatch(
         Handler::Lifecycle => lifecycle::run(v, daemon, out),
         Handler::Shells => shells::run(v, daemon, out),
         Handler::Projects => projects::run(v, daemon, out),
+        Handler::Worktrees => worktrees::run(v, daemon, out),
         Handler::Wait(noun) => waits::run(v, noun, daemon, out),
         Handler::Follow => events::run_follow(v, daemon, out),
         Handler::Attach => attach::run(v, Path::new(&daemon.socket()), daemon, out),

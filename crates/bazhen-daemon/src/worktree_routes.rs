@@ -1,6 +1,7 @@
 //! The agents' git worktrees, listed and taken away (`/v1/worktrees`).
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use axum::body::Bytes;
 use axum::extract::State;
@@ -17,6 +18,7 @@ use crate::agent_routes::{agents_of, refusal};
 use crate::agents::AgentError;
 use crate::callers::{Caller, caller_of};
 use crate::routes::{PathId, Shared};
+use crate::worktrees::Worktrees;
 use crate::writer::Writer;
 
 /// `GET /v1/worktrees`.
@@ -48,14 +50,24 @@ pub(crate) async fn remove(
     caller: Option<axum::Extension<Caller>>,
     body: Bytes,
 ) -> Response {
-    match removed(&shared, &name, caller_of(caller), &body).await {
+    let agents = match agents_of(&shared) {
+        Ok(agents) => Arc::clone(agents),
+        Err(err) => return refusal(&err),
+    };
+    let by = caller_of(caller);
+    // To its end though its caller goes, as between the folder and its branch.
+    let removed = agents.completing(|agents| async move {
+        removed(&shared.store, agents.worktrees(), &name, by, &body).await
+    });
+    match removed.await {
         Ok(removed) => axum::Json(removed).into_response(),
         Err(err) => refusal(&err),
     }
 }
 
 async fn removed(
-    shared: &Shared,
+    store: &Writer,
+    worktrees: &Worktrees,
     name: &str,
     by: Option<AgentId>,
     body: &[u8],
@@ -72,7 +84,6 @@ async fn removed(
             "only the human can force a worktree's removal, as what is in it is lost".to_owned(),
         ));
     }
-    let worktrees = agents_of(shared)?.worktrees();
     let mut places = all(worktrees.root()).await;
     places.retain(|place| place.name.eq_ignore_ascii_case(name));
     if places.is_empty() {
@@ -82,7 +93,7 @@ async fn removed(
     for place in places {
         let checkout = place.checkout();
         if let Some(by) = &by {
-            check_launched(&shared.store, by, &checkout).await?;
+            check_launched(store, by, &checkout).await?;
         }
         let owner = match owner_of(&place).await {
             Ok(owner) => owner,
@@ -92,7 +103,7 @@ async fn removed(
             }
         };
         let free = async {
-            let there = who_is_in(&shared.store, place.checkout()).await;
+            let there = who_is_in(store, place.checkout()).await;
             let held = held_by(&there.map_err(|err| err.to_string())?);
             if held.is_empty() {
                 return Ok(());
@@ -218,7 +229,6 @@ async fn check_launched(store: &Writer, by: &AgentId, folder: &str) -> Result<()
 #[cfg(test)]
 mod tests {
     use std::path::Path;
-    use std::sync::Arc;
 
     use super::*;
     use crate::agents::tests::{Fixture, Setup, launched_in_worktree, request, setup_with};

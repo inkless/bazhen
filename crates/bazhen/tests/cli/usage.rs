@@ -35,6 +35,7 @@ fn prints_every_verbs_usage_for_no_verb_one_it_doesnt_know_or_one_with_no_namesp
         "  bazhen shells wait <shell> <state>|ended [--timeout <seconds>] [--json]",
         "  bazhen projects add <name> <folder> [--no-worktrees] [--json]",
         "  bazhen projects worktrees <project> on|off [--json]",
+        "  bazhen worktrees remove <task> [--force] [--json]",
         "  bazhen events follow [--after <event>] [--json]",
     ] {
         assert!(lines.contains(&line), "no {line:?} in\n{}", usage.stderr);

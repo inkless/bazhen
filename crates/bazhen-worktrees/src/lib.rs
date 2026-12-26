@@ -19,7 +19,7 @@ mod settings;
 mod tests;
 
 use claim::Claim;
-pub use gone::{Main, Place, Standing};
+pub use gone::{Main, Place, Standing, remove_here};
 pub use plain::Plain;
 pub use settings::Owner;
 

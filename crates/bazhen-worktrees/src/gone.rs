@@ -1,16 +1,20 @@
 //! Whether a worktree can go without losing anything, and taking it away.
 
+use std::ffi::OsString;
 use std::io::{ErrorKind, Read as _};
 use std::path::Path;
+use std::pin::pin;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc;
+use std::task::{Context, Poll, Waker};
 
 use bazhen_fs_trust::open_beneath;
 
 use super::base::{commits, reason};
 use super::claim::{Claim, going};
 use super::included::{NAMES, list};
-use super::{ASK, Error, Git, HALF_MADE, Owner, entry, failed, word};
+use super::{ASK, Error, Git, HALF_MADE, Owner, Plain, entry, failed, word};
 
 /// How many commits of the main branch are looked at for one that took in all of a branch.
 const LOOKED_AT: usize = 1000;
@@ -55,6 +59,17 @@ impl Place {
     #[must_use]
     pub fn checkout(&self) -> String {
         format!("{}/{}/{}", self.root, self.name, self.folder)
+    }
+
+    /// The place whose checkout is `checkout`.
+    fn of(checkout: &str) -> Option<Self> {
+        let (above, folder) = checkout.rsplit_once('/')?;
+        let (root, name) = above.rsplit_once('/')?;
+        Some(Self {
+            root: root.to_owned(),
+            name: name.to_owned(),
+            folder: folder.to_owned(),
+        })
     }
 
     /// Every place there is in `root`, by name.
@@ -358,6 +373,36 @@ impl Git {
             }
         }
         Ok(false)
+    }
+}
+
+/// Takes the worktree `checkout` away, as [`Git::remove`] does, by this process's own git with the
+/// environment `env`, holding the caller's thread.
+///
+/// # Errors
+///
+/// [`Error::Kept`] with why it stays, and [`Error`].
+pub fn remove_here(
+    env: impl IntoIterator<Item = (OsString, OsString)>,
+    checkout: &str,
+    forced: bool,
+    free: impl FnOnce() -> Result<(), String> + Send,
+) -> Result<String, Error> {
+    let nowhere = |source| Error::Folder {
+        folder: checkout.to_owned(),
+        source,
+    };
+    let place = Place::of(checkout).ok_or_else(|| nowhere(ErrorKind::InvalidInput.into()))?;
+    let owner = Owner::of(Path::new(checkout)).map_err(nowhere)?;
+    let git = Git::new(Arc::new(Plain::new(env)), |work| {
+        work();
+        Box::pin(std::future::ready(()))
+    });
+    let removed = git.remove(&place, &owner, forced, async { free() });
+    match pin!(removed).poll(&mut Context::from_waker(Waker::noop())) {
+        Poll::Ready(removed) => removed,
+        // Nothing above waits.
+        Poll::Pending => Err(nowhere(ErrorKind::WouldBlock.into())),
     }
 }
 
