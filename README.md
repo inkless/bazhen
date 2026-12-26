@@ -983,29 +983,30 @@ under Agent messages in an agent's Details, with what Bazhen told it, but not wh
 
 A Codex agent calls the same verbs as tools (`agents_list`, `tasks_start`, …) of `bazhen mcp`, an
 MCP server Bazhen gives each of its threads: a command in Codex's `workspace-write` sandbox can't
-reach the daemon's socket, and Codex runs the server outside the sandbox. So a tool takes no path:
-none names a file, a directory or another daemon (`--file`, `--brief-file`, `--dir`, `--home`,
-`--port`), and a text that reads like a path is sent as text. Each answers with what its verb
-prints. The agent's permission mode picks the tools, which Codex runs without asking: `ask`,
-`auto` and a launch that names no mode get all of them, whatever your own Codex config lets the
-thread do; `readOnly` gets those that only read, `inbox_escalate` and `inbox_withdraw`, so a thread
-that may only read can still reach you. That split is `tools_for` in `crates/bazhen-protocol/src/tools.rs`. An
-agent keeps the tools its thread was loaded with when the daemon restarts, on a newer build too; a
-respawn gives it that build's. A thread's tools are its launch mode's:
-Codex's `/permissions` presets change its sandbox, not its tools. Bazhen's `ask` is the TUI's
-read-only preset, whose tools run unasked as `ask`'s do, and no preset of the Codex Bazhen pins
-gives `readOnly`'s settings, so a preset can't leave a thread offered more than its mode; to change
-a thread's tools, launch the agent again in another mode. A later Codex with a preset that gives
-`readOnly`'s settings (`never` asking, a read-only sandbox) would leave a thread switched to it
-with its launch mode's tools: the presets are listed in the Codex harness's test
-`a_thread_gets_the_read_row_only_from_settings_no_tui_preset_gives`, to check when the pin moves.
-A server named `bazhen` in your own Codex config is merged under the one Bazhen gives its
-threads. Bazhen sets each field that could switch the server off, narrow its tools or move it
-(`command`, `args`, `cwd`, `enabled`, `required`, `enabled_tools`, `disabled_tools`, `tools`, the
-timeouts, `env_vars`, and `BAZHEN_SOCKET` and `BAZHEN_AGENT_ID` in `env`), so yours can't change
-those. Other keys of your `env` still reach the server, which reads none of them. One with a
-`url` makes Codex refuse the thread's config (`url is not supported for stdio in
-mcp_servers.bazhen`), so rename yours.
+reach the daemon's socket, and Codex runs the server outside the sandbox. So a tool reads no file
+and calls no other daemon: none takes `--file`, `--brief-file`, `--home` or `--port`, and a text
+that reads like a path is sent as text. The one path a tool takes is the folder a new agent starts
+in, `dir` on `tasks_create` and `tasks_start`, in full: any folder, as with `--dir`. Each answers
+with what its verb prints. The agent's permission mode picks the tools, which Codex runs without
+asking: `ask`, `auto` and a launch that names no mode get all of them, whatever your own Codex
+config lets the thread do; `readOnly` gets those that only read, `inbox_escalate` and
+`inbox_withdraw`, so a thread that may only read can still reach you. That split is `tools_for` in
+`crates/bazhen-protocol/src/tools.rs`. An agent keeps the tools its thread was loaded with when the
+daemon restarts, on a newer build too; a respawn gives it that build's. A thread's tools are its
+launch mode's: Codex's `/permissions` presets change its sandbox, not its tools. Bazhen's `ask` is
+the TUI's read-only preset, whose tools run unasked as `ask`'s do, and no preset of the Codex Bazhen
+pins gives `readOnly`'s settings, so a preset can't leave a thread offered more than its mode; to
+change a thread's tools, launch the agent again in another mode. A later Codex with a preset that
+gives `readOnly`'s settings (`never` asking, a read-only sandbox) would leave a thread switched to
+it with its launch mode's tools: the presets are listed in the Codex harness's test
+`a_thread_gets_the_read_row_only_from_settings_no_tui_preset_gives`, to check when the pin moves. A
+server named `bazhen` in your own Codex config is merged under the one Bazhen gives its threads.
+Bazhen sets each field that could switch the server off, narrow its tools or move it (`command`,
+`args`, `cwd`, `enabled`, `required`, `enabled_tools`, `disabled_tools`, `tools`, the timeouts,
+`env_vars`, and `BAZHEN_SOCKET` and `BAZHEN_AGENT_ID` in `env`), so yours can't change those. Other
+keys of your `env` still reach the server, which reads none of them. One with a `url` makes Codex
+refuse the thread's config (`url is not supported for stdio in mcp_servers.bazhen`), so rename
+yours.
 
 ### Waiting
 
