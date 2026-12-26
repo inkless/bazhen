@@ -23,6 +23,10 @@ const WATCHED: Duration = Duration::from_secs(2);
 /// and the process may write a last line meanwhile.
 const ENDING: Duration = Duration::from_secs(1);
 
+/// How long a new turn's command may take to write on a server that is up. Short, so the test of it
+/// fails within the few times its usual run that falsify gives it under a break.
+const AGAIN: Duration = Duration::from_secs(10);
+
 fn ticking_on(model: &FakeResponses) -> Res<Daemon> {
     let daemon = Daemon::codex_on(model, "")?;
     fs::write(daemon.in_work("ticks.sh"), TICKS)?;
@@ -58,16 +62,21 @@ fn gone(key: &str, within: Duration) -> bool {
 }
 
 /// Has the agent run the command of `key` as `how` marks it, until it writes.
-fn runs_ticks(daemon: &Daemon, launched: &LaunchAgentResponse, how: &str, key: &str) -> Res<()> {
+fn runs_ticks(
+    daemon: &Daemon,
+    launched: &LaunchAgentResponse,
+    (how, key): (&str, &str),
+    within: Duration,
+) -> Res<()> {
     daemon.prompt(launched, &format!("[[fake:{how}:sh ticks.sh {key}]]"))?;
-    wait_within(&format!("{key} to write"), UP, || {
+    wait_within(&format!("{key} to write"), within, || {
         Ok(ticks(daemon, key) > 1 && runs(key)?)
     })
 }
 
 fn ticking(daemon: &Daemon, how: &str, key: &str) -> Res<LaunchAgentResponse> {
     let launched = daemon.launch_codex_in(key, "auto")?;
-    runs_ticks(daemon, &launched, how, key)?;
+    runs_ticks(daemon, &launched, (how, key), UP)?;
     Ok(launched)
 }
 
@@ -150,7 +159,7 @@ fn a_codex_agent_respawned_as_soon_as_it_was_terminated_keeps_its_new_turn() {
         daemon.agent_becomes(agent, AgentState::Exited)?;
         let ran = daemon.bazhen(&["agents", "respawn", agent])?;
         daemon.agent_running(agent)?;
-        let began = runs_ticks(&daemon, &launched, "sandboxed", "new").is_ok();
+        let began = runs_ticks(&daemon, &launched, ("sandboxed", "new"), AGAIN).is_ok();
         // A stop of the old turn that came late would end this one meanwhile.
         thread::sleep(WATCHED);
         Ok((ran.code, began, goes_on(&daemon, "new")))
