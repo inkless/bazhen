@@ -1191,8 +1191,8 @@ The verbs the web client's agent controls use, for a terminal or a script:
 | `bazhen worktrees remove <task> [--force]`                                                                                                                      | Take a task's worktree away, and its branch, where nothing would be lost; `--force` though something would                                                                                                                                                                                                                                                        |
 | `bazhen events follow [--after <event>]`                                                                                                                        | Each event as it happens, until Ctrl-C; it tries again while the daemon is away                                                                                                                                                                                                                                                                                   |
 
-All but `shells list`, which only reads, `respawn`, `relaunch`, `signal`, a `close` with no option
-and those on projects and worktrees are yours alone: the daemon refuses them to an agent, and the
+All but `shells list`, which only reads, `launch`, `respawn`, `relaunch`, `signal`, a `close` with no
+option and those on projects and worktrees are yours alone: the daemon refuses them to an agent, and the
 CLI prints its refusal. A command acts on the agent or shell as `/v1/state` shows it at that moment,
 by its id; if it moved on before the command arrived, the daemon refuses it as stale and the CLI
 doesn't send it again. Only a start whose call ended unanswered is asked after, as below.
@@ -1229,7 +1229,7 @@ hooks present. A token shows only that the call is yours: any of your processes,
 included, can read the file. The daemon also reads which process made the call. A process running in
 an agent's terminal is that agent's, whether or not it presents a token. Any token it presents must
 be that agent's own. So an agent can't answer approvals, pair or revoke a browser, stop the daemon,
-change the environment later agents get, launch an agent in another permission mode than its own,
+change the environment later agents get, launch an agent that may do more unasked than it may itself,
 run other agents' terminals or the shells, or pass as another agent. That holds even when it unsets
 its environment. Only a call made outside every agent's terminal is yours.
 

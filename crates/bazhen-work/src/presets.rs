@@ -123,7 +123,7 @@ pub(crate) async fn launch(
     }
 }
 
-/// The person's launch `req` asks for, from the preset whose `prompt` and `labels` these are.
+/// The launch `req` asks for, from the preset whose `prompt` and `labels` these are.
 fn launch_of(
     req: LaunchAgentRequest,
     prompt: String,

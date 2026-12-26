@@ -431,6 +431,7 @@ pub(crate) const AGENT_OPEN: &[(&str, &str)] = &[
     ("GET", "/v1/terminals/:id/screen"),
     // Agents edit the file too. What the human confirms, they still confirm.
     ("POST", "/v1/config/apply"),
+    ("POST", "/v1/agents"),
     ("POST", "/v1/agents/:id/messages"),
     ("POST", "/v1/agents/:id/rename"),
     ("POST", "/v1/agents/:id/close"),
@@ -475,7 +476,6 @@ pub(crate) const HUMANS_ONLY: &[(&str, &str)] = &[
         "/v1/needs/:id/reopen",
         "open again what the human dismissed",
     ),
-    ("/v1/agents", "launch an agent but by starting it on a task"),
     ("/v1/agents/default-name", "preview an agent's default name"),
     ("/v1/shells", "open a shell"),
     ("/v1/shells/theme", "change the shells' theme"),

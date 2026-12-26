@@ -145,20 +145,20 @@ export const denialReason = check(DENIAL_REASON_RULE, saysWhy);
 /** Only a denial says why. */
 export const reasonOnDenial = check(REASON_ON_DENIAL_RULE, whyOnlyWithDenial);
 
-/** Which harness takes each permission mode a launch may ask for; `ask` any. */
+/** Which harness takes each permission mode a launch may ask for; `ask` and `auto` any. */
 const PERMISSION_MODE_HARNESS: ReadonlyMap<string, string> = new Map([
   ["acceptEdits", "claude-code"],
   ["plan", "claude-code"],
-  ["auto", "codex"],
   ["readOnly", "codex"],
 ]);
 
 /** A launch asks only for a permission mode its harness has. */
 export const permissionModeFitsHarness = check(
-  "permissionMode is one its harness takes: ask, or acceptEdits and plan for claude-code, auto and readOnly for codex",
+  "permissionMode is one its harness takes: ask or auto, or acceptEdits and plan for claude-code, readOnly for codex",
   (request: { harness?: unknown; permissionMode?: unknown }) =>
     typeof request.permissionMode !== "string" ||
     request.permissionMode === "ask" ||
+    request.permissionMode === "auto" ||
     PERMISSION_MODE_HARNESS.get(request.permissionMode) === request.harness,
 );
 

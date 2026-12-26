@@ -20,6 +20,7 @@ const MODES: Readonly<
   "claude-code": [
     { id: "ask", label: "Ask first" },
     { id: "acceptEdits", label: "Accept edits" },
+    { id: "auto", label: "Auto" },
     { id: "plan", label: "Plan only" },
   ],
   codex: [

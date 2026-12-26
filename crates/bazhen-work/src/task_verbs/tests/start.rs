@@ -418,26 +418,24 @@ fn launches_its_agent_in_the_starters_own_permission_mode_and_in_none_for_one_wi
 }
 
 #[test]
-fn refuses_a_start_on_a_harness_without_the_starters_permission_mode_launching_nothing() {
+fn launches_its_agent_on_another_harness_in_the_nearest_mode_to_the_starters() {
     let f = fixture();
     led(&f, "p", &f.to);
-    starter_in(&f, "plan");
-    let count = agents(&f);
-    let mut body = launching("d", "worker", None);
-    body["launch"]["harness"] = json!("codex");
-    assert_eq!(
-        (refused(&create_as(&f, Some(&f.to), &body)), agents(&f)),
-        (
-            (
-                400,
-                format!(
-                    "{} runs in permission mode plan, which codex doesn't take, so it can't \
-                     launch an agent on it",
-                    f.to
-                )
-            ),
-            count
+    let id = f.to.as_str().to_owned();
+    sql(&f, move |db| {
+        db.execute(
+            "UPDATE agent_sessions SET harness = 'codex', permission_mode = 'readOnly' WHERE id = ?",
+            [id],
         )
+    });
+    let started = assignee(
+        &f,
+        &create_as(&f, Some(&f.to), &launching("d", "worker", None)),
+    );
+    assert_eq!(
+        mode_of(&f, &started),
+        Some("plan".to_owned()),
+        "Codex's readOnly, on Claude Code"
     );
 }
 

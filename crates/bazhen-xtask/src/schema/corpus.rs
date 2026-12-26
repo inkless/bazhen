@@ -648,7 +648,7 @@ fn tie_takes(check: &str, object: &Map<String, Value>) -> Option<bool> {
             let harness = object.get("harness").and_then(Value::as_str);
             Some(match object.get("permissionMode").and_then(Value::as_str) {
                 Some("acceptEdits" | "plan") => harness == Some("claude-code"),
-                Some("auto" | "readOnly") => harness == Some("codex"),
+                Some("readOnly") => harness == Some("codex"),
                 _ => true,
             })
         }
@@ -2597,7 +2597,7 @@ mod tests {
                 "type": "object",
                 "properties": {
                     "harness": enumerated(&["claude-code", "codex"]),
-                    "permissionMode": enumerated(&["ask", "plan", "auto"]),
+                    "permissionMode": enumerated(&["ask", "plan", "readOnly"]),
                 },
                 "required": ["harness"],
             });
@@ -2606,7 +2606,7 @@ mod tests {
             }
             schema
         };
-        let example = json!({ "harness": "codex", "permissionMode": "auto" });
+        let example = json!({ "harness": "codex", "permissionMode": "readOnly" });
         let each = |cases: &[Case]| {
             cases
                 .iter()

@@ -651,7 +651,7 @@ fn refuses_a_mode_the_harness_lacks_and_a_model_that_isnt_one_sending_nothing() 
                 "--permission-mode",
                 "bypassPermissions",
             ],
-            "--permission-mode for claude-code is ask, acceptEdits, plan, not bypassPermissions",
+            "--permission-mode for claude-code is ask, acceptEdits, plan, auto, not bypassPermissions",
         ),
         (
             &["agents", "launch", "codex", "--model", ".x"],
@@ -771,6 +771,7 @@ fn launchers(s: &Scene, launchers: &Value) -> Res<()> {
 fn launch_starts_the_harness_a_launcher_names_through_it() -> Res<()> {
     let s = Scene::new()?;
     launched(&s)?;
+    s.daemon.takes(None)?;
     launchers(
         &s,
         &json!([{ "name": "gateway", "harness": "claude-code", "command": ["wrapper", "claude"], "models": [], "started": "yes", "digest": "a".repeat(64), "problem": null }]),
@@ -856,23 +857,25 @@ fn a_first_start_through_a_launcher_as_it_is_now_shows_what_runs_before_it_does(
 
 /// What a launcher runs is shown for a person's word, which an agent's start isn't.
 #[test]
-fn shows_an_agent_that_starts_another_again_nothing_of_its_launcher_and_sends_no_digest() -> Res<()>
-{
+fn shows_an_agent_that_starts_another_nothing_of_its_launcher_and_sends_no_digest() -> Res<()> {
     let s = Scene::new()?;
     let wrapped = json!({ "generation": 3, "terminalId": TERM, "launcher": "gateway" });
     holding(&s, &[agent(AGENT, "reviewer", wrapped)], &[7])?;
+    launched(&s)?;
     s.daemon.takes(Some(AGENT))?;
     launchers(
         &s,
         &json!([{ "name": "gateway", "harness": "claude-code", "command": ["wrapper", "claude"], "models": [], "started": "no", "digest": "a".repeat(64), "problem": null }]),
     )?;
     let ran = [
+        s.bazhen(&["agents", "launch", "gateway"])?,
         s.bazhen(&["agents", "respawn", AGENT])?,
         s.bazhen(&["agents", "relaunch", AGENT])?,
     ];
     assert_eq!(
         ran,
         [
+            ok(format!("launched {AGENT}\n")),
             ok(format!("respawned reviewer ({AGENT})\n")),
             ok(format!("relaunched reviewer ({AGENT})\n")),
         ]
@@ -881,7 +884,7 @@ fn shows_an_agent_that_starts_another_again_nothing_of_its_launcher_and_sends_no
         .into_iter()
         .map(|(_, body)| body["launcherDigest"].clone())
         .collect();
-    assert_eq!(digests, [Value::Null, Value::Null]);
+    assert_eq!(digests, [Value::Null, Value::Null, Value::Null]);
     Ok(())
 }
 

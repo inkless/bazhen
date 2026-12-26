@@ -74,7 +74,13 @@ pub fn names_preset(body: &[u8]) -> bool {
         .is_ok_and(|body| body.contains_key("preset"))
 }
 
-pub(crate) async fn launch(State(shared): State<Shared>, body: Bytes) -> Response {
+/// `POST /v1/agents`: an agent launched for whoever calls.
+pub(crate) async fn launch(
+    State(shared): State<Shared>,
+    caller: Option<axum::Extension<Caller>>,
+    body: Bytes,
+) -> Response {
+    let by = caller_of(caller);
     let launched = async {
         let req =
             edge::<LaunchAgentRequest>(&body).map_err(|Refused(why)| AgentError::Invalid(why))?;
@@ -85,7 +91,12 @@ pub(crate) async fn launch(State(shared): State<Shared>, body: Bytes) -> Respons
             ));
         }
         agents_of(&shared)?
-            .completing(move |agents| async move { agents.launch(&req).await })
+            .completing(move |agents| async move {
+                match &by {
+                    Some(by) => agents.launch_by(&req, by).await,
+                    None => agents.launch(&req).await,
+                }
+            })
             .await
     };
     match launched.await {

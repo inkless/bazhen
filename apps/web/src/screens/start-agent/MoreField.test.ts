@@ -122,8 +122,8 @@ describe("MoreField", () => {
   it("offers Claude Code the permissions its launch takes, after the default", () => {
     const { picked, words } = pressEach("claude-code");
     expect([words, taken("claude-code", picked.slice(0, -1)), picked.at(-1)]).toEqual([
-      ["Default", "Ask first", "Accept edits", "Plan only"],
-      [true, true, true],
+      ["Default", "Ask first", "Accept edits", "Auto", "Plan only"],
+      [true, true, true, true],
       null,
     ]);
   });

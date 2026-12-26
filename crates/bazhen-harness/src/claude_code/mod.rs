@@ -144,7 +144,8 @@ fn claude_mode(mode: PermissionMode) -> Option<&'static str> {
         PermissionMode::Ask => Some("default"),
         PermissionMode::AcceptEdits => Some("acceptEdits"),
         PermissionMode::Plan => Some("plan"),
-        PermissionMode::Auto | PermissionMode::ReadOnly => None,
+        PermissionMode::Auto => Some("auto"),
+        PermissionMode::ReadOnly => None,
     }
 }
 
