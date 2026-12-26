@@ -27,10 +27,17 @@ export const WithHelp = () => {
   );
 };
 
+/** The help stays as dark as ever, since it may say why. */
 export const Disabled = () => (
   <>
     <Switch label="Play a sound" isSelected isDisabled onChange={() => undefined} />
-    <Switch label="Show a badge" isSelected={false} isDisabled onChange={() => undefined} />
+    <Switch
+      label="Show a badge"
+      help="This browser can't show one."
+      isSelected={false}
+      isDisabled
+      onChange={() => undefined}
+    />
   </>
 );
 

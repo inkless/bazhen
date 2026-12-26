@@ -70,7 +70,7 @@ test("a program runs only as the person confirmed it: an edit waits to be read, 
   });
 });
 
-test("the approver is off until the person presses On, and stays on until they press Off", async ({
+test("the approver is off until the person switches it on, and stays on until they switch it off", async ({
   page,
 }) => {
   test.setTimeout(120_000);
@@ -78,18 +78,18 @@ test("the approver is off until the person presses On, and stays on until they p
   startDaemon(daemon);
   await thenStopped(daemon, async () => {
     await pair(page, daemon);
-    const toggle = page.getByRole("radiogroup", { name: "Approver" });
+    const toggle = page.getByRole("switch", { name: "Use the approver" });
     await page.goto(`${appOrigin(daemon)}/settings`);
-    await expect(toggle.getByRole("radio", { name: "Off" })).toBeChecked();
+    await expect(toggle).not.toBeChecked();
     await expect(page.getByRole("region", { name: "Approver" })).toContainText(
       "Claude Code, by Bazhen's rules",
     );
-    await toggle.getByText("On", { exact: true }).tap();
-    await expect(toggle.getByRole("radio", { name: "On" })).toBeChecked();
+    await page.getByText("Use the approver", { exact: true }).tap();
+    await expect(toggle).toBeChecked();
     await page.reload();
-    await expect(toggle.getByRole("radio", { name: "On" })).toBeChecked();
-    await toggle.getByText("Off", { exact: true }).tap();
-    await expect(toggle.getByRole("radio", { name: "Off" })).toBeChecked();
+    await expect(toggle).toBeChecked();
+    await page.getByText("Use the approver", { exact: true }).tap();
+    await expect(toggle).not.toBeChecked();
     await dismissNotices(daemon.home);
   });
 });
