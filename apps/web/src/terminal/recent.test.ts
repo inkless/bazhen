@@ -7,7 +7,7 @@ function pool() {
   const timers = new Map<number, { at: number; run: () => void }>();
   let now = 0;
   let next = 0;
-  const recent = holdRecent<{ name: string; close(): void }>({
+  const recent = holdRecent<{ name: string; close(): void; busy(): boolean }>({
     setTimeout(run, ms) {
       next += 1;
       timers.set(next, { at: now + ms, run });
@@ -18,8 +18,8 @@ function pool() {
   return {
     recent,
     closed,
-    keep: (name: string) => {
-      recent.keep(name, { name, close: () => void closed.push(name) });
+    keep: (name: string, busy = () => false) => {
+      recent.keep(name, { name, close: () => void closed.push(name), busy });
       recent.trim();
     },
     pass: (ms: number) => {
@@ -53,10 +53,23 @@ describe("the terminals kept once hidden", () => {
   it("closes none for being one too many until told to", () => {
     const { recent, closed, keep } = pool();
     for (const name of NAMES) keep(name);
-    recent.keep("another", { name: "another", close: () => void closed.push("another") });
+    recent.keep("another", {
+      name: "another",
+      close: () => void closed.push("another"),
+      busy: () => false,
+    });
     recent.take("another");
     recent.trim();
     expect(closed).toEqual([]);
+  });
+
+  it("closes the oldest that isn't busy, and a busy one once its time is over", () => {
+    const { closed, keep, pass } = pool();
+    keep("busy", () => true);
+    for (const name of NAMES) keep(name);
+    const crowded = closed.slice();
+    pass(RECENT_FOR_MS);
+    expect([crowded, closed.includes("busy")]).toEqual([["t0"], true]);
   });
 
   it("closes the ones it is told are stale, and no other", () => {

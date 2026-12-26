@@ -1,5 +1,6 @@
 import { createContext, use } from "react";
 import type { StreamEnv } from "../client/terminal-stream.ts";
+import type { UploadImage } from "./image-paste.ts";
 import { DEFAULT_KEY_MAP, type KeyMap, NO_CHANGES } from "./keymap.ts";
 import { BUILT_IN } from "./settings.ts";
 
@@ -20,6 +21,9 @@ export const KeyMapContext = createContext<KeyMap>(DEFAULT_KEY_MAP);
 
 /** Copies a text to the device's clipboard; null where the page has none. */
 export const CopyContext = createContext<((text: string) => Promise<void>) | null>(null);
+
+/** Has the daemon keep an image pasted in a terminal; null where nothing keeps one. */
+export const UploadImageContext = createContext<UploadImage | null>(null);
 
 export function useStreams(): StreamEnv {
   const env = use(StreamsContext);

@@ -5,7 +5,9 @@ import {
   drivenWords,
   followWords,
   gridWords,
+  imageWords,
   liveWords,
+  overScreen,
   takenWords,
   uncopiedWords,
   wellWords,
@@ -158,5 +160,28 @@ it("says how a text that wasn't copied begins, and whether it still can be", () 
     "Not copied yet: “one two”",
     "Not copied, as this page can't use the clipboard: “one two”",
     "Not copied: the text is longer than 1 MB.",
+  ]);
+});
+
+it("puts one thing over the screen: its own words, a refused image, a copy, then an image on its way", () => {
+  const [copy, refused] = ["too long", { why: "too large" }] as const;
+  expect([
+    overScreen("Reconnecting…", refused, copy),
+    overScreen(null, refused, copy),
+    overScreen(null, "uploading", copy),
+    overScreen(null, "uploading", null),
+    overScreen(null, null, null),
+  ]).toEqual(["words", "image", "uncopied", "image", null]);
+});
+
+it("says why an image wasn't pasted, in the daemon's words where they are all there is", () => {
+  expect([
+    imageWords({ why: "not a picture" }),
+    imageWords({ why: "can't type" }),
+    imageWords({ why: "failed", message: "couldn't reach the daemon" }),
+  ]).toEqual([
+    "Image not pasted: only a PNG, JPEG, GIF or WebP can be.",
+    "Image not pasted: this terminal wasn't taking what you type. Paste it again.",
+    "Image not pasted: couldn't reach the daemon.",
   ]);
 });

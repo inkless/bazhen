@@ -5,18 +5,20 @@ import { type ReactNode, use, useEffect, useLayoutEffect, useRef, useState } fro
 import type { BufferText } from "./buffer-text.ts";
 import { KeyBar, useWantsKeyBar } from "./KeyBar.tsx";
 import { TerminalText } from "./TerminalText.tsx";
+import { ImageNotice } from "./ImageNotice.tsx";
 import { UncopiedNotice } from "./UncopiedNotice.tsx";
 import {
   CopyContext,
   GuardsCloseContext,
   KeyMapContext,
   SettingsContext,
+  UploadImageContext,
   useStreams,
 } from "./streams.ts";
 import { OPENING, type TerminalView, showTerminal } from "./view.ts";
 import type { TerminalKind } from "./wheel.ts";
 import { useWellWords } from "./use-well-words.ts";
-import { drivenWords, followWords, gridWords, liveWords } from "./words.ts";
+import { drivenWords, followWords, gridWords, liveWords, overScreen } from "./words.ts";
 import "./terminal.css";
 
 export interface TerminalProps {
@@ -46,10 +48,11 @@ function Shown({ terminalId, generation, kind, theme, label, head }: TerminalPro
   const settings = use(SettingsContext);
   const keyMap = use(KeyMapContext);
   const copy = use(CopyContext);
+  const uploadImage = use(UploadImageContext);
   const well = useRef<HTMLDivElement>(null);
   const view = useRef<TerminalView>(null);
   const hasBar = useWantsKeyBar();
-  const look = useRef({ kind, theme, keyMap, settings, holdsToPaste: hasBar, copy });
+  const look = useRef({ kind, theme, keyMap, settings, holdsToPaste: hasBar, copy, uploadImage });
   const [state, setState] = useState(OPENING);
   // Kept once the sheet closes, as it slides off with its text still in it.
   const [taken, setTaken] = useState<BufferText | null>(null);
@@ -57,9 +60,9 @@ function Shown({ terminalId, generation, kind, theme, label, head }: TerminalPro
 
   // In place: opening the stream again would give up the lease and lose the scrollback.
   useEffect(() => {
-    look.current = { kind, theme, keyMap, settings, holdsToPaste: hasBar, copy };
+    look.current = { kind, theme, keyMap, settings, holdsToPaste: hasBar, copy, uploadImage };
     view.current?.look(look.current);
-  }, [kind, theme, keyMap, settings, hasBar, copy]);
+  }, [kind, theme, keyMap, settings, hasBar, copy, uploadImage]);
 
   // Before the page is painted, so a terminal shown again is there from the first frame.
   useLayoutEffect(() => {
@@ -81,13 +84,14 @@ function Shown({ terminalId, generation, kind, theme, label, head }: TerminalPro
     };
   }, [env, terminalId, generation, guardsClose]);
 
-  const { status, grid, notice, follow, sight, ctrl, uncopied } = state;
+  const { status, grid, notice, follow, sight, ctrl, uncopied, image } = state;
   const driven = drivenWords(status, grid);
   // Without the grid, whose every change would be read out again.
   const driver = drivenWords(status, null);
   const words = useWellWords(status);
   const place = followWords(status, follow);
   const size = gridWords(status, grid, sight);
+  const over = overScreen(words, image, uncopied);
   return (
     <section aria-label={label} className="terminal" data-terminal={theme}>
       {head?.(driven)}
@@ -109,7 +113,8 @@ function Shown({ terminalId, generation, kind, theme, label, head }: TerminalPro
             {notice}
           </p>
         )}
-        {uncopied !== null && words === null && (
+        {image !== null && over === "image" && <ImageNotice image={image} />}
+        {uncopied !== null && over === "uncopied" && (
           <UncopiedNotice
             uncopied={uncopied}
             onCopy={() => view.current?.session()?.copyAgain()}

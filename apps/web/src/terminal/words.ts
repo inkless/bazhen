@@ -1,6 +1,7 @@
 import type { BufferText } from "./buffer-text.ts";
 import { type Uncopied, beginning } from "./clipboard-write.ts";
 import type { Follow } from "./follow.ts";
+import type { PastedImage } from "./image-paste.ts";
 import type { Sight } from "./sight.ts";
 import type { GridSize, StreamStatus } from "../client/terminal-stream.ts";
 
@@ -72,6 +73,33 @@ export function uncopiedWords(uncopied: Uncopied): string {
   return uncopied.canCopy
     ? `Not copied yet: ${text}`
     : `Not copied, as this page can't use the clipboard: ${text}`;
+}
+
+/**
+ * What stands over the top of the terminal's screen, where there is room for one: a refused image
+ * before a copy to offer, as the next key clears both, and a copy before an image on its way.
+ */
+export function overScreen(
+  words: string | null,
+  image: PastedImage | null,
+  uncopied: Uncopied | null,
+): "words" | "image" | "uncopied" | null {
+  if (words !== null) return "words";
+  if (image !== null && (image !== "uploading" || uncopied === null)) return "image";
+  return uncopied === null ? null : "uncopied";
+}
+
+const REFUSED = {
+  "too large": "it is larger than 32 MB.",
+  "not a picture": "only a PNG, JPEG, GIF or WebP can be.",
+  "can't type": "this terminal wasn't taking what you type. Paste it again.",
+};
+
+/** What the notice says of an image being pasted, or of one that wasn't. */
+export function imageWords(image: PastedImage): string {
+  if (image === "uploading") return "Pasting the image…";
+  if (image.why === "failed") return `Image not pasted: ${image.message}.`;
+  return `Image not pasted: ${REFUSED[image.why]}`;
 }
 
 /** What the sheet with a terminal's text says of what isn't in it, or null when it all is. */

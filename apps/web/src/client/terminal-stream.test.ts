@@ -264,6 +264,44 @@ describe("a terminal's view that nobody can see", () => {
   });
 });
 
+describe("a terminal's view held as shown", () => {
+  it("keeps the lease while nobody can see it, and says so once every hold is released", () => {
+    const { fake, stream, attach, say, sent } = view();
+    attach();
+    stream.type(bytes("a"));
+    say(lease(true, 2));
+    const [one, two] = [stream.holdShown(), stream.holdShown()];
+    stream.show(false);
+    fake.show(false);
+    one();
+    const held = [stream.report(bytes("b")), sent()];
+    two();
+    expect([held, sent()]).toEqual([
+      [true, [ENGAGE, "a", "b"]],
+      [ENGAGE, "a", "b", "blur", HIDDEN],
+    ]);
+  });
+
+  it("says nothing as it is released where it can be seen", () => {
+    const { stream, attach, sent } = view();
+    attach();
+    const release = stream.holdShown();
+    stream.show(false);
+    stream.show(true);
+    release();
+    expect(sent()).toEqual([]);
+  });
+});
+
+it("names its attachment only while it is attached", () => {
+  const { fake, stream, attach } = view();
+  const before = stream.attachment();
+  attach();
+  const attached = stream.attachment();
+  fake.last().events.close(1006);
+  expect([before, typeof attached, stream.attachment()]).toEqual([null, "string", null]);
+});
+
 describe("a terminal's lease asked for ahead of a key", () => {
   it("is asked for once, with what is reported next before the key", () => {
     const { stream, attach, sent } = view();

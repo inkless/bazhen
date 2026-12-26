@@ -8,13 +8,19 @@ interface Timers {
   clearTimeout(timer: number): void;
 }
 
+interface Item {
+  close(): void;
+  /** Whether it may not be closed to make room, having something yet to do or to say. */
+  busy(): boolean;
+}
+
 /** What was last shown, to be shown again as it is: the last few, each for a while. */
 export interface Recent<T> {
   /** Holds an item just hidden. */
   readonly keep: (key: string, item: T) => void;
   /** Closes what is held under any key `stale` picks. */
   readonly dropWhere: (stale: (key: string) => boolean) => void;
-  /** Closes the oldest past the limit. */
+  /** Closes the oldest past the limit that aren't busy. */
   readonly trim: () => void;
   /** Hands back an item to be shown, if it is still held. */
   readonly take: (key: string) => T | undefined;
@@ -22,7 +28,7 @@ export interface Recent<T> {
   readonly drop: (key: string) => void;
 }
 
-export function holdRecent<T extends { close(): void }>(timers: Timers): Recent<T> {
+export function holdRecent<T extends Item>(timers: Timers): Recent<T> {
   /** Oldest first. */
   const held = new Map<string, { item: T; timer: number }>();
   const take = (key: string) => {
@@ -39,9 +45,9 @@ export function holdRecent<T extends { close(): void }>(timers: Timers): Recent<
       held.set(key, { item, timer: timers.setTimeout(() => drop(key), RECENT_FOR_MS) });
     },
     trim() {
-      for (const oldest of held.keys()) {
+      for (const [oldest, { item }] of held) {
         if (held.size <= RECENT_KEPT) break;
-        drop(oldest);
+        if (!item.busy()) drop(oldest);
       }
     },
     dropWhere(stale) {

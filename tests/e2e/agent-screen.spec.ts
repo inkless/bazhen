@@ -1,6 +1,7 @@
+import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
 import { appPage, expect, screen, test } from "./page.ts";
-import { launchProbe } from "./probe.ts";
+import { type Probe, launchProbe } from "./probe.ts";
 
 // The web app's page of an agent, end to end: the page, the daemon and a holder. The agent's
 // program is the key probe, which logs exactly the bytes it receives.
@@ -41,6 +42,70 @@ test("the wheel over an agent's alternate screen sends its program nothing", asy
   await page.keyboard.type("s");
   await expect.poll(() => program.received(since)).toContain(hex("s"));
   expect(program.received(since)).toBe(hex("s"));
+});
+
+/** Puts a picture of 40 by 30 in the page's clipboard. */
+const copyPicture = (page: Page) =>
+  page.evaluate(`(async () => {
+    const canvas = new OffscreenCanvas(40, 30);
+    canvas.getContext("2d").fillRect(0, 0, 40, 30);
+    const picture = await canvas.convertToBlob({ type: "image/png" });
+    await navigator.clipboard.write([new ClipboardItem({ "image/png": picture })]);
+  })()`);
+
+/** The path of an image at the end of what a program received, which may start with a focus report. */
+const PASTED_PATH = /\/\S+\/images\/\S+\.png$/;
+
+const received = (program: Probe, since: number) =>
+  Buffer.from(program.received(since), "hex").toString("latin1");
+
+/** Says whether the file whose path a program received is a whole PNG, and its size. */
+const pictureFor = (program: Probe, since: number) => {
+  const [path = "no path"] = PASTED_PATH.exec(received(program, since)) ?? [];
+  const bytes = readFileSync(path);
+  return [
+    bytes.subarray(-8, -4).toString("latin1"),
+    bytes.readUInt32BE(16),
+    bytes.readUInt32BE(20),
+  ];
+};
+
+test.describe("with a clipboard", () => {
+  test.use({ permissions: ["clipboard-read", "clipboard-write"] });
+
+  test("Ctrl+V gives an agent the path of a file with the picture in the page's clipboard", async ({
+    page,
+  }) => {
+    const program = await agent(page);
+    await copyPicture(page);
+    const since = program.mark();
+    await page.keyboard.press("Control+V");
+    await expect.poll(() => received(program, since)).toMatch(PASTED_PATH);
+    expect(pictureFor(program, since)).toEqual(["IEND", 40, 30]);
+  });
+
+  test("a picture still on its way reaches the agent it was pasted for, though the page shows another", async ({
+    page,
+  }) => {
+    const other = await launchProbe(page);
+    const program = await agent(page);
+    const { promise: arrived, resolve: arrive } = Promise.withResolvers<void>();
+    await page.route(/\/v1\/terminals\/[^/]+\/images\?/, async (route) => {
+      await arrived;
+      await route.continue();
+    });
+    await copyPicture(page);
+    const [since, others] = [program.mark(), other.mark()];
+    await page.keyboard.press("Control+V");
+    await expect(page.getByText("Pasting the image…")).toBeVisible();
+    await page.locator(`.agent-line[data-agent="${other.agentId}"] .agent-line-open`).click();
+    await expect(page).toHaveURL(new RegExp(`/agents/${other.agentId}$`));
+    await expect(page.getByText("Pasting the image…")).toHaveCount(0);
+    arrive();
+    await expect.poll(() => received(program, since)).toMatch(PASTED_PATH);
+    expect(pictureFor(program, since)).toEqual(["IEND", 40, 30]);
+    expect(received(other, others)).not.toContain("/images/");
+  });
 });
 
 /** Presses + Shell here, and answers the new shell's id once its prompt is drawn. */

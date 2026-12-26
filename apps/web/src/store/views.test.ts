@@ -57,6 +57,7 @@ function fakeClient() {
     get: () => Promise.reject(new Error("the stores ask no request")),
     file: () => Promise.reject(new Error("the stores ask no request")),
     act: () => Promise.reject(new Error("the stores ask no request")),
+    upload: () => Promise.reject(new Error("the stores ask no request")),
     pair: () => Promise.resolve(),
     newKey: () => "key",
     open: (request) => sent.push({ type: "open", ...request }),

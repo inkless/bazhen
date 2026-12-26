@@ -216,6 +216,17 @@ Shift-drag is the program's as well. Then copy with Cmd+C on a Mac and Ctrl+Inse
 Ctrl+C goes to the program. Select once the program has stopped printing: the selection stays where
 it is on the screen while the text moves under it.
 
+To give Claude Code or Codex a picture, copy it on the device you are at and press Ctrl+V in the
+agent's terminal, or Cmd+V on a Mac: Ctrl+V there is only a key, which has the agent read the clipboard
+of the machine it runs on. The picture may be a PNG, JPEG, GIF or WebP of up to 32 MB. Bazhen keeps it
+in a file on the daemon's machine and pastes the path, which the agent attaches; in a shell, where only
+the browser's own paste does this, the path is what you get. If you switch to another agent first, it
+still goes where you pasted it. If it can't be pasted, the terminal says why.
+
+A pasted picture is kept for at most an hour, and goes sooner when Bazhen stops or newer ones need the
+room. Pictures take up to 128 MiB in all, on Linux of the machine's memory. Other users of the machine
+can't read them, but your agents, which run as you, could until then. The agent keeps a copy of its own.
+
 Codex starts full screen, as it does outside Bazhen. It then keeps its place when the page reloads,
 and the prompt it is answering stays in view. In exchange:
 

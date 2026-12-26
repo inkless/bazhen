@@ -95,6 +95,8 @@ export interface Client {
    * the same action passes the same key, so an action that landed doesn't run twice.
    */
   act<T>(path: string, body: object, key: string, schema: Schema<T>): Promise<T>;
+  /** Posts the bytes of `body` to `path`, once; rejects with a ProblemError, or as `signal` aborts. */
+  upload<T>(path: string, body: Blob, schema: Schema<T>, signal: AbortSignal): Promise<T>;
   /**
    * Pairs this browser with a code, which works once, so it takes no key; rejects with a
    * ProblemError. Once paired it starts a fresh socket at once, as the daemon refused the old one.
@@ -293,6 +295,9 @@ export function createClient(env: ClientEnv): Client {
       bodyOf(schema),
     );
 
+  const upload = <T>(path: string, body: Blob, schema: Schema<T>, signal: AbortSignal) =>
+    request(path, { method: "POST", body, signal }, bodyOf(schema));
+
   /**
    * Asks the daemon's health: tells whether it is another build, and through `request` of a 401, which a
    * socket's upgrade gets but the page can't see.
@@ -446,6 +451,7 @@ export function createClient(env: ClientEnv): Client {
     get,
     file: (path, most, options) => reading(path, (res) => readFile(res, most), options),
     act,
+    upload,
     async pair(asked) {
       await request(
         "/v1/pairing",

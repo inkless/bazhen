@@ -10,6 +10,9 @@ import { GRID_ARRIVES_MS, type SessionEvents, openSession } from "./session.ts";
 import { BUILT_IN, type TerminalSettings } from "./settings.ts";
 import { CLICK_SETTLES_MS, FOCUS_SETTLES_MS } from "./take-on-focus.ts";
 import { base64, fakeStreams } from "./terminal.fixture.ts";
+import { ctrlV, pasteOf, picture } from "./image-paste.fixture.ts";
+import type { PastedImage, UploadImage } from "./image-paste.ts";
+import type { Look } from "./view.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -76,6 +79,7 @@ const EVENTS: SessionEvents = {
   sight: () => undefined,
   ctrl: () => undefined,
   uncopied: () => undefined,
+  image: () => undefined,
 };
 
 /** A terminal open in `host`, in the device's `settings`. */
@@ -85,13 +89,14 @@ const open = (
   settings: TerminalSettings = BUILT_IN,
   events: SessionEvents = EVENTS,
   copy: ((text: string) => Promise<void>) | null = null,
+  { kind = "shell", uploadImage = null }: Partial<Pick<Look, "kind" | "uploadImage">> = {},
 ) =>
   openSession(
     host,
     env,
     {
       terminalId: "term",
-      kind: () => "shell",
+      kind: () => kind,
       keyMap: () => DEFAULT_KEY_MAP,
       theme: "dark",
       settings,
@@ -99,6 +104,7 @@ const open = (
       guardsClose: false,
       holdsToPaste: false,
       copy: () => copy,
+      uploadImage: () => uploadImage,
     },
     events,
   );
@@ -794,4 +800,113 @@ it("says what a page with no clipboard couldn't copy, and that a copy was too lo
     [],
     "too long",
   ]);
+});
+
+/** An agent's terminal this view drives, whose program takes marked pastes, and what it is sent. */
+async function openPasting({ kind = "agent" }: { kind?: Look["kind"] } = {}) {
+  vi.useFakeTimers();
+  vi.spyOn(document, "hasFocus").mockReturnValue(true);
+  const { host } = box(80, 24);
+  const told: (PastedImage | null)[] = [];
+  const uploads: string[] = [];
+  const answers: ((path: string) => void)[] = [];
+  const uploadImage: UploadImage = ({ terminalId, view }) => {
+    uploads.push(`${terminalId} ${view}`);
+    return new Promise((resolve) => answers.push((path) => resolve({ path })));
+  };
+  const session = open(
+    fakeStreams({ screen: "\x1b[?2004h> " }),
+    host,
+    BUILT_IN,
+    { ...EVENTS, image: (now) => told.push(now) },
+    null,
+    { kind, uploadImage },
+  );
+  await pass(ROOM_HELD_MS * 2);
+  session.focus();
+  await pass(0);
+  const before = sent().length;
+  const input = host.querySelector("textarea");
+  return {
+    session,
+    told,
+    uploads,
+    /** Presses Ctrl+V, and pastes as the browser does for one that is left to it. */
+    ctrlV: async (...held: Parameters<typeof pasteOf>) => {
+      if (input?.dispatchEvent(ctrlV()) === true) input.dispatchEvent(pasteOf(...held));
+      await pass(0);
+    },
+    answer: async (path: string) => {
+      answers.shift()?.(path);
+      await pass(0);
+    },
+    typed: () => sent().slice(before),
+    close: () => {
+      session.close();
+      vi.useRealTimers();
+    },
+  };
+}
+
+const PATH = "/run/a b/images/one.png";
+const PASTED = "\x1b[200~/run/a\\ b/images/one.png\x1b[201~";
+
+it("pastes an image's path into an agent's terminal once the daemon has it, and nothing before", async () => {
+  const t = await openPasting();
+  await t.ctrlV({ images: [picture()] });
+  const before = t.typed();
+  await t.answer(PATH);
+  t.close();
+  expect([t.uploads, before, t.typed(), t.told]).toEqual([
+    ["term att_0123456789ab7000800000000000000a"],
+    [],
+    [PASTED],
+    ["uploading", null],
+  ]);
+});
+
+it("pastes an image into the terminal it was pasted in, though the person has left it since", async () => {
+  const t = await openPasting();
+  await t.ctrlV({ images: [picture()] });
+  t.session.shown(false);
+  await pass(1000);
+  await t.answer(PATH);
+  t.close();
+  expect([t.typed(), t.told.at(-1)]).toEqual([[PASTED], null]);
+});
+
+it("says an image wasn't pasted, and sends nothing, where another view took the terminal meanwhile", async () => {
+  const t = await openPasting();
+  await t.ctrlV({ images: [picture()] });
+  story("storyTaken");
+  await pass(0);
+  await t.answer(PATH);
+  t.close();
+  expect([t.typed(), t.told.at(-1)]).toEqual([[], { why: "can't type" }]);
+});
+
+it("pastes the page's own text at Ctrl+V in an agent's terminal, and sends the key with none", async () => {
+  const t = await openPasting();
+  await t.ctrlV({ text: "hello" });
+  await t.ctrlV({});
+  t.close();
+  expect(t.typed()).toEqual(["\x1b[200~hello\x1b[201~", "\x16"]);
+});
+
+it("sends a shell Ctrl+V as a key, whatever the clipboard holds", async () => {
+  const t = await openPasting({ kind: "shell" });
+  await t.ctrlV({ images: [picture()], text: "hello" });
+  t.close();
+  expect([t.typed(), t.uploads]).toEqual([["\x16"], []]);
+});
+
+it("sends an agent Ctrl+V as a key on a Mac, whose browser pastes with Cmd+V", async () => {
+  vi.stubGlobal(
+    "navigator",
+    Object.create(navigator, { userAgent: { value: "Mozilla/5.0 (Macintosh)" } }),
+  );
+  const t = await openPasting();
+  await t.ctrlV({ images: [picture()] });
+  t.close();
+  expect([t.typed(), t.uploads]).toEqual([["\x16"], []]);
 });

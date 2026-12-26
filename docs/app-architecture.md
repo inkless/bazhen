@@ -88,7 +88,8 @@ terminal/       xterm.js and its stream: a widget the Agent and Shell screens em
   hands its screen who drives through `head`, as a node to place. Only a terminal on the page holds
   a WebGL context, so Chromium's cap of about 16 doesn't matter. The last 3 hidden keep their stream
   and their buffer for up to 5 minutes, and are shown again as they were left; older ones are
-  closed, and drawn from the holder's snapshot when shown (`terminal/recent.ts`). The shell's banner
+  closed, unless an image pasted in one is still on its way, and drawn from the holder's snapshot
+  when shown (`terminal/recent.ts`). The shell's banner
   takes room from it exactly while the daemon can't be reached (§8), so a size is passed on only
   while attached, once it has held: a restart resizes no program.
 - **`@bazhen/web-ui`** is the only importer of React Aria and React Stately, and imports nothing

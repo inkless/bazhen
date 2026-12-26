@@ -364,6 +364,18 @@ describe("createClient's requests", () => {
     ]);
   });
 
+  it("uploads a body's bytes as they are, once, and answers what the daemon says of them", async () => {
+    const fake = fakePage();
+    fake.page.routes.set("/v1/images", () => Response.json("ok"));
+    const client = createClient(fake.env);
+    const [body, { signal }] = [new Blob(["picture"]), new AbortController()];
+    const answer = await client.upload("/v1/images", body, HealthStatus, signal);
+    expect([answer, fake.requests.map(({ init }) => init)]).toEqual([
+      "ok",
+      [{ method: "POST", body, signal }],
+    ]);
+  });
+
   it("tells the unpaired listeners of a 401, and still rejects with the daemon's words", async () => {
     const fake = fakePage();
     fake.page.routes.set("/v1/a", () =>

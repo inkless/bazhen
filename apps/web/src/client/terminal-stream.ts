@@ -87,6 +87,13 @@ export interface TerminalStream {
    * off the page or on a page in the background, gives up the lease.
    */
   show(onPage: boolean): void;
+  /**
+   * Has the daemon count the view as shown, though nobody may see it, until the returned release:
+   * it keeps the lease for something the person did here that has yet to be sent.
+   */
+  holdShown(): () => void;
+  /** This view's attachment, as the daemon names it; null while it has none. */
+  attachment(): string | null;
   close(): void;
 }
 
@@ -123,6 +130,7 @@ export function openTerminalStream(
   let previous: { attachmentId: string; token: string } | undefined;
 
   let attached = false;
+  let attachment: string | null = null;
   let driving = false;
   let driven: { device: string | null } | null = null;
   let late = false;
@@ -136,6 +144,8 @@ export function openTerminalStream(
   let onPage = true;
   /** Whether the daemon counts this attachment as shown, as it does each new one. */
   let toldShown = true;
+  /** How many holds keep it counted as shown. */
+  let holds = 0;
   /**
    * Whether this view gave up the lease and hasn't asked for it since, so a grant that comes now is
    * of an ask the daemon has yet to hear it gave up.
@@ -154,6 +164,7 @@ export function openTerminalStream(
   function drop(): void {
     socketId++;
     socket = null;
+    attachment = null;
     attached = driving = claiming = gaveUp = late = false;
     toldShown = true;
     driven = null;
@@ -166,7 +177,7 @@ export function openTerminalStream(
    * can't drive, and shown it has yet to ask to.
    */
   function tellShown(): void {
-    const shown = onPage && env.visible();
+    const shown = holds > 0 ? toldShown : onPage && env.visible();
     if (!attached || shown === toldShown) return;
     if (!shown) events.hiding();
     toldShown = shown;
@@ -243,6 +254,7 @@ export function openTerminalStream(
         return tellAttached();
       case "attached":
         attached = true;
+        attachment = frame.attachmentId;
         previous =
           frame.resumeToken === undefined
             ? undefined
@@ -368,6 +380,14 @@ export function openTerminalStream(
       onPage = isOnPage;
       tellShown();
     },
+    holdShown() {
+      holds++;
+      return () => {
+        holds--;
+        tellShown();
+      };
+    },
+    attachment: () => attachment,
     close() {
       if (!over) stop();
     },

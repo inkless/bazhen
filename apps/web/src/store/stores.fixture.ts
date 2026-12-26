@@ -22,6 +22,7 @@ export type Sent =
   | { type: "close"; sub: number }
   | { type: "get" | "file"; path: string }
   | { type: "act"; path: string; body: object; key: string }
+  | { type: "upload"; path: string; body: Blob }
   | { type: "pair"; body: object };
 
 /** What a fake client answers a view's open with: its body, or why it's gone. */
@@ -87,6 +88,12 @@ export function fakeStores(
     },
     act: (path, body, key, schema) => {
       sent.push({ type: "act", path, body, key });
+      return Promise.resolve()
+        .then(() => reply(path))
+        .then((made) => schema.parse(made));
+    },
+    upload: (path, body, schema) => {
+      sent.push({ type: "upload", path, body });
       return Promise.resolve()
         .then(() => reply(path))
         .then((made) => schema.parse(made));

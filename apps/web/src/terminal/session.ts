@@ -4,6 +4,7 @@ import { Terminal as Xterm } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import { MAX_ROWS, type TuiTheme } from "@bazhen/protocol/web";
 import { terminalFontFamily } from "@bazhen/web-ui/font.ts";
+import { isApple } from "@bazhen/web-ui/keys.ts";
 import {
   type GridSize,
   type StreamEnv,
@@ -23,6 +24,7 @@ import { holdPress } from "./hold-press.ts";
 import { holdToPaste } from "./hold-to-paste.ts";
 import { closeNotice, pageNow } from "./install.ts";
 import { type Follow, watchFollow } from "./follow.ts";
+import { type PastedImage, type UploadImage, takePastes } from "./image-paste.ts";
 import { keepInputAtCursor, placeInputAtCursor, watchSize } from "./input-at-cursor.ts";
 import { type KeyMap, matchKey } from "./keymap.ts";
 import { keepLastRoom } from "./last-room.ts";
@@ -59,6 +61,8 @@ export interface SessionOptions {
   readonly holdsToPaste: boolean;
   /** Read at each write a program makes to the clipboard; null where the page has none. */
   readonly copy: () => Copy | null;
+  /** Read at each paste; null where nothing keeps an image. */
+  readonly uploadImage: () => UploadImage | null;
 }
 
 export interface SessionEvents {
@@ -71,6 +75,8 @@ export interface SessionEvents {
   ctrl(held: boolean): void;
   /** What a program copied that didn't reach the clipboard, until the next key or press. */
   uncopied(now: Uncopied | null): void;
+  /** The image being pasted, or why one wasn't until the next key or press. */
+  image(now: PastedImage | null): void;
 }
 
 export interface Session {
@@ -121,6 +127,7 @@ export function openSession(
     guardsClose,
     holdsToPaste,
     copy,
+    uploadImage,
   }: SessionOptions,
   events: SessionEvents,
 ): Session {
@@ -322,6 +329,32 @@ export function openSession(
     if (term.options.scrollOnUserInput === true) term.scrollToBottom();
     send(encoder.encode(text));
   };
+  const pastes = takePastes(host, {
+    // On Apple's platforms the browser's paste key is Cmd+V, so Ctrl+V would paste nothing.
+    pastesByCtrlV: () => kind() === "agent" && !isApple(navigator.userAgent),
+    upload: () => {
+      const keep = uploadImage();
+      if (keep === null) return null;
+      return async (image, signal) => {
+        const view = stream.attachment();
+        if (view === null) return { why: "can't type" };
+        return keep({ terminalId, view, image, signal });
+      };
+    },
+    began() {
+      scroll.stopGlide();
+      takeOver();
+      holdCtrl(false);
+      taking.drop();
+      return stream.holdShown();
+    },
+    paste: (path) =>
+      stream.report(
+        encoder.encode(term.modes.bracketedPasteMode ? `\x1b[200~${path}\x1b[201~` : path),
+      ),
+    sendKey: () => press("\x16"),
+    tell: (now) => events.image(now),
+  });
   const presses = holdPress(
     host,
     () => (!driving || justTook) && isOtherSize(),
@@ -342,7 +375,7 @@ export function openSession(
   );
   term.attachCustomKeyEventHandler((event) => {
     const text = matchKey(event, keyMap());
-    if (text === null) return true;
+    if (text === null) return !pastes.takesKey(event);
     press(text);
     event.preventDefault();
     return false;
@@ -407,6 +440,7 @@ export function openSession(
     releaseF6();
     releaseClose();
     writes.release();
+    pastes.release();
     host.removeEventListener("focusout", left);
     releaseInput();
     typed.dispose();

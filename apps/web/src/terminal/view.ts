@@ -2,6 +2,7 @@ import type { TuiTheme } from "@bazhen/protocol/web";
 import { terminalFont } from "@bazhen/web-ui/font.ts";
 import type { GridSize, StreamEnv, StreamStatus } from "../client/terminal-stream.ts";
 import type { Copy, Uncopied } from "./clipboard-write.ts";
+import type { PastedImage, UploadImage } from "./image-paste.ts";
 import { FOLLOWING, type Follow } from "./follow.ts";
 import type { KeyMap } from "./keymap.ts";
 import { type Recent, holdRecent } from "./recent.ts";
@@ -20,6 +21,8 @@ export interface ViewState {
   readonly ctrl: boolean;
   /** What a program copied that didn't reach the clipboard. */
   readonly uncopied: Uncopied | null;
+  /** The image being pasted, or why the last wasn't. */
+  readonly image: PastedImage | null;
 }
 
 export const OPENING: ViewState = {
@@ -30,6 +33,7 @@ export const OPENING: ViewState = {
   sight: WHOLE,
   ctrl: false,
   uncopied: null,
+  image: null,
 };
 
 export interface Look {
@@ -41,6 +45,8 @@ export interface Look {
   readonly holdsToPaste: boolean;
   /** Puts a text in the device's clipboard; null where the page has none. */
   readonly copy: Copy | null;
+  /** Has the daemon keep an image pasted here; null where nothing keeps one. */
+  readonly uploadImage: UploadImage | null;
 }
 
 /** What to show, and how. */
@@ -70,6 +76,7 @@ interface Held extends TerminalView {
   show(parent: HTMLElement): void;
   ended(): boolean;
   shown(): boolean;
+  busy(): boolean;
   close(): void;
 }
 
@@ -111,6 +118,7 @@ function openView(
           guardsClose,
           holdsToPaste: now.holdsToPaste,
           copy: () => now.copy,
+          uploadImage: () => now.uploadImage,
         },
         {
           status(status) {
@@ -123,6 +131,7 @@ function openView(
           sight: (sight) => change({ sight }),
           ctrl: (ctrl) => change({ ctrl }),
           uncopied: (uncopied) => change({ uncopied }),
+          image: (image) => change({ image }),
         },
       );
     };
@@ -155,6 +164,7 @@ function openView(
     },
     ended,
     shown: () => shown,
+    busy: () => state.image !== null,
     close() {
       closed = true;
       session?.close();

@@ -29,6 +29,7 @@ import {
 import { type Screens, Shell } from "./shell/Shell.tsx";
 import { createCloseTimes } from "./store/close-times.ts";
 import { createDock } from "./store/dock.ts";
+import { uploadImageWith } from "./store/image-upload.ts";
 import { createDrafts } from "./store/drafts.ts";
 import { createPresets } from "./store/presets.ts";
 import { createShellTries } from "./store/shell-tries.ts";
@@ -43,6 +44,7 @@ import {
   GuardsCloseContext,
   SettingsContext,
   StreamsContext,
+  UploadImageContext,
 } from "./terminal/streams.ts";
 
 /** The app over one client and one host: what it shows, and how to let its views go. */
@@ -129,6 +131,7 @@ export function createApp(client: Client, host: Host, streams: StreamEnv): App {
   const presets = createPresets(client);
   const guardsClose = offersInstall(thisPlatform(host.platform));
   const copy = host.capabilities.has("copy") ? (text: string) => host.copy(text) : null;
+  const uploadImage = uploadImageWith(client);
   const device = createDeviceStore({ ...windowPage(window), storage: host.storage });
   const stores: Omit<Stores, "startTheme"> = {
     client,
@@ -152,7 +155,9 @@ export function createApp(client: Client, host: Host, streams: StreamEnv): App {
               <GuardsCloseContext value={guardsClose}>
                 <SettingsContext value={terminal}>
                   <DeviceKeysContext value={keys}>
-                    <CopyContext value={copy}>{children}</CopyContext>
+                    <CopyContext value={copy}>
+                      <UploadImageContext value={uploadImage}>{children}</UploadImageContext>
+                    </CopyContext>
                   </DeviceKeysContext>
                 </SettingsContext>
               </GuardsCloseContext>

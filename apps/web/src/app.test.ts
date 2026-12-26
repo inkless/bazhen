@@ -12,7 +12,12 @@ import type { Route } from "./shell/routes.ts";
 import { useStores } from "./store/hooks.ts";
 import { fakeStores } from "./store/stores.fixture.ts";
 import { useNeedsYou } from "./subjects/needs-you.ts";
-import { CopyContext, DeviceKeysContext, SettingsContext } from "./terminal/streams.ts";
+import {
+  CopyContext,
+  DeviceKeysContext,
+  SettingsContext,
+  UploadImageContext,
+} from "./terminal/streams.ts";
 import { fakeStreams } from "./terminal/terminal.fixture.ts";
 
 const STREAMS = fakeStreams({ screen: "" });
@@ -103,6 +108,26 @@ describe("createApp", () => {
       return seen;
     });
     expect([handed, copied]).toEqual([[[true], [false]], ["text"]]);
+  });
+
+  it("hands its terminals what uploads an image for the view it was pasted in", async () => {
+    const { client, sent } = fakeStores(() => ({ path: "/run/images/one.png" }));
+    const app = createApp(client, fakeHost().host, STREAMS);
+    const image = new Blob(["picture"]);
+    const { signal } = new AbortController();
+    const answers: unknown[] = [];
+    const Reader = () => {
+      const uploadImage = use(UploadImageContext);
+      answers.push(uploadImage?.({ terminalId: "term_a", view: "att_b", image, signal }));
+      return null;
+    };
+    const root = createRoot(document.createElement("div"));
+    roots.push(root);
+    act(() => root.render(createElement(app.Root, null, createElement(Reader))));
+    expect([await answers[0], sent.filter(({ type }) => type === "upload")]).toEqual([
+      { path: "/run/images/one.png" },
+      [{ type: "upload", path: "/v1/terminals/term_a/images?view=att_b", body: image }],
+    ]);
   });
 
   it("closes every view its screens opened when disposed", () => {
