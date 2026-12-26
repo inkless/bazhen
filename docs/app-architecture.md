@@ -452,8 +452,8 @@ move, or an overlay closing, leaves focus on the page, the shell puts it on the 
 `ScrollPane`, or on the centre where the screen has none; F6 to the centre, with nothing in it
 focused before, lands there too.
 
-Opening an agent or a shell puts focus in its terminal once that is drawn, on a computer: a touch
-device's would raise the soft keyboard. `navigate` asks for it (`shell/terminal-focus.ts`), so a way
+Opening an agent or a shell puts focus in its terminal once that is drawn, by a tap as by a click or
+a key, on every device. `navigate` asks for it (`shell/terminal-focus.ts`), so a way
 of opening one needs nothing of its own; an agent's room asks for its own shells, by the terminal's
 id. A page load, Back and a `replace` don't ask, and arrows, J and K in a list only move along it.
 A press since, by key or pointer, or another page gives it up, and an open dialog or menu is waited

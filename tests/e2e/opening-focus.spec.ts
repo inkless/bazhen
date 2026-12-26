@@ -1,10 +1,11 @@
 import type { Browser, Locator, Page } from "@playwright/test";
 import { launchProbe } from "./probe.ts";
-import { appPage, expect, test } from "./page.ts";
-import { closeLater, closeOpenedShells, input, openShell, probe } from "./shell-page.ts";
+import { workDir } from "./env.ts";
+import { appPage, expect, screen, test } from "./page.ts";
+import { closeLater, closeOpenedShells, input, openShell, probe, PROMPT } from "./shell-page.ts";
 
-// On a computer, opening an agent or a shell puts focus in its terminal, and the key that opened it
-// never reaches the program: an agent may be asking a question that Enter answers.
+// Opening an agent or a shell puts focus in its terminal, and the key that opened it never reaches
+// the program: an agent may be asking a question that Enter answers.
 
 test.afterEach(({ page }) => closeOpenedShells(page));
 
@@ -257,7 +258,7 @@ test("Go to shows an agent's shell in its hidden dock and focuses it, not the ag
   await expect(inputOf(page, second)).toBeFocused();
 });
 
-test("a tap opens an agent with no soft keyboard, on a phone and on a laptop's touch screen", async ({
+test("a tap on an agent focuses its terminal, on a phone and on a laptop's touch screen", async ({
   browser,
   page,
 }: {
@@ -275,8 +276,65 @@ test("a tap opens an agent with no soft keyboard, on a phone and on a laptop's t
     await touch.goto(appPage("/tasks"));
     await agentLine(touch, agentId).tap();
     await expect(touch).toHaveURL(new RegExp(`/agents/${agentId}$`));
-    await expect(input(touch)).toBeAttached();
-    await expect(input(touch)).not.toBeFocused();
+    await expect(input(touch)).toBeFocused();
     await context.close();
   }
+});
+
+test("on an iPad with a keyboard, the key for the next agent focuses it", async ({
+  browser,
+  page,
+}: {
+  browser: Browser;
+  page: Page;
+}) => {
+  const from = await launchProbe(page);
+  const to = await launchProbe(page);
+  const context = await browser.newContext({
+    hasTouch: true,
+    userAgent:
+      "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Safari/605.1.15",
+    viewport: { width: 1280, height: 800 },
+  });
+  const iPad = await context.newPage();
+  // Chromium says one touch point, and an iPad five.
+  await iPad.addInitScript("Object.defineProperty(navigator, 'maxTouchPoints', { get: () => 5 })");
+  await iPad.goto(appPage(`/agents/${from.agentId}`));
+  await expect(typing(own(iPad))).toBeAttached();
+  await expect(agentLine(iPad, to.agentId)).toBeVisible();
+  const before = to.mark();
+  await iPad.keyboard.press("Meta+ArrowDown");
+  await expect(iPad).toHaveURL(new RegExp(`/agents/${to.agentId}$`));
+  await expect(typing(own(iPad))).toBeFocused();
+  await iPad.keyboard.press("z");
+  await expect.poll(() => to.received(before)).toMatch(/7a$/);
+  await context.close();
+});
+
+test("on a touch screen, closing a shell focuses the terminal it goes back to", async ({
+  browser,
+  page,
+}: {
+  browser: Browser;
+  page: Page;
+}) => {
+  const back = await openShell(page, { cwd: workDir() });
+  const closed = await openShell(page, { cwd: workDir() });
+  const context = await browser.newContext({
+    hasTouch: true,
+    viewport: { width: 1600, height: 900 },
+  });
+  const touch = await context.newPage();
+  await touch.goto(appPage("/tasks"));
+  for (const id of [back, closed]) {
+    await rail(touch).locator(`a[href="/shells/${id}"]`).tap();
+    await expect(touch).toHaveURL(new RegExp(`/shells/${id}$`));
+    // Until its prompt draws, its profile may still run, which a close asks about.
+    await expect.poll(() => screen(touch, id), { timeout: 15_000 }).toMatch(PROMPT);
+  }
+  const details = touch.getByRole("complementary", { name: "Details" });
+  await details.getByRole("button", { name: "Close", exact: true }).tap();
+  await expect(touch).toHaveURL(new RegExp(`/shells/${back}$`));
+  await expect(inputOf(touch, back)).toBeFocused();
+  await context.close();
 });

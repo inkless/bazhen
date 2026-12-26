@@ -4,7 +4,7 @@ import { useAppKey } from "../../shell/keys/AppKeys.tsx";
 import { useProjectName } from "../../shell/project.tsx";
 import { navigate } from "../../shell/router.tsx";
 import type { SizeClass } from "../../shell/Shell.tsx";
-import { focusTerminal, inputOf, opensFocused, pressesNow } from "../../shell/terminal-focus.ts";
+import { focusTerminal, inputOf, pressesNow } from "../../shell/terminal-focus.ts";
 import { AgentLabel, agentLabel } from "../../subjects/agent-name.tsx";
 import { useAwaitShell, useDock } from "../../subjects/dock.ts";
 import { refusalOf } from "../../subjects/refusal.ts";
@@ -112,22 +112,19 @@ function useNewShell({ card }: ReadAgent, opens: Opening) {
 
 /**
  * Hides the dock with `hide`. Focus in it goes to the agent's terminal, or to the button that shows
- * the dock again where the agent has none, or on a touch device where nobody was typing.
+ * the dock again where the agent has none.
  */
 function hideDock(hide: () => void) {
-  const active = document.activeElement;
-  const onTouch = inTerminal(active);
-  const room = active?.closest(".dock")?.parentElement;
+  const room = document.activeElement?.closest(".dock")?.parentElement;
   flushSync(hide);
   if (!room) return;
   const agents = terminalInput(room);
-  if (agents !== null && (onTouch || opensFocused())) focusTerminal(() => agents, { onTouch });
+  if (agents !== null) focusTerminal(() => agents);
   else room.querySelector<HTMLElement>(".shells-button button")?.focus();
 }
 
 /** Puts focus in what `room` shows once its shell `closed` has gone: the next, or the agent's. */
 function focusNext(room: HTMLElement | null, closed: string) {
-  if (!opensFocused()) return;
   // React Aria hands a closed tab's focus on to the next tab, after the terminal has it.
   const active = document.activeElement;
   if (active instanceof HTMLElement && active.matches("[role=tab]")) active.blur();
@@ -213,9 +210,9 @@ function SizedRoom({ agent, size, now }: AgentRoomProps) {
         open();
       }
     : undefined;
-  const focusIn = (shell: string | null, onTouch = false) => {
+  const focusIn = (shell: string | null) => {
     const id = shell ?? openTerminal(card)?.id;
-    if (id !== undefined) focusTerminal(() => inputOf(id), { onTouch });
+    if (id !== undefined) focusTerminal(() => inputOf(id));
   };
   const toggle = () => {
     if (!hidden) return hideDock(() => arrange({ hidden: true }));
@@ -229,9 +226,8 @@ function SizedRoom({ agent, size, now }: AgentRoomProps) {
   const shown = tabbed ? picked : (shownShell(shells, picked)?.id ?? null);
   const step = (by: 1 | -1) => () => {
     const next = tabs[(tabs.indexOf(shown) + by + tabs.length) % tabs.length] ?? null;
-    const typing = typingIn(element.current, picked);
     flushSync(() => pick(next));
-    focusIn(next, typing !== null && (tabbed || typing === "shell"));
+    focusIn(next);
   };
   useAppKey("shell.previous", tabs.length > 1 ? step(-1) : undefined);
   useAppKey("shell.next", tabs.length > 1 ? step(1) : undefined);
