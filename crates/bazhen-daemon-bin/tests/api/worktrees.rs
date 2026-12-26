@@ -98,6 +98,52 @@ fn each_task_has_a_worktree_its_agents_share_and_a_reviewer_joins_it() -> Res<()
     Ok(())
 }
 
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn a_lead_takes_its_workers_worktree_away_once_the_worker_is_closed_and_no_other_agent_can()
+-> Res<()> {
+    bazhen_test_signal::require_sandbox()?;
+    let model = FakeAnthropic::start()?;
+    let daemon = Daemon::start_with(&[("ANTHROPIC_BASE_URL", model.url())])?;
+    let work = daemon.work();
+    repository(&work)?;
+    daemon.make_work_project("app")?;
+    let task = ["create", "--title", "t", "--brief", "b"];
+    let lead = [&task[..], &["--role", "lead", "--dir", &work]].concat();
+    let (lead, _) = starts(&daemon, None, &lead)?;
+    let part = [&task[..], &["--parent", &lead.task]].concat();
+    let (part, _) = starts(&daemon, Some(lead.id()), &part)?;
+    let folder = daemon.shown_agent(part.id())?.cwd;
+    let remove = |by: &Started, task: &str| -> Res<_> {
+        let ran = daemon.as_agent(by.id(), &["worktrees", "remove", task])?;
+        Ok((ran.code, ran.out()))
+    };
+
+    let (code, said) = remove(&lead, &part.task)?;
+    assert_eq!(code, Some(1), "{said}");
+    assert!(said.contains(&format!("{folder} stays: ")), "{said}");
+    let (code, said) = remove(&part, &lead.task)?;
+    assert_eq!(code, Some(1), "{said}");
+
+    let generation = json!({ "generation": 0 });
+    let closed = daemon.agent_verb(part.id(), "close", "close-part", generation)?;
+    assert_eq!(closed, 200);
+    let listed = daemon.as_agent(lead.id(), &["worktrees"])?.out();
+    assert!(listed.contains(&format!("{folder}  can go")), "{listed}");
+    let (code, said) = remove(&lead, &part.task)?;
+    assert_eq!(code, Some(0), "{said}");
+    assert!(!std::path::Path::new(&folder).exists());
+    assert_eq!(git(&work, &["branch", "--list", &part.task])?, "");
+    assert_eq!(
+        git(
+            &work,
+            &["branch", "--list", "--format=%(refname:short)", &lead.task]
+        )?,
+        lead.task
+    );
+    Ok(())
+}
+
 /// What Codex asks before it runs in a repository it wasn't told to trust.
 const QUESTION: &str = "Trust this folder?";
 
