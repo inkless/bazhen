@@ -2,6 +2,7 @@
 
 use bazhen_daemon::layer::VIEW_BUDGET_BYTES;
 
+use super::super::link::link_as;
 use super::super::routes::{router, send};
 use super::super::set::set_as;
 use super::super::*;
@@ -10,6 +11,7 @@ use crate::views::{
     BRIEF_MAX_BYTES, FINISH_NOTE_MAX_BYTES, NOTE_MAX_BYTES, TASK_ROWS_SHOWN, TASK_TITLE_MAX_BYTES,
     TITLE_MAX_BYTES,
 };
+use crate::{LINK_ADDRESS_MAX_CHARS, LINK_LABELS_MAX, LINK_WORDS_MAX_CHARS, LINKS_MAX};
 
 const LISTS: [&str; 5] = ["holders", "past", "subtasks", "openBelow", "notes"];
 
@@ -93,9 +95,63 @@ fn shows_an_open_task_with_its_brief_as_written() {
                     "createdAt": view["lists"]["task"][0]["createdAt"],
                     "finishedAt": null,
                 }],
-                "holders": [], "past": [], "subtasks": [], "openBelow": [], "notes": [],
+                "links": [], "holders": [], "past": [], "subtasks": [], "openBelow": [],
+                "notes": [],
             },
         })
+    );
+}
+
+#[test]
+fn lists_all_a_tasks_links_whole_in_the_order_they_were_added() {
+    let f = fixture();
+    let [task, other] = ["a", "b"].map(|key| made(&f, key, "b"));
+    let long = format!("https://code.example/lark/pull/431?{}", "q".repeat(60));
+    for (n, (task, body)) in [
+        (
+            &task,
+            json!({ "address": "https://code.example/lark/pull/430" }),
+        ),
+        (
+            &task,
+            json!({ "address": long, "labels": [{ "text": "merged", "tone": "positive" }] }),
+        ),
+        (
+            &other,
+            json!({ "address": "https://code.example/lark/pull/9" }),
+        ),
+        (
+            &task,
+            json!({ "address": "https://code.example/lark/pull/432", "name": "#432",
+                "labels": [{ "text": "CI failing", "tone": "danger" }, { "text": "p1" }] }),
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let answer = link_as(&f, None, task, &format!("k{n}"), &body);
+        assert_eq!(answer.0, 200, "{}", answer.1);
+    }
+    sql(&f, |db| {
+        db.execute(
+            "UPDATE task_links SET not_read_since = '2026-07-04T10:00:00.000Z'
+              WHERE name = '#432'",
+            (),
+        )
+    });
+    let ids = f.detail(&task).links;
+    assert_eq!(
+        page(&f, &task)["lists"]["links"],
+        json!([
+            { "id": ids[0].id, "address": "https://code.example/lark/pull/430", "name": null,
+                "labels": [], "notReadSince": null },
+            { "id": ids[1].id, "address": long, "name": null,
+                "labels": [{ "text": "merged", "tone": "positive" }], "notReadSince": null },
+            { "id": ids[2].id, "address": "https://code.example/lark/pull/432", "name": "#432",
+                "labels": [{ "text": "CI failing", "tone": "danger" },
+                    { "text": "p1", "tone": "neutral" }],
+                "notReadSince": "2026-07-04T10:00:00.000Z" },
+        ])
     );
 }
 
@@ -333,6 +389,25 @@ fn keeps_its_largest_body_within_a_layer_views_budget_saying_what_it_cut_and_cou
                 format!("agent_{}", body(0)),
             ),
         )?;
+        let words = "\u{1f600}".repeat(LINK_WORDS_MAX_CHARS);
+        for n in 0..LINKS_MAX {
+            db.execute(
+                "INSERT INTO task_links (id, task_id, address, name, labels,
+                   created_event_id, updated_event_id, not_read_since)
+                 VALUES (?, ?, ?, ?, ?, 1, 1, '2026-07-04T10:00:00.000Z')",
+                (
+                    format!("link_{}", body(n)),
+                    &task,
+                    format!("{:a<LINK_ADDRESS_MAX_CHARS$}", format!("https://{n}")),
+                    &words,
+                    json!(vec![
+                        json!({ "text": words, "tone": "attention" });
+                        LINK_LABELS_MAX
+                    ])
+                    .to_string(),
+                ),
+            )?;
+        }
         for n in 1..=past {
             db.execute(
                 "INSERT INTO tasks (id, title, brief, state, parent_task_id, created_event_id,
@@ -395,6 +470,7 @@ fn keeps_its_largest_body_within_a_layer_views_budget_saying_what_it_cut_and_cou
             &json!(true),
         )
     );
+    assert_eq!(view["lists"]["links"].as_array().unwrap().len(), LINKS_MAX);
     // A parent's id writes 39 bytes, quoted, and its short one 16, where this one's nulls write 4.
     assert!(bytes + 35 + 12 <= VIEW_BUDGET_BYTES, "{bytes} bytes");
 }

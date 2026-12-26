@@ -4,7 +4,14 @@ import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import { NOW } from "../fleet/fleet.fixture.ts";
 import { TaskBoard, type TaskBoardProps } from "./TaskBoard.tsx";
-import { availableTask, finishedTask, heldTask, taskAgent, taskLists } from "./tasks.fixture.ts";
+import {
+  availableTask,
+  finishedTask,
+  heldTask,
+  linked,
+  taskAgent,
+  taskLists,
+} from "./tasks.fixture.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -118,6 +125,54 @@ describe("TaskBoard", () => {
       "/tasks/gone",
       "/tasks/free",
       "/tasks/over",
+    ]);
+  });
+
+  it("shows each task's links by name with a label in its tone, and counts those it leaves out", () => {
+    const { element } = board({
+      tasks: taskLists({
+        held: [
+          linked(
+            heldTask("lark", ["lark-1"]),
+            [
+              { name: "#1", label: { text: "CI failing", tone: "danger" } },
+              { name: "#2", label: { text: "ready", tone: "attention" } },
+              { name: "code.example/3", label: null },
+            ],
+            2,
+          ),
+          linked(heldTask("gone", ["ended"]), [{ name: "gone", label: null }], 1),
+        ],
+        available: [linked(availableTask("free"), [{ name: "draft", label: null }])],
+        finished: [
+          linked(finishedTask("over"), [
+            { name: "#4", label: { text: "merged", tone: "positive" } },
+          ]),
+        ],
+      }),
+      agents: [taskAgent("lark-1")],
+    });
+    const says = [...element.querySelectorAll(".task-row")].map((row) => [
+      row.getAttribute("data-task"),
+      [...row.querySelectorAll(".status-chip")].map((chip) => [
+        chip.getAttribute("data-tone"),
+        chip.textContent,
+      ]),
+      row.textContent?.match(/and \d+ more links?/)?.[0],
+    ]);
+    expect(says).toEqual([
+      [
+        "lark",
+        [
+          ["danger", "#1 · CI failing"],
+          ["attention", "#2 · ready"],
+          ["neutral", "code.example/3"],
+        ],
+        "and 2 more links",
+      ],
+      ["gone", [["neutral", "gone"]], "and 1 more link"],
+      ["free", [["neutral", "draft"]], undefined],
+      ["over", [["positive", "#4 · merged"]], undefined],
     ]);
   });
 

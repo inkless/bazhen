@@ -368,13 +368,33 @@ pub fn check_note(view: &TaskView, caller: Caller<'_>) -> Result<(), TaskRefused
     if view.state != TaskState::Open {
         return Err(conflict(format!("the task is {}", view.state.as_str())));
     }
-    let on_it = |agent: &AgentId| view.active.iter().any(|a| a.agent_id == *agent);
-    if caller.is_none_or(|agent| owns(view, caller) || on_it(agent)) {
+    if is_of(view, caller) {
         return Ok(());
     }
     Err(forbidden(
         "only an agent on the task, its owner or the human notes it",
     ))
+}
+
+/// Checks that `caller` may link the task, open or finished, as what it links to may outlast it:
+/// the human, its owner, or an agent on it.
+///
+/// # Errors
+///
+/// Forbidden when the caller is none of those.
+pub fn check_link(view: &TaskView, caller: Caller<'_>) -> Result<(), TaskRefused> {
+    if is_of(view, caller) {
+        return Ok(());
+    }
+    Err(forbidden(
+        "only an agent on the task, its owner or the human links it",
+    ))
+}
+
+/// Whether `caller` is the human, the task's owner, or an agent on it.
+fn is_of(view: &TaskView, caller: Caller<'_>) -> bool {
+    let on_it = |agent: &AgentId| view.active.iter().any(|a| a.agent_id == *agent);
+    caller.is_none_or(|agent| owns(view, caller) || on_it(agent))
 }
 
 /// Checks that `caller` may open the task again: the human, or the agent that owns it. One that is

@@ -522,3 +522,74 @@ fn a_list_a_phone_confirmed_holds_after_a_crash_until_the_phone_stops_it() -> Re
     assert_eq!(asked(&daemon)?, says(half_an_hour, Some("unusable")));
     Ok(())
 }
+
+const LINKS: &str = "[programs.links]\nfile = \"~/alert.sh\"\n";
+
+/// A task with a link nothing is said of, by its path, and `alert.sh` a script that labels it.
+fn linked(daemon: &Daemon) -> Res<String> {
+    write(
+        daemon,
+        "#!/bin/sh\nsed 's/\"labels\":\\[\\]/\"labels\":[{\"text\":\"ready\"}]/'\n",
+    )?;
+    let new = serde_json::json!({ "idempotencyKey": "new", "title": "t", "brief": "b" });
+    let made: serde_json::Value = daemon.call("POST", "/v1/tasks", Some(&new))?.json()?;
+    let id = made.get("taskId").and_then(serde_json::Value::as_str);
+    let task = format!("/v1/tasks/{}", id.ok_or("no task made")?);
+    let link = serde_json::json!({ "idempotencyKey": "link", "address": "https://code.example/1" });
+    let linked = daemon.call("POST", &format!("{task}/link"), Some(&link))?;
+    assert_eq!(linked.status, 200);
+    Ok(task)
+}
+
+/// The label of the link on `task`, once it has one or `within` is over.
+fn label(daemon: &Daemon, task: &str, within: Duration) -> Res<serde_json::Value> {
+    let read = || -> Res<serde_json::Value> {
+        let read: serde_json::Value = daemon.call("GET", task, None::<&()>)?.json()?;
+        let label = read.pointer("/links/0/labels/0/text");
+        Ok(label.cloned().unwrap_or_default())
+    };
+    wait_within("a label", within, || Ok(!read()?.is_null())).ok();
+    read()
+}
+
+fn confirm_links(daemon: &Daemon, phone: &str) -> Res<()> {
+    let offer: ProgramOffer = ask_of(daemon, phone, "GET", "links/offer", None::<&()>)?.json()?;
+    let digest = offer.digest;
+    let body = ConfirmProgramRequest { digest };
+    let confirmed = ask_of(daemon, phone, "POST", "links/confirm", Some(&body))?;
+    assert_eq!(confirmed.status, 204);
+    Ok(())
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn a_task_s_link_shows_what_the_links_script_says_once_a_phone_confirmed_it() -> Res<()> {
+    bazhen_test_signal::require_sandbox()?;
+    let (mut daemon, phone) = named(LINKS)?;
+    let task = linked(&daemon)?;
+    // A daemon asks as it starts, so each start is a look.
+    started_again(&mut daemon, LINKS)?;
+    let unconfirmed = label(&daemon, &task, Duration::from_secs(3))?;
+    confirm_links(&daemon, &phone)?;
+    started_again(&mut daemon, LINKS)?;
+    let said = label(&daemon, &task, Duration::from_secs(10))?;
+    assert_eq!(
+        (unconfirmed, said),
+        (serde_json::Value::Null, serde_json::json!("ready"))
+    );
+    Ok(())
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn a_links_script_an_apply_names_is_asked_once_confirmed_with_no_restart() -> Res<()> {
+    bazhen_test_signal::require_sandbox()?;
+    let (daemon, phone) = named("")?;
+    let task = linked(&daemon)?;
+    assert_eq!(applied(&daemon, LINKS)?.0, Some(0));
+    confirm_links(&daemon, &phone)?;
+    // The daemon looks once a minute.
+    let said = label(&daemon, &task, Duration::from_secs(75))?;
+    assert_eq!(said, serde_json::json!("ready"));
+    Ok(())
+}

@@ -10,6 +10,7 @@ use bazhen_protocol::tasks::{AssignmentEndReason, TaskState};
 use rusqlite::OptionalExtension as _;
 use serde::{Deserialize, Serialize};
 
+use super::links::{TaskLinkRow, link_row, links_of};
 use super::tasks::{HELD, TaskStands, limit, minted_at, unreadable};
 use super::{TITLE_MAX_BYTES, id_at, short_id_at};
 use crate::store::short_ids::BY_SHORT_ID;
@@ -28,7 +29,7 @@ pub const TASK_TITLE_MAX_BYTES: usize = 800;
 /// How long the brief may be, in bytes as JSON writes it. The protocol takes 20,000 characters:
 /// all of them fit in ASCII, but a long brief in another script may be cut, and no view serves the
 /// rest.
-pub const BRIEF_MAX_BYTES: usize = 48 << 10;
+pub const BRIEF_MAX_BYTES: usize = 35 << 10;
 
 /// How long the note a task finished with may be, in bytes as JSON writes it. The protocol takes
 /// 20,000 characters, as for a brief, so a long one is cut, and no view serves the rest.
@@ -81,6 +82,9 @@ pub struct TaskPageLists {
     /// The task: one row, which stays once it has finished.
     #[cfg_attr(feature = "schema", schemars(length(max = 1)))]
     pub task: Vec<TaskCard>,
+    /// Its links, all of them, in the order they were added.
+    #[cfg_attr(feature = "schema", schemars(length(max = crate::LINKS_MAX)))]
+    pub links: Vec<TaskLinkRow>,
     /// Its assignments in force, as they were given.
     #[cfg_attr(feature = "schema", schemars(length(max = TASK_ROWS_SHOWN)))]
     pub holders: Vec<TaskHolderRow>,
@@ -317,7 +321,7 @@ fn stands_schema(generator: &mut schemars::SchemaGenerator) -> schemars::Schema 
 
 /// Text, or null: required, as an `Option`'s own schema isn't.
 #[cfg(feature = "schema")]
-fn text_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+pub(super) fn text_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
     schemars::json_schema!({ "anyOf": [{ "type": "string" }, { "type": "null" }] })
 }
 
@@ -332,7 +336,7 @@ fn parent_schema(generator: &mut schemars::SchemaGenerator) -> schemars::Schema 
 }
 
 #[cfg(feature = "schema")]
-fn finished_at_schema(generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
+pub(super) fn finished_at_schema(generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
     schemars::json_schema!({
         "anyOf": [super::tasks::timestamp_schema(generator), { "type": "null" }],
     })
@@ -590,6 +594,12 @@ fn task(
         },
         lists: TaskPageLists {
             task: vec![card],
+            links: links_of(gated, "?", [id.as_str()])?
+                .remove(&id)
+                .unwrap_or_default()
+                .into_iter()
+                .map(link_row)
+                .collect(),
             holders: holders(gated, &id)?,
             past: past(gated, &id)?,
             subtasks: subtasks(gated, &id)?,

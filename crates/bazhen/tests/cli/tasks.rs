@@ -364,6 +364,99 @@ fn set_sends_what_the_task_waits_for_and_whether_it_is_put_off_each_only_when_gi
     Ok(())
 }
 
+#[test]
+fn link_sends_the_address_and_what_is_said_of_it_each_only_when_given_or_takes_it_off() -> Res<()> {
+    let s = Scene::new()?;
+    let route = format!("POST /v1/tasks/{TASK}/link");
+    s.daemon
+        .answer::<tasks::TaskCommandResponse>(&route, json!({ "eventIds": [3] }))?;
+    let pull = "https://code.example/lark/pull/431";
+    let mut seen = Vec::new();
+    for (n, options) in [
+        [].as_slice(),
+        &[
+            "--name",
+            "#431",
+            "--labels",
+            "CI failing: danger, fix: p1,a:b",
+        ],
+        &["--labels", "none"],
+        &["--remove"],
+    ]
+    .iter()
+    .enumerate()
+    {
+        let ran = s.bazhen(&[&["tasks", "link", TASK, pull], *options].concat())?;
+        let mut body = masked(&s.daemon.body(&route, n)?);
+        assert_eq!(
+            body.as_object_mut()
+                .and_then(|b| b.remove("idempotencyKey")),
+            Some(json!(KEY))
+        );
+        seen.push((ran.code, ran.stdout, body));
+    }
+    let linked = format!("{TASK} links {pull}\n");
+    assert_eq!(
+        seen,
+        [
+            (0, linked.clone(), json!({ "address": pull })),
+            (
+                0,
+                linked.clone(),
+                json!({ "address": pull, "name": "#431", "labels": [
+                    { "text": "CI failing", "tone": "danger" },
+                    { "text": "fix: p1", "tone": "neutral" },
+                    { "text": "a:b", "tone": "neutral" },
+                ] })
+            ),
+            (0, linked, json!({ "address": pull, "labels": [] })),
+            (
+                0,
+                format!("{TASK} no longer links {pull}\n"),
+                json!({ "address": pull, "remove": true })
+            ),
+        ]
+    );
+    Ok(())
+}
+
+#[test]
+fn show_prints_each_link_with_its_name_its_labels_and_since_when_it_was_not_read_quoted() -> Res<()>
+{
+    let s = Scene::new()?;
+    let link = |n: u8, name: Option<&str>, labels: &[&str]| {
+        let labels: Vec<_> = labels
+            .iter()
+            .map(|text| json!({ "text": text, "tone": "danger" }))
+            .collect();
+        json!({ "id": format!("link_0190a1b2c3d47abc8def01234567890{n}"),
+            "address": format!("https://code.example/{n}"), "name": name, "labels": labels })
+    };
+    let mut old = link(3, None, &["CI running"]);
+    old["notReadSince"] = json!("2026-07-04T10:00:00.000Z");
+    s.daemon
+        .answer::<tasks::TaskDetail>(
+            &format!("GET /v1/tasks/{TASK}"),
+            detail(json!({ "links": [
+                link(1, Some("say \"hi\""), &["CI failing", "a \"b\""]),
+                link(2, None, &[]),
+                old,
+            ] })),
+        )?
+        .answer::<agents::StateSnapshot>("GET /v1/state", snapshot(json!({})))?;
+    let shown = s.bazhen(&["tasks", "show", TASK])?.stdout;
+    let links: Vec<&str> = shown.lines().filter(|l| l.starts_with("  link ")).collect();
+    assert_eq!(
+        links,
+        [
+            r#"  link https://code.example/1  "say \"hi\""  ["CI failing"]  ["a \"b\""]"#,
+            "  link https://code.example/2",
+            r#"  link https://code.example/3  ["CI running"]  not read since 2026-07-04T10:00:00.000Z"#,
+        ]
+    );
+    Ok(())
+}
+
 /// Whose task `done` and `note` take is the daemon's to say: an agent's environment can be
 /// inherited by another agent's command, or name no agent at all.
 #[test]
@@ -1099,6 +1192,27 @@ fn refuses_a_malformed_command_as_usage_without_calling_the_daemon() -> Res<()> 
         ),
     ];
     refused_as_usage(refused)
+}
+
+#[test]
+fn refuses_a_link_with_no_address_or_words_as_it_goes_as_usage() -> Res<()> {
+    let pull = "https://code.example/1";
+    refused_as_usage(vec![
+        (vec!["tasks", "link"], "missing the task"),
+        (vec!["tasks", "link", TASK], "missing the address"),
+        (
+            vec!["tasks", "link", TASK, pull, "--remove", "--labels", "none"],
+            "--remove takes the link off: give nothing else with it",
+        ),
+        (
+            vec!["tasks", "set", TASK, "--labels", "p1"],
+            "--labels is for tasks link",
+        ),
+        (
+            vec!["agents", "list", "--remove"],
+            "--remove is for tasks link",
+        ),
+    ])
 }
 
 #[test]

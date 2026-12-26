@@ -3,7 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::ids::{AgentId, AssignmentId, TaskId};
+use crate::ids::{AgentId, AssignmentId, LinkId, TaskId};
 use crate::names::Role;
 use crate::tasks::{AssignmentEndReason, TaskOutcome};
 
@@ -107,6 +107,26 @@ pub struct WaitsSet {
     pub put_off: bool,
 }
 
+/// The payload of `task.unlinked`: the link `id`, at `address`, taken off the task. `task.linked` carries
+/// a whole [`crate::tasks::Link`], as it stands from then on.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "LinkRemoved")]
+pub struct LinkRemoved {
+    pub id: LinkId,
+    pub address: String,
+}
+
+/// An address may hold a token: it shows only how long it is.
+impl std::fmt::Debug for LinkRemoved {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LinkRemoved")
+            .field("id", &self.id)
+            .field("address", &self.address.len())
+            .finish()
+    }
+}
+
 /// The payload of `assignment.granted`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -156,6 +176,7 @@ crate::object::objects!(
     TaskOwnerChanged,
     TaskNoted,
     WaitsSet,
+    LinkRemoved,
     AssignmentGranted,
     AssignmentEnded,
 );
@@ -186,5 +207,15 @@ mod tests {
         let value: TaskNoted =
             serde_json::from_str(r#"{"text": "export TOKEN=s3cret", "role": "reviewer"}"#).unwrap();
         hides_the_secret(&value, &["text: 19"]);
+    }
+
+    #[test]
+    fn a_link_taken_off_shows_how_long_its_address_is_but_never_the_address() {
+        let value: LinkRemoved = serde_json::from_str(
+            r#"{"id": "link_0190a1b2c3d47abc8def0123456789a1",
+                "address": "https://a.example/?t=s3cret"}"#,
+        )
+        .unwrap();
+        hides_the_secret(&value, &["address: 27"]);
     }
 }

@@ -2,10 +2,18 @@ import type {
   AvailableTaskRow,
   FinishedTaskRow,
   HeldTaskRow,
+  LinkChip,
   ViewBody,
 } from "@bazhen/protocol/web";
+import type { Tone } from "@bazhen/web-ui/tone.ts";
 import { wireId } from "../../subjects/subjects.fixture.ts";
-import type { SubtaskRow, TaskHolderRow, TaskNoteRow, TaskPastRow } from "../../subjects/task.ts";
+import type {
+  SubtaskRow,
+  TaskHolderRow,
+  TaskLinkRow,
+  TaskNoteRow,
+  TaskPastRow,
+} from "../../subjects/task.ts";
 import { ago } from "../fleet/fleet.fixture.ts";
 import type { TaskAgent, TaskLists } from "./sections.ts";
 import type { ReadTask, TaskPageAgent } from "./TaskPage.tsx";
@@ -39,6 +47,8 @@ export const heldTask = (id: string, agents: readonly string[], more = 0): HeldT
   heldSince: ago(240),
   parentShortId: null,
   project: "lark",
+  links: [],
+  linkCount: 0,
 });
 
 export const availableTask = (id: string, over: Partial<AvailableTaskRow> = {}) => ({
@@ -50,6 +60,8 @@ export const availableTask = (id: string, over: Partial<AvailableTaskRow> = {}) 
   project: null,
   waitsOn: [],
   waitsOnCount: 0,
+  links: [],
+  linkCount: 0,
   ...over,
 });
 
@@ -60,7 +72,25 @@ export const finishedTask = (id: string, over: Partial<FinishedTaskRow> = {}): F
   outcome: "done",
   finishedAt: ago(7200),
   project: null,
+  links: [],
+  linkCount: 0,
   ...over,
+});
+
+/** `row` with `links`, and `more` besides that it doesn't show. */
+export const linked = <T extends object>(row: T, links: readonly LinkChip[], more = 0) => ({
+  ...row,
+  links: [...links],
+  linkCount: links.length + more,
+});
+
+/** What a pull request is called: its number, as the example links script writes it. */
+export const pullName = (number: number) => `#${number}`;
+
+/** A row's chip for the pull request `number`, saying `text`. */
+export const pullChip = (number: number, text: string, tone: Tone): LinkChip => ({
+  name: pullName(number),
+  label: { text, tone },
 });
 
 /** The view's lists, each counted as it is long, or what `over` makes of them. */
@@ -85,6 +115,7 @@ export function readTask(
 ): ReadTask {
   const {
     card,
+    links = [],
     holders = [],
     past = [],
     subtasks = [],
@@ -111,6 +142,7 @@ export function readTask(
       finishedAt: null,
       ...card,
     },
+    links,
     holders,
     past,
     subtasks,
@@ -124,6 +156,16 @@ export function readTask(
     ...counts,
   };
 }
+
+/** The `n`th link of a task, with nothing said of it, or what `over` makes of it. */
+export const linkRow = (n: number, over: Partial<TaskLinkRow> = {}): TaskLinkRow => ({
+  id: wireId("link", n),
+  address: `https://code.example/lark/pull/${n}`,
+  name: null,
+  labels: [],
+  notReadSince: null,
+  ...over,
+});
 
 /** Agent `n` on a task, by its `n`th assignment. */
 export const holderRow = (n: number, role = "worker"): TaskHolderRow => ({
@@ -160,11 +202,12 @@ export const noteRow = (n: number, over: Partial<TaskNoteRow> = {}): TaskNoteRow
 
 /** The body of the task's view. */
 export function taskBody(task: ReadTask): ViewBody {
-  const { card, holders, past, subtasks, openBelow, notes, ...counts } = task;
+  const { card, links, holders, past, subtasks, openBelow, notes, ...counts } = task;
   return {
     fields: counts,
     lists: {
       task: [card],
+      links: [...links],
       holders: [...holders],
       past: [...past],
       subtasks: [...subtasks],

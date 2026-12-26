@@ -1,0 +1,57 @@
+{
+  "$id": "LinkTaskRequest",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "address": {
+      "maxLength": 1000,
+      "minLength": 1,
+      "type": "string"
+    },
+    "idempotencyKey": {
+      "maxLength": 200,
+      "minLength": 1,
+      "type": "string"
+    },
+    "labels": {
+      "items": {
+        "properties": {
+          "text": {
+            "maxLength": 40,
+            "minLength": 1,
+            "type": "string"
+          },
+          "tone": {
+            "enum": [
+              "neutral",
+              "accent",
+              "positive",
+              "caution",
+              "attention",
+              "danger"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "type": "object"
+      },
+      "maxItems": 5,
+      "type": "array"
+    },
+    "name": {
+      "maxLength": 40,
+      "minLength": 1,
+      "type": "string"
+    },
+    "remove": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "idempotencyKey",
+    "address"
+  ],
+  "type": "object"
+}

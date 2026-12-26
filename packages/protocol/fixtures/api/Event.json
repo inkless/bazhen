@@ -2953,6 +2953,196 @@
     }
   },
   {
+    "name": "a link with a name and labels",
+    "wire": {
+      "id": 5806,
+      "ts": "2026-12-24T12:00:00.000Z",
+      "type": "task.linked",
+      "entityType": "task",
+      "entityId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "actor": "user",
+      "causationId": null,
+      "correlationId": null,
+      "payload": {
+        "id": "link_0190c3b2a1d47a3b8c1d2e3f4a5b6d01",
+        "address": "https://github.com/lark/lark/pull/431",
+        "name": "#431",
+        "labels": [
+          {
+            "text": "CI failing",
+            "tone": "danger"
+          },
+          {
+            "text": "changes asked for",
+            "tone": "caution"
+          },
+          {
+            "text": "p1",
+            "tone": "neutral"
+          }
+        ]
+      }
+    },
+    "parsed": {
+      "id": 5806,
+      "ts": "2026-12-24T12:00:00.000Z",
+      "type": "task.linked",
+      "entityType": "task",
+      "entityId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "actor": "user",
+      "causationId": null,
+      "correlationId": null,
+      "payload": {
+        "id": "link_0190c3b2a1d47a3b8c1d2e3f4a5b6d01"
+      }
+    }
+  },
+  {
+    "name": "a link with labels in the other tones",
+    "wire": {
+      "id": 5807,
+      "ts": "2026-12-24T12:00:00.000Z",
+      "type": "task.linked",
+      "entityType": "task",
+      "entityId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "actor": "user",
+      "causationId": null,
+      "correlationId": null,
+      "payload": {
+        "id": "link_0190c3b2a1d47a3b8c1d2e3f4a5b6d02",
+        "address": "https://github.com/lark/lark/pull/432",
+        "name": null,
+        "labels": [
+          {
+            "text": "ready to merge",
+            "tone": "attention"
+          },
+          {
+            "text": "approved",
+            "tone": "positive"
+          },
+          {
+            "text": "CI running",
+            "tone": "accent"
+          }
+        ]
+      }
+    },
+    "parsed": {
+      "id": 5807,
+      "ts": "2026-12-24T12:00:00.000Z",
+      "type": "task.linked",
+      "entityType": "task",
+      "entityId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "actor": "user",
+      "causationId": null,
+      "correlationId": null,
+      "payload": {
+        "id": "link_0190c3b2a1d47a3b8c1d2e3f4a5b6d02"
+      }
+    }
+  },
+  {
+    "name": "a link with nothing said of it",
+    "wire": {
+      "id": 5808,
+      "ts": "2026-12-24T12:00:00.000Z",
+      "type": "task.linked",
+      "entityType": "task",
+      "entityId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "actor": "user",
+      "causationId": null,
+      "correlationId": null,
+      "payload": {
+        "id": "link_0190c3b2a1d47a3b8c1d2e3f4a5b6d03",
+        "address": "https://github.com/lark/lark/pull/433",
+        "name": null,
+        "labels": []
+      }
+    },
+    "parsed": {
+      "id": 5808,
+      "ts": "2026-12-24T12:00:00.000Z",
+      "type": "task.linked",
+      "entityType": "task",
+      "entityId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "actor": "user",
+      "causationId": null,
+      "correlationId": null,
+      "payload": {
+        "id": "link_0190c3b2a1d47a3b8c1d2e3f4a5b6d03"
+      }
+    }
+  },
+  {
+    "name": "a link the script no longer answers for",
+    "wire": {
+      "id": 5809,
+      "ts": "2026-12-24T12:00:00.000Z",
+      "type": "task.linked",
+      "entityType": "task",
+      "entityId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "actor": "system",
+      "causationId": null,
+      "correlationId": null,
+      "payload": {
+        "id": "link_0190c3b2a1d47a3b8c1d2e3f4a5b6d04",
+        "address": "https://github.com/lark/lark/pull/434",
+        "name": "#434",
+        "labels": [
+          {
+            "text": "CI running",
+            "tone": "accent"
+          }
+        ],
+        "notReadSince": "2026-12-24T11:40:00.000Z"
+      }
+    },
+    "parsed": {
+      "id": 5809,
+      "ts": "2026-12-24T12:00:00.000Z",
+      "type": "task.linked",
+      "entityType": "task",
+      "entityId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "actor": "system",
+      "causationId": null,
+      "correlationId": null,
+      "payload": {
+        "id": "link_0190c3b2a1d47a3b8c1d2e3f4a5b6d04"
+      }
+    }
+  },
+  {
+    "name": "a link taken off its task",
+    "wire": {
+      "id": 5810,
+      "ts": "2026-12-24T12:00:00.000Z",
+      "type": "task.unlinked",
+      "entityType": "task",
+      "entityId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "actor": "user",
+      "causationId": null,
+      "correlationId": null,
+      "payload": {
+        "id": "link_0190c3b2a1d47a3b8c1d2e3f4a5b6d03",
+        "address": "https://github.com/lark/lark/pull/433"
+      }
+    },
+    "parsed": {
+      "id": 5810,
+      "ts": "2026-12-24T12:00:00.000Z",
+      "type": "task.unlinked",
+      "entityType": "task",
+      "entityId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "actor": "user",
+      "causationId": null,
+      "correlationId": null,
+      "payload": {
+        "id": "link_0190c3b2a1d47a3b8c1d2e3f4a5b6d03"
+      }
+    }
+  },
+  {
     "name": "example 86",
     "wire": {
       "id": 5900,
@@ -10832,6 +11022,281 @@
       "payload": {
         "putOff": false,
         "waitsOn": []
+      }
+    }
+  },
+  {
+    "name": "a link with a name and labels, with a field no version defines in each of its objects",
+    "wire": {
+      "id": 5806,
+      "ts": "2026-12-24T12:00:00.000Z",
+      "type": "task.linked",
+      "entityType": "task",
+      "entityId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "actor": "user",
+      "causationId": null,
+      "correlationId": null,
+      "payload": {
+        "id": "link_0190c3b2a1d47a3b8c1d2e3f4a5b6d01",
+        "address": "https://github.com/lark/lark/pull/431",
+        "name": "#431",
+        "labels": [
+          {
+            "text": "CI failing",
+            "tone": "danger",
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          },
+          {
+            "text": "changes asked for",
+            "tone": "caution",
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          },
+          {
+            "text": "p1",
+            "tone": "neutral",
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          }
+        ],
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "id": 5806,
+      "ts": "2026-12-24T12:00:00.000Z",
+      "type": "task.linked",
+      "entityType": "task",
+      "entityId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "actor": "user",
+      "causationId": null,
+      "correlationId": null,
+      "payload": {
+        "id": "link_0190c3b2a1d47a3b8c1d2e3f4a5b6d01"
+      }
+    }
+  },
+  {
+    "name": "a link with labels in the other tones, with a field no version defines in each of its objects",
+    "wire": {
+      "id": 5807,
+      "ts": "2026-12-24T12:00:00.000Z",
+      "type": "task.linked",
+      "entityType": "task",
+      "entityId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "actor": "user",
+      "causationId": null,
+      "correlationId": null,
+      "payload": {
+        "id": "link_0190c3b2a1d47a3b8c1d2e3f4a5b6d02",
+        "address": "https://github.com/lark/lark/pull/432",
+        "name": null,
+        "labels": [
+          {
+            "text": "ready to merge",
+            "tone": "attention",
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          },
+          {
+            "text": "approved",
+            "tone": "positive",
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          },
+          {
+            "text": "CI running",
+            "tone": "accent",
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          }
+        ],
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "id": 5807,
+      "ts": "2026-12-24T12:00:00.000Z",
+      "type": "task.linked",
+      "entityType": "task",
+      "entityId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "actor": "user",
+      "causationId": null,
+      "correlationId": null,
+      "payload": {
+        "id": "link_0190c3b2a1d47a3b8c1d2e3f4a5b6d02"
+      }
+    }
+  },
+  {
+    "name": "a link with nothing said of it, with a field no version defines in each of its objects",
+    "wire": {
+      "id": 5808,
+      "ts": "2026-12-24T12:00:00.000Z",
+      "type": "task.linked",
+      "entityType": "task",
+      "entityId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "actor": "user",
+      "causationId": null,
+      "correlationId": null,
+      "payload": {
+        "id": "link_0190c3b2a1d47a3b8c1d2e3f4a5b6d03",
+        "address": "https://github.com/lark/lark/pull/433",
+        "name": null,
+        "labels": [],
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "id": 5808,
+      "ts": "2026-12-24T12:00:00.000Z",
+      "type": "task.linked",
+      "entityType": "task",
+      "entityId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "actor": "user",
+      "causationId": null,
+      "correlationId": null,
+      "payload": {
+        "id": "link_0190c3b2a1d47a3b8c1d2e3f4a5b6d03"
+      }
+    }
+  },
+  {
+    "name": "a link the script no longer answers for, with a field no version defines in each of its objects",
+    "wire": {
+      "id": 5809,
+      "ts": "2026-12-24T12:00:00.000Z",
+      "type": "task.linked",
+      "entityType": "task",
+      "entityId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "actor": "system",
+      "causationId": null,
+      "correlationId": null,
+      "payload": {
+        "id": "link_0190c3b2a1d47a3b8c1d2e3f4a5b6d04",
+        "address": "https://github.com/lark/lark/pull/434",
+        "name": "#434",
+        "labels": [
+          {
+            "text": "CI running",
+            "tone": "accent",
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          }
+        ],
+        "notReadSince": "2026-12-24T11:40:00.000Z",
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "id": 5809,
+      "ts": "2026-12-24T12:00:00.000Z",
+      "type": "task.linked",
+      "entityType": "task",
+      "entityId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "actor": "system",
+      "causationId": null,
+      "correlationId": null,
+      "payload": {
+        "id": "link_0190c3b2a1d47a3b8c1d2e3f4a5b6d04"
+      }
+    }
+  },
+  {
+    "name": "a link taken off its task, with a field no version defines in each of its objects",
+    "wire": {
+      "id": 5810,
+      "ts": "2026-12-24T12:00:00.000Z",
+      "type": "task.unlinked",
+      "entityType": "task",
+      "entityId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "actor": "user",
+      "causationId": null,
+      "correlationId": null,
+      "payload": {
+        "id": "link_0190c3b2a1d47a3b8c1d2e3f4a5b6d03",
+        "address": "https://github.com/lark/lark/pull/433",
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "id": 5810,
+      "ts": "2026-12-24T12:00:00.000Z",
+      "type": "task.unlinked",
+      "entityType": "task",
+      "entityId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "actor": "user",
+      "causationId": null,
+      "correlationId": null,
+      "payload": {
+        "id": "link_0190c3b2a1d47a3b8c1d2e3f4a5b6d03"
       }
     }
   },

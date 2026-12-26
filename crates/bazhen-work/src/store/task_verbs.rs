@@ -6,10 +6,10 @@ use bazhen_daemon::layer::{ActingCore, LayerTx, Unavailable};
 use bazhen_protocol::ids::{AgentId, AssignmentId, TaskId};
 use bazhen_protocol::names::Role;
 use bazhen_protocol::task_events::{
-    AssignmentEnded, AssignmentEndedReason, AssignmentGranted, OpenedAgain, TaskFinished,
-    TaskNoted, TaskOwnerChanged, WaitsSet,
+    AssignmentEnded, AssignmentEndedReason, AssignmentGranted, LinkRemoved, OpenedAgain,
+    TaskFinished, TaskNoted, TaskOwnerChanged, WaitsSet,
 };
-use bazhen_protocol::tasks::{TaskCommandResponse, TaskOutcome};
+use bazhen_protocol::tasks::{Link, TaskCommandResponse, TaskOutcome};
 use bazhen_store::{AppendError, OnceError};
 use serde::Serialize;
 
@@ -237,6 +237,28 @@ pub(crate) fn reopen_task(
 /// [`AppendError`].
 pub(crate) fn set_task(tx: &LayerTx<'_>, task: &TaskId, set: WaitsSet) -> Result<u64, AppendError> {
     change_task(tx, task.as_str(), None, &TaskChange::Set(set))
+}
+
+/// Records in `tx` that `link` is on `task`, as it stands from now on.
+///
+/// # Errors
+///
+/// [`AppendError`].
+pub(crate) fn link_task(tx: &LayerTx<'_>, task: &TaskId, link: Link) -> Result<u64, AppendError> {
+    change_task(tx, task.as_str(), None, &TaskChange::Linked(link))
+}
+
+/// Records in `tx` that `link` is off `task`.
+///
+/// # Errors
+///
+/// [`AppendError`].
+pub(crate) fn unlink_task(tx: &LayerTx<'_>, task: &TaskId, link: Link) -> Result<u64, AppendError> {
+    let removed = TaskChange::Unlinked(LinkRemoved {
+        id: link.id,
+        address: link.address,
+    });
+    change_task(tx, task.as_str(), None, &removed)
 }
 
 /// Moves `task` to `owner`, the human as `None`, delegated from `delegated_from`, in `tx`, as a

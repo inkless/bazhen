@@ -1,0 +1,140 @@
+[
+  {
+    "name": "a name and labels, one with no tone",
+    "parsed": {
+      "id": "link_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "labels": [
+        {
+          "text": "CI failing",
+          "tone": "danger"
+        },
+        {
+          "text": "p1"
+        }
+      ],
+      "name": "#431"
+    },
+    "wire": {
+      "id": "link_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "labels": [
+        {
+          "text": "CI failing",
+          "tone": "danger"
+        },
+        {
+          "text": "p1"
+        }
+      ],
+      "name": "#431"
+    }
+  },
+  {
+    "name": "a label in each of the other tones",
+    "parsed": {
+      "id": "link_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "labels": [
+        {
+          "text": "a label",
+          "tone": "neutral"
+        },
+        {
+          "text": "a label",
+          "tone": "accent"
+        },
+        {
+          "text": "a label",
+          "tone": "positive"
+        },
+        {
+          "text": "a label",
+          "tone": "caution"
+        },
+        {
+          "text": "a label",
+          "tone": "attention"
+        }
+      ]
+    },
+    "wire": {
+      "id": "link_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "labels": [
+        {
+          "text": "a label",
+          "tone": "neutral"
+        },
+        {
+          "text": "a label",
+          "tone": "accent"
+        },
+        {
+          "text": "a label",
+          "tone": "positive"
+        },
+        {
+          "text": "a label",
+          "tone": "caution"
+        },
+        {
+          "text": "a label",
+          "tone": "attention"
+        }
+      ]
+    }
+  },
+  {
+    "name": "a link with no name, as it was given",
+    "parsed": {
+      "id": "link_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "labels": [],
+      "name": null
+    },
+    "wire": {
+      "address": "https://code.example/lark/pull/431",
+      "id": "link_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "labels": [],
+      "name": null
+    }
+  },
+  {
+    "name": "the id alone",
+    "parsed": {
+      "id": "link_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
+    },
+    "wire": {
+      "id": "link_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
+    }
+  },
+  {
+    "name": "a name and labels, one with no tone, with a field no version defines in each of its objects",
+    "parsed": {
+      "id": "link_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "labels": [
+        {
+          "text": "CI failing",
+          "tone": "danger"
+        }
+      ],
+      "name": "#431"
+    },
+    "wire": {
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      },
+      "id": "link_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "labels": [
+        {
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          },
+          "text": "CI failing",
+          "tone": "danger"
+        }
+      ],
+      "name": "#431"
+    }
+  }
+]

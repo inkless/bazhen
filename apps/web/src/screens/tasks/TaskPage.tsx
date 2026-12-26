@@ -11,6 +11,7 @@ import type {
   SubtaskRow,
   TaskHolderRow,
   TaskInFull,
+  TaskLinkRow,
   TaskNoteRow,
   TaskPastRow,
 } from "../../subjects/task.ts";
@@ -82,7 +83,7 @@ export type TaskPageProps = {
 export function TaskPage({ task, agents, files, now, commands, children }: TaskPageProps) {
   const id = useId();
   const { card, holders, holderCount, past, pastCount } = task;
-  const { subtasks, subtaskCount, notes, noteCount } = task;
+  const { links, subtasks, subtaskCount, notes, noteCount } = task;
   const byId = agents && new Map(agents.map((agent) => [agent.id, agent]));
   const open = card.state === "open";
   const chip = chipOf(card);
@@ -114,6 +115,13 @@ export function TaskPage({ task, agents, files, now, commands, children }: TaskP
             <p className="task-text">{card.brief}</p>
             {card.briefCut && <Cut what="brief" />}
           </Section>
+          {links.length > 0 && (
+            <Section title="Links">
+              <Rows rows={links} count={null} cut={["first", "links"]}>
+                {(row) => <OutsideLink row={row} now={now} />}
+              </Rows>
+            </Section>
+          )}
           {open && (
             <Section title="Agents">
               <Rows
@@ -258,6 +266,29 @@ function Rows<T extends { id: string }>({ rows, count, cut, empty, children }: R
       {rows.length === 0 && !more && empty !== undefined && <p>{empty}</p>}
       {more && <p>{`Only the ${end} ${rows.length} of ${count} ${what} are shown.`}</p>}
     </>
+  );
+}
+
+/**
+ * An address outside Bazhen: the row opens it in a new tab. One the person's script no longer
+ * answers for says when it last did, as what it shows may be old.
+ */
+function OutsideLink({ row, now }: { row: TaskLinkRow; now: number }) {
+  const { address, name, labels, notReadSince } = row;
+  const read = notReadSince === null ? null : `Last read ${ago(notReadSince, now)}`;
+  const says = [read, name === null ? null : address].filter((part) => part !== null);
+  return (
+    <div className="task-row">
+      <a href={address} target="_blank" rel="noopener noreferrer" className="task-row-title">
+        {name ?? address}
+      </a>
+      <span className="task-row-under">
+        {labels.map(({ text, tone }, i) => (
+          <StatusChip key={i} tone={tone} label={text} />
+        ))}
+        {says.length > 0 && <span className="task-row-says">{says.join(" · ")}</span>}
+      </span>
+    </div>
   );
 }
 

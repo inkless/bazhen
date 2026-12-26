@@ -340,6 +340,23 @@ pub(crate) fn show_task(d: &TaskDetail, s: &StateSnapshot) -> String {
             t.state.as_str()
         ));
     }
+    for l in &d.links {
+        let mut line = format!("  link {}", printable(&l.address));
+        if let Some(name) = &l.name {
+            line.push_str("  ");
+            line.push_str(&literal(name));
+        }
+        for label in &l.labels {
+            line.push_str("  [");
+            line.push_str(&literal(&label.text));
+            line.push(']');
+        }
+        if let Some(since) = &l.not_read_since {
+            line.push_str("  not read since ");
+            line.push_str(&printable(since));
+        }
+        lines.push(line);
+    }
     for a in &d.assignments {
         let state = if a.state == AssignmentState::Active {
             "active".to_owned()

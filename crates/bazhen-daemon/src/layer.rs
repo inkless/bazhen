@@ -52,6 +52,7 @@ use tokio_util::task::TaskTracker;
 
 pub use crate::agent_routes::names_role;
 use crate::agents::{AgentError, Agents, Given, Refusal};
+use crate::alert::failure;
 pub use crate::answers::{AskTable, Turn};
 pub use crate::attention::{SUMMARY_MAX, printable};
 pub use crate::callers::Caller;
@@ -61,6 +62,7 @@ pub use crate::keep::When;
 use crate::listing;
 pub use crate::mail::{CLOSED_CALLER, GONE, MAIL_LIMIT, length};
 use crate::mail::{Queued, Sending};
+use crate::programs::{ProgramError, Programs};
 pub use crate::routes::path_id::PathId;
 use crate::routes::{Gate, Shared, Stop, http_router_with, socket_router_with};
 pub use crate::routes::{fail, internal};
@@ -1006,9 +1008,29 @@ pub struct ActingCore {
     actor: LayerActor,
 }
 
-/// The handle of what a layer starts beside the daemon, which writes for the system.
+/// The handle of what a layer starts beside the daemon, which writes for the system and runs the
+/// programs the human confirmed.
 #[derive(Debug, Clone)]
-pub struct WorkCore(Handle);
+pub struct WorkCore(Handle, Arc<Programs>);
+
+/// What a run of one of the human's programs printed, up to
+/// [`bazhen_host_guard::OUTPUT_MAX`] bytes, and how it failed, if it did.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Printed {
+    pub stdout: String,
+    /// In words that hold nothing the program printed.
+    pub failure: Option<String>,
+}
+
+/// What a program prints is the human's: this shows only how long it is.
+impl std::fmt::Debug for Printed {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Printed")
+            .field("stdout", &self.stdout.len())
+            .field("failure", &self.failure)
+            .finish()
+    }
+}
 
 /// The daemon's store has closed, as it does when the daemon stops, or a read panicked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
@@ -1401,13 +1423,35 @@ impl WorkCore {
         owner: Owner,
         layer: &'static str,
         agents: Launcher,
+        programs: Arc<Programs>,
     ) -> Self {
-        Self(Handle {
-            store,
-            owner,
-            layer,
-            agents,
-        })
+        Self(
+            Handle {
+                store,
+                owner,
+                layer,
+                agents,
+            },
+            programs,
+        )
+    }
+
+    /// Runs the program the human confirmed as `name` once, with `words` on its stdin, after any
+    /// run of it under way; none where no program is confirmed by that name. Dropping what this
+    /// answers ends the run.
+    pub async fn run_program(&self, name: &'static str, words: &str) -> Option<Printed> {
+        let turn = self.1.next_turn(name).await;
+        match self.1.run_in_turn(&self.0.store, name, words, turn).await {
+            Ok(ended) => Some(Printed {
+                failure: failure(&ended),
+                stdout: ended.stdout,
+            }),
+            Err(ProgramError::NotConfirmed(_)) => None,
+            Err(err) => Some(Printed {
+                stdout: String::new(),
+                failure: Some(err.to_string()),
+            }),
+        }
     }
 
     /// Runs `job` in one write transaction on the writer's thread, committed only when it answers
@@ -2513,6 +2557,7 @@ pub(crate) fn start(
     layers: &[Layer],
     agents: &Launcher,
     ran: Option<&Arc<Agents>>,
+    programs: &Arc<Programs>,
     token: &CancellationToken,
     tracker: &TaskTracker,
 ) -> Result<(), String> {
@@ -2520,7 +2565,8 @@ pub(crate) fn start(
         agents.get_or_init(|| Arc::clone(ran));
     }
     for (layer, owner) in owners(store, layers)? {
-        let core = WorkCore::new(store.clone(), owner, layer.name, Arc::clone(agents));
+        let (agents, programs) = (Arc::clone(agents), Arc::clone(programs));
+        let core = WorkCore::new(store.clone(), owner, layer.name, agents, programs);
         (layer.start)(core, token.clone(), tracker);
     }
     Ok(())
@@ -3004,6 +3050,7 @@ mod tests {
                 &[working],
                 &Launcher::default(),
                 None,
+                &Arc::default(),
                 &token,
                 &tracker,
             )
@@ -3618,6 +3665,7 @@ mod tests {
                 &[keeping],
                 &Launcher::default(),
                 None,
+                &Arc::default(),
                 &token,
                 &tracker,
             )
@@ -3735,7 +3783,13 @@ mod tests {
         let writer = crate::writer::start(store, &path).unwrap().0;
         let replayed = |layer: &'static str, request: &'static str| {
             let owner = writer.owner(layer).unwrap();
-            let core = WorkCore::new(writer.clone(), owner, layer, Launcher::default());
+            let core = WorkCore::new(
+                writer.clone(),
+                owner,
+                layer,
+                Launcher::default(),
+                Arc::default(),
+            );
             runtime()
                 .block_on(core.write(move |tx| {
                     Ok::<_, rusqlite::Error>(
@@ -3787,7 +3841,13 @@ mod tests {
                 .unwrap();
         let writer = crate::writer::start(store, &path).unwrap().0;
         let owner = writer.owner("adopting").unwrap();
-        let core = WorkCore::new(writer.clone(), owner, "adopting", Launcher::default());
+        let core = WorkCore::new(
+            writer.clone(),
+            owner,
+            "adopting",
+            Launcher::default(),
+            Arc::default(),
+        );
         let replayed = kept.map(|key| {
             runtime()
                 .block_on(core.write(move |tx| {
@@ -4034,7 +4094,7 @@ mod tests {
         let agents = Launcher::default();
         agents.get_or_init(|| Arc::clone(&f.agents));
         let owner = f.store.owner(LAYER.name).unwrap();
-        let core = WorkCore::new(f.store.clone(), owner, LAYER.name, agents);
+        let core = WorkCore::new(f.store.clone(), owner, LAYER.name, agents, Arc::default());
         (f, core)
     }
 
@@ -4057,7 +4117,13 @@ mod tests {
         let agents = Launcher::default();
         agents.get_or_init(|| Arc::clone(&f.agents));
         let owner = f.store.owner(LAYER.name).unwrap();
-        let own = WorkCore::new(f.store.clone(), owner, LAYER.name, Arc::clone(&agents));
+        let own = WorkCore::new(
+            f.store.clone(),
+            owner,
+            LAYER.name,
+            Arc::clone(&agents),
+            Arc::default(),
+        );
         let config = Arc::from(Path::new("/config"));
         let route = RouteCore::new(f.store.clone(), owner, LAYER.name, agents, config);
         let person = route.acting_for(&Caller(None));
@@ -4382,7 +4448,7 @@ mod tests {
         let agents = Launcher::default();
         agents.get_or_init(|| Arc::clone(&f.agents));
         let owner = f.store.owner(LAYER.name).unwrap();
-        let core = WorkCore::new(f.store.clone(), owner, LAYER.name, agents);
+        let core = WorkCore::new(f.store.clone(), owner, LAYER.name, agents, Arc::default());
         let [first, told] = ["k-1", "k-2"].map(|key| {
             runtime()
                 .block_on(core.launch(launch(key), keeping))
@@ -4436,7 +4502,7 @@ mod tests {
         let agents = Launcher::default();
         agents.get_or_init(|| Arc::clone(&f.agents));
         let owner = f.store.owner(LAYER.name).unwrap();
-        let core = WorkCore::new(f.store.clone(), owner, LAYER.name, agents);
+        let core = WorkCore::new(f.store.clone(), owner, LAYER.name, agents, Arc::default());
         let [closing_one, told] = ["k-1", "k-2"].map(|key| {
             runtime()
                 .block_on(core.launch(launch(key), keeping))
@@ -4478,7 +4544,7 @@ mod tests {
         let agents = Launcher::default();
         agents.get_or_init(|| Arc::clone(&f.agents));
         let owner = f.store.owner(LAYER.name).unwrap();
-        let core = WorkCore::new(f.store.clone(), owner, LAYER.name, agents);
+        let core = WorkCore::new(f.store.clone(), owner, LAYER.name, agents, Arc::default());
         let (told, _) = runtime()
             .block_on(core.launch(launch("k-1"), keeping))
             .unwrap();
@@ -4621,7 +4687,13 @@ mod tests {
         };
         let by_launch = [launched_with("k-2", true), launched_with("k-3", false)];
         let owner = f.store.owner(LAYER.name).unwrap();
-        let idle = WorkCore::new(f.store.clone(), owner, LAYER.name, Launcher::default());
+        let idle = WorkCore::new(
+            f.store.clone(),
+            owner,
+            LAYER.name,
+            Launcher::default(),
+            Arc::default(),
+        );
         let unrun = sent(&idle, "m-3", "No agents run here.", true);
         assert_eq!(
             (
@@ -5851,7 +5923,13 @@ mod tests {
         let dir = TempDir::new("layer-no-agents");
         let writer = layered_store(&dir);
         let owner = writer.owner(LAYER.name).unwrap();
-        let core = WorkCore::new(writer.clone(), owner, LAYER.name, Launcher::default());
+        let core = WorkCore::new(
+            writer.clone(),
+            owner,
+            LAYER.name,
+            Launcher::default(),
+            Arc::default(),
+        );
         let refused = runtime().block_on(core.launch(launch("k-1"), keeping));
         assert!(
             matches!(refused, Err(LaunchError::Unavailable)),
@@ -5867,9 +5945,19 @@ mod tests {
         let launches = [Some(&f.agents), None].map(|ran| {
             let agents = Launcher::default();
             let (token, tracker) = (CancellationToken::new(), TaskTracker::new());
-            start(&f.store, &[LAYER], &agents, ran, &token, &tracker).unwrap();
+            let programs = Arc::default();
+            start(
+                &f.store,
+                &[LAYER],
+                &agents,
+                ran,
+                &programs,
+                &token,
+                &tracker,
+            )
+            .unwrap();
             let owner = f.store.owner(LAYER.name).unwrap();
-            let core = WorkCore::new(f.store.clone(), owner, LAYER.name, agents);
+            let core = WorkCore::new(f.store.clone(), owner, LAYER.name, agents, Arc::default());
             let key = if ran.is_some() { "k-1" } else { "k-2" };
             match runtime().block_on(core.launch(launch(key), keeping)) {
                 Ok(_) => "launched",

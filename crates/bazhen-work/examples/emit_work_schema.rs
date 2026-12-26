@@ -8,10 +8,10 @@ use std::process::ExitCode;
 
 use bazhen_work::{
     AnswerEscalationRequest, AssignmentsArgs, AssignmentsView, ChangeProjectFolderRequest,
-    ChooseProjectPrefixRequest, CreateProjectRequest, ForgetProjectRequest, MoveProjectRequest,
-    PassEscalationRequest, PrefixArgs, PrefixView, ProjectCommandResponse, ProjectsArgs,
-    ProjectsView, ReopenTaskRequest, ReopenTaskResponse, SetTaskRequest, StartTaskRequest,
-    TaskArgs, TaskPage, TasksArgs, TasksView,
+    ChooseProjectPrefixRequest, CreateProjectRequest, ForgetProjectRequest, LinkTaskRequest,
+    LinksScriptAnswer, MoveProjectRequest, PassEscalationRequest, PrefixArgs, PrefixView,
+    ProjectCommandResponse, ProjectsArgs, ProjectsView, ReopenTaskRequest, ReopenTaskResponse,
+    SetTaskRequest, StartTaskRequest, TaskArgs, TaskPage, TasksArgs, TasksView,
 };
 use serde_json::{Value, json};
 
@@ -36,6 +36,8 @@ fn schema() -> Result<Value, String> {
         generator.subschema_for::<ReopenTaskResponse>(),
         generator.subschema_for::<SetTaskRequest>(),
         generator.subschema_for::<StartTaskRequest>(),
+        generator.subschema_for::<LinkTaskRequest>(),
+        generator.subschema_for::<LinksScriptAnswer>(),
         generator.subschema_for::<AnswerEscalationRequest>(),
         generator.subschema_for::<PassEscalationRequest>(),
         generator.subschema_for::<PrefixArgs>(),

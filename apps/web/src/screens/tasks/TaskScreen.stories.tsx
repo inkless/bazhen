@@ -5,7 +5,16 @@ import { NOW, ago, fleetBody, wireAgent } from "../fleet/fleet.fixture.ts";
 import { fileAt, holding } from "../task-files/task-files.fixture.ts";
 import { taken } from "./forms.fixture.ts";
 import { TaskScreen } from "./TaskScreen.tsx";
-import { holderRow, noteRow, pastRow, readTask, subtaskRow, taskBody } from "./tasks.fixture.ts";
+import {
+  holderRow,
+  linkRow,
+  noteRow,
+  pastRow,
+  pullName,
+  readTask,
+  subtaskRow,
+  taskBody,
+} from "./tasks.fixture.ts";
 
 export default { title: "Task screen", component: TaskScreen } satisfies StoryMeta;
 
@@ -40,6 +49,23 @@ const FULL = readTask({
     parentTaskId: wireId("task", 9),
     parentShortId: "LK-207",
   },
+  links: [
+    linkRow(431, {
+      name: pullName(431),
+      labels: [
+        { text: "CI failing", tone: "danger" },
+        { text: "changes requested", tone: "caution" },
+        { text: "p1", tone: "neutral" },
+      ],
+    }),
+    linkRow(432, {
+      name: pullName(432),
+      labels: [{ text: "approved, waits for the freeze to end", tone: "attention" }],
+      notReadSince: ago(20 * 60),
+    }),
+    linkRow(430, { name: pullName(430), labels: [{ text: "merged", tone: "positive" }] }),
+    linkRow(428),
+  ],
   holders: [holderRow(1, "lead"), holderRow(2), holderRow(7, "reviewer")],
   past: [pastRow(1, "unassigned"), pastRow(8, "agent_closed")],
   subtasks: [

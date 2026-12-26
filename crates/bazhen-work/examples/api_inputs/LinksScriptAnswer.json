@@ -1,0 +1,80 @@
+[
+  {
+    "name": "a name and labels, one with no tone",
+    "wire": {
+      "id": "link_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "name": "#431",
+      "labels": [
+        {
+          "text": "CI failing",
+          "tone": "danger"
+        },
+        {
+          "text": "p1"
+        }
+      ]
+    }
+  },
+  {
+    "name": "a label in each of the other tones",
+    "wire": {
+      "id": "link_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "labels": [
+        {
+          "text": "a label",
+          "tone": "neutral"
+        },
+        {
+          "text": "a label",
+          "tone": "accent"
+        },
+        {
+          "text": "a label",
+          "tone": "positive"
+        },
+        {
+          "text": "a label",
+          "tone": "caution"
+        },
+        {
+          "text": "a label",
+          "tone": "attention"
+        }
+      ]
+    }
+  },
+  {
+    "name": "a link with no name, as it was given",
+    "wire": {
+      "id": "link_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "address": "https://code.example/lark/pull/431",
+      "name": null,
+      "labels": []
+    }
+  },
+  {
+    "name": "the id alone",
+    "wire": {
+      "id": "link_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
+    }
+  },
+  {
+    "name": "a name and labels, one with no tone, with a field no version defines in each of its objects",
+    "wire": {
+      "id": "link_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "name": "#431",
+      "labels": [
+        {
+          "text": "CI failing",
+          "tone": "danger",
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        }
+      ],
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  }
+]

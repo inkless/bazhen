@@ -59,6 +59,8 @@ describe("boardSections", () => {
         says: null,
         at: ago(240),
         project: "lark",
+        links: [],
+        linkCount: 0,
       },
     ]);
   });

@@ -1,0 +1,68 @@
+{
+  "$id": "TaskLinkRow",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "address": {
+      "type": "string"
+    },
+    "id": {
+      "pattern": "^link_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
+      "type": "string"
+    },
+    "labels": {
+      "items": {
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "tone": {
+            "enum": [
+              "neutral",
+              "accent",
+              "positive",
+              "caution",
+              "attention",
+              "danger"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "tone"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "notReadSince": {
+      "anyOf": [
+        {
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "id",
+    "address",
+    "name",
+    "labels",
+    "notReadSince"
+  ],
+  "type": "object"
+}

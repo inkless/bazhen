@@ -194,7 +194,7 @@ struct Spec {
 
 /// Each tool's name, description and arguments, and the words after them its verb always takes:
 /// each verb's own arguments, less what names a file.
-const SPECS: [(&str, &str, &[Param], &[&str]); 20] = [
+const SPECS: [(&str, &str, &[Param], &[&str]); 21] = [
     (
         "agents_list",
         "List the agents Bazhen runs.",
@@ -325,6 +325,25 @@ const SPECS: [(&str, &str, &[Param], &[&str]); 20] = [
             ),
             option("later", Flag, false, "put it off"),
             option("now", Flag, false, "take it up again"),
+        ],
+        &[],
+    ),
+    (
+        "tasks_link",
+        "Put an address on a task, such as a pull request's, with a name and labels people see \
+             beside it; or take it off. Nobody is told of them.",
+        &[
+            word("task", Task, true, "the task's id"),
+            word("address", Text, true, "an http or https address"),
+            option("name", Text, false, "what it is called, as #12"),
+            option(
+                "labels",
+                Text,
+                false,
+                "all its labels from now on, commas between them, or none: each a few words, then \
+                     if you like a colon and neutral, accent, positive, caution, attention or danger",
+            ),
+            option("remove", Flag, false, "take it off the task"),
         ],
         &[],
     ),

@@ -69,7 +69,8 @@ pub const MESSAGE_BODY_MAX_CHARS: usize = 20_000;
 
 /// Whether a title holds nothing that could end or disguise its line of mail: no control
 /// character, bidirectional override, invisible or tag character.
-pub(crate) fn title_safe(text: &str) -> bool {
+#[must_use]
+pub fn title_safe(text: &str) -> bool {
     !text
         .chars()
         .any(|c| unshowable(c) || invisible(c) || tag(c))

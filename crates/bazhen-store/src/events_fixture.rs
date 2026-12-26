@@ -95,6 +95,8 @@ const PAST_THE_GOLDEN: &[&str] = &[
     "notice.reopened",
     "task.reopened",
     "task.set",
+    "task.linked",
+    "task.unlinked",
     "project.created",
     "project.folder_changed",
     "project.prefix_chosen",

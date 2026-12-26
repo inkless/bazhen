@@ -637,3 +637,51 @@ fn says_what_a_task_waits_for_and_puts_it_off_for_its_owner_and_refuses_another_
         "refused the worker, set for the owner, shown, and listed as put off with what it waits for"
     );
 }
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn links_a_task_as_its_agent_and_the_human_say_and_shows_it_in_the_page_and_the_row() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeAnthropic::start().unwrap();
+    let daemon = Daemon::start_with(&[("ANTHROPIC_BASE_URL", model.url())]).unwrap();
+    let run = || -> Res<_> {
+        let lead = daemon.launch_up("lead")?.agent_id.to_string();
+        let on_it = daemon.started("first", "claude-code", "worker")?;
+        let (worker, task) = (on_it.id(), &on_it.task);
+        let pull = "https://code.example/lark/pull/431";
+        let put = daemon.as_agent(worker, &["tasks", "link", task, pull, "--name", "#431"])?;
+        let refused = daemon.as_agent(&lead, &["tasks", "link", task, pull, "--remove"])?;
+        let said = daemon.call(
+            "POST",
+            &format!("/v1/tasks/{task}/link"),
+            Some(&serde_json::json!({
+                "idempotencyKey": "said", "address": pull,
+                "labels": [{ "text": "CI failing", "tone": "danger" }],
+            })),
+        )?;
+        let events = said.json::<serde_json::Value>()?["eventIds"]
+            .as_array()
+            .map(Vec::len);
+        let shown = daemon.as_agent(worker, &["tasks", "show", task])?.out();
+        let view: serde_json::Value = daemon
+            .call("GET", "/v1/views/work.tasks", None::<&()>)?
+            .json()?;
+        Ok((
+            (put.code, refused.code),
+            (said.status, events),
+            shown.contains(&format!("link {pull}  \"#431\"  [\"CI failing\"]")),
+            view["body"]["lists"]["held"][0]["links"].clone(),
+        ))
+    };
+    assert_eq!(
+        daemon.explained(run()).unwrap(),
+        (
+            (Some(0), Some(1)),
+            (200, Some(1)),
+            true,
+            serde_json::json!([{ "name": "#431",
+                "label": { "text": "CI failing", "tone": "danger" } }])
+        ),
+        "named by the worker, refused the lead, labelled by the human, shown, and on the row"
+    );
+}
