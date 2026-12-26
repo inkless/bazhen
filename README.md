@@ -386,6 +386,49 @@ A forwarder that adds no such header, such as `ssh -R` or `socat` onto the daemo
 server's port, isn't noticed: with one, set `web.pairing = "always"`. On a machine other people log in to, set
 `web.pairing = "always"` (or `BAZHEN_PAIRING=always`) to require pairing on loopback too.
 
+## The desktop window
+
+`make desktop-app` builds a small app for the Linux or Mac computer you run it on, and installs it
+for you alone, with no `sudo`. On Linux it goes in `~/.local/share` with an entry in your app
+launcher, on a Mac in `~/Applications`. It is a window onto the Bazhen that runs on the same
+computer, which it finds by itself; it starts none, and another computer's Bazhen opens in a browser
+only. It has a browser profile of its own, so where Bazhen asks browsers to pair, it pairs once too. Run the
+command again after an update; `make desktop-app-remove` takes the app away.
+
+What a tab can't have:
+
+|                             | Linux                    | Mac                |
+| --------------------------- | ------------------------ | ------------------ |
+| Start an agent              | Ctrl+Shift+N             | ⌘N                 |
+| New shell beside this agent | Ctrl+Shift+T             | ⌘T                 |
+| Close the shell you're in   | Ctrl+Shift+W             | ⌘W                 |
+| Zoom in, out, back to plain | Ctrl with +, - or 0      | ⌘ with +, - or 0   |
+| Closing the window          | Quits; what runs goes on | Hides it; ⌘Q quits |
+
+Closing a shell asks first while a program runs in it, and never closes an agent. Ctrl+N, Ctrl+T and
+Ctrl+W reach the terminal. `keys.toml` rebinds the first three.
+
+The Mac app is signed by no one, which macOS accepts from an app built on the same Mac. It has
+run on a Mac in a test only, and no one has used it on one yet.
+
+Bazhen has to be as new as the window: after an update run `make build`, `bazhen stop` and
+`bazhen start` too. One from before the window could find it makes the window say it is too old; one a
+little newer opens, without the three keys.
+
+On Linux the app never runs without Chromium's sandbox. Stock Ubuntu 24.04 refuses the sandbox to a
+program that has no AppArmor profile, so there the app stops before its window opens. It is so only
+where `/proc/sys/kernel/apparmor_restrict_unprivileged_userns` is there and holds 1. To allow it, put
+this in `/etc/apparmor.d/bazhen-desktop`, with your own home folder in the path, and run
+`sudo apparmor_parser --replace /etc/apparmor.d/bazhen-desktop`:
+
+```
+abi <abi/4.0>,
+include <tunables/global>
+profile bazhen-desktop /home/you/.local/share/bazhen-desktop/bazhen-desktop flags=(unconfined) {
+  userns,
+}
+```
+
 ## Installing Bazhen as an app on Linux and Windows
 
 In a browser tab on a Linux, Windows or ChromeOS desktop, Ctrl+W, Ctrl+T, Ctrl+N, Ctrl+Shift+W and

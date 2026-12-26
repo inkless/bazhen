@@ -1,11 +1,12 @@
 import { tmpdir, userInfo } from "node:os";
 import { type BrowserWindow, Menu, app } from "electron";
+import { APP_ID } from "./app-id.ts";
 import { manners } from "./platform.ts";
 import { socketPath } from "./socket.ts";
 import { openWindow, raise } from "./window.ts";
 
 /** The launcher entry's file name, which is how a Linux desktop finds the window's name and icon. */
-const DESKTOP_NAME = "io.github.bazhen.app.desktop";
+const DESKTOP_NAME = `${APP_ID}.desktop`;
 
 const { menu, hidesOnClose, spellcheck } = manners(process.platform);
 

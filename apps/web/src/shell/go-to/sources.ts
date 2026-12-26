@@ -154,6 +154,8 @@ function actionItems(sources: GoToSources, query: string): PaletteItem[] {
   return APP_KEY_TABLE.filter(
     (row) =>
       row.action !== "goto" &&
+      // It closes the shell focus is in, and Go to has taken focus.
+      row.action !== "shell.close" &&
       !isProjectAction(row.action) &&
       sources.actions.has(row.action) &&
       hit(row.label),

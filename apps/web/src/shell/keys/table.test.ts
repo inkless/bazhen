@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { canonical, chordKeys } from "@bazhen/web-ui/keys.ts";
 import { browserKeeps } from "./browser.ts";
-import { APP_KEY_TABLE, chordFor, DEFAULT_BINDINGS } from "./table.ts";
+import { APP_KEY_TABLE, chordFor, DEFAULT_BINDINGS, DESKTOP_BINDINGS } from "./table.ts";
 
 const chords = APP_KEY_TABLE.flatMap((row) => row.chords.map((chord) => ({ row, chord })));
 
@@ -13,8 +13,10 @@ describe("the app keys table", () => {
     expect(chords.filter(({ chord }) => canonical(chord, "app") === null)).toEqual([]);
   });
 
-  it("gives no two actions the same keys, on a Mac or elsewhere", () => {
-    const taken = chords.map(({ chord }) => String(canonical(chord, "app")));
+  it("gives no two actions the same keys, on a Mac or elsewhere, in a tab or the desktop window", () => {
+    const taken = DESKTOP_BINDINGS.flatMap((row) =>
+      row.chords.map((chord) => String(canonical(chord, "app"))),
+    );
     const twice = (apple: boolean) => {
       const keys = taken.map((chord) => chordKeys(chord, apple));
       return keys.filter((k, i) => keys.indexOf(k) !== i);
@@ -24,6 +26,12 @@ describe("the app keys table", () => {
 
   it("binds no default to a chord a browser keeps for its tabs, on a Mac or elsewhere", () => {
     expect([kept(true), kept(false)]).toEqual([[], []]);
+  });
+
+  it("keeps for the desktop window only what a browser would take, on a Mac and elsewhere", () => {
+    const alone = APP_KEY_TABLE.flatMap(({ desktopChords = [] }) => desktopChords);
+    const reaches = (apple: boolean) => alone.filter((chord) => !browserKeeps(chord, apple));
+    expect([alone, reaches(true), reaches(false)]).toEqual([["mod+n", "mod+t", "mod+w"], [], []]);
   });
 
   it("shows an action's first key on its button, and none for an action without one", () => {

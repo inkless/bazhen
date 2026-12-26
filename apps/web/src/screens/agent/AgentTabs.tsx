@@ -2,13 +2,15 @@ import type { TuiTheme } from "@bazhen/protocol/web";
 import { Button } from "@bazhen/web-ui/Button.tsx";
 import { Lamp } from "@bazhen/web-ui/Lamp.tsx";
 import { Tabs } from "@bazhen/web-ui/Tabs.tsx";
-import { type ReactNode, use } from "react";
+import { type ReactNode, use, useRef } from "react";
 import { DetailsButton, DetailsContext } from "../../shell/DetailsButton.tsx";
 import { AgentLabel } from "../../subjects/agent-name.tsx";
 import { lampOf } from "../fleet/line.ts";
+import { inTabs, useShellClosing } from "../shells/closing.tsx";
+import { closes } from "../shells/shell-close.ts";
 import { ShellPane } from "../shells/ShellPane.tsx";
 import type { AgentSummary } from "./agent.ts";
-import { tabNames } from "./dock-shells.ts";
+import { type DockedShell, tabNames } from "./dock-shells.ts";
 import { type AgentShellsProps, ShellTab } from "./ShellDock.tsx";
 import "./dock.css";
 
@@ -22,6 +24,10 @@ export type AgentTabsProps = Omit<AgentShellsProps, "onPick" | "onOpen"> & {
   onPick: (id: string | null) => void;
   /** A click on the tab of a shell, or of the agent with null, or Enter on it. */
   onOpen: (id: string | null) => void;
+  /** Closes a shell, as the dock's does. */
+  onClose: (shell: DockedShell, confirmed: string | null) => Promise<string | null>;
+  /** A shell is being closed, so focus is to go to what is shown next. */
+  onLeave: (id: string) => void;
   /** The agent's own terminal, drawn while no shell of it is picked. */
   terminal: ReactNode;
 };
@@ -39,6 +45,8 @@ export function AgentTabs({
   closedAt,
   pending,
   onOffer,
+  onClose,
+  onLeave,
   onNew,
   opening,
   terminal,
@@ -48,6 +56,20 @@ export function AgentTabs({
     shells.map(({ id, label, foreground }) => ({ id, label: foreground?.command ?? label })),
   );
   const shown = shells.find(({ id }) => id === picked);
+  const tabs = useRef<HTMLDivElement>(null);
+  const { ask, forget } = useShellClosing({
+    shells,
+    shown,
+    label: shown === undefined ? "" : (names.get(shown.id) ?? shown.label),
+    now,
+    closedAt,
+    onOffer,
+    onClose,
+    onLeave,
+    onPick,
+    land: () => tabs.current?.querySelector<HTMLElement>("[role=tab][aria-selected=true]")?.focus(),
+    focused: () => inTabs(tabs.current),
+  });
   // Its line is a compact window's only one: it says all, and opens Details.
   const isOnlyLine = use(DetailsContext) !== null;
   const isAlone = isOnlyLine && shells.length === 0 && unlisted === 0;
@@ -69,7 +91,7 @@ export function AgentTabs({
     </>
   );
   return (
-    <div className="agent-tabs" data-terminal={theme}>
+    <div ref={tabs} className="agent-tabs" data-terminal={theme}>
       <Tabs
         label="The agent and its shells"
         items={[
@@ -87,7 +109,10 @@ export function AgentTabs({
           })),
         ]}
         selected={shown?.id ?? AGENT}
-        onSelect={(id) => onPick(id === AGENT ? null : id)}
+        onSelect={(id) => {
+          forget();
+          onPick(id === AGENT ? null : id);
+        }}
         onOpen={(id) => onOpen(id === AGENT ? null : id)}
         actions={
           <>
@@ -115,8 +140,13 @@ export function AgentTabs({
             now={now}
             closedAt={closedAt.get(shown.id)}
             pending={pending.has(shown.id)}
-            onOffer={onOffer}
-          />
+            onOffer={(id, offer) => {
+              if (closes(offer)) onLeave(id);
+              onOffer(id, offer);
+            }}
+          >
+            {ask}
+          </ShellPane>
         )}
       </Tabs>
     </div>

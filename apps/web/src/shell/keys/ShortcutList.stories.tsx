@@ -21,6 +21,9 @@ export const Linux = () => <Open side="end" apple={false} />;
 /** A Mac's keys, with their caveats. */
 export const Mac = () => <Open side="end" apple />;
 
+/** Linux's keys in the desktop window, which has those a browser keeps. */
+export const Desktop = () => <Open side="end" apple={false} desktop />;
+
 /** keys.toml's keys over the defaults: a key moved, one unbound, one the browser keeps, a terminal's, and what wasn't applied. */
 export const FromKeysToml = () => (
   <AppKeysProvider

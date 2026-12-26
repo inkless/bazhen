@@ -8,7 +8,7 @@ const groupsOf = (
   apple: boolean,
   bindings: Parameters<typeof shortcutGroups>[2],
   keyMap: KeyMap = DEFAULT_KEY_MAP,
-) => shortcutGroups(filter, apple, bindings, keyMap);
+) => shortcutGroups(filter, apple, bindings, keyMap, false);
 
 const labels = (filter: string, apple: boolean) =>
   groupsOf(filter, apple, DEFAULT_BINDINGS).flatMap(({ rows }) => rows.map((row) => row.label));
@@ -139,6 +139,21 @@ describe("shortcutGroups", () => {
       ["The browser keeps Ctrl+Shift+P for its tabs and windows."],
       [],
       ["F6 moves between the parts of the page."],
+    ]);
+  });
+
+  it("says in the desktop window that no browser keeps a key, nor may take one", () => {
+    const own = [{ action: "goto", chords: ["mod+k", "mod+t"] }];
+    const row = (desktop: boolean) =>
+      shortcutGroups("go to", false, own, new Map([["ctrl+t", "x"]]), desktop)
+        .flatMap((g) => g.rows)
+        .find(({ id }) => id === "goto");
+    expect([row(false), row(true)]).toEqual([
+      expect.objectContaining({
+        caveat: "Firefox opens its web console on Ctrl+Shift+K.",
+        unreachable: ["The browser keeps Ctrl+Shift+T for its tabs and windows."],
+      }),
+      { id: "goto", label: "Go to", chords: ["mod+k", "mod+t"], unreachable: [] },
     ]);
   });
 

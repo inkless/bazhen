@@ -1,4 +1,5 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { type Desktop, type StandIn, expect, standIn, test } from "./desktop.ts";
 
 const servers: StandIn[] = [];
@@ -18,7 +19,16 @@ const isShown = ({ app }: Desktop) =>
 const filters = (pid: number) =>
   Number(/^Seccomp_filters:\s*(\d+)$/m.exec(readFileSync(`/proc/${pid}/status`, "utf8"))?.[1]);
 
+/** The page's process holds a filter that main's, which the container may filter too, doesn't. */
+async function expectSandboxed(running: Desktop) {
+  const main = running.app.process();
+  expect(main.spawnargs).not.toContain("--no-sandbox");
+  expect(filters(await running.pagePid())).toBeGreaterThan(filters(main.pid ?? 0));
+}
+
 const ABSENT = "Bazhen isn't running on this computer.";
+/** Each session's own scale. A window on Wayland has 1 at first, until the desktop tells it. */
+const SCALE = { x11: 1, wayland: 1.5 };
 
 test("shows the daemon's page, with nothing of the program's in it", async ({ desktop }) => {
   const { origin } = await serve();
@@ -35,9 +45,7 @@ test("shows the daemon's page, with nothing of the program's in it", async ({ de
 test("keeps the page in Chromium's sandbox", async ({ desktop }) => {
   const { origin } = await serve();
   const running = await desktop.launch(origin);
-  const main = running.app.process();
-  expect(main.spawnargs).not.toContain("--no-sandbox");
-  expect(filters(await running.pagePid())).toBeGreaterThan(filters(main.pid ?? 0));
+  await expectSandboxed(running);
 });
 
 test("draws for the system it is started in, sharp at a fractional scale", async ({
@@ -49,9 +57,7 @@ test("draws for the system it is started in, sharp at a fractional scale", async
   const platform = await app.evaluate(({ app: electronApp }) =>
     electronApp.commandLine.getSwitchValue("ozone-platform"),
   );
-  await expect
-    .poll(() => page.evaluate(() => window.devicePixelRatio))
-    .toBe({ x11: 1, wayland: 1.5 }[session]);
+  await expect.poll(() => page.evaluate(() => window.devicePixelRatio)).toBe(SCALE[session]);
   expect(platform).toBe(session);
 });
 
@@ -130,6 +136,35 @@ test("gives the page every key, the browser's own among them", async ({ desktop 
   expect([page.url(), running.app.windows().length]).toEqual([`${origin}/`, 1]);
 });
 
+/** Presses Ctrl with each of `keys` as the system would, ahead of the page, and gives its scale. */
+async function pressed({ app, page }: Desktop, ...keys: string[]) {
+  await app.evaluate(({ BrowserWindow }, codes) => {
+    const [window] = BrowserWindow.getAllWindows();
+    for (const keyCode of codes) {
+      for (const type of ["keyDown", "keyUp"] as const) {
+        window?.webContents.sendInputEvent({ type, keyCode, modifiers: ["control"] });
+      }
+    }
+  }, keys);
+  return () => page.evaluate(() => devicePixelRatio);
+}
+
+test("zooms the page on Ctrl with + and -, keeps it for the next start, and undoes it on 0", async ({
+  desktop,
+  session,
+}) => {
+  const { origin } = await serve();
+  const first = await desktop.launch(origin);
+  const near = (levels: number) => SCALE[session] * 1.2 ** levels;
+  await expect.poll(await pressed(first, "=", "=", "=", "-")).toBeCloseTo(near(1), 2);
+  expect(await first.page.evaluate(() => globalThis.keys)).toEqual([]);
+  await first.app.close();
+
+  const second = await desktop.launch();
+  await expect.poll(await pressed(second)).toBeCloseTo(near(1), 2);
+  await expect.poll(await pressed(second, "0")).toBeCloseTo(near(0), 2);
+});
+
 test("puts the count in the page's title on its icon, and takes it off", async ({ desktop }) => {
   const { origin } = await serve();
   const running = await desktop.launch(origin);
@@ -198,8 +233,13 @@ test("opens a page again that stopped, and lets the notice stand when it stops a
   // Told by main, as a page whose process is ending answers only once it has ended.
   await app.evaluate(({ BrowserWindow }) => {
     globalThis.went = [];
-    BrowserWindow.getAllWindows()[0]?.webContents.on("did-navigate", (_event, url) => {
+    globalThis.ended = 0;
+    const shown = BrowserWindow.getAllWindows()[0]?.webContents;
+    shown?.on("did-navigate", (_event, url) => {
       globalThis.went.push(decodeURIComponent(url));
+    });
+    shown?.on("render-process-gone", () => {
+      globalThis.ended += 1;
     });
   });
   /** Where the window went last: a notice by its heading, a page by its address. */
@@ -207,13 +247,24 @@ test("opens a page again that stopped, and lets the notice stand when it stops a
     const shown = (await app.evaluate(() => globalThis.went)).at(-1) ?? "nowhere";
     return /<h1>(.*)<\/h1>/.exec(shown)?.[1] ?? shown;
   };
+  const ended = () => app.evaluate(() => globalThis.ended);
   // Chromium's own page for this: the process exits. A crash waits on the system's crash handler.
-  const stop = () =>
+  const kill = () =>
     app.evaluate(({ BrowserWindow }) => {
       BrowserWindow.getAllWindows()[0]
         ?.webContents.loadURL("chrome://kill")
         .catch(() => undefined);
     });
+  // Again if the process didn't end: one sent just as the page came once never reached its process,
+  // on GitHub, and why isn't known. One sent as another load takes the page's place gets lost too.
+  // Not soon, or one that was only slow would be followed by one for the page opened again.
+  const stop = async () => {
+    const before = await ended();
+    await expect(async () => {
+      await kill();
+      await expect.poll(ended, { timeout: 5_000 }).toBeGreaterThan(before);
+    }).toPass({ timeout: 20_000 });
+  };
   await stop();
   await expect.poll(last).toBe(`${origin}/`);
   await stop();
@@ -255,4 +306,21 @@ test("quits when its window closes, whatever the page says", async ({ desktop })
   const ended = app.waitForEvent("close");
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.close());
   await ended;
+});
+
+test("runs as installed, in Chromium's sandbox, from the entry a launcher reads", async ({
+  desktop,
+}) => {
+  const share = desktop.installer("install");
+  const entry = join(share, "applications", "io.github.bazhen.app.desktop");
+  const [, program = ""] = /^Exec="(.*)"$/m.exec(readFileSync(entry, "utf8")) ?? [];
+  const { origin } = await serve();
+  const running = await desktop.launch(origin, program);
+  await expect(running.page.getByRole("heading", { name: "Stand-in" })).toBeVisible();
+  // The page has the desktop's keys by the name its engine goes by.
+  expect(await running.page.evaluate(() => navigator.userAgent)).toMatch(/\bElectron\//);
+  await expectSandboxed(running);
+  await running.app.close();
+  desktop.installer("remove");
+  expect([existsSync(entry), existsSync(program)]).toEqual([false, false]);
 });

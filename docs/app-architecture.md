@@ -258,6 +258,9 @@ and no message from the page:
 - When nothing answers on the socket it says that Bazhen isn't running on this computer and how to
   start it, and does nothing else. A page that was open stays for ten seconds first, longer than a
   restart takes. It doesn't start the daemon, nor ask the port to prove itself.
+- When the page's process ends, the window says so and opens the page once more; if that one soon
+  ends too, the notice stands. On stock Ubuntu a page that crashes likely stays on screen, frozen,
+  for some seconds first, while the system's crash handler has it: seen in CI, the reason not proven.
 - It opens no other computer's Bazhen, also not through a forwarded port: that is for a browser.
 - The page runs in Chromium's sandbox, in an isolated context, held to that origin. Links and pages
   elsewhere go to the browser, http(s) only, and a redirect elsewhere is refused. The page may
@@ -268,10 +271,22 @@ and no message from the page:
 - On Linux there is no menu, and closing the window quits. On a Mac the menu holds what a Mac app
   can't do without, closing hides the window, and the Dock brings it back. Starting the app again
   brings up the window that is open.
+- The page knows the window by the engine's name in its user agent, and binds three keys there that
+  a tab keeps for itself: start an agent, open a shell, and close the shell the focus is in, Ctrl+Shift
+  with N, T and W on Linux and ⌘ with them on a Mac. The plain Ctrl chords go to the terminal.
+- Main takes the zoom keys ahead of the page, Ctrl or ⌘ with +, - and 0, and Chromium keeps the
+  level for the next start.
+- `make desktop-app` installs it for one user by copying Electron's own folder with the app put
+  in it: on Linux into the data folder, with a launcher entry and an icon, on a Mac as a bundle in
+  `~/Applications`, signed ad hoc. `make desktop-app-remove` takes away what it put there and leaves
+  the pairing. It has no fuses set, no updater and no AppArmor profile.
 
-Its suite, `tests/desktop`, runs it on X11 and on Wayland (`make test-real ARGS=desktop`). Not seen
-yet, and known only from Electron's source and documentation: everything on a Mac, and whether a
-Wayland desktop gives the window the focus when the app is started again.
+Its suite, `tests/desktop`, runs it on X11 and on Wayland (`make test-real ARGS=desktop`). Once,
+by hand, the installed app ran on a Mac that no one sat at (macOS 26, Apple silicon): its signature
+held, its notice showed, a stand-in for the daemon was opened from its socket, the page got ⌘N, ⌘T
+and ⌘W, and ⌘ with = and 0 zoomed. Not seen yet, and known only from Electron's source and
+documentation: on a Mac, notifications, the count drawn on the Dock and a click there; on Wayland,
+whether the desktop gives the window the focus when the app is started again.
 
 **The desktop app is the install.** One download per platform carries Electron and the four
 programs: `bazhen-daemon`, `bazhen-holder`, `bazhen` and `bazhen-hook`. The app installs them into

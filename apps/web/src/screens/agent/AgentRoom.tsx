@@ -20,7 +20,7 @@ import { AgentWell } from "./AgentWell.tsx";
 import { type ReadAgent, openTerminal, summaryOf } from "./agent.ts";
 import { DockedRoom } from "./DockedRoom.tsx";
 import { type Typing, useRoomLayout } from "./dock-fit.ts";
-import { closes, shownShell } from "./dock-shells.ts";
+import { shownShell } from "./dock-shells.ts";
 import { ShellDock } from "./ShellDock.tsx";
 import { ShellsButton } from "./ShellsButton.tsx";
 
@@ -248,10 +248,8 @@ function SizedRoom({ agent, size, now }: AgentRoomProps) {
       opening={opening}
       onPick={pick}
       onOpen={focusIn}
-      onOffer={(id, offer) => {
-        if (closes(offer)) focusNext(element.current, id);
-        onOffer(id, offer);
-      }}
+      onClose={onClose}
+      onLeave={(id) => focusNext(element.current, id)}
       terminal={<AgentWell {...well} />}
     />
   );

@@ -69,8 +69,8 @@ describe("goToResults", () => {
     ).toEqual(["mod+j", undefined]);
   });
 
-  it("lists only the actions the app can do now, and never Go to itself", () => {
-    const sources = goToSources({ actions: new Set(["goto", "shortcuts"]) });
+  it("lists only the actions the app can do now, and never Go to itself, nor a close of the shell focus was in", () => {
+    const sources = goToSources({ actions: new Set(["goto", "shell.close", "shortcuts"]) });
     expect(shown(goToResults(sources, "", scope("actions")))).toEqual([
       ["actions", ["Keyboard shortcuts"]],
     ]);
