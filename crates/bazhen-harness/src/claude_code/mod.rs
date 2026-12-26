@@ -80,7 +80,7 @@ const TRANSCRIPT_CHECK_MS: i64 = 2_000;
 /// dialog is still open. A hold that a restart of the daemon began anew may still end after the
 /// client. The waiter beside it, which ends at its `WAIT_DEADLINE`, must still be there to take
 /// the mail held back meanwhile.
-pub(crate) const APPROVAL_WAIT_MS: u64 = 22 * 60 * 60 * 1000;
+pub(crate) const APPROVAL_WAIT_MS: u64 = 20 * 24 * 60 * 60 * 1000;
 
 /// How long a tool call may wait on the `PostToolUse` hook. The client gives up on the daemon after
 /// 2 s and acks within 5 s more, so it is done well before Claude Code would kill it and drop
@@ -102,13 +102,13 @@ const START_WAIT_MARGIN: Duration = Duration::from_secs(1);
 const WAITER_TIMEOUT_S: u32 = 24 * 24 * 60 * 60;
 
 /// What Claude Code waits on a permission request's hook before it kills it.
-const APPROVAL_TIMEOUT_S: u32 = 24 * 60 * 60;
+const APPROVAL_TIMEOUT_S: u32 = 22 * 24 * 60 * 60;
 
 /// The bazhen verbs an agent is taught, which run without a permission prompt: the daemon decides
 /// what each caller may do with them. Its admin verbs, and answering approvals, still ask; so
 /// `agents` is allowed verb by verb, since `agents launch` and `signal` are admin verbs. `close` is
 /// both: the daemon takes an agent's only on an agent it launched, and with no option.
-const AGENT_VERBS: [&str; 11] = [
+const AGENT_VERBS: [&str; 9] = [
     "agents list",
     "agents whoami",
     "agents rename",
@@ -117,8 +117,6 @@ const AGENT_VERBS: [&str; 11] = [
     "agents close",
     "tasks",
     "inbox escalate",
-    "inbox answer",
-    "inbox pass",
     "roles",
 ];
 

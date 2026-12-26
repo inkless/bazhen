@@ -18,8 +18,8 @@ use toml::value::Datetime;
 
 use super::launchers::launchers;
 use super::{
-    FileConfig, HOLDER_MAX_HISTORY_LINES, LOOPBACK_ONLY, Listen, NOT_A_RUNTIME, NamedProgram,
-    NamedPrograms, PairingMode, RemindAt, Shell, sizes,
+    DENY_AFTER_MINUTES_MAX, FileConfig, HOLDER_MAX_HISTORY_LINES, LOOPBACK_ONLY, Listen,
+    NOT_A_RUNTIME, NamedProgram, NamedPrograms, PairingMode, RemindAt, Shell, sizes,
 };
 use crate::keep::{Rule, When};
 use crate::programs::{hidden, holds_hidden};
@@ -749,6 +749,34 @@ fn approver_table(approver: &Table<'_, '_>, out: &mut FileConfig) {
     approver.strict(&["model", "launcher"]);
 }
 
+/// Reads the `[web]` table into `out`.
+fn web_table(web: &Table<'_, '_>, out: &mut FileConfig) {
+    out.external_origins = web.field("external_origins", origins);
+    out.allow_insecure_origins = web.field("allow_insecure_origins", boolean);
+    out.pairing = web.field("pairing", |v, p| choice(v, p, &PAIRINGS));
+    out.listen = web.field("listen", |v, p| choice(v, p, &LISTENS));
+    for key in LAN_LISTENER_KEYS {
+        web.refuse(key, LOOPBACK_ONLY);
+    }
+    let [lan_port, lan_allow] = LAN_LISTENER_KEYS;
+    web.strict(&[
+        lan_port,
+        lan_allow,
+        "external_origins",
+        "allow_insecure_origins",
+        "pairing",
+        "listen",
+    ]);
+}
+
+/// Reads the `[permissions]` table into `out`.
+fn permissions_table(permissions: &Table<'_, '_>, out: &mut FileConfig) {
+    out.deny_after_minutes = permissions.field("deny_after_minutes", |v, p| {
+        int(v, p, 1, Some(i64::from(DENY_AFTER_MINUTES_MAX)))
+    });
+    permissions.strict(&["deny_after_minutes"]);
+}
+
 fn read(top: &Table<'_, '_>) -> FileConfig {
     top.refuse(
         "bank",
@@ -803,25 +831,13 @@ fn read(top: &Table<'_, '_>) -> FileConfig {
         runtime.strict(&["default"]);
     }
     if let Some(web) = top.table("web") {
-        out.external_origins = web.field("external_origins", origins);
-        out.allow_insecure_origins = web.field("allow_insecure_origins", boolean);
-        out.pairing = web.field("pairing", |v, p| choice(v, p, &PAIRINGS));
-        out.listen = web.field("listen", |v, p| choice(v, p, &LISTENS));
-        for key in LAN_LISTENER_KEYS {
-            web.refuse(key, LOOPBACK_ONLY);
-        }
-        let [lan_port, lan_allow] = LAN_LISTENER_KEYS;
-        web.strict(&[
-            lan_port,
-            lan_allow,
-            "external_origins",
-            "allow_insecure_origins",
-            "pairing",
-            "listen",
-        ]);
+        web_table(&web, &mut out);
     }
     if let Some(approver) = top.table("approver") {
         approver_table(&approver, &mut out);
+    }
+    if let Some(permissions) = top.table("permissions") {
+        permissions_table(&permissions, &mut out);
     }
     out.programs = top
         .entries
@@ -845,6 +861,7 @@ fn read(top: &Table<'_, '_>) -> FileConfig {
         "runtime",
         "web",
         "approver",
+        "permissions",
         PROGRAMS,
         LAUNCHERS,
     ]);

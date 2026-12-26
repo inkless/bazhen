@@ -13,13 +13,6 @@
             "file": {
               "type": "string"
             },
-            "means": {
-              "default": null,
-              "type": [
-                "string",
-                "null"
-              ]
-            },
             "text": {
               "type": "string"
             },
@@ -53,13 +46,6 @@
       "properties": {
         "file": {
           "type": "string"
-        },
-        "means": {
-          "default": null,
-          "type": [
-            "string",
-            "null"
-          ]
         },
         "text": {
           "type": "string"

@@ -1649,7 +1649,7 @@ fn tells_the_agent_that_launched_the_one_in_the_way_of_a_start_to_close_it_and_n
     let running = on_it("s1");
     f.set_state(&f.peer, "exited");
     let others = [on_it("s2"), named_so("d1")];
-    super::questions::launched_by(&f, &f.peer, &f.to);
+    launched_by(&f, &f.peer, &f.to);
     let own = [on_it("s3"), named_so("d2")];
     f.set_state(&f.peer, "running");
     let still = named_so("d3");

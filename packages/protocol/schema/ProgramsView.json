@@ -4,14 +4,7 @@
   "properties": {
     "fields": {
       "properties": {
-        "asked": {
-          "default": null,
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "askedFile": {
+        "approverFile": {
           "default": null,
           "type": [
             "string",

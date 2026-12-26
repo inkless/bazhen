@@ -2,15 +2,8 @@
   "$id": "EscalateResponse",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
-    "askedAgentId": {
-      "pattern": "^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
-      "type": "string"
-    },
     "attentionId": {
       "pattern": "^attn_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
-      "type": "string"
-    },
-    "why": {
       "type": "string"
     }
   },

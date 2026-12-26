@@ -130,6 +130,10 @@ const PAST_THE_GOLDEN: &[(&str, &str)] = &[
         "2026-12-25-approver-of-bazhens-own",
         "switches_off_an_approver_left_on_from_before_and_forgets_its_script",
     ),
+    (
+        "2026-12-25-answers-list-dropped",
+        "forgets_what_was_confirmed_of_answers_toml_and_no_program",
+    ),
 ];
 
 const MIGRATION_TESTS: &str = include_str!("migrations/tests.rs");

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ProgramOffer } from "../../subjects/programs.ts";
 import { fakeSubjects } from "../../subjects/subjects.fixture.ts";
 import { ProgramSheet } from "./ProgramSheet.tsx";
-import { listText, programOffer, programText, refused } from "../../subjects/programs.fixture.ts";
+import { programOffer, programText, refused } from "../../subjects/programs.fixture.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -56,14 +56,14 @@ const alerts = () => [...document.querySelectorAll("[role=alert]")].map((el) => 
 type Answers = Readonly<Record<string, () => unknown>>;
 
 /** The sheet open over a daemon that answers as `answers` say, by the last word of the path. */
-async function open(answers: Answers = {}, mayAct = true, name = "notify") {
+async function open(answers: Answers = {}, mayAct = true) {
   const all: Answers = { offer: () => programOffer(), ...answers };
   const fake = fakeSubjects((path) => all[path.split("/").at(-1) ?? ""]?.());
   const onOpenChange = vi.fn<(isOpen: boolean) => void>();
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   roots.push(root);
   const draw = (allowed: boolean) => {
-    const props = { name, mayAct: allowed, isOpen: true, onOpenChange };
+    const props = { name: "notify", mayAct: allowed, isOpen: true, onOpenChange };
     act(() => root.render(createElement(fake.Provide, null, createElement(ProgramSheet, props))));
   };
   draw(mayAct);
@@ -79,27 +79,6 @@ const OLD = programText("#!/bin/sh\none\ntwo\n");
 const CHANGED = programOffer({ now: programText("#!/bin/sh\none\n2\n"), confirmed: OLD });
 
 describe("the program sheet", () => {
-  it("says what a list means, now and as it was confirmed, and nothing of a run", async () => {
-    const offer = programOffer({
-      name: "answers.toml",
-      now: listText("two hours", "You are asked. After 2 hours the answer is no."),
-      confirmed: listText("no limit", "You are asked until you answer."),
-    });
-    await open({ offer: () => offer }, true, "answers.toml");
-    const said = [...document.querySelectorAll(".program-sheet > p")].map((p) => p.textContent);
-    const facts = [...document.querySelectorAll("dt")].map((dt) => dt.textContent);
-    expect([document.querySelector("h2")?.textContent, said, facts]).toEqual([
-      "Who is asked",
-      [
-        "When an agent asks for permission:",
-        "You are asked. After 2 hours the answer is no.",
-        "What you confirmed before: You are asked until you answer.",
-        "It holds for requests that come after you confirm it. Agents can edit this file, so read it before you confirm.",
-      ],
-      ["File"],
-    ]);
-  });
-
   it("lets a program be confirmed only once the end of its text was in sight", async () => {
     await open();
     const first = canConfirm();

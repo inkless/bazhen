@@ -21,8 +21,6 @@ mod folders;
 mod link;
 mod link_script;
 mod projects;
-mod question_lists;
-mod questions;
 mod reopen;
 mod routes;
 mod set;
@@ -303,6 +301,51 @@ pub(super) fn granted(f: &Fixture) -> usize {
             .filter(|e| e.kind == "assignment.granted")
             .count()
     })
+}
+
+/// `f.peer` leading a task the human gave it, and `f.to` on a subtask of it: the
+/// subtask, the lead's assignment on the task, and the task.
+fn led(f: &Fixture) -> (String, String, String) {
+    let task = made(f, "led-task", "b");
+    let own = assign_as(f, None, &task, "led-lead", f.peer.as_str(), "lead");
+    let (status, sub) = create_as(f, Some(&f.peer), &under("led-sub", &task));
+    assert_eq!(status, 200, "{sub}");
+    let sub = sub["taskId"].as_str().unwrap().to_owned();
+    granted_id(&assign_as(
+        f,
+        Some(&f.peer),
+        &sub,
+        "led-worker",
+        f.to.as_str(),
+        "lead",
+    ));
+    (sub, granted_id(&own), task)
+}
+
+/// Runs what the layer does as `agent` closes, once it is recorded closed.
+fn close(f: &Fixture, agent: &AgentId) {
+    f.set_state(agent, "closed");
+    let agent = agent.clone();
+    let hook = crate::layer().on_close.unwrap();
+    f.runtime
+        .block_on(crate::testing::system(f).write(move |tx| {
+            let event = tx.reads().latest_event_id()?;
+            Ok::<_, AppendError>(hook(tx, &agent, event).map_err(|err| err.to_string()))
+        }))
+        .unwrap()
+        .unwrap()
+        .unwrap();
+}
+
+/// Records that `by` launched `agent`.
+fn launched_by(f: &Fixture, agent: &AgentId, by: &AgentId) {
+    let (agent, by) = (agent.to_string(), by.to_string());
+    sql(f, move |db| {
+        db.execute(
+            "UPDATE agent_sessions SET launched_by = ? WHERE id = ?",
+            (by, agent),
+        )
+    });
 }
 
 #[test]

@@ -1,6 +1,7 @@
 //! `bazhen config check`: the mistakes in `config.toml`, found without a daemon.
 
 use std::fmt;
+use std::path::Path;
 
 use bazhen_client::paths::Inputs;
 use toml::de::{DeTable, DeValue};
@@ -17,7 +18,12 @@ pub(crate) struct Report {
     path: String,
     found: bool,
     mistakes: Vec<Mistake>,
+    /// Whether an [`ANSWERS_FILE`] is beside it, which is no mistake: nothing reads it.
+    answers_left: bool,
 }
+
+/// The file of the lists that said who is asked, which are no more.
+const ANSWERS_FILE: &str = "answers.toml";
 
 /// Something to put right: in the file at `line`, or in how its settings and the environment go
 /// together.
@@ -63,10 +69,18 @@ impl fmt::Display for Report {
             }
         }
         match (self.is_clean(), self.found) {
-            (false, _) => Ok(()),
-            (true, true) => writeln!(f, "{path}: no mistakes"),
-            (true, false) => writeln!(f, "{path}: no such file, so every setting has its default"),
+            (false, _) => {}
+            (true, true) => writeln!(f, "{path}: no mistakes")?,
+            (true, false) => writeln!(f, "{path}: no such file, so every setting has its default")?,
         }
+        if self.answers_left {
+            writeln!(
+                f,
+                "{ANSWERS_FILE} does nothing now, so you can delete it: [permissions] \
+                 deny_after_minutes in config.toml is how long you are asked before the answer is no"
+            )?;
+        }
+        Ok(())
     }
 }
 
@@ -90,7 +104,12 @@ pub(crate) fn check(
     inputs: &Inputs,
     env: &dyn Fn(&str) -> Option<String>,
 ) -> Result<Report, InvalidConfig> {
-    Ok(read(inputs, env, config_bytes)?.0)
+    let (report, _) = read(inputs, env, config_bytes)?;
+    let answers = Path::new(&report.path).with_file_name(ANSWERS_FILE);
+    Ok(Report {
+        answers_left: std::fs::symlink_metadata(answers).is_ok(),
+        ..report
+    })
 }
 
 /// The same of what `bytes_of` reads of the file, with the settings it gives where it has no
@@ -115,6 +134,7 @@ pub(crate) fn read(
         path,
         found,
         mistakes,
+        answers_left: false,
     };
     Ok((report, config))
 }
@@ -216,7 +236,9 @@ fn line(text: &str, at: usize) -> usize {
 
 #[cfg(test)]
 mod tests {
-    use super::{Mistake, Report, mistakes};
+    use bazhen_client::paths::Inputs;
+
+    use super::{Mistake, Report, check, mistakes};
 
     const NO_ENV: &dyn Fn(&str) -> Option<String> = &|_| None;
 
@@ -421,6 +443,7 @@ file = "~/bin/approver"
         let report = Report {
             path: "/c/config.toml".to_owned(),
             found: true,
+            answers_left: false,
             mistakes: mistakes(b"\"a\\nb\\u001b[2J\" = 1\n", NO_ENV),
         };
         assert_eq!(
@@ -449,6 +472,7 @@ file = "~/bin/approver"
             path: "/c/config.toml".to_owned(),
             found,
             mistakes,
+            answers_left: false,
         };
         let mistake = |line, message: &str| Mistake {
             setting: None,
@@ -468,6 +492,35 @@ file = "~/bin/approver"
                 "/c/config.toml: no such file, so every setting has its default\n",
             ]
         );
+    }
+
+    #[test]
+    fn says_that_an_answers_toml_left_beside_it_does_nothing_whatever_else_is_wrong() {
+        let dir = crate::testing::TempDir::new("check-answers-left");
+        let inputs = Inputs {
+            home_flag: Some(dir.path().to_str().unwrap().to_owned()),
+            home: "/nowhere".to_owned(),
+            ..Inputs::default()
+        };
+        let checked = || {
+            let said = check(&inputs, NO_ENV).unwrap().to_string();
+            said.lines().map(str::to_owned).collect::<Vec<_>>()
+        };
+        let without = checked();
+        let at = dir.path().join("config/answers.toml");
+        std::fs::create_dir_all(at.parent().unwrap()).unwrap();
+        std::fs::write(&at, "[permissions]\n").unwrap();
+        let with = checked();
+        std::fs::write(at.with_file_name("config.toml"), "a = 1\n").unwrap();
+        let beside_a_mistake = checked();
+        assert_eq!(without.len(), 1);
+        for said in [with, beside_a_mistake] {
+            assert_eq!(said.len(), 2, "{said:?}");
+            assert!(
+                said[1].starts_with("answers.toml does nothing now"),
+                "{said:?}"
+            );
+        }
     }
 
     #[test]

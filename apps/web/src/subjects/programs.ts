@@ -20,17 +20,12 @@ export interface Programs {
   readonly problem: string | null;
   /** Whether this browser may confirm, stop and try one, as only a paired one may. */
   readonly mayAct: boolean;
-  /** Whom a permission request is asked of now, in words; null from a daemon that doesn't say. */
-  readonly asked: string | null;
-  /** The path of the list that can change that, whether or not it is there. */
-  readonly askedFile: string | null;
+  /** Where the person's own rules for the approver go; null from a daemon that doesn't say. */
+  readonly approverFile: string | null;
   readonly programs: readonly ProgramRow[];
   /** The latest confirmations and stops, the newest first. */
   readonly changes: readonly ProgramChangeRow[];
 }
-
-/** The list of who is asked, which a device confirms as it does a program. */
-export const LIST = "answers.toml";
 
 const VIEW = "programs";
 const REF = viewRef(VIEW, {});
@@ -47,8 +42,7 @@ export function usePrograms(): Async<Programs> {
     (body: ViewBody): Programs => ({
       problem: fields(body.fields)?.problem ?? null,
       mayAct: fields(body.fields)?.mayAct ?? false,
-      asked: fields(body.fields)?.asked ?? null,
-      askedFile: fields(body.fields)?.askedFile ?? null,
+      approverFile: fields(body.fields)?.approverFile ?? null,
       programs: (body.lists.programs ?? []).flatMap((raw) => row(raw) ?? []),
       changes: (body.lists.changes ?? []).flatMap((raw) => change(raw) ?? []),
     }),

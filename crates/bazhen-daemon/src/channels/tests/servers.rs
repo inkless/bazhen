@@ -132,6 +132,7 @@ fn answers_an_agent_of_its_own_server_while_a_launchers_server_is_gone() {
 #[test]
 fn names_the_files_a_launchers_agent_asks_to_change_and_refuses_it_unanswered_on_its_server() {
     let (f, bob) = on_two_servers();
+    super::denials::deny_after_30_minutes(&f);
     let sent = runtime().block_on(async {
         let (mut own, mut other, _through) = both_up(&f).await;
         for (server, thread, file) in [

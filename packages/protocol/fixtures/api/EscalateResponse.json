@@ -9,28 +9,6 @@
     }
   },
   {
-    "name": "example 2",
-    "wire": {
-      "attentionId": "attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-      "askedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
-    },
-    "parsed": {
-      "attentionId": "attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-      "askedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
-    }
-  },
-  {
-    "name": "example 3",
-    "wire": {
-      "attentionId": "attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-      "why": "you have 3 tasks: name one with --task to ask whoever gave it"
-    },
-    "parsed": {
-      "attentionId": "attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-      "why": "you have 3 tasks: name one with --task to ask whoever gave it"
-    }
-  },
-  {
     "name": "example 1, with a field no version defines in each of its objects",
     "wire": {
       "attentionId": "attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -42,38 +20,6 @@
     },
     "parsed": {
       "attentionId": "attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
-    }
-  },
-  {
-    "name": "example 2, with a field no version defines in each of its objects",
-    "wire": {
-      "attentionId": "attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-      "askedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-      "fieldFromANewerDaemon": {
-        "any": [
-          1
-        ]
-      }
-    },
-    "parsed": {
-      "attentionId": "attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-      "askedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
-    }
-  },
-  {
-    "name": "example 3, with a field no version defines in each of its objects",
-    "wire": {
-      "attentionId": "attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-      "why": "you have 3 tasks: name one with --task to ask whoever gave it",
-      "fieldFromANewerDaemon": {
-        "any": [
-          1
-        ]
-      }
-    },
-    "parsed": {
-      "attentionId": "attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-      "why": "you have 3 tasks: name one with --task to ask whoever gave it"
     }
   }
 ]

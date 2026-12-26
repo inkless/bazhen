@@ -1,4 +1,0 @@
-[questions]
-ask = ["lead for 15m", "codex-lead for 2h", "me"]
-[questions.review]
-ask = ["lead"]

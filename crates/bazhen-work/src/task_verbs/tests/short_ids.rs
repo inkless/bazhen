@@ -2,7 +2,6 @@
 
 use bazhen_protocol::tasks::TaskState;
 
-use super::escalate::escalate_as;
 use super::routes::{router, send};
 use super::set::set_as;
 use super::start::start_as;
@@ -221,7 +220,7 @@ fn answers_a_request_repeated_by_a_task_s_other_id_as_it_first_did() {
 }
 
 #[test]
-fn answers_a_start_or_a_question_repeated_by_its_task_s_other_id_as_it_first_did() {
+fn answers_a_start_repeated_by_its_task_s_other_id_as_it_first_did() {
     let f = fixture();
     let lead = agent_in(&f, "lead", "lark");
     let (task, _) = makes(&f, Some(&lead), "a");
@@ -232,12 +231,10 @@ fn answers_a_start_or_a_question_repeated_by_its_task_s_other_id_as_it_first_did
         asks(&f, Some(&lead), key, &more)
     };
     let starts = |id: &str| start_as(&f, Some(&lead), id, "s", &json!({}));
-    let asks = |id: &str| escalate_as(&f, Some(&lead), "q", "Which?", Some(id));
     let answers = [
         ["lr-1", "LR-1", &task].map(|id| parts("d", id)),
         [&task, "lr-1", "LR-1"].map(|id| parts("e", id)),
         ["lr-2", "LR-2", &open].map(starts),
-        ["lr-1", "LR-1", &task].map(asks),
     ];
     for [first, second, third] in &answers {
         assert_eq!((first.0, second, third), (200, first, first));

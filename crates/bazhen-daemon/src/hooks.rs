@@ -53,10 +53,10 @@ use self::lines::Lines;
 use self::mailbox::{Deadlines, Mailbox};
 use self::waiters::{Waiters, Waiting};
 use crate::accept::{Arrived, Held as Place, Holdable};
-use crate::answers::Clock;
 use crate::approver::Card;
 use crate::callers::{Identity, Presented, identified, presented_by};
 use crate::channels::follow::shows_untracked;
+use crate::deny_after::Clock;
 use crate::layer::MemoryMoment;
 use crate::peer::{PeerRead, PeerSocket, root_of};
 use crate::readiness::{Reports, Sign, Signs, StatusLine};
@@ -1300,13 +1300,9 @@ impl Hooks {
         agent: &AgentId,
         asking: Asking<'_>,
     ) -> Result<Option<(AttentionId, Option<Holding>)>, String> {
-        let time = if asking.kind == AttentionKind::Approval {
-            crate::programs::asks(&shared.store, shared.programs.asked())
-                .await
-                .no_after
-        } else {
-            None
-        };
+        let time = (asking.kind == AttentionKind::Approval)
+            .then(|| shared.live.now().deny_after)
+            .flatten();
         let use_id = self.approvals.take_use_id(agent, asking.key);
         // Started here, as the writer's thread has no clock of tokio's.
         let (clock, running) = time.map(Clock::start).unzip();

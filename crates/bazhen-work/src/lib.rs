@@ -17,7 +17,6 @@ mod migrations;
 mod names_made;
 mod notebook;
 mod projects;
-mod questions;
 mod reminders;
 mod roles;
 mod starts_in;
@@ -33,6 +32,7 @@ mod telling;
 #[cfg(test)]
 mod testing;
 mod views;
+mod waiting_questions;
 
 pub use link_script::{LinksScriptAnswer, check_links};
 pub use projects::{
@@ -40,7 +40,6 @@ pub use projects::{
     ForgetProjectRequest, MoveProjectRequest, PROJECT_FOLDER_MAX_BYTES, PROJECT_NAME_MAX_CHARS,
     Project, ProjectCommandResponse, ProjectId, SetProjectWorktreesRequest,
 };
-pub use task_verbs::escalate::{AnswerEscalationRequest, PassEscalationRequest};
 pub use task_verbs::link::{
     LINK_ADDRESS_MAX_CHARS, LINK_LABELS_MAX, LINK_WORDS_MAX_CHARS, LINKS_MAX, LinkTaskRequest,
 };
@@ -63,38 +62,35 @@ use bazhen_daemon::layer::Layer;
 
 /// What the layer does as the daemon starts, before it takes any command: files the notes agents
 /// wrote before it filed each with the core, makes a project of each name agents ran under before only
-/// the human's were projects, gives No project its place, gives each task without a short id one,
-/// then lifts what the store was left holding stranded.
+/// the human's were projects, asks the human what waited for another agent, gives No project its
+/// place, gives each task without a short id one, then lifts what the store was left holding
+/// stranded.
 fn at_start(
     tx: &bazhen_daemon::layer::StartTx<'_, '_>,
 ) -> Result<(), bazhen_daemon::layer::HookError> {
     earlier_notes::file(tx)?;
     names_made::make(tx)?;
+    waiting_questions::ask(tx)?;
     store::projects::place_no_project(tx)?;
     store::short_ids::number_tasks(tx)?;
     task_lift::at_start(tx)
 }
 
-/// What the layer does as an agent closes: ends what it held, then asks whoever is next what waited
-/// for it to answer.
+/// What the layer does as an agent closes: ends what it held.
 fn on_close(
     tx: &bazhen_daemon::layer::LayerTx<'_>,
     agent: &bazhen_daemon::layer::AgentId,
     ended: u64,
 ) -> Result<Vec<u64>, bazhen_daemon::layer::HookError> {
-    let event_ids = task_lift::on_close(tx, agent, ended)?;
-    questions::on_close(tx, agent)?;
-    Ok(event_ids)
+    task_lift::on_close(tx, agent, ended)
 }
 
-/// Starts what the layer does beside the daemon: it counts what is left to the agents asked a
-/// question, and asks the human's links script.
+/// Starts what the layer does beside the daemon: it asks the human's links script.
 fn start(
     core: bazhen_daemon::layer::WorkCore,
     stop: tokio_util::sync::CancellationToken,
     tracker: &tokio_util::task::TaskTracker,
 ) {
-    questions::start(core.clone(), stop.clone(), tracker);
     link_script::start(core, stop, tracker);
 }
 
@@ -112,7 +108,6 @@ pub const fn layer() -> Layer {
         on_attention: Some(attention::on_attention),
         at_start: Some(at_start),
         start,
-        asked: Some(questions::LISTS),
         routes: task_verbs::routes,
         agent_open: task_verbs::AGENT_OPEN,
         told: Some(roles::told),

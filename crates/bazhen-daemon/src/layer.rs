@@ -53,7 +53,6 @@ use tokio_util::task::TaskTracker;
 pub use crate::agent_routes::names_role;
 use crate::agents::{AgentError, Agents, Given, Refusal};
 use crate::alert::failure;
-pub use crate::answers::{AskTable, Turn};
 pub use crate::attention::{SUMMARY_MAX, printable};
 pub use crate::callers::Caller;
 pub use crate::devices::whole;
@@ -106,10 +105,6 @@ pub struct Layer {
     /// Starts what it runs beside the daemon, on `TaskTracker`, which the daemon waits on as it
     /// stops, once the token is cancelled.
     pub start: fn(WorkCore, CancellationToken, &TaskTracker),
-    /// The table of `answers.toml` it reads, through [`LayerTx::turns`]: whom what agents ask
-    /// through it is asked of. At most one layer gives it, or the daemon refuses to start; with
-    /// none, the file holds permission requests alone.
-    pub asked: Option<AskTable>,
     /// Given the config folder, what words what an agent is told at a launch that gives it no
     /// prompt of its own, which the core files as it is given and replays on each restart. At
     /// most one layer gives it, or the daemon refuses to start; with none, such an agent is told
@@ -197,7 +192,6 @@ impl Layer {
             routes: |_| Routes::default(),
             agent_open: &[],
             start: |_, _, _| {},
-            asked: None,
             told: None,
             mail: None,
             reminds: None,
@@ -1763,20 +1757,6 @@ impl LayerTx<'_> {
         .map_err(Undelivered)
     }
 
-    /// The agents asked, in order, before the human is, of what an agent asks now under `name`: by
-    /// the lists of `table` in the `answers.toml` the human confirmed, never the file as it is.
-    ///
-    /// # Errors
-    ///
-    /// `SQLite`'s.
-    pub fn turns(&self, table: &AskTable, name: Option<&str>) -> rusqlite::Result<Vec<Turn>> {
-        let held = self
-            .writer
-            .reads()
-            .program_in_force(crate::answers::ANSWERS_FILE)?;
-        Ok(crate::programs::asks_by(held.as_ref(), Some(table)).turns(table, name))
-    }
-
     /// A new id of kind `K` for an entity the layer makes, minted now as the core mints its own.
     ///
     /// # Errors
@@ -2290,15 +2270,6 @@ pub(crate) fn reminds(layers: &[Layer], config: &Path) -> Result<Option<Reminds>
 pub(crate) fn folders(layers: &[Layer], served: &Path, linkless: bool) -> Result<Folders, String> {
     given_by_one(layers, "an agent's folder", |layer| layer.folder)
         .map(|of| Folders(of.filter(|_| linkless).map(|of| (of, served.to_owned()))))
-}
-
-/// The table of `answers.toml` the one of `layers` that gives it reads.
-///
-/// # Errors
-///
-/// A line naming the first two layers that both give it.
-pub(crate) fn asked(layers: &[Layer]) -> Result<Option<AskTable>, String> {
-    given_by_one(layers, "a table of answers.toml", |layer| layer.asked)
 }
 
 /// What `given` reads from the one of `layers` that gives `what`, if one does.
@@ -3270,30 +3241,6 @@ mod tests {
                 Ok(Some("/config: hi".to_owned())),
                 Err(
                     "layers a and c both give the mail's wording, which one layer gives".to_owned()
-                ),
-            ]
-        );
-    }
-
-    #[test]
-    fn reads_the_table_of_answers_one_layer_gives_and_refuses_two_naming_them() {
-        let layer = |name, given: bool| Layer {
-            asked: given.then_some(crate::answers::testing::QUESTIONS),
-            ..Layer::named(name)
-        };
-        let table = |layers: &[Layer]| asked(layers).map(|table| table.map(|table| table.name));
-        assert_eq!(
-            [
-                table(&[layer("a", false)]),
-                table(&[layer("a", false), layer("b", true)]),
-                table(&[layer("a", true), layer("b", false), layer("c", true)]),
-            ],
-            [
-                Ok(None),
-                Ok(Some("questions")),
-                Err(
-                    "layers a and c both give a table of answers.toml, which one layer gives"
-                        .to_owned()
                 ),
             ]
         );

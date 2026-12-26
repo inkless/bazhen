@@ -302,30 +302,6 @@ impl TaskReads<'_, '_> {
         Ok(rows.into_iter().map(|r| r.agent).collect())
     }
 
-    /// The agents that ever gave `agent` work, over or not: each that held the assignment one of
-    /// its own was granted under, or else owned or made the task.
-    ///
-    /// # Errors
-    ///
-    /// [`TaskReadError`] when a row doesn't read as the protocol's, or `SQLite` fails.
-    pub(crate) fn gave_work_to(self, agent: &AgentId) -> Result<Vec<AgentId>, TaskReadError> {
-        let rows: Vec<AgentRow> = rows(
-            self.0,
-            "SELECT p.agent_session_id AS agent FROM assignments a
-               JOIN assignments p ON p.id = a.parent_assignment_id WHERE a.agent_session_id = ?1
-             UNION
-             SELECT t.owner_agent_id FROM assignments a JOIN tasks t ON t.id = a.task_id
-               WHERE a.agent_session_id = ?1 AND a.parent_assignment_id IS NULL
-                 AND t.owner_agent_id IS NOT NULL
-             UNION
-             SELECT t.created_by FROM assignments a JOIN tasks t ON t.id = a.task_id
-               WHERE a.agent_session_id = ?1 AND a.parent_assignment_id IS NULL
-                 AND t.created_by <> 'human'",
-            [agent.as_str()],
-        )?;
-        Ok(rows.into_iter().map(|r| r.agent).collect())
-    }
-
     /// The active assignments granted under any of `assignments`, however deep, oldest first.
     ///
     /// # Errors

@@ -66,14 +66,6 @@ pub(crate) fn routes(core: RouteCore) -> Routes {
         .both("/tasks/{id}/set", post(set).with_state(core.clone()))
         .both("/tasks/{id}/link", post(link).with_state(core.clone()))
         .both("/escalations", post(escalate).with_state(core.clone()))
-        .both(
-            "/escalations/{id}/answer",
-            post(escalate::answered).with_state(core.clone()),
-        )
-        .both(
-            "/escalations/{id}/pass",
-            post(escalate::passed).with_state(core.clone()),
-        )
         .both("/roles", get(crate::roles::roles).with_state(core.clone()))
         .both(
             "/roles/{id}/agents",
@@ -118,8 +110,6 @@ pub(crate) const AGENT_OPEN: &[(&str, &str)] = &[
     ("POST", "/tasks/{id}/set"),
     ("POST", "/tasks/{id}/link"),
     ("POST", "/escalations"),
-    ("POST", "/escalations/{id}/answer"),
-    ("POST", "/escalations/{id}/pass"),
     ("GET", "/roles"),
 ];
 
@@ -162,18 +152,6 @@ fn given(id: &str) -> Result<Named<kind::Task>, Granting> {
 /// [`Granting::NoTask`] for a short id no task has.
 fn task_of(gated: &Gated<'_>, named: &Named<kind::Task>) -> Result<TaskId, Granting> {
     task_named(gated, named)?.ok_or_else(|| Granting::NoTask(named.to_string()))
-}
-
-/// The task a request names as its key keeps it: by its long id, so a repeat by its other id is the
-/// same request. One no task has is kept as it was given.
-fn task_kept(gated: &Gated<'_>, given: Option<&str>) -> rusqlite::Result<Option<String>> {
-    given
-        .map(|id| {
-            let named = Named::parse(id).map(|named| task_named(gated, &named));
-            let task = named.transpose()?.flatten();
-            Ok(task.map_or_else(|| id.to_owned(), |task| task.to_string()))
-        })
-        .transpose()
 }
 
 /// What a key first used for another request is refused with, `key` as its caller gave it.
@@ -310,7 +288,6 @@ pub(crate) async fn note(
 #[derive(Debug)]
 pub(crate) enum Granting {
     NoTask(String),
-    NoQuestion(String),
     /// The calling agent is gone, or was never there.
     NoCaller(AgentId),
     /// Nothing defines the role; the one that took its place, if it was renamed.
@@ -342,7 +319,6 @@ impl Granting {
     pub(crate) fn message(&self) -> String {
         match self {
             Self::NoTask(id) => format!("no task {id}"),
-            Self::NoQuestion(id) => format!("no question {id}"),
             Self::NoCaller(agent) => format!("no agent {agent} that is open"),
             Self::NoRole(role, now) => undefined(role.as_str(), now.as_ref()),
             Self::AgentNeeds(agent, NeedUnmet { role, need }) => {
@@ -451,7 +427,6 @@ pub(crate) fn granting(err: Granting) -> Response {
     let message = err.message();
     match err {
         Granting::NoTask(_)
-        | Granting::NoQuestion(_)
         | Granting::NoCaller(_)
         | Granting::Create(CreateTaskError::NoParent(_) | CreateTaskError::NoCaller(_)) => {
             fail(StatusCode::NOT_FOUND, ErrorCode::NotFound, &message)

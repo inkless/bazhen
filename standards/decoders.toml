@@ -178,9 +178,7 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-work/src/fuzzed.rs::starting" = "tasks"
 "crates/bazhen-work/src/fuzzed.rs::waiting_for" = "tasks"
 "crates/bazhen-work/src/fuzzed.rs::linking" = "tasks"
-"crates/bazhen-work/src/fuzzed.rs::answering" = "tasks"
 "crates/bazhen-work/src/fuzzed.rs::checked" = "tasks"
-"crates/bazhen-work/src/fuzzed.rs::passing" = "tasks"
 "crates/bazhen-work/src/fuzzed.rs::asked_of_projects" = "projects"
 "crates/bazhen-daemon/src/files.rs::below" = "files_path"
 "crates/bazhen-hook/src/shell_report.rs::report_body" = "shell_report"
@@ -226,7 +224,6 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-daemon/src/config.rs::parse_config" = "config"
 "crates/bazhen-daemon/src/config/check.rs::mistakes" = "config"
 "crates/bazhen-daemon/src/keys.rs::parse_keys" = "keys"
-"crates/bazhen-daemon/src/answers.rs::parse_answers" = "answers"
 "crates/bazhen-pid/src/listener.rs::socket_inode" = "unix_diag"
 "crates/bazhen-pid/src/listener.rs::reply" = "unix_diag"
 "crates/bazhen-peer/src/tcp.rs::socket_ends" = "socket_fdinfo"
@@ -499,18 +496,6 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-work/src/task_verbs/escalate.rs::escalate" = """\
   hands its body to edge::edge for EscalateRequest, which the protocol's edge target fuzzes; reads \
   no path"""
-"crates/bazhen-work/src/task_verbs/escalate.rs::answered" = """\
-  hands its body to edge::edge for AnswerEscalationRequest, which the work layer's tasks target \
-  fuzzes; reads the path only as the question's id, for the store to look up"""
-"crates/bazhen-work/src/task_verbs/escalate.rs::answer_to" = """\
-  answered's body, handed to edge::edge for AnswerEscalationRequest, which the work layer's tasks \
-  target fuzzes; reads the path only as the question's id, for the store to look up"""
-"crates/bazhen-work/src/task_verbs/escalate.rs::passed" = """\
-  hands its body to edge::edge for PassEscalationRequest, which the work layer's tasks target \
-  fuzzes; reads the path only as the question's id, for the store to look up"""
-"crates/bazhen-work/src/task_verbs/escalate.rs::pass_to" = """\
-  passed's body, handed to edge::edge for PassEscalationRequest, which the work layer's tasks \
-  target fuzzes; reads the path only as the question's id, for the store to look up"""
 "crates/bazhen-work/src/task_verbs.rs::finished" = """\
   finish's body, handed to edge::edge for FinishTaskRequest, which the protocol's edge target fuzzes; \
   reads the path only as the task's id, through TaskId::parse, for the store to look up"""
@@ -949,7 +934,7 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-daemon/src/in_force.rs::Applier::put" = """\
   has check.rs's read read config.toml, whose bytes the config target fuzzes through mistakes"""
 "crates/bazhen-daemon/src/keys.rs::toml_table" = """\
-  a step of parse_keys and parse_answers, which the keys and answers targets fuzz"""
+  a step of parse_keys, which the keys target fuzzes"""
 "crates/bazhen-falsify/src/rust_half.rs::cargo_config_refused" = """\
   reads cargo configs only to hand their text to config_failures; parses nothing itself"""
 "crates/bazhen-falsify/src/rust_half.rs::read_sources" = """\

@@ -41,7 +41,7 @@ const HOOK_DEADLINE: Duration = Duration::from_mins(10);
 /// A permission request waits for a person to answer it, restarts of the daemon included. Between
 /// the daemon's own hold, which ends first unless a restart began it anew, and the hook's timeout:
 /// the Claude Code harness's `APPROVAL_WAIT_MS` and `APPROVAL_TIMEOUT_S`.
-pub const APPROVAL_DEADLINE: Duration = Duration::from_mins(23 * 60 + 30);
+pub const APPROVAL_DEADLINE: Duration = Duration::from_hours(21 * 24);
 /// The waiter outlives a daemon restart by reconnecting, and gives up before its hook's timeout,
 /// or as soon as nothing can read its reply. An idle agent gets no other until its next turn, so
 /// mail that comes after it wakes nobody.

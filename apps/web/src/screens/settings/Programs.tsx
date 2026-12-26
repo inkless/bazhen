@@ -2,7 +2,6 @@ import { Button } from "@bazhen/web-ui/Button.tsx";
 import { type RefObject, useRef, useState } from "react";
 import { useApprover } from "../../subjects/needs-you.ts";
 import {
-  LIST,
   type ProgramChangeRow,
   type ProgramRow,
   useProgramActions,
@@ -13,80 +12,52 @@ import { refusalOf } from "../../subjects/refusal.ts";
 import { Approver } from "./Approver.tsx";
 import { PairFirst, ProgramSheet } from "./ProgramSheet.tsx";
 import { Refused, TryOutcome, useTry } from "./ProgramTry.tsx";
-import { changeOf, messageOf, rulesFile, standing, stopWords, when } from "./program-words.ts";
+import { messageOf, standing, when } from "./program-words.ts";
 import "./programs.css";
 
 const NONE = {
   problem: null,
   mayAct: true,
-  asked: null,
-  askedFile: null,
+  approverFile: null,
   programs: [],
   changes: [],
 };
 
 /**
- * Who is asked and the approver, which always stand, then the programs the person lets Bazhen run,
- * drawn once one is named or was ever confirmed.
+ * The approver, which always stands, then the programs the person lets Bazhen run, drawn once one
+ * is named or was ever confirmed.
  */
 export function Programs() {
   const read = usePrograms();
   const approver = useApprover();
   if (read.status === "loading") return null;
-  const { problem, mayAct, asked, askedFile, programs, changes } = read.data ?? NONE;
+  const { problem, mayAct, approverFile, programs, changes } = read.data ?? NONE;
   const failed = read.status === "error" ? read.error.message : null;
-  const list = programs.filter(({ id }) => id === LIST);
-  // The one section that asks the browser to pair: the first with something only a paired one can do.
-  const asksToPair = [
-    { id: LIST, asks: list.length > 0 },
-    { id: "approver", asks: approver !== undefined },
-    { id: "programs", asks: true },
-  ].find(({ asks }) => !mayAct && asks)?.id;
   return (
     <>
-      <Confirmed
-        id="asked"
-        title="Who is asked"
-        about="What happens when an agent asks for permission."
-        asked={asked}
-        askedFile={askedFile}
-        mayAct={mayAct}
-        asksToPair={asksToPair === LIST}
-        rows={list}
-        changes={changes.filter(({ name }) => name === LIST)}
-      />
       {approver !== undefined && (
         <Approver
           approver={approver}
-          rules={rulesFile(askedFile)}
+          rules={approverFile ?? "prompts/approver.md"}
           mayAct={mayAct}
-          asksToPair={asksToPair === "approver"}
+          asksToPair={!mayAct}
         />
       )}
-      <Confirmed
-        id="programs"
-        title="Programs"
-        about="Programs named in config.toml, which Bazhen runs as you once you confirm them."
+      <Listed
         failed={failed}
         problem={problem}
         mayAct={mayAct}
-        asksToPair={asksToPair === "programs"}
-        rows={programs.filter(({ id }) => id !== LIST)}
-        changes={changes.filter(({ name }) => name !== LIST)}
+        asksToPair={!mayAct && approver === undefined}
+        rows={programs}
+        changes={changes}
       />
     </>
   );
 }
 
-interface ConfirmedProps {
-  readonly id: string;
-  readonly title: string;
-  readonly about: string;
-  /** Who is asked now, in words, whatever waits to be confirmed, and the file that changes it. */
-  readonly asked?: string | null;
-  readonly askedFile?: string | null;
-  readonly failed?: string | null;
-  readonly problem?: string | null;
+interface ListedProps {
+  readonly failed: string | null;
+  readonly problem: string | null;
   readonly mayAct: boolean;
   /** Whether this section is the one that asks the browser to pair. */
   readonly asksToPair: boolean;
@@ -94,39 +65,20 @@ interface ConfirmedProps {
   readonly changes: readonly ProgramChangeRow[];
 }
 
-/** What the person confirms of one sort, with its latest changes; nothing when there is none. */
-function Confirmed({
-  id,
-  title,
-  about,
-  asked = null,
-  askedFile = null,
-  failed = null,
-  problem = null,
-  mayAct,
-  asksToPair,
-  rows,
-  changes,
-}: ConfirmedProps) {
+/** The programs, with their latest changes; nothing when there is none. */
+function Listed({ failed, problem, mayAct, asksToPair, rows, changes }: ListedProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   const isEmpty = rows.length === 0 && changes.length === 0;
-  if (failed === null && problem === null && asked === null && isEmpty) return null;
+  if (failed === null && problem === null && isEmpty) return null;
   return (
-    <section className="programs" aria-labelledby={`${id}-heading`}>
-      <h2 ref={heading} id={`${id}-heading`} tabIndex={-1}>
-        {title}
+    <section className="programs" aria-labelledby="programs-heading">
+      <h2 ref={heading} id="programs-heading" tabIndex={-1}>
+        Programs
       </h2>
-      <p>{about}</p>
-      {asked !== null && <p className="program-said">{asked}</p>}
-      {askedFile !== null && (
-        <p>
-          To change it, write <code>{askedFile}</code>, then confirm it here. Bazhen&apos;s README
-          says how.
-        </p>
-      )}
+      <p>Programs named in config.toml, which Bazhen runs as you once you confirm them.</p>
       {failed !== null && (
         <p role="alert" className="settings-problem">
-          Who is asked and your programs can&apos;t be shown: {failed}
+          Your programs can&apos;t be shown: {failed}
         </p>
       )}
       {problem !== null && (
@@ -142,7 +94,7 @@ function Confirmed({
           ))}
         </ul>
       )}
-      {changes.length > 0 && <Latest changes={changes} words={stopWords(changes[0]?.name ?? "")} />}
+      {changes.length > 0 && <Latest changes={changes} />}
     </section>
   );
 }
@@ -164,7 +116,6 @@ function Program({ program, mayAct, heading }: ProgramProps) {
   const [stopping, setStopping] = useState<Stopping | null>(null);
   const { id: name, file, timeLimitSeconds } = program;
   const { said, read, runs } = standing(program);
-  const words = stopWords(name);
   const confirmedAt = program.confirmation?.at;
   // Once the row shows another confirmation, or none, what came of a Stop is of the past.
   const refused = stopping !== "pending" && stopping?.of === confirmedAt ? stopping : null;
@@ -177,7 +128,7 @@ function Program({ program, mayAct, heading }: ProgramProps) {
         trial.clear();
         heading.current?.focus();
       },
-      (error: unknown) => setStopping({ why: notStopped(name, error), of: confirmedAt }),
+      (error: unknown) => setStopping({ why: notStopped(error), of: confirmedAt }),
     );
   };
 
@@ -185,7 +136,7 @@ function Program({ program, mayAct, heading }: ProgramProps) {
     <li className="program" data-waits={waits(program)}>
       <h3>{name}</h3>
       <p className="program-said">{said}</p>
-      {file !== null && name !== LIST && (
+      {file !== null && (
         <p>
           <code>{file}</code>
           {timeLimitSeconds !== null && `, ${timeLimitSeconds} s at most`}
@@ -212,12 +163,8 @@ function Program({ program, mayAct, heading }: ProgramProps) {
           </Button>
         )}
         {program.confirmation !== null && mayAct && (
-          <Button
-            aria-label={`${words.button}, ${name}`}
-            isPending={stopping === "pending"}
-            onPress={stop}
-          >
-            {words.button}
+          <Button aria-label={`Stop, ${name}`} isPending={stopping === "pending"} onPress={stop}>
+            Stop
           </Button>
         )}
       </div>
@@ -229,24 +176,18 @@ function Program({ program, mayAct, heading }: ProgramProps) {
 }
 
 /** Why a Stop didn't work, or that nobody knows: a lost answer has no code of the daemon's. */
-function notStopped(name: string, error: unknown): string {
-  const { refused, unknown } = stopWords(name);
-  return `${typeof refusalOf(error).code === "string" ? refused : unknown}: ${messageOf(error)}`;
+function notStopped(error: unknown): string {
+  const isRefused = typeof refusalOf(error).code === "string";
+  return `${isRefused ? "It wasn't stopped" : "It isn't known whether it stopped"}: ${messageOf(error)}`;
 }
 
 /** Each opens to the id of its device, as `bazhen devices revoke` takes it whole. */
-function Latest({
-  changes,
-  words,
-}: {
-  changes: readonly ProgramChangeRow[];
-  words: ReturnType<typeof stopWords>;
-}) {
+function Latest({ changes }: { changes: readonly ProgramChangeRow[] }) {
   return (
     <>
-      <h3>{words.latest}</h3>
+      <h3>Latest confirmations and stops</h3>
       <p>
-        If you didn&apos;t make one of these, press {words.button}, then run{" "}
+        If you didn&apos;t make one of these, press Stop, then run{" "}
         <code>bazhen devices revoke &lt;id&gt;</code>. Open its line for the id.
       </p>
       <ul className="programs-changes">
@@ -254,7 +195,7 @@ function Latest({
           <li key={id}>
             <details>
               <summary>
-                {changeOf(name, stopped)} on {deviceName}, {when(at)}
+                {name} {stopped ? "stopped" : "confirmed"} on {deviceName}, {when(at)}
               </summary>
               <p>
                 Paired {when(devicePairedAt)}, <code>{deviceId}</code>

@@ -9,9 +9,8 @@ use bazhen_protocol::views::{
 use bazhen_store::{ProgramChange, Reads, ViewerClass};
 
 use super::{BuildError, Inputs, body_of};
-use crate::answers::ANSWERS_FILE;
 use crate::config::NamedProgram;
-use crate::programs::{Programs, asks_by, is_altered};
+use crate::programs::{Programs, is_altered};
 
 pub(super) fn build(
     reads: Reads<'_>,
@@ -55,9 +54,6 @@ fn view(
     for row in &mut rows {
         let held = reads.program_in_force(&row.id)?;
         row.altered = held.as_ref().is_some_and(is_altered);
-        if row.id == ANSWERS_FILE {
-            row.time_limit_seconds = None;
-        }
     }
     let changes = reads
         .latest_program_changes(PROGRAM_CHANGES_SHOWN)?
@@ -68,14 +64,7 @@ fn view(
         fields: ProgramsFields {
             problem,
             may_act: viewer == ViewerClass::Device,
-            asked: Some(
-                asks_by(
-                    reads.program_in_force(ANSWERS_FILE)?.as_ref(),
-                    programs.asked(),
-                )
-                .in_words(programs.asked()),
-            ),
-            asked_file: programs.list_file(),
+            approver_file: programs.approver_file(),
         },
         lists: ProgramsLists {
             programs: rows,

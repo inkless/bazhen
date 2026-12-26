@@ -474,7 +474,6 @@ async fn shells(
         hooks: Arc::clone(&shared.hooks),
         handing,
         on_close: crate::layer::OnCloses::of(store, startup.layers).map_err(Refused::Said)?,
-        asked: layer::asked(startup.layers).map_err(Refused::Said)?,
         launch_limits: startup.settings.config.launch_limits,
     }));
     let shells = Shells::new(ShellsDeps {
@@ -760,7 +759,6 @@ async fn run_on(
                 uid: startup.uid,
                 env: commands.env().clone(),
                 origin: startup.external_origins.first().cloned(),
-                asked: layer::asked(startup.layers).map_err(Refused::Said)?,
                 tracker: tracker.clone(),
                 stop: stop.clone(),
             },
@@ -841,7 +839,6 @@ pub(crate) fn brought(
     let reminds = layer::reminds(layers, config)
         .map_err(refused)?
         .unwrap_or_else(layer::Reminds::nothing);
-    layer::asked(layers).map_err(refused)?;
     layer::Places::of(store, layers).map_err(refused)?;
     let folders = layer::folders(layers, served, bazhen_fs_trust::beneath_supported().is_ok())
         .map_err(refused)?;
@@ -880,7 +877,8 @@ fn shared(
     .with_told(told)
     .with_folders(folders)
     .with_mail(mail)
-    .with_reminders(crate::reminders::Reminders::new(live, reminds))
+    .with_reminders(crate::reminders::Reminders::new(live.clone(), reminds))
+    .with_live(live)
     .with_keys(Path::new(&startup.paths.config).join(crate::keys::KEYS_FILE))
     .with_waits(serving.socket.connections, serving.http.connections)
     .with_layer_waits(waits)

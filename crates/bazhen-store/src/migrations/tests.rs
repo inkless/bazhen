@@ -746,3 +746,35 @@ fn switches_off_an_approver_left_on_from_before_and_forgets_its_script() {
     let off = "INSERT INTO approver_switch (is_on, at) VALUES (1, 't1'), (0, 't2');";
     assert_eq!(["", on, off].map(after), [(None, 0), (None, 3), (None, 2)]);
 }
+
+#[test]
+fn forgets_what_was_confirmed_of_answers_toml_and_no_program() {
+    crate::fixture::upgrades_through("2026-12-25-answers-list-dropped");
+    let before = MIGRATIONS
+        .iter()
+        .position(|m| m.name == "2026-12-25-answers-list-dropped")
+        .unwrap();
+    let dir = crate::testing::TempDir::new("answers-list");
+    let path = dir.db("bazhen.db");
+    drop(crate::Store::open_with(&path, MIGRATIONS.get(..before).unwrap()).unwrap());
+    let db = Connection::open(&path).unwrap();
+    db.execute_batch(
+        "INSERT INTO devices (id, name, token_hash, paired_at, last_seen_at, secure)
+           VALUES ('dev_1', 'Phone', 'h', 't1', 't1', 1);
+         INSERT INTO program_confirmations (name, file, time_limit_seconds, sha256, text, at,
+             device_id, device_name, device_paired_at)
+           VALUES ('answers.toml', '/a', 0, 's', 'x', 't2', 'dev_1', 'Phone', 't1'),
+                  ('notify', '/n', 10, 's', 'x', 't2', 'dev_1', 'Phone', 't1');",
+    )
+    .unwrap();
+    drop(db);
+    let store = crate::Store::open(&path).unwrap();
+    let names: Vec<_> = store
+        .reads()
+        .newest_program_changes()
+        .unwrap()
+        .into_iter()
+        .map(|change| change.name)
+        .collect();
+    assert_eq!(names, ["notify"]);
+}

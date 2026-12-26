@@ -375,12 +375,20 @@ async fn passed(time: Duration) {
     tokio::time::resume();
 }
 
+pub(super) fn deny_after_30_minutes(f: &Fixture) {
+    f.shared.live.replace(crate::in_force::InForce {
+        deny_after: Some(Duration::from_mins(30)),
+        ..crate::in_force::InForce::default()
+    });
+}
+
 const UNANSWERED: &str = "About your request to run \"ls\": Nobody answered this in 30 minutes, \
     so it is refused for now.";
 
 #[test]
-fn refuses_a_request_nobody_answered_in_30_minutes_once_its_turn_is_told_by_nobodys_name() {
+fn refuses_a_request_nobody_answered_in_the_time_set_once_its_turn_is_told_by_nobodys_name() {
     let f = fixture();
+    deny_after_30_minutes(&f);
     let (told, sent) = runtime().block_on(async {
         let (mut server, _) = asked_in_turn(&f).await;
         passed(Duration::from_mins(30)).await;
@@ -399,6 +407,7 @@ fn refuses_a_request_nobody_answered_in_30_minutes_once_its_turn_is_told_by_nobo
 #[test]
 fn refuses_a_request_whose_time_ran_out_while_its_server_was_away_once_it_is_asked_again() {
     let f = fixture();
+    deny_after_30_minutes(&f);
     let (away, sent) = runtime().block_on(async {
         let listener = f.started();
         let (mut server, _) = f.pickup(&listener, &[]).await;
@@ -423,6 +432,7 @@ fn refuses_a_request_whose_time_ran_out_while_its_server_was_away_once_it_is_ask
 #[test]
 fn says_when_the_answer_becomes_no_for_a_request_its_server_holds_and_never_for_a_question() {
     let f = fixture();
+    deny_after_30_minutes(&f);
     let timed: Vec<bool> = runtime().block_on(async {
         let (mut server, _) = f.picked_up().await;
         say(&mut server, user_input(11)).await;

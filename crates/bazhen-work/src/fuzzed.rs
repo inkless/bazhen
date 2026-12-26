@@ -83,23 +83,6 @@ fn words(name: Option<String>, labels: Option<Vec<GivenLabel>>) -> Vec<String> {
     name.into_iter().chain(labels).collect()
 }
 
-/// The answer `body` gives to a question, read as `POST /v1/escalations/{id}/answer` reads it:
-/// `None` for a body the route refuses.
-pub fn answering(body: &[u8]) -> Option<String> {
-    bazhen_protocol::edge::edge::<crate::AnswerEscalationRequest>(body)
-        .ok()
-        .map(|req| req.body)
-}
-
-/// The agent `body` passes a question to, read as `POST /v1/escalations/{id}/pass` reads it: `None`
-/// for a body the route refuses, or one that passes it to the human.
-pub fn passing(body: &[u8]) -> Option<String> {
-    bazhen_protocol::edge::edge::<crate::PassEscalationRequest>(body)
-        .ok()?
-        .agent_id
-        .map(|agent| agent.as_str().to_owned())
-}
-
 /// What a body asks of the projects: its idempotency key and, for one that makes a project, the
 /// project's name.
 #[derive(Debug)]

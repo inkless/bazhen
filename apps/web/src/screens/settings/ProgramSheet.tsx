@@ -4,7 +4,7 @@ import { SegmentedControl } from "@bazhen/web-ui/SegmentedControl.tsx";
 import { Sheet } from "@bazhen/web-ui/Sheet.tsx";
 import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
 import { type Ref, useEffect, useMemo, useRef, useState } from "react";
-import { LIST, type ProgramOffer, useProgramActions } from "../../subjects/programs.ts";
+import { type ProgramOffer, useProgramActions } from "../../subjects/programs.ts";
 import { refusalOf } from "../../subjects/refusal.ts";
 import { PairForm } from "../pairing/PairForm.tsx";
 import { changedParts, type DiffLine, lineDiff, type Skipped } from "./line-diff.ts";
@@ -27,14 +27,9 @@ export interface ProgramSheetProps {
   readonly onOpenChange: (isOpen: boolean) => void;
 }
 
-/** The text of a program, or of the list of who is asked, to read whole and then confirm. */
+/** The text of a program, to read whole and then confirm. */
 export const ProgramSheet = ({ name, mayAct, isOpen, onOpenChange }: ProgramSheetProps) => (
-  <Sheet
-    side="end"
-    title={name === LIST ? "Who is asked" : name}
-    isOpen={isOpen}
-    onOpenChange={onOpenChange}
-  >
+  <Sheet side="end" title={name} isOpen={isOpen} onOpenChange={onOpenChange}>
     <Reading name={name} mayAct={mayAct} onConfirmed={() => onOpenChange(false)} />
   </Sheet>
 );
@@ -140,15 +135,11 @@ function Offered({ offer, mayAct, changed, onChanged, onConfirmed }: OfferedProp
     (changed && !seen ? "The file changed while you were reading. Read it again." : null);
   return (
     <div className="program-sheet">
-      {name === LIST ? (
-        <AboutList offer={offer} isNew={isNew} />
-      ) : (
-        <AboutProgram offer={offer} isNew={isNew} />
-      )}
+      <AboutProgram offer={offer} isNew={isNew} />
       {altered && (
         <p>
-          The text you confirmed was changed in Bazhen&apos;s database. It no longer{" "}
-          {name === LIST ? "holds" : "runs"}, and there is nothing to compare this with.
+          The text you confirmed was changed in Bazhen&apos;s database. It no longer runs, and there
+          is nothing to compare this with.
         </p>
       )}
       {textChanged && (
@@ -212,28 +203,6 @@ function AboutProgram({ offer: { now, confirmed }, isNew }: AboutProps) {
       </dl>
       <p>{covered(now.text)}</p>
       <p>Bazhen runs its own copy, so the script won&apos;t find files kept beside the original.</p>
-    </>
-  );
-}
-
-/** What the list means, in the daemon's words: it is the daemon that will do it. */
-function AboutList({ offer: { now, confirmed }, isNew }: AboutProps) {
-  return (
-    <>
-      <p>When an agent asks for permission:</p>
-      <p className="program-means">{now.means}</p>
-      {confirmed?.means != null && confirmed.means !== now.means && (
-        <p>What you confirmed before: {confirmed.means}</p>
-      )}
-      {isNew && (
-        <p>
-          It holds for requests that come after you confirm it. Agents can edit this file, so read
-          it before you confirm.
-        </p>
-      )}
-      <dl>
-        <Fact name="File" now={now.file} was={confirmed?.file} />
-      </dl>
     </>
   );
 }

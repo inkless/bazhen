@@ -332,7 +332,7 @@ fn answers_each_of_two_requests_with_its_own_answer_though_the_later_comes_first
 #[test]
 fn starts_the_humans_time_as_the_item_opens_and_not_as_the_approver_is_asked() {
     let mut f = fixture();
-    f.asks(r#"["me for 1m", "no"]"#);
+    f.deny_after(1);
     let (inbox, left) = runtime().block_on(async {
         f.answers(&f.waits(&prints("pass"))).await;
         let held = asking(&f, &to_run("ls"));

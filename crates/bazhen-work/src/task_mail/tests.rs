@@ -69,7 +69,8 @@ fn gives_the_brief_the_commands_to_answer_with_and_what_the_role_may_hand_on() {
              \n\nTo hand part of it to a new agent (as a worker, an auditor or a reviewer), run:\
              \n  bazhen tasks create --parent {TASK} --title \"<title>\" --brief \"<instructions>\" --launch <claude-code or codex> [--role worker|auditor|reviewer]\
              \n  Bazhen starts the agent on that part alone and names it by that part's short id, and it tells you when it is finished.\
-             \n\nIf you are stuck, or need a decision: bazhen inbox escalate \"<question>\" --task {TASK}\
+             \n\nIf you are stuck, or need a decision, ask whoever gave you this. To ask the human: \
+             bazhen inbox escalate \"<question>\"\
              \n\nTo read the task again: bazhen tasks show {TASK}"
         )
     );

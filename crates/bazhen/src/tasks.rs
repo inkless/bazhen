@@ -95,9 +95,8 @@ fn starting_still(harness: HarnessId) -> String {
 /// The options `agents send` takes beside its text; `--home` and `--port` are
 /// every verb's, and `run` refuses `--json` but with `agents send --reply`.
 const SEND_OPTIONS: [&str; 7] = ["file", "wait", "reply", "timeout", "json", "home", "port"];
-const NOTE_OPTIONS: [&str; 2] = ["home", "port"];
-const ANSWER_OPTIONS: [&str; 2] = ["home", "port"];
-const PASS_OPTIONS: [&str; 2] = ["home", "port"];
+/// The options a note and a question take beside their text.
+const TEXT_OPTIONS: [&str; 2] = ["home", "port"];
 const DEFAULT_WAIT_S: u64 = 60;
 const CREATE: &str = "/v1/tasks";
 
@@ -154,24 +153,6 @@ struct Linking<'a> {
     labels: Option<Vec<LinkLabel>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     remove: Option<bool>,
-}
-
-/// An answer to a question another agent asked, the work layer's message as [`Reopen`] is.
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct Answering {
-    idempotency_key: String,
-    body: String,
-}
-
-/// A question passed on, to the human where it names no agent, the work layer's message as
-/// [`Reopen`] is.
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct Passing {
-    idempotency_key: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    agent_id: Option<AgentRef>,
 }
 
 #[derive(Deserialize)]
@@ -504,8 +485,6 @@ impl Verb<'_> {
             }
             "rename" => self.rename(),
             "escalate" => self.escalate(),
-            "answer" => self.answer(),
-            "pass" => self.pass(),
             "send" => self.send(out),
             _ => self.task(out),
         }
@@ -531,6 +510,12 @@ impl Verb<'_> {
     }
 
     fn escalate(&self) -> Step<Answer> {
+        if let Some(other) = self.p.given().find(|o| !TEXT_OPTIONS.contains(o)) {
+            return usage(format!(
+                "inbox escalate takes no --{other}, only the question; put one that holds it in \
+                 quotes"
+            ));
+        }
         let summary = self.p.words_from(1).join(" ");
         let summary = need(Some(&summary), "what to ask the human")?.to_owned();
         let r: EscalateResponse = self.daemon.post(
@@ -538,69 +523,11 @@ impl Verb<'_> {
             &EscalateRequest {
                 idempotency_key: key()?,
                 summary,
-                task_id: self.value("task").map(str::to_owned),
-                name: self.value("name").map(str::to_owned),
             },
             CALL,
         )?;
         let id = r.attention_id;
-        Ok(match (r.asked_agent_id, r.why) {
-            (Some(agent), _) => {
-                format!("asked {agent} as {id}; the human is asked last, unless an agent answers")
-            }
-            (None, Some(why)) => {
-                format!("escalated as {id}; asked the human, as {}", printable(&why))
-            }
-            (None, None) => format!("escalated as {id}; the human answers in the inbox"),
-        }
-        .into())
-    }
-
-    fn answer(&self) -> Step<Answer> {
-        let id = need(self.word(1), "the question to answer")?;
-        let body = self.words(&self.p.words_from(2), &ANSWER_OPTIONS)?;
-        let body = need(Some(&body), "your answer")?.to_owned();
-        let _: TaskCommandResponse = self.daemon.post(
-            &format!("/v1/escalations/{}/answer", encode_uri_component(id)),
-            &Answering {
-                idempotency_key: key()?,
-                body,
-            },
-            CALL,
-        )?;
-        Ok(format!("answered {}", printable(id)).into())
-    }
-
-    fn pass(&self) -> Step<Answer> {
-        // An option dropped unsaid would leave a reason given with it unread.
-        if let Some(other) = self.p.given().find(|o| !PASS_OPTIONS.contains(o)) {
-            return usage(format!("inbox pass takes no --{other}"));
-        }
-        let id = need(self.word(1), "the question to pass on")?;
-        let to = need(
-            self.word(2),
-            "whom to pass it to: an agent, or me for the human",
-        )?;
-        if let Some(extra) = self.word(3) {
-            return usage(format!("inbox pass takes no {extra}"));
-        }
-        // The word for the human before any agent's name, which are taken whatever their case.
-        let agent_id = if to.eq_ignore_ascii_case("me") {
-            None
-        } else {
-            Some(agent_ref(Some(to), "the agent")?)
-        };
-        // As it was given: without its @, an agent named me would read as the human.
-        let whom = if agent_id.is_some() { to } else { "the human" };
-        let _: TaskCommandResponse = self.daemon.post(
-            &format!("/v1/escalations/{}/pass", encode_uri_component(id)),
-            &Passing {
-                idempotency_key: key()?,
-                agent_id,
-            },
-            CALL,
-        )?;
-        Ok(format!("passed {} to {whom}", printable(id)).into())
+        Ok(format!("escalated as {id}; the human answers in the inbox").into())
     }
 
     /// The milliseconds `--wait` waits, from `--timeout`; none without `--wait`.
@@ -1066,7 +993,7 @@ impl Verb<'_> {
         } else {
             self.p.words_from(2)
         };
-        let text = self.words(&words, &NOTE_OPTIONS)?;
+        let text = self.words(&words, &TEXT_OPTIONS)?;
         let text = need(Some(&text), "the note's text")?;
         let text = task_note_text(text).or_else(|e| usage(e.to_string()))?;
         let task = match named {

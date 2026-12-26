@@ -459,3 +459,19 @@ command = ["gateway", "claude"]
     assert_eq!(before, ("sonnet".to_owned(), None));
     assert_eq!(asked(), ("opus".to_owned(), Some(through)));
 }
+
+#[test]
+fn counts_the_minutes_until_a_no_once_they_are_applied_and_not_once_they_are_gone() {
+    let home = Home::started_on("apply-deny-after", "");
+    let after = || home.applier.live.now().deny_after;
+    let changed = || answer(&["permissions.deny_after_minutes"], &[]);
+    let before = after();
+    let set = home.applying("[permissions]\ndeny_after_minutes = 30\n");
+    let then = after();
+    let gone = home.applying("");
+    assert_eq!((set, gone), (changed(), changed()));
+    assert_eq!(
+        [before, then, after()],
+        [None, Some(std::time::Duration::from_mins(30)), None]
+    );
+}

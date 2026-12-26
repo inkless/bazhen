@@ -30,9 +30,7 @@ fn prints_every_verbs_usage_for_no_verb_one_it_doesnt_know_or_one_with_no_namesp
         "  bazhen tasks create --title <title> (--brief <text> | --brief-file <path>) [--parent <task>] [--launch claude-code|codex [--launcher <launcher>] [--dir <dir>] [--role <role>]]",
         "  bazhen tasks start <task> --launch claude-code|codex [--launcher <launcher>] [--dir <dir>] [--role <role>]",
         "  bazhen tasks wait <task> done [--timeout <seconds>] [--json]",
-        "  bazhen inbox escalate <question> [--name <name>] [--task <task>]",
-        "  bazhen inbox answer <question> <text>",
-        "  bazhen inbox pass <question> <agent>|me",
+        "  bazhen inbox escalate <question>",
         "  bazhen shells open [<agent> | --dir <dir>] [--json]",
         "  bazhen shells wait <shell> <state>|ended [--timeout <seconds>] [--json]",
         "  bazhen projects add <name> <folder> [--no-worktrees] [--json]",
@@ -101,9 +99,7 @@ fn refuses_a_verb_a_namespace_hasnt_and_a_word_after_a_verb_that_takes_none_send
             &[
                 "inbox needs a verb",
                 "usage:",
-                "  bazhen inbox escalate <question> [--name <name>] [--task <task>]",
-                "  bazhen inbox answer <question> <text>",
-                "  bazhen inbox pass <question> <agent>|me",
+                "  bazhen inbox escalate <question>",
             ],
         ),
         (

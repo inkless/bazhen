@@ -87,7 +87,7 @@ fn ends_a_wait_on_a_task_whose_last_agent_closed_until_another_has_been_on_it() 
         worker.as_str(),
         "worker",
     ));
-    super::questions::close(&f, &worker);
+    close(&f, &worker);
     let mut seen = vec![waited(&f, &task, false)];
     let next = f.launched_in("launch-2", "worker");
     let on = granted_id(&assign_as(

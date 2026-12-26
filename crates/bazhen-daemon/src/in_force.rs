@@ -8,6 +8,7 @@
 
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
+use std::time::Duration;
 
 use axum::extract::State;
 use axum::response::{IntoResponse as _, Response};
@@ -36,6 +37,9 @@ pub(crate) struct InForce {
     pub(crate) launchers: Launchers,
     /// How the automatic approver is asked, from the next request on.
     pub(crate) approver: ApproverSettings,
+    /// How long the human is asked about a permission request that comes from now on before the
+    /// answer is no. None, and they are asked until they answer.
+    pub(crate) deny_after: Option<Duration>,
     /// When an agent's memory is nearly full.
     pub(crate) remind_at: RemindAt,
     /// The size a launch that names none has its harness compact at.
@@ -52,6 +56,7 @@ impl InForce {
             programs: config.programs.clone(),
             launchers,
             approver: config.approver.clone(),
+            deny_after: config.deny_after,
             remind_at: config.remind_at,
             shorten_at: config.shorten_at,
             desktop_notifications: config.desktop_notifications,
@@ -76,6 +81,10 @@ impl InForce {
             (
                 "approver.launcher",
                 self.approver.launcher != before.approver.launcher,
+            ),
+            (
+                "permissions.deny_after_minutes",
+                self.deny_after != before.deny_after,
             ),
         ];
         let (now, was) = (&self.programs.named, &before.programs.named);
@@ -321,6 +330,7 @@ fn waiting(config: &Config, started: &Config) -> impl Iterator<Item = String> + 
         programs: _,
         launchers: _,
         approver: _,
+        deny_after: _,
         // The environment's alone, which doesn't change while the daemon runs.
         web_port: _,
         quiet_after_ms: _,

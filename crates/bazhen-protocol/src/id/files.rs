@@ -135,10 +135,6 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/AnswerAttentionResponse.json"),
     ),
     (
-        "AnswerEscalationRequest.json",
-        include_str!("../../../../packages/protocol/schema/AnswerEscalationRequest.json"),
-    ),
-    (
         "AppKey.json",
         include_str!("../../../../packages/protocol/schema/AppKey.json"),
     ),
@@ -969,10 +965,6 @@ pub(super) const FILES: &[(&str, &str)] = &[
     (
         "PairingMode.json",
         include_str!("../../../../packages/protocol/schema/PairingMode.json"),
-    ),
-    (
-        "PassEscalationRequest.json",
-        include_str!("../../../../packages/protocol/schema/PassEscalationRequest.json"),
     ),
     (
         "PastSession.json",

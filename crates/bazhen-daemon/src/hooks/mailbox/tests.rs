@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use tokio::task::JoinHandle;
 use tokio_util::task::TaskTracker;
 
-use super::super::tests::{ROOT, confirm_list, its_tui, until_at_turn};
+use super::super::tests::{ROOT, its_tui, until_at_turn};
 use super::super::{Connection, Hooks, acked, taken};
 use super::*;
 use crate::accept::Held as Place;
@@ -105,7 +105,6 @@ fn fixture_on(deadlines: Deadlines, runtime: tokio::runtime::Runtime) -> Fixture
         hooks: Arc::clone(&hooks),
         handing,
         on_close: crate::layer::OnCloses::default(),
-        asked: None,
         launch_limits: crate::config::LaunchLimits::default(),
     }));
     let launched = runtime
@@ -866,13 +865,11 @@ fn offers_mail_held_back_by_an_approval_whose_client_went_before_it_read_the_ans
 #[test]
 fn offers_mail_once_an_approval_runs_out_unanswered_to_the_waiter_beside_it() {
     let f = fixture_on(long(), paused());
-    // With a limit, the jump below would pass both, and whichever came first would end the hold.
-    confirm_list(&f.shared.store, r#"["me"]"#);
     let id = f.send("hello");
     let (approval, _) = f.ask();
     let waiter = f.hold(&asking());
     let while_held = f.steps();
-    f.sleep(Duration::from_secs(22 * 60 * 60 + 1));
+    f.sleep(Duration::from_secs(20 * 24 * 60 * 60 + 1));
     let ran_out = f.until(|| approval.is_finished() && waiter.is_finished());
     let offered = f.answered(waiter).map(|reply| reply.offered);
     assert_eq!(

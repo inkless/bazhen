@@ -109,7 +109,7 @@ fn whole(problem: String) -> KeysResponse {
 }
 
 /// The TOML table `bytes` hold, or why they hold none, quoting nothing of them.
-pub(crate) fn toml_table(bytes: &[u8]) -> Result<DeTable<'_>, String> {
+fn toml_table(bytes: &[u8]) -> Result<DeTable<'_>, String> {
     let text = std::str::from_utf8(bytes).map_err(|_| "it isn't UTF-8".to_owned())?;
     let (table, errors) = DeTable::parse_recoverable(text);
     match errors.first() {
@@ -355,7 +355,7 @@ fn terminal_text(value: &DeValue<'_>) -> Result<Option<String>, String> {
 
 /// `table.name` as a problem shows it: quoted unless it is a bare TOML key, and by its length
 /// when it is long.
-pub(crate) fn shown(table: Option<&str>, name: &str) -> String {
+fn shown(table: Option<&str>, name: &str) -> String {
     let name = if name.len() > SHOWN_KEY_MAX {
         format!("<a key of {} bytes>", name.len())
     } else if !name.is_empty()
