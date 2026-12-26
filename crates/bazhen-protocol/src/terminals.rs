@@ -1,4 +1,4 @@
-//! A terminal's screen, read as text, and an image pasted in it.
+//! A terminal's screen, read as text.
 
 use serde::{Deserialize, Serialize};
 
@@ -28,18 +28,7 @@ impl std::fmt::Debug for TerminalScreen {
     }
 }
 
-/// The largest image that can be pasted.
-pub const TERMINAL_IMAGE_MAX_BYTES: usize = 32 << 20;
-
-/// `POST /v1/terminals/:id/images`: where the image is kept for a while, for a program to read.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(remote = "TerminalImage")]
-pub struct TerminalImage {
-    pub path: String,
-}
-
-crate::object::objects!(TerminalImage, TerminalScreen,);
+crate::object::objects!(TerminalScreen,);
 
 #[cfg(test)]
 mod tests {

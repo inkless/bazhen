@@ -24,7 +24,6 @@ use bazhen_protocol::daemon::{
     ErrorCode, ErrorResponse, FieldRefused, HealthResponse, HealthStatus, StopResponse, StoreHealth,
 };
 use bazhen_protocol::events::EVENT_FRAME_MAX_BYTES;
-use bazhen_protocol::terminals::TERMINAL_IMAGE_MAX_BYTES;
 use bazhen_store::{LayerReads, Reader, SnapshotError, SnapshotView};
 use tokio_util::sync::CancellationToken;
 
@@ -115,8 +114,6 @@ pub(crate) struct Shared {
     pub(crate) web: Option<Arc<crate::web::Bundle>>,
     /// The folder whose files the human reads on `/v1/files`, where the daemon serves one.
     pub(crate) files: Option<Arc<crate::files::Tree>>,
-    /// The images people paste, where this daemon runs terminals.
-    pub(crate) images: Option<Arc<crate::images::Images>>,
     /// The terminals' live views, where this daemon runs terminals.
     pub(crate) streams: Option<crate::stream::route::Streams>,
     /// What an agent is told at a launch that gives it no prompt of its own.
@@ -182,7 +179,6 @@ impl Shared {
             host: Arc::from(hostname()),
             web: None,
             files: None,
-            images: None,
             streams: None,
             told: crate::layer::Told::nothing(),
             folders: crate::layer::Folders::default(),
@@ -835,10 +831,6 @@ fn core_routes(on: On) -> Listed {
                 .layer(DefaultBodyLimit::max(shell_routes::PROMPT_MAX_BYTES)),
         )
         .both("/terminals/{id}/screen", get(terminal_routes::screen))
-        .both(
-            "/terminals/{id}/images",
-            post(crate::images::paste).layer(DefaultBodyLimit::max(TERMINAL_IMAGE_MAX_BYTES)),
-        )
         // The runtime and its holders as they are, for the CLI on this machine.
         .socket_only("/daemon/doctor", get(crate::doctor::doctor))
         // The user's whole environment: the socket's alone, and never logged.
