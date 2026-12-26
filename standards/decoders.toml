@@ -607,8 +607,8 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-daemon/src/shell_routes.rs::decline" = """\
   hands its body to reported; decodes nothing itself"""
 "crates/bazhen-daemon/src/worktree_routes.rs::remove" = """\
-  hands its body to removed; decodes nothing itself"""
-"crates/bazhen-daemon/src/worktree_routes.rs::removed" = """\
+  hands its body to forced; decodes nothing itself"""
+"crates/bazhen-daemon/src/worktree_routes.rs::forced" = """\
   hands its body to edge::edge for RemoveWorktreeRequest, which the protocol's edge target fuzzes; \
   decodes nothing itself"""
 "crates/bazhen-daemon/src/web.rs::page" = """\

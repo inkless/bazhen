@@ -50,14 +50,15 @@ pub(crate) async fn remove(
     caller: Option<axum::Extension<Caller>>,
     body: Bytes,
 ) -> Response {
-    let agents = match agents_of(&shared) {
-        Ok(agents) => Arc::clone(agents),
+    let by = caller_of(caller);
+    let asked = forced(by.as_ref(), &body).and_then(|forced| Ok((forced, agents_of(&shared)?)));
+    let (forced, agents) = match asked {
+        Ok((forced, agents)) => (forced, Arc::clone(agents)),
         Err(err) => return refusal(&err),
     };
-    let by = caller_of(caller);
     // To its end though its caller goes, as between the folder and its branch.
     let removed = agents.completing(|agents| async move {
-        removed(&shared.store, agents.worktrees(), &name, by, &body).await
+        removed(&shared.store, agents.worktrees(), &name, by, forced).await
     });
     match removed.await {
         Ok(removed) => axum::Json(removed).into_response(),
@@ -65,13 +66,8 @@ pub(crate) async fn remove(
     }
 }
 
-async fn removed(
-    store: &Writer,
-    worktrees: &Worktrees,
-    name: &str,
-    by: Option<AgentId>,
-    body: &[u8],
-) -> Result<RemoveWorktreeResponse, AgentError> {
+/// Whether `body` asks for a forced removal, which only the human may.
+fn forced(by: Option<&AgentId>, body: &[u8]) -> Result<bool, AgentError> {
     if !is_object(body) {
         return Err(AgentError::Invalid(OBJECT_RULE.to_owned()));
     }
@@ -84,17 +80,30 @@ async fn removed(
             "only the human can force a worktree's removal, as what is in it is lost".to_owned(),
         ));
     }
+    Ok(forced)
+}
+
+async fn removed(
+    store: &Writer,
+    worktrees: &Worktrees,
+    name: &str,
+    by: Option<AgentId>,
+    forced: bool,
+) -> Result<RemoveWorktreeResponse, AgentError> {
     let mut places = all(worktrees.root()).await;
     places.retain(|place| place.name.eq_ignore_ascii_case(name));
     if places.is_empty() {
         return Err(AgentError::NoWorktree(name.to_owned()));
     }
+    // Each before any goes, so a refusal never hides what went.
+    if let Some(by) = &by {
+        for place in &places {
+            check_launched(store, by, &place.checkout()).await?;
+        }
+    }
     let mut answer = RemoveWorktreeResponse::default();
     for place in places {
         let checkout = place.checkout();
-        if let Some(by) = &by {
-            check_launched(store, by, &checkout).await?;
-        }
         let owner = match owner_of(&place).await {
             Ok(owner) => owner,
             Err(err) => {
@@ -355,6 +364,23 @@ mod tests {
         assert!(Path::new(&there.folder()).exists());
         assert_eq!(there.remove(Some(&by), "LK-1", "{}").0, 200);
         assert!(!Path::new(&there.folder()).exists());
+    }
+
+    #[test]
+    fn none_of_a_tasks_worktrees_goes_for_an_agent_that_may_not_remove_them_all() {
+        let there = There::new();
+        there.set("state", "closed");
+        let by = there.f.launched_by(None, "k-2");
+        there.set("launched_by", by.as_str());
+        let other = format!("{}/worktrees/LK-1/shop", there.f.home);
+        let repo = Path::new(&there.f.home).join("repo");
+        git(
+            &repo,
+            &["worktree", "add", "--quiet", "-b", "other", &other],
+        );
+        assert_eq!(there.remove(Some(&by), "LK-1", "{}").0, 403);
+        let still = [there.folder(), other].map(|folder| Path::new(&folder).exists());
+        assert_eq!(still, [true, true]);
     }
 
     #[test]
