@@ -22,7 +22,7 @@ use crate::daemon::{
 };
 use crate::events::typed::{TypedEventFrame, TypedRecordedEvent};
 use crate::events::{ClientEventFrame, EventFrame, EventStreamQuery};
-use crate::folders::FolderFiles;
+use crate::folders::{FolderFiles, NotebookFolder};
 use crate::keys::KeysResponse;
 use crate::mail::{
     AgentMessagesResponse, AnswerAttentionRequest, AnswerAttentionResponse,
@@ -194,6 +194,7 @@ pub fn add_messages(generator: &mut SchemaGenerator) -> Result<Vec<String>, Stri
         generator.subschema_for::<TaskCommandResponse>(),
         generator.subschema_for::<TaskDetail>(),
         generator.subschema_for::<FolderFiles>(),
+        generator.subschema_for::<NotebookFolder>(),
         generator.subschema_for::<AgentChangesResponse>(),
         generator.subschema_for::<WorktreesResponse>(),
         generator.subschema_for::<WorktreesRoot>(),

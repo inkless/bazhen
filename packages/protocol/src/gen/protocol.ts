@@ -210,6 +210,9 @@ export type Finisher = z.infer<typeof Finisher>;
 export const FleetHeadline = z.object({ ageSeconds: z.number().int().min(0).max(9007199254740991), shortId: z.string().regex(new RegExp("^[A-Z]{1,4}-[1-9][0-9]{0,8}$")).optional(), taskId: z.string().regex(new RegExp("^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), text: z.string() });
 export type FleetHeadline = z.infer<typeof FleetHeadline>;
 
+export const FolderTask = z.object({ id: z.string().regex(new RegExp("^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), shortId: z.string().regex(new RegExp("^[A-Z]{1,4}-[1-9][0-9]{0,8}$")).optional(), title: z.string() });
+export type FolderTask = z.infer<typeof FolderTask>;
+
 export const ForgetProjectRequest = z.object({ idempotencyKey: z.string().min(1).max(200) });
 export type ForgetProjectRequest = z.infer<typeof ForgetProjectRequest>;
 
@@ -1133,6 +1136,9 @@ export type Link = z.infer<typeof Link>;
 
 export const NeedRow = z.object({ actions: z.array(AttentionAction), agentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable(), agentLabel: z.string().nullable(), agentShortLabel: z.string().nullable(), answersInTerminal: z.boolean(), closeText: z.string().nullable(), closedAt: Timestamp.nullable(), detail: ApprovalDetail.nullable(), id: z.string(), kind: z.string(), label: z.string(), openedAt: Timestamp, openedEvent: z.number().int().min(0).max(9007199254740991), project: z.string().nullable(), refusesAt: Timestamp.nullable(), reopenable: z.boolean(), source: NeedSource, summary: z.string(), summaryCut: z.boolean(), tone: Tone, unanswered: z.boolean() });
 export type NeedRow = z.infer<typeof NeedRow>;
+
+export const NotebookFolder = z.object({ below: z.string(), files: z.array(FolderFile), more: z.boolean(), path: z.string(), project: z.string().nullable(), task: FolderTask.nullable() });
+export type NotebookFolder = z.infer<typeof NotebookFolder>;
 
 export const PastSessionsResponse = z.object({ sessions: z.array(PastSession) });
 export type PastSessionsResponse = z.infer<typeof PastSessionsResponse>;

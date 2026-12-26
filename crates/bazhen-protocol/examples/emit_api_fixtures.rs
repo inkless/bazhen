@@ -35,7 +35,7 @@ use bazhen_protocol::edge::{EdgeCheck, edge};
 use bazhen_protocol::events::{
     ClientEventFrame, Event, EventFrame, EventStreamQuery, sent_kinds, typed,
 };
-use bazhen_protocol::folders::FolderFiles;
+use bazhen_protocol::folders::{FolderFiles, NotebookFolder};
 use bazhen_protocol::ids::TaskId;
 use bazhen_protocol::input::{has_keystrokes, without_replies};
 use bazhen_protocol::keys::KeysResponse;
@@ -208,6 +208,7 @@ const MESSAGES: &[Message] = &[
     message("TaskCommandResponse", read::<TaskCommandResponse>),
     message("TaskDetail", read::<TaskDetail>),
     message("FolderFiles", read::<FolderFiles>),
+    message("NotebookFolder", read::<NotebookFolder>),
     message("AgentChangesResponse", read::<AgentChangesResponse>),
     message("WorktreesResponse", read::<WorktreesResponse>),
     message("WorktreesRoot", read::<WorktreesRoot>),
