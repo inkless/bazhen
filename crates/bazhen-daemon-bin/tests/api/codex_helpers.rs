@@ -219,3 +219,53 @@ fn delivers_the_mail_sent_around_an_exit_that_cut_a_turn_short() {
     let result = run();
     assert_eq!(daemon.explained(result).unwrap(), 200);
 }
+
+/// Codex takes the message once Bazhen has let go of the thread, as another client has it start its
+/// queue, so nobody tells Bazhen of that turn.
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn shows_mail_a_turn_took_while_its_agent_was_exited_as_delivered_after_a_respawn() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeResponses::start().unwrap();
+    let daemon = unloading_soon(&model).unwrap();
+    let run = || -> Res<_> {
+        let launched = helped(&daemon, &model, "unseen")?;
+        let agent = launched.agent_id.as_str();
+        let helper = daemon.mcp_helper(agent)?;
+        let asked = model.requests().len();
+        daemon.mail(agent, "m-0", "mail-cut-short [[fake:slow:45000]]")?;
+        wait_within("the turn that is cut short", UP, || {
+            Ok(model.requests().len() > asked)
+        })?;
+        let unseen = daemon.mail(agent, "m-1", "mail-taken-unseen")?;
+        daemon.message_becomes(&unseen, MailboxState::QueuedInCodex, UP)?;
+        daemon.signal_agent(agent, Signal::Sigkill)?;
+        daemon.agent_becomes(agent, AgentState::Exited)?;
+        helper_ends(&daemon, agent, &helper)?;
+        let shown = daemon.shown_agent(agent)?;
+        let thread = shown.external_ref.ok_or("no thread bound")?.id;
+        let on_it = json!({ "threadId": thread });
+        let queue = daemon.codex_request("thread/queue/list", &on_it)?;
+        let first = queue["result"]["data"][0]["id"].as_str();
+        let first = first.ok_or_else(|| format!("nothing queued: {queue}"))?;
+        let first = json!({ "threadId": thread, "queuedSubmissionId": first });
+        // Resumed each time, as Codex unloads it again soon after each client hangs up.
+        wait_within("the queue started", UP, || {
+            daemon.codex_request("thread/resume", &on_it)?;
+            let started = daemon.codex_request("thread/queue/start", &first)?;
+            Ok(started.get("result").is_some())
+        })?;
+        wait_within("the turn that takes the mail", UP, || {
+            let last = model.requests().pop().unwrap_or_default();
+            Ok(last.contains("mail-taken-unseen"))
+        })?;
+        daemon.message_becomes(&unseen, MailboxState::QueuedInCodex, UP)?;
+        let again = json!({ "generation": shown.generation.unwrap_or_default() });
+        let status = daemon.agent_verb(agent, "respawn", "respawn unseen", again)?;
+        daemon.agent_becomes(agent, AgentState::Running)?;
+        daemon.message_becomes(&unseen, MailboxState::Delivered, REACHES)?;
+        Ok(status)
+    };
+    let result = run();
+    assert_eq!(daemon.explained(result).unwrap(), 200);
+}

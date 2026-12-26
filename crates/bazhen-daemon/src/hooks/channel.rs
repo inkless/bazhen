@@ -14,6 +14,7 @@ use bazhen_store::{MailChange, Store};
 
 use super::{Hold, Hooks, Passes, Source, limits, settled_for, write};
 use crate::routes::Shared;
+use crate::writer::Writer;
 
 /// What a server's report passes: none of a hook's gates, which tell an agent's own session from
 /// another that ran its hook. A server names the session it speaks of.
@@ -172,7 +173,7 @@ impl Hooks {
                 }
                 (Key::Account, _) => continue,
                 (Key::Session(session), Observed::MailTaken { message_id }) => {
-                    taken(shared, harness, session, message_id).await?;
+                    taken(&shared.store, harness, session, message_id).await?;
                     continue;
                 }
                 // By the request: its thread may have no agent on it now, or another.
@@ -278,8 +279,8 @@ impl Hooks {
 /// # Errors
 ///
 /// The store's.
-async fn taken(
-    shared: &Shared,
+pub(crate) async fn taken(
+    store: &Writer,
     harness: HarnessId,
     session: &SessionKey,
     message_id: &str,
@@ -289,7 +290,7 @@ async fn taken(
         return Ok(());
     };
     let session = session.0.clone();
-    write(&shared.store, move |w| {
+    write(store, move |w| {
         let reads = w.reads();
         let Some(queued) = reads.message(message.as_str())? else {
             return Ok(());

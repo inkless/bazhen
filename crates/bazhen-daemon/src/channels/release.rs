@@ -496,7 +496,10 @@ async fn pick_up(
         return Ok(());
     };
     match session.reload(&bound, &pickup).await {
-        Reloaded::Loaded(facts) => pickup.ended(Some(facts)),
+        Reloaded::Loaded(facts) => {
+            pickup.ended(Some(facts));
+            crate::mail::told_again(shared, &agent);
+        }
         Reloaded::NotYet => {
             pickup.ended(None);
             clocks.unloaded(shared, agent, left.session.clone(), on);

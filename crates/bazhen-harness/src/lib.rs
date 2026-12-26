@@ -186,6 +186,21 @@ pub trait Harness: Send + Sync {
     fn accepts_mail(&self, agent: &AgentRef<'_>) -> Result<(), MailRefusal>;
     /// Hands one message to a harness that takes mail by push.
     fn push<'a>(&'a self, mail: &'a Outgoing<'a>, port: &'a dyn PushPort) -> BoxFuture<'a, Pushed>;
+    /// Those of `handed`, the ids of the agent's messages the harness's server took and no turn is
+    /// known to have taken, that a turn of `session` did take: asked once each time the daemon is
+    /// told of the session again, since nobody told it of a turn begun before.
+    ///
+    /// # Errors
+    ///
+    /// Why it can't be said.
+    fn taken<'a>(
+        &'a self,
+        _session: &'a SessionRef,
+        _handed: &'a [String],
+        _channel: &'a dyn ChannelPort,
+    ) -> BoxFuture<'a, Result<Vec<String>, StillWaits>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
     /// Has the harness's server go on with the mail it holds for `session`, asked once each time
     /// the session's agent has started: one whose turn the daemon ended waits with it until
     /// something else starts a turn. Only where what it holds first is one of `handed`, the ids of
@@ -316,8 +331,8 @@ pub struct ChannelError {
     pub message: String,
 }
 
-/// Why a harness's server may not have gone on with the mail it holds, for the log: in words of
-/// ours alone, as the server's own may quote a message.
+/// Why the mail a harness's server took may still wait there, or be shown to, for the log: in words
+/// of ours alone, as the server's own may quote a message.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct StillWaits {
     pub why: &'static str,

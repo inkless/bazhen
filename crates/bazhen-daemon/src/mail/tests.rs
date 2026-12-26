@@ -803,3 +803,13 @@ fn what_an_agent_says_shows_how_long_it_is_but_never_the_body() {
     };
     crate::redaction::hides_the_secret(&said, &["body: 19"]);
 }
+
+#[test]
+fn asks_a_started_agents_harness_to_go_on_though_it_is_told_of_the_session_again_first() {
+    let agent = AgentId::parse("agent_01900000000070008000000000000001").unwrap();
+    let pushers = Pushers::default();
+    for ask in [Ask::Taken, Ask::GoOn, Ask::Taken] {
+        pushers.ask(&agent, ask);
+    }
+    assert_eq!(pushers.asks().get(&agent), Some(&Ask::GoOn));
+}

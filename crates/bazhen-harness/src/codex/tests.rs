@@ -1892,6 +1892,129 @@ fn tells_only_a_refusal_to_go_on_that_isnt_for_having_nothing_to_start() {
     assert_eq!(told, refusals);
 }
 
+/// Which of `handed` Codex's answer `listed`, of the turns of [`GOES_ON`], says a turn took, and
+/// what it was asked.
+fn taken_of(listed: &Value, handed: &[&str]) -> (Vec<Value>, Result<Vec<String>, StillWaits>) {
+    let server = Server::new(json!({ "thread/turns/list": listed }));
+    let handed: Vec<String> = handed.iter().map(|id| (*id).to_owned()).collect();
+    let taken = ready(Box::pin(launch::taken(
+        GOES_ON,
+        &handed,
+        Some("0.178.0"),
+        &server,
+    )));
+    let sent = server.sent.lock().unwrap().clone();
+    (sent, taken)
+}
+
+#[test]
+fn asks_for_turns_only_of_a_codex_that_leaves_their_images_out() {
+    let asked = |version: Option<&str>| {
+        let server = Server::new(json!({ "thread/turns/list": turns_of(&[]) }));
+        let taken = ready(Box::pin(launch::taken(GOES_ON, &[], version, &server)));
+        let sent = server.sent.lock().unwrap().len();
+        (sent, taken.map_err(|waits| waits.again))
+    };
+    for version in ["0.178.0", "0.178.1-alpha.1", "0.180.0", "1.0.0"] {
+        assert_eq!(asked(Some(version)), (1, Ok(vec![])), "{version}");
+    }
+    let old = ["0.170.0", "0.177.4", "0.178.0-alpha.1", "0.178", "new"];
+    for version in old.map(Some).into_iter().chain([None]) {
+        assert_eq!(asked(version), (0, Err(false)), "{version:?}");
+    }
+}
+
+/// A user's message of the text parts `texts`, as an item of a turn.
+fn said(texts: &[&str]) -> Value {
+    let parts: Vec<Value> = texts
+        .iter()
+        .map(|text| json!({ "type": "text", "text": text }))
+        .collect();
+    json!({ "type": "userMessage", "id": "item-1", "content": parts })
+}
+
+/// A list of one turn of each of `turns`' items, as Codex gives it.
+fn turns_of(turns: &[Value]) -> Value {
+    let data: Vec<Value> = turns
+        .iter()
+        .map(|items| json!({ "id": "turn-1", "items": items, "status": "completed" }))
+        .collect();
+    json!({ "data": data, "nextCursor": null })
+}
+
+#[test]
+fn tells_which_handed_mail_opened_a_turn_from_summaries_of_the_newest_100() {
+    let reply = json!({ "type": "agentMessage", "id": "item-2", "text": "done" });
+    let listed = turns_of(&[
+        json!([said(&["do this next"]), reply]),
+        json!([said(&[&mail::message_text(MAIL, "go on")]), reply]),
+        json!([]),
+    ]);
+    let asked = json!({ "method": "thread/turns/list",
+        "params": { "threadId": GOES_ON, "limit": 100, "itemsView": "summary", "deferImages": true } });
+    assert_eq!(
+        taken_of(&listed, &["msg_other", MAIL]),
+        (vec![asked], Ok(vec![MAIL.to_owned()]))
+    );
+}
+
+#[test]
+fn takes_no_mail_as_taken_but_by_the_label_that_starts_what_opened_a_turn() {
+    let labelled = mail::message_text(MAIL, "go on");
+    let turns = [
+        (
+            "another agent's",
+            json!([said(&[&mail::message_text("msg_other", "go on")])]),
+        ),
+        (
+            "quoted in the user's words",
+            json!([said(&[&format!("see:\n{labelled}")])]),
+        ),
+        (
+            "quoted in another message",
+            json!([said(&[&mail::message_text("msg_other", &labelled)])]),
+        ),
+        ("a later part", json!([said(&["see", &labelled])])),
+        (
+            "the model's words",
+            json!([{ "type": "agentMessage", "id": "item-1", "text": labelled }]),
+        ),
+        (
+            "a tool's output",
+            json!([{ "type": "commandExecution", "id": "item-1", "aggregatedOutput": labelled }]),
+        ),
+        (
+            "not what opened it",
+            json!([said(&["see"]), said(&[&labelled])]),
+        ),
+    ];
+    for (whose, items) in turns {
+        let (_, taken) = taken_of(&turns_of(&[items]), &[MAIL]);
+        assert_eq!(taken, Ok(Vec::new()), "{whose}");
+    }
+}
+
+#[test]
+fn asks_for_a_threads_turns_again_only_where_the_request_failed() {
+    let handed = [MAIL.to_owned()];
+    let refused = ready(Box::pin(launch::taken(
+        GOES_ON,
+        &handed,
+        Some("0.178.0"),
+        &Refuses("no"),
+    )));
+    let answers = [
+        taken_of(&json!("closed"), &[MAIL]).1,
+        refused,
+        taken_of(&json!({}), &[MAIL]).1,
+        taken_of(&json!({ "data": null }), &[MAIL]).1,
+    ];
+    assert_eq!(
+        answers.map(|answer| answer.map_err(|waits| waits.again)),
+        [Err(true), Err(false), Err(false), Err(false)]
+    );
+}
+
 /// A fixture case's launch options as the daemon asks for them.
 pub(super) fn launch_request(options: &Value) -> LaunchRequest {
     LaunchRequest {
