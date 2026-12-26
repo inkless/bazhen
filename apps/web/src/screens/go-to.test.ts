@@ -36,6 +36,6 @@ describe("Go to beside the rail", () => {
       document.querySelectorAll(".command-palette").length,
       asked(fake.sent, "agents"),
       asked(fake.sent, "shells"),
-    ]).toEqual([1, [{ live: 200, ended: 0 }], [{ shown: 100 }]]);
+    ]).toEqual([1, [{ live: 200 }], [{ shown: 100 }]]);
   });
 });

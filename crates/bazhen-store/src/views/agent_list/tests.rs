@@ -140,23 +140,17 @@ impl Fixture {
             .unwrap();
     }
 
-    fn agents(&self, ended: u32) -> AgentListView {
+    fn agents(&self) -> AgentListView {
         self.store
             .reads()
-            .agent_list(
-                AgentListArgs {
-                    ended,
-                    ..AgentListArgs::default()
-                },
-                None,
-            )
+            .agent_list(AgentListArgs::default(), None)
             .unwrap()
     }
 
     fn live(&self, live: u32) -> AgentListView {
         self.store
             .reads()
-            .agent_list(AgentListArgs { ended: 0, live }, None)
+            .agent_list(AgentListArgs { live }, None)
             .unwrap()
     }
 
@@ -199,7 +193,7 @@ fn groups_by_environment_then_project_by_name_whoever_needs_the_human_and_agents
     f.item(2, &c4, 9);
     f.item(3, &z5, 10);
 
-    let view = f.agents(0);
+    let view = f.agents();
 
     let groups: Vec<(String, String, Vec<String>)> = view
         .lists
@@ -235,9 +229,9 @@ fn gives_each_group_an_id_stable_for_its_environment_and_project_that_says_neith
     let f = Fixture::new("agents-group-ids");
     f.agent(1, 1, "s3cret", "running", 1);
     f.agent(2, 2, "s3cret", "running", 2);
-    let first = f.agents(0).lists.groups;
+    let first = f.agents().lists.groups;
     f.agent(3, 1, "another", "running", 3);
-    let again = f.agents(0).lists.groups;
+    let again = f.agents().lists.groups;
 
     let id_of = |groups: &[bazhen_protocol::views::AgentListGroup], env: u16| {
         let env = EnvironmentId::parse(&id("env", env)).unwrap();
@@ -259,34 +253,6 @@ fn gives_each_group_an_id_stable_for_its_environment_and_project_that_says_neith
 }
 
 #[test]
-fn shows_the_newest_ended_agents_as_many_as_asked_and_counts_every_ended_one() {
-    let f = Fixture::new("agents-ended");
-    let live = f.agent(1, 1, "p", "running", 1);
-    let ended: Vec<String> = (2..=26)
-        .map(|n| {
-            let state = if n % 2 == 0 { "closed" } else { "failed" };
-            f.agent(n, 1, "p", state, u32::from(n))
-        })
-        .collect();
-
-    let none = f.agents(0);
-    let twenty = f.agents(20);
-
-    assert_eq!(none.fields.ended_count, 25);
-    assert_eq!(twenty.fields.ended_count, 25);
-    assert_eq!(ids(&none.lists.ended), [] as [String; 0]);
-    assert_eq!(ids(&none.lists.agents), std::slice::from_ref(&live));
-    let newest: Vec<String> = ended.iter().rev().take(20).cloned().collect();
-    assert_eq!(ids(&twenty.lists.ended), newest);
-    assert_eq!(ids(&twenty.lists.agents), [live]);
-    let first = twenty.lists.ended.first().unwrap();
-    assert_eq!(
-        first.label,
-        format!("@a26 ({})", id("agent", 26).split_off(32))
-    );
-}
-
-#[test]
 fn counts_an_agents_shells_not_closed_and_those_running_a_program() {
     let f = Fixture::new("agents-shells");
     let one = f.agent(1, 1, "p", "running", 1);
@@ -296,7 +262,7 @@ fn counts_an_agents_shells_not_closed_and_those_running_a_program() {
     f.shell(3, &one, "exited", true);
     f.shell(4, &one, "closed", true);
 
-    let counts: Vec<ShellCount> = f.agents(0).lists.agents.iter().map(|a| a.shells).collect();
+    let counts: Vec<ShellCount> = f.agents().lists.agents.iter().map(|a| a.shells).collect();
 
     assert_eq!(
         counts,
@@ -305,7 +271,7 @@ fn counts_an_agents_shells_not_closed_and_those_running_a_program() {
             ShellCount { total: 0, busy: 0 },
         ]
     );
-    assert_eq!(f.agents(0).lists.agents.get(1).unwrap().id.as_str(), two);
+    assert_eq!(f.agents().lists.agents.get(1).unwrap().id.as_str(), two);
 }
 
 #[test]
@@ -322,7 +288,7 @@ fn heads_an_agent_with_its_latest_notes_first_line_and_time_and_none_without_one
         ));
     }
 
-    let agents = f.agents(0).lists.agents;
+    let agents = f.agents().lists.agents;
     let heads: Vec<Option<(String, String)>> = agents
         .iter()
         .map(|a| a.headline.as_ref().map(|h| (h.text.clone(), h.at.clone())))
@@ -336,7 +302,7 @@ fn moves_state_changed_at_with_the_agents_latest_item_opened_or_closed() {
     let f = Fixture::new("agents-items");
     let agent = f.agent(1, 1, "p", "running", 1);
     let changed = |f: &Fixture| {
-        f.agents(0)
+        f.agents()
             .lists
             .agents
             .first()
@@ -407,16 +373,9 @@ impl Appended {
         let view = self
             .store
             .reads()
-            .agent_list(
-                AgentListArgs {
-                    ended: 20,
-                    ..AgentListArgs::default()
-                },
-                None,
-            )
+            .agent_list(AgentListArgs::default(), None)
             .unwrap();
-        let mut rows = view.lists.agents.into_iter().chain(view.lists.ended);
-        rows.next().unwrap()
+        view.lists.agents.into_iter().next().unwrap()
     }
 }
 
@@ -450,8 +409,6 @@ fn moves_state_changed_at_on_a_state_or_activity_value_change_and_not_on_a_detai
     assert_eq!(f.row().state_changed_at, idle);
     let closing = f.append(AgentChange::Closing);
     assert_eq!(f.row().state_changed_at, closing);
-    let closed = f.append(AgentChange::Closed);
-    assert_eq!(f.row().state_changed_at, closed);
 }
 
 #[test]
@@ -503,7 +460,7 @@ fn an_activity_detail_changes_no_row_and_a_value_puts_only_its_agent() {
     let f = Fixture::new("agents-diff");
     let one = f.agent(1, 1, "p", "running", 1);
     f.agent(2, 1, "p", "running", 2);
-    let before = body(&f.agents(0));
+    let before = body(&f.agents());
     let report = |value: &str, detail: &str, second: u32| {
         let event = f.event(second);
         f.store
@@ -525,9 +482,9 @@ fn an_activity_detail_changes_no_row_and_a_value_puts_only_its_agent() {
     };
 
     report("working", "Read", 3);
-    let working = body(&f.agents(0));
+    let working = body(&f.agents());
     report("working", "Bash", 4);
-    let detail = body(&f.agents(0));
+    let detail = body(&f.agents());
 
     let put: Vec<(String, String)> = diff(&before, &working)
         .into_iter()
@@ -583,7 +540,7 @@ fn names_the_model_said_last_or_else_asked_for_without_its_brackets_and_none_for
         f.sql(&format!(
             "UPDATE agent_sessions SET usage = {usage}, model = {asked} WHERE id = '{agent}'"
         ));
-        let view = f.agents(0);
+        let view = f.agents();
         let mut rows = view.lists.agents.into_iter();
         rows.find(|row| row.id.as_str() == agent).unwrap().model
     };
@@ -613,19 +570,19 @@ fn shows_each_agents_own_labels_and_none_for_one_with_none() {
     let f = Fixture::new("agents-labels");
     let labelled = f.agent(1, 1, "p", "running", 1);
     f.agent(2, 1, "p", "running", 2);
-    let ended = f.agent(3, 1, "p", "closed", 3);
+    let reviewer = f.agent(3, 1, "p", "running", 3);
     f.sql(&format!(
         "INSERT INTO agent_labels (agent_id, key, value) VALUES
            ('{labelled}', 'role', 'lead'), ('{labelled}', 'task', 't-1'),
-           ('{ended}', 'role', 'reviewer');"
+           ('{reviewer}', 'role', 'reviewer');"
     ));
 
-    let lists = f.agents(1).lists;
+    let lists = f.agents().lists;
 
     let word = |text: &str| LabelWord::parse(text).unwrap();
     let role = |value: &str| (word("role"), word(value));
     assert_eq!(
-        [&lists.agents[0], &lists.agents[1], &lists.ended[0]].map(|row| row.labels.clone()),
+        [0, 1, 2].map(|at: usize| lists.agents[at].labels.clone()),
         [
             [role("lead"), (word("task"), word("t-1"))].into(),
             [].into(),
@@ -656,7 +613,7 @@ fn keeps_a_body_of_the_default_live_agents_within_its_budget_however_many_are_li
            SELECT id, 'task', 'task_' || substr(id, 7) FROM agent_sessions;",
     );
 
-    let view = f.agents(0);
+    let view = f.agents();
     let bytes = serde_json::to_vec(&view).unwrap().len();
 
     assert_eq!(
@@ -666,18 +623,16 @@ fn keeps_a_body_of_the_default_live_agents_within_its_budget_however_many_are_li
     assert!(bytes <= BODY_BUDGET, "{bytes} bytes");
 }
 
-/// It has under a byte a row to spare: the next field needs another cut shorter.
 #[test]
 fn keeps_a_body_of_the_most_agents_with_every_field_at_its_longest_under_half_what_is_served() {
     let f = Fixture::new("agents-largest");
-    let agents: Vec<String> = (1..=400)
+    let agents: Vec<String> = (1..=200)
         .map(|n| {
-            let state = if n > 200 { "closed" } else { "starting" };
             f.agent(
                 n,
                 1 + n % 2,
                 &format!("{n:03}{}", "\"".repeat(300)),
-                state,
+                "starting",
                 1,
             )
         })
@@ -709,10 +664,7 @@ fn keeps_a_body_of_the_most_agents_with_every_field_at_its_longest_under_half_wh
         .store
         .reads()
         .agent_list(
-            AgentListArgs {
-                ended: 200,
-                live: 200,
-            },
+            AgentListArgs { live: 200 },
             Some(&Installing(ServerId::own(HarnessId::ClaudeCode))),
         )
         .unwrap();
@@ -720,12 +672,8 @@ fn keeps_a_body_of_the_most_agents_with_every_field_at_its_longest_under_half_wh
 
     let row = &view.lists.agents[0];
     assert_eq!(
-        (
-            view.lists.agents.len(),
-            view.lists.ended.len(),
-            view.lists.groups.len()
-        ),
-        (200, 200, 200)
+        (view.lists.agents.len(), view.lists.groups.len()),
+        (200, 200)
     );
     assert!(
         row.start_overdue_at.is_some()
@@ -749,7 +697,7 @@ fn cuts_a_project_and_a_notes_line_as_json_writes_them_each_control_character_a_
         &format!("é\tz{}", "\u{1F9EA}".repeat(60)),
     );
 
-    let view = f.agents(0);
+    let view = f.agents();
     let row = &view.lists.agents[0];
     let written = |text: &str| serde_json::to_string(text).unwrap().len() - 2;
 

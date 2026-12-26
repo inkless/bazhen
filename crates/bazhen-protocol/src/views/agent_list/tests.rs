@@ -6,7 +6,7 @@ use crate::redaction::hides_the_secret;
 #[test]
 fn shows_of_an_agents_body_its_ids_states_and_counts_never_what_was_written() {
     let view: AgentListView = serde_json::from_value(json!({
-        "fields": { "endedCount": 0, "liveCount": 1 },
+        "fields": { "liveCount": 1 },
         "lists": {
             "groups": [{
                 "id": "grp_3f2a9c1d5e7b8a60",
@@ -30,8 +30,7 @@ fn shows_of_an_agents_body_its_ids_states_and_counts_never_what_was_written() {
                 "contextUsedPercent": null,
                 "model": "s3cret",
                 "labels": {}
-            }],
-            "ended": []
+            }]
         }
     }))
     .unwrap();

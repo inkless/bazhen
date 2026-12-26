@@ -1,6 +1,6 @@
-//! `agents`: the live agents, grouped by environment and project, and the latest ended ones, as
-//! many of each as the app asks. It reads only what a list of agents draws: the daemon is asked only
-//! what a start is doing, so no transcript is read, however many agents there are.
+//! `agents`: the live agents, grouped by environment and project, as many as the app asks. It reads
+//! only what a list of agents draws: the daemon is asked only what a start is doing, so no
+//! transcript is read, however many agents there are.
 
 use std::collections::HashMap;
 use std::fmt::Write as _;
@@ -18,7 +18,7 @@ use sha2::{Digest as _, Sha256};
 
 use super::ViewError;
 use crate::agent_snapshot::{AgentView, headline};
-use crate::agents::{ENDED, word};
+use crate::agents::word;
 use crate::events::Reads;
 use crate::terminals::start_unsettled;
 
@@ -59,14 +59,6 @@ const LIVE: &str = "WHERE a.id IN (
        LIMIT ?)
      ORDER BY a.created_event_id";
 
-/// The latest ended, the newest ended first: by the event that ended them. The ids first, so
-/// only the rows shown read their columns.
-const LATEST_ENDED: &str = "WHERE a.id IN (
-       SELECT id FROM agent_sessions WHERE state IN ('closed', 'failed')
-       ORDER BY coalesce(state_changed_event_id, updated_event_id) DESC, created_event_id DESC
-       LIMIT ?)
-     ORDER BY coalesce(a.state_changed_event_id, a.updated_event_id) DESC, a.created_event_id DESC";
-
 /// Each agent's shells not closed, and how many of them run a program.
 const SHELL_COUNTS: &str = "SELECT linked_agent_id, count(*), count(foreground) FROM terminals
      WHERE kind = 'shell' AND state != 'closed' AND linked_agent_id IS NOT NULL
@@ -80,8 +72,8 @@ struct Listed {
 }
 
 impl Reads<'_> {
-    /// The `agents` view: the `live` live agents that need the human or moved last, and the
-    /// latest `ended` ended ones. `agents` says what a start is doing, which none leaves unsaid.
+    /// The `agents` view: the `live` live agents that need the human or moved last. `agents` says
+    /// what a start is doing, which none leaves unsaid.
     ///
     /// # Errors
     ///
@@ -92,26 +84,18 @@ impl Reads<'_> {
         agents: Option<&dyn AgentView>,
     ) -> Result<AgentListView, ViewError> {
         let shells = self.shell_counts()?;
-        let live = self.list_rows(LIVE, [args.live], &shells, agents)?;
-        let ended = self.list_rows(LATEST_ENDED, [args.ended], &shells, agents)?;
-        let (ended_count, live_count): (i64, i64) = self.0.query_row(
-            "SELECT count(*) FILTER (WHERE state IN ('closed', 'failed')),
-                    count(*) FILTER (WHERE state NOT IN ('closed', 'failed'))
-             FROM agent_sessions",
+        let live = self.live_rows(args.live, &shells, agents)?;
+        let live_count: i64 = self.0.query_row(
+            "SELECT count(*) FROM agent_sessions WHERE state NOT IN ('closed', 'failed')",
             (),
-            |row| Ok((row.get(0)?, row.get(1)?)),
+            |row| row.get(0),
         )?;
         let (groups, agents) = self.grouped(live)?;
         Ok(AgentListView {
             fields: AgentListFields {
-                ended_count: u64::try_from(ended_count).unwrap_or(0),
                 live_count: u64::try_from(live_count).unwrap_or(0),
             },
-            lists: AgentListLists {
-                groups,
-                agents,
-                ended: ended.into_iter().map(|listed| listed.row).collect(),
-            },
+            lists: AgentListLists { groups, agents },
         })
     }
 
@@ -165,16 +149,15 @@ impl Reads<'_> {
         Ok((groups, agents))
     }
 
-    fn list_rows(
+    fn live_rows(
         self,
-        which: &str,
-        params: impl rusqlite::Params,
+        shown: u32,
         shells: &HashMap<String, ShellCount>,
         agents: Option<&dyn AgentView>,
     ) -> Result<Vec<Listed>, ViewError> {
-        let mut statement = self.0.prepare(&AGENTS.replace("{}", which))?;
+        let mut statement = self.0.prepare(&AGENTS.replace("{}", LIVE))?;
         let rows = statement
-            .query_map(params, |row| {
+            .query_map([shown], |row| {
                 Ok(Columns {
                     id: row.get(0)?,
                     name: row.get(1)?,
@@ -271,12 +254,11 @@ impl Columns {
             _ => None,
         };
         let id: AgentId = word(self.id)?;
-        let ended = ENDED.contains(&state.as_str());
         let project = row_text(&self.project);
         Ok(Listed {
             environment: word(self.environment)?,
             row: AgentListRow {
-                label: agent_label(id.as_str(), &self.name, &project, ended),
+                label: agent_label(id.as_str(), &self.name, &project, false),
                 shells: shells.get(id.as_str()).copied().unwrap_or_default(),
                 id,
                 name: self.name,

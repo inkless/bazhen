@@ -146,14 +146,13 @@ const agent = (n: number, over: Partial<AgentListRow> = {}): AgentListRow => ({
 });
 
 const AGENTS = {
-  fields: { liveCount: 2, endedCount: 0 },
+  fields: { liveCount: 2 },
   lists: {
     groups: [],
     agents: [
       agent(2, { headline: { text: "Waiting on CI", at: "2026-12-20T10:00:00.000Z" } }),
       agent(1),
     ],
-    ended: [],
   },
 };
 
@@ -207,7 +206,7 @@ describe("LiveGoTo", () => {
     open();
     expect([before, fake.sent.slice(before.length)]).toEqual([
       [
-        expect.objectContaining({ view: "agents", args: { live: 200, ended: 0 } }),
+        expect.objectContaining({ view: "agents", args: { live: 200 } }),
         { type: "get", path: "/v1/roles" },
         expect.objectContaining({ view: "work.projects" }),
       ],
