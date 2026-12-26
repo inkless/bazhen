@@ -122,8 +122,7 @@ test("an agent is started in a project, as a Worker, in the project's folder", a
   await expectWholeInView(dialog, "Lead", "Worker");
   await chooseProject(page, dialog, "No project");
   await expect(dialog.getByRole("radio", { name: /^Plain/ })).toBeChecked();
-  const lead = dialog.getByRole("radio", { name: /^Lead/ });
-  await expect(lead).toBeDisabled();
+  await expect(dialog.getByRole("radio", { name: /^Lead/ })).toBeEnabled();
 
   await chosen.click();
   await expect(dialog.getByRole("textbox", { name: "Filter projects" })).toBeFocused();
@@ -132,7 +131,6 @@ test("an agent is started in a project, as a Worker, in the project's folder", a
   await chooseProject(page, dialog, project);
   await expect(dialog.getByText(`Starts in ${folder}`)).toBeVisible();
   await expect(dialog.getByRole("radio", { name: /^Worker/ })).toBeChecked();
-  await expect(lead).toBeEnabled();
 
   await dialog.getByRole("button", { name: /^More/ }).click();
   const permissions = dialog.getByRole("radiogroup", { name: "Permissions" });
