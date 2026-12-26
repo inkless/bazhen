@@ -577,18 +577,19 @@ describe("StartAgent", () => {
     const { resize, scrolled } = layPresets(150);
     open(() => STARTED);
     await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
-    const whole = scrolled();
+    const atFirst = scrolled();
+    pickPreset("worker");
     resize(100);
     const shrunk = scrolled();
-    pickPreset("worker");
-    const shown = scrolled();
-    pickPreset("lead");
-    expect({ whole, shrunk, shown, up: scrolled() }).toEqual({
-      whole: 0,
-      shrunk: 50,
-      shown: 50,
-      up: 0,
-    });
+    pickPreset("");
+    expect({ atFirst, shrunk, up: scrolled() }).toEqual({ atFirst: 0, shrunk: 50, up: 0 });
+  });
+
+  it("offers Plain first, and opens the list at its top where not all of it fits", async () => {
+    const { scrolled } = layPresets(100);
+    open(() => STARTED);
+    await settled();
+    expect([presets()[0]?.value, scrolled()]).toEqual(["", 0]);
   });
 
   it("starts in the project chosen, in its folder though its agents are in others", async () => {
@@ -662,9 +663,9 @@ describe("StartAgent", () => {
       return [input.value, icon?.dataset["color"]];
     });
     expect(icons).toEqual([
+      ["", undefined],
       ["lead", undefined],
       ["worker", "cyan"],
-      ["", undefined],
     ]);
   });
 
@@ -1223,7 +1224,7 @@ describe("StartAgent", () => {
       [["Couldn't read the presets: Bazhen is too busy to answer right now."], undefined],
       [[], "Reading the presets…", undefined],
       expect.stringContaining("Plain"),
-      ["lead", "worker", ""],
+      ["", "lead", "worker"],
       undefined,
     ]);
   });

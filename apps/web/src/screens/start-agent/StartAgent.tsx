@@ -170,7 +170,7 @@ const PLAIN: Pick<PresetDefinition, "key" | "title" | "description" | "icon" | "
 function usePresetChoice(isOpen: boolean) {
   const { read, readAgain } = usePresets(isOpen);
   const [picked, pick] = useState(PLAIN.key);
-  const presets = [...(read.status === "ready" ? read.presets : []), PLAIN];
+  const presets = [PLAIN, ...(read.status === "ready" ? read.presets : [])];
   const preset = presets.find((one) => one.key === picked) ?? PLAIN;
   const why =
     read.status === "failed" ? `Couldn't read the presets: ${failureOf(read.error)}` : null;
