@@ -34,6 +34,7 @@ use bazhen_work_config::Snapshot;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
+use crate::agent_end::EndError;
 use crate::notebook::{TOLD, of_task};
 use crate::roles::{NeedUnmet, check_needs, undefined};
 use crate::store::short_ids::task_named;
@@ -43,12 +44,11 @@ use crate::store::task_verbs::{
     NewGrant, NewNote, TaskVerbError, add_note, end_assignment, finish_task, grant, note_task,
 };
 use crate::store::tasks::{CreateTaskError, NewTask, create_task, open};
-use crate::task_lift::{LiftError, lift_stranded};
 use crate::task_mail::{
     Agent, CANCELLED_WITH_PARENT, Opened, Who, assigned_mail, cancelled_mail, completed_mail,
-    finished_mail, line_ended_mail, opened_mail, owner_told, start_command,
+    finished_mail, opened_mail, owner_told, start_command,
 };
-use crate::telling::{Tell, tell};
+use crate::telling::{Tell, reachable, tell};
 
 /// The layer's routes, each open to agents as well as the human where [`AGENT_OPEN`] lists it.
 pub(crate) fn routes(core: RouteCore) -> Routes {
@@ -381,10 +381,10 @@ impl From<OnceError> for Granting {
     }
 }
 
-impl From<LiftError> for Granting {
-    fn from(err: LiftError) -> Self {
+impl From<EndError> for Granting {
+    fn from(err: EndError) -> Self {
         match err {
-            LiftError::Undelivered(err) => Self::Send(err),
+            EndError::Undelivered(err) => Self::Send(err),
             err => Self::Internal(err.to_string()),
         }
     }
@@ -565,17 +565,6 @@ async fn created(
         .await?
 }
 
-/// Moves up what a verb left stranded, refusing the verb if any is still stranded after.
-fn lifted(tx: &LayerTx<'_>) -> Result<Vec<u64>, Granting> {
-    let lifted = lift_stranded(tx)?;
-    if lifted.outran {
-        return Err(Granting::Internal(
-            "subtasks were still stranded after lifting every level".to_owned(),
-        ));
-    }
-    Ok(lifted.event_ids)
-}
-
 /// The finish as the TypeScript daemon kept it under its key.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -589,8 +578,7 @@ struct KeptFinish<'a> {
 
 /// `POST /v1/tasks/:id/finish`: ends the task, and with it every assignment on it, or for a
 /// worker, while others are on it, only its own part. Who gave the work out and who was still on
-/// it are told; with `cascade`, its open subtasks are cancelled with it. What that leaves stranded
-/// moves up.
+/// it are told; with `cascade`, its open subtasks are cancelled with it.
 pub(crate) async fn finish(
     State(core): State<RouteCore>,
     Extension(caller): Extension<Caller>,
@@ -651,9 +639,9 @@ struct Finishing<'a> {
 }
 
 impl Finishing<'_> {
-    /// Finishes the task, or the caller's part in it, then moves up the subtasks that leaves
-    /// stranded, all in one write: a step that fails undoes the finish, which its caller can try
-    /// again, so no giver goes untold of a finish that was recorded (`finish`).
+    /// Finishes the task, or the caller's part in it, and tells who hears of it, all in one write: a
+    /// step that fails undoes the finish, which its caller can try again, so no giver goes untold of
+    /// a finish that was recorded (`finish`).
     fn record(&self, tx: &LayerTx<'_>) -> Result<TaskCommandResponse, Granting> {
         check_caller(tx, self.caller)?;
         let reads = TaskReads(tx);
@@ -667,32 +655,36 @@ impl Finishing<'_> {
             id,
             name: &caller_name,
         });
-        let mut event_ids = match finish {
+        let event_ids = match finish {
             Finish::Assignment(own) => {
                 let giver = reads.granters(&own.id)?.into_iter().next();
                 let giver = giver.or_else(|| view.owner_agent_id.clone());
-                self.complete(tx, &task, own, giver)?
+                let hear = match giver {
+                    Some(giver) if !reachable(tx, &giver)? => {
+                        view.active.iter().map(|a| a.agent_id.clone()).collect()
+                    }
+                    giver => giver.into_iter().collect(),
+                };
+                self.complete(tx, &task, own, hear)?
             }
             Finish::Task => {
                 Undelivered::within_limit(&finished_mail(&task, self.outcome, from, self.note))?;
                 self.end_with_subtasks(tx, from)?
             }
         };
-        event_ids.extend(lifted(tx)?);
         Ok(TaskCommandResponse { event_ids })
     }
 
     /// A worker's part done while others are on the task: its note is kept on the task, and its
-    /// assignment ends, and with it those granted under it, who are told their line has ended. The
-    /// agent that gave the part out hears.
+    /// assignment ends. The agent that gave the part out hears, or, with that one gone, the others on
+    /// the task.
     fn complete(
         &self,
         tx: &LayerTx<'_>,
         task: &Task,
         own: &ActiveAssignment,
-        giver: Option<AgentId>,
+        hear: Vec<AgentId>,
     ) -> Result<Vec<u64>, Granting> {
-        let reads = TaskReads(tx);
         let worker_name = name_of(tx, Some(&own.agent_id))?;
         let worker = Agent {
             id: &own.agent_id,
@@ -708,23 +700,15 @@ impl Finishing<'_> {
             };
             event_ids.push(add_note(tx, self.task, Some(&own.agent_id), noted)?);
         }
-        let under = reads.active_under(std::slice::from_ref(&own.id))?;
         let ended = end_assignment(tx, &own.id, AssignmentEndedReason::Completed)?;
         event_ids.push(ended);
-        let mut to: Vec<Tell> = giver
+        let to = hear
             .into_iter()
             .map(|agent| Tell {
                 body: completed_mail(task, worker, note),
                 agent,
             })
             .collect();
-        for a in under {
-            let on = reads.task(&a.task_id)?.ok_or_else(|| no_such(&a.task_id))?;
-            to.push(Tell {
-                body: line_ended_mail(&on),
-                agent: a.agent_id,
-            });
-        }
         event_ids.extend(tell(tx, ended, to, self.caller)?);
         Ok(event_ids)
     }
@@ -786,10 +770,11 @@ impl Finishing<'_> {
             .task_view(ended.task)?
             .ok_or_else(|| no_such(ended.task))?;
         let task = reads.task(ended.task)?.ok_or_else(|| no_such(ended.task))?;
-        let mut givers: Vec<AgentId> = view.owner_agent_id.iter().cloned().collect();
+        let mut givers = hearers(reads, &task)?;
         for a in &view.active {
             if let Some(giver) = reads.granters(&a.id)?.into_iter().next()
                 && !givers.contains(&giver)
+                && view.active.iter().any(|on| on.agent_id == giver)
             {
                 givers.push(giver);
             }
@@ -825,6 +810,25 @@ impl Finishing<'_> {
         event_ids.extend(tell(tx, finished, to, self.caller)?);
         Ok(event_ids)
     }
+}
+
+/// Who hears that `task` is finished: its owner while that one is on the task above it, or else the
+/// agents on that task, or, where no one is on one, its owner.
+fn hearers(reads: TaskReads<'_, '_>, task: &Task) -> Result<Vec<AgentId>, Granting> {
+    let owner = task.owner_agent_id.clone();
+    let above = match &task.parent_task_id {
+        Some(parent) => {
+            reads
+                .task_view(parent)?
+                .ok_or_else(|| no_such(parent))?
+                .active
+        }
+        None => Vec::new(),
+    };
+    if above.is_empty() || above.iter().any(|a| Some(&a.agent_id) == owner.as_ref()) {
+        return Ok(owner.into_iter().collect());
+    }
+    Ok(above.into_iter().map(|a| a.agent_id).collect())
 }
 
 /// Refuses what a worker says of its part when it is longer than a note on the task may be: a

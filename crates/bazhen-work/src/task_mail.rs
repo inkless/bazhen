@@ -323,26 +323,6 @@ pub(crate) fn owner_opened_mail(task: &Task, to: Option<Agent<'_>>) -> String {
     )
 }
 
-/// To an agent whose assignment ended because the one it was granted under did.
-pub(crate) fn line_ended_mail(task: &Task) -> String {
-    format!(
-        "Your assignment on task {} ({}) has ended: whoever gave it to you no longer holds the \
-         work. Stop working on it.",
-        task_named(task),
-        literal(&task.title)
-    )
-}
-
-/// To the agent a subtask moved up to, when the one it was delegated by lost the work.
-pub(crate) fn owned_mail(task: &Task) -> String {
-    format!(
-        "Task {} ({}) is now yours: whoever it was delegated by no longer holds the work it is \
-         part of. Start an agent on it if nobody is, finish it or cancel it.",
-        task_named(task),
-        literal(&task.title)
-    )
-}
-
 /// To the agent that owns a task, when `agent`, the last on it, was closed before it was done, or
 /// `failed` to start.
 pub(crate) fn abandoned_mail(task: &Task, agent: Agent<'_>, failed: bool) -> String {
@@ -439,16 +419,6 @@ pub(crate) fn dismissed_mail(item: &AttentionId) -> String {
 /// To the agent that asked the human `item`, when they open it again after dismissing it.
 pub(crate) fn reopened_mail(item: &AttentionId) -> String {
     format!("Your question {item} is open again. The answer reaches you as a message.")
-}
-
-/// The escalation raised on the agent a subtask was delegated by, when it falls to the human.
-pub(crate) fn fell_to_the_human(task: &Task, previous: &AgentId) -> String {
-    format!(
-        "Task {} ({}) is yours now: {previous}, who delegated it, no longer holds the work it is \
-         part of.",
-        task_named(task),
-        literal(&task.title)
-    )
 }
 
 #[cfg(test)]

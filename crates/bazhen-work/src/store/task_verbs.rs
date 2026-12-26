@@ -7,7 +7,7 @@ use bazhen_protocol::ids::{AgentId, AssignmentId, TaskId};
 use bazhen_protocol::names::Role;
 use bazhen_protocol::task_events::{
     AssignmentEnded, AssignmentEndedReason, AssignmentGranted, LinkRemoved, OpenedAgain,
-    TaskFinished, TaskNoted, TaskOwnerChanged, WaitsSet,
+    TaskFinished, TaskNoted, WaitsSet,
 };
 use bazhen_protocol::tasks::{Link, TaskCommandResponse, TaskOutcome};
 use bazhen_store::{AppendError, OnceError};
@@ -175,7 +175,7 @@ pub(crate) fn grant(
     Ok((id, granted))
 }
 
-/// Ends `assignment` for `reason` in `tx`, and with it every one granted under it.
+/// Ends `assignment` for `reason` in `tx`.
 ///
 /// # Errors
 ///
@@ -192,8 +192,7 @@ pub(crate) fn end_assignment(
     )
 }
 
-/// Finishes `task` as `outcome`, with `note`, in `tx`: every assignment on it ends, and with each
-/// every one granted under it.
+/// Finishes `task` as `outcome`, with `note`, in `tx`: every assignment on it ends.
 ///
 /// # Errors
 ///
@@ -259,30 +258,6 @@ pub(crate) fn unlink_task(tx: &LayerTx<'_>, task: &TaskId, link: Link) -> Result
         address: link.address,
     });
     change_task(tx, task.as_str(), None, &removed)
-}
-
-/// Moves `task` to `owner`, the human as `None`, delegated from `delegated_from`, in `tx`, as a
-/// subtask moves up when its owner no longer holds it: the doing of whoever `tx` writes for, whose
-/// act stranded it, or the system's at start or when an agent closes.
-///
-/// # Errors
-///
-/// [`AppendError`].
-pub(crate) fn change_owner(
-    tx: &LayerTx<'_>,
-    task: &TaskId,
-    owner: Option<AgentId>,
-    delegated_from: Option<AssignmentId>,
-) -> Result<u64, AppendError> {
-    change_task(
-        tx,
-        task.as_str(),
-        None,
-        &TaskChange::OwnerChanged(TaskOwnerChanged {
-            owner_agent_id: owner,
-            delegated_from,
-        }),
-    )
 }
 
 #[cfg(test)]

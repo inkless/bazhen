@@ -117,8 +117,9 @@ starting still, or may yet start; --json then prints launch's answer so far, or 
 daemon's state holds it.
 wait exits 0 once the agent is in <state>, closed or failed for ended, running for ready (its
 harness is up), or idle: its harness ended a turn after every message sent to it arrived. It
-exits 1 if the agent ended otherwise, 4 if a --reply message bounced, and 5 if the timeout (60 s
-unless given, at least 1) runs out; --json prints the daemon's whole answer.";
+exits 1, saying why, if the agent ended otherwise, or can't get there by itself, as when its program
+is gone, its turn failed or its limit is used up; 4 if a --reply message bounced; and 5 if the
+timeout (60 s unless given, at least 1) runs out. --json prints the daemon's whole answer.";
 
 pub(crate) const TASKS_USAGE: &str = "usage:
   bazhen tasks [list] [--all]

@@ -565,16 +565,12 @@ mod tests {
         let agents = made(&daemon, &task("agent", Some(&daemon.to)))
             .unwrap()
             .task_id;
-        let moved = agents.clone();
-        daemon
-            .runtime
-            .block_on(
-                system(&daemon).write(move |tx| {
-                    super::super::task_verbs::change_owner(tx, &moved, None, None)
-                }),
-            )
-            .unwrap()
-            .unwrap();
+        let moved = agents.to_string();
+        on_store(&daemon, move |store| {
+            let to_the_human = "UPDATE tasks SET owner_agent_id = NULL WHERE id = ?";
+            store.write(|w| w.connection().execute(to_the_human, [moved]))
+        })
+        .unwrap();
         assert_eq!(made_by(&daemon, &humans).0, "human");
         let missing = TaskId::mint(1, [9; 16]);
         let to = daemon.to.clone();

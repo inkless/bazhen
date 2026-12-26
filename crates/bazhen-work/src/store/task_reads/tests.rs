@@ -137,27 +137,14 @@ impl HeldReads<'_> {
         self.0.read(move |r| r.task_view(&id))
     }
 
-    pub(crate) fn stranded(&self) -> Read<Vec<Stranded>> {
-        self.0.read(|r| TaskReads(r.0).stranded())
-    }
-
     pub(crate) fn task(&self, id: &TaskId) -> Read<Option<Task>> {
         let id = id.clone();
         self.0.read(move |r| r.task(&id))
     }
 
-    pub(crate) fn open_task_count(&self) -> rusqlite::Result<u64> {
-        self.0.read(|r| TaskReads(r.0).open_task_count())
-    }
-
     pub(crate) fn granters(&self, id: &AssignmentId) -> Read<Vec<AgentId>> {
         let id = id.clone();
         self.0.read(move |r| r.granters(&id))
-    }
-
-    pub(crate) fn active_under(&self, ids: &[AssignmentId]) -> Read<Vec<Assignment>> {
-        let ids = ids.to_vec();
-        self.0.read(move |r| r.active_under(&ids))
     }
 
     pub(crate) fn open_subtasks_under(&self, id: &TaskId) -> Read<Vec<TaskId>> {
@@ -223,7 +210,6 @@ fn reads_a_task_with_only_its_active_assignments_and_open_subtasks_and_none_for_
         Some(TaskView {
             state: TaskState::Open,
             owner_agent_id: Some(agent(1)),
-            owner_holds: true,
             active: vec![
                 ActiveAssignment {
                     id: asgn(1),
@@ -245,105 +231,10 @@ fn reads_a_task_with_only_its_active_assignments_and_open_subtasks_and_none_for_
 }
 
 #[test]
-fn strands_an_open_subtask_whose_delegating_assignment_ended_or_whose_parent_changed_owner() {
-    let store = holding(&[
-        Row::Task(1, "open", Some(1), None, None, 1),
-        Row::Asgn(1, 1, 2, "lead", None, None, 2),
-        Row::Asgn(2, 1, 3, "lead", None, Some("unassigned"), 3),
-        // Delegated under an active assignment: held.
-        Row::Task(2, "open", Some(2), Some(1), Some(1), 4),
-        // Delegated under one that ended: stranded.
-        Row::Task(3, "open", Some(3), Some(1), Some(2), 5),
-        // Delegated as the parent's owner, which it still is: held.
-        Row::Task(4, "open", Some(1), Some(1), None, 6),
-        // Delegated as the parent's owner, which it no longer is: stranded.
-        Row::Task(5, "open", Some(4), Some(1), None, 7),
-        // The human's subtask, and a finished one, are never stranded.
-        Row::Task(6, "open", None, Some(1), None, 8),
-        Row::Task(7, "done", Some(3), Some(1), Some(2), 9),
-    ]);
-    let holds = (2..=7).map(|n| {
-        store
-            .reads()
-            .task_view(&task(n))
-            .unwrap()
-            .unwrap()
-            .owner_holds
-    });
-    assert_eq!(
-        holds.collect::<Vec<_>>(),
-        [true, false, true, false, true, true]
-    );
-    let moves_to = Stranded {
-        task_id: task(3),
-        owner_agent_id: Some(agent(1)),
-        delegated_from: None,
-    };
-    assert_eq!(
-        store.reads().stranded().unwrap(),
-        [
-            moves_to.clone(),
-            Stranded {
-                task_id: task(5),
-                ..moves_to
-            }
-        ]
-    );
-}
-
-#[test]
-fn moves_a_stranded_subtask_to_its_parents_owner_with_what_made_that_one_the_owner() {
-    let store = holding(&[
-        Row::Task(1, "open", None, None, None, 1),
-        Row::Asgn(1, 1, 1, "coordinator", None, None, 2),
-        Row::Task(2, "open", Some(1), Some(1), Some(1), 3),
-        Row::Asgn(2, 2, 2, "lead", None, Some("unassigned"), 4),
-        Row::Task(3, "open", Some(2), Some(2), Some(2), 5),
-    ]);
-    assert_eq!(
-        store.reads().stranded().unwrap(),
-        [Stranded {
-            task_id: task(3),
-            owner_agent_id: Some(agent(1)),
-            delegated_from: Some(asgn(1)),
-        }]
-    );
-}
-
-#[test]
-fn moves_a_stranded_subtask_up_as_delegated_from_none_where_its_parents_names_no_assignment() {
-    let store = holding(&[
-        Row::Task(1, "open", Some(1), None, None, 1),
-        Row::Task(2, "open", Some(2), Some(1), None, 2),
-        Row::Asgn(2, 2, 3, "lead", None, Some("unassigned"), 3),
-        Row::Task(3, "open", Some(3), Some(2), Some(2), 4),
-    ]);
-    // An assignment whose id an older store wrote in a shape this one doesn't read as one.
-    store.execute(&format!(
-        "INSERT INTO assignments (id, task_id, agent_session_id, role, state,
-               created_event_id, updated_event_id)
-             VALUES ('legacy-7', '{}', '{}', 'lead', 'active', 5, 5);
-             UPDATE tasks SET delegated_from = 'legacy-7' WHERE id = '{}';",
-        task(1),
-        agent(2),
-        task(2)
-    ));
-    assert_eq!(
-        store.reads().stranded().map_err(|err| err.to_string()),
-        Ok(vec![Stranded {
-            task_id: task(3),
-            owner_agent_id: Some(agent(2)),
-            delegated_from: None,
-        }])
-    );
-}
-
-#[test]
-fn reads_a_task_as_mail_names_it_and_counts_the_open_ones() {
+fn reads_a_task_as_mail_names_it_and_none_for_no_task() {
     let store = holding(&[
         Row::Task(1, "open", Some(1), None, None, 1),
         Row::Task(2, "done", None, Some(1), None, 2),
-        Row::Task(3, "open", None, Some(1), None, 3),
     ]);
     let reads = store.reads();
     assert_eq!(
@@ -353,9 +244,8 @@ fn reads_a_task_as_mail_names_it_and_counts_the_open_ones() {
                 .unwrap()
                 .map(|t| (t.title, t.owner_agent_id)),
             reads.task(&task(9)).unwrap(),
-            reads.open_task_count().unwrap(),
         ),
-        (Some(("T1".to_owned(), Some(agent(1)))), None, 2)
+        (Some(("T1".to_owned(), Some(agent(1)))), None)
     );
 }
 
@@ -371,26 +261,6 @@ fn reads_the_agents_an_assignment_was_granted_under_nearest_first_across_tasks()
     assert_eq!(
         [3, 2, 1].map(|n| store.reads().granters(&asgn(n)).unwrap()),
         [vec![agent(2), agent(1)], vec![agent(1)], vec![]]
-    );
-}
-
-#[test]
-fn finds_each_active_assignment_under_others_however_deep_past_ended_ones() {
-    let store = holding(&[
-        Row::Task(1, "open", None, None, None, 1),
-        Row::Asgn(1, 1, 1, "coordinator", None, None, 2),
-        Row::Asgn(2, 1, 2, "lead", Some(1), Some("unassigned"), 3),
-        Row::Asgn(3, 1, 3, "worker", Some(2), None, 4),
-        Row::Asgn(4, 1, 4, "reviewer", Some(1), None, 5),
-        Row::Asgn(5, 1, 2, "worker", None, None, 6),
-    ]);
-    let ids = |under: &[AssignmentId]| -> Vec<AssignmentId> {
-        let found = store.reads().active_under(under).unwrap();
-        found.into_iter().map(|a| a.id).collect()
-    };
-    assert_eq!(
-        [ids(&[asgn(1)]), ids(&[asgn(2), asgn(5)]), ids(&[])],
-        [vec![asgn(3), asgn(4)], vec![asgn(3)], vec![]]
     );
 }
 

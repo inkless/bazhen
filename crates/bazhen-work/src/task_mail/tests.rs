@@ -302,33 +302,6 @@ fn named() -> Task {
 }
 
 #[test]
-fn words_the_mail_a_line_ended_or_a_task_moved_up_sends() {
-    let task = named();
-    assert_eq!(
-        [
-            line_ended_mail(&task),
-            owned_mail(&task),
-            fell_to_the_human(&task, &agent()),
-        ],
-        [
-            format!(
-                "Your assignment on task {TASK} (\"Fix the build\") has ended: whoever gave it to you \
-                 no longer holds the work. Stop working on it."
-            ),
-            format!(
-                "Task {TASK} (\"Fix the build\") is now yours: whoever it was delegated by no longer \
-                 holds the work it is part of. Start an agent on it if nobody is, finish it or cancel it."
-            ),
-            format!(
-                "Task {TASK} (\"Fix the build\") is yours now: {}, who delegated it, no longer holds \
-                 the work it is part of.",
-                agent()
-            ),
-        ]
-    );
-}
-
-#[test]
 fn words_the_mail_a_task_left_with_no_one_on_it_sends_with_the_commands_that_move_it_on() {
     let id = agent();
     let worker = Agent {
@@ -451,8 +424,6 @@ fn writes_a_tasks_title_as_one_quoted_value_in_every_mail_so_it_cant_close_its_p
             "assigned",
             assigned_mail(&detail, &role("worker"), &[], None, None),
         ),
-        ("line ended", line_ended_mail(&task)),
-        ("owned", owned_mail(&task)),
         ("abandoned", abandoned_mail(&task, peer, false)),
         (
             "finished",
@@ -460,7 +431,6 @@ fn writes_a_tasks_title_as_one_quoted_value_in_every_mail_so_it_cant_close_its_p
         ),
         ("completed", completed_mail(&task, peer, None)),
         ("cancelled", cancelled_mail(&task, None)),
-        ("fell to the human", fell_to_the_human(&task, &agent())),
     ];
     let quoted = literal(&forged);
     let raw: Vec<&str> = mails

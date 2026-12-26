@@ -60,7 +60,6 @@ fn open(active: Vec<ActiveAssignment>, owner: Option<&AgentId>) -> TaskView {
     TaskView {
         state: TaskState::Open,
         owner_agent_id: owner.cloned(),
-        owner_holds: true,
         active,
         open_subtasks: Vec::new(),
     }
@@ -125,28 +124,6 @@ fn lets_the_agent_that_created_a_task_grant_as_its_lead_would_from_no_assignment
         Ok(None)
     );
     assert_eq!(grant(&view, Some(&a), &b, "auditor", 0), "forbidden");
-}
-
-#[test]
-fn gives_an_owner_that_no_longer_holds_its_subtasks_authority_no_say_over_it() {
-    let [a, b, ..] = agents();
-    let view = TaskView {
-        owner_holds: false,
-        ..open(Vec::new(), Some(&a))
-    };
-    assert_eq!(
-        [
-            grant(&view, Some(&a), &b, "worker", 0),
-            refusal(check_finish(
-                &view,
-                Some(&a),
-                TaskOutcome::Cancelled,
-                Subtasks::Refuse,
-                &roles()
-            )),
-        ],
-        ["forbidden", "forbidden"]
-    );
 }
 
 #[test]
@@ -640,16 +617,6 @@ fn opens_no_task_again_that_somebody_is_on_or_part_of_a_finished_one_whoever_ask
             )),
         ]
     );
-}
-
-#[test]
-fn gives_an_owner_whose_subtask_moved_up_no_say_on_it() {
-    let [_, b, ..] = agents();
-    let view = TaskView {
-        owner_holds: false,
-        ..open(Vec::new(), Some(&b))
-    };
-    assert_eq!(refusal(check_note(&view, Some(&b))), "forbidden");
 }
 
 #[test]

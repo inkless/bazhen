@@ -1,7 +1,6 @@
 //! What the task verbs read of tasks and assignments to decide and to tell, as the TypeScript store
 //! read them: a task as its checks see it, a task in full, the line an assignment was granted
-//! under, what is active under one, what stands above a task, its open subtasks, and the subtasks
-//! whose owner no longer holds them.
+//! under, what stands above a task, and its open subtasks.
 //!
 //! The recursive walks end because a parent id only ever names a row that exists when its child
 //! is written, and never changes after: no chain of parents can loop.
@@ -21,17 +20,6 @@ use serde_json::{Map, Value};
 /// What the work layer reads of its own rows, through the gate.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct TaskReads<'a, 'c>(pub(crate) &'a Gated<'c>);
-
-/// An open subtask whose agent owner no longer holds what made it the owner: the assignment it
-/// was delegated under ended, or, delegated as the parent's owner, the parent is no longer its.
-const STRANDED: &str = "t.state = 'open' AND t.owner_agent_id IS NOT NULL
-  AND t.parent_task_id IS NOT NULL
-  AND (
-    (t.delegated_from IS NOT NULL
-      AND (SELECT state FROM assignments WHERE id = t.delegated_from) = 'ended')
-    OR (t.delegated_from IS NULL AND t.owner_agent_id IS NOT
-      (SELECT owner_agent_id FROM tasks WHERE id = t.parent_task_id))
-  )";
 
 const ASSIGNMENT: &str = "SELECT id, task_id AS taskId, agent_session_id AS agentId, role,
     parent_assignment_id AS parentAssignmentId, state, end_reason AS endReason FROM assignments";
@@ -76,24 +64,6 @@ impl From<serde_json::Error> for TaskReadError {
     }
 }
 
-/// A subtask whose owner no longer holds it, with the owner it moves up to: its parent's, and
-/// what made that one the parent's owner.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Stranded {
-    pub(crate) task_id: TaskId,
-    pub(crate) owner_agent_id: Option<AgentId>,
-    pub(crate) delegated_from: Option<AssignmentId>,
-}
-
-/// A stranded row as stored, its parent's `delegated_from` not yet read as an assignment's id.
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct StrandedRow {
-    task_id: TaskId,
-    owner_agent_id: Option<AgentId>,
-    delegated_from: Option<String>,
-}
-
 #[derive(Deserialize)]
 struct AgentRow {
     agent: AgentId,
@@ -109,7 +79,6 @@ struct TaskRow {
 struct ViewRow {
     state: TaskState,
     owner_agent_id: Option<AgentId>,
-    stranded: Option<i64>,
 }
 
 /// A task's row with its brief, note, project and whether it is put off, read in the one statement.
@@ -134,11 +103,8 @@ impl TaskReads<'_, '_> {
     ///
     /// [`TaskReadError`] when a row doesn't read as the protocol's, or `SQLite` fails.
     pub(crate) fn task_view(self, task: &TaskId) -> Result<Option<TaskView>, TaskReadError> {
-        let sql = format!(
-            "SELECT t.state, t.owner_agent_id AS ownerAgentId, ({STRANDED}) AS stranded
-             FROM tasks t WHERE t.id = ?"
-        );
-        let Some(row) = rows::<ViewRow>(self.0, &sql, [task.as_str()])?
+        let sql = "SELECT state, owner_agent_id AS ownerAgentId FROM tasks WHERE id = ?";
+        let Some(row) = rows::<ViewRow>(self.0, sql, [task.as_str()])?
             .into_iter()
             .next()
         else {
@@ -161,7 +127,6 @@ impl TaskReads<'_, '_> {
         Ok(Some(TaskView {
             state: row.state,
             owner_agent_id: row.owner_agent_id,
-            owner_holds: row.stranded != Some(1),
             active: active.into_iter().map(active_of).collect(),
             open_subtasks: open_subtasks
                 .iter()
@@ -184,8 +149,7 @@ impl TaskReads<'_, '_> {
 
     /// Who wrote task `task`'s brief: the agent that made the task, or `None` for the human, who
     /// made it as `human`, as the core and the layer each name the human in a task. It is read
-    /// from who made the task, since the task's owner moves when a subtask moves up, and falls to
-    /// no one when it reaches the human.
+    /// from who made the task, since an earlier daemon moved a subtask to another owner.
     ///
     /// # Errors
     ///
@@ -203,35 +167,6 @@ impl TaskReads<'_, '_> {
         Ok(Some(serde_json::from_value(serde_json::Value::String(
             actor,
         ))?))
-    }
-
-    /// The open subtasks whose owner no longer holds them, oldest first, each with the owner it
-    /// moves up to.
-    ///
-    /// # Errors
-    ///
-    /// [`TaskReadError`] when a row doesn't read as the protocol's, or `SQLite` fails.
-    pub(crate) fn stranded(self) -> Result<Vec<Stranded>, TaskReadError> {
-        let stranded: Vec<StrandedRow> = rows(
-            self.0,
-            &format!(
-                "SELECT t.id AS taskId, p.owner_agent_id AS ownerAgentId,
-                        p.delegated_from AS delegatedFrom
-                 FROM tasks t JOIN tasks p ON p.id = t.parent_task_id WHERE {STRANDED}
-                 ORDER BY t.created_event_id"
-            ),
-            (),
-        )?;
-        // A `delegated_from` that names no assignment moves up as none, as `isId("asgn", ..)`
-        // keeps it, rather than leaving every subtask stranded behind one row.
-        Ok(stranded
-            .into_iter()
-            .map(|row| Stranded {
-                task_id: row.task_id,
-                owner_agent_id: row.owner_agent_id,
-                delegated_from: row.delegated_from.as_deref().and_then(AssignmentId::parse),
-            })
-            .collect())
     }
 
     /// Task `task`'s links, in the order they were added.
@@ -267,20 +202,6 @@ impl TaskReads<'_, '_> {
         Ok(called(short.as_ref(), task))
     }
 
-    /// How many tasks are open, which bounds how many levels a subtask can move up.
-    ///
-    /// # Errors
-    ///
-    /// When `SQLite` fails.
-    pub(crate) fn open_task_count(self) -> rusqlite::Result<u64> {
-        let count: i64 = self.0.query_row(
-            "SELECT count(*) FROM tasks WHERE state = 'open'",
-            [],
-            |row| row.get(0),
-        )?;
-        Ok(u64::try_from(count).unwrap_or(0))
-    }
-
     /// The agents assignment `assignment` was granted under, nearest first, up through every
     /// task.
     ///
@@ -300,52 +221,6 @@ impl TaskReads<'_, '_> {
             [assignment.as_str()],
         )?;
         Ok(rows.into_iter().map(|r| r.agent).collect())
-    }
-
-    /// The active assignments granted under any of `assignments`, however deep, oldest first.
-    ///
-    /// # Errors
-    ///
-    /// [`TaskReadError`] when a row doesn't read as the protocol's, or `SQLite` fails.
-    pub(crate) fn active_under(
-        self,
-        assignments: &[AssignmentId],
-    ) -> Result<Vec<Assignment>, TaskReadError> {
-        if assignments.is_empty() {
-            return Ok(Vec::new());
-        }
-        let marks = vec!["?"; assignments.len()].join(", ");
-        rows(
-            self.0,
-            &format!(
-                "WITH RECURSIVE work_under (id) AS (
-                   SELECT id FROM assignments WHERE parent_assignment_id IN ({marks})
-                   UNION
-                   SELECT a.id FROM assignments a
-                     JOIN work_under ON a.parent_assignment_id = work_under.id
-                 )
-                 {ASSIGNMENT} WHERE state = 'active' AND id IN (SELECT id FROM work_under)
-                 ORDER BY created_event_id"
-            ),
-            rusqlite::params_from_iter(assignments.iter().map(AssignmentId::as_str)),
-        )
-    }
-
-    /// The assignments `event` ended as granted under one it ended, oldest first: those whose line
-    /// it ended.
-    ///
-    /// # Errors
-    ///
-    /// [`TaskReadError`] when a row doesn't read as the protocol's, or `SQLite` fails.
-    pub(crate) fn ended_under(self, event: u64) -> Result<Vec<Assignment>, TaskReadError> {
-        rows(
-            self.0,
-            &format!(
-                "{ASSIGNMENT} WHERE updated_event_id = ? AND end_reason = 'parent_ended'
-                 ORDER BY created_event_id"
-            ),
-            [i64::try_from(event).unwrap_or(i64::MAX)],
-        )
     }
 
     /// A task's open subtasks, however deep, the deepest first, so each can finish before its

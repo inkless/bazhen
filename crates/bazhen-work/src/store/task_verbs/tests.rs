@@ -5,7 +5,7 @@ use bazhen_protocol::task_events::AssignmentEndedReason;
 
 use super::*;
 use crate::store::task_reads::tests::{Held, Row, agent, asgn, holding, role, task};
-use crate::testing::{hides_the_secret, on_store, system};
+use crate::testing::{hides_the_secret, on_store};
 
 fn note(caller: Option<u8>, on: u8, key: &str, text: &str) -> NewNote {
     NewNote {
@@ -71,7 +71,7 @@ impl Held {
     }
 
     /// Each assignment's state and why it ended, in order of its id.
-    fn ends(&self) -> Vec<(String, String)> {
+    fn ends(&self) -> Vec<(String, Option<String>)> {
         self.read(|reads| {
             reads
                 .0
@@ -245,7 +245,7 @@ fn grants_a_role_under_the_assignment_given_and_counts_its_agent_as_having_held_
 }
 
 #[test]
-fn ends_an_assignment_and_those_under_it_and_refuses_one_already_ended() {
+fn ends_an_assignment_and_none_under_it_and_refuses_one_already_ended() {
     let store = holding(&[
         Row::Task(1, "open", None, None, None, 1),
         Row::Asgn(1, 1, 1, "lead", None, None, 2),
@@ -260,8 +260,8 @@ fn ends_an_assignment_and_those_under_it_and_refuses_one_already_ended() {
         (store.ends(), store.event(event).1),
         (
             vec![
-                ("ended".to_owned(), "unassigned".to_owned()),
-                ("ended".to_owned(), "parent_ended".to_owned()),
+                ("ended".to_owned(), Some("unassigned".to_owned())),
+                ("active".to_owned(), None),
             ],
             agent(3).as_str().to_owned()
         )
@@ -276,7 +276,7 @@ fn ends_an_assignment_and_those_under_it_and_refuses_one_already_ended() {
 }
 
 #[test]
-fn finishes_a_task_with_its_note_ending_those_on_it_and_under_them_and_refuses_it_finished() {
+fn finishes_a_task_with_its_note_ending_those_on_it_and_none_under_them_and_refuses_it_finished() {
     let store = holding(&[
         Row::Task(1, "open", None, None, None, 1),
         Row::Asgn(1, 1, 1, "lead", None, None, 2),
@@ -302,8 +302,8 @@ fn finishes_a_task_with_its_note_ending_those_on_it_and_under_them_and_refuses_i
         (store.ends(), state, note, store.event(event).1),
         (
             vec![
-                ("ended".to_owned(), "task_finished".to_owned()),
-                ("ended".to_owned(), "parent_ended".to_owned()),
+                ("ended".to_owned(), Some("task_finished".to_owned())),
+                ("active".to_owned(), None),
             ],
             "done".to_owned(),
             Some("shipped".to_owned()),
@@ -438,45 +438,6 @@ fn keeps_what_to_change_as_a_note_of_whoever_opened_the_task_and_no_agent_s_head
             .unwrap()
     });
     assert_eq!(headlines, 0);
-}
-
-#[test]
-fn moves_a_task_to_another_owner_as_the_doing_of_whoever_writes() {
-    let store = holding(&tasks());
-    let moved = |held: &Held| {
-        held.read(|reads| {
-            reads
-                .0
-                .query_row(
-                    "SELECT owner_agent_id, delegated_from FROM tasks WHERE id = ?",
-                    [task(1).as_str()],
-                    |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)),
-                )
-                .unwrap()
-        })
-    };
-    let by_system = store
-        .daemon
-        .runtime
-        .block_on(
-            system(&store.daemon)
-                .write(|tx| change_owner(tx, &task(1), Some(agent(3)), Some(asgn(1)))),
-        )
-        .unwrap()
-        .unwrap();
-    assert_eq!(
-        (moved(&store), store.event(by_system).1),
-        (
-            (agent(3).as_str().to_owned(), asgn(1).as_str().to_owned()),
-            "system".to_owned()
-        )
-    );
-    let by_caller = store
-        .writing(Some(2), |tx| {
-            change_owner(tx, &task(1), Some(agent(4)), Some(asgn(1)))
-        })
-        .unwrap();
-    assert_eq!(store.event(by_caller).1, agent(2).as_str());
 }
 
 #[test]

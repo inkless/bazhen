@@ -957,13 +957,15 @@ the first message the agent sends back after yours reached it: one it wrote befo
 yours. Only the agent that sent a message may wait for its reply.
 
 Each wait exits 0 when it happened; 1 when it can't now, as when the agent ended otherwise, the task
-was cancelled, or the last agent on the task closed or failed to start; 4 when a `--reply` message
-bounced; 5 when `--timeout` ran out first (60 s unless given, and at least 1 s), counting the time
-to find the name and to send; and 3 when no daemon is running. While the daemon is away it tries
-again until it is back or the timeout runs out. `--json` prints the daemon's whole answer. A caller
-may wait on any agent, shell or task it can read in `/v1/state`, and is told nothing more than that
-shows, and may hold up to 64 waits at once. `bazhen shells wait <shell> <state>|ended` waits on a
-shell the same way.
+was cancelled, or the last agent on the task closed or failed to start. A wait for `idle`, `ready`
+or `running` exits 1 too once the agent's program is gone, and one for `idle` once its turn failed
+or its usage limit is used up: it prints which, and what the agent needs to go on. A wait exits 4
+when a `--reply` message bounced; 5 when `--timeout` ran out first (60 s unless given, and at least
+1 s), counting the time to find the name and to send; and 3 when no daemon is running. While the
+daemon is away it tries again until it is back or the timeout runs out. `--json` prints the daemon's
+whole answer. A caller may wait on any agent, shell or task it can read in `/v1/state`, and is told
+nothing more than that shows, and may hold up to 64 waits at once. `bazhen shells wait <shell>
+<state>|ended` waits on a shell the same way.
 
 Roles are configuration. Bazhen ships three, lead, worker and reviewer, each a
 Markdown file whose front matter says which roles it may hand on (`grants`), whether a task has
@@ -1071,11 +1073,12 @@ longer limits an agent that owns a task, which grants what lead grants: to limit
 `lead.md`. `bazhen roles` notes such a file. An agent whose role grants something runs the task: its `done` finishes it. One
 whose role grants nothing finishes it only when no one else is on it, and until then only its own
 part, with its note kept on the task, so a role file that drops a role's grants also takes away its
-say over the task. Ending an assignment ends everything granted under it. When the last agent on a
-task is closed or fails to start, the agent that owns the task is mailed that no one is on it, with
-the command that starts another, unless it closed that agent itself. Every agent
-Bazhen launches is told these commands as it starts, beside its harness's own instructions. When a
-subtask falls to you, it shows in your inbox; a finished task shows in the list of tasks.
+say over the task. Closing an agent ends its own work and no one else's: the agents a closed lead
+started stay on their parts, and the agent that leads the task next is mailed when each part is
+done. When the last agent on a task is closed or fails to start, the agent that owns the task is
+mailed that no one is on it, with the command that starts another, unless it closed that agent
+itself. Every agent Bazhen launches is told these commands as it starts, beside its harness's own
+instructions. A finished task shows in the list of tasks.
 
 **Who is asking.** Inside an agent, the CLI says which agent it is, by `BAZHEN_AGENT_ID` and the
 token in `BAZHEN_AGENT_AUTH_FILE`, over the daemon's 0600 Unix socket, the one in `BAZHEN_SOCKET`:

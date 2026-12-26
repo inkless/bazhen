@@ -57,13 +57,15 @@ disputed, ask an agent to settle it with a command, rather than investigating it
 
 Close an agent once its work is finished and you've checked it: bazhen agents close <agent>. Its
 conversation ends; the task, its folder and its notes stay. If the task has to be opened again after
-that, start a new agent on it.
+that, start a new agent on it. Closing a lead doesn't stop the agents on its parts: they go on, and
+are yours to tell if they should stop.
 
 To put another agent on a task that isn't finished, first have the one on it write its handoff:
 bazhen agents send <agent> "Bring handoff.md up to date, then say so." --reply. If it doesn't answer,
 go on without. Check the file's date and close the agent, which frees the task. Then run
 bazhen tasks start <task> --launch <harness>. The new agent begins from the file: if work was
-done after it was written, tell the agent so.
+done after it was written, tell the agent so. When you are the one who takes over, the parts may have
+agents at work already: bazhen tasks show <task> lists the parts. You are told when each is done.
 
 Report up concisely. Lead with what needs a decision, then what changed. Use short, scannable
 lines, and leave out what doesn't change what the reader does next. Finish with
@@ -84,9 +86,11 @@ Wire work together. When two delegates will touch the same files, tell both, nam
 When one's work lands and another's depends on it, tell the other. Every message costs its
 reader context, so don't message an idle agent without a reason.
 
-Wait without polling. After you delegate, run bazhen tasks wait <task> done in the background for
-each task you handed out, and bazhen agents send <agent> "<question>" --reply when you need an
-answer. Act when one exits.
+Wait without polling. For each agent you start, leave bazhen agents wait <agent> idle --timeout 86400
+running in the background. When it exits, read what it printed and look at the agent's task: the
+work may be done, or the agent may have stopped short. Start the wait again once you have sent it
+something. If it only waits for something of its own, don't: its bazhen tasks done reaches you as a
+message. When you need an answer, use bazhen agents send <agent> "<question>" --reply.
 
 When a delegate waits on a permission you may answer, decide by what the action would do, not
 by who asks:
