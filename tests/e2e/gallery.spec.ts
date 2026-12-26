@@ -1268,6 +1268,28 @@ test("a terminal scrolled back holds its place, counts what comes in, and goes b
   expect(await sentInStory(page)).toBe("");
 });
 
+test("no empty scrollbar stands beside a terminal where scrollbars always show", async ({
+  playwright,
+  baseURL,
+}) => {
+  // The suite's browser hides every scrollbar, so this one is started without that.
+  const browser = await playwright.chromium.launch({ ignoreDefaultArgs: ["--hide-scrollbars"] });
+  try {
+    const page = await browser.newPage(baseURL === undefined ? {} : { baseURL });
+    await drawn(page, "terminal--driving", "dark");
+    const taken = await page.evaluate<{ plain: number; viewport: number }>(`(() => {
+      const room = (el) => el.offsetWidth - el.clientWidth;
+      const plain = document.body.appendChild(document.createElement("div"));
+      plain.style.overflowY = "scroll";
+      return { plain: room(plain), viewport: room(document.querySelector(".xterm-viewport")) };
+    })()`);
+    expect(taken.plain, "this browser shows scrollbars").toBeGreaterThan(0);
+    expect(taken.viewport).toBe(0);
+  } finally {
+    await browser.close();
+  }
+});
+
 /** A story on a touch screen, with the pointer a phone has. */
 async function touchStory(
   browser: Browser,
