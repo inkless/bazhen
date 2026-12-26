@@ -1,4 +1,5 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { type Desktop, type StandIn, expect, standIn, test } from "./desktop.ts";
 
 const servers: StandIn[] = [];
@@ -18,6 +19,13 @@ const isShown = ({ app }: Desktop) =>
 const filters = (pid: number) =>
   Number(/^Seccomp_filters:\s*(\d+)$/m.exec(readFileSync(`/proc/${pid}/status`, "utf8"))?.[1]);
 
+/** The page's process holds a filter that main's, which the container may filter too, doesn't. */
+async function expectSandboxed(running: Desktop) {
+  const main = running.app.process();
+  expect(main.spawnargs).not.toContain("--no-sandbox");
+  expect(filters(await running.pagePid())).toBeGreaterThan(filters(main.pid ?? 0));
+}
+
 const ABSENT = "Bazhen isn't running on this computer.";
 
 test("shows the daemon's page, with nothing of the program's in it", async ({ desktop }) => {
@@ -35,9 +43,7 @@ test("shows the daemon's page, with nothing of the program's in it", async ({ de
 test("keeps the page in Chromium's sandbox", async ({ desktop }) => {
   const { origin } = await serve();
   const running = await desktop.launch(origin);
-  const main = running.app.process();
-  expect(main.spawnargs).not.toContain("--no-sandbox");
-  expect(filters(await running.pagePid())).toBeGreaterThan(filters(main.pid ?? 0));
+  await expectSandboxed(running);
 });
 
 test("draws for the system it is started in, sharp at a fractional scale", async ({
@@ -128,6 +134,35 @@ test("gives the page every key, the browser's own among them", async ({ desktop 
   for (const chord of chords) await page.keyboard.press(chord);
   expect(await page.evaluate(() => globalThis.keys)).toEqual(chords);
   expect([page.url(), running.app.windows().length]).toEqual([`${origin}/`, 1]);
+});
+
+/** Presses Ctrl with each of `keys` as the system would, ahead of the page, and gives its scale. */
+async function pressed({ app, page }: Desktop, ...keys: string[]) {
+  await app.evaluate(({ BrowserWindow }, codes) => {
+    const [window] = BrowserWindow.getAllWindows();
+    for (const keyCode of codes) {
+      for (const type of ["keyDown", "keyUp"] as const) {
+        window?.webContents.sendInputEvent({ type, keyCode, modifiers: ["control"] });
+      }
+    }
+  }, keys);
+  return () => page.evaluate(() => devicePixelRatio);
+}
+
+test("zooms the page on Ctrl with + and -, keeps it for the next start, and undoes it on 0", async ({
+  desktop,
+}) => {
+  const { origin } = await serve();
+  const first = await desktop.launch(origin);
+  const plain = await first.page.evaluate(() => devicePixelRatio);
+  const near = (levels: number) => plain * 1.2 ** levels;
+  await expect.poll(await pressed(first, "=", "=", "=", "-")).toBeCloseTo(near(1), 2);
+  expect(await first.page.evaluate(() => globalThis.keys)).toEqual([]);
+  await first.app.close();
+
+  const second = await desktop.launch();
+  await expect.poll(await pressed(second)).toBeCloseTo(near(1), 2);
+  await expect.poll(await pressed(second, "0")).toBeCloseTo(plain, 2);
 });
 
 test("puts the count in the page's title on its icon, and takes it off", async ({ desktop }) => {
@@ -255,4 +290,21 @@ test("quits when its window closes, whatever the page says", async ({ desktop })
   const ended = app.waitForEvent("close");
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.close());
   await ended;
+});
+
+test("runs as installed, in Chromium's sandbox, from the entry a launcher reads", async ({
+  desktop,
+}) => {
+  const share = desktop.installer("install");
+  const entry = join(share, "applications", "io.github.bazhen.app.desktop");
+  const [, program = ""] = /^Exec="(.*)"$/m.exec(readFileSync(entry, "utf8")) ?? [];
+  const { origin } = await serve();
+  const running = await desktop.launch(origin, program);
+  await expect(running.page.getByRole("heading", { name: "Stand-in" })).toBeVisible();
+  // The page has the desktop's keys by the name its engine goes by.
+  expect(await running.page.evaluate(() => navigator.userAgent)).toMatch(/\bElectron\//);
+  await expectSandboxed(running);
+  await running.app.close();
+  desktop.installer("remove");
+  expect([existsSync(entry), existsSync(program)]).toEqual([false, false]);
 });

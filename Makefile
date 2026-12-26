@@ -465,6 +465,17 @@ desktop-program: ## Download the Electron program apps/electron runs on
 build-desktop: ## Build the desktop window, apps/electron
 	exec node_modules/.bin/tsc -b apps/electron $(value ARGS)
 
+.PHONY: desktop-app
+desktop-app: ## Install the desktop window as an app, for you alone, on Linux or a Mac
+	$(MAKE) desktop-program
+	$(MAKE) build-desktop
+	exec node apps/electron/dist/install/main.js install $(value ARGS)
+
+.PHONY: desktop-app-remove
+desktop-app-remove: ## Take that app away again
+	$(MAKE) build-desktop
+	exec node apps/electron/dist/install/main.js remove $(value ARGS)
+
 # Its windows open on an X server and a Wayland compositor that playwright.config.ts starts.
 .PHONY: test-desktop
 test-desktop: ## The desktop window's suite: a sandbox only

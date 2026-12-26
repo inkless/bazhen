@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { type Server, createServer } from "node:http";
 import { tmpdir } from "node:os";
@@ -100,12 +100,14 @@ export interface Desktop {
 
 /** Starts the app and tells of its windows, in a home of the test's own. */
 export interface Launcher {
-  /** Starts the app, beside a daemon whose page is at `page`, or none. */
-  launch(page?: string): Promise<Desktop>;
+  /** Starts the app, or the one installed at `program`, beside a daemon whose page is at `page`, or none. */
+  launch(page?: string, program?: string): Promise<Desktop>;
   /** Has a daemon run whose page is at `page`, in place of one before it; "older" names no page. */
   daemon(page: string): Promise<void>;
   /** Stops that daemon. */
   stopDaemon(): Promise<void>;
+  /** Installs the app for the test's own home, or removes it, and gives that home's data folder. */
+  installer(what: "install" | "remove"): string;
   /** Starts the app once more beside the running one and waits for that start to end. */
   again(): { readonly status: number | null; readonly said: string };
 }
@@ -156,11 +158,11 @@ export const test = playwrightTest.extend<DesktopOptions & { desktop: Launcher }
     await use({
       daemon: startDaemon,
       stopDaemon,
-      async launch(page) {
+      async launch(page, program) {
         if (page !== undefined) await startDaemon(page);
         const app = await _electron.launch({
-          executablePath: PROGRAM,
-          args: [APP],
+          executablePath: program ?? PROGRAM,
+          args: program === undefined ? [APP] : [],
           chromiumSandbox: true,
           // Or Playwright tells the page the system is light, whatever the app says.
           colorScheme: null,
@@ -175,6 +177,12 @@ export const test = playwrightTest.extend<DesktopOptions & { desktop: Launcher }
         const { status, stderr, error } = spawnSync(PROGRAM, [APP], { env, encoding: "utf8" });
         if (error !== undefined) throw error;
         return { status, said: stderr };
+      },
+      installer(what) {
+        const share = join(home, "share");
+        const script = join(APP, "dist", "install", "main.js");
+        execFileSync(process.execPath, [script, what], { env: { ...env, XDG_DATA_HOME: share } });
+        return share;
       },
     });
     for (const app of started) await app.close();

@@ -383,6 +383,32 @@ A forwarder that adds no such header, such as `ssh -R` or `socat` onto the daemo
 server's port, isn't noticed: with one, set `web.pairing = "always"`. On a machine other people log in to, set
 `web.pairing = "always"` (or `BAZHEN_PAIRING=always`) to require pairing on loopback too.
 
+## The desktop window
+
+`make desktop-app` builds a small app for the Linux or Mac computer you run it on, and installs it
+for you alone, with no `sudo`. On Linux it goes in `~/.local/share` with an entry in your app
+launcher, on a Mac in `~/Applications`. It is a window onto the Bazhen that runs on the same
+computer, which it finds by itself; it starts none, and another computer's Bazhen opens in a browser
+only. It has a browser profile of its own, so where Bazhen asks browsers to pair, it pairs once too. Run the
+command again after an update; `make desktop-app-remove` takes the app away.
+
+What a tab can't have:
+
+|                             | Linux                    | Mac                |
+| --------------------------- | ------------------------ | ------------------ |
+| Start an agent              | Ctrl+Shift+N             | ⌘N                 |
+| New shell beside this agent | Ctrl+Shift+T             | ⌘T                 |
+| Close the shell you're in   | Ctrl+Shift+W             | ⌘W                 |
+| Zoom in, out, back to plain | Ctrl with +, - or 0      | ⌘ with +, - or 0   |
+| Closing the window          | Quits; what runs goes on | Hides it; ⌘Q quits |
+
+Closing a shell asks first while a program runs in it, and never closes an agent. Ctrl+N, Ctrl+T and
+Ctrl+W reach the terminal. `keys.toml` rebinds the first three.
+
+The Mac app is signed by no one, which macOS accepts from an app built on the same Mac. Nothing here
+has been tried on a Mac yet. On Linux the app keeps Chromium's sandbox, so it doesn't start where
+the system refuses that, as Ubuntu 24.04 does to a program without an AppArmor profile.
+
 ## Installing Bazhen as an app on Linux and Windows
 
 In a browser tab on a Linux, Windows or ChromeOS desktop, Ctrl+W, Ctrl+T, Ctrl+N, Ctrl+Shift+W and

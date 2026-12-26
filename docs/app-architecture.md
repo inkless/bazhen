@@ -268,6 +268,15 @@ and no message from the page:
 - On Linux there is no menu, and closing the window quits. On a Mac the menu holds what a Mac app
   can't do without, closing hides the window, and the Dock brings it back. Starting the app again
   brings up the window that is open.
+- The page knows the window by the engine's name in its user agent, and binds three keys there that
+  a tab keeps for itself: start an agent, open a shell, and close the shell the focus is in, Ctrl+Shift
+  with N, T and W on Linux and ⌘ with them on a Mac. The plain Ctrl chords go to the terminal.
+- Main takes the zoom keys ahead of the page, Ctrl or ⌘ with +, - and 0, and Chromium keeps the
+  level for the next start.
+- `make desktop-app` installs it for one user by copying Electron's own folder with the app put
+  in it: on Linux into the data folder, with a launcher entry and an icon, on a Mac as a bundle in
+  `~/Applications`, signed ad hoc. `make desktop-app-remove` takes away what it put there and leaves
+  the pairing. It has no fuses set, no updater and no AppArmor profile.
 
 Its suite, `tests/desktop`, runs it on X11 and on Wayland (`make test-real ARGS=desktop`). Not seen
 yet, and known only from Electron's source and documentation: everything on a Mac, and whether a
