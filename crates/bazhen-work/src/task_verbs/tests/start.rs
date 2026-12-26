@@ -478,6 +478,30 @@ fn launches_it_in_the_role_it_is_started_in_so_it_isnt_sent_that_roles_prompt_ag
 }
 
 #[test]
+fn starts_a_task_that_names_no_preset_on_an_agent_with_none() {
+    let f = fixture();
+    led(&f, "p", &f.to);
+    let mut body = launching("d", "", None);
+    body["launch"] = json!({ "harness": "claude-code" });
+    let answer = create_as(&f, Some(&f.to), &body);
+    let agent = assignee(&f, &answer);
+    let (.., preset) = launched(&f, &agent);
+    let id = answer.1["assignmentId"].as_str().unwrap().to_owned();
+    let held: Option<String> = sql(&f, move |db| {
+        db.query_row("SELECT role FROM assignments WHERE id = ?", [id], |row| {
+            row.get(0)
+        })
+    });
+    let mail = bodies(&f).last().unwrap().clone();
+    let assigned = mail.lines().next().unwrap();
+    assert_eq!(
+        (preset, held, assigned.contains(" as its ")),
+        (None, None, false),
+        "{assigned}"
+    );
+}
+
+#[test]
 fn labels_the_agent_it_launches_with_the_role_and_the_task_it_is_started_on() {
     let f = fixture();
     led(&f, "p", &f.to);

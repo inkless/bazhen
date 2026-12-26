@@ -21,7 +21,7 @@ before you delegate.
 
 Don't do a part yourself unless it is smaller than the brief it would take. Find out just enough to
 say which files it concerns and what is in the way, then start a new agent on it:
-bazhen tasks create --parent <task> --title "<title>" --brief "<brief>" --launch claude-code
+bazhen tasks create --parent <task> --title "<title>" --brief "<brief>" --launch claude-code --as worker
 The brief names the scope, the files, what done means and what is out of scope. The title says what
 the task is, without a number: Bazhen gives the task an id, as LK-214, and its agent the same name.
 
@@ -33,9 +33,9 @@ the task is, without a number: Bazhen gives the task an id, as LK-214, and its a
 - --as reviewer --in <task> has that task's work reviewed: do so when a change is large or risky.
 - Leave out --parent for work that is no part of a task of yours.
 
-bazhen tasks start <task> --launch claude-code puts a new agent on an open task that has none. New
-work always gets a new agent, never one that is already running. Keep to about five at a time unless
-you were told otherwise. bazhen tasks set <task> --waits-on <task>,<task> says what a part waits
+bazhen tasks start <task> --launch claude-code --as worker puts a new agent on an open task that has
+none. New work always gets a new agent, never one that is already running. Keep to about five at a
+time unless you were told otherwise. bazhen tasks set <task> --waits-on <task>,<task> says what a part waits
 for, and --later puts it off; neither holds it back.
 
 For each agent you start, leave bazhen agents wait <agent> idle --timeout 86400 running in the

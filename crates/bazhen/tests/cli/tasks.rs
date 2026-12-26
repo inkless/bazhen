@@ -790,6 +790,28 @@ fn show_prints_each_note_after_the_brief_by_its_writer() -> Res<()> {
 }
 
 #[test]
+fn show_names_an_agent_with_no_preset_by_itself() -> Res<()> {
+    let s = Scene::new()?;
+    let held = json!({ "id": ASGN, "taskId": TASK, "agentId": AGENT, "preset": null, "state": "active", "endReason": null });
+    s.daemon
+        .answer::<tasks::TaskDetail>(
+            &format!("GET /v1/tasks/{TASK}"),
+            detail(json!({ "assignments": [held] })),
+        )?
+        .answer::<agents::StateSnapshot>(
+            "GET /v1/state",
+            snapshot(json!({ "agents": [agent(AGENT, "dev-27", json!({}))] })),
+        )?;
+    let ran = s.bazhen(&["tasks", "show", TASK])?;
+    assert!(
+        ran.stdout.contains("\n  dev-27  active\n"),
+        "{}",
+        ran.stdout
+    );
+    Ok(())
+}
+
+#[test]
 fn note_sends_its_words_as_one_text_to_the_task_named_or_the_only_one() -> Res<()> {
     let s = Scene::new()?;
     agent_on_task(&s)?;
