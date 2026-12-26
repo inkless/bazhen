@@ -56,6 +56,7 @@ use crate::views::{
     ViewClientFrame, ViewResponse, ViewServerFrame,
 };
 use crate::waits::{WaitRequest, WaitResponse};
+use crate::worktrees::{RemoveWorktreeRequest, RemoveWorktreeResponse, WorktreesResponse};
 
 /// A generator of the protocol's dialect: JSON Schema 2020-12, each named type under `$defs`, each
 /// integer's range stated.
@@ -188,6 +189,9 @@ pub fn add_messages(generator: &mut SchemaGenerator) -> Result<Vec<String>, Stri
         generator.subschema_for::<TaskCommandResponse>(),
         generator.subschema_for::<TaskDetail>(),
         generator.subschema_for::<FolderFiles>(),
+        generator.subschema_for::<WorktreesResponse>(),
+        generator.subschema_for::<RemoveWorktreeRequest>(),
+        generator.subschema_for::<RemoveWorktreeResponse>(),
         generator.subschema_for::<UnlinkShellRequest>(),
         generator.subschema_for::<ShellsThemeRequest>(),
         generator.subschema_for::<ShellsThemeResponse>(),
@@ -727,6 +731,7 @@ pub fn verdict(name: &str, body: &[u8]) -> Option<Result<serde_json::Value, Stri
         "PairRequest" => given(edge::<PairRequest>(body)),
         "RelaunchAgentRequest" => given(edge::<RelaunchAgentRequest>(body)),
         "RenameAgentRequest" => given(edge::<RenameAgentRequest>(body)),
+        "RemoveWorktreeRequest" => given(edge::<RemoveWorktreeRequest>(body)),
         "RenameShellRequest" => given(edge::<RenameShellRequest>(body)),
         "ReplyAttentionRequest" => given(edge::<ReplyAttentionRequest>(body)),
         "ResendAttentionRequest" => given(edge::<ResendAttentionRequest>(body)),

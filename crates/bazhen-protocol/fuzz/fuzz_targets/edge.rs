@@ -25,6 +25,7 @@ use bazhen_protocol::views::ReopenNeedRequest;
 use bazhen_protocol::waits::{
     LAYER_WAIT_MAX_BYTES, LAYER_WAIT_MAX_DEPTH, LAYER_WAIT_MAX_FIELDS, WaitCondition, WaitRequest,
 };
+use bazhen_protocol::worktrees::RemoveWorktreeRequest;
 use libfuzzer_sys::fuzz_target;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -98,6 +99,7 @@ fuzz_target!(|body: &[u8]| {
     settled::<CloseShellRequest>(body);
     settled::<RestartShellRequest>(body);
     settled::<RenameShellRequest>(body);
+    settled::<RemoveWorktreeRequest>(body);
     settled::<ShellsThemeRequest>(body);
     settled::<UnlinkShellRequest>(body);
     settled::<CloseAgentRequest>(body);

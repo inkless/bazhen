@@ -342,6 +342,9 @@ export type LinkTaskRequest = z.infer<typeof LinkTaskRequest>;
 export const LinksScriptAnswer = z.object({ id: z.string().regex(new RegExp("^link_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), labels: z.array(z.object({ text: z.string().min(1).max(40), tone: z.enum(["neutral", "accent", "positive", "caution", "attention", "danger"]).optional() })).max(5).optional(), name: z.string().min(1).max(40).nullable().optional() });
 export type LinksScriptAnswer = z.infer<typeof LinksScriptAnswer>;
 
+export const ListedWorktree = z.object({ branch: z.string().optional(), folder: z.string(), keeps: z.array(z.string()), name: z.string(), repository: z.string().optional() });
+export type ListedWorktree = z.infer<typeof ListedWorktree>;
+
 export const MailboxState = z.enum(["queued", "offered", "emitted", "seen", "queued_in_codex", "delivered", "undeliverable"]);
 export type MailboxState = z.infer<typeof MailboxState>;
 
@@ -485,6 +488,12 @@ export type RelaunchRejectedReason = z.infer<typeof RelaunchRejectedReason>;
 
 export const ReloadConfigResponse = z.object({ applied: z.boolean() });
 export type ReloadConfigResponse = z.infer<typeof ReloadConfigResponse>;
+
+export const RemoveWorktreeRequest = z.object({ force: z.boolean().optional() });
+export type RemoveWorktreeRequest = z.infer<typeof RemoveWorktreeRequest>;
+
+export const RemoveWorktreeResponse = z.object({ kept: z.array(z.string()), removed: z.array(z.string()), yours: z.array(z.string()) });
+export type RemoveWorktreeResponse = z.infer<typeof RemoveWorktreeResponse>;
 
 export const ReopenTaskRequest = z.object({ idempotencyKey: z.string().min(1).max(200), note: z.string().optional() });
 export type ReopenTaskRequest = z.infer<typeof ReopenTaskRequest>;
@@ -1043,6 +1052,9 @@ export type ViewOp = z.infer<typeof ViewOp>;
 
 export const WaitCondition = z.discriminatedUnion("on", [z.object({ agentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), on: z.literal("agent"), until: AgentCondition }), z.object({ on: z.literal("shell"), shellId: z.string().regex(new RegExp("^term_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), until: ShellCondition }), z.object({ on: z.literal("task"), taskId: z.string().regex(new RegExp("^(?:task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}|[A-Za-z]{1,4}-[1-9][0-9]{0,8})$")), until: TaskCondition }), z.object({ messageId: z.string().regex(new RegExp("^msg_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), on: z.literal("reply") })]);
 export type WaitCondition = z.infer<typeof WaitCondition>;
+
+export const WorktreesResponse = z.object({ worktrees: z.array(ListedWorktree) });
+export type WorktreesResponse = z.infer<typeof WorktreesResponse>;
 
 export const AgentCard = z.object({ attachCommand: z.string().nullable(), canOpenShell: z.boolean(), commands: z.array(AgentCommand), compactWindowTokens: z.number().int().min(0).max(4294967295).nullable(), cwd: z.string(), environmentId: z.string().regex(new RegExp("^env_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), exit: ExitStatus.nullable(), externalRef: ExternalRef.nullable(), generation: z.number().int().min(0).max(9007199254740991).nullable(), harness: HarnessId, headline: Headline.nullable(), id: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), labels: Labels, lastStartedAt: Timestamp.nullable(), launchedBy: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable(), launchedByLabel: z.string().nullable(), launcher: LauncherName.nullable(), model: ModelName.nullable(), name: z.string(), needsRestart: NeedsRestart.nullable(), permissionMode: PermissionMode.nullable(), project: z.string(), promptChanged: z.boolean(), resumable: z.boolean(), startRequestedAt: Timestamp.nullable(), starting: StartDetail.nullable(), state: AgentState, terminalId: z.string().regex(new RegExp("^term_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable(), terminalState: TerminalState.nullable(), theme: TuiTheme, themes: z.array(TuiTheme) });
 export type AgentCard = z.infer<typeof AgentCard>;

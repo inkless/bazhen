@@ -79,6 +79,9 @@ use bazhen_protocol::views::{
 };
 use bazhen_protocol::waits::{AgentCondition, ShellCondition, WaitRequest, WaitResponse};
 use bazhen_protocol::wire;
+use bazhen_protocol::worktrees::{
+    RemoveWorktreeRequest, RemoveWorktreeResponse, WorktreesResponse,
+};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -200,6 +203,9 @@ const MESSAGES: &[Message] = &[
     message("TaskCommandResponse", read::<TaskCommandResponse>),
     message("TaskDetail", read::<TaskDetail>),
     message("FolderFiles", read::<FolderFiles>),
+    message("WorktreesResponse", read::<WorktreesResponse>),
+    message("RemoveWorktreeRequest", at_edge::<RemoveWorktreeRequest>),
+    message("RemoveWorktreeResponse", read::<RemoveWorktreeResponse>),
     message("TerminalScreen", read::<TerminalScreen>),
     message("ShellsThemeRequest", at_edge::<ShellsThemeRequest>),
     message("ShellsThemeResponse", read::<ShellsThemeResponse>),

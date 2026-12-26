@@ -1,0 +1,118 @@
+[
+  {
+    "name": "example 1",
+    "wire": {
+      "worktrees": [
+        {
+          "name": "LK-214",
+          "folder": "/home/me/.bazhen/worktrees/LK-214/shop",
+          "repository": "/home/me/src/shop",
+          "branch": "LK-214",
+          "keeps": [
+            "main doesn't have 2 commits of LK-214"
+          ]
+        },
+        {
+          "name": "LK-9",
+          "folder": "/home/me/.bazhen/worktrees/LK-9/shop",
+          "keeps": []
+        }
+      ]
+    },
+    "parsed": {
+      "worktrees": [
+        {
+          "name": "LK-214",
+          "folder": "/home/me/.bazhen/worktrees/LK-214/shop",
+          "repository": "/home/me/src/shop",
+          "branch": "LK-214",
+          "keeps": [
+            "main doesn't have 2 commits of LK-214"
+          ]
+        },
+        {
+          "name": "LK-9",
+          "folder": "/home/me/.bazhen/worktrees/LK-9/shop",
+          "keeps": []
+        }
+      ]
+    }
+  },
+  {
+    "name": "example 2",
+    "wire": {
+      "worktrees": []
+    },
+    "parsed": {
+      "worktrees": []
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "wire": {
+      "worktrees": [
+        {
+          "name": "LK-214",
+          "folder": "/home/me/.bazhen/worktrees/LK-214/shop",
+          "repository": "/home/me/src/shop",
+          "branch": "LK-214",
+          "keeps": [
+            "main doesn't have 2 commits of LK-214"
+          ],
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
+        },
+        {
+          "name": "LK-9",
+          "folder": "/home/me/.bazhen/worktrees/LK-9/shop",
+          "keeps": [],
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
+        }
+      ],
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "worktrees": [
+        {
+          "name": "LK-214",
+          "folder": "/home/me/.bazhen/worktrees/LK-214/shop",
+          "repository": "/home/me/src/shop",
+          "branch": "LK-214",
+          "keeps": [
+            "main doesn't have 2 commits of LK-214"
+          ]
+        },
+        {
+          "name": "LK-9",
+          "folder": "/home/me/.bazhen/worktrees/LK-9/shop",
+          "keeps": []
+        }
+      ]
+    }
+  },
+  {
+    "name": "example 2, with a field no version defines in each of its objects",
+    "wire": {
+      "worktrees": [],
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "worktrees": []
+    }
+  }
+]

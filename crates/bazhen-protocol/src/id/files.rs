@@ -819,6 +819,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/ListedLauncher.json"),
     ),
     (
+        "ListedWorktree.json",
+        include_str!("../../../../packages/protocol/schema/ListedWorktree.json"),
+    ),
+    (
         "MailboxState.json",
         include_str!("../../../../packages/protocol/schema/MailboxState.json"),
     ),
@@ -1121,6 +1125,14 @@ pub(super) const FILES: &[(&str, &str)] = &[
     (
         "ReloadConfigResponse.json",
         include_str!("../../../../packages/protocol/schema/ReloadConfigResponse.json"),
+    ),
+    (
+        "RemoveWorktreeRequest.json",
+        include_str!("../../../../packages/protocol/schema/RemoveWorktreeRequest.json"),
+    ),
+    (
+        "RemoveWorktreeResponse.json",
+        include_str!("../../../../packages/protocol/schema/RemoveWorktreeResponse.json"),
     ),
     (
         "RenameAgentRequest.json",
@@ -1637,6 +1649,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
     (
         "Web.json",
         include_str!("../../../../packages/protocol/schema/Web.json"),
+    ),
+    (
+        "WorktreesResponse.json",
+        include_str!("../../../../packages/protocol/schema/WorktreesResponse.json"),
     ),
     (
         "events.json",

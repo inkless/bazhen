@@ -1,0 +1,40 @@
+[
+  {
+    "name": "example 1",
+    "wire": {
+      "removed": ["Removed /home/me/.bazhen/worktrees/LK-214/shop and its branch LK-214."],
+      "kept": ["/home/me/.bazhen/worktrees/LK-214/other stays: 1 change in it isn't committed"],
+      "yours": ["/home/me/.bazhen/worktrees/LK-214/third"]
+    }
+  },
+  {
+    "name": "example 2",
+    "wire": {
+      "removed": [],
+      "kept": [],
+      "yours": []
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "wire": {
+      "removed": ["Removed /home/me/.bazhen/worktrees/LK-214/shop and its branch LK-214."],
+      "kept": ["/home/me/.bazhen/worktrees/LK-214/other stays: 1 change in it isn't committed"],
+      "yours": ["/home/me/.bazhen/worktrees/LK-214/third"],
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "example 2, with a field no version defines in each of its objects",
+    "wire": {
+      "removed": [],
+      "kept": [],
+      "yours": [],
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  }
+]

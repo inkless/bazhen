@@ -71,6 +71,9 @@ use bazhen_protocol::views::{
 };
 use bazhen_protocol::waits::{AgentCondition, ShellCondition, WaitRequest, WaitResponse};
 use bazhen_protocol::wire;
+use bazhen_protocol::worktrees::{
+    RemoveWorktreeRequest, RemoveWorktreeResponse, WorktreesResponse,
+};
 use schemars::JsonSchema;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -505,6 +508,15 @@ const MESSAGES: &[(&str, RoundTrip)] = &[
     ("TaskCommandResponse", round_trips::<TaskCommandResponse>),
     ("TaskDetail", round_trips::<TaskDetail>),
     ("FolderFiles", round_trips::<FolderFiles>),
+    ("WorktreesResponse", round_trips::<WorktreesResponse>),
+    (
+        "RemoveWorktreeRequest",
+        round_trips_at_edge::<RemoveWorktreeRequest>,
+    ),
+    (
+        "RemoveWorktreeResponse",
+        round_trips::<RemoveWorktreeResponse>,
+    ),
     (
         "UnlinkShellRequest",
         round_trips_at_edge::<UnlinkShellRequest>,

@@ -42,6 +42,7 @@ use crate::text::{
 };
 use crate::views::ReopenNeedRequest;
 use crate::waits::WaitRequest;
+use crate::worktrees::RemoveWorktreeRequest;
 
 /// The most code points an idempotency key has.
 pub const IDEMPOTENCY_KEY_MAX_CHARS: usize = 200;
@@ -599,6 +600,12 @@ impl EdgeCheck for UnlinkShellRequest {
 impl EdgeCheck for ShellsThemeRequest {
     fn checked(self) -> Result<Self, Refused> {
         keyed(&self.idempotency_key)?;
+        Ok(self)
+    }
+}
+
+impl EdgeCheck for RemoveWorktreeRequest {
+    fn checked(self) -> Result<Self, Refused> {
         Ok(self)
     }
 }
