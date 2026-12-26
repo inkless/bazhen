@@ -52,6 +52,27 @@ describe("RenameAgent", () => {
     expect([asked, problem()]).toEqual([[], expect.stringContaining("1 to 40")]);
   });
 
+  it("drops one @ typed before the name, and no more", async () => {
+    const asked: string[] = [];
+    const said: unknown[] = [];
+    for (const typed of ["@wren", "@@wren", "@"]) {
+      draw(
+        RenameAgent,
+        renaming({
+          onRename: (name) => {
+            asked.push(name);
+            return Promise.resolve(null);
+          },
+        }),
+      );
+      await rename(typed);
+      said.push(problem());
+      clear();
+    }
+    const rule = expect.stringContaining("1 to 40");
+    expect([asked, said]).toEqual([["wren"], [undefined, rule, rule]]);
+  });
+
   it("warns of the session's old name only for Claude Code", () => {
     const notes = (["claude-code", "codex"] as const).map((harness) => {
       const { box } = draw(RenameAgent, renaming({ harness }));

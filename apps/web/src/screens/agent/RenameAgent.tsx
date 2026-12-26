@@ -6,9 +6,9 @@ export type RenameAgentProps = Pick<RenameProps<string>, "name" | "onRename"> & 
   harness: HarnessId;
 };
 
-/** Reads what was typed as an agent's name, or says why it can't be one. */
+/** Reads what was typed as an agent's name, less an `@` before it, or says why it can't be one. */
 export function checkAgentName(typed: string): Checked<string> {
-  const asked = AgentName.safeParse(typed);
+  const asked = AgentName.safeParse(typed.replace(/^@/, ""));
   if (asked.success) return { name: asked.data };
   return { problem: asked.error.issues[0]?.message ?? "That isn't a name an agent can have." };
 }
