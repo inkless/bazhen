@@ -7,11 +7,11 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use bazhen::bazhen_protocol::agents::{self, PermissionMode};
-use bazhen::bazhen_protocol::mail;
 use bazhen::bazhen_protocol::tools::{AGENT_TOOLS, tools_for};
+use bazhen::bazhen_protocol::{daemon, mail};
 use serde_json::{Value, json};
 
-use crate::support::fixtures::{AGENT, MSG, OTHER, agent, snapshot};
+use crate::support::fixtures::{AGENT, MSG, OTHER, TASK, agent, health, snapshot};
 use crate::support::{FakeDaemon, Ran, Received, Res, Running, Scene};
 
 const THREAD: &str = "01a1e0f0-593e-7ae1-9d31-769db26227fc";
@@ -321,6 +321,41 @@ fn a_refused_verb_answers_with_what_the_cli_prints_as_an_error() -> Res<()> {
     )?;
     assert_eq!(cli.code, 2);
     assert_eq!(served.tool(1)?, (cli.stderr.trim_end().to_owned(), true));
+    Ok(())
+}
+
+/// An agent's tools are of the build that started it, so after an update it is the agent that has
+/// to start again: told to restart Bazhen, it would stop every other agent's daemon for nothing.
+#[test]
+fn tells_an_agent_whose_tools_are_another_builds_to_start_again_and_names_no_stop() -> Res<()> {
+    let s = Scene::new()?;
+    bound(&s, AGENT)?;
+    s.daemon.answer::<daemon::HealthResponse>(
+        "GET /v1/health",
+        health(json!({ "protocolId": "f".repeat(64) })),
+    )?;
+    let start = json!({ "task": TASK, "launch": "codex" });
+    let served = serve(
+        &s,
+        Some("ask"),
+        &[
+            call(1, Some(THREAD), "presets_list", &json!({})),
+            call(2, Some(THREAD), "tasks_start", &start),
+        ],
+        &[],
+    )?;
+    let says = "this agent's tools are of another build of Bazhen than the daemon: start the agent \
+                again; Bazhen itself needs no restart";
+    assert_eq!(
+        [served.tool(1)?, served.tool(2)?],
+        [
+            (
+                format!("/v1/presets: HTTP 404: 404 Not Found\n{says}"),
+                true
+            ),
+            (says.to_owned(), true),
+        ]
+    );
     Ok(())
 }
 

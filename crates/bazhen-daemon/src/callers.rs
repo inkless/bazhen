@@ -431,6 +431,8 @@ pub(crate) const AGENT_OPEN: &[(&str, &str)] = &[
     ("GET", "/v1/terminals/:id/screen"),
     // Agents edit the file too. What the human confirms, they still confirm.
     ("POST", "/v1/config/apply"),
+    ("POST", "/v1/daemon/stop"),
+    ("POST", "/v1/daemon/env"),
     ("POST", "/v1/agents"),
     ("POST", "/v1/agents/:id/messages"),
     ("POST", "/v1/agents/:id/rename"),
@@ -460,8 +462,6 @@ pub(crate) const HUMANS_ONLY: &[(&str, &str)] = &[
     ("/v1/devices", "list paired devices"),
     ("/v1/keys", "read the human's key bindings"),
     ("/v1/devices/:id/revoke", "revoke a device"),
-    ("/v1/daemon/stop", "stop the daemon"),
-    ("/v1/daemon/env", "replace the agents' environment"),
     ("/v1/attention/:id/answer", "answer an attention item"),
     ("/v1/attention/:id/reply", "reply to an attention item"),
     ("/v1/attention/:id/dismiss", "dismiss an attention item"),
@@ -1878,8 +1878,8 @@ mod tests {
             thread.finish();
         }
 
-        /// The answers `store` gives an agent 1's process and the human's, each asking to stop
-        /// the daemon and who it is, and a caller presenting agent 1's token, then a stale one.
+        /// The answers `store` gives an agent 1's process and the human's, each asking for
+        /// the human's key bindings and who it is, and a caller presenting agent 1's token, then a stale one.
         fn placed(store: &Writer) -> Vec<(u16, Value)> {
             let agents = || Some(reading(Ok(peer(5000, &[100, 10, 1], None))));
             let humans = || Some(reading(Ok(peer(5000, &[1], None))));
@@ -1888,14 +1888,7 @@ mod tests {
                 "uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu",
             );
             vec![
-                ask(
-                    router(store, agents()),
-                    "POST",
-                    "/v1/daemon/stop",
-                    &[],
-                    None,
-                    true,
-                ),
+                ask(router(store, agents()), "GET", "/v1/keys", &[], None, true),
                 ask(
                     router(store, agents()),
                     "GET",
@@ -1920,14 +1913,7 @@ mod tests {
                     None,
                     true,
                 ),
-                ask(
-                    router(store, humans()),
-                    "POST",
-                    "/v1/daemon/stop",
-                    &[],
-                    None,
-                    true,
-                ),
+                ask(router(store, humans()), "GET", "/v1/keys", &[], None, true),
                 ask(
                     router(store, None),
                     "GET",
@@ -1949,9 +1935,9 @@ mod tests {
 
         /// Once the store's files are removed from under the daemon, no reader can open them, and
         /// each caller is placed as it was before through the writer's connection, which holds
-        /// them open: an agent is still refused the human's stop, and the human may stop it.
+        /// them open: an agent is still refused what is the human's, and the human is answered it.
         #[test]
-        fn places_each_caller_as_before_once_the_stores_files_are_removed_and_lets_only_the_human_stop()
+        fn places_each_caller_as_before_once_the_stores_files_are_removed_and_gives_only_the_human_theirs()
          {
             let (dir, store, thread) = daemon();
             let before = placed(&store);
@@ -1979,14 +1965,14 @@ mod tests {
                         refused(
                             "forbidden",
                             &format!(
-                                "an agent can't stop the daemon: the caller, pid 5000, was \
+                                "an agent can't read the human's key bindings: the caller, pid 5000, was \
                                  started from {}'s terminal",
                                 one.as_str()
                             )
                         ),
                         (200, json!({ "agentId": one.as_str() })),
                         (200, json!({ "agentId": null })),
-                        (200, json!({})),
+                        (200, json!({ "app": [], "problems": [], "terminal": [] })),
                         (200, json!({ "agentId": one.as_str() })),
                         refused("forbidden", "the agent token is no live agent's"),
                     ]
@@ -2089,8 +2075,8 @@ mod tests {
 
         /// A new store made at the store's path, as a second daemon or a reinstall makes one,
         /// opens and reads without error, and knows no live terminal: each caller is still placed
-        /// as before, from the store the writer opened, so an agent is still refused the human's
-        /// stop, and health says the file at the path isn't the store. Until then each was placed
+        /// as before, from the store the writer opened, so an agent is still refused what
+        /// is the human's, and health says the file at the path isn't the store. Until then each was placed
         /// through a reader of its own, not the writer's connection.
         #[test]
         fn places_each_caller_as_before_once_a_new_store_is_made_at_its_path() {
@@ -2202,12 +2188,12 @@ mod tests {
         /// taking them for junk might, leave the file at its path the writer's, holding only what
         /// was checkpointed into it. The daemon's own readers share the writer's index of the log,
         /// so a reader opened since fails rather than reading the file alone: an agent whose
-        /// terminal was recorded after is still refused the human's stop, placed from the
+        /// terminal was recorded after is still refused what is the human's, placed from the
         /// writer's rows, and health says the store can't be read. It pins that fallback; a file
         /// reading older than the store is pinned by
         /// `places_each_caller_as_before_from_a_file_at_its_path_older_than_the_store`.
         #[test]
-        fn refuses_an_agent_the_stop_once_the_stores_write_ahead_log_is_removed() {
+        fn refuses_an_agent_the_humans_routes_once_the_stores_write_ahead_log_is_removed() {
             let (dir, store, thread) = daemon();
             let three = agent('3');
             // Agent 3 and its terminal, recorded once the store had opened, so in its log alone;
@@ -2227,26 +2213,19 @@ mod tests {
                 ))
                 .unwrap();
             commit_one(&store);
-            let stop = || {
+            let asks = || {
                 let agents = Some(reading(Ok(peer(5000, &[300, 30, 1], None))));
-                ask(
-                    router(&store, agents),
-                    "POST",
-                    "/v1/daemon/stop",
-                    &[],
-                    None,
-                    true,
-                )
+                ask(router(&store, agents), "GET", "/v1/keys", &[], None, true)
             };
-            let before = stop();
+            let before = asks();
             for file in ["bazhen.db-wal", "bazhen.db-shm"] {
                 std::fs::remove_file(dir.path().join(file)).unwrap();
             }
-            let after = stop();
+            let after = asks();
             let agents = refused(
                 "forbidden",
                 &format!(
-                    "an agent can't stop the daemon: the caller, pid 5000, was started from {}'s \
+                    "an agent can't read the human's key bindings: the caller, pid 5000, was started from {}'s \
                      terminal",
                     three.as_str()
                 ),
@@ -2259,10 +2238,10 @@ mod tests {
         }
 
         /// A store neither a reader nor the writer's connection can read places nobody: every
-        /// caller is told so, the human asking to stop included, and none is let through as the
+        /// caller is told so, the human included, and none is let through as the
         /// human, whether the writer has closed or reads the store and fails.
         #[test]
-        fn places_nobody_while_no_connection_can_read_the_store_the_humans_stop_included() {
+        fn places_nobody_while_no_connection_can_read_the_store_the_human_included() {
             let (dir, failing, thread) = daemon();
             rusqlite::Connection::open(dir.path().join("bazhen.db"))
                 .unwrap()
@@ -2301,6 +2280,7 @@ mod tests {
                 ("GET", "/v1/state"),
                 ("GET", "/v1/caller"),
                 ("POST", "/v1/tasks"),
+                ("POST", "/v1/daemon/stop"),
                 ("GET", "/v1/nowhere"),
                 ("GET", "/v1"),
             ] {
@@ -2311,17 +2291,10 @@ mod tests {
                 );
             }
             assert_eq!(
-                ask(
-                    router(&store, None),
-                    "POST",
-                    "/v1/daemon/stop",
-                    &stale,
-                    None,
-                    false
-                ),
+                ask(router(&store, None), "GET", "/v1/keys", &stale, None, false),
                 refused(
                     "forbidden",
-                    &format!("an agent can't stop the daemon: {reason}")
+                    &format!("an agent can't read the human's key bindings: {reason}")
                 )
             );
             assert_eq!(
@@ -2334,6 +2307,27 @@ mod tests {
                     false
                 ),
                 refused("forbidden", reason)
+            );
+            thread.finish();
+        }
+
+        #[test]
+        fn lets_an_agent_stop_the_daemon_and_reach_the_refresh_of_its_environment() {
+            let (_dir, store, thread) = daemon();
+            let ask = |path| {
+                let agents = Some(reading(Ok(peer(5000, &[100, 10, 1], None))));
+                ask(router(&store, agents), "POST", path, &[], None, true)
+            };
+            assert_eq!(
+                (ask("/v1/daemon/stop"), ask("/v1/daemon/env")),
+                (
+                    (200, json!({})),
+                    // Past the guard: the refresh itself wants an environment.
+                    (
+                        400,
+                        json!({ "error": "invalid_request", "message": "expected { env }" })
+                    )
+                )
             );
             thread.finish();
         }
@@ -2355,14 +2349,14 @@ mod tests {
             assert_ne!(ask("GET", "/v1/state", &asking).0, 403);
             assert_eq!(
                 [
-                    ask("POST", "/v1/daemon/stop", &asking),
+                    ask("GET", "/v1/keys", &asking),
                     ask("GET", "/v1/nowhere", &asking),
                     ask("POST", "/v1/health", &asking),
                     ask("HEAD", "/v1/health", &asking),
                     ask("GET", "/v1/events", &[asking[0], UPGRADE, CONNECTION]),
                 ],
                 [
-                    refused("forbidden", "an agent can't stop the daemon"),
+                    refused("forbidden", "an agent can't read the human's key bindings"),
                     refused("forbidden", "an agent can't use GET /v1/nowhere"),
                     refused("forbidden", "an agent can't use POST /v1/health"),
                     (403, json!("")),
@@ -2503,8 +2497,8 @@ mod tests {
                     ),
                     ask(
                         router(&store, unseated()),
-                        "POST",
-                        "/v1/daemon/stop",
+                        "GET",
+                        "/v1/keys",
                         &[],
                         None,
                         true
@@ -2514,7 +2508,7 @@ mod tests {
                     refused("forbidden", reason),
                     refused(
                         "forbidden",
-                        &format!("an agent can't stop the daemon: {reason}")
+                        &format!("an agent can't read the human's key bindings: {reason}")
                     ),
                 ]
             );
@@ -2535,7 +2529,7 @@ mod tests {
             let said = crate::shells::tests::Said::default();
             let _logging = said.logging();
             let agents = || Some(reading(Ok(peer(5000, &[100, 10, 1], None))));
-            for (method, path) in [("POST", "/v1/daemon/stop"), ("GET", "/v1/unknown")] {
+            for (method, path) in [("GET", "/v1/keys"), ("GET", "/v1/unknown")] {
                 let (status, body) = ask(router(&store, agents()), method, path, &[], None, true);
                 assert_eq!(status, 403, "{path}");
                 let reason = body["message"].as_str().unwrap();

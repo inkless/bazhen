@@ -236,12 +236,12 @@ fn a_daemon_refused_its_port_installs_no_holder_build() {
     assert_eq!(installed, Vec::<std::ffi::OsString>::new(), "{out}");
 }
 
-/// Once the store's files are removed from under a running daemon, the human's `status` says the
-/// store can't be read and `stop` stops it, while an agent asking to stop it is refused, whether
-/// it presents its token or is known only by its process tree.
+/// Once the store's files are removed from under a running daemon, `status` says the store can't be
+/// read, and an agent still stops it with `bazhen stop` in its terminal, known there only by its
+/// process tree.
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn stops_through_the_cli_a_daemon_whose_store_was_removed_and_still_refuses_its_agent_the_stop() {
+fn stops_through_the_cli_for_an_agent_a_daemon_whose_store_was_removed() {
     bazhen_test_signal::require_sandbox().unwrap();
     let model = FakeAnthropic::start().unwrap();
     let mut daemon = Daemon::by_cli("").unwrap();
@@ -249,15 +249,14 @@ fn stops_through_the_cli_a_daemon_whose_store_was_removed_and_still_refuses_its_
         .cli_start(&[("ANTHROPIC_BASE_URL", model.url())])
         .unwrap();
     assert_eq!(started.code, Some(0), "{}", printed(&started));
-    // Run in the agent's terminal, it waits for `go`, then asks to stop the daemon with no
-    // credential, so only its process tree says it is the agent's. It holds no `]`, which would
-    // end the fake model's marker.
+    // Run in the agent's terminal, it waits for `go`, then stops the daemon with no credential, so
+    // only its process tree says it is the agent's. It holds no `]`, which would end the fake
+    // model's marker.
     let command = format!(
         "touch waiting; while test ! -e go; do sleep 0.1; done; env -u BAZHEN_AGENT_ID -u \
          BAZHEN_AGENT_AUTH_FILE BAZHEN_HOME={} bazhen stop > stop.txt 2>&1; touch stopped",
         daemon.home.display()
     );
-    let refused = "an agent can't stop the daemon";
     let run = || -> Res<_> {
         let agent = daemon.launch_up("stopper")?.agent_id.to_string();
         daemon.mail(&agent, "stop", &format!("[[fake:bash:{command}]]"))?;
@@ -271,40 +270,31 @@ fn stops_through_the_cli_a_daemon_whose_store_was_removed_and_still_refuses_its_
             Ok(daemon.in_work("waiting").exists())
         })?;
         std::fs::remove_dir_all(daemon.home.join("data"))?;
-        let by_token = daemon.as_agent(&agent, &["stop"])?;
+        let status = daemon.bazhen(&["status"])?;
         std::fs::write(daemon.in_work("go"), "")?;
         wait_within("the agent's stop to end", TURN, || {
             Ok(daemon.in_work("stopped").exists())
         })?;
-        let by_tree = std::fs::read_to_string(daemon.in_work("stop.txt"))?;
-        let status = daemon.bazhen(&["status"])?;
-        let stop = daemon.bazhen(&["stop"])?;
+        let stop = std::fs::read_to_string(daemon.in_work("stop.txt"))?;
         let after = daemon.bazhen(&["status"])?;
-        Ok((by_token, by_tree, status, stop, after))
+        Ok((status, stop, after))
     };
-    let (by_token, by_tree, status, stop, after) = daemon.explained(run()).unwrap();
+    let (status, stop, after) = daemon.explained(run()).unwrap();
     assert_eq!(
         (
-            printed(&by_token).contains(refused),
-            by_tree.contains(refused),
             status.code,
             printed(&status).contains("store: can't be read (unable to open database file: "),
-            (stop.code, printed(&stop)),
+            stop.as_str(),
             (after.code, printed(&after).contains("not running")),
         ),
         (
-            true,
-            true,
             Some(1),
             true,
-            (Some(0), "bazhen stopped; agents keep running\n".to_owned()),
+            "bazhen stopped; agents keep running\n",
             (Some(3), true),
         ),
-        "the agent's stop by its token and by its tree, then the human's status, stop and \
-         status: {}\n{by_tree}\n{}\n{}\n{}",
-        printed(&by_token),
+        "status, then after the agent's stop: {}\n{}",
         printed(&status),
-        printed(&stop),
         printed(&after)
     );
 }
@@ -452,6 +442,7 @@ fn gives_agents_started_after_bazhen_env_refresh_the_refreshing_shells_environme
     let second = launch("after").unwrap();
     let mut env = daemon.agent_env(&second).unwrap();
     let doctor = printed(&daemon.bazhen(&["doctor"]).unwrap());
+    let by_agent = daemon.as_agent(&second, &["env", "refresh"]).unwrap();
     let out = printed(&refreshed);
     assert_eq!(
         (
@@ -462,6 +453,7 @@ fn gives_agents_started_after_bazhen_env_refresh_the_refreshing_shells_environme
             // The agent already running keeps what it started with.
             daemon.agent_env(&first).unwrap().remove("BZ_STALE"),
             doctor.contains("by bazhen env refresh"),
+            by_agent.code,
         ),
         (
             Some(0),
@@ -474,9 +466,11 @@ fn gives_agents_started_after_bazhen_env_refresh_the_refreshing_shells_environme
                 None
             ],
             Some("from-start".to_owned()),
-            true
+            true,
+            Some(0),
         ),
-        "{out}"
+        "{out}\n{}",
+        printed(&by_agent)
     );
 }
 
