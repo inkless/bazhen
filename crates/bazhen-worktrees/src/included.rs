@@ -9,7 +9,7 @@ use bazhen_fs_trust::{create_beneath, folder_beneath, open_beneath};
 
 use super::{ASK, Error, Git};
 
-const NAMES: &str = ".worktreeinclude";
+pub(crate) const NAMES: &str = ".worktreeinclude";
 
 /// How many files are named one by one.
 const NAMED: usize = 10;
@@ -20,7 +20,7 @@ impl Git {
         if !Path::new(main).join(NAMES).is_file() {
             return Vec::new();
         }
-        let files = match self.named(main).await {
+        let files = match self.named(NAMES, main).await {
             Ok(files) if files.is_empty() => return Vec::new(),
             Ok(files) => files,
             Err(err) => return vec![format!("What {NAMES} names wasn't copied into it: {err}.")],
@@ -49,9 +49,9 @@ impl Git {
             .collect()
     }
 
-    /// The files `.worktreeinclude` names in `main` that git ignores there.
-    async fn named(&self, main: &str) -> Result<Vec<String>, Error> {
-        let exclude = format!("--exclude-from={NAMES}");
+    /// The files in the worktree `main` that the file `by` names and git ignores there.
+    pub(crate) async fn named(&self, by: &str, main: &str) -> Result<Vec<String>, Error> {
+        let exclude = format!("--exclude-from={by}");
         let named = ["ls-files", "--others", "--ignored", &exclude, "-z"];
         let named = self.git(main, &named, ASK).await?;
         if named.is_empty() {
@@ -96,7 +96,7 @@ fn copy(from: &Path, to: &Path, below: &Path) -> std::io::Result<bool> {
     Ok(true)
 }
 
-fn list(files: &[String]) -> String {
+pub(crate) fn list(files: &[String]) -> String {
     let named = files.iter().take(NAMED).cloned().collect::<Vec<_>>();
     match files.len().saturating_sub(NAMED) {
         0 => named.join(", "),

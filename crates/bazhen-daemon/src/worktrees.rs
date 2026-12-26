@@ -144,7 +144,7 @@ impl Worktrees {
                      commit of a git repository."
                 ));
             }
-            Step::Keep(cwd) => self.git.there(&cwd).await,
+            Step::Keep(cwd) => self.git.joined(&self.root(), &cwd).await,
             Step::Make(wanted) => {
                 let made = self.git.ready(&wanted).await;
                 if !wanted.ran {

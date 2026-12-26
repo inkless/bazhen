@@ -7,6 +7,8 @@ use std::task::{Context, Poll, Waker};
 
 use super::*;
 
+mod gone;
+
 /// Runs what never waits for anything, as [`Plain`] doesn't.
 fn at_once<T>(work: impl Future<Output = T>) -> T {
     let mut context = Context::from_waker(Waker::noop());

@@ -1,4 +1,5 @@
-//! The one start at a time that may make a task's worktrees, in whatever process it runs.
+//! The one at a time that may make a task's worktrees or take one away, in whatever process it
+//! runs.
 
 use std::fs::{File, TryLockError};
 use std::io::ErrorKind;
@@ -21,10 +22,8 @@ impl Claim {
                 Err(err) if err.kind() == ErrorKind::NotFound => continue,
                 held => held?,
             };
-            match held.try_lock() {
-                Ok(()) => {}
-                Err(TryLockError::WouldBlock) => return Ok(None),
-                Err(TryLockError::Error(err)) => return Err(err),
+            if !taken(held.try_lock())? {
+                return Ok(None);
             }
             // The one before may have taken the folder away as it was opened here.
             let ours = held.metadata()?;
@@ -39,8 +38,31 @@ impl Claim {
     }
 
     /// What a git that changes the worktrees is given, so that it holds them as long as it runs.
-    pub(crate) fn handle(&self) -> std::io::Result<File> {
-        self.held.try_clone()
+    pub(crate) fn handle(&self) -> &File {
+        &self.held
+    }
+}
+
+/// `checkout`, a worktree's own folder, held by whoever takes it away, or none while another does or
+/// a start looks at it.
+pub(crate) fn going(checkout: &Path) -> std::io::Result<Option<File>> {
+    let held = File::open(checkout)?;
+    taken(held.try_lock()).map(|taken| taken.then_some(held))
+}
+
+/// Whether `checkout` is there and nobody takes it away.
+pub(crate) fn stays(checkout: &Path) -> std::io::Result<bool> {
+    match File::open(checkout) {
+        Err(err) if err.kind() == ErrorKind::NotFound => Ok(false),
+        held => taken(held?.try_lock_shared()),
+    }
+}
+
+fn taken(tried: Result<(), TryLockError>) -> std::io::Result<bool> {
+    match tried {
+        Ok(()) => Ok(true),
+        Err(TryLockError::WouldBlock) => Ok(false),
+        Err(TryLockError::Error(err)) => Err(err),
     }
 }
 
@@ -63,7 +85,7 @@ mod tests {
         std::fs::create_dir(folder.join("app")).unwrap();
         // It ends once nobody reads what it prints.
         let mut outlives = Command::new("yes")
-            .stdin(claim.handle().unwrap())
+            .stdin(claim.handle().try_clone().unwrap())
             .stdout(Stdio::piped())
             .spawn()
             .unwrap();
