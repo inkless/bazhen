@@ -837,15 +837,16 @@ describe("the shell's layout", () => {
     const { container } = openShell("/tasks", RAIL_LESS);
     const visit = () => {
       act(() => navigate({ name: "settings" }));
+      const there = regions(container);
       act(() => navigate({ name: "tasks" }));
-      return regions(container);
+      return [there, regions(container)];
     };
     const shown = [visit()];
     chord("KeyB", "B");
     shown.push(visit());
     expect(shown).toEqual([
-      ["nav:Rail", "main:"],
-      ["main:", "button:Fleet"],
+      [["main:"], ["nav:Rail", "main:"]],
+      [["main:"], ["main:", "button:Fleet"]],
     ]);
   });
 

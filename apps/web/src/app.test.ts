@@ -162,6 +162,7 @@ describe("the page", () => {
   it("holds the live agents, read once, on every screen, Settings with no rail for them included", () => {
     const { sent } = openPage("/needs-you");
     act(() => navigate({ name: "settings" }));
+    expect(document.querySelector('nav[aria-label="Rail"]')).toBeNull();
     act(() => navigate({ name: "tasks" }));
     expect(opensOf(sent, "agents")).toEqual([{ live: 200, ended: 0 }]);
   });
