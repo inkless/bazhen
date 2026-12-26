@@ -2,5 +2,9 @@ fn main() -> std::process::ExitCode {
     // To stderr until the log is set up, when `run` sets the hook again to tell the log alone.
     bazhen_panic::log_panics(bazhen_panic::Also::Stderr);
     let args: Vec<_> = std::env::args_os().skip(1).collect();
+    // Says what a links script printed that can't be used, for `bazhen tasks links check`.
+    if args == ["check-links"] {
+        return bazhen_work::check_links();
+    }
     bazhen_daemon::run(&args, &bazhen_daemon_bin::LAYERS)
 }

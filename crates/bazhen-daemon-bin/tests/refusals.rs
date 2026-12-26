@@ -62,6 +62,41 @@ fn refuses_a_port_that_isnt_text_as_the_typescript_daemon_does_not_reading_it_as
     assert!(stderr.contains("BAZHEN_PORT"), "{stderr}");
 }
 
+/// What `check-links` says on stdout of `printed`, given on its stdin, and how it exits.
+fn check_links(home: &Home, printed: &str) -> Res<(Option<i32>, String)> {
+    let file = home.0.join("printed");
+    std::fs::write(&file, printed)?;
+    let output = Command::new(env!("CARGO_BIN_EXE_bazhen-daemon"))
+        .arg("check-links")
+        .env_clear()
+        .env("BAZHEN_HOME", &home.0)
+        .stdin(std::fs::File::open(file)?)
+        .output()?;
+    Ok((output.status.code(), String::from_utf8(output.stdout)?))
+}
+
+#[test]
+fn check_links_names_the_lines_on_stdin_no_link_can_take_and_fails_only_if_there_is_one() {
+    let home = Home::new("links").unwrap();
+    let line = |tone: &str| {
+        format!(
+            "{{\"id\":\"link_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"labels\":[{{\"text\":\"a\",\"tone\":\"{tone}\"}}]}}\n"
+        )
+    };
+    let good = line("danger");
+    let why = "line 2: \"tone\" is \"red\"; use neutral, accent, positive, caution, attention or \
+               danger.\n";
+    assert_eq!(
+        [good.clone(), good + &line("red"), String::new()]
+            .map(|printed| check_links(&home, &printed).unwrap()),
+        [
+            (Some(0), "lines that can be used: 1\n".to_owned()),
+            (Some(1), why.to_owned()),
+            (Some(0), "lines that can be used: 0\n".to_owned()),
+        ]
+    );
+}
+
 #[test]
 fn check_names_every_mistake_in_the_config_and_makes_nothing_in_the_home() {
     let home = Home::new("check").unwrap();

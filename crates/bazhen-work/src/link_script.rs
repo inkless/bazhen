@@ -5,14 +5,19 @@
 //! hand said unless it answers with what it was given.
 
 use std::collections::HashMap;
+use std::io::{Read as _, Write as _};
+use std::process::ExitCode;
 use std::time::Duration;
 
 use bazhen_daemon::layer::{HookError, LayerTx, Printed, WorkCore};
+use bazhen_protocol::edge::Refused;
 use bazhen_protocol::ids::{LinkId, TaskId};
 use bazhen_protocol::nullable::Nullable;
 use bazhen_protocol::tasks::Link;
-use bazhen_protocol::text::trim;
+use bazhen_protocol::text::{literal, title_safe, trim};
+use bazhen_protocol::views::Tone;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
@@ -272,12 +277,9 @@ pub(crate) struct Said {
 pub(crate) fn answers(printed: &str, asked: &[&LinkId]) -> (HashMap<LinkId, Said>, Vec<usize>) {
     let mut by_link = HashMap::new();
     let mut unused = Vec::new();
-    for (number, line) in (1..).zip(printed.lines()) {
-        if trim(line).is_empty() {
-            continue;
-        }
-        match answer(line) {
-            Some((id, said)) if asked.contains(&&id) => {
+    for (number, answer) in read(printed) {
+        match answer {
+            Ok((id, said)) if asked.contains(&&id) => {
                 by_link.insert(id, said);
             }
             _ => unused.push(number),
@@ -286,21 +288,98 @@ pub(crate) fn answers(printed: &str, asked: &[&LinkId]) -> (HashMap<LinkId, Said
     (by_link, unused)
 }
 
-/// What `line` says; none for one that names no link, or says something a link can't hold.
-fn answer(line: &str) -> Option<(LinkId, Said)> {
-    let LinksScriptAnswer { id, name, labels } = serde_json::from_str(line).ok()?;
-    let (name, labels) = said(name.value().cloned(), labels).ok()?;
-    Some((id, Said { name, labels }))
+/// Each line of what the script `printed` that isn't blank, by its number: what it says, or why it
+/// can't be used.
+fn read(printed: &str) -> impl Iterator<Item = (usize, Result<(LinkId, Said), String>)> {
+    let lines = (1..).zip(printed.lines());
+    lines
+        .filter(|(_, line)| !trim(line).is_empty())
+        .map(|(number, line)| (number, answer(line)))
+}
+
+/// What `line` says, or why it can't be used: it names no link, or says something a link can't hold.
+fn answer(line: &str) -> Result<(LinkId, Said), String> {
+    let LinksScriptAnswer { id, name, labels } =
+        serde_json::from_str(line).map_err(|err| unread_as(line, &err))?;
+    let (name, labels) = said(name.value().cloned(), labels).map_err(|Refused(why)| why)?;
+    Ok((id, Said { name, labels }))
+}
+
+/// Why `line` wasn't read, as `err` has it, but for a tone that is none of the app's, which is said
+/// in the words of the README.
+fn unread_as(line: &str, err: &serde_json::Error) -> String {
+    let Ok(value) = serde_json::from_str::<Value>(line) else {
+        return format!("it isn't JSON: {}", in_line(err));
+    };
+    let labels = value.get("labels").and_then(Value::as_array);
+    let mut tones = labels.into_iter().flatten().filter_map(|l| l.get("tone"));
+    let unknown = tones.find(|tone| tone.is_string() && Tone::deserialize(*tone).is_err());
+    match unknown.and_then(Value::as_str) {
+        Some(tone) => format!("\"tone\" is {}; use {}", literal(tone), tone_names()),
+        None => in_line(err),
+    }
+}
+
+/// The app's tones as a sentence lists them.
+fn tone_names() -> String {
+    let name = |tone| serde_json::to_value(tone).ok()?.as_str().map(str::to_owned);
+    let mut names: Vec<String> = Tone::ALL.into_iter().filter_map(name).collect();
+    let last = names.pop().unwrap_or_default();
+    format!("{} or {last}", names.join(", "))
+}
+
+/// What `err` says of a line read by itself, where every place is in line 1.
+fn in_line(err: &serde_json::Error) -> String {
+    err.to_string().replace(" at line 1 column ", " at column ")
+}
+
+/// Says on stdout why each line on stdin can't be used as what a links script prints, by the
+/// daemon's own reading of one, and fails if there is such a line. That a link has the id a line
+/// gives isn't looked at.
+pub fn check_links() -> ExitCode {
+    let mut printed = Vec::new();
+    if let Err(err) = std::io::stdin().read_to_end(&mut printed) {
+        let _ = writeln!(std::io::stderr(), "stdin can't be read: {err}");
+        return ExitCode::FAILURE;
+    }
+    let (said, usable) = checked(&String::from_utf8_lossy(&printed));
+    // Output that can't be written has no one to tell.
+    let _ = write!(std::io::stdout(), "{said}");
+    if usable {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    }
+}
+
+/// What [`check_links`] says of `printed`, and whether every line can be used.
+fn checked(printed: &str) -> (String, bool) {
+    let mut unused = Vec::new();
+    let mut used = 0;
+    for (number, answer) in read(printed) {
+        match answer {
+            Ok(_) => used += 1,
+            Err(why) => unused.push(format!("line {number}: {}.\n", shown(&why))),
+        }
+    }
+    if unused.is_empty() {
+        return (format!("lines that can be used: {used}\n"), true);
+    }
+    (unused.concat(), false)
+}
+
+/// `why` as a terminal may show it: it can quote what the line holds.
+fn shown(why: &str) -> String {
+    let safe = |c: char| title_safe(c.encode_utf8(&mut [0; 4]));
+    why.chars().map(|c| if safe(c) { c } else { '?' }).collect()
 }
 
 #[cfg(test)]
 mod tests {
-    use bazhen_protocol::views::Tone;
-
     use super::*;
 
     /// What `printed` says of links 1 and 2, by their number, and the lines it can't use.
-    fn read(printed: &str) -> (Vec<(usize, Said)>, Vec<usize>) {
+    fn read_of(printed: &str) -> (Vec<(usize, Said)>, Vec<usize>) {
         let ids = [1, 2].map(|n| LinkId::mint(1, [n; 16]));
         let (mut by_link, unused) = answers(printed, &ids.each_ref());
         let numbered = (1..).zip(&ids);
@@ -331,7 +410,7 @@ mod tests {
                 r#", "address": "https://code.example/2", "name": null, "labels": []"#,
             ),
         ];
-        let (said, unused) = read(&printed.concat());
+        let (said, unused) = read_of(&printed.concat());
         let said: Vec<_> = said
             .into_iter()
             .map(|(n, s)| (n, s.name, s.labels))
@@ -368,8 +447,39 @@ mod tests {
             line(2, r#", "labels": [{"text": "merged"}]"#),
             line(1, r#", "labels": [{"text": "cut sho"#).replace("}\n", ""),
         ];
-        let (said, unused) = read(&printed.concat());
+        let (said, unused) = read_of(&printed.concat());
         assert_eq!(said.iter().map(|(n, _)| *n).collect::<Vec<_>>(), [2]);
         assert_eq!(unused, [1, 2, 3, 4, 5, 7]);
+    }
+
+    #[test]
+    fn says_why_each_line_that_cant_be_used_cant_be_and_counts_them_where_all_can() {
+        let printed = [
+            line(1, r#", "labels": [{"text": "ready"}]"#),
+            line(1, r#", "labels": [{"text": "a", "tone": "red"}]"#),
+            "\n".to_owned(),
+            "CI failing\n".to_owned(),
+            "{\"name\": \"431\"}\n".to_owned(),
+            "{\"id\": \"link_1\u{202e}\"}\n".to_owned(),
+            line(1, r#", "name": """#),
+        ];
+        assert_eq!(
+            checked(&printed.concat()),
+            (
+                "line 2: \"tone\" is \"red\"; use neutral, accent, positive, caution, attention or \
+                 danger.\n\
+                 line 4: it isn't JSON: expected value at column 1.\n\
+                 line 5: missing field `id` at column 15.\n\
+                 line 6: not a link id: link_1? at column 19.\n\
+                 line 7: name is 1 to 40 characters once trimmed, with no control characters, line \
+                 breaks or invisible characters.\n"
+                    .to_owned(),
+                false
+            )
+        );
+        assert_eq!(
+            checked(&line(3, "").repeat(2)),
+            ("lines that can be used: 2\n".to_owned(), true)
+        );
     }
 }
