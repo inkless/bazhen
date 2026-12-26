@@ -47,6 +47,24 @@
       ],
       "type": "string"
     },
+    "fields": {
+      "items": {
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "field",
+          "message"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
     "message": {
       "type": "string"
     }

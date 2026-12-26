@@ -17,8 +17,8 @@ use bazhen_work::{
     AssignmentsArgs, AssignmentsView, ChangeProjectFolderRequest, ChooseProjectPrefixRequest,
     CreateProjectRequest, ForgetProjectRequest, LinkTaskRequest, LinksScriptAnswer,
     MoveProjectRequest, PrefixArgs, PrefixView, ProjectCommandResponse, ProjectsArgs, ProjectsView,
-    ReopenTaskRequest, ReopenTaskResponse, SetProjectWorktreesRequest, SetTaskRequest,
-    StartTaskRequest, TaskArgs, TaskPage, TasksArgs, TasksView,
+    ReopenTaskRequest, ReopenTaskResponse, SetProjectRequest, SetProjectWorktreesRequest,
+    SetTaskRequest, StartTaskRequest, TaskArgs, TaskPage, TasksArgs, TasksView,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -78,6 +78,10 @@ const MESSAGES: &[Message] = &[
     Message {
         name: "SetProjectWorktreesRequest",
         read: read::<SetProjectWorktreesRequest>,
+    },
+    Message {
+        name: "SetProjectRequest",
+        read: read::<SetProjectRequest>,
     },
     Message {
         name: "MoveProjectRequest",

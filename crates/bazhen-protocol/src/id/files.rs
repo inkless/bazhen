@@ -455,6 +455,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/ExternalRefKind.json"),
     ),
     (
+        "FieldRefused.json",
+        include_str!("../../../../packages/protocol/schema/FieldRefused.json"),
+    ),
+    (
         "FinishNoteText.json",
         include_str!("../../../../packages/protocol/schema/FinishNoteText.json"),
     ),
@@ -1229,6 +1233,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
     (
         "SendMessageResponse.json",
         include_str!("../../../../packages/protocol/schema/SendMessageResponse.json"),
+    ),
+    (
+        "SetProjectRequest.json",
+        include_str!("../../../../packages/protocol/schema/SetProjectRequest.json"),
     ),
     (
         "SetProjectWorktreesRequest.json",

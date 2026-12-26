@@ -6,6 +6,7 @@ use bazhen_daemon::layer::{ActingCore, LayerTx, Unavailable};
 use bazhen_protocol::events::{
     FolderChanged, FolderNamed, Noted, PlaceChanged, PrefixChosen, WorktreesSet,
 };
+use bazhen_protocol::short_ids::is_chosen_prefix;
 use bazhen_store::{AppendError, Gated, LayerEvent, OnceError, Recorded};
 use rusqlite::OptionalExtension;
 use serde::Serialize;
@@ -35,6 +36,13 @@ pub(crate) enum ProjectChange {
         project: String,
         worktrees: bool,
     },
+    /// Each that is given, or none of them: the folder as it was found, or why it wasn't.
+    Set {
+        project: String,
+        folder: Option<Result<String, String>>,
+        prefix: Option<String>,
+        worktrees: Option<bool>,
+    },
     /// `before` is a project's id; none for the end.
     Move {
         project: String,
@@ -43,6 +51,28 @@ pub(crate) enum ProjectChange {
     Forget {
         project: String,
     },
+}
+
+/// What is wrong with a field of [`ProjectChange::Set`].
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub(crate) enum WrongField {
+    #[error("{0}")]
+    Folder(String),
+    #[error("use 2 to 4 of the letters A to Z")]
+    Prefix,
+    /// As [`ProjectError::PrefixTaken`].
+    #[error("{prefix} is already used by {by}")]
+    PrefixTaken { prefix: String, by: String },
+}
+
+impl WrongField {
+    /// The field's name in the request.
+    pub(crate) const fn field(&self) -> &'static str {
+        match self {
+            Self::Folder(_) => "folder",
+            Self::Prefix | Self::PrefixTaken { .. } => "prefix",
+        }
+    }
 }
 
 /// Why a change to the projects did nothing.
@@ -54,6 +84,9 @@ pub(crate) enum ProjectError {
     /// The prefix is another project's, or was: that project's name in lower case.
     #[error("{0} is already used by {1}")]
     PrefixTaken(String, String),
+    /// Each field that is wrong.
+    #[error("{} of what was asked is wrong", .0.len())]
+    Wrong(Vec<WrongField>),
     #[error("no project {0}")]
     NoProject(String),
     #[error(transparent)]
@@ -253,6 +286,12 @@ fn made(tx: &LayerTx<'_>, change: &ProjectChange) -> Result<ProjectCommandRespon
         ProjectChange::SetWorktrees { project, worktrees } => {
             set_worktrees(tx, project, *worktrees)
         }
+        ProjectChange::Set {
+            project,
+            folder,
+            prefix,
+            worktrees,
+        } => set(tx, project, folder.as_ref(), prefix.as_deref(), *worktrees),
         ProjectChange::Move { project, before } => move_before(tx, project, before.as_deref()),
         ProjectChange::Forget { project } => forget(tx, project),
     }
@@ -299,24 +338,35 @@ pub(crate) fn create(
     made.answer(tx, event_ids)
 }
 
+/// Gives `found` the folder `folder`, and says so in the event answered; none where it is its own
+/// already.
+fn give_folder(
+    tx: &LayerTx<'_>,
+    found: &mut Found,
+    folder: &str,
+) -> Result<Option<u64>, ProjectError> {
+    if found.folder == folder {
+        return Ok(None);
+    }
+    let changed = FolderChanged {
+        folder: folder.to_owned(),
+    };
+    let recorded = append(tx, "project.folder_changed", &found.id, &changed)?;
+    tx.execute(
+        "UPDATE projects SET folder = ? WHERE id = ?",
+        (folder, &found.id),
+    )?;
+    folder.clone_into(&mut found.folder);
+    Ok(Some(recorded.id))
+}
+
 fn set_folder(
     tx: &LayerTx<'_>,
     project: &str,
     folder: &str,
 ) -> Result<ProjectCommandResponse, ProjectError> {
     let mut found = named(tx, project)?;
-    let mut event_ids = Vec::new();
-    if found.folder != folder {
-        let changed = FolderChanged {
-            folder: folder.to_owned(),
-        };
-        event_ids.push(append(tx, "project.folder_changed", &found.id, &changed)?.id);
-        tx.execute(
-            "UPDATE projects SET folder = ? WHERE id = ?",
-            (folder, &found.id),
-        )?;
-        folder.clone_into(&mut found.folder);
-    }
+    let event_ids = give_folder(tx, &mut found, folder)?.into_iter().collect();
     found.answer(tx, event_ids)
 }
 
@@ -385,6 +435,43 @@ fn set_worktrees(
     let event_ids = give_worktrees(tx, &mut found, worktrees)?
         .into_iter()
         .collect();
+    found.answer(tx, event_ids)
+}
+
+/// Gives `project` all of what is asked. An error rolls back what was given before it, so every
+/// field is looked at before any is refused.
+fn set(
+    tx: &LayerTx<'_>,
+    project: &str,
+    folder: Option<&Result<String, String>>,
+    prefix: Option<&str>,
+    worktrees: Option<bool>,
+) -> Result<ProjectCommandResponse, ProjectError> {
+    let mut found = named(tx, project)?;
+    let mut event_ids = Vec::new();
+    let mut wrong = Vec::new();
+    match folder {
+        Some(Ok(folder)) => event_ids.extend(give_folder(tx, &mut found, folder)?),
+        Some(Err(why)) => wrong.push(WrongField::Folder(why.clone())),
+        None => {}
+    }
+    match prefix {
+        Some(prefix) if !is_chosen_prefix(prefix) => wrong.push(WrongField::Prefix),
+        Some(prefix) => match give_prefix(tx, &found.id, &found.name, prefix) {
+            Ok(event) => event_ids.extend(event),
+            Err(ProjectError::PrefixTaken(prefix, by)) => {
+                wrong.push(WrongField::PrefixTaken { prefix, by });
+            }
+            Err(err) => return Err(err),
+        },
+        None => {}
+    }
+    if !wrong.is_empty() {
+        return Err(ProjectError::Wrong(wrong));
+    }
+    if let Some(worktrees) = worktrees {
+        event_ids.extend(give_worktrees(tx, &mut found, worktrees)?);
+    }
     found.answer(tx, event_ids)
 }
 

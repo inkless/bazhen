@@ -88,6 +88,10 @@ pub(crate) fn routes(core: RouteCore) -> Routes {
             post(crate::projects::set_worktrees).with_state(core.clone()),
         )
         .both(
+            "/projects/{id}/set",
+            post(crate::projects::set).with_state(core.clone()),
+        )
+        .both(
             "/projects/{id}/move",
             post(crate::projects::move_before).with_state(core.clone()),
         )

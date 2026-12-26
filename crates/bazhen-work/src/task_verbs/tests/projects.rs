@@ -6,6 +6,8 @@ use super::routes::{router, send};
 use super::*;
 use crate::projects::{PROJECT_FOLDER_MAX_BYTES, ProjectId};
 
+mod set;
+
 fn post(f: &Fixture, path: &str, body: &Value) -> (u16, Value) {
     send(f, &router(f, true), "POST", path, Some(body))
 }

@@ -198,6 +198,9 @@ export type ExitStatus = z.infer<typeof ExitStatus>;
 export const ExternalRefKind = z.enum(["claude-session", "codex-thread"]);
 export type ExternalRefKind = z.infer<typeof ExternalRefKind>;
 
+export const FieldRefused = z.object({ field: z.string(), message: z.string() });
+export type FieldRefused = z.infer<typeof FieldRefused>;
+
 export const FinishNoteText = z.string().max(20000).refine(checks.noteText, checks.noteText.message);
 export type FinishNoteText = z.infer<typeof FinishNoteText>;
 
@@ -522,6 +525,9 @@ export type RuntimeRefPayload = z.infer<typeof RuntimeRefPayload>;
 export const RuntimeReportState = z.enum(["healthy", "unreachable", "not-running"]);
 export type RuntimeReportState = z.infer<typeof RuntimeReportState>;
 
+export const SetProjectRequest = z.object({ folder: z.string().optional(), idempotencyKey: z.string().min(1).max(200), prefix: z.string().optional(), worktrees: z.boolean().optional() });
+export type SetProjectRequest = z.infer<typeof SetProjectRequest>;
+
 export const SetProjectWorktreesRequest = z.object({ idempotencyKey: z.string().min(1).max(200), worktrees: z.boolean() });
 export type SetProjectWorktreesRequest = z.infer<typeof SetProjectWorktreesRequest>;
 
@@ -774,7 +780,7 @@ export type DismissNoticeResponse = z.infer<typeof DismissNoticeResponse>;
 export const Environment = z.object({ host: z.string().default(""), id: z.string().regex(new RegExp("^env_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), kind: EnvironmentKind });
 export type Environment = z.infer<typeof Environment>;
 
-export const ErrorResponse = z.object({ busy: z.array(BusyShell).optional(), error: ErrorCode, message: z.string() });
+export const ErrorResponse = z.object({ busy: z.array(BusyShell).optional(), error: ErrorCode, fields: z.array(FieldRefused).optional(), message: z.string() });
 export type ErrorResponse = z.infer<typeof ErrorResponse>;
 
 export const EscalateRequest = z.object({ idempotencyKey: IdempotencyKey, summary: z.string().trim().min(1).max(2000) });
