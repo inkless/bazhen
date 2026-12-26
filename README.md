@@ -960,13 +960,15 @@ the first message the agent sends back after yours reached it: one it wrote befo
 yours. Only the agent that sent a message may wait for its reply.
 
 Each wait exits 0 when it happened; 1 when it can't now, as when the agent ended otherwise, the task
-was cancelled, or the last agent on the task closed or failed to start; 4 when a `--reply` message
-bounced; 5 when `--timeout` ran out first (60 s unless given, and at least 1 s), counting the time
-to find the name and to send; and 3 when no daemon is running. While the daemon is away it tries
-again until it is back or the timeout runs out. `--json` prints the daemon's whole answer. A caller
-may wait on any agent, shell or task it can read in `/v1/state`, and is told nothing more than that
-shows, and may hold up to 64 waits at once. `bazhen shells wait <shell> <state>|ended` waits on a
-shell the same way.
+was cancelled, or the last agent on the task closed or failed to start. A wait for `idle`, `ready`
+or `running` exits 1 too once the agent's program is gone, and one for `idle` once its turn failed
+or its usage limit is used up: it prints which, and what the agent needs to go on. A wait exits 4
+when a `--reply` message bounced; 5 when `--timeout` ran out first (60 s unless given, and at least
+1 s), counting the time to find the name and to send; and 3 when no daemon is running. While the
+daemon is away it tries again until it is back or the timeout runs out. `--json` prints the daemon's
+whole answer. A caller may wait on any agent, shell or task it can read in `/v1/state`, and is told
+nothing more than that shows, and may hold up to 64 waits at once. `bazhen shells wait <shell>
+<state>|ended` waits on a shell the same way.
 
 Roles are configuration. Bazhen ships three, lead, worker and reviewer, each a
 Markdown file whose front matter says which roles it may hand on (`grants`), whether a task has

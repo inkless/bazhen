@@ -3,7 +3,9 @@
 
 use std::fmt;
 
-use bazhen_protocol::agents::{ActivitySource, ActivityValue, Agent, AgentState, StateSnapshot};
+use bazhen_protocol::agents::{
+    Activity, ActivitySource, ActivityValue, Agent, AgentState, StateSnapshot,
+};
 use bazhen_protocol::ids::{AgentId, MessageId, TerminalId};
 use bazhen_protocol::mail::MailboxState;
 use bazhen_protocol::waits::{AgentCondition, ShellCondition, WaitResponse, WaitVerdict};
@@ -86,16 +88,45 @@ fn gone(id: &str, want: &str) -> Judged<WaitResponse> {
     }
 }
 
+/// Why an agent isn't idle, for a person.
+enum NotIdle {
+    Yet(String),
+    /// It stopped short of the end of its turn, and nothing but a message has it go on.
+    Stopped(String),
+}
+
+/// Why an agent whose harness reported `activity`, and no turn since, goes on no more by itself;
+/// none for one that may.
+fn stopped(activity: &Activity) -> Option<String> {
+    let (why, more) = match activity.value {
+        ActivityValue::Failed => (
+            "its turn failed",
+            activity
+                .detail
+                .as_ref()
+                .map(|detail| format!(" ({detail})")),
+        ),
+        ActivityValue::Limited => (
+            "its limit is used up",
+            activity.resets_at.as_ref().map(|at| format!(" until {at}")),
+        ),
+        _ => return None,
+    };
+    Some(format!("{why}{}", more.unwrap_or_default()))
+}
+
 /// Idle: its harness said itself that a turn ended, nothing sent to it is still on the way, and
 /// that turn ended after the last message reached it, with how where it says more. A daemon
 /// restart puts a guess over what the harness last said, until its next hook; a parked agent
 /// sends none, so an idle it reported before the restart, after its last message, still counts,
-/// and the answer says so. Otherwise, why not, for a person.
-fn idleness(turn: &TurnAfterMail) -> Result<&'static str, String> {
+/// and the answer says so. Otherwise, why not: a turn that failed or was cut off by a limit
+/// counts as one that ended does, only after its last message.
+fn idleness(turn: &TurnAfterMail) -> Result<&'static str, NotIdle> {
+    let yet = |why: &str| Err(NotIdle::Yet(why.to_owned()));
     match turn.in_flight {
         0 => {}
-        1 => return Err("1 message to it on the way".to_owned()),
-        n => return Err(format!("{n} messages on the way")),
+        1 => return yet("1 message to it on the way"),
+        n => return yet(&format!("{n} messages on the way")),
     }
     let after_mail = |at: Option<u64>| {
         turn.last_settled
@@ -105,23 +136,24 @@ fn idleness(turn: &TurnAfterMail) -> Result<&'static str, String> {
         a.source == ActivitySource::Heuristic && a.detail.as_deref() == Some(RESTARTED)
     });
     if restarted {
-        return match &turn.last_native {
-            Some((before, at)) if before.value == ActivityValue::Idle => {
-                if after_mail(Some(*at)) {
-                    Ok(", as it was when the daemon restarted")
-                } else {
-                    Err(
-                        "the daemon restarted before it reported a turn after its last message"
-                            .to_owned(),
-                    )
-                }
-            }
-            before => Err(format!(
+        let Some((before, at)) = &turn.last_native else {
+            return yet(
+                "the daemon restarted while it was not reporting; idle once it reports a turn ended",
+            );
+        };
+        let stopped = stopped(before);
+        if before.value != ActivityValue::Idle && stopped.is_none() {
+            return yet(&format!(
                 "the daemon restarted while it was {}; idle once it reports a turn ended",
-                before
-                    .as_ref()
-                    .map_or("not reporting", |(before, _)| before.value.as_str())
-            )),
+                before.value.as_str()
+            ));
+        }
+        if !after_mail(Some(*at)) {
+            return yet("the daemon restarted before it reported a turn after its last message");
+        }
+        return match stopped {
+            Some(why) => Err(NotIdle::Stopped(why)),
+            None => Ok(", as it was when the daemon restarted"),
         };
     }
     let Some(activity) = turn
@@ -129,15 +161,18 @@ fn idleness(turn: &TurnAfterMail) -> Result<&'static str, String> {
         .as_ref()
         .filter(|a| a.source == ActivitySource::Native)
     else {
-        return Err("no turn reported".to_owned());
+        return yet("no turn reported");
     };
-    if activity.value != ActivityValue::Idle {
-        return Err(activity.value.as_str().to_owned());
+    let stopped = stopped(activity);
+    if activity.value != ActivityValue::Idle && stopped.is_none() {
+        return yet(activity.value.as_str());
     }
-    if after_mail(turn.activity_at) {
-        Ok("")
-    } else {
-        Err("no turn since its last message".to_owned())
+    if !after_mail(turn.activity_at) {
+        return yet("no turn since its last message");
+    }
+    match stopped {
+        Some(why) => Err(NotIdle::Stopped(why)),
+        None => Ok(""),
     }
 }
 
@@ -176,13 +211,24 @@ pub(crate) fn agent(
             met(format!("{label} is ready"), on())
         }
         AgentCondition::Idle if now == AgentState::Running => {
-            match turn.map_or_else(|| Err("no turn reported".to_owned()), idleness) {
+            let unreported = || Err(NotIdle::Yet("no turn reported".to_owned()));
+            match turn.map_or_else(unreported, idleness) {
                 Ok(how) => met(format!("{label} is idle{how}"), on()),
-                Err(why) => pending(format!("{label} is running: {why}"), on()),
+                Err(NotIdle::Yet(why)) => pending(format!("{label} is running: {why}"), on()),
+                Err(NotIdle::Stopped(why)) => never(
+                    format!("{label} can't be idle until it is sent a message: {why}"),
+                    on(),
+                ),
             }
         }
         _ if want.as_str() == now.as_str() => met(is, on()),
         _ if now.ended() => never(format!("{is}, and can't be {} now", want.as_str()), on()),
+        AgentCondition::Idle | AgentCondition::Ready | AgentCondition::Running
+            if matches!(now, AgentState::Exited | AgentState::Lost) =>
+        {
+            let until = format!("can't be {} until it is started again", want.as_str());
+            never(format!("{is}, and {until}"), on())
+        }
         _ => pending(is, on()),
     })
 }

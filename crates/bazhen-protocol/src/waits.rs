@@ -409,8 +409,8 @@ pub struct WaitRequest {
 #[serde(rename_all = "lowercase")]
 pub enum WaitVerdict {
     Met,
-    /// It ended otherwise, or the task was cancelled or left by an agent that closed or failed to
-    /// start.
+    /// It ended otherwise, it can't get there by itself, or the task was cancelled or left by an
+    /// agent that closed or failed to start.
     Never,
     /// A reply's message will never reach its recipient.
     Bounced,
