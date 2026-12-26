@@ -1093,8 +1093,13 @@ pre {
 }
 
 :is(.switch, .checkbox)[data-disabled] {
-  opacity: 0.45;
   cursor: default;
+}
+
+/* Not the help, which may be what says why it can't be pressed. */
+.switch[data-disabled] :is(.switch-label, .switch-track),
+.checkbox[data-disabled] {
+  opacity: 0.45;
 }
 
 @media (pointer: coarse) {

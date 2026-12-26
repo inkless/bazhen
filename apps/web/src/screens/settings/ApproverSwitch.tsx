@@ -1,12 +1,12 @@
-import { SegmentedControl } from "@bazhen/web-ui/SegmentedControl.tsx";
-import { useId, useState } from "react";
+import { Switch } from "@bazhen/web-ui/Switch.tsx";
+import { useState } from "react";
 import { type ApproverState, useSwitchApprover } from "../../subjects/needs-you.ts";
 import { refusalOf } from "../../subjects/refusal.ts";
 import { messageOf } from "./program-words.ts";
 
 /** What the switch needs said under it, if anything. */
-function noteOf({ isOn }: ApproverState, mayTurnOn: boolean): string | null {
-  if (mayTurnOn) return null;
+function noteOf({ isOn }: ApproverState, mayTurnOn: boolean): string | undefined {
+  if (mayTurnOn) return undefined;
   return isOn
     ? "Once off, only a paired browser can turn it on again."
     : "Only a paired browser can turn the approver on.";
@@ -38,7 +38,6 @@ export function ApproverSwitch({
   readonly approver: ApproverState;
   readonly mayTurnOn: boolean;
 }) {
-  const id = useId();
   const { isOn } = approver;
   const switchTo = useSwitchApprover();
   const [failure, setFailure] = useState<Failure | null>(null);
@@ -46,21 +45,15 @@ export function ApproverSwitch({
     setFailure(null);
     switchTo(on).catch((error: unknown) => setFailure({ on, error }));
   };
-  const note = noteOf(approver, mayTurnOn);
   return (
     <>
-      <SegmentedControl
-        mode="radio"
-        label="Approver"
-        {...(note === null ? {} : { describedBy: id })}
-        items={[
-          { id: "off", label: "Off" },
-          { id: "on", label: "On", isDisabled: !mayTurnOn && !isOn },
-        ]}
-        selected={isOn ? "on" : "off"}
-        onSelect={(choice) => press(choice === "on")}
+      <Switch
+        label="Use the approver"
+        help={noteOf(approver, mayTurnOn)}
+        isSelected={isOn}
+        isDisabled={!mayTurnOn && !isOn}
+        onChange={press}
       />
-      {note !== null && <p id={id}>{note}</p>}
       {failure !== null && failure.on !== isOn && (
         <p role="alert" className="settings-problem">
           {failed(failure)}

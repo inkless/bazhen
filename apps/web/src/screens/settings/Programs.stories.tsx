@@ -162,7 +162,7 @@ function Approver({ on, by = "bazhen_rules", problem, paired = true }: ApproverP
   };
   return (
     <FakeApp serve={({ view }) => ({ body: view === "programs" ? programs : needs })}>
-      <ShownOnce selector="[aria-label=Approver]">
+      <ShownOnce selector="[role=switch]">
         <div className="settings-body">
           <Programs />
         </div>

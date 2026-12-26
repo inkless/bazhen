@@ -57,30 +57,19 @@ async function open(is: Approver, { paired = true, answer = (): unknown => ({}) 
   return { isNow, posts };
 }
 
-const group = () => document.querySelector("[role=radiogroup][aria-label=Approver]");
-const radios = () => [...(group()?.querySelectorAll("input") ?? [])];
+const toggle = () => document.querySelector<HTMLInputElement>("[role=switch]");
 
-/** Each choice of the switch, with what it is: chosen, and whether it can't be pressed. */
-const choices = () =>
-  radios().map((radio) => [
-    radio.closest("label")?.textContent,
-    radio.checked ? "chosen" : "",
-    radio.disabled ? "disabled" : "",
-  ]);
+/** What the switch is, and whether it can't be pressed. */
+const state = () => [toggle()?.checked === true ? "on" : "off", toggle()?.disabled];
 
 /** The words that describe the switch, by the id it names. */
 const described = () =>
-  document.getElementById(group()?.getAttribute("aria-describedby") ?? "")?.textContent;
+  document.getElementById(toggle()?.getAttribute("aria-describedby") ?? "")?.textContent;
 
-const press = (name: "On" | "Off") =>
-  act(async () =>
-    radios()
-      .find((radio) => radio.closest("label")?.textContent === name)
-      ?.click(),
-  );
+const press = () => act(async () => toggle()?.click());
 
 /** What answers, as the approver's section heads it, and the button that tries it. */
-const around = () => group()?.closest("section");
+const around = () => toggle()?.closest("section");
 const headings = () =>
   [...(around()?.querySelectorAll(".program h3") ?? [])].map((h) => h.textContent);
 const tryButton = () =>
@@ -99,21 +88,15 @@ const lost = () =>
     }),
   );
 
-const OFF = [
-  ["Off", "chosen", ""],
-  ["On", "", ""],
-];
-const ON = [
-  ["Off", "", ""],
-  ["On", "chosen", ""],
-];
+const OFF = ["off", false];
+const ON = ["on", false];
 
 describe("the approver in Settings", () => {
   it("has its switch in a section of its own, over the programs", async () => {
     await open({ on: false });
     const sections = [...document.querySelectorAll("section")].map((section) => [
       section.querySelector("h2")?.textContent,
-      section.contains(group()),
+      section.contains(toggle()),
       [...section.querySelectorAll("button")].map((b) => b.getAttribute("aria-label")),
     ]);
     expect(sections).toEqual([
@@ -124,16 +107,16 @@ describe("the approver in Settings", () => {
 
   it("shows whether it is on, as that changes", async () => {
     const { isNow } = await open({ on: false });
-    const before = choices();
+    const before = state();
     isNow({ on: true });
-    expect([before, choices(), described()]).toEqual([OFF, ON, undefined]);
+    expect([before, state(), described()]).toEqual([OFF, ON, undefined]);
   });
 
   it("says whose rules it answers by, beside its switch", async () => {
     const seen = [];
     for (const by of ["bazhen_rules", "user_rules"] as const) {
       await open({ on: false, by });
-      seen.push([headings(), choices(), described()]);
+      seen.push([headings(), state(), described()]);
       document.body.replaceChildren();
     }
     expect(seen).toEqual([
@@ -187,10 +170,10 @@ describe("the approver in Settings", () => {
 
   it("asks the daemon to switch it, and shows the change only once the daemon does", async () => {
     const { posts, isNow } = await open({ on: false });
-    await press("On");
-    const asked = choices();
+    await press();
+    const asked = state();
     isNow({ on: true });
-    await press("Off");
+    await press();
     expect([asked, posts()]).toEqual([
       OFF,
       [
@@ -202,16 +185,13 @@ describe("the approver in Settings", () => {
 
   it("can only be turned off in a browser that isn't paired, and says so", async () => {
     const { posts, isNow } = await open({ on: true }, { paired: false });
-    const on = [choices(), described()];
-    await press("Off");
+    const on = [state(), described()];
+    await press();
     isNow({ on: false });
-    expect([on, posts(), choices(), described()]).toEqual([
+    expect([on, posts(), state(), described()]).toEqual([
       [ON, "Once off, only a paired browser can turn it on again."],
       [["/v1/approver", { on: false }]],
-      [
-        ["Off", "chosen", ""],
-        ["On", "", "disabled"],
-      ],
+      ["off", true],
       "Only a paired browser can turn the approver on.",
     ]);
   });
@@ -229,13 +209,13 @@ describe("the approver in Settings", () => {
 
   it("says it is still on, and why, when the daemon refuses to turn it off", async () => {
     await open({ on: true }, { answer: saysNo });
-    await press("Off");
-    expect([choices(), alerts()]).toEqual([ON, ["The approver is still on: pair it first"]]);
+    await press();
+    expect([state(), alerts()]).toEqual([ON, ["The approver is still on: pair it first"]]);
   });
 
   it("says it isn't known whether it went off when no word came back, until it is seen off", async () => {
     const { isNow } = await open({ on: true }, { answer: lost });
-    await press("Off");
+    await press();
     const said = alerts();
     isNow({ on: false });
     expect([said, alerts()]).toEqual([
