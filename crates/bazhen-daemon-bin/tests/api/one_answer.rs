@@ -5,7 +5,7 @@ use std::fs;
 use std::path::Path;
 use std::time::Duration;
 
-use bazhen_harness::{Output, one_answer_argv, one_answer_question, read_one_answer};
+use bazhen_harness::{HarnessId, Output, one_answer_argv, one_answer_question, read_one_answer};
 use bazhen_testkit::fake_anthropic::FakeAnthropic;
 use serde_json::{Value, json};
 
@@ -25,7 +25,9 @@ fn asked(daemon: &Daemon) -> String {
 
 /// The arguments of a run for one answer.
 fn one_answer() -> Vec<String> {
-    one_answer_argv(None, RULES, "sonnet").split_off(1)
+    one_answer_argv(HarnessId::ClaudeCode, None, RULES, "sonnet", None)
+        .unwrap_or_default()
+        .split_off(1)
 }
 
 /// In each thing planted in the user's setup that a model would be sent.
@@ -133,7 +135,7 @@ fn read(ran: &Ran) -> Result<String, String> {
         stdout: ran.stdout.clone(),
         stderr: ran.stderr.clone(),
     };
-    read_one_answer(&ended)
+    read_one_answer(HarnessId::ClaudeCode, &ended)
 }
 
 #[test]

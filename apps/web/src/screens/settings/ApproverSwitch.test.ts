@@ -18,12 +18,14 @@ interface Approver {
   readonly on: boolean;
   /** Whose rules it answers by. */
   readonly by?: "bazhen_rules" | "user_rules";
+  /** The harness that answers; left out as an older daemon does. */
+  readonly harness?: "claude-code" | "codex";
   /** Why the person's own rules can't be used. */
   readonly problem?: string;
 }
 
 /** The view of what needs the person, which says how the approver stands. */
-const needsBody = ({ on, by = "bazhen_rules", problem }: Approver) => ({
+const needsBody = ({ on, by = "bazhen_rules", harness, problem }: Approver) => ({
   fields: {
     closedCount: 0,
     openCount: 0,
@@ -31,6 +33,7 @@ const needsBody = ({ on, by = "bazhen_rules", problem }: Approver) => ({
     unansweredAt: [],
     approverOn: on,
     approverBy: by,
+    ...(harness === undefined ? {} : { approverHarness: harness }),
     ...(problem === undefined ? {} : { approverProblem: problem }),
   },
   lists: { open: [], closed: [] },
@@ -123,6 +126,18 @@ describe("the approver in Settings", () => {
       [["Claude Code, by Bazhen's rules"], OFF, undefined],
       [["Claude Code, by your approver.md"], OFF, undefined],
     ]);
+  });
+
+  it("names Codex where that is the approver, whose account it uses and what else it reads", async () => {
+    await open({ on: true, by: "user_rules", harness: "codex" });
+    expect([headings(), tryButton()?.getAttribute("aria-label")]).toEqual([
+      ["Codex, by your approver.md"],
+      "Try, Codex, by your approver.md",
+    ]);
+    expect(around()?.textContent).toContain(
+      "Each request is a call to Codex on your account. Try asks about a sample one. " +
+        "Codex also reads the AGENTS.md in its home folder.",
+    );
   });
 
   it("says why the person's rules can't be used, that requests come to them, and offers no Try", async () => {

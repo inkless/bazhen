@@ -46,6 +46,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "one_answer"
+path = "fuzz_targets/one_answer.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "launcher_started"
 path = "fuzz_targets/launcher_started.rs"
 test = false

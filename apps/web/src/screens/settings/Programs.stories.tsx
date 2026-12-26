@@ -108,13 +108,15 @@ interface ApproverProps {
   readonly on: boolean;
   /** Whose rules it answers by. */
   readonly by?: "bazhen_rules" | "user_rules";
+  /** The harness that answers. */
+  readonly harness?: "claude-code" | "codex";
   /** Why the person's own rules can't be used. */
   readonly problem?: string;
   readonly paired?: boolean;
 }
 
 /** The approver's switch, over the programs. */
-function Approver({ on, by = "bazhen_rules", problem, paired = true }: ApproverProps) {
+function Approver({ on, by = "bazhen_rules", harness, problem, paired = true }: ApproverProps) {
   const programs = programsBody([CONFIRMED], [], { mayAct: paired });
   const needs = {
     fields: {
@@ -124,6 +126,7 @@ function Approver({ on, by = "bazhen_rules", problem, paired = true }: ApproverP
       unansweredAt: [],
       approverOn: on,
       approverBy: by,
+      ...(harness === undefined ? {} : { approverHarness: harness }),
       ...(problem === undefined ? {} : { approverProblem: problem }),
     },
     lists: { open: [], closed: [] },
@@ -145,6 +148,9 @@ export const ApproverOn = () => <Approver on />;
 
 /** On, by the person's rules. */
 export const ApproverByYourRules = () => <Approver on by="user_rules" />;
+
+/** On, with Codex as the approver. */
+export const ApproverIsCodex = () => <Approver on harness="codex" />;
 
 /** On, but the person's rules can't be used. */
 export const ApproverRulesUnusable = () => (

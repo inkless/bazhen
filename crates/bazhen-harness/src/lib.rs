@@ -12,6 +12,7 @@ mod detail;
 mod js;
 mod launch;
 mod models;
+mod one_answer;
 mod past;
 #[cfg(test)]
 mod redaction;
@@ -23,7 +24,6 @@ pub use bazhen_core::server::ServerId;
 pub use bazhen_protocol::agents::HarnessId;
 pub use bazhen_protocol::ids::AgentId;
 pub use bazhen_protocol::names::LauncherName;
-pub use claude_code::one_answer::{one_answer_argv, one_answer_question, read_one_answer};
 pub use codex::{CODEX_TAKES, CodexTakes};
 pub use deliver::{
     AgentRef, Answer, HookOutput, Mail, MailRefusal, Outgoing, Pending, Pushed, Resolution,
@@ -34,6 +34,10 @@ pub use launch::{
     Evidence, LaunchError, LaunchRequest, LaunchSpec, Launcher, LauncherFile, SessionRef,
 };
 pub use models::{MODEL_DESCRIPTION_MAX, MODEL_NAME_MAX, MODELS_MAX, Model};
+pub use one_answer::{
+    Listing, one_answer_argv, one_answer_listing, one_answer_model, one_answer_name,
+    one_answer_program, one_answer_question, read_one_answer,
+};
 pub use past::{ListDir, Listed, PAST_SESSIONS_MAX, PAST_TITLE_MAX, PastSession};
 pub use report::{
     Gate, HarnessActivity, Held, IngestContext, Ingested, Key, Keyed, LimitStop, Observed, Origin,

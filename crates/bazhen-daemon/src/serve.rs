@@ -767,6 +767,7 @@ async fn run_on(
         ))
         .with_own_approver(crate::approver::Own::new(
             Path::new(&startup.paths.config),
+            Path::new(&startup.paths.state).join("empty"),
             live,
             Arc::clone(&commands),
         ));

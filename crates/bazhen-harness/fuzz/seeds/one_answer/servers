@@ -1,0 +1,1 @@
+[{"name":"lo.cal","transport":{"type":"stdio"}},{"name":"web","transport":{"type":"streamable_http"}}]

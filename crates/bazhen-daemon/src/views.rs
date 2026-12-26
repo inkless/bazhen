@@ -347,6 +347,7 @@ pub(crate) fn needs_you(
     let mut view = reads.needs_you(viewer, args, &inputs.kinds, &inputs.inbox)?;
     (view.fields.approver_by, view.fields.approver_problem) =
         crate::approver::shown(inputs.own.as_ref());
+    view.fields.approver_harness = inputs.own.as_ref().map(|own| own.harness());
     body_of(&view)
 }
 

@@ -17,6 +17,7 @@ use std::fmt;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 
+use crate::agents::HarnessId;
 use crate::ids::AgentId;
 use crate::mail::{ApprovalDetail, AttentionAction};
 
@@ -613,13 +614,18 @@ pub struct NeedsYouFields {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(with = "ApproverBy"))]
     pub approver_by: Option<ApproverBy>,
+    /// The harness that answers by them. Absent on a daemon that has no approver, or that can ask
+    /// only Claude Code.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(with = "HarnessId"))]
+    pub approver_harness: Option<HarnessId>,
     /// Why the user's own rules can't be used, so that each request comes to the human.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(with = "String"))]
     pub approver_problem: Option<String>,
 }
 
-/// The rules the approver, which is Claude Code, answers by.
+/// The rules the approver answers by.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]

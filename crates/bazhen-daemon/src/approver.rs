@@ -1,6 +1,6 @@
-//! The approver: Claude Code, asked about each permission request before the human is, while its
-//! switch is on. It is given the request as one JSON object, and says `yes`, `no` or `pass`, then a
-//! line that says why. What it goes by is the rules'; the daemon only carries the answer.
+//! The approver: Claude Code or Codex, asked about each permission request before the human is, while
+//! its switch is on. It is given the request as one JSON object, and says `yes`, `no` or `pass`, then
+//! a line that says why. What it goes by is the rules'; the daemon only carries the answer.
 //!
 //! While it is asked the request is held as any is, with no item in the store yet, so whatever ends
 //! the request ends it here too. A yes or a no opens the item and answers it in one write. Whatever

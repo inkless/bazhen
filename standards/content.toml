@@ -13,6 +13,7 @@
 "crates/bazhen-daemon/src/web.rs::Page::File.body" = "a web asset built into the daemon"
 "crates/bazhen-harness/src/codex/approvals.rs::RequestId::Text.0" = "a JSON-RPC request's id"
 "crates/bazhen-harness/src/codex/threads.rs::Setting::Text.0" = "a Codex setting Bazhen chose"
+"crates/bazhen-harness/src/one_answer.rs::Listing.argv" = "the command that lists MCP servers, never the question or its rules"
 "crates/bazhen-holder-proto/src/body.rs::ThemeColours.background" = "a theme colour's red, green and blue"
 "crates/bazhen-holder-proto/src/body.rs::ThemeColours.text" = "a theme colour's red, green and blue"
 "crates/bazhen-holder-proto/src/body.rs::Title.text" = "a terminal's title: a short label Bazhen shows in its lists"

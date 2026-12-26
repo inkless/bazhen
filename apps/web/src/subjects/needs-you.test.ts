@@ -122,7 +122,7 @@ describe("useNeedsYou", () => {
           openings: [9, 5],
           closedCount: 4,
           unansweredAt: BODY.fields.unansweredAt,
-          approver: { isOn: true, by: null, problem: null },
+          approver: { isOn: true, by: null, harness: "claude-code", problem: null },
           open: BODY.lists.open,
           closed: [],
         },
@@ -160,6 +160,15 @@ describe("useNeedsYou", () => {
     expect(seen.at(-1)).toMatchObject({
       data: { approver: { isOn: true, by: "user_rules", problem: "it is empty" } },
     });
+  });
+
+  it("gives the harness the approver is, as the daemon names it", () => {
+    const { fake, render } = mount();
+    const seen: Async<NeedsYou>[] = [];
+    render(createElement(Seen, { seen, closed: 0 }));
+    const fields = { ...BODY.fields, approverBy: "bazhen_rules", approverHarness: "codex" };
+    act(() => fake.view(1, { ...BODY, fields }));
+    expect(seen.at(-1)).toMatchObject({ data: { approver: { harness: "codex" } } });
   });
 
   it("leaves out a row it can't read, and logs it", () => {

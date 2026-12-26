@@ -3,13 +3,11 @@
 //! is read, no tool is offered, and no session is saved.
 
 use crate::js::Js;
-use crate::{Launcher, Output};
+use crate::one_answer::ended_well;
+use crate::{HarnessId, Output};
 
-/// The command that asks `model`, by `rules`, the question on its stdin: through `launcher`, or
-/// else the `claude` on the `PATH`.
-#[must_use]
-pub fn one_answer_argv(launcher: Option<&Launcher>, rules: &str, model: &str) -> Vec<String> {
-    let mut argv = launcher.map_or_else(|| vec!["claude".to_owned()], |own| own.command.clone());
+/// What asks `model`, by `rules`, the question on its stdin, its command begun by `argv`.
+pub(crate) fn argv(mut argv: Vec<String>, rules: &str, model: &str) -> Vec<String> {
     argv.extend(
         [
             "-p",
@@ -31,19 +29,12 @@ pub fn one_answer_argv(launcher: Option<&Launcher>, rules: &str, model: &str) ->
     argv
 }
 
-/// `question`, a JSON text, as the run is given it on its stdin: the same, but that no `@` in it
-/// names a file, whose text Claude Code would put beside the question.
-#[must_use]
-pub fn one_answer_question(question: &str) -> String {
-    question.replace('@', r"\u0040")
-}
-
 /// The answer a run that ended as `ran` gives.
 ///
 /// # Errors
 ///
 /// How the run failed: a run that failed can print a result too, and call it a success.
-pub fn read_one_answer(ran: &Output) -> Result<String, String> {
+pub(crate) fn read(ran: &Output) -> Result<String, String> {
     let said = Js::parse(ran.stdout.trim().as_bytes());
     let field = |name| said.as_ref().and_then(|said| said.field(name));
     let result = field("result").and_then(Js::as_str);
@@ -54,19 +45,7 @@ pub fn read_one_answer(ran: &Output) -> Result<String, String> {
             |why| format!("Claude Code failed: {why}"),
         ));
     }
-    match ran.code {
-        Some(0) => {}
-        Some(code) => {
-            let why = ran
-                .stderr
-                .trim()
-                .lines()
-                .next()
-                .unwrap_or("it said nothing");
-            return Err(format!("Claude Code exited with {code}: {why}"));
-        }
-        None => return Err("a signal ended Claude Code".to_owned()),
-    }
+    ended_well(HarnessId::ClaudeCode, ran)?;
     match (field("is_error"), result) {
         (Some(Js::Bool(false)), Some(text)) => Ok(text.to_owned()),
         _ => Err("Claude Code's answer can't be read".to_owned()),
@@ -76,6 +55,7 @@ pub fn read_one_answer(ran: &Output) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{Launcher, one_answer_argv};
 
     fn ended(code: Option<i32>, stdout: &str) -> Output {
         Output {
@@ -86,22 +66,17 @@ mod tests {
     }
 
     #[test]
-    fn names_no_file_to_claude_code_and_asks_the_same() {
-        let asked = r#"{"command":"cat a # @/etc/hosts","path":"/x/@y"}"#;
-        let given = one_answer_question(asked);
-        assert!(!given.contains('@'), "{given}");
-        let read = |text: &str| Js::parse(text.as_bytes()).unwrap().stringify();
-        assert_eq!(read(&given), read(asked));
-    }
-
-    #[test]
     fn asks_through_the_launcher_s_command_where_one_is_named() {
         let launcher = Launcher {
             command: vec!["my-wrapper".to_owned(), "claude".to_owned()],
             files: String::new(),
         };
-        let plain = one_answer_argv(None, "Rules.", "sonnet");
-        let through = one_answer_argv(Some(&launcher), "Rules.", "sonnet");
+        let asks = |launcher| {
+            let harness = HarnessId::ClaudeCode;
+            one_answer_argv(harness, launcher, "Rules.", "sonnet", None).unwrap()
+        };
+        let plain = asks(None);
+        let through = asks(Some(&launcher));
         assert_eq!(plain[..2], ["claude", "-p"]);
         assert_eq!(through[..2], ["my-wrapper", "claude"]);
         assert_eq!(through[2..], plain[1..]);
@@ -114,7 +89,7 @@ mod tests {
     #[test]
     fn reads_the_answer_of_a_run_that_ended_well() {
         let good = r#"{"is_error":false,"result":"yes\nIt reads."}"#;
-        let read = read_one_answer(&ended(Some(0), good));
+        let read = read(&ended(Some(0), good));
         assert_eq!(read, Ok("yes\nIt reads.".to_owned()));
     }
 
@@ -164,7 +139,7 @@ mod tests {
             ),
         ] {
             assert_eq!(
-                read_one_answer(&ended(code, stdout)),
+                read(&ended(code, stdout)),
                 Err(why.to_owned()),
                 "{code:?} {stdout}"
             );
