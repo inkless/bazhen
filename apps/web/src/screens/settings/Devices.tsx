@@ -1,7 +1,8 @@
 import { Button } from "@bazhen/web-ui/Button.tsx";
 import { ConfirmDialog } from "@bazhen/web-ui/ConfirmDialog.tsx";
 import { type RefObject, useRef, useState } from "react";
-import { type Device, useDevices } from "../../subjects/devices.ts";
+import { useHost } from "../../host/hooks.ts";
+import { type Device, type Devices as DevicesRead, useDevices } from "../../subjects/devices.ts";
 import { refusalOf } from "../../subjects/refusal.ts";
 import { messageOf, when } from "./program-words.ts";
 import "./devices.css";
@@ -9,6 +10,7 @@ import "./devices.css";
 /** The browsers let in with a code, each until it is removed here or expires. */
 export function Devices() {
   const { devices, failed, remove } = useDevices();
+  const isDesktop = useHost().platform.host === "desktop";
   const heading = useRef<HTMLHeadingElement>(null);
   if (devices === null && failed === null) return null;
   const rows = (of: readonly Device[]) => (
@@ -42,6 +44,9 @@ export function Devices() {
           computer Bazhen runs on, and enter the code on the device.
         </p>
       )}
+      {isDesktop && devices !== null && !isListed(devices) && (
+        <p>This window is the desktop app. It gets in by itself, so it isn&apos;t in the list.</p>
+      )}
       {failed !== null && failed !== "unpaired" && (
         <p role="alert" className="settings-problem">
           {devices === null ? "Your devices can't be shown" : "This list may be out of date"}:{" "}
@@ -59,6 +64,10 @@ export function Devices() {
     </section>
   );
 }
+
+/** Whether the browser this page is in is among the devices. */
+const isListed = ({ working, expired, thisDevice }: DevicesRead) =>
+  [...working, ...expired].some(({ id }) => id === thisDevice);
 
 interface RowProps {
   readonly device: Device;

@@ -439,6 +439,7 @@ pub(crate) const AGENT_OPEN: &[(&str, &str)] = &[
 /// The human's routes, on any method, each with what an agent is told it can't do.
 pub(crate) const HUMANS_ONLY: &[(&str, &str)] = &[
     ("/v1/pairing/codes", "pair a device"),
+    ("/v1/pairing/desktop", "pair a device"),
     ("/v1/pairing", "pair a browser"),
     ("/v1/devices", "list paired devices"),
     ("/v1/keys", "read the human's key bindings"),
@@ -3036,6 +3037,35 @@ mod tests {
                     json!([{ "chord": "ctrl+a", "text": "s3cret" }])
                 );
             }
+            thread.finish();
+        }
+
+        /// An agent runs as the same person, so it reaches the socket as the desktop app does.
+        #[test]
+        fn refuses_an_agent_the_desktop_apps_pairing_by_its_process_and_by_its_token() {
+            let (_dir, store, thread) = daemon();
+            let pair = |peer: Option<Peer>, headers: &[(&str, &str)]| {
+                let peered = peer.is_some();
+                let router = router(&store, peer.map(|peer| reading(Ok(peer))));
+                ask(router, "POST", "/v1/pairing/desktop", headers, None, peered)
+            };
+            let paired = || store.reader().unwrap().reads().devices().unwrap().len();
+            let started = format!(
+                "an agent can't pair a device: the caller, pid 150, was started from {}'s terminal",
+                agent('1').as_str()
+            );
+            assert_eq!(
+                [
+                    pair(Some(peer(150, &[100, 10, 1], None)), &[]),
+                    pair(None, &[("bazhen-agent-token", TOKEN)]),
+                ],
+                [
+                    refused("forbidden", &started),
+                    refused("forbidden", "an agent can't pair a device"),
+                ]
+            );
+            assert_eq!(paired(), 0);
+            assert_eq!((pair(None, &[]).0, paired()), (200, 1));
             thread.finish();
         }
 

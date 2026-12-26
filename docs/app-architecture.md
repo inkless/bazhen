@@ -54,7 +54,7 @@ data, so an app only draws.
 actions, WebSockets for views and each terminal's stream. The daemon serves the same `/v1` API on
 its owner-only Unix socket, which the CLI and the hook use. Chromium can't load a page over a
 Unix socket, so the page stays on TCP; the desktop app's main process uses the socket only to
-prove the daemon (§6).
+prove the daemon and to pair its window (§6).
 
 ## 2. The layers
 
@@ -261,6 +261,14 @@ and no message from the page:
 - When the page's process ends, the window says so and opens the page once more; if that one soon
   ends too, the notice stands. On stock Ubuntu a page that crashes likely stays on screen, frozen,
   for some seconds first, while the system's crash handler has it: seen in CI, the reason not proven.
+- Its window is paired without its person. Before main opens the page, and every ten minutes after,
+  it asks the page's API whether the window's cookie still stands; if not, and when the page is
+  refused as unpaired, it posts to `/v1/pairing/desktop` on the socket and puts the cookie it gets in
+  the window's session, at most once in thirty seconds. The page reaches neither the socket nor the
+  cookie. The route is the socket's alone, refuses agents as `/v1/pairing/codes` does, and always
+  pairs the same one device, whose new token replaces the old, so two desktop apps with profiles of
+  their own would take turns. No list shows that device and none removes it. An older daemon has no
+  such route: the window then waits three seconds and shows the form.
 - It opens no other computer's Bazhen, also not through a forwarded port: that is for a browser.
 - The page runs in Chromium's sandbox, in an isolated context, held to that origin. Links and pages
   elsewhere go to the browser, http(s) only, and a redirect elsewhere is refused. The page may
@@ -279,7 +287,7 @@ and no message from the page:
 - `make desktop-app` installs it for one user by copying Electron's own folder with the app put
   in it: on Linux into the data folder, with a launcher entry and an icon, on a Mac as a bundle in
   `~/Applications`, signed ad hoc. `make desktop-app-remove` takes away what it put there and leaves
-  the pairing. It has no fuses set, no updater and no AppArmor profile.
+  its data. It has no fuses set, no updater and no AppArmor profile.
 
 Its suite, `tests/desktop`, runs it on X11 and on Wayland (`make test-real ARGS=desktop`). Once,
 by hand, the installed app ran on a Mac that no one sat at (macOS 26, Apple silicon): its signature

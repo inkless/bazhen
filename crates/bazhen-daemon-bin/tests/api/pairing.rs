@@ -71,6 +71,34 @@ fn trades_a_printed_code_once_for_a_device_the_cli_lists_with_where_from_until_r
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn lets_the_desktop_app_in_by_the_socket_with_its_newest_cookie_and_the_cli_never_lists_it() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let daemon = Daemon::start_with(&[("BAZHEN_PAIRING", "always")]).unwrap();
+    let pair = || {
+        let answer = daemon
+            .call("POST", "/v1/pairing/desktop", None::<&()>)
+            .unwrap();
+        let cookie = answer.header("set-cookie").unwrap().to_owned();
+        let device = answer.json::<PairResponse>().unwrap().device_id;
+        (cookie.split(';').next().unwrap().to_owned(), device)
+    };
+    let ((first, _), (second, device)) = (pair(), pair());
+    let status = |cookie: &str| {
+        daemon
+            .browser("GET", "/v1/state", &[("cookie", cookie)], None::<&()>)
+            .unwrap()
+            .status
+    };
+    assert_eq!((status(&first), status(&second)), (401, 200));
+    assert_eq!(listed(&daemon, device.as_str()).unwrap(), None);
+    let revoked = daemon
+        .bazhen(&["devices", "revoke", device.as_str()])
+        .unwrap();
+    assert_eq!((revoked.code, status(&second)), (Some(1), 200));
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn refuses_a_pairing_code_to_a_caller_that_says_it_is_an_agent() {
     bazhen_test_signal::require_sandbox().unwrap();
     let daemon = Daemon::start().unwrap();

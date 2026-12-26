@@ -392,8 +392,9 @@ server's port, isn't noticed: with one, set `web.pairing = "always"`. On a machi
 for you alone, with no `sudo`. On Linux it goes in `~/.local/share` with an entry in your app
 launcher, on a Mac in `~/Applications`. It is a window onto the Bazhen that runs on the same
 computer, which it finds by itself; it starts none, and another computer's Bazhen opens in a browser
-only. It has a browser profile of its own, so where Bazhen asks browsers to pair, it pairs once too. Run the
-command again after an update; `make desktop-app-remove` takes the app away.
+only. It never asks you for a pairing code: Bazhen lets it in over the local socket, as it does
+`bazhen devices pair`, so it isn't among your paired devices either. One desktop app at a time is let in so.
+Run the command again after an update; `make desktop-app-remove` takes the app away.
 
 What a tab can't have:
 
@@ -413,7 +414,7 @@ run on a Mac in a test only, and no one has used it on one yet.
 
 Bazhen has to be as new as the window: after an update run `make build`, `bazhen stop` and
 `bazhen start` too. One from before the window could find it makes the window say it is too old; one a
-little newer opens, without the three keys.
+little newer opens, without the three keys, or asks for a code where every browser must pair.
 
 On Linux the app never runs without Chromium's sandbox. Stock Ubuntu 24.04 refuses the sandbox to a
 program that has no AppArmor profile, so there the app stops before its window opens. It is so only

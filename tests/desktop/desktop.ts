@@ -34,13 +34,21 @@ export interface StandIn {
   readonly origin: string;
   readonly host: string;
   readonly asked: string[];
+  /** Has its API refuse whoever doesn't send `cookie`; null lets all in. */
+  admit(cookie: string | null): void;
   close(): Promise<void>;
 }
 
 /** A small server in the daemon's place, whose every path is a page but `/away`, which leaves. */
 export async function standIn(options: { port?: number; away?: string } = {}): Promise<StandIn> {
   const asked: string[] = [];
+  let admitted: string | null = null;
   const server = createServer((request, response) => {
+    if (request.url?.startsWith("/v1/") === true) {
+      const isLetIn = admitted === null || request.headers.cookie === admitted;
+      response.writeHead(isLetIn ? 200 : 401).end();
+      return;
+    }
     asked.push(request.url ?? "");
     if (request.url === "/away") {
       response.writeHead(302, { location: options.away ?? "/" }).end();
@@ -54,6 +62,9 @@ export async function standIn(options: { port?: number; away?: string } = {}): P
     origin: `http://127.0.0.1:${port}`,
     host: `127.0.0.1:${port}`,
     asked,
+    admit(cookie) {
+      admitted = cookie;
+    },
     close: () => closed(server),
   };
 }
@@ -70,6 +81,9 @@ const closed = (server: Server) =>
     server.close(() => resolve());
     server.closeAllConnections();
   });
+
+/** As the daemon sets a pairing's cookie. */
+const PAIRED_FOR = "Path=/v1; HttpOnly; SameSite=Strict; Max-Age=86400";
 
 const PAGE = `<!doctype html>
 <meta charset="utf-8">
@@ -104,6 +118,10 @@ export interface Launcher {
   launch(page?: string, program?: string): Promise<Desktop>;
   /** Has a daemon run whose page is at `page`, in place of one before it; "older" names no page. */
   daemon(page: string): Promise<void>;
+  /** Has the daemon's socket pair whoever asks with this cookie; before, it has no such route. */
+  pairsWith(cookie: string): void;
+  /** How often its socket was asked to pair. */
+  pairings(): number;
   /** Stops that daemon. */
   stopDaemon(): Promise<void>;
   /** Installs the app for the test's own home, or removes it, and gives that home's data folder. */
@@ -133,10 +151,21 @@ export const test = playwrightTest.extend<DesktopOptions & { desktop: Launcher }
     mkdirSync(join(run, "bazhen"), { recursive: true });
     let health = "";
     let daemon: Server | null = null;
+    let cookie: string | null = null;
+    let pairings = 0;
     const startDaemon = async (page: string) => {
       health = JSON.stringify({ status: "ok", protocolId: "a", ...(page !== "older" && { page }) });
       if (daemon !== null) return;
-      const started = createServer((_asked, answer) => answer.end(health));
+      const started = createServer((asked, answer) => {
+        if (asked.url !== "/v1/pairing/desktop") {
+          answer.end(health);
+          return;
+        }
+        pairings += 1;
+        if (cookie === null) answer.writeHead(404);
+        else answer.setHeader("set-cookie", `${cookie}; ${PAIRED_FOR}`);
+        answer.end();
+      });
       daemon = started;
       await new Promise<void>((resolve) => {
         started.listen(join(run, "bazhen", "bazhen.sock"), resolve);
@@ -159,6 +188,10 @@ export const test = playwrightTest.extend<DesktopOptions & { desktop: Launcher }
     const started: ElectronApplication[] = [];
     await use({
       daemon: startDaemon,
+      pairsWith(next) {
+        cookie = next;
+      },
+      pairings: () => pairings,
       stopDaemon,
       async launch(page, program) {
         if (page !== undefined) await startDaemon(page);

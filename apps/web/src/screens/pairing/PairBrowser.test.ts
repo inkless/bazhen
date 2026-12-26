@@ -1,8 +1,12 @@
 // @vitest-environment happy-dom
 import { act, createElement } from "react";
 import { type Root, createRoot } from "react-dom/client";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { HostContext } from "../../host/hooks.ts";
+import { fakeHost } from "../../host/host.fixture.ts";
+import type { Host } from "../../host/host.ts";
 import { fakeSubjects, wireId } from "../../subjects/subjects.fixture.ts";
+import { DESKTOP_PAIRS_MS } from "../../subjects/pairing.ts";
 import { PairBrowser } from "./PairBrowser.tsx";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -11,16 +15,19 @@ const roots: Root[] = [];
 afterEach(() => {
   for (const root of roots.splice(0)) act(() => root.unmount());
   document.body.replaceChildren();
+  vi.useRealTimers();
 });
 
 const PAIRED = { deviceId: wireId("dev", 1), name: "Phone" };
 
 /** The form over a fake client that answers each pairing with `answer`. */
-function open(answer: () => unknown = () => PAIRED) {
+function open(answer: () => unknown = () => PAIRED, where?: Host["platform"]["host"]) {
   const fake = fakeSubjects(answer);
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   roots.push(root);
-  act(() => root.render(createElement(fake.Provide, null, createElement(PairBrowser))));
+  const { host } = fakeHost("granted", where);
+  const page = createElement(fake.Provide, null, createElement(PairBrowser));
+  act(() => root.render(createElement(HostContext, { value: host }, page)));
   const asked = () => fake.sent.flatMap((sent) => (sent.type === "pair" ? [sent.body] : []));
   return { fake, asked };
 }
@@ -62,6 +69,19 @@ const STILL_REFUSED =
 const problem = () => document.querySelector("[role=alert]")?.textContent;
 
 describe("the pairing form", () => {
+  it("is there at once in a browser, and in the desktop app once it didn't pair by itself", () => {
+    vi.useFakeTimers();
+    const browser = open().fake;
+    const inBrowser = fields().length;
+    const desktop = open(undefined, "desktop").fake;
+    const before = fields().length - inBrowser;
+    act(() => {
+      vi.advanceTimersByTime(DESKTOP_PAIRS_MS);
+    });
+    expect([inBrowser, before, fields().length - inBrowser]).toEqual([2, 0, 2]);
+    expect([browser.tried.count, desktop.tried.count]).toEqual([0, 1]);
+  });
+
   it("sends the code and the device's name, leaving a blank name to the daemon", async () => {
     const { asked } = open();
     await submit("abcd-efgh", " Phone ");
