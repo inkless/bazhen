@@ -364,6 +364,7 @@ impl<S: Source> Follower<S> {
             // An agent up keeps its title watched, for its follow clock.
             if kind == "agent.ready" {
                 self.shared.hooks.titles.ran(&agent);
+                crate::mail::started(&self.shared, &agent);
             } else {
                 self.shared.hooks.titles.unwatch(&agent);
             }
@@ -387,6 +388,7 @@ impl<S: Source> Follower<S> {
         if kind == "agent.closed" {
             hooks.signs.forget(&agent);
             hooks.reports.forget(&agent);
+            hooks.pushers.forget(&agent);
             hooks.forget_lines(&agent);
             hooks.forget_asks(&agent);
             self.shared.reminders.forget(&agent);
