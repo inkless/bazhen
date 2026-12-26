@@ -1,7 +1,7 @@
 import { createContext, type ReactNode, use, useMemo, useState } from "react";
 import type { Picked } from "./folders.ts";
 
-/** What the person chose on the notebook's first page. */
+/** What the person chose on the notebook's first page, or asked of a folder. */
 export interface NotebookChoices {
   /** The project picked in its menu; null until one is. */
   readonly picked: Picked | null;
@@ -9,6 +9,9 @@ export interface NotebookChoices {
   /** What is typed in its box. */
   readonly query: string;
   readonly find: (query: string) => void;
+  /** The file, by its place, that a folder is to open at with all its files listed; null once it did. */
+  readonly listing: string | null;
+  readonly list: (place: string | null) => void;
 }
 
 const ChoicesContext = createContext<NotebookChoices | null>(null);
@@ -16,7 +19,8 @@ const ChoicesContext = createContext<NotebookChoices | null>(null);
 function useOwnChoices(): NotebookChoices {
   const [picked, pick] = useState<Picked | null>(null);
   const [query, find] = useState("");
-  return useMemo(() => ({ picked, pick, query, find }), [picked, query]);
+  const [listing, list] = useState<string | null>(null);
+  return useMemo(() => ({ picked, pick, query, find, listing, list }), [picked, query, listing]);
 }
 
 /** Keeps the page's choices for the app's life, as opening a file takes the page away. */

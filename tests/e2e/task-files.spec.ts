@@ -117,6 +117,7 @@ test("reads what an agent was asked for, and a file of its task, beside its term
   await expect(page).toHaveURL(pageOf(shortId, "c.md"));
   const whole = page.getByRole("navigation", { name: "Files beside it" });
   await expect(whole.getByRole("link", { name: /\.md$/ })).toHaveCount(4);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await finish();
 });
 
@@ -146,6 +147,50 @@ test("finds a task's file in the notebook, and comes back to what was typed", as
   await expect(notebook.getByRole("listitem")).toHaveCount(1);
   await folder.getByRole("link", { name: /^Go to the task/ }).click();
   await expect(page).toHaveURL(new RegExp(`/tasks/${shortId}$`));
+  await finish();
+});
+
+test("lists all of a folder's files over its newest in a narrow window, from the notebook and from Details", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const texts = { "a.md": "a", "b.md": "b", "c.md": "c", "d.md": "# The newest\n" };
+  const { agentId, shortId, title, finish } = await taskWith(page, texts);
+  const list = page.getByRole("dialog", { name: "All 4 files" });
+  const name = page.getByRole("button", { name: "d.md, choose another file" });
+  const listed = async () => {
+    await expect(page).toHaveURL(pageOf(shortId, "d.md"));
+    await toRest(list, 844);
+    await expect(list.getByRole("listitem")).toHaveCount(4);
+  };
+  await page.goto(appPage("/notebook"));
+  const notebook = page.getByRole("region", { name: "Notebook" });
+  await notebook.getByRole("button", { name: /^Folders of: / }).click();
+  await page.getByRole("menuitemradio", { name: "All projects" }).click();
+  const all = notebook.getByRole("region", { name: title }).getByRole("link", { name: /^All 4/ });
+  await all.click();
+  await listed();
+  await page.keyboard.press("Escape");
+  await expect(list).toHaveCount(0);
+  await expect(name).toBeFocused();
+  await expect(page.getByRole("heading", { name: "The newest" })).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/notebook$/);
+
+  // Back with the list still open leaves both.
+  await all.click();
+  await listed();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/notebook$/);
+  await expect(list).toHaveCount(0);
+
+  await page.goto(appPage(`/agents/${agentId}`));
+  await page.getByRole("button", { name: "Details" }).click();
+  await page.getByRole("link", { name: "All 4 files" }).click();
+  await listed();
+  await list.getByRole("link", { name: "a.md" }).click();
+  await expect(page).toHaveURL(pageOf(shortId, "a.md"));
+  await expect(list).toHaveCount(0);
   await finish();
 });
 

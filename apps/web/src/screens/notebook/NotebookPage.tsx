@@ -12,6 +12,7 @@ import { since } from "../fleet/line.ts";
 import { FileKind } from "../task-files/FilesSection.tsx";
 import { fileRoute } from "../task-files/folder.ts";
 import type { NotebookChoices } from "./choices.tsx";
+import { FolderLink } from "./FolderLink.tsx";
 import { found, isOwn, MOST_FOUND, type Picked, projectsOf, shownOf } from "./folders.ts";
 import "./notebook.css";
 
@@ -197,9 +198,9 @@ function FolderCard({ folder, picked, now, found: hits }: FolderCardProps) {
       )}
       {isLong && first !== undefined && (
         <p>
-          <RouteLink to={fileRoute(first)} className="notebook-link" label={`${all} of ${called}`}>
+          <FolderLink first={first} className="notebook-link" label={`${all} of ${called}`}>
             {all}
-          </RouteLink>
+          </FolderLink>
         </p>
       )}
     </section>

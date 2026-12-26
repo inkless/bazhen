@@ -1,14 +1,11 @@
-import { LinksTaken, RouteLink } from "../../shell/router.tsx";
 import { LATEST, newest, opensAt } from "../../subjects/notebook.ts";
 import type { Folder, FolderFiles, Read } from "../../subjects/task-files.ts";
+import { FolderLink } from "../notebook/FolderLink.tsx";
 import { FileRow } from "../task-files/FilesSection.tsx";
-import { fileRoute } from "../task-files/folder.ts";
 import { PageSection, type PageSectionProps } from "../tasks/PageSection.tsx";
 import "../tasks/tasks.css";
 import "../tasks/task-page.css";
 import "./agent-task.css";
-
-const NONE_TAKEN = () => false;
 
 export type LatestFilesProps = Required<Pick<PageSectionProps, "title" | "level">> & {
   folder: Folder;
@@ -34,12 +31,10 @@ export function LatestFiles({ title, level, folder, read, now }: LatestFilesProp
       more={
         isLong &&
         first !== undefined && (
-          // A file opens in Details' place, but this leads to the folder's page.
-          <LinksTaken value={NONE_TAKEN}>
-            <RouteLink to={fileRoute(first)} className="task-link">
-              {more ? "All files" : `All ${files.length} files`}
-            </RouteLink>
-          </LinksTaken>
+          // A file opens in Details' place, but this leads to the notebook.
+          <FolderLink first={first} className="task-link">
+            {more ? "All files" : `All ${files.length} files`}
+          </FolderLink>
         )
       }
       level={level}
