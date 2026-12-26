@@ -12,8 +12,8 @@ export function writtenAt({ modifiedAt }: FolderFile, now: number): number {
   return at <= now + AHEAD_MS ? at : Number.NEGATIVE_INFINITY;
 }
 
-/** `a` and `b` as `toSorted` takes them, the later first. Two that are both unknown are alike. */
-export const laterFirst = (a: number, b: number) => (a === b ? 0 : b - a);
+/** `a` and `b` as `toSorted` takes them, the later first; it takes two that are both unknown for alike. */
+export const laterFirst = (a: number, b: number) => b - a;
 
 /** `files`, the newest first, and those that hold old versions of another left out. */
 export const newest = (files: readonly FolderFile[], now: number): FolderFile[] =>

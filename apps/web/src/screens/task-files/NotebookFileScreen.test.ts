@@ -5,6 +5,11 @@ import { framed } from "../../shell/frame.fixture.ts";
 import { FrameContext } from "../../shell/frame.ts";
 import { wireId } from "../../subjects/subjects.fixture.ts";
 import { NOW, ago, fleetBody, wireAgent } from "../fleet/fleet.fixture.ts";
+import {
+  type NotebookChoices,
+  NotebookChoicesProvider,
+  useNotebookChoices,
+} from "../notebook/choices.tsx";
 import { mounted } from "../needs-you/needs.fixture.ts";
 import { press, settle } from "../tasks/forms.fixture.ts";
 import type { SizeClass } from "../../shell/Shell.tsx";
@@ -93,6 +98,27 @@ describe("NotebookFileScreen", () => {
       0,
     ]);
     expect(window.history.state).toEqual({ from: "/tasks" });
+  });
+
+  it("leads by its project to the notebook's first page, on all of that project's folders", async () => {
+    const seen: NotebookChoices[] = [];
+    const Choices = () => {
+      seen.push(useNotebookChoices());
+      return null;
+    };
+    const answer = shelving([fileAt("a.txt")], { "a.txt": "x" }, { project: "larkspur" });
+    const page = mount(answer);
+    const screen = createElement(NotebookFileScreen, {
+      path: "tasks/LK-214/a.txt",
+      size: "large",
+      now: NOW,
+    });
+    page.render(createElement(NotebookChoicesProvider, null, screen, createElement(Choices)));
+    await settle();
+    act(() => seen.at(-1)?.find("plan"));
+    act(() => page.element.querySelector<HTMLElement>(".reader-title p a")?.click());
+    expect(window.location.pathname).toBe("/notebook");
+    expect(seen.at(-1)).toMatchObject({ picked: { project: "larkspur" }, query: "" });
   });
 
   it("names its folder, its project and its age, and leads from over the files to the task", async () => {

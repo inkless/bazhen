@@ -51,14 +51,15 @@ describe("goToResults", () => {
       folder: "lark · plans",
     }));
     const sources = goToSources({
-      files: [...files, { place: "x/a.md", path: "a.md", folder: "plan" }],
+      files: [{ place: "x/a.md", path: "a.md", folder: "plan" }, ...files],
     });
     const only = GO_TO_SCOPES.find(({ char }) => char === "/");
     const among = goToResults(sources, "PLAN", undefined).find(({ id }) => id === "files")?.items;
     const [scoped] = goToResults(sources, "plan", only);
     const [last] = goToResults(sources, "plan 39", only);
-    expect([among?.length, scoped?.items.length, last?.items]).toEqual([
+    expect([among?.length, among?.[0]?.label, scoped?.items.length, last?.items]).toEqual([
       5,
+      "Plan 0.md",
       30,
       [{ id: "file:projects/lark/plans/Plan 39.md", label: "Plan 39.md", detail: "lark · plans" }],
     ]);
