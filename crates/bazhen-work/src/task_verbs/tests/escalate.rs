@@ -1,12 +1,13 @@
-//! `POST /v1/escalations`, its cases ported from the TypeScript daemon's tests.
+//! `POST /v1/escalations`, its cases ported from the TypeScript daemon's tests, and taking a
+//! question back.
 
-use bazhen_daemon::layer::{AppendError, AttentionItem, AttentionTurn};
+use bazhen_daemon::layer::{AppendError, AttentionItem, AttentionTurn, PathId};
 use bazhen_protocol::ids::AttentionId;
 use bazhen_protocol::mail::AttentionKind;
-use bazhen_protocol::mail_events::{AttentionClosedReason, AttentionOpened};
 
 use super::routes::{router, send};
 use super::*;
+use crate::task_verbs::escalate::withdraw;
 
 /// Asks, as `caller`, that `summary` be put in the human's inbox.
 pub(super) fn escalate_as(
@@ -118,66 +119,114 @@ fn refuses_an_escalation_from_an_agent_gone() {
 }
 
 #[test]
-fn refuses_a_sixth_open_escalation_and_takes_one_once_one_is_dismissed() {
+fn puts_every_question_an_agent_asks_in_the_inbox_however_many_wait() {
     let f = fixture();
-    let asks = |key: &str| escalate_as(&f, Some(&f.to), key, "Why?");
-    let ids = ["e0", "e1", "e2", "e3", "e4"].map(|key| raised_id(&asks(key)));
-    let sixth = refused(&asks("e5"));
-    let first = AttentionId::parse(&ids[0]).unwrap();
-    on_store(&f, move |store| {
-        store.write(|w| w.close_attention(&first, AttentionClosedReason::Dismissed, "user"))
-    })
-    .unwrap();
-    assert_eq!((sixth, asks("e6").0), (five_wait(), 200));
+    let asked: Vec<String> = (0..12)
+        .map(|n| raised_id(&escalate_as(&f, Some(&f.to), &format!("e{n}"), "Why?")))
+        .collect();
+    let open: Vec<String> = escalations(&f).into_iter().map(|e| e.0).collect();
+    assert_eq!(open, asked);
 }
 
-/// The refusal of an escalation past the most that may wait.
-fn five_wait() -> (u16, String) {
-    let said = "5 of your escalations wait for answers already";
-    (409, said.to_owned())
+/// Has `caller` take question `id` back, under `key`.
+fn withdraw_as(f: &Fixture, by: Option<&AgentId>, key: &str, id: &str) -> (u16, Value) {
+    let response = f.runtime.block_on(withdraw(
+        State(f.core.clone()),
+        Extension(caller(by.cloned())),
+        PathId(id.to_owned()),
+        Bytes::from(json!({ "idempotencyKey": key }).to_string()),
+    ));
+    let status = response.status().as_u16();
+    let bytes = f
+        .runtime
+        .block_on(axum::body::to_bytes(response.into_body(), 1 << 20))
+        .unwrap();
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
+}
+
+/// How item `id` was closed, if it was, and who its latest event names.
+fn closing(f: &Fixture, id: &str) -> (Option<String>, String) {
+    let id = id.to_owned();
+    sql(f, move |db| {
+        db.query_row(
+            "SELECT i.close_reason, e.actor FROM attention_items i
+             JOIN events e ON e.id = i.updated_event_id WHERE i.id = ?",
+            [id],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+    })
 }
 
 #[test]
-fn never_counts_an_open_item_of_another_kind_on_the_agent() {
+fn takes_back_an_agents_own_question_naming_it_and_mailing_no_one() {
     let f = fixture();
-    let agent = f.to.clone();
-    on_store(&f, move |store| {
-        store.write(|w| {
-            w.open_attention(AttentionOpened {
-                agent_id: agent,
-                summary: "Task done.".to_owned(),
-                kind: Some(AttentionKind::TaskDone),
-                task_id: None,
-                message_id: None,
-                tool_use_id: None,
-                main_agent: true,
-                detail: None,
-            })
-        })
-    })
-    .unwrap();
-    for key in ["e0", "e1", "e2", "e3", "e4"] {
-        raised_id(&escalate_as(&f, Some(&f.to), key, "Why?"));
-    }
+    let id = raised_id(&escalate_as(&f, Some(&f.to), "e", "Pin 24 or 26?"));
+    let kept = raised_id(&escalate_as(&f, Some(&f.to), "e2", "Ship it?"));
+    let before = bodies(&f).len();
+    let first = withdraw_as(&f, Some(&f.to), "w", &id);
+    let again = withdraw_as(&f, Some(&f.to), "w", &id);
+    let open: Vec<String> = escalations(&f).into_iter().map(|e| e.0).collect();
     assert_eq!(
-        refused(&escalate_as(&f, Some(&f.to), "e5", "Why?")),
-        five_wait()
+        (first.0, &again, open, closing(&f, &id), bodies(&f).len()),
+        (
+            200,
+            &first,
+            vec![kept],
+            (Some("stale".to_owned()), f.to.as_str().to_owned()),
+            before
+        )
     );
 }
 
 #[test]
-fn counts_a_subtask_that_fell_to_the_human_toward_its_agents_cap() {
+fn takes_back_no_item_but_an_open_question_its_caller_asked() {
     let f = fixture();
-    let (_, lead, sub) = leading_a_subtask(&f, &f.to);
-    taken_off(&f, &lead);
-    fallen(&f, &f.to, &sub);
-    let lifted: Vec<Option<String>> = escalations(&f).into_iter().map(|e| e.2).collect();
-    for key in ["e0", "e1", "e2", "e3"] {
-        raised_id(&escalate_as(&f, Some(&f.to), key, "Why?"));
-    }
+    let (.., sub) = leading_a_subtask(&f, &f.to);
+    let fell = fallen(&f, &f.to, &sub);
+    let agent = f.to.clone();
+    let done = f
+        .runtime
+        .block_on(
+            crate::testing::system(&f)
+                .write(move |tx| tx.raise(crate::attention::TASK_DONE, &agent, "Done.")),
+        )
+        .unwrap()
+        .unwrap();
+    let theirs = raised_id(&escalate_as(&f, Some(&f.peer), "p", "Theirs?"));
+    let over = raised_id(&escalate_as(&f, Some(&f.to), "o", "Over?"));
+    let mine = raised_id(&escalate_as(&f, Some(&f.to), "m", "Mine?"));
+    assert_eq!(turned(&f, &over, "dismiss"), 200);
+    let before = events(&f);
+    let none = |id: &str| (409, format!("you have no open question {id}"));
+    let by = Some(&f.to);
+    let answers = [
+        (by, fell.as_str()),
+        (by, done.as_str()),
+        (by, &theirs),
+        (by, "attn_nope"),
+        (by, &over),
+        (None, &mine),
+    ]
+    .map(|(by, id)| refused(&withdraw_as(&f, by, &format!("w-{id}"), id)));
     assert_eq!(
-        (lifted, refused(&escalate_as(&f, Some(&f.to), "e4", "Why?"))),
-        (vec![Some(sub)], five_wait())
+        (answers, events(&f)),
+        (
+            [
+                none(&fell),
+                none(done.as_str()),
+                none(&theirs),
+                none("attn_nope"),
+                none(&over),
+                (
+                    403,
+                    "only an agent takes back a question; you dismiss one".to_owned()
+                ),
+            ],
+            before
+        )
     );
 }
 

@@ -67,6 +67,37 @@ fn sends_an_open_needs_you_view_an_agents_escalation_as_it_changes() -> Res<()> 
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn an_agent_takes_back_its_own_question_and_no_others_and_the_inbox_says_so() -> Res<()> {
+    bazhen_test_signal::require_sandbox()?;
+    let daemon = Daemon::start()?;
+    let (asker, _terminal) = daemon.program(&["sh", "-c", "exec sleep 600"])?;
+    let (other, _terminal) = daemon.program(&["sh", "-c", "exec sleep 600"])?;
+    let raised = daemon.as_agent(&asker, &["inbox", "escalate", "Pin 24?"])?;
+    let item = daemon.open_naming("Pin 24?")?.into_iter().next();
+    let item = item.ok_or_else(|| raised.out())?.id.to_string();
+    let codes = [&other, &asker].map(|agent| {
+        let ran = daemon.as_agent(agent, &["inbox", "withdraw", &item]);
+        ran.map(|ran| ran.code == Some(0))
+            .map_err(|err| err.to_string())
+    });
+    let read: ViewResponse = daemon
+        .call("GET", "/v1/views/needs_you?closed=20", None::<&()>)?
+        .json()?;
+    let closed = read.body.lists().get("closed").into_iter().flatten();
+    let said: Vec<_> = closed.filter_map(|row| row.get("closeText")).collect();
+    assert_eq!(
+        (codes, summaries(&read.body, "open"), said),
+        (
+            [Ok(false), Ok(true)],
+            Vec::<String>::new(),
+            vec![&json!("the agent took it back")]
+        )
+    );
+    Ok(())
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn serves_the_human_the_tasks_view_with_a_task_they_finished() -> Res<()> {
     bazhen_test_signal::require_sandbox()?;
     let daemon = Daemon::start()?;

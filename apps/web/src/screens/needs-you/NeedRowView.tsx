@@ -27,11 +27,13 @@ import { RouteLink, navigate } from "../../shell/router.tsx";
 import { taskRoute } from "../../shell/routes.ts";
 import { failedFor, useToast } from "../../shell/toasts.tsx";
 import {
+  CLOSED_STEP,
   type NeedActions,
   type NeedRow,
   type Outcome,
   useDraft,
   useNeedActions,
+  useNeedsYou,
 } from "../../subjects/needs-you.ts";
 import { refusalOf } from "../../subjects/refusal.ts";
 import type { HeldTask } from "../../subjects/fleet.ts";
@@ -263,8 +265,17 @@ const DENIED: Partial<Record<Outcome, string>> = {
   unknown: "Denied. It isn't known whether the agent got your reason.",
 };
 
-/** Why the words in a row's box can't be sent from it, or what came of them. */
-function whyOver(ended: boolean, outcome: Outcome, words: boolean, denies: boolean): string {
+/**
+ * Why the words in a row's box can't be sent from it, or what came of them. `closed` is how the
+ * daemon says its item closed, where that is known.
+ */
+function whyOver(
+  ended: boolean,
+  outcome: Outcome,
+  words: boolean,
+  denies: boolean,
+  closed: string | null = null,
+): string {
   const copyIt = words ? " Copy it if you still need it." : "";
   const denied = DENIED[outcome];
   if (denied !== undefined) return `${denied}${copyIt}`;
@@ -284,9 +295,28 @@ function whyOver(ended: boolean, outcome: Outcome, words: boolean, denies: boole
       ? `This agent takes no messages now, so your words can't be sent.${copy}`
       : "This agent takes no messages now.";
   }
-  const why =
-    outcome === "dismissed" ? "You dismissed this" : "This was closed or answered elsewhere";
+  const elsewhere =
+    closed === null ? "This was closed or answered elsewhere" : `This has closed (${closed})`;
+  const why = outcome === "dismissed" ? "You dismissed this" : elsewhere;
   return words ? `${why}, so your words weren't sent.${copy}` : `${why}.`;
+}
+
+/** What `whyOver` says of a row that has ended, which the open rows no longer say anything of. */
+function EndedWhy({
+  id,
+  outcome,
+  words,
+  denies,
+}: {
+  id: string;
+  outcome: Outcome;
+  words: boolean;
+  denies: boolean;
+}) {
+  const needs = useNeedsYou(CLOSED_STEP);
+  const shown = needs.status === "loading" ? undefined : needs.data;
+  const closed = shown?.closed.find((row) => row.id === id);
+  return whyOver(true, outcome, words, denies, closed?.closeText);
 }
 
 /** Copies the words of a box that can't be sent; not drawn where the page has no clipboard. */
@@ -587,7 +617,11 @@ export const NeedRowView = memo(function NeedRowView({
       )}
       {over && (
         <p className="need-over" role="alert">
-          {whyOver(ended, outcome, text !== "", denies)}
+          {ended ? (
+            <EndedWhy id={row.id} outcome={outcome} words={text !== ""} denies={denies} />
+          ) : (
+            whyOver(false, outcome, text !== "", denies)
+          )}
         </p>
       )}
       {(boxed || DRAWN.some(offers) || open !== undefined) && (

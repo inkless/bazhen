@@ -4,6 +4,7 @@
 use super::*;
 
 const TASK_PATH: &str = "/v1/tasks/task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d";
+const WITHDRAW_PATH: &str = "/v1/escalations/attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d/withdraw";
 
 /// Each message the layer's routes read, and the path it is posted to.
 /// `POST /v1/roles/{role}/agents` is left out: every case of a launch the edge takes either
@@ -15,6 +16,7 @@ fn routes() -> Vec<(&'static str, String)> {
         ("AddTaskNoteRequest", format!("{TASK_PATH}/notes")),
         ("FinishTaskRequest", format!("{TASK_PATH}/finish")),
         ("EscalateRequest", "/v1/escalations".to_owned()),
+        ("DismissAttentionRequest", WITHDRAW_PATH.to_owned()),
         ("WaitRequest", "/v1/waits".to_owned()),
     ]
 }

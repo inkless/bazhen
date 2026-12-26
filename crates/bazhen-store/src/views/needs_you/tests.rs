@@ -572,6 +572,8 @@ fn says_how_each_closed_item_and_notice_ended_and_when() {
     let answered = f.item(1, &agent, "approval", 1);
     let in_tui = f.item(2, &agent, "question", 2);
     let unsaid = f.item(3, &agent, "failed", 3);
+    let taken_back = f.item(4, &agent, "escalation", 3);
+    let gone = f.item(5, &agent, "approval", 3);
     let device = f.device(1, "phone");
     let here = f.notice(1, "program_failed", 4);
     let shell = f.notice(2, "other", 5);
@@ -579,6 +581,8 @@ fn says_how_each_closed_item_and_notice_ended_and_when() {
     f.close_item(&answered, Some("answered"), 10);
     f.close_item(&in_tui, Some("answered_in_tui"), 11);
     f.close_item(&unsaid, None, 12);
+    f.close_item(&taken_back, Some("stale"), 16);
+    f.close_item(&gone, Some("stale"), 17);
     f.close_notice(&here, "dismissed", None, 13);
     f.close_notice(&shell, "dismissed", Some(&device), 14);
     f.close_notice(&revoked, "revoked", None, 15);
@@ -591,7 +595,17 @@ fn says_how_each_closed_item_and_notice_ended_and_when() {
         )
     };
     assert_eq!(
-        [&answered, &in_tui, &unsaid, &here, &shell, &revoked].map(|id| ended(id)),
+        [
+            &answered,
+            &in_tui,
+            &unsaid,
+            &here,
+            &shell,
+            &revoked,
+            &taken_back,
+            &gone
+        ]
+        .map(|id| ended(id)),
         [
             ("answered here", 10),
             ("answered in the terminal", 11),
@@ -599,6 +613,8 @@ fn says_how_each_closed_item_and_notice_ended_and_when() {
             ("dismissed on this machine", 13),
             ("dismissed from a paired device's shell (unverified)", 14),
             ("device revoked", 15),
+            ("the agent took it back", 16),
+            ("the request is gone", 17),
         ]
         .map(|(text, second)| (text.to_owned(), at(second)))
     );

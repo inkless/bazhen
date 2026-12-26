@@ -351,6 +351,18 @@ fn refuses_a_send_without_one_text_or_with_another_verbs_option_as_usage() -> Re
             "inbox escalate takes no --name, only the question",
         ),
         (
+            &["inbox", "withdraw"],
+            "the question's id, as escalate printed it",
+        ),
+        (
+            &["inbox", "withdraw", "attn_1", "now"],
+            "inbox withdraw takes no now, only the question's id",
+        ),
+        (
+            &["inbox", "withdraw", "attn_1", "--task", TASK],
+            "inbox withdraw takes no --task, only the question's id",
+        ),
+        (
             &["agents", "send", OTHER, "hi", "--timeout", "5"],
             "give --wait too",
         ),

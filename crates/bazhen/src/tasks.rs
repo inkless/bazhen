@@ -14,8 +14,8 @@ use bazhen_protocol::agents::{
 };
 use bazhen_protocol::ids::{AgentId, MessageId, is_id, kind};
 use bazhen_protocol::mail::{
-    MESSAGE_WAIT_MAX_MS, MailboxState, SendMessageRequest, SendMessageResponse,
-    WaitMessagesRequest, WaitMessagesResponse,
+    DismissAttentionRequest, DismissAttentionResponse, MESSAGE_WAIT_MAX_MS, MailboxState,
+    SendMessageRequest, SendMessageResponse, WaitMessagesRequest, WaitMessagesResponse,
 };
 use bazhen_protocol::names::{AgentName, AgentRef, LAUNCHER_NAME_RULE, LauncherName, Role};
 use bazhen_protocol::roles::RolesResponse;
@@ -446,6 +446,7 @@ impl Verb<'_> {
             }
             "rename" => self.rename(),
             "escalate" => self.escalate(),
+            "withdraw" => self.withdraw(),
             "send" => self.send(out),
             _ => self.task(out),
         }
@@ -489,6 +490,28 @@ impl Verb<'_> {
         )?;
         let id = r.attention_id;
         Ok(format!("escalated as {id}; the human answers in the inbox").into())
+    }
+
+    fn withdraw(&self) -> Step<Answer> {
+        let question = need(self.word(1), "the question's id, as escalate printed it")?;
+        let other = self.p.given().find(|o| !TEXT_OPTIONS.contains(o));
+        let other = other.map(|o| format!("--{o}"));
+        if let Some(extra) = other.as_deref().or(self.word(2)) {
+            return usage(format!(
+                "inbox withdraw takes no {extra}, only the question's id"
+            ));
+        }
+        let _: DismissAttentionResponse = self.daemon.post(
+            &format!(
+                "/v1/escalations/{}/withdraw",
+                encode_uri_component(question)
+            ),
+            &DismissAttentionRequest {
+                idempotency_key: key()?,
+            },
+            CALL,
+        )?;
+        Ok(format!("took back {question}").into())
     }
 
     /// The milliseconds `--wait` waits, from `--timeout`; none without `--wait`.

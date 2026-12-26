@@ -8,7 +8,7 @@ import type { NotifyPermission } from "../../host/host.ts";
 import { useBeginning } from "../../shell/beginning.ts";
 import { ScrollPane } from "../../shell/ScrollPane.tsx";
 import { useAgentTasks } from "../../subjects/fleet.ts";
-import { type NeedsYou, useNeedsYou } from "../../subjects/needs-you.ts";
+import { CLOSED_STEP, type NeedsYou, useNeedsYou } from "../../subjects/needs-you.ts";
 import { useClock, useShown } from "../live.ts";
 import { stepRows } from "../row-keys.ts";
 import { ClosedRowView, NeedRowView, ROW_KEYS } from "./NeedRowView.tsx";
@@ -17,9 +17,6 @@ import { useKeptFocus } from "./kept-focus.ts";
 import { useLinkedRow } from "./linked-row.ts";
 import { Welcome } from "./Welcome.tsx";
 import "./needs-you.css";
-
-/** How many more closed rows each ask shows: the protocol's step for a list's size. */
-export const CLOSED_STEP = 20;
 
 /** The most closed rows the daemon shows; it refuses to be asked for more. */
 export const CLOSED_MAX = 100;

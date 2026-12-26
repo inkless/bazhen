@@ -198,7 +198,7 @@ struct Spec {
 
 /// Each tool's name, description and arguments, and the words after them its verb always takes:
 /// each verb's own arguments, less what names a file.
-const SPECS: [(&str, &str, &[Param], &[&str]); 19] = [
+const SPECS: [(&str, &str, &[Param], &[&str]); 20] = [
     (
         "agents_list",
         "List the agents Bazhen runs.",
@@ -389,6 +389,17 @@ const SPECS: [(&str, &str, &[Param], &[&str]); 19] = [
         )],
         &[],
     ),
+    (
+        "inbox_withdraw",
+        "Take back a question you asked the human that is still open.",
+        &[word(
+            "question",
+            Text,
+            true,
+            "its id, as inbox_escalate gave it",
+        )],
+        &[],
+    ),
     ("roles_list", "List the roles an agent can have.", &[], &[]),
 ];
 
@@ -404,9 +415,9 @@ fn spec(name: &str) -> Option<Spec> {
         })
 }
 
-/// The one tool of the read row that changes something: it asks a question, so a thread
-/// that may only read can still ask.
-const READ_ROW_WRITER: &str = "inbox_escalate";
+/// The tools of the read row that change something: they ask a question and take it back, so a
+/// thread that may only read can still ask.
+const READ_ROW_WRITERS: [&str; 2] = ["inbox_escalate", "inbox_withdraw"];
 
 /// `tool` as `tools/list` gives it.
 fn listed(tool: &AgentTool) -> Value {
@@ -443,7 +454,7 @@ fn listed(tool: &AgentTool) -> Value {
     json!({
         "name": tool.name,
         "description": spec.about,
-        "annotations": { "readOnlyHint": tool.read_only && tool.name != READ_ROW_WRITER },
+        "annotations": { "readOnlyHint": tool.read_only && !READ_ROW_WRITERS.contains(&tool.name) },
         "inputSchema": {
             "type": "object",
             "properties": properties,

@@ -4,7 +4,7 @@
 use std::fs;
 
 use bazhen::bazhen_protocol::text::literal;
-use bazhen::bazhen_protocol::{agents, daemon, roles, tasks};
+use bazhen::bazhen_protocol::{agents, daemon, mail, roles, tasks};
 use serde_json::{Value, json};
 
 use crate::support::fixtures::{
@@ -904,6 +904,22 @@ fn escalate_sends_the_words_as_one_question() -> Res<()> {
     assert_eq!(
         masked(&s.daemon.body("POST /v1/escalations", 0)?),
         json!({ "idempotencyKey": KEY, "summary": "Pin 24 or 26?" })
+    );
+    Ok(())
+}
+
+#[test]
+fn withdraw_takes_back_the_question_named() -> Res<()> {
+    let s = Scene::new()?;
+    let attn = "attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d";
+    let route = format!("POST /v1/escalations/{attn}/withdraw");
+    s.daemon
+        .answer::<mail::DismissAttentionResponse>(&route, json!({ "eventIds": [1] }))?;
+    let ran = s.bazhen_with(&["inbox", "withdraw", attn], AS_AGENT)?;
+    assert_eq!(ran.stdout, format!("took back {attn}\n"));
+    assert_eq!(
+        masked(&s.daemon.body(&route, 0)?),
+        json!({ "idempotencyKey": KEY })
     );
     Ok(())
 }
