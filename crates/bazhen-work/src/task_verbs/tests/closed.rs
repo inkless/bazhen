@@ -2,7 +2,7 @@
 
 use super::subtasks::{led as leads, part_given, subtask};
 use super::*;
-use crate::task_mail::{Agent, abandoned_mail, completed_mail, finished_mail, owner_told};
+use crate::task_mail::{Agent, abandoned_mail, completed_mail, giver_told};
 
 /// Records that `by` asked for `agent`'s close, or the human when it names none.
 fn asked_to_close(f: &Fixture, agent: &AgentId, by: Option<&AgentId>) {
@@ -127,7 +127,7 @@ fn leaves_a_closed_leads_workers_at_work_and_tells_the_lead_after_it_when_each_i
         };
         mail.push((
             next.to_string(),
-            finished_mail(
+            giver_told(
                 &named(&f, part),
                 TaskOutcome::Done,
                 Some(from),
@@ -207,7 +207,7 @@ fn tells_the_lead_alone_that_its_part_is_done_while_another_agent_is_on_its_task
         told(&f, before),
         [(
             f.peer.to_string(),
-            owner_told(&named(&f, &part), TaskOutcome::Done, Some(from), None)
+            giver_told(&named(&f, &part), TaskOutcome::Done, Some(from), None)
         )]
     );
 }

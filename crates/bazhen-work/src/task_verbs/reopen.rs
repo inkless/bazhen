@@ -7,7 +7,7 @@ use axum::body::Bytes;
 use axum::extract::State;
 use axum::response::Response;
 use bazhen_core::roles::RoleBook;
-use bazhen_core::task::{Refusal, TaskRefused, check_delegate, check_reopen, granting_assignment};
+use bazhen_core::task::{Refusal, TaskRefused, TaskView, check_reopen};
 use bazhen_daemon::layer::{Caller, Folders, LayerTx, PathId, RouteCore, Undelivered};
 use bazhen_protocol::edge::{EdgeCheck, KEY_RULE, Refused, edge, is_key};
 use bazhen_protocol::ids::{AgentId, AssignmentId, TaskId};
@@ -21,7 +21,7 @@ use bazhen_work_config::Snapshot;
 use serde::{Deserialize, Serialize};
 
 use super::{
-    Grant, Granting, Reopening, Under, answer, check_caller, check_role, given, name_of,
+    Grant, Granting, Reopening, answer, check_caller, check_role, given, given_from, name_of,
     names_no_agent, no_such, once_in, roles, task_of,
 };
 use crate::roles::check_needs;
@@ -107,9 +107,8 @@ struct KeptReopen<'a> {
     note: Option<&'a str>,
 }
 
-/// `POST /v1/tasks/:id/reopen`: opens a task again for the human or the agent that owns it, and
-/// gives it to the agent that was on it last, while that one is there, mailed its brief again with
-/// what to change.
+/// `POST /v1/tasks/:id/reopen`: opens a task again, and gives it to the agent that was on it last,
+/// while that one is there, mailed its brief again with what to change.
 pub(crate) async fn reopen(
     State(core): State<RouteCore>,
     Extension(caller): Extension<Caller>,
@@ -165,12 +164,6 @@ struct Opening<'a> {
     folders: &'a Folders,
 }
 
-/// Who gives an open task out: its owner, and the assignment it hands the task on from.
-struct Giver {
-    owner: Option<AgentId>,
-    from: Option<AssignmentId>,
-}
-
 impl Opening<'_> {
     /// Opens the task and gives it back to its agent, then tells the agent that stays its owner,
     /// when the human opened it, unless it is the one given it.
@@ -191,13 +184,12 @@ impl Opening<'_> {
             .map(|parent| (called(parent.short_id.as_ref(), &parent.id), parent.state));
         check_reopen(
             &view,
-            self.caller,
             parent_called
                 .as_ref()
                 .map(|(called, state)| (called.as_str(), *state)),
         )?;
         let finished = view.state != TaskState::Open;
-        let back = self.back(tx, book)?;
+        let back = goes_back(tx, book, self.task)?;
         if back.is_none() && !finished {
             let called = reads.called(self.task)?;
             return Err(Granting::Refused(TaskRefused {
@@ -209,13 +201,13 @@ impl Opening<'_> {
                 ),
             }));
         }
-        let giver = self.giver(tx, &task, back.as_ref(), book)?;
+        let owner = self.owner(tx, &task)?;
         // An agent whose task was cancelled was told so without the note, so whoever gets it is.
         let said = reads
             .task_detail(self.task)?
             .and_then(|task| task.note)
             .filter(|note| !note.trim().is_empty());
-        let opened = self.open(tx, finished, &giver)?;
+        let opened = self.open(tx, finished, &view, owner.as_ref())?;
         let mut event_ids: Vec<u64> = opened.into_iter().collect();
         let mut response = ReopenTaskResponse {
             assignment_id: None,
@@ -230,10 +222,7 @@ impl Opening<'_> {
                 role,
                 roles: self.roles,
                 key: self.key,
-                under: match (&task.parent_task_id, &giver.owner) {
-                    (Some(parent), Some(by)) => Under::Delegated { parent, by },
-                    _ => Under::Checked,
-                },
+                giver: owner.as_ref(),
                 reopening: Some(Reopening {
                     finished,
                     note: self.note,
@@ -247,7 +236,7 @@ impl Opening<'_> {
             response.role = Some(role.clone());
         }
         let to = back.map(|(agent, _)| agent);
-        if let (None, Some(owner), Some(opened)) = (self.caller, giver.owner, opened)
+        if let (None, Some(owner), Some(opened)) = (self.caller, owner, opened)
             && Some(&owner) != to.as_ref()
         {
             let name = name_of(tx, to.as_ref())?;
@@ -264,12 +253,17 @@ impl Opening<'_> {
         &self,
         tx: &LayerTx<'_>,
         finished: bool,
-        giver: &Giver,
+        view: &TaskView,
+        owner: Option<&AgentId>,
     ) -> Result<Option<u64>, Granting> {
         if finished {
+            let from = match owner {
+                Some(owner) => given_from(TaskReads(tx), self.task, view, owner)?,
+                None => None,
+            };
             let opened = OpenedAgain {
-                owner_agent_id: giver.owner.clone(),
-                delegated_from: giver.from.clone(),
+                owner_agent_id: owner.cloned(),
+                delegated_from: from,
                 note: self.note.map(str::to_owned),
             };
             return Ok(Some(reopen_task(tx, self.task, self.caller, opened)?));
@@ -284,70 +278,37 @@ impl Opening<'_> {
         Ok(Some(add_note(tx, self.task, self.caller, noted)?))
     }
 
-    /// Its own agent, the last on it, while that one can take it back, and the role it had: by the
-    /// name the role has now, or the default when nothing defines it any more. One on another task,
-    /// or without what its role needs now, can't.
-    fn back(
-        &self,
-        gated: &Gated<'_>,
-        book: &RoleBook,
-    ) -> Result<Option<(AgentId, Role)>, Granting> {
-        let reads = TaskReads(gated);
-        let Some(last) = reads.last_on(self.task)? else {
-            return Ok(None);
-        };
-        if !reachable(gated, &last)? || !reads.active_assignments_of(&last)?.is_empty() {
-            return Ok(None);
+    /// Whose the task is from now on: the agent's whose it was, while that one can be told of it, and
+    /// otherwise whoever opens it.
+    fn owner(&self, tx: &LayerTx<'_>, task: &Task) -> Result<Option<AgentId>, Granting> {
+        match &task.owner_agent_id {
+            None => Ok(None),
+            Some(owner) if reachable(tx, owner)? => Ok(Some(owner.clone())),
+            Some(_) => Ok(self.caller.cloned()),
         }
-        let role = reads
-            .last_role(self.task, &last)?
-            .and_then(|role| book.held(&role).map(|now| now.key.clone()))
-            .unwrap_or_default();
-        check_role(book, &role)?;
-        let able = check_needs(gated, book, &role, &last)?.is_ok();
-        Ok(able.then_some((last, role)))
     }
+}
 
-    /// Who gives the task out from now on. An agent that opens its own subtask must be able to
-    /// hand it to the agent it goes `back` to now, or to a new one. When the human opens an
-    /// agent's task, that agent stays its owner while it could, and otherwise the human takes it.
-    fn giver(
-        &self,
-        tx: &LayerTx<'_>,
-        task: &Task,
-        back: Option<&(AgentId, Role)>,
-        book: &RoleBook,
-    ) -> Result<Giver, Granting> {
-        const HUMAN: Giver = Giver {
-            owner: None,
-            from: None,
-        };
-        let Some(owner) = &task.owner_agent_id else {
-            return Ok(HUMAN);
-        };
-        if self.caller.is_none() && !reachable(tx, owner)? {
-            return Ok(HUMAN);
-        }
-        let from = match &task.parent_task_id {
-            None => None,
-            Some(parent) => {
-                let view = TaskReads(tx)
-                    .task_view(parent)?
-                    .ok_or_else(|| no_such(parent))?;
-                let from = match back {
-                    Some((_, role)) => check_delegate(&view, owner, role, book),
-                    None => granting_assignment(&view, Some(owner), book)
-                        .map(|from| from.map(|from| from.id.clone())),
-                };
-                match (from, self.caller) {
-                    (Err(_), None) => return Ok(HUMAN),
-                    (from, _) => from?,
-                }
-            }
-        };
-        Ok(Giver {
-            owner: Some(owner.clone()),
-            from,
-        })
+/// The agent `task` goes back to when it is opened again, the last on it, while that one can take
+/// it, and the role it had: by the name the role has now, or the default when nothing defines it any
+/// more. One on another task, or without what its role needs now, can't.
+pub(super) fn goes_back(
+    gated: &Gated<'_>,
+    book: &RoleBook,
+    task: &TaskId,
+) -> Result<Option<(AgentId, Role)>, Granting> {
+    let reads = TaskReads(gated);
+    let Some(last) = reads.last_on(task)? else {
+        return Ok(None);
+    };
+    if !reachable(gated, &last)? || !reads.active_assignments_of(&last)?.is_empty() {
+        return Ok(None);
     }
+    let role = reads
+        .last_role(task, &last)?
+        .and_then(|role| book.held(&role).map(|now| now.key.clone()))
+        .unwrap_or_default();
+    check_role(book, &role)?;
+    let able = check_needs(gated, book, &role, &last)?.is_ok();
+    Ok(able.then_some((last, role)))
 }

@@ -243,7 +243,7 @@ fn an_agent_starts_none_in_a_worktree_of_a_repository_below_its_own_folder_makin
 }
 
 #[test]
-fn starts_a_reviewer_in_another_task_s_worktree_for_the_human_and_its_owner_alone() {
+fn starts_a_reviewer_in_another_task_s_worktree_whoever_asks() {
     let (f, home) = in_a_repository();
     led(&f, "p", &f.to);
     let work = create_as(&f, Some(&f.to), &launching("w", "worker", None));
@@ -265,12 +265,10 @@ fn starts_a_reviewer_in_another_task_s_worktree_for_the_human_and_its_owner_alon
             folder(&f, &owner),
             again.1["agentId"].clone(),
             folder(&f, &human),
-            other.0,
+            folder(&f, &other),
             std::fs::read_dir(home.join("worktrees")).unwrap().count()
         ),
-        (cwd.clone(), owner.1["agentId"].clone(), cwd, 403, 1),
-        "{}",
-        other.1
+        (cwd.clone(), owner.1["agentId"].clone(), cwd.clone(), cwd, 1)
     );
 }
 

@@ -1,5 +1,5 @@
 //! The task verbs' routes: each body held to the protocol at the edge, then the verb run once per
-//! key in one of the layer's writes, which checks the caller may.
+//! key in one of the layer's writes. The human and any live agent may use each of them.
 
 use std::path::PathBuf;
 
@@ -11,7 +11,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use bazhen_core::roles::RoleBook;
 use bazhen_core::task::{
-    ActiveAssignment, Finish, Refusal, Subtasks, TaskRefused, TasksHeld, check_delegate,
+    ActiveAssignment, Finish, Refusal, Subtasks, TaskRefused, TaskView, TasksHeld, assignment_of,
     check_finish, check_grant,
 };
 use bazhen_daemon::layer::{
@@ -46,7 +46,7 @@ use crate::store::task_verbs::{
 use crate::store::tasks::{CreateTaskError, NewTask, create_task, open};
 use crate::task_mail::{
     Agent, CANCELLED_WITH_PARENT, Opened, Who, assigned_mail, cancelled_mail, completed_mail,
-    finished_mail, opened_mail, owner_told, start_command,
+    finished_mail, giver_told, opened_mail, start_command,
 };
 use crate::telling::{Tell, reachable, tell};
 
@@ -250,7 +250,7 @@ pub(crate) async fn files(State(core): State<RouteCore>, PathId(id): PathId) -> 
     }
 }
 
-/// `POST /v1/tasks/:id/notes`: a note on the task from the human, its owner or an agent on it.
+/// `POST /v1/tasks/:id/notes`: a note on the task, from the human or any agent.
 pub(crate) async fn note(
     State(core): State<RouteCore>,
     Extension(caller): Extension<Caller>,
@@ -353,7 +353,6 @@ impl Granting {
 impl From<CreateTaskError> for Granting {
     fn from(err: CreateTaskError) -> Self {
         match err {
-            CreateTaskError::Refused(refused) => Self::Refused(refused),
             CreateTaskError::Once(err) => err.into(),
             err => Self::Create(err),
         }
@@ -547,11 +546,10 @@ async fn created(
         };
         return starting.run(core, caller).await;
     }
-    let roles = roles(core).await?;
     core.acting_for(caller)
         .write(move |tx| {
             once_in(tx, &task.key, &kept, || {
-                let made = create_task(tx, &task, roles.book())?;
+                let made = create_task(tx, &task)?;
                 Ok(CreateTaskResponse {
                     task_id: made.task_id,
                     short_id: Some(made.short_id),
@@ -714,31 +712,13 @@ impl Finishing<'_> {
     }
 
     /// The task finished, its open subtasks cancelled first when the caller asked, deepest
-    /// first, so each finishes before its parent. No agent cancels a subtask the human owns.
+    /// first, so each finishes before its parent.
     fn end_with_subtasks(&self, tx: &LayerTx<'_>, from: Who<'_>) -> Result<Vec<u64>, Granting> {
         let reads = TaskReads(tx);
         let subtasks = match self.subtasks {
             Subtasks::CancelWithIt => reads.open_subtasks_under(self.task)?,
             Subtasks::Refuse => Vec::new(),
         };
-        if self.caller.is_some() {
-            let mut human = Vec::new();
-            for id in &subtasks {
-                let sub = reads.task(id)?.ok_or_else(|| no_such(id))?;
-                if sub.owner_agent_id.is_none() {
-                    human.push(called(sub.short_id.as_ref(), id));
-                }
-            }
-            if !human.is_empty() {
-                return Err(Granting::Refused(TaskRefused {
-                    refusal: Refusal::Forbidden,
-                    message: format!(
-                        "subtasks {} are the human's: only the human cancels them",
-                        human.join(", ")
-                    ),
-                }));
-            }
-        }
         let mut event_ids = Vec::new();
         for id in &subtasks {
             let cancelled = Ended {
@@ -786,19 +766,15 @@ impl Finishing<'_> {
             .filter(|agent| !givers.contains(agent))
             .collect();
         let finished = finish_task(tx, ended.task, ended.outcome, ended.note)?;
-        let told = finished_mail(&task, ended.outcome, from, ended.note);
+        let told = giver_told(&task, ended.outcome, from, ended.note);
         let stop = match ended.outcome {
             TaskOutcome::Cancelled => cancelled_mail(&task, from),
-            TaskOutcome::Done => told.clone(),
+            TaskOutcome::Done => finished_mail(&task, ended.outcome, from, ended.note),
         };
         let mut to: Vec<Tell> = givers
             .into_iter()
             .map(|agent| Tell {
-                body: if view.owner_agent_id.as_ref() == Some(&agent) {
-                    owner_told(&task, ended.outcome, from, ended.note)
-                } else {
-                    told.clone()
-                },
+                body: told.clone(),
                 agent,
             })
             .collect();
@@ -872,7 +848,8 @@ pub(crate) struct Grant<'a> {
     pub(crate) roles: &'a Snapshot,
     /// The verb's key, which the mail's keys are derived from.
     pub(crate) key: &'a str,
-    pub(crate) under: Under<'a>,
+    /// Who gives it out, whose assignment on the task, or on the one it is part of, it is made under.
+    pub(crate) giver: Option<&'a AgentId>,
     /// Set when the task is given back.
     pub(crate) reopening: Option<Reopening<'a>>,
     /// Where the task's own folder is made.
@@ -899,26 +876,25 @@ fn check_role(book: &RoleBook, role: &Role) -> Result<(), Granting> {
     Err(Granting::NoRole(role.clone(), now))
 }
 
-/// The assignment a grant is made under.
-pub(crate) enum Under<'a> {
-    /// The one the caller grants from, as the grant is checked.
-    Checked,
-    /// An agent's subtask's, made under `parent`: the assignment on the parent it was delegated
-    /// from, or none, made as the parent's owner. The role must be one its standing on the parent
-    /// grants, as delegating it would be: it owns the new task, where it would grant more.
-    Delegated { parent: &'a TaskId, by: &'a AgentId },
-}
-
-impl<'a> Under<'a> {
-    /// What `by` grants a role on `task` under: its subtask's parent when it owns the task.
-    pub(crate) fn of(task: &'a Task, by: Option<&'a AgentId>) -> Self {
-        match (&task.parent_task_id, by) {
-            (Some(parent), Some(by)) if task.owner_agent_id.as_ref() == Some(by) => {
-                Self::Delegated { parent, by }
-            }
-            _ => Self::Checked,
-        }
+/// The assignment `giver` has on `task`, seen as `view`, or else on the task it is part of.
+fn given_from(
+    reads: TaskReads<'_, '_>,
+    task: &TaskId,
+    view: &TaskView,
+    giver: &AgentId,
+) -> Result<Option<AssignmentId>, Granting> {
+    if let Some(on) = assignment_of(view, giver) {
+        return Ok(Some(on.id.clone()));
     }
+    let Some(parent) = reads
+        .task(task)?
+        .ok_or_else(|| no_such(task))?
+        .parent_task_id
+    else {
+        return Ok(None);
+    };
+    let above = reads.task_view(&parent)?.ok_or_else(|| no_such(&parent))?;
+    Ok(assignment_of(&above, giver).map(|on| on.id.clone()))
 }
 
 /// Refuses `body` when it holds `key`, which named the agent a task went to: a client of an older
@@ -959,17 +935,13 @@ impl Grant<'_> {
             .filter(|a| book.holds(&a.role, self.role))
             .count();
         let held = TasksHeld(u64::try_from(held).unwrap_or(u64::MAX));
-        let delegated = match self.under {
-            Under::Checked => None,
-            Under::Delegated { parent, by } => {
-                let parent = reads.task_view(parent)?.ok_or_else(no_task)?;
-                Some(check_delegate(&parent, by, self.role, book)?)
-            }
-        };
-        let checked = check_grant(&view, self.caller, agent, self.role, book, held)?;
+        check_grant(&view, agent, self.role, book, held)?;
         check_needs(tx, book, self.role, agent)?
             .map_err(|unmet| Granting::AgentNeeds(agent.clone(), unmet))?;
-        let parent = delegated.unwrap_or(checked);
+        let parent = match self.giver {
+            Some(giver) => given_from(reads, self.task, &view, giver)?,
+            None => None,
+        };
         let project = project_given(tx, self.task, agent)?.unwrap_or_default();
         let called = called(detail.short_id.as_ref(), &detail.id);
         detail.folder = self

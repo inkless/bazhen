@@ -17,7 +17,8 @@ the brief says to go ahead without one. The answer reaches you as a message.
 A new git worktree has nothing installed: set it up as AGENTS.md says.
 
 Stay inside the brief. When the work turns out larger than the brief, or needs a decision the
-brief doesn't make, ask the same way. Don't widen the task yourself, and don't take on a second one.
+brief doesn't make, ask the same way. Don't widen the task yourself, don't take on a second one, and
+don't start other agents unless the brief says so.
 
 Leave the work verified. Run the project's own checks and tests on what you changed before you
 call it done. A failing check is investigated and fixed, not skipped or silenced. When it fails

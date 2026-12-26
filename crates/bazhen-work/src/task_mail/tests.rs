@@ -381,7 +381,7 @@ fn words_the_mail_a_finish_sends() {
 #[test]
 fn tells_the_owner_of_a_done_task_how_to_open_it_again_unless_its_note_leaves_no_room() {
     let task = named();
-    let told = |outcome, note: Option<&str>| owner_told(&task, outcome, None, note);
+    let told = |outcome, note: Option<&str>| giver_told(&task, outcome, None, note);
     let plain = |outcome, note: Option<&str>| finished_mail(&task, outcome, None, note);
     let how = format!(
         "\n\nIf something in it must change, open it again: bazhen tasks reopen {TASK} --note \

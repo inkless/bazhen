@@ -1,7 +1,7 @@
-//! A task's and an assignment's lifecycles, and who may do what to a task: a task is open until
-//! done or cancelled, and may be opened again; an assignment is active until it ends, for
-//! whichever reason, and that end is final. The checks read a [`TaskView`] the store gives, and
-//! either refuse the command or say what it acts from.
+//! A task's and an assignment's lifecycles, and what may be done to a task as it stands: a task is
+//! open until done or cancelled, and may be opened again; an assignment is active until it ends, for
+//! whichever reason, and that end is final. The human and any agent may do any of it. The checks
+//! read a [`TaskView`] the store gives, and refuse only what doesn't fit the state it is in.
 
 use bazhen_protocol::ids::{AgentId, AssignmentId};
 use bazhen_protocol::names::Role;
@@ -95,8 +95,7 @@ pub struct TaskView {
     pub open_subtasks: Vec<String>,
 }
 
-/// Why a command on a task is refused: the caller may not do it, or nobody may while the task is
-/// as it is.
+/// Why a command is refused: the caller may not do it, or nobody may while things are as they are.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Refusal {
     Forbidden,
@@ -111,13 +110,6 @@ pub struct TaskRefused {
     pub message: String,
 }
 
-fn forbidden(message: impl Into<String>) -> TaskRefused {
-    TaskRefused {
-        refusal: Refusal::Forbidden,
-        message: message.into(),
-    }
-}
-
 fn conflict(message: impl Into<String>) -> TaskRefused {
     TaskRefused {
         refusal: Refusal::Conflict,
@@ -125,113 +117,31 @@ fn conflict(message: impl Into<String>) -> TaskRefused {
     }
 }
 
-/// The role an agent that owns a task grants as, without holding it.
-const OWNER_GRANTS_AS: &str = "lead";
-
-/// Whether `caller` is the task's agent owner, with the authority owning it gives.
-fn owns(view: &TaskView, caller: Caller<'_>) -> bool {
-    caller.is_some() && view.owner_agent_id.as_ref() == caller
-}
-
-/// The assignment a caller grants from on a task, or `None` for the human. The agent that created
-/// the task grants as its lead would, without holding the role.
-///
-/// # Errors
-///
-/// Forbidden when an agent caller neither holds a role on the task that grants anything nor owns
-/// it.
-pub fn granting_assignment<'v>(
-    view: &'v TaskView,
-    caller: Caller<'_>,
-    roles: &RoleBook,
-) -> Result<Option<&'v ActiveAssignment>, TaskRefused> {
-    let Some(agent) = caller else {
-        return Ok(None);
-    };
-    let held: Vec<&ActiveAssignment> = view
-        .active
-        .iter()
-        .filter(|a| a.agent_id == *agent && !roles.rules(&a.role).grants.is_empty())
-        .collect();
-    let strongest = held
-        .iter()
-        .find(|a| a.role.as_str() == OWNER_GRANTS_AS)
-        .or_else(|| held.first());
-    if let Some(&strongest) = strongest {
-        return Ok(Some(strongest));
-    }
-    if owns(view, caller) {
-        return Ok(None);
-    }
-    Err(forbidden("only the task's lead or owner can do that"))
-}
-
-/// Checks that `caller` may hand the role on from the open task, and returns what it grants from.
-fn check_hand_on<'v>(
-    view: &'v TaskView,
-    caller: Caller<'_>,
-    role: &Role,
-    roles: &RoleBook,
-) -> Result<Option<&'v ActiveAssignment>, TaskRefused> {
-    if view.state != TaskState::Open {
-        return Err(conflict(format!("the task is {}", view.state.as_str())));
-    }
-    let from = granting_assignment(view, caller, roles)?;
-    let grantable = match (caller, from) {
-        (None, _) => roles.get(role).is_some(),
-        (Some(_), Some(from)) => roles.rules(&from.role).grants.contains(role),
-        (Some(_), None) => roles.rules_of(OWNER_GRANTS_AS).grants.contains(role),
-    };
-    if !grantable {
-        return Err(forbidden(format!(
-            "{} can't make an agent {}",
-            caller_name(caller),
-            role.as_str()
-        )));
-    }
-    Ok(from)
-}
-
-/// Checks that the agent may delegate part of `parent` as a subtask, with the role, and returns
-/// the assignment the subtask's assignee is delegated from. Its authority comes from the parent:
-/// the subtask is new and the delegating agent owns it, which would otherwise let a worker hand
-/// on what it was given.
-///
-/// # Errors
-///
-/// Conflict when the parent isn't open; forbidden when the agent may not hand the role on from it.
-pub fn check_delegate(
-    parent: &TaskView,
-    caller: &AgentId,
-    role: &Role,
-    roles: &RoleBook,
-) -> Result<Option<AssignmentId>, TaskRefused> {
-    Ok(check_hand_on(parent, Some(caller), role, roles)?.map(|from| from.id.clone()))
+/// The assignment `agent` has on the task.
+pub fn assignment_of<'v>(view: &'v TaskView, agent: &AgentId) -> Option<&'v ActiveAssignment> {
+    view.active.iter().find(|a| a.agent_id == *agent)
 }
 
 /// How many tasks an agent already holds a role on, which the role may limit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TasksHeld(pub u64);
 
-/// Checks that `caller` may give `agent` the role on the task, and returns the assignment the new
-/// one is delegated from: `None` when the human or the task's owner grants it. `held` is how many
-/// tasks the agent already holds that role on.
+/// Checks that `agent` may be given the role on the task. `held` is how many tasks the agent already
+/// holds that role on.
 ///
 /// # Errors
 ///
-/// Forbidden when the caller may not hand the role on; conflict when the task isn't open, the
-/// agent is already on it, the role is single and held, or the agent holds the role on as many
-/// tasks as it may.
+/// Conflict when the task isn't open, the agent is already on it, the role is single and held, or
+/// the agent holds the role on as many tasks as it may.
 pub fn check_grant(
     view: &TaskView,
-    caller: Caller<'_>,
     agent: &AgentId,
     role: &Role,
     roles: &RoleBook,
     TasksHeld(held): TasksHeld,
-) -> Result<Option<AssignmentId>, TaskRefused> {
-    let from = check_hand_on(view, caller, role, roles)?;
-    if view.active.iter().any(|a| a.agent_id == *agent) {
+) -> Result<(), TaskRefused> {
+    check_open(view)?;
+    if assignment_of(view, agent).is_some() {
         return Err(conflict(format!("{agent} is already assigned to the task")));
     }
     let limits = roles.rules(role);
@@ -255,7 +165,19 @@ pub fn check_grant(
              finish one first"
         )));
     }
-    Ok(from.map(|from| from.id.clone()))
+    Ok(())
+}
+
+/// Checks that the task is open.
+///
+/// # Errors
+///
+/// Conflict when it is finished.
+pub fn check_open(view: &TaskView) -> Result<(), TaskRefused> {
+    if view.state == TaskState::Open {
+        return Ok(());
+    }
+    Err(conflict(format!("the task is {}", view.state.as_str())))
 }
 
 /// What finishing a task does to its open subtasks: refuses to finish over them, or cancels them
@@ -287,17 +209,14 @@ fn is_last(view: &TaskView, own: &ActiveAssignment) -> bool {
     })
 }
 
-/// What `caller` finishing the task does. The human, its owner or its lead
-/// finishes the task, except that only the human cancels a task the human owns; a worker's
-/// `done` finishes it too once no one else is on it, and until then completes only its own
-/// assignment. A task with open subtasks finishes only when told to cancel them with it
-/// ([`Subtasks::CancelWithIt`]), which a worker can't, so no subtask outlives the work it was
-/// part of.
+/// What `caller` finishing the task does. Whoever asks finishes the task, except that a worker's
+/// `done` completes only its own assignment while others are on the task. A task with open subtasks
+/// finishes only when told to cancel them with it ([`Subtasks::CancelWithIt`]), so no subtask
+/// outlives the work it was part of.
 ///
 /// # Errors
 ///
-/// Conflict when the task is finished, or has open subtasks it would refuse; forbidden when an
-/// agent cancels the human's task, or the caller neither runs the task nor finishes its own part.
+/// Conflict when the task is finished, or has open subtasks it would refuse.
 pub fn check_finish<'v>(
     view: &'v TaskView,
     caller: Caller<'_>,
@@ -311,125 +230,37 @@ pub fn check_finish<'v>(
             view.state.as_str()
         )));
     }
-    if outcome == TaskOutcome::Cancelled && view.owner_agent_id.is_none() && caller.is_some() {
-        return Err(forbidden("the human's task: only the human cancels it"));
+    let own = caller
+        .filter(|agent| view.owner_agent_id.as_ref() != Some(*agent))
+        .and_then(|agent| assignment_of(view, agent))
+        .filter(|own| roles.rules(&own.role).grants.is_empty());
+    if let Some(own) = own
+        && outcome == TaskOutcome::Done
+        && !is_last(view, own)
+    {
+        return Ok(Finish::Assignment(own));
     }
-    let mine: Vec<&ActiveAssignment> = view
-        .active
-        .iter()
-        .filter(|a| Some(&a.agent_id) == caller)
-        .collect();
-    let runs_it = caller.is_none()
-        || owns(view, caller)
-        || mine.iter().any(|a| !roles.rules(&a.role).grants.is_empty());
-    let (cancels, way_out) = if runs_it {
-        (
-            subtasks == Subtasks::CancelWithIt,
-            "finish them first, or cancel them with it",
-        )
-    } else {
-        match mine.first() {
-            Some(&own) if outcome == TaskOutcome::Done => {
-                if !is_last(view, own) {
-                    return Ok(Finish::Assignment(own));
-                }
-            }
-            _ => {
-                return Err(forbidden(format!(
-                    "only its owner, lead or the human can mark the task {}",
-                    outcome.as_str()
-                )));
-            }
-        }
-        (
-            false,
-            "wait until they are finished, or ask whoever owns them to finish or cancel them",
-        )
-    };
-    if !view.open_subtasks.is_empty() && !cancels {
+    if !view.open_subtasks.is_empty() && subtasks == Subtasks::Refuse {
         return Err(conflict(format!(
-            "the task has open subtasks ({}): {way_out}",
+            "the task has open subtasks ({}): finish them first, or cancel them with it",
             view.open_subtasks.join(", ")
         )));
     }
     Ok(Finish::Task)
 }
 
-/// Checks that `caller` may start an agent in the task's worktree: the human, or its owner.
+/// Checks that the task may be opened again. One that is open already may be, while nobody is on it.
+/// `parent` is the task it is part of, as people call it, which must be open to hold it.
 ///
 /// # Errors
 ///
-/// Forbidden for anyone else.
-pub fn check_start_in_worktree(view: &TaskView, caller: Caller<'_>) -> Result<(), TaskRefused> {
-    if caller.is_some() && !owns(view, caller) {
-        return Err(forbidden(
-            "only its owner or the human can start another agent in the task's worktree",
-        ));
-    }
-    Ok(())
-}
-
-/// Checks that `caller` may note the open task: the human, its owner, or an agent on it.
-///
-/// # Errors
-///
-/// Conflict when the task isn't open; forbidden when the caller is none of those.
-pub fn check_note(view: &TaskView, caller: Caller<'_>) -> Result<(), TaskRefused> {
-    if view.state != TaskState::Open {
-        return Err(conflict(format!("the task is {}", view.state.as_str())));
-    }
-    if is_of(view, caller) {
-        return Ok(());
-    }
-    Err(forbidden(
-        "only an agent on the task, its owner or the human notes it",
-    ))
-}
-
-/// Checks that `caller` may link the task, open or finished, as what it links to may outlast it:
-/// the human, its owner, or an agent on it.
-///
-/// # Errors
-///
-/// Forbidden when the caller is none of those.
-pub fn check_link(view: &TaskView, caller: Caller<'_>) -> Result<(), TaskRefused> {
-    if is_of(view, caller) {
-        return Ok(());
-    }
-    Err(forbidden(
-        "only an agent on the task, its owner or the human links it",
-    ))
-}
-
-/// Whether `caller` is the human, the task's owner, or an agent on it.
-fn is_of(view: &TaskView, caller: Caller<'_>) -> bool {
-    let on_it = |agent: &AgentId| view.active.iter().any(|a| a.agent_id == *agent);
-    caller.is_none_or(|agent| owns(view, caller) || on_it(agent))
-}
-
-/// Checks that `caller` may open the task again: the human, or the agent that owns it. One that is
-/// open already may be, while nobody is on it. `parent` is the task it is part of, as people call it,
-/// which must be open to hold it.
-///
-/// # Errors
-///
-/// Conflict when an agent is on the task or its parent isn't open; forbidden when the caller is
-/// neither.
-pub fn check_reopen(
-    view: &TaskView,
-    caller: Caller<'_>,
-    parent: Option<(&str, TaskState)>,
-) -> Result<(), TaskRefused> {
+/// Conflict when an agent is on the task or its parent isn't open.
+pub fn check_reopen(view: &TaskView, parent: Option<(&str, TaskState)>) -> Result<(), TaskRefused> {
     if let Some(on) = view.active.first() {
         return Err(conflict(format!(
             "the task is open, and {} is on it",
             on.agent_id
         )));
-    }
-    if caller.is_some() && !owns(view, caller) {
-        return Err(forbidden(
-            "only its owner or the human can open the task again",
-        ));
     }
     match parent {
         Some((above, state)) if state != TaskState::Open => Err(conflict(format!(
@@ -438,10 +269,6 @@ pub fn check_reopen(
         ))),
         _ => Ok(()),
     }
-}
-
-fn caller_name(caller: Caller<'_>) -> String {
-    caller.map_or_else(|| "the human".to_owned(), |agent| format!("agent {agent}"))
 }
 
 #[cfg(test)]

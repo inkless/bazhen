@@ -9,7 +9,8 @@ use axum::Extension;
 use axum::body::Bytes;
 use axum::extract::State;
 use axum::response::Response;
-use bazhen_core::task::{Refusal, TaskRefused, check_start_in_worktree};
+use bazhen_core::roles::RoleBook;
+use bazhen_core::task::{Refusal, TaskRefused};
 use bazhen_daemon::layer::{
     Caller, Folders, LabelWord, Launch, LaunchError, LaunchedNamed, LayerTx, Naming, PathId,
     RouteCore, Undelivered, Worktree,
@@ -24,9 +25,10 @@ use bazhen_store::Gated;
 use bazhen_work_config::Snapshot;
 use serde::{Deserialize, Serialize};
 
+use super::reopen::goes_back;
 use super::{
-    Grant, Granting, Under, answer, check_caller, check_role, given, name_of, no_such, once_named,
-    roles, task_of,
+    Grant, Granting, answer, check_caller, check_role, given, name_of, no_such, once_named, roles,
+    task_of,
 };
 use crate::roles::role_labels;
 use crate::store::projects::{gives_worktrees, labelled};
@@ -279,8 +281,8 @@ impl Starting {
         let (start, folders) = (Arc::clone(&this), core.folders());
         let launched = acting
             .launch_named(agent, move |tx, project| {
-                let given = start.task(tx, project, &roles)?;
-                let name = agent_name(tx, start.caller.as_ref(), &given)?;
+                let given = start.task(tx, project)?;
+                let name = agent_name(tx, start.caller.as_ref(), roles.book(), &given)?;
                 let worktree = match start.launch.worktree {
                     Some(asked) => asked,
                     None => start.launch.worktree_from.is_some() || gives_worktrees(tx, project)?,
@@ -411,21 +413,16 @@ impl Starting {
                 .ok_or_else(|| no_such(&task))?
                 .short_id
                 .ok_or_else(|| conflict(format!("task {task} has no short id, so no worktree")))?;
-            Ok::<_, Granting>((task, short.to_string()))
+            Ok::<_, Granting>(short.to_string())
         };
         if let Some(named) = &self.launch.worktree_of {
-            let (task, short) = short(named)?;
-            let view = reads.task_view(&task)?.ok_or_else(|| no_such(&task))?;
-            check_start_in_worktree(&view, self.caller.as_ref()).map_err(Granting::Refused)?;
-            return Ok(Worktree::Of(short));
+            return Ok(Worktree::Of(short(named)?));
         }
         if self.launch.worktree == Some(false) {
             return Ok(Worktree::Folder);
         }
         let from = self.launch.worktree_from.as_ref().map(short).transpose()?;
-        Ok(Worktree::Own {
-            from: from.map(|(_, short)| short),
-        })
+        Ok(Worktree::Own { from })
     }
 
     fn agent(&self, place: Place, roles: &Snapshot) -> Result<Launch, Granting> {
@@ -453,14 +450,14 @@ impl Starting {
     }
 
     /// The task the agent in `project` is started on. One there is must be open, with nobody on it.
-    fn task(&self, tx: &LayerTx<'_>, project: &str, roles: &Snapshot) -> Result<Given, Granting> {
+    fn task(&self, tx: &LayerTx<'_>, project: &str) -> Result<Given, Granting> {
         let task = match &self.what {
             What::New(new) => {
                 let new = NewTask {
                     project: Some(project.to_owned()).filter(|project| !project.is_empty()),
                     ..new.clone()
                 };
-                let made = create_task(tx, &new, roles.book())?;
+                let made = create_task(tx, &new)?;
                 return Ok(Given {
                     task: made.task_id,
                     short_id: Some(made.short_id),
@@ -523,7 +520,6 @@ impl Starting {
             short_id,
             made,
         } = given;
-        let row = TaskReads(tx).task(&task)?.ok_or_else(|| no_such(&task))?;
         let granted = Grant {
             caller: self.caller.as_ref(),
             task: &task,
@@ -531,7 +527,7 @@ impl Starting {
             role: &self.launch.role,
             roles,
             key: &self.key,
-            under: Under::of(&row, self.caller.as_ref()),
+            giver: self.caller.as_ref(),
             reopening: None,
             folders,
         }
@@ -571,10 +567,11 @@ fn launched_by(tx: &LayerTx<'_>, caller: Option<&AgentId>, agent: &str) -> Resul
 
 /// The name of the agent started on a task: the task's short id alone. An agent that is open under
 /// that name already, one that worked on the task before or one a person named so, refuses the
-/// start, which can take no other name.
+/// start, which can take no other name: the task goes on with that agent, or that one is closed.
 fn agent_name(
     tx: &LayerTx<'_>,
     caller: Option<&AgentId>,
+    book: &RoleBook,
     given: &Given,
 ) -> Result<Option<AgentName>, Granting> {
     let Some(short) = given.short_id.as_ref().map(ToString::to_string) else {
@@ -585,15 +582,22 @@ fn agent_name(
         let state = stopped.map_or_else(String::new, |stopped| {
             format!(", and is {}", stopped.as_str())
         });
+        let goes_on =
+            goes_back(tx, book, &given.task)?.is_some_and(|(last, _)| last.as_str() == holder);
         let close = format!("with bazhen agents close {holder}, for a new one to be started");
-        let way_on = if !launched_by(tx, caller, &holder)? {
-            format!(
-                "only the human can close that agent, {close}, or that agent can take another name"
-            )
-        } else if stopped.is_some() {
+        let close = if caller.is_none() || launched_by(tx, caller, &holder)? {
             format!("close it, {close}")
         } else {
-            format!("close it once its work is done, {close}")
+            format!("have the human or the agent that launched it close it, {close}")
+        };
+        let reopen = format!("bazhen tasks reopen {short} --note \"<what to change>\"");
+        let way_on = match (goes_on, stopped) {
+            (true, None) => format!("go on with that agent, with {reopen}, or {close}"),
+            (true, Some(_)) => format!(
+                "have the human start it again, with bazhen agents respawn {holder}, and then go on \
+                 with it, with {reopen}, or {close}"
+            ),
+            (false, _) => format!("{close}, or give it another name"),
         };
         return Err(conflict(format!(
             "agent {holder} has the name {short} already, which the new agent on that task is to \

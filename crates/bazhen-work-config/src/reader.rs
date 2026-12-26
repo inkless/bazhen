@@ -383,8 +383,8 @@ fn listing(dir: &Path) -> Result<Listing, String> {
     Ok(Listing { files, signature })
 }
 
-/// A notice of each role file whose key Bazhen renamed: the file stands, but what Bazhen did
-/// under that key, such as granting for a task's owner, it does under the new one.
+/// A notice of each role file whose key Bazhen renamed: the file stands, and the role Bazhen ships
+/// under the new key is another.
 fn replaced(book: &RoleBook) -> Vec<RoleProblem> {
     builtin::renames()
         .into_iter()
@@ -392,8 +392,8 @@ fn replaced(book: &RoleBook) -> Vec<RoleProblem> {
         .map(|(old, now)| RoleProblem {
             file: format!("{ROLES}/{old}.md"),
             problem: format!(
-                "Bazhen's own {old} is now {now}; this file is used as written, but an agent \
-                 that owns a task grants what {now} grants: to limit that, write {ROLES}/{now}.md"
+                "Bazhen's own {old} is now {now}; this file is used as written, and changes \
+                 nothing of {now}: to change that, write {ROLES}/{now}.md"
             ),
         })
         .collect()
