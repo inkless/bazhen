@@ -594,7 +594,10 @@ jobs:
         run: rustup toolchain install
       - run: pnpm install --frozen-lockfile
       - run: make desktop-program
+      # Playwright says only that a program failed to launch, and what the program said only so.
       - run: make test-desktop
+        env:
+          DEBUG: pw:browser
       - name: Upload the report
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
