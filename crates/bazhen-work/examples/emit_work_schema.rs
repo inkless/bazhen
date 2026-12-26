@@ -9,7 +9,7 @@ use std::process::ExitCode;
 use bazhen_work::{
     AssignmentsArgs, AssignmentsView, ChangeProjectFolderRequest, ChooseProjectPrefixRequest,
     CreateProjectRequest, ForgetProjectRequest, LinkTaskRequest, LinksScriptAnswer,
-    MoveProjectRequest, NotebookFile, NotebookFolder, PrefixArgs, PrefixView,
+    MoveProjectRequest, Notebook, NotebookFile, NotebookFolder, PrefixArgs, PrefixView,
     ProjectCommandResponse, ProjectsArgs, ProjectsView, ReopenTaskRequest, ReopenTaskResponse,
     SetProjectRequest, SetProjectWorktreesRequest, SetTaskRequest, StartTaskRequest, TaskArgs,
     TaskPage, TasksArgs, TasksView,
@@ -43,6 +43,7 @@ fn schema() -> Result<Value, String> {
         generator.subschema_for::<LinksScriptAnswer>(),
         generator.subschema_for::<PrefixArgs>(),
         generator.subschema_for::<PrefixView>(),
+        generator.subschema_for::<Notebook>(),
         generator.subschema_for::<NotebookFile>(),
         generator.subschema_for::<NotebookFolder>(),
     ]
