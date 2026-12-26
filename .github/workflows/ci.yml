@@ -594,6 +594,20 @@ jobs:
         run: rustup toolchain install
       - run: pnpm install --frozen-lockfile
       - run: make desktop-program
+      # Chromium makes its sandbox of user namespaces, which Ubuntu 24.04 keeps from a program without
+      # an AppArmor profile that allows them, as the one it ships for Chrome does.
+      - name: Let Electron make its sandbox
+        run: |
+          cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns
+          program=$(realpath apps/electron/node_modules/electron/dist/electron)
+          sudo tee /etc/apparmor.d/bazhen-electron <<EOF
+          abi <abi/4.0>,
+          include <tunables/global>
+          profile bazhen-electron "$program" flags=(unconfined) {
+            userns,
+          }
+          EOF
+          sudo apparmor_parser --replace /etc/apparmor.d/bazhen-electron
       # Playwright says only that a program failed to launch, and what the program said only so.
       - run: make test-desktop
         env:
