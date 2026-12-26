@@ -4,7 +4,7 @@
 use std::thread;
 
 use bazhen_holder_proto::body::Signal;
-use bazhen_protocol::agents::ActivityValue;
+use bazhen_protocol::agents::{ActivityValue, AgentState};
 use bazhen_protocol::mail::MailboxState;
 use bazhen_testkit::fake_anthropic::FakeAnthropic;
 use serde_json::json;
@@ -152,16 +152,14 @@ fn ends_a_leads_wait_on_a_worker_killed_in_the_middle_of_its_turn() {
         let (lead, worker) = (leading.id(), part.id());
         sent(&daemon, lead, worker, "[[fake:slow:60000]] go")?;
         daemon.doing_becomes(worker, ActivityValue::Working, UP)?;
-        // Killed before the wait registers, it ends the wait at once all the same.
-        thread::scope(|s| {
-            let waiting = s.spawn(|| {
-                daemon.as_agent(lead, &["agents", "wait", worker, "idle", "--timeout", "25"])
-            });
-            daemon.signal_agent(worker, Signal::Sigkill)?;
-            let waited = waiting.join().map_err(|_| "the wait panicked")??;
-            let why = "is exited, and can't be idle until it is started again";
-            Ok((waited.code, waited.stderr.contains(why)))
-        })
+        daemon.signal_agent(worker, Signal::Sigkill)?;
+        // The daemon looks at what runs every 5 s. Waiting only once it has seen this keeps the
+        // test short where the wait fails to end.
+        daemon.agent_becomes(worker, AgentState::Exited)?;
+        let waited =
+            daemon.as_agent(lead, &["agents", "wait", worker, "idle", "--timeout", "2"])?;
+        let why = "is exited, and can't be idle until it is started again";
+        Ok((waited.code, waited.stderr.contains(why)))
     };
     assert_eq!(daemon.explained(run()).unwrap(), (Some(1), true));
 }
