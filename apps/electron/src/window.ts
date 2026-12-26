@@ -6,6 +6,7 @@ import { whereTo } from "./navigation.ts";
 import { isNotice, noticePage } from "./notice.ts";
 import { mayUse } from "./permissions.ts";
 import { countIn } from "./title.ts";
+import { zoomedBy } from "./zoom.ts";
 
 /** Chromium's code for a load that another took over, or that a guard below stopped. */
 const ABORTED = -3;
@@ -137,6 +138,14 @@ export function openWindow(socket: string, uid: number, spellcheck: boolean): Br
     if (!window.isFocused() && new URL(url).pathname === NOTIFIED_ROUTE) {
       raise(window);
     }
+  });
+  // Here and in no menu, so they are the same on every system. Chromium keeps the level itself, for
+  // the next start too.
+  page.on("before-input-event", (event, press) => {
+    const level = zoomedBy(press, page.getZoomLevel(), process.platform === "darwin");
+    if (level === null) return;
+    event.preventDefault();
+    page.setZoomLevel(level);
   });
   // The page asks before it unloads so that a tab's Ctrl+W can't close a terminal by mistake.
   // This window has no such key, and Electron would refuse the close without asking.
