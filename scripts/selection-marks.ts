@@ -21,8 +21,6 @@ export const FILLED: readonly string[] = [
 
 /** The controls filled when on with a tone of their own, not the shared fill, and that fill. */
 export const TONED: Readonly<Record<string, string>> = {
-  "[data-terminal] .shells-button .toggle-button[data-selected]":
-    "var(--color-terminal-banner-positive-bg)",
   '.bz-shell-top-needs[aria-current="page"]': "var(--color-tone-attention-solid-current)",
 };
 

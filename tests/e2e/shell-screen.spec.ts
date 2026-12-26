@@ -692,7 +692,8 @@ test("a watching view of a shell follows wrapped and scrolled cells through its 
   await expect(size(page)).toHaveAttribute("data-driving", "true");
   const watching = await secondView(page, id, "driven");
   await watching.setViewportSize({ width: 600, height: 500 });
-  for (const width of [880, 1050]) {
+  // The fleet and Details leave a window of 1280 a terminal as wide as one of 880 has.
+  for (const width of [900, 1050]) {
     const before = await terminalGrid(page, id);
     await page.setViewportSize({ width, height: 720 });
     await expect.poll(() => terminalGrid(page, id)).not.toBe(before);

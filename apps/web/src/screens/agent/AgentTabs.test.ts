@@ -45,9 +45,9 @@ function tabs(
     onNew: over.onNew,
     opening: false,
     terminal: createElement("i", { id: "own" }),
+    isOnlyLine: over.compact === true,
   };
-  const door = { open: () => undefined, button: createRef<HTMLButtonElement>() };
-  const value = over.compact === true ? door : null;
+  const value = { press: () => undefined, button: createRef<HTMLButtonElement>() };
   act(() => root.render(createElement(DetailsContext, { value }, createElement(AgentTabs, props))));
   return { picks, opens, own: box.querySelector("#own") !== null };
 }

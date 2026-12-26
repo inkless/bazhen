@@ -45,7 +45,6 @@ export type ShellDockProps = AgentShellsProps & {
   onMove: (() => void) | undefined;
   expanded: boolean;
   onExpand: () => void;
-  onHide: () => void;
 };
 
 /** A shell's tab: its lamp and its name, with how it stands in words. */
@@ -117,7 +116,6 @@ export function ShellDock({
   onMove,
   expanded,
   onExpand,
-  onHide,
 }: ShellDockProps) {
   const { row, land, onFocus, onBlur } = useKeptFocus();
   const names = tabNames(shells);
@@ -186,9 +184,6 @@ export function ShellDock({
               )}
               <Button size="sm" onPress={onExpand}>
                 {expanded ? "Restore" : "Expand"}
-              </Button>
-              <Button size="sm" variant="quiet" onPress={onHide}>
-                Hide
               </Button>
             </>
           }

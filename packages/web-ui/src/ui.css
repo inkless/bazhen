@@ -221,6 +221,13 @@ pre {
   background: var(--color-surface-hover);
 }
 
+/* It shows and hides something, now shown: the quiet ground of what is picked. */
+.button[aria-pressed="true"],
+.button[aria-pressed="true"][data-hovered] {
+  border-color: transparent;
+  background: var(--selection-ground);
+}
+
 /* Pressing moves a button and adds no colour, so a held button keeps its hover's. */
 .button[data-pressed] {
   transform: translateY(1px);
@@ -984,12 +991,14 @@ pre {
 @media (forced-colors: active) {
   /* A picked control's mark lies inside it and a focus ring outside, and a control has one outline:
      picked and focused, the two lines of a double one are both. */
-  :is(.segment, .tab, .toggle-button)[data-selected] {
+  :is(.segment, .tab, .toggle-button)[data-selected],
+  .button[aria-pressed="true"] {
     outline: var(--focus-ring-width) solid Highlight;
     outline-offset: calc(-1 * var(--focus-ring-width));
   }
 
-  :is(.segment, .tab, .toggle-button)[data-selected][data-focus-visible] {
+  :is(.segment, .tab, .toggle-button)[data-selected][data-focus-visible],
+  .button[aria-pressed="true"][data-focus-visible] {
     outline: calc(3 * var(--focus-ring-width)) double Highlight;
     outline-offset: calc(-1 * var(--focus-ring-width));
   }

@@ -65,7 +65,7 @@ test("a shell opened beside an agent takes typing, and keeps its screen while hi
   await page.keyboard.type("echo $((40 + 2))-here");
   await page.keyboard.press("Enter");
   await expect.poll(() => screen(page, id)).toContain("42-here");
-  await dock.getByRole("button", { name: "Hide" }).click();
+  await page.getByRole("button", { name: "Shells 1" }).click();
   await expect(dock).toHaveCount(0);
   await expect(page.locator(".docked-room-main").getByRole("textbox")).toBeFocused();
   await page.getByRole("button", { name: "Shells 1" }).click();

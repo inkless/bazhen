@@ -6,7 +6,7 @@ import { DetailsButton, DetailsContext, type DetailsDoor } from "./DetailsButton
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
-/** The button's text under `door`, once pressed. */
+/** The button's text under `door`, once pressed, and whether it says it is pressed. */
 function pressed(door: DetailsDoor | null) {
   const box = document.createElement("div");
   const root = createRoot(box);
@@ -14,13 +14,21 @@ function pressed(door: DetailsDoor | null) {
     root.render(createElement(DetailsContext, { value: door }, createElement(DetailsButton))),
   );
   act(() => box.querySelector("button")?.click());
-  const text = box.textContent;
+  const button = box.querySelector("button");
+  const said = [button?.textContent, button?.getAttribute("aria-pressed")];
   act(() => root.unmount());
-  return text;
+  return said;
 }
 
-it("opens Details where the screen is the way to them, and is nothing elsewhere", () => {
-  let opened = 0;
-  const door = { open: () => (opened += 1), button: createRef<HTMLButtonElement>() };
-  expect([pressed(door), opened, pressed(null)]).toEqual(["Details", 1, ""]);
+it("asks for Details, says whether they are open beside the screen, and is nothing without any", () => {
+  let presses = 0;
+  const door = { press: () => (presses += 1), button: createRef<HTMLButtonElement>() };
+  const doors = [door, { ...door, isOpen: true }, { ...door, isOpen: false }, null];
+  expect(doors.map(pressed)).toEqual([
+    ["Details", null],
+    ["Details", "true"],
+    ["Details", "false"],
+    [undefined, undefined],
+  ]);
+  expect(presses).toBe(3);
 });

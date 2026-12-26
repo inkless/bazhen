@@ -248,7 +248,7 @@ describe("AgentRoom", () => {
     room([shell(1)], { count: 4 });
     expect([
       document.querySelector(".dock-unlisted")?.textContent,
-      document.querySelector(".shells-button")?.textContent,
+      document.querySelector(".terminal-head [aria-pressed]")?.textContent,
     ]).toEqual(["3 more not shown", "Shells 4"]);
   });
 
@@ -277,18 +277,23 @@ describe("AgentRoom", () => {
     expect([before, hasDock()]).toEqual([false, true]);
   });
 
-  it("moves focus to the button that shows the dock again as Hide goes with it", async () => {
+  it("gives focus in the dock to the button that hides it where the agent has no terminal", async () => {
     room([shell(1)]);
-    await press("Hide");
+    terminalIn(".dock").focus();
+    // As a press leaves focus where it was, and the dock takes it along.
+    const button = [...document.querySelectorAll("button")].find(
+      ({ textContent }) => textContent === "Shells 1",
+    );
+    await act(async () => button?.click());
     expect([hasDock(), document.activeElement?.textContent]).toEqual([false, "Shells 1"]);
   });
 
-  it("moves focus to the agent's terminal as a tap on Hide takes the dock away", async () => {
+  it("moves focus to the agent's terminal as a tap on the button takes the dock away", async () => {
     const stop = followPresses();
     room([shell(1)]);
     const own = terminalIn(".docked-room-main");
     window.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "touch" }));
-    await press("Hide");
+    await press("Shells 1");
     stop();
     expect([hasDock(), document.activeElement === own]).toEqual([false, true]);
   });
@@ -363,6 +368,10 @@ const moves = () =>
   [...document.querySelectorAll(".dock button")].filter((b) => b.textContent.startsWith("Move"))
     .length;
 
+/** Whether the agent's line is drawn, and on it the button of its dock. */
+const line = () =>
+  ["h1", "[aria-pressed]"].map((at) => document.querySelector(`.terminal-head ${at}`) !== null);
+
 describe("AgentRoom in a short window", () => {
   it("sets the dock beside with no other place to move to, and back where it was after", async () => {
     const resize = tallRoom([shell(1)]);
@@ -387,6 +396,16 @@ describe("AgentRoom in a short window", () => {
     await resize(500, 800);
     seen.push(picked());
     expect([seen, isTabbed()]).toEqual([["shell 2", "agent @lark-3", "shell 2"], false]);
+  });
+
+  it("keeps the agent's line over the tabs, without the button of a dock it has no room for", async () => {
+    const resize = tallRoom([shell(1)]);
+    const seen = [line()];
+    await resize(500, 300);
+    expect([...seen, line()]).toEqual([
+      [true, true],
+      [true, false],
+    ]);
   });
 
   it("picks the tab of the shell that was typed in", async () => {
@@ -488,8 +507,12 @@ describe("AgentRoom's keys", () => {
     const { posts } = room([shell(1), shell(2)]);
     await pick(1);
     const closed = [];
-    const hide = [...document.querySelectorAll("button")].find((b) => b.textContent === "Hide");
-    for (const at of [terminalIn(".docked-room-main"), hide, terminalIn(".dock [role=tabpanel]")]) {
+    const button = document.querySelector<HTMLElement>(".terminal-head button");
+    for (const at of [
+      terminalIn(".docked-room-main"),
+      button,
+      terminalIn(".dock [role=tabpanel]"),
+    ]) {
       at?.focus();
       await chord("KeyW");
       closed.push(posts().map((post) => post.path));

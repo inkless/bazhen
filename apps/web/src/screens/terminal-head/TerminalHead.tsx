@@ -1,6 +1,6 @@
 import { Lamp } from "@bazhen/web-ui/Lamp.tsx";
 import type { LampState } from "@bazhen/web-ui/tone.ts";
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import "./terminal-head.css";
 
 export type TerminalHeadProps = {
@@ -14,7 +14,9 @@ export type TerminalHeadProps = {
   subtitle: string;
   /** Which other view drives the terminal, as the terminal says it; nothing when this one does. */
   driven?: ReactNode;
-  /** A control at its end. */
+  /** Holds that instead, for a terminal that says it here from under a line of more than its own. */
+  drivenRef?: Ref<HTMLSpanElement> | undefined;
+  /** The controls at its end. */
   action?: ReactNode;
 };
 
@@ -26,6 +28,7 @@ export const TerminalHead = ({
   said = name,
   subtitle,
   driven = null,
+  drivenRef,
   action,
 }: TerminalHeadProps) => (
   <header className="terminal-head">
@@ -36,7 +39,11 @@ export const TerminalHead = ({
     <p className="terminal-head-sub" title={subtitle}>
       {subtitle}
     </p>
-    {driven !== null && <span className="terminal-head-driven">{driven}</span>}
+    {(driven !== null || drivenRef !== undefined) && (
+      <span ref={drivenRef} className="terminal-head-driven">
+        {driven}
+      </span>
+    )}
     {action}
   </header>
 );

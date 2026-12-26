@@ -217,7 +217,7 @@ test("beside its shells, an agent opened takes focus, and a shell's tab, key and
   await expect(typing(own(page))).toBeFocused();
   await page.keyboard.press("Control+Shift+KeyJ");
   await expect(inputOf(page, second)).toBeFocused();
-  await dock(page).getByRole("button", { name: "Hide" }).click();
+  await page.getByRole("button", { name: /^Shells \d+$/ }).click();
   await expect(typing(own(page))).toBeFocused();
 });
 
@@ -253,7 +253,7 @@ test("Go to shows an agent's shell in its hidden dock and focuses it, not the ag
 }) => {
   const { tabs, second } = await docked(page);
   await tabs.nth(0).click();
-  await dock(page).getByRole("button", { name: "Hide" }).click();
+  await page.getByRole("button", { name: /^Shells \d+$/ }).click();
   await expect(dock(page)).toHaveCount(0);
   await page.getByRole("banner").getByRole("link", { name: "Tasks", exact: true }).click();
   await page.getByRole("banner").getByRole("button", { name: "Go to" }).click();

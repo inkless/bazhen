@@ -2,8 +2,8 @@ import type { TuiTheme } from "@bazhen/protocol/web";
 import { Button } from "@bazhen/web-ui/Button.tsx";
 import { Lamp } from "@bazhen/web-ui/Lamp.tsx";
 import { Tabs } from "@bazhen/web-ui/Tabs.tsx";
-import { type ReactNode, use, useRef } from "react";
-import { DetailsButton, DetailsContext } from "../../shell/DetailsButton.tsx";
+import { type ReactNode, useRef } from "react";
+import { DetailsButton } from "../../shell/DetailsButton.tsx";
 import { AgentLabel } from "../../subjects/agent-name.tsx";
 import { lampOf } from "../fleet/line.ts";
 import { inTabs, useShellClosing } from "../shells/closing.tsx";
@@ -30,9 +30,11 @@ export type AgentTabsProps = Omit<AgentShellsProps, "onPick" | "onOpen"> & {
   onLeave: (id: string) => void;
   /** The agent's own terminal, drawn while no shell of it is picked. */
   terminal: ReactNode;
+  /** The tabs are the window's only line, a compact one's: they say all, and open Details. */
+  isOnlyLine: boolean;
 };
 
-/** On a phone: the agent and its shells as tabs, the picked one filling the screen. */
+/** In a compact window, or a room for one terminal: the agent and its shells as tabs, the picked one filling the screen. */
 export function AgentTabs({
   agent,
   theme,
@@ -50,6 +52,7 @@ export function AgentTabs({
   onNew,
   opening,
   terminal,
+  isOnlyLine,
 }: AgentTabsProps) {
   // A phone has room for one name, and what runs says more than where.
   const names = tabNames(
@@ -70,8 +73,6 @@ export function AgentTabs({
     land: () => tabs.current?.querySelector<HTMLElement>("[role=tab][aria-selected=true]")?.focus(),
     focused: () => inTabs(tabs.current),
   });
-  // Its line is a compact window's only one: it says all, and opens Details.
-  const isOnlyLine = use(DetailsContext) !== null;
   const isAlone = isOnlyLine && shells.length === 0 && unlisted === 0;
   const { lamp, word } = lampOf({ ...agent, startPhase: agent.starting?.phase ?? null });
   const own = (
@@ -128,7 +129,7 @@ export function AgentTabs({
                 {isAlone ? "+ Shell" : "+"}
               </Button>
             )}
-            <DetailsButton />
+            {isOnlyLine && <DetailsButton />}
           </>
         }
       >

@@ -152,8 +152,7 @@ const LAYOUTS = [
 /** Brings the rail into view at each size class. */
 const RAIL_OPENERS = {
   compact: (page: Page) => page.getByRole("tab", { name: "Fleet" }).click(),
-  medium: (page: Page) =>
-    page.getByRole("navigation", { name: "Agents" }).getByRole("button", { name: "Fleet" }).click(),
+  medium: (page: Page) => page.getByRole("banner").getByRole("button", { name: "Fleet" }).click(),
   expanded: () => Promise.resolve(),
   large: () => Promise.resolve(),
 };
@@ -275,30 +274,85 @@ test("a compact window's Details fills the screen's place over the tabs, and scr
   expect(drawn).toEqual({ below: 0, scrolls: true, page: 0 });
 });
 
-test("a medium window's fleet drawer opens beside its strip, leaving the strip in view", async ({
+test("a medium window's fleet drawer opens from the top bar at the window's edge", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 700, height: 900 });
   await page.goto(`${appPage()}/tasks`);
-  const strip = page.getByRole("navigation", { name: "Agents" });
-  await strip.getByRole("button", { name: "Fleet" }).click();
+  await RAIL_OPENERS.medium(page);
   const drawer = page.getByRole("dialog", { name: "Fleet" });
   await expect(drawer.getByRole("navigation", { name: "Rail" })).toBeVisible();
-  // Whether the drawer rests beside the strip, and how wide each is: at rest it is exactly there,
-  // so only a fraction of a pixel, from a scaled layout, is let through.
+  // At rest it is exactly there, so only a fraction of a pixel, from a scaled layout, is let through.
   await expect
     .poll(async () => {
-      const [beside, opened] = await Promise.all([strip.boundingBox(), drawer.boundingBox()]);
-      return beside === null || opened === null
-        ? null
-        : {
-            beside: Math.abs(opened.x - (beside.x + beside.width)) < 0.5,
-            width: Math.round(opened.width),
-            strip: Math.round(beside.width),
-          };
+      const opened = await drawer.boundingBox();
+      return opened && { atEdge: Math.abs(opened.x) < 0.5, width: Math.round(opened.width) };
     })
-    .toEqual({ beside: true, width: 344, strip: 76 });
+    .toEqual({ atEdge: true, width: 344 });
 });
+
+for (const { size, width } of LAYOUTS.filter((layout) => layout.size !== "compact")) {
+  test(`each panel's one button shows and hides it from the same place, with the terminal typed in keeping focus, when ${size}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await openAgent(page);
+    const terminal = page.locator(".docked-room-main").getByRole("textbox");
+    await terminal.focus();
+    for (const [name, of] of [
+      [/^Shells \d+$/, "Shells for this agent"],
+      ["Details", "Details"],
+    ] as const) {
+      const button = page.getByRole("main").getByRole("button", { name });
+      const panel = page.getByRole("complementary", { name: of });
+      const at = await button.boundingBox();
+      if ((await panel.count()) === 0) {
+        await button.click();
+        await expect(panel).toBeInViewport({ ratio: 1 });
+      }
+      await expect(button).toHaveAttribute("aria-pressed", "true");
+      await button.click();
+      await expect(panel).toHaveCount(0);
+      await expect(button).toHaveAttribute("aria-pressed", "false");
+      await expect(terminal).toBeFocused();
+      expect(await button.boundingBox()).toEqual(at);
+    }
+  });
+}
+
+for (const { size, width, height } of [
+  { size: "medium", width: 834, height: 1194 },
+  { size: "expanded", width: 1194, height: 834 },
+]) {
+  test(`Details over a terminal when ${size} leave focus in it, come next by Tab, and close on Escape`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await openAgent(page);
+    const terminal = page.locator(".docked-room-main").getByRole("textbox");
+    const button = page.getByRole("button", { name: "Details" });
+    const details = page.getByRole("complementary", { name: "Details" });
+    await terminal.focus();
+    await button.click();
+    await expect(details).toBeVisible();
+    await expect(terminal).toBeFocused();
+    const line = await page.locator(".terminal-head").boundingBox();
+    await expect
+      .poll(async () => {
+        const panel = await details.boundingBox();
+        return [panel?.x, panel?.y, panel?.width];
+      })
+      .toEqual([width - 420, (line?.y ?? 0) + (line?.height ?? 0), 420]);
+    // Drawn over the terminal, though before it in the page.
+    await details.getByRole("button", { name: "Rename" }).click({ trial: true });
+    await button.focus();
+    await page.keyboard.press("Tab");
+    await expect(details.locator(":focus")).toHaveCount(1);
+    await page.keyboard.press("Escape");
+    await expect(details).toHaveCount(0);
+    await expect(terminal).toBeFocused();
+  });
+}
 
 for (const { size, width, height } of LAYOUTS) {
   test(`a list taller than the rail scrolls inside it when ${size}, its links and buttons in view`, async ({
@@ -487,7 +541,7 @@ test("Escape goes back to the terminal, from another screen and from the fleet's
 
   await page.setViewportSize({ width: 700, height: 900 });
   // The key hides the rail instead until the page has drawn itself at its new size.
-  await expect(page.getByRole("navigation", { name: "Agents" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Rail" })).toHaveCount(0);
   const drawer = page.getByRole("dialog", { name: "Fleet" });
   await page.keyboard.press("Control+Shift+B");
   await expect(drawer).toBeVisible();
@@ -515,8 +569,8 @@ test("F6 and Shift+F6 move focus between the new app's regions, round", async ({
   ];
   expect(seen).toEqual([
     "main:",
-    `aside:${DOCK}`,
     "aside:Details",
+    `aside:${DOCK}`,
     "header:",
     "nav:Rail",
     "header:",
@@ -535,7 +589,7 @@ test.describe("the new app's Details key, and F6 with a toast up", () => {
     await expect(details).toBeVisible();
   });
 
-  test("F6 reaches the toasts' region while a toast shows, after Details, and Shift+F6 walks back", async ({
+  test("F6 reaches the toasts' region while a toast shows, after the screen's, and Shift+F6 walks back", async ({
     page,
   }) => {
     // The daemon answers its health in another protocol, as after an upgrade: the shell says so in
@@ -566,12 +620,12 @@ test.describe("the new app's Details key, and F6 with a toast up", () => {
     ];
     expect(seen).toEqual([
       "main:",
-      `aside:${DOCK}`,
       "aside:Details",
+      `aside:${DOCK}`,
       "region:1 notification.",
       "header:",
       "region:1 notification.",
-      "aside:Details",
+      `aside:${DOCK}`,
     ]);
   });
 });

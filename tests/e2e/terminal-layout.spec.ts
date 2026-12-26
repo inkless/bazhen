@@ -288,7 +288,7 @@ for (const [device, options] of [
   ["a wide desktop", { viewport: { width: 1900, height: 900 } }],
   ["a desktop", { viewport: { width: 1280, height: 900 } }],
   ["a tablet", phone(1180, 900)],
-  ["a narrow tablet", phone(640, 900)],
+  ["a tablet whose fleet leaves the room narrow", phone(860, 900)],
 ] as const) {
   test(`the least heights a room is fitted by are those drawn on ${device}, with larger text too`, async ({
     browser,
@@ -319,13 +319,13 @@ for (const [device, options] of [
 test("a dock with no height under its agent's terminal sits beside it, and offers no other place", async ({
   browser,
 }) => {
-  const { page, main, dock, drive } = await docked(browser, phone(1024, 520));
+  const { page, main, dock, drive } = await docked(browser, phone(1024, 510));
   await drive(main);
   await drive(dock);
   await expect
     .poll(async () => [await outOfView(page), await beside(main, dock)])
     .toEqual([[], true]);
-  await expect(dock.getByRole("button", { name: "Hide" })).toBeVisible();
+  await expect(dock.getByRole("button", { name: "Expand" })).toBeVisible();
   await expect(dock.getByRole("button", { name: /^Move/ })).toHaveCount(0);
   // Its own place is under the terminal still, for a window with the height.
   await page.setViewportSize({ width: 1024, height: 900 });
@@ -335,10 +335,10 @@ test("a dock with no height under its agent's terminal sits beside it, and offer
   await page.context().close();
 });
 
-test("an agent and its shells are tabs in a window with no room for two terminals", async ({
+test("an agent and its shells are tabs in a room too low and narrow for two terminals", async ({
   browser,
 }) => {
-  const { page, shellId, dock } = await docked(browser, phone(640, 520));
+  const { page, shellId, dock } = await docked(browser, phone(860, 520));
   const tabs = page.getByRole("tablist", { name: "The agent and its shells" }).getByRole("tab");
   await expect(tabs).toHaveCount(2);
   for (const n of [0, 1]) {
@@ -353,10 +353,10 @@ test("an agent and its shells are tabs in a window with no room for two terminal
 
   // Typed in as the window changes, to a compact one too, the shell goes on taking what is typed.
   for (const [short, typed] of [
-    [{ width: 640, height: 520 }, "yz"],
+    [{ width: 860, height: 520 }, "yz"],
     [{ width: 590, height: 900 }, "vw"],
   ] as const) {
-    await page.setViewportSize({ width: 640, height: 900 });
+    await page.setViewportSize({ width: 860, height: 900 });
     await expect(dock.getByRole("textbox", { name: "Terminal input" })).toBeFocused();
     await expect.poll(() => outOfView(page)).toEqual([]);
     await page.setViewportSize(short);
@@ -389,10 +389,10 @@ test("the soft keyboard sends a tablet's dock beside its agent's terminal, and b
   await page.context().close();
 });
 
-test("the soft keyboard leaves a narrow tablet the terminal typed in, and the other comes back", async ({
+test("the soft keyboard leaves a narrow room the terminal typed in, and the other comes back", async ({
   browser,
 }) => {
-  const { page, main, dock, drive } = await docked(browser, phone(640, 900));
+  const { page, main, dock, drive } = await docked(browser, phone(860, 900));
   await drive(main);
   for (const [typed, other] of [
     [dock, main],

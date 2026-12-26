@@ -115,7 +115,7 @@ export function inputOf(id: string): HTMLElement | null {
 }
 
 /** The input of the terminal `route` opens: an agent's own, or the shell its tabs show. */
-function inputAt(route: Route): HTMLElement | null {
+export function terminalAt(route: Route): HTMLElement | null {
   if (route.name === "shell") return inputOf(route.id);
   if (route.name !== "agent") return null;
   const room = document.querySelector(`.agent-room[data-agent="${CSS.escape(route.id)}"]`);
@@ -125,10 +125,10 @@ function inputAt(route: Route): HTMLElement | null {
 
 /** Puts focus in the terminal of `route`, the page's own, or in its first where that has none. */
 export function focusHere(route: Route): void {
-  focusTerminal(() => inputAt(route) ?? terminalInput(document));
+  focusTerminal(() => terminalAt(route) ?? terminalInput(document));
 }
 
 /** Puts focus in the terminal of the agent or shell `route` opens; another route has none. */
 export function focusOpened(route: Route, ask?: FocusAsk): void {
-  if (route.name === "agent" || route.name === "shell") focusTerminal(() => inputAt(route), ask);
+  if (route.name === "agent" || route.name === "shell") focusTerminal(() => terminalAt(route), ask);
 }
