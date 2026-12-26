@@ -609,12 +609,13 @@ are 1 to 40 characters. A tone is `neutral`, `accent`, `positive`, `caution`, `a
 and `neutral` if not given. A task's row shows the first label of each of its first 3 links; its page
 shows them all.
 
-[`docs/examples/links-github.sh`](docs/examples/links-github.sh) does this for GitHub pull requests,
-through `gh` and `jq`. It keeps a link's name and the labels it didn't set. Copy it, and change
-what it says to your liking.
+`bazhen tasks links example > ~/bin/links` writes one for GitHub pull requests, which goes through `gh`
+and `jq` ([`docs/examples/links-github.sh`](docs/examples/links-github.sh)). It keeps a link's name and
+the labels it didn't set. Change what it says to your liking.
 
 - **One script can call another**, so yours can answer for your tickets and leave pull requests to the
-  example. Name each by its full path. What it calls isn't part of what you confirm:
+  example. Name each by its full path, and make it executable. What it calls isn't part of what you
+  confirm:
 
   ```sh
   #!/bin/sh
@@ -623,14 +624,25 @@ what it says to your liking.
   printf '%s\n' "$links" | "$HOME/bin/links-tickets"
   ```
 
-- **To test it**, run it in a terminal with a link on its stdin:
-  `echo '{"id":"link_1","address":"https://…"}' | ~/bin/links`. **Try**, in Settings, gives it none.
+- **To test it**, make it executable (`chmod +x ~/bin/links`), run it in a terminal with a link on its
+  stdin, and check what it prints:
+
+  ```sh
+  echo '{"id":"link_01900000000070008000000000000000","address":"https://…"}' |
+    ~/bin/links | bazhen tasks links check
+  ```
+
+  `check` names each line that can't be used, and why, and exits 1 if there is one. It needs no running
+  daemon, and looks only at an id's form, not at whether a link has it. **Try**, in Settings, gives the
+  program no links.
+
 - **The last to say something wins.** What you or an agent say about a link lasts until the program
   next answers for it. A link it doesn't answer for stays as it was.
 - **If it stops answering** for a link it answered for before, the link keeps its labels, and after
   15 minutes the task's page says when it was last read.
 - **A line it can't use**, such as one with a longer label, is skipped. The daemon's log gives its number,
-  and says how a run that failed ended; the lines of such a run still count.
+  `bazhen tasks links check` says why, and the log says how a run that failed ended; the lines of such
+  a run still count.
 - Links of a finished task are read for 24 hours more.
 
 ## The approver

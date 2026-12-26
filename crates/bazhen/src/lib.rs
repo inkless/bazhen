@@ -131,6 +131,7 @@ pub(crate) const TASKS_USAGE: &str = "usage:
   bazhen tasks set <task> [--waits-on <task>,<task>|none] [--later|--now]
   bazhen tasks link <task> <address> [--name <name>] [--labels <label>[:<tone>],…|none]
   bazhen tasks link <task> <address> --remove
+  bazhen tasks links <example | check>
   bazhen tasks note [<task>] <text>
   bazhen tasks wait <task> done [--timeout <seconds>] [--json]
 <role> is one of the roles bazhen roles lists. start launches a new agent for an open task nobody is
@@ -146,7 +147,10 @@ owner may. set says what the task waits for, in place of what was said before, a
 it off until --now or until an agent is given it; it holds nothing back, and only whoever may start
 the task may. link puts an address on the task, such as a pull request's, with a name and labels
 people see beside it, all its labels in place of those before; Bazhen tells no one of them. <tone>
-is neutral, accent, positive, caution, attention or danger. wait exits 0 once the task is done, 1 if
+is neutral, accent, positive, caution, attention or danger. links is for whoever writes the script
+that keeps the labels up to date: example prints one for GitHub, and check reads what a script
+printed on stdin, says why each line that can't be used can't be, and exits 1 if there is one. It
+looks only at an id's form, not at whether a link has it. wait exits 0 once the task is done, 1 if
 it is cancelled, or open with the last agent on it closed or failed to start, and 5 if the timeout
 runs out, as agents wait.";
 
@@ -271,6 +275,7 @@ enum Handler {
     EnvRefresh,
     ApproverOff,
     ConfigCheck,
+    Links,
     ConfigApply,
     /// The agent verbs as MCP tools, for a Codex thread.
     Mcp,
@@ -281,7 +286,7 @@ enum Handler {
 fn route(p: &args::Parsed) -> Option<(Handler, usize)> {
     use Handler::{
         ApproverOff, Attach, ConfigApply, ConfigCheck, Devices, Doctor, EnvRefresh, Fleet, Follow,
-        Lifecycle, Mcp, Pair, Projects, Screen, Shells, Start, Status, Stop, Wait,
+        Lifecycle, Links, Mcp, Pair, Projects, Screen, Shells, Start, Status, Stop, Wait,
     };
     Some(match (p.word(0)?, p.word(1)) {
         ("mcp", _) => (Mcp, 0),
@@ -303,6 +308,7 @@ fn route(p: &args::Parsed) -> Option<(Handler, usize)> {
                 | "link" | "note",
             ),
         ) => (Fleet(TASKS_USAGE), 0),
+        ("tasks", Some("links")) => (Links, 0),
         ("tasks", Some("wait")) => (Wait(waits::Noun::Task), 1),
         ("inbox", Some("escalate" | "answer" | "pass")) => (Fleet(INBOX_USAGE), 1),
         ("roles", None | Some("list")) => (Fleet(ROLES_USAGE), 0),
@@ -326,8 +332,8 @@ fn route(p: &args::Parsed) -> Option<(Handler, usize)> {
 /// for the handlers that don't count their own.
 fn most_words(handler: Handler, p: &args::Parsed) -> Option<(usize, &'static str)> {
     use Handler::{
-        ApproverOff, ConfigApply, ConfigCheck, Devices, Doctor, EnvRefresh, Mcp, Pair, Start,
-        Status, Stop,
+        ApproverOff, ConfigApply, ConfigCheck, Devices, Doctor, EnvRefresh, Links, Mcp, Pair,
+        Start, Status, Stop,
     };
     match handler {
         Mcp => Some((1, mcp::MCP_USAGE)),
@@ -335,6 +341,7 @@ fn most_words(handler: Handler, p: &args::Parsed) -> Option<(usize, &'static str
         EnvRefresh => Some((2, DAEMON_USAGE)),
         ApproverOff => Some((2, APPROVER_USAGE)),
         ConfigCheck | ConfigApply => Some((2, CONFIG_USAGE)),
+        Links => Some((3, TASKS_USAGE)),
         Pair => Some((2, DEVICES_USAGE)),
         Devices => match p.word(1) {
             None => None,
@@ -410,8 +417,11 @@ fn run(args: Vec<OsString>, out: &mut Out) -> Exit {
         out.err(&format!("{verb} takes no {extra}\n{text}"));
         return Exit::Usage;
     }
-    // These hand `--home` to the daemon's program and reach no socket.
-    let own_program = matches!(handler, Handler::Start | Handler::ConfigCheck);
+    // These reach no socket: they hand `--home` to the daemon's program, or need no daemon.
+    let own_program = matches!(
+        handler,
+        Handler::Start | Handler::ConfigCheck | Handler::Links
+    );
     let inputs = inputs(p.value("home"), !own_program);
     let socket = match paths::socket(&inputs, paths::same_socket) {
         Ok(socket) => socket,
@@ -459,6 +469,7 @@ fn dispatch(
         Handler::Screen => screen::run(v, daemon, out),
         Handler::Start => Ok(daemon_verbs::start(v, out)),
         Handler::ConfigCheck => Ok(daemon_verbs::config_check(v, out)),
+        Handler::Links => Ok(daemon_verbs::links(v, TASKS_USAGE, out)),
         Handler::Stop => daemon_verbs::stop(daemon, out),
         Handler::Status => daemon_verbs::status(daemon, out),
         Handler::Doctor => daemon_verbs::doctor(daemon, out),

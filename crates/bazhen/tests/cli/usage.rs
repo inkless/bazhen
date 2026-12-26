@@ -131,6 +131,14 @@ fn refuses_a_verb_a_namespace_hasnt_and_a_word_after_a_verb_that_takes_none_send
         (&["doctor", "x"], &["doctor takes no x"]),
         (&["env", "refresh", "x"], &["env refresh takes no x"]),
         (&["config", "check", "x"], &["config check takes no x"]),
+        (
+            &["tasks", "links"],
+            &["tasks links needs example or check", "usage:"],
+        ),
+        (
+            &["tasks", "links", "check", "x"],
+            &["tasks links check takes no x"],
+        ),
         (&["config", "apply", "x"], &["config apply takes no x"]),
         (
             &["config"],
