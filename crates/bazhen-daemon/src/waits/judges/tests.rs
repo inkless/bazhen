@@ -369,3 +369,131 @@ fn judges_a_reply_met_once_queued_bounced_once_undeliverable_and_never_once_its_
         Err(Unknown::Message(id.clone()))
     );
 }
+
+#[test]
+fn ends_a_wait_for_an_agent_to_be_up_or_idle_once_its_program_is_gone() {
+    use AgentCondition as C;
+    use WaitVerdict::{Met, Never, Pending};
+    let id = AgentId::parse(AGENT).unwrap();
+    let at = |state: AgentState, want: AgentCondition| {
+        let mut view = view();
+        view.agents[0].state = state;
+        said(agent(&view, &id, want, true, None))
+    };
+    let until_started = |is: &str, want: &str| {
+        let said = format!("{ADA} is {is}, and can't be {want} until it is started again");
+        Ok(ok(true, Never, &said))
+    };
+    assert_eq!(
+        [
+            at(AgentState::Exited, C::Idle),
+            at(AgentState::Exited, C::Ready),
+            at(AgentState::Exited, C::Running),
+            at(AgentState::Lost, C::Idle),
+            at(AgentState::Lost, C::Lost),
+            at(AgentState::Exited, C::Starting),
+            at(AgentState::Unknown, C::Idle),
+        ],
+        [
+            until_started("exited", "idle"),
+            until_started("exited", "ready"),
+            until_started("exited", "running"),
+            until_started("lost", "idle"),
+            Ok(ok(true, Met, &format!("{ADA} is lost"))),
+            Ok(ok(false, Pending, &format!("{ADA} is exited"))),
+            Ok(ok(false, Pending, &format!("{ADA} is unknown"))),
+        ]
+    );
+}
+
+/// What a wait for `ada` to be idle says once its harness reported `value` at event 9, with
+/// `in_flight` messages on their way and the last one there at event `settled`; with `restarted`,
+/// under the guess a daemon restart puts over that report.
+fn after_a_stop(
+    (value, detail, resets_at): (ActivityValue, Option<&str>, Option<&str>),
+    (in_flight, settled): (u64, u64),
+    restarted: bool,
+) -> (bool, WaitVerdict, String) {
+    let activity = |value, source, detail: Option<&str>, resets_at: Option<&str>| Activity {
+        value,
+        source,
+        confidence: 1.0,
+        observed_at: "2026-11-16T12:00:00.000Z".to_owned(),
+        detail: detail.map(str::to_owned),
+        resets_at: resets_at.map(str::to_owned),
+    };
+    let reported = activity(value, ActivitySource::Native, detail, resets_at);
+    let guess = activity(
+        ActivityValue::Unknown,
+        ActivitySource::Heuristic,
+        Some(crate::hooks::RESTARTED),
+        None,
+    );
+    let (latest, at, before) = if restarted {
+        (guess, 20, Some((reported, 9)))
+    } else {
+        (reported, 9, None)
+    };
+    let turn = TurnAfterMail {
+        activity: Some(latest),
+        activity_at: Some(at),
+        in_flight,
+        last_settled: Some(settled),
+        last_native: before,
+    };
+    let id = AgentId::parse(AGENT).unwrap();
+    said(agent(&view(), &id, AgentCondition::Idle, true, Some(&turn))).unwrap()
+}
+
+const RESET: &str = "2026-11-16T15:00:00Z";
+
+#[test]
+fn ends_a_wait_for_an_agent_to_be_idle_once_its_turn_failed_or_its_limit_is_used_up() {
+    let failed = (ActivityValue::Failed, Some("overloaded"), None);
+    let unexplained = (ActivityValue::Failed, None, None);
+    let limited = (ActivityValue::Limited, Some("rate_limit"), Some(RESET));
+    let unknown_reset = (ActivityValue::Limited, None, None);
+    let stopped = |why: &str| {
+        let said = format!("{ADA} can't be idle until it is sent a message: {why}");
+        ok(true, WaitVerdict::Never, &said)
+    };
+    assert_eq!(
+        [
+            after_a_stop(failed, (0, 7), false),
+            after_a_stop(unexplained, (0, 7), false),
+            after_a_stop(limited, (0, 7), false),
+            after_a_stop(unknown_reset, (0, 7), false),
+            after_a_stop(failed, (0, 7), true),
+            after_a_stop(limited, (0, 7), true),
+        ],
+        [
+            stopped("its turn failed (overloaded)"),
+            stopped("its turn failed"),
+            stopped(&format!("its limit is used up until {RESET}")),
+            stopped("its limit is used up"),
+            stopped("its turn failed (overloaded)"),
+            stopped(&format!("its limit is used up until {RESET}")),
+        ]
+    );
+}
+
+#[test]
+fn goes_on_waiting_for_an_agent_whose_turn_failed_before_its_latest_message() {
+    let failed = (ActivityValue::Failed, None, None);
+    let running = |why: &str| {
+        let said = format!("{ADA} is running: {why}");
+        ok(false, WaitVerdict::Pending, &said)
+    };
+    assert_eq!(
+        [
+            after_a_stop(failed, (1, 7), false),
+            after_a_stop(failed, (0, 12), false),
+            after_a_stop(failed, (0, 12), true),
+        ],
+        [
+            running("1 message to it on the way"),
+            running("no turn since its last message"),
+            running("the daemon restarted before it reported a turn after its last message"),
+        ]
+    );
+}

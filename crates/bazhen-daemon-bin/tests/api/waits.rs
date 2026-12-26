@@ -3,11 +3,13 @@
 
 use std::thread;
 
+use bazhen_holder_proto::body::Signal;
+use bazhen_protocol::agents::ActivityValue;
 use bazhen_protocol::mail::MailboxState;
 use bazhen_testkit::fake_anthropic::FakeAnthropic;
 use serde_json::json;
 
-use crate::support::{Daemon, Res, Started, printed_after};
+use crate::support::{Daemon, Res, Started, UP, printed_after};
 
 /// How a run of the CLI exited.
 type Code = Option<i32>;
@@ -136,4 +138,30 @@ fn wakes_on_an_agent_idle_past_its_mail_a_part_done_and_a_reply_from_its_receive
         "the idle wait past delivery, the task wait open then done, the reply's receiver, and a \
          reply wait refused the worker and the human"
     );
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn ends_a_leads_wait_on_a_worker_killed_in_the_middle_of_its_turn() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeAnthropic::start().unwrap();
+    let daemon = Daemon::start_with(&[("ANTHROPIC_BASE_URL", model.url())]).unwrap();
+    let run = || -> Res<_> {
+        let leading = daemon.started("task", "claude-code", "lead")?;
+        let part = daemon.part(leading.id(), &leading.task, "claude-code")?;
+        let (lead, worker) = (leading.id(), part.id());
+        sent(&daemon, lead, worker, "[[fake:slow:60000]] go")?;
+        daemon.doing_becomes(worker, ActivityValue::Working, UP)?;
+        // Killed before the wait registers, it ends the wait at once all the same.
+        thread::scope(|s| {
+            let waiting = s.spawn(|| {
+                daemon.as_agent(lead, &["agents", "wait", worker, "idle", "--timeout", "25"])
+            });
+            daemon.signal_agent(worker, Signal::Sigkill)?;
+            let waited = waiting.join().map_err(|_| "the wait panicked")??;
+            let why = "is exited, and can't be idle until it is started again";
+            Ok((waited.code, waited.stderr.contains(why)))
+        })
+    };
+    assert_eq!(daemon.explained(run()).unwrap(), (Some(1), true));
 }

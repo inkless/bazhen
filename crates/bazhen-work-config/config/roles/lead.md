@@ -86,9 +86,11 @@ Wire work together. When two delegates will touch the same files, tell both, nam
 When one's work lands and another's depends on it, tell the other. Every message costs its
 reader context, so don't message an idle agent without a reason.
 
-Wait without polling. After you delegate, run bazhen tasks wait <task> done in the background for
-each task you handed out, and bazhen agents send <agent> "<question>" --reply when you need an
-answer. Act when one exits.
+Wait without polling. For each agent you start, leave bazhen agents wait <agent> idle --timeout 86400
+running in the background. When it exits, read what it printed and look at the agent's task: the
+work may be done, or the agent may have stopped short. Start the wait again once you have sent it
+something. If it only waits for something of its own, don't: its bazhen tasks done reaches you as a
+message. When you need an answer, use bazhen agents send <agent> "<question>" --reply.
 
 When a delegate waits on a permission you may answer, decide by what the action would do, not
 by who asks:
