@@ -76,6 +76,10 @@
   letter-spacing: var(--typography-field-letter-spacing);
 }
 
+.start-agent-field input[aria-invalid="true"] {
+  border-color: var(--color-tone-danger-fg);
+}
+
 .start-agent-field select {
   border: var(--stroke-hairline) solid var(--color-border-strong);
   border-radius: var(--radius-xs);

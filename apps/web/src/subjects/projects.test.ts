@@ -2,7 +2,13 @@
 import { act, createElement } from "react";
 import { type Root, createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
-import { useProjectActions, useProjectRows, useSuggestedLetters } from "./projects.ts";
+import {
+  fromHome,
+  useHomeFolder,
+  useProjectActions,
+  useProjectRows,
+  useSuggestedLetters,
+} from "./projects.ts";
 import { fakeSubjects, wireId } from "./subjects.fixture.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -58,18 +64,57 @@ describe("useProjectActions", () => {
     const id = wireId("proj", 1);
     const made = { projectId: id, name: "lark", folder: "/home/ana/lark", eventIds: [1] };
     const { fake, seen } = mount(useProjectActions, () => made);
-    const answered = await seen[0]?.make({ name: "lark", folder: "~/lark" }, "key-a");
+    const answered = await seen[0]?.make(
+      { name: "lark", folder: "~/lark", worktrees: true },
+      "key-a",
+    );
     expect([answered, fake.sent.filter((s) => s.type === "act")]).toEqual([
       { id, name: "lark", folder: "/home/ana/lark" },
       [
         {
           type: "act",
           path: "/v1/projects",
-          body: { name: "lark", folder: "~/lark" },
+          body: { name: "lark", folder: "~/lark", worktrees: true },
           key: "key-a",
         },
       ],
     ]);
+  });
+});
+
+describe("useProjectActions' change and forget", () => {
+  it("changes only what it is given, and forgets, each under its key", async () => {
+    const id = wireId("proj", 1);
+    const done = { projectId: id, name: "lark", folder: "/lark", eventIds: [] };
+    const { fake, seen } = mount(useProjectActions, () => done);
+    await seen[0]?.change(id, { worktrees: false }, "key-a");
+    await seen[0]?.forget(id, "key-b");
+    expect(fake.sent.filter((s) => s.type === "act")).toEqual([
+      { type: "act", path: `/v1/projects/${id}/set`, body: { worktrees: false }, key: "key-a" },
+      { type: "act", path: `/v1/projects/${id}/forget`, body: {}, key: "key-b" },
+    ]);
+  });
+});
+
+describe("the home folder", () => {
+  it("is the daemon's, and unknown from one that doesn't say", () => {
+    const { fake, seen } = mount(useHomeFolder);
+    const tell = (fields: Record<string, unknown>) => {
+      for (const s of fake.sent.filter((one) => one.type === "open")) {
+        act(() => fake.view(s.sub, { fields, lists: { projects: [] } }));
+      }
+      return seen.at(-1);
+    };
+    expect([seen.at(-1), tell({ home: "/home/ana" }), tell({})]).toEqual([null, "/home/ana", null]);
+  });
+
+  it("is ~ at the start of a folder in it, and of no other", () => {
+    const folders = ["/home/ana", "/home/ana/lark", "/home/anabel", "/srv/home/ana/x"];
+    expect([
+      folders.map((folder) => fromHome(folder, "/home/ana")),
+      fromHome("/srv", "/"),
+      fromHome("/srv", null),
+    ]).toEqual([["~", "~/lark", "/home/anabel", "/srv/home/ana/x"], "/srv", "/srv"]);
   });
 });
 

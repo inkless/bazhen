@@ -45,21 +45,30 @@ export const projectsBody = (
   },
 });
 
-/** A project the person made, by its number and its name; or No project. */
-export type Listed = readonly [n: number, name: string] | "none";
+/** A project the person made, by its number, its name and its folder; or No project. */
+export type Listed = readonly [n: number, name: string, folder?: string] | "none";
 
 /** No project's id, the same in every daemon. */
 export const NONE_ID = "proj_01900000000070008000000000000000";
 
+/** The home folder the projects' view says the daemon has. */
+export const HOME = "/home/ana";
+
 /** The projects' view's body with `projects`, and No project last where they don't say its place. */
 export const rowsBody = (projects: readonly Listed[]): ViewBody => ({
-  fields: {},
+  fields: { home: HOME, projectCount: projects.filter((one) => one !== "none").length },
   lists: {
     projects: (projects.includes("none") ? projects : [...projects, "none" as const]).map(
       (one) => ({
         ...(one === "none"
           ? { id: NONE_ID, name: "", folder: "" }
-          : { id: wireId("proj", one[0]), name: one[1], folder: `/made/${one[1]}` }),
+          : {
+              id: wireId("proj", one[0]),
+              name: one[1],
+              folder: one[2] ?? `/made/${one[1]}`,
+              prefix: one[1].slice(0, 2).toUpperCase(),
+            }),
+        worktrees: true,
         createdAt: "2026-12-20T10:00:00.000Z",
       }),
     ),

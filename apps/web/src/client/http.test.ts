@@ -23,16 +23,19 @@ function problemOf(text: string) {
 }
 
 describe("refusal", () => {
-  it("keeps the daemon's code and words, and the programs a busy refusal found", () => {
+  it("keeps the daemon's code and words, the programs a busy refusal found, and what is wrong by field", () => {
     const busy = [{ program: "vim", terminalId: "term_0190a1b2c3d47e5f8a0b1c2d3e4f5a6b" }];
+    const fields = [{ field: "folder", message: "no folder" }];
     expect([
       refusal(409, said("conflict")),
       refusal(503, said("unavailable")),
       refusal(409, JSON.stringify({ error: "busy", message: "vim is running", busy })),
+      refusal(400, JSON.stringify({ error: "invalid_request", message: "no folder", fields })),
     ]).toEqual([
       { code: "conflict", message: "it said conflict", retryable: false },
       { code: "unavailable", message: "it said unavailable", retryable: true },
       { code: "busy", message: "vim is running", retryable: false, busy },
+      { code: "invalid_request", message: "no folder", retryable: false, fields },
     ]);
   });
 

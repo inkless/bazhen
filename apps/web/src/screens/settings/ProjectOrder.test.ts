@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { fakeHost } from "../../host/host.fixture.ts";
 import { HostContext } from "../../host/hooks.ts";
 import { NewProjectContext } from "../../shell/new-project.ts";
-import { type Listed, NONE_ID, rowsBody } from "../../shell/projects.fixture.ts";
+import { HOME, type Listed, NONE_ID, rowsBody } from "../../shell/projects.fixture.ts";
 import { fakeSubjects, wireId } from "../../subjects/subjects.fixture.ts";
 import { ProjectOrder } from "./ProjectOrder.tsx";
 
@@ -48,12 +48,19 @@ function open(listed: readonly Listed[] | null, answer: (path: string) => unknow
   else show(...listed);
   const moves = () =>
     fake.sent.flatMap((s) => (s.type === "act" ? [[s.path.split("/")[3], s.body]] : []));
-  return { show, moves, opened: () => asked };
+  const acts = () => fake.sent.flatMap((s) => (s.type === "act" ? [s.path] : []));
+  return { show, moves, acts, opened: () => asked };
+}
+
+/** As `open`, with the list being reordered. */
+async function reorder(...asked: Parameters<typeof open>) {
+  const page = open(...asked);
+  await pressWords("Reorder");
+  return page;
 }
 
 const rows = () => [...document.querySelectorAll<HTMLElement>("ol > li")];
-const names = () =>
-  rows().map((row) => row.querySelector(".project-order-name")?.firstChild?.textContent);
+const names = () => rows().map((row) => row.querySelector(".project-order-name")?.textContent);
 const button = (label: string) =>
   document.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
 const press = (label: string) =>
@@ -61,6 +68,19 @@ const press = (label: string) =>
     button(label)?.focus();
     button(label)?.click();
   });
+const worded = (words: string) =>
+  [...document.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === words);
+const pressWords = (words: string) =>
+  act(async () => {
+    worded(words)?.focus();
+    worded(words)?.click();
+  });
+const title = () => document.querySelector("[role=dialog] h2")?.textContent;
+/** What each button of the part is called. */
+const labels = () =>
+  [...document.querySelectorAll("section button")].map(
+    (b) => b.getAttribute("aria-label") ?? b.textContent,
+  );
 const focused = () => document.activeElement?.getAttribute("aria-label");
 const said = (role: string) => document.querySelector(`[role=${role}]`)?.textContent;
 
@@ -86,7 +106,7 @@ function drag(from: number, y: number, end: "pointerup" | "pointercancel") {
 
 describe("the projects in Settings", () => {
   it("moves one up or down at once, before the daemon's list says so, and keeps to it", async () => {
-    const { show, moves } = open([LARK, FERN, WREN]);
+    const { show, moves } = await reorder([LARK, FERN, WREN]);
     await press("Move wren up");
     await press("Move wren up");
     await press("Move lark down");
@@ -104,14 +124,14 @@ describe("the projects in Settings", () => {
   });
 
   it("follows another device's order once its own moves are done", async () => {
-    const { show } = open([LARK, FERN, WREN]);
+    const { show } = await reorder([LARK, FERN, WREN]);
     await press("Move wren up");
     show(FERN, LARK, WREN);
     expect(names()).toEqual(["fern", "lark", "wren", "No project"]);
   });
 
   it("keeps focus on the project moved, on its other button at either end, and says its place", async () => {
-    open([LARK, FERN, WREN]);
+    await reorder([LARK, FERN, WREN]);
     await press("Move wren up");
     const seen = [focused(), said("status")];
     await press("Move wren up");
@@ -125,7 +145,7 @@ describe("the projects in Settings", () => {
   });
 
   it("follows the project moved last, and never takes focus back from elsewhere", async () => {
-    const { show } = open([LARK, FERN, WREN]);
+    const { show } = await reorder([LARK, FERN, WREN]);
     await press("Move lark down");
     await press("Move wren up");
     const seen = [focused()];
@@ -140,7 +160,7 @@ describe("the projects in Settings", () => {
   it("puts one back that the daemon refused to move, and says why", async () => {
     const problem = { code: "not_found", message: "no such project" };
     const refuse = () => Promise.reject(Object.assign(new Error(problem.message), { problem }));
-    open([LARK, FERN], refuse);
+    await reorder([LARK, FERN], refuse);
     await press("Move fern up");
     expect([names(), said("alert"), focused()]).toEqual([
       ["lark", "fern", "No project"],
@@ -151,7 +171,7 @@ describe("the projects in Settings", () => {
 
   it("no longer says why one wasn't moved once a later move of it is done", async () => {
     const first = Promise.withResolvers<unknown>();
-    open([LARK, FERN, WREN], answering(first.promise, DONE));
+    await reorder([LARK, FERN, WREN], answering(first.promise, DONE));
     await press("Move wren up");
     await press("Move wren up");
     await act(async () => first.reject(new Error("the daemon is away")));
@@ -159,7 +179,7 @@ describe("the projects in Settings", () => {
   });
 
   it("moves one dragged by its handle to where it is let go, shown as it goes", async () => {
-    const { moves } = open([LARK, FERN, WREN]);
+    const { moves } = await reorder([LARK, FERN, WREN]);
     const landing = await drag(0, 26, "pointerup");
     expect([landing, names(), moves()]).toEqual([
       [undefined, undefined, "after", undefined],
@@ -169,19 +189,68 @@ describe("the projects in Settings", () => {
   });
 
   it("moves nothing for a drag given up, or let go where it began", async () => {
-    const { moves } = open([LARK, FERN, WREN]);
+    const { moves } = await reorder([LARK, FERN, WREN]);
     await drag(2, 2, "pointercancel");
     await drag(1, 14, "pointerup");
     expect([names(), moves()]).toEqual([["lark", "fern", "wren", "No project"], []]);
   });
 
   it("moves No project as it moves the others", async () => {
-    const { moves } = open([LARK, FERN]);
+    const { moves } = await reorder([LARK, FERN]);
     await press("Move No project up");
     expect([names(), said("status"), moves()]).toEqual([
       ["lark", "No project", "fern"],
       "No project: place 2 of 3.",
       [[NONE_ID, { before: wireId("proj", 2) }]],
+    ]);
+  });
+
+  it("has an Edit for each project but No project, and the arrows in their place while reordering", async () => {
+    open([LARK, FERN]);
+    const seen = [labels()];
+    await pressWords("Reorder");
+    seen.push(labels());
+    const kept = document.activeElement?.textContent;
+    await pressWords("Done");
+    seen.push(labels());
+    const list = ["Reorder", "New project", "Edit lark", "Edit fern"];
+    const moves = ["lark", "fern", "No project"].flatMap((n) => [`Move ${n} up`, `Move ${n} down`]);
+    expect([seen, kept]).toEqual([[list, ["Done", ...moves], list], "Done"]);
+  });
+
+  it("draws the home folder as ~", () => {
+    open([
+      [1, "lark", `${HOME}/src/lark`],
+      [2, "fern", `${HOME}more/fern`],
+      [3, "wren", HOME],
+    ]);
+    const folders = rows().map((row) => row.querySelector(".project-order-folder")?.textContent);
+    expect(folders).toEqual([
+      "~/src/lark",
+      `${HOME}more/fern`,
+      "~",
+      "Agents in none of your projects",
+    ]);
+  });
+
+  it("opens a project's window from its Edit, afresh each time", async () => {
+    open([LARK, FERN]);
+    await press("Edit fern");
+    const first = title();
+    await pressWords("Cancel");
+    await press("Edit lark");
+    expect([first, title()]).toEqual(["Edit fern", "Edit lark"]);
+  });
+
+  it("puts focus on its heading once a project is forgotten, as its Edit goes too", async () => {
+    const { acts } = open([LARK, FERN]);
+    await press("Edit fern");
+    await pressWords("Forget project…");
+    await pressWords("Forget project");
+    expect([acts(), document.querySelector("[role=dialog]"), document.activeElement?.id]).toEqual([
+      [`/v1/projects/${wireId("proj", 2)}/forget`],
+      null,
+      "projects-heading",
     ]);
   });
 

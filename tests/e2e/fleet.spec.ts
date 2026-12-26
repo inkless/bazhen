@@ -258,6 +258,7 @@ test("a key switches to the project at its place, typing nothing in the terminal
   const places = page.getByRole("region", { name: "Projects" }).getByRole("listitem");
   await expect(places.first()).toContainText(birch);
   const before = await projectIds(page);
+  await page.getByRole("button", { name: "Reorder" }).click();
   await page.getByRole("button", { name: `Move ${aspen} up` }).click();
   await expect(places.first()).toContainText(aspen);
   await expect.poll(() => projectIds(page)).toEqual([before[1], before[0], ...before.slice(2)]);
