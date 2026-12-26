@@ -301,8 +301,9 @@ one press on any platform are both skipped, however each is written: off Apple, 
 
 `[keys.app]` binds the web app's actions: `goto`, `needs-you`, `fleet.toggle`, `details.toggle`,
 `agent.previous`, `agent.next`, `shortcuts`, `"project.1"` to `"project.9"`, which switch to the
-project at that place in your order, `settings`, and `agent.pin`, which pins or unpins the agent
-shown and has no key until you give it one. An action it doesn't name keeps its default keys, but
+project at that place in your order, `settings`, and two that have no key until you give them one:
+`agent.pin`, which pins or unpins the agent shown, and `changes.toggle`, which shows or hides what
+it changed in the code. An action it doesn't name keeps its default keys, but
 for one you gave to another action. The app's shortcut list shows the keys as they are now, and
 names each entry it couldn't apply and why. It lists `[keys.terminal]`'s chords too, without the
 text they send, and says where the app or the browser takes one first. At most 200 actions and 200

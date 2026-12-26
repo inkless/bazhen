@@ -1,0 +1,261 @@
+// @vitest-environment happy-dom
+import { SegmentedControl } from "@bazhen/web-ui/SegmentedControl.tsx";
+import { Tabs } from "@bazhen/web-ui/Tabs.tsx";
+import { act, createElement } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AppKeysProvider } from "../../shell/keys/AppKeys.tsx";
+import { NOTHING_SERVED } from "../../shell/keys/bindings.ts";
+import { useAgent } from "../../subjects/agent.ts";
+import { StreamsContext } from "../../terminal/streams.ts";
+import { fakeStreams } from "../../terminal/terminal.fixture.ts";
+import { mounted } from "../needs-you/needs.fixture.ts";
+import { AgentRoom, type AgentRoomProps } from "./AgentRoom.tsx";
+import { NOW, agentBody, wireCard, wireId, wireShell } from "./agent.fixture.ts";
+import { LARK, changesOf } from "./changes/changes.fixture.ts";
+import { UNSERVED } from "./dock.fixture.ts";
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+/** What waits for the body of the agent's page to be given another width. */
+const resized = new Set<() => void>();
+beforeEach(() =>
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      readonly #wake: () => void;
+      constructor(wake: () => void) {
+        this.#wake = wake;
+      }
+      observe(element: HTMLElement) {
+        if (element.matches(".agent-body")) resized.add(this.#wake);
+      }
+      disconnect() {
+        resized.delete(this.#wake);
+      }
+    },
+  ),
+);
+
+const { mount, unmount } = mounted();
+afterEach(() => {
+  unmount();
+  vi.unstubAllGlobals();
+  window.history.replaceState(null, "", "/");
+});
+
+const AGENT = wireId("agent", 1);
+
+function Live({ size }: Pick<AgentRoomProps, "size">) {
+  const live = useAgent(AGENT);
+  const card = live.status === "ready" ? live.data.card : null;
+  if (live.status !== "ready" || card === null) return null;
+  return createElement(AgentRoom, { agent: { ...live.data, card }, size, now: NOW });
+}
+
+/** Where the shell draws a screen: a compact window's is in tabs of tabs. */
+function placed(size: AgentRoomProps["size"]) {
+  const live = createElement(Live, { size });
+  if (size !== "compact") return live;
+  const of = {
+    label: "Regions",
+    items: [{ id: "screen", label: "Agent" }],
+    selected: "screen",
+    onSelect: () => undefined,
+  };
+  const segments = { ...of, mode: "tabs" as const, children: live };
+  return createElement(Tabs, of, createElement(SegmentedControl<string>, segments));
+}
+
+/** What the daemon answers: the agent's three changed files, and a new shell. */
+const answer = (path?: string) =>
+  path?.endsWith("/changes") === true
+    ? changesOf(LARK)
+    : { eventIds: [], terminalId: wireId("term", 19) };
+
+/** A key for the changes, which have none until one is given them. */
+const SERVED = { ...NOTHING_SERVED, app: [{ id: "changes.toggle", chords: ["mod+e"] }] };
+
+/** Gives the body of the agent's page `width`, as Details beside it or the window's edge does. */
+function setWidth(width: number) {
+  const body = document.querySelector(".agent-body");
+  if (body !== null) {
+    Object.defineProperty(body, "clientWidth", { configurable: true, get: () => width });
+  }
+  act(() => {
+    for (const wake of resized) wake();
+  });
+}
+
+/** The room of an agent with two shells, `width` wide. */
+function room(width: number, size: AgentRoomProps["size"] = "large") {
+  const page = mount(answer);
+  page.render(
+    createElement(
+      StreamsContext,
+      { value: fakeStreams({ screen: "" }) },
+      createElement(AppKeysProvider, { served: SERVED }, placed(size)),
+    ),
+  );
+  const card = wireCard({ state: "starting", terminalId: null });
+  act(() =>
+    page.fake.view(1, agentBody({ card, shells: [1, 2].map((n) => wireShell(n, null, UNSERVED)) })),
+  );
+  setWidth(width);
+  return () => page.fake.sent.filter((sent) => sent.type === "get").length;
+}
+
+const WIDE = 1200;
+const NARROW = 700;
+
+/** Puts what stands for a drawn terminal's input in `region`, as none is drawn here, and types in it. */
+const typeIn = (region: string) => {
+  const host = document.createElement("div");
+  host.className = "terminal-host";
+  const input = document.createElement("textarea");
+  input.className = "xterm-helper-textarea";
+  host.append(input);
+  document.querySelector(region)?.append(host);
+  input.focus();
+  return input;
+};
+
+const shown = () => document.querySelector<HTMLElement>(".agent-body")?.dataset["changes"];
+const hasDock = () => document.querySelector(".dock") !== null;
+const panel = () => document.querySelector<HTMLElement>(".changes");
+
+const press = (name: string, region = ".terminal-head") =>
+  act(async () => {
+    const all = [...document.querySelectorAll(`${region} button`)];
+    const button = all.find((b) => b.textContent.startsWith(name));
+    if (!(button instanceof HTMLElement)) throw new Error(`No button "${name}"`);
+    button.click();
+  });
+
+/** Presses Mod with the key at `code`, as sent where Mod is Ctrl with Shift. */
+const chord = (code: string) =>
+  act(async () => {
+    const init = { code, key: code, ctrlKey: true, shiftKey: true };
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", { ...init, bubbles: true, cancelable: true }),
+    );
+  });
+
+const tabs = () => [...document.querySelectorAll<HTMLElement>(".agent-room [role=tab]")];
+const picked = () => tabs().findIndex((tab) => tab.getAttribute("aria-selected") === "true");
+const pick = (n: number) => act(async () => tabs()[n]?.click());
+
+describe("AgentRoom's changes", () => {
+  it.each([
+    [WIDE, "half"],
+    [NARROW, "full"],
+  ])("show, in a room %ipx wide, as its %s, and go again", async (width, as) => {
+    room(width);
+    const seen = [shown()];
+    await press("Changes");
+    seen.push(shown());
+    await press("Changes");
+    expect([...seen, shown()]).toEqual(["hidden", as, "hidden"]);
+  });
+
+  it("count the files on their button once they are read, and not before they are shown", async () => {
+    const reads = room(WIDE);
+    const before = reads();
+    await press("Changes");
+    const button = document.querySelector(".terminal-head [aria-pressed]");
+    expect([before, reads(), button?.textContent]).toEqual([0, 1, "Changes 3"]);
+  });
+
+  it("take the whole room and give the terminal's half back", async () => {
+    room(WIDE);
+    await press("Changes");
+    await press("Expand", ".changes-head");
+    const full = shown();
+    await press("Restore", ".changes-head");
+    expect([full, shown()]).toEqual(["full", "half"]);
+  });
+
+  it("go beside the terminal once there is the room they had not as they were shown", async () => {
+    room(NARROW);
+    await press("Changes");
+    const seen = [shown()];
+    for (const width of [NARROW + 20, WIDE, NARROW]) {
+      setWidth(width);
+      seen.push(shown());
+    }
+    expect(seen).toEqual(["full", "full", "half", "half"]);
+  });
+
+  it("stay in the terminal's place as the room grows, where that was asked for", async () => {
+    room(WIDE);
+    await press("Changes");
+    await press("Expand", ".changes-head");
+    setWidth(WIDE + 300);
+    expect(shown()).toBe("full");
+  });
+
+  it("bring the terminal back beside them where there isn't the room, once asked to", async () => {
+    room(NARROW);
+    await press("Changes");
+    await press("Restore", ".changes-head");
+    expect(shown()).toBe("half");
+  });
+
+  it("leave a terminal typed in as they show and go beside it", async () => {
+    room(WIDE);
+    const input = typeIn(".docked-room-main");
+    await chord("KeyE");
+    const beside = [shown(), document.activeElement === input];
+    await chord("KeyE");
+    expect([beside, shown(), document.activeElement === input]).toEqual([
+      ["half", true],
+      "hidden",
+      true,
+    ]);
+  });
+
+  it("take focus from a terminal they hide, and give it to the agent's as they go", async () => {
+    room(NARROW);
+    const agents = typeIn(".docked-room-main");
+    await chord("KeyE");
+    const isInside = document.activeElement === panel();
+    await chord("KeyE");
+    expect([isInside, document.activeElement === agents]).toEqual([true, true]);
+  });
+
+  it.each([
+    ["their button", () => press("Shells")],
+    ["their key", () => chord("KeyJ")],
+    ["the next one's key", () => chord("BracketRight")],
+    ["a new one's key", () => chord("Backslash")],
+  ])("give way to the shells asked for over them by %s", async (_, ask) => {
+    room(NARROW);
+    await press("Changes");
+    const covered = shown();
+    await ask();
+    expect([covered, shown(), hasDock()]).toEqual(["full", "hidden", true]);
+  });
+
+  it("go back beside the terminal, where there is the room, as a shell is asked for", async () => {
+    room(WIDE);
+    await press("Changes");
+    await press("Expand", ".changes-head");
+    await press("Shells");
+    expect([shown(), hasDock()]).toEqual(["half", true]);
+  });
+
+  it("are a tab after the agent's own in a compact window, until another is picked", async () => {
+    room(390, "compact");
+    const names = tabs().length;
+    await pick(1);
+    const seen = [picked(), panel() !== null];
+    await pick(2);
+    expect([names, seen, picked(), panel()]).toEqual([4, [1, true], 2, null]);
+  });
+
+  it("have no other size as a compact window's tab", async () => {
+    room(390, "compact");
+    await pick(1);
+    const inside = [...document.querySelectorAll(".changes-head button")];
+    expect(inside.map((button) => button.textContent)).toEqual(["Reload"]);
+  });
+});

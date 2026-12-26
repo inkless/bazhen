@@ -7,6 +7,7 @@ import {
 } from "@bazhen/protocol/web";
 import type { Client, ReadOptions, ViewFrame, ViewRequest } from "../client/client.ts";
 import { readFile } from "../client/http.ts";
+import { createChanges } from "./changes.ts";
 import { createCloseTimes } from "./close-times.ts";
 import { createConnection } from "./connection.ts";
 import { createDock } from "./dock.ts";
@@ -160,6 +161,7 @@ export function fakeStores(
     closeTimes: createCloseTimes(),
     shellTries: createShellTries(),
     dock: createDock({ read: () => null, write: () => undefined }),
+    changes: createChanges(client),
     drafts: createDrafts(client, (run, ms) => void globalThis.setTimeout(run, ms)),
     startTheme: null,
     log,

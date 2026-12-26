@@ -218,6 +218,32 @@
         }
       }
     },
+    "changed": {
+      "added": {
+        "$root": {
+          "$value": {
+            "colorSpace": "oklch",
+            "components": [0.301, 0.029, 166.3],
+            "hex": "#20332b"
+          }
+        },
+        "words": {
+          "$value": {
+            "colorSpace": "oklch",
+            "components": [0.361, 0.045, 164.2],
+            "hex": "#254537"
+          }
+        }
+      },
+      "removed": {
+        "$root": {
+          "$value": { "colorSpace": "oklch", "components": [0.293, 0.035, 33.9], "hex": "#3c2620" }
+        },
+        "words": {
+          "$value": { "colorSpace": "oklch", "components": [0.348, 0.055, 33.3], "hex": "#532f27" }
+        }
+      }
+    },
     "role": {
       "purple": {
         "$value": { "colorSpace": "oklch", "components": [0.85, 0.1, 310.1], "hex": "#e2bcff" }

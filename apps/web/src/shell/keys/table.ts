@@ -24,7 +24,8 @@ export type AppAction =
   | "shell.next"
   | "shell.new"
   | "shell.close"
-  | "dock.toggle";
+  | "dock.toggle"
+  | "changes.toggle";
 
 /** The shortcut list's groups, in the order it shows them. */
 export const KEY_GROUPS = [
@@ -211,6 +212,13 @@ export const APP_KEY_TABLE: readonly AppKeyRow[] = [
     group: "View",
     chords: ["mod+alt+b"],
     caveats: [{ apple: true, reason: "Chrome opens its bookmark manager on ⌘⌥B." }],
+  },
+  {
+    action: "changes.toggle",
+    label: "Show or hide what an agent changed",
+    group: "View",
+    chords: [],
+    boundWhile: "while an agent is shown",
   },
   // Last, as Go to lists only the first few until something is typed.
   {

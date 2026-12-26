@@ -15,6 +15,14 @@ import { type AgentShellsProps, ShellTab } from "./ShellDock.tsx";
 import "./dock.css";
 
 const AGENT = "agent";
+const CHANGES = "changes";
+
+export type AgentTabChanges = {
+  label: string;
+  isPicked: boolean;
+  onPick: () => void;
+  panel: ReactNode;
+};
 
 export type AgentTabsProps = Omit<AgentShellsProps, "onPick" | "onOpen"> & {
   agent: AgentSummary;
@@ -30,11 +38,16 @@ export type AgentTabsProps = Omit<AgentShellsProps, "onPick" | "onOpen"> & {
   onLeave: (id: string) => void;
   /** The agent's own terminal, drawn while no shell of it is picked. */
   terminal: ReactNode;
+  /** What the agent changed, as a tab after its own; left out where that shows beside the tabs. */
+  changes?: AgentTabChanges | undefined;
   /** The tabs are the window's only line, a compact one's: they say all, and open Details. */
   isOnlyLine: boolean;
 };
 
-/** In a compact window, or a room for one terminal: the agent and its shells as tabs, the picked one filling the screen. */
+/**
+ * In a compact window, or a room for one terminal: the agent, what it changed and its shells as
+ * tabs, the picked one filling the screen.
+ */
 export function AgentTabs({
   agent,
   theme,
@@ -52,13 +65,15 @@ export function AgentTabs({
   onNew,
   opening,
   terminal,
+  changes,
   isOnlyLine,
 }: AgentTabsProps) {
   // A phone has room for one name, and what runs says more than where.
   const names = tabNames(
     shells.map(({ id, label, foreground }) => ({ id, label: foreground?.command ?? label })),
   );
-  const shown = shells.find(({ id }) => id === picked);
+  const isChanges = changes?.isPicked === true;
+  const shown = isChanges ? undefined : shells.find(({ id }) => id === picked);
   const tabs = useRef<HTMLDivElement>(null);
   const { ask, forget } = useShellClosing({
     shells,
@@ -97,6 +112,7 @@ export function AgentTabs({
         label="The agent and its shells"
         items={[
           { id: AGENT, label: own },
+          ...(changes === undefined ? [] : [{ id: CHANGES, label: changes.label }]),
           ...shells.map((shell) => ({
             id: shell.id,
             label: (
@@ -109,12 +125,15 @@ export function AgentTabs({
             ),
           })),
         ]}
-        selected={shown?.id ?? AGENT}
+        selected={isChanges ? CHANGES : (shown?.id ?? AGENT)}
         onSelect={(id) => {
           forget();
-          onPick(id === AGENT ? null : id);
+          if (id === CHANGES) changes?.onPick();
+          else onPick(id === AGENT ? null : id);
         }}
-        onOpen={(id) => onOpen(id === AGENT ? null : id)}
+        onOpen={(id) => {
+          if (id !== CHANGES) onOpen(id === AGENT ? null : id);
+        }}
         actions={
           <>
             {unlisted > 0 && <span className="dock-unlisted">{`${unlisted} more not shown`}</span>}
@@ -133,7 +152,9 @@ export function AgentTabs({
           </>
         }
       >
-        {shown === undefined ? (
+        {isChanges ? (
+          changes.panel
+        ) : shown === undefined ? (
           terminal
         ) : (
           <ShellPane

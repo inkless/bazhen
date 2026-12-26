@@ -4,11 +4,13 @@ import { defineConfig, type Plugin } from "vite";
 import {
   closeOnSigint,
   daemonProxy,
+  leaveOut,
   loopbackOnly,
   protocolIdentity,
   quietClosedSockets,
+  shipLicences,
 } from "../../scripts/vite-plugins.ts";
-import { webPublicDir } from "../../scripts/web-public.ts";
+import { changesLanguages, webPublicDir } from "../../scripts/web-public.ts";
 import { galleryConfig, galleryPort, sendHome } from "./src/dev/gallery.ts";
 
 // A second dev server of this app, as the browser suite runs beside a daemon it restarts, needs a
@@ -26,6 +28,18 @@ const galleryHome = (): Plugin => ({
   },
 });
 
+/**
+ * What `@pierre/diffs` loads only for a theme of its own or another way to tell code's words apart:
+ * the app has its own theme, and keeps to Shiki.
+ */
+const UNUSED = new Set([
+  "@pierre/theming/themes",
+  "@pierre/highlights/themes/loader",
+  "./backends/highlights.js",
+  "shiki/engine/oniguruma",
+  "shiki/wasm",
+]);
+
 export default defineConfig(({ mode }) => ({
   publicDir: webPublicDir,
   ...(cacheDir === undefined ? {} : { cacheDir }),
@@ -38,12 +52,16 @@ export default defineConfig(({ mode }) => ({
     loopbackOnly(port),
     quietClosedSockets(),
     protocolIdentity(),
+    leaveOut(UNUSED),
+    shipLicences(),
     ...(mode === "gallery" ? [galleryHome()] : []),
   ],
   // The dev server lowers styles as the build does. Left to the browser, a colour with a value per
   // theme takes the theme where it is used, not where it is declared, so tests would see colours the
   // app never shows.
   css: { transformer: "lightningcss" },
+  // Shiki's list of every language gives way to the app's own, shorter one.
+  resolve: { alias: [{ find: /^shiki\/langs$/, replacement: changesLanguages }] },
   server: {
     host: "127.0.0.1",
     port,
