@@ -1,6 +1,6 @@
 import { request } from "@playwright/test";
 import { appOrigin, e2eDaemons } from "./daemons.ts";
-import { dismissNotices, issueCode, storageState } from "./pairing.ts";
+import { issueCode, storageState } from "./pairing.ts";
 
 // Every browser must pair (foundation-design §9.2). Each project's specs share one browser's
 // cookie, paired with its own daemon; connection.spec.ts pairs a browser of its own through the page.
@@ -15,8 +15,6 @@ export default async function setup(): Promise<void> {
     if (!res.ok()) {
       throw new Error(`pairing with ${daemon.runtime} failed: ${res.status()} ${await res.text()}`);
     }
-    const paired: unknown = await res.json();
-    await dismissNotices(daemon.home, String(Reflect.get(Object(paired), "deviceId")));
     await context.storageState({ path: storageState(daemon.home) });
     await context.dispose();
   }

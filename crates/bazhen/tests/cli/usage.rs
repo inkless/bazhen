@@ -18,7 +18,7 @@ fn prints_every_verbs_usage_for_no_verb_one_it_doesnt_know_or_one_with_no_namesp
     for line in [
         "usage: bazhen <start|stop|status|doctor|env refresh> [--home <dir>] [--port <port>]",
         "usage: bazhen config <check | apply> [--home <dir>]",
-        "usage: bazhen devices [list | pair | revoke <id> | dismiss <id>]",
+        "usage: bazhen devices [list | pair | revoke <id>]",
         "  bazhen terminals attach <agent|shell|terminal> [--direct] [--detach-keys <keys>] [--home <dir>]",
         "  bazhen terminals screen <agent|shell|terminal> [--history <n>] [--json] [--home <dir>]",
         "  bazhen agents [list] [--json]",

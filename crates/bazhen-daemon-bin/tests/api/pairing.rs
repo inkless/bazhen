@@ -50,27 +50,20 @@ fn listed(daemon: &Daemon, device: &str) -> Res<Option<String>> {
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn trades_a_printed_code_once_for_a_device_the_cli_lists_as_new_until_dismissed_and_revokes() {
+fn trades_a_printed_code_once_for_a_device_the_cli_lists_with_where_from_until_revoked() {
     bazhen_test_signal::require_sandbox().unwrap();
     let daemon = Daemon::start().unwrap();
     let code = printed_code(&daemon).unwrap();
     let (status, paired) = trade(&daemon, &code).unwrap();
     let device = paired.unwrap().device_id.to_string();
     let traded_again = trade(&daemon, &code).unwrap().0;
-    let before = listed(&daemon, &device).unwrap().unwrap_or_default();
-    let dismissed = daemon.bazhen(&["devices", "dismiss", &device]).unwrap();
-    let dismissed_again = daemon.bazhen(&["devices", "dismiss", &device]).unwrap();
-    let after = listed(&daemon, &device).unwrap().unwrap_or_default();
+    let line = listed(&daemon, &device).unwrap().unwrap_or_default();
     let revoked = daemon.bazhen(&["devices", "revoke", &device]).unwrap();
     assert_eq!((status, traded_again), (200, 401));
     assert!(
-        before.starts_with(&format!("{device}  Phone")) && before.contains("(new:"),
-        "{before}"
-    );
-    assert_eq!((dismissed.code, dismissed_again.code), (Some(0), Some(1)));
-    assert!(
-        after.starts_with(&format!("{device}  Phone")) && !after.contains("(new:"),
-        "{after}"
+        line.starts_with(&format!("{device}  Phone"))
+            && line.contains(&format!(" from {}, last used ", daemon.url())),
+        "{line}"
     );
     assert_eq!(revoked.code, Some(0), "{revoked:?}");
     assert_eq!(listed(&daemon, &device).unwrap(), None);
@@ -269,62 +262,4 @@ fn ends_a_revoked_browser_s_open_stream_and_refuses_its_requests_but_no_other_br
             .status
     };
     assert_eq!([state(&phone), state(&laptop)], [401, 200]);
-}
-
-#[test]
-#[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn opens_again_a_pairing_notice_the_owner_dismissed_for_the_owner_alone() -> Res<()> {
-    bazhen_test_signal::require_sandbox()?;
-    let daemon = Daemon::start()?;
-    let url = daemon.url();
-    let cookie = daemon.pair_browser("Laptop", &url)?;
-    let notice = daemon.state()?.notices[0].id.to_string();
-    let key = |key: &str| serde_json::json!({ "idempotencyKey": key });
-    let dismissed = daemon.call(
-        "POST",
-        &format!("/v1/notices/{notice}/dismiss"),
-        Some(&key("d")),
-    )?;
-    let path = format!("/v1/needs/{notice}/reopen");
-    let by_browser = daemon.browser(
-        "POST",
-        &path,
-        &[("cookie", &cookie), ("Origin", &url)],
-        Some(&key("r1")),
-    )?;
-    let by_agent = daemon.call_with(
-        "POST",
-        &path,
-        &[("bazhen-agent-id", "agent_x")],
-        Some(&key("r2")),
-    )?;
-    let by_owner = daemon.call("POST", &path, Some(&key("r3")))?;
-    let view: bazhen_protocol::views::ViewResponse = daemon
-        .call("GET", "/v1/views/needs_you", None::<&()>)?
-        .json()?;
-    let ids = |list: &str| -> Vec<String> {
-        view.body
-            .lists()
-            .get(list)
-            .into_iter()
-            .flatten()
-            .filter_map(|row| row.get("id")?.as_str().map(str::to_owned))
-            .collect()
-    };
-    assert_eq!(
-        (
-            dismissed.status,
-            by_browser.status,
-            by_agent.status,
-            by_owner.status,
-            ids("open"),
-            ids("closed"),
-        ),
-        (200, 409, 403, 200, vec![notice], Vec::<String>::new()),
-        "{} {} {}",
-        by_browser.text(),
-        by_agent.text(),
-        by_owner.text()
-    );
-    Ok(())
 }

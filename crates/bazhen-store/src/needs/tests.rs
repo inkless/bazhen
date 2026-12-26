@@ -1,13 +1,13 @@
-use bazhen_protocol::events::{NoticeOpened, NoticeReopened};
+use bazhen_protocol::events::{NoticeClosed, NoticeReopened};
 use bazhen_protocol::ids::{AgentId, AttentionId, DeviceId, NoticeId};
 use bazhen_protocol::mail::AttentionKind;
 use bazhen_protocol::mail_events::{ApprovalDecision, AttentionClosedReason};
-use bazhen_protocol::notices::NoticeReopener;
+use bazhen_protocol::notices::{NoticeCloseReason, NoticeCloser, NoticeReopener};
 
 use super::{ReopenError, Reopening};
 use crate::attention::raised;
 use crate::events::{AppendError, NewEvent, Writer};
-use crate::testing::TempDir;
+use crate::testing::{TempDir, notice};
 use crate::{Dismissal, NewDevice, OnceError, Store, Viewer};
 
 const AGENT: &str = "agent_01900000000070008000000000000001";
@@ -71,6 +71,7 @@ fn notice_row(store: &Store, notice: &str) -> [Option<String>; 4] {
         .unwrap()
 }
 
+/// A paired device, and an open notice.
 fn paired(store: &mut Store) -> (DeviceId, String) {
     let device = store
         .pair_device(&NewDevice {
@@ -78,20 +79,11 @@ fn paired(store: &mut Store) -> (DeviceId, String) {
             token_hash: "a".repeat(64),
             secure: true,
             origin: "http://127.0.0.1:7900".to_owned(),
-            address: None,
             forwarded: false,
         })
         .unwrap()
         .device_id;
-    let notice = store
-        .db
-        .query_row(
-            "SELECT id FROM notices WHERE device_id = ?",
-            [device.as_str()],
-            |row| row.get(0),
-        )
-        .unwrap();
-    (device, notice)
+    (device, notice(store))
 }
 
 fn reopening(key: &str, need: &str, by: Viewer) -> Reopening {
@@ -225,31 +217,15 @@ fn opens_again_a_notice_the_owner_dismissed_forgetting_who_did_and_refuses_a_pai
         matches!(&open_now, Err(ReopenError::NotDismissed(n)) if *n == notice),
         "{open_now:?}"
     );
-}
-
-#[test]
-fn refuses_to_open_again_a_notice_its_device_s_revocation_closed_or_one_never_opened() {
-    let dir = TempDir::new("reopen-revoked");
-    let mut store = Store::open(&dir.db("needs.db")).unwrap();
-    let (device, notice) = paired(&mut store);
-    store.revoke_device(device.as_str()).unwrap();
-    let revoked = latest(&store);
-    let refused = store.reopen_need(&reopening("k", &notice, Viewer::OwnerSocket), UNTOLD);
-    assert!(
-        matches!(&refused, Err(ReopenError::NotDismissed(n)) if *n == notice),
-        "{refused:?}"
-    );
     let unknown = NoticeId::mint(1, [7; 16]);
     let never = store.reopen_need(
-        &reopening("k2", unknown.as_str(), Viewer::OwnerSocket),
+        &reopening("k3", unknown.as_str(), Viewer::OwnerSocket),
         UNTOLD,
     );
     assert!(
         matches!(&never, Err(ReopenError::NotFound(n)) if n == unknown.as_str()),
         "{never:?}"
     );
-    assert_eq!(latest(&store), revoked);
-    assert_eq!(notice_row(&store, &notice)[1].as_deref(), Some("revoked"));
 }
 
 #[test]
@@ -322,8 +298,7 @@ fn records_who_opened_a_notice_again_and_from_which_device_s_shell_only_if_paire
 }
 
 /// Each event a reopening appends, refused by its projection where the store's own checks would
-/// have stopped it first: what a log replayed must refuse too. A notice open, its device kept,
-/// is refused for not being dismissed alone.
+/// have stopped it first: what a log replayed must refuse too.
 #[test]
 fn its_projections_refuse_an_item_answered_and_a_notice_open_or_revoked_appended_past_the_store() {
     let dir = TempDir::new("reopen-projected");
@@ -332,26 +307,18 @@ fn its_projections_refuse_an_item_answered_and_a_notice_open_or_revoked_appended
     store
         .write(|w| w.answer_attention(&answered, ApprovalDecision::Allow, None, "user", None))
         .unwrap();
-    let (device, revoked) = paired(&mut store);
-    store.revoke_device(device.as_str()).unwrap();
-    let kept = store
-        .pair_device(&NewDevice {
-            name: "Tablet".to_owned(),
-            token_hash: "b".repeat(64),
-            secure: true,
-            origin: "http://127.0.0.1:7900".to_owned(),
-            address: None,
-            forwarded: false,
+    let (revoked, open) = (notice(&mut store), notice(&mut store));
+    store
+        .write(|w| {
+            w.append(&NewEvent::NoticeClosed {
+                notice: NoticeId::parse(&revoked).unwrap(),
+                payload: NoticeClosed {
+                    reason: NoticeCloseReason::Revoked,
+                    by: NoticeCloser::Revoke,
+                    from_device: None,
+                },
+            })
         })
-        .unwrap()
-        .device_id;
-    let open: String = store
-        .db
-        .query_row(
-            "SELECT id FROM notices WHERE device_id = ?",
-            [kept.as_str()],
-            |row| row.get(0),
-        )
         .unwrap();
     let before = latest(&store);
     let item = store.write(|w| w.reopen_attention(&answered, "user"));
@@ -389,88 +356,4 @@ fn its_projections_refuse_an_item_answered_and_a_notice_open_or_revoked_appended
         );
     }
     assert_eq!(latest(&store), before);
-}
-
-/// Revoking a device closes only its notices still open: one the owner dismissed before stays
-/// dismissed, and opening it again would show a new device that is gone.
-#[test]
-fn refuses_to_open_again_a_dismissed_notice_whose_device_was_revoked_since() {
-    let dir = TempDir::new("reopen-revoked-since");
-    let mut store = Store::open(&dir.db("needs.db")).unwrap();
-    let (device, notice) = paired(&mut store);
-    store
-        .dismiss_notice(&Dismissal {
-            notice: notice.clone(),
-            key: "d".to_owned(),
-            by: Viewer::OwnerSocket,
-            from_device: None,
-        })
-        .unwrap();
-    store.revoke_device(device.as_str()).unwrap();
-    let before = latest(&store);
-    let refused = store.reopen_need(&reopening("k", &notice, Viewer::OwnerSocket), UNTOLD);
-    let appended = store.write(|w| {
-        w.append(&NewEvent::NoticeReopened {
-            notice: NoticeId::parse(&notice).unwrap(),
-            payload: NoticeReopened {
-                by: NoticeReopener::OwnerSocket,
-                from_device: None,
-            },
-        })
-    });
-    assert!(
-        matches!(&refused, Err(ReopenError::DeviceRevoked(n)) if *n == notice),
-        "{refused:?}"
-    );
-    assert!(
-        matches!(
-            &appended,
-            Err(AppendError::Refused {
-                event: "notice.reopened",
-                ..
-            })
-        ),
-        "{appended:?}"
-    );
-    assert_eq!(
-        (latest(&store), notice_row(&store, &notice)[1].as_deref()),
-        (before, Some("dismissed"))
-    );
-}
-
-/// A notice no device raised names none, so no revocation can stand in its way.
-#[test]
-fn opens_again_a_dismissed_notice_that_names_no_device() {
-    let dir = TempDir::new("reopen-deviceless");
-    let mut store = Store::open(&dir.db("needs.db")).unwrap();
-    let notice = NoticeId::mint(1, [9; 16]);
-    store
-        .write(|w| {
-            w.append(&NewEvent::NoticeOpened {
-                notice: notice.clone(),
-                payload: NoticeOpened {
-                    kind: "update".to_owned(),
-                    summary: "s".to_owned(),
-                    device: None,
-                },
-            })
-        })
-        .unwrap();
-    store
-        .dismiss_notice(&Dismissal {
-            notice: notice.to_string(),
-            key: "d".to_owned(),
-            by: Viewer::OwnerSocket,
-            from_device: None,
-        })
-        .unwrap();
-    let reopened = store.reopen_need(
-        &reopening("k", notice.as_str(), Viewer::OwnerSocket),
-        UNTOLD,
-    );
-    assert!(reopened.is_ok(), "{reopened:?}");
-    assert_eq!(
-        notice_row(&store, notice.as_str())[0].as_deref(),
-        Some("open")
-    );
 }

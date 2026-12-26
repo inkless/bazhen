@@ -5,7 +5,7 @@ import { wireId } from "../../subjects/subjects.fixture.ts";
 import { tasksBody } from "../fleet/fleet.fixture.ts";
 import { failureOf } from "./NeedRowView.tsx";
 import { NeedsYouScreen } from "./NeedsYou.tsx";
-import { DEVICE, NOTICE, agentOf, answered, mounted, needRow, needsBody } from "./needs.fixture.ts";
+import { NOTICE, agentOf, answered, mounted, needRow, needsBody } from "./needs.fixture.ts";
 import { becomesNo } from "./waited.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -450,13 +450,8 @@ describe("NeedsYouScreen", () => {
       agentLabel: "web (3f9a2c)",
       agentShortLabel: "3f9a2c",
     });
-    const notice = needRow("n", { ...NOTICE, device: DEVICE });
-    act(() => fake.view(sub(1), needsBody([needRow("a"), nameless, notice])));
-    expect(text("[data-need] .need-where")).toEqual([
-      "web \u00b7 agent @api",
-      "web \u00b7 3f9a2c",
-      "http://bazhen.local:7900 from 192.168.1.20",
-    ]);
+    act(() => fake.view(sub(1), needsBody([needRow("a"), nameless, needRow("n", NOTICE)])));
+    expect(text("[data-need] .need-where")).toEqual(["web \u00b7 agent @api", "web \u00b7 3f9a2c"]);
   });
 
   it("names the task of a row's agent once known, and the next as the agent's changes", () => {
@@ -547,7 +542,7 @@ describe("NeedsYouScreen", () => {
       needRow("one"),
       needRow("none", { agentId: wireId("agent", 2) }),
       needRow("several", { agentId: wireId("agent", 3) }),
-      needRow("notice", { ...NOTICE, device: DEVICE }),
+      needRow("notice", NOTICE),
     ];
     act(() => fake.view(sub(1), needsBody(rows)));
     const assignments = [
@@ -910,42 +905,6 @@ describe("NeedsYouScreen", () => {
     expect(text("[data-need] .need-note")).toEqual([
       "Working directory /home/dev/api",
       "Answer it in the agent's terminal.",
-    ]);
-  });
-
-  it("names a pairing notice's device, and dismisses it as a notice", async () => {
-    const { fake, sub, press, text } = screen();
-    const notice = needRow("n", {
-      ...NOTICE,
-      kind: "device_paired",
-      label: "Paired",
-      device: DEVICE,
-      actions: ["dismiss"],
-    });
-    act(() => fake.view(sub(1), needsBody([notice])));
-    const shown = text("[data-need] .need-summary");
-    await press("Dismiss");
-    expect([shown, posted(fake.sent)]).toEqual([["Pixel"], [["/v1/notices/n/dismiss", {}]]]);
-  });
-
-  it("names the device of a notice whose dismissal is refused, as it has no agent", async () => {
-    const { fake, sub, press } = screen(refused);
-    const notice = needRow("n", {
-      ...NOTICE,
-      device: DEVICE,
-      actions: ["dismiss"],
-    });
-    act(() => fake.view(sub(1), needsBody([notice])));
-    await press("Dismiss");
-    expect(refusals()).toEqual(["Dismiss didn't go through for \u201cPixel\u201d."]);
-  });
-
-  it("tells a device that can't dismiss a notice where it can", () => {
-    const { fake, sub, text } = screen();
-    const notice = needRow("n", { ...NOTICE, device: DEVICE });
-    act(() => fake.view(sub(1), needsBody([notice])));
-    expect(text("[data-need] .need-note")).toEqual([
-      `Dismiss it on this machine with bazhen devices dismiss ${DEVICE.id}`,
     ]);
   });
 

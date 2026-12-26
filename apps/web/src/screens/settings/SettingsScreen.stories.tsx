@@ -4,11 +4,15 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { DeviceContext } from "../../shell/device-settings.ts";
 import { fakeDevice } from "../../shell/device-settings.fixture.ts";
 import { ProjectsProvider } from "../../shell/project.tsx";
+import { devicesAnswer, pairedDevice } from "../../subjects/devices.fixture.ts";
 import { wireId } from "../../subjects/subjects.fixture.ts";
 import { FakeApp } from "../app.fixture.tsx";
 import { SettingsScreen } from "./SettingsScreen.tsx";
 
 export default { title: "Settings", component: SettingsScreen } satisfies StoryMeta;
+
+const THIS = pairedDevice(1);
+const DEVICES = devicesAnswer([THIS, pairedDevice(9, { name: "iPad" })], THIS.id);
 
 const shells = (count: number) => Array.from({ length: count }, (_, n) => wireId("term", n + 1));
 
@@ -19,7 +23,7 @@ const shells = (count: number) => Array.from({ length: count }, (_, n) => wireId
 function Over({ stored, kept = 0 }: { stored?: Record<string, string>; kept?: number }) {
   const [{ store }] = useState(() => fakeDevice(stored));
   return (
-    <FakeApp answer={() => ({ kept: shells(kept) })}>
+    <FakeApp answer={(path) => (path === "/v1/devices" ? DEVICES : { kept: shells(kept) })}>
       <DeviceContext value={store}>
         <ProjectsProvider>
           <SettingsScreen size="large" />

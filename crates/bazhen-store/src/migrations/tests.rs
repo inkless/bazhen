@@ -778,3 +778,60 @@ fn forgets_what_was_confirmed_of_answers_toml_and_no_program() {
         .collect();
     assert_eq!(names, ["notify"]);
 }
+
+#[test]
+fn keeps_where_each_device_paired_from_and_no_notice_of_a_pairing() {
+    crate::fixture::upgrades_through("2026-12-25-device-origin");
+    let before = MIGRATIONS
+        .iter()
+        .position(|m| m.name == "2026-12-25-device-origin")
+        .unwrap();
+    let dir = crate::testing::TempDir::new("device-origin");
+    let path = dir.db("bazhen.db");
+    drop(crate::Store::open_with(&path, MIGRATIONS.get(..before).unwrap()).unwrap());
+    let db = Connection::open(&path).unwrap();
+    // One paired and not looked at, one dismissed, one revoked, one whose notice says nothing of
+    // where it paired from, and one with no notice; and a notice of something else.
+    db.execute_batch(
+        "INSERT INTO events (host_id, ts, type, entity_type, entity_id, actor, payload)
+           SELECT id, 't1', 'notice.opened', 'notice', 'ntc_1', 'system',
+             '{\"kind\":\"device_paired\"}' FROM host;
+         INSERT INTO devices (id, name, token_hash, paired_at, last_seen_at, revoked_at, secure)
+           VALUES ('dev_1', 'New', 'h1', 't1', 't1', NULL, 1),
+                  ('dev_2', 'Known', 'h2', 't2', 't2', NULL, 1),
+                  ('dev_3', 'Lost', 'h3', 't3', 't3', 't9', 1),
+                  ('dev_4', 'Unsaid', 'h4', 't4', 't4', NULL, 1),
+                  ('dev_5', 'Untold', 'h5', 't5', 't5', NULL, 1);
+         INSERT INTO notices (id, kind, state, close_reason, summary, device_id, device_name,
+             device_origin, created_event_id, updated_event_id)
+           VALUES ('ntc_1', 'device_paired', 'open', NULL, 's', 'dev_1', 'New', 'https://a', 1, 1),
+                  ('ntc_2', 'device_paired', 'closed', 'dismissed', 's', 'dev_2', 'Known',
+                    'https://b', 1, 1),
+                  ('ntc_3', 'device_paired', 'closed', 'revoked', 's', 'dev_3', 'Lost',
+                    'https://c', 1, 1),
+                  ('ntc_4', 'device_paired', 'open', NULL, 's', 'dev_4', 'Unsaid', NULL, 1, 1),
+                  ('ntc_5', 'program_failed', 'open', NULL, 's', NULL, NULL, NULL, 1, 1);",
+    )
+    .unwrap();
+    let log = "SELECT id, type, entity_id, payload FROM events ORDER BY id";
+    let logged = crate::fixture::rows(&db, log, ());
+    drop(db);
+    let store = crate::Store::open(&path).unwrap();
+    let of = |sql: &str| crate::fixture::rows(&store.db, sql, ());
+    let origins = of("SELECT id, origin, revoked_at FROM devices ORDER BY id");
+    assert_eq!(
+        serde_json::Value::Array(origins),
+        serde_json::json!([
+            { "id": "dev_1", "origin": "https://a", "revoked_at": null },
+            { "id": "dev_2", "origin": "https://b", "revoked_at": null },
+            { "id": "dev_3", "origin": "https://c", "revoked_at": "t9" },
+            { "id": "dev_4", "origin": null, "revoked_at": null },
+            { "id": "dev_5", "origin": null, "revoked_at": null },
+        ])
+    );
+    assert_eq!(
+        of("SELECT id FROM notices"),
+        [serde_json::json!({ "id": "ntc_5" })]
+    );
+    assert_eq!(of(log), logged);
+}

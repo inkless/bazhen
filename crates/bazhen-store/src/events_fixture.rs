@@ -5,13 +5,12 @@
 
 use std::path::{Path, PathBuf};
 
-use bazhen_protocol::ids::DeviceId;
 use bazhen_protocol::tasks::CreateTaskResponse;
 use rusqlite::Connection;
 use serde_json::Value;
 
 use crate::testing::{FIXTURE_TASKS, TempDir};
-use crate::{Dismissal, NewDevice, OnceError, Revoked, Store, Viewer};
+use crate::{NewDevice, OnceError, Revoked, Store};
 
 fn fixture() -> Value {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -214,6 +213,11 @@ fn snapshots_the_log_as_the_typescript_daemon_does() {
         assert_eq!(snapshot[section], Value::Array(Vec::new()), "the {section}");
         want[section] = Value::Array(Vec::new());
     }
+    // A pairing opened a notice then, and those have gone since.
+    for notice in want["notices"].as_array().unwrap() {
+        assert_eq!(notice["kind"], "device_paired");
+    }
+    want["notices"] = Value::Array(Vec::new());
     assert_ne!(
         fixture()["log"]["snapshot"]["tasks"],
         Value::Array(Vec::new()),
@@ -282,7 +286,7 @@ fn swapped(rows: &[Value], swaps: &[(String, String)]) -> Vec<Value> {
 }
 
 #[test]
-fn pairs_dismisses_and_revokes_as_the_typescript_daemon_writes_it_events_and_rows() {
+fn pairs_and_revokes_as_the_typescript_daemon_writes_it_events_and_rows() {
     let dir = TempDir::new("events-devices");
     let typescript = written_by_typescript(&dir.db("typescript.db"));
     let path = dir.db("bazhen.db");
@@ -303,49 +307,26 @@ fn pairs_dismisses_and_revokes_as_the_typescript_daemon_writes_it_events_and_row
                 token_hash: text(&pairing["tokenHash"]),
                 secure: pairing["secure"] == true,
                 origin: text(&pairing["origin"]),
-                address: pairing["address"].as_str().map(str::to_owned),
                 forwarded: false,
             })
             .unwrap();
         assert_eq!(paired.name, text(&pairing["name"]));
-        swaps.push((
-            paired.device_id.as_str().to_owned(),
-            text(&pairing["deviceId"]),
-        ));
+        swaps.push((paired.device_id.to_string(), text(&pairing["deviceId"])));
     }
-    let ours = row(&store, "SELECT id FROM notices ORDER BY created_event_id");
-    let theirs = row(
-        &typescript,
-        "SELECT id FROM notices ORDER BY created_event_id",
-    );
-    swaps.extend(
-        ours.iter()
-            .zip(&theirs)
-            .map(|(o, t)| (text(&o[0]), text(&t[0]))),
-    );
-    let ours_for = |id: &Value| {
-        let (ours, _) = swaps.iter().find(|(_, t)| *t == text(id)).unwrap();
-        ours.clone()
-    };
-    let dismissal = &log["dismissal"];
-    assert_eq!(dismissal["by"], "owner-socket");
-    store
-        .dismiss_notice(&Dismissal {
-            notice: ours_for(&dismissal["notice"]),
-            key: text(&dismissal["idempotencyKey"]),
-            by: Viewer::OwnerSocket,
-            from_device: DeviceId::parse(&ours_for(&dismissal["fromDevice"])),
-        })
+    let (revoked, _) = swaps
+        .iter()
+        .find(|(_, theirs)| *theirs == text(&log["revoked"]))
         .unwrap();
-    let revoked = ours_for(&log["revoked"]);
-    assert_eq!(store.revoke_device(&revoked).unwrap(), Revoked::Now);
-    assert_eq!(store.revoke_device(&revoked).unwrap(), Revoked::Already);
+    assert_eq!(store.revoke_device(revoked).unwrap(), Revoked::Now);
+    assert_eq!(store.revoke_device(revoked).unwrap(), Revoked::Already);
+    let of_notices = "SELECT type FROM events WHERE type LIKE 'notice.%'";
+    assert_eq!(row(&store, of_notices), Vec::<Value>::new());
+    // The events of its notices came between, so theirs are numbered otherwise.
     for sql in [
-        "SELECT id, host_id, type, entity_type, entity_id, actor, causation_id, correlation_id,
-           payload FROM events ORDER BY id",
-        "SELECT id, name, token_hash, revoked_at IS NULL, secure FROM devices ORDER BY paired_at, name",
-        "SELECT * FROM notices ORDER BY created_event_id",
-        "SELECT * FROM idempotency_keys WHERE key = 'dismiss'",
+        "SELECT host_id, type, entity_type, entity_id, actor, causation_id, correlation_id, payload
+           FROM events WHERE type LIKE 'device.%' ORDER BY id",
+        "SELECT id, name, token_hash, revoked_at IS NULL, secure, origin FROM devices
+           ORDER BY paired_at, name",
     ] {
         assert_eq!(
             swapped(&row(&store, sql), &swaps),

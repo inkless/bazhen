@@ -15,29 +15,15 @@ pub const PAIRING_CODE_TYPED_MAX: usize = 32;
 /// The most characters a device's name holds, as zod's `.max` counts them: code points.
 pub const DEVICE_NAME_MAX: usize = 64;
 
-/// The kinds of notice a daemon opens: a device paired; a paired device confirmed a program or
-/// stopped one, or changed who is asked; and a program the daemon runs by itself kept failing.
-pub const DEVICE_PAIRED: &str = "device_paired";
+/// The kinds of notice a daemon opens: a paired device confirmed a program or stopped one, or
+/// changed who is asked; and a program the daemon runs by itself kept failing.
 pub const PROGRAM_CONFIRMED: &str = "program_confirmed";
 pub const PROGRAM_STOPPED: &str = "program_stopped";
 pub const PROGRAM_FAILED: &str = "program_failed";
 pub const ASKED_CHANGED: &str = "asked_changed";
 
-/// Whether a paired device may dismiss a notice of `kind`: what was done to a program, or to who is
-/// asked, holds and is shown once its notice is gone, and a failure is news only once, where a
-/// pairing's notice is what shows a stolen code's.
-#[must_use]
-pub fn device_dismisses(kind: &str) -> bool {
-    [
-        PROGRAM_CONFIRMED,
-        PROGRAM_STOPPED,
-        PROGRAM_FAILED,
-        ASKED_CHANGED,
-    ]
-    .contains(&kind)
-}
-
-/// Why a notice closed: the human put it away, or the device it is about was revoked.
+/// Why a notice closed: the human put it away, or, in events from when a pairing opened one, the
+/// device it was about was revoked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "lowercase")]
@@ -66,7 +52,7 @@ pub enum NoticeReopener {
 }
 
 /// Who closed a notice: the owner on the Unix socket, the owner from a loopback browser where no
-/// device must pair, a paired device, or the device's revocation.
+/// device must pair, a paired device, or, in older events, the revocation of the device it was about.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "kebab-case")]
@@ -96,7 +82,7 @@ pub enum NoticeState {
     Closed,
 }
 
-/// The device a notice is about.
+/// The device a notice was about, in events from when a pairing opened one.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "NoticeDevice")]
@@ -130,11 +116,6 @@ pub struct Notice {
     pub summary: String,
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Timestamp"))]
     pub opened_at: String,
-    #[cfg_attr(
-        feature = "schema",
-        schemars(with = "crate::schema::Required<NoticeDevice>")
-    )]
-    pub device: Option<NoticeDevice>,
     pub actions: Vec<String>,
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
     pub closed_by: Option<String>,
@@ -155,7 +136,6 @@ impl std::fmt::Debug for Notice {
             .field("close_reason", &self.close_reason)
             .field("summary", &self.summary.len())
             .field("opened_at", &self.opened_at)
-            .field("device", &self.device)
             .field("actions", &self.actions)
             .field("closed_by", &self.closed_by)
             .field("closed_from", &self.closed_from)
@@ -230,14 +210,23 @@ pub struct Device {
     pub last_seen_at: String,
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Timestamp"))]
     pub expires_at: String,
+    /// The origin it paired from; null for one from before the daemon kept that.
+    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
+    pub origin: Option<String>,
 }
 
 /// `GET /v1/devices`: every device not revoked, expired ones too.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(remote = "DevicesResponse")]
+#[serde(remote = "DevicesResponse", rename_all = "camelCase")]
 pub struct DevicesResponse {
     pub devices: Vec<Device>,
+    /// The one of them that asks; null for the owner on the socket.
+    #[cfg_attr(
+        feature = "schema",
+        schemars(with = "crate::schema::Required<DeviceId>")
+    )]
+    pub this_device: Option<DeviceId>,
 }
 
 /// `POST /v1/devices/:id/revoke`.

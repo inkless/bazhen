@@ -58,10 +58,7 @@ pub enum ReopenError {
     /// It is open, or closed some way other than by the human's dismissal.
     #[error("{0} wasn't dismissed, so it can't be opened again")]
     NotDismissed(String),
-    /// A notice about a device revoked since it was dismissed: there's nothing left to see to.
-    #[error("notice {0}'s device has been revoked, so it can't be opened again")]
-    DeviceRevoked(String),
-    /// A paired device asked about a notice, which only the owner dismisses.
+    /// A paired device asked about a notice, which only the owner opens again.
     #[error("notice {0} can't be opened again by this device")]
     ByDevice(String),
     #[error(transparent)]
@@ -85,22 +82,16 @@ pub(crate) fn attention_reopens(reason: Option<AttentionCloseReason>) -> bool {
     attention::reopen(AttentionState::Closed, reason).is_ok()
 }
 
-/// Whether a notice in `state`, closed for `reason`, could open again, its device aside.
+/// Whether a notice in `state`, closed for `reason`, can open again.
 pub(crate) fn notice_reopens(state: &str, reason: Option<&str>) -> bool {
     state == "closed" && reason == Some(NoticeCloseReason::Dismissed.as_str())
 }
 
-/// Whether the device a notice names has been revoked, as SQL over the notice's row `n`: its
-/// notice then never opens again. A revocation closes only the notices still open.
-pub(crate) const DEVICE_REVOKED: &str = "EXISTS (SELECT 1 FROM devices d
-       WHERE d.id = n.device_id AND d.revoked_at IS NOT NULL)";
-
 impl Store {
     /// Opens again the item or notice the request names, if the human dismissed it, or answers
-    /// what its key was first answered. A notice is the owner's: a paired device opens none,
-    /// as it dismisses none. `reopened` runs in the write that opens an item again, given the item
-    /// and the event that recorded it, and answers the ids of the events it appended; a notice or
-    /// a repeat of a request doesn't run it.
+    /// what its key was first answered. Only the owner opens a notice again. `reopened` runs in the
+    /// write that opens an item again, given the item and the event that recorded it, and answers
+    /// the ids of the events it appended; a notice or a repeat of a request doesn't run it.
     ///
     /// # Errors
     ///
@@ -157,21 +148,17 @@ fn reopen_notice(
     by: &Viewer,
     from_device: Option<&DeviceId>,
 ) -> Result<u64, ReopenError> {
-    let closed: Option<(String, Option<String>, bool)> = w
+    let closed: Option<(String, Option<String>)> = w
         .connection()
         .query_row(
-            &format!("SELECT state, close_reason, {DEVICE_REVOKED} FROM notices n WHERE id = ?"),
+            "SELECT state, close_reason FROM notices WHERE id = ?",
             [notice.as_str()],
-            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            |row| Ok((row.get(0)?, row.get(1)?)),
         )
         .optional()?;
-    let (state, reason, revoked) =
-        closed.ok_or_else(|| ReopenError::NotFound(notice.to_string()))?;
+    let (state, reason) = closed.ok_or_else(|| ReopenError::NotFound(notice.to_string()))?;
     if !notice_reopens(&state, reason.as_deref()) {
         return Err(ReopenError::NotDismissed(notice.to_string()));
-    }
-    if revoked {
-        return Err(ReopenError::DeviceRevoked(notice.to_string()));
     }
     let by_whom = match by {
         Viewer::OwnerSocket => NoticeReopener::OwnerSocket,

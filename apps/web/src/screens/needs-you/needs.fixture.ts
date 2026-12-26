@@ -13,14 +13,6 @@ export function answered(path: string) {
   return /\/(?:reply|resend)$/.test(path) ? { eventIds: [], messageId: MESSAGE } : { eventIds: [] };
 }
 
-/** A paired phone, as a notice names it. */
-export const DEVICE = {
-  id: `dev_${"0".repeat(12)}7${"0".repeat(3)}8${"0".repeat(15)}`,
-  name: "Pixel",
-  origin: "http://bazhen.local:7900",
-  address: "192.168.1.20",
-};
-
 /** The fields of a row about the agent named `name`, of `project`. */
 export const agentOf = (name: string, project = "web") => ({
   agentId: wireId("agent", 1),
@@ -47,7 +39,6 @@ export function needRow(id: string, over: Partial<NeedRow> = {}): NeedRow {
     closeText: null,
     closedAt: null,
     detail: null,
-    device: null,
     id,
     kind: "approval",
     label: "Approval",

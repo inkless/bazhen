@@ -99,7 +99,7 @@ fn answered(f: &Fixture, id: &str, summary: &str, words: &str) -> (String, Value
 fn offered(f: &Fixture) -> (u16, Vec<Value>) {
     let response = f
         .runtime
-        .block_on(crate::routes::state(State(f.shared.clone()), None, None));
+        .block_on(crate::routes::state(State(f.shared.clone()), None));
     let status = response.status().as_u16();
     let bytes = f
         .runtime

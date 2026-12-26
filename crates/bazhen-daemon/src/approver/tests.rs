@@ -85,7 +85,6 @@ async fn phone(store: &Writer) -> DeviceId {
         token_hash: bazhen_store::mint_attention().unwrap().to_string(),
         secure: true,
         origin: "https://h".to_owned(),
-        address: None,
         forwarded: false,
     };
     let paired = store.run(move |store| store.pair_device(&phone)).await;

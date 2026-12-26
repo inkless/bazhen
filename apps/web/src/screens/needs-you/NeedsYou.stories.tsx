@@ -4,7 +4,7 @@ import { NewProjectContext } from "../../shell/new-project.ts";
 import type { Serve } from "../../subjects/subjects.fixture.ts";
 import { FakeApp } from "../app.fixture.tsx";
 import { NeedsYouScreen } from "./NeedsYou.tsx";
-import { DEVICE, NOTICE, agentOf, needRow, needsBody } from "./needs.fixture.ts";
+import { NOTICE, agentOf, needRow, needsBody } from "./needs.fixture.ts";
 
 export default { title: "Needs you", component: NeedsYouScreen } satisfies StoryMeta;
 
@@ -47,14 +47,13 @@ const OPEN = [
     summary: "Pause after the tests pass",
     openedAt: "2026-12-19T16:00:00Z",
   }),
-  needRow("paired", {
+  needRow("confirmed", {
     ...NOTICE,
-    kind: "device_paired",
-    label: "New device",
-    tone: "danger",
-    device: DEVICE,
+    kind: "program_confirmed",
+    label: "Program confirmed",
+    tone: "caution",
     actions: ["dismiss"],
-    summary: "A device was paired",
+    summary: "The program notify was confirmed on a paired device: Pixel",
     openedAt: "2026-12-20T10:04:30Z",
   }),
 ];
@@ -68,11 +67,10 @@ const CLOSED = [
   }),
   needRow("dismissed", {
     ...NOTICE,
-    kind: "device_paired",
-    label: "New device",
+    kind: "program_confirmed",
+    label: "Program confirmed",
     tone: "neutral",
-    device: { ...DEVICE, name: "iPad" },
-    summary: "A device was paired",
+    summary: "The program notify was confirmed on a paired device: Pixel",
     closeText: "dismissed on this machine",
     closedAt: "2026-12-20T09:10:00Z",
     reopenable: true,

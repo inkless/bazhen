@@ -181,14 +181,14 @@ function notStopped(error: unknown): string {
   return `${isRefused ? "It wasn't stopped" : "It isn't known whether it stopped"}: ${messageOf(error)}`;
 }
 
-/** Each opens to the id of its device, as `bazhen devices revoke` takes it whole. */
+/** Each opens to when its device paired and its id, which tell apart two of one name. */
 function Latest({ changes }: { changes: readonly ProgramChangeRow[] }) {
   return (
     <>
       <h3>Latest confirmations and stops</h3>
       <p>
-        If you didn&apos;t make one of these, press Stop, then run{" "}
-        <code>bazhen devices revoke &lt;id&gt;</code>. Open its line for the id.
+        If you didn&apos;t make one of these, press Stop, then remove its device under Devices. Open
+        its line for when that one paired.
       </p>
       <ul className="programs-changes">
         {changes.map(({ id, name, stopped, at, deviceId, deviceName, devicePairedAt }) => (

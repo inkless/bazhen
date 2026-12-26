@@ -78,11 +78,9 @@ pub(crate) async fn reopen(
         Ok(Err(err @ ReopenError::NotFound(_))) => {
             fail(StatusCode::NOT_FOUND, ErrorCode::NotFound, &err.to_string())
         }
-        Ok(Err(
-            err @ (ReopenError::NotDismissed(_)
-            | ReopenError::DeviceRevoked(_)
-            | ReopenError::ByDevice(_)),
-        )) => fail(StatusCode::CONFLICT, ErrorCode::Conflict, &err.to_string()),
+        Ok(Err(err @ (ReopenError::NotDismissed(_) | ReopenError::ByDevice(_)))) => {
+            fail(StatusCode::CONFLICT, ErrorCode::Conflict, &err.to_string())
+        }
         Ok(Err(ReopenError::Once(OnceError::Conflict(key)))) => fail(
             StatusCode::CONFLICT,
             ErrorCode::Conflict,

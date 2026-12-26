@@ -11,8 +11,8 @@ use bazhen_protocol::mail::{
 };
 use bazhen_protocol::mail_events::{ApprovalDecision, AttentionAnswered};
 use bazhen_protocol::notices::{
-    ASKED_CHANGED, DEVICE_PAIRED, NoticeCloseReason, NoticeCloser, NoticeDevice, PROGRAM_CONFIRMED,
-    PROGRAM_FAILED, PROGRAM_STOPPED, device_dismisses,
+    ASKED_CHANGED, NoticeCloseReason, NoticeCloser, PROGRAM_CONFIRMED, PROGRAM_FAILED,
+    PROGRAM_STOPPED,
 };
 use bazhen_protocol::programs::APPROVER;
 use bazhen_protocol::views::{
@@ -216,24 +216,18 @@ impl Reads<'_> {
 
     /// Every open notice, and the latest `closed` closed.
     fn notice_needs(self, viewer: ViewerClass, closed: u32) -> Result<Vec<Need>, ViewError> {
-        let mut statement = self.0.prepare(&format!(
+        let mut statement = self.0.prepare(
             "SELECT n.id, n.kind, n.state, n.close_reason, n.summary, opened.ts,
-               n.created_event_id, shut.ts, n.updated_event_id, n.device_id, n.device_name,
-               n.device_origin, n.device_address, n.closed_from_device IS NOT NULL, {},
-               n.closed_by
+               n.created_event_id, shut.ts, n.updated_event_id,
+               n.closed_from_device IS NOT NULL, n.closed_by
              FROM notices n JOIN events opened ON opened.id = n.created_event_id
                JOIN events shut ON shut.id = n.updated_event_id
              WHERE n.state = 'open' OR n.id IN (
                SELECT id FROM notices WHERE state = 'closed'
                ORDER BY updated_event_id DESC LIMIT ?)",
-            needs::DEVICE_REVOKED
-        ))?;
+        )?;
         let rows = statement
             .query_map([closed], |row| {
-                let device = match row.get::<_, Option<String>>(9)? {
-                    Some(id) => Some((id, row.get(10)?, row.get(11)?, row.get(12)?)),
-                    None => None,
-                };
                 Ok(NoticeRow {
                     id: row.get(0)?,
                     kind: row.get(1)?,
@@ -244,10 +238,8 @@ impl Reads<'_> {
                     opened_event: row.get(6)?,
                     closed_at: row.get(7)?,
                     closed_event: row.get(8)?,
-                    device,
-                    from_a_shell: row.get(13)?,
-                    device_revoked: row.get(14)?,
-                    closed_by: row.get(15)?,
+                    from_a_shell: row.get(9)?,
+                    closed_by: row.get(10)?,
                 })
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -363,7 +355,6 @@ fn item_need(row: ItemRow, kinds: &Kinds, view: &dyn AttentionView) -> Result<Ne
                 .then(|| kept_detail(row.detail.as_deref()))
                 .flatten()
                 .map(shown_detail),
-            device: None,
         },
     })
 }
@@ -491,8 +482,7 @@ fn item_closed(reason: AttentionCloseReason) -> &'static str {
     }
 }
 
-/// A notice's row: the device it is about, as id, name, origin and address; and whether it was
-/// dismissed from a paired device's shell.
+/// A notice's row, with whether it was dismissed from a paired device's shell.
 struct NoticeRow {
     id: String,
     kind: String,
@@ -503,16 +493,12 @@ struct NoticeRow {
     opened_event: i64,
     closed_at: String,
     closed_event: i64,
-    device: Option<(String, String, String, Option<String>)>,
     from_a_shell: bool,
-    device_revoked: bool,
     closed_by: Option<String>,
 }
 
 fn notice_need(row: NoticeRow, viewer: ViewerClass) -> Result<Need, ViewError> {
-    // A device paired is danger, since a pairing nobody here made gives someone else this daemon.
     let (label, tone) = match row.kind.as_str() {
-        DEVICE_PAIRED => ("New device", Tone::Danger),
         PROGRAM_CONFIRMED => ("Program confirmed", Tone::Caution),
         PROGRAM_STOPPED => ("Program stopped", Tone::Caution),
         PROGRAM_FAILED => ("Program failed", Tone::Danger),
@@ -521,8 +507,7 @@ fn notice_need(row: NoticeRow, viewer: ViewerClass) -> Result<Need, ViewError> {
     };
     let reopenable = !row.open
         && viewer == ViewerClass::Owner
-        && needs::notice_reopens("closed", row.close_reason.as_deref())
-        && !row.device_revoked;
+        && needs::notice_reopens("closed", row.close_reason.as_deref());
     let close_text = if row.open {
         None
     } else {
@@ -533,17 +518,7 @@ fn notice_need(row: NoticeRow, viewer: ViewerClass) -> Result<Need, ViewError> {
         let by_device = row.closed_by.as_deref() == Some(NoticeCloser::PairedDevice.as_str());
         Some(notice_closed(reason, by_device, row.from_a_shell).to_owned())
     };
-    let dismissable = row.open && (viewer == ViewerClass::Owner || device_dismisses(&row.kind));
     let (summary, summary_cut) = summary_of(row.summary, row.open);
-    let device = match row.device {
-        Some((id, name, origin, address)) => Some(NoticeDevice {
-            id: word(id)?,
-            name,
-            origin,
-            address,
-        }),
-        None => None,
-    };
     Ok(Need {
         urgency: Urgency::Rest,
         event: if row.open {
@@ -567,7 +542,7 @@ fn notice_need(row: NoticeRow, viewer: ViewerClass) -> Result<Need, ViewError> {
             opened_at: row.opened_at,
             closed_at: (!row.open).then_some(row.closed_at),
             close_text,
-            actions: if dismissable {
+            actions: if row.open {
                 vec![AttentionAction::Dismiss]
             } else {
                 Vec::new()
@@ -577,7 +552,6 @@ fn notice_need(row: NoticeRow, viewer: ViewerClass) -> Result<Need, ViewError> {
             refuses_at: None,
             unanswered: false,
             detail: None,
-            device,
         },
     })
 }

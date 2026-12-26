@@ -958,7 +958,7 @@ fn offers_allow_and_deny_only_while_a_hook_holds_the_approval_and_never_for_a_qu
 
 /// What `/v1/state` offers for each open item, oldest first; it lists the closed ones too.
 async fn actions(f: &Fixture) -> Vec<Value> {
-    let response = crate::routes::state(State(f.shared.clone()), None, None).await;
+    let response = crate::routes::state(State(f.shared.clone()), None).await;
     let bytes = axum::body::to_bytes(response.into_body(), 1 << 20)
         .await
         .unwrap();

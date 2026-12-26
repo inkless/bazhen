@@ -7,7 +7,6 @@
     "pairingAlphabet": "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567",
     "pairingCodeLength": 8,
     "deviceNameMax": 64,
-    "devicePaired": "device_paired",
     "hookProtocolVersion": "1.0",
     "hookReplyType": "application/vnd.bazhen.hook-reply",
     "hookReplyMaxBytes": 1048576,

@@ -284,12 +284,6 @@
           "closeReason": "dismissed",
           "summary": "A device paired",
           "openedAt": "2026-11-16T12:00:00.000Z",
-          "device": {
-            "id": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-            "name": "phone",
-            "origin": "https://box.ts.net",
-            "address": "192.168.1.5"
-          },
           "actions": ["dismiss"],
           "closedBy": "owner-socket",
           "closedFrom": {
@@ -304,7 +298,6 @@
           "closeReason": null,
           "summary": "A device paired",
           "openedAt": "2026-11-16T12:00:00.000Z",
-          "device": null,
           "actions": ["dismiss"],
           "closedBy": null,
           "closedFrom": null
@@ -316,12 +309,6 @@
           "closeReason": null,
           "summary": "A device paired",
           "openedAt": "2026-11-16T12:00:00.000Z",
-          "device": {
-            "id": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-            "name": "phone",
-            "origin": "https://box.ts.net",
-            "address": null
-          },
           "actions": ["dismiss"],
           "closedBy": null,
           "closedFrom": null
@@ -598,12 +585,6 @@
           "closeReason": "dismissed",
           "summary": "A device paired",
           "openedAt": "2026-11-16T12:00:00.000Z",
-          "device": {
-            "id": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-            "name": "phone",
-            "origin": "https://box.ts.net",
-            "address": "192.168.1.5"
-          },
           "actions": ["dismiss"],
           "closedBy": "owner-socket",
           "closedFrom": {
@@ -3908,12 +3889,6 @@
           "closeReason": "dismissed",
           "summary": "A device paired",
           "openedAt": "2026-11-16T12:00:00.000Z",
-          "device": {
-            "id": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-            "name": "phone",
-            "origin": "https://box.ts.net",
-            "address": "192.168.1.5"
-          },
           "actions": ["dismiss"],
           "closedBy": "owner-socket",
           "closedFrom": {
@@ -3941,12 +3916,6 @@
           "closeReason": "dismissed",
           "summary": "A device paired",
           "openedAt": "2026-11-16T12:00:00.000Z",
-          "device": {
-            "id": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-            "name": "phone",
-            "origin": "https://box.ts.net",
-            "address": "192.168.1.5"
-          },
           "actions": ["dismiss"],
           "closedBy": "owner-socket",
           "closedFrom": {
@@ -4317,15 +4286,6 @@
           "closeReason": "dismissed",
           "summary": "A device paired",
           "openedAt": "2026-11-16T12:00:00.000Z",
-          "device": {
-            "id": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-            "name": "phone",
-            "origin": "https://box.ts.net",
-            "address": "192.168.1.5",
-            "fieldFromANewerDaemon": {
-              "any": [1]
-            }
-          },
           "actions": ["dismiss"],
           "closedBy": "owner-socket",
           "closedFrom": {
@@ -4346,7 +4306,6 @@
           "closeReason": null,
           "summary": "A device paired",
           "openedAt": "2026-11-16T12:00:00.000Z",
-          "device": null,
           "actions": ["dismiss"],
           "closedBy": null,
           "closedFrom": null,
@@ -4361,15 +4320,6 @@
           "closeReason": null,
           "summary": "A device paired",
           "openedAt": "2026-11-16T12:00:00.000Z",
-          "device": {
-            "id": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-            "name": "phone",
-            "origin": "https://box.ts.net",
-            "address": null,
-            "fieldFromANewerDaemon": {
-              "any": [1]
-            }
-          },
           "actions": ["dismiss"],
           "closedBy": null,
           "closedFrom": null,
@@ -4745,15 +4695,6 @@
           "closeReason": "dismissed",
           "summary": "A device paired",
           "openedAt": "2026-11-16T12:00:00.000Z",
-          "device": {
-            "id": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-            "name": "phone",
-            "origin": "https://box.ts.net",
-            "address": "192.168.1.5",
-            "fieldFromANewerDaemon": {
-              "any": [1]
-            }
-          },
           "actions": ["dismiss"],
           "closedBy": "owner-socket",
           "closedFrom": {
@@ -5104,12 +5045,6 @@
           "closeReason": "dismissed",
           "summary": "A device paired",
           "openedAt": "2026-11-16T12:00:00.000Z",
-          "device": {
-            "id": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-            "name": "phone",
-            "origin": "https://box.ts.net",
-            "address": "192.168.1.5"
-          },
           "actions": ["dismiss"],
           "closedBy": "owner-socket",
           "closedFrom": {
@@ -5124,7 +5059,6 @@
           "closeReason": null,
           "summary": "A device paired",
           "openedAt": "2026-11-16T12:00:00.000Z",
-          "device": null,
           "actions": ["dismiss"],
           "closedBy": null,
           "closedFrom": null
@@ -5136,12 +5070,6 @@
           "closeReason": null,
           "summary": "A device paired",
           "openedAt": "2026-11-16T12:00:00.000Z",
-          "device": {
-            "id": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-            "name": "phone",
-            "origin": "https://box.ts.net",
-            "address": null
-          },
           "actions": ["dismiss"],
           "closedBy": null,
           "closedFrom": null
@@ -5436,12 +5364,6 @@
           "closeReason": "dismissed",
           "summary": "A device paired",
           "openedAt": "2026-11-16T12:00:00.000Z",
-          "device": {
-            "id": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-            "name": "phone",
-            "origin": "https://box.ts.net",
-            "address": "192.168.1.5"
-          },
           "actions": ["dismiss"],
           "closedBy": "owner-socket",
           "closedFrom": {
@@ -5456,7 +5378,6 @@
           "closeReason": null,
           "summary": "A device paired",
           "openedAt": "2026-11-16T12:00:00.000Z",
-          "device": null,
           "actions": ["dismiss"],
           "closedBy": null,
           "closedFrom": null
@@ -5468,12 +5389,6 @@
           "closeReason": null,
           "summary": "A device paired",
           "openedAt": "2026-11-16T12:00:00.000Z",
-          "device": {
-            "id": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-            "name": "phone",
-            "origin": "https://box.ts.net",
-            "address": null
-          },
           "actions": ["dismiss"],
           "closedBy": null,
           "closedFrom": null
@@ -5850,12 +5765,6 @@
           "closeReason": "dismissed",
           "summary": "A device paired",
           "openedAt": "2026-11-16T12:00:00.000Z",
-          "device": {
-            "id": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-            "name": "phone",
-            "origin": "https://box.ts.net",
-            "address": "192.168.1.5"
-          },
           "actions": ["dismiss"],
           "closedBy": "owner-socket",
           "closedFrom": {
@@ -5870,7 +5779,6 @@
           "closeReason": null,
           "summary": "A device paired",
           "openedAt": "2026-11-16T12:00:00.000Z",
-          "device": null,
           "actions": ["dismiss"],
           "closedBy": null,
           "closedFrom": null
@@ -5882,12 +5790,6 @@
           "closeReason": null,
           "summary": "A device paired",
           "openedAt": "2026-11-16T12:00:00.000Z",
-          "device": {
-            "id": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-            "name": "phone",
-            "origin": "https://box.ts.net",
-            "address": null
-          },
           "actions": ["dismiss"],
           "closedBy": null,
           "closedFrom": null
@@ -6207,12 +6109,6 @@
           "closeReason": "dismissed",
           "summary": "A device paired",
           "openedAt": "2026-11-16T12:00:00.000Z",
-          "device": {
-            "id": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-            "name": "phone",
-            "origin": "https://box.ts.net",
-            "address": "192.168.1.5"
-          },
           "actions": ["dismiss"],
           "closedBy": "owner-socket",
           "closedFrom": {
@@ -6227,7 +6123,6 @@
           "closeReason": null,
           "summary": "A device paired",
           "openedAt": "2026-11-16T12:00:00.000Z",
-          "device": null,
           "actions": ["dismiss"],
           "closedBy": null,
           "closedFrom": null
@@ -6239,12 +6134,6 @@
           "closeReason": null,
           "summary": "A device paired",
           "openedAt": "2026-11-16T12:00:00.000Z",
-          "device": {
-            "id": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-            "name": "phone",
-            "origin": "https://box.ts.net",
-            "address": null
-          },
           "actions": ["dismiss"],
           "closedBy": null,
           "closedFrom": null
@@ -6678,15 +6567,6 @@
           "closeReason": "dismissed",
           "summary": "A device paired",
           "openedAt": "2026-11-16T12:00:00.000Z",
-          "device": {
-            "id": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-            "name": "phone",
-            "origin": "https://box.ts.net",
-            "address": "192.168.1.5",
-            "fieldFromANewerDaemon": {
-              "any": [1]
-            }
-          },
           "actions": ["dismiss"],
           "closedBy": "owner-socket",
           "closedFrom": {
@@ -6707,7 +6587,6 @@
           "closeReason": null,
           "summary": "A device paired",
           "openedAt": "2026-11-16T12:00:00.000Z",
-          "device": null,
           "actions": ["dismiss"],
           "closedBy": null,
           "closedFrom": null,
@@ -6722,15 +6601,6 @@
           "closeReason": null,
           "summary": "A device paired",
           "openedAt": "2026-11-16T12:00:00.000Z",
-          "device": {
-            "id": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-            "name": "phone",
-            "origin": "https://box.ts.net",
-            "address": null,
-            "fieldFromANewerDaemon": {
-              "any": [1]
-            }
-          },
           "actions": ["dismiss"],
           "closedBy": null,
           "closedFrom": null,
@@ -7032,12 +6902,6 @@
           "closeReason": "dismissed",
           "summary": "A device paired",
           "openedAt": "2026-11-16T12:00:00.000Z",
-          "device": {
-            "id": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-            "name": "phone",
-            "origin": "https://box.ts.net",
-            "address": "192.168.1.5"
-          },
           "actions": ["dismiss"],
           "closedBy": "owner-socket",
           "closedFrom": {
@@ -7052,7 +6916,6 @@
           "closeReason": null,
           "summary": "A device paired",
           "openedAt": "2026-11-16T12:00:00.000Z",
-          "device": null,
           "actions": ["dismiss"],
           "closedBy": null,
           "closedFrom": null
@@ -7064,12 +6927,6 @@
           "closeReason": null,
           "summary": "A device paired",
           "openedAt": "2026-11-16T12:00:00.000Z",
-          "device": {
-            "id": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-            "name": "phone",
-            "origin": "https://box.ts.net",
-            "address": null
-          },
           "actions": ["dismiss"],
           "closedBy": null,
           "closedFrom": null

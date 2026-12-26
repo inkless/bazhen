@@ -39,7 +39,7 @@ use bazhen_protocol::mail::{
 };
 use bazhen_protocol::names::{AGENT_NAME_MAX, AgentName, AgentRef, ModelName, PastSessionId, Role};
 use bazhen_protocol::notices::{
-    DEVICE_NAME_MAX, DEVICE_PAIRED, DevicesResponse, DismissNoticeRequest, DismissNoticeResponse,
+    DEVICE_NAME_MAX, DevicesResponse, DismissNoticeRequest, DismissNoticeResponse,
     PAIRING_ALPHABET, PAIRING_CODE_LENGTH, PairRequest, PairResponse, PairingCodeResponse,
     RevokeDeviceResponse,
 };
@@ -1178,7 +1178,6 @@ fn the_constants_are_the_protocols() {
     assert_eq!(constants["pairingAlphabet"], PAIRING_ALPHABET);
     assert_eq!(constants["pairingCodeLength"], PAIRING_CODE_LENGTH);
     assert_eq!(constants["deviceNameMax"], DEVICE_NAME_MAX);
-    assert_eq!(constants["devicePaired"], DEVICE_PAIRED);
     assert_eq!(constants["hookProtocolVersion"], HOOK_PROTOCOL_VERSION);
     assert_eq!(constants["hookReplyType"], HOOK_REPLY_TYPE);
     assert_eq!(constants["hookReplyMaxBytes"], HOOK_REPLY_MAX_BYTES);

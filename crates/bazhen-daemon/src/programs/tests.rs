@@ -145,7 +145,6 @@ async fn paired(store: &Writer, name: &str) -> DeviceId {
         token_hash: name.to_owned(),
         secure: true,
         origin: "https://h".to_owned(),
-        address: None,
         forwarded: false,
     };
     store

@@ -13,7 +13,6 @@ const asked = (id: string): NeedRow => ({
   closeText: null,
   closedAt: null,
   detail: null,
-  device: null,
   id,
   kind: "escalation",
   label: "Question",

@@ -12,17 +12,14 @@ use bazhen_protocol::daemon::{
     ApplyConfigResponse, DoctorResponse, EnvRefreshRequest, EnvRefreshResponse, HealthResponse,
     StopResponse,
 };
-use bazhen_protocol::notices::{
-    DevicesResponse, DismissNoticeRequest, DismissNoticeResponse, NoticeState, PairingCodeResponse,
-    RevokeDeviceResponse,
-};
+use bazhen_protocol::notices::{DevicesResponse, PairingCodeResponse, RevokeDeviceResponse};
 use bazhen_protocol::programs::{SwitchApproverRequest, SwitchApproverResponse};
 use bazhen_protocol::record::Record;
 
 use crate::absent::{Presence, presence, unanswering_text, unbound_text};
 use crate::args::Parsed;
 use crate::call::{CALL, Daemon, Failed};
-use crate::fmt::{encode_uri_component, local, printable, uuid};
+use crate::fmt::{encode_uri_component, local, printable};
 use crate::out::Out;
 use crate::{Exit, doctor};
 
@@ -394,21 +391,6 @@ pub(crate) fn pair(daemon: &Daemon, out: &mut Out) -> Result<Exit, Failed> {
     Ok(Exit::Done)
 }
 
-/// Each device whose pairing notice is still open, with that notice's id.
-fn open_pairings(daemon: &Daemon) -> Result<Vec<(String, String)>, Failed> {
-    let state: StateSnapshot = daemon.get("/v1/state", CALL)?;
-    Ok(state
-        .notices
-        .iter()
-        .filter(|n| n.state == NoticeState::Open)
-        .filter_map(|n| {
-            n.device
-                .as_ref()
-                .map(|d| (d.id.to_string(), n.id.to_string()))
-        })
-        .collect())
-}
-
 pub(crate) fn approver_off(daemon: &Daemon, out: &mut Out) -> Result<Exit, Failed> {
     let request = SwitchApproverRequest { on: false };
     let _: SwitchApproverResponse = daemon.post("/v1/approver", &request, CALL)?;
@@ -422,69 +404,40 @@ pub(crate) fn devices(
     now_ms: i64,
     out: &mut Out,
 ) -> Result<Exit, Failed> {
-    match p.word(1) {
-        Some("dismiss") => {
-            let Some(id) = p.word(2) else {
-                out.err("usage: bazhen devices dismiss <id>");
-                return Ok(Exit::Usage);
-            };
-            let pending = open_pairings(daemon)?;
-            let Some((_, notice)) = pending.iter().find(|(device, _)| device == id) else {
-                out.err(&format!("no open pairing notice for {id}"));
-                return Ok(Exit::Failed);
-            };
-            let key = uuid().map_err(|e| Failed::Unsendable(e.to_string()))?;
-            let _: DismissNoticeResponse = daemon.post(
-                &format!("/v1/notices/{}/dismiss", encode_uri_component(notice)),
-                &DismissNoticeRequest {
-                    idempotency_key: key,
-                },
-                CALL,
-            )?;
-            out.line(&format!("dismissed the pairing notice of {id}"));
-            Ok(Exit::Done)
-        }
-        Some("revoke") => {
-            let Some(id) = p.word(2) else {
-                out.err("usage: bazhen devices revoke <id>");
-                return Ok(Exit::Usage);
-            };
-            let _: RevokeDeviceResponse = daemon.post_empty(
-                &format!("/v1/devices/{}/revoke", encode_uri_component(id)),
-                CALL,
-            )?;
-            out.line(&format!("revoked {id}; its open views are closed"));
-            Ok(Exit::Done)
-        }
-        _ => {
-            let r: DevicesResponse = daemon.get("/v1/devices", CALL)?;
-            let pending = open_pairings(daemon)?;
-            if r.devices.is_empty() {
-                out.line("no paired devices; pair one with `bazhen devices pair`");
-            }
-            for d in &r.devices {
-                let expires = bazhen_protocol::time::timestamp_ms(&d.expires_at);
-                let lapsed = if expires.is_some_and(|ms| ms <= now_ms) {
-                    " (expired)"
-                } else {
-                    ""
-                };
-                let fresh = if pending.iter().any(|(device, _)| *device == d.id.as_str()) {
-                    " (new: `bazhen devices dismiss` once you know it)"
-                } else {
-                    ""
-                };
-                out.line(&format!(
-                    "{}  {}  paired {}, last used {}{lapsed}{fresh}",
-                    d.id,
-                    printable(&d.name),
-                    d.paired_at,
-                    d.last_seen_at
-                ));
-            }
-            Ok(Exit::Done)
-        }
+    if p.word(1) == Some("revoke") {
+        let Some(id) = p.word(2) else {
+            out.err("usage: bazhen devices revoke <id>");
+            return Ok(Exit::Usage);
+        };
+        let _: RevokeDeviceResponse = daemon.post_empty(
+            &format!("/v1/devices/{}/revoke", encode_uri_component(id)),
+            CALL,
+        )?;
+        out.line(&format!("revoked {id}; its open views are closed"));
+        return Ok(Exit::Done);
     }
+    let r: DevicesResponse = daemon.get("/v1/devices", CALL)?;
+    if r.devices.is_empty() {
+        out.line("no paired devices; pair one with `bazhen devices pair`");
+    }
+    for d in &r.devices {
+        let expires = bazhen_protocol::time::timestamp_ms(&d.expires_at);
+        let lapsed = if expires.is_some_and(|ms| ms <= now_ms) {
+            " (expired)"
+        } else {
+            ""
+        };
+        let from = d.origin.as_deref().map(printable);
+        let from = from.map_or_else(String::new, |origin| format!(" from {origin}"));
+        out.line(&format!(
+            "{}  {}  paired {}{from}, last used {}{lapsed}",
+            d.id,
+            printable(&d.name),
+            d.paired_at,
+            d.last_seen_at
+        ));
+    }
+    Ok(Exit::Done)
 }
 
 #[cfg(test)]

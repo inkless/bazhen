@@ -762,7 +762,7 @@ export type CreateTaskResponse = z.infer<typeof CreateTaskResponse>;
 export const DefaultAgentNameRequest = z.object({ cwd: z.string().min(1), project: NameOrNone.optional() });
 export type DefaultAgentNameRequest = z.infer<typeof DefaultAgentNameRequest>;
 
-export const Device = z.object({ expiresAt: Timestamp, id: z.string().regex(new RegExp("^dev_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), lastSeenAt: Timestamp, name: z.string(), pairedAt: Timestamp });
+export const Device = z.object({ expiresAt: Timestamp, id: z.string().regex(new RegExp("^dev_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), lastSeenAt: Timestamp, name: z.string(), origin: z.string().nullable(), pairedAt: Timestamp });
 export type Device = z.infer<typeof Device>;
 
 export const DismissAttentionRequest = z.object({ idempotencyKey: IdempotencyKey });
@@ -891,7 +891,7 @@ export type Message = z.infer<typeof Message>;
 export const NeedsYouFields = z.object({ approverBy: ApproverBy.optional(), approverOn: z.boolean().default(false), approverProblem: z.string().optional(), closedCount: z.number().int().min(0).max(9007199254740991), openCount: z.number().int().min(0).max(9007199254740991), openings: z.array(z.number().int().min(0).max(9007199254740991)), unansweredAt: z.array(Timestamp) });
 export type NeedsYouFields = z.infer<typeof NeedsYouFields>;
 
-export const Notice = z.object({ actions: z.array(z.string()), closeReason: z.string().nullable(), closedBy: z.string().nullable(), closedFrom: ClosedFrom.nullable(), device: NoticeDevice.nullable(), id: z.string().regex(new RegExp("^ntc_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), kind: z.string(), openedAt: Timestamp, state: NoticeState, summary: z.string() });
+export const Notice = z.object({ actions: z.array(z.string()), closeReason: z.string().nullable(), closedBy: z.string().nullable(), closedFrom: ClosedFrom.nullable(), id: z.string().regex(new RegExp("^ntc_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), kind: z.string(), openedAt: Timestamp, state: NoticeState, summary: z.string() });
 export type Notice = z.infer<typeof Notice>;
 
 export const Notifications = z.object({ desktop: z.boolean(), notifier: z.string().nullable(), permission: NotificationPermission.nullable() });
@@ -1068,7 +1068,7 @@ export type ConfigView = z.infer<typeof ConfigView>;
 export const CreateTaskRequest = z.object({ brief: NewTaskBrief, idempotencyKey: IdempotencyKey, launch: Launch.optional(), parentTaskId: z.string().regex(new RegExp("^(?:task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}|[A-Za-z]{1,4}-[1-9][0-9]{0,8})$")).optional(), title: NewTaskTitle });
 export type CreateTaskRequest = z.infer<typeof CreateTaskRequest>;
 
-export const DevicesResponse = z.object({ devices: z.array(Device) });
+export const DevicesResponse = z.object({ devices: z.array(Device), thisDevice: z.string().regex(new RegExp("^dev_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable() });
 export type DevicesResponse = z.infer<typeof DevicesResponse>;
 
 export const EventEnvelopeFrame = z.discriminatedUnion("type", [z.object({ event: EventEnvelope, type: z.literal("event") }), z.object({ reason: ResetReason, type: z.literal("reset") })]);
@@ -1104,7 +1104,7 @@ export type LaunchersResponse = z.infer<typeof LaunchersResponse>;
 export const Link = z.object({ address: z.string(), id: z.string().regex(new RegExp("^link_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), labels: z.array(LinkLabel), name: z.string().nullable(), notReadSince: Timestamp.optional() });
 export type Link = z.infer<typeof Link>;
 
-export const NeedRow = z.object({ actions: z.array(AttentionAction), agentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable(), agentLabel: z.string().nullable(), agentShortLabel: z.string().nullable(), answersInTerminal: z.boolean(), closeText: z.string().nullable(), closedAt: Timestamp.nullable(), detail: ApprovalDetail.nullable(), device: NoticeDevice.nullable(), id: z.string(), kind: z.string(), label: z.string(), openedAt: Timestamp, openedEvent: z.number().int().min(0).max(9007199254740991), project: z.string().nullable(), refusesAt: Timestamp.nullable(), reopenable: z.boolean(), source: NeedSource, summary: z.string(), summaryCut: z.boolean(), tone: Tone, unanswered: z.boolean() });
+export const NeedRow = z.object({ actions: z.array(AttentionAction), agentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable(), agentLabel: z.string().nullable(), agentShortLabel: z.string().nullable(), answersInTerminal: z.boolean(), closeText: z.string().nullable(), closedAt: Timestamp.nullable(), detail: ApprovalDetail.nullable(), id: z.string(), kind: z.string(), label: z.string(), openedAt: Timestamp, openedEvent: z.number().int().min(0).max(9007199254740991), project: z.string().nullable(), refusesAt: Timestamp.nullable(), reopenable: z.boolean(), source: NeedSource, summary: z.string(), summaryCut: z.boolean(), tone: Tone, unanswered: z.boolean() });
 export type NeedRow = z.infer<typeof NeedRow>;
 
 export const PastSessionsResponse = z.object({ sessions: z.array(PastSession) });

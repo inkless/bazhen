@@ -59,8 +59,7 @@
                 "cwd",
                 "files"
               ]
-            },
-            "device": null
+            }
           },
           {
             "id": "attn_01900000000070008000000000000002",
@@ -90,8 +89,7 @@
               "cwd": null,
               "files": null,
               "cut": []
-            },
-            "device": null
+            }
           },
           {
             "id": "attn_01900000000070008000000000000003",
@@ -123,8 +121,7 @@
               "path": null,
               "cwd": null,
               "cut": []
-            },
-            "device": null
+            }
           },
           {
             "id": "attn_01900000000070008000000000000004",
@@ -149,8 +146,7 @@
             "refusesAt": null,
             "unanswered": false,
             "reopenable": false,
-            "detail": null,
-            "device": null
+            "detail": null
           },
           {
             "id": "attn_01900000000070008000000000000005",
@@ -173,8 +169,7 @@
             "refusesAt": null,
             "unanswered": false,
             "reopenable": false,
-            "detail": null,
-            "device": null
+            "detail": null
           },
           {
             "id": "ntc_01900000000070008000000000000006",
@@ -199,13 +194,7 @@
             "refusesAt": null,
             "unanswered": false,
             "reopenable": false,
-            "detail": null,
-            "device": {
-              "id": "dev_01900000000070008000000000000006",
-              "name": "phone",
-              "origin": "https://phone.local",
-              "address": "192.168.1.20"
-            }
+            "detail": null
           },
           {
             "id": "ntc_01900000000070008000000000000007",
@@ -228,13 +217,7 @@
             "refusesAt": null,
             "unanswered": false,
             "reopenable": true,
-            "detail": null,
-            "device": {
-              "id": "dev_01900000000070008000000000000007",
-              "name": "phone",
-              "origin": "https://phone.local",
-              "address": null
-            }
+            "detail": null
           }
         ],
         "closed": [
@@ -281,8 +264,7 @@
                 "cwd",
                 "files"
               ]
-            },
-            "device": null
+            }
           },
           {
             "id": "attn_01900000000070008000000000000002",
@@ -312,8 +294,7 @@
               "cwd": null,
               "files": null,
               "cut": []
-            },
-            "device": null
+            }
           },
           {
             "id": "attn_01900000000070008000000000000003",
@@ -345,8 +326,7 @@
               "path": null,
               "cwd": null,
               "cut": []
-            },
-            "device": null
+            }
           },
           {
             "id": "attn_01900000000070008000000000000004",
@@ -371,8 +351,7 @@
             "refusesAt": null,
             "unanswered": false,
             "reopenable": false,
-            "detail": null,
-            "device": null
+            "detail": null
           },
           {
             "id": "attn_01900000000070008000000000000005",
@@ -395,8 +374,7 @@
             "refusesAt": null,
             "unanswered": false,
             "reopenable": false,
-            "detail": null,
-            "device": null
+            "detail": null
           },
           {
             "id": "ntc_01900000000070008000000000000006",
@@ -421,13 +399,7 @@
             "refusesAt": null,
             "unanswered": false,
             "reopenable": false,
-            "detail": null,
-            "device": {
-              "id": "dev_01900000000070008000000000000006",
-              "name": "phone",
-              "origin": "https://phone.local",
-              "address": "192.168.1.20"
-            }
+            "detail": null
           },
           {
             "id": "ntc_01900000000070008000000000000007",
@@ -450,13 +422,7 @@
             "refusesAt": null,
             "unanswered": false,
             "reopenable": false,
-            "detail": null,
-            "device": {
-              "id": "dev_01900000000070008000000000000007",
-              "name": "phone",
-              "origin": "https://phone.local",
-              "address": null
-            }
+            "detail": null
           }
         ]
       }
@@ -519,8 +485,7 @@
                 "cwd",
                 "files"
               ]
-            },
-            "device": null
+            }
           },
           {
             "id": "attn_01900000000070008000000000000002",
@@ -550,8 +515,7 @@
               "cwd": null,
               "files": null,
               "cut": []
-            },
-            "device": null
+            }
           },
           {
             "id": "attn_01900000000070008000000000000003",
@@ -584,8 +548,7 @@
               "cwd": null,
               "files": null,
               "cut": []
-            },
-            "device": null
+            }
           },
           {
             "id": "attn_01900000000070008000000000000004",
@@ -610,8 +573,7 @@
             "answersInTerminal": false,
             "refusesAt": null,
             "unanswered": false,
-            "detail": null,
-            "device": null
+            "detail": null
           },
           {
             "id": "attn_01900000000070008000000000000005",
@@ -634,8 +596,7 @@
             "answersInTerminal": false,
             "refusesAt": null,
             "unanswered": false,
-            "detail": null,
-            "device": null
+            "detail": null
           },
           {
             "id": "ntc_01900000000070008000000000000006",
@@ -660,13 +621,7 @@
             "answersInTerminal": false,
             "refusesAt": null,
             "unanswered": false,
-            "detail": null,
-            "device": {
-              "id": "dev_01900000000070008000000000000006",
-              "name": "phone",
-              "origin": "https://phone.local",
-              "address": "192.168.1.20"
-            }
+            "detail": null
           },
           {
             "id": "ntc_01900000000070008000000000000007",
@@ -689,13 +644,7 @@
             "answersInTerminal": false,
             "refusesAt": null,
             "unanswered": false,
-            "detail": null,
-            "device": {
-              "id": "dev_01900000000070008000000000000007",
-              "name": "phone",
-              "origin": "https://phone.local",
-              "address": null
-            }
+            "detail": null
           }
         ],
         "closed": [
@@ -742,8 +691,7 @@
                 "cwd",
                 "files"
               ]
-            },
-            "device": null
+            }
           },
           {
             "id": "attn_01900000000070008000000000000002",
@@ -773,8 +721,7 @@
               "cwd": null,
               "files": null,
               "cut": []
-            },
-            "device": null
+            }
           },
           {
             "id": "attn_01900000000070008000000000000003",
@@ -807,8 +754,7 @@
               "cwd": null,
               "files": null,
               "cut": []
-            },
-            "device": null
+            }
           },
           {
             "id": "attn_01900000000070008000000000000004",
@@ -833,8 +779,7 @@
             "answersInTerminal": false,
             "refusesAt": null,
             "unanswered": false,
-            "detail": null,
-            "device": null
+            "detail": null
           },
           {
             "id": "attn_01900000000070008000000000000005",
@@ -857,8 +802,7 @@
             "answersInTerminal": false,
             "refusesAt": null,
             "unanswered": false,
-            "detail": null,
-            "device": null
+            "detail": null
           },
           {
             "id": "ntc_01900000000070008000000000000006",
@@ -883,13 +827,7 @@
             "answersInTerminal": false,
             "refusesAt": null,
             "unanswered": false,
-            "detail": null,
-            "device": {
-              "id": "dev_01900000000070008000000000000006",
-              "name": "phone",
-              "origin": "https://phone.local",
-              "address": "192.168.1.20"
-            }
+            "detail": null
           },
           {
             "id": "ntc_01900000000070008000000000000007",
@@ -912,13 +850,7 @@
             "answersInTerminal": false,
             "refusesAt": null,
             "unanswered": false,
-            "detail": null,
-            "device": {
-              "id": "dev_01900000000070008000000000000007",
-              "name": "phone",
-              "origin": "https://phone.local",
-              "address": null
-            }
+            "detail": null
           }
         ]
       }
@@ -994,7 +926,6 @@
                 ]
               }
             },
-            "device": null,
             "fieldFromANewerDaemon": {
               "any": [
                 1
@@ -1025,17 +956,6 @@
             "unanswered": false,
             "reopenable": false,
             "detail": null,
-            "device": {
-              "id": "dev_01900000000070008000000000000006",
-              "name": "phone",
-              "origin": "https://phone.local",
-              "address": "192.168.1.20",
-              "fieldFromANewerDaemon": {
-                "any": [
-                  1
-                ]
-              }
-            },
             "fieldFromANewerDaemon": {
               "any": [
                 1
@@ -1095,7 +1015,6 @@
                 ]
               }
             },
-            "device": null,
             "fieldFromANewerDaemon": {
               "any": [
                 1
@@ -1126,17 +1045,6 @@
             "unanswered": false,
             "reopenable": false,
             "detail": null,
-            "device": {
-              "id": "dev_01900000000070008000000000000006",
-              "name": "phone",
-              "origin": "https://phone.local",
-              "address": "192.168.1.20",
-              "fieldFromANewerDaemon": {
-                "any": [
-                  1
-                ]
-              }
-            },
             "fieldFromANewerDaemon": {
               "any": [
                 1
@@ -1209,8 +1117,7 @@
                 "cwd",
                 "files"
               ]
-            },
-            "device": null
+            }
           },
           {
             "id": "ntc_01900000000070008000000000000006",
@@ -1235,13 +1142,7 @@
             "answersInTerminal": false,
             "refusesAt": null,
             "unanswered": false,
-            "detail": null,
-            "device": {
-              "id": "dev_01900000000070008000000000000006",
-              "name": "phone",
-              "origin": "https://phone.local",
-              "address": "192.168.1.20"
-            }
+            "detail": null
           }
         ],
         "closed": [
@@ -1285,8 +1186,7 @@
                 "cwd",
                 "files"
               ]
-            },
-            "device": null
+            }
           },
           {
             "id": "ntc_01900000000070008000000000000006",
@@ -1311,13 +1211,7 @@
             "answersInTerminal": false,
             "refusesAt": null,
             "unanswered": false,
-            "detail": null,
-            "device": {
-              "id": "dev_01900000000070008000000000000006",
-              "name": "phone",
-              "origin": "https://phone.local",
-              "address": "192.168.1.20"
-            }
+            "detail": null
           }
         ]
       }

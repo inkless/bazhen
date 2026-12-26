@@ -575,40 +575,6 @@
               }
             ]
           },
-          "device": {
-            "anyOf": [
-              {
-                "properties": {
-                  "address": {
-                    "type": [
-                      "string",
-                      "null"
-                    ]
-                  },
-                  "id": {
-                    "pattern": "^dev_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
-                    "type": "string"
-                  },
-                  "name": {
-                    "type": "string"
-                  },
-                  "origin": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "id",
-                  "name",
-                  "origin",
-                  "address"
-                ],
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "id": {
             "type": "string"
           },
@@ -697,8 +663,7 @@
           "answersInTerminal",
           "refusesAt",
           "unanswered",
-          "detail",
-          "device"
+          "detail"
         ],
         "type": "object"
       },

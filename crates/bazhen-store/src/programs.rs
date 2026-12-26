@@ -168,8 +168,7 @@ impl Store {
     }
 }
 
-/// The row of a change `device` made to `of`, with its notice, which carries no device id: a
-/// revocation closes the device's notices, and this one must outlast it.
+/// The row of a change `device` made to `of`, with its notice, which carries no device id.
 fn record(
     w: &Writer<'_>,
     of: &Confirmation,
@@ -348,7 +347,6 @@ mod tests {
                 token_hash: name.to_owned(),
                 secure: true,
                 origin: "https://h".to_owned(),
-                address: None,
                 forwarded: false,
             })
             .unwrap()

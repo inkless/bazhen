@@ -241,18 +241,8 @@ fn item(agent: &str, kind: &str, summary: &str) -> String {
     .to_string()
 }
 
-fn notice(summary: &str, device_name: &str) -> String {
-    json!({
-        "kind": "device_paired",
-        "summary": summary,
-        "device": {
-            "id": "dev_01900000000070008000000000000003",
-            "name": device_name,
-            "origin": "https://x",
-            "address": "10.0.0.2",
-        },
-    })
-    .to_string()
+fn notice(summary: &str) -> String {
+    json!({ "kind": "update", "summary": summary, "device": null }).to_string()
 }
 
 #[test]
@@ -302,7 +292,8 @@ fn tells_the_desktop_what_opens_after_it_starts_never_an_items_own_words_and_non
     rt.block_on(fake.showing(3));
     opens(&store, "attention.opened", item(NULLED, "failed", secret));
     rt.block_on(fake.showing(4));
-    // A page in sight shows the item; a notice still shows, and no device's own words with it.
+    // A page in sight shows the item; a device paired and a notice still show, and no device's own
+    // words with them.
     view.report(true, Instant::now());
     opens(
         &store,
@@ -311,8 +302,8 @@ fn tells_the_desktop_what_opens_after_it_starts_never_an_items_own_words_and_non
     );
     opens(
         &store,
-        "notice.opened",
-        notice("A new device paired", "secret-device"),
+        "device.paired",
+        json!({ "name": "secret-device" }).to_string(),
     );
     rt.block_on(fake.showing(5));
     opens(
@@ -433,7 +424,7 @@ fn hide_log(dir: &TempDir, hidden: bool) {
 fn tells_the_desktop_from_its_start_on_through_what_shows_it() {
     let dir = TempDir::new("notify-start");
     let (store, thread) = store(&dir);
-    opens(&store, "notice.opened", notice("before", "d"));
+    opens(&store, "notice.opened", notice("before"));
     let fake = Arc::new(Fake::default());
     let tracker = TaskTracker::new();
     let stop = CancellationToken::new();
@@ -446,7 +437,7 @@ fn tells_the_desktop_from_its_start_on_through_what_shows_it() {
         &tracker,
         stop.clone(),
     ));
-    opens(&store, "notice.opened", notice("after", "d"));
+    opens(&store, "notice.opened", notice("after"));
     rt.block_on(async {
         fake.showing(1).await;
         settle().await;
@@ -475,14 +466,44 @@ fn tells_the_desktop_only_of_what_opens_while_notifications_are_on() {
     ));
     let turn = |on| live.replace(notified(on));
     turn(true);
-    opens(&store, "notice.opened", notice("while on", "d"));
+    opens(&store, "notice.opened", notice("while on"));
     rt.block_on(fake.showing(1));
     turn(false);
-    opens(&store, "notice.opened", notice("while off", "d"));
+    opens(&store, "notice.opened", notice("while off"));
     rt.block_on(settle());
     stop.cancel();
     thread.finish();
     assert_eq!(fake.shown(), vec![said("Bazhen", "while on")]);
+}
+
+#[test]
+fn tells_the_desktop_once_of_a_device_as_it_pairs() {
+    let dir = TempDir::new("notify-paired");
+    let (store, thread) = store(&dir);
+    let fake = Arc::new(Fake::default());
+    let tracker = TaskTracker::new();
+    let stop = CancellationToken::new();
+    let rt = runtime();
+    rt.block_on(async {
+        let live = notifying(true);
+        let show = Arc::clone(&fake) as Arc<dyn Show>;
+        let presence = Arc::new(Presence::default());
+        start(show, &store, presence, live, &tracker, stop.clone()).await;
+        let device = bazhen_store::NewDevice {
+            name: "secret-device".to_owned(),
+            token_hash: "a".repeat(64),
+            secure: true,
+            origin: "https://x".to_owned(),
+            forwarded: false,
+        };
+        let paired = store.run(move |store| store.pair_device(&device)).await;
+        paired.unwrap().unwrap();
+        fake.showing(1).await;
+        settle().await;
+        stop.cancel();
+    });
+    thread.finish();
+    assert_eq!(fake.shown(), [said("Bazhen", "A new device paired")]);
 }
 
 /// The settings in force with desktop notifications `on`.
@@ -557,7 +578,7 @@ fn reads_again_from_where_it_was_on_the_next_commit_after_a_read_fails() {
     let dir = TempDir::new("notify-unread");
     let (store, thread) = store(&dir);
     let cursor = store.reader().unwrap().reads().latest_event_id().unwrap();
-    opens(&store, "notice.opened", notice("kept", "d"));
+    opens(&store, "notice.opened", notice("kept"));
     hide_log(&dir, true);
     let fake = Arc::new(Fake::default());
     let said_log = Said::default();
@@ -617,7 +638,7 @@ fn tells_the_desktop_of_each_of_more_than_a_page_opened_in_one_commit() {
     });
     let opened = usize::try_from(PAGE).unwrap() + 2;
     let notices = (0..opened)
-        .map(|n| notice(&format!("notice {n}"), "d"))
+        .map(|n| notice(&format!("notice {n}")))
         .collect::<Vec<_>>();
     commit_all(&store, notices);
     let told = rt.block_on(async {

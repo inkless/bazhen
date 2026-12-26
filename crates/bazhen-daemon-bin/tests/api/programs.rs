@@ -308,48 +308,52 @@ fn only_a_paired_device_confirms_stops_or_tries_a_program_and_no_agent_reads_one
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn a_phone_is_told_of_a_confirmation_and_may_dismiss_that_but_not_a_new_pairing() -> Res<()> {
+fn a_phone_is_told_of_a_confirmation_alone_and_dismisses_it_but_only_the_owner_opens_it_again()
+-> Res<()> {
     bazhen_test_signal::require_sandbox()?;
     let (daemon, phone) = named(CONFIG)?;
     confirm(&daemon, &phone, &offer(&daemon, &phone)?.digest)?;
     let url = daemon.url();
     let headers = [("Origin", url.as_str()), ("cookie", phone.as_str())];
-    let seen = || -> Res<Vec<(String, String, bool)>> {
+    let seen = || -> Res<Vec<(String, String, NoticeState)>> {
         let state: StateSnapshot = daemon
             .browser("GET", "/v1/state", &headers, None::<&()>)?
             .json()?;
-        let mut notices: Vec<_> = state
-            .notices
-            .into_iter()
-            .filter(|notice| notice.state == NoticeState::Open)
-            .map(|notice| {
-                (
-                    notice.kind,
-                    notice.id.to_string(),
-                    !notice.actions.is_empty(),
-                )
-            })
-            .collect();
-        notices.sort();
-        Ok(notices)
+        let notices = state.notices.into_iter();
+        Ok(notices
+            .map(|notice| (notice.kind, notice.id.to_string(), notice.state))
+            .collect())
     };
     let before = seen()?;
-    let mut dismissed = Vec::new();
-    for (kind, id, offered) in &before {
-        let path = format!("/v1/notices/{id}/dismiss");
-        let key = serde_json::json!({ "idempotencyKey": kind });
-        let status = daemon.browser("POST", &path, &headers, Some(&key))?.status;
-        dismissed.push((kind.as_str(), *offered, status));
-    }
+    let told: Vec<_> = before
+        .iter()
+        .map(|(kind, _, state)| (kind, state))
+        .collect();
     assert_eq!(
-        dismissed,
-        [
-            ("device_paired", false, 409),
-            ("program_confirmed", true, 200)
-        ]
+        told,
+        [(&"program_confirmed".to_owned(), &NoticeState::Open)]
     );
-    let left: Vec<String> = seen()?.into_iter().map(|(kind, ..)| kind).collect();
-    assert_eq!(left, ["device_paired"]);
+    let (kind, id, _) = before.first().ok_or("no notice")?;
+    let key = |key: &str| serde_json::json!({ "idempotencyKey": key });
+    let dismiss = format!("/v1/notices/{id}/dismiss");
+    let dismissed = daemon.browser("POST", &dismiss, &headers, Some(&key("d")))?;
+    let closed = seen()?;
+    let reopen = format!("/v1/needs/{id}/reopen");
+    let by_phone = daemon.browser("POST", &reopen, &headers, Some(&key("r1")))?;
+    let as_agent = [("bazhen-agent-id", "agent_x")];
+    let by_agent = daemon.call_with("POST", &reopen, &as_agent, Some(&key("r2")))?;
+    let by_owner = daemon.call("POST", &reopen, Some(&key("r3")))?;
+    assert_eq!(
+        [&dismissed, &by_phone, &by_agent, &by_owner].map(|reply| reply.status),
+        [200, 409, 403, 200]
+    );
+    assert_eq!(
+        (closed, seen()?),
+        (
+            vec![(kind.clone(), id.clone(), NoticeState::Closed)],
+            before.clone()
+        )
+    );
     Ok(())
 }
 

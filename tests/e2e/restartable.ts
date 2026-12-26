@@ -1,11 +1,10 @@
 import { expect, type Page } from "@playwright/test";
 import { stopDaemon } from "./daemon-process.ts";
 import { appOrigin, type RestartableDaemon } from "./daemons.ts";
-import { dismissNotices, issueCode } from "./pairing.ts";
+import { issueCode } from "./pairing.ts";
 
 /**
- * Pairs `page`'s browser with `daemon` through its app's origin, as global setup pairs the run's,
- * and dismisses the notice the pairing raised, so Needs you shows nothing.
+ * Pairs `page`'s browser with `daemon` through its app's origin, as global setup pairs the run's.
  */
 export async function pair(page: Page, daemon: RestartableDaemon): Promise<void> {
   const origin = appOrigin(daemon);
@@ -14,8 +13,6 @@ export async function pair(page: Page, daemon: RestartableDaemon): Promise<void>
     data: { code: await issueCode(daemon.home), name: "e2e restartable" },
   });
   expect(res.ok(), await res.text()).toBe(true);
-  const paired: unknown = await res.json();
-  await dismissNotices(daemon.home, String(Reflect.get(Object(paired), "deviceId")));
 }
 
 const said = (error: unknown) => (error instanceof Error ? error.message : String(error));
