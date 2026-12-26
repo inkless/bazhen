@@ -24,7 +24,7 @@ test.use({ viewport: { width: 1600, height: 900 } });
 
 test.afterEach(({ page }) => closeOpenedShells(page));
 
-test("an agent is listed in the rail, opened and renamed from there, and moves to the ended once closed", async ({
+test("an agent is listed in the rail, opened and renamed from there, and leaves it once closed, its page still open", async ({
   page,
 }) => {
   const { agentId } = await launchProbe(page);
@@ -53,9 +53,9 @@ test("an agent is listed in the rail, opened and renamed from there, and moves t
   await details.getByRole("button", { name: "Close…" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Close agent" }).click();
   await expect(line).toHaveCount(0, { timeout: 20_000 });
-  await rail.getByRole("button", { name: "Show ended" }).click();
-  await expect(line).toContainText(name);
-  await expect(line.locator(".agent-line-word")).toHaveText("closed", { ignoreCase: true });
+  await expect(page).toHaveURL(new RegExp(`/agents/${agentId}$`));
+  await expect(details).toContainText(name);
+  await expect(details.getByRole("button", { name: "Rename" })).toHaveCount(0);
 });
 
 /** The shells the daemon has, by id, each with what runs in it. */

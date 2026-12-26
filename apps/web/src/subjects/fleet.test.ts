@@ -70,19 +70,14 @@ const fleetOf = (seen: Async<Fleet>[]) => {
 };
 
 describe("useFleet", () => {
-  it("holds the groups, the live agents, the ended ones and how many of each there are", () => {
+  it("holds the groups, the live agents and how many there are, and nothing of the ended", () => {
     const { fake, seen } = mount(() => useFleet());
     act(() => fake.view(1, BODY));
     expect([fake.opened(1).view, fake.opened(1).args, fleetOf(seen)]).toEqual([
       "agents",
       { live: 200, ended: 0 },
-      { ...BODY.lists, ...BODY.fields },
+      { groups: [GROUP], agents: [agent(2), agent(1)], liveCount: 2 },
     ]);
-  });
-
-  it("asks for as many live and ended agents as it is told", () => {
-    const { fake } = mount(() => useFleet({ live: 0, ended: 20 }));
-    expect(fake.opened(1).args).toEqual({ live: 0, ended: 20 });
   });
 
   it("leaves out an agent it can't read, and gives no counts it can't, and still the rest", () => {
@@ -90,14 +85,7 @@ describe("useFleet", () => {
     const agents = [agent(2, { state: "dreaming" }), agent(1)];
     act(() => fake.view(1, { fields: { liveCount: "2" }, lists: { ...BODY.lists, agents } }));
     const fleet = fleetOf(seen);
-    expect([fleet?.agents, fleet?.liveCount, fleet?.endedCount]).toEqual([[agent(1)], null, null]);
-  });
-
-  it("leaves out an ended agent it can't read, keeping the daemon's order of the rest", () => {
-    const { fake, seen } = mount(() => useFleet({ live: 0, ended: 20 }));
-    const ended = [agent(5), agent(4, { state: "dreaming" }), agent(3)];
-    act(() => fake.view(1, { ...BODY, lists: { ...BODY.lists, ended } }));
-    expect(fleetOf(seen)?.ended).toEqual([agent(5), agent(3)]);
+    expect([fleet?.agents, fleet?.liveCount]).toEqual([[agent(1)], null]);
   });
 
   it("keeps the agents no change touched the same objects", () => {

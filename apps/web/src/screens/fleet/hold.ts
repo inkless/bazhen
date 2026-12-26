@@ -2,22 +2,18 @@ import { useState } from "react";
 import { useRailPointed } from "../../shell/RailLists.tsx";
 import type { FleetRow } from "./line.ts";
 
-/** The agents of a list: the live, in order, and the ended. */
+/** The live agents of a list, in order. */
 export type Fleet = {
   readonly agents: readonly FleetRow[];
   /** Whether no live agent is left out of `agents`, so that one gone from them has ended. */
   readonly complete: boolean;
-  readonly ended: readonly FleetRow[];
 };
 
 /** How a list draws a fleet, and how many agents aren't yet where they belong in it. */
 export type Arranged = {
-  readonly live: readonly FleetRow[];
-  readonly ended: readonly FleetRow[];
+  readonly lines: readonly FleetRow[];
   readonly updates: number;
 };
-
-const byId = (rows: readonly FleetRow[]) => new Map(rows.map((row) => [row.id, row]));
 
 const idsOf = (rows: readonly FleetRow[]) => rows.map(({ id }) => id);
 
@@ -41,31 +37,19 @@ export function changesBetween(before: readonly string[], now: readonly string[]
 
 /**
  * `now` in the places `held` has: a line that has gone stays and one that came waits, but each says
- * what it says now. One gone from a complete list has ended, which is all that is known of it unless
- * the ended are read; one gone from a cut list may still run, so it stays as last known. Ended
- * agents after the last one held are those asked for since, so they show.
+ * what it says now. One gone from a complete list has ended, which is all that is known of it; one
+ * gone from a cut list may still run, so it stays as last known.
  */
 export function arrange(now: Fleet, held: Fleet | null): Arranged {
-  const live = byId(now.agents);
-  if (held === null) return { live: now.agents, ended: now.ended, updates: 0 };
-  const past = byId(now.ended);
+  if (held === null) return { lines: now.agents, updates: 0 };
+  const live = new Map(now.agents.map((row) => [row.id, row]));
   const gone = (row: FleetRow) => (now.complete ? { ...row, state: "ended" as const } : row);
-  const lines = held.agents.map((row) => live.get(row.id) ?? past.get(row.id) ?? gone(row));
-  const drawn = new Set(idsOf(lines));
-  const wasPast = byId(held.ended);
-  const last = now.ended.findLastIndex((row) => wasPast.has(row.id));
-  const ended = [
-    ...held.ended.filter((row) => !drawn.has(row.id)).map((row) => past.get(row.id) ?? row),
-    ...now.ended.slice(last + 1).filter((row) => !drawn.has(row.id)),
-  ];
-  for (const row of ended) drawn.add(row.id);
-  const waiting = now.ended.filter((row) => !drawn.has(row.id)).length;
-  const updates = changesBetween(idsOf(lines), idsOf(now.agents)) + waiting;
-  return { live: lines, ended, updates };
+  const lines = held.agents.map((row) => live.get(row.id) ?? gone(row));
+  return { lines, updates: changesBetween(idsOf(lines), idsOf(now.agents)) };
 }
 
 /** The order of `fleet`, as text two orders are compared by. */
-const orderOf = ({ agents, ended }: Fleet) => JSON.stringify([idsOf(agents), idsOf(ended)]);
+const orderOf = ({ agents }: Fleet) => JSON.stringify(idsOf(agents));
 
 /**
  * `now` arranged, its order held while a pointer is over the rail or `isKeyed`, the keyboard in the
@@ -88,15 +72,7 @@ export function useHeldOrder(now: Fleet, isKeyed = false): Arranged & { resort: 
       setLeft(null);
     } else if (left === null) setLeft(orderOf(now));
   }
-  if (isUsed && held !== null) {
-    // No line was in place to hold until the first agent came.
-    const agents = held.agents.length === 0 ? now.agents : held.agents;
-    // The ended agents are held from when they are first shown, and let go once they are hidden.
-    const isToggled = (held.ended.length === 0) !== (now.ended.length === 0);
-    const ended = isToggled ? now.ended : held.ended;
-    if ((held.agents.length === 0 && agents.length > 0) || isToggled) {
-      setHeld({ ...held, agents, ended });
-    }
-  }
+  // No line was in place to hold until the first agent came.
+  if (isUsed && held?.agents.length === 0 && now.agents.length > 0) setHeld(now);
   return { ...arranged, resort: () => setHeld(now) };
 }

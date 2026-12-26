@@ -4,7 +4,7 @@ import { type Root, createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RailLists } from "../../shell/RailLists.tsx";
 import { NOW, ago, fleetLine } from "./fleet.fixture.ts";
-import { type EndedAgents, FleetList, type FleetListProps } from "./FleetList.tsx";
+import { FleetList, type FleetListProps } from "./FleetList.tsx";
 import type { FleetRow } from "./line.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -17,16 +17,6 @@ afterEach(() => {
 
 const onOpen = () => undefined;
 const onRename = () => Promise.resolve(null);
-
-/** No agent has ended. */
-const ended: EndedAgents = {
-  count: 0,
-  asked: 0,
-  lines: [],
-  loading: false,
-  problem: null,
-  onToggle: () => undefined,
-};
 
 /** Draws the list, and draws it again with what `show` changes. */
 function draw(
@@ -45,7 +35,7 @@ function draw(
         createElement(
           RailLists,
           { ways },
-          createElement(FleetList, { ...all, ...line, ended, onRename, ...props, ...over }),
+          createElement(FleetList, { ...all, ...line, onRename, ...props, ...over }),
         ),
       ),
     );
@@ -99,29 +89,6 @@ describe("FleetList", () => {
     show({ read: 5, liveCount: 9 });
     seen.push(texts(".fleet-list-head"));
     expect(seen).toEqual([["lark2 agents"], ["@c", "@a"], ["lark1 agent"], ["lark2 shown"]]);
-  });
-
-  it("names the project of each ended agent, and of no live one", () => {
-    const { container, texts } = draw({
-      agents: [fleetLine("a")],
-      ended: {
-        ...ended,
-        count: 2,
-        asked: 20,
-        lines: [
-          fleetLine("b", { state: "closed", project: "wren" }),
-          fleetLine("c", { state: "closed", project: "" }),
-        ],
-      },
-    });
-    const names = [...container.querySelectorAll(".agent-line-open")].map((e) =>
-      e.getAttribute("aria-label"),
-    );
-    expect([texts("h3"), names, texts(".agent-line-sub")]).toEqual([
-      ["2 ended in all projects"],
-      ["agent a, working", "agent b, wren, closed", "agent c, No project, closed"],
-      ["Worker", "wren · Worker", "No project · Worker"],
-    ]);
   });
 
   it("counts an agent's age from its headline or its lamp, the later", () => {
@@ -184,16 +151,6 @@ describe("FleetList", () => {
     drawn.length = 0;
     show({ agents: [a, watched(fleetLine("b", { needsYou: true }), drawn)] });
     expect([...new Set(drawn)]).toEqual(["b"]);
-  });
-
-  it("is one tab stop over the live and the ended agents", () => {
-    const { container } = draw({
-      agents: [fleetLine("a"), fleetLine("b")],
-      ended: { ...ended, count: 1, asked: 20, lines: [fleetLine("c", { state: "closed" })] },
-      current: "c",
-    });
-    const lines = [...container.querySelectorAll<HTMLElement>(".agent-line-open")];
-    expect(lines.map((line) => line.tabIndex)).toEqual([-1, -1, 0]);
   });
 
   it("keeps what the shell puts in its head, whether or not an order waits there", () => {

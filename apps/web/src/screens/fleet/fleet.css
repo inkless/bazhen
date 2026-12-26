@@ -28,7 +28,7 @@
   letter-spacing: var(--typography-label-letter-spacing);
 }
 
-.fleet-list :is(.fleet-list-count, .fleet-list-note, .fleet-list-ended h3) {
+.fleet-list :is(.fleet-list-count, .fleet-list-note) {
   margin: 0;
   color: var(--color-text-muted);
   font: var(--typography-caption);
@@ -49,13 +49,6 @@
 
 .fleet-list-rename {
   padding: var(--space-10) var(--space-10) var(--space-10) var(--space-12);
-}
-
-.fleet-list-ended {
-  display: flex;
-  align-items: center;
-  gap: var(--space-8);
-  padding: var(--space-4) var(--space-8);
 }
 
 /* The mockup's fleet line: three lines, the headline and the foot indented past the lamp, under
@@ -170,8 +163,8 @@
   overflow-wrap: anywhere;
 }
 
-/* One row. Where it is short of room the project gives way first, then the role, and the model only
-   once both are gone: each shrinks so much more readily than the next that the next stays whole. */
+/* One row. Where it is short of room the role gives way first, and the model only once that is gone:
+   the role shrinks so much more readily that the model stays whole. */
 .agent-line-foot {
   display: flex;
   align-items: center;
@@ -195,8 +188,8 @@
   min-width: 0;
 }
 
-/* The project or the role. In less room than a few letters take, what it holds wraps onto a second
-   row, which is hidden, so it goes whole, dot and all. The first row is what it wraps from. */
+/* In less room than a few letters take, the role wraps onto a second row, which is hidden, so it goes
+   whole. The first row is what it wraps from. */
 .agent-line-part {
   display: flex;
   flex: 0 1 auto;
@@ -204,10 +197,6 @@
   overflow: hidden;
   min-width: 0;
   height: 1lh;
-}
-
-.agent-line-part[data-first-cut] {
-  flex-shrink: 100000;
 }
 
 .agent-line-part::before {
@@ -229,10 +218,6 @@
   min-width: 0;
   text-overflow: ellipsis;
   white-space: pre;
-}
-
-.agent-line-part .agent-line-dot {
-  flex: none;
 }
 
 .agent-line-figures {
