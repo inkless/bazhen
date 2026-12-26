@@ -139,6 +139,14 @@ pub(crate) fn copied_from(rules: &[Rule], path: &Path) -> Option<PathBuf> {
     })
 }
 
+/// Where `rules` put the old versions of the files directly in the folder at `folder`, under the
+/// served one: folders below it, each once.
+pub(crate) fn copies_beside(rules: &[Rule], folder: &Path) -> BTreeSet<PathBuf> {
+    let at: Vec<&str> = folder.iter().filter_map(|part| part.to_str()).collect();
+    let named = rules.iter().filter(|rule| among(&rule.folders, &at));
+    named.map(|rule| rule.beside.clone()).collect()
+}
+
 /// Whether the folders' names `at` fit the pattern's `parts`.
 fn among(parts: &[String], at: &[&str]) -> bool {
     match (parts.split_first(), at.split_first()) {

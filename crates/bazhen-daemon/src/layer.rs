@@ -56,9 +56,10 @@ use crate::alert::failure;
 pub use crate::attention::{SUMMARY_MAX, printable};
 pub use crate::callers::Caller;
 pub use crate::devices::whole;
-use crate::keep::Rule;
 pub use crate::keep::When;
+use crate::keep::{Rule, copied_from};
 use crate::listing;
+pub use crate::listing::Reach;
 pub use crate::mail::{CLOSED_CALLER, GONE, MAIL_LIMIT, length};
 use crate::mail::{Queued, Sending};
 use crate::programs::{ProgramError, Programs};
@@ -609,7 +610,27 @@ impl Folders {
         below: &Path,
         first: &[&str],
     ) -> std::io::Result<FolderFiles> {
-        let Some(FoldersOf { of, served, rules }) = &self.0 else {
+        let Some(FoldersOf { of, .. }) = &self.0 else {
+            return Ok(FolderFiles::default());
+        };
+        let folder = of(Path::new(""), project).join(below);
+        self.files_at(&folder, Reach::Whole, first)
+    }
+
+    /// The files in the folder at `at`, plain names below the one served, or in that one where it is
+    /// empty, as far as `reach` says, those named in `first` before any other. It reads the disk, so
+    /// never call it on the async threads.
+    ///
+    /// # Errors
+    ///
+    /// The disk's own error, but for a folder closed to the daemon: that one may hold more.
+    pub fn files_at(
+        &self,
+        at: &Path,
+        reach: Reach,
+        first: &[&str],
+    ) -> std::io::Result<FolderFiles> {
+        let Some(FoldersOf { served, rules, .. }) = &self.0 else {
             return Ok(FolderFiles::default());
         };
         let served = match served.canonicalize() {
@@ -618,11 +639,14 @@ impl Folders {
             }
             served => served?,
         };
-        let folder = of(&served, project).join(below);
-        let below = folder
-            .strip_prefix(&served)
-            .map_err(std::io::Error::other)?;
-        listing::list(&served, below, first, &rules())
+        listing::list(&served, at, reach, first, &rules())
+    }
+
+    /// The file that the one at `path`, below the folder served, holds old versions of, by the rules
+    /// in force; none for a file that is no copy.
+    #[must_use]
+    pub fn copied_from(&self, path: &Path) -> Option<PathBuf> {
+        copied_from(&(self.0.as_ref()?.rules)(), path)
     }
 }
 
