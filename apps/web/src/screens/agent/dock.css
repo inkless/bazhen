@@ -274,8 +274,9 @@
 
 [data-terminal] .dock-empty {
   margin: 0;
-  padding-block: var(--space-12);
-  padding-inline: calc(14px + var(--edge-left)) calc(14px + var(--edge-right));
+  padding-block: var(--terminal-edge);
+  padding-inline: calc(var(--terminal-edge) + var(--edge-left))
+    calc(var(--terminal-edge) + var(--edge-right));
   color: var(--color-terminal-muted);
   font: var(--typography-body-sm);
   letter-spacing: var(--typography-body-sm-letter-spacing);

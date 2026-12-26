@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { fakeCanvas } from "./canvas.fixture.ts";
 import { DEFAULT_KEY_MAP } from "./keymap.ts";
 import { BUILT_IN } from "./settings.ts";
 import { fakeStreams } from "./terminal.fixture.ts";
@@ -19,6 +20,7 @@ const LIMIT_MS = 30_000;
 const views: TerminalView[] = [];
 
 beforeEach(() => {
+  fakeCanvas();
   vi.stubGlobal("FontFace", LoadedFont);
   const fonts = Object.assign(new EventTarget(), { add: () => undefined });
   Object.defineProperty(document, "fonts", { configurable: true, value: fonts });
@@ -28,6 +30,7 @@ afterEach(() => {
   for (const view of views.splice(0)) view.hide();
   document.body.replaceChildren();
   Reflect.deleteProperty(document, "fonts");
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 

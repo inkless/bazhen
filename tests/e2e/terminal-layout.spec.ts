@@ -27,11 +27,11 @@ const phone = (width: number, height: number): BrowserContextOptions => ({
 
 /**
  * An iPad and a desktop: the app's 56px bar, 40% over a terminal, and of the terminal's own parts
- * its head, 48px, its status, 31, its grid's padding, 24, and a row, 18, lost to rounding.
+ * its head, 48px, its status, 31, its grid's edges, 16, and a row, 18, lost to rounding.
  */
-const ROOMY = { above: 56, cap: 0.4, chrome: 121 };
-/** A phone: one 48px line over a terminal, then its grid's padding and a row lost to rounding. */
-const PHONE = { above: 48, cap: 0, chrome: 42 };
+const ROOMY = { above: 56, cap: 0.4, chrome: 113 };
+/** A phone: one 48px line over a terminal, then its grid's edges and a row lost to rounding. */
+const PHONE = { above: 48, cap: 0, chrome: 34 };
 
 const SCREENS = [
   { name: "an iPhone upright", options: phone(390, 844), ...PHONE },

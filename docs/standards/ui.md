@@ -265,6 +265,10 @@ A device chooses its terminals' text size in Settings (`bazhen.fontSize`), from 
 default it is 14px, or 12px on a touch device. An open terminal takes a new one at once, on the same
 stream, and asks for its new grid once the size has held.
 
+A terminal leaves 8px around its text on every device, `--terminal-edge` (`terminal.css`), and the
+rows over and under it, its head and its status, start there too. Its scrollbar fills the right
+edge, so it takes no columns.
+
 A terminal another view drives keeps that view's grid. One too wide is drawn in a smaller font, down
 to 10px, and one still too large is panned after the cursor (`apps/web/src/terminal/sight.ts`);
 the wheel or a swipe pans it by hand, which stops that until "Follow the cursor". One smaller than

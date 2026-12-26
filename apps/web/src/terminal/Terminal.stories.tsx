@@ -47,7 +47,7 @@ const copy =
 /** A terminal over a fake daemon in `scene`, under a head that says who drives. */
 function Shown({
   scene,
-  theme = "dark",
+  theme: first = "dark",
   kind = "shell",
 }: {
   scene: Scene;
@@ -57,12 +57,15 @@ function Shown({
   const [streams] = useState(() => fakeStreams(scene));
   const [terminalId, setTerminalId] = useState("term_story");
   const [generation, setGeneration] = useState(1);
+  const [theme, setTheme] = useState(first);
   const [guards, setGuards] = useState(guardsClose);
   const [keyMap, setKeyMap] = useState<KeyMap>(DEFAULT_KEY_MAP);
   // A browser test shows another terminal in its place, starts another program in it, changes what
-  // its keys send, or changes whether it guards closes, which hides it and shows it again at once.
+  // its keys send or the theme it is drawn in, or changes whether it guards closes, which hides it
+  // and shows it again at once.
   useEffect(() => {
     Reflect.set(globalThis, "storyShows", setTerminalId);
+    Reflect.set(globalThis, "storyTheme", setTheme);
     Reflect.set(globalThis, "storyKeys", (keys: Record<string, string>) =>
       flushSync(() => setKeyMap(new Map(Object.entries(keys)))),
     );
@@ -168,11 +171,6 @@ const HISTORY = Array.from({ length: 200 }, (_, n) => `line ${n + 1}`).join("\r\
 function History({ back = false }: { back?: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState(false);
-  const [theme, setTheme] = useState<TuiTheme>("dark");
-  // A browser test changes the theme under a view that is open.
-  useEffect(() => {
-    Reflect.set(globalThis, "storyTheme", setTheme);
-  }, []);
   useEffect(() => {
     let faded = false;
     // Told of each change, as a look now and then can miss the scrollbar's whole showing.
@@ -212,7 +210,7 @@ function History({ back = false }: { back?: boolean }) {
   }, [back]);
   return (
     <div ref={box} aria-busy={!ready}>
-      <Shown scene={{ screen: HISTORY }} theme={theme} />
+      <Shown scene={{ screen: HISTORY }} />
     </div>
   );
 }

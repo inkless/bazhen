@@ -11,8 +11,9 @@
 [data-terminal] .agent-well-body {
   flex: 1;
   min-block-size: 0;
-  padding-block: var(--space-12);
-  padding-inline: calc(14px + var(--edge-left)) calc(14px + var(--edge-right));
+  padding-block: var(--terminal-edge);
+  padding-inline: calc(var(--terminal-edge) + var(--edge-left))
+    calc(var(--terminal-edge) + var(--edge-right));
   overflow: auto;
 }
 
