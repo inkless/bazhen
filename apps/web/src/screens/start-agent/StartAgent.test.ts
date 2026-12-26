@@ -573,20 +573,6 @@ describe("StartAgent", () => {
     expect(asked.map((s) => s.body)).toEqual([{ cwd: "~/src/lark", project: { none: true } }]);
   });
 
-  it("shows the roles above a project's own from the top, where they fit with it", async () => {
-    const { resize, scrolled } = layPresets(100);
-    const { fake } = open(() => STARTED);
-    fleet(fake, [["lark", []]]);
-    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
-    // The presets read since it opened make the list taller, which the page would say.
-    resize(100);
-    const none = scrolled();
-    await choose("lark");
-    const fits = scrolled();
-    resize(60);
-    expect({ none, fits, short: scrolled() }).toEqual({ none: 50, fits: 0, short: 40 });
-  });
-
   it("keeps the chosen role in view as the role list shrinks and as another is chosen", async () => {
     const { resize, scrolled } = layPresets(150);
     open(() => STARTED);
@@ -605,7 +591,7 @@ describe("StartAgent", () => {
     });
   });
 
-  it("starts in the project chosen, in its folder though its agents are in others, as a Worker", async () => {
+  it("starts in the project chosen, in its folder though its agents are in others", async () => {
     const { fake, launches } = open(() => STARTED);
     fleet(fake, [["lark", [1, 2]]]);
     await choose("lark");
@@ -615,8 +601,8 @@ describe("StartAgent", () => {
       "Starts in /made/lark",
       [
         [
-          "/v1/presets/worker/agents",
-          { harness: "claude-code", cwd: "/made/lark", project: "lark" },
+          "/v1/agents",
+          { harness: "claude-code", cwd: "/made/lark", project: "lark", instructions: "none" },
         ],
       ],
     ]);
@@ -682,19 +668,17 @@ describe("StartAgent", () => {
     ]);
   });
 
-  it("goes back to a project's own role, or No project's, until the person picks one", async () => {
+  it("opens with Plain in a project as in No project, and keeps the preset picked", async () => {
     const { fake } = open(() => STARTED);
     await settled();
     fleet(fake, [["lark", [1]]]);
     const seen = [preset()];
     await choose("lark");
     seen.push(preset());
+    pickPreset("worker");
     await choose("No project");
     seen.push(preset());
-    pickPreset("worker");
-    await choose("lark");
-    seen.push(preset());
-    expect(seen).toEqual(["", "worker", "", "worker"]);
+    expect(seen).toEqual(["", "", "worker"]);
   });
 
   it("starts a Plain agent on no instructions, in a project too", async () => {
@@ -1267,7 +1251,7 @@ describe("StartAgent", () => {
     const before = preset();
     pickPreset("");
     await act(async () => late.resolve(PRESETS));
-    expect([before, presets().length, preset()]).toEqual([undefined, 3, ""]);
+    expect([before, presets().length, preset()]).toEqual(["", 3, ""]);
   });
 
   it("starts an agent at the room the page last gave a terminal, a try again under its key", async () => {
@@ -1287,17 +1271,11 @@ describe("StartAgent", () => {
     ]);
   });
 
-  it("can't start in a project until the roles are read", async () => {
-    const { fake } = open(
-      () => STARTED,
-      noAnswer,
-      () => new Promise(() => undefined),
-    );
+  it("can start in a project while the presets are still being read", async () => {
+    const { fake } = open(() => STARTED, noAnswer, never);
     fleet(fake, [["lark", [1]]]);
-    type("Directory", "~/src/lark");
-    const none = button("Start")?.disabled;
     await choose("lark");
-    expect([none, button("Start")?.disabled]).toEqual([false, true]);
+    expect(button("Start")?.disabled).toBe(false);
   });
 
   it("opens on a project just made, before the daemon lists it", async () => {
