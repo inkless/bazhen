@@ -283,117 +283,37 @@ fn refuses_sending_nothing_a_file_that_isnt_a_whole_readable_message() -> Res<()
     Ok(())
 }
 
-/// A file outside the scene's directory, which the agent is launched in, holding "outside".
-fn outside(s: &Scene) -> Res<String> {
-    let path = s.root.join("secret.txt");
-    fs::write(&path, "outside")?;
-    Ok(path.display().to_string())
-}
-
 #[test]
-fn an_agent_sends_a_file_only_from_under_the_directory_it_was_launched_in() -> Res<()> {
+fn an_agent_sends_a_file_from_outside_the_directory_it_was_launched_in() -> Res<()> {
     let s = Scene::new()?;
     s.daemon.takes_agent_in(AGENT, &s.dir)?;
     takes_message(&s, OTHER)?;
-    let secret = outside(&s)?;
-    fs::write(s.dir.join("notes.md"), "inside")?;
-    fs::create_dir(s.dir.join("sub"))?;
-    symlink("notes.md", s.dir.join("in.md"))?;
-    symlink(&secret, s.dir.join("out.md"))?;
-    let beside = s.root.join("work-other");
-    fs::create_dir(&beside)?;
-    fs::write(beside.join("x.md"), "beside")?;
-    let beside = beside.join("x.md").display().to_string();
-    let mut codes = Vec::new();
-    for path in [
-        "notes.md",
-        "in.md",
-        "sub/../notes.md",
-        &secret,
-        "../secret.txt",
-        "sub/../../secret.txt",
-        "out.md",
-        &beside,
-    ] {
-        codes.push(send(&s, &[OTHER, "--file", path])?.code);
+    let outside = s.root.join("notes.txt");
+    fs::write(&outside, "outside")?;
+    symlink(&outside, s.dir.join("out.md"))?;
+    let outside = outside.display().to_string();
+    for path in [outside.as_str(), "../notes.txt", "out.md"] {
+        let ran = send(&s, &[OTHER, "--file", path])?;
+        assert_eq!(ran.code, 0, "{path}: {}", ran.stderr);
     }
-    let refused = send(&s, &[OTHER, "--file", &secret])?;
-    assert_eq!(codes, [0, 0, 0, 1, 1, 1, 1, 1]);
-    assert_eq!(
-        (refused.stdout.as_str(), refused.stderr),
-        (
-            "",
-            format!(
-                "can't read {secret}: an agent reads files only under the directory it was \
-                 launched in, {}; send other text in quotes or by --file /dev/stdin\n",
-                s.dir.display()
-            )
-        )
-    );
     assert_eq!(
         bodies(&s, &to_agent(OTHER)),
-        ["inside"; 3].map(|body| json!({ "idempotencyKey": KEY, "body": body }))
+        ["outside"; 3].map(|body| json!({ "idempotencyKey": KEY, "body": body }))
     );
     Ok(())
 }
 
 #[test]
-fn the_human_sends_a_file_from_anywhere() -> Res<()> {
+fn an_agent_sends_what_is_piped_to_it() -> Res<()> {
     let s = Scene::new()?;
-    s.daemon.takes(None)?;
+    s.daemon.takes_agent_in(AGENT, &s.dir)?;
     takes_message(&s, OTHER)?;
-    let secret = outside(&s)?;
-    let ran = s.bazhen(&["agents", "send", OTHER, "--file", &secret])?;
+    let argv = ["agents", "send", OTHER, "--file", "/dev/stdin"];
+    let ran = s.bazhen_fed(&argv, AS_AGENT, "piped")?;
     assert_eq!(ran.code, 0, "{}", ran.stderr);
     assert_eq!(
         bodies(&s, &to_agent(OTHER)),
-        [json!({ "idempotencyKey": KEY, "body": "outside" })]
-    );
-    Ok(())
-}
-
-#[test]
-fn sends_no_file_when_the_daemon_cant_say_whose_call_it_is_or_has_no_such_agent() -> Res<()> {
-    let s = Scene::new()?;
-    s.daemon.fail(
-        "GET /v1/caller",
-        503,
-        json!({ "error": "unavailable", "message": "stopping" }),
-    )?;
-    takes_message(&s, OTHER)?;
-    let secret = outside(&s)?;
-    let unanswered = s.bazhen(&["agents", "send", OTHER, "--file", &secret])?;
-    s.daemon
-        .takes(Some(AGENT))?
-        .answer::<agents::StateSnapshot>("GET /v1/state", snapshot(json!({})))?;
-    let unknown = send(&s, &[OTHER, "--file", &secret])?;
-    assert_ne!(unanswered.code, 0);
-    assert_eq!(
-        (unknown.code, unknown.stderr),
-        (1, format!("the daemon has no agent {AGENT}\n"))
-    );
-    assert_eq!(s.daemon.calls(&to_agent(OTHER)).len(), 0);
-    Ok(())
-}
-
-#[test]
-fn an_agent_sends_its_stdin_whatever_feeds_it_but_no_other_spelling_of_it_outside() -> Res<()> {
-    let s = Scene::new()?;
-    s.daemon.takes_agent_in(AGENT, &s.dir)?;
-    takes_message(&s, OTHER)?;
-    let secret = outside(&s)?;
-    let mut codes = Vec::new();
-    for path in ["/dev/stdin", "/dev/fd/0", "/proc/self/fd/0"] {
-        let argv = ["agents", "send", OTHER, "--file", path];
-        codes.push(
-            s.bazhen_from(&argv, AS_AGENT, fs::File::open(&secret)?)?
-                .code,
-        );
-    }
-    assert_eq!(codes, [0, 1, 1]);
-    assert_eq!(
-        bodies(&s, &to_agent(OTHER)),
-        [json!({ "idempotencyKey": KEY, "body": "outside" })]
+        [json!({ "idempotencyKey": KEY, "body": "piped" })]
     );
     Ok(())
 }

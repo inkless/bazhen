@@ -6,7 +6,7 @@ use std::io::Read;
 use std::path::Path;
 use std::time::Duration;
 
-use bazhen_client::Regular;
+use bazhen_client::read_regular;
 
 use bazhen_protocol::agents::ListedLauncher;
 use bazhen_protocol::agents::{
@@ -31,7 +31,6 @@ use serde::{Deserialize, Serialize};
 use crate::Exit;
 use crate::args::Parsed;
 use crate::call::{ANOTHER_BUILD, CALL, Daemon, Failed, START, WAIT_MARGIN};
-use crate::confine::{Outside, beneath};
 use crate::fmt::{encode_uri_component, printable, uuid};
 use crate::lifecycle;
 use crate::out::Out;
@@ -285,22 +284,14 @@ impl Verb<'_> {
     }
 
     fn state(&self) -> Step<StateSnapshot> {
-        self.state_within(CALL)
-    }
-
-    fn state_within(&self, within: Duration) -> Step<StateSnapshot> {
-        Ok(self.daemon.get("/v1/state", within)?)
+        Ok(self.daemon.get("/v1/state", CALL)?)
     }
 
     /// The agent this command runs inside, as the daemon takes its calls to be that agent's. The
     /// environment can't say: a process the daemon attributes to an agent may carry no agent
     /// variable, and a Codex command's `BAZHEN_AGENT_ID` may be another agent's.
     fn me(&self) -> Step<Option<String>> {
-        self.me_within(CALL)
-    }
-
-    fn me_within(&self, within: Duration) -> Step<Option<String>> {
-        let r: CallerResponse = self.daemon.get("/v1/caller", within)?;
+        let r: CallerResponse = self.daemon.get("/v1/caller", CALL)?;
         Ok(r.agent_id.map(|id| id.to_string()))
     }
 
@@ -336,15 +327,7 @@ impl Verb<'_> {
     /// The text of a file a brief or a message comes from: a regular file, or `/dev/stdin`, each
     /// at most `FILE_MAX` bytes. A FIFO, a device or anything else is refused, so `/dev/zero`
     /// can't run the CLI out of memory, nor a FIFO with no writer hold it for ever.
-    ///
-    /// An agent's file is sent only from under the directory it was launched in: its harness
-    /// may let it run a verb with a file without asking the human, so this is what keeps it from
-    /// sending any file the user can read. Only the exact path `/dev/stdin` is exempt, since what
-    /// feeds stdin is the shell's doing, which the harness judges. Whose call it is comes from
-    /// the daemon, which knows an agent by its process tree as well as its environment; when the
-    /// daemon can't say, nothing is sent. Its calls take what is left of `within`, when a
-    /// deadline holds the command, else a call's usual time.
-    fn read_file(&self, path: &str, within: Option<waits::Deadline>) -> Step<String> {
+    fn read_file(path: &str) -> Step<String> {
         let unread = |why: String| Stop::Unreadable(format!("can't read {path}: {why}"));
         if path == "/dev/stdin" {
             let mut bytes = Vec::new();
@@ -358,35 +341,8 @@ impl Verb<'_> {
             }
             return Ok(String::from_utf8_lossy(&bytes).into_owned());
         }
-        let read = Regular::read(Path::new(path), FILE_MAX).map_err(|e| unread(e.to_string()))?;
-        let bytes = match self.launched_in(within)? {
-            None => read.into_bytes(),
-            Some(root) => beneath(read, Path::new(&root)).map_err(|e| {
-                let root = printable(&root);
-                unread(match e {
-                    Outside::Path => format!(
-                        "an agent reads files only under the directory it was launched in, \
-                         {root}; send other text in quotes or by --file /dev/stdin"
-                    ),
-                    Outside::Io(e) => format!("can't resolve it under {root}: {e}"),
-                })
-            })?,
-        };
+        let bytes = read_regular(Path::new(path), FILE_MAX).map_err(|e| unread(e.to_string()))?;
         Ok(String::from_utf8_lossy(&bytes).into_owned())
-    }
-
-    /// The directory the agent this command runs inside was launched in; none for the human.
-    fn launched_in(&self, within: Option<waits::Deadline>) -> Step<Option<String>> {
-        let left = || within.map_or(CALL, waits::Deadline::left);
-        let Some(me) = self.me_within(left())? else {
-            return Ok(None);
-        };
-        let s = self.state_within(left())?;
-        s.agents
-            .into_iter()
-            .find(|a| a.id.as_str() == me)
-            .map(|a| Some(a.cwd))
-            .ok_or_else(|| Stop::Refused(format!("the daemon has no agent {me}")))
     }
 
     /// A brief, given as text or by a file, never both.
@@ -395,7 +351,7 @@ impl Verb<'_> {
             return usage("give --brief or --brief-file, not both");
         }
         match self.value("brief-file") {
-            Some(file) => self.read_file(file, None),
+            Some(file) => Self::read_file(file),
             None => Ok(need(self.value("brief"), "--brief")?.to_owned()),
         }
     }
@@ -563,15 +519,14 @@ impl Verb<'_> {
         )
     }
 
-    /// The text of a message: its words, or the file `--file` names, never both, read within
-    /// what is left of `within` when a deadline holds the command.
-    fn body(&self, words: &[&str], within: Option<waits::Deadline>) -> Step<String> {
+    /// The text of a message: its words, or the file `--file` names, never both.
+    fn body(&self, words: &[&str]) -> Step<String> {
         let text = self.words(words, &SEND_OPTIONS)?;
         if !text.is_empty() && self.has("file") {
             return usage("give the text or --file, not both");
         }
         match self.value("file") {
-            Some(file) => self.read_file(file, within),
+            Some(file) => Self::read_file(file),
             None => Ok(need(Some(&text), "the text to send")?.to_owned()),
         }
     }
@@ -587,7 +542,7 @@ impl Verb<'_> {
         if self.has("reply") {
             return self.send_for_reply(&agent, out);
         }
-        let body = self.body(&self.p.words_from(2), None)?;
+        let body = self.body(&self.p.words_from(2))?;
         let wait = self.wait_ms()?;
         if wait.is_some()
             && let Ok(Some(me)) = self.me()
@@ -617,8 +572,7 @@ impl Verb<'_> {
     }
 
     /// Sends, then waits for the agent's reply. Only an agent can be replied to, so the human is
-    /// refused before anything is sent. `--timeout` holds every call, those that find whose call
-    /// it is to read a file for among them.
+    /// refused before anything is sent. `--timeout` holds every call.
     fn send_for_reply(&self, agent: &AgentRef, out: &mut Out) -> Step<Answer> {
         if self.has("wait") {
             return usage(
@@ -630,10 +584,7 @@ impl Verb<'_> {
             text: None,
             exit: waits::unanswered(deadline, out),
         };
-        let body = match self.body(&self.p.words_from(2), Some(deadline)) {
-            Err(Stop::Call(Failed::NotRunning)) if deadline.passed() => return Ok(timed_out(out)),
-            body => body?,
-        };
+        let body = self.body(&self.p.words_from(2))?;
         let Some(caller) = waits::in_time::<CallerResponse>(
             deadline,
             self.daemon.get("/v1/caller", deadline.left()),

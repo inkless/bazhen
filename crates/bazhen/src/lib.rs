@@ -10,7 +10,6 @@ mod absent;
 mod args;
 pub mod attach;
 mod call;
-mod confine;
 mod daemon_verbs;
 mod doctor;
 mod events;
