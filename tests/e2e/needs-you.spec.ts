@@ -337,6 +337,25 @@ test("tells four items that opened over a sleep as one notification, which opens
   await expect(page.getByRole("heading", { name: "Needs you" })).toBeVisible();
 });
 
+test(`an alert's link to a low row scrolls the list to it and not the app, on a phone`, async ({
+  page,
+}) => {
+  test.slow();
+  const home = daemonHome();
+  const agentId = await launch(page, uniqueName("needs"));
+  const asked = Array.from({ length: 8 }, (_, n) => `Which region, ${String(n + 1)}?`);
+  await Promise.all(asked.map((question) => raiseQuestion(home, agentId, question)));
+  const last = (await openNeeds(home)).at(-1);
+  await page.setViewportSize({ width: 390, height: 700 });
+  await page.goto(appPage(`/needs-you#${String(last?.id)}`));
+  const row = page.locator(`[data-need="${String(last?.id)}"]`);
+  await expect(row).toBeFocused();
+  await expect(row).toBeInViewport();
+  const pane = page.getByRole("region", { name: "Open and closed needs" });
+  expect(await pane.evaluate((list) => list.scrollTop)).toBeGreaterThan(0);
+  expect(await page.locator(".bz-shell").evaluate((shell) => shell.scrollTop)).toBe(0);
+});
+
 /** A wide window, where the centre sits beside the rail, and a phone's, where it is a tab. */
 const SIZES = [
   { width: 1280, height: 700 },

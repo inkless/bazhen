@@ -30,7 +30,9 @@ body {
   box-sizing: border-box;
   /* Here, not on what is at the top, as typing in a compact window's terminal hides its tabs. */
   padding-block-start: var(--edge-top);
-  overflow: hidden;
+  /* `clip`, not `hidden`, which focus and `scrollIntoView` still scroll, to anything placed past
+     the shell, with no scrollbar to bring it back. */
+  overflow: clip;
   background: var(--color-bg);
 }
 
