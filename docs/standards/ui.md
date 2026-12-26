@@ -352,8 +352,9 @@ a fainter one:
 - The top bar's link to Needs you is red while anything is open, on that page too, so there it is
   `color.tone.attention.solid-current`.
 - In a terminal, whose theme may not be the page's, the grey is `color.terminal.selected` and the
-  fill `color.terminal.tone.accent`. The Shells button is the exception: on, it is the terminal's
-  green, the `line`, `bg` and `text` of `color.terminal.banner.positive`.
+  fill `color.terminal.tone.accent`.
+- The button that shows and hides a panel (Fleet, Shells, Details) is a `Button` with `aria-pressed`,
+  and takes the grey while its panel is open.
 - Forced colours drop fills and shadows, so there a selection is an outline in `Highlight` within
   its edge, and with the focus on it a double one, whose outer line is the ring.
 
@@ -385,7 +386,7 @@ and one filled with a tone of its own in `TONED` there.
   `Button` has an `isDisabled` of its own, which says whether it opens; the dialog's is then only
   for the confirm.
 - `Sheet` for a panel that slides in from an edge (`start`, `end` or `bottom`) over the page, such
-  as Details on a phone: a modal dialog named by its heading, with a secondary "Close" `Button`.
+  as the fleet on an upright tablet: a modal dialog named by its heading, with a secondary "Close" `Button`.
   Under reduced motion it is at its edge as it opens, with no slide.
 - `Tabs` for a list shown one panel at a time, such as an agent's shells in a tabbed dock: arrow
   keys move between tabs, and only the selected tab's panel is drawn, so a hidden terminal never
@@ -420,7 +421,9 @@ and one filled with a tone of its own in `TONED` there.
   adds: touch has no hover, so what it says is already the control's name, or on screen. So a
   `Button` with a key hint isn't put in one, and one drawn in one, at any depth, is reported: its
   label is on screen, so the tooltip would only repeat it, and the hint's description replaces the
-  tooltip's.
+  tooltip's. A panel's button, which has no room for a hint, has its key in its tooltip, as the shortcut
+  list has it too.
+  Escape closes it and still reaches what it was pressed in, as an agent in a terminal takes it too.
 - `Popover` for content anchored to a button that isn't a list of actions: focus moves in, and
   Escape or a press outside closes it.
 - `Menu` for a short list of actions, or a choice of one, anchored to a button, each item with
@@ -488,7 +491,7 @@ A key it matches is kept from the rest of the page, so a terminal's program is s
 While a modal is open (a dialog, a sheet, a popover or a menu) every key is the modal's: it reads
 that from React Aria, which makes the app's root inert behind a modal. The one key it still takes
 is the one the part of the app that opened a sheet registered to close it, as `useAppKey`'s
-`inModal`: the key that opened the fleet's drawer, Details' sheet or the shortcut
+`inModal`: the key that opened the fleet's drawer or the shortcut
 list closes it again.
 
 A list's own keys are not app keys: they answer only while focus is on one of its lines, so the list
@@ -702,6 +705,16 @@ below the fold. So:
   limit doesn't change it back and forth. While the soft keyboard is up the room changes neither to
   tabs nor from them, as drawing the terminals anew would close it: a dock with room for one shows
   only the terminal typed in, and tabs stay tabs, until it goes.
+- A panel beside a terminal (the fleet, an agent's shells, Details) opens and closes by one button,
+  `PanelButton` (`apps/web/src/shell/PanelButton.tsx`), and its key, and has no button of its own to
+  hide it. The button stays where it is as the panel comes and goes, says by its grey that it is open,
+  and leaves focus where it was, at every size: a terminal goes on being typed in as Details open.
+  Closing Details gives focus only from inside them, to the terminal or, with none, to the button.
+  An agent's shells are for typing in, so focus goes to the shell as they open and, by their button,
+  back to the agent's terminal. Tab goes from the Details button into Details, which come before the
+  terminal in the page's order, as a terminal keeps Tab for its program.
+- Between 600 and 1200px wide Details lie over the end of the screen, under the terminal's line. They
+  aren't modal: the terminal beside them takes typing, and Escape outside a terminal closes them.
 - When the pane that opens leaves focus nowhere, as on a control the fleet's list took with it,
   focus moves to the pane.
 - An agent's terminal has no head drawn over it in a compact window, as its tab shows the same lamp

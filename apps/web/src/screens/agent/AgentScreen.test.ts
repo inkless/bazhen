@@ -36,7 +36,7 @@ describe("AgentScreen", () => {
 
   it("offers no Details of an agent that has gone, which has none to show", () => {
     const page = mount();
-    const value = { open: () => undefined, button: createRef<HTMLButtonElement>() };
+    const value = { press: () => undefined, button: createRef<HTMLButtonElement>() };
     const agent = createElement(AgentScreen, { id: wireId("agent", 1), size: "compact" });
     page.render(createElement(DetailsContext, { value }, agent));
     const { gen } = page.fake.opened(1);

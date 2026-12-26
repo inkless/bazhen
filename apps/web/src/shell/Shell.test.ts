@@ -18,6 +18,7 @@ import { RailHead, useStartFirst } from "./RailLists.tsx";
 import { navigate } from "./router.tsx";
 import { useNewProject } from "./new-project.ts";
 import type { Route } from "./routes.ts";
+import { ScreenLine } from "./ScreenLine.tsx";
 import { ScrollPane } from "./ScrollPane.tsx";
 import {
   type Making,
@@ -41,10 +42,8 @@ const everywhere = (screen: Screen): Screens => ({
   settings: screen,
 });
 
-const SCREENS = everywhere({ centre: named, details: named });
-
 /** Screens that draw the way to their Details, as a terminal's line does. */
-const OPENS_DETAILS = everywhere({
+const SCREENS = everywhere({
   centre: (route) => createElement(Fragment, null, named(route), createElement(DetailsButton)),
   details: named,
 });
@@ -351,17 +350,20 @@ describe("config.toml's keys in the shell", () => {
  * What an element says: a button's label without its key hint, or its text. Only a button's own
  * label is read, so focus fallen to the page reads as the page's text, never a button's.
  */
-const said = (element: Element | null) =>
-  (element?.closest("button")?.querySelector(".button-label") ?? element)?.textContent ?? "";
+const said = (element: Element | null) => {
+  const button = element?.closest("button");
+  const label = button?.querySelector(".button-label") ?? element;
+  return label?.textContent || (button?.getAttribute("aria-label") ?? "");
+};
 
-/** The shell's landmarks and controls that show in `container`, by preset and name. */
+/** The shell's landmarks in `container`, and the buttons of panels not shown, by preset and name. */
 function regions(container: HTMLElement) {
   const found = (selector: string) =>
     [...container.querySelectorAll(selector)].map(
       (e) =>
         `${e.tagName.toLowerCase()}:${e.getAttribute("aria-label") ?? (e.tagName === "MAIN" ? "" : said(e))}`,
     );
-  return found('nav, main, aside, [role="tablist"], [role="tab"], .bz-shell-bar button');
+  return found('nav, main, aside, [role="tablist"], [role="tab"], button[aria-pressed="false"]');
 }
 
 /** Clicks the button in `container` that `selector` finds and `text` names. */
@@ -417,6 +419,7 @@ describe("the shell's top bar", () => {
     openShell("/settings");
     const all = [...document.querySelectorAll(".bz-shell-top :is(a, button)")];
     expect(all.map(described)).toEqual([
+      "Control Shift B",
       "Control Shift I",
       "Control Shift O",
       "Control Shift K",
@@ -425,13 +428,13 @@ describe("the shell's top bar", () => {
     ]);
   });
 
-  it("holds Needs you first, then Tasks, Go to, Keys and Settings, at every size but compact", () => {
+  it("holds Fleet first, then Needs you, Tasks, Go to, Keys and Settings, at every size but compact", () => {
     openShell("/settings");
     const found = [1280, 1000, 700, 390].map((width) => {
       act(() => resize(width, 844));
       return controls("header.bz-shell-top");
     });
-    const all = ["Needs you", "Tasks", "Go to", "Keys", "Settings"];
+    const all = ["Fleet", "Needs you", "Tasks", "Go to", "Keys", "Settings"];
     expect(found).toEqual([all, all, all, []]);
   });
 
@@ -500,21 +503,11 @@ describe("the shell's top bar", () => {
     ]);
   });
 
-  it("leaves a medium window's strip and its drawer no way to Needs you, as the bar has it", () => {
-    resize(700, 800);
-    const { container } = openShell("/settings", SCREENS, createElement(Headed));
-    act(() => press(container, ".bz-shell-strip button", "Fleet"));
-    expect([controls(".bz-shell-strip"), controls(".bz-shell-rail")]).toEqual([
-      ["Fleet"],
-      ["Keys"],
-    ]);
-  });
-
   it("gives the drawer's list a Keys button for its head, as the drawer covers the bar", () => {
     resize(700, 800);
     const { container } = openShell("/settings", SCREENS, createElement(Headed));
-    act(() => press(container, ".bz-shell-strip button", "Fleet"));
-    expect(controls(".bz-shell-rail header")).toEqual(["Keys"]);
+    act(() => press(container, ".bz-shell-top button", "Fleet"));
+    expect(controls(".bz-shell-rail")).toEqual(["Keys"]);
   });
 
   it("has Settings over a compact window's agents, and Needs you and Tasks in their tabs alone", () => {
@@ -544,9 +537,9 @@ describe("the shell's top bar", () => {
     resize(1280, 800);
     const { container } = openShell("/settings");
     chord("KeyB", "B");
-    expect([regions(container)[0], controls(".bz-shell-top")]).toEqual([
+    expect([regions(container)[1], controls(".bz-shell-top")]).toEqual([
       "main:",
-      ["Needs you", "Tasks", "Go to", "Keys", "Settings"],
+      ["Fleet", "Needs you", "Tasks", "Go to", "Keys", "Settings"],
     ]);
   });
 });
@@ -745,7 +738,7 @@ describe("starting an agent from the shell", () => {
       return controls(".bz-shell-rail header");
     });
     act(() => resize(700, 844));
-    act(() => press(container, ".bz-shell-strip button", "Fleet"));
+    act(() => press(container, ".bz-shell-top button", "Fleet"));
     found.push(controls(".bz-shell-rail header"));
     act(() => resize(390, 844));
     act(() => press(container, '[role="tab"]', "Fleet"));
@@ -815,19 +808,25 @@ describe("the shell's layout", () => {
     expect(regions(container)).toEqual(["nav:Rail", "main:", "aside:Details"]);
   });
 
-  it("puts Details in a sheet, opened from the centre, when expanded", () => {
+  it("opens Details over the screen, from its line, when expanded", () => {
     resize(1000, 800);
     const { container } = openShell("/tasks");
-    expect(regions(container)).toEqual(["nav:Rail", "main:", "button:Details"]);
+    const shown = [regions(container)];
+    act(() => press(container, "main button", "Details"));
+    shown.push(regions(container));
+    expect(shown).toEqual([
+      ["nav:Rail", "main:", "button:Details"],
+      ["nav:Rail", "main:", "aside:Details"],
+    ]);
   });
 
-  it("puts the rail in a drawer, opened from a strip beside the centre, when medium", () => {
+  it("puts the rail in a drawer, opened from the top bar, when medium", () => {
     resize(700, 800);
     const { container } = openShell("/tasks");
     const shown = [regions(container)];
-    act(() => press(container, ".bz-shell-strip button", "Fleet"));
+    act(() => press(container, ".bz-shell-top button", "Fleet"));
     shown.push(regions(document.body).filter((region) => region === "nav:Rail"));
-    expect(shown).toEqual([["nav:Agents", "main:", "button:Details"], ["nav:Rail"]]);
+    expect(shown).toEqual([["button:Fleet", "main:", "button:Details"], ["nav:Rail"]]);
   });
 
   it("draws the lists it is handed in the rail, the drawer and a compact window's Fleet tab", () => {
@@ -838,7 +837,7 @@ describe("the shell's layout", () => {
     for (const root of roots.splice(0)) act(() => root.unmount());
     resize(700, 800);
     const medium = openShell("/tasks", SCREENS, lists);
-    act(() => press(medium.container, ".bz-shell-strip button", "Fleet"));
+    act(() => press(medium.container, ".bz-shell-top button", "Fleet"));
     drawn.push(inRail());
     for (const root of roots.splice(0)) act(() => root.unmount());
     resize(390, 844);
@@ -848,12 +847,12 @@ describe("the shell's layout", () => {
     expect(drawn).toEqual(["Shells", "Shells", "Shells"]);
   });
 
-  it("hides large's Details from its panel, and shows it again from over the centre", () => {
+  it("hides large's Details, and shows them again, by the one button on the screen's line", () => {
     resize(1280, 800);
     const { container } = openShell("/tasks");
-    act(() => press(container, ".bz-shell-details button", "Hide"));
+    act(() => press(container, "main button", "Details"));
     const shown = [regions(container)];
-    act(() => press(container, ".bz-shell-bar button", "Details"));
+    act(() => press(container, "main button", "Details"));
     shown.push(regions(container));
     expect(shown).toEqual([
       ["nav:Rail", "main:", "button:Details"],
@@ -925,7 +924,7 @@ describe("the shell's layout", () => {
 
   it("opens an agent's Details in place of its terminal when compact, and Close brings that back", () => {
     resize(390, 844);
-    const { container } = openShell("/agents/a", OPENS_DETAILS);
+    const { container } = openShell("/agents/a", SCREENS);
     const seen = () => [
       [...container.querySelectorAll("main, aside")].map((e) => e.tagName),
       said(document.activeElement),
@@ -957,24 +956,28 @@ describe("the shell's layout", () => {
     resize(390, 844);
     const plain = everywhere({ centre: () => createElement(DetailsButton) });
     expect(
-      [OPENS_DETAILS, plain].map(
+      [SCREENS, plain].map(
         (screens) => openShell("/tasks", screens).container.querySelectorAll("main button").length,
       ),
     ).toEqual([1, 0]);
   });
 
-  it("leaves Details to the shell's own button at every size but compact", () => {
+  it("draws a screen's line over the screen and Details, but in the screen when compact", () => {
     resize(1280, 800);
-    const { container } = openShell("/agents/a", OPENS_DETAILS);
-    const counts = [container.querySelectorAll("main button").length];
-    act(() => resize(390, 844));
-    counts.push(container.querySelectorAll("main button").length);
-    expect(counts).toEqual([0, 1]);
+    const props = { theme: "dark" as const, children: "lark-3" };
+    const line = createElement(ScreenLine, props);
+    openShell("/agents/a", everywhere({ centre: () => line, details: named }));
+    const seen = [1280, 1000, 700, 390].map((width) => {
+      act(() => resize(width, 844));
+      return document.querySelector("main [data-terminal]")?.parentElement?.className;
+    });
+    const over = "bz-shell-line";
+    expect(seen).toEqual([over, over, over, "bz-shell-centre"]);
   });
 
   it("shows an agent's terminal again after its Details, a move away and a move back", () => {
     resize(390, 844);
-    const { container } = openShell("/agents/a", OPENS_DETAILS);
+    const { container } = openShell("/agents/a", SCREENS);
     act(() => press(container, "main button", "Details"));
     const shown = [container.querySelector("aside") !== null];
     act(() => navigate({ name: "agent", id: "b" }));
@@ -997,9 +1000,9 @@ describe("the shell's layout", () => {
     },
   );
 
-  it("opens no sheet when a compact window showing Details grows", () => {
+  it("doesn't cover the screen when a compact window showing Details grows", () => {
     resize(390, 844);
-    const { container } = openShell("/agents/a", OPENS_DETAILS);
+    const { container } = openShell("/agents/a", SCREENS);
     act(() => press(container, "main button", "Details"));
     const shown = [container.querySelector("aside") !== null];
     act(() => resize(1000, 800));
@@ -1023,7 +1026,7 @@ describe("the shell's layout", () => {
   it("keeps the fleet's drawer closed after a move away and a move back", () => {
     resize(700, 800);
     const { container } = openShell("/agents/a");
-    act(() => press(container, ".bz-shell-strip button", "Fleet"));
+    act(() => press(container, ".bz-shell-top button", "Fleet"));
     const shown = [document.querySelector(".bz-shell-rail") !== null];
     act(() => navigate({ name: "agent", id: "b" }));
     act(() => navigate({ name: "agent", id: "a" }));
@@ -1031,14 +1034,14 @@ describe("the shell's layout", () => {
     expect(shown).toEqual([true, false]);
   });
 
-  it("hands Details the route the page is at, in its panel and in its sheet", () => {
+  it("hands Details the route the page is at, beside the screen and over it", () => {
     resize(1280, 800);
     const { container } = openShell("/agents/a");
     const shown = [inDetails()];
     act(() => navigate({ name: "agent", id: "b" }));
     shown.push(inDetails());
     act(() => resize(1000, 800));
-    act(() => press(container, ".bz-shell-bar button", "Details"));
+    act(() => press(container, "main button", "Details"));
     shown.push(inDetails());
     expect(shown).toEqual([
       '{"name":"agent","id":"a"}',
@@ -1057,7 +1060,7 @@ describe("the shell's layout", () => {
     expect(found).toEqual([[], [], [], []]);
   });
 
-  it("draws no rail, strip or button for one at any size with a top bar, for a screen without it", () => {
+  it("draws no rail or button for one at any size with a top bar, for a screen without it", () => {
     const { container } = openShell("/settings", RAIL_LESS);
     const found = [1280, 1000, 700].map((width) => {
       act(() => resize(width, 800));
@@ -1081,24 +1084,30 @@ describe("the shell's layout", () => {
     shown.push(visit());
     expect(shown).toEqual([
       [["main:"], ["nav:Rail", "main:"]],
-      [["main:"], ["main:", "button:Fleet"]],
+      [["main:"], ["button:Fleet", "main:"]],
     ]);
   });
 
-  it("moves focus to what undoes hiding or showing large's Details, not to the page", () => {
+  it("gives focus in large's Details to their button as it hides them, and leaves it elsewhere", () => {
     resize(1280, 800);
     const { container } = openShell("/tasks");
-    act(() => press(container, ".bz-shell-details button", "Hide"));
-    const focused = [said(document.activeElement)];
-    act(() => press(container, ".bz-shell-bar button", "Details"));
-    focused.push(said(document.activeElement));
-    expect(focused).toEqual(["Details", "Hide"]);
+    const seen = [".bz-shell-rail", ".bz-shell-details"].map((at) => {
+      act(() => container.querySelector<HTMLElement>(at)?.focus());
+      act(() => press(container, "main button", "Details"));
+      const { activeElement } = document;
+      act(() => press(container, "main button", "Details"));
+      return [activeElement?.tagName, said(activeElement)];
+    });
+    expect(seen).toEqual([
+      ["NAV", ""],
+      ["BUTTON", "Details"],
+    ]);
   });
 
   it("keeps large's Details hidden across a move and a change of class and back", () => {
     resize(1280, 800);
     const { container } = openShell("/tasks");
-    act(() => press(container, ".bz-shell-details button", "Hide"));
+    act(() => press(container, "main button", "Details"));
     act(() => navigate({ name: "settings" }));
     act(() => resize(1000, 800));
     act(() => resize(1280, 800));
@@ -1177,6 +1186,17 @@ const place = () => [
   document.activeElement?.classList.contains("xterm-helper-textarea"),
 ];
 
+/** Shows or hides Details by their key. */
+const flipDetails = () => chord("KeyB", "B", { alt: true });
+
+/** Opens an agent's terminal in a window of `width`, with its Details shown or not. */
+function openBeside(width: number, { details }: { details: boolean }) {
+  resize(width, 800);
+  const { container } = openShell("/agents/a1", TERMINALS);
+  if ((container.querySelector("aside") !== null) !== details) flipDetails();
+  return container;
+}
+
 /** The titles of the sheets open in the page, leaving out one sliding away as it closes. */
 const sheets = () =>
   [...document.querySelectorAll(".sheet:not([data-exiting]) [role=dialog]")].map(
@@ -1214,7 +1234,7 @@ describe("a whole-page message in the shell", () => {
 
   it.each([
     ["beside it", 1280, "aside:Details"],
-    ["in a sheet", 1000, "button:Details"],
+    ["over it", 1000, "button:Details"],
   ])("has no Details %s, nor a way to them, and the next screen has its own", (_, width, way) => {
     resize(width, 800);
     const { container } = openShell("/settings", MIXED);
@@ -1231,8 +1251,8 @@ describe("a whole-page message in the shell", () => {
   it("is gone back to on a phone from Details that have nothing left to show", () => {
     resize(390, 844);
     const { container } = openShell("/tasks", {
-      ...OPENS_DETAILS,
-      tasks: { ...OPENS_DETAILS.tasks, details: () => createElement(Going) },
+      ...SCREENS,
+      tasks: { ...SCREENS.tasks, details: () => createElement(Going) },
     });
     act(() => press(container, "main button", "Details"));
     const seen = [regions(container).includes("main:")];
@@ -1281,7 +1301,7 @@ describe("the shell's keys", () => {
     chord("KeyB", "B");
     shown.push(regions(container));
     expect(shown).toEqual([
-      ["main:", "button:Fleet", "aside:Details"],
+      ["button:Fleet", "main:", "aside:Details"],
       ["nav:Rail", "main:", "aside:Details"],
     ]);
   });
@@ -1295,14 +1315,14 @@ describe("the shell's keys", () => {
     const found = [regions(container)];
     act(() => navigate({ name: "tasks" }));
     found.push(regions(container));
-    expect(found).toEqual([["main:"], ["main:", "button:Fleet"]]);
+    expect(found).toEqual([["main:"], ["button:Fleet", "main:"]]);
   });
 
-  it("shows a hidden rail again from over the centre", () => {
+  it("shows a hidden rail again from the top bar", () => {
     resize(1000, 800);
     const { container } = openShell("/tasks");
     chord("KeyB", "B");
-    act(() => press(container, ".bz-shell-bar button", "Fleet"));
+    act(() => press(container, ".bz-shell-top button", "Fleet"));
     expect(regions(container)).toEqual(["nav:Rail", "main:", "button:Details"]);
   });
 
@@ -1313,7 +1333,7 @@ describe("the shell's keys", () => {
     expect(anywhere("nav:Rail")).toEqual(["nav:Rail"]);
   });
 
-  it("hides large's Details on Mod+Alt+B, and opens its sheet below large", () => {
+  it("hides large's Details on Mod+Alt+B, and opens them over the screen below large", () => {
     resize(1280, 800);
     const { container } = openShell("/tasks");
     chord("KeyB", "B", { alt: true });
@@ -1344,7 +1364,7 @@ describe("the shell's keys", () => {
     expect(window.location.pathname).toBe(`/agents/${wireId("agent", 1)}`);
   });
 
-  it("closes the drawer, the sheet and the list on the key that opened each", () => {
+  it("closes the drawer and the list on the key that opened each", () => {
     resize(700, 800);
     openShell("/tasks");
     const seen: string[][] = [];
@@ -1352,21 +1372,17 @@ describe("the shell's keys", () => {
     seen.push(sheets());
     chord("KeyB", "B");
     seen.push(sheets());
-    chord("KeyB", "B", { alt: true });
-    seen.push(sheets());
-    chord("KeyB", "B", { alt: true });
-    seen.push(sheets());
     chord("Slash", "?");
     seen.push(sheets());
     chord("Slash", "?");
     seen.push(sheets());
-    expect(seen).toEqual([["Fleet"], [], ["Details"], [], ["Keyboard shortcuts"], []]);
+    expect(seen).toEqual([["Fleet"], [], ["Keyboard shortcuts"], []]);
   });
 
-  it("leaves focus on the strip's Fleet button for the list opened from the drawer to give back", () => {
+  it("leaves focus on the Fleet button for the list opened from the drawer to give back", () => {
     resize(700, 800);
     const { container } = openShell("/tasks", SCREENS, createElement(Headed));
-    act(() => press(container, ".bz-shell-strip button", "Fleet"));
+    act(() => press(container, ".bz-shell-top button", "Fleet"));
     act(() => press(document.body, ".bz-shell-rail button", "Keys"));
     expect([said(document.activeElement), sheets()]).toEqual(["Fleet", ["Keyboard shortcuts"]]);
   });
@@ -1383,7 +1399,7 @@ describe("the shell's keys", () => {
     expect([regions(container)[0], sheets()]).toEqual(["nav:Rail", ["Keyboard shortcuts"]]);
   });
 
-  it("gives focus back to the strip's Fleet button once Mod+B closes the drawer it opened", () => {
+  it("gives focus back to the Fleet button once Mod+B closes the drawer it opened", () => {
     resize(700, 800);
     openShell("/tasks");
     chord("KeyB", "B");
@@ -1570,6 +1586,50 @@ describe("the page's own keys", () => {
     expect([before, sheets(), place()]).toEqual([["Fleet"], [], ["/agents/a1", true]]);
   });
 
+  it.each([700, 1000, 1280])(
+    "leaves typing in the terminal as Details open and close, and gives it back from in them, %i wide",
+    (width) => {
+      const container = openBeside(width, { details: false });
+      const details = () => container.querySelector<HTMLElement>("aside");
+      act(() => container.querySelector("textarea")?.focus());
+      const enter = () => act(() => details()?.focus());
+      const steps = [flipDetails, flipDetails, flipDetails, enter, flipDetails];
+      const seen = steps.map((step) => {
+        step();
+        return [details() !== null, place()[1]];
+      });
+      expect(seen).toEqual([
+        [true, true],
+        [false, true],
+        [true, true],
+        [true, false],
+        [false, true],
+      ]);
+    },
+  );
+
+  it.each([700, 1000, 1280])(
+    "has Details next after the line with their button, before the terminal, %i wide",
+    (width) => {
+      const container = openBeside(width, { details: true });
+      const order = [...container.querySelectorAll(".bz-shell-line, aside, textarea")];
+      expect(order.map(({ tagName }) => tagName)).toEqual(["DIV", "ASIDE", "TEXTAREA"]);
+    },
+  );
+
+  it("closes Details over the screen and goes to the terminal on one Escape", () => {
+    resize(1000, 800);
+    openShell("/agents/a1", TERMINALS);
+    chord("KeyB", "B", { alt: true });
+    const before = [anywhere("aside:Details").length, ...place()];
+    pressKey("Escape");
+    expect([before, anywhere("aside:Details"), place()]).toEqual([
+      [1, "/agents/a1", false],
+      [],
+      ["/agents/a1", true],
+    ]);
+  });
+
   it("only closes medium's drawer on its Close button", async () => {
     resize(700, 800);
     openShell("/agents/a1", TERMINALS);
@@ -1592,7 +1652,7 @@ describe("the page's own keys", () => {
     await act(async () => {});
     const closed = [sheets(), place()];
     // The closed list gives focus back in a browser; in happy-dom its filter keeps it.
-    act(() => document.querySelector<HTMLElement>(".bz-shell-strip button")?.focus());
+    act(() => document.querySelector<HTMLElement>(".bz-shell-top button")?.focus());
     pressKey("Escape");
     expect([closed, place()]).toEqual([
       [[], ["/agents/a1", false]],
@@ -1750,33 +1810,32 @@ describe("the shell's focus", () => {
   it("leaves focus on a control a move keeps", () => {
     resize(1280, 800);
     const { container } = openShell("/tasks");
-    act(() => container.querySelector<HTMLElement>(".bz-shell-details button")?.focus());
+    act(() => container.querySelector<HTMLElement>(".bz-shell-top button")?.focus());
     act(() => navigate({ name: "settings" }));
-    expect(focused()).toBe("Hide");
+    expect(focused()).toBe("Fleet");
   });
 
-  it("puts focus on the centre when the sheet that held it is no longer drawn", async () => {
-    resize(1000, 800);
-    const { container } = openShell("/tasks");
-    act(() => press(container, ".bz-shell-bar button", "Details"));
-    act(() => document.querySelector<HTMLElement>('.sheet [role="dialog"]')?.focus());
-    const seen = [document.activeElement?.getAttribute("role")];
-    act(() => resize(1280, 800));
-    await settle();
-    seen.push(focused());
-    expect(seen).toEqual(["dialog", "centre"]);
-  });
+  it.each([
+    ["the centre", SCREENS, "centre"],
+    ["the screen's scroll pane", PANED, "pane"],
+  ])(
+    "puts focus on %s when the Details that held it are no longer drawn",
+    async (_, screens, at) => {
+      resize(1280, 800);
+      const { container } = openShell("/tasks", screens);
+      act(() => container.querySelector<HTMLElement>(".bz-shell-details")?.focus());
+      const before = document.activeElement?.getAttribute("aria-label");
+      act(() => resize(1000, 800));
+      await settle();
+      expect([before, focused()]).toEqual(["Details", at]);
+    },
+  );
 
-  it("puts focus on the screen's scroll pane when the sheet that held it is no longer drawn", async () => {
-    resize(1000, 800);
-    const { container } = openShell("/tasks", PANED);
-    act(() => press(container, ".bz-shell-bar button", "Details"));
-    act(() => document.querySelector<HTMLElement>('.sheet [role="dialog"]')?.focus());
-    const seen = [document.activeElement?.getAttribute("role")];
-    act(() => resize(1280, 800));
-    await settle();
-    seen.push(focused());
-    expect(seen).toEqual(["dialog", "pane"]);
+  it("lands on the centre, not on what scrolls in the Details beside it", () => {
+    resize(1280, 800);
+    openShell("/tasks", everywhere({ centre: named, details: inPane }));
+    act(() => navigate({ name: "settings" }));
+    expect(focused()).toBe("centre");
   });
 
   it("puts focus on the centre when F6 comes to it on a screen with no scroll pane", () => {

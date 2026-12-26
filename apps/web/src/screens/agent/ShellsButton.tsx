@@ -1,16 +1,22 @@
-import { ToggleButton } from "@bazhen/web-ui/ToggleButton.tsx";
-import "./dock.css";
+import type { Ref } from "react";
+import { PanelButton } from "../../shell/PanelButton.tsx";
 
 export type ShellsButtonProps = {
   /** How many shells the agent has, listed or not. */
   count: number;
   shown: boolean;
   onToggle: () => void;
+  ref?: Ref<HTMLButtonElement>;
 };
 
-/** Shows and hides an agent's shells, from its head. */
-export const ShellsButton = ({ count, shown, onToggle }: ShellsButtonProps) => (
-  <span className="shells-button">
-    <ToggleButton isSelected={shown} onChange={onToggle}>{`Shells ${count}`}</ToggleButton>
-  </span>
+/** Shows and hides an agent's shells, from its line. */
+export const ShellsButton = ({ count, shown, onToggle, ref }: ShellsButtonProps) => (
+  <PanelButton
+    panel="Shells"
+    label={`Shells ${count}`}
+    action="dock.toggle"
+    isOpen={shown}
+    onToggle={onToggle}
+    ref={ref}
+  />
 );

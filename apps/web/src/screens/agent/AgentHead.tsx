@@ -3,10 +3,13 @@ import { lampOf } from "../fleet/line.ts";
 import { TerminalHead, type TerminalHeadProps } from "../terminal-head/TerminalHead.tsx";
 import { type AgentSummary, subtitleOf } from "./agent.ts";
 
-export type AgentHeadProps = { agent: AgentSummary } & Pick<TerminalHeadProps, "driven" | "action">;
+export type AgentHeadProps = { agent: AgentSummary } & Pick<
+  TerminalHeadProps,
+  "driven" | "drivenRef" | "action"
+>;
 
-/** The strip over an agent's terminal: its lamp, its name, and where and as what it works. */
-export function AgentHead({ agent, driven = null, action }: AgentHeadProps) {
+/** The line over an agent's terminal: its lamp, its name, and where and as what it works. */
+export function AgentHead({ agent, driven = null, drivenRef, action }: AgentHeadProps) {
   const { lamp, word } = lampOf({ ...agent, startPhase: agent.starting?.phase ?? null });
   return (
     <TerminalHead
@@ -16,6 +19,7 @@ export function AgentHead({ agent, driven = null, action }: AgentHeadProps) {
       said={saidAgent(agent.label)}
       subtitle={subtitleOf(agent)}
       driven={driven}
+      drivenRef={drivenRef}
       action={action}
     />
   );

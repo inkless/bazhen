@@ -357,29 +357,21 @@ for (const { name, options, insets } of DEVICES.slice(0, 2)) {
   });
 }
 
-test("the fleet's drawer and Details' sheet keep clear of the screen's edges", async ({
+test("the fleet's drawer, and Details over the screen, keep clear of the screen's edges", async ({
   browser,
 }) => {
   const insets = { top: 24, right: 40, bottom: 20, left: 40 };
   const page = await newPage(browser, touch(700, 900), insets);
   await page.goto(appPage(await agentPath(page)));
-  const strip = page.getByRole("navigation", { name: "Agents" });
-  await strip.getByRole("button", { name: "Fleet" }).click();
+  await page.getByRole("banner").getByRole("button", { name: "Fleet" }).click();
   const drawer = page.getByRole("dialog", { name: "Fleet" });
   await expect(page.getByRole("dialog", { name: "Fleet" })).toBeVisible();
   await fillPanes(page);
   expect(await drawnOutside(page, insets)).toEqual([]);
-  // Beside the strip, not over it.
-  await expect
-    .poll(async () => {
-      const [beside, opened] = await Promise.all([strip.boundingBox(), drawer.boundingBox()]);
-      return Math.round((opened?.x ?? 0) - ((beside?.x ?? 0) + (beside?.width ?? 0)));
-    })
-    .toBe(0);
   await page.keyboard.press("Escape");
   await expect(drawer).toHaveCount(0);
   await page.keyboard.press("Control+Shift+Alt+KeyB");
-  await expect(page.getByRole("dialog", { name: "Details" })).toBeVisible();
+  await expect(page.getByRole("complementary", { name: "Details" })).toBeVisible();
   await fillPanes(page);
   expect(await drawnOutside(page, insets)).toEqual([]);
   await page.context().close();

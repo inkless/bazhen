@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { NOW, ago } from "../shells/shells.fixture.ts";
 import { StreamsContext } from "../../terminal/streams.ts";
 import { fakeStreams } from "../../terminal/terminal.fixture.ts";
+import { ScreenLine } from "../../shell/ScreenLine.tsx";
+import { AgentHead } from "./AgentHead.tsx";
 import { AgentTabs } from "./AgentTabs.tsx";
 import { AgentWell } from "./AgentWell.tsx";
 import { agentSummary } from "./agent.fixture.ts";
@@ -79,15 +81,19 @@ function Room({
       onMove={() => setPosition((was) => (was === "right" ? "bottom" : "right"))}
       expanded={expanded}
       onExpand={() => setExpanded((was) => !was)}
-      onHide={() => setShown(false)}
     />
   );
   return (
     <StreamsContext value={streams}>
-      <div className="agent-room" style={{ maxWidth: width, height }}>
-        <DockedRoom dock={shown ? dock : null} position={position} expanded={expanded}>
-          <AgentWell agent={agentSummary()} theme={theme} terminal={TERMINAL} action={button} />
-        </DockedRoom>
+      <div style={{ display: "flex", flexDirection: "column", maxWidth: width, height }}>
+        <ScreenLine theme={theme}>
+          <AgentHead agent={agentSummary()} action={button} />
+        </ScreenLine>
+        <div className="agent-room">
+          <DockedRoom dock={shown ? dock : null} position={position} expanded={expanded}>
+            <AgentWell agent={agentSummary()} theme={theme} terminal={TERMINAL} drivenAt={null} />
+          </DockedRoom>
+        </div>
       </div>
     </StreamsContext>
   );
@@ -200,6 +206,7 @@ function Phone({ theme = "dark", shells = PAIR, picked: first }: PhoneProps) {
           onNew={nothing}
           opening={false}
           terminal={<AgentWell agent={agent} theme={theme} terminal={TERMINAL} />}
+          isOnlyLine
         />
       </div>
     </StreamsContext>

@@ -56,9 +56,12 @@
   }
 }
 
-/* The page may be in the other theme, so the buttons over a terminal take the terminal's colours. A
-   toggle has its own, for when it is on. */
-[data-terminal] :is(.terminal-head, .tab-bar) .button:not(:where(.toggle-button)) {
+.terminal-head-driven:empty {
+  display: none;
+}
+
+/* The page may be in the other theme, so the buttons over a terminal take the terminal's colours. */
+[data-terminal] :is(.terminal-head, .tab-bar) .button {
   flex: none;
   border-color: var(--color-terminal-line-strong);
   color: var(--color-terminal-text);
@@ -69,8 +72,14 @@
   border-color: transparent;
 }
 
-[data-terminal] :is(.terminal-head, .tab-bar) .button[data-hovered]:not(:where([data-selected])) {
+[data-terminal] :is(.terminal-head, .tab-bar) .button[data-hovered] {
   background: var(--color-terminal-hover);
+}
+
+[data-terminal] :is(.terminal-head, .tab-bar) .button[aria-pressed="true"] {
+  border-color: transparent;
+  background: var(--selection-ground);
+  color: var(--color-terminal-bright);
 }
 
 /* The page may be in the other theme, whose tones are too faint on this one. */

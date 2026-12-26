@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { DetailsButton } from "../../shell/DetailsButton.tsx";
 import { useAppKey } from "../../shell/keys/AppKeys.tsx";
 import { useProjectName } from "../../shell/project.tsx";
 import { navigate } from "../../shell/router.tsx";
+import { ScreenLine } from "../../shell/ScreenLine.tsx";
 import type { SizeClass } from "../../shell/Shell.tsx";
 import { focusTerminal, inputOf, pressesNow } from "../../shell/terminal-focus.ts";
 import { AgentLabel, agentLabel } from "../../subjects/agent-name.tsx";
@@ -15,6 +17,7 @@ import { useLastRoom } from "../../terminal/last-room.ts";
 import { useClock } from "../live.ts";
 import { useShellAttempts, useShellClose } from "../shells/close.ts";
 import { useOffers } from "../shells/offers.ts";
+import { AgentHead } from "./AgentHead.tsx";
 import { AgentTabs } from "./AgentTabs.tsx";
 import { AgentWell } from "./AgentWell.tsx";
 import { type ReadAgent, openTerminal, summaryOf } from "./agent.ts";
@@ -110,17 +113,11 @@ function useNewShell({ card }: ReadAgent, opens: Opening) {
   return { opening, open };
 }
 
-/**
- * Hides the dock with `hide`. Focus in it goes to the agent's terminal, or to the button that shows
- * the dock again where the agent has none.
- */
-function hideDock(hide: () => void) {
-  const room = document.activeElement?.closest(".dock")?.parentElement;
-  flushSync(hide);
-  if (!room) return;
-  const agents = terminalInput(room);
+/** Puts focus in the agent's terminal in `room`, its dock hidden, or on `button` if it has none. */
+function focusAgent(room: HTMLElement | null, button: HTMLElement | null) {
+  const agents = room && terminalInput(room);
   if (agents !== null) focusTerminal(() => agents);
-  else room.querySelector<HTMLElement>(".shells-button button")?.focus();
+  else button?.focus();
 }
 
 /** Puts focus in what `room` shows once its shell `closed` has gone: the next, or the agent's. */
@@ -214,8 +211,15 @@ function SizedRoom({ agent, size, now }: AgentRoomProps) {
     const id = shell ?? openTerminal(card)?.id;
     if (id !== undefined) focusTerminal(() => inputOf(id));
   };
-  const toggle = () => {
-    if (!hidden) return hideDock(() => arrange({ hidden: true }));
+  const shellsButton = useRef<HTMLButtonElement>(null);
+  /** A press of the button that hides the dock goes back to the agent, as its key does from a shell. */
+  const toggle = (isPress: boolean) => {
+    if (!hidden) {
+      const leaves = isPress || document.activeElement?.closest(".dock") != null;
+      flushSync(() => arrange({ hidden: true }));
+      if (leaves) focusAgent(element.current, shellsButton.current);
+      return;
+    }
     arrange({ hidden: false });
     const first = shownShell(shells, picked);
     if (first !== undefined) focusIn(first.id);
@@ -232,12 +236,18 @@ function SizedRoom({ agent, size, now }: AgentRoomProps) {
   useAppKey("shell.previous", tabs.length > 1 ? step(-1) : undefined);
   useAppKey("shell.next", tabs.length > 1 ? step(1) : undefined);
   useAppKey("shell.new", onNew);
-  useAppKey("dock.toggle", tabbed ? undefined : toggle);
+  useAppKey("dock.toggle", tabbed ? undefined : () => toggle(false));
 
   const projectNameOf = useProjectName();
   const summary = summaryOf(agent, projectNameOf(agent.card.project));
   const ofShells = { shells, unlisted, picked, now: clock, closedAt, pending, onOffer, onNew };
-  const well = { agent: summary, theme: card.theme, terminal: openTerminal(card) };
+  const [drivenAt, setDrivenAt] = useState<HTMLElement | null>(null);
+  const well = {
+    agent: summary,
+    theme: card.theme,
+    terminal: openTerminal(card),
+    ...(!compact && { drivenAt }),
+  };
   const { position, expanded } = layout;
   const beside = room?.fit === "beside";
   const inTabs = () => (
@@ -251,6 +261,7 @@ function SizedRoom({ agent, size, now }: AgentRoomProps) {
       onClose={onClose}
       onLeave={(id) => focusNext(element.current, id)}
       terminal={<AgentWell {...well} />}
+      isOnlyLine={compact}
     />
   );
   const inDock = (only: Typing) => (
@@ -276,25 +287,45 @@ function SizedRoom({ agent, size, now }: AgentRoomProps) {
             }
             expanded={expanded}
             onExpand={() => arrange({ expanded: !expanded })}
-            onHide={toggle}
           />
         )
       }
     >
-      <AgentWell
-        {...well}
-        action={<ShellsButton count={count} shown={!hidden} onToggle={toggle} />}
-      />
+      <AgentWell {...well} />
     </DockedRoom>
   );
+  const line = (
+    <ScreenLine theme={card.theme}>
+      <AgentHead
+        agent={summary}
+        drivenRef={setDrivenAt}
+        action={
+          <>
+            {!tabbed && (
+              <ShellsButton
+                count={count}
+                shown={!hidden}
+                onToggle={() => toggle(true)}
+                ref={shellsButton}
+              />
+            )}
+            <DetailsButton />
+          </>
+        }
+      />
+    </ScreenLine>
+  );
   return (
-    <div
-      ref={element}
-      className="agent-room"
-      data-agent={card.id}
-      data-key-bar={touch || undefined}
-    >
-      {tabbed ? inTabs() : room !== null && inDock(room.only)}
-    </div>
+    <>
+      {!compact && line}
+      <div
+        ref={element}
+        className="agent-room"
+        data-agent={card.id}
+        data-key-bar={touch || undefined}
+      >
+        {tabbed ? inTabs() : room !== null && inDock(room.only)}
+      </div>
+    </>
   );
 }

@@ -1,8 +1,8 @@
 /* The regions by size class (docs/app-architecture.md §7), at the mockup's widths: layout
-   constants, not tokens. The fleet rail is 340px when large and 312px when expanded; Details
-   beside the work 372px until resized; where they are panels, either can be hidden. Below large, Details is a
-   420px sheet; below expanded, the rail is a 344px drawer too, opened from a 76px strip it sits
-   beside; compact is one column of tabs. */
+   constants, not tokens. The fleet rail is 340px when large and 312px when expanded, and can be
+   hidden; medium has it in a 344px drawer. A screen with Details has its line over both; under it
+   they are beside the screen when large, 372px until resized, and else 420px over its end. Compact is
+   one column of tabs. */
 /* The page is the part of the window the user sees, and the document never scrolls: a soft
    keyboard shortens it (`--app-top`, `--app-height`, from script) rather than covering it, and
    only a region whose content is longer than it scrolls, inside itself. */
@@ -43,13 +43,11 @@ body {
 }
 
 /* Regions beside each other: only the outermost are at the screen's sides. */
-.bz-shell > :is(.bz-shell-rail, .bz-shell-strip),
-.bz-shell > .bz-shell-centre:has(~ .bz-shell-details) {
+.bz-shell > .bz-shell-rail {
   --edge-right: 0px;
 }
 
-.bz-shell > .bz-shell-details,
-.bz-shell > :is(.bz-shell-rail, .bz-shell-strip) ~ .bz-shell-centre {
+.bz-shell > .bz-shell-rail ~ .bz-shell-centre {
   --edge-left: 0px;
 }
 
@@ -58,47 +56,17 @@ body {
   grid-template-rows: 56px minmax(0, 1fr);
 }
 
-.bz-shell[data-size="large"] {
-  grid-template-columns: calc(340px + var(--edge-left)) minmax(0, 1fr) calc(
-      var(--details-width) + var(--edge-right)
-    );
-}
-
-.bz-shell[data-size="large"][data-details="hidden"] {
+.bz-shell[data-size="large"]:not([data-rail="hidden"]) {
   grid-template-columns: calc(340px + var(--edge-left)) minmax(0, 1fr);
 }
 
-.bz-shell[data-size="expanded"] {
+.bz-shell[data-size="expanded"]:not([data-rail="hidden"]) {
   grid-template-columns: calc(312px + var(--edge-left)) minmax(0, 1fr);
 }
 
-/* A rail that is hidden, or that the screen goes without, gives its column to the centre. */
-.bz-shell[data-size="large"][data-rail="hidden"] {
-  grid-template-columns: minmax(0, 1fr) calc(var(--details-width) + var(--edge-right));
-}
-
-.bz-shell[data-size="large"][data-rail="hidden"][data-details="hidden"],
-.bz-shell[data-size="expanded"][data-rail="hidden"] {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.bz-shell[data-size="medium"]:not([data-rail="hidden"]) {
-  grid-template-columns: calc(76px + var(--edge-left)) minmax(0, 1fr);
-}
-
-/* The app's two sheets, whose overlay sits outside the frame, known by what they hold: the fleet's
-   drawer, beside the strip, and Details. */
+/* The fleet's drawer, whose overlay sits outside the frame, known by what it holds. */
 .sheet:has(.bz-shell-rail) {
-  inline-size: min(344px, calc(100% - 76px - var(--edge-left)));
-  margin-inline-start: calc(76px + var(--edge-left));
-}
-
-.sheet:has(.bz-shell-rail) .sheet-content {
-  padding-left: 0;
-}
-
-.sheet:has(.bz-shell-details) {
-  inline-size: min(420px, 100%);
+  inline-size: min(344px + var(--edge-left), 100%);
 }
 
 /* The rail fills its drawer, so its lists scroll inside it and what is over them stays in view, as they do
@@ -133,11 +101,11 @@ body {
   margin-inline-start: auto;
 }
 
-/* A medium window at its narrowest has no room for these beside the project; the hints are still
+/* A medium window at its narrowest has no room for these beside the fleet and the project; the hints are still
    read out, and in the shortcut list. */
 .bz-shell[data-size="medium"]
   .bz-shell-top
-  :is(.bz-shell-name, .button-kbd, .bz-shell-top-key, .bz-shell-top-mark) {
+  :is(.bz-shell-mark, .bz-shell-name, .button-kbd, .bz-shell-top-key, .bz-shell-top-mark) {
   display: none;
 }
 
@@ -189,12 +157,37 @@ body {
   margin-inline-start: auto;
 }
 
-.bz-shell-bar {
+/* A terminal's line, over the screen and its Details. It keeps its height while the screen loads and
+   has none to draw, so that nothing under it moves as it comes. */
+.bz-shell-line {
+  --edge-bottom: 0px;
+  flex: none;
+  min-block-size: var(--terminal-head-height);
+}
+
+.bz-shell-line[hidden] {
+  display: none;
+}
+
+.bz-shell-under-line {
+  position: relative;
   display: flex;
-  justify-content: space-between;
-  gap: var(--space-8);
-  padding-block: var(--space-8);
-  padding-inline: calc(var(--space-8) + var(--edge-left)) calc(var(--space-8) + var(--edge-right));
+  flex: 1;
+  isolation: isolate;
+  min-block-size: 0;
+  /* Details slide in from past its end. */
+  overflow: clip;
+}
+
+/* A stack of its own, so that nothing in the screen is drawn over Details. */
+.bz-shell-screen {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  isolation: isolate;
+  min-inline-size: 0;
+  min-block-size: 0;
+  overflow: auto;
 }
 
 .bz-shell-rail {
@@ -206,9 +199,41 @@ body {
   position: relative;
   display: flex;
   flex-direction: column;
+  box-sizing: border-box;
   min-block-size: 0;
   padding: 0 var(--edge-right) var(--edge-bottom) var(--edge-left);
   border-inline-start: 1px solid var(--color-border);
+}
+
+.bz-shell[data-size="large"] .bz-shell-details ~ .bz-shell-screen {
+  --edge-right: 0px;
+}
+
+.bz-shell-under-line > .bz-shell-details {
+  --edge-left: 0px;
+}
+
+.bz-shell[data-size="large"] .bz-shell-details {
+  flex: none;
+  order: 1;
+  inline-size: calc(var(--details-width) + var(--edge-right));
+}
+
+.bz-shell:is([data-size="expanded"], [data-size="medium"]) .bz-shell-details {
+  position: absolute;
+  z-index: 1;
+  inset-block: 0;
+  inset-inline-end: 0;
+  inline-size: min(420px + var(--edge-right), 100%);
+  background: var(--elevation-0-surface);
+  box-shadow: var(--elevation-drawer-shadow-right);
+  animation: bz-shell-details-in var(--duration-normal) var(--easing-enter);
+}
+
+@keyframes bz-shell-details-in {
+  from {
+    transform: translateX(100%);
+  }
 }
 
 /* What the screen puts in Details, scrolling under its head. */
@@ -234,22 +259,6 @@ body {
   margin: 0;
   font: var(--typography-body-strong);
   letter-spacing: var(--typography-body-strong-letter-spacing);
-}
-
-.bz-shell-strip {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-4);
-  padding: var(--space-8) 0 calc(var(--space-8) + var(--edge-bottom)) var(--edge-left);
-  background: var(--color-surface-rail);
-  border-inline-end: 1px solid var(--color-border);
-}
-
-.bz-shell-strip .button {
-  inline-size: 60px;
-  min-block-size: 44px;
-  padding-inline: 0;
 }
 
 .bz-shell-rail {
@@ -371,18 +380,16 @@ body {
   padding: 0 var(--edge-right) var(--edge-bottom) var(--edge-left);
 }
 
-.bz-shell-centre:has([data-terminal])
-  > :not([data-terminal], :has([data-terminal]), .bz-shell-bar, .bz-shell-banner-slot) {
+:is(.bz-shell-centre, .bz-shell-screen):has([data-terminal])
+  > :not([data-terminal], :has([data-terminal]), .bz-shell-under-line, .bz-shell-banner-slot) {
   margin-inline: var(--edge-left) var(--edge-right);
 }
 
 :is(
     .bz-shell-centre:not(:has([data-terminal])),
     .bz-shell-rail,
-    .bz-shell-strip,
     .bz-shell-details,
     .bz-shell-top,
-    .bz-shell-bar,
     .bz-shell-banner
   )
   > *,

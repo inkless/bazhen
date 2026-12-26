@@ -42,6 +42,15 @@ describe("AgentWell", () => {
     ]).toEqual(["agent lark-3, lost", "Lost its terminal."]);
   });
 
+  it("draws no head of its own under a line drawn elsewhere", () => {
+    const agent = agentSummary();
+    const { box } = draw(AgentWell, { agent, theme: "dark", terminal: null, drivenAt: null });
+    expect([box.querySelector("h1"), box.querySelector(".agent-well-title")?.textContent]).toEqual([
+      null,
+      "No terminal yet.",
+    ]);
+  });
+
   it("says so for one that runs but has no terminal yet", () => {
     const { box } = draw(AgentWell, { agent: agentSummary(), theme: "dark", terminal: null });
     expect(box.querySelector(".agent-well-title")?.textContent).toBe("No terminal yet.");

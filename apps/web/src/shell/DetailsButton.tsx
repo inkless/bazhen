@@ -1,24 +1,38 @@
 import { Button } from "@bazhen/web-ui/Button.tsx";
 import { createContext, type RefObject, use } from "react";
+import { PanelButton } from "./PanelButton.tsx";
 
-/** What a compact window's screen opens its Details with. */
+/** What a screen opens its Details with. */
 export interface DetailsDoor {
-  readonly open: () => void;
-  /** The button, which focus goes back to when Details closes. */
+  /** Whether they are open beside or over the screen; absent where they take its place. */
+  readonly isOpen?: boolean;
+  /** Opens them, or closes them where they are open. */
+  readonly press: () => void;
   readonly button: RefObject<HTMLButtonElement | null>;
 }
 
-/** Given only where the screen itself has to draw the way to its Details. */
+/** Given to a screen that has Details, to draw the way to them on its terminal's line. */
 export const DetailsContext = createContext<DetailsDoor | null>(null);
 
-/** Opens Details from a terminal's own line in a compact window; nothing at any other size. */
+/** Shows and hides Details from a terminal's line; nothing on a screen without any. */
 export function DetailsButton() {
   const door = use(DetailsContext);
-  return (
-    door !== null && (
-      <Button size="sm" ref={door.button} onPress={door.open}>
+  if (door === null) return null;
+  const { isOpen, press, button } = door;
+  if (isOpen === undefined) {
+    return (
+      <Button size="sm" ref={button} onPress={press}>
         Details
       </Button>
-    )
+    );
+  }
+  return (
+    <PanelButton
+      panel="Details"
+      action="details.toggle"
+      isOpen={isOpen}
+      onToggle={press}
+      ref={button}
+    />
   );
 }
