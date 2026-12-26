@@ -913,9 +913,12 @@ each other's way; nothing keeps an agent in it.
 A worktree stays until it is taken away. `bazhen worktrees list` shows each one and what keeps it,
 and `bazhen worktrees remove LK-214` takes the task's away, and its branch with it, once no agent is
 open there, everything in it is committed and the repository's main branch has it, squashed or not.
-Otherwise it says what would be lost and leaves it all as it is. An agent can remove only the
-worktree of agents it launched. `--force`, which only you may give, removes the folder with what is
-in it, though not while an agent is open there, and leaves a branch whose commits main doesn't have.
+Otherwise it says what would be lost and leaves it all as it is. Files git ignores go with the
+folder and it doesn't say so: what a build left, but also an `.env` an agent wrote there. Only those
+`.worktreeinclude` names keep it, while they differ from the ones in the repository's own folder. An
+agent can remove only the worktree of agents it launched. `--force`, which only you may give,
+removes the folder with what is in it, though not while an agent is open there, and leaves a branch
+whose commits main doesn't have.
 
 Claude Code and Codex ask before they first work in a repository you haven't told them to trust, in a
 worktree or not. The agent waits at that question in its terminal, shown as starting, until you
