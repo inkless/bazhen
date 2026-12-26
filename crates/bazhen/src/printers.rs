@@ -7,7 +7,7 @@ use bazhen_protocol::ids::{AgentId, TaskId};
 use bazhen_protocol::mail::AttentionState;
 use bazhen_protocol::names::Role;
 use bazhen_protocol::roles::RolesResponse;
-use bazhen_protocol::short_ids::called;
+use bazhen_protocol::short_ids::{ShortId, called};
 use bazhen_protocol::tasks::{Assignment, AssignmentState, Task, TaskDetail, TaskNote, TaskState};
 use bazhen_protocol::text::{literal, note_escaped, quote_note};
 
@@ -102,12 +102,14 @@ pub(crate) fn fleet(s: &StateSnapshot, now_ms: i64) -> Vec<FleetAgent> {
             headline: a.headline.as_ref().map(|h| FleetHeadline {
                 text: h.text.clone(),
                 task_id: h.task_id.clone(),
+                short_id: short_id(s, &h.task_id),
                 age_seconds: age_seconds(&h.at, now_ms),
             }),
             tasks: active_for(s, a.id.as_str())
                 .into_iter()
                 .map(|t| FleetTask {
                     task_id: t.task_id.clone(),
+                    short_id: short_id(s, &t.task_id),
                     assignment_id: t.id.clone(),
                     role: t.role.clone(),
                 })
@@ -233,6 +235,11 @@ fn id_shown(task: &Task) -> String {
     called(task.short_id.as_ref(), &task.id)
 }
 
+/// The short id of the task `id`; none for a task without, or one `s` doesn't have.
+fn short_id(s: &StateSnapshot, id: &TaskId) -> Option<ShortId> {
+    s.tasks.iter().find(|t| t.id == *id)?.short_id.clone()
+}
+
 /// The id of the task `id` as [`id_shown`] gives it, the long one for a task `s` doesn't have.
 pub(crate) fn task_shown(s: &StateSnapshot, id: &TaskId) -> String {
     (s.tasks.iter().find(|t| t.id == *id)).map_or_else(|| id.to_string(), id_shown)
@@ -312,9 +319,10 @@ pub(crate) fn show_task(d: &TaskDetail, s: &StateSnapshot) -> String {
         .map_or_else(String::new, |p| format!("; project: {}", printable(p)));
     let put_off = if d.put_off { "; put off" } else { "" };
     let mut lines = vec![
-        d.short_id.as_ref().map_or_else(
-            || format!("{}  {}", d.id, literal(&d.title)),
-            |short| format!("{short}  {}  {}", literal(&d.title), d.id),
+        format!(
+            "{}  {}",
+            called(d.short_id.as_ref(), &d.id),
+            literal(&d.title)
         ),
         format!(
             "state: {}; owner: {owner}{parent}{project}{put_off}",
@@ -339,12 +347,7 @@ pub(crate) fn show_task(d: &TaskDetail, s: &StateSnapshot) -> String {
             let reason = a.end_reason.map_or("?", |r| r.as_str());
             format!("ended ({reason})")
         };
-        lines.push(format!(
-            "  {}  {} {}  {state}",
-            a.id,
-            a.role,
-            shown(s, &a.agent_id)
-        ));
+        lines.push(format!("  {} {}  {state}", a.role, shown(s, &a.agent_id)));
     }
     for t in &d.subtasks {
         lines.push(format!(

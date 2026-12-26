@@ -21,6 +21,7 @@ use crate::args::Parsed;
 use crate::call::{CALL, Daemon, Failed, START};
 use crate::fmt::{encode_uri_component, printable};
 use crate::out::Out;
+use crate::target::without_at;
 use crate::tasks::{Step, Stop, agent_ref, key, need, new_name, start_dir, usage};
 use crate::{AGENTS_USAGE, Exit};
 
@@ -645,6 +646,7 @@ fn signal_named(given: &str) -> Step<Signal> {
 /// agent had may be another's now. A name is matched as the daemon matches one, ignoring ASCII
 /// case.
 pub(crate) fn find<'s>(state: &'s StateSnapshot, given: &str) -> Step<&'s Agent> {
+    let name = without_at(given);
     state
         .agents
         .iter()
@@ -653,7 +655,7 @@ pub(crate) fn find<'s>(state: &'s StateSnapshot, given: &str) -> Step<&'s Agent>
             state
                 .agents
                 .iter()
-                .find(|a| a.name.eq_ignore_ascii_case(given) && !a.state.ended())
+                .find(|a| a.name.eq_ignore_ascii_case(name) && !a.state.ended())
         })
         .ok_or_else(|| Stop::Refused(format!("the daemon has no agent {}", printable(given))))
 }

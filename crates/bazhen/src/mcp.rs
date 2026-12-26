@@ -392,7 +392,7 @@ const SPECS: [(&str, &str, &[Param], &[&str]); 20] = [
                 "to",
                 Text,
                 true,
-                "me for the human, or an agent's name or id; an agent named me by its id",
+                "me for the human, or an agent's name or id; an agent named me as @me, or by its id",
             ),
         ],
         &[],

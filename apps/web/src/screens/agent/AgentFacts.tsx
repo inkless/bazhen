@@ -3,7 +3,7 @@ import type { AgentState, HarnessId } from "@bazhen/protocol/web";
 import type { ReactNode } from "react";
 import { RouteLink } from "../../shell/router.tsx";
 import { taskRoute } from "../../shell/routes.ts";
-import { AgentLabel, atName } from "../../subjects/agent-name.tsx";
+import { AgentLabel } from "../../subjects/agent-name.tsx";
 import { AttachCommand } from "../attach/AttachCommand.tsx";
 import { contextTone, since } from "../fleet/line.ts";
 import { harnessName, roleName } from "./agent.ts";
@@ -11,7 +11,10 @@ import { RenameAgent, type RenameAgentProps } from "./RenameAgent.tsx";
 
 export type AgentFactsProps = {
   agent: {
+    /** What it was named; empty for one with no name. */
     name: string;
+    /** What a screen calls it. */
+    label: string;
     state: AgentState;
     harness: HarnessId;
     /** The launcher in `config.toml` it was started through; null for none. */
@@ -54,10 +57,15 @@ export function AgentFacts({ agent, now, onRename }: AgentFactsProps) {
       <Fact name="Name">
         {onRename === undefined ? (
           <span className="agent-name-shown">
-            <AgentLabel label={atName(agent.name)} />
+            <AgentLabel label={agent.label} />
           </span>
         ) : (
-          <RenameAgent name={agent.name} harness={agent.harness} onRename={onRename} />
+          <RenameAgent
+            name={agent.name}
+            called={agent.label}
+            harness={agent.harness}
+            onRename={onRename}
+          />
         )}
       </Fact>
       {agent.tasks.map((task) => (

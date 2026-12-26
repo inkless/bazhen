@@ -2,6 +2,7 @@
 //! by its own id.
 
 use bazhen_protocol::agents::{Agent, StateSnapshot};
+use bazhen_protocol::names::AgentName;
 
 /// What a target names, as the daemon's state shows it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -35,12 +36,26 @@ pub(crate) fn named(state: &StateSnapshot, target: &str) -> Option<Named> {
         })
 }
 
-/// The agent `target` names in `state`, by its name, its id or its terminal's.
+/// `given`, an agent as the command line names one, without the `@` its name may be written with, as
+/// in `@LK-201`.
+pub(crate) fn without_at(given: &str) -> &str {
+    given
+        .strip_prefix('@')
+        .filter(|name| AgentName::parse(name).is_ok())
+        .unwrap_or(given)
+}
+
+/// The agent `target` names in `state`: by its id or its terminal's, else by the name of one not
+/// ended, else by that of one that has, as an ended agent's name may be another's now.
 pub(crate) fn agent_named<'a>(state: &'a StateSnapshot, target: &str) -> Option<&'a Agent> {
-    state.agents.iter().find(|a| {
-        a.id.as_str() == target
-            || a.name.eq_ignore_ascii_case(target)
-            || a.terminal_id.as_ref().is_some_and(|t| t.as_str() == target)
+    let name = without_at(target);
+    let by_id = state.agents.iter().find(|a| {
+        a.id.as_str() == target || a.terminal_id.as_ref().is_some_and(|t| t.as_str() == target)
+    });
+    by_id.or_else(|| {
+        (state.agents.iter())
+            .filter(|a| a.name.eq_ignore_ascii_case(name))
+            .min_by_key(|a| a.state.ended())
     })
 }
 

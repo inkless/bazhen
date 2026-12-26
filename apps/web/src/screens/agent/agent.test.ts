@@ -21,6 +21,15 @@ describe("subtitleOf", () => {
 });
 
 describe("summaryOf", () => {
+  it("calls an agent by its name after an @, and one with no name by its project", () => {
+    const rest = { live: wireLive(), attentionCount: 0, shells: [], shellCount: 0 };
+    const labels = ["LK-214", ""].map(
+      (name) =>
+        summaryOf({ ...rest, messages: [], messageCount: 0, card: wireCard({ name }) }).label,
+    );
+    expect(labels).toEqual(["@LK-214", `lark (${wireId("agent", 1).slice(-6)})`]);
+  });
+
   it("takes the agent's role from its label", () => {
     const rest = {
       live: wireLive(),

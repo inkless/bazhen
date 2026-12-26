@@ -843,15 +843,16 @@ when it is made, however it is made, and keeps it: its project's letters, taken 
 name until you choose others with `bazhen projects prefix`, and the project's next number. A task in
 no project starts with `T`.
 
-`<agent>` is an agent's name or its id. Every agent has a name, unique among those not closed or
-failed: the one it was launched with (`--name`), or `<project>-<n>`, or its folder's name in place of
-the project's for one in no project, whose number is never given twice. A project of 1 to 4 letters gives `<project>-agent-<n>` instead, so that no such name is also
-a task's short id. An agent started on a task is named by the task's short id alone, as `LK-214`:
-while another agent has that name, the task can't be started until you close that one or rename it.
-No new agent can be named `me`, `lead`, `no` or `approver`, whatever the case, as they mean
-something else in `answers.toml`; one that has such a name keeps it. Claude Code shows it as its
-session's name, which keeps the old one after a rename until the agent next starts. Mail stays with
-the agent's id, which a rename doesn't change.
+`<agent>` is an agent's name, with an `@` before it or not, as `@LK-214`, or its id. Every agent has
+a name, unique among those not closed or failed: the one it was launched with (`--name`), or
+`<project>-<n>`, or its folder's name in place of the project's for one in no project, whose number
+is never given twice. A project of 1 to 4 letters gives `<project>-agent-<n>` instead, so that no
+such name is also a task's short id. An agent started on a task is named by the task's short id
+alone, as `LK-214`: while another agent has that name, the task can't be started until you close
+that one or rename it. No new agent can be named `me`, `lead`, `no` or `approver`, whatever the
+case, as they mean something else in `answers.toml`; one that has such a name keeps it. Claude Code
+shows it as its session's name, which keeps the old one after a rename until the agent next starts.
+Mail stays with the agent's id, which a rename doesn't change.
 
 An agent's question goes to whoever gave it the task, unless your
 [lists](#who-is-asked) say otherwise. When that is another agent, it gets the
@@ -862,7 +863,7 @@ it started or one it ever gave work, directly or through others. The agent asked
 question on. With `me` it reaches you at once, and that agent may still answer. With another agent,
 that one answers instead, in the time that was left; never the asker, nor one it started or ever gave
 work. An agent the asker gave work since can pass the question only to you. `me` always means you
-here: an agent of that name is given by its id.
+here: an agent of that name is given as `@me`, or by its id.
 
 An agent whose turn is over is woken by its mail: the answer to a question it escalated, word that
 you dismissed that question or opened it again, another agent's message, or a note it sends itself.

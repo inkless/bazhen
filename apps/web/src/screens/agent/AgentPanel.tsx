@@ -3,6 +3,7 @@ import { ErrorState } from "@bazhen/web-ui/ErrorState.tsx";
 import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
 import { useHost } from "../../host/hooks.ts";
 import { useAgentMail } from "../../subjects/agent-mail.ts";
+import { agentLabel } from "../../subjects/agent-name.tsx";
 import { type ShellRow, useAgent } from "../../subjects/agent.ts";
 import { useTasksHeld } from "../../subjects/fleet.ts";
 import { useLaunchers } from "../../subjects/launchers.ts";
@@ -66,6 +67,7 @@ function Panel({ agent, now, gone }: PanelProps) {
     <AgentDetails
       agent={{
         name: card.name,
+        label: agentLabel(card, false),
         state: card.state,
         harness: card.harness,
         launcher: card.launcher,

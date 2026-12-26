@@ -4,7 +4,7 @@ import { useAppKey } from "../../shell/keys/AppKeys.tsx";
 import { navigate } from "../../shell/router.tsx";
 import type { SizeClass } from "../../shell/Shell.tsx";
 import { focusTerminal, inputOf, opensFocused, pressesNow } from "../../shell/terminal-focus.ts";
-import { AgentLabel, atName } from "../../subjects/agent-name.tsx";
+import { AgentLabel, agentLabel } from "../../subjects/agent-name.tsx";
 import { useAwaitShell, useDock } from "../../subjects/dock.ts";
 import { refusalOf } from "../../subjects/refusal.ts";
 import { type HowOpened, useShellActions } from "../../subjects/shells.ts";
@@ -97,7 +97,12 @@ function useNewShell({ card }: ReadAgent, opens: Opening) {
       asked.current = undefined;
       opened(id);
     };
-    attempt("Opening a shell", <AgentLabel label={atName(card.name)} />, post, () => undefined)
+    attempt(
+      "Opening a shell",
+      <AgentLabel label={agentLabel(card, false)} />,
+      post,
+      () => undefined,
+    )
       .catch(() => undefined)
       .finally(() => setOpening(false));
   };

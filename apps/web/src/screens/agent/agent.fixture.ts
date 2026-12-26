@@ -5,7 +5,7 @@ import type { AgentDetailsProps } from "./AgentDetails.tsx";
 
 /** A worker at work in a project, or what `over` makes of it. */
 export const agentSummary = (over: Partial<AgentSummary> = {}): AgentSummary => ({
-  name: "lark-3",
+  label: "@lark-3",
   state: "running",
   activity: "working",
   needsYou: false,
@@ -48,6 +48,7 @@ export function agentDetails(
   return {
     agent: {
       name: "lark-3",
+      label: "@lark-3",
       state: "running",
       harness: "claude-code",
       launcher: null,

@@ -9,7 +9,7 @@ afterEach(clear);
 
 /** What closing lark-3 with its shells is given. */
 const closing = (over: Pick<CloseAgentProps, "onClose">): CloseAgentProps => ({
-  agent: { name: "lark-3", state: "running" },
+  agent: { label: "@lark-3", state: "running" },
   shells: SHELLS,
   unlisted: 0,
   found: [],

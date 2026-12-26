@@ -1,17 +1,19 @@
 //! `bazhen agents` and `agents whoami`: the live fleet at a glance and for a program, and who the
 //! agent running a command is, as the daemon takes it.
 
-use bazhen::bazhen_protocol::agents;
 use bazhen::bazhen_protocol::text::literal;
+use bazhen::bazhen_protocol::{agents, mail, shells, terminals, waits};
 use serde_json::{Value, json};
 
 use crate::support::fixtures::{
-    AGENT, OTHER, TASK, TASK2, THIRD, agent, ago, assigned, snapshot, task,
+    AGENT, MSG, OTHER, TASK, TASK2, THIRD, agent, ago, assigned, snapshot, task,
 };
 use crate::support::{Ran, Res, Scene};
 
 const FOURTH: &str = "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6cad";
 const FIFTH: &str = "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6cbd";
+const TASK3: &str = "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c9d";
+const TERM: &str = "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c75";
 const THREAD: &str = "01a1e0f0-593e-7ae1-9d31-000000000001";
 const AS_AGENT: &[(&str, &str)] = &[("BAZHEN_AGENT_ID", AGENT)];
 const NOT_RUNNING: &str = "bazhen is not running; start it with `bazhen start`\n";
@@ -208,8 +210,12 @@ fn json_gives_a_program_each_live_agents_signal_listening_headline_tasks_and_ope
         &s,
         json!({
             "agents": [agent(AGENT, "dev-27", busy), agent(OTHER, "gone", json!({ "state": "closed" }))],
-            "tasks": [task(TASK, "t", json!({}))],
-            "assignments": [assigned(TASK, AGENT, json!({})), assigned(TASK2, AGENT, json!({ "state": "ended" }))],
+            "tasks": [task(TASK, "t", json!({ "shortId": "LK-214" }))],
+            "assignments": [
+                assigned(TASK, AGENT, json!({})),
+                assigned(TASK2, AGENT, json!({ "state": "ended" })),
+                assigned(TASK3, AGENT, json!({})),
+            ],
             "attention": [item(open, "open"), item("attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d", "closed")],
         }),
     )?;
@@ -231,8 +237,11 @@ fn json_gives_a_program_each_live_agents_signal_listening_headline_tasks_and_ope
             "cwd": "/work", "launchedBy": OTHER,
             "signal": { "value": "working", "source": "native", "ageSeconds": null },
             "listening": true,
-            "headline": { "text": "Halfway through the tests.", "taskId": TASK, "ageSeconds": null },
-            "tasks": [{ "taskId": TASK, "assignmentId": assigned(TASK, AGENT, json!({}))["id"], "role": "worker" }],
+            "headline": { "text": "Halfway through the tests.", "taskId": TASK, "shortId": "LK-214", "ageSeconds": null },
+            "tasks": [
+                { "taskId": TASK, "shortId": "LK-214", "assignmentId": assigned(TASK, AGENT, json!({}))["id"], "role": "worker" },
+                { "taskId": TASK3, "assignmentId": assigned(TASK3, AGENT, json!({}))["id"], "role": "worker" },
+            ],
             "attention": [{ "id": open, "kind": "approval" }],
         }])
     );
@@ -493,6 +502,86 @@ fn json_is_for_agents_only() -> Res<()> {
         ran.stderr.contains("--json is for agents"),
         "{}",
         ran.stderr
+    );
+    Ok(())
+}
+
+/// An agent named as the task it is on, and one with no name.
+fn named_as_its_task(s: &Scene) -> Res<()> {
+    state(
+        s,
+        json!({ "agents": [
+            agent(OTHER, "", json!({ "generation": 1, "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c76" })),
+            agent(AGENT, "LK-201", json!({ "generation": 3, "terminalId": TERM })),
+        ] }),
+    )
+}
+
+#[test]
+fn every_command_that_takes_an_agent_takes_its_name_with_an_at_sign_but_no_sign_alone_or_before_an_id()
+-> Res<()> {
+    let s = Scene::new()?;
+    named_as_its_task(&s)?;
+    let did = json!({ "agentId": AGENT, "eventIds": [3] });
+    s.daemon
+        .answer::<agents::AgentCommandResponse>("POST /v1/agents/LK-201/rename", did.clone())?
+        .answer::<agents::AgentCommandResponse>(&format!("POST /v1/agents/{AGENT}/close"), did)?
+        .answer::<mail::SendMessageResponse>(
+            "POST /v1/agents/LK-201/messages",
+            json!({ "messageId": MSG, "eventIds": [1] }),
+        )?
+        .answer::<waits::WaitResponse>(
+            "POST /v1/waits",
+            json!({ "verdict": "met", "said": "LK-201 is running" }),
+        )?
+        .answer::<shells::ShellCommandResponse>(
+            "POST /v1/shells",
+            json!({ "terminalId": TERM, "eventIds": [5] }),
+        )?
+        .answer::<terminals::TerminalScreen>(
+            &format!("GET /v1/terminals/{TERM}/screen?history=0"),
+            json!({ "text": "done\n", "history": 0 }),
+        )?;
+    let said = [
+        &["agents", "rename", "@LK-201", "docs"][..],
+        &["agents", "close", "@lk-201"],
+        &["agents", "send", "@LK-201", "hi"],
+        &["agents", "wait", "@LK-201", "running"],
+        &["shells", "open", "@LK-201"],
+        &["terminals", "screen", "@LK-201"],
+    ]
+    .map(|argv| s.bazhen(argv).map(|ran| ran.stdout + &ran.stderr));
+    assert_eq!(
+        said.into_iter().collect::<Res<Vec<_>>>()?,
+        [
+            "renamed LK-201 to docs\n".to_owned(),
+            format!("closed LK-201 ({AGENT})\n"),
+            format!("sent {MSG} to LK-201\n"),
+            "LK-201 is running\n".to_owned(),
+            format!("opened {TERM} beside LK-201 ({AGENT})\n"),
+            "done\n".to_owned(),
+        ]
+    );
+    let id = format!("@{AGENT}");
+    let refused = [
+        &["agents", "close", "@"][..],
+        &["agents", "close", &id],
+        &["agents", "wait", "@", "running"],
+        &["terminals", "screen", "@"],
+    ]
+    .map(|argv| s.bazhen(argv).map(|ran| ran.stderr));
+    let first: Vec<String> = refused
+        .into_iter()
+        .map(|ran| ran.map(|said| said.lines().next().unwrap_or_default().to_owned()))
+        .collect::<Res<_>>()?;
+    assert_eq!(
+        first,
+        [
+            "not an agent's name or id: @".to_owned(),
+            format!("not an agent's name or id: {id}"),
+            "the daemon has no agent @".to_owned(),
+            "no agent, shell or terminal is named @".to_owned(),
+        ]
     );
     Ok(())
 }

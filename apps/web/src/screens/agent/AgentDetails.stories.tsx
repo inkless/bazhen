@@ -20,6 +20,7 @@ export const Reported = () => (
     {...agentDetails({
       agent: {
         name: "LK-214",
+        label: "@LK-214",
         tasks: [
           { taskId: "task_1", shortId: "LK-214", title: "Sync conflicts resolve without a reload" },
         ],
@@ -35,6 +36,7 @@ export const Unreported = () => (
     {...agentDetails({
       agent: {
         name: "scratch",
+        label: "@scratch",
         state: "starting",
         model: null,
         role: null,
@@ -107,4 +109,9 @@ export const NoMessages = () => (
   <Pressed names={["Agent messages none"]}>
     <Panel {...agentDetails()} />
   </Pressed>
+);
+
+/** An agent with no name, called by its project. */
+export const Nameless = () => (
+  <Panel {...agentDetails({ agent: { name: "", label: "lark (3f9a2c)" } })} />
 );

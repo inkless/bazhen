@@ -290,8 +290,8 @@ fn escalates_sends_by_name_renames_and_notes_with_the_fleet_told_in_the_system_p
         let on_it = daemon.started("noted", "claude-code", "worker")?;
         let (worker, noted) = (on_it.id().to_owned(), on_it.task);
         let escalated = escalate(&daemon, &worker)?;
-        // By name, which the rename below changes.
-        let to = daemon.name_of(&lead)?;
+        // By name, which the rename below changes, as a screen draws it.
+        let to = format!("@{}", daemon.name_of(&lead)?);
         let sent = daemon.as_agent(&worker, &["agents", "send", &to, "Is", "it", "green?"])?;
         let message = printed_after(&sent.out(), "sent ")?;
         let queued_for = daemon
@@ -320,15 +320,7 @@ fn escalates_sends_by_name_renames_and_notes_with_the_fleet_told_in_the_system_p
             .into_iter()
             .find(|a| a.id.as_str() == worker)
             .and_then(|a| a.headline)
-            .map(|h| (h.text, h.task_id));
-        let noted = (daemon.state()?.tasks.into_iter())
-            .find(|t| {
-                t.short_id
-                    .as_ref()
-                    .is_some_and(|short| short.to_string() == noted)
-            })
-            .ok_or("no noted task")?
-            .id;
+            .map(|h| (h.text, h.short_id.map(|short| short.to_string())));
         let pinged = daemon.as_agent(
             &lead,
             &[
@@ -371,7 +363,7 @@ fn escalates_sends_by_name_renames_and_notes_with_the_fleet_told_in_the_system_p
             ((Some(0), true), (Some(0), true), true),
             (
                 Some(0),
-                Some(("Halfway there.".to_owned(), noted)),
+                Some(("Halfway there.".to_owned(), Some(noted))),
                 Some(0),
                 true
             ),
