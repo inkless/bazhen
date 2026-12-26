@@ -9,6 +9,7 @@ mod devices;
 mod direct;
 mod doctor;
 mod events;
+mod instructions;
 mod lifecycle;
 mod mcp;
 mod projects;
