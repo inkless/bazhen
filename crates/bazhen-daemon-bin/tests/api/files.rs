@@ -8,7 +8,7 @@ use std::time::{Duration, SystemTime};
 
 use bazhen_protocol::folders::FolderFiles;
 use bazhen_protocol::tasks::TaskDetail;
-use bazhen_work::NotebookFile;
+use bazhen_work::{Notebook, NotebookFile};
 
 use crate::support::{Daemon, Reply, Res, UP, wait_within};
 
@@ -269,6 +269,50 @@ fn answers_a_notebook_file_to_the_human_alone_and_no_such_file_alike_for_none_an
     assert_eq!(refusals, [(); 4].map(|()| (404, "no such file".to_owned())));
     assert_eq!(on_the_phone, 200);
     assert_eq!(refused.map(|reply| reply.status), [403; 2]);
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn lists_the_whole_notebook_to_the_human_alone_at_addresses_that_open_those_very_files() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let (daemon, root) = serving(0o755).unwrap();
+    let given = daemon.started("task", "claude-code", "worker").unwrap();
+    let shown = get(&daemon, &format!("/v1/tasks/{}", given.task)).unwrap();
+    let folder = PathBuf::from(shown.json::<TaskDetail>().unwrap().folder.unwrap());
+    fs::write(folder.join("a b#c%2ed?.md"), "TASK").unwrap();
+    symlink(daemon.in_work("secret.txt"), folder.join("out.txt")).unwrap();
+    symlink(daemon.in_work("."), root.join("beyond")).unwrap();
+    let listed: Notebook = get(&daemon, "/v1/notebook").unwrap().json().unwrap();
+    let mut opened: Vec<_> = listed
+        .folders
+        .iter()
+        .flat_map(|folder| folder.files.iter().map(move |file| (folder, file)))
+        .map(|(folder, file)| {
+            let read = get(&daemon, &format!("/v1/files/{}", file.address)).unwrap();
+            let short_id = folder.task.as_ref().and_then(|task| task.short_id.as_ref());
+            let task = short_id.map(ToString::to_string);
+            (task, file.path.as_str(), read.status, read.text())
+        })
+        .collect();
+    opened.sort();
+    let token = daemon.token_of(given.id()).unwrap();
+    let as_agent = [("bazhen-agent-token", token.as_str())];
+    let refused = daemon
+        .call_with("GET", "/v1/notebook", &as_agent, None::<&()>)
+        .unwrap();
+    assert_eq!(
+        opened,
+        [
+            (None, "plan.md", 200, "PLAN".to_owned()),
+            (
+                Some(given.task.clone()),
+                "a b#c%2ed?.md",
+                200,
+                "TASK".to_owned()
+            ),
+        ]
+    );
+    assert_eq!((listed.more, refused.status), (false, 403));
 }
 
 /// The folders beside `notes/`'s files that hold a copy with `text` in it.

@@ -63,6 +63,10 @@ pub(crate) fn routes(core: RouteCore) -> Routes {
             get(crate::agent_files::files).with_state(core.clone()),
         )
         .both(
+            "/notebook",
+            get(crate::whole_notebook::all).with_state(core.clone()),
+        )
+        .both(
             "/notebook/{*path}",
             get(crate::notebook_file::file).with_state(core.clone()),
         )

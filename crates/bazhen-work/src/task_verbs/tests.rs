@@ -32,6 +32,7 @@ mod subtasks;
 mod texts;
 mod views;
 mod wait;
+mod whole_notebook;
 mod worktrees;
 
 /// The daemon, its store opened with the work layer, and the handle the layer's routes are given.
