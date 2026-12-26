@@ -21,6 +21,7 @@ use serde::Serialize;
 use crate::Store;
 use crate::agent_events::AgentChange;
 use crate::events::{AppendError, NewEvent, OnceError, Reads, Writer};
+use crate::terminals::OPEN_STATES;
 
 /// The states an agent has ended in, which no rename changes.
 pub(crate) const ENDED: [&str; 2] = ["closed", "failed"];
@@ -372,6 +373,52 @@ impl Reads<'_> {
         )
     }
 
+    /// Who is in `folder` or below it: each agent launched there that isn't closed or failed, by
+    /// name, as it can be resumed there, then each open shell that opened there or was last seen
+    /// there.
+    ///
+    /// # Errors
+    ///
+    /// `SQLite`'s.
+    pub fn who_is_in(self, folder: &str) -> rusqlite::Result<InFolder> {
+        let below =
+            |cwd: &str| format!("({cwd} = ?1 OR substr({cwd}, 1, length(?1) + 1) = ?1 || '/')");
+        let listed = |sql: &str| -> rusqlite::Result<Vec<String>> {
+            let mut found = self.0.prepare(sql)?;
+            let found = found.query_map([folder], |row| row.get(0))?;
+            found.collect()
+        };
+        Ok(InFolder {
+            agents: listed(&format!(
+                "SELECT coalesce(name, id) FROM agent_sessions
+                  WHERE {} AND state NOT IN ('closed', 'failed') ORDER BY created_event_id",
+                below("cwd")
+            ))?,
+            shells: listed(&format!(
+                "SELECT coalesce(name, id) FROM terminals
+                  WHERE kind = 'shell' AND state IN {OPEN_STATES} AND ({} OR {})
+                  ORDER BY created_event_id",
+                below("cwd"),
+                below("current_cwd")
+            ))?,
+        })
+    }
+
+    /// Who launched each agent that was ever launched in `folder` or below it, `None` for the
+    /// human.
+    ///
+    /// # Errors
+    ///
+    /// `SQLite`'s.
+    pub fn launchers_in(self, folder: &str) -> rusqlite::Result<Vec<Option<String>>> {
+        let mut found = self.0.prepare(
+            "SELECT DISTINCT launched_by FROM agent_sessions
+              WHERE cwd = ?1 OR substr(cwd, 1, length(?1) + 1) = ?1 || '/' ORDER BY 1",
+        )?;
+        let found = found.query_map([folder], |row| row.get(0))?;
+        found.collect()
+    }
+
     /// The folder below `folder` that an agent was last launched in.
     ///
     /// # Errors
@@ -645,6 +692,13 @@ impl Reads<'_> {
         let mut found = rows.query([key])?;
         found.next()?.map(|row| row.get(0)).transpose()
     }
+}
+
+/// Who is in a folder, by name, or by id where one has none.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct InFolder {
+    pub agents: Vec<String>,
+    pub shells: Vec<String>,
 }
 
 /// How agents used a folder.
@@ -1108,6 +1162,55 @@ mod tests {
                     launcher: None,
                 })),
             )
+        );
+    }
+
+    #[test]
+    fn says_who_is_in_a_folder_and_who_launched_all_that_ever_were() {
+        let dir = TempDir::new("agents-in");
+        let store = store(&dir);
+        for (id, cwd, state, by) in [
+            ("agent_01", "/w/LK-1/app", "running", None),
+            ("agent_02", "/w/LK-1/app/web", "exited", Some("agent_01")),
+            ("agent_03", "/w/LK-1/app", "closed", Some("agent_02")),
+            ("agent_04", "/w/LK-1/app", "failed", Some("agent_01")),
+            ("agent_05", "/w/LK-1/apple", "running", Some("agent_03")),
+        ] {
+            seed(&store, &Agent { id, ..AGENT });
+            store
+                .db
+                .execute(
+                    "UPDATE agent_sessions SET cwd = ?, state = ?, launched_by = ?, name = NULL
+                      WHERE id = ?",
+                    rusqlite::params![cwd, state, by, id],
+                )
+                .unwrap();
+        }
+        for (id, state, cwd, current) in [
+            ("term_1", "running", "/w/LK-1/app", Some("/w")),
+            ("term_2", "exited", "/w", Some("/w/LK-1/app/web")),
+            ("term_3", "closed", "/w/LK-1/app", None),
+            ("term_4", "running", "/w", None),
+        ] {
+            terminal(&store, id, "shell", state, None, None);
+            store
+                .db
+                .execute(
+                    "UPDATE terminals SET cwd = ?, current_cwd = ?, name = NULL WHERE id = ?",
+                    rusqlite::params![cwd, current, id],
+                )
+                .unwrap();
+        }
+        let reads = store.reads();
+        let there = reads.who_is_in("/w/LK-1/app").unwrap();
+        assert_eq!(there.agents, ["agent_01", "agent_02"]);
+        assert_eq!(there.shells, ["term_1", "term_2"]);
+        let launchers = reads.launchers_in("/w/LK-1/app").unwrap();
+        let by = |id: &str| Some(id.to_owned());
+        assert_eq!(launchers, [None, by("agent_01"), by("agent_02")]);
+        assert_eq!(
+            reads.who_is_in("/w/LK-1/ap").unwrap(),
+            crate::InFolder::default()
         );
     }
 
