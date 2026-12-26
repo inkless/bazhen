@@ -152,7 +152,7 @@ pub struct TaskHolder {
     pub agent_id: AgentId,
     #[cfg_attr(
         feature = "schema",
-        schemars(with = "bazhen_protocol::schema::Required<String>")
+        schemars(schema_with = "super::nullable_string_schema")
     )]
     pub preset: Option<String>,
 }

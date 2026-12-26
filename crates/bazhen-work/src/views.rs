@@ -133,6 +133,12 @@ fn short_id_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
     })
 }
 
+/// A string, or null: required, as an `Option`'s own schema isn't.
+#[cfg(feature = "schema")]
+fn nullable_string_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+    schemars::json_schema!({ "type": ["string", "null"] })
+}
+
 /// The short id in columns `at` and `at + 1` of `row`, its prefix and its number; none for a null.
 fn short_id_at(row: &rusqlite::Row<'_>, at: usize) -> rusqlite::Result<Option<ShortId>> {
     let prefix: Option<String> = row.get(at)?;
@@ -169,10 +175,7 @@ pub struct TaskAssignmentRow {
     /// The task's title, cut to [`TITLE_MAX_BYTES`] as [`row_text`] cuts it.
     pub title: String,
     /// The preset the agent holds the task in; null for none.
-    #[cfg_attr(
-        feature = "schema",
-        schemars(with = "bazhen_protocol::schema::Required<String>")
-    )]
+    #[cfg_attr(feature = "schema", schemars(schema_with = "nullable_string_schema"))]
     pub preset: Option<String>,
 }
 
