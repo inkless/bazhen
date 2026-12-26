@@ -39,7 +39,7 @@ pub(crate) fn refusal(err: &AgentError) -> Response {
         AgentError::LaunchFailed { .. } | AgentError::HarnessRefused(_) => {
             (StatusCode::BAD_GATEWAY, ErrorCode::LaunchFailed)
         }
-        AgentError::Unknown(_) | AgentError::NoSession(_) => {
+        AgentError::Unknown(_) | AgentError::NoSession(_) | AgentError::NoWorktree(_) => {
             (StatusCode::NOT_FOUND, ErrorCode::NotFound)
         }
         AgentError::Conflict(_) => (StatusCode::CONFLICT, ErrorCode::Conflict),
@@ -59,7 +59,7 @@ pub(crate) fn refusal(err: &AgentError) -> Response {
 }
 
 /// The agents, where this daemon runs any.
-fn agents_of(shared: &Shared) -> Result<&Arc<Agents>, AgentError> {
+pub(crate) fn agents_of(shared: &Shared) -> Result<&Arc<Agents>, AgentError> {
     shared
         .agents
         .as_ref()

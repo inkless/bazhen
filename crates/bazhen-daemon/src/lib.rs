@@ -78,6 +78,7 @@ mod unanswered;
 mod views;
 mod waits;
 mod web;
+mod worktree_routes;
 mod worktrees;
 mod writer;
 

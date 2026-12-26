@@ -893,7 +893,7 @@ never given another task: send it a message, or start a new agent on the new wor
 | `bazhen tasks wait <task> done`                                                    | Wait until the task is done                                                                      |
 | `bazhen agents list [--json]`                                                      | The agents running, by name and id                                                               |
 | `bazhen agents whoami`                                                             | Inside an agent: its name, id, tasks, and whom it reports to on each                             |
-| `bazhen roles`                                                                     | The roles defined, what each hands on, and any role file skipped                                 |
+| `bazhen roles`                                                                     | The roles defined, what each says of itself, and any role file skipped                           |
 | `bazhen agents rename <agent> <name>`                                              | Rename an agent; inside an agent, only itself                                                    |
 | `bazhen agents wait <agent> idle\|ready\|ended\|<state>`                           | Wait until the agent is idle, running, closed or failed, or in a lifecycle state                 |
 | `bazhen agents send <agent> <text>\|--file …`                                      | Message an agent; inside an agent, also itself, as a note                                        |
@@ -913,9 +913,18 @@ that `.worktreeinclude` in the repository's own folder names, in `.gitignore`'s 
 says of the folder is printed, and is the last thing in the agent's prompt. `bazhen projects
 worktrees <project> off` turns this off for a project, and for one start `--no-worktree` does, or
 `--worktree` turns it on. `--from LK-213` starts the new worktree from what is committed in that
-task's, and `--in LK-213` starts the agent in that task's worktree itself, as to review it: only you
-and the agent that owns that task may. An agent starts others in worktrees only of the repository it
-was launched in. A worktree keeps agents out of each other's way; nothing keeps an agent in it.
+task's, and `--in LK-213` starts the agent in that task's worktree itself, as to review it. A
+worktree keeps agents out of each other's way; nothing keeps an agent in it.
+
+A worktree stays until it is taken away. `bazhen worktrees list` shows each one and what keeps it,
+and `bazhen worktrees remove LK-214` takes the task's away, and its branch with it, once no agent is
+open there, everything in it is committed and the repository's main branch has it, squashed or not.
+Otherwise it says what would be lost and leaves it all as it is. Files git ignores go with the
+folder and it doesn't say so: what a build left, but also an `.env` an agent wrote there. Only those
+`.worktreeinclude` names keep it, while they differ from the ones in the repository's own folder. An
+agent can remove only the worktree of agents it launched. `--force`, which only you may give,
+removes the folder with what is in it, though not while an agent is open there, and leaves a branch
+whose commits main doesn't have.
 
 Claude Code and Codex ask before they first work in a repository you haven't told them to trust, in a
 worktree or not. The agent waits at that question in its terminal, shown as starting, until you
@@ -927,10 +936,12 @@ a name, unique among those not closed or failed: the one it was launched with (`
 `<project>-<n>`, or its folder's name in place of the project's for one in no project, whose number
 is never given twice. A project of 1 to 4 letters gives `<project>-agent-<n>` instead, so that no
 such name is also a task's short id. An agent started on a task is named by the task's short id
-alone, as `LK-214`: while another agent has that name, the task can't be started until you close
-that one or rename it. Claude Code shows it as its session's name, which keeps the old one after a
-rename until the agent next starts. Mail stays with the agent's id, which a rename doesn't change.
-The `@` is no part of a name: one typed before a name you give an agent is dropped.
+alone, as `LK-214`: while another agent has that name, no new one is started on the task. If that is
+the agent that was on it last, go on with it, with `bazhen tasks reopen LK-214 --note "<what to
+change>"`, once you have respawned it if it has exited or is lost; else close it or rename it.
+Claude Code shows an agent's name as its session's, which keeps the old one after a rename until the
+agent next starts. Mail stays with the agent's id, which a rename doesn't change. The `@` is no part
+of a name: one typed before a name you give an agent is dropped.
 
 An agent's question to you, with `bazhen inbox escalate`, is in your inbox at once, and your answer
 reaches it as a message. What it asks another agent, such as the one that gave it the task, is an
@@ -951,17 +962,16 @@ A Claude Code agent runs `bazhen agents list`, `agents whoami`, `agents rename`,
 without a permission prompt: the settings it starts with allow them, beside your own, and the daemon
 decides what each agent may do with them: it closes only an agent it launched, and with no option.
 Other `bazhen` commands still ask, the other `agents` verbs among them. It can send any file it can
-read, up to 1 MiB, with `--file` and `--brief-file`, without asking either. An agent launches agents
-(`--launch` on `tasks create` and `tasks start`) only in its own directory or under it, judged by
-where the directory leads, and the daemon records the launch in the directory it judged. The new
-agent is in its task's project, whatever its folder is called: a task an agent makes is in that
-agent's project, or else in its parent's. For a task in no project, it is in the project of the
-agent that starts it, or, when you do, in the project whose folder it starts in or under. An agent
-that messages another with Claude Code's own SendMessage instead of `bazhen agents send` shows the
-message on both agents' pages, as sent and with delivery not tracked: Bazhen sees it leave, never
-arrive. It is matched to the agent whose session answers to the name it was sent to, the name that
-agent was last started with. The web app lists both kinds under Agent messages in an agent's
-Details, with what Bazhen told it, but not what you sent it.
+read, up to 1 MiB, with `--file` and `--brief-file`, without asking either. An agent starts others
+(`--launch` on `tasks create` and `tasks start`) in any folder, as you do, and in its own when it
+names none. The new agent is in its task's project, whatever its folder is called: a task an agent
+makes is in that agent's project, or else in its parent's. For a task in no project, it is in the
+project of the agent that starts it, or, when you do, in the project whose folder it starts in or
+under. An agent that messages another with Claude Code's own SendMessage instead of `bazhen agents
+send` shows the message on both agents' pages, as sent and with delivery not tracked: Bazhen sees it
+leave, never arrive. It is matched to the agent whose session answers to the name it was sent to,
+the name that agent was last started with. The web app lists both kinds under Agent messages in an
+agent's Details, with what Bazhen told it, but not what you sent it.
 
 A Codex agent calls the same verbs as tools (`agents_list`, `tasks_start`, …) of `bazhen mcp`, an
 MCP server Bazhen gives each of its threads: a command in Codex's `workspace-write` sandbox can't
@@ -1015,11 +1025,11 @@ whole answer. A caller may wait on any agent, shell or task it can read in `/v1/
 nothing more than that shows, and may hold up to 64 waits at once. `bazhen shells wait <shell>
 <state>|ended` waits on a shell the same way.
 
-Roles are configuration. Bazhen ships three, lead, worker and reviewer, each a
-Markdown file whose front matter says which roles it may hand on (`grants`), whether a task has
-only one (`singlePerTask`), how many tasks an agent may hold in it at once
-(`maxActiveTasks`), what an agent in it needs (`needs`) and how it is listed (`priority`, `icon`
-and `color`), and whose body is the role's prompt.
+Roles are configuration. Bazhen ships three, lead, worker and reviewer, each a Markdown file whose
+front matter says which roles its brief tells it to hand parts on in (`grants`), whether a task has
+only one (`singlePerTask`), how many tasks an agent may hold in it at once (`maxActiveTasks`), what
+an agent in it needs (`needs`) and how it is listed (`priority`, `icon` and `color`), and whose body
+is the role's prompt.
 `needs: [project]`, the one need there is, keeps the role from an agent in no project: the daemon
 refuses to launch one in it or to give it one, and says how to make or name a project. The built-in lead has it. A file
 `~/.config/bazhen/roles/<role>.md` replaces the built-in of its name whole, or adds a role, and
@@ -1111,22 +1121,22 @@ tools; its Codex thread still opens with one line saying that it belongs to an a
 blank `fleet.md` or `role.md` does the same for the agents it words: their harness is handed no
 instructions, rather than empty ones.
 
-The human starts an agent in any role. As shipped, a lead starts workers, reviewers or other leads,
-and a worker or reviewer starts none; an agent holds the one task it was started on. A task has one
-lead, so a lead starts another lead on a part of its task, with `tasks create --parent <task>
---launch … --role lead`. `coordinator` is an earlier name for lead: an agent that holds it has a
-lead's say, and no one is given it anew, unless a role file of yours defines it. A `coordinator.md`
-of yours is used as written, but it no
-longer limits an agent that owns a task, which grants what lead grants: to limit that, write
-`lead.md`. `bazhen roles` notes such a file. An agent whose role grants something runs the task: its `done` finishes it. One
-whose role grants nothing finishes it only when no one else is on it, and until then only its own
-part, with its note kept on the task, so a role file that drops a role's grants also takes away its
-say over the task. Closing an agent ends its own work and no one else's: the agents a closed lead
-started stay on their parts, and the agent that leads the task next is mailed when each part is
-done. When the last agent on a task is closed or fails to start, the agent that owns the task is
-mailed that no one is on it, with the command that starts another, unless it closed that agent
-itself. Every agent Bazhen launches is told these commands as it starts, beside its harness's own
-instructions. A finished task shows in the list of tasks.
+You and any running agent may do anything to any task: start a new agent on an open one that nobody
+is on, in any role, make a part of it, finish, cancel or reopen it, note it, link it and say what it
+waits for. Whose job that is, the prompts say, and Bazhen checks only that it fits how the task
+stands: one agent is started on a task at a time, on an open one, and a part is opened again only
+once the task it is part of is open. As shipped, the prompts have a lead start workers, reviewers or
+other leads on parts of its task, and a worker or reviewer keep to its own. `coordinator` is an
+earlier name for lead: an agent that holds it is one, and no one is given it anew, unless a role
+file of yours defines it. A `coordinator.md` of yours is used as written and changes nothing of
+lead: to change that, write `lead.md`. `bazhen roles` notes such a file. `done` finishes the task,
+but from an agent whose role grants nothing it ends only that agent's own part while others are on
+the task, with its note kept on the task. Closing an agent ends its own work and no one else's: the
+agents a closed lead started stay on their parts, and the agent that leads the task next is mailed
+when each part is done. When the last agent on a task is closed or fails to start, the agent that
+owns the task is mailed that no one is on it, with the command that starts another, unless it closed
+that agent itself. Every agent Bazhen launches is told these commands as it starts, beside its
+harness's own instructions. A finished task shows in the list of tasks.
 
 **Who is asking.** Inside an agent, the CLI says which agent it is, by `BAZHEN_AGENT_ID` and the
 token in `BAZHEN_AGENT_AUTH_FILE`, over the daemon's 0600 Unix socket, the one in `BAZHEN_SOCKET`:
@@ -1161,10 +1171,12 @@ The verbs the web client's agent controls use, for a terminal or a script:
 | `bazhen projects prefix <project> <letters>`                                                                                                                      | Choose the 2 to 4 letters its new tasks' short ids start with, as `LK` in `LK-214`; those given stay. Add a project first if it is there only because agents are in it                                                                                                                                                                                            |
 | `bazhen projects worktrees <project> on\|off`                                                                                                                     | Whether each agent started on a task in it gets a git worktree of its own; on until you turn it off, and the worktrees there are stay                                                                                                                                                                                                                             |
 | `bazhen projects forget <project>`                                                                                                                                | Forget a project; its agents, its folder and what is in it stay as they are                                                                                                                                                                                                                                                                                       |
+| `bazhen worktrees [list]`                                                                                                                                         | The worktrees agents were started in, each with its folder and what keeps it from going                                                                                                                                                                                                                                                                           |
+| `bazhen worktrees remove <task> [--force]`                                                                                                                        | Take a task's worktree away, and its branch, where nothing would be lost; `--force` though something would                                                                                                                                                                                                                                                        |
 | `bazhen events follow [--after <event>]`                                                                                                                          | Each event as it happens, until Ctrl-C; it tries again while the daemon is away                                                                                                                                                                                                                                                                                   |
 
-All but `shells list`, which only reads, are yours alone: the daemon refuses them to an agent, and
-the CLI prints its refusal. A command acts on the agent or shell as `/v1/state` shows it at that
+All but `shells list`, which only reads, and the two on worktrees are yours alone: the daemon
+refuses them to an agent, and the CLI prints its refusal. A command acts on the agent or shell as `/v1/state` shows it at that
 moment, by its id; if it moved on before the command arrived, the daemon refuses it as stale and
 the CLI doesn't send it again. Only a start whose call ended unanswered is asked after, as below.
 Each exits 0 when done (or there was nothing to do), 1 when refused, 2 on a

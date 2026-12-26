@@ -843,6 +843,10 @@ const REQUESTS: &[(&str, Check)] = &[
     ("POST /v1/daemon/env", is::<daemon::EnvRefreshRequest>),
     ("POST /v1/approver", is::<programs::SwitchApproverRequest>),
     (
+        "POST /v1/worktrees/*/remove",
+        is::<bazhen::bazhen_protocol::worktrees::RemoveWorktreeRequest>,
+    ),
+    (
         "POST /v1/notices/*/dismiss",
         is::<notices::DismissNoticeRequest>,
     ),

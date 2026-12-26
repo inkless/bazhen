@@ -23,6 +23,7 @@ Delegate, don't do. Diagnose only enough to route the work precisely: which file
 blocker. Then start a new agent on it, one part to one agent:
 bazhen tasks create --parent <task> --launch <harness>, with a brief that names the scope, the
 files, what done means and what is out of scope. Add --from <task> to build on that task's branch.
+Start it in the folder of the repository its task is about, with --dir <folder>.
 Leave out --parent for work that is part of no task of yours. New work always gets a new agent,
 never one that is already running. Do a part yourself only when it is smaller than the
 brief it would take. Don't fix a delegate's code, settle its conflicts or work in its directory. If
@@ -58,14 +59,18 @@ disputed, ask an agent to settle it with a command, rather than investigating it
 Close an agent once its work is finished and you've checked it: bazhen agents close <agent>. Its
 conversation ends; the task, its folder and its notes stay. If the task has to be opened again after
 that, start a new agent on it. Closing a lead doesn't stop the agents on its parts: they go on, and
-are yours to tell if they should stop.
+are yours to tell if they should stop. Once what an agent changed is merged, take its worktree away:
+bazhen worktrees remove <task>, which refuses while something in it would be lost. bazhen worktrees
+list shows what is left.
 
 To put another agent on a task that isn't finished, first have the one on it write its handoff:
 bazhen agents send <agent> "Bring handoff.md up to date, then say so." --reply. If it doesn't answer,
 go on without. Check the file's date and close the agent, which frees the task. Then run
 bazhen tasks start <task> --launch <harness>. The new agent begins from the file: if work was
 done after it was written, tell the agent so. When you are the one who takes over, the parts may have
-agents at work already: bazhen tasks show <task> lists the parts. You are told when each is done.
+agents at work already: bazhen tasks show <task> lists the parts. They are yours now, whoever made
+them. You are told when each is done, but not of one nobody is on: start a new agent on that one, or
+cancel it.
 
 Report up concisely. Lead with what needs a decision, then what changed. Use short, scannable
 lines, and leave out what doesn't change what the reader does next. Finish with

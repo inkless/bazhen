@@ -227,26 +227,6 @@ fn counts_a_task_an_agent_holds_as_coordinator_toward_the_most_a_lead_may_hold()
     );
 }
 
-#[test]
-fn assigns_a_person_s_own_coordinator_with_the_grants_its_file_gives() {
-    let f = fixture();
-    f.role_file(
-        "coordinator",
-        "---\ntitle: Dispatcher\ngrants: [reviewer]\n---\nDispatch it.\n",
-    );
-    let task = made(&f, "o", "b");
-    granted_id(&assign_as(
-        &f,
-        None,
-        &task,
-        "a",
-        f.to.as_str(),
-        "coordinator",
-    ));
-    let asked = |key: &str, role: &str| part_given(&f, &f.to, key, f.peer.as_str(), role, None).0;
-    assert_eq!([asked("d1", "worker"), asked("d2", "reviewer")], [403, 200]);
-}
-
 /// What the layer's key `key` keeps its request as.
 pub(super) fn kept(f: &Fixture, key: &str) -> String {
     let key = format!("layer:work:once:{key}");

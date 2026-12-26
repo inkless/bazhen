@@ -5124,7 +5124,7 @@ mod tests {
     }
 
     #[test]
-    fn refuses_a_launch_by_an_agent_past_its_limits_outside_its_folder_or_out_of_its_mode() {
+    fn refuses_a_launch_by_an_agent_past_its_limits_or_out_of_its_mode() {
         let stub = StubHarness::new(pull());
         let limits = LaunchLimits {
             max_launched: 1,
@@ -5143,10 +5143,6 @@ mod tests {
         let asked = [
             by_it("k-2"),
             Launch {
-                cwd: "~".to_owned(),
-                ..by_it("k-3")
-            },
-            Launch {
                 permission_mode: Some(PermissionMode::AcceptEdits),
                 ..by_it("k-4")
             },
@@ -5159,21 +5155,6 @@ mod tests {
             .into_iter()
             .map(|asked| refusal(runtime().block_on(core.launch(asked, keeping))))
             .collect::<Vec<_>>();
-        let home = f
-            .store
-            .reader()
-            .unwrap()
-            .reads()
-            .agent_cwd(by.as_str())
-            .unwrap()
-            .unwrap();
-        let home = std::path::Path::new(&home)
-            .parent()
-            .unwrap()
-            .to_str()
-            .unwrap()
-            .to_owned();
-        let root = format!("{home}/repo");
         assert_eq!(
             (refused, f.types().len()),
             (
@@ -5184,10 +5165,6 @@ mod tests {
                  agents.max_launched"
                             .to_owned()
                     )),
-                    Some(AgentError::Forbidden(format!(
-                        "an agent launches agents only under the directory it was launched in, \
-                         {root}: {home} is not under it"
-                    ))),
                     Some(AgentError::Invalid(format!(
                         "{by} runs in permission mode plan, so an agent it launches runs in it \
                          too, not in permission mode acceptEdits"

@@ -1,0 +1,409 @@
+//! The agents' git worktrees, listed and taken away (`/v1/worktrees`).
+
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use axum::body::Bytes;
+use axum::extract::State;
+use axum::response::{IntoResponse, Response};
+use bazhen_protocol::edge::{OBJECT_RULE, edge, is_object};
+use bazhen_protocol::ids::AgentId;
+use bazhen_protocol::worktrees::{
+    ListedWorktree, RemoveWorktreeRequest, RemoveWorktreeResponse, WorktreesResponse,
+};
+use bazhen_store::InFolder;
+use bazhen_worktrees::{Error, Git, Main, Owner, Place, by_hand};
+
+use crate::agent_routes::{agents_of, refusal};
+use crate::agents::AgentError;
+use crate::callers::{Caller, caller_of};
+use crate::routes::{PathId, Shared};
+use crate::worktrees::Worktrees;
+use crate::writer::Writer;
+
+/// `GET /v1/worktrees`.
+pub(crate) async fn list(State(shared): State<Shared>) -> Response {
+    let agents = match agents_of(&shared) {
+        Ok(agents) => agents,
+        Err(err) => return refusal(&err),
+    };
+    let worktrees = agents.worktrees();
+    let git = worktrees.git();
+    let mut mains = HashMap::new();
+    let mut listed = Vec::new();
+    for place in all(worktrees.root()).await {
+        let there = match who_is_in(&shared.store, place.checkout()).await {
+            Ok(there) => there,
+            Err(err) => return refusal(&err),
+        };
+        let mut worktree = told_by_git(git, &place, &mut mains).await;
+        worktree.keeps.splice(0..0, held_by(&there));
+        listed.push(worktree);
+    }
+    axum::Json(WorktreesResponse { worktrees: listed }).into_response()
+}
+
+/// `POST /v1/worktrees/:name/remove`.
+pub(crate) async fn remove(
+    State(shared): State<Shared>,
+    PathId(name): PathId,
+    caller: Option<axum::Extension<Caller>>,
+    body: Bytes,
+) -> Response {
+    let by = caller_of(caller);
+    let asked = forced(by.as_ref(), &body).and_then(|forced| Ok((forced, agents_of(&shared)?)));
+    let (forced, agents) = match asked {
+        Ok((forced, agents)) => (forced, Arc::clone(agents)),
+        Err(err) => return refusal(&err),
+    };
+    // To its end though its caller goes, as between the folder and its branch.
+    let removed = agents.completing(|agents| async move {
+        removed(&shared.store, agents.worktrees(), &name, by, forced).await
+    });
+    match removed.await {
+        Ok(removed) => axum::Json(removed).into_response(),
+        Err(err) => refusal(&err),
+    }
+}
+
+/// Whether `body` asks for a forced removal, which only the human may.
+fn forced(by: Option<&AgentId>, body: &[u8]) -> Result<bool, AgentError> {
+    if !is_object(body) {
+        return Err(AgentError::Invalid(OBJECT_RULE.to_owned()));
+    }
+    let req: RemoveWorktreeRequest = edge(body).map_err(|err| {
+        AgentError::Invalid(format!("the body is not a worktree's removal: {err}"))
+    })?;
+    let forced = req.force == Some(true);
+    if forced && by.is_some() {
+        return Err(AgentError::Forbidden(
+            "only the human can force a worktree's removal, as what is in it is lost".to_owned(),
+        ));
+    }
+    Ok(forced)
+}
+
+async fn removed(
+    store: &Writer,
+    worktrees: &Worktrees,
+    name: &str,
+    by: Option<AgentId>,
+    forced: bool,
+) -> Result<RemoveWorktreeResponse, AgentError> {
+    let mut places = all(worktrees.root()).await;
+    places.retain(|place| place.name.eq_ignore_ascii_case(name));
+    if places.is_empty() {
+        return Err(AgentError::NoWorktree(name.to_owned()));
+    }
+    // Each before any goes, so a refusal never hides what went.
+    if let Some(by) = &by {
+        for place in &places {
+            check_launched(store, by, &place.checkout()).await?;
+        }
+    }
+    let mut answer = RemoveWorktreeResponse::default();
+    for place in places {
+        let owner = match owner_of(&place).await {
+            Ok(owner) => owner,
+            Err(err) => {
+                answer.kept.push(err.to_string());
+                continue;
+            }
+        };
+        let free = async {
+            let there = who_is_in(store, place.checkout()).await;
+            let held = held_by(&there.map_err(|err| err.to_string())?);
+            if !held.is_empty() {
+                return Err(held.join("; "));
+            }
+            let unknown = worktrees.git().unknown_setting(&owner).await;
+            match unknown.map_err(|err| err.to_string())? {
+                Some(setting) => Err(by_hand(&place, &owner, &setting)),
+                None => Ok(()),
+            }
+        };
+        match worktrees.git().remove(&place, &owner, forced, free).await {
+            Ok(said) => answer.removed.push(said),
+            Err(err) => answer.kept.push(err.to_string()),
+        }
+    }
+    Ok(answer)
+}
+
+/// What git says of the worktree at `place`; `mains` has the main branch of each repository asked
+/// already, so each origin is asked once.
+async fn told_by_git(
+    git: &Git,
+    place: &Place,
+    mains: &mut HashMap<String, Result<Main, String>>,
+) -> ListedWorktree {
+    let mut listed = ListedWorktree {
+        name: place.name.clone(),
+        folder: place.checkout(),
+        repository: None,
+        branch: None,
+        keeps: Vec::new(),
+    };
+    let told = async {
+        let owner = owner_of(place).await.map_err(|err| err.to_string())?;
+        let unknown = git.unknown_setting(&owner).await;
+        if let Some(setting) = unknown.map_err(|err| err.to_string())? {
+            return Err(by_hand(place, &owner, &setting));
+        }
+        if !mains.contains_key(&owner.shared) {
+            let main = git.main_branch(&owner).await;
+            mains.insert(owner.shared.clone(), main.map_err(|err| err.to_string()));
+        }
+        let main = match mains.get(&owner.shared) {
+            Some(Ok(main)) => main,
+            Some(Err(err)) => return Err(err.clone()),
+            None => return Err("its main branch isn't known".to_owned()),
+        };
+        let standing = git.standing(place, &owner, main).await;
+        standing.map_err(|err| err.to_string())
+    };
+    match told.await {
+        Ok(standing) => {
+            listed.repository = Some(standing.main);
+            listed.branch = standing.branch;
+            listed.keeps = standing.keeps;
+        }
+        Err(why) => listed.keeps.push(why),
+    }
+    listed
+}
+
+/// Every worktree there is.
+async fn all(root: String) -> Vec<Place> {
+    let read = tokio::task::spawn_blocking(move || Place::all(&root)).await;
+    read.unwrap_or_default()
+}
+
+async fn owner_of(place: &Place) -> Result<Owner, Error> {
+    let checkout = place.checkout();
+    let folder = checkout.clone();
+    let read = tokio::task::spawn_blocking(move || Owner::of(folder.as_ref())).await;
+    let read = read.unwrap_or_else(|err| Err(std::io::Error::other(err)));
+    read.map_err(|source| Error::Folder {
+        folder: checkout,
+        source,
+    })
+}
+
+async fn who_is_in(store: &Writer, folder: String) -> Result<InFolder, AgentError> {
+    Ok(store
+        .run(move |store| store.reads().who_is_in(&folder))
+        .await??)
+}
+
+/// Who keeps a worktree from going, each to show.
+fn held_by(there: &InFolder) -> Vec<String> {
+    let agents = there
+        .agents
+        .iter()
+        .map(|name| format!("agent {name} isn't closed"));
+    let shells = there
+        .shells
+        .iter()
+        .map(|name| format!("shell {name} is open in it"));
+    agents.chain(shells).collect()
+}
+
+/// Refuses the agent `by` what isn't a worktree of agents it launched alone.
+async fn check_launched(store: &Writer, by: &AgentId, folder: &str) -> Result<(), AgentError> {
+    let folder = folder.to_owned();
+    let launchers = store
+        .run(move |store| store.reads().launchers_in(&folder))
+        .await??;
+    if launchers.is_empty()
+        || launchers
+            .iter()
+            .any(|one| one.as_deref() != Some(by.as_str()))
+    {
+        return Err(AgentError::Forbidden(
+            "an agent can remove only a worktree of agents it launched".to_owned(),
+        ));
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use bazhen_worktrees::real;
+
+    use super::*;
+    use crate::agents::tests::{Fixture, Setup, launched_in_worktree, request, setup_with};
+    use crate::testing::runtime;
+    use crate::worktrees::held::{git, repository};
+
+    /// A daemon with an agent the human launched in the worktree LK-1 of `~/repo`.
+    struct There {
+        f: Fixture,
+        shared: Shared,
+        agent: AgentId,
+    }
+
+    impl There {
+        fn new() -> Self {
+            let f = setup_with(Setup::default());
+            repository(&Path::new(&f.home).join("repo"));
+            let launched = runtime()
+                .block_on(launched_in_worktree(&f.agents, &request("k-1")))
+                .unwrap();
+            let stop = crate::routes::Stop::default();
+            let shared = Shared::new(&"f".repeat(64), stop, f.store.clone())
+                .with_agents(Arc::clone(&f.agents));
+            Self {
+                f,
+                shared,
+                agent: launched.agent_id,
+            }
+        }
+
+        fn set(&self, column: &'static str, value: &str) {
+            let (agent, value) = (self.agent.clone(), value.to_owned());
+            let set = self.f.store.run(move |store| {
+                store.write(|w| {
+                    let set = format!("UPDATE agent_sessions SET {column} = ? WHERE id = ?");
+                    w.connection().execute(&set, (value, agent.as_str()))?;
+                    Ok::<_, bazhen_store::AppendError>(())
+                })
+            });
+            runtime().block_on(set).unwrap().unwrap();
+        }
+
+        /// Where its home is, as git says it: a Mac's temporary folder is a link.
+        fn home(&self) -> String {
+            real(&self.f.home)
+        }
+
+        fn folder(&self) -> String {
+            format!("{}/worktrees/LK-1/repo", self.home())
+        }
+
+        fn listed(&self) -> Vec<ListedWorktree> {
+            let (status, body) = answered(list(State(self.shared.clone())));
+            assert_eq!(status, 200, "{body}");
+            let listed: WorktreesResponse = serde_json::from_value(body).unwrap();
+            listed.worktrees
+        }
+
+        fn remove(
+            &self,
+            by: Option<&AgentId>,
+            name: &str,
+            body: &'static str,
+        ) -> (u16, serde_json::Value) {
+            answered(remove(
+                State(self.shared.clone()),
+                PathId(name.to_owned()),
+                Some(axum::Extension(Caller(by.cloned()))),
+                Bytes::from_static(body.as_bytes()),
+            ))
+        }
+    }
+
+    fn answered(route: impl Future<Output = Response>) -> (u16, serde_json::Value) {
+        runtime().block_on(async {
+            let response = route.await;
+            let status = response.status().as_u16();
+            let body = axum::body::to_bytes(response.into_body(), 1 << 16).await;
+            (status, serde_json::from_slice(&body.unwrap()).unwrap())
+        })
+    }
+
+    fn one(of: &str, said: &str) -> (u16, serde_json::Value) {
+        let mut body = serde_json::json!({ "removed": [], "kept": [] });
+        body[of] = serde_json::json!([said]);
+        (200, body)
+    }
+
+    #[test]
+    fn a_worktree_stays_while_its_agent_isnt_closed_and_goes_after_under_its_name_in_any_case() {
+        let there = There::new();
+        let folder = there.folder();
+        let mut listed = ListedWorktree {
+            name: "LK-1".to_owned(),
+            folder: folder.clone(),
+            repository: Some(format!("{}/repo", there.home())),
+            branch: Some("LK-1".to_owned()),
+            keeps: vec!["agent LK-1 isn't closed".to_owned()],
+        };
+        assert_eq!(there.listed(), [listed.clone()]);
+        let stays = format!("{folder} stays: agent LK-1 isn't closed");
+        assert_eq!(
+            there.remove(None, "LK-1", r#"{"force":true}"#),
+            one("kept", &stays)
+        );
+
+        there.set("state", "closed");
+        listed.keeps.clear();
+        assert_eq!(there.listed(), [listed]);
+        let gone = format!("Removed {folder} and its branch LK-1.");
+        assert_eq!(there.remove(None, "lk-1", "{}"), one("removed", &gone));
+        assert_eq!(there.listed(), []);
+        assert_eq!(there.remove(None, "LK-1", "{}").0, 404);
+    }
+
+    #[test]
+    fn an_agent_removes_only_a_worktree_of_agents_it_launched_and_never_by_force() {
+        let there = There::new();
+        there.set("state", "closed");
+        let by = there.f.launched_by(None, "k-2");
+        let refused = |body| {
+            let (status, answer) = there.remove(Some(&by), "LK-1", body);
+            (status, answer["error"].clone())
+        };
+        let forbidden = (403, serde_json::json!("forbidden"));
+        assert_eq!(refused("{}"), forbidden);
+        there.set("launched_by", by.as_str());
+        assert_eq!(refused(r#"{"force":true}"#), forbidden);
+        assert!(Path::new(&there.folder()).exists());
+        assert_eq!(there.remove(Some(&by), "LK-1", "{}").0, 200);
+        assert!(!Path::new(&there.folder()).exists());
+    }
+
+    #[test]
+    fn none_of_a_tasks_worktrees_goes_for_an_agent_that_may_not_remove_them_all() {
+        let there = There::new();
+        there.set("state", "closed");
+        let by = there.f.launched_by(None, "k-2");
+        there.set("launched_by", by.as_str());
+        let other = format!("{}/worktrees/LK-1/shop", there.home());
+        let repo = Path::new(&there.home()).join("repo");
+        git(
+            &repo,
+            &["worktree", "add", "--quiet", "-b", "other", &other],
+        );
+        assert_eq!(there.remove(Some(&by), "LK-1", "{}").0, 403);
+        let still = [there.folder(), other].map(|folder| Path::new(&folder).exists());
+        assert_eq!(still, [true, true]);
+    }
+
+    #[test]
+    fn a_worktree_of_a_repository_with_a_setting_it_doesnt_know_stays_with_what_to_run_for_it() {
+        let there = There::new();
+        let repo = Path::new(&there.home()).join("repo");
+        git(&repo, &["config", "lark.song", "1"]);
+        there.set("state", "closed");
+        let folder = there.folder();
+        let shared = format!("{}/.git", repo.display());
+        let why = format!(
+            "its repository has the setting lark.song, which Bazhen doesn't know, so it runs no \
+             git there, with --force or without. Nothing has checked whether the branch is merged \
+             or what would be lost: check that yourself, then run: git -C {shared} worktree remove \
+             {folder}"
+        );
+        let listed = there.listed().remove(0);
+        assert_eq!((listed.repository, listed.branch), (None, None));
+        assert_eq!(listed.keeps, std::slice::from_ref(&why));
+        let stays = format!("{folder} stays: {why}");
+        for body in ["{}", r#"{"force":true}"#] {
+            assert_eq!(there.remove(None, "LK-1", body), one("kept", &stays));
+        }
+        git(Path::new(&shared), &["worktree", "remove", &folder]);
+        assert_eq!(there.listed(), []);
+    }
+}

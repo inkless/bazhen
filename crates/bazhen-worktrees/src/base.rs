@@ -37,15 +37,11 @@ impl Git {
                 ),
             });
         }
-        let named = ["symbolic-ref", "--quiet", "--short", ORIGINS];
-        let named = self.output(main, &named, "", ASK).await?.stdout;
-        let named = named.trim().strip_prefix("origin/").unwrap_or_default();
+        let named = self.origins_name(main).await?;
+        let named = named.as_str();
         let into = format!("refs/bazhen/start/{}", wanted.name);
-        let failed = match self.fetch(main, &into).await {
-            Ok(()) => {
-                let commit = self.git(main, &["rev-parse", &into], ASK).await?;
-                let forget = ["update-ref", "-d", &into, &commit];
-                self.git(main, &forget, ASK).await?;
+        let failed = match self.origins_now(main, &into).await {
+            Ok(commit) => {
                 let said = match named {
                     "" => "origin's main branch as it is now.".to_owned(),
                     named => format!("origin's {named} as it is now."),
@@ -103,9 +99,25 @@ impl Git {
         })
     }
 
-    /// Fetches `origin`'s default branch into `into`, a ref of this start's own, so nothing the
-    /// user's own fetches keep is moved.
-    pub(crate) async fn fetch(&self, main: &str, into: &str) -> Result<(), Error> {
+    /// The name of `origin`'s default branch as last fetched, empty where that was never.
+    pub(crate) async fn origins_name(&self, main: &str) -> Result<String, Error> {
+        let named = ["symbolic-ref", "--quiet", "--short", ORIGINS];
+        let named = self.output(main, &named, "", ASK).await?.stdout;
+        let named = named.trim().strip_prefix("origin/");
+        Ok(named.unwrap_or_default().to_owned())
+    }
+
+    /// The commit `origin`'s default branch is at now, fetched into `into`, a ref of its caller's
+    /// own, which is gone again after. So nothing the user's own fetches keep is moved.
+    pub(crate) async fn origins_now(&self, main: &str, into: &str) -> Result<String, Error> {
+        self.fetch(main, into).await?;
+        let commit = self.git(main, &["rev-parse", into], ASK).await?;
+        let forget = ["update-ref", "-d", into, &commit];
+        self.git(main, &forget, ASK).await?;
+        Ok(commit)
+    }
+
+    async fn fetch(&self, main: &str, into: &str) -> Result<(), Error> {
         let refspec = format!("+HEAD:{into}");
         let args = [
             "fetch",
@@ -123,13 +135,13 @@ impl Git {
 }
 
 /// The line of git's words `said` that says why it failed, as an agent's prompt holds it.
-fn reason(said: &str) -> String {
+pub(crate) fn reason(said: &str) -> String {
     let fatal = said.lines().find(|line| line.contains("fatal: "));
     let line = fatal.or_else(|| said.lines().last()).unwrap_or_default();
     line.trim_end_matches('.').to_owned()
 }
 
-fn commits(count: &str) -> String {
+pub(crate) fn commits(count: &str) -> String {
     match count {
         "1" => "1 commit".to_owned(),
         count => format!("{count} commits"),

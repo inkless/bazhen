@@ -241,6 +241,11 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   reads stdin only to hand it, as text, to checked, fuzzed through fuzzed.rs by the tasks target"""
 "crates/bazhen-worktrees/src/included.rs::copy" = """\
   copies a file whole from one folder to another and reads nothing in it"""
+"crates/bazhen-worktrees/src/gone.rs::same" = """\
+  compares two files' bytes with each other and reads nothing in them"""
+"crates/bazhen-worktrees/src/settings.rs::Owner::of" = """\
+  takes the one path that git keeps in a worktree's .git file, and the one in its commondir, whole, \
+  for the system to resolve; parses nothing else"""
 "crates/bazhen-harness/src/claude_code/past.rs::ClaudeCode::past_one" = "reached only through past_sessions, fuzzed"
 "crates/bazhen-soak/src/worker.rs::reply" = "reached only through take_replies, fuzzed"
 "crates/bazhen-soak/src/driver.rs::Soak::run" = """\
@@ -602,6 +607,11 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   hands its body to reported; decodes nothing itself"""
 "crates/bazhen-daemon/src/shell_routes.rs::decline" = """\
   hands its body to reported; decodes nothing itself"""
+"crates/bazhen-daemon/src/worktree_routes.rs::remove" = """\
+  hands its body to forced; decodes nothing itself"""
+"crates/bazhen-daemon/src/worktree_routes.rs::forced" = """\
+  hands its body to edge::edge for RemoveWorktreeRequest, which the protocol's edge target fuzzes; \
+  decodes nothing itself"""
 "crates/bazhen-daemon/src/web.rs::page" = """\
   reads only the request's method and path, never its body; the file bytes look hands back go to \
   the response as they are, unparsed"""

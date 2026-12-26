@@ -417,7 +417,7 @@ pub struct RuntimeRow {
 }
 
 /// The states of a terminal that holds, or may yet hold, a PTY.
-const OPEN_STATES: &str = "('creating', 'running', 'unknown', 'exited', 'closing')";
+pub(crate) const OPEN_STATES: &str = "('creating', 'running', 'unknown', 'exited', 'closing')";
 
 /// What a `ShellRow` is read from, for a `WHERE` to follow.
 const SHELL_ROW: &str = "SELECT id, state, generation, runtime, locator, runtime_kind, cwd,

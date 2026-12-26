@@ -5,7 +5,6 @@ use bazhen_protocol::tasks::{Link, LinkLabel};
 use bazhen_protocol::views::Tone;
 
 use super::super::link::GivenLabel;
-use super::subtasks::{led, part_given, subtask};
 use super::*;
 use crate::{LINK_ADDRESS_MAX_CHARS, LINKS_MAX, LinkTaskRequest};
 
@@ -158,32 +157,14 @@ fn records_each_change_to_a_link_once_a_key_and_nothing_when_nothing_changes() {
 }
 
 #[test]
-fn lets_an_agent_on_the_task_its_owner_or_the_human_link_it_and_no_other_agent() {
+fn links_a_task_for_an_agent_neither_on_it_nor_its_maker() {
     let f = fixture();
-    let (task, _) = led(&f, "p", &f.to);
-    let sub = subtask(&part_given(&f, &f.to, "d", f.peer.as_str(), "worker", None));
-    let stranger = f.launched_alone("stranger");
-    let asks = [
-        ("human", None, &task),
-        ("owner", Some(&f.to), &sub),
-        ("worker", Some(&f.peer), &sub),
-        ("under", Some(&f.peer), &task),
-        ("stranger", Some(&stranger), &sub),
-    ]
-    .map(|(key, by, task)| {
-        let body = json!({ "address": PULL, "name": key });
-        (key, refused(&link_as(&f, by, task, key, &body)))
-    });
-    let no = "only an agent on the task, its owner or the human links it".to_owned();
+    let task = made(&f, "c", "b");
+    let body = json!({ "address": PULL, "name": "fix" });
+    let answer = link_as(&f, Some(&f.peer), &task, "k", &body);
     assert_eq!(
-        asks,
-        [
-            ("human", (200, String::new())),
-            ("owner", (200, String::new())),
-            ("worker", (200, String::new())),
-            ("under", (403, no.clone())),
-            ("stranger", (403, no)),
-        ]
+        (refused(&answer), f.detail(&task).links.len()),
+        ((200, String::new()), 1)
     );
 }
 

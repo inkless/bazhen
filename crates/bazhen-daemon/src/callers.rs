@@ -427,6 +427,9 @@ pub(crate) const AGENT_OPEN: &[(&str, &str)] = &[
     ("POST", "/v1/agents/:id/messages"),
     ("POST", "/v1/agents/:id/rename"),
     ("POST", "/v1/agents/:id/close"),
+    ("GET", "/v1/worktrees"),
+    // Of agents it launched alone, which the route checks.
+    ("POST", "/v1/worktrees/:name/remove"),
     ("POST", "/v1/messages/wait"),
     ("POST", "/v1/waits"),
     ("POST", "/v1/shells/:id/report"),

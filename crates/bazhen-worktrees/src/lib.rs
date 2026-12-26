@@ -2,6 +2,7 @@
 //! [`RunPort`], which may end one that hangs: what that left half made is taken away again.
 
 use std::ffi::OsString;
+use std::fs::File;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
@@ -10,13 +11,17 @@ use bazhen_harness::{BoxFuture, Output, RunError, RunPort};
 
 mod base;
 mod claim;
+mod gone;
 mod included;
 mod plain;
+mod settings;
 #[cfg(test)]
 mod tests;
 
 use claim::Claim;
+pub use gone::{Main, Place, Standing, by_hand};
 pub use plain::Plain;
+pub use settings::Owner;
 
 /// How long git may take to say something of a repository it has at hand.
 const ASK: Duration = Duration::from_secs(10);
@@ -60,6 +65,10 @@ pub enum Error {
     },
     #[error("{0} is being made now: start again once it is there")]
     Making(String),
+    #[error("{0} is being made or removed now: try again once that is done")]
+    Busy(String),
+    #[error("{0} stays: {1}")]
+    Kept(String, String),
     #[error("an agent worked in {0}, and git was cut off as it checked it out again; run: {1}")]
     HalfMadeAgain(String, String),
     #[error(
@@ -248,11 +257,11 @@ impl Git {
         }
     }
 
-    /// Runs git with `args`, which change the worktrees `claim` is for, in `at`. It holds the claim
-    /// too, as it may outlive the daemon.
-    async fn changes(&self, at: &str, args: &[&str], claim: &Claim) -> Result<(), Error> {
-        let held = claim
-            .handle()
+    /// Runs git with `args`, which change the worktrees that `held` is locked for, in `at`. It holds
+    /// that too, as it may outlive the daemon.
+    async fn changes(&self, at: &str, args: &[&str], held: &File) -> Result<(), Error> {
+        let held = held
+            .try_clone()
             .map_err(|err| failed(args, err.to_string()))?;
         let words = words(at, args);
         let ran = self.run.run_holding(&words, held, self.limits.check_out);
@@ -322,12 +331,23 @@ impl Git {
             .await
     }
 
-    /// What there is to say of the worktree `cwd` is in, which is there.
+    /// What there is to say of the worktree `cwd` is in, which is there, for a start in it: by now
+    /// its agent is known to be in there, so nobody begins to take it away.
     ///
     /// # Errors
     ///
-    /// [`Error::Git`].
-    pub async fn there(&self, cwd: &str) -> Result<String, Error> {
+    /// [`Error::Busy`] while it is taken away, and [`Error::Git`].
+    pub async fn joined(&self, root: &str, cwd: &str) -> Result<String, Error> {
+        // It is two folders below the root: its task's, and its own.
+        let below = Path::new(cwd).strip_prefix(root).into_iter().flatten();
+        let checkout = below
+            .take(2)
+            .fold(Path::new(root).to_owned(), |at, part| at.join(part));
+        stays(&checkout.to_string_lossy())?;
+        self.there(cwd).await
+    }
+
+    async fn there(&self, cwd: &str) -> Result<String, Error> {
         let main = self.main_of(cwd).await?.unwrap_or_default();
         let on = self.git(cwd, &["branch", "--show-current"], ASK).await?;
         let on = match on.as_str() {
@@ -346,6 +366,7 @@ impl Git {
     /// [`Error`], with nothing left of what it began to make.
     pub async fn ready(&self, wanted: &Wanted) -> Result<String, Error> {
         if let Found::There(said) = self.look(wanted).await? {
+            stays(&wanted.checkout())?;
             return Ok(said);
         }
         let main = &wanted.source.main;
@@ -512,7 +533,9 @@ impl Git {
             });
         }
         let args = ["worktree", "add", "--quiet", "--", &checkout, &wanted.name];
-        let added = self.changes(&wanted.source.main, &args, claim).await;
+        let added = self
+            .changes(&wanted.source.main, &args, claim.handle())
+            .await;
         if added.is_err() {
             // The next start says what is left, if either fails.
             let _ = self.forget(wanted, claim).await;
@@ -543,7 +566,8 @@ impl Git {
         // Forced twice, as a `worktree add` cut off leaves its entry locked.
         let checkout = wanted.checkout();
         let args = ["worktree", "remove", "-f", "-f", "--", &checkout];
-        self.changes(&wanted.source.main, &args, claim).await
+        self.changes(&wanted.source.main, &args, claim.handle())
+            .await
     }
 
     /// What is changed where the start was asked for, which a worktree doesn't have.
@@ -557,6 +581,18 @@ impl Git {
             files => format!("{files} uncommitted changes"),
         };
         Some(format!("Not in it: {said} in {asked}."))
+    }
+}
+
+/// Refuses a start in the worktree at `checkout` while it is taken away.
+fn stays(checkout: &str) -> Result<(), Error> {
+    match claim::stays(Path::new(checkout)) {
+        Ok(true) => Ok(()),
+        Ok(false) => Err(Error::Busy(checkout.to_owned())),
+        Err(source) => Err(Error::Folder {
+            folder: checkout.to_owned(),
+            source,
+        }),
     }
 }
 

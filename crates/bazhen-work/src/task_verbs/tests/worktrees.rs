@@ -5,7 +5,7 @@ use std::process::Command;
 
 use super::routes::{router, send};
 use super::start::{agents, assignee, launching, moved_to, put_in, real, root_of, start_as};
-use super::subtasks::{led, subtask, tasks};
+use super::subtasks::{led, subtask};
 use super::*;
 
 /// Runs git in `at` with no config of the machine's, and answers what it prints.
@@ -157,9 +157,13 @@ fn what_the_start_says_of_worktrees_comes_before_what_its_project_says() {
         let key = extra.to_string();
         folder(&f, &start(&f, &created(&key), &format!("s{key}"), &extra))
     });
-    let repo = home.join("repo");
+    let repo = real(&home.join("repo"));
     assert_eq!(
-        (on, unsaid, asked.starts_with(home.join("worktrees"))),
+        (
+            real(&on),
+            real(&unsaid),
+            asked.starts_with(home.join("worktrees"))
+        ),
         (repo.clone(), repo, true)
     );
 }
@@ -217,33 +221,34 @@ fn a_lead_in_a_worktree_of_its_own_starts_its_workers_in_theirs_of_the_same_repo
     );
 }
 
-#[test]
-fn an_agent_starts_none_in_a_worktree_of_a_repository_below_its_own_folder_making_nothing() {
-    let (f, home) = in_a_repository();
-    led(&f, "p", &f.to);
-    moved_to(&f, &f.to, &home);
-    let mut body = launching("d", "worker", None);
-    body["launch"]["cwd"] = json!("~/repo");
-    let before = (agents(&f), tasks(&f).len());
-    let refused = create_as(&f, Some(&f.to), &body);
-    let left = (agents(&f), tasks(&f).len(), home.join("worktrees").exists());
-    body["launch"]["worktree"] = json!(false);
-    let without = folder(&f, &create_as(&f, Some(&f.to), &body));
-    assert_eq!(
-        (
-            refused.0,
-            refused.1.to_string().contains("--no-worktree"),
-            left,
-            without
-        ),
-        (403, true, (before.0, before.1, false), home.join("repo")),
-        "{}",
-        refused.1
-    );
+/// Where in `home` the one an agent launched in `from` starts in `dir` works.
+fn started_from(f: &Fixture, home: &Path, from: &Path, dir: &Path) -> PathBuf {
+    moved_to(f, &f.peer, from);
+    let task = made(f, "c", "b");
+    let started = start_as(f, Some(&f.peer), &task, "s", &json!({ "cwd": dir }));
+    assert_eq!(started.0, 200, "{}", started.1);
+    let at = folder(f, &started);
+    at.strip_prefix(home).unwrap().to_owned()
 }
 
 #[test]
-fn starts_a_reviewer_in_another_task_s_worktree_for_the_human_and_its_owner_alone() {
+fn an_agent_starts_another_in_a_worktree_of_a_repository_next_to_its_own() {
+    let (f, home) = in_a_repository();
+    repository(&home.join("beside"));
+    let at = started_from(&f, &home, &home.join("repo"), &home.join("beside"));
+    assert_eq!(at, Path::new("worktrees/T-1/beside"));
+    assert!(home.join(at).join("one").exists());
+}
+
+#[test]
+fn an_agent_in_a_folder_that_is_no_repository_starts_another_in_one_below_it() {
+    let (f, home) = in_a_repository();
+    let at = started_from(&f, &home, &home, &home.join("repo"));
+    assert_eq!(at, Path::new("worktrees/T-1/repo"));
+}
+
+#[test]
+fn starts_a_reviewer_in_another_task_s_worktree_whoever_asks() {
     let (f, home) = in_a_repository();
     led(&f, "p", &f.to);
     let work = create_as(&f, Some(&f.to), &launching("w", "worker", None));
@@ -265,12 +270,10 @@ fn starts_a_reviewer_in_another_task_s_worktree_for_the_human_and_its_owner_alon
             folder(&f, &owner),
             again.1["agentId"].clone(),
             folder(&f, &human),
-            other.0,
+            folder(&f, &other),
             std::fs::read_dir(home.join("worktrees")).unwrap().count()
         ),
-        (cwd.clone(), owner.1["agentId"].clone(), cwd, 403, 1),
-        "{}",
-        other.1
+        (cwd.clone(), owner.1["agentId"].clone(), cwd.clone(), cwd, 1)
     );
 }
 

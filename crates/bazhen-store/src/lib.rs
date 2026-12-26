@@ -56,7 +56,9 @@ use serde::de::DeserializeOwned;
 pub use agent_events::AgentChange;
 pub use agent_notes::EarlierNote;
 pub use agent_snapshot::{AgentView, AttentionView, Evidence, Listener, OpenAttention};
-pub use agents::{AgentLaunch, LabelRefused, LiveTerminal, Rename, RenameError, UsedFolder};
+pub use agents::{
+    AgentLaunch, InFolder, LabelRefused, LiveTerminal, Rename, RenameError, UsedFolder,
+};
 pub use approver::{Approver, Because};
 pub use attention::{Asked, AttentionItem, AttentionKindSpec, Unanswered, mint as mint_attention};
 /// Every event type, with the payload keys a frame of it keeps.

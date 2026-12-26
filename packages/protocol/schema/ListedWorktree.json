@@ -1,0 +1,30 @@
+{
+  "$id": "ListedWorktree",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "branch": {
+      "type": "string"
+    },
+    "folder": {
+      "type": "string"
+    },
+    "keeps": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "name": {
+      "type": "string"
+    },
+    "repository": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "name",
+    "folder",
+    "keeps"
+  ],
+  "type": "object"
+}

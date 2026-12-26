@@ -277,8 +277,8 @@ fn says_a_person_s_own_coordinator_no_longer_limits_a_task_s_owner() {
         now.notices(),
         [problem(
             "roles/coordinator.md",
-            "Bazhen's own coordinator is now lead; this file is used as written, but an agent \
-             that owns a task grants what lead grants: to limit that, write roles/lead.md"
+            "Bazhen's own coordinator is now lead; this file is used as written, and changes \
+             nothing of lead: to change that, write roles/lead.md"
         )]
     );
     assert!(log.contains("roles/coordinator.md"), "{log}");
@@ -521,19 +521,19 @@ fn composes_each_shipped_prompt_byte_for_byte_as_it_is_recorded_here() {
     let recorded = [
         (
             "launch",
-            "b6017ae096f92f7a8d8c97885f8976450ea64b7dca185d86989da5f640555765",
+            "944f1a35c781be7a4d9b76e47f6d23e1821e788bb5fa881cc5ef021583dea1be",
         ),
         (
             "launch lead",
-            "2b3058bd1c02630f4aeeb9c60c871b6b6cacd52f8a8a75f350bd21a549672410",
+            "3a536d4f1e5178bf7ba65486f0e4c5f1f6a8bf1b01964808c1381bfedc494cba",
         ),
         (
             "launch worker",
-            "bc0c122c5d4a1779f1ba2159c1a24569f732b14faadb673392f4a34632fbe5dd",
+            "67fad5defe2af029e855f7eddcb9b0bdc04241e0709e39439a4f11ed3371ac8d",
         ),
         (
             "launch reviewer",
-            "db32320e2beefbf4ae133529ef1b8ca739c88a86dc3e9ab6c08ac474dbd9b983",
+            "f0896b3816a8900997a7b2ec0b453eb7ec8765410551c10d5ca7b0decd3d24c3",
         ),
     ]
     .map(|(what, sha)| (what.to_owned(), sha.to_owned()));

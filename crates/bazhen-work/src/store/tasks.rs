@@ -1,8 +1,7 @@
 //! Tasks made by request: once per idempotency key, and refused under a parent that isn't there or
 //! isn't open, or, for an agent, one it has no authority on.
 
-use bazhen_core::roles::RoleBook;
-use bazhen_core::task::{TaskRefused, granting_assignment};
+use bazhen_core::task::assignment_of;
 use bazhen_daemon::layer::{LayerTx, Unavailable};
 use bazhen_protocol::edge::is_task_brief;
 use bazhen_protocol::events::TaskCreated;
@@ -115,9 +114,6 @@ pub(crate) enum CreateTaskError {
     /// The parent is done or cancelled.
     #[error("the parent task is {0}")]
     ParentClosed(String),
-    /// An agent's subtask under a parent it neither owns nor holds a role on that grants.
-    #[error(transparent)]
-    Refused(TaskRefused),
     #[error(transparent)]
     Read(#[from] TaskReadError),
     #[error(transparent)]
@@ -138,20 +134,14 @@ impl From<serde_json::Error> for CreateTaskError {
     }
 }
 
-/// Makes `task` in `tx`, before any grant. An agent's subtask is a delegation, which needs the
-/// authority delegating would: it is made under the assignment on the parent that grants, which
-/// `granting_assignment` picks, and is refused one where the agent has none and doesn't own the
-/// parent. Who made it is kept with it as its event names its maker: the agent, or the human as
-/// `human`.
+/// Makes `task` in `tx`, before any grant. A subtask is made under the assignment its maker has on
+/// the parent, if it is on it. Who made it is kept with it as its event names its maker: the agent,
+/// or the human as `human`.
 ///
 /// # Errors
 ///
 /// [`CreateTaskError`]; the write is rolled back then.
-pub(crate) fn create_task(
-    tx: &LayerTx<'_>,
-    task: &NewTask,
-    book: &RoleBook,
-) -> Result<MadeTask, CreateTaskError> {
+pub(crate) fn create_task(tx: &LayerTx<'_>, task: &NewTask) -> Result<MadeTask, CreateTaskError> {
     if let Some(caller) = &task.caller
         && !open(tx, caller)?
     {
@@ -168,8 +158,10 @@ pub(crate) fn create_task(
                 view.state.as_str().to_owned(),
             ));
         }
-        delegated_from = granting_assignment(&view, task.caller.as_ref(), book)
-            .map_err(CreateTaskError::Refused)?
+        delegated_from = task
+            .caller
+            .as_ref()
+            .and_then(|maker| assignment_of(&view, maker))
             .map(|from| from.id.clone());
     }
     // As the TypeScript projection parsed it: a title or brief it would refuse is a bug in
@@ -290,13 +282,12 @@ mod tests {
     async fn create(
         acting: &ActingCore,
         task: NewTask,
-        book: RoleBook,
     ) -> Result<CreateTaskResponse, CreateTaskError> {
         let request = task.request_text(None)?;
         let key = task.key.clone();
         acting
             .once(&key, &request, move |tx| {
-                let made = create_task(tx, &task, &book)?;
+                let made = create_task(tx, &task)?;
                 Ok(CreateTaskResponse {
                     short_id: Some(made.short_id),
                     task_id: made.task_id,
@@ -346,9 +337,7 @@ mod tests {
 
     fn made(daemon: &Daemon, task: &NewTask) -> Result<CreateTaskResponse, CreateTaskError> {
         let acting = acting(daemon, task.caller.as_ref());
-        daemon
-            .runtime
-            .block_on(create(&acting, task.clone(), RoleBook::new(Vec::new())))
+        daemon.runtime.block_on(create(&acting, task.clone()))
     }
 
     /// The request kept under the store's `key`.

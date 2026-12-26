@@ -41,3 +41,4 @@ pub mod tools;
 pub mod views;
 pub mod waits;
 pub mod wire;
+pub mod worktrees;

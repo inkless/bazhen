@@ -349,7 +349,7 @@ fn with_note(head: String, note: Option<&str>) -> String {
     }
 }
 
-/// To an agent that gave the task out, when it finishes.
+/// To an agent still on a task, when it finishes.
 pub(crate) fn finished_mail(
     task: &Task,
     outcome: TaskOutcome,
@@ -366,9 +366,9 @@ pub(crate) fn finished_mail(
     with_note(head, note)
 }
 
-/// To the agent that owns a task, when it finishes: as [`finished_mail`] says it, and of a done one
-/// how to open it again, where that fits beside the note.
-pub(crate) fn owner_told(
+/// To an agent that gave a task out, or that is on the one it is part of, when it finishes: as
+/// [`finished_mail`] says it, and of a done one how to open it again, where that fits beside the note.
+pub(crate) fn giver_told(
     task: &Task,
     outcome: TaskOutcome,
     from: Who<'_>,

@@ -5,7 +5,7 @@ use axum::Extension;
 use axum::body::Bytes;
 use axum::extract::State;
 use axum::response::Response;
-use bazhen_core::task::{Refusal, TaskRefused, check_link};
+use bazhen_core::task::{Refusal, TaskRefused};
 use bazhen_daemon::layer::{Caller, LayerTx, PathId, RouteCore, Undelivered};
 use bazhen_protocol::edge::{EdgeCheck, KEY_RULE, Refused, edge, is_key};
 use bazhen_protocol::ids::{AgentId, TaskId};
@@ -293,7 +293,7 @@ pub(crate) fn as_said(link: &Link, name: Option<String>, labels: Option<Vec<Give
     }
 }
 
-/// The links on `task`, for `caller` to change: refused unless it may.
+/// The links on `task`, for `caller` to change.
 fn links_for(
     tx: &LayerTx<'_>,
     caller: Option<&AgentId>,
@@ -301,8 +301,7 @@ fn links_for(
 ) -> Result<Vec<Link>, Granting> {
     check_caller(tx, caller)?;
     let reads = TaskReads(tx);
-    let view = reads.task_view(task)?.ok_or_else(|| no_such(task))?;
-    check_link(&view, caller)?;
+    reads.task(task)?.ok_or_else(|| no_such(task))?;
     Ok(reads.links(task)?)
 }
 

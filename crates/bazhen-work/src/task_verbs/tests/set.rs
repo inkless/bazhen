@@ -2,7 +2,6 @@
 
 use bazhen_protocol::edge::EdgeCheck;
 
-use super::subtasks::{led, part_given, subtask};
 use super::*;
 use crate::{SetTaskRequest, WAITS_ON_MAX};
 
@@ -107,35 +106,17 @@ fn records_how_a_set_task_stands_as_one_event_once_a_key() {
 }
 
 #[test]
-fn lets_whoever_may_assign_a_task_set_it_and_no_other_agent() {
+fn sets_a_task_for_an_agent_neither_on_it_nor_its_maker() {
     let f = fixture();
-    let (task, _) = led(&f, "p", &f.to);
-    let sub = subtask(&part_given(&f, &f.to, "d", f.peer.as_str(), "worker", None));
-    let stranger = f.launched_alone("stranger");
-    let on = made(&f, "on", "b");
-    let asks = [
-        ("human", None, &task),
-        ("lead", Some(&f.to), &task),
-        ("owner", Some(&f.to), &sub),
-        ("worker", Some(&f.peer), &sub),
-        ("under", Some(&f.peer), &task),
-        ("stranger", Some(&stranger), &task),
-    ]
-    .map(|(key, by, task)| {
-        let answer = set_as(&f, by, task, key, json!({ "waitsOn": [on] }));
-        (key, answer.0, refused(&answer).1)
-    });
-    let no = "only the task's lead or owner can set it".to_owned();
+    let (task, on) = (made(&f, "c", "b"), made(&f, "on", "b"));
+    let answer = set_as(&f, Some(&f.peer), &task, "k", json!({ "waitsOn": [on] }));
+    let waits_on = f.detail(&task).waits_on;
     assert_eq!(
-        asks,
-        [
-            ("human", 200, String::new()),
-            ("lead", 200, String::new()),
-            ("owner", 200, String::new()),
-            ("worker", 403, no.clone()),
-            ("under", 403, no.clone()),
-            ("stranger", 403, no),
-        ]
+        (
+            refused(&answer),
+            waits_on.iter().map(|on| on.id.as_str()).collect::<Vec<_>>()
+        ),
+        ((200, String::new()), vec![on.as_str()])
     );
 }
 

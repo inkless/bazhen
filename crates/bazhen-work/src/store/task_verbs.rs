@@ -1,7 +1,7 @@
 //! The task verbs' writes: each once per idempotency key, by a caller that can act, on a task
 //! whose checks let it.
 
-use bazhen_core::task::{TaskRefused, check_note};
+use bazhen_core::task::{TaskRefused, check_open};
 use bazhen_daemon::layer::{ActingCore, LayerTx, Unavailable};
 use bazhen_protocol::ids::{AgentId, AssignmentId, TaskId};
 use bazhen_protocol::names::Role;
@@ -107,7 +107,7 @@ pub(crate) async fn note_task(
             let view = TaskReads(tx)
                 .task_view(&note.task)?
                 .ok_or_else(|| TaskVerbError::NoTask(note.task.clone()))?;
-            check_note(&view, caller)?;
+            check_open(&view)?;
             let role = caller
                 .and_then(|agent| view.active.iter().find(|a| a.agent_id == *agent))
                 .map(|a| a.role.clone());
@@ -148,7 +148,8 @@ pub(crate) struct NewGrant<'a> {
     pub(crate) task: &'a TaskId,
     pub(crate) agent: &'a AgentId,
     pub(crate) role: &'a Role,
-    /// The assignment it is granted under: none when the human or the task's owner grants it.
+    /// The assignment it is granted under: none when whoever grants it is on neither the task nor
+    /// the one it is part of.
     pub(crate) parent: Option<AssignmentId>,
 }
 

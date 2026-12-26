@@ -37,9 +37,6 @@ pub(crate) struct Own {
     cwd: String,
     /// The repository `cwd` is in, or why git couldn't say.
     source: Result<Option<Source>, String>,
-    /// For an agent's launch, the main worktree of the repository that agent was launched in, empty
-    /// for none.
-    askers: Option<String>,
 }
 
 /// What is left to do for an agent's folder once its launch is recorded.
@@ -100,38 +97,28 @@ impl Worktrees {
         }
     }
 
+    pub(crate) const fn git(&self) -> &Git {
+        &self.git
+    }
+
     /// The folder they are in, as git lists what is in it.
     pub(crate) fn root(&self) -> String {
         real(&self.root)
     }
 
-    /// What a launch in `cwd` can start its agent in, by the agent launched in the folder `by`.
-    pub(crate) async fn found(
-        &self,
-        asked: &Worktree,
-        cwd: &str,
-        by: Option<&str>,
-    ) -> Option<Site> {
+    /// What a launch in `cwd` can start its agent in.
+    pub(crate) async fn found(&self, asked: &Worktree, cwd: &str) -> Option<Site> {
         let from = match asked {
             Worktree::Folder => return None,
             Worktree::Of(_) => return Some(Site::Another(cwd.to_owned())),
             Worktree::Own { from } => from.clone(),
         };
         let source = self.git.source(cwd).await.map_err(|err| err.to_string());
-        let askers = match by {
-            // A folder git can't answer for is in no repository it could be given a worktree of.
-            Some(by) => {
-                let main = self.git.main_of(by).await.ok().flatten();
-                Some(main.unwrap_or_default())
-            }
-            None => None,
-        };
         Some(Site::Own(Own {
             root: self.root(),
             from,
             cwd: cwd.to_owned(),
             source,
-            askers,
         }))
     }
 
@@ -144,7 +131,7 @@ impl Worktrees {
                      commit of a git repository."
                 ));
             }
-            Step::Keep(cwd) => self.git.there(&cwd).await,
+            Step::Keep(cwd) => self.git.joined(&self.root(), &cwd).await,
             Step::Make(wanted) => {
                 let made = self.git.ready(&wanted).await;
                 if !wanted.ran {
@@ -205,17 +192,8 @@ impl Site {
         };
         let used = reads.used_folder(&wanted.checkout())?;
         (wanted.known, wanted.ran) = (used.known, used.ran);
-        if !(wanted.known && Path::new(&wanted.checkout()).exists()) {
-            if !new {
-                return Ok(None);
-            }
-            if own.askers.is_some_and(|main| main != wanted.source.main) {
-                return Err(AgentError::Forbidden(format!(
-                    "{} is in the repository {}, and an agent starts others in worktrees only of \
-                     the repository it was launched in itself; {WITHOUT}",
-                    own.cwd, wanted.source.main
-                )));
-            }
+        if !(new || wanted.known && Path::new(&wanted.checkout()).exists()) {
+            return Ok(None);
         }
         Ok(Some(Step::Make(Box::new(wanted))))
     }
