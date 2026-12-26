@@ -386,7 +386,11 @@ impl Daemon {
         conn.set_read_timeout(Some(SETTLE))?;
         let (mut ws, _) = tungstenite::client("ws://localhost/", conn)
             .map_err(|e| format!("opening Codex's app-server: {e}"))?;
-        let hello = json!({ "clientInfo": { "name": "bazhen-test", "version": "0" } });
+        let hello = json!({
+            "clientInfo": { "name": "bazhen-test", "version": "0" },
+            // What `thread/settings/update` is refused without.
+            "capabilities": { "experimentalApi": true },
+        });
         asked(&mut ws, 0, "initialize", &hello)?;
         ws.send(Message::text(
             json!({ "method": "initialized" }).to_string(),

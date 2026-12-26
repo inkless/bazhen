@@ -210,6 +210,23 @@ impl Limits {
     }
 }
 
+/// Records that the agent is on `model`, beside what else its usage holds.
+///
+/// # Errors
+///
+/// The store's.
+pub(crate) fn runs_on(
+    w: &bazhen_store::Writer<'_>,
+    agent: &AgentId,
+    model: String,
+) -> Result<(), AppendError> {
+    let usage = Usage {
+        model: Some(model),
+        ..usage_held(w, agent)?
+    };
+    w.record_usage(agent, &usage).map(drop)
+}
+
 /// The usage the agent holds, with nothing said in it when it holds none.
 fn usage_held(w: &bazhen_store::Writer<'_>, agent: &AgentId) -> Result<Usage, AppendError> {
     let held = w.reads().agent_usage(agent.as_str())?;

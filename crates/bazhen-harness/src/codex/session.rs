@@ -4,7 +4,7 @@
 
 use super::launch::{Starts, app_server_address, control_socket, resume_params, server_install};
 use super::policy::{self, Admission};
-use super::signals::{busy, result_activity, result_not_loaded};
+use super::signals::{busy, result_activity, result_model, result_not_loaded};
 use super::started::{EXPECTED, Started, home_of, read_started};
 use super::threads::{matching, read_thread_list, title_prefix};
 use super::wire::{field, string};
@@ -255,7 +255,8 @@ impl CodexSession {
     }
 
     /// What a resume of a bound thread says of it now: a turn the last connection cut off was
-    /// continued by the new server if the thread is busy again, and interrupted otherwise.
+    /// continued by the new server if the thread is busy again, and interrupted otherwise. And the
+    /// model it is on.
     fn resumed(&self, thread: &str, result: &Js) -> Vec<Keyed> {
         let value = result_activity(result);
         let mut t = lock(&self.threads);
@@ -267,11 +268,11 @@ impl CodexSession {
             };
             t.labels.insert(thread.to_owned(), label);
         }
-        match value {
-            Some(ActivityValue::Idle) if t.failed.contains(thread) => Vec::new(),
-            Some(value) => vec![t.signal(thread, value, None)],
-            None => Vec::new(),
-        }
+        let activity = value
+            .filter(|value| *value != ActivityValue::Idle || !t.failed.contains(thread))
+            .map(|value| t.signal(thread, value, None));
+        let model = result_model(result).map(|model| on(thread, Observed::Model(model)));
+        activity.into_iter().chain(model).collect()
     }
 
     /// The threads the server lists in up to `pages` pages, newest first; those it listed before

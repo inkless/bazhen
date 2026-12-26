@@ -2377,6 +2377,69 @@ fn shows_an_agent_moved_to_another_thread_as_full_as_that_one_is_said_to_be_or_n
     );
 }
 
+/// The model the agent is shown to be on.
+fn shown_model(f: &Fixture) -> Option<String> {
+    let reader = f.shared.store.reader().unwrap();
+    let usage = reader.reads().agent_usage(f.agent.as_str()).unwrap();
+    usage.and_then(|usage| usage.model)
+}
+
+#[test]
+fn shows_the_model_the_agents_thread_was_moved_to_beside_what_it_fills() {
+    let f = fixture();
+    let shown = runtime().block_on(async {
+        let (mut server, _, _) = up_on_thread(&f).await;
+        filled(&mut server, THREAD, 65_000, 258_400).await;
+        let mut shown = Vec::new();
+        for model in ["gpt-5.5", "gpt-5.5-mini"] {
+            let told = json!({ "threadId": THREAD, "threadSettings": { "model": model } });
+            say(&mut server, notification("thread/settings/updated", &told)).await;
+            applied_so_far(&f, &mut server).await;
+            shown.push((shown_model(&f), shown_filled(&f)));
+        }
+        filled(&mut server, THREAD, 129_200, 258_400).await;
+        applied_so_far(&f, &mut server).await;
+        shown.push((shown_model(&f), shown_filled(&f)));
+        shown
+    });
+    let quarter = (Some(25.0), Some(65_000), Some(258_400));
+    let half = (Some(50.0), Some(129_000), Some(258_400));
+    let mini = Some("gpt-5.5-mini".to_owned());
+    assert_eq!(
+        shown,
+        [
+            (Some("gpt-5.5".to_owned()), quarter),
+            (mini.clone(), quarter),
+            (mini, half),
+        ]
+    );
+}
+
+#[test]
+fn shows_an_agent_moved_to_another_thread_on_the_model_that_thread_resumed_on() {
+    let f = fixture();
+    let moved = runtime().block_on(async {
+        let (mut server, terminal, generation) = up_on_thread(&f).await;
+        let told = json!({ "threadId": THREAD, "threadSettings": { "model": "gpt-left" } });
+        say(&mut server, notification("thread/settings/updated", &told)).await;
+        applied_so_far(&f, &mut server).await;
+        let left = shown_model(&f);
+        titled(&f, &terminal, generation, OTHER);
+        listed(&mut server, &[OTHER]).await;
+        let loaded = json!({
+            "thread": { "id": OTHER, "status": { "type": "idle" } },
+            "model": "gpt-moved-to",
+        });
+        answered(&mut server, "thread/resume", loaded).await;
+        until("no other model was ever shown", || shown_model(&f) != left).await;
+        [left, shown_model(&f)]
+    });
+    assert_eq!(
+        moved.each_ref().map(Option::as_deref),
+        [Some("gpt-left"), Some("gpt-moved-to")]
+    );
+}
+
 /// The fixture's agent reminded of its memory, nearly full at 100 tokens.
 fn reminded_fixture() -> Fixture {
     reminded_by(crate::testing::reminding(RemindAt::Tokens(100)))

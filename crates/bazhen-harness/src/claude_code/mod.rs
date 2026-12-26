@@ -292,6 +292,8 @@ impl ClaudeCode {
                 kind: ExternalRefKind::ClaudeSession,
                 id: id.to_owned(),
             }),
+            // Its status line says it.
+            model: None,
         }
     }
 

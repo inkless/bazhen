@@ -437,6 +437,94 @@ fn a_token_report_whose_total_is_no_count_says_nothing() {
 }
 
 #[test]
+fn a_thread_moved_to_another_model_says_which() {
+    let codex = harness();
+    let told = |method, settings: Value| {
+        let params = json!({ "threadId": THREAD, "threadSettings": settings });
+        notify(&codex, Some(&agent()), method, &params)
+    };
+    // As Codex 0.180.0 sent it.
+    let whole = json!({
+        "disabledPluginIds": [],
+        "cwd": "/work",
+        "environments": [
+            { "environmentId": "local", "cwd": "/work", "runtimeWorkspaceRoots": ["/work"] },
+        ],
+        "approvalPolicy": "on-request",
+        "approvalsReviewer": "user",
+        "sandboxPolicy": { "type": "readOnly", "networkAccess": false },
+        "activePermissionProfile": { "id": ":read-only", "extends": null },
+        "model": "third-model",
+        "modelProvider": "fake",
+        "serviceTier": null,
+        "effort": null,
+        "summary": null,
+        "collaborationMode": {
+            "mode": "default",
+            "settings": {
+                "model": "third-model",
+                "reasoning_effort": null,
+                "developer_instructions": null,
+            },
+        },
+        "multiAgentMode": "explicitRequestOnly",
+        "personality": null,
+    });
+    let method = "thread/settings/updated";
+    assert_eq!(
+        [
+            told(method, whole),
+            told(method, json!({ "model": "" })),
+            told(method, json!({ "model": null })),
+            told(method, json!({ "effort": "high" })),
+            told("thread/other", json!({ "model": "gpt-5.5" })),
+        ],
+        [
+            vec![on(THREAD, Observed::Model("third-model".to_owned()))],
+            vec![],
+            vec![],
+            vec![],
+            vec![],
+        ]
+    );
+}
+
+#[test]
+fn a_start_says_the_model_its_thread_is_on_however_it_starts() {
+    let codex = harness();
+    let request = launch_request(&json!({}));
+    let answered =
+        |thread: &str, model: &str| json!({ "thread": { "id": thread }, "model": model });
+    let server = Server::new(json!({
+        "thread/start": answered("new", "gpt-new"),
+        "thread/fork": answered("copy", "gpt-copy"),
+        "thread/resume": answered("own", "gpt-own"),
+        "thread/inject_items": {},
+    }));
+    let own = ExternalRef {
+        environment_id: EnvironmentId::parse("env_0190a1b2c3d47abc8def0123456789ab").unwrap(),
+        kind: ExternalRefKind::CodexThread,
+        id: "own".to_owned(),
+    };
+    let models = [
+        ready(codex.launch(&request, Some(&server))),
+        ready(codex.fork(&request, "past", Some(&server))),
+        ready(codex.resume(&request, &own, Some(&server)).unwrap()),
+    ]
+    .map(|spec| spec.unwrap().model);
+    assert_eq!(
+        models,
+        ["gpt-new", "gpt-copy", "gpt-own"].map(|model| Some(model.to_owned()))
+    );
+    let unsaid = Server::new(json!({
+        "thread/start": { "thread": { "id": "new" } },
+        "thread/inject_items": {},
+    }));
+    let unsaid = ready(codex.launch(&request, Some(&unsaid))).unwrap();
+    assert_eq!(unsaid.model, None);
+}
+
+#[test]
 fn a_thread_no_agent_is_on_any_more_is_forgotten() {
     let codex = harness();
     let a = agent();
