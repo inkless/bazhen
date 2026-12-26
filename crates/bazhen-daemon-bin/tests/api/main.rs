@@ -30,6 +30,7 @@ mod fish_completions;
 #[cfg(target_os = "linux")]
 mod fleet;
 mod holder_socket;
+mod images;
 mod key_bindings;
 mod keys;
 mod launch;

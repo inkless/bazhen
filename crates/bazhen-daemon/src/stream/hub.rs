@@ -550,6 +550,18 @@ impl<R: Runtime, L: AttachmentLog> Hub<R, L> {
         self.shared.write(terminal, writer, input);
     }
 
+    /// Whether a keystroke from the view would count: it drives, or would take the lease. An
+    /// observer's and a hidden view's wouldn't.
+    pub(crate) fn may_type(&self, terminal: &TerminalId, attachment: &AttachmentId) -> bool {
+        let mut may = false;
+        self.shared.on(terminal, |_, _, state| {
+            may = state
+                .view(attachment)
+                .is_some_and(|view| view.shown && view.mode == AttachmentMode::Interactive);
+        });
+        may
+    }
+
     /// The person engaged the view: an interactive one takes the lease, and what the view sends
     /// after asking is typed under the epoch it is granted.
     pub(crate) fn engage(&self, terminal: &TerminalId, attachment: &AttachmentId) {
@@ -3452,6 +3464,31 @@ pub(crate) mod tests {
                     ),
                     (1, Some(lease(true, false, 6)), Some(size(100, 30)))
                 );
+            });
+        }
+
+        #[test]
+        fn says_only_a_shown_interactive_view_of_the_terminal_may_type() {
+            runtime().block_on(async {
+                let h = H::new();
+                let may = |view: &V| h.hub.may_type(&h.terminal, &view.id);
+                let (watching, first, second) = (
+                    h.observer().await,
+                    h.interactive().await,
+                    h.interactive().await,
+                );
+                h.engage(&first).await;
+                assert_eq!(
+                    [may(&watching), may(&first), may(&second)],
+                    [false, true, true]
+                );
+                let elsewhere = TerminalId::mint(9, [9; 16]);
+                assert!(!h.hub.may_type(&elsewhere, &first.id));
+                h.show(&second, false).await;
+                h.leave(&first).await;
+                assert_eq!([may(&first), may(&second)], [false, false]);
+                h.show(&second, true).await;
+                assert!(may(&second));
             });
         }
 

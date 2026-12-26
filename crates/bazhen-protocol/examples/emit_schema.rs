@@ -30,6 +30,7 @@ fn schema() -> Result<Value, String> {
             "constants": {
                 "HISTORY_LINES": bazhen_protocol::stream::HISTORY_LINES,
                 "STREAM_FRAME_MAX_BYTES": bazhen_protocol::stream::STREAM_FRAME_MAX_BYTES,
+                "TERMINAL_IMAGE_MAX_BYTES": bazhen_protocol::terminals::TERMINAL_IMAGE_MAX_BYTES,
                 "EVENT_FRAME_MAX_BYTES": bazhen_protocol::events::EVENT_FRAME_MAX_BYTES,
                 "VISIBILITY_HEARTBEAT_MS": bazhen_protocol::events::VISIBILITY_HEARTBEAT_MS,
                 "VIEW_SUBS_PER_SOCKET": bazhen_protocol::views::VIEW_SUBS_PER_SOCKET,

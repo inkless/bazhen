@@ -498,6 +498,7 @@ pub(crate) const HUMANS_ONLY: &[(&str, &str)] = &[
     ("/v1/shells/:id/rename", "rename a shell"),
     ("/v1/shells/:id/unlink", "unlink a shell"),
     ("/v1/files/*", "read the human's files"),
+    ("/v1/terminals/:id/images", "paste an image"),
 ];
 
 /// Routes the guard doesn't identify a caller for: the hooks identify their agent themselves.

@@ -55,6 +55,9 @@ pub(crate) trait Views: Send + Sync + 'static {
 
     fn write(&self, terminal: &TerminalId, attachment: &AttachmentId, input: &[u8]);
 
+    /// Whether a keystroke from the view would count.
+    fn may_type(&self, terminal: &TerminalId, attachment: &AttachmentId) -> bool;
+
     fn engage(&self, terminal: &TerminalId, attachment: &AttachmentId);
 
     fn declare_epoch(&self, terminal: &TerminalId, attachment: &AttachmentId, epoch: u64);
@@ -88,6 +91,10 @@ impl<R: Runtime, L: AttachmentLog> Views for Hub<R, L> {
             &hub::Writer::View(attachment.clone()),
             input,
         );
+    }
+
+    fn may_type(&self, terminal: &TerminalId, attachment: &AttachmentId) -> bool {
+        Hub::may_type(self, terminal, attachment)
     }
 
     fn engage(&self, terminal: &TerminalId, attachment: &AttachmentId) {
@@ -1852,6 +1859,10 @@ mod tests {
 
         fn write(&self, _: &TerminalId, _: &AttachmentId, input: &[u8]) {
             self.input.lock().unwrap().push(input.to_vec());
+        }
+
+        fn may_type(&self, _: &TerminalId, _: &AttachmentId) -> bool {
+            false
         }
 
         fn engage(&self, _: &TerminalId, _: &AttachmentId) {}

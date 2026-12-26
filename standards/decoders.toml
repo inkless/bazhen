@@ -639,6 +639,9 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   hands the view to Shared::join; reads no bytes itself"""
 "crates/bazhen-daemon/src/stream/hub.rs::Hub::write" = """\
   hands a view's input to Shared::write; reads no bytes itself"""
+"crates/bazhen-daemon/src/stream/hub.rs::Hub::may_type" = """\
+  holds the hub's state, whose views hold output queued for them; asks whether the view is shown \
+  and interactive, reading none of that output"""
 "crates/bazhen-daemon/src/stream/hub.rs::Hub::engage" = """\
   holds the hub's state, whose views hold output queued for them; moves the lease, reading none of \
   that output"""
@@ -839,6 +842,8 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   hands the view to Hub::join; reads no bytes"""
 "crates/bazhen-daemon/src/stream/route.rs::Hub::write" = """\
   hands a view's input whole to Hub::write; parses none of it"""
+"crates/bazhen-daemon/src/stream/route.rs::Hub::may_type" = """\
+  hands the view to Hub::may_type; reads no bytes"""
 "crates/bazhen-daemon/src/stream/route.rs::Hub::engage" = """\
   hands the view to Hub::engage; reads no bytes"""
 "crates/bazhen-daemon/src/stream/route.rs::Hub::declare_epoch" = """\
@@ -957,6 +962,11 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   fuzzes; parses nothing itself"""
 "crates/bazhen-daemon/src/config/check.rs::judged" = """\
   what mistakes does, which the config target fuzzes, before the settings are dropped"""
+"crates/bazhen-daemon/src/images.rs::Images::keep" = """\
+  asks extension what the image is, then writes its bytes to a file whole; parses none of them"""
+"crates/bazhen-daemon/src/images.rs::extension" = """\
+  compares a pasted image's first bytes, twelve at most, with the fixed starts of four formats; \
+  parses nothing after them"""
 "crates/bazhen-daemon/src/in_force.rs::Applier::put" = """\
   has check.rs's read read config.toml, whose bytes the config target fuzzes through mistakes"""
 "crates/bazhen-falsify/src/rust_half.rs::cargo_config_refused" = """\

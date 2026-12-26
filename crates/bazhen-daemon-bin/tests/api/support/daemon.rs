@@ -639,6 +639,12 @@ impl Daemon {
             .map_err(|e| format!("{method} {path}: {e}").into())
     }
 
+    /// A POST over the socket of `body` as it is.
+    pub(crate) fn post_bytes(&self, path: &str, body: &[u8]) -> Res<Reply> {
+        http::request(&self.local(), "POST", path, &[], body)
+            .map_err(|e| format!("POST {path}: {e}").into())
+    }
+
     /// As `call`, waiting up to `within` for each read of the answer: for a route that does real
     /// work before it answers.
     pub(crate) fn call_within(
