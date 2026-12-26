@@ -621,7 +621,7 @@ fn tells_nothing_of_how_full_the_context_is_from_a_status_line_with_no_count_or_
 
 #[test]
 fn reads_the_model_context_and_each_usage_limit_from_a_status_lines_input() {
-    let line = r#"{"model":{"display_name":"Opus 5.5"},"context_window":{"context_window_size":1000000,"used_percentage":12.5},
+    let line = r#"{"model":{"display_name":"Opus 5.5"},"context_window":{"total_input_tokens":125400,"context_window_size":1000000,"used_percentage":12.5},
         "rate_limits":{"seven_day":{"used_percentage":250,"resets_at":1700000000},"five_hour":{"used_percentage":3.5,"resets_at":1.5},
         "group":[{"used_percentage":1}],"bad":{"used_percentage":-1},"2":{"used_percentage":0}}}"#;
     let limit = |window: &str, used, resets: Option<&str>| UsageLimit {
@@ -631,28 +631,35 @@ fn reads_the_model_context_and_each_usage_limit_from_a_status_lines_input() {
     };
     assert_eq!(
         facts(&ingest("statusline", line)),
-        [Observed::Usage {
-            usage: Usage {
-                model: Some("Opus 5.5".to_owned()),
-                context_used_percent: Some(13.0),
-                context_window_tokens: Some(1_000_000),
-                limits: Some(vec![
-                    limit("2", 0.0, None),
-                    limit("seven_day", 250.0, Some("2023-11-14T22:13:20.000Z")),
-                    limit("five_hour", 3.5, None),
-                ]),
+        [
+            Observed::Usage {
+                usage: Usage {
+                    model: Some("Opus 5.5".to_owned()),
+                    context_used_percent: Some(13.0),
+                    context_used_tokens: Some(125_400),
+                    context_window_tokens: Some(1_000_000),
+                    limits: Some(vec![
+                        limit("2", 0.0, None),
+                        limit("seven_day", 250.0, Some("2023-11-14T22:13:20.000Z")),
+                        limit("five_hour", 3.5, None),
+                    ]),
+                },
+                spent: None
             },
-            spent: None
-        }]
+            Observed::Filled {
+                tokens: 125_400,
+                window: Some(1_000_000)
+            }
+        ]
     );
-    let empty =
-        r#"{"context_window":{"context_window_size":0,"used_percentage":null},"rate_limits":[]}"#;
+    let empty = r#"{"context_window":{"total_input_tokens":0,"context_window_size":0,"used_percentage":null},"rate_limits":[]}"#;
     assert_eq!(
         facts(&ingest("statusline", empty)),
         [Observed::Usage {
             usage: Usage {
                 model: None,
                 context_used_percent: None,
+                context_used_tokens: None,
                 context_window_tokens: None,
                 limits: None,
             },

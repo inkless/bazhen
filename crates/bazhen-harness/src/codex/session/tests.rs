@@ -681,14 +681,23 @@ fn each_bound_thread_is_resumed_on_a_new_connection_and_said_picked_up_only_if_i
         vec![config_read(), resume_of(OTHER), resume_of(THREAD)]
     );
     // Each thread's facts are handed on as its own resume answers; only the marker is returned.
-    assert_eq!(found, vec![vec![activity(ActivityValue::Working, None)]]);
+    assert_eq!(
+        found,
+        vec![vec![
+            activity(ActivityValue::Working, None),
+            on_model(THREAD)
+        ]]
+    );
     assert_eq!(returned, vec![resumed(THREAD)]);
     // Said picked up after every thread says how it is.
     let wire = resumes(&[(THREAD, Some("idle")), (OTHER, Some("no status"))]);
     let (found, returned) = connected_each(&mut *s, &wire, &bound);
     assert_eq!(
         found,
-        vec![vec![], vec![activity(ActivityValue::Idle, None)]]
+        vec![
+            vec![on_model(OTHER)],
+            vec![activity(ActivityValue::Idle, None), on_model(THREAD)]
+        ]
     );
     assert_eq!(returned, vec![resumed(OTHER), resumed(THREAD)]);
 }
@@ -722,7 +731,9 @@ fn a_turn_a_server_restart_cut_off_is_auto_continued_or_interrupted() {
         connected(&mut *s, &wire, &both),
         vec![
             activity(ActivityValue::Working, Some(AUTO_CONTINUED)),
+            on_model(THREAD),
             on_thread(OTHER, ActivityValue::Idle, Some(INTERRUPTED)),
+            on_model(OTHER),
             resumed(THREAD),
             resumed(OTHER),
         ]
@@ -732,8 +743,17 @@ fn a_turn_a_server_restart_cut_off_is_auto_continued_or_interrupted() {
     s.disconnected();
     assert_eq!(
         connected(&mut *s, &wire, &both[..1]),
-        vec![activity(ActivityValue::Working, None), resumed(THREAD)]
+        vec![
+            activity(ActivityValue::Working, None),
+            on_model(THREAD),
+            resumed(THREAD)
+        ]
     );
+}
+
+/// The model the recorded resumes answer with, where they name one.
+fn on_model(thread: &str) -> Keyed {
+    on(thread, Observed::Model("gpt-5.5".to_owned()))
 }
 
 #[test]
@@ -750,6 +770,7 @@ fn a_thread_cut_off_waiting_on_the_human_is_cut_off() {
             connected(&mut *s, &wire, &[bound_to(THREAD)]),
             vec![
                 activity(ActivityValue::Idle, Some(INTERRUPTED)),
+                on_model(THREAD),
                 resumed(THREAD)
             ],
             "{flag}"
@@ -770,11 +791,17 @@ fn a_thread_picked_up_again_alone_is_loaded_once_its_resume_says_so() {
     let wire = resumes(&[(THREAD, Some("waiting on approval"))]);
     assert_eq!(
         ready(s.reload(&agent, &wire)),
-        Reloaded::Loaded(vec![activity(ActivityValue::NeedsApproval, None)])
+        Reloaded::Loaded(vec![
+            activity(ActivityValue::NeedsApproval, None),
+            on_model(THREAD)
+        ])
     );
     // No Resumed: what the connection asked stands.
     let wire = resumes(&[(THREAD, Some("no status"))]);
-    assert_eq!(ready(s.reload(&agent, &wire)), Reloaded::Loaded(vec![]));
+    assert_eq!(
+        ready(s.reload(&agent, &wire)),
+        Reloaded::Loaded(vec![on_model(THREAD)])
+    );
 }
 
 #[test]
@@ -790,12 +817,15 @@ fn the_idle_a_resume_answers_after_a_failed_turn_doesnt_hide_it() {
     let idle = resumes(&[(THREAD, Some("idle"))]);
     assert_eq!(
         ready(s.reload(&bound_to(THREAD), &idle)),
-        Reloaded::Loaded(vec![])
+        Reloaded::Loaded(vec![on_model(THREAD)])
     );
     let working = resumes(&[(THREAD, Some("working"))]);
     assert_eq!(
         ready(s.reload(&bound_to(THREAD), &working)),
-        Reloaded::Loaded(vec![activity(ActivityValue::Working, None)])
+        Reloaded::Loaded(vec![
+            activity(ActivityValue::Working, None),
+            on_model(THREAD)
+        ])
     );
     // On this connection only: the turn working then was cut off, and the idle after is shown.
     s.disconnected();
@@ -803,6 +833,7 @@ fn the_idle_a_resume_answers_after_a_failed_turn_doesnt_hide_it() {
         connected(&mut *s, &idle, &[bound_to(THREAD)]),
         vec![
             activity(ActivityValue::Idle, Some(INTERRUPTED)),
+            on_model(THREAD),
             resumed(THREAD)
         ]
     );
@@ -890,7 +921,7 @@ fn a_title_naming_a_thread_the_server_announced_moves_the_agent_once_it_is_resum
         Followed::Bound {
             session: thread_ref(OTHER),
             forked_from: None,
-            facts: vec![on_thread(OTHER, ActivityValue::Idle, None)]
+            facts: vec![on_thread(OTHER, ActivityValue::Idle, None), on_model(OTHER)]
         }
     );
     assert_eq!(wire.sent(), vec![config_read(), resume_of(OTHER)]);
@@ -949,7 +980,7 @@ fn a_title_naming_a_thread_the_server_lists_moves_the_agent_once_it_is_resumed()
         Followed::Bound {
             session: thread_ref(OTHER),
             forked_from: None,
-            facts: vec![on_thread(OTHER, ActivityValue::Idle, None)]
+            facts: vec![on_thread(OTHER, ActivityValue::Idle, None), on_model(OTHER)]
         }
     );
     assert_eq!(
@@ -1114,7 +1145,7 @@ fn a_thread_that_cant_be_resumed_yet_is_tried_again_without_looking_again() {
         Followed::Bound {
             session: thread_ref(OTHER),
             forked_from: None,
-            facts: vec![on_thread(OTHER, ActivityValue::Idle, None)]
+            facts: vec![on_thread(OTHER, ActivityValue::Idle, None), on_model(OTHER)]
         }
     );
     assert_eq!(wire.sent(), vec![config_read(), resume_of(OTHER)]);
@@ -1188,7 +1219,7 @@ fn only_the_newest_threads_the_server_announced_are_kept_to_follow_a_title_to() 
         Followed::Bound {
             session: thread_ref(OTHER),
             forked_from: None,
-            facts: vec![on_thread(OTHER, ActivityValue::Idle, None)],
+            facts: vec![on_thread(OTHER, ActivityValue::Idle, None), on_model(OTHER)],
         },
         vec!["config/read".to_owned(), "thread/resume".to_owned()],
     );
@@ -1218,7 +1249,11 @@ fn a_thread_no_agent_is_on_any_more_is_cut_off_from_nothing() {
     let wire = resumes(&[(THREAD, Some("working"))]);
     assert_eq!(
         connected(&mut *s, &wire, &[bound_to(THREAD)]),
-        vec![activity(ActivityValue::Working, None), resumed(THREAD)]
+        vec![
+            activity(ActivityValue::Working, None),
+            on_model(THREAD),
+            resumed(THREAD)
+        ]
     );
 }
 

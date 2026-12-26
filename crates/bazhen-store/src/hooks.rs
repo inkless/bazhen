@@ -740,6 +740,7 @@ mod tests {
         let usage = |percent: f64| Usage {
             model: Some("opus".to_owned()),
             context_used_percent: Some(percent),
+            context_used_tokens: None,
             context_window_tokens: None,
             limits: None,
         };

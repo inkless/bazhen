@@ -11,6 +11,7 @@ import {
   listedLauncher,
   wireCard,
   wireId,
+  wireLive,
   wireMessage,
   wireShell,
 } from "./agent.fixture.ts";
@@ -104,6 +105,26 @@ describe("AgentPanel", () => {
     expect(said).toEqual([
       ["agent @lark-lead", href],
       ["Another agent", href],
+    ]);
+  });
+
+  it("counts the tokens its harness reports against the size its launch set, once it reports them", () => {
+    const usage = {
+      contextUsedPercent: 47,
+      contextUsedTokens: 142_000,
+      contextWindowTokens: 1_000_000,
+    };
+    const said = [usage, { contextUsedPercent: 47 }, {}].map((used) => {
+      const live = { ...wireLive(), usage: used };
+      panel(agentBody({ card: wireCard({ compactWindowTokens: 300_000 }), live }));
+      const seen = document.querySelector(".agent-facts .meter")?.parentElement?.textContent;
+      unmount();
+      return seen;
+    });
+    expect(said).toEqual([
+      "47% · 142k of 300k tokensShortened at 300k, window 1M",
+      "47%",
+      undefined,
     ]);
   });
 

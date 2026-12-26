@@ -5,6 +5,7 @@
 use super::mail::{message_text, queue_args};
 use super::policy::{self, Admission};
 use super::session::Home;
+use super::signals::result_model;
 use super::threads::{
     Setting, compact_config, read_past_threads, thread_config, toml_string, tools_config,
 };
@@ -292,6 +293,11 @@ fn thread_of(result: &Value) -> Result<String, LaunchError> {
         })
 }
 
+/// The model a `thread/start`, `thread/fork` or `thread/resume` result says its thread is on.
+fn model_of(result: &Value) -> Option<String> {
+    result_model(&Js::parse(result.to_string().as_bytes())?)
+}
+
 /// What Codex is started with on every launch: the app-server it joins, and this daemon's socket.
 #[derive(Clone)]
 pub(super) struct Starts {
@@ -374,7 +380,7 @@ impl Starts {
         // The thread keeps the item, so the instructions outlive a resume, as a flag would not. A
         // compaction drops it, and the daemon then has it put back.
         self.bind(request, &thread, channel).await?;
-        self.tui(&thread, request, &config)
+        self.tui(&thread, model_of(&started), request, &config)
     }
 
     /// A copy of the past thread `session` for the agent, with the item that binds it, and the TUI
@@ -403,7 +409,7 @@ impl Starts {
             )));
         }
         self.bind(request, &thread, channel).await?;
-        self.tui(&thread, request, &config)
+        self.tui(&thread, model_of(&forked), request, &config)
     }
 
     /// Puts the item that binds `thread`, just started, to its agent on it. One that can't be fails
@@ -486,12 +492,13 @@ impl Starts {
             let items = [superseding(request.instructions.as_deref())];
             inject(&thread, &items, channel).await?;
         }
-        self.tui(&thread, request, &config)
+        self.tui(&thread, model_of(&resumed), request, &config)
     }
 
     fn tui(
         &self,
         thread: &str,
+        model: Option<String>,
         request: &LaunchRequest,
         config: &[(&'static str, Setting)],
     ) -> Result<LaunchSpec, LaunchError> {
@@ -528,6 +535,7 @@ impl Starts {
                 kind: ExternalRefKind::CodexThread,
                 id: thread.to_owned(),
             }),
+            model,
         })
     }
 

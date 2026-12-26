@@ -64,7 +64,7 @@ pub(super) enum Hook {
     /// The status line redrew, saying which model runs and how full its context is, and what it has
     /// cost.
     Statusline {
-        usage: Usage,
+        usage: Box<Usage>,
         /// How full its context is in tokens, as [`Observed::Filled`] when it says.
         filled: Option<Observed>,
         spent: Option<Spent>,
@@ -321,6 +321,7 @@ fn facts_of(hook: Hook, offered: &[String]) -> Said {
             filled,
             spent,
         } => {
+            let usage = *usage;
             facts.push((in_session, Observed::Usage { usage, spent }));
             facts.extend(filled.map(|filled| (in_session, filled)));
         }
@@ -366,7 +367,7 @@ pub(super) fn read_hook(event: &str, payload: &Js) -> Hook {
             None => Hook::Ignored,
         },
         "statusline" => Hook::Statusline {
-            usage: usage_of(payload),
+            usage: Box::new(usage_of(payload)),
             filled: filled_of(payload),
             spent: spent_of(payload),
         },
@@ -623,6 +624,10 @@ fn usage_of(payload: &Js) -> Usage {
         context_used_percent: number("used_percentage")
             .filter(|used| (0.0..=100.0).contains(used))
             .map(f64::round),
+        // Zero before the first response, when nothing is known of a session picked up again.
+        context_used_tokens: number("total_input_tokens")
+            .and_then(count)
+            .filter(|tokens| *tokens > 0),
         context_window_tokens: number("context_window_size")
             .filter(|size| size.fract() == 0.0 && *size > 0.0)
             .and_then(|size| format!("{size:.0}").parse().ok()),

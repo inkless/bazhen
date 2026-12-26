@@ -85,6 +85,7 @@ const AGENT_FIELDS_SINCE: &[&str] = &[
     "lastStartedAt",
     "launcher",
     "model",
+    "compactWindowTokens",
     "permissionMode",
     "starting",
 ];

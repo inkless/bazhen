@@ -47,6 +47,7 @@ use crate::channel::reconnect::Channel;
 use crate::channels::Channels;
 use crate::config::LaunchLimits;
 use crate::failure::failure_detail;
+use crate::hooks::limits;
 use crate::in_force::{InForce, Live};
 use crate::launchers::Found;
 use crate::layer::PlaceAsked;
@@ -634,11 +635,16 @@ struct Launching<'a> {
     session: Option<PastSessionId>,
 }
 
-/// What a start gave: where its terminal runs, its harness session, and the theme it drew for.
+/// A launch that started no agent.
+struct LaunchFailed;
+
+/// What a start gave: where its terminal runs, its harness session and its model, where the harness
+/// said it, and the theme it drew for.
 struct Started {
     locator: Record<String>,
     external_ref: Option<ExternalRef>,
     theme: Option<TuiTheme>,
+    model: Option<String>,
 }
 
 /// The agents this daemon launches.
@@ -1657,20 +1663,15 @@ impl Agents {
             launcher,
             folder,
         };
-        let spec = match spec_of(harness, &request, past.as_ref(), channel).await {
+        let given = match spec_of(harness, &request, past.as_ref(), channel).await {
             Ok(spec) => spec,
             Err(err) => {
                 token.abandoned().await;
                 return Err(StartFailed::Refused(err.to_string()));
             }
         };
-        let LaunchSpec {
-            argv,
-            env,
-            theme,
-            session,
-        } = spec;
-        let external_ref = session.map(|session| bound_in(environment, session));
+        let theme = given.theme;
+        let external_ref = given.session.map(|session| bound_in(environment, session));
         let harness_session = match external_ref.as_ref().map(session_tag).transpose() {
             Ok(tag) => tag,
             Err(err) => {
@@ -1679,7 +1680,7 @@ impl Agents {
                 return Err(StartFailed::Refused(err.to_string()));
             }
         };
-        let (argv, env) = self.process_of(&agent, &token.file, argv, env);
+        let (argv, env) = self.process_of(&agent, &token.file, given.argv, given.env);
         let spec = NewTerminal {
             terminal_id: terminal.clone(),
             kind: Kind::Agent {
@@ -1701,6 +1702,7 @@ impl Agents {
                     locator,
                     external_ref,
                     theme,
+                    model: given.model,
                 })
             }
             Err(err) => {
@@ -1799,7 +1801,8 @@ impl Agents {
             // What its harness was started as, which a rename doesn't reach.
             harness_name: (!name.is_empty()).then(|| name.to_owned()),
         });
-        self.settle(key, asked, launched, change, false).await
+        self.settle(key, asked, launched, change, Ok(started.model))
+            .await
     }
 
     /// Records the launch failed, saying why, and the key's answer with it, running each layer's
@@ -1815,19 +1818,23 @@ impl Agents {
             reason: AgentFailedReason::LaunchRejected,
             detail: Some(detail.to_owned()),
         });
-        self.settle(key, asked, launched, change, true).await
+        self.settle(key, asked, launched, change, Err(LaunchFailed))
+            .await
     }
 
+    /// Records how the launch ended, and the key's answer with it: started, on the model its
+    /// harness said, where it said one, or failed.
     async fn settle(
         &self,
         key: &str,
         asked: Asked,
         launched: LaunchAgentResponse,
         change: AgentChange,
-        failed: bool,
+        started: Result<Option<String>, LaunchFailed>,
     ) -> Result<LaunchAgentResponse, AgentError> {
         let key = key.to_owned();
         let closing = self.closing();
+        let failed = started.is_err();
         let (response, mail) = self
             .write(move |w| {
                 let id = w.append(&NewEvent::Agent {
@@ -1835,6 +1842,9 @@ impl Agents {
                     actor: "system".to_owned(),
                     change,
                 })?;
+                if let Ok(Some(model)) = started {
+                    limits::runs_on(w, &launched.agent_id, model)?;
+                }
                 let mut response = launched;
                 response.event_ids.push(id);
                 // An agent that failed to start has ended, as one closed has.
@@ -2182,6 +2192,13 @@ pub(crate) mod tests {
         fn state(&self, agent: &AgentId) -> Option<String> {
             let reader = self.store.reader().unwrap();
             reader.reads().agent_state(agent.as_str()).unwrap()
+        }
+
+        /// The model `agent` is shown to be on.
+        pub(crate) fn model_of(&self, agent: &AgentId) -> Option<String> {
+            let reader = self.store.reader().unwrap();
+            let usage = reader.reads().agent_usage(agent.as_str()).unwrap();
+            usage.and_then(|usage| usage.model)
         }
 
         fn spec(&self, answer: &LaunchAgentResponse) -> NewTerminal {
@@ -2569,6 +2586,20 @@ pub(crate) mod tests {
                 )),
             }
         );
+    }
+
+    #[test]
+    fn shows_an_agent_on_the_model_its_harness_said_it_started_on_and_none_where_it_said_none() {
+        let shown = [
+            StubHarness::new(pull()).on_model("gpt-5.5"),
+            StubHarness::new(pull()),
+        ]
+        .map(|stub| {
+            let f = stubbed(&stub);
+            let answer = runtime().block_on(f.launch(request("k-1"))).unwrap();
+            f.model_of(&answer.agent_id)
+        });
+        assert_eq!(shown, [Some("gpt-5.5".to_owned()), None]);
     }
 
     #[test]

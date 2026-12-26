@@ -7,6 +7,7 @@ import { AgentLabel } from "../../subjects/agent-name.tsx";
 import { AttachCommand } from "../attach/AttachCommand.tsx";
 import { contextTone, since } from "../fleet/line.ts";
 import { harnessName, roleName } from "./agent.ts";
+import { type ContextUse, contextSaid } from "./context.ts";
 import { RenameAgent, type RenameAgentProps } from "./RenameAgent.tsx";
 
 export type AgentFactsProps = {
@@ -27,7 +28,10 @@ export type AgentFactsProps = {
     startedBy: { id: string; label: string } | null;
     /** The tasks it holds. */
     tasks: readonly { taskId: string; shortId: string | null; title: string }[];
-    contextUsedPercent: number | null;
+    /** The project it is in; null for none. */
+    project: string | null;
+    /** Null until its harness reports how full it is. */
+    context: ContextUse | null;
     lastStartedAt: string | null;
     cwd: string;
     /** Opens its terminal in the person's own terminal window; null when it can't be attached to. */
@@ -48,9 +52,25 @@ function Fact({ name, children }: { name: string; children: ReactNode }) {
   );
 }
 
+/** How full its context is, and the sizes that is of on a line of their own. */
+function ContextFact({ use }: { use: ContextUse }) {
+  const { figure, sizes } = contextSaid(use);
+  return (
+    <Fact name="Context">
+      <Meter
+        value={use.percent}
+        tone={contextTone(use.percent)}
+        label="Context used"
+        figure={figure}
+      />
+      {sizes !== null && <div className="agent-context-sizes">{sizes}</div>}
+    </Fact>
+  );
+}
+
 /** What there is to know of an agent, a line each. What it hasn't reported has no line. */
 export function AgentFacts({ agent, now, onRename }: AgentFactsProps) {
-  const { startedBy, contextUsedPercent: context, lastStartedAt } = agent;
+  const { startedBy, context, lastStartedAt } = agent;
   const harness = [agent.launcher, harnessName(agent.harness), agent.model];
   return (
     <dl className="agent-facts">
@@ -80,6 +100,7 @@ export function AgentFacts({ agent, now, onRename }: AgentFactsProps) {
           </RouteLink>
         </Fact>
       ))}
+      {agent.project !== null && <Fact name="Project">{agent.project}</Fact>}
       <Fact name="Harness">{harness.filter((part) => part !== null).join(" · ")}</Fact>
       <Fact name="Role">{roleName(agent.role)}</Fact>
       <Fact name="Started by">
@@ -91,11 +112,7 @@ export function AgentFacts({ agent, now, onRename }: AgentFactsProps) {
           </RouteLink>
         )}
       </Fact>
-      {context !== null && (
-        <Fact name="Context">
-          <Meter value={context} tone={contextTone(context)} label="Context used" />
-        </Fact>
-      )}
+      {context !== null && <ContextFact use={context} />}
       {context === null && agent.launcher !== null && (
         <Fact name="Context">Not reported through a launcher</Fact>
       )}

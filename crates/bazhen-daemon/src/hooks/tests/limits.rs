@@ -37,6 +37,7 @@ fn usage(windows: &[(&str, f64, Option<&str>)]) -> Usage {
     Usage {
         model: None,
         context_used_percent: None,
+        context_used_tokens: None,
         context_window_tokens: None,
         limits: Some(
             windows

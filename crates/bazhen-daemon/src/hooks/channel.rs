@@ -12,7 +12,7 @@ use bazhen_protocol::mail::MailboxState;
 use bazhen_protocol::mail_events::AttentionClosedReason;
 use bazhen_store::{MailChange, Store};
 
-use super::{Hold, Hooks, Passes, Source, settled_for, write};
+use super::{Hold, Hooks, Passes, Source, limits, settled_for, write};
 use crate::routes::Shared;
 
 /// What a server's report passes: none of a hook's gates, which tell an agent's own session from
@@ -218,6 +218,10 @@ impl Hooks {
                     limits.filled(w, &agent, (tokens, window), now)
                 })
                 .await?;
+                continue;
+            }
+            if let Observed::Model(model) = keyed.fact {
+                write(&shared.store, move |w| limits::runs_on(w, &agent, model)).await?;
                 continue;
             }
             let one = Keyed {

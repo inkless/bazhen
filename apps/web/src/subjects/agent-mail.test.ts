@@ -102,6 +102,7 @@ const CARD = {
   headline: null,
   needsRestart: null,
   model: null,
+  compactWindowTokens: null,
   permissionMode: null,
   launcher: null,
   labels: {},

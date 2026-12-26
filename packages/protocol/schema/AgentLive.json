@@ -75,6 +75,12 @@
               "minimum": 0,
               "type": "number"
             },
+            "contextUsedTokens": {
+              "format": "uint64",
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
             "contextWindowTokens": {
               "format": "uint64",
               "maximum": 9007199254740991,

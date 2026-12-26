@@ -15,6 +15,14 @@ describe("Meter", () => {
     expect(markup).toContain('<span class="meter-figure">41%</span>');
   });
 
+  it("says its figure in the caller's words, to a screen reader too", () => {
+    const figure = "41% · 123k of 300k tokens";
+    const props = { value: 41, tone: "neutral", label: "Context used", figure } as const;
+    const markup = renderToStaticMarkup(createElement(Meter, props));
+    expect(markup).toContain(`aria-valuetext="${figure}"`);
+    expect(markup).toContain(`<span class="meter-figure">${figure}</span>`);
+  });
+
   it("fills its track as far as the value, kept within 0 and 100", () => {
     expect(draw(41)).toContain('style="width:41%"');
     expect(draw(140)).toContain('style="width:100%"');

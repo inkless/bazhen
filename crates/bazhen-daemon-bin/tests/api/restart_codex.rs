@@ -3,7 +3,7 @@
 use bazhen_protocol::agents::{ExternalRefKind, LaunchAgentResponse};
 use bazhen_protocol::views::ViewResponse;
 use bazhen_testkit::fake_responses::FakeResponses;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::support::{Daemon, Res, UP, shows_thread, terminal, wait_within};
 
@@ -102,6 +102,50 @@ fn lists_a_codex_agent_as_full_as_its_turn_left_it_and_still_after_the_daemon_re
     let (before, share, after, restarted) = daemon.explained(result).unwrap();
     let share = u32::try_from(share).ok().map(f64::from);
     assert_eq!((before, after, restarted), (None, share, share));
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn shows_a_codex_agent_on_its_threads_model_from_its_launch_and_after_a_move_and_a_restart() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeResponses::start().unwrap();
+    let mut daemon = Daemon::codex_on(&model, "").unwrap();
+    let run = |daemon: &mut Daemon| -> Res<_> {
+        let launched = daemon.launch_codex("codex", None)?;
+        let agent = launched.agent_id.as_str();
+        let shown = |daemon: &Daemon| -> Res<Option<String>> {
+            Ok(daemon
+                .shown_agent(agent)?
+                .usage
+                .and_then(|usage| usage.model))
+        };
+        let first = shown(daemon)?;
+        let (_, thread) = bound(daemon, &launched)?.ok_or("no thread bound")?;
+        // From a client of its own, so the daemon has only Codex's word for it.
+        let moved = json!({ "threadId": thread, "model": "other-model" });
+        daemon.codex_request("thread/settings/update", &moved)?;
+        wait_within("another model than its launch's", UP, || {
+            Ok(shown(daemon)? != first)
+        })?;
+        let second = shown(daemon)?;
+        daemon.crash()?;
+        // Moved while no daemon hears of it, so only its thread's resume can say so.
+        let moved = json!({ "threadId": thread, "model": "third-model" });
+        daemon.codex_request("thread/settings/update", &moved)?;
+        daemon.restart()?;
+        daemon.agent_running(agent)?;
+        wait_within("another model than before the restart", UP, || {
+            Ok(shown(daemon)? != second)
+        })?;
+        let third = shown(daemon)?;
+        Ok([first, second, third])
+    };
+    let result = run(&mut daemon);
+    let models = daemon.explained(result).unwrap();
+    assert_eq!(
+        models.each_ref().map(Option::as_deref),
+        [Some("fake-model"), Some("other-model"), Some("third-model")]
+    );
 }
 
 #[cfg(target_os = "linux")]

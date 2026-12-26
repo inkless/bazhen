@@ -31,6 +31,7 @@ use super::{
 use crate::budget::Counts;
 use crate::channel::reconnect::Channel;
 use crate::failure::failure_detail;
+use crate::hooks::limits;
 use crate::shells::RUNTIME;
 use crate::terminals::{Kind, NewTerminal, Recorded, Restart, TerminalError};
 use crate::tokens::Minted;
@@ -137,12 +138,13 @@ impl Failed {
     }
 }
 
-/// What a start again gave: where its terminal runs now, the session it is on, and the theme it
-/// drew for.
+/// What a start again gave: where its terminal runs now, the session it is on and its model, where
+/// the harness said it, and the theme it drew for.
 struct Resumed {
     locator: Record<String>,
     session: Option<ExternalRef>,
     theme: Option<TuiTheme>,
+    model: Option<String>,
 }
 
 /// What a relaunch refused for want of a session to resume says it can do instead.
@@ -194,6 +196,7 @@ struct Command {
     env: BTreeMap<String, String>,
     theme: Option<TuiTheme>,
     session: Option<ExternalRef>,
+    model: Option<String>,
     token: Minted,
 }
 
@@ -219,10 +222,9 @@ impl Done {
             .reads()
             .agent_launch(self.agent.as_str())?
             .and_then(|now| now.external_ref);
-        let external_ref = match current {
-            Some(current) if Some(&current.id) != self.was.as_ref() => Some(current),
-            _ => self.resumed.session,
-        };
+        let current = current.filter(|current| Some(&current.id) != self.was.as_ref());
+        let moved = current.is_some();
+        let external_ref = current.or(self.resumed.session);
         let started = (self.change)(AgentRestarted {
             external_ref,
             runtime_ref: RuntimeRefPayload {
@@ -234,7 +236,12 @@ impl Done {
             prompt_hash: Some(self.prompt_hash),
             launcher_digest: self.launcher_digest,
         });
-        append(w, &self.agent, Actor::User, started)
+        let recorded = append(w, &self.agent, Actor::User, started)?;
+        // On the session it moved to instead, this isn't the one it is on.
+        if let Some(model) = self.resumed.model.filter(|_| !moved) {
+            limits::runs_on(w, &self.agent, model)?;
+        }
+        Ok(recorded)
     }
 }
 
@@ -597,6 +604,7 @@ impl Agents {
                     locator,
                     session: command.session,
                     theme: command.theme,
+                    model: command.model,
                 })
             }
             // The holder may have started it, with the token's file, which it may still read.
@@ -651,6 +659,7 @@ impl Agents {
                     locator,
                     session: command.session,
                     theme: command.theme,
+                    model: command.model,
                 })
             }
             Err(err) => {
@@ -751,6 +760,7 @@ impl Agents {
             env,
             theme,
             session,
+            model,
         } = once_unloaded(start).await?;
         let session = session.map(|session| ExternalRef {
             environment_id: again.environment,
@@ -770,6 +780,7 @@ impl Agents {
             env,
             theme,
             session,
+            model,
             token,
         })
     }
@@ -950,6 +961,7 @@ pub(crate) mod tests {
             env: Vec::new(),
             theme: None,
             session: None,
+            model: None,
         }
     }
 
@@ -1006,7 +1018,7 @@ pub(crate) mod tests {
     #[ignore = "signals processes; runs in make test-real ARGS=rust"]
     fn starts_an_exited_agent_again_on_its_session_at_the_next_generation_waiting_on_its_harness() {
         bazhen_test_signal::require_sandbox().unwrap();
-        let stub = StubHarness::new(pull()).resuming();
+        let stub = StubHarness::new(pull()).resuming().on_model("gpt-5.5");
         let (f, agent, generation) = exited(&stub);
         let terminal = f.terminal_of(agent.as_str());
         let before = f.types().len();
@@ -1053,7 +1065,9 @@ pub(crate) mod tests {
             (
                 vec![
                     "agent.respawn_requested".to_owned(),
-                    "agent.respawned".to_owned()
+                    "agent.respawned".to_owned(),
+                    // The model it is on again.
+                    "agent.usage".to_owned()
                 ],
                 Ok(2),
                 true,
@@ -1180,7 +1194,7 @@ pub(crate) mod tests {
     #[ignore = "signals processes; runs in make test-real ARGS=rust"]
     fn keeps_the_session_its_tui_moved_to_while_it_started_again() {
         bazhen_test_signal::require_sandbox().unwrap();
-        let stub = StubHarness::new(pull()).resuming();
+        let stub = StubHarness::new(pull()).resuming().on_model("gpt-5.5");
         let (f, agent, generation) = exited(&stub);
         let launch = |f: &Fixture| {
             f.store
@@ -1230,8 +1244,14 @@ pub(crate) mod tests {
                 launch(&f).external_ref,
                 f.last_of("agent.respawned")
                     .map(|p| p["externalRef"]["id"].clone()),
+                f.model_of(&agent),
             ),
-            (Ok(2), Some(moved), Some(serde_json::json!("moved-session")))
+            (
+                Ok(2),
+                Some(moved),
+                Some(serde_json::json!("moved-session")),
+                None
+            )
         );
     }
 

@@ -115,6 +115,8 @@ pub struct LaunchSpec {
     pub theme: Option<TuiTheme>,
     /// The session the launch creates, when it is known before the TUI starts.
     pub session: Option<SessionRef>,
+    /// The model that session is on, when the harness says it before the TUI starts.
+    pub model: Option<String>,
 }
 
 /// An argv carries the agent's instructions and settings: it shows only how many words it has.
@@ -125,6 +127,7 @@ impl std::fmt::Debug for LaunchSpec {
             .field("env", &self.env)
             .field("theme", &self.theme)
             .field("session", &self.session)
+            .field("model", &self.model)
             .finish()
     }
 }
@@ -240,6 +243,7 @@ mod tests {
             env: vec![("CLAUDE_CONFIG_DIR".to_owned(), "/config".to_owned())],
             theme: None,
             session: None,
+            model: None,
         };
         hides_the_secret(&spec, &["argv: 3", "CLAUDE_CONFIG_DIR"]);
     }

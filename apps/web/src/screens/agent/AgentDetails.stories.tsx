@@ -1,7 +1,14 @@
 import { Pressed, type StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
 import { FakeApp } from "../app.fixture.tsx";
 import { AgentDetails, type AgentDetailsProps } from "./AgentDetails.tsx";
-import { EVERY_MESSAGE, MESSAGES, agentDetails, listedLauncher, mailOf } from "./agent.fixture.ts";
+import {
+  EVERY_MESSAGE,
+  MESSAGES,
+  agentDetails,
+  contextUse,
+  listedLauncher,
+  mailOf,
+} from "./agent.fixture.ts";
 
 export default { title: "Agent details", component: AgentDetails } satisfies StoryMeta;
 
@@ -30,6 +37,31 @@ export const Reported = () => (
   />
 );
 
+/** A size worked out is said with "about"; Codex's percent is of its window, so that is all it says. */
+export const ContextSizes = () => (
+  <>
+    <Panel
+      {...agentDetails({
+        agent: { context: contextUse({ percent: 65, tokens: 260_000, shortensAt: null }) },
+      })}
+    />
+    <Panel
+      {...agentDetails({
+        agent: {
+          harness: "codex",
+          model: "gpt-6",
+          context: contextUse({
+            harness: "codex",
+            percent: 50,
+            tokens: 129_000,
+            windowTokens: 258_400,
+          }),
+        },
+      })}
+    />
+  </>
+);
+
 /** A one-off you started, which has reported nothing yet: no line for what isn't known. */
 export const Unreported = () => (
   <Panel
@@ -41,7 +73,8 @@ export const Unreported = () => (
         model: null,
         role: null,
         startedBy: null,
-        contextUsedPercent: null,
+        project: null,
+        context: null,
         lastStartedAt: null,
       },
       commands: ["close"],
@@ -53,7 +86,7 @@ export const Unreported = () => (
 export const Lost = () => (
   <Panel
     {...agentDetails({
-      agent: { state: "lost", contextUsedPercent: 97 },
+      agent: { state: "lost", context: contextUse({ percent: 97, tokens: 291_000 }) },
       commands: ["close", "relaunch"],
       closeUnconfirmed: true,
     })}
@@ -64,7 +97,7 @@ export const Lost = () => (
 export const ThroughLauncher = () => (
   <Panel
     {...agentDetails({
-      agent: { launcher: "claude-gateway", model: "some-model", contextUsedPercent: null },
+      agent: { launcher: "claude-gateway", model: "some-model", context: null },
       launcher: listedLauncher({ started: "changed" }),
     })}
   />

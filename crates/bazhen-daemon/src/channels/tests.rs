@@ -2292,18 +2292,23 @@ async fn filled(server: &mut Server, thread: &str, tokens: u64, window: u64) {
     say(server, notification("thread/tokenUsage/updated", &told)).await;
 }
 
-/// How full the agent's context is shown to be, in percent, and its model's window.
-fn shown_filled(f: &Fixture) -> (Option<f64>, Option<u64>) {
+/// How full the agent's context is shown to be, in percent, the tokens it holds, and its model's
+/// window.
+fn shown_filled(f: &Fixture) -> (Option<f64>, Option<u64>, Option<u64>) {
     let reader = f.shared.store.reader().unwrap();
     let usage = reader.reads().agent_usage(f.agent.as_str()).unwrap();
-    usage.map_or((None, None), |usage| {
-        (usage.context_used_percent, usage.context_window_tokens)
+    usage.map_or((None, None, None), |usage| {
+        (
+            usage.context_used_percent,
+            usage.context_used_tokens,
+            usage.context_window_tokens,
+        )
     })
 }
 
 #[test]
-fn shows_how_much_of_its_models_window_the_agents_thread_fills_in_whole_percent_beside_its_limits()
-{
+fn shows_what_the_agents_thread_fills_of_its_models_window_in_whole_percent_and_thousands_of_tokens()
+ {
     let f = fixture();
     let (shown, recorded) = runtime().block_on(async {
         let (mut server, _, _) = up_on_thread(&f).await;
@@ -2324,10 +2329,10 @@ fn shows_how_much_of_its_models_window_the_agents_thread_fills_in_whole_percent_
         (shown, recorded, f.limits_of(&f.agent).is_some()),
         (
             vec![
-                (Some(25.0), window),
-                (Some(25.0), window),
-                (Some(100.0), Some(200)),
-                (None, None),
+                (Some(25.0), Some(65_000), window),
+                (Some(25.0), Some(65_000), window),
+                (Some(100.0), Some(0), Some(200)),
+                (None, Some(0), None),
             ],
             vec![1, 0, 1, 1],
             true
@@ -2337,19 +2342,19 @@ fn shows_how_much_of_its_models_window_the_agents_thread_fills_in_whole_percent_
 
 #[test]
 fn shows_an_agent_moved_to_another_thread_as_full_as_that_one_is_said_to_be_or_not_at_all() {
-    let shown = [None, Some(100)].map(|told| {
+    let shown = [None, Some(100_000)].map(|told| {
         let f = fixture();
         let shown = runtime().block_on(async {
             let (mut server, terminal, generation) = up_on_thread(&f).await;
-            filled(&mut server, THREAD, 500, 1000).await;
+            filled(&mut server, THREAD, 500_000, 1_000_000).await;
             applied_so_far(&f, &mut server).await;
-            let before = shown_filled(&f).0;
+            let before = shown_filled(&f);
             titled(&f, &terminal, generation, OTHER);
             listed(&mut server, &[OTHER]).await;
             resumed_as(&mut server, OTHER, "idle").await;
             // As Codex does for a thread that has taken a turn, right after its answer.
             if let Some(tokens) = told {
-                filled(&mut server, OTHER, tokens, 1000).await;
+                filled(&mut server, OTHER, tokens, 1_000_000).await;
             }
             until("it was never moved", || {
                 f.bound_to(&f.agent).as_deref() == Some(OTHER)
@@ -2359,13 +2364,79 @@ fn shows_an_agent_moved_to_another_thread_as_full_as_that_one_is_said_to_be_or_n
                 shown_filled(&f).0 == told.map(|_| 10.0)
             })
             .await;
-            (before, shown_filled(&f).0)
+            (before, shown_filled(&f))
         });
         (shown, f.limits_of(&f.agent).is_some())
     });
+    let window = Some(1_000_000);
+    let left = (Some(50.0), Some(500_000), window);
+    let on = (Some(10.0), Some(100_000), window);
     assert_eq!(
         shown,
-        [((Some(50.0), None), true), ((Some(50.0), Some(10.0)), true)]
+        [((left, (None, None, None)), true), ((left, on), true)]
+    );
+}
+
+/// The model the agent is shown to be on.
+fn shown_model(f: &Fixture) -> Option<String> {
+    let reader = f.shared.store.reader().unwrap();
+    let usage = reader.reads().agent_usage(f.agent.as_str()).unwrap();
+    usage.and_then(|usage| usage.model)
+}
+
+#[test]
+fn shows_the_model_the_agents_thread_was_moved_to_beside_what_it_fills() {
+    let f = fixture();
+    let shown = runtime().block_on(async {
+        let (mut server, _, _) = up_on_thread(&f).await;
+        filled(&mut server, THREAD, 65_000, 258_400).await;
+        let mut shown = Vec::new();
+        for model in ["gpt-5.5", "gpt-5.5-mini"] {
+            let told = json!({ "threadId": THREAD, "threadSettings": { "model": model } });
+            say(&mut server, notification("thread/settings/updated", &told)).await;
+            applied_so_far(&f, &mut server).await;
+            shown.push((shown_model(&f), shown_filled(&f)));
+        }
+        filled(&mut server, THREAD, 129_200, 258_400).await;
+        applied_so_far(&f, &mut server).await;
+        shown.push((shown_model(&f), shown_filled(&f)));
+        shown
+    });
+    let quarter = (Some(25.0), Some(65_000), Some(258_400));
+    let half = (Some(50.0), Some(129_000), Some(258_400));
+    let mini = Some("gpt-5.5-mini".to_owned());
+    assert_eq!(
+        shown,
+        [
+            (Some("gpt-5.5".to_owned()), quarter),
+            (mini.clone(), quarter),
+            (mini, half),
+        ]
+    );
+}
+
+#[test]
+fn shows_an_agent_moved_to_another_thread_on_the_model_that_thread_resumed_on() {
+    let f = fixture();
+    let moved = runtime().block_on(async {
+        let (mut server, terminal, generation) = up_on_thread(&f).await;
+        let told = json!({ "threadId": THREAD, "threadSettings": { "model": "gpt-left" } });
+        say(&mut server, notification("thread/settings/updated", &told)).await;
+        applied_so_far(&f, &mut server).await;
+        let left = shown_model(&f);
+        titled(&f, &terminal, generation, OTHER);
+        listed(&mut server, &[OTHER]).await;
+        let loaded = json!({
+            "thread": { "id": OTHER, "status": { "type": "idle" } },
+            "model": "gpt-moved-to",
+        });
+        answered(&mut server, "thread/resume", loaded).await;
+        until("no other model was ever shown", || shown_model(&f) != left).await;
+        [left, shown_model(&f)]
+    });
+    assert_eq!(
+        moved.each_ref().map(Option::as_deref),
+        [Some("gpt-left"), Some("gpt-moved-to")]
     );
 }
 

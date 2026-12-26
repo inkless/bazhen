@@ -8,12 +8,20 @@ export type MeterProps = {
   tone: Tone;
   /** What is measured, such as "Context used": the meter's accessible name. */
   label: string;
+  /** What its figure says, where the percentage alone isn't all there is to say. */
+  figure?: string | undefined;
 };
 
 /** How full something is, such as an agent's context: a short bar and its figure as text. */
-export function Meter({ value, tone, label }: MeterProps) {
+export function Meter({ value, tone, label, figure }: MeterProps) {
   return (
-    <AriaMeter value={value} aria-label={label} className="meter" data-tone={tone}>
+    <AriaMeter
+      value={value}
+      valueLabel={figure}
+      aria-label={label}
+      className="meter"
+      data-tone={tone}
+    >
       {({ percentage, valueText }) => (
         <>
           <span className="meter-track">

@@ -56,6 +56,8 @@ pub struct StubHarness {
     resumes: bool,
     /// What it says of whether a session is one agent's at a time.
     held_alone: bool,
+    /// The model it says each session it starts is on, if it says one.
+    model: Option<String>,
     /// Why it takes no mail for any agent, if it takes none.
     mail_refusal: Option<String>,
     /// What each push answers, in turn; past the last, `NotNow`.
@@ -103,6 +105,7 @@ impl StubHarness {
             resume_refusal: None,
             resumes: false,
             held_alone: false,
+            model: None,
             mail_refusal: None,
             pushed: Arc::default(),
             pushes: Arc::default(),
@@ -140,6 +143,15 @@ impl StubHarness {
     pub(crate) fn binding(self, kind: ExternalRefKind) -> Self {
         Self {
             session_kind: Some(kind),
+            ..self
+        }
+    }
+
+    /// The same, saying each session it starts is on `model`.
+    #[cfg(test)]
+    pub(crate) fn on_model(self, model: &str) -> Self {
+        Self {
+            model: Some(model.to_owned()),
             ..self
         }
     }
@@ -301,6 +313,7 @@ impl Harness for StubHarness {
                 kind: self.session_kind(),
                 id: STUB_SESSION.to_owned(),
             }),
+            model: self.model.clone(),
         }))
     }
 
@@ -351,6 +364,7 @@ impl Harness for StubHarness {
                 kind: self.session_kind(),
                 id: STUB_FORKED.to_owned(),
             }),
+            model: self.model.clone(),
         }))
     }
 
@@ -381,6 +395,7 @@ impl Harness for StubHarness {
                 kind: session.kind,
                 id: session.id.clone(),
             }),
+            model: self.model.clone(),
         })))
     }
 

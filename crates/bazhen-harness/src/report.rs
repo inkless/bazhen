@@ -212,6 +212,8 @@ pub enum Observed {
         tokens: u64,
         window: Option<u64>,
     },
+    /// The model the session is on, from a harness that says it apart from its usage.
+    Model(String),
     /// The account's usage limits, under [`Key::Account`].
     AccountLimits(Vec<UsageLimit>),
     /// The server unloaded the session, so its facts stop until [`crate::Session::reload`] picks
@@ -334,6 +336,7 @@ impl std::fmt::Debug for Observed {
                 .field("tokens", tokens)
                 .field("window", window)
                 .finish(),
+            Self::Model(value) => f.debug_tuple("Model").field(value).finish(),
             Self::AccountLimits(value) => f.debug_tuple("AccountLimits").field(value).finish(),
             Self::Unloaded => f.write_str("Unloaded"),
             Self::Resumed => f.write_str("Resumed"),
@@ -350,8 +353,8 @@ impl std::fmt::Debug for Observed {
                 .debug_struct("ToolSettled")
                 .field("use_id", use_id)
                 .finish(),
-            Self::RunStarted { id } => f.debug_struct("RunStarted").field("id", id).finish(),
-            Self::RunEnded { id } => f.debug_struct("RunEnded").field("id", id).finish(),
+            Self::RunStarted { id } => with_id(f, "RunStarted", id),
+            Self::RunEnded { id } => with_id(f, "RunEnded", id),
             Self::ApprovalAsked {
                 key,
                 summary,
@@ -401,13 +404,9 @@ impl std::fmt::Debug for Observed {
                 .debug_struct("MailTaken")
                 .field("message_id", message_id)
                 .finish(),
-            Self::SubagentStarted { id } => {
-                f.debug_struct("SubagentStarted").field("id", id).finish()
-            }
-            Self::SubagentStopped { id } => {
-                f.debug_struct("SubagentStopped").field("id", id).finish()
-            }
-            Self::SubagentOver { id } => f.debug_struct("SubagentOver").field("id", id).finish(),
+            Self::SubagentStarted { id } => with_id(f, "SubagentStarted", id),
+            Self::SubagentStopped { id } => with_id(f, "SubagentStopped", id),
+            Self::SubagentOver { id } => with_id(f, "SubagentOver", id),
             Self::Hold => f.write_str("Hold"),
             Self::Release => f.write_str("Release"),
             Self::TitleNames { candidate } => f
@@ -416,6 +415,15 @@ impl std::fmt::Debug for Observed {
                 .finish(),
         }
     }
+}
+
+/// Shows a fact called `name` that carries only an `id`.
+fn with_id(
+    f: &mut std::fmt::Formatter<'_>,
+    name: &str,
+    id: &dyn std::fmt::Debug,
+) -> std::fmt::Result {
+    f.debug_struct(name).field("id", id).finish()
 }
 
 /// Which tool call a permission request is about, as far as the harness says: who made it, in

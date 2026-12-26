@@ -48,6 +48,25 @@ pub(super) fn result_not_loaded(result: &Js) -> bool {
     is_not_loaded(status_in(result))
 }
 
+/// The model something of Codex's names as its `model`.
+fn model_in(value: &Js) -> Option<String> {
+    let model = string(value, "model").filter(|model| !model.is_empty())?;
+    Some(whole(model, 200).to_owned())
+}
+
+/// The model a thread is on, as `thread/start`, `thread/fork` or `thread/resume` answers with it.
+pub(super) fn result_model(result: &Js) -> Option<String> {
+    model_in(object(result)?)
+}
+
+/// The model a thread was moved to, from `thread/settings/updated`.
+pub(super) fn read_model(method: &str, params: &Js) -> Option<String> {
+    if method != "thread/settings/updated" {
+        return None;
+    }
+    model_in(field(params, "threadSettings").and_then(object)?)
+}
+
 /// Whether a thread doing this was mid-turn, so a connection that ends cuts the turn off.
 pub(super) fn busy(activity: ActivityValue) -> bool {
     matches!(

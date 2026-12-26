@@ -92,7 +92,8 @@ impl Limits {
     }
 
     /// Records the usage the agent's harness reports at `now`, which may show why its latest
-    /// turn stopped.
+    /// turn stopped. The tokens its context holds are recorded to the nearest thousand: a finer
+    /// change isn't worth an event.
     ///
     /// # Errors
     ///
@@ -104,8 +105,12 @@ impl Limits {
         usage: &Usage,
         now: Timestamp,
     ) -> Result<(), AppendError> {
-        if w.record_usage(agent, usage)?.is_some() {
-            self.reweigh(w, agent, usage, now)?;
+        let usage = Usage {
+            context_used_tokens: usage.context_used_tokens.map(to_thousands),
+            ..usage.clone()
+        };
+        if w.record_usage(agent, &usage)?.is_some() {
+            self.reweigh(w, agent, &usage, now)?;
         }
         Ok(())
     }
@@ -151,6 +156,7 @@ impl Limits {
         let window = window.filter(|window| *window > 0);
         let usage = Usage {
             context_used_percent: window.map(|window| percent_of(tokens, window)),
+            context_used_tokens: Some(tokens),
             context_window_tokens: window,
             ..usage_held(w, agent)?
         };
@@ -204,12 +210,30 @@ impl Limits {
     }
 }
 
+/// Records that the agent is on `model`, beside what else its usage holds.
+///
+/// # Errors
+///
+/// The store's.
+pub(crate) fn runs_on(
+    w: &bazhen_store::Writer<'_>,
+    agent: &AgentId,
+    model: String,
+) -> Result<(), AppendError> {
+    let usage = Usage {
+        model: Some(model),
+        ..usage_held(w, agent)?
+    };
+    w.record_usage(agent, &usage).map(drop)
+}
+
 /// The usage the agent holds, with nothing said in it when it holds none.
 fn usage_held(w: &bazhen_store::Writer<'_>, agent: &AgentId) -> Result<Usage, AppendError> {
     let held = w.reads().agent_usage(agent.as_str())?;
     Ok(held.unwrap_or(Usage {
         model: None,
         context_used_percent: None,
+        context_used_tokens: None,
         context_window_tokens: None,
         limits: None,
     }))
@@ -220,6 +244,11 @@ fn percent_of(tokens: u64, window: u64) -> f64 {
     let (tokens, window) = (u128::from(tokens), u128::from(window));
     let percent = (tokens * 100 + window / 2) / window;
     u8::try_from(percent).map_or(100.0, |percent| f64::from(percent.min(100)))
+}
+
+/// `tokens` to the nearest thousand.
+fn to_thousands(tokens: u64) -> u64 {
+    tokens.saturating_add(500) / 1000 * 1000
 }
 
 fn limited(activity: &Activity, resets_at: Option<String>) -> Activity {

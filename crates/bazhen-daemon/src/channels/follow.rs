@@ -981,6 +981,7 @@ async fn rebound(
                     // The session it left was this full; the one it is on hasn't said.
                     let unsaid = Usage {
                         context_used_percent: None,
+                        context_used_tokens: None,
                         context_window_tokens: None,
                         ..held
                     };

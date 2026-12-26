@@ -132,6 +132,18 @@ impl Threads {
         on(thread, Observed::Spent(spent))
     }
 
+    /// The interrupted thread's activity as a fact, now continued by the server, when `item` is the
+    /// first of the turn it was waited for in and isn't the user's input: nothing but the new
+    /// server starts a turn on such a thread with none.
+    fn first_of_turn(&mut self, thread: &str, item: &signals::ItemStarted) -> Option<Keyed> {
+        if !self.first_item.remove(thread) || item.user_input {
+            return None;
+        }
+        self.labels.insert(item.thread_id.clone(), AUTO_CONTINUED);
+        let value = self.activity.get(thread).copied();
+        Some(self.signal(thread, value.unwrap_or(ActivityValue::Working), None))
+    }
+
     /// The thread's activity as a fact, with the error a failed turn names or the thread's label.
     fn signal(
         &mut self,
@@ -288,6 +300,8 @@ impl Codex {
         } else if let Some(usage) = signals::read_token_usage(method, params) {
             out.push(t.spent(&thread, &usage));
             out.extend(usage.filled().map(|fact| on(&thread, fact)));
+        } else if let Some(model) = signals::read_model(method, params) {
+            out.push(on(&thread, Observed::Model(model)));
         } else if let Some(turn) = signals::read_turn(method, params) {
             t.files.retain(|_, (on, _)| *on != thread);
             if turn.started {
@@ -326,16 +340,7 @@ impl Codex {
             }
         } else {
             let item = signals::read_item_started(method, params);
-            if let Some(item) = item.filter(|i| t.first_item.remove(&thread) && !i.user_input) {
-                // Nothing but the new server starts a turn on an interrupted thread with no input.
-                t.labels.insert(item.thread_id, AUTO_CONTINUED);
-                let value = t
-                    .activity
-                    .get(&thread)
-                    .copied()
-                    .unwrap_or(ActivityValue::Working);
-                out.push(t.signal(&thread, value, None));
-            }
+            out.extend(item.and_then(|item| t.first_of_turn(&thread, &item)));
         }
         if let Some((item, files)) = approvals::read_patch(method, params) {
             t.files
