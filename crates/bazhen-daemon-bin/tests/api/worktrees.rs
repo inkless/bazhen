@@ -215,10 +215,10 @@ fn a_finished_tasks_worktrees_go_by_themselves_once_its_agent_is_closed() -> Res
         daemon.agent_verb(agent.id(), "close", "close-it", generation)?,
         200
     );
-    wait_until("both worktrees gone", || {
-        let there = [&first, second].map(|at| std::path::Path::new(at).exists());
-        Ok(there == [false, false])
-    })?;
+    // The folder both are in goes last, after the branches.
+    let both = std::path::Path::new(&first).parent().ok_or("no folder")?;
+    assert!(std::path::Path::new(second).starts_with(both), "{second}");
+    wait_until("both worktrees gone", || Ok(!both.exists()))?;
     let branch = ["branch", "--list", &agent.task];
     assert_eq!([git(&work, &branch)?, git(&other, &branch)?], ["", ""]);
     Ok(())
