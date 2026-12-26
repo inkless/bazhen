@@ -1,6 +1,7 @@
 //! The agents' git worktrees, listed and taken away (`/v1/worktrees`).
 
 use std::collections::HashMap;
+use std::path::Path;
 use std::sync::Arc;
 
 use axum::body::Bytes;
@@ -17,6 +18,7 @@ use bazhen_worktrees::{Error, Git, Main, Owner, Place, by_hand};
 use crate::agent_routes::{agents_of, refusal};
 use crate::agents::AgentError;
 use crate::callers::{Caller, caller_of};
+use crate::layer::OnCloses;
 use crate::routes::{PathId, Shared};
 use crate::worktrees::Worktrees;
 use crate::writer::Writer;
@@ -107,31 +109,87 @@ async fn removed(
     }
     let mut answer = RemoveWorktreeResponse::default();
     for place in places {
-        let owner = match owner_of(&place).await {
-            Ok(owner) => owner,
-            Err(err) => {
-                answer.kept.push(err.to_string());
-                continue;
-            }
-        };
-        let free = async {
-            let there = who_is_in(store, &place).await;
-            let held = held_by(&there.map_err(|err| err.to_string())?);
-            if !held.is_empty() {
-                return Err(held.join("; "));
-            }
-            let unknown = worktrees.git().unknown_setting(&owner).await;
-            match unknown.map_err(|err| err.to_string())? {
-                Some(setting) => Err(by_hand(&place, &owner, &setting)),
-                None => Ok(()),
-            }
-        };
-        match worktrees.git().remove(&place, &owner, forced, free).await {
+        match gone(store, worktrees, &place, forced).await {
             Ok(said) => answer.removed.push(said),
             Err(err) => answer.kept.push(err.to_string()),
         }
     }
     Ok(answer)
+}
+
+/// Takes the worktree at `place` away, where no one is in it, answering what is gone.
+async fn gone(
+    store: &Writer,
+    worktrees: &Worktrees,
+    place: &Place,
+    forced: bool,
+) -> Result<String, Error> {
+    let owner = owner_of(place).await?;
+    let free = async {
+        let there = who_is_in(store, place).await;
+        let held = held_by(&there.map_err(|err| err.to_string())?);
+        if !held.is_empty() {
+            return Err(held.join("; "));
+        }
+        let unknown = worktrees.git().unknown_setting(&owner).await;
+        match unknown.map_err(|err| err.to_string())? {
+            Some(setting) => Err(by_hand(place, &owner, &setting)),
+            None => Ok(()),
+        }
+    };
+    worktrees.git().remove(place, &owner, forced, free).await
+}
+
+/// Takes each worktree away that the closed `agent` worked in, where what it was made for is
+/// finished and nothing would be lost. One that stays is for the list to tell of.
+pub(crate) async fn go_with(store: Writer, worktrees: Worktrees, closes: OnCloses, agent: AgentId) {
+    let places = all(worktrees.root()).await;
+    if places.is_empty() {
+        return;
+    }
+    let reads = store.clone();
+    let its = tokio::task::spawn_blocking(move || its_finished(&reads, &closes, &agent, places));
+    let places = match its.await {
+        Ok(Ok(places)) => places,
+        Ok(Err(err)) => {
+            return tracing::warn!("bazhen: a closed agent's worktrees aren't looked at: {err}");
+        }
+        Err(err) => {
+            let ended = crate::joined::ended(&err);
+            return tracing::warn!("bazhen: the look at a closed agent's worktrees {ended}");
+        }
+    };
+    for place in places {
+        match gone(&store, &worktrees, &place, false).await {
+            Ok(said) => tracing::info!("bazhen: {said}"),
+            Err(why) => tracing::info!("bazhen: {why}"),
+        }
+    }
+}
+
+/// Those of `places` made for something finished that `agent` was named for or launched in one of.
+fn its_finished(
+    store: &Writer,
+    closes: &OnCloses,
+    agent: &AgentId,
+    mut places: Vec<Place>,
+) -> rusqlite::Result<Vec<Place>> {
+    let Some((cwd, name)) = store.reader()?.reads().agent_place(agent.as_str())? else {
+        return Ok(Vec::new());
+    };
+    let its = |place: &Place| {
+        name.as_ref() == Some(&place.name) || Path::new(&cwd).starts_with(place.all_of_its_name())
+    };
+    places.retain(its);
+    let mut finished = HashMap::new();
+    for place in &places {
+        if !finished.contains_key(&place.name) {
+            let done = closes.finished(store, &place.name)?;
+            finished.insert(place.name.clone(), done);
+        }
+    }
+    places.retain(|place| finished.get(&place.name) == Some(&true));
+    Ok(places)
 }
 
 /// What git says of the worktree at `place`; `mains` has the main branch of each repository asked
@@ -218,12 +276,11 @@ fn held_by(there: &InFolder) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
-    use std::path::Path;
-
     use bazhen_worktrees::real;
 
     use super::*;
     use crate::agents::tests::{Fixture, Setup, launched_in_worktree, request, setup_with};
+    use crate::layer::Layer;
     use crate::testing::runtime;
     use crate::worktrees::held::{git, repository};
 
@@ -232,11 +289,30 @@ mod tests {
         f: Fixture,
         shared: Shared,
         agent: AgentId,
+        closing: &'static [Layer],
     }
 
     impl There {
         fn new() -> Self {
-            let f = setup_with(Setup::default());
+            Self::with(Setup::default())
+        }
+
+        /// One whose layer says that LK-1 is finished.
+        fn finished() -> Self {
+            const WORK: Layer = Layer {
+                finished: Some(|_, name| Ok(name == "LK-1")),
+                ..Layer::named("work")
+            };
+            Self::with(Setup {
+                layers: const { &[WORK.segment()] },
+                closing: &[WORK],
+                ..Setup::default()
+            })
+        }
+
+        fn with(setup: Setup) -> Self {
+            let closing = setup.closing;
+            let f = setup_with(setup);
             repository(&Path::new(&f.home).join("repo"));
             let launched = runtime()
                 .block_on(launched_in_worktree(&f.agents, &request("k-1")))
@@ -248,11 +324,16 @@ mod tests {
                 f,
                 shared,
                 agent: launched.agent_id,
+                closing,
             }
         }
 
         fn set(&self, column: &'static str, value: &str) {
-            let (agent, value) = (self.agent.clone(), value.to_owned());
+            self.set_of(&self.agent, column, value);
+        }
+
+        fn set_of(&self, agent: &AgentId, column: &'static str, value: &str) {
+            let (agent, value) = (agent.clone(), value.to_owned());
             let set = self.f.store.run(move |store| {
                 store.write(|w| {
                     let set = format!("UPDATE agent_sessions SET {column} = ? WHERE id = ?");
@@ -270,6 +351,27 @@ mod tests {
 
         fn folder(&self) -> String {
             format!("{}/worktrees/LK-1/repo", self.home())
+        }
+
+        /// The folder of LK-1's worktree of a second repository.
+        fn second(&self) -> String {
+            let folder = format!("{}/worktrees/LK-1/shop", self.home());
+            let shop = Path::new(&self.home()).join("shop");
+            std::fs::create_dir(&shop).unwrap();
+            repository(&shop);
+            git(
+                &shop,
+                &["worktree", "add", "--quiet", "-b", "LK-1", &folder],
+            );
+            folder
+        }
+
+        /// What follows the close of `agent`.
+        fn closes(&self, agent: &AgentId) {
+            let worktrees = self.f.agents.worktrees().clone();
+            let closes = OnCloses::of(&self.f.store, self.closing).unwrap();
+            let store = self.f.store.clone();
+            runtime().block_on(go_with(store, worktrees, closes, agent.clone()));
         }
 
         fn listed(&self) -> Vec<ListedWorktree> {
@@ -355,16 +457,11 @@ mod tests {
     #[test]
     fn a_worktree_no_agent_was_started_in_stays_and_goes_with_the_others_of_its_task() {
         let there = There::new();
-        let other = format!("{}/worktrees/LK-1/shop", there.home());
-        let shop = Path::new(&there.home()).join("shop");
-        std::fs::create_dir(&shop).unwrap();
-        repository(&shop);
-        git(&shop, &["worktree", "add", "--quiet", "-b", "LK-1", &other]);
-        let folders = [there.folder(), other];
+        let folders = [there.folder(), there.second()];
         let still = || folders.each_ref().map(|folder| Path::new(folder).exists());
 
         // An agent works in all of them, wherever it was started.
-        for cwd in [&folders[0], &shop.to_string_lossy().into_owned()] {
+        for cwd in [&folders[0], &there.f.home] {
             there.set("cwd", cwd);
             let keeps = there.listed().into_iter().map(|one| one.keeps);
             let open = || vec!["agent LK-1 isn't closed".to_owned()];
@@ -378,6 +475,44 @@ mod tests {
         let (_, answer) = there.remove(None, "LK-1", "{}");
         assert_eq!(answer["kept"], serde_json::json!([]));
         assert_eq!(still(), [false, false]);
+    }
+
+    #[test]
+    fn a_finished_tasks_worktrees_go_as_its_agent_closes_but_one_with_something_to_lose() {
+        let there = There::finished();
+        let folders = [there.folder(), there.second()];
+        std::fs::write(Path::new(&folders[1]).join("new"), "new").unwrap();
+        there.set("state", "closed");
+        there.closes(&there.agent);
+        let still = || folders.each_ref().map(|folder| Path::new(folder).exists());
+        assert_eq!(still(), [false, true]);
+
+        // One started with no worktree is known by its name alone.
+        std::fs::remove_file(Path::new(&folders[1]).join("new")).unwrap();
+        there.set("cwd", &there.f.home);
+        there.closes(&there.agent);
+        assert_eq!(still(), [false, false]);
+    }
+
+    #[test]
+    fn a_finished_tasks_worktree_goes_with_the_last_agent_in_it() {
+        let there = There::finished();
+        let reviewer = there.f.launched_by(None, "k-2");
+        there.set_of(&reviewer, "cwd", &there.folder());
+        there.set("state", "closed");
+        there.closes(&there.agent);
+        assert!(Path::new(&there.folder()).exists());
+        there.set_of(&reviewer, "state", "closed");
+        there.closes(&reviewer);
+        assert!(!Path::new(&there.folder()).exists());
+    }
+
+    #[test]
+    fn the_worktree_of_a_task_that_isnt_finished_stays_as_its_agent_closes() {
+        let there = There::new();
+        there.set("state", "closed");
+        there.closes(&there.agent);
+        assert!(Path::new(&there.folder()).exists());
     }
 
     #[test]

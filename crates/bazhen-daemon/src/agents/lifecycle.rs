@@ -539,7 +539,7 @@ impl Agents {
 
     /// What follows an agent's close once it is recorded, whatever recorded it: the mail its
     /// write queued is handed over, no process runs on its token or reads its prompt again, the
-    /// waiter it held is answered, and its mail is forgotten.
+    /// waiter it held is answered, its mail is forgotten, and its worktree goes if it is done with.
     pub(super) async fn after_closed(&self, agent: &AgentId, mail: ClosedMail) {
         drop(mail);
         self.forget_files(agent);
@@ -547,6 +547,13 @@ impl Agents {
         if let Err(why) = self.deps.hooks.mailbox.forget(self, agent).await {
             tracing::warn!("bazhen: agent {agent}'s mail isn't forgotten as it closed: {why}");
         }
+        // Beside the close, as it asks the repository's origin first.
+        drop(self.spawn(crate::worktree_routes::go_with(
+            self.deps.store.clone(),
+            self.deps.worktrees.clone(),
+            self.deps.on_close.clone(),
+            agent.clone(),
+        )));
     }
 
     /// Closes the agent's terminal. Force records closed only what a close could not end: a

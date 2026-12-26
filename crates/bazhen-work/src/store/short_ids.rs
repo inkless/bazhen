@@ -188,6 +188,20 @@ pub(crate) fn number_tasks(tx: &LayerTx<'_>) -> rusqlite::Result<()> {
     Ok(())
 }
 
+/// Whether `name` is the short id of a task that is done, as a git worktree is named for its task.
+///
+/// # Errors
+///
+/// `SQLite`'s.
+pub(crate) fn finished(gated: &Gated<'_>, name: &str) -> rusqlite::Result<bool> {
+    let Some(short) = ShortId::parse(name) else {
+        return Ok(false);
+    };
+    let sql = "SELECT state = 'done' FROM tasks WHERE short_prefix = ? AND short_number = ?";
+    let done = gated.query_row(sql, (short.prefix(), short.number()), |row| row.get(0));
+    Ok(done.optional()?.unwrap_or(false))
+}
+
 /// The task whose short id has the prefix and the number it is bound to.
 pub(crate) const BY_SHORT_ID: &str =
     "SELECT id FROM tasks WHERE short_prefix = ? AND short_number = ?";

@@ -204,7 +204,8 @@ list shows each and why it can't go yet, if it can't. remove takes the task's aw
 with each, where nothing would be lost: no agent of the task is open and no shell in any of them, no
 change in it isn't committed, and the repository's main branch has every commit. Files git ignores
 go with it, and it doesn't say so, an .env an agent wrote there too; only those .worktreeinclude
-names keep it, while they differ from the ones in the repository's own folder.
+names keep it, while they differ from the ones in the repository's own folder. A done task's go by
+themselves in the same way as its last agent closes.
 --force, for a person alone, takes away what is in it too, though not while such an agent or shell is
 open; a branch with commits that main doesn't have still stays.";
 
