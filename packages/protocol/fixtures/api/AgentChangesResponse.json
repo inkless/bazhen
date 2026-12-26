@@ -1,0 +1,279 @@
+[
+  {
+    "name": "example 1",
+    "wire": {
+      "folder": "/home/me/.bazhen/worktrees/LK-214/shop",
+      "inRepository": true,
+      "repositories": [
+        {
+          "name": "shop",
+          "folder": "/home/me/.bazhen/worktrees/LK-214/shop",
+          "files": [
+            {
+              "path": "src/step.rs",
+              "change": "modified",
+              "added": 1,
+              "removed": 1,
+              "text": "diff --git a/src/step.rs b/src/step.rs\nindex 2602844..45e6013 100644\n--- a/src/step.rs\n+++ b/src/step.rs\n@@ -1 +1 @@\n-one\n+two\n"
+            },
+            {
+              "path": "docs/merge.png",
+              "change": "added"
+            },
+            {
+              "path": "fixtures/history.json",
+              "change": "added",
+              "added": 48210,
+              "removed": 0
+            },
+            {
+              "path": "old.rs",
+              "change": "deleted",
+              "added": 0,
+              "removed": 3,
+              "text": "diff --git a/old.rs b/old.rs\n"
+            },
+            {
+              "path": "new/name.rs",
+              "from": "name.rs",
+              "change": "renamed",
+              "added": 0,
+              "removed": 0,
+              "text": "diff --git a/name.rs b/new/name.rs\n"
+            }
+          ]
+        },
+        {
+          "name": "shop-web",
+          "folder": "/home/me/.bazhen/worktrees/LK-214/shop-web",
+          "files": [],
+          "failed": "git diff failed: it took more than 30 s"
+        }
+      ]
+    },
+    "parsed": {
+      "folder": "/home/me/.bazhen/worktrees/LK-214/shop",
+      "inRepository": true,
+      "repositories": [
+        {
+          "name": "shop",
+          "folder": "/home/me/.bazhen/worktrees/LK-214/shop",
+          "files": [
+            {
+              "path": "src/step.rs",
+              "change": "modified",
+              "added": 1,
+              "removed": 1,
+              "text": "diff --git a/src/step.rs b/src/step.rs\nindex 2602844..45e6013 100644\n--- a/src/step.rs\n+++ b/src/step.rs\n@@ -1 +1 @@\n-one\n+two\n"
+            },
+            {
+              "path": "docs/merge.png",
+              "change": "added"
+            },
+            {
+              "path": "fixtures/history.json",
+              "change": "added",
+              "added": 48210,
+              "removed": 0
+            },
+            {
+              "path": "old.rs",
+              "change": "deleted",
+              "added": 0,
+              "removed": 3,
+              "text": "diff --git a/old.rs b/old.rs\n"
+            },
+            {
+              "path": "new/name.rs",
+              "from": "name.rs",
+              "change": "renamed",
+              "added": 0,
+              "removed": 0,
+              "text": "diff --git a/name.rs b/new/name.rs\n"
+            }
+          ]
+        },
+        {
+          "name": "shop-web",
+          "folder": "/home/me/.bazhen/worktrees/LK-214/shop-web",
+          "files": [],
+          "failed": "git diff failed: it took more than 30 s"
+        }
+      ]
+    }
+  },
+  {
+    "name": "example 2",
+    "wire": {
+      "folder": "/home/me/notes",
+      "inRepository": false,
+      "repositories": []
+    },
+    "parsed": {
+      "folder": "/home/me/notes",
+      "inRepository": false,
+      "repositories": []
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "wire": {
+      "folder": "/home/me/.bazhen/worktrees/LK-214/shop",
+      "inRepository": true,
+      "repositories": [
+        {
+          "name": "shop",
+          "folder": "/home/me/.bazhen/worktrees/LK-214/shop",
+          "files": [
+            {
+              "path": "src/step.rs",
+              "change": "modified",
+              "added": 1,
+              "removed": 1,
+              "text": "diff --git a/src/step.rs b/src/step.rs\nindex 2602844..45e6013 100644\n--- a/src/step.rs\n+++ b/src/step.rs\n@@ -1 +1 @@\n-one\n+two\n",
+              "fieldFromANewerDaemon": {
+                "any": [
+                  1
+                ]
+              }
+            },
+            {
+              "path": "docs/merge.png",
+              "change": "added",
+              "fieldFromANewerDaemon": {
+                "any": [
+                  1
+                ]
+              }
+            },
+            {
+              "path": "fixtures/history.json",
+              "change": "added",
+              "added": 48210,
+              "removed": 0,
+              "fieldFromANewerDaemon": {
+                "any": [
+                  1
+                ]
+              }
+            },
+            {
+              "path": "old.rs",
+              "change": "deleted",
+              "added": 0,
+              "removed": 3,
+              "text": "diff --git a/old.rs b/old.rs\n",
+              "fieldFromANewerDaemon": {
+                "any": [
+                  1
+                ]
+              }
+            },
+            {
+              "path": "new/name.rs",
+              "from": "name.rs",
+              "change": "renamed",
+              "added": 0,
+              "removed": 0,
+              "text": "diff --git a/name.rs b/new/name.rs\n",
+              "fieldFromANewerDaemon": {
+                "any": [
+                  1
+                ]
+              }
+            }
+          ],
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
+        },
+        {
+          "name": "shop-web",
+          "folder": "/home/me/.bazhen/worktrees/LK-214/shop-web",
+          "files": [],
+          "failed": "git diff failed: it took more than 30 s",
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
+        }
+      ],
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "folder": "/home/me/.bazhen/worktrees/LK-214/shop",
+      "inRepository": true,
+      "repositories": [
+        {
+          "name": "shop",
+          "folder": "/home/me/.bazhen/worktrees/LK-214/shop",
+          "files": [
+            {
+              "path": "src/step.rs",
+              "change": "modified",
+              "added": 1,
+              "removed": 1,
+              "text": "diff --git a/src/step.rs b/src/step.rs\nindex 2602844..45e6013 100644\n--- a/src/step.rs\n+++ b/src/step.rs\n@@ -1 +1 @@\n-one\n+two\n"
+            },
+            {
+              "path": "docs/merge.png",
+              "change": "added"
+            },
+            {
+              "path": "fixtures/history.json",
+              "change": "added",
+              "added": 48210,
+              "removed": 0
+            },
+            {
+              "path": "old.rs",
+              "change": "deleted",
+              "added": 0,
+              "removed": 3,
+              "text": "diff --git a/old.rs b/old.rs\n"
+            },
+            {
+              "path": "new/name.rs",
+              "from": "name.rs",
+              "change": "renamed",
+              "added": 0,
+              "removed": 0,
+              "text": "diff --git a/name.rs b/new/name.rs\n"
+            }
+          ]
+        },
+        {
+          "name": "shop-web",
+          "folder": "/home/me/.bazhen/worktrees/LK-214/shop-web",
+          "files": [],
+          "failed": "git diff failed: it took more than 30 s"
+        }
+      ]
+    }
+  },
+  {
+    "name": "example 2, with a field no version defines in each of its objects",
+    "wire": {
+      "folder": "/home/me/notes",
+      "inRepository": false,
+      "repositories": [],
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "folder": "/home/me/notes",
+      "inRepository": false,
+      "repositories": []
+    }
+  }
+]

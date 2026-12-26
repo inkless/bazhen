@@ -3,6 +3,7 @@
 use std::fs;
 
 use bazhen_protocol::agents::LaunchAgentResponse;
+use bazhen_protocol::changes::{AgentChangesResponse, FileChange};
 use bazhen_protocol::mail::{AttentionKind, AttentionState};
 use bazhen_protocol::stream::AttachmentMode;
 use bazhen_testkit::fake_anthropic::FakeAnthropic;
@@ -314,4 +315,47 @@ fn codex_asks_once_for_all_worktrees_of_a_repository_and_the_human_is_told_it_wa
         daemon.explained(run()).unwrap(),
         (vec![AttentionState::Closed], false)
     );
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn an_agents_changes_are_its_branchs_commits_and_what_isnt_committed_yet() -> Res<()> {
+    bazhen_test_signal::require_sandbox()?;
+    let model = FakeAnthropic::start()?;
+    let daemon = Daemon::start_with(&[("ANTHROPIC_BASE_URL", model.url())])?;
+    let work = daemon.work();
+    repository(&work)?;
+    daemon.make_work_project("app")?;
+    let task = ["create", "--title", "t", "--brief", "b", "--dir", &work];
+    let (agent, _) = starts(&daemon, None, &task)?;
+    let folder = daemon.shown_agent(agent.id())?.cwd;
+    let changes = |agent: &str| {
+        let path = format!("/v1/agents/{agent}/changes");
+        daemon.call("GET", &path, None::<&()>)
+    };
+    let before: AgentChangesResponse = changes(agent.id())?.json()?;
+    assert!(before.in_repository);
+    assert_eq!(
+        (before.folder, before.repositories),
+        (folder.clone(), vec![])
+    );
+
+    fs::write(format!("{folder}/kept"), "k\n")?;
+    git(&folder, &["add", "kept"])?;
+    git(&folder, &["commit", "--quiet", "-m", "two"])?;
+    fs::write(format!("{folder}/new"), "n\n")?;
+    let after: AgentChangesResponse = changes(agent.id())?.json()?;
+    let [repository] = &after.repositories[..] else {
+        return Err(format!("{after:?}").into());
+    };
+    assert_eq!((&repository.folder, &repository.failed), (&folder, &None));
+    let files: Vec<_> = repository
+        .files
+        .iter()
+        .map(|file| (file.path.as_str(), file.change, file.added))
+        .collect();
+    let added = FileChange::Added;
+    assert_eq!(files, [("kept", added, Some(1)), ("new", added, Some(1))]);
+    assert_eq!(changes("agent_none")?.status, 404);
+    Ok(())
 }

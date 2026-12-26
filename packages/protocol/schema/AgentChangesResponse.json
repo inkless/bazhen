@@ -1,0 +1,82 @@
+{
+  "$id": "AgentChangesResponse",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "folder": {
+      "type": "string"
+    },
+    "inRepository": {
+      "type": "boolean"
+    },
+    "repositories": {
+      "items": {
+        "properties": {
+          "failed": {
+            "type": "string"
+          },
+          "files": {
+            "items": {
+              "properties": {
+                "added": {
+                  "format": "uint64",
+                  "maximum": 9007199254740991,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "change": {
+                  "enum": [
+                    "added",
+                    "deleted",
+                    "modified",
+                    "renamed"
+                  ],
+                  "type": "string"
+                },
+                "from": {
+                  "type": "string"
+                },
+                "path": {
+                  "type": "string"
+                },
+                "removed": {
+                  "format": "uint64",
+                  "maximum": 9007199254740991,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "text": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "path",
+                "change"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "folder": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "folder",
+          "files"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "folder",
+    "inRepository",
+    "repositories"
+  ],
+  "type": "object"
+}

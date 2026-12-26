@@ -238,6 +238,8 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   is root already, so their bytes are the host's own and not from outside"""
 "crates/bazhen-work/src/link_script.rs::check_links" = """\
   reads stdin only to hand it, as text, to checked, fuzzed through fuzzed.rs by the tasks target"""
+"crates/bazhen-worktrees/src/diff.rs::Own::fill" = """\
+  copies a repository's index whole into the folder of one look and reads nothing in it"""
 "crates/bazhen-worktrees/src/included.rs::copy" = """\
   copies a file whole from one folder to another and reads nothing in it"""
 "crates/bazhen-worktrees/src/gone.rs::same" = """\

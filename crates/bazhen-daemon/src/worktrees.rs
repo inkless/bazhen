@@ -1,9 +1,10 @@
 //! The git worktree a layer's launch starts its agent in: found before the write that records the
 //! launch, chosen in it, and made after it, before the agent's harness starts.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use bazhen_client::paths::Paths;
 use bazhen_harness::BoxFuture;
 use bazhen_store::Reads;
 use bazhen_worktrees::{Git, Source, Wanted, real};
@@ -16,11 +17,16 @@ use crate::layer::Worktree;
 /// The way round whatever keeps a worktree from being made.
 const WITHOUT: &str = "it can start without a worktree, by --no-worktree";
 
+/// The folder in the cache that the looks are in.
+const LOOKS: &str = "looks";
+
 /// What runs git for the agents' worktrees, and the folder they are made in.
 #[derive(Debug, Clone)]
 pub(crate) struct Worktrees {
     git: Git,
     root: String,
+    /// Where each look at what changed has its own folder while it lasts.
+    looks: PathBuf,
 }
 
 /// What a launch found of the worktree it may start its agent in.
@@ -70,15 +76,19 @@ fn aside(work: Box<dyn FnOnce() + Send>) -> BoxFuture<'static, ()> {
 }
 
 impl Worktrees {
-    /// Worktrees made in the folder `root` by the git of the environment `env`.
-    pub(crate) fn new(env: &Env, root: &str) -> Self {
+    /// Worktrees made in their folder of `paths` by the git of the environment `env`. What the looks
+    /// of a daemon that was cut off left in the cache is taken away.
+    pub(crate) fn new(env: &Env, paths: &Paths) -> Self {
+        let looks = Path::new(&paths.cache).join(LOOKS);
+        let _ = std::fs::remove_dir_all(&looks);
         let own = env
             .iter()
             .map(|(name, value)| (name.clone(), value.clone()));
         let run = Commands::new(bazhen_worktrees::env(own).collect());
         Self {
             git: Git::new(Arc::new(run), aside),
-            root: root.to_owned(),
+            root: paths.worktrees.clone(),
+            looks,
         }
     }
 
@@ -94,11 +104,16 @@ impl Worktrees {
         Self {
             git: Git::new(run, aside),
             root: format!("{home}/worktrees"),
+            looks: Path::new(home).join(LOOKS),
         }
     }
 
     pub(crate) const fn git(&self) -> &Git {
         &self.git
+    }
+
+    pub(crate) fn looks(&self) -> &Path {
+        &self.looks
     }
 
     /// The folder they are in, as git lists what is in it.

@@ -5,6 +5,7 @@
 
 pub mod agent_events;
 pub mod agents;
+pub mod changes;
 pub mod daemon;
 pub mod detach_keys;
 pub mod edge;

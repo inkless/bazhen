@@ -167,6 +167,11 @@ pub(crate) async fn go_with(store: Writer, worktrees: Worktrees, closes: OnClose
     }
 }
 
+/// Whether the worktree at `place` is one of those of the agent `name` launched in `cwd`.
+pub(crate) fn is_its(place: &Place, cwd: &str, name: Option<&str>) -> bool {
+    name == Some(&place.name) || Path::new(cwd).starts_with(place.all_of_its_name())
+}
+
 /// Those of `places` made for something finished that `agent` was named for or launched in one of.
 fn its_finished(
     store: &Writer,
@@ -177,10 +182,7 @@ fn its_finished(
     let Some((cwd, name)) = store.reader()?.reads().agent_place(agent.as_str())? else {
         return Ok(Vec::new());
     };
-    let its = |place: &Place| {
-        name.as_ref() == Some(&place.name) || Path::new(&cwd).starts_with(place.all_of_its_name())
-    };
-    places.retain(its);
+    places.retain(|place| is_its(place, &cwd, name.as_deref()));
     let mut finished = HashMap::new();
     for place in &places {
         if !finished.contains_key(&place.name) {
@@ -236,7 +238,7 @@ async fn told_by_git(
 }
 
 /// Every worktree there is.
-async fn all(root: String) -> Vec<Place> {
+pub(crate) async fn all(root: String) -> Vec<Place> {
     let read = tokio::task::spawn_blocking(move || Place::all(&root)).await;
     read.unwrap_or_default()
 }
@@ -275,7 +277,7 @@ fn held_by(there: &InFolder) -> Vec<String> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use bazhen_worktrees::real;
 
     use super::*;
@@ -285,15 +287,15 @@ mod tests {
     use crate::worktrees::held::{git, repository};
 
     /// A daemon with an agent the human launched in the worktree LK-1 of `~/repo`.
-    struct There {
+    pub(crate) struct There {
         f: Fixture,
-        shared: Shared,
-        agent: AgentId,
+        pub(crate) shared: Shared,
+        pub(crate) agent: AgentId,
         closing: &'static [Layer],
     }
 
     impl There {
-        fn new() -> Self {
+        pub(crate) fn new() -> Self {
             Self::with(Setup::default())
         }
 
@@ -328,7 +330,7 @@ mod tests {
             }
         }
 
-        fn set(&self, column: &'static str, value: &str) {
+        pub(crate) fn set(&self, column: &'static str, value: &str) {
             self.set_of(&self.agent, column, value);
         }
 
@@ -345,16 +347,16 @@ mod tests {
         }
 
         /// Where its home is, as git says it: a Mac's temporary folder is a link.
-        fn home(&self) -> String {
+        pub(crate) fn home(&self) -> String {
             real(&self.f.home)
         }
 
-        fn folder(&self) -> String {
+        pub(crate) fn folder(&self) -> String {
             format!("{}/worktrees/LK-1/repo", self.home())
         }
 
         /// The folder of LK-1's worktree of a second repository.
-        fn second(&self) -> String {
+        pub(crate) fn second(&self) -> String {
             let folder = format!("{}/worktrees/LK-1/shop", self.home());
             let shop = Path::new(&self.home()).join("shop");
             std::fs::create_dir(&shop).unwrap();
@@ -396,7 +398,7 @@ mod tests {
         }
     }
 
-    fn answered(route: impl Future<Output = Response>) -> (u16, serde_json::Value) {
+    pub(crate) fn answered(route: impl Future<Output = Response>) -> (u16, serde_json::Value) {
         runtime().block_on(async {
             let response = route.await;
             let status = response.status().as_u16();
