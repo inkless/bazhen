@@ -7,7 +7,8 @@ export type Route =
   | { readonly name: "agent"; readonly id: string }
   | { readonly name: "shell"; readonly id: string }
   | { readonly name: "tasks" }
-  | { readonly name: "task"; readonly id: string }
+  /** The task's page, or that page `at` its files. */
+  | { readonly name: "task"; readonly id: string; readonly at?: "files" }
   /** A file in the task's folder, by its path there. */
   | { readonly name: "task-file"; readonly id: string; readonly path: string }
   | { readonly name: "settings" };
@@ -74,11 +75,12 @@ export function parseRoute(path: string): Route | undefined {
   return BY_ID[first](id);
 }
 
-/** The file that `parts`, each as sent, name below the task sent as `task`. */
+/** The file that `parts`, each as sent, name below the task sent as `task`; its files for none. */
 function taskFile(task: string, parts: readonly string[]): Route | undefined {
   const id = decoded(task);
   const names = parts.map(decoded);
-  if (id === undefined || NOT_IDS.has(id) || names.length === 0) return undefined;
+  if (id === undefined || NOT_IDS.has(id)) return undefined;
+  if (names.length === 0) return { name: "task", id, at: "files" };
   if (names.some((name) => name === undefined || NOT_IDS.has(name) || name.includes("/"))) {
     return undefined;
   }
@@ -100,6 +102,7 @@ const BASE: Readonly<Record<RouteName, string>> = {
 export function pathOf(route: Route): string {
   if (!("id" in route)) return BASE[route.name];
   const own = `${BASE[route.name]}/${encodeURIComponent(route.id)}`;
+  if (route.name === "task" && route.at !== undefined) return `${own}/${route.at}`;
   if (route.name !== "task-file") return own;
   return `${own}/files/${route.path.split("/").map(encodeURIComponent).join("/")}`;
 }

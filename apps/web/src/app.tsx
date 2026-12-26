@@ -75,7 +75,9 @@ const SCREENS: Screens = {
   tasks: { centre: () => <TasksScreen /> },
   task: {
     centre: (route, size) =>
-      route.name === "task" && <TaskScreen key={route.id} id={route.id} size={size} />,
+      route.name === "task" && (
+        <TaskScreen key={route.id} id={route.id} at={route.at} size={size} />
+      ),
   },
   "task-file": {
     centre: (route) =>

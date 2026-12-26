@@ -10,6 +10,48 @@
           "minimum": 0,
           "type": "integer"
         },
+        "last": {
+          "properties": {
+            "agentId": {
+              "pattern": "^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
+              "type": "string"
+            },
+            "id": {
+              "pattern": "^asgn_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
+              "type": "string"
+            },
+            "role": {
+              "type": "string"
+            },
+            "shortId": {
+              "anyOf": [
+                {
+                  "pattern": "^[A-Z]{1,4}-[1-9][0-9]{0,8}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "taskId": {
+              "pattern": "^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "agentId",
+            "taskId",
+            "shortId",
+            "title",
+            "role"
+          ],
+          "type": "object"
+        },
         "openTasks": {
           "format": "uint64",
           "maximum": 9007199254740991,

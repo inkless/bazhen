@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from "react";
 import { RouteLink } from "../../shell/router.tsx";
 import type { FolderFile, FolderFiles, Read } from "../../subjects/task-files.ts";
 import { since } from "../fleet/line.ts";
@@ -10,15 +11,24 @@ export type FilesSectionProps = {
   taskId: string;
   read: Read<FolderFiles>;
   now: number;
+  /** The person asked for the page at its files, so it goes there once they are drawn. */
+  isSought?: boolean;
 };
 
 /** The files in a task's folder, each opening in the reader; nothing where there are none. */
-export function FilesSection({ taskId, read, now }: FilesSectionProps) {
+export function FilesSection({ taskId, read, now, isSought = false }: FilesSectionProps) {
+  const section = useRef<HTMLElement>(null);
   const { files, more = false } = ("data" in read && read.data) || {};
   const isNone = files !== undefined && files.length === 0 && !more && read.status === "ready";
-  if (read.status === "reading" || isNone) return null;
+  const isDrawn = read.status !== "reading" && !isNone;
+  useLayoutEffect(() => {
+    if (!isSought || !isDrawn) return;
+    section.current?.focus({ preventScroll: true });
+    section.current?.scrollIntoView();
+  }, [isSought, isDrawn]);
+  if (!isDrawn) return null;
   return (
-    <PageSection title="Files" count={more ? undefined : files?.length}>
+    <PageSection title="Files" count={more ? undefined : files?.length} ref={section}>
       {read.status === "failed" && <p>{`Can't list the task's files: ${read.message}`}</p>}
       {files !== undefined && files.length > 0 && (
         <ul className="task-rows">
@@ -37,7 +47,7 @@ export function FilesSection({ taskId, read, now }: FilesSectionProps) {
 /** Said under a list that may not be whole. */
 export const MORE = "There may be more files than these.";
 
-function FileRow({ taskId, file, now }: { taskId: string; file: FolderFile; now: number }) {
+export function FileRow({ taskId, file, now }: { taskId: string; file: FolderFile; now: number }) {
   const { path, bytes, modifiedAt } = file;
   return (
     <div className="task-row task-line">

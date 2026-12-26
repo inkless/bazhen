@@ -6,6 +6,7 @@ use super::routes::{router, send};
 use super::*;
 use crate::views::{ASSIGNMENTS_SHOWN, TITLE_MAX_BYTES};
 
+mod held;
 mod task;
 mod tasks;
 

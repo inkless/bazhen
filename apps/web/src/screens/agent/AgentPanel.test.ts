@@ -20,9 +20,24 @@ import { buttons, press } from "./page.fixture.ts";
 const { mount, unmount } = mounted();
 afterEach(unmount);
 
-function panel(body = agentBody()) {
-  const page = mount(() => ({ agentId: wireId("agent", 1), eventIds: [] }));
+type Page = ReturnType<typeof mount>;
+
+/** The first subscription `page` opened for `view`. */
+const subOf = ({ fake }: Page, view: string) =>
+  fake.sent.flatMap((s) => (s.type === "open" && s.view === view ? [s.sub] : []))[0] ?? 0;
+
+/** Draws Details of agent 1 into `page`, its tasks answered with `tasks`. */
+function drawn(page: Page, tasks = tasksBody({})) {
   page.render(createElement(AgentPanel, { id: wireId("agent", 1), now: NOW }));
+  act(() => page.fake.view(subOf(page, "work.assignments"), tasks));
+  return page;
+}
+
+function panel(body = agentBody(), tasks = tasksBody({})) {
+  const page = drawn(
+    mount(() => ({ agentId: wireId("agent", 1), eventIds: [] })),
+    tasks,
+  );
   act(() => page.fake.view(1, body));
   return page;
 }
@@ -73,9 +88,14 @@ const launcherReads = ({ fake }: ReturnType<typeof mount>) =>
 const mailReads = ({ fake }: ReturnType<typeof mount>) =>
   fake.sent.filter((s) => s.type === "get" && s.path.endsWith("/messages"));
 
-/** The subscription Details opened for who holds which task. */
-const assignmentsSub = ({ sent }: ReturnType<typeof mount>["fake"]) =>
-  sent.flatMap((s) => (s.type === "open" && s.view === "work.assignments" ? [s.sub] : []))[0] ?? 0;
+/** The links to a task's page: what each says, and where it goes. */
+const taskLinks = (within: string) =>
+  [...document.querySelectorAll(`${within} a[href^="/tasks/"]`)].map((a) => [
+    a.textContent,
+    a.getAttribute("href"),
+  ]);
+
+const headings = () => [...document.querySelectorAll("h3")].map((h) => h.textContent);
 
 describe("AgentPanel", () => {
   it("names each shell a close would end, by its label if it has no name, leaving out one already closing", () => {
@@ -128,14 +148,46 @@ describe("AgentPanel", () => {
     ]);
   });
 
-  it("links to the task the agent holds, and to none of another's", () => {
-    const { fake } = panel();
-    const titles = { 1: "Merge the log", 2: "Tag the release" };
-    act(() => fake.view(assignmentsSub(fake), tasksBody(titles)));
-    const links = [...document.querySelectorAll('.agent-facts a[href^="/tasks/"]')];
-    expect(links.map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
-      ["Merge the log", `/tasks/${wireId("task", 1)}`],
+  it("waits for the agent's tasks before it draws the agent, and draws it without where they fail", () => {
+    const page = mount();
+    page.render(createElement(AgentPanel, { id: wireId("agent", 1), now: NOW }));
+    act(() => page.fake.view(1, agentBody()));
+    const before = named();
+    act(() => page.fake.gone(subOf(page, "work.assignments"), "unavailable"));
+    expect([before, named().slice(0, 1), document.querySelector(".agent-task")]).toEqual([
+      [],
+      ["Rename"],
+      null,
     ]);
+  });
+
+  it("has nothing of a task for an agent that never had one", () => {
+    const page = panel();
+    expect([
+      document.querySelector(".agent-task"),
+      taskLinks("body"),
+      subOf(page, "work.task"),
+    ]).toEqual([null, [], 0]);
+  });
+
+  it("shows the task given last over the agent, and only links to the others it holds", () => {
+    const page = panel(agentBody(), tasksBody({ 1: "Merge the log", 2: "Tag the release" }));
+    const [first, second] = [wireId("task", 1), wireId("task", 2)];
+    expect([headings()[0], page.fake.opened(subOf(page, "work.task")).args]).toEqual([
+      "Tag the release",
+      { id: second },
+    ]);
+    expect([taskLinks(".agent-task"), taskLinks(".agent-facts")]).toEqual([
+      [["Open the task", `/tasks/${second}`]],
+      [["Merge the log", `/tasks/${first}`]],
+    ]);
+  });
+
+  it("shows the task the agent finished its part of last, where it holds none", () => {
+    const { lists, fields } = tasksBody({ 1: "Merge the log" });
+    const last = lists.assignments?.[0];
+    panel(agentBody(), { lists: { assignments: [] }, fields: { ...fields, last } });
+    expect([headings()[0], taskLinks(".agent-facts")]).toEqual(["Merge the log", []]);
   });
 
   it("reads an agent's launcher anew at each start, and reads none for an agent without one", async () => {
@@ -143,7 +195,7 @@ describe("AgentPanel", () => {
     const page = mount(starting(lists));
     const show = (over: object) =>
       act(async () => page.fake.view(1, agentBody({ card: wireCard(over) })));
-    page.render(createElement(AgentPanel, { id: wireId("agent", 1), now: NOW }));
+    drawn(page);
     const seen = [];
     for (const over of [
       {},
@@ -169,7 +221,7 @@ describe("AgentPanel", () => {
       problem: { code: "launcher_changed", message: "it runs `moved claude` now" },
     });
     const page = mount(refusingStarts(lists, changed));
-    page.render(createElement(AgentPanel, { id: wireId("agent", 1), now: NOW }));
+    drawn(page);
     await act(async () =>
       page.fake.view(1, agentBody({ card: wireCard({ launcher: "claude-gateway" }) })),
     );
@@ -196,7 +248,7 @@ describe("AgentPanel", () => {
         Object.assign(new Error(), { problem: { code: "unavailable", message: "no answer" } }),
       ),
     );
-    page.render(createElement(AgentPanel, { id: wireId("agent", 1), now: NOW }));
+    drawn(page);
     await act(async () =>
       page.fake.view(1, agentBody({ card: wireCard({ launcher: "claude-gateway" }) })),
     );
@@ -289,9 +341,11 @@ describe("AgentPanel", () => {
       settledAt: null,
     };
     const page = mount(() => ({ messages: [message] }));
-    page.render(createElement(AgentPanel, { id: wireId("agent", 1), now: NOW }));
+    drawn(page);
     await act(async () => page.fake.view(1, agentBody({ messages: [wireMessage(1)] })));
-    await act(async () => page.fake.view(2, fleetBody([wireAgent(2, { name: "lark-lead" })])));
+    await act(async () =>
+      page.fake.view(subOf(page, "agents"), fleetBody([wireAgent(2, { name: "lark-lead" })])),
+    );
     press("Agent messages 2 · last 30s");
     expect([...document.querySelectorAll(".agent-message-head")].map((h) => h.textContent)).toEqual(
       ["From agent @lark-lead30s", "To agent @lark-lead45sWaiting"],

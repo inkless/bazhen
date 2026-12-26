@@ -1,0 +1,229 @@
+// @vitest-environment happy-dom
+import { act, createElement } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { framed } from "../../shell/frame.fixture.ts";
+import { FrameContext } from "../../shell/frame.ts";
+import type { FolderFile } from "../../subjects/task-files.ts";
+import { wireId } from "../../subjects/subjects.fixture.ts";
+import { NOW, ago, fleetBody, wireAgent } from "../fleet/fleet.fixture.ts";
+import { mounted } from "../needs-you/needs.fixture.ts";
+import { fileAt, holding } from "../task-files/task-files.fixture.ts";
+import { settle } from "../tasks/forms.fixture.ts";
+import { sized } from "../tasks/sizes.fixture.ts";
+import {
+  holderRow,
+  linkRow,
+  noteRow,
+  pastRow,
+  readTask,
+  subtaskRow,
+  taskBody,
+} from "../tasks/tasks.fixture.ts";
+import { AgentTask } from "./AgentTask.tsx";
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+const { mount, unmount } = mounted();
+afterEach(() => {
+  unmount();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  window.history.replaceState(null, "", "/");
+});
+
+const HELD = { taskId: wireId("task", 1), shortId: "LK-214", title: "Sync" };
+const PAGE = "/tasks/LK-214";
+
+type Over = NonNullable<Parameters<typeof readTask>[0]>;
+
+type Around = {
+  files?: readonly FolderFile[];
+  texts?: Readonly<Record<string, string>>;
+  more?: boolean;
+  isOn?: boolean;
+  /** Whether the daemon has the task to give. */
+  isRead?: boolean;
+};
+
+/** The task as `over` makes it, over a line of the agent's own, once all of it is read. */
+async function inShort(over: Over = {}, around: Around = {}) {
+  const { files = [], texts, more, isOn = true, isRead = true } = around;
+  const page = mount(holding(files, texts, more));
+  const below = createElement("p", { className: "below" }, "The agent");
+  const frame = framed();
+  const details = createElement(AgentTask, { held: HELD, isOn, now: NOW }, below);
+  page.render(createElement(FrameContext, { value: frame.ways }, details));
+  const subOf = (view: string) =>
+    page.fake.sent.flatMap((s) => (s.type === "open" && s.view === view ? [s.sub] : []))[0] ?? 0;
+  const task = readTask({ ...over, card: { shortId: "LK-214", title: "Sync", ...over.card } });
+  act(() => page.fake.view(subOf("agents"), fleetBody([wireAgent(1), wireAgent(2)])));
+  const sub = subOf("work.task");
+  act(() => (isRead ? page.fake.view(sub, taskBody(task)) : page.fake.gone(sub, "unavailable")));
+  await settle();
+  const texted = (selector: string) =>
+    [...page.element.querySelectorAll(selector)].map((e) => e.textContent);
+  const links = (selector: string) =>
+    [...page.element.querySelectorAll(`${selector} a`)].map((a) => [
+      a.textContent,
+      a.getAttribute("href"),
+    ]);
+  const link = (name: string) =>
+    [...page.element.querySelectorAll("a")].find((a) => a.textContent === name);
+  const follow = async (name: string) => {
+    const found = link(name);
+    found?.focus();
+    act(() => found?.click());
+    await settle();
+  };
+  return { ...page, texted, links, link, follow, dropped: frame.dropped };
+}
+
+const hour = (path: string, hours: number) => fileAt(path, { modifiedAt: ago(3600 * hours) });
+
+/** Files last written to in another order than their names'. */
+const FOUR = [hour("a.md", 3), hour("b.md", 1), hour("c.md", 4), hour("d.md", 2)];
+
+describe("AgentTask", () => {
+  it("lists the three files written to last, the newest first, and leads to the rest at the task's files", async () => {
+    const { texted, links } = await inShort({}, { files: FOUR });
+    expect(texted(".task-line .task-row-title")).toEqual(["b.md", "d.md", "a.md"]);
+    expect(links(".task-part-head")).toEqual([["All 4 files", `${PAGE}/files`]]);
+  });
+
+  it("counts files that are all listed, and doesn't count a list that may not be whole", async () => {
+    const files = FOUR.slice(0, 3);
+    const whole = await inShort({}, { files });
+    const heads = [whole.texted(".task-part-head").at(-1)];
+    unmount();
+    const cut = await inShort({}, { files, more: true });
+    heads.push(cut.texted(".task-part-head").at(-1));
+    expect(heads).toEqual(["Files3", "FilesAll files"]);
+  });
+
+  it("shows two notes, three links and five subtasks, those still open first, and leads to the rest", async () => {
+    const { texted, links } = await inShort({
+      links: [1, 2, 3, 4].map((n) => linkRow(n, { name: `#${n}` })),
+      notes: [1, 2, 3].map((n) => noteRow(n)),
+      subtasks: [
+        subtaskRow(2, { state: "done", stands: null }),
+        ...[3, 4, 5, 6, 7].map((n) => subtaskRow(n)),
+      ],
+    });
+    expect(texted(".task-note .md")).toEqual(["Note 1", "Note 2"]);
+    expect(texted(".task-outside .task-row-title")).toEqual(["#1", "#2", "#3"]);
+    expect(texted(".task-line .task-row-title")).toEqual([3, 4, 5, 6, 7].map((n) => `Task ${n}`));
+    expect([...texted("[aria-label=Links] > a"), ...links(".task-part-head")]).toEqual([
+      "All 4 links",
+      ["All 6 subtasks", PAGE],
+      ["All 3 notes", PAGE],
+    ]);
+  });
+
+  it("leads to the task's page from a text only where it is cut", async () => {
+    const heights = { text: 60 };
+    const resized = sized(
+      () => heights.text,
+      () => 60,
+    );
+    const { links } = await inShort({ notes: [noteRow(1)] });
+    const before = links(".task-part-head");
+    heights.text = 61;
+    resized();
+    expect([before, links(".task-part-head")]).toEqual([
+      [],
+      [
+        ["Show all", PAGE],
+        ["Show all", PAGE],
+      ],
+    ]);
+  });
+
+  it("says how a finished task ended, and nothing of the agent's part", async () => {
+    const { texted } = await inShort(
+      {
+        card: { state: "done", stands: null, note: "Merged.", finishedAt: ago(120) },
+        past: [pastRow(1, "task_finished")],
+      },
+      { isOn: false },
+    );
+    expect(texted(".task-result")).toEqual(["Finished by agent @lark-1, 2m agoMerged."]);
+  });
+
+  it.each([
+    ["the one on it now", [holderRow(2)], "agent @lark-2 is on it now."],
+    [
+      "how many more are",
+      [holderRow(2), holderRow(3), holderRow(4)],
+      "agent @lark-2 and 2 more are on it now.",
+    ],
+    ["one the fleet doesn't list", [holderRow(9)], "Another agent is on it now."],
+    ["that no one is", [], "No one is on it now."],
+  ])(
+    "says the agent's part is finished where the task goes on, and %s",
+    async (_, holders, said) => {
+      const { texted } = await inShort({ holders }, { isOn: false });
+      expect(texted(".task-result")).toEqual([`This agent's part is finished. ${said}`]);
+    },
+  );
+
+  it("says nothing of its part being finished while the agent is on it", async () => {
+    const { texted } = await inShort({ holders: [holderRow(1)] });
+    expect(texted(".task-result")).toEqual([]);
+  });
+
+  it("opens a file in its own place, and goes back to where the person was", async () => {
+    const files = [fileAt("plan.md")];
+    const page = await inShort({}, { files, texts: { "plan.md": "Step one" } });
+    const { element, texted, follow, link } = page;
+    const below = element.querySelector<HTMLElement>(".below");
+    await follow("plan.md");
+    expect([texted(".reader-title, h1").length > 0, texted(".md").includes("Step one")]).toEqual([
+      true,
+      true,
+    ]);
+    expect([below?.closest("[hidden]") !== null, window.location.pathname]).toEqual([true, "/"]);
+    expect(document.activeElement?.closest(".agent-file")).not.toBeNull();
+    await follow("Back to the task");
+    expect([element.querySelector(".agent-file"), below?.closest("[hidden]")]).toEqual([
+      null,
+      null,
+    ]);
+    expect(document.activeElement).toBe(link("plan.md"));
+  });
+
+  it("says in Details' own place that the open file is gone, and leads back to the task", async () => {
+    const files = [fileAt("plan.md")];
+    const page = await inShort({}, { files, texts: { "plan.md": "Step one" } });
+    await page.follow("plan.md");
+    files.pop();
+    act(() => void document.dispatchEvent(new Event("visibilitychange")));
+    await settle();
+    expect(page.texted(".agent-file .empty-state-title")).toEqual([
+      "There's no such file in the task's folder.",
+    ]);
+    // What a whole page says takes Details, and this with them, off the frame.
+    expect([page.dropped(), window.location.pathname]).toEqual([0, "/"]);
+    await page.follow("Back to the task");
+    expect(page.element.querySelector(".agent-file")).toBeNull();
+  });
+
+  it("goes to the reader's own page from an open file, and to the task's from Details", async () => {
+    const page = await inShort({}, { files: [fileAt("plan.md")], texts: { "plan.md": "Step" } });
+    await page.follow("plan.md");
+    await page.follow("Open large");
+    const large = window.location.pathname;
+    await page.follow("Back to the task");
+    await page.follow("Open the task");
+    expect([large, window.location.pathname]).toEqual([`${PAGE}/files/plan.md`, PAGE]);
+  });
+
+  it("still leads to the task, and has the agent below, where the task can't be read", async () => {
+    const { texted } = await inShort({}, { isRead: false });
+    expect(texted("h3, [role=alert], a, .below")).toEqual([
+      "Open the task",
+      "LK-214 Sync",
+      "Can't read the task: the daemon can't build this view now",
+      "The agent",
+    ]);
+  });
+});

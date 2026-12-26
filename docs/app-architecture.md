@@ -350,8 +350,9 @@ the packaged build on a stock machine.
 
 **Routes.** One typed table, `shell/routes.ts`, each route with a parser, a builder and typed search
 params _(planned)_, read through one hook, `useRoute()`, on path URLs (`/` goes to `/needs-you`):
-`/needs-you`, `/agents/:id`, `/shells/:id`, `/tasks`, `/tasks/:id`, `/tasks/:id/files/*path`, both
-by the task's short id (`/tasks/LK-214`), which one opened by its long id turns into, `/settings`;
+`/needs-you`, `/agents/:id`, `/shells/:id`, `/tasks`, `/tasks/:id`, `/tasks/:id/files` (the same page,
+opened at its files), `/tasks/:id/files/*path`, each by the task's short id (`/tasks/LK-214`), which
+one opened by its long id turns into, `/settings`;
 later `/projects/:id`, `/notebook/*path`. Routes never take `/v1`, `/assets` or `/files`. The daemon
 never answers a path under `/v1` or `/files` with the page, so `/files/…` _(planned, with
 `/v1/files`)_ is its sandboxed-file route's alone: a grant URL reaches its file or a 404, never the
@@ -405,6 +406,13 @@ is a link to it that says why; above an HTML page a line says how many it is wit
 The task page draws what was asked for, the notes and the finish note the same way, as files at the
 top of the folder (`screens/tasks/Texts.tsx`), all within one page's limits for pictures. Each line
 of them stays a line, as many are written with no thought of Markdown.
+
+**An agent's task.** An agent's Details have the task it is on over its own facts
+(`screens/agent/AgentTask.tsx`), or the one whose work it finished last where it is on none. They
+have the start of each part only: a few links, subtasks, files and notes, and a few lines of what was
+asked for. Whatever is left out is one link away on the task's page, so Details stay short. A file opens
+in Details' own place, so the terminal beside it stays: `LinksTaken` (`shell/router.tsx`) has the first
+call on a plain click of the links within, and one it doesn't take goes where it says.
 
 **The device's settings.** `shell/device-settings.ts` keeps them for the page's life: `app.tsx` makes
 one store over the host's storage and hands it down, and the Settings screen reads and changes it.

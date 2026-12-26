@@ -78,11 +78,8 @@ export type AssignmentEndedReason = z.infer<typeof AssignmentEndedReason>;
 export const AssignmentState = z.enum(["active", "ended"]);
 export type AssignmentState = z.infer<typeof AssignmentState>;
 
-export const AssignmentsArgs = z.object({});
+export const AssignmentsArgs = z.object({ agent: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).optional() });
 export type AssignmentsArgs = z.infer<typeof AssignmentsArgs>;
-
-export const AssignmentsFields = z.object({ assignmentCount: z.number().int().min(0).max(9007199254740991), openTasks: z.number().int().min(0).max(9007199254740991) });
-export type AssignmentsFields = z.infer<typeof AssignmentsFields>;
 
 export const AttachmentEndReason = z.enum(["client_closed", "terminal_closed", "attach_failed", "daemon_restart", "disconnected", "evicted_slow", "timed_out", "replaced"]);
 export type AttachmentEndReason = z.infer<typeof AttachmentEndReason>;
@@ -734,6 +731,9 @@ export type ApprovalDetail = z.infer<typeof ApprovalDetail>;
 
 export const Assignment = z.object({ agentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), endReason: AssignmentEndReason.nullable(), id: z.string().regex(new RegExp("^asgn_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), parentAssignmentId: z.string().regex(new RegExp("^asgn_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable(), role: Role, state: AssignmentState, taskId: z.string().regex(new RegExp("^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")) });
 export type Assignment = z.infer<typeof Assignment>;
+
+export const AssignmentsFields = z.object({ assignmentCount: z.number().int().min(0).max(9007199254740991), last: TaskAssignmentRow.optional(), openTasks: z.number().int().min(0).max(9007199254740991) });
+export type AssignmentsFields = z.infer<typeof AssignmentsFields>;
 
 export const AssignmentsLists = z.object({ assignments: z.array(TaskAssignmentRow).max(200) });
 export type AssignmentsLists = z.infer<typeof AssignmentsLists>;

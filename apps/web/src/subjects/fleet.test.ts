@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
-import { act, createElement } from "react";
+import { type ReactNode, act, createElement } from "react";
 import { type Root, createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
+import type { ViewBody } from "@bazhen/protocol/web";
 import type { Async } from "../store/async.ts";
-import { type Fleet, type HeldTask, useAgentTasks, useFleet, useTasksHeld } from "./fleet.ts";
+import { type Fleet, type HeldTask, useAgentTasks, useFleet, useTasksOf } from "./fleet.ts";
 import { taskName } from "./tasks.ts";
 import { fakeSubjects, wireId } from "./subjects.fixture.ts";
 
@@ -24,8 +25,16 @@ function mount<T>(use: () => T) {
     seen.push(use());
     return null;
   };
+  const draw = (node: ReactNode) =>
+    act(async () => root.render(createElement(fake.Provide, null, node)));
   act(() => root.render(createElement(fake.Provide, null, createElement(Probe))));
-  return { fake, seen };
+  /** Goes elsewhere, then back to what reads it. */
+  const back = async () => {
+    await draw(null);
+    seen.length = 0;
+    await draw(createElement(Probe));
+  };
+  return { fake, seen, back };
 }
 
 const agent = (n: number, over: object = {}) => ({
@@ -158,14 +167,44 @@ describe("useAgentTasks", () => {
   });
 });
 
-describe("useTasksHeld", () => {
-  it("gives every task the agent holds, with its short id, and none of another's", () => {
-    const { fake, seen } = mount(() => useTasksHeld(wireId("agent", 1)));
-    const held = [assignment(1, 1, "Sync", "LK-214"), assignment(2, 2, "Merge", "LK-7")];
-    act(() => fake.view(1, assigned(...held, assignment(3, 1, "Ship"))));
-    expect(seen.at(-1)?.map(({ shortId, title }) => [shortId, title])).toEqual([
-      ["LK-214", "Sync"],
-      [null, "Ship"],
+/** What the hook asks for agent 1, and gives of `body`. */
+const tasksOf = (body: ViewBody) => {
+  const { fake, seen } = mount(() => useTasksOf(wireId("agent", 1)));
+  act(() => fake.view(1, body));
+  const live = seen.at(-1);
+  const said = live?.status === "ready" ? live.data : undefined;
+  const { view, args } = fake.opened(1);
+  return { asked: [view, args], held: said?.held, last: said?.last };
+};
+
+describe("useTasksOf", () => {
+  it("asks for that agent's alone, and gives every task it holds in the order they were given", () => {
+    const { asked, held, last } = tasksOf(
+      assigned(assignment(1, 1, "Sync", "LK-214"), assignment(3, 1, "Ship")),
+    );
+    expect([asked, held?.map(({ shortId, title }) => [shortId, title]), last]).toEqual([
+      ["work.assignments", { agent: wireId("agent", 1) }],
+      [
+        ["LK-214", "Sync"],
+        [null, "Ship"],
+      ],
+      null,
     ]);
+  });
+
+  it("gives the task it finished last, and none where this build can't read it", () => {
+    const { lists, fields } = assigned();
+    const row = assignment(1, 1, "Sync", "LK-214");
+    const said = [row, { ...row, title: 7 }].map(
+      (last) => tasksOf({ lists, fields: { ...fields, last } }).last?.title,
+    );
+    expect(said).toEqual(["Sync", undefined]);
+  });
+
+  it("has them at once for a person who comes back to the agent", async () => {
+    const { fake, seen, back } = mount(() => useTasksOf(wireId("agent", 1)));
+    act(() => fake.view(1, assigned(assignment(1, 1, "Sync"))));
+    await back();
+    expect(seen.map(({ status }) => status)).toEqual(["ready"]);
   });
 });

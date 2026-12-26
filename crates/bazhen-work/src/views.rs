@@ -4,6 +4,7 @@
 use bazhen_daemon::layer::{JsonObject, LayerView, ViewError, ViewReads, row_text, view_args};
 use bazhen_protocol::ids::{AgentId, AssignmentId, Id, Kind, TaskId};
 use bazhen_protocol::short_ids::ShortId;
+use rusqlite::OptionalExtension;
 use serde::{Deserialize, Serialize};
 
 mod links;
@@ -51,10 +52,18 @@ pub(crate) const VIEWS: &[LayerView] = &[
     prefix::VIEW,
 ];
 
-/// The `work.assignments` view's args: it takes none.
-#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize)]
+/// The `work.assignments` view's args.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub struct AssignmentsArgs {}
+pub struct AssignmentsArgs {
+    /// The agent whose assignments are asked for; left out for every agent's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(
+        feature = "schema",
+        schemars(schema_with = "id_schema::<bazhen_protocol::ids::kind::Agent>")
+    )]
+    pub agent: Option<AgentId>,
+}
 
 /// The `work.assignments` view.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -70,9 +79,14 @@ pub struct AssignmentsView {
 pub struct AssignmentsFields {
     /// How many tasks are open, assigned or not.
     pub open_tasks: u64,
-    /// How many assignments are in force, all of them, of which `assignments` shows the first
+    /// How many of the assignments asked for are in force, of which `assignments` shows the first
     /// [`ASSIGNMENTS_SHOWN`].
     pub assignment_count: u64,
+    /// The last assignment of the agent asked for, where it holds none and that one ended with its
+    /// work: the agent finished its part, or the task was finished. Left out otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(with = "TaskAssignmentRow"))]
+    pub last: Option<TaskAssignmentRow>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -128,7 +142,7 @@ fn short_id_at(row: &rusqlite::Row<'_>, at: usize) -> rusqlite::Result<Option<Sh
         .and_then(|(prefix, number)| ShortId::new(&prefix, number)))
 }
 
-/// An assignment in force: an agent holding a task in a role.
+/// An assignment: an agent holding a task in a role, or the last it held.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
@@ -185,44 +199,74 @@ fn id_at<K: Kind>(row: &rusqlite::Row<'_>, at: usize) -> rusqlite::Result<Id<K>>
     })
 }
 
+/// The columns [`assignment`] reads.
+const ASSIGNMENT: &str = "SELECT a.id, a.agent_session_id, a.task_id, t.title, a.role,
+    t.short_prefix, t.short_number FROM assignments a JOIN tasks t ON t.id = a.task_id";
+
+fn assignment(row: &rusqlite::Row<'_>) -> rusqlite::Result<TaskAssignmentRow> {
+    Ok(TaskAssignmentRow {
+        id: id_at(row, 0)?,
+        agent_id: id_at(row, 1)?,
+        task_id: id_at(row, 2)?,
+        title: row_text(&row.get::<_, String>(3)?, TITLE_MAX_BYTES),
+        role: row.get(4)?,
+        short_id: short_id_at(row, 5)?,
+    })
+}
+
+/// The assignment of `agent` that ended last, if it ended with the work.
+fn last_worked(
+    gated: ViewReads<'_, '_>,
+    agent: &AgentId,
+) -> rusqlite::Result<Option<TaskAssignmentRow>> {
+    gated
+        .query_row(
+            &format!(
+                "{ASSIGNMENT} WHERE a.end_reason IN ('completed', 'task_finished') AND a.id =
+                   (SELECT id FROM assignments WHERE agent_session_id = ? AND state = 'ended'
+                     ORDER BY updated_event_id DESC, created_event_id DESC, id LIMIT 1)"
+            ),
+            [agent.as_str()],
+            assignment,
+        )
+        .optional()
+}
+
 /// The assignments in force, read through the layer's gate.
 fn assignments(
     gated: ViewReads<'_, '_>,
-    _: &JsonObject,
+    args: &JsonObject,
 ) -> Result<Option<serde_json::Value>, ViewError> {
+    let AssignmentsArgs { agent } = serde_json::from_value(args.clone().into())?;
     let open_tasks: i64 = gated.query_row(
         "SELECT count(*) FROM tasks WHERE state = 'open'",
         (),
         |row| row.get(0),
     )?;
+    let only = agent.as_ref().map(Id::as_str);
     let count: i64 = gated.query_row(
-        "SELECT count(*) FROM assignments WHERE state = 'active'",
-        (),
+        "SELECT count(*) FROM assignments
+          WHERE state = 'active' AND (?1 IS NULL OR agent_session_id = ?1)",
+        [only],
         |row| row.get(0),
     )?;
-    let shown = i64::try_from(ASSIGNMENTS_SHOWN).unwrap_or(i64::MAX);
     let assignments = gated.query_map(
-        "SELECT a.id, a.agent_session_id, a.task_id, t.title, a.role, t.short_prefix, t.short_number
-           FROM assignments a JOIN tasks t ON t.id = a.task_id
-          WHERE a.state = 'active'
-          ORDER BY a.agent_session_id, a.created_event_id, a.id
-          LIMIT ?",
-        [shown],
-        |row| {
-            Ok(TaskAssignmentRow {
-                id: id_at(row, 0)?,
-                agent_id: id_at(row, 1)?,
-                task_id: id_at(row, 2)?,
-                title: row_text(&row.get::<_, String>(3)?, TITLE_MAX_BYTES),
-                role: row.get(4)?,
-                short_id: short_id_at(row, 5)?,
-            })
-        },
+        &format!(
+            "{ASSIGNMENT} WHERE a.state = 'active' AND (?1 IS NULL OR a.agent_session_id = ?1)
+              ORDER BY a.agent_session_id, a.created_event_id, a.id LIMIT ?2"
+        ),
+        (only, i64::try_from(ASSIGNMENTS_SHOWN).unwrap_or(i64::MAX)),
+        assignment,
     )?;
+    let last = match &agent {
+        Some(agent) if count == 0 => last_worked(gated, agent)?,
+        _ => None,
+    };
     let view = AssignmentsView {
         fields: AssignmentsFields {
             open_tasks: u64::try_from(open_tasks).unwrap_or(0),
             assignment_count: u64::try_from(count).unwrap_or(0),
+            last,
         },
         lists: AssignmentsLists { assignments },
     };

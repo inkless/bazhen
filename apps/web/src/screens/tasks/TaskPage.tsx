@@ -41,6 +41,8 @@ export type ReadTask = TaskInFull & { readonly card: NonNullable<TaskInFull["car
 
 export type TaskPageProps = {
   task: ReadTask;
+  /** The part of it to go to once that is drawn. */
+  at?: "files" | undefined;
   /** The window's: a large one has room for the facts beside the text. */
   size: SizeClass;
   /** The fleet's agents, which name those on the task; left out while they can't be read. */
@@ -65,7 +67,16 @@ const menuOf = (page: HTMLElement, gone: Element) =>
  * that, each scrolling by itself; any other has all of it in one column. The sections are the same,
  * put in the page in the order they are seen, so that is the order they are read and tabbed in.
  */
-export function TaskPage({ task, size, agents, files, now, commands, children }: TaskPageProps) {
+export function TaskPage({
+  task,
+  at,
+  size,
+  agents,
+  files,
+  now,
+  commands,
+  children,
+}: TaskPageProps) {
   const id = useId();
   const { card } = task;
   const byId = agents && new Map(agents.map((agent) => [agent.id, agent]));
@@ -78,7 +89,14 @@ export function TaskPage({ task, size, agents, files, now, commands, children }:
   const asked = <Asked card={card} />;
   const notes = <Notes {...shown} />;
   const subtasks = <Subtasks task={task} />;
-  const folder = files && <FilesSection taskId={card.shortId ?? card.id} read={files} now={now} />;
+  const folder = files && (
+    <FilesSection
+      taskId={card.shortId ?? card.id}
+      read={files}
+      now={now}
+      isSought={at === "files"}
+    />
+  );
   return (
     <article className="task-page" aria-labelledby={id} {...focus}>
       <Bar card={card}>{commands && <TaskActs task={task} commands={commands} />}</Bar>

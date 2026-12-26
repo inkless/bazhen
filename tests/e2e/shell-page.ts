@@ -77,6 +77,8 @@ export async function probe(page: Page, ...options: string[]) {
     readKeyLog(log)
       .map((chunk) => chunk.hex)
       .join("");
+  // The terminal reports its focus as the probe asks for it, which can arrive after "ready" is drawn.
+  await expect.poll(all).toContain(Buffer.from("\x1b[I").toString("hex"));
   return {
     id,
     /** How much the program has received so far: a point to read on from. */

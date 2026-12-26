@@ -1,0 +1,28 @@
+/* Room at each side, which a link's ring would be cut off at. */
+.agent-peek {
+  max-block-size: calc(var(--peek-lines) * 1lh);
+  margin-inline: calc(-1 * var(--space-4));
+  padding-inline: var(--space-4);
+  overflow: hidden;
+  scroll-padding-block: 1lh;
+  font: var(--typography-body-sm);
+  letter-spacing: var(--typography-body-sm-letter-spacing);
+}
+
+.agent-peek[data-lines="2"] {
+  --peek-lines: 2;
+}
+
+.agent-peek[data-lines="3"] {
+  --peek-lines: 3;
+}
+
+/* Any colour that lets nothing through: only how much it covers counts. */
+.agent-peek[data-cut] {
+  mask-image: linear-gradient(var(--color-text) calc(100% - 1lh), transparent);
+}
+
+.agent-peek :is(.md, .task-text) {
+  font: inherit;
+  letter-spacing: inherit;
+}

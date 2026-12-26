@@ -18,9 +18,9 @@ const ID = wireId("task", 1);
 const TASK = taskBody(readTask({ card: { title: "Sync" }, holders: [holderRow(1)] }));
 const FLEET = fleetBody([wireAgent(1)]);
 
-function screen(id = ID) {
+function screen(id = ID, at?: "files") {
   const page = mount(taken);
-  page.render(createElement(TaskScreen, { id, size: "large", now: NOW }));
+  page.render(createElement(TaskScreen, { id, at, size: "large", now: NOW }));
   const subOf = (view: string) => {
     const open = page.fake.sent.find((sent) => sent.type === "open" && sent.view === view);
     if (open?.type !== "open") throw new Error(`${view} wasn't opened`);
@@ -60,6 +60,13 @@ describe("TaskScreen", () => {
       0,
       [],
     ]);
+  });
+
+  it("stays at the task's files as the address takes the short id", () => {
+    window.history.replaceState(null, "", `/tasks/${ID}/files`);
+    const { fake, task } = screen(ID, "files");
+    act(() => fake.view(task, taskBody(readTask({ card: { title: "Sync", shortId: "LK-214" } }))));
+    expect(window.location.pathname).toBe("/tasks/LK-214/files");
   });
 
   it("draws the task at the address of its short id", () => {

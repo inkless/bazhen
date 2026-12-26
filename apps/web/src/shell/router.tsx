@@ -1,4 +1,11 @@
-import { type MouseEvent, type PropsWithChildren, useMemo, useSyncExternalStore } from "react";
+import {
+  type MouseEvent,
+  type PropsWithChildren,
+  createContext,
+  use,
+  useMemo,
+  useSyncExternalStore,
+} from "react";
 import { parseRoute, pathOf, type Route } from "./routes.ts";
 import { focusOpened, pressesNow } from "./terminal-focus.ts";
 
@@ -106,6 +113,14 @@ export type RouteLinkProps = PropsWithChildren<{
   describedBy?: string | undefined;
 }>;
 
+const LinksContext = createContext<(to: Route) => boolean>(() => false);
+
+/**
+ * Has first call on a plain click of each `RouteLink` within: `value` answers whether it took the
+ * person to `to` itself, and the page goes there only if it didn't.
+ */
+export const LinksTaken = LinksContext.Provider;
+
 /**
  * A link to `to`: a real `href`, so it opens in a new tab or window as any link does, and a plain
  * click goes there in place. It is marked the current page while the page is there.
@@ -113,6 +128,7 @@ export type RouteLinkProps = PropsWithChildren<{
 export function RouteLink({ to, className, label, describedBy, children }: RouteLinkProps) {
   const href = pathOf(to);
   const here = usePath() === href;
+  const isTaken = use(LinksContext);
   return (
     <a
       href={href}
@@ -123,7 +139,7 @@ export function RouteLink({ to, className, label, describedBy, children }: Route
       onClick={(e) => {
         if (!inPlace(e)) return;
         e.preventDefault();
-        navigate(to);
+        if (!isTaken(to)) navigate(to);
       }}
     >
       {children}

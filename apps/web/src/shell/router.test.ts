@@ -2,7 +2,14 @@
 import { act, createElement } from "react";
 import { type Root, createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { navigate, navigateInstead, RouteLink, useCameFrom, useRoute } from "./router.tsx";
+import {
+  LinksTaken,
+  navigate,
+  navigateInstead,
+  RouteLink,
+  useCameFrom,
+  useRoute,
+} from "./router.tsx";
 import type { Route } from "./routes.ts";
 
 const roots: Root[] = [];
@@ -26,11 +33,13 @@ function watchRoute() {
 }
 
 /** Renders a link to `to` into the document, and answers it. */
-function renderLink(to: Route): HTMLAnchorElement {
+function renderLink(to: Route, take: (to: Route) => boolean = () => false): HTMLAnchorElement {
   const host = document.body.appendChild(document.createElement("div"));
   const root = createRoot(host);
   roots.push(root);
-  act(() => root.render(createElement(RouteLink, { to }, "Go")));
+  act(() =>
+    root.render(createElement(LinksTaken, { value: take }, createElement(RouteLink, { to }, "Go"))),
+  );
   const link = host.querySelector("a");
   if (link === null) throw new Error("no link rendered");
   return link;
@@ -116,6 +125,12 @@ describe("a route link", () => {
       "/agents/a%201",
     ]);
     expect(link.getAttribute("aria-current")).toBe("page");
+  });
+
+  it("goes nowhere on a click that what it is in took", () => {
+    const asked: Route[] = [];
+    click(renderLink({ name: "settings" }, (to) => asked.push(to) > 0));
+    expect([asked, window.location.pathname]).toEqual([[{ name: "settings" }], "/"]);
   });
 
   it("leaves a click that opens elsewhere to the browser", () => {

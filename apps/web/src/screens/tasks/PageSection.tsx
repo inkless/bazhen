@@ -1,20 +1,28 @@
-import { type ReactNode, useId } from "react";
+import { type ReactNode, type Ref, useId } from "react";
 
 export type PageSectionProps = {
   title: string;
   /** How many it lists, or how far they are, beside its title. */
   count?: ReactNode;
+  /** The way to all of it, at the end of its heading's line. */
+  more?: ReactNode;
+  /** The level of its heading. */
+  level?: 2 | 4;
+  /** Given to what puts focus on it. */
+  ref?: Ref<HTMLElement>;
   children: ReactNode;
 };
 
-/** A part of a task's page under its own small heading. */
-export function PageSection({ title, count, children }: PageSectionProps) {
+/** A part of what is shown of a task, under its own small heading. */
+export function PageSection({ title, count, more, level = 2, ref, children }: PageSectionProps) {
   const id = useId();
+  const Heading = `h${level}` as const;
   return (
-    <section className="task-part" aria-labelledby={id}>
+    <section ref={ref} className="task-part" aria-labelledby={id} tabIndex={ref ? -1 : undefined}>
       <header className="task-part-head">
-        <h2 id={id}>{title}</h2>
+        <Heading id={id}>{title}</Heading>
         {count !== undefined && <span>{count}</span>}
+        {more}
       </header>
       {children}
     </section>

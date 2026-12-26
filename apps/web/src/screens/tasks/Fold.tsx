@@ -1,5 +1,6 @@
 import { Button } from "@bazhen/web-ui/Button.tsx";
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { watchCut } from "./cut.ts";
 import "./fold.css";
 
 /**
@@ -25,12 +26,7 @@ export function Fold({ children }: { children: ReactNode }) {
       if (pane !== null) pane.scrollTop += reached.current;
       return undefined;
     }
-    const measure = () => setLong(element.scrollHeight > element.clientHeight);
-    measure();
-    const resized = new ResizeObserver(measure);
-    resized.observe(element);
-    resized.observe(text.current);
-    return () => resized.disconnect();
+    return watchCut(element, text.current, setLong);
   }, [isOpen]);
   const isFolded = isLong && !isOpen;
   return (

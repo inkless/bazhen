@@ -6,13 +6,14 @@ import { useProjectName } from "../../shell/project.tsx";
 import { useAgentMail } from "../../subjects/agent-mail.ts";
 import { agentLabel } from "../../subjects/agent-name.tsx";
 import { type ShellRow, useAgent } from "../../subjects/agent.ts";
-import { useTasksHeld } from "../../subjects/fleet.ts";
+import { type TasksOf, useTasksOf } from "../../subjects/fleet.ts";
 import { useLaunchers } from "../../subjects/launchers.ts";
 import { roleOf } from "../../subjects/roles.ts";
 import { ended } from "../fleet/line.ts";
 import { useClock } from "../live.ts";
 import { contextOf } from "./context.ts";
 import { AgentDetails } from "./AgentDetails.tsx";
+import { AgentTask } from "./AgentTask.tsx";
 import { type ReadAgent, isMissing } from "./agent.ts";
 import type { LinkedShell } from "./CloseAgent.tsx";
 import { useAgentCommands } from "./commands.ts";
@@ -32,7 +33,10 @@ const linkedShell = ({ id, name, label, state, foreground }: ShellRow): LinkedSh
 /** Details for the agent of `id`, live. `now` pins the clock its times are counted to. */
 export function AgentPanel({ id, now }: { id: string; now?: number }) {
   const live = useAgent(id);
-  if (live.status === "loading") return <Skeleton label="Loading the agent's details" />;
+  const tasks = useTasksOf(id);
+  // Waited for together, so the agent's own part isn't drawn first and then pushed down.
+  if (live.status === "loading" || tasks.status === "loading")
+    return <Skeleton label="Loading the agent's details" />;
   const card = live.data?.card ?? null;
   if (live.data === undefined || card === null) return <LeaveDetails />;
   const problem = live.status === "error" ? live.error : null;
@@ -41,6 +45,7 @@ export function AgentPanel({ id, now }: { id: string; now?: number }) {
       {problem !== null && <ErrorState message={problem.message} />}
       <Panel
         agent={{ ...live.data, card }}
+        tasks={tasks.data ?? NO_TASKS}
         now={now}
         gone={problem !== null && isMissing(problem.code)}
       />
@@ -48,14 +53,17 @@ export function AgentPanel({ id, now }: { id: string; now?: number }) {
   );
 }
 
+const NO_TASKS: TasksOf = { held: [], last: null };
+
 type PanelProps = {
   agent: ReadAgent;
+  tasks: TasksOf;
   now: number | undefined;
   /** The daemon has it no more, so nothing can be asked of it. */
   gone: boolean;
 };
 
-function Panel({ agent, now, gone }: PanelProps) {
+function Panel({ agent, tasks: { held, last }, now, gone }: PanelProps) {
   const { card, live, shells, shellCount } = agent;
   const clock = useClock(TICK_MS, now);
   const projectNameOf = useProjectName();
@@ -63,10 +71,11 @@ function Panel({ agent, now, gone }: PanelProps) {
   const { read, readAgain } = useLaunchers(card.launcher !== null, generation);
   const { onRename, ...commands } = useAgentCommands(card, shells, readAgain);
   const { error, isReading, ...mail } = useAgentMail(agent, gone, useHost());
-  const tasks = useTasksHeld(card.id);
+  const newest = held.at(-1);
+  const shown = newest ?? last;
   const unread = isReading && gone ? "it no longer exists" : null;
   const listed = read.status === "ready" ? read.launchers : [];
-  return (
+  const details = (
     <AgentDetails
       agent={{
         name: card.name,
@@ -80,7 +89,7 @@ function Panel({ agent, now, gone }: PanelProps) {
           launchedBy === null
             ? null
             : { id: launchedBy, label: launchedByLabel ?? "Another agent" },
-        tasks,
+        tasks: held.filter((task) => task !== newest),
         project: projectNameOf(card.project),
         context: contextOf(card, live?.usage),
         lastStartedAt: card.lastStartedAt,
@@ -104,5 +113,11 @@ function Panel({ agent, now, gone }: PanelProps) {
       }}
       {...commands}
     />
+  );
+  if (shown === null) return details;
+  return (
+    <AgentTask key={shown.taskId} held={shown} isOn={shown === newest} now={clock}>
+      {details}
+    </AgentTask>
   );
 }

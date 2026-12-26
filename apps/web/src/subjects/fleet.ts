@@ -2,12 +2,13 @@ import {
   AgentListFields,
   AgentListGroup,
   AgentListRow,
+  AssignmentsFields,
   TaskAssignmentRow,
   type ViewBody,
 } from "@bazhen/protocol/web";
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
 import type { Async } from "../store/async.ts";
-import { useStores, useView } from "../store/hooks.ts";
+import { useKeptView, useStores, useView } from "../store/hooks.ts";
 import { viewRef } from "../store/views.ts";
 import { fieldsReader, rowReader } from "./rows.ts";
 
@@ -55,6 +56,7 @@ export function useFleet(): Async<Fleet> {
 const ASSIGNMENTS = "work.assignments";
 const ASSIGNMENTS_REF = viewRef(ASSIGNMENTS, {});
 const assignmentReader = rowReader(ASSIGNMENTS, TaskAssignmentRow);
+const lastReader = fieldsReader(ASSIGNMENTS, AssignmentsFields);
 
 /** A task an agent holds: which, and what it is called. */
 export type HeldTask = Pick<TaskAssignmentRow, "taskId" | "shortId" | "title">;
@@ -94,18 +96,25 @@ export function useAgentTasks(beside: Async<unknown>): ReadonlyMap<string, HeldT
   return live.data ?? NONE_HELD;
 }
 
-const NONE: readonly TaskAssignmentRow[] = [];
+/** What an agent has worked on, as far as this build can read it. */
+export interface TasksOf {
+  /** The tasks it holds, in the order they were given. */
+  readonly held: readonly TaskAssignmentRow[];
+  /** The one whose work it finished last, where it holds none. */
+  readonly last: TaskAssignmentRow | null;
+}
 
-/** The tasks the agent `by` holds, as far as they are known. */
-export function useTasksHeld(by: string): readonly TaskAssignmentRow[] {
+/** The tasks of the agent `agent`. */
+export function useTasksOf(agent: string): Async<TasksOf> {
   const stores = useStores();
   const select = useCallback(
-    (body: ViewBody): readonly TaskAssignmentRow[] =>
-      (body.lists.assignments ?? [])
-        .filter(({ agentId }) => agentId === by)
-        .flatMap((raw) => assignmentReader(stores)(raw) ?? []),
-    [stores, by],
+    (body: ViewBody): TasksOf => ({
+      held: (body.lists.assignments ?? []).flatMap((raw) => assignmentReader(stores)(raw) ?? []),
+      last: lastReader(stores)(body.fields)?.last ?? null,
+    }),
+    [stores],
   );
-  const live = useView(ASSIGNMENTS_REF, select);
-  return (live.status === "loading" ? undefined : live.data) ?? NONE;
+  const ref = useMemo(() => viewRef(ASSIGNMENTS, { agent }), [agent]);
+  useKeptView(ref);
+  return useView(ref, select);
 }

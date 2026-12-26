@@ -26,7 +26,7 @@ export type AgentFactsProps = {
     role: string | null;
     /** The agent that launched it, or null when the person did. */
     startedBy: { id: string; label: string } | null;
-    /** The tasks it holds. */
+    /** The tasks it holds besides the one shown over these. */
     tasks: readonly { taskId: string; shortId: string | null; title: string }[];
     /** The project it is in; null for none. */
     project: string | null;

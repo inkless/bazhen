@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { mounted } from "../needs-you/needs.fixture.ts";
 import { Fold } from "./Fold.tsx";
 import { button, press } from "./forms.fixture.ts";
+import { sized } from "./sizes.fixture.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -19,25 +20,9 @@ const ALL = "Show all of it";
 /** A text `height` tall in a fold of 372px, in a pane; `grow` changes that and says so. */
 function folded(height: number) {
   const text = { height };
-  const watching = new Set<() => void>();
-  vi.stubGlobal(
-    "ResizeObserver",
-    class {
-      readonly #seen: () => void;
-      constructor(seen: () => void) {
-        this.#seen = seen;
-      }
-      observe() {
-        watching.add(this.#seen);
-      }
-      disconnect() {
-        watching.delete(this.#seen);
-      }
-    },
-  );
-  vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(() => text.height);
-  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(() =>
-    Math.min(text.height, 372),
+  const resized = sized(
+    () => text.height,
+    () => Math.min(text.height, 372),
   );
   const { element, render } = mount();
   const draw = () =>
@@ -55,9 +40,7 @@ function folded(height: number) {
     isFolded: () => [box.matches("[data-folded]"), button(ALL) !== undefined],
     grow: (to: number) => {
       text.height = to;
-      act(() => {
-        for (const seen of watching) seen();
-      });
+      resized();
     },
     /** Goes to what is `by` into the text, as a find in the page does. */
     reach: (by: number) =>

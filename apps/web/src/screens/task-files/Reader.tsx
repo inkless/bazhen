@@ -2,7 +2,7 @@ import { Button } from "@bazhen/web-ui/Button.tsx";
 import { ErrorState } from "@bazhen/web-ui/ErrorState.tsx";
 import { Icon } from "@bazhen/web-ui/Icon.tsx";
 import { Sheet } from "@bazhen/web-ui/Sheet.tsx";
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { RouteLink } from "../../shell/router.tsx";
 import { ScrollPane } from "../../shell/ScrollPane.tsx";
 import type { Route } from "../../shell/routes.ts";
@@ -29,6 +29,8 @@ export type ReaderProps = {
   now: number;
   /** Why the list couldn't be read again, if it couldn't. */
   problem?: string | null;
+  /** Said beside what the task is called. */
+  aside?: ReactNode;
 };
 
 const NO_PICTURES: ReadonlyMap<string, number> = new Map();
@@ -38,7 +40,7 @@ const NO_PICTURES: ReadonlyMap<string, number> = new Map();
  * outline side by side, or in a narrow room the page alone, its name opening the list and a button
  * its outline.
  */
-export function Reader({ task, list, file, read, now, problem = null }: ReaderProps) {
+export function Reader({ task, list, file, read, now, problem = null, aside }: ReaderProps) {
   const { path, bytes, modifiedAt } = file;
   const text = "data" in read && read.data?.is === "text" ? read.data.text : undefined;
   const { shown } = kindOf(path);
@@ -90,6 +92,7 @@ export function Reader({ task, list, file, read, now, problem = null }: ReaderPr
               {sizeOf(bytes)}
               {written !== "" && ` · written ${written}`}
             </span>
+            {aside}
           </p>
         </div>
         {headings.length > 0 && <OutlineButton headings={headings} onHeading={goTo} />}
