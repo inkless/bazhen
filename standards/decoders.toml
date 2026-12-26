@@ -179,6 +179,7 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-work/src/fuzzed.rs::waiting_for" = "tasks"
 "crates/bazhen-work/src/fuzzed.rs::linking" = "tasks"
 "crates/bazhen-work/src/fuzzed.rs::answering" = "tasks"
+"crates/bazhen-work/src/fuzzed.rs::checked" = "tasks"
 "crates/bazhen-work/src/fuzzed.rs::passing" = "tasks"
 "crates/bazhen-work/src/fuzzed.rs::asked_of_projects" = "projects"
 "crates/bazhen-daemon/src/files.rs::below" = "files_path"
@@ -238,6 +239,8 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   parses /etc/passwd and /etc/group, through Writers::in_databases, for the user's login and the \
   name of the group of their gid: both files are root's, mode 644, and anyone who can write them \
   is root already, so their bytes are the host's own and not from outside"""
+"crates/bazhen-work/src/link_script.rs::check_links" = """\
+  reads stdin only to hand it, as text, to checked, fuzzed through fuzzed.rs by the tasks target"""
 "crates/bazhen-harness/src/claude_code/past.rs::ClaudeCode::past_one" = "reached only through past_sessions, fuzzed"
 "crates/bazhen-soak/src/worker.rs::reply" = "reached only through take_replies, fuzzed"
 "crates/bazhen-soak/src/driver.rs::Soak::run" = """\

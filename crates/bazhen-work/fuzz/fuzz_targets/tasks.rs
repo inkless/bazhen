@@ -1,7 +1,7 @@
 #![no_main]
 
 use bazhen_work::fuzzed::{
-    answered, answering, asked, linking, note_reopening, passing, starting, waiting_for,
+    answered, answering, asked, checked, linking, note_reopening, passing, starting, waiting_for,
 };
 use bazhen_work::{LINK_ADDRESS_MAX_CHARS, LINK_LABELS_MAX, LINK_WORDS_MAX_CHARS, WAITS_ON_MAX};
 use libfuzzer_sys::fuzz_target;
@@ -12,7 +12,8 @@ use libfuzzer_sys::fuzz_target;
 // as one that answers a question, a text taken is one a message may hold; as one that says what a
 // task waits for, it names each once and no more than a task may; as one that links a task, its
 // address is one line of ASCII, and what is said of it is trimmed and says something. As the rest of
-// a line the links script prints, what it says of its address holds to the same.
+// a line the links script prints, what it says of its address holds to the same. As all the script
+// prints, what is said of the lines that can't be used names one a line, in text a terminal may show.
 fuzz_target!(|bytes: &[u8]| {
     if let Some(task) = asked(bytes).unwrap() {
         assert!((1..=200).contains(&task.key.chars().count()));
@@ -46,6 +47,10 @@ fuzz_target!(|bytes: &[u8]| {
         for said in answered(rest) {
             holds(&said);
         }
+        let (said, usable) = checked(rest);
+        assert!(said.ends_with('\n'));
+        assert!(said.lines().all(|line| !line.contains(char::is_control)));
+        assert!(usable || said.lines().all(|line| line.starts_with("line ")));
     }
     if let Some(text) = answering(bytes) {
         assert!((1..=20_000).contains(&text.chars().count()));

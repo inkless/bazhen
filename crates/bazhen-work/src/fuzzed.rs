@@ -73,6 +73,11 @@ pub fn answered(rest: &str) -> Vec<Vec<String>> {
     answers.map(|it| words(it.name, it.labels)).collect()
 }
 
+/// What `bazhen tasks links check` says of `printed`, and whether every line of it can be used.
+pub fn checked(printed: &str) -> (String, bool) {
+    crate::link_script::checked(printed)
+}
+
 fn words(name: Option<String>, labels: Option<Vec<GivenLabel>>) -> Vec<String> {
     let labels = labels.into_iter().flatten().map(|label| label.text);
     name.into_iter().chain(labels).collect()

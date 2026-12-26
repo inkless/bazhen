@@ -353,7 +353,7 @@ pub fn check_links() -> ExitCode {
 }
 
 /// What [`check_links`] says of `printed`, and whether every line can be used.
-fn checked(printed: &str) -> (String, bool) {
+pub(crate) fn checked(printed: &str) -> (String, bool) {
     let mut unused = Vec::new();
     let mut used = 0;
     for (number, answer) in read(printed) {
