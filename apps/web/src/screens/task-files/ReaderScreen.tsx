@@ -1,12 +1,13 @@
 import { PageLink, PageMessage } from "../../shell/PageMessage.tsx";
 import { useTask } from "../../subjects/task.ts";
 import { taskName } from "../../subjects/tasks.ts";
-import { useTaskFiles } from "../../subjects/task-files.ts";
+import { useFolderFiles } from "../../subjects/task-files.ts";
 import { isMissing } from "../agent/agent.ts";
 import { useClock } from "../live.ts";
 import { NoSuchTask } from "../tasks/NoSuchTask.tsx";
 import { useShortAddress } from "../tasks/short-address.ts";
 import { FileOf, type MissingFile } from "./FileOf.tsx";
+import { ownerRoute } from "./folder.ts";
 
 /** How often the page's ages move on. */
 const TICK_MS = 30_000;
@@ -17,17 +18,20 @@ const TICK_MS = 30_000;
  */
 export function ReaderScreen({ id, path, now }: { id: string; path: string; now?: number }) {
   const live = useTask(id);
-  const files = useTaskFiles(id);
+  const folder = { of: "task", id } as const;
+  const files = useFolderFiles(folder);
   const clock = useClock(TICK_MS, now);
   useShortAddress(id, live, { path });
   if (live.status === "error" && isMissing(live.error.code)) return <NoSuchTask />;
   const card = live.status === "loading" ? null : (live.data?.card ?? null);
   const name = card === null ? "" : taskName(card);
-  return <FileOf task={{ id, name }} files={files} path={path} now={clock} Missing={NoFile} />;
+  return (
+    <FileOf folder={folder} name={name} files={files} path={path} now={clock} Missing={NoFile} />
+  );
 }
 
-const NoFile = ({ title, id }: MissingFile) => (
+const NoFile = ({ title, folder }: MissingFile) => (
   <PageMessage title={title}>
-    <PageLink to={{ name: "task", id }}>Go to the task</PageLink>
+    <PageLink to={ownerRoute(folder)}>{`Go to the ${folder.of}`}</PageLink>
   </PageMessage>
 );

@@ -1,30 +1,45 @@
 import type { StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
+import type { FolderFile } from "../../subjects/task-files.ts";
 import { useState } from "react";
 import { StreamsContext } from "../../terminal/streams.ts";
 import { fakeStreams } from "../../terminal/terminal.fixture.ts";
 import type { Serve } from "../../subjects/subjects.fixture.ts";
 import { FakeApp } from "../app.fixture.tsx";
+import { tasksBody } from "../fleet/fleet.fixture.ts";
+import { PAGE, PLAN, fileAt, holding } from "../task-files/task-files.fixture.ts";
+import { readTask, taskBody } from "../tasks/tasks.fixture.ts";
 import { AgentPanel } from "./AgentPanel.tsx";
 import { AgentScreen, type AgentScreenProps } from "./AgentScreen.tsx";
-import { NOW, agentBody, wireCard, wireId, wireMessage, wireShell } from "./agent.fixture.ts";
+import { NOW, ago, agentBody, wireCard, wireId, wireMessage, wireShell } from "./agent.fixture.ts";
 
 export default { title: "Agent screen", component: AgentScreen } satisfies StoryMeta;
 
 const ID = wireId("agent", 1);
+
+const TEXTS = { "about-me.html": PAGE, "plan.md": PLAN };
+
+/** Answers for the agent's own folder, of `files`, and for its task's, which holds none. */
+const answering = (files: readonly FolderFile[]) => (path: string) => {
+  if (path.endsWith("/messages")) return { messages: [] };
+  return holding(path.startsWith("/v1/tasks/") ? [] : files, TEXTS)(path);
+};
 
 /** The screen beside its Details, as a large window has them. */
 function Shown({
   serve,
   screen = "> Reading the replay step.\r\n",
   size = "large",
+  files = [],
 }: {
   serve: Serve;
   screen?: string;
   size?: AgentScreenProps["size"];
+  /** What its own folder holds. */
+  files?: readonly FolderFile[];
 }) {
   const [streams] = useState(() => fakeStreams({ screen }));
   return (
-    <FakeApp serve={serve} answer={() => ({ messages: [] })}>
+    <FakeApp serve={serve} answer={answering(files)}>
       <StreamsContext value={streams}>
         <div style={{ display: "flex", flexWrap: "wrap", minHeight: 420 }}>
           <div
@@ -61,6 +76,27 @@ export const OnAPhone = () => (
   <Shown
     size="compact"
     serve={() => ({ body: agentBody({ shells: [wireShell(1, "pnpm dev")] }) })}
+  />
+);
+
+const OWN = [
+  fileAt("plan.md", { modifiedAt: ago(5_400) }),
+  fileAt("handoff.md", { bytes: 3_080, modifiedAt: ago(660) }),
+  fileAt("about-me.html", { bytes: 1_204, modifiedAt: ago(240) }),
+  fileAt("shots/before.png", { bytes: 40_100, modifiedAt: ago(7_200) }),
+];
+
+/** A lead without a task, with what it wrote in its own folder. */
+export const OwnFiles = () => <Shown files={OWN} serve={() => ({ body: agentBody() })} />;
+
+/** A lead with a task, with its own files under the task. */
+export const OwnFilesUnderATask = () => (
+  <Shown
+    files={OWN.slice(0, 2)}
+    serve={({ view }) => {
+      if (view === "work.assignments") return { body: tasksBody({ 1: "Merge the log" }) };
+      return { body: view === "work.task" ? taskBody(readTask()) : agentBody() };
+    }}
   />
 );
 

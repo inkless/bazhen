@@ -7,13 +7,13 @@ export type PageSectionProps = {
   /** The way to all of it, at the end of its heading's line. */
   more?: ReactNode;
   /** The level of its heading. */
-  level?: 2 | 4;
+  level?: 2 | 3 | 4;
   /** Given to what puts focus on it. */
   ref?: Ref<HTMLElement>;
   children: ReactNode;
 };
 
-/** A part of what is shown of a task, under its own small heading. */
+/** A part of what is shown of a task or an agent, under its own small heading. */
 export function PageSection({ title, count, more, level = 2, ref, children }: PageSectionProps) {
   const id = useId();
   const Heading = `h${level}` as const;

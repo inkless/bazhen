@@ -3,14 +3,26 @@ import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { dirname, join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
+import { workDir } from "./env.ts";
 import { appPage, expect, test, uniqueName } from "./page.ts";
 import { actOf, startOn } from "./tasks.ts";
 
+type Files = Readonly<Record<string, string | Uint8Array>>;
+
+/** Writes `files` in `folder`, by their paths, each written to after the one before. */
+function write(folder: string, files: Files) {
+  for (const [i, [path, text]] of Object.entries(files).entries()) {
+    mkdirSync(dirname(join(folder, path)), { recursive: true });
+    writeFileSync(join(folder, path), text);
+    utimesSync(join(folder, path), i + 1, i + 1);
+  }
+}
+
 /**
- * Makes an open task whose folder holds `files`, by their paths, each written to after the one
- * before, and answers its ids and title, and the agent on it.
+ * Makes an open task whose folder holds `files`, and answers its ids, title and folder, and the
+ * agent on it.
  */
-async function taskWith(page: Page, files: Readonly<Record<string, string | Uint8Array>>) {
+async function taskWith(page: Page, files: Files) {
   const name = uniqueName("files");
   const title = `Read what ${name} wrote`;
   await page.goto(appPage("/tasks"));
@@ -19,14 +31,10 @@ async function taskWith(page: Page, files: Readonly<Record<string, string | Uint
   const agentId = await startOn(page, taskId, name);
   const shown: unknown = await (await page.request.get(appPage(`/v1/tasks/${taskId}`))).json();
   const folder = String(Reflect.get(Object(shown), "folder"));
-  for (const [i, [path, text]] of Object.entries(files).entries()) {
-    mkdirSync(dirname(join(folder, path)), { recursive: true });
-    writeFileSync(join(folder, path), text);
-    utimesSync(join(folder, path), i + 1, i + 1);
-  }
+  write(folder, files);
   // Every spec shares the daemon, and one of them expects no open task.
   const finish = () => act(`/v1/tasks/${taskId}/finish`, { outcome: "done" });
-  return { taskId: String(taskId), agentId, shortId: String(shortId), title, finish };
+  return { taskId: String(taskId), agentId, shortId: String(shortId), title, folder, finish };
 }
 
 const LONG = Array.from({ length: 80 }, (_, i) => `Line ${i}.`).join("\n\n");
@@ -95,6 +103,34 @@ test("reads what an agent was asked for, and a file of its task, beside its term
   const whole = page.getByRole("article", { name: title }).getByRole("region", { name: "Files" });
   await expect(whole).toBeFocused();
   await expect(whole.getByRole("link")).toHaveCount(4);
+  await finish();
+});
+
+test("reads what an agent without a task wrote in its own folder, beside its terminal", async ({
+  page,
+}) => {
+  const { folder, finish } = await taskWith(page, { "plan.md": "# The task's\n" });
+  const name = uniqueName("ada");
+  const lead = { harness: "claude-code", cwd: workDir(), name };
+  const { agentId } = await actOf(page)("/v1/presets/lead/agents", lead);
+  const about = "<h1>Who I am</h1><script>document.body.textContent = 'ran';</script>";
+  // Neither is in a project, so its folder is beside the tasks'.
+  write(join(dirname(folder), "leads", name), { "plan.md": "# Mine\n", "about-me.html": about });
+  await page.goto(appPage(`/agents/${agentId}`));
+  const details = page.getByRole("complementary", { name: "Details" });
+  const listed = details.getByRole("region", { name: "Files" });
+  await expect(listed.getByRole("link")).toHaveText(["about-me.html", "plan.md"]);
+
+  await listed.getByRole("link", { name: "about-me.html" }).click();
+  const file = page.getByRole("article", { name: "about-me.html" });
+  const drawn = file.frameLocator("iframe").getByRole("heading", { name: "Who I am" });
+  await expect(drawn).toBeVisible();
+  await expect(page.locator(".terminal-well .xterm-screen")).toBeVisible();
+  await details.getByRole("link", { name: "Back" }).click();
+  await expect(listed.getByRole("link", { name: "about-me.html" })).toBeFocused();
+  await listed.getByRole("link", { name: "plan.md" }).click();
+  await expect(details.getByRole("heading", { name: "Mine" })).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/agents/${agentId}$`));
   await finish();
 });
 

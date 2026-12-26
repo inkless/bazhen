@@ -6,10 +6,17 @@ import { Fragment, type ReactNode, useCallback, useEffect, useMemo, useRef, useS
 import { RouteLink } from "../../shell/router.tsx";
 import { ScrollPane } from "../../shell/ScrollPane.tsx";
 import type { Route } from "../../shell/routes.ts";
-import type { FileContent, FolderFile, FolderFiles, Read } from "../../subjects/task-files.ts";
+import type {
+  FileContent,
+  Folder,
+  FolderFile,
+  FolderFiles,
+  Read,
+} from "../../subjects/task-files.ts";
 import { ago } from "../fleet/line.ts";
 import { FileKind, MORE } from "./FilesSection.tsx";
 import { kindOf, sizeOf } from "./files.ts";
+import { fileRoute, ownerRoute } from "./folder.ts";
 import { Markdown } from "./Markdown.tsx";
 import { Frame } from "./Frame.tsx";
 import { useHeadings } from "./headings.ts";
@@ -19,8 +26,9 @@ import { PicturesContext, marked, picturesOf, usePictures } from "./pictures.ts"
 import "./files.css";
 
 export type ReaderProps = {
-  /** The task whose folder it is, and what it is called. */
-  task: { readonly id: string; readonly name: string };
+  folder: Folder;
+  /** What the task or the agent whose folder it is is called. */
+  name: string;
   list: FolderFiles;
   /** The one of `list` that is open. */
   file: FolderFile;
@@ -29,18 +37,20 @@ export type ReaderProps = {
   now: number;
   /** Why the list couldn't be read again, if it couldn't. */
   problem?: string | null;
-  /** Said beside what the task is called. */
+  /** Said beside `name`. */
   aside?: ReactNode;
 };
 
 const NO_PICTURES: ReadonlyMap<string, number> = new Map();
 
 /**
- * One file of a task's folder, in the task page's place: the folder's files, the page and its
- * outline side by side, or in a narrow room the page alone, its name opening the list and a button
- * its outline.
+ * One file of a folder, in the place of its task's or agent's page: the folder's files, the page and
+ * its outline side by side, or in a narrow room the page alone, its name opening the list and a
+ * button its outline.
  */
-export function Reader({ task, list, file, read, now, problem = null, aside }: ReaderProps) {
+export function Reader(props: ReaderProps) {
+  const { folder, name, list, file, read, now, problem = null, aside } = props;
+  const { of, id } = folder;
   const { path, bytes, modifiedAt } = file;
   const text = "data" in read && read.data?.is === "text" ? read.data.text : undefined;
   const { shown } = kindOf(path);
@@ -65,29 +75,28 @@ export function Reader({ task, list, file, read, now, problem = null, aside }: R
   const { pictures, areRead } = usePictures(list.files, wanted);
   const { idOf, goTo } = useHeadings();
   const routeTo = useCallback(
-    (to: string): Route | undefined =>
-      paths.has(to) ? { name: "task-file", id: task.id, path: to } : undefined,
-    [paths, task.id],
+    (to: string): Route | undefined => (paths.has(to) ? fileRoute({ of, id }, to) : undefined),
+    [paths, of, id],
   );
   const headings = page === undefined ? [] : [...page.headings.values()];
   const written = ago(modifiedAt, now);
   return (
     <article className="reader" aria-label={path}>
       <header className="reader-head">
-        <RouteLink to={{ name: "task", id: task.id }} className="reader-back">
-          Back<span className="reader-wide"> to the task</span>
+        <RouteLink to={ownerRoute(folder)} className="reader-back">
+          Back<span className="reader-wide">{` to the ${of}`}</span>
         </RouteLink>
         <div className="reader-title">
           {list.files.length > 1 ? (
             <h1>
               <span className="reader-wide">{breaking(path)}</span>
-              <FileChoice taskId={task.id} list={list} path={path} />
+              <FileChoice folder={folder} list={list} path={path} />
             </h1>
           ) : (
             <h1>{breaking(path)}</h1>
           )}
           <p>
-            <span>{task.name}</span>
+            <span>{name}</span>
             <span className="reader-facts">
               {sizeOf(bytes)}
               {written !== "" && ` · written ${written}`}
@@ -103,11 +112,11 @@ export function Reader({ task, list, file, read, now, problem = null, aside }: R
         )}
       </header>
       <div className="reader-room">
-        <nav className="reader-files" aria-label="Files of the task">
+        <nav className="reader-files" aria-label={`Files of the ${of}`}>
           <ul>
             {list.files.map((one) => (
               <li key={one.path}>
-                <FileLink taskId={task.id} path={one.path} />
+                <FileLink folder={folder} path={one.path} />
               </li>
             ))}
           </ul>
@@ -182,8 +191,8 @@ const breaking = (path: string) =>
     </Fragment>
   ));
 
-const FileLink = ({ taskId, path }: { taskId: string; path: string }) => (
-  <RouteLink to={{ name: "task-file", id: taskId, path }} className="reader-file">
+const FileLink = ({ folder, path }: { folder: Folder; path: string }) => (
+  <RouteLink to={fileRoute(folder, path)} className="reader-file">
     <FileLabel path={path} />
   </RouteLink>
 );
@@ -249,7 +258,7 @@ function WhileDrawn({ onGone }: { onGone: () => void }) {
 }
 
 /** The file's name in a room with no list beside, which opens the list to choose another from. */
-function FileChoice({ taskId, list, path }: { taskId: string; list: FolderFiles; path: string }) {
+function FileChoice({ folder, list, path }: { folder: Folder; list: FolderFiles; path: string }) {
   /** The file it was opened at, so going to another closes it. */
   const [openAt, setOpenAt] = useState<string | null>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -294,7 +303,7 @@ function FileChoice({ taskId, list, path }: { taskId: string; list: FolderFiles;
                     <FileLabel path={path} />
                   </button>
                 ) : (
-                  <FileLink taskId={taskId} path={one.path} />
+                  <FileLink folder={folder} path={one.path} />
                 )}
               </li>
             ))}

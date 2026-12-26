@@ -5,6 +5,9 @@ import { useStores } from "../store/hooks.ts";
 
 export type { FileContent, FolderFile, FolderFiles };
 
+/** Whose folder it is: a task's, or an agent's own. `id` is any the daemon takes for it. */
+export type Folder = { readonly of: "task" | "agent"; readonly id: string };
+
 /** What was read, or why it couldn't be, with what had been read before if anything had. */
 export type Read<T> =
   | { readonly status: "reading" }
@@ -14,7 +17,7 @@ export type Read<T> =
 /** The most of a file that is read, in bytes. */
 const MOST = { text: 1024 * 1024, picture: 10 * 1024 * 1024 };
 
-/** How often a task's files are listed again while the page is in sight, as nothing tells of a change. */
+/** How often a folder's files are listed again while the page is in sight, as nothing tells of a change. */
 const PACE_MS = 15_000;
 
 const READING = { status: "reading" } as const;
@@ -47,12 +50,16 @@ function keepAsking(client: Client, ask: () => void): () => void {
 }
 
 /**
- * The files in task `id`'s folder: read at once, then every so often while the page is in sight, and
+ * The files in the folder: read at once, then every so often while the page is in sight, and
  * each time the daemon is reached again. A list that says the same is the same object.
  */
-export function useTaskFiles(id: string): Read<FolderFiles> {
+export function useFolderFiles({ of, id }: Folder): Read<FolderFiles> {
   const { client } = useStores();
-  const [held, setHeld] = useState<{ id: string; read: Read<FolderFiles> }>({ id, read: READING });
+  const from = `/v1/${of}s/${encodeURIComponent(id)}/files`;
+  const [held, setHeld] = useState<{ from: string; read: Read<FolderFiles> }>({
+    from,
+    read: READING,
+  });
   useEffect(() => {
     let reading = new AbortController();
     const ask = () => {
@@ -62,12 +69,12 @@ export function useTaskFiles(id: string): Read<FolderFiles> {
       const land = (next: (last: Read<FolderFiles>) => Read<FolderFiles>) => {
         if (signal.aborted) return;
         setHeld((last) => {
-          const before = last.id === id ? last.read : READING;
+          const before = last.from === from ? last.read : READING;
           const read = next(before);
-          return JSON.stringify(read) === JSON.stringify(before) ? last : { id, read };
+          return JSON.stringify(read) === JSON.stringify(before) ? last : { from, read };
         });
       };
-      client.get(`/v1/tasks/${encodeURIComponent(id)}/files`, FolderFiles, { signal }).then(
+      client.get(from, FolderFiles, { signal }).then(
         (data) => land(() => ({ status: "ready", data })),
         (error: unknown) => land((last) => failed(error, last)),
       );
@@ -78,8 +85,8 @@ export function useTaskFiles(id: string): Read<FolderFiles> {
       stop();
       reading.abort();
     };
-  }, [client, id]);
-  return held.id === id ? held.read : READING;
+  }, [client, from]);
+  return held.from === from ? held.read : READING;
 }
 
 /** Calls `ask`, which stays the same, at the pace a file that can't be read is asked for again. */
@@ -88,7 +95,7 @@ export function useAskingAgain(ask: () => void, isWanted: boolean): void {
   useEffect(() => (isWanted ? keepAsking(client, ask) : undefined), [client, ask, isWanted]);
 }
 
-/** Reads a file of a task's list once, but none listed as larger than a picture may be. */
+/** Reads a file of a folder's list once, but none listed as larger than a picture may be. */
 export function useReadFile(): (file: FolderFile, signal: AbortSignal) => Promise<FileContent> {
   const { client } = useStores();
   return useCallback(
@@ -101,11 +108,11 @@ export function useReadFile(): (file: FolderFile, signal: AbortSignal) => Promis
 }
 
 /**
- * What `file` of a task's list holds, read again once the list says it was written to, and every so
+ * What `file` of a folder's list holds, read again once the list says it was written to, and every so
  * often while it can't be read; what was read stands meanwhile. One listed as larger than a picture
  * may be isn't asked for.
  */
-export function useTaskFile({ address, bytes, modifiedAt }: FolderFile): Read<FileContent> {
+export function useFolderFile({ address, bytes, modifiedAt }: FolderFile): Read<FileContent> {
   const { client } = useStores();
   const asked = useMemo(() => ({ address, bytes, modifiedAt }), [address, bytes, modifiedAt]);
   const [held, setHeld] = useState<{ address: string; read: Read<FileContent> } | null>(null);

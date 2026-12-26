@@ -8,12 +8,15 @@ import { agentLabel } from "../../subjects/agent-name.tsx";
 import { type ShellRow, useAgent } from "../../subjects/agent.ts";
 import { type TasksOf, useFleet, useTasksOf } from "../../subjects/fleet.ts";
 import { useLaunchers } from "../../subjects/launchers.ts";
+import { useFolderFiles } from "../../subjects/task-files.ts";
 import { presetOf } from "../../subjects/presets.ts";
 import { ended } from "../fleet/line.ts";
 import { useClock } from "../live.ts";
 import { contextOf } from "./context.ts";
 import { AgentDetails } from "./AgentDetails.tsx";
 import { AgentTask } from "./AgentTask.tsx";
+import { FilesInPlace } from "./FilesInPlace.tsx";
+import { OwnFiles } from "./LatestFiles.tsx";
 import { type ReadAgent, isMissing } from "./agent.ts";
 import type { LinkedShell } from "./CloseAgent.tsx";
 import { useAgentCommands } from "./commands.ts";
@@ -76,6 +79,9 @@ function Panel({ agent, tasks: { held, last }, now, gone }: PanelProps) {
   const { read, readAgain } = useLaunchers(card.launcher !== null, generation);
   const { onRename, ...commands } = useAgentCommands(card, shells, readAgain);
   const { error, isReading, ...mail } = useAgentMail(agent, gone, useHost());
+  const folder = { of: "agent", id: card.id } as const;
+  const files = useFolderFiles(folder);
+  const own = { folder, name: agentLabel(card, false), files };
   const newest = held.at(-1);
   const shown = newest ?? last;
   const unread = isReading && gone ? "it no longer exists" : null;
@@ -121,9 +127,20 @@ function Panel({ agent, tasks: { held, last }, now, gone }: PanelProps) {
       {...commands}
     />
   );
-  if (shown === null) return details;
+  const ownFiles = (title: string) => (
+    <OwnFiles title={title} folder={folder} read={files} now={clock} />
+  );
+  if (shown === null) {
+    return (
+      <FilesInPlace folders={[own]} now={clock}>
+        {ownFiles("Files")}
+        {details}
+      </FilesInPlace>
+    );
+  }
   return (
-    <AgentTask key={shown.taskId} held={shown} isOn={shown === newest} now={clock}>
+    <AgentTask key={shown.taskId} held={shown} isOn={shown === newest} now={clock} own={own}>
+      {ownFiles("Its own files")}
       {details}
     </AgentTask>
   );

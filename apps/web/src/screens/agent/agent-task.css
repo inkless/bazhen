@@ -27,6 +27,24 @@
   border-block-end: var(--stroke-hairline) solid var(--color-border);
 }
 
+/* Nothing where there are no files. */
+.agent-own-files:has(> *) {
+  padding: 14px var(--space-16) var(--space-16);
+  border-block-end: var(--stroke-hairline) solid var(--color-border);
+}
+
+/* It looks as a link to all of a task's part does. */
+.agent-own-files .task-part-head > .button {
+  margin-inline-start: auto;
+  font: var(--typography-label);
+  letter-spacing: var(--typography-label-letter-spacing);
+  text-decoration: none;
+}
+
+.agent-own-files .task-part-head > .button[data-hovered] {
+  text-decoration: underline;
+}
+
 .agent-task-title > div {
   display: flex;
   align-items: center;
@@ -70,6 +88,11 @@
 
 /* A link's room for a finger is over what is around it, and moves nothing. */
 @media (pointer: coarse) {
+  .agent-own-files .task-part-head > .button {
+    margin-block: calc(-1 * var(--space-14));
+    padding-block: var(--space-14);
+  }
+
   :is(.agent-task .task-part-head, .agent-task-title > div) > .task-link {
     margin-block: calc(-1 * var(--space-14));
   }

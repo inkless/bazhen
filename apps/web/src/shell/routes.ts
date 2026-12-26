@@ -4,7 +4,8 @@
  */
 export type Route =
   | { readonly name: "needs-you" }
-  | { readonly name: "agent"; readonly id: string }
+  /** The agent's page. `file` is one of its own folder for Details to open; no address says it. */
+  | { readonly name: "agent"; readonly id: string; readonly file?: string }
   | { readonly name: "shell"; readonly id: string }
   | { readonly name: "tasks" }
   /** The task's page, or that page `at` its files. */
@@ -98,7 +99,7 @@ const BASE: Readonly<Record<RouteName, string>> = {
   settings: "/settings",
 };
 
-/** The path of `route`, which `parseRoute` reads back as the same route. */
+/** The path of `route`, which `parseRoute` reads back as the same route, less an agent's `file`. */
 export function pathOf(route: Route): string {
   if (!("id" in route)) return BASE[route.name];
   const own = `${BASE[route.name]}/${encodeURIComponent(route.id)}`;

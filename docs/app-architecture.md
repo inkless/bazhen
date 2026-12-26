@@ -431,6 +431,12 @@ The task page draws what was asked for, the notes and the finish note the same w
 top of the folder (`screens/tasks/Texts.tsx`), all within one page's limits for pictures. Each line
 of them stays a line, as many are written with no thought of Markdown.
 
+**An agent's own files.** An agent keeps files in a folder of its own where its preset names one
+(`notesFolder`). Its Details list them
+(`screens/agent/LatestFiles.tsx`) over its own facts, and under its task where it has one, whose files
+are listed apart. They open in the same reader, in Details' own place alone: they have no page and no
+address.
+
 **An agent's task.** An agent's Details have the task it is on over its own facts
 (`screens/agent/AgentTask.tsx`), or the one whose work it finished last where it is on none. They
 have the start of each part only: a few links, subtasks, files and notes, and a few lines of what was

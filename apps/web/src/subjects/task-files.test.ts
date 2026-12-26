@@ -5,11 +5,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeSubjects } from "./subjects.fixture.ts";
 import {
   type FileContent,
+  type Folder,
   type FolderFile,
   type FolderFiles,
   type Read,
-  useTaskFile,
-  useTaskFiles,
+  useFolderFile,
+  useFolderFiles,
 } from "./task-files.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -50,7 +51,8 @@ function probe<P extends object, T>(use: (props: P) => T, ...replies: unknown[])
   return { draw, asked, last: () => seen.at(-1), seen };
 }
 
-const files = ({ id }: { id: string }): Read<FolderFiles> => useTaskFiles(id);
+const files = ({ id }: { id: string }): Read<FolderFiles> => useFolderFiles({ of: "task", id });
+const filesOf = ({ of }: Pick<Folder, "of">) => useFolderFiles({ of, id: "a/1" });
 const refused = () => {
   const failure = Promise.reject(new Error("no answer"));
   failure.catch(() => undefined);
@@ -72,6 +74,15 @@ describe("a task's files", () => {
     expect(asked()).toEqual(Array.from({ length: 3 }, () => "/v1/tasks/task_1/files"));
   });
 
+  it("are an agent's own where its folder is asked for, and not those of a task with its id", async () => {
+    const { draw, seen, asked } = probe(filesOf, list(file()), refused());
+    await draw({ of: "task" });
+    const before = seen.length;
+    await draw({ of: "agent" });
+    expect(seen[before]).toEqual({ status: "reading" });
+    expect(asked()).toEqual(["/v1/tasks/a%2F1/files", "/v1/agents/a%2F1/files"]);
+  });
+
   it("stand when they can't be listed again, with why", async () => {
     const { draw, last } = probe(files, list(file()), refused());
     await draw({ id: "task_1" });
@@ -89,7 +100,7 @@ describe("a task's files", () => {
   });
 });
 
-const open = (props: FolderFile): Read<FileContent> => useTaskFile(props);
+const open = (props: FolderFile): Read<FileContent> => useFolderFile(props);
 const holds = (text: string) => ({ status: "ready", data: { is: "text", text } });
 
 describe("a file of a task", () => {
