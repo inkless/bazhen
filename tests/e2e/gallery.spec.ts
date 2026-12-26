@@ -39,7 +39,7 @@ const shotName = (id: string, scheme: Scheme, size: Size) =>
  * Stories shot again under forced colours with no motion, where the tones and the pulse are gone
  * and shape alone tells their states apart.
  */
-const FORCED_COLOURS = ["lamp--states"];
+const FORCED_COLOURS = ["lamp--states", "switch--on-and-off", "checkbox--several"];
 const forcedShotName = (id: string) => `${id}--forced-colours.png`;
 
 /** The id of every story the gallery's sidebar links to. */

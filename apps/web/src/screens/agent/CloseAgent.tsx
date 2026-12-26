@@ -1,4 +1,5 @@
 import type { AgentState, BusyShell, TerminalState } from "@bazhen/protocol/web";
+import { Checkbox } from "@bazhen/web-ui/Checkbox.tsx";
 import { ConfirmDialog } from "@bazhen/web-ui/ConfirmDialog.tsx";
 import { useState } from "react";
 import { AgentLabel } from "../../subjects/agent-name.tsx";
@@ -98,18 +99,15 @@ export function CloseAgent({
             <fieldset className="agent-close-shells">
               <legend>Its shells close too, unless kept</legend>
               {shells.map((shell) => (
-                <label key={shell.id}>
-                  <input
-                    type="checkbox"
-                    checked={keep.has(shell.id)}
-                    disabled={shell.state !== "running"}
-                    onChange={() => toggle(shell.id)}
-                  />
-                  <span>
-                    {`Keep ${shell.label}`}
-                    {shown.has(shell.id) && ` (${shown.get(shell.id)} is running)`}
-                  </span>
-                </label>
+                <Checkbox
+                  key={shell.id}
+                  isSelected={keep.has(shell.id)}
+                  isDisabled={shell.state !== "running"}
+                  onChange={() => toggle(shell.id)}
+                >
+                  {`Keep ${shell.label}`}
+                  {shown.has(shell.id) && ` (${shown.get(shell.id)} is running)`}
+                </Checkbox>
               ))}
             </fieldset>
           )}
