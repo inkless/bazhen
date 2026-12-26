@@ -286,7 +286,7 @@ describe("the edge of Details", () => {
       act(() => resize(width, 1200));
       seen.push(detailsWidth());
     }
-    expect(seen).toEqual(["692px", "514px", "372px", "692px"]);
+    expect(seen).toEqual(["692px", "540px", "372px", "692px"]);
   });
 
   it("has the rail's room too on a screen that goes without the rail", () => {
@@ -295,7 +295,7 @@ describe("the edge of Details", () => {
     openShell("/tasks", { ...SCREENS, settings: bare });
     const before = widest();
     act(() => navigate({ name: "settings" }));
-    expect([before, widest()]).toEqual(["514", "854"]);
+    expect([before, widest()]).toEqual(["540", "880"]);
   });
 
   it("goes back to the usual width on a double click, and forgets the other", () => {
