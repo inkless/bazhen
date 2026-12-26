@@ -93,6 +93,12 @@ async fn opens(f: &Fixture) -> AttentionId {
     open_items(f).remove(0)
 }
 
+/// Waits for it to tell of a failure, which it does only after the request's item opened. Whether
+/// it did, and of what, is for the test to say.
+async fn waits_for_a_failure(f: &Fixture) {
+    until(|| !f.failures().is_empty()).await;
+}
+
 #[test]
 fn answers_a_request_as_claude_code_says_and_records_why_as_the_approvers() {
     let answers = ["yes\nit only reads", "no\nit wipes the disk"].map(|says| {
@@ -164,6 +170,9 @@ fn leaves_a_request_to_the_human_unless_claude_code_says_yes_or_no_and_why() {
             f.answers(&prints(says)).await;
             let held = asking(&f, &to_run("ls"));
             let id = opens(&f).await;
+            if fails {
+                waits_for_a_failure(&f).await;
+            }
             flushed(&f).await;
             answered(&f, id.as_str(), "k", "deny").await;
             behavior(reply(held).await)
@@ -479,7 +488,7 @@ fn leaves_a_request_to_the_human_however_asking_claude_code_fails() {
             f.own(does, setup).await;
             let held = asking(&f, &to_run("ls"));
             let id = opens(&f).await;
-            flushed(&f).await;
+            waits_for_a_failure(&f).await;
             answered(&f, id.as_str(), "k", "deny").await;
             behavior(reply(held).await)
         });
@@ -567,7 +576,7 @@ fn leaves_a_request_to_the_human_when_codex_s_servers_can_t_be_listed_or_it_uses
             .await;
             let held = asking(&f, &to_run("ls"));
             opens(&f).await;
-            flushed(&f).await;
+            waits_for_a_failure(&f).await;
             held.abort();
         });
         f.failures()
@@ -608,7 +617,7 @@ fn asks_claude_code_nothing_when_the_user_s_rules_can_t_be_used() {
         f.rules("");
         let held = asking(&f, &to_run("ls"));
         opens(&f).await;
-        flushed(&f).await;
+        waits_for_a_failure(&f).await;
         held.abort();
     });
     let failures = f.failures();
