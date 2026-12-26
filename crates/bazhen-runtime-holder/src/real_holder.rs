@@ -411,6 +411,7 @@ fn reads_what_holds_a_terminals_foreground_with_its_directory() {
     block_on(async {
         let made = holders.keep(runtime.create(spec(&id(1), &cwd)).await.unwrap());
         let want = ForegroundProcess {
+            pid: os_pid(made.locator.child_pid).unwrap(),
             command: "sleep".to_owned(),
             own: true,
             cwd: cfg!(target_os = "linux").then(|| dir.path().to_path_buf()),

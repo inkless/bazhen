@@ -212,10 +212,11 @@ pub enum Unanswering {
     Left(String),
 }
 
-/// What holds a terminal's foreground: its leader's command, whether that is the terminal's own
-/// process, and its directory where the OS shows it.
+/// What holds a terminal's foreground: its leader's pid and command, whether that is the
+/// terminal's own process, and its directory where the OS shows it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ForegroundProcess {
+    pub pid: rustix::process::Pid,
     pub command: String,
     pub own: bool,
     pub cwd: Option<PathBuf>,
@@ -2049,7 +2050,8 @@ impl HolderRuntime {
         &self,
         group: &bazhen_holder_proto::body::Foreground,
     ) -> Option<ForegroundProcess> {
-        let leader = self.host.leader(os_pid(group.pgid)?)?;
+        let pid = os_pid(group.pgid)?;
+        let leader = self.host.leader(pid)?;
         if leader.start.abs_diff(group.pgid_start.get()) > START_SKEW_S {
             return None;
         }
@@ -2058,6 +2060,7 @@ impl HolderRuntime {
             .to_string_lossy()
             .into_owned();
         Some(ForegroundProcess {
+            pid,
             command,
             own: group.pgid == group.child_pid,
             cwd: leader.cwd,
@@ -4014,6 +4017,7 @@ mod tests {
             })
             .collect();
         let vim = ForegroundProcess {
+            pid: rustix::process::Pid::from_raw(4250).unwrap(),
             command: "vim".to_owned(),
             own: false,
             cwd: Some(PathBuf::from("/src")),

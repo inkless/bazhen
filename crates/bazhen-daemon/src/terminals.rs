@@ -11,6 +11,7 @@ use bazhen_protocol::ids::{AgentId, TerminalId};
 use bazhen_protocol::record::Record;
 use bazhen_protocol::shells::TuiTheme;
 use bazhen_protocol::terminals::TerminalScreen;
+use rustix::process::Pid;
 
 /// A future a runtime answers with, boxed so the trait is one a `dyn` can be.
 pub(crate) type Answer<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
@@ -287,10 +288,12 @@ pub(crate) trait Terminals: Send + Sync + std::fmt::Debug {
     /// Ends the terminal, and everything in it.
     fn close<'a>(&'a self, terminal: &'a Recorded) -> Answer<'a, Result<(), TerminalError>>;
 
-    /// What holds the terminal's foreground, or `None` while its own process does.
+    /// What holds the terminal's foreground, or `None` while its own process leads it, or
+    /// `caller` does, the process asking. Where a script asks, the script leads, so it is named.
     fn foreground<'a>(
         &'a self,
         terminal: &'a Recorded,
+        caller: Option<Pid>,
     ) -> Answer<'a, Result<Option<String>, TerminalError>>;
 
     /// What holds the foreground of each running shell among `terminals`, leaving out any that
@@ -423,6 +426,7 @@ pub(crate) mod fake {
     use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
     use bazhen_protocol::daemon::RuntimeReportState;
+    use rustix::process::Pid;
     use tokio::sync::{Semaphore, mpsc};
 
     use super::{
@@ -1027,6 +1031,7 @@ pub(crate) mod fake {
         fn foreground<'a>(
             &'a self,
             terminal: &'a Recorded,
+            _: Option<Pid>,
         ) -> Answer<'a, Result<Option<String>, TerminalError>> {
             Box::pin(async move {
                 let state = self.lock();

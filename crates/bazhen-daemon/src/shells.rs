@@ -39,6 +39,7 @@ use bazhen_protocol::shells::{
 use bazhen_store::{
     Actor, AppendError, NewEvent, OnceError, ShellRow, TerminalChange, Writer as StoreWriter,
 };
+use rustix::process::Pid;
 use serde::Serialize;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
@@ -1104,12 +1105,14 @@ impl Shells {
     }
 
     /// Ends a shell and everything in it, asking first (`busy`) when the shell isn't what runs in
-    /// its foreground. A lost shell is only taken off the list: there is nothing left to end. A
-    /// failed one never started, so it is recorded closed at once, with no closing step.
+    /// its foreground, other than `caller`, the process asking. A lost shell is only taken off the
+    /// list: there is nothing left to end. A failed one never started, so it is recorded closed at
+    /// once, with no closing step.
     pub(crate) async fn close(
         &self,
         id: &str,
         req: &CloseShellRequest,
+        caller: Option<Pid>,
     ) -> Result<ShellCommandResponse, ShellError> {
         let request = asked("close", Some(id), req)?;
         let key = &req.idempotency_key;
@@ -1138,7 +1141,8 @@ impl Shells {
         } else {
             if found.state == TerminalState::Running && req.confirm_busy != Some(true) {
                 let confirmed = req.confirmed_program.as_deref();
-                self.refuse_busy(&format!("shell {}", found.id), [&found], |_| confirmed)
+                let subject = format!("shell {}", found.id);
+                self.refuse_busy(&subject, [&found], |_| confirmed, caller)
                     .await?;
             }
             let mut done = Vec::new();
@@ -1167,13 +1171,15 @@ impl Shells {
     }
 
     /// Refuses a close while something other than its shell runs in any running one of `shells`,
-    /// but for the program `confirmed` says the user was shown running there and chose to end,
-    /// naming `subject` and each busy shell. A shell already dead runs nothing.
+    /// but for `caller`, the process asking, where it leads there, and the program `confirmed`
+    /// says the user was shown running there and chose to end, naming `subject` and each busy
+    /// shell. A shell already dead runs nothing.
     async fn refuse_busy<'a>(
         &self,
         subject: &str,
         shells: impl IntoIterator<Item = &'a ShellRow>,
         confirmed: impl Fn(&TerminalId) -> Option<&'a str>,
+        caller: Option<Pid>,
     ) -> Result<(), ShellError> {
         let mut busy = Vec::new();
         for found in shells {
@@ -1181,7 +1187,7 @@ impl Shells {
             else {
                 continue;
             };
-            let program = match self.deps.terminals.foreground(&terminal).await {
+            let program = match self.deps.terminals.foreground(&terminal, caller).await {
                 Ok(program) => program,
                 // A shell already dead runs nothing, as one whose holder died with it: the close
                 // ends what is left of it, where a refusal would leave the user no way past.
@@ -2431,13 +2437,13 @@ pub(crate) mod tests {
         runtime().block_on(async {
             let id = h.open("open").await.unwrap();
             h.fake.run_in_foreground(&id, "nvim");
-            let refused = h.shells.close(&id, &closing("c1", 0)).await;
+            let refused = h.shells.close(&id, &closing("c1", 0), None).await;
             let before = (h.state_of(&id), h.fake.carries(&id));
             let confirmed = CloseShellRequest {
                 confirm_busy: Some(true),
                 ..closing("c2", 0)
             };
-            h.shells.close(&id, &confirmed).await.unwrap();
+            h.shells.close(&id, &confirmed, None).await.unwrap();
             assert_eq!(
                 refused,
                 Err(ShellError::Busy {
@@ -2465,7 +2471,7 @@ pub(crate) mod tests {
             let id = h.open("open").await.unwrap();
             h.fake.run_in_foreground(&id, "nvim");
             h.fake.exit_unseen(&id);
-            h.shells.close(&id, &closing("c", 0)).await.unwrap();
+            h.shells.close(&id, &closing("c", 0), None).await.unwrap();
             assert_eq!(
                 (h.state_of(&id), h.fake.carries(&id)),
                 (Some(TerminalState::Closed), false)
@@ -2482,7 +2488,7 @@ pub(crate) mod tests {
             let id = h.open("open").await.unwrap();
             h.fake.run_in_foreground(&id, "nvim");
             h.fake.gone(&id);
-            h.shells.close(&id, &closing("c", 0)).await.unwrap();
+            h.shells.close(&id, &closing("c", 0), None).await.unwrap();
             assert_eq!(
                 (h.state_of(&id), h.fake.carries(&id)),
                 (Some(TerminalState::Closed), false)
@@ -2501,10 +2507,13 @@ pub(crate) mod tests {
             h.fake.run_in_foreground(&confirmed, "nvim");
             h.fake.run_in_foreground(&replaced, "htop");
             h.shells
-                .close(&confirmed, &confirming_nvim("c1"))
+                .close(&confirmed, &confirming_nvim("c1"), None)
                 .await
                 .unwrap();
-            let refused = h.shells.close(&replaced, &confirming_nvim("c2")).await;
+            let refused = h
+                .shells
+                .close(&replaced, &confirming_nvim("c2"), None)
+                .await;
             assert!(
                 matches!(refused, Err(ShellError::Busy { .. })),
                 "{refused:?}"
@@ -2524,7 +2533,7 @@ pub(crate) mod tests {
         runtime().block_on(async {
             let id = h.open("open").await.unwrap();
             let listed = h.listed().len();
-            h.shells.close(&id, &closing("c", 0)).await.unwrap();
+            h.shells.close(&id, &closing("c", 0), None).await.unwrap();
             assert_eq!(
                 (h.state_of(&id), h.fake.carries(&id)),
                 (Some(TerminalState::Closed), false)
@@ -2540,9 +2549,9 @@ pub(crate) mod tests {
         let h = setup(100);
         runtime().block_on(async {
             let id = h.open("open").await.unwrap();
-            let first = h.shells.close(&id, &closing("c", 0)).await.unwrap();
-            let again = h.shells.close(&id, &closing("c", 0)).await.unwrap();
-            let after = h.shells.close(&id, &closing("d", 0)).await.unwrap();
+            let first = h.shells.close(&id, &closing("c", 0), None).await.unwrap();
+            let again = h.shells.close(&id, &closing("c", 0), None).await.unwrap();
+            let after = h.shells.close(&id, &closing("d", 0), None).await.unwrap();
             assert_eq!(first.event_ids.len(), 2);
             assert_eq!(again, first);
             assert_eq!(after.event_ids, Vec::<u64>::new());
@@ -2556,8 +2565,8 @@ pub(crate) mod tests {
         let h = setup(100);
         runtime().block_on(async {
             let id = h.open("open").await.unwrap();
-            let stale = h.shells.close(&id, &closing("c", 1)).await;
-            let unknown = h.shells.close("term_nope", &closing("d", 0)).await;
+            let stale = h.shells.close(&id, &closing("c", 1), None).await;
+            let unknown = h.shells.close("term_nope", &closing("d", 0), None).await;
             assert_eq!(
                 stale,
                 Err(ShellError::Stale {
@@ -2578,13 +2587,13 @@ pub(crate) mod tests {
         runtime().block_on(async {
             let id = h.open("open").await.unwrap();
             h.fake.set(|state| state.fail_closes = true);
-            let unreached = h.shells.close(&id, &closing("c", 0)).await;
+            let unreached = h.shells.close(&id, &closing("c", 0), None).await;
             let left = h.state_of(&id);
             let forced = CloseShellRequest {
                 force: Some(true),
                 ..closing("f", 0)
             };
-            h.shells.close(&id, &forced).await.unwrap();
+            h.shells.close(&id, &forced, None).await.unwrap();
             assert_eq!(
                 unreached,
                 Err(ShellError::Unavailable(format!(
@@ -2605,7 +2614,7 @@ pub(crate) mod tests {
         let h = setup(100);
         runtime().block_on(async {
             let id = h.opening_unanswered().await;
-            let closed = h.shells.close(&id, &closing("c", 0)).await;
+            let closed = h.shells.close(&id, &closing("c", 0), None).await;
             assert_eq!(
                 (closed.is_ok(), h.state_of(&id), h.starting()),
                 (true, Some(TerminalState::Closed), 0),
@@ -2624,7 +2633,7 @@ pub(crate) mod tests {
             h.start_unrecorded(&id, None);
             h.fake
                 .set(|state| state.hello_margin = Duration::from_secs(3600));
-            let closed = h.shells.close(&id, &closing("c", 0)).await;
+            let closed = h.shells.close(&id, &closing("c", 0), None).await;
             assert_eq!(
                 (closed.is_ok(), h.state_of(&id), h.fake.carries(&id)),
                 (true, Some(TerminalState::Closed), false),
@@ -2654,7 +2663,7 @@ pub(crate) mod tests {
                 .find(|shell| shell.state == TerminalState::Creating)
                 .map(|shell| shell.id.as_str().to_owned())
                 .unwrap();
-            let closed = shells.close(&id, &closing("c", 0)).await;
+            let closed = shells.close(&id, &closing("c", 0), None).await;
             held.go.add_permits(1);
             let opened = opening.await.unwrap();
             assert_eq!(
@@ -2695,7 +2704,7 @@ pub(crate) mod tests {
             h.fake.set(|state| {
                 state.unproven.insert(id.clone());
             });
-            let unproved = shells.close(&id, &closing("c", 0)).await;
+            let unproved = shells.close(&id, &closing("c", 0), None).await;
             let left = h.state_of(&id);
             held.go.add_permits(1);
             let opened = opening.await.unwrap();
@@ -2731,13 +2740,13 @@ pub(crate) mod tests {
             h.fake.set(|state| {
                 state.unproven.insert(id.clone());
             });
-            let unproved = h.shells.close(&id, &closing("c", 0)).await;
+            let unproved = h.shells.close(&id, &closing("c", 0), None).await;
             let left = (h.state_of(&id), h.starting(), h.recoverable());
             let forced = CloseShellRequest {
                 force: Some(true),
                 ..closing("f", 0)
             };
-            let dismissed = h.shells.close(&id, &forced).await;
+            let dismissed = h.shells.close(&id, &forced, None).await;
             assert_eq!(
                 unproved,
                 Err(ShellError::ServerUnconfirmed(format!(
@@ -3440,7 +3449,7 @@ pub(crate) mod tests {
         let h = setup(100);
         runtime().block_on(async {
             let lost = h.lost(TuiTheme::Dark).await;
-            h.shells.close(&lost, &closing("c", 0)).await.unwrap();
+            h.shells.close(&lost, &closing("c", 0), None).await.unwrap();
             assert_eq!(h.state_of(&lost), Some(TerminalState::Closed));
             assert_eq!(h.fake.state.lock().unwrap().closed, Vec::<String>::new());
         });
@@ -3464,8 +3473,8 @@ pub(crate) mod tests {
                 .into_iter()
                 .map(|shell| (shell.id.as_str().to_owned(), shell.failure, shell.commands))
                 .collect::<Vec<_>>();
-            let first = restarted.close(&id, &closing("c", 0)).await;
-            let again = restarted.close(&id, &closing("c", 0)).await;
+            let first = restarted.close(&id, &closing("c", 0), None).await;
+            let again = restarted.close(&id, &closing("c", 0), None).await;
             let recorded = h
                 .store
                 .reader()
@@ -3565,7 +3574,7 @@ pub(crate) mod tests {
         let h = setup(1);
         runtime().block_on(async {
             let id = h.open("a").await.unwrap();
-            h.shells.close(&id, &closing("c", 0)).await.unwrap();
+            h.shells.close(&id, &closing("c", 0), None).await.unwrap();
             assert!(h.open("b").await.is_ok());
         });
     }

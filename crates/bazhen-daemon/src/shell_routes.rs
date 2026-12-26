@@ -21,6 +21,7 @@ use bazhen_protocol::shells::{
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
+use crate::callers::CallerProcess;
 use crate::paired::Viewer;
 use crate::routes::{PathId, Shared, fail, internal};
 use crate::shells::reports::{ReportKind, ReportOutcome};
@@ -160,12 +161,14 @@ pub(crate) async fn open(
 pub(crate) async fn close(
     State(shared): State<Shared>,
     PathId(id): PathId,
+    process: Option<Extension<CallerProcess>>,
     body: Bytes,
 ) -> Response {
+    let process = CallerProcess::of(process);
     let closed = async {
         let req = close_request(&body)?;
         shells_of(&shared)?
-            .completing(move |shells| async move { shells.close(&id, &req).await })
+            .completing(move |shells| async move { shells.close(&id, &req, process).await })
             .await
     };
     answer(closed.await)

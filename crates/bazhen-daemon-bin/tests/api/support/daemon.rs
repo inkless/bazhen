@@ -1304,6 +1304,20 @@ impl Daemon {
         ran(&mut command, bound, &format!("bazhen {}", args.join(" ")))
     }
 
+    /// The line that runs the CLI with `args`, reaching this daemon, typed at a shell's prompt.
+    pub(crate) fn cli_line(&self, args: &[&str]) -> String {
+        let cli = self.cli.display().to_string();
+        let words = std::iter::once(cli.as_str())
+            .chain(args.iter().copied())
+            .map(super::programs::shell_word)
+            .collect::<Vec<_>>();
+        format!(
+            "BAZHEN_HOME={} {}",
+            super::programs::shell_word(&self.home.display().to_string()),
+            words.join(" ")
+        )
+    }
+
     /// `bazhen start` with `env` over the daemon's environment, as a user starts it, run again on
     /// a port drawn afresh each time the daemon finds its port taken; gives the start that wasn't.
     /// Each start may take `START`.

@@ -1,6 +1,9 @@
 //! Shell terminals: the user's shell, opened, watched, closed, and restarted once lost.
 
+use std::path::{Path, PathBuf};
+
 use bazhen_holder_proto::body::Theme;
+use bazhen_protocol::agents::AgentState;
 use bazhen_protocol::shells::{ShellsThemeResponse, TuiTheme};
 use bazhen_protocol::stream::AttachmentMode;
 use serde_json::json;
@@ -318,4 +321,106 @@ fn changes_the_shells_theme_only_to_one_there_is_and_never_for_an_agent() {
         daemon.shell_of(&terminal).unwrap().map(|shell| shell.theme),
         Some(TuiTheme::Dark)
     );
+}
+
+/// Types the CLI with `args` in the shell `view` drives, its errors kept in a file: that file.
+fn types_cli(daemon: &Daemon, view: &View, args: &[&str]) -> Res<PathBuf> {
+    let said = daemon.home.join("said");
+    let line = daemon.cli_line(args);
+    view.type_text(&format!("{line} 2>'{}'\r", said.display()))?;
+    Ok(said)
+}
+
+/// What a close asked for in `shell` said in `file`: nothing where the shell closed.
+fn refusal(daemon: &Daemon, shell: &str, file: &Path) -> Res<String> {
+    let mut said = String::new();
+    wait_until("a refusal, or the shell to close", || {
+        said = std::fs::read_to_string(file).unwrap_or_default();
+        Ok(said.ends_with('\n') || daemon.shell_of(shell)?.is_none())
+    })?;
+    Ok(said)
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn closes_an_agent_and_every_shell_beside_it_by_the_command_typed_in_one_of_them() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let daemon = Daemon::start().unwrap();
+    let (agent, _) = daemon.running_program(&["sleep", "300"]).unwrap();
+    let beside = || daemon.open_shell(json!({ "cwd": null, "linkedAgentId": agent }));
+    let shells = [beside().unwrap(), beside().unwrap()];
+    let view = driving(&daemon, &shells[0]).unwrap();
+    let said = types_cli(&daemon, &view, &["agents", "close", &agent]).unwrap();
+    assert_eq!(refusal(&daemon, &shells[0], &said).unwrap(), "");
+    wait_until("the agent and its shells to close", || {
+        let closed = daemon
+            .agent(&agent)?
+            .is_none_or(|a| a.state == AgentState::Closed);
+        Ok(closed && daemon.state()?.shells.is_empty())
+    })
+    .unwrap();
+    assert_eq!(
+        shells.map(|shell| daemon.terminal_open(&shell).unwrap()),
+        [false, false]
+    );
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn names_only_the_editor_in_another_shell_when_an_agent_s_close_is_typed_beside_it() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let daemon = Daemon::start().unwrap();
+    let (agent, _) = daemon.running_program(&["sleep", "300"]).unwrap();
+    let beside = || daemon.open_shell(json!({ "cwd": null, "linkedAgentId": agent }));
+    let (own, other) = (beside().unwrap(), beside().unwrap());
+    // Not every machine has an editor, and a program goes by the name it was started under.
+    let editor = daemon.home.join("vim");
+    std::os::unix::fs::symlink("/bin/sh", &editor).unwrap();
+    let editing = driving(&daemon, &other).unwrap();
+    editing
+        .type_text(&format!("'{}' -c 'read _'\r", editor.display()))
+        .unwrap();
+    waits_for_foreground(&daemon, &other, Some("vim")).unwrap();
+    let view = driving(&daemon, &own).unwrap();
+    let said = types_cli(&daemon, &view, &["agents", "close", &agent]).unwrap();
+    let refused = refusal(&daemon, &own, &said).unwrap();
+    assert!(
+        refused.contains(&format!("vim is running in agent {agent}'s shells")),
+        "{refused}"
+    );
+    assert_eq!(
+        [own, other].map(|shell| daemon.terminal_open(&shell).unwrap()),
+        [true, true]
+    );
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn closes_a_shell_by_the_command_typed_in_it_but_asks_where_a_script_runs_the_command() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let daemon = Daemon::start().unwrap();
+    let shell = daemon.open_shell(json!({})).unwrap();
+    let close = ["shells", "close", &shell];
+    let (script, said) = (
+        daemon.home.join("close.sh"),
+        daemon.home.join("said-to-script"),
+    );
+    let line = daemon.cli_line(&close);
+    std::fs::write(
+        &script,
+        format!("{line} 2>'{}'\necho done\n", said.display()),
+    )
+    .unwrap();
+    let view = driving(&daemon, &shell).unwrap();
+    view.type_text(&format!("sh '{}'\r", script.display()))
+        .unwrap();
+    let refused = refusal(&daemon, &shell, &said).unwrap();
+    assert!(
+        refused.contains(&format!("sh is running in shell {shell}")),
+        "{refused}"
+    );
+    waits_for_foreground(&daemon, &shell, None).unwrap();
+    let said = types_cli(&daemon, &view, &close).unwrap();
+    assert_eq!(refusal(&daemon, &shell, &said).unwrap(), "");
+    assert!(!daemon.terminal_open(&shell).unwrap());
 }

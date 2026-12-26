@@ -22,7 +22,7 @@ use bazhen_store::{OnceError, PinError, Rename, RenameError};
 use serde::de::DeserializeOwned;
 
 use crate::agents::{AgentError, Agents};
-use crate::callers::{Caller, caller_of};
+use crate::callers::{Caller, CallerProcess, caller_of};
 use crate::routes::{PathId, Shared, fail, internal};
 use crate::shells::ShellError;
 
@@ -255,8 +255,10 @@ pub(crate) async fn close(
     State(shared): State<Shared>,
     PathId(reference): PathId,
     caller: Option<axum::Extension<Caller>>,
+    process: Option<axum::Extension<CallerProcess>>,
     body: Bytes,
 ) -> Response {
+    let process = CallerProcess::of(process);
     let (shells, by) = (shared.shells.clone(), caller_of(caller));
     command(
         &shared,
@@ -268,7 +270,7 @@ pub(crate) async fn close(
             }
             let close = agents.close(&id, &req, by.as_ref());
             let closed = match shells {
-                Some(shells) => shells.close_agent(&id, &req, close).await,
+                Some(shells) => shells.close_agent(&id, &req, process, close).await,
                 None => close.await,
             };
             match by {

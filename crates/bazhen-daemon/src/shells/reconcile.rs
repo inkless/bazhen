@@ -1403,7 +1403,7 @@ mod tests {
             };
             let tasks = tokio_util::task::TaskTracker::new();
             let shut = id.clone();
-            let closing = tasks.spawn(async move { shells.close(&shut, &close).await });
+            let closing = tasks.spawn(async move { shells.close(&shut, &close, None).await });
             // Its terminal gone, the close yet to record it closed.
             held.reached().await;
             let shells = Arc::clone(&h.shells);

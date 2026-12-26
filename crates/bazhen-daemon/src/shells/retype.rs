@@ -214,7 +214,7 @@ pub(crate) async fn paste(terminals: &dyn Terminals, typing: &Typing) -> Result<
     let mut waited = Duration::ZERO;
     loop {
         let program = terminals
-            .foreground(&typing.at)
+            .foreground(&typing.at, None)
             .await
             .map_err(|e| e.to_string())?;
         let Some(program) = program else {
