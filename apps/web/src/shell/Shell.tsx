@@ -31,6 +31,7 @@ import { useKeys } from "../subjects/keys.ts";
 import { useOpenCount } from "../subjects/needs-you.ts";
 import type { ProjectRow } from "../subjects/projects.ts";
 import { useAppViewport } from "./app-viewport.ts";
+import { type Beginning, BeginningContext, useIsEmpty } from "./beginning.ts";
 import { ConnectionBanner, useAnotherBuildToast } from "./Connection.tsx";
 import { DetailsContext, type DetailsDoor } from "./DetailsButton.tsx";
 import { LiveGoTo } from "./go-to/LiveGoTo.tsx";
@@ -43,6 +44,7 @@ import { PageKeys } from "./keys/PageKeys.tsx";
 import { ProjectKeys } from "./keys/ProjectKeys.tsx";
 import { ShortcutList } from "./keys/ShortcutList.tsx";
 import { type AppAction, chordFor } from "./keys/table.ts";
+import { Mark } from "./Mark.tsx";
 import { NewProjectContext } from "./new-project.ts";
 import { type Project, ProjectsProvider, useProjects } from "./project.tsx";
 import { ProjectSwitcher } from "./ProjectSwitcher.tsx";
@@ -156,17 +158,6 @@ function useHintFor() {
     const kbd = chordFor(action, keys);
     return kbd === undefined ? {} : { kbd };
   };
-}
-
-/** The mockup's mark: a square of squares, its centre open and one lit. */
-function Mark() {
-  return (
-    <span aria-hidden="true" className="bz-shell-mark">
-      {Array.from({ length: 9 }, (_, i) => (
-        <span key={i} />
-      ))}
-    </span>
-  );
 }
 
 interface TopLinkProps {
@@ -655,15 +646,26 @@ function Frame({
     backToTerminal.current();
   };
 
+  const isEmpty = useIsEmpty();
+  const openCount = useOpenCount() ?? 0;
+  const beginning: Beginning = {
+    isEmpty,
+    startAgent: StartAgent ? () => openStart(current) : null,
+  };
+  const screenOf = (shown: Route) => (
+    <NewProjectContext value={openNew ?? null}>
+      <BeginningContext value={beginning}>
+        {screens[shown.name].centre(shown, size)}
+      </BeginningContext>
+    </NewProjectContext>
+  );
   const centre =
     route === undefined ? (
       <EmptyState title="Nothing is at this address.">
         <RouteLink to={HOME}>Go to Needs you</RouteLink>
       </EmptyState>
     ) : (
-      <NewProjectContext value={openNew ?? null}>
-        {screens[route.name].centre(route, size)}
-      </NewProjectContext>
+      screenOf(route)
     );
   const shortcuts = (
     <ShortcutList isOpen={keysOpen} onOpenChange={setKeysOpen} side={compact ? "bottom" : "end"} />
@@ -705,9 +707,12 @@ function Frame({
       + Agent
     </Button>
   );
+  /** Whether the welcome is beside the rail, with the way to start the first agent. */
+  const isWelcoming =
+    isEmpty === true && openCount === 0 && ownTab === "needs-you" && !compact && !railInDrawer;
   const starts = StartAgent && {
     start: startButton,
-    startFirst: (
+    startFirst: !isWelcoming && (
       <Button
         ref={startFirst}
         variant="primary"
@@ -764,7 +769,7 @@ function Frame({
           ) : (
             <Centre landing={centreRef}>
               {tab === "needs-you" ? (
-                screens["needs-you"].centre(HOME, size)
+                screenOf(HOME)
               ) : (
                 <DetailsContext value={hasDetails ? door : null}>{centre}</DetailsContext>
               )}

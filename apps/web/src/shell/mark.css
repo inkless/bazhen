@@ -1,0 +1,19 @@
+/* What draws it larger sets both sizes. */
+.bz-shell-mark {
+  display: grid;
+  grid-template-columns: repeat(3, var(--mark-square, 5px));
+  gap: var(--mark-gap, 2px);
+}
+
+.bz-shell-mark > span {
+  block-size: var(--mark-square, 5px);
+  background: var(--color-text);
+}
+
+.bz-shell-mark > :nth-child(5) {
+  background: none;
+}
+
+.bz-shell-mark > :nth-child(6) {
+  background: var(--color-tone-attention-solid);
+}

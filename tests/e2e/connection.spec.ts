@@ -49,12 +49,12 @@ test.describe("when the daemon goes and comes back", () => {
       await page.goto(`${appOrigin(daemon)}/needs-you`);
       const centre = page.getByRole("main");
       const banner = centre.getByRole("status").filter({ hasText: /Bazhen/ });
-      await expect(centre).toContainText("Nothing needs you.");
+      await expect(centre).toContainText("Welcome to Bazhen");
       await expect(banner).toHaveCount(0);
 
       stopDaemon(daemon);
       await expect(banner).toHaveText(DOWN);
-      await expect(centre).toContainText("Nothing needs you.");
+      await expect(centre).toContainText("Welcome to Bazhen");
 
       startDaemon(daemon);
       const started = Date.now();

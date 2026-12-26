@@ -6,6 +6,7 @@ import { type Root, createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import { fakeHost } from "../host/host.fixture.ts";
 import { HostContext } from "../host/hooks.ts";
+import { useBeginning } from "./beginning.ts";
 import { DetailsButton } from "./DetailsButton.tsx";
 import { programRow, programsBody } from "../subjects/programs.fixture.ts";
 import { fakeSubjects, wireId } from "../subjects/subjects.fixture.ts";
@@ -500,6 +501,117 @@ describe("making a project from the shell", () => {
       startingIn(),
       window.location.pathname,
     ]).toEqual([null, "Start an agent", "willow", "/settings"]);
+  });
+});
+
+/** A screen that says whether Bazhen is empty, with a button for each way to begin it is given. */
+function Begins() {
+  const { isEmpty, startAgent } = useBeginning();
+  const openNew = useNewProject();
+  const start: ButtonProps = { onPress: () => startAgent?.(), children: "Begin" };
+  const make: ButtonProps = { onPress: () => openNew?.(), children: "Make one" };
+  return createElement(
+    Fragment,
+    null,
+    createElement("output", null, String(isEmpty)),
+    startAgent !== null && createElement(Button, start),
+    openNew !== null && createElement(Button, make),
+  );
+}
+const BEGINS = everywhere({ centre: () => createElement(Begins) });
+
+/** Answers the agents view with `live` agents of lark and one ended, and the projects' with `made`. */
+function listFleet(fake: ReturnType<typeof fakeSubjects>, live: 0 | 1, made: readonly Listed[]) {
+  const none = { fields: { liveCount: 0, endedCount: 1 }, lists: {} };
+  for (const s of fake.sent.filter((sent) => sent.type === "open")) {
+    if (s.view === "agents") act(() => fake.view(s.sub, live === 0 ? none : ONE_AGENT));
+  }
+  listProjects(fake, made);
+}
+
+/** The subscription `fake` was asked to open of `view`. */
+const subOf = ({ sent }: ReturnType<typeof fakeSubjects>, view: string) =>
+  sent.flatMap((s) => (s.type === "open" && s.view === view ? [s.sub] : []))[0] ?? -1;
+
+const railButtons = () => controls(".bz-shell-rail");
+
+describe("a Bazhen with nothing in it", () => {
+  it("is empty without a project or a live agent, whatever has ended", () => {
+    const found = (
+      [
+        [0, []],
+        [1, []],
+        [0, [[2, "lark"]]],
+      ] as const
+    ).map(([live, made]) => {
+      const { centre, fake } = openShell("/needs-you", BEGINS);
+      const before = centre();
+      listFleet(fake, live, made);
+      return [before, centre()];
+    });
+    expect(found).toEqual([
+      ["undefined", "true"],
+      ["undefined", "false"],
+      ["undefined", "false"],
+    ]);
+  });
+
+  it("isn't called empty when its projects can't be read", () => {
+    const { centre, fake } = openShell("/needs-you", BEGINS);
+    act(() =>
+      fake.view(subOf(fake, "agents"), { fields: { liveCount: 0, endedCount: 0 }, lists: {} }),
+    );
+    const before = centre();
+    const sub = subOf(fake, "work.projects");
+    act(() => fake.tell({ type: "gone", sub, gen: fake.opened(sub).gen, reason: "too_large" }));
+    expect([before, centre()]).toEqual(["undefined", "false"]);
+  });
+
+  it("gives Needs you both ways to begin, on a phone too", () => {
+    const found = [1280, 390].map((width) => {
+      resize(width, 844);
+      const { container } = openShell("/needs-you", BEGINS, undefined, StartDialog, MakingForm);
+      act(() => press(container, "main button", "Begin"));
+      act(() => press(container, "main button", "Make one"));
+      return [starting(), document.querySelectorAll("[role=dialog]").length];
+    });
+    expect(found).toEqual([
+      [1, 1],
+      [2, 2],
+    ]);
+  });
+
+  it("has the first agent's button in the rail everywhere but beside the welcome", () => {
+    resize(1280, 800);
+    const rail = createElement(Emptied);
+    const { container, fake } = openShell("/needs-you", BEGINS, rail, StartDialog);
+    const unread = railButtons();
+    listFleet(fake, 0, []);
+    const beside = railButtons();
+    act(() => navigate({ name: "tasks" }));
+    const elsewhere = railButtons();
+    act(() => navigate({ name: "needs-you" }));
+    act(() => resize(390, 844));
+    act(() => press(container, '[role="tab"]', "Fleet"));
+    const phone = railButtons();
+    expect([unread, beside, elsewhere, phone.includes("Start an agent")]).toEqual([
+      ["Start an agent"],
+      [],
+      ["Start an agent"],
+      true,
+    ]);
+  });
+
+  it("puts focus on the rail's button for the first agent of a project made there", async () => {
+    resize(1280, 800);
+    const rail = createElement(Emptied);
+    const { container, fake } = openShell("/needs-you", BEGINS, rail, StartDialog, MakingForm);
+    listFleet(fake, 0, []);
+    act(() => press(container, "main button", "Make one"));
+    act(() => press(document.body, "[role=dialog] button", "Make"));
+    // React Aria gives focus back a frame after its dialog has gone.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(said(document.activeElement)).toBe("Start an agent");
   });
 });
 

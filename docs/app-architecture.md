@@ -508,7 +508,8 @@ the daemon's words made plain (`ErrorState`), and one app-wide banner over stale
 head of the centre, while the daemon can't be reached (`useConnection()`). While the
 daemon refuses this browser as unpaired, a form that pairs it stands in the whole shell's place.
 A daemon of another build gets a toast with Reload and the steps to restart it, which closes once
-the builds match. No screen uses Suspense for the daemon's data.
+the builds match. While Bazhen has no project and no live agent, and nothing is open, Needs you draws
+`Welcome` in place of its head and its empty state. No screen uses Suspense for the daemon's data.
 
 **The budget, at 100 agents and 20 changes a second:**
 
