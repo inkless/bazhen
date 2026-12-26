@@ -273,3 +273,22 @@ describe("the projects in Settings", () => {
     ]);
   });
 });
+
+/** What the part says of the first nine's keys, drawn afresh. */
+function keysHint() {
+  document.body.replaceChildren();
+  open([LARK]);
+  const lines = [...document.querySelectorAll("section p")].map((p) => p.textContent);
+  return lines.find((text) => text?.includes("The first nine"));
+}
+
+it("names the keys the first nine have, those of Linux's desktop window first", () => {
+  const agent = vi.spyOn(navigator, "userAgent", "get");
+  agent.mockReturnValue("Mozilla/5.0 (X11; Linux x86_64)");
+  const tab = keysHint();
+  agent.mockReturnValue("Mozilla/5.0 (X11; Linux x86_64) Electron/40.0.0");
+  expect([tab, keysHint()]).toEqual([
+    expect.stringContaining("Ctrl+Shift+1"),
+    expect.stringMatching(/Alt\+1.*Alt\+9/),
+  ]);
+});

@@ -285,7 +285,7 @@ one press on any platform are both skipped, however each is written: off Apple, 
 
 `[keys.app]` binds the web app's actions: `goto`, `needs-you`, `fleet.toggle`, `details.toggle`,
 `agent.previous`, `agent.next`, `shortcuts`, `"project.1"` to `"project.9"`, which switch to the
-project at that place in your order, and `settings`, which has no key until you give it one. An
+project at that place in your order, and `settings`. An
 action it doesn't name keeps its default keys, but for one you gave to another action. The app's
 shortcut list shows the keys as they are now, and names each entry it couldn't apply and why. It
 lists `[keys.terminal]`'s chords too, without the text they send, and says where the app or the
@@ -405,6 +405,9 @@ What a tab can't have:
 | Close the shell you're in   | Ctrl+Shift+W             | ⌘W                 |
 | Zoom in, out, back to plain | Ctrl with +, - or 0      | ⌘ with +, - or 0   |
 | Closing the window          | Quits; what runs goes on | Hides it; ⌘Q quits |
+
+On Linux, Alt+1 to 9 switch to the project at that place too, beside Ctrl+Shift+1 to 9, so a
+terminal's program no longer gets them.
 
 Closing a shell asks first while a program runs in it, and never closes an agent. Ctrl+N, Ctrl+T and
 Ctrl+W reach the terminal. `[keys.app]` in `config.toml` rebinds the first three, as `agent.start`,

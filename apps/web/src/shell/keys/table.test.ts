@@ -1,12 +1,31 @@
 import { describe, expect, it } from "vitest";
 import { canonical, chordKeys } from "@bazhen/web-ui/keys.ts";
 import { browserKeeps } from "./browser.ts";
-import { APP_KEY_TABLE, chordFor, DEFAULT_BINDINGS, DESKTOP_BINDINGS } from "./table.ts";
+import {
+  APP_KEY_TABLE,
+  chordFor,
+  DEFAULT_BINDINGS,
+  defaultBindings,
+  PROJECT_PLACES,
+} from "./table.ts";
 
 const chords = APP_KEY_TABLE.flatMap((row) => row.chords.map((chord) => ({ row, chord })));
 
 const kept = (apple: boolean) =>
   chords.filter(({ chord }) => browserKeeps(chord, apple)).map(({ chord }) => chord);
+
+/** The presses the desktop window binds more than once. */
+const pressedTwice = (apple: boolean) => {
+  const keys = defaultBindings(apple, true).flatMap((row) =>
+    row.chords.map((chord) => chordKeys(String(canonical(chord, "app")), apple)),
+  );
+  return keys.filter((k, i) => keys.indexOf(k) !== i);
+};
+
+const projectKeys = (apple: boolean, desktop: boolean) =>
+  PROJECT_PLACES.map(
+    (place) => defaultBindings(apple, desktop).find((b) => b.action === `project.${place}`)?.chords,
+  );
 
 describe("the app keys table", () => {
   it("writes every default as an app's key map takes it, so none is Mod with Shift", () => {
@@ -14,14 +33,7 @@ describe("the app keys table", () => {
   });
 
   it("gives no two actions the same keys, on a Mac or elsewhere, in a tab or the desktop window", () => {
-    const taken = DESKTOP_BINDINGS.flatMap((row) =>
-      row.chords.map((chord) => String(canonical(chord, "app"))),
-    );
-    const twice = (apple: boolean) => {
-      const keys = taken.map((chord) => chordKeys(chord, apple));
-      return keys.filter((k, i) => keys.indexOf(k) !== i);
-    };
-    expect([twice(true), twice(false)]).toEqual([[], []]);
+    expect([pressedTwice(true), pressedTwice(false)]).toEqual([[], []]);
   });
 
   it("binds no default to a chord a browser keeps for its tabs, on a Mac or elsewhere", () => {
@@ -32,6 +44,23 @@ describe("the app keys table", () => {
     const alone = APP_KEY_TABLE.flatMap(({ desktopChords = [] }) => desktopChords);
     const reaches = (apple: boolean) => alone.filter((chord) => !browserKeeps(chord, apple));
     expect([alone, reaches(true), reaches(false)]).toEqual([["mod+n", "mod+t", "mod+w"], [], []]);
+  });
+
+  it("switches projects on Alt and the digit in the desktop window off Apple alone", () => {
+    const old = PROJECT_PLACES.map((place) => [`mod+${place}`]);
+    expect([
+      projectKeys(false, true),
+      projectKeys(true, true),
+      projectKeys(true, false),
+      projectKeys(false, false),
+    ]).toEqual([PROJECT_PLACES.map((place) => [`alt+${place}`, `mod+${place}`]), old, old, old]);
+  });
+
+  it("opens Settings on Mod and the comma, in a tab and the desktop window", () => {
+    const keys = [true, false].flatMap((apple) =>
+      [true, false].map((desktop) => chordFor("settings", defaultBindings(apple, desktop))),
+    );
+    expect(keys).toEqual(["mod+,", "mod+,", "mod+,", "mod+,"]);
   });
 
   it("shows an action's first key on its button, and none for an action without one", () => {

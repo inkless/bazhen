@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { Fragment, useId, useState } from "react";
 import { isApple } from "@bazhen/web-ui/keys.ts";
 import { SearchField } from "@bazhen/web-ui/SearchField.tsx";
 import { Kbd } from "@bazhen/web-ui/Kbd.tsx";
@@ -100,15 +100,20 @@ function Group({ group, rows, apple }: ShortcutGroup & { apple: boolean }) {
           <div key={row.id} className="shortcut-row">
             <dt>{row.label}</dt>
             <dd className="shortcut-keys">
-              {row.chords.map((chord) => (
-                <Kbd key={chord} chord={chord} apple={apple} />
-              ))}
-              {row.through !== undefined && (
-                <>
-                  {" to "}
-                  <Kbd chord={row.through} apple={apple} />
-                </>
-              )}
+              {row.chords.map((chord, at) => {
+                const last = row.through?.[at];
+                return (
+                  <Fragment key={chord}>
+                    <Kbd chord={chord} apple={apple} />
+                    {last !== undefined && (
+                      <>
+                        {" to "}
+                        <Kbd chord={last} apple={apple} />
+                      </>
+                    )}
+                  </Fragment>
+                );
+              })}
               {row.chords.length === 0 && <span className="shortcut-none">No key</span>}
             </dd>
             {row.caveat !== undefined && (

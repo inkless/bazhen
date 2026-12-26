@@ -540,8 +540,9 @@ a Mac or elsewhere: `apps/web/src/shell/keys/browser.ts` lists them, with where 
 them, and the table's tests hold the defaults to it. The desktop window has no tabs to lose them
 to, so there an action may have such a key as well (`desktopChords`: a new agent, a new shell, close
 the shell you're in), and the list says neither that a browser keeps a key nor that it may take
-one. The page knows the window by its user agent. The shortcut list names config.toml's keys
-that won't always fire: an app key the browser keeps, and a terminal key an app key takes first,
+one. Off Apple's platforms the window also switches projects on Alt+1 to 9, as a browser picks its
+tabs (`offAppleDesktopChords`). The page knows the window by its user agent. The shortcut list names
+config.toml's keys that won't always fire: an app key the browser keeps, and a terminal key an app key takes first,
 always or, for an action bound only while it has something to act on, at those times. It reads a
 terminal key as a US layout types it, as the terminal's own chords are written, so on another
 layout a punctuation key it names may not be the one the app takes.

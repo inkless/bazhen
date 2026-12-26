@@ -16,7 +16,7 @@ afterEach(() => {
 });
 
 /** The list as drawn for Linux with `served` in config.toml: the page's text by selector. */
-function drawn(served: ServedKeys) {
+function drawn(served: ServedKeys, desktop = false) {
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   roots.push(root);
   const list = createElement(ShortcutList, {
@@ -24,6 +24,7 @@ function drawn(served: ServedKeys) {
     onOpenChange: () => undefined,
     side: "end",
     apple: false,
+    desktop,
   });
   act(() => root.render(createElement(AppKeysProvider, { served }, list)));
   return (selector: string) => [...document.querySelectorAll(selector)].map((e) => e.textContent);
@@ -80,5 +81,13 @@ it("draws the projects' keys as a range, read out as one", () => {
   const row = drawn(NOTHING_SERVED)(".shortcut-row").find((text) => text.startsWith("Switch to"));
   expect(row).toBe(
     "Switch to project 1 to 9Ctrl+Shift+1Control Shift 1 to Ctrl+Shift+9Control Shift 9",
+  );
+});
+
+it("draws both ranges of the projects' keys in the desktop window off Apple", () => {
+  const row = drawn(NOTHING_SERVED, true)(".shortcut-row").find((t) => t.startsWith("Switch to"));
+  expect(row).toBe(
+    "Switch to project 1 to 9Alt+1Alt 1 to Alt+9Alt 9" +
+      "Ctrl+Shift+1Control Shift 1 to Ctrl+Shift+9Control Shift 9",
   );
 });

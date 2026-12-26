@@ -1,6 +1,7 @@
 import { Button, IconButton } from "@bazhen/web-ui/Button.tsx";
 import { Icon } from "@bazhen/web-ui/Icon.tsx";
 import { Kbd } from "@bazhen/web-ui/Kbd.tsx";
+import { isApple } from "@bazhen/web-ui/keys.ts";
 import {
   type PointerEvent,
   type RefObject,
@@ -9,8 +10,9 @@ import {
   useRef,
   useState,
 } from "react";
+import { isDesktop } from "../../host/host.ts";
 import { useAppBindings } from "../../shell/keys/AppKeys.tsx";
-import { chordFor, PROJECT_PLACES } from "../../shell/keys/table.ts";
+import { chordFor, defaultBindings, PROJECT_PLACES } from "../../shell/keys/table.ts";
 import { useNewProject } from "../../shell/new-project.ts";
 import { projectName } from "../../shell/project.tsx";
 import { mayBeDone } from "../../subjects/launch.ts";
@@ -116,13 +118,19 @@ export function ProjectOrder() {
 /** What the first nine have, said with the keys themselves while they are the defaults. */
 function KeysHint() {
   const { keys } = useAppBindings();
+  const defaults = defaultBindings(isApple(navigator.userAgent), isDesktop(navigator.userAgent));
+  const shown = PROJECT_PLACES.map((place) => chordFor(`project.${place}`, keys));
   const areDefaults = PROJECT_PLACES.every(
-    (place) => chordFor(`project.${place}`, keys) === `mod+${place}`,
+    (place, at) => shown[at] === chordFor(`project.${place}`, defaults),
   );
-  if (!areDefaults) return <>The first nine have a key each, in the list of keyboard shortcuts.</>;
+  const first = shown[0];
+  const last = shown.at(-1);
+  if (!areDefaults || first === undefined || last === undefined) {
+    return <>The first nine have a key each, in the list of keyboard shortcuts.</>;
+  }
   return (
     <>
-      The first nine have the keys <Kbd chord="mod+1" /> to <Kbd chord="mod+9" />
+      The first nine have the keys <Kbd chord={first} /> to <Kbd chord={last} />
       <span className="project-order-elsewhere"> on a computer</span>.
     </>
   );

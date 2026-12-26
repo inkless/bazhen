@@ -7,6 +7,7 @@ import { browserKeeps } from "./browser.ts";
 import {
   type AppAction,
   APP_KEY_TABLE,
+  defaultBindings,
   isProjectAction,
   KEY_GROUPS,
   type KeyGroup,
@@ -20,8 +21,8 @@ export interface ShortcutRow {
   readonly id: AppAction | "projects" | ListKeyRow["id"] | `terminal.${string}`;
   readonly label: string;
   readonly chords: readonly string[];
-  /** The last key of a row that stands for several, each a digit on from the one before. */
-  readonly through?: string;
+  /** For a row that stands for several, each a digit on from the one before: the last's `chords`. */
+  readonly through?: readonly string[];
   /** Why its key needs trying on the platform shown, when it does. */
   readonly caveat?: string;
   /** Why each of its keys that never gets to it doesn't. */
@@ -84,23 +85,26 @@ function appRows(
   );
 }
 
-/** `rows` with the projects' in one, if each has its default key alone. */
-function withProjectsAsOne(rows: readonly ShortcutRow[]): readonly ShortcutRow[] {
+/** `rows` with the projects' in one, if each has its default keys on the platform shown. */
+function withProjectsAsOne(
+  rows: readonly ShortcutRow[],
+  defaults: readonly AppKey[],
+): readonly ShortcutRow[] {
   const theirs = rows.filter(({ id }) => isProjectAction(id));
   const areDefaults =
     theirs.length === PROJECT_PLACES.length &&
-    theirs.every(
-      ({ chords, unreachable: why }, at) =>
-        why.length === 0 && chords.length === 1 && chords[0] === `mod+${PROJECT_PLACES[at]}`,
-    );
+    theirs.every(({ id, chords, unreachable: why }) => {
+      const own = defaults.find(({ action }) => action === id)?.chords;
+      return why.length === 0 && own?.join(" ") === chords.join(" ");
+    });
   const [first] = theirs;
-  const last = theirs.at(-1)?.chords[0];
-  if (!areDefaults || first === undefined || last === undefined) return rows;
+  const through = theirs.at(-1)?.chords;
+  if (!areDefaults || first === undefined || through === undefined) return rows;
   const one: ShortcutRow = {
     ...first,
     id: "projects",
     label: `Switch to project 1 to ${PROJECT_PLACES.length}`,
-    through: last,
+    through,
   };
   return rows.flatMap((row) => (row === first ? one : isProjectAction(row.id) ? [] : row));
 }
@@ -181,7 +185,7 @@ export function shortcutGroups(
       ...listRows(group, apple, bindings),
     ];
     // One the filter doesn't hold may still stand for a key it does, as "project 3".
-    const rows = withProjectsAsOne(all).flatMap((row) => {
+    const rows = withProjectsAsOne(all, defaultBindings(apple, desktop)).flatMap((row) => {
       if (holds(row)) return [row];
       return row.id === "projects"
         ? all.filter((one) => isProjectAction(one.id) && holds(one))

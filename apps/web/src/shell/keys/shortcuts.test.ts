@@ -63,7 +63,7 @@ describe("shortcutGroups", () => {
       id: "projects",
       label: "Switch to project 1 to 9",
       chords: ["mod+1"],
-      through: "mod+9",
+      through: ["mod+9"],
       unreachable: [],
     });
   });
@@ -168,7 +168,7 @@ describe("shortcutGroups", () => {
         ["Tasks", ["mod+o"]],
         ["Switch to project 1 to 9", ["mod+1"]],
         ["Keyboard shortcuts", ["mod+/", "?"]],
-        ["Settings", []],
+        ["Settings", ["mod+,"]],
         ["Back to the terminal", ["escape"]],
       ],
       [
