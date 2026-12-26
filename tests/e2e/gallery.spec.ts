@@ -125,8 +125,8 @@ async function passesAxe(page: Page): Promise<void> {
 
 /** The stories of an HTML file, drawn in a frame whose sandbox runs no script, and words of each. */
 const FRAMED: ReadonlyMap<string, string> = new Map([
-  ["task-s-file--html", "No script ran."],
-  ["task-s-file--html-pictures", "As the page is now."],
+  ["file-in-the-notebook--html", "No script ran."],
+  ["file-in-the-notebook--html-pictures", "As the page is now."],
 ]);
 /**
  * What the browser says of a script such a frame doesn't run. Playwright and axe add some to every

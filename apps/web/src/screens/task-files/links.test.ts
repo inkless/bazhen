@@ -4,7 +4,7 @@ import { linksOf } from "./links.ts";
 /** Where `to` leads from a folder of `files`, each by its path, one marked `*` holding old versions. */
 const led = (files: readonly string[], to: string, mayBeMore = false) =>
   linksOf(
-    files.map((file) => [file.replace("*", ""), file.endsWith("*")]),
+    files.map((file) => [file.replace(/\*$/, ""), file.endsWith("*")]),
     mayBeMore,
   ).routeTo(to);
 
