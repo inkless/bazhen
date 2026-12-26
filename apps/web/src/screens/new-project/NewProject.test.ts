@@ -2,7 +2,7 @@
 import { act, createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ProjectsProvider } from "../../shell/project.tsx";
-import { type Groups, projectsBody, type Saved, savedBody } from "../../shell/projects.fixture.ts";
+import { projectsBody, type Listed, rowsBody } from "../../shell/projects.fixture.ts";
 import type { Making } from "../../shell/Shell.tsx";
 import { wireId } from "../../subjects/subjects.fixture.ts";
 import { mounted } from "../needs-you/needs.fixture.ts";
@@ -30,33 +30,27 @@ const refused = (code: string | null, message: string) =>
 const suggests = (prefix: string) => () => ({ at: 1, body: { fields: { prefix }, lists: {} } });
 const noLetters = () => refused("unavailable", "");
 
-/** The form, open; each save is answered by `reply`, and each read of letters by `letters`. */
-function open(
-  reply: () => unknown,
-  letters: () => unknown = suggests("WL"),
-  start?: Making["start"],
-) {
+/** The form, open; each project asked for is answered by `reply`, and each read of letters by `letters`. */
+function open(reply: () => unknown, letters: () => unknown = suggests("WL")) {
   const made: Parameters<Making["onMade"]>[0][] = [];
   const closed: boolean[] = [];
   const page = mount((path: string) => (path === "/v1/projects" ? reply() : letters()), null);
   const form = createElement(NewProject, {
     isOpen: true,
-    start,
     onOpenChange: (isOpen) => void closed.push(isOpen),
     onMade: (project) => void made.push(project),
   });
   page.render(createElement(ProjectsProvider, null, form));
   const { fake } = page;
-  const saves = () =>
+  const asks = () =>
     fake.sent.flatMap((s) => (s.type === "act" && s.path === "/v1/projects" ? [s] : []));
-  const show = (groups: Groups, ...projects: readonly Saved[]) => {
+  const list = (...projects: readonly Listed[]) => {
     const asked = fake.sent.filter((s) => s.type === "open");
     for (const { sub, view } of asked) {
-      act(() => fake.view(sub, view === "agents" ? projectsBody(groups) : savedBody(projects)));
+      act(() => fake.view(sub, view === "agents" ? projectsBody([]) : rowsBody(projects)));
     }
   };
-  const list = (...projects: readonly Saved[]) => show([], ...projects);
-  return { made, closed, saves, list, show };
+  return { made, closed, asks, list };
 }
 
 const field = (label: string) =>
@@ -97,46 +91,15 @@ async function fill(name: string, folder: string) {
 }
 
 describe("NewProject", () => {
-  it("saves the name, the folder and the letters shown, and hands on the project made", async () => {
-    const { made, saves } = open(() => MADE);
+  it("sends the name, the folder and the letters shown, and hands on the project made", async () => {
+    const { made, asks } = open(() => MADE);
     await fill(" Willow ", " ~/willow ");
     const shown = [field("Letters")?.value, hint()];
     await press("Create project");
-    expect([shown, saves().map((s) => s.body), made]).toEqual([
+    expect([shown, asks().map((s) => s.body), made]).toEqual([
       ["WL", "Its tasks will be WL-1, WL-2 and so on."],
       [{ name: "Willow", folder: "~/willow", prefix: "WL" }],
       [expect.objectContaining({ id: MADE.projectId, name: "Willow" })],
-    ]);
-  });
-
-  it("opens on the name and folder it is given, which saves though agents run under the name", async () => {
-    const start = { name: "Willow", folder: "/home/ana/willow" };
-    const { made, saves, show } = open(() => MADE, suggests("WL"), start);
-    show([["Willow", [1]]]);
-    await settle();
-    await press("Create project");
-    expect([alerts(), saves().map((s) => s.body), made.length]).toEqual([
-      [],
-      [{ ...start, prefix: "WL" }],
-      1,
-    ]);
-  });
-
-  it("refuses the name it is given once it is saved, and another that agents run under", async () => {
-    const { saves, show } = open(() => MADE, noLetters, { name: "Willow", folder: "/willow" });
-    show([["Willow", [1]]], [1, "Willow", "grp_Willow"]);
-    await press("Create project");
-    const saved = alerts();
-    show([
-      ["Willow", [1]],
-      ["wren", [2]],
-    ]);
-    type("Name", "wren");
-    await press("Create project");
-    expect([saved, alerts(), saves()]).toEqual([
-      ["Willow is already in the list."],
-      ["wren is already in the list."],
-      [],
     ]);
   });
 
@@ -150,10 +113,10 @@ describe("NewProject", () => {
   });
 
   it("leaves the letters to the daemon where it hasn't suggested any for the name", async () => {
-    const { saves } = open(() => MADE, noLetters);
+    const { asks } = open(() => MADE, noLetters);
     await fill("Willow", "~/willow");
     await press("Create project");
-    expect(saves().map((s) => s.body)).toEqual([{ name: "Willow", folder: "~/willow" }]);
+    expect(asks().map((s) => s.body)).toEqual([{ name: "Willow", folder: "~/willow" }]);
   });
 
   it("keeps letters typed, in capitals, as the name changes, until they are emptied", async () => {
@@ -182,8 +145,8 @@ describe("NewProject", () => {
     ]);
   });
 
-  it("saves nothing with a mistake in a field, and goes to the first", async () => {
-    const { list, saves } = open(() => MADE);
+  it("sends nothing with a mistake in a field, and goes to the first", async () => {
+    const { list, asks } = open(() => MADE);
     list([1, "Lark"]);
     await fill("lark", "~/lark");
     type("Letters", "w");
@@ -191,7 +154,7 @@ describe("NewProject", () => {
     const first = marked();
     type("Name", "wren");
     await press("Create project");
-    expect([first, marked(), saves()]).toEqual([
+    expect([first, marked(), asks()]).toEqual([
       [["Name", "Letters"], "Name"],
       [["Letters"], "Letters"],
       [],
@@ -225,26 +188,26 @@ describe("NewProject", () => {
 
   it("asks again under the same key after no answer, though the list has the name by then", async () => {
     const replies = [() => refused(null, "no answer"), () => MADE];
-    const { made, list, saves } = open(() => replies.shift()?.());
+    const { made, list, asks } = open(() => replies.shift()?.());
     await fill("Willow", "~/willow");
     await press("Create project");
     const said = alerts();
     list([9, "Willow"]);
     await press("Create project");
-    const [first, again] = saves();
+    const [first, again] = asks();
     expect([said, again, made.length]).toEqual([["no answer"], first, 1]);
   });
 
   it("asks again under the same key though its letters were suggested since", async () => {
     const replies = [() => refused(null, "no answer"), () => MADE];
-    const { saves } = open(() => replies.shift()?.());
+    const { asks } = open(() => replies.shift()?.());
     type("Name", "Willow");
     type("Folder", "~/willow");
     await press("Create project");
     await settle();
     const shown = field("Letters")?.value;
     await press("Create project");
-    const [first, again] = saves();
+    const [first, again] = asks();
     expect([shown, first?.body, again]).toEqual([
       "WL",
       { name: "Willow", folder: "~/willow" },
@@ -259,7 +222,7 @@ describe("NewProject", () => {
       return refused("conflict", "taken");
     };
     const replies = [taken, () => MADE];
-    const { saves } = open(
+    const { asks } = open(
       () => replies.shift()?.(),
       () => suggests(free)(),
     );
@@ -268,25 +231,25 @@ describe("NewProject", () => {
     await settle();
     const seen = [field("Letters")?.value, alerts()];
     await press("Create project");
-    expect([...seen, saves().map((s) => s.body)]).toEqual([
+    expect([...seen, asks().map((s) => s.body)]).toEqual([
       "WI",
       ["taken"],
       ["WL", "WI"].map((prefix) => ({ name: "Willow", folder: "~/willow", prefix })),
     ]);
   });
 
-  it("saves with the letters suggested where those typed were emptied and not left", async () => {
-    const { saves } = open(() => MADE);
+  it("sends the letters suggested where those typed were emptied and not left", async () => {
+    const { asks } = open(() => MADE);
     await fill("Willow", "~/willow");
     type("Letters", "wi");
     type("Letters", "");
     await press("Create project");
-    expect(saves().map((s) => s.body)).toEqual([
+    expect(asks().map((s) => s.body)).toEqual([
       { name: "Willow", folder: "~/willow", prefix: "WL" },
     ]);
   });
 
-  it("can't be left while it saves", async () => {
+  it("can't be left while it waits", async () => {
     const { closed } = open(() => new Promise(() => undefined));
     await fill("Willow", "~/willow");
     await press("Create project");

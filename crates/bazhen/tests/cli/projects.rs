@@ -47,6 +47,26 @@ fn list_shows_each_project_with_its_id_and_folder_and_says_when_there_is_none() 
 }
 
 #[test]
+fn list_leaves_out_no_project_which_the_view_has_for_its_place() -> Res<()> {
+    let s = Scene::new()?;
+    let row = json!({ "id": P1, "name": "Bazhen", "folder": "/w/bazhen" });
+    let none = json!({ "id": "proj_01900000000070008000000000000000", "name": "", "folder": "" });
+    showing(&s, &json!([none, row]), 1)?;
+    let listed = s.bazhen(&["projects"])?.stdout;
+    let as_json: Value = serde_json::from_str(&s.bazhen(&["projects", "--json"])?.stdout)?;
+    showing(&s, &json!([none]), 0)?;
+    assert_eq!(
+        (listed, as_json, s.bazhen(&["projects"])?.stdout),
+        (
+            format!("Bazhen  {P1}  /w/bazhen\n"),
+            json!({ "projects": [row], "projectCount": 1 }),
+            "no projects\n".to_owned()
+        )
+    );
+    Ok(())
+}
+
+#[test]
 fn list_says_how_many_projects_there_are_when_the_view_shows_only_the_first() -> Res<()> {
     let s = Scene::new()?;
     let rows = json!([{ "id": P1, "name": "Bazhen", "folder": "/w/bazhen" }]);

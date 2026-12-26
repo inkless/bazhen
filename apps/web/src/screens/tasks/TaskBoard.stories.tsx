@@ -2,8 +2,9 @@ import { ErrorState } from "@bazhen/web-ui/ErrorState.tsx";
 import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
 import { Pressed, type StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
 import { NOW, ago } from "../fleet/fleet.fixture.ts";
+import { aProject, noProject } from "../../shell/projects.fixture.ts";
 import type { TaskAgent, TaskLists } from "./sections.ts";
-import { TaskBoard } from "./TaskBoard.tsx";
+import { TaskBoard, type TaskBoardProps } from "./TaskBoard.tsx";
 import {
   availableTask,
   finishedTask,
@@ -94,24 +95,29 @@ const TASKS = taskLists({
   ],
 });
 
+const LONG_PROJECT = "a-project-in-a-folder-with-a-very-long-name-and-nowhere-to-break-it";
+const PROJECTS = [aProject("lark"), aProject("fern"), aProject(LONG_PROJECT), noProject()];
+
+const Board = (props: Omit<TaskBoardProps, "now" | "projects">) => (
+  <TaskBoard {...props} projects={PROJECTS} now={NOW} />
+);
+
 /** A task in every section, of two projects, one held by an agent the fleet doesn't list. */
-export const Full = () => <TaskBoard tasks={TASKS} agents={AGENTS} now={NOW} />;
+export const Full = () => <Board tasks={TASKS} agents={AGENTS} />;
 
 /** Started in the project the rail is at. */
-export const StartsInProject = () => (
-  <TaskBoard tasks={TASKS} agents={AGENTS} startsIn="lark" now={NOW} />
-);
+export const StartsInProject = () => <Board tasks={TASKS} agents={AGENTS} startsIn="proj-lark" />;
 
 /** The backlog, drawn after the tasks that are ready and those that wait. */
 export const Backlog = () => (
   <Pressed names={["Show 2 more in the backlog"]}>
-    <TaskBoard tasks={TASKS} agents={AGENTS} now={NOW} />
+    <Board tasks={TASKS} agents={AGENTS} />
   </Pressed>
 );
 
 /** Tasks with links: more than a row shows, a long label, and one shown by its address. */
 export const Links = () => (
-  <TaskBoard
+  <Board
     tasks={taskLists({
       held: [
         linked(
@@ -142,16 +148,15 @@ export const Links = () => (
       ],
     })}
     agents={AGENTS}
-    now={NOW}
   />
 );
 
 /** No task in any section. */
-export const Empty = () => <TaskBoard tasks={taskLists()} agents={[]} now={NOW} />;
+export const Empty = () => <Board tasks={taskLists()} agents={[]} />;
 
 /** Subtasks under their parent. */
 export const Subtasks = () => (
-  <TaskBoard
+  <Board
     tasks={taskLists({
       held: [
         titled("The rail keeps its width", heldTask("1", ["lark-rev"])),
@@ -165,13 +170,12 @@ export const Subtasks = () => (
       ],
     })}
     agents={AGENTS}
-    now={NOW}
   />
 );
 
 /** Every task in one project: no switch, and no project on the rows. */
 export const OneProject = () => (
-  <TaskBoard
+  <Board
     tasks={{
       ...TASKS,
       held: TASKS.held.slice(0, 3),
@@ -181,11 +185,8 @@ export const OneProject = () => (
       finished: [],
     }}
     agents={AGENTS}
-    now={NOW}
   />
 );
-
-const LONG_PROJECT = "a-project-in-a-folder-with-a-very-long-name-and-nowhere-to-break-it";
 
 const LONG: TaskLists = taskLists({
   held: [
@@ -199,7 +200,7 @@ const LONG: TaskLists = taskLists({
 
 /** Titles, a name and a project longer than their row. */
 export const LongWords = () => (
-  <TaskBoard
+  <Board
     tasks={LONG}
     agents={[
       taskAgent("lark-3"),
@@ -207,29 +208,27 @@ export const LongWords = () => (
         label: "@an-agent-whose-name-was-typed-by-somebody-with-a-lot-to-say-about-it",
       }),
     ]}
-    now={NOW}
   />
 );
 
 /** Lists the view cut short. */
 export const CutShort = () => (
-  <TaskBoard
+  <Board
     tasks={{ ...TASKS, heldCount: 140, availableCount: 212, putOffCount: 70, finishedCount: 75 }}
     agents={AGENTS}
-    now={NOW}
   />
 );
 
 /** Before the tasks and the fleet are read. */
 export const Loading = () => (
-  <TaskBoard now={NOW}>
+  <Board>
     <Skeleton label="Loading the tasks" delay={0} />
-  </TaskBoard>
+  </Board>
 );
 
 /** The tasks read, the fleet not: no agent has a name, under what went wrong. */
 export const FleetFailed = () => (
-  <TaskBoard tasks={TASKS} now={NOW}>
+  <TaskBoard tasks={TASKS} projects={[]} now={NOW}>
     <ErrorState message="Can't read the fleet: this view is too large for the daemon to send" />
   </TaskBoard>
 );

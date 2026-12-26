@@ -3,6 +3,7 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import { NOW } from "../fleet/fleet.fixture.ts";
+import { aProject, noProject } from "../../shell/projects.fixture.ts";
 import { TaskBoard, type TaskBoardProps } from "./TaskBoard.tsx";
 import {
   availableTask,
@@ -15,6 +16,8 @@ import {
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
+const PROJECTS = [aProject("lark"), noProject(), aProject("moss"), aProject("fern")];
+
 let unmount = () => {};
 afterEach(() => unmount());
 
@@ -23,7 +26,7 @@ function board(props: Omit<TaskBoardProps, "now">) {
   document.body.append(element);
   const root = createRoot(element);
   const render = (next: Omit<TaskBoardProps, "now">) =>
-    act(() => root.render(createElement(TaskBoard, { ...next, now: NOW })));
+    act(() => root.render(createElement(TaskBoard, { projects: PROJECTS, ...next, now: NOW })));
   render(props);
   unmount = () => {
     act(() => root.unmount());
@@ -291,24 +294,29 @@ describe("TaskBoard", () => {
     );
   });
 
-  it("draws one project's tasks once picked, and says which it leaves out for naming none", () => {
-    const { texts, pick } = board(two);
+  it("draws one project's tasks once picked, and those of none under No project, in its place", () => {
+    const { element, texts, pick } = board(two);
+    const offered = [...element.querySelectorAll(".task-board-head label")].map(
+      (label) => label.textContent,
+    );
     pick("fern");
-    expect(texts(TITLE)).toEqual(["Task fern"]);
-    expect(texts(NOTE)).toEqual([
-      "1 with no project is under All projects.",
-      "1 with no project is under All projects.",
+    const seen = [texts(TITLE)];
+    pick("No project");
+    expect([offered, ...seen, texts(TITLE)]).toEqual([
+      ["lark", "No project", "fern", "All projects"],
+      ["Task fern"],
+      ["Task free", "Task over"],
     ]);
   });
 
   it("starts in the project the app is at, though it has no task, until the person picks", () => {
-    const { element, texts, pick, render } = board({ ...two, startsIn: "fern" });
+    const { element, texts, pick, render } = board({ ...two, startsIn: "proj-fern" });
     const at = () => [element.querySelector("label:has(:checked)")?.textContent, ...texts(TITLE)];
     expect(at()).toEqual(["fern", "Task fern"]);
-    render({ ...two, startsIn: "moss" });
+    render({ ...two, startsIn: "proj-moss" });
     expect(at()).toEqual(["moss"]);
     pick("lark");
-    render({ ...two, startsIn: "fern" });
+    render({ ...two, startsIn: "proj-fern" });
     expect(at()).toEqual(["lark", "Task lark"]);
   });
 
@@ -318,7 +326,7 @@ describe("TaskBoard", () => {
       putOff: [availableTask("later"), availableTask("someday", { project: "fern" })],
       putOffCount: 70,
     });
-    const { element, texts, pick } = board({ tasks, agents: [], startsIn: "lark" });
+    const { element, texts, pick } = board({ tasks, agents: [], startsIn: "proj-lark" });
     pick("All projects");
     const button = () => element.querySelector<HTMLElement>(".task-section button");
     const seen = () => [
@@ -344,26 +352,22 @@ describe("TaskBoard", () => {
     expect(seen()).toEqual(folded);
   });
 
-  it("says what of the backlog it can't place in the project, once that is asked for", () => {
+  it("offers the backlog of a project that has none read, while others there weren't read", () => {
     const tasks = taskLists({
       held: [heldTask("one", ["lark-1"])],
-      putOff: [availableTask("none"), availableTask("someday", { project: "fern" })],
+      putOff: [availableTask("someday", { project: "fern" })],
       putOffCount: 70,
     });
-    const { element, texts, render } = board({ tasks, agents: [], startsIn: "lark" });
+    const { element, texts, render } = board({ tasks, agents: [], startsIn: "proj-lark" });
     const button = () => element.querySelector<HTMLElement>(".task-section button");
-    const left = "1 with no project is under All projects.";
-    const cut = "Only the oldest 2 of 70 in the backlog in all projects were read.";
-    const told = () => [left, cut].map((note) => texts(NOTE).includes(note));
-    expect([button()?.textContent, told()]).toEqual(["Show the backlog", [false, false]]);
+    const seen = [button()?.textContent];
     act(() => button()?.click());
-    expect([button()?.textContent, told()]).toEqual(["Hide the backlog", [true, true]]);
-    render({ tasks: { ...tasks, putOffCount: 2 }, agents: [], startsIn: "lark" });
-    expect([button()?.textContent, told()]).toEqual(["Hide the backlog", [true, false]]);
-    const others = tasks.putOff.slice(1);
-    render({ tasks: { ...tasks, putOff: others }, agents: [], startsIn: "lark" });
-    expect(button()?.textContent).toBe("Hide the backlog");
-    render({ tasks: { ...tasks, putOff: [], putOffCount: 0 }, agents: [], startsIn: "lark" });
+    seen.push(button()?.textContent);
+    expect([seen, texts(NOTE)]).toEqual([
+      ["Show the backlog", "Hide the backlog"],
+      expect.arrayContaining(["Only the oldest 1 of 70 in the backlog in all projects were read."]),
+    ]);
+    render({ tasks: { ...tasks, putOffCount: 1 }, agents: [], startsIn: "proj-lark" });
     expect(button()).toBeNull();
   });
 

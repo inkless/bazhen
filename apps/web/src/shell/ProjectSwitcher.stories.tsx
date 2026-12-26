@@ -5,7 +5,7 @@ import { HostContext } from "../host/hooks.ts";
 import { fakeSubjects } from "../subjects/subjects.fixture.ts";
 import { isApple } from "@bazhen/web-ui/keys.ts";
 import { ProjectsProvider, useProjects } from "./project.tsx";
-import { type Groups, projectsBody, type Saved, savedBody } from "./projects.fixture.ts";
+import { type Groups, projectsBody, type Listed, rowsBody } from "./projects.fixture.ts";
 import { ProjectSwitcher } from "./ProjectSwitcher.tsx";
 
 export default {
@@ -22,9 +22,14 @@ const THREE: Groups = [
 
 const LONG = "a-project-whose-folder-has-a-name-far-too-long-for-the-bar";
 
+/** Those of `groups` that have a name, as projects the person made. */
+const namedIn = (groups: Groups): readonly Listed[] =>
+  groups.flatMap(([name], at) => (name === "" ? [] : [[at + 11, name] as const]));
+
 interface SwitcherProps {
   readonly groups: Groups;
-  readonly saved?: readonly Saved[];
+  /** The person's projects; left out, those of `groups` that have a name. */
+  readonly listed?: readonly Listed[];
   /** What it is drawn once there is. */
   readonly selector?: string;
   readonly children?: ReactNode;
@@ -32,14 +37,19 @@ interface SwitcherProps {
 
 /**
  * The switcher over a daemon whose live agents are `groups`, the second needing the person, and
- * whose saved projects are `saved`.
+ * whose projects are `listed`.
  */
-function Switcher({ groups, saved = [], selector = "button", children }: SwitcherProps) {
+function Switcher({
+  groups,
+  listed = namedIn(groups),
+  selector = "button",
+  children,
+}: SwitcherProps) {
   const [isOpen, setOpen] = useState(false);
   const [{ host, Provide }] = useState(() => ({
     host: fakeHost().host,
     Provide: fakeSubjects(undefined, ({ view }) => ({
-      body: view === "agents" ? projectsBody(groups, [2]) : savedBody(saved),
+      body: view === "agents" ? projectsBody(groups, [2]) : rowsBody(listed),
     })).Provide,
   }));
   return (
@@ -70,37 +80,38 @@ export const LongName = () => <Switcher groups={[[LONG, [1]]]} />;
 /** With no project, the way to make the first. */
 export const First = () => <Switcher groups={[]} />;
 
-/** Open: three projects with agents, one with no name, the current one marked, and a saved one. */
+/** Open: two projects with agents, the current one marked, one with none, and No project last. */
 export const Open = () => (
   <Pressed names={["Project: lark 2 agents 1 needs you"]} until=".project-filter input:focus">
     <Overlaid>
-      <Switcher groups={THREE} saved={[[1, "willow"]]} />
+      <Switcher groups={THREE} listed={[[3, "willow"], ...namedIn(THREE)]} />
     </Overlaid>
   </Pressed>
 );
 
-/** More projects than there are keys, in the person's order: willow third, with no agents. */
-const MANY: readonly Saved[] = [
-  [1, "fernhill", "grp_fernhill"],
-  [2, "lark", "grp_lark"],
+/** More projects than there are keys, in the person's order: No project third, and willow, with no agents, after it. */
+const MANY: readonly Listed[] = [
+  [1, "fernhill"],
+  [2, "lark"],
+  "none",
   ...["willow", LONG, "aspen", "birch", "cedar", "dogwood", "elm", "hazel"].map(
-    (name, at): Saved => [at + 3, name],
+    (name, at): Listed => [at + 3, name],
   ),
 ];
 
-/** Open: the first nine saved ones each with its key, the tenth and the name not saved with none. */
+/** Open: the first nine each with its key, and the others with none. */
 export const Numbered = () => (
   <Pressed names={["Project: fernhill 1 agent"]} until=".project-filter input:focus">
     <Overlaid>
-      <Switcher groups={THREE} saved={MANY} />
+      <Switcher groups={THREE} listed={MANY} />
     </Overlaid>
   </Pressed>
 );
 
 /** Mod's keys going down, once the switcher is there to see it. */
 function HoldMod() {
-  const { current, saved } = useProjects();
-  const isReady = current !== undefined && saved.length > 0;
+  const { current } = useProjects();
+  const isReady = current !== undefined;
   useEffect(() => {
     if (!isReady) return undefined;
     const both = { ctrlKey: true, shiftKey: true };
@@ -121,7 +132,7 @@ function HoldMod() {
 
 /** While Mod is held: the first nine, each with its key. */
 export const Held = () => (
-  <Switcher groups={THREE} saved={MANY} selector=".project-held">
+  <Switcher groups={THREE} listed={MANY} selector=".project-held">
     <HoldMod />
   </Switcher>
 );

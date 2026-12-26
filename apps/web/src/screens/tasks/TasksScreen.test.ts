@@ -6,6 +6,7 @@ import { fakeHost } from "../../host/host.fixture.ts";
 import { HostContext } from "../../host/hooks.ts";
 import { fakeSubjects, wireId } from "../../subjects/subjects.fixture.ts";
 import { ProjectsProvider } from "../../shell/project.tsx";
+import { rowsBody } from "../../shell/projects.fixture.ts";
 import { NOW, ago } from "../fleet/fleet.fixture.ts";
 import { BoardChoicesProvider } from "./choices.tsx";
 import { TasksScreen } from "./TasksScreen.tsx";
@@ -21,7 +22,7 @@ const TASKS = {
   fields: { heldCount: 1, availableCount: 1, putOffCount: 0, finishedCount: 0 },
   lists: {
     held: [{ ...heldTask(wireId("task", 1), [LARK]), title: "Sync" }],
-    available: [{ ...availableTask(wireId("task", 2)), title: "Import" }],
+    available: [{ ...availableTask(wireId("task", 2)), title: "Import", project: "lark" }],
     putOff: [],
     finished: [],
   },
@@ -64,6 +65,13 @@ function screen() {
     act(() => root.render(createElement(fake.Provide, null, page)));
   };
   draw(SCREEN);
+  const projects = rowsBody([
+    [1, "lark"],
+    [2, "fern"],
+  ]);
+  for (const s of fake.sent) {
+    if (s.type === "open" && s.view === "work.projects") act(() => fake.view(s.sub, projects));
+  }
   unmount = () => {
     act(() => root.unmount());
     element.remove();
@@ -88,11 +96,12 @@ function screen() {
 const startIn = (project: string) => {
   const { fake, subOf, drawn } = screen();
   const fern = { ...availableTask(wireId("task", 2)), title: "Import", project: "fern" };
+  const none = { ...availableTask(wireId("task", 4)), title: "Tidy up" };
   const groups = [{ id: "one", environmentId: wireId("env", 1), project, agentIds: [LARK] }];
   act(() =>
     fake.view(subOf("work.tasks"), {
       ...TASKS,
-      lists: { ...TASKS.lists, available: [fern] },
+      lists: { ...TASKS.lists, available: [fern, none] },
     }),
   );
   act(() => fake.view(subOf("agents"), { ...FLEET, lists: { ...FLEET.lists, groups } }));
@@ -114,11 +123,11 @@ describe("TasksScreen", () => {
     ]);
   });
 
-  it("starts in the rail's project, and in all of them where the rail's agents are in none", () => {
+  it("starts in the rail's project, which can be No project", () => {
     expect([startIn("lark"), startIn("fern"), startIn("")]).toEqual([
       ["Sync"],
       ["Import"],
-      ["Sync", "Import"],
+      ["Tidy up"],
     ]);
   });
 

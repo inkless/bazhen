@@ -23,7 +23,7 @@ import {
 import { type ModelLists, useModelLists } from "../../subjects/models.ts";
 import type { Conversation } from "../../subjects/conversations.ts";
 import { type ReadLaunchers, useLaunchers } from "../../subjects/launchers.ts";
-import { useSavedProjects } from "../../subjects/projects.ts";
+import { useProjectRows } from "../../subjects/projects.ts";
 import { refusalOf } from "../../subjects/refusal.ts";
 import { useRoles } from "../../subjects/roles.ts";
 import { useLastRoom } from "../../terminal/last-room.ts";
@@ -33,10 +33,10 @@ import { checkAgentName } from "../agent/RenameAgent.tsx";
 import { RoleIcon } from "../fleet/RoleIcon.tsx";
 import { failureOf } from "../needs-you/NeedRowView.tsx";
 import { useKeyOf } from "../request-key.ts";
-import { Folders, LastUsed, Problem } from "./fields.tsx";
+import { LastUsed, Problem } from "./fields.tsx";
 import { modelLabel } from "./ModelField.tsx";
 import { modeName, MoreField } from "./MoreField.tsx";
-import { choiceOf, choicesOf, currentIn, useProjectChoice } from "./project-choice.ts";
+import { useProjectChoice } from "./project-choice.ts";
 import { ProjectField } from "./ProjectField.tsx";
 import {
   CLAUDE_CODE,
@@ -98,8 +98,8 @@ interface Refused {
 
 /**
  * The field a refusal of `launch` is about, as near as the daemon's code tells: only a name taken
- * conflicts, and once the name is checked only the folder can be invalid. Or the role or launcher,
- * if one is asked for and has gone since it was read, so then it is said of the start as a whole.
+ * conflicts, and once the name is checked only the folder can be invalid, or a project that has
+ * gone, which the refusal then says by name, under the folder. Or the role or launcher, if one is asked for and has gone since it was read, so then it is said of the start as a whole.
  */
 function aboutOf(error: unknown, launch: AgentLaunch): About {
   const { code } = refusalOf(error);
@@ -171,19 +171,19 @@ const PLAIN: Pick<RoleDefinition, "key" | "title" | "description" | "needs" | "i
 const PROJECT_ROLE = "worker";
 
 /**
- * The role picked, or else the default: Plain for Solo, and Worker for a project. Solo turns off a
- * role that needs a project, as the daemon would start it all the same; picked before, it is the
- * choice again once a project is.
+ * The role picked, or else the default: Plain for No project, and Worker for a project. No project
+ * turns off a role that needs one, which the daemon would refuse; picked before, it is the choice
+ * again once a project is.
  */
-function useRoleChoice(isOpen: boolean, isSolo: boolean) {
+function useRoleChoice(isOpen: boolean, isNone: boolean) {
   const { read, readAgain } = useRoles(isOpen);
   const [picked, pick] = useState<string | null>(null);
   const roles = [...(read.status === "ready" ? read.roles : []), PLAIN].map((role) => ({
     ...role,
-    isOff: isSolo && role.needs.includes("project"),
+    isOff: isNone && role.needs.includes("project"),
   }));
   const isPickedOff = roles.some((one) => one.isOff && one.key === picked);
-  const key = (isPickedOff ? null : picked) ?? (isSolo ? PLAIN.key : PROJECT_ROLE);
+  const key = (isPickedOff ? null : picked) ?? (isNone ? PLAIN.key : PROJECT_ROLE);
   const role = roles.find((one) => one.key === key) ?? (read.status === "loading" ? null : PLAIN);
   const why = read.status === "failed" ? `Couldn't read the roles: ${failureOf(read.error)}` : null;
   /** Whether the person picked it, and it isn't the project's own. */
@@ -398,21 +398,17 @@ function StartForm({ isOpen, onOpenChange, onStarted, project: startsIn }: Start
     setLeftDirectory(true);
     forgetRefusal();
   };
-  const { projects, saved } = useProjects();
-  const savedRead = useSavedProjects();
-  const choices = choicesOf(projects, saved);
-  const [first] = useState(() => choiceOf(choices, startsIn));
-  const project = useProjectChoice(first, isOpen);
+  const { projects } = useProjects();
+  const listed = useProjectRows();
+  const project = useProjectChoice(startsIn ?? projects.find(({ isNone }) => isNone));
   const cwd = project.folder ?? directory.trim();
   /** Whether Directory takes focus as it is drawn: not when it is back for another project. */
-  const [takesFocus, setTakesFocus] = useState(
-    first.project === undefined && first.saved === undefined,
-  );
-  const roleChoice = useRoleChoice(isOpen, project.isSolo);
+  const [takesFocus, setTakesFocus] = useState(project.isNone);
+  const roleChoice = useRoleChoice(isOpen, project.isNone);
   const { role } = roleChoice;
   const isUsable = startWith.problem === null;
-  const canStart = cwd !== "" && project.status === "ready" && role !== null && isUsable;
-  const preview = useStartPreview(isOpen && project.status === "ready" ? cwd : "", project.project);
+  const canStart = cwd !== "" && role !== null && isUsable;
+  const preview = useStartPreview(isOpen ? cwd : "", project.project);
   const defaultName = preview.name;
   /** Each harness has conversations of its own in each folder, so one picked holds there alone. */
   const lister = `${harness} ${cwd}`;
@@ -454,7 +450,7 @@ function StartForm({ isOpen, onOpenChange, onStarted, project: startsIn }: Start
       ...(launcher === null ? {} : { launcher: launcher.name }),
       ...(launcher?.digest ? { launcherDigest: launcher.digest } : {}),
       cwd,
-      ...(project.project === undefined ? {} : { project: project.project }),
+      project: project.project,
       ...(role.key === PLAIN.key ? { instructions: "none" as const } : { role: role.key }),
       ...(model === null ? {} : { model: model.id }),
       ...(mode === null ? {} : { permissionMode: mode }),
@@ -511,10 +507,8 @@ function StartForm({ isOpen, onOpenChange, onStarted, project: startsIn }: Start
     >
       <form id={`${id}-form`} className="start-agent" onSubmit={submit} onChange={forgetRefusal}>
         <ProjectField
-          choices={choices}
-          currentId={currentIn(choices, project.choice)}
-          label={project.isSolo ? "Solo · no project" : project.choice.name}
-          describedBy={project.why === undefined ? undefined : `${id}-project`}
+          choices={projects}
+          current={project.choice ?? projects.find(({ isNone }) => isNone)}
           isDisabled={pending}
           onChoose={(choice) => {
             setTakesFocus(false);
@@ -522,12 +516,11 @@ function StartForm({ isOpen, onOpenChange, onStarted, project: startsIn }: Start
             project.choose(choice);
           }}
         />
-        <Problem id={`${id}-project`} why={project.why ?? null} />
         <Problem
-          id={`${id}-saved`}
+          id={`${id}-projects`}
           why={
-            savedRead.status === "error"
-              ? `Couldn't read the saved projects: ${savedRead.error.message}`
+            listed.status === "error"
+              ? `Couldn't read your projects: ${listed.error.message}`
               : null
           }
         />
@@ -554,11 +547,7 @@ function StartForm({ isOpen, onOpenChange, onStarted, project: startsIn }: Start
               />
             </label>
             <Problem id={`${id}-directory`} why={directoryProblem} />
-            {project.status === "ready" && project.folders === undefined ? (
-              <LastUsed isDisabled={pending} onPick={pickFolder} />
-            ) : (
-              <Folders isDisabled={pending} folders={project.folders ?? []} onPick={pickFolder} />
-            )}
+            <LastUsed isDisabled={pending} onPick={pickFolder} />
           </>
         ) : (
           <>
@@ -615,7 +604,6 @@ function StartForm({ isOpen, onOpenChange, onStarted, project: startsIn }: Start
           model={model}
           mode={mode}
           cwd={cwd}
-          folderStatus={project.status}
           gone={gone}
           continued={continued}
           isDisabled={pending}

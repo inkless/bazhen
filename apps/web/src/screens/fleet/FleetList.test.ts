@@ -132,17 +132,14 @@ describe("FleetList", () => {
     expect(texts(".agent-line-delta")).toEqual(["12s", "4m"]);
   });
 
-  it("says none runs only when it knows that none does, and where", () => {
-    const { show, texts } = draw({ agents: [], project: undefined });
+  it("says none runs only when it knows that none does", () => {
+    const { show, texts } = draw({ agents: [] });
     const said = [texts("p")];
-    show({ project: "lark", read: 2, liveCount: 2 });
-    said.push(texts("p"));
     show({ read: 1, liveCount: 2 });
     said.push(texts("p"));
     show({ liveCount: null });
     said.push(texts("p"));
     expect(said).toEqual([
-      ["No agents are running."],
       ["No agents yet."],
       ["More may be live here: 1 of all projects' 2 live agents were read."],
       ["More agents may be live: how many are can't be read."],

@@ -10,7 +10,7 @@ import {
   kill,
   launch,
   makeProject,
-  savedProjects,
+  projectIds,
   screen,
   test,
   uniqueName,
@@ -211,7 +211,7 @@ test("the rail keeps to one project, switched from the top bar and kept over a r
 
 /** Makes the folder `dir` a project, before every other, and answers its name. */
 async function makeFirst(page: Page, dir: string): Promise<string> {
-  const [first] = await savedProjects(page);
+  const [first] = await projectIds(page);
   await post(page, `/v1/projects/${await makeProject(page, dir)}/move`, { before: first });
   return basename(dir);
 }
@@ -256,10 +256,10 @@ test("a key switches to the project at its place, typing nothing in the terminal
   await page.goto(appPage("/settings"));
   const places = page.getByRole("region", { name: "Projects" }).getByRole("listitem");
   await expect(places.first()).toContainText(birch);
-  const before = await savedProjects(page);
+  const before = await projectIds(page);
   await page.getByRole("button", { name: `Move ${aspen} up` }).click();
   await expect(places.first()).toContainText(aspen);
-  await expect.poll(() => savedProjects(page)).toEqual([before[1], before[0], ...before.slice(2)]);
+  await expect.poll(() => projectIds(page)).toEqual([before[1], before[0], ...before.slice(2)]);
   // Its dialog lists them as the keys go, by what the daemon last pushed.
   await switcher.click();
   const dialog = page.getByRole("dialog", { name: "Switch project" });

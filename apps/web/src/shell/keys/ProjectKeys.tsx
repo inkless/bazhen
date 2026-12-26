@@ -13,8 +13,8 @@ export interface ProjectKeysProps {
 }
 
 /**
- * The keys that switch to each of the first nine projects the person saved, by its place in their
- * order. It draws nothing.
+ * The keys that switch to each of the first nine projects, No project among them, by its place in
+ * the person's order. It draws nothing.
  */
 export function ProjectKeys({ opensAgent, isSwitching, endSwitching }: ProjectKeysProps) {
   const { projects } = useProjects();

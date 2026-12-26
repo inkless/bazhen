@@ -25,7 +25,7 @@ describe("summaryOf", () => {
     const rest = { live: wireLive(), attentionCount: 0, shells: [], shellCount: 0 };
     const labels = ["LK-214", ""].map(
       (name) =>
-        summaryOf({ ...rest, messages: [], messageCount: 0, card: wireCard({ name }) }).label,
+        summaryOf({ ...rest, messages: [], messageCount: 0, card: wireCard({ name }) }, null).label,
     );
     expect(labels).toEqual(["@LK-214", `lark (${wireId("agent", 1).slice(-6)})`]);
   });
@@ -40,7 +40,7 @@ describe("summaryOf", () => {
       messageCount: 0,
     };
     const roles = [{ role: "lead" }, {}].map(
-      (labels) => summaryOf({ ...rest, card: wireCard({ labels }) }).role,
+      (labels) => summaryOf({ ...rest, card: wireCard({ labels }) }, null).role,
     );
     expect(roles).toEqual(["lead", null]);
   });

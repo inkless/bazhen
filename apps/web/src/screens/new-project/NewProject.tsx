@@ -1,7 +1,7 @@
 import { Button } from "@bazhen/web-ui/Button.tsx";
 import { Dialog } from "@bazhen/web-ui/Dialog.tsx";
 import { type SubmitEvent, useEffect, useId, useRef, useState } from "react";
-import { type Project, useProjects } from "../../shell/project.tsx";
+import { useProjects } from "../../shell/project.tsx";
 import type { Making } from "../../shell/Shell.tsx";
 import { mayBeDone } from "../../subjects/launch.ts";
 import {
@@ -16,7 +16,7 @@ import { LastUsed, Problem } from "../start-agent/fields.tsx";
 import { checkProjectName, lettersProblem } from "./checks.ts";
 import "./new-project.css";
 
-/** The form that makes a project. Each opening starts afresh, from `start` or empty. */
+/** The form that makes a project. Each opening starts empty. */
 export function NewProject({ isOpen, ...making }: Making) {
   const [opening, setOpening] = useState({ isOpen, count: 0 });
   if (opening.isOpen !== isOpen) {
@@ -25,51 +25,51 @@ export function NewProject({ isOpen, ...making }: Making) {
   return <NewProjectForm key={opening.count} isOpen={isOpen} {...making} />;
 }
 
-/** Why a save was refused. */
+/** Why a project wasn't made. */
 interface Refused {
   readonly asked: Asked;
   readonly why: string;
   readonly code: unknown;
-  /** Whether the project may be saved all the same. */
+  /** Whether it may have been made all the same. */
   readonly isUnsure: boolean;
 }
 
-/** Saves one project at a time, and hands it to `onMade`. */
-function useSave(onMade: Making["onMade"]) {
+/** Makes one project at a time, and hands it to `onMade`. */
+function useMake(onMade: Making["onMade"]) {
   const actions = useProjectActions();
   const [pending, setPending] = useState(false);
   const [refused, setRefused] = useState<Refused | null>(null);
-  /** The last save, if whether it was done isn't known. */
+  /** The last one asked for, if whether it was made isn't known. */
   const [unanswered, setUnanswered] = useState<Asked | null>(null);
-  const saves = useKeyOf(() => actions.newKey());
-  const save = (asked: Asked) => {
+  const keys = useKeyOf(() => actions.newKey());
+  const create = (asked: Asked) => {
     if (pending) return;
     setPending(true);
     setRefused(null);
-    actions.save(asked, saves.keyOf(asked)).then(onMade, (error: unknown) => {
+    actions.make(asked, keys.keyOf(asked)).then(onMade, (error: unknown) => {
       const isUnsure = mayBeDone(error);
       setUnanswered(isUnsure ? asked : null);
-      if (!isUnsure) saves.settle();
+      if (!isUnsure) keys.settle();
       setRefused({ asked, why: failureOf(error), code: refusalOf(error).code, isUnsure });
       setPending(false);
     });
   };
-  return { save, pending, refused, unanswered, forgetRefusal: () => setRefused(null) };
+  return { create, pending, refused, unanswered, forgetRefusal: () => setRefused(null) };
 }
 
 type Field = "name" | "folder" | "letters";
 
-function NewProjectForm({ isOpen, onOpenChange, start, onMade }: Making) {
+function NewProjectForm({ isOpen, onOpenChange, onMade }: Making) {
   const id = useId();
   const { projects } = useProjects();
-  const [name, setName] = useState(start?.name ?? "");
-  const [folder, setFolder] = useState(start?.folder ?? "");
+  const [name, setName] = useState("");
+  const [folder, setFolder] = useState("");
   /** The letters the person typed; null while they follow the name. */
   const [typed, setTyped] = useState<string | null>(null);
   /** The fields whose own mistakes are said: those left, and not typed in since. */
   const [left, setLeft] = useState<ReadonlySet<Field>>(new Set());
-  const { save, pending, refused, unanswered, forgetRefusal } = useSave(onMade);
-  /** The name of a save not answered, which may be why the list has it. */
+  const { create, pending, refused, unanswered, forgetRefusal } = useMake(onMade);
+  /** The name of one asked for with no answer, which may be why the list has it. */
   const [unsure, setUnsure] = useState<string | null>(null);
   if (refused?.isUnsure && refused.asked.name !== unsure) setUnsure(refused.asked.name);
 
@@ -77,9 +77,7 @@ function NewProjectForm({ isOpen, onOpenChange, start, onMade }: Making) {
   const letters = typed ?? suggested.letters;
   /** Emptied, they follow the name again. */
   const own = typed === "" ? null : typed;
-  /** The name it opened with is in the list, for its agents, until it is saved. */
-  const isOwn = (project: Project) => project.savedId === undefined && project.name === start?.name;
-  const others = projects.filter((project) => project.name !== unsure && !isOwn(project));
+  const others = projects.filter((project) => project.name !== unsure);
   const checked = checkProjectName(name, others);
   const problems = {
     name: "problem" in checked ? checked.problem : null,
@@ -89,8 +87,7 @@ function NewProjectForm({ isOpen, onOpenChange, start, onMade }: Making) {
   const refusedFor = (): Field | null => {
     if (refused?.code === "invalid_request") return "folder";
     if (refused?.code !== "conflict") return null;
-    const listed = projects.filter((project) => !isOwn(project));
-    const isListed = "problem" in checkProjectName(refused.asked.name, listed);
+    const isListed = "problem" in checkProjectName(refused.asked.name, projects);
     return isListed || refused.asked.prefix === undefined ? "name" : "letters";
   };
   const about = refusedFor();
@@ -119,10 +116,10 @@ function NewProjectForm({ isOpen, onOpenChange, start, onMade }: Making) {
     forgetRefusal();
     setLeft((before) => new Set([...before].filter((one) => one !== field)));
   };
-  const canSave = name.trim() !== "" && folder.trim() !== "";
+  const canMake = name.trim() !== "" && folder.trim() !== "";
   const submit = (event: SubmitEvent) => {
     event.preventDefault();
-    if (!canSave) return;
+    if (!canMake) return;
     if ("problem" in checked || problems.letters !== null) {
       setLeft(new Set(["name", "letters"]));
       (problems.name === null ? lettersInput : nameInput).current?.focus();
@@ -133,7 +130,7 @@ function NewProjectForm({ isOpen, onOpenChange, start, onMade }: Making) {
     // Its letters may have been suggested since, which would make it another request.
     const before = isSame ? unanswered.prefix : undefined;
     const prefix = own ?? before ?? (suggested.isOfName && !isSame ? suggested.letters : undefined);
-    save({ ...asked, ...(prefix !== undefined && { prefix }) });
+    create({ ...asked, ...(prefix !== undefined && { prefix }) });
   };
 
   const field = (one: Field) => ({
@@ -162,7 +159,7 @@ function NewProjectForm({ isOpen, onOpenChange, start, onMade }: Making) {
           form={`${id}-form`}
           variant="attention"
           isPending={pending}
-          isDisabled={!canSave}
+          isDisabled={!canMake}
         >
           Create project
         </Button>
@@ -232,7 +229,7 @@ function NewProjectForm({ isOpen, onOpenChange, start, onMade }: Making) {
             ? `Its tasks will be ${letters}-1, ${letters}-2 and so on.`
             : "Bazhen suggests them from the name."}
         </p>
-        <Problem id={`${id}-save`} why={refused !== null && about === null ? refused.why : null} />
+        <Problem id={`${id}-make`} why={refused !== null && about === null ? refused.why : null} />
       </form>
     </Dialog>
   );

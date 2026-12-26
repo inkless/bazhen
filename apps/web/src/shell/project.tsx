@@ -1,51 +1,41 @@
 import { createContext, type ReactNode, use, useEffect, useMemo, useState } from "react";
 import { useHost } from "../host/hooks.ts";
 import { type AgentListRow, type Fleet, useFleet } from "../subjects/fleet.ts";
-import { type SavedProject, useSavedProjects } from "../subjects/projects.ts";
+import { type ProjectRow, useProjectRows } from "../subjects/projects.ts";
 import { type RoleBook, byPriority, useFreshRoles, useRoleBook } from "../subjects/roles.ts";
 import { navigate, useRoute } from "./router.tsx";
 
 /**
- * One project of one environment, with its live agents: those whose role has a higher priority
- * first, and equals in the fleet's order.
+ * A project the person made, or No project, with its live agents: those whose role has a higher
+ * priority first, and equals in the fleet's order.
  */
 export interface Project {
   readonly id: string;
   readonly name: string;
+  /** Where its agents start; empty for No project. */
+  readonly folder: string;
+  /** Whether it is No project, which holds the agents that are in none of the others. */
+  readonly isNone: boolean;
+  /** Its place in the person's order, from 1. */
+  readonly place: number;
   readonly agents: readonly AgentListRow[];
-  /** The id it is saved under, if the person saved it: its `id` too, until its agents have a group. */
-  readonly savedId?: string;
-  /** Its place in the person's order, from 1; only one they saved has any. */
-  readonly place?: number;
 }
 
 export interface Projects {
   /**
-   * Those the person saved, in the order they keep them in, then other names that live agents run
-   * under, by name, then agents of no project, and the current one whether or not it is any of them.
+   * The person's projects and No project, in the order they keep them in, one just made among them
+   * before the daemon lists it. Where they can't be read, No project alone, with every agent.
    */
   readonly projects: readonly Project[];
-  /** The one the rail shows; undefined until one is known. */
+  /** The one the rail shows; undefined until they are read. */
   readonly current: Project | undefined;
-  /** Those the person saved, one just saved among them before the daemon lists it. */
-  readonly saved: readonly SavedProject[];
   /** Whether `projects` is read, so that none there means there are none. */
   readonly isRead: boolean;
   /** Whether their agents are in order: not while the roles that order them are awaited. */
   readonly isOrdered: boolean;
-  readonly pick: (project: Pick<Project, "id" | "name">) => void;
-  /** Lists a project just saved, and makes it current. */
-  readonly add: (project: SavedProject) => void;
-}
-
-/** The current project; its name is null while only this device's memory of it is known. */
-interface Chosen {
-  readonly id: string;
-  readonly name: string | null;
-  /** False for one shown only as the one kept may be among live agents that weren't read. */
-  readonly kept: boolean;
-  /** Whether it is only the first of those read before the saved ones, which come before it. */
-  readonly early: boolean;
+  readonly pick: (project: Pick<Project, "id">) => void;
+  /** Lists a project just made, and makes it current. */
+  readonly add: (project: ProjectRow) => void;
 }
 
 /** The agent the page is at, and whether its project is still to be made the current one. */
@@ -58,50 +48,61 @@ interface Opened {
 const KEY = "bazhen.project";
 
 const NONE: readonly Project[] = [];
-const NONE_SAVED: readonly SavedProject[] = [];
+const NO_ROWS: readonly ProjectRow[] = [];
 
-/** What a project is called, as a launch may give it no name. */
-export const projectName = (project: string) => (project === "" ? "No project" : project);
-
-const projectsOf = (
-  { groups, agents }: Fleet,
-  saved: readonly SavedProject[],
-  book: RoleBook,
-): readonly Project[] => {
-  const byId = new Map(agents.map((agent) => [agent.id, agent]));
-  const live = groups.map(({ id, project, agentIds }) => {
-    // The fleet may list a saved project's first agent before the saved ones say its group, and
-    // cuts a long name.
-    const place = saved.findIndex(({ groupId, name }) =>
-      groupId === undefined ? name === project : groupId === id,
-    );
-    const one: Project = {
-      id,
-      name: projectName(project),
-      agents: byPriority(
-        agentIds.flatMap((agent) => byId.get(agent) ?? []),
-        book,
-      ),
-    };
-    return { one, place, isNamed: project !== "" };
-  });
-  const others = live.filter(({ place }) => place === -1);
-  return [
-    ...saved.flatMap(({ id, name, groupId }, at): Project[] => {
-      const mine = live.filter(({ place }) => place === at).map(({ one }) => one);
-      const all = mine.length === 0 ? [{ id: groupId ?? id, name, agents: [] }] : mine;
-      return all.map((one) => ({ ...one, savedId: id, place: at + 1 }));
-    }),
-    ...others.filter(({ isNamed }) => isNamed).map(({ one }) => one),
-    ...others.filter(({ isNamed }) => !isNamed).map(({ one }) => one),
-  ];
+/** No project as the daemon lists it, for when it can't be read. */
+const NO_PROJECT: ProjectRow = {
+  id: "proj_01900000000070008000000000000000",
+  name: "",
+  folder: "",
 };
 
-/** Whether `project` is the one of `id`, its saved id if it was read before it had a group. */
-export const hasId = (project: Project, id: string) => project.id === id || project.savedId === id;
+/** What a project is called on screen, as No project's own name is empty. */
+export const projectName = (name: string) => (name === "" ? "No project" : name);
 
-const withId = (projects: readonly Project[], id: string | undefined) =>
-  id === undefined ? undefined : projects.find((project) => hasId(project, id));
+/**
+ * The one of `projects` that an agent or a task labelled `label` is in: the project of that name in
+ * any case, and else No project, as a label outlives its project.
+ */
+export const projectOf = <P extends Pick<Project, "name" | "isNone">>(
+  projects: readonly P[],
+  label: string | null,
+): P | undefined =>
+  projects.find(({ name, isNone }) => !isNone && name.toLowerCase() === label?.toLowerCase()) ??
+  projects.find(({ isNone }) => isNone);
+
+/** `rows` with `made` where the daemon will list it: last, but before No project where that is. */
+function withMade(rows: readonly ProjectRow[], made: ProjectRow | null): readonly ProjectRow[] {
+  if (made === null) return rows;
+  const at = rows.at(-1)?.name === "" ? rows.length - 1 : rows.length;
+  return rows.toSpliced(at, 0, made);
+}
+
+function projectsOf(
+  { groups, agents }: Fleet,
+  rows: readonly ProjectRow[],
+  book: RoleBook,
+): readonly Project[] {
+  const all = rows.some(({ name }) => name === "") ? rows : [...rows, NO_PROJECT];
+  const listed = all.map(({ id, name, folder }, at) => ({
+    id,
+    name: projectName(name),
+    folder,
+    isNone: name === "",
+    place: at + 1,
+  }));
+  const byId = new Map(agents.map((agent) => [agent.id, agent]));
+  const byProject = Map.groupBy(groups, ({ project }) => projectOf(listed, project)?.id);
+  return listed.map((project) => ({
+    ...project,
+    agents: byPriority(
+      (byProject.get(project.id) ?? []).flatMap(({ agentIds }) =>
+        agentIds.flatMap((agent) => byId.get(agent) ?? []),
+      ),
+      book,
+    ),
+  }));
+}
 
 /** How long the first list waits for the roles that order it, so that it needn't move at once. */
 const ROLES_WAIT_MS = 1000;
@@ -129,14 +130,29 @@ export function useProjects(): Projects {
 }
 
 /**
+ * The name of the project a label is, or null for one that is no project, as after the project was
+ * forgotten, and for every one where they can't be read, as the rail then has all agents under No
+ * project. Until they are read, and outside a provider, the label itself.
+ */
+export function useProjectName(): (label: string | null) => string | null {
+  const read = use(ProjectsContext);
+  return (label) => {
+    if (label === null || label === "") return null;
+    const project = read?.isRead === true ? projectOf(read.projects, label) : undefined;
+    if (project === undefined) return label;
+    return project.isNone ? null : project.name;
+  };
+}
+
+/**
  * Makes a project current, the same from wherever the person picks it. Where `opensAgent`, a pick
  * on the page of another project's agent opens the picked project's first one in its place.
  */
 export function useSwitchProject(opensAgent: boolean): (project: Project) => void {
   const { pick } = useProjects();
   const route = useRoute();
-  return ({ id, name, agents }) => {
-    pick({ id, name });
+  return ({ id, agents }) => {
+    pick({ id });
     const [first] = agents;
     if (!opensAgent || route?.name !== "agent" || first === undefined) return;
     if (agents.every((agent) => agent.id !== route.id)) navigate({ name: "agent", id: first.id });
@@ -147,8 +163,7 @@ export function useSwitchProject(opensAgent: boolean): (project: Project) => voi
  * Keeps one project current for everything under it. Opening a live agent makes its project
  * current, once a move, so one picked after stays picked. Otherwise it is the one this device had
  * last, or the list's first with an agent, which then stays though the order changes or its agents
- * end.
- * The device keeps it, but for a first one shown while the last may be among agents not read.
+ * end. The device keeps it, but for one shown while the projects can't be read.
  */
 export function ProjectsProvider({ children }: { children: ReactNode }) {
   const { storage } = useHost();
@@ -156,76 +171,53 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
   const fleet = live.status === "loading" ? undefined : live.data;
   const isOrdered = useOrdered(fleet !== undefined);
   const book = useRoleBook();
-  const saved = useSavedProjects();
-  const isSavedRead = saved.status !== "loading";
-  const isRead = fleet !== undefined && isSavedRead;
-  const read = (isSavedRead ? saved.data : undefined) ?? NONE_SAVED;
-  /** The one saved here last, until the daemon lists it. */
-  const [made, setMade] = useState<SavedProject | null>(null);
-  if (made !== null && read.some(({ id }) => id === made.id)) setMade(null);
-  const kept = useMemo(() => (made === null ? read : [...read, made]), [read, made]);
-  const listed = useMemo(
-    () => (fleet === undefined ? NONE : projectsOf(fleet, kept, book)),
-    [fleet, kept, book],
+  const stored = useProjectRows();
+  const read = stored.status === "loading" ? undefined : stored.data;
+  const isRead = fleet !== undefined && stored.status !== "loading";
+  /** The one made here last, until the daemon lists it. */
+  const [made, setMade] = useState<ProjectRow | null>(null);
+  if (made !== null && read?.some(({ id }) => id === made.id)) setMade(null);
+  const projects = useMemo(
+    () =>
+      fleet === undefined || !isRead
+        ? NONE
+        : projectsOf(fleet, withMade(read ?? NO_ROWS, made), book),
+    [fleet, isRead, read, made, book],
   );
   const route = useRoute();
   const agent = route?.name === "agent" ? route.id : null;
-
   const [opened, setOpened] = useState<Opened>({ agent: null, due: false });
-  const [chosen, setChosen] = useState<Chosen | null>(() => {
-    const id = storage.read(KEY);
-    return id === null ? null : { id, name: null, kept: true, early: false };
-  });
+  const [chosen, setChosen] = useState(() => storage.read(KEY));
 
   const due = opened.agent === agent ? opened.due : agent !== null;
   const followed = due
-    ? listed.find((one) => one.agents.some(({ id }) => id === agent))
+    ? projects.find(({ agents }) => agents.some(({ id }) => id === agent))
     : undefined;
-  if (opened.agent !== agent || followed !== undefined) {
-    setOpened({ agent, due: due && followed === undefined });
-  }
-  const isFresh = chosen === null || (chosen.early && isSavedRead);
-  const known = isFresh ? undefined : withId(listed, chosen.id);
-  // The one this device had last may be a saved one with no agents.
-  const mayTakeFirst = isFresh || (chosen.name === null && isSavedRead);
-  const first = listed.find(({ agents }) => agents.length > 0) ?? listed[0];
-  const next = followed ?? known ?? (mayTakeFirst ? first : undefined);
-  const whole = fleet?.agents.length === fleet?.liveCount;
-  const isKept = followed !== undefined || isFresh || (known === undefined ? whole : chosen.kept);
-  const isEarly = followed === undefined && !isSavedRead && (isFresh || chosen.early);
-  if (
-    next !== undefined &&
-    (next.id !== chosen?.id ||
-      next.name !== chosen.name ||
-      isKept !== chosen.kept ||
-      isEarly !== chosen.early)
-  ) {
-    setChosen({ id: next.id, name: next.name, kept: isKept, early: isEarly });
-  }
-
-  const id = chosen?.name == null || !chosen.kept ? null : chosen.id;
+  const current =
+    followed ??
+    projects.find(({ id }) => id === chosen) ??
+    projects.find(({ agents }) => agents.length > 0) ??
+    projects[0];
+  /** Whether what is current is the person's, and not all there is to show without their projects. */
+  const isSure = isRead && read !== undefined;
+  const isFollowed = isSure && followed !== undefined;
+  if (opened.agent !== agent || isFollowed) setOpened({ agent, due: due && !isFollowed });
+  if (isSure && current !== undefined && current.id !== chosen) setChosen(current.id);
   useEffect(() => {
-    if (id !== null) storage.write(KEY, id);
-  }, [storage, id]);
+    if (isSure && chosen !== null) storage.write(KEY, chosen);
+  }, [storage, isSure, chosen]);
 
   const value = useMemo((): Projects => {
-    const pick = ({ id: picked, name }: Pick<Project, "id" | "name">) => {
-      setChosen({ id: picked, name, kept: true, early: false });
+    const pick = ({ id }: Pick<Project, "id">) => {
+      setChosen(id);
       setOpened((was) => ({ ...was, due: false }));
     };
-    const add = (project: SavedProject) => {
+    const add = (project: ProjectRow) => {
       setMade(project);
       pick(project);
     };
-    const same = { saved: kept, isRead, isOrdered, pick, add };
-    if (chosen === null || chosen.name === null) {
-      return { ...same, projects: listed, current: undefined };
-    }
-    const current = withId(listed, chosen.id);
-    if (current !== undefined) return { ...same, projects: listed, current };
-    const emptied: Project = { id: chosen.id, name: chosen.name, agents: [] };
-    return { ...same, projects: [...listed, emptied], current: emptied };
-  }, [listed, kept, chosen, isRead, isOrdered]);
+    return { projects, current, isRead, isOrdered, pick, add };
+  }, [projects, current, isRead, isOrdered]);
 
   return <ProjectsContext value={value}>{children}</ProjectsContext>;
 }

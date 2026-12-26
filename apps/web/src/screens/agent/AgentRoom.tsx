@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useAppKey } from "../../shell/keys/AppKeys.tsx";
+import { useProjectName } from "../../shell/project.tsx";
 import { navigate } from "../../shell/router.tsx";
 import type { SizeClass } from "../../shell/Shell.tsx";
 import { focusTerminal, inputOf, opensFocused, pressesNow } from "../../shell/terminal-focus.ts";
@@ -237,7 +238,8 @@ function SizedRoom({ agent, size, now }: AgentRoomProps) {
   useAppKey("shell.new", onNew);
   useAppKey("dock.toggle", tabbed ? undefined : toggle);
 
-  const summary = summaryOf(agent);
+  const projectNameOf = useProjectName();
+  const summary = summaryOf(agent, projectNameOf(agent.card.project));
   const ofShells = { shells, unlisted, picked, now: clock, closedAt, pending, onOffer, onNew };
   const well = { agent: summary, theme: card.theme, terminal: openTerminal(card) };
   const { position, expanded } = layout;

@@ -8,6 +8,7 @@ import type {
   TasksFields,
   TasksLists,
 } from "@bazhen/protocol/web";
+import { type Project, projectOf } from "../../shell/project.tsx";
 import { saidAgent } from "../../subjects/agent-name.tsx";
 
 /** The tasks as `work.tasks` lists them. A count is null when this build can't read it. */
@@ -50,8 +51,6 @@ export type BoardSection = {
   rows: readonly BoardRow[];
   /** How many tasks of every project its list was read from, of how many there are; null for all. */
   cut: { read: number; of: number } | null;
-  /** How many of its tasks name no project, so a board of one project leaves them out. */
-  unplaced: number;
 };
 
 /** What holds a task when no listed agent does. The fleet may be unread, or lack the agent. */
@@ -127,7 +126,6 @@ const section = (
   id,
   rows,
   cut,
-  unplaced: rows.filter((row) => row.project === null).length,
 });
 
 /**
@@ -178,23 +176,35 @@ export function boardSections(
   ];
 }
 
-/** The projects the board's tasks are part of, by name, and `startsIn` with them. */
+/** What the board's switch says of a project. */
+export type BoardProject = Pick<Project, "id" | "name" | "isNone">;
+
+/** Those of `projects`, in their order, that the board's tasks are in, and `startsIn` with them. */
 export function projectsOf(
   sections: readonly BoardSection[],
+  projects: readonly BoardProject[],
   startsIn?: string,
-): readonly string[] {
-  const names = sections.flatMap(({ rows }) => rows.flatMap(({ project }) => project ?? []));
-  return [...new Set(startsIn === undefined ? names : [startsIn, ...names])].toSorted((a, b) =>
-    a.localeCompare(b),
+): readonly BoardProject[] {
+  const ids = new Set(
+    sections.flatMap(({ rows }) => rows.map(({ project }) => projectOf(projects, project)?.id)),
   );
+  return projects.filter(({ id }) => id === startsIn || ids.has(id));
 }
 
-/** The sections with only the tasks of `project`. */
+/** The sections with only the tasks of the one of `projects` with `id`. */
 export const scopedTo = (
   sections: readonly BoardSection[],
-  project: string,
+  projects: readonly BoardProject[],
+  id: string,
 ): readonly BoardSection[] =>
   sections.map((each) => ({
     ...each,
-    rows: each.rows.filter((row) => row.project === project),
+    rows: each.rows.filter((row) => projectOf(projects, row.project)?.id === id),
   }));
+
+/** What a row says of its project, none for a task in none. A finished one keeps the name it had. */
+export function projectSaid({ project, ended }: BoardRow, projects: readonly BoardProject[]) {
+  const found = projectOf(projects, project);
+  if (found === undefined || (found.isNone && ended !== undefined)) return project;
+  return found.isNone ? null : found.name;
+}

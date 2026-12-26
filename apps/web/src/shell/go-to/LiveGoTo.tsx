@@ -3,7 +3,7 @@ import { useFleet } from "../../subjects/fleet.ts";
 import { SHELLS_SHOWN, useShells } from "../../subjects/shells.ts";
 import { type Tasks, useTasks } from "../../subjects/tasks.ts";
 import { useAwaitShell } from "../../subjects/dock.ts";
-import { useProjects, useSwitchProject } from "../project.tsx";
+import { useProjectName, useProjects, useSwitchProject } from "../project.tsx";
 import { navigate } from "../router.tsx";
 import { focusTerminal, inputOf, pressesNow } from "../terminal-focus.ts";
 import { GoTo, type GoToProps } from "./GoTo.tsx";
@@ -40,6 +40,7 @@ export function LiveGoTo(props: LiveGoToProps) {
 
 function Read({ opensAgent, ...props }: LiveGoToProps) {
   const { projects } = useProjects();
+  const nameOf = useProjectName();
   const switchTo = useSwitchProject(opensAgent);
   const awaitShell = useAwaitShell();
   const fleet = useFleet();
@@ -51,7 +52,7 @@ function Read({ opensAgent, ...props }: LiveGoToProps) {
   return (
     <GoTo
       {...props}
-      agents={agents ?? NO_AGENTS}
+      agents={agents?.map((agent) => ({ ...agent, project: nameOf(agent.project) })) ?? NO_AGENTS}
       tasks={tasks === undefined ? NO_TASKS : everyTask(tasks)}
       shells={open ?? NO_SHELLS}
       projects={projects}

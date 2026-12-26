@@ -23,6 +23,7 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { useHost } from "../../host/hooks.ts";
+import { useProjectName } from "../../shell/project.tsx";
 import { RouteLink, navigate } from "../../shell/router.tsx";
 import { taskRoute } from "../../shell/routes.ts";
 import { failedFor, useToast } from "../../shell/toasts.tsx";
@@ -397,6 +398,7 @@ export const NeedRowView = memo(function NeedRowView({
       card.current?.focus();
     }
   }, [over, ended]);
+  const project = useProjectName()(row.project);
   const notice = row.source === "notice";
   const subject = row.device?.name ?? row.summary;
 
@@ -409,7 +411,7 @@ export const NeedRowView = memo(function NeedRowView({
   const noId = useId();
   const no = row.refusesAt === null || ended ? null : becomesNo(row.refusesAt, now);
   const where = [
-    row.project,
+    project,
     row.agentShortLabel === null ? null : <AgentLabel key="agent" label={row.agentShortLabel} />,
     row.device === null ? null : pairedFrom(row.device),
   ].filter((part) => part !== null);
@@ -691,6 +693,7 @@ export const ClosedRowView = memo(function ClosedRowView({
   now: number;
 }) {
   const actions = useNeedActions();
+  const project = useProjectName()(row.project);
   const { act, pending } = useAttempt(row, actions);
   return (
     <li className="need-closed" data-closed={row.id}>
@@ -703,7 +706,7 @@ export const ClosedRowView = memo(function ClosedRowView({
       <span className="need-closed-where">
         {dotted(
           [
-            row.project,
+            project,
             row.agentShortLabel === null ? null : (
               <AgentLabel key="agent" label={row.agentShortLabel} />
             ),

@@ -2,7 +2,7 @@
 import { act, createElement, Fragment } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { mounted } from "../needs-you/needs.fixture.ts";
-import { Folders, Problem } from "./fields.tsx";
+import { LastUsed, Problem } from "./fields.tsx";
 
 const { mount, unmount } = mounted();
 afterEach(unmount);
@@ -10,14 +10,18 @@ afterEach(unmount);
 const texts = (selector: string) =>
   [...document.querySelectorAll(selector)].map((element) => element.textContent);
 
-describe("Folders", () => {
-  it("offers the first three, and gives the one pressed", () => {
+describe("LastUsed", () => {
+  it("offers the first three folders last used, and gives the one pressed", () => {
     const picked: string[] = [];
-    const folders = ["/a", "/b", "/c", "/d"];
+    const folders = ["/a", "/b", "/c", "/d"].map((folder, i) => ({
+      id: `dir_${i}`,
+      folder,
+      usedAt: "2026-12-20T10:00:00Z",
+    }));
+    const page = mount(() => undefined, null);
     const onPick = (folder: string) => void picked.push(folder);
-    mount(() => undefined, null).render(
-      createElement(Folders, { isDisabled: false, folders, onPick }),
-    );
+    page.render(createElement(LastUsed, { isDisabled: false, onPick }));
+    act(() => page.fake.view(1, { fields: {}, lists: { folders } }));
     act(() => document.querySelectorAll<HTMLElement>("[role=group] button")[1]?.click());
     expect([texts("[role=group] button"), picked]).toEqual([["/a", "/b", "/c"], ["/b"]]);
   });

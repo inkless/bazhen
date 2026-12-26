@@ -2,7 +2,7 @@
 import { act, createElement } from "react";
 import { type Root, createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
-import { useProjectActions, useSavedProjects, useSuggestedLetters } from "./projects.ts";
+import { useProjectActions, useProjectRows, useSuggestedLetters } from "./projects.ts";
 import { fakeSubjects, wireId } from "./subjects.fixture.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -35,9 +35,9 @@ const row = (n: number, name: unknown) => ({
   createdAt: "2026-12-20T10:00:00.000Z",
 });
 
-describe("useSavedProjects", () => {
+describe("useProjectRows", () => {
   it("gives the projects in the daemon's order, leaving out one it can't read", () => {
-    const { fake, seen } = mount(useSavedProjects);
+    const { fake, seen } = mount(useProjectRows);
     const projects = [row(2, "fern"), row(3, 7), row(1, "lark")];
     const asked = fake.sent.filter((s) => s.type === "open");
     for (const { sub } of asked) act(() => fake.view(sub, { fields: {}, lists: { projects } }));
@@ -54,12 +54,12 @@ describe("useSavedProjects", () => {
 });
 
 describe("useProjectActions", () => {
-  it("saves a project under the key given, and gives it as the daemon keeps it", async () => {
+  it("makes a project under the key given, and gives it as the daemon keeps it", async () => {
     const id = wireId("proj", 1);
     const made = { projectId: id, name: "lark", folder: "/home/ana/lark", eventIds: [1] };
     const { fake, seen } = mount(useProjectActions, () => made);
-    const saved = await seen[0]?.save({ name: "lark", folder: "~/lark" }, "key-a");
-    expect([saved, fake.sent.filter((s) => s.type === "act")]).toEqual([
+    const answered = await seen[0]?.make({ name: "lark", folder: "~/lark" }, "key-a");
+    expect([answered, fake.sent.filter((s) => s.type === "act")]).toEqual([
       { id, name: "lark", folder: "/home/ana/lark" },
       [
         {

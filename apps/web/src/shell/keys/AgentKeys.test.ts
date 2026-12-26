@@ -6,7 +6,7 @@ import { fakeHost } from "../../host/host.fixture.ts";
 import { HostContext } from "../../host/hooks.ts";
 import { fakeSubjects, wireId } from "../../subjects/subjects.fixture.ts";
 import { ProjectsProvider } from "../project.tsx";
-import { type Groups, projectsBody } from "../projects.fixture.ts";
+import { type Groups, projectsBody, rowsBody } from "../projects.fixture.ts";
 import { navigate } from "../router.tsx";
 import { AgentKeys } from "./AgentKeys.tsx";
 import { AppKeysProvider } from "./AppKeys.tsx";
@@ -30,6 +30,8 @@ function fleets(...groups: Groups) {
   act(() => root.render(createElement(HostContext, { value: fakeHost().host }, page)));
   const show = (...live: Groups) => act(() => fake.view(1, projectsBody(live)));
   show(...groups);
+  const names = [...new Set(groups.map(([name]) => name))];
+  act(() => fake.view(2, rowsBody(names.map((name, at) => [at + 1, name] as const))));
   return show;
 }
 

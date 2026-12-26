@@ -8,8 +8,9 @@ import {
   daemonHome,
   expect,
   makeProject,
+  NO_PROJECT,
   post,
-  savedProjects,
+  projectIds,
   screen,
   test,
   uniqueName,
@@ -119,7 +120,7 @@ test("an agent is started in a project, as a Worker, in the project's folder", a
   const chosen = dialog.getByRole("button", { name: /^Project:/ });
   await expect(chosen).toContainText(project);
   await expectWholeInView(dialog, "Lead", "Worker");
-  await chooseProject(page, dialog, "Solo");
+  await chooseProject(page, dialog, "No project");
   await expect(dialog.getByRole("radio", { name: /^Plain/ })).toBeChecked();
   const lead = dialog.getByRole("radio", { name: /^Lead/ });
   await expect(lead).toBeDisabled();
@@ -179,7 +180,7 @@ test("an agent goes on from its folder's last conversation, which the dialog nam
   await page.goto(appPage(`/agents/${agentId}`));
   await page.getByRole("button", { name: "Start an agent" }).click();
   const dialog = page.getByRole("dialog", { name: "Start an agent" });
-  await chooseProject(page, dialog, "Solo");
+  await chooseProject(page, dialog, "No project");
   await dialog.getByRole("textbox", { name: "Directory" }).fill(folder);
   await dialog.getByRole("button", { name: /^More/ }).click();
   await expect(dialog.getByText(/^The last one: Fix the parser, /)).toBeVisible();
@@ -211,7 +212,7 @@ test("Name and the chosen role show as the start dialog opens, on a laptop and a
   await page.goto(appPage(`/agents/${agentId}`));
   await page.getByRole("button", { name: "Start an agent" }).click();
   const dialog = page.getByRole("dialog", { name: "Start an agent" });
-  await chooseProject(page, dialog, "Solo");
+  await chooseProject(page, dialog, "No project");
   // Both arrive after the dialog opens, and each takes room.
   await expect(dialog.getByRole("group", { name: "Recent" })).toBeVisible();
   await expect(dialog.getByRole("radio", { name: /^Worker/ })).toBeAttached();
@@ -260,10 +261,10 @@ async function closeAllAgents(): Promise<void> {
   await expect.poll(() => closableAgents(home)).toEqual([]);
 }
 
-/** Forgets every saved project, those that other specs left too. */
+/** Forgets every project, those that other specs left too. */
 async function forgetProjects(page: Page): Promise<void> {
-  for (const id of await savedProjects(page)) {
-    await post(page, `/v1/projects/${id}/forget`, {});
+  for (const id of await projectIds(page)) {
+    if (id !== NO_PROJECT) await post(page, `/v1/projects/${id}/forget`, {});
   }
 }
 

@@ -9,7 +9,7 @@ import { HostContext } from "../host/hooks.ts";
 import { DetailsButton } from "./DetailsButton.tsx";
 import { programRow, programsBody } from "../subjects/programs.fixture.ts";
 import { fakeSubjects, wireId } from "../subjects/subjects.fixture.ts";
-import { savedBody } from "./projects.fixture.ts";
+import { type Listed, rowsBody } from "./projects.fixture.ts";
 import { RailHead, useStartFirst } from "./RailLists.tsx";
 import { navigate } from "./router.tsx";
 import { useNewProject } from "./new-project.ts";
@@ -131,18 +131,19 @@ const ONE_AGENT = {
   },
 };
 
-/** Answers the agents view `fake` was asked for with one agent. */
+/** Answers the projects' view with `projects`, or else with lark. */
+function listProjects(fake: ReturnType<typeof fakeSubjects>, projects: readonly Listed[]) {
+  const opened = fake.sent.filter((s) => s.type === "open");
+  for (const { sub, view } of opened) {
+    if (view === "work.projects") act(() => fake.view(sub, rowsBody(projects)));
+  }
+}
+
+/** Answers the agents view `fake` was asked for with one agent of lark, and the projects' with that. */
 function listOneAgent(fake: ReturnType<typeof fakeSubjects>) {
   const opened = fake.sent.filter((s) => s.type === "open").filter((s) => s.view === "agents");
   for (const { sub } of opened) act(() => fake.view(sub, ONE_AGENT));
-}
-
-/** Answers the saved projects' view with willow, which has no agents. */
-function listSaved(fake: ReturnType<typeof fakeSubjects>) {
-  const opened = fake.sent.filter((s) => s.type === "open").filter((s) => s.view !== "agents");
-  for (const { sub, view } of opened) {
-    if (view === "work.projects") act(() => fake.view(sub, savedBody([[1, "willow"]])));
-  }
+  listProjects(fake, [[2, "lark"]]);
 }
 
 describe("the shell", () => {
@@ -437,7 +438,7 @@ describe("the shell's top bar", () => {
 
 /** The dialog the shell is handed, as far as it matters here: whether it is open, and on what. */
 const StartDialog = ({ isOpen, project }: Starting) =>
-  isOpen && createElement("output", { className: "starting" }, project?.name ?? "Solo");
+  isOpen && createElement("output", { className: "starting" }, project?.name ?? "none");
 /** A dialog that takes focus and gives it back, whose button says an agent started. */
 function RealDialog({ onStarted, ...opening }: Starting) {
   const go: ButtonProps = {
@@ -461,36 +462,20 @@ function MakingForm({ onMade, ...opening }: Making) {
   return createElement(Dialog, props);
 }
 
-/** A form that says what it opened with. */
-function StartedForm({ start, isOpen, onOpenChange }: Making) {
-  const leave: ButtonProps = { onPress: () => onOpenChange(false), children: "Leave" };
-  const text = createElement("p", { className: "start" }, JSON.stringify(start) ?? "empty");
-  const children = createElement(Fragment, null, text, createElement(Button, leave));
-  const props = { title: "New project", isOpen, onOpenChange, children };
-  return createElement(Dialog, props);
-}
-const startOf = () => document.querySelector("[role=dialog] .start")?.textContent;
-
-/** A screen that asks for the form on birch. */
+/** A screen that asks for the form. */
 function Asks() {
   const openNew = useNewProject();
-  const start = { name: "birch", folder: "/birch" };
-  const ask: ButtonProps = { onPress: () => openNew?.(start), children: "Add" };
+  const ask: ButtonProps = { onPress: () => openNew?.(), children: "Ask" };
   return createElement(Button, ask);
 }
 
 describe("making a project from the shell", () => {
-  it("opens the form for a screen on the name and folder it gives, and on none from the switcher", () => {
+  it("opens the form for a screen that asks", () => {
     resize(1280, 800);
     const screens = everywhere({ centre: () => createElement(Asks) });
-    const { container, fake } = openShell("/settings", screens, undefined, undefined, StartedForm);
-    listOneAgent(fake);
-    act(() => press(container, "main button", "Add"));
-    const asked = startOf();
-    act(() => press(document.body, "[role=dialog] button", "Leave"));
-    act(() => container.querySelector<HTMLElement>(".project-switcher button")?.click());
-    act(() => press(document.body, "[role=dialog] button", "+ New project"));
-    expect([asked, startOf()]).toEqual(['{"name":"birch","folder":"/birch"}', "empty"]);
+    const { container } = openShell("/settings", screens, undefined, undefined, MakingForm);
+    act(() => press(container, "main button", "Ask"));
+    expect(document.querySelector("[role=dialog] h2")?.textContent).toBe("New project");
   });
 
   it("makes it current, with focus on the button that starts its first agent there", async () => {
@@ -563,7 +548,7 @@ describe("starting an agent from the shell", () => {
     act(() => press(container, '[role="tab"]', "Fleet"));
     add();
     found.push(startingIn());
-    expect(found).toEqual(["Solo", "lark", "Solo", "lark"]);
+    expect(found).toEqual(["none", "lark", "none", "lark"]);
   });
 
   it("puts focus on the new agent's page once started, not back on + Agent", async () => {
@@ -1294,7 +1279,10 @@ describe("the page's own keys", () => {
     resize(1280, 800);
     const { container, fake } = openShell("/settings");
     listOneAgent(fake);
-    listSaved(fake);
+    listProjects(fake, [
+      [1, "willow"],
+      [2, "lark"],
+    ]);
     const switcher = () => container.querySelector<HTMLElement>(".project-switcher button");
     act(() => switcher()?.click());
     const before = [dialogs(), said(switcher())];

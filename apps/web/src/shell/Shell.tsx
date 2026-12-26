@@ -29,7 +29,7 @@ import {
 import { flushSync } from "react-dom";
 import { useKeys } from "../subjects/keys.ts";
 import { useOpenCount } from "../subjects/needs-you.ts";
-import type { SavedProject } from "../subjects/projects.ts";
+import type { ProjectRow } from "../subjects/projects.ts";
 import { useAppViewport } from "./app-viewport.ts";
 import { ConnectionBanner, useAnotherBuildToast } from "./Connection.tsx";
 import { DetailsContext, type DetailsDoor } from "./DetailsButton.tsx";
@@ -43,7 +43,7 @@ import { PageKeys } from "./keys/PageKeys.tsx";
 import { ProjectKeys } from "./keys/ProjectKeys.tsx";
 import { ShortcutList } from "./keys/ShortcutList.tsx";
 import { type AppAction, chordFor } from "./keys/table.ts";
-import { NewProjectContext, type ProjectStart } from "./new-project.ts";
+import { NewProjectContext } from "./new-project.ts";
 import { type Project, ProjectsProvider, useProjects } from "./project.tsx";
 import { ProjectSwitcher } from "./ProjectSwitcher.tsx";
 import { RailLists } from "./RailLists.tsx";
@@ -75,10 +75,8 @@ export interface Opening {
 
 /** The form that makes a project, as the shell opens it. */
 export interface Making extends Opening {
-  /** What it has in it as it opens, where a screen asked for it; else it opens empty. */
-  readonly start?: ProjectStart | undefined;
   /** Closes it for the project made, which becomes the current one. */
-  readonly onMade: (project: SavedProject) => void;
+  readonly onMade: (project: ProjectRow) => void;
 }
 
 /** The dialog that starts an agent, as the shell opens it. */
@@ -606,14 +604,7 @@ function Frame({
     // Else React Aria gives it back to what opened the dialog.
     landOn(centreRef);
   };
-  const [newStart, setNewStart] = useState<ProjectStart | undefined>();
-  const openNewWith =
-    NewProject &&
-    ((start?: ProjectStart) => {
-      setNewStart(start);
-      setNewOpen(true);
-    });
-  const openNew = openNewWith && (() => openNewWith());
+  const openNew = NewProject && (() => setNewOpen(true));
   const leaveNew: Making["onMade"] = (project) => {
     flushSync(() => {
       setNewOpen(false);
@@ -665,7 +656,7 @@ function Frame({
         <RouteLink to={HOME}>Go to Needs you</RouteLink>
       </EmptyState>
     ) : (
-      <NewProjectContext value={openNewWith ?? null}>
+      <NewProjectContext value={openNew ?? null}>
         {screens[route.name].centre(route, size)}
       </NewProjectContext>
     );
@@ -695,9 +686,7 @@ function Frame({
           project={startIn}
         />
       )}
-      {NewProject && (
-        <NewProject isOpen={newOpen} onOpenChange={setNewOpen} start={newStart} onMade={leaveNew} />
-      )}
+      {NewProject && <NewProject isOpen={newOpen} onOpenChange={setNewOpen} onMade={leaveNew} />}
     </>
   );
 

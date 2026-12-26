@@ -6,8 +6,8 @@ test("opens a task from the board, and shows who takes it and what is noted as i
 }) => {
   const name = uniqueName("opener");
   const title = `Fix the build for ${name}`;
-  // The board starts in the current project, and with tasks of two it leaves out those in none. An
-  // agent opened first makes its own current, not one that another spec saved.
+  // The board starts in the current project, and an agent opened first makes its own that: No
+  // project here, where the task is too, and not one that another spec made.
   await launch(page);
   const act = actOf(page);
   const brief = "It fails on Node 26.\nOnly in CI.";

@@ -1,5 +1,6 @@
 //! The projects' rows: made, given another folder or place and forgotten, each once per idempotency key
-//! and each recording its event.
+//! and each recording its event. One row is no project's: that of No project, for its place in the
+//! human's order alone. It has an empty name and folder, and nothing but a move finds it.
 
 use bazhen_daemon::layer::{ActingCore, LayerTx, Unavailable};
 use bazhen_protocol::events::{FolderChanged, FolderNamed, Noted, PlaceChanged, PrefixChosen};
@@ -63,6 +64,24 @@ pub(crate) fn name_key(name: &str) -> String {
     name.to_lowercase()
 }
 
+/// The id of No project's row, the same in every store.
+pub(crate) const NO_PROJECT: &str = "proj_01900000000070008000000000000000";
+
+/// Gives No project its row, after every project, unless it has one.
+///
+/// # Errors
+///
+/// `SQLite`'s.
+pub(crate) fn place_no_project(tx: &LayerTx<'_>) -> rusqlite::Result<()> {
+    tx.execute(
+        "INSERT OR IGNORE INTO projects (id, name, name_key, folder, created_at, place)
+         VALUES (?, '', '', '', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
+           (SELECT coalesce(max(place), 0) + 1 FROM projects))",
+        [NO_PROJECT],
+    )?;
+    Ok(())
+}
+
 struct Found {
     id: String,
     name: String,
@@ -73,7 +92,8 @@ struct Found {
 fn find(gated: &Gated<'_>, reference: &str) -> rusqlite::Result<Option<Found>> {
     gated
         .query_row(
-            "SELECT id, name, folder FROM projects WHERE id = ? OR name_key = ?",
+            "SELECT id, name, folder FROM projects
+             WHERE (id = ? OR name_key = ?) AND name_key <> ''",
             (reference, name_key(reference)),
             |row| {
                 Ok(Found {
@@ -96,7 +116,7 @@ pub(crate) struct Named {
 /// Every project, in the human's order.
 pub(crate) fn all(gated: &Gated<'_>) -> rusqlite::Result<Vec<Named>> {
     gated.query_map(
-        "SELECT name, folder FROM projects ORDER BY place, name_key",
+        "SELECT name, folder FROM projects WHERE name_key <> '' ORDER BY place, name_key",
         (),
         |row| {
             Ok(Named {
@@ -111,7 +131,7 @@ pub(crate) fn all(gated: &Gated<'_>) -> rusqlite::Result<Vec<Named>> {
 pub(crate) fn spelled(gated: &Gated<'_>, name: &str) -> rusqlite::Result<Option<String>> {
     gated
         .query_row(
-            "SELECT name FROM projects WHERE name_key = ?",
+            "SELECT name FROM projects WHERE name_key = ? AND name_key <> ''",
             [name_key(name)],
             |row| row.get(0),
         )
@@ -217,9 +237,16 @@ pub(crate) fn create(
             folder: folder.to_owned(),
         },
     )?;
+    // No project stays last while it is last.
+    tx.execute(
+        "UPDATE projects SET place = place + 1
+         WHERE name_key = '' AND place = (SELECT max(place) FROM projects)",
+        (),
+    )?;
     tx.execute(
         "INSERT INTO projects (id, name, name_key, folder, created_at, place)
-         VALUES (?, ?, ?, ?, ?, (SELECT coalesce(max(place), 0) + 1 FROM projects))",
+         VALUES (?, ?, ?, ?, ?,
+           (SELECT coalesce(max(place), 0) + 1 FROM projects WHERE name_key <> ''))",
         (id.as_str(), name, name_key(name), folder, recorded.ts),
     )?;
     let mut event_ids = vec![recorded.id];
@@ -299,14 +326,22 @@ fn choose_prefix(
     })
 }
 
-/// Puts `project` right before the project whose id is `before`, or last, and numbers them all anew.
+/// Puts `project`, or No project by its id, right before the one whose id is `before`, or last, and
+/// numbers them all anew.
 /// Where it is there already it records nothing.
 fn move_before(
     tx: &LayerTx<'_>,
     project: &str,
     before: Option<&str>,
 ) -> Result<ProjectCommandResponse, ProjectError> {
-    let found = find(tx, project)?.ok_or_else(|| ProjectError::NoProject(project.to_owned()))?;
+    let found = match find(tx, project)? {
+        None if project == NO_PROJECT => Found {
+            id: project.to_owned(),
+            name: String::new(),
+            folder: String::new(),
+        },
+        found => found.ok_or_else(|| ProjectError::NoProject(project.to_owned()))?,
+    };
     let was = tx.query_map(
         "SELECT id FROM projects ORDER BY place, name_key",
         (),

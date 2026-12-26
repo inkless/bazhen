@@ -316,16 +316,6 @@ impl<'a, 'c> ViewReads<'a, 'c> {
     ) -> rusqlite::Result<Vec<T>> {
         self.gated.query_map(sql, params, read)
     }
-
-    /// As [`bazhen_store::CoreReads::group_id`]: what an app joins a row to a group of the `agents`
-    /// view by. It says nothing of whether the group has an agent.
-    ///
-    /// # Errors
-    ///
-    /// As [`bazhen_store::CoreReads::group_id`].
-    pub fn group_id(self, label: &str) -> rusqlite::Result<Option<String>> {
-        self.gated.reads().group_id(label)
-    }
 }
 
 impl fmt::Debug for ViewReads<'_, '_> {

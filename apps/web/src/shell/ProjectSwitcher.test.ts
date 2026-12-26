@@ -7,7 +7,7 @@ import { HostContext } from "../host/hooks.ts";
 import { fakeSubjects, wireId } from "../subjects/subjects.fixture.ts";
 import { HOLD_MS } from "./keys/hold.ts";
 import { ProjectsProvider } from "./project.tsx";
-import { type Groups, projectsBody, type Saved, savedBody } from "./projects.fixture.ts";
+import { type Groups, projectsBody, type Listed, rowsBody } from "./projects.fixture.ts";
 import { ProjectSwitcher, type ProjectSwitcherProps } from "./ProjectSwitcher.tsx";
 import { navigate } from "./router.tsx";
 
@@ -28,7 +28,8 @@ const FLEET: Groups = [
 
 const dialog = () => document.querySelector("[role=dialog]");
 const rows = () => [...document.querySelectorAll<HTMLElement>(".project-row")];
-const names = () => rows().map((row) => row.textContent.trim());
+/** Each row's words, without its key. */
+const names = () => rows().map((row) => row.textContent.replace(/Ctrl.*/, "").trim());
 
 /** The switcher, its dialog opened and closed as the shell does. */
 function Switcher(props: Pick<ProjectSwitcherProps, "isCompact" | "onNew">) {
@@ -48,9 +49,11 @@ function open(groups = FLEET, isCompact = false, onNew?: () => void) {
   const page = createElement(fake.Provide, null, projects);
   act(() => root.render(createElement(HostContext, { value: fakeHost().host }, page)));
   act(() => fake.view(1, projectsBody(groups, [2])));
+  const list = (...listed: readonly Listed[]) => act(() => fake.view(2, rowsBody(listed)));
+  if (groups.length > 0) list([1, "lark"], [2, "Fern"]);
   const button = () => container.querySelector<HTMLElement>("button");
   return {
-    saved: (...kept: readonly Saved[]) => act(() => fake.view(2, savedBody(kept))),
+    list,
     label: () => button()?.textContent.trim(),
     focused: () => document.activeElement === button(),
     press: () => act(() => button()?.click()),
@@ -79,8 +82,8 @@ const at = (n: number) => `/agents/${wireId("agent", n)}`;
 
 /** The key drawn beside each project in the dialog, on a compact window or a wider one. */
 function keysShown(isCompact: boolean) {
-  const { saved, press } = open(FLEET, isCompact);
-  saved([3, "willow"], [1, "lark", "grp_lark"]);
+  const { list, press } = open(FLEET, isCompact);
+  list([3, "willow"], [1, "lark"]);
   press();
   const keys = rows().map((row) => row.querySelector(".project-key [aria-hidden]")?.textContent);
   act(() => roots.pop()?.unmount());
@@ -103,17 +106,17 @@ const hold = (type: "keydown" | "keyup") =>
 describe("the project switcher", () => {
   it("is the way to make the first project once it is known that there is none", () => {
     let asked = 0;
-    const { label, saved, press } = open([], false, () => asked++);
+    const { label, list, press } = open([], false, () => asked++);
     const before = label();
-    saved();
+    list();
     press();
     expect([before, label(), dialog(), asked]).toEqual([undefined, "+ New project", null, 1]);
   });
 
-  it("draws nothing for no project where none can be made", () => {
-    const { label, saved } = open([]);
-    saved();
-    expect(label()).toBeUndefined();
+  it("is No project's while its agents are all there are", () => {
+    const { label, list } = open([["", [1]]], false, () => undefined);
+    list();
+    expect(label()).toBe("Project: No project 1 agent");
   });
 
   it("closes for the form of a new project, which finds focus on the switcher's button", async () => {
@@ -129,14 +132,14 @@ describe("the project switcher", () => {
     expect(seen).toEqual([null, true]);
   });
 
-  it("lists a saved project with no agents, and switches to it on the page open", () => {
-    const { label, saved, press, pick } = open();
-    saved([3, "willow"]);
+  it("lists a project with no agents, and switches to it on the page open", () => {
+    const { label, list, press, pick } = open();
+    list([3, "willow"], [1, "lark"], [2, "Fern"]);
     press();
     const listed = names();
     pick("willow");
     expect([listed[0], label(), window.location.pathname]).toEqual([
-      "willow No agents yet Ctrl+Shift+1Control Shift 1",
+      "willow No agents yet",
       "Project: willow 0 agents",
       at(1),
     ]);
@@ -148,9 +151,9 @@ describe("the project switcher", () => {
     const marked = rows().filter((row) => row.getAttribute("aria-current") === "true");
     expect([label(), names(), marked.length, marked[0]?.textContent.trim()]).toEqual([
       "Project: lark 2 agents 1 needs you",
-      ["lark 2 agents 1 needs you", "Fern 2 agents"],
+      ["lark 2 agents 1 needs you", "Fern 2 agents", "No project No agents yet"],
       1,
-      "lark 2 agents 1 needs you",
+      expect.stringContaining("lark 2 agents 1 needs you"),
     ]);
   });
 
@@ -235,20 +238,20 @@ describe("the project switcher", () => {
     filter("fern");
     enter();
     press();
-    expect(names()).toHaveLength(2);
+    expect(names()).toHaveLength(3);
   });
 
-  it("shows the key of each saved project's place beside it, and none on a compact window", () => {
+  it("shows the key of each project's place beside it, and none on a compact window", () => {
     expect([keysShown(false), keysShown(true)]).toEqual([
-      ["Ctrl+Shift+1", "Ctrl+Shift+2", undefined],
+      ["Ctrl+Shift+1", "Ctrl+Shift+2", "Ctrl+Shift+3"],
       [undefined, undefined, undefined],
     ]);
   });
 
   it("lists the projects that have a key while Mod is held, to the eye alone", () => {
     vi.useFakeTimers();
-    const { saved } = open();
-    saved([3, "willow"], [1, "lark", "grp_lark"]);
+    const { list } = open();
+    list([3, "willow"], [1, "lark"]);
     hold("keydown");
     const seen = [
       heldNames(),
@@ -256,6 +259,6 @@ describe("the project switcher", () => {
       held()?.getAttribute("aria-hidden"),
     ];
     hold("keyup");
-    expect([...seen, held()]).toEqual([["willow", "lark"], "lark", "true", null]);
+    expect([...seen, held()]).toEqual([["willow", "lark", "No project"], "lark", "true", null]);
   });
 });

@@ -7,7 +7,7 @@ import { fakeHost } from "../../host/host.fixture.ts";
 import { HostContext } from "../../host/hooks.ts";
 import { fakeSubjects, wireId } from "../../subjects/subjects.fixture.ts";
 import { ProjectsProvider, useProjects } from "../project.tsx";
-import { projectsBody } from "../projects.fixture.ts";
+import { projectsBody, rowsBody } from "../projects.fixture.ts";
 import { navigate } from "../router.tsx";
 import { LiveGoTo } from "./LiveGoTo.tsx";
 
@@ -79,6 +79,11 @@ function twoProjects(opensAgent = true) {
       ]),
     ),
   );
+  const made = rowsBody([
+    [1, "lark"],
+    [2, "fern"],
+  ]);
+  act(() => page.fake.view(subOf(page.fake, "work.projects"), made));
   page.open();
   return page;
 }
@@ -247,6 +252,19 @@ describe("LiveGoTo", () => {
     ]);
   });
 
+  it("says an agent's project as it is written, and none once it was forgotten", () => {
+    const { fake, open } = goTo();
+    open();
+    const agents = [agent(1), agent(2, { project: "birch" })];
+    act(() => fake.view(subOf(fake, "agents"), { ...AGENTS, lists: { ...AGENTS.lists, agents } }));
+    act(() => fake.view(subOf(fake, "work.projects"), rowsBody([[1, "Lark"]])));
+    type("@");
+    expect(listed()).toEqual([
+      ["@lark-1", "Lark"],
+      ["@lark-2", undefined],
+    ]);
+  });
+
   it("lists the tasks the daemon does, those held first, and goes to the one picked", () => {
     const { fake, open } = goTo();
     open();
@@ -299,6 +317,7 @@ describe("LiveGoTo", () => {
     expect(listed()).toEqual([
       ["lark", "1 agent · active now"],
       ["fern", "2 agents · active now"],
+      ["No project", "No agents"],
     ]);
   });
 

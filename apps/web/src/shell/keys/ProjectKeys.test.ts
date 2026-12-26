@@ -6,7 +6,7 @@ import { fakeHost } from "../../host/host.fixture.ts";
 import { HostContext } from "../../host/hooks.ts";
 import { fakeSubjects, wireId } from "../../subjects/subjects.fixture.ts";
 import { type Projects, ProjectsProvider, useProjects } from "../project.tsx";
-import { projectsBody, savedBody } from "../projects.fixture.ts";
+import { projectsBody, rowsBody } from "../projects.fixture.ts";
 import { navigate } from "../router.tsx";
 import { AppKeysProvider } from "./AppKeys.tsx";
 import { NOTHING_SERVED } from "./bindings.ts";
@@ -20,7 +20,7 @@ afterEach(() => {
   window.history.replaceState(null, "", "/");
 });
 
-/** The keys over fern, willow with no agents and lark, saved in that order, and birch, not saved. */
+/** The keys over fern, willow with no agents, lark and No project, in that order. */
 function open(app: { id: string; chords: string[] }[] = [], isSwitching = false) {
   let ended = 0;
   act(() => navigate({ name: "agent", id: wireId("agent", 1) }));
@@ -50,7 +50,7 @@ function open(app: { id: string; chords: string[] }[] = [], isSwitching = false)
     fake.view(
       1,
       projectsBody([
-        ["birch", [4]],
+        ["", [4]],
         ["fern", [3]],
         ["lark", [1, 2]],
       ]),
@@ -59,10 +59,10 @@ function open(app: { id: string; chords: string[] }[] = [], isSwitching = false)
   act(() =>
     fake.view(
       2,
-      savedBody([
-        [1, "fern", "grp_fern"],
+      rowsBody([
+        [1, "fern"],
         [2, "willow"],
-        [3, "lark", "grp_lark"],
+        [3, "lark"],
       ]),
     ),
   );
@@ -80,10 +80,11 @@ const ALT = { ctrlKey: false, shiftKey: false, altKey: true };
 const at = (n: number) => `/agents/${wireId("agent", n)}`;
 
 describe("ProjectKeys", () => {
-  it("switches to the saved project at the key's place, as picking it does", () => {
+  it("switches to the project at the key's place, No project among them, as picking it does", () => {
     const press = open();
-    expect([press(1), press(3)]).toEqual([
+    expect([press(1), press(4), press(3)]).toEqual([
       [true, "fern", at(3)],
+      [true, "No project", at(4)],
       [true, "lark", at(1)],
     ]);
   });
@@ -92,8 +93,8 @@ describe("ProjectKeys", () => {
     expect(open()(2)).toEqual([true, "willow", at(1)]);
   });
 
-  it("does nothing at a place no saved project has, and keeps the key from the browser", () => {
-    expect(open()(4)).toEqual([true, "lark", at(1)]);
+  it("does nothing at a place no project has, and keeps the key from the browser", () => {
+    expect(open()(5)).toEqual([true, "lark", at(1)]);
   });
 
   it("answers the key keys.toml gives a place in place of its own", () => {
@@ -115,7 +116,7 @@ describe("ProjectKeys", () => {
     const inSwitcher = open([], true);
     const answered = inSwitcher(1);
     const ended = inSwitcher.ended();
-    const none = inSwitcher(4);
+    const none = inSwitcher(5);
     root.remove();
     expect([seen, behind.ended(), answered, ended, none, inSwitcher.ended()]).toEqual([
       [false, "lark", at(1)],

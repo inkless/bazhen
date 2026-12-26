@@ -1,11 +1,14 @@
 import type { TaskWait } from "@bazhen/protocol/web";
+import { aProject, NONE_ID, noProject } from "../../shell/projects.fixture.ts";
 import { describe, expect, it } from "vitest";
 import { ago } from "../fleet/fleet.fixture.ts";
 import {
   type BoardSection,
   type TaskLists,
+  type BoardRow,
   boardSections,
   groupsOf,
+  projectSaid,
   projectsOf,
   scopedTo,
 } from "./sections.ts";
@@ -125,20 +128,36 @@ describe("a task nobody holds", () => {
   });
 });
 
-describe("scopedTo", () => {
+/** In an order that is no alphabet's, one with another case than its tasks have. */
+const PROJECTS = [aProject("lark"), noProject(), aProject("wren"), aProject("Fern")];
+
+describe("the projects of a board", () => {
   const sections = boardSections(
     taskLists({
       held: [heldTask("h-lark", ["one"]), { ...heldTask("h-fern", ["one"]), project: "fern" }],
       available: [availableTask("a-fern", { project: "fern" }), availableTask("a-none")],
       putOff: [availableTask("p-fern", { project: "fern" })],
-      finished: [finishedTask("f-fern", { project: "fern" }), finishedTask("f-none")],
+      finished: [
+        finishedTask("f-fern", { project: "fern" }),
+        finishedTask("f-none"),
+        finishedTask("f-gone", { project: "birch" }),
+      ],
     }),
     [taskAgent("one")],
   );
 
+  it("switches among the projects the tasks are in, in their order, and where the app is", () => {
+    const offered = [undefined, "proj-wren"].map((startsIn) =>
+      projectsOf(sections, PROJECTS, startsIn).map(({ name }) => name),
+    );
+    expect(offered).toEqual([
+      ["lark", "No project", "Fern"],
+      ["lark", "No project", "wren", "Fern"],
+    ]);
+  });
+
   it("keeps the project's own tasks in every group, whoever holds them", () => {
-    expect(projectsOf(sections)).toEqual(["fern", "lark"]);
-    expect(idsIn(scopedTo(sections, "fern"))).toEqual({
+    expect(idsIn(scopedTo(sections, PROJECTS, "proj-Fern"))).toEqual({
       progress: ["h-fern"],
       available: ["a-fern"],
       backlog: ["p-fern"],
@@ -146,7 +165,29 @@ describe("scopedTo", () => {
     });
   });
 
-  it("still counts the tasks that are in no project", () => {
-    expect(scopedTo(sections, "fern").map(({ unplaced }) => unplaced)).toEqual([0, 1, 0, 1]);
+  it("has under No project the tasks of none, and of one that is a project no more", () => {
+    expect(idsIn(scopedTo(sections, PROJECTS, NONE_ID))).toEqual({
+      progress: [],
+      available: ["a-none"],
+      backlog: [],
+      done: ["f-none", "f-gone"],
+    });
+  });
+});
+
+describe("projectSaid", () => {
+  const row = { id: "a", shortId: null, title: "a", who: null, says: null, at: null };
+  const unlinked = { ...row, links: [], linkCount: 0 };
+  const said = (over: Pick<BoardRow, "project" | "ended">) =>
+    projectSaid({ ...unlinked, ...over }, PROJECTS);
+
+  it("names a task's project as it is called now, and one gone only of a finished task", () => {
+    const names = [
+      said({ project: "fern" }),
+      said({ project: null }),
+      said({ project: "birch" }),
+      said({ project: "birch", ended: "done" }),
+    ];
+    expect(names).toEqual(["Fern", null, null, "birch"]);
   });
 });

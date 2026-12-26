@@ -2,37 +2,27 @@ import { Button } from "@bazhen/web-ui/Button.tsx";
 import { Icon } from "@bazhen/web-ui/Icon.tsx";
 import { type KeyboardEvent, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import type { Project } from "../../shell/project.tsx";
-import type { SavedProject } from "../../subjects/projects.ts";
+import { type Project, projectName } from "../../shell/project.tsx";
 
-/** What may be chosen: a project, or Solo, which is none. */
-export interface ProjectChoice {
-  readonly id: string;
-  readonly name: string;
-  /** Its agents, or what choosing it means. */
-  readonly note: string;
-  /** Its live agents, if any are listed. */
-  readonly project?: Project;
-  /** It as the person saved it, if they did. */
-  readonly saved?: SavedProject;
-  /** Whether it can't be chosen, which its note says why. */
-  readonly isOff?: boolean;
+/** What choosing `project` means: a folder to give, or the agents it has. */
+function noteOf({ isNone, agents }: Project): string {
+  if (isNone) return "Pick a directory";
+  if (agents.length === 0) return "No agents running";
+  return `${agents.length} agent${agents.length === 1 ? "" : "s"}`;
 }
 
 export interface ProjectFieldProps {
-  readonly choices: readonly ProjectChoice[];
-  readonly currentId: string;
-  /** What the button says is chosen. */
-  readonly label: string;
-  /** The id of the words that say what is wrong with the choice, if anything is. */
-  readonly describedBy: string | undefined;
+  /** The projects and No project, in the person's order. */
+  readonly choices: readonly Project[];
+  /** What is chosen; undefined where none could be read. */
+  readonly current: Project | undefined;
   readonly isDisabled: boolean;
-  readonly onChoose: (choice: ProjectChoice) => void;
+  readonly onChoose: (choice: Project) => void;
 }
 
 /** A button that says the project chosen, and opens the list to choose another under it. */
 export function ProjectField(props: ProjectFieldProps) {
-  const { choices, currentId, label, describedBy, isDisabled, onChoose } = props;
+  const { choices, current, isDisabled, onChoose } = props;
   const id = useId();
   const button = useRef<HTMLButtonElement>(null);
   const [isOpen, setOpen] = useState(false);
@@ -49,19 +39,18 @@ export function ProjectField(props: ProjectFieldProps) {
         ref={button}
         aria-expanded={isOpen}
         {...(isOpen ? { "aria-controls": id } : {})}
-        {...(describedBy === undefined ? {} : { "aria-describedby": describedBy })}
         isDisabled={isDisabled}
         onPress={() => setOpen(!isOpen)}
       >
         <span className="visually-hidden">Project: </span>
-        <span className="start-agent-project-name">{label}</span>
+        <span className="start-agent-project-name">{current?.name ?? projectName("")}</span>
         <Icon name="chevron-down" size="sm" />
       </Button>
       {isOpen && !isDisabled && (
         <ProjectList
           id={id}
           choices={choices}
-          currentId={currentId}
+          current={current}
           onClose={close}
           onChoose={(choice) => {
             close();
@@ -73,13 +62,13 @@ export function ProjectField(props: ProjectFieldProps) {
   );
 }
 
-interface ProjectListProps extends Pick<ProjectFieldProps, "choices" | "currentId" | "onChoose"> {
+interface ProjectListProps extends Pick<ProjectFieldProps, "choices" | "current" | "onChoose"> {
   readonly id: string;
   readonly onClose: () => void;
 }
 
 /** Drawn only while it is open, so each opening starts with no filter. */
-function ProjectList({ id, choices, currentId, onChoose, onClose }: ProjectListProps) {
+function ProjectList({ id, choices, current, onChoose, onClose }: ProjectListProps) {
   const [filter, setFilter] = useState("");
   const wanted = filter.trim().toLowerCase();
   const found = choices.filter(({ name }) => name.toLowerCase().includes(wanted));
@@ -93,7 +82,7 @@ function ProjectList({ id, choices, currentId, onChoose, onClose }: ProjectListP
     if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
     // Enter chooses, and doesn't start the agent as it does in the form's other fields.
     event.preventDefault();
-    const first = found.find(({ isOff }) => isOff !== true);
+    const [first] = found;
     if (first !== undefined) onChoose(first);
   };
   return (
@@ -117,14 +106,11 @@ function ProjectList({ id, choices, currentId, onChoose, onClose }: ProjectListP
             <li key={choice.id}>
               <button
                 type="button"
-                aria-current={choice.id === currentId ? "true" : undefined}
-                aria-disabled={choice.isOff === true ? "true" : undefined}
-                onClick={() => {
-                  if (choice.isOff !== true) onChoose(choice);
-                }}
+                aria-current={choice.id === current?.id ? "true" : undefined}
+                onClick={() => onChoose(choice)}
               >
                 <span className="start-agent-project-row">{choice.name}</span>{" "}
-                <span className="start-agent-project-note">{choice.note}</span>
+                <span className="start-agent-project-note">{noteOf(choice)}</span>
               </button>
             </li>
           ))}
