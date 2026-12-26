@@ -155,14 +155,9 @@ it is cancelled, or open with the last agent on it closed or failed to start, an
 runs out, as agents wait.";
 
 pub(crate) const INBOX_USAGE: &str = "usage:
-  bazhen inbox escalate <question> [--name <name>] [--task <task>]
-  bazhen inbox answer <question> <text>
-  bazhen inbox pass <question> <agent>|me
-escalate asks whoever gave you the task, or the agents the human lists in answers.toml, and the
-human last, unless an agent answers. A question has at most 500 characters. --name is a word for what you ask, as plan, which can have a list of its own.
-answer and pass are for the agent asked, and take the question's id. pass gives the question to
-another agent, which answers it instead of you, or, with me, to the human at once. me always means
-the human: an agent of that name is given as @me, or by its id.";
+  bazhen inbox escalate <question>
+escalate asks the human, in at most 500 characters; the answer reaches you as a message. To ask
+another agent, send it a message: bazhen agents send.";
 
 pub(crate) const ROLES_USAGE: &str = "usage:
   bazhen roles [list]";
@@ -313,7 +308,7 @@ fn route(p: &args::Parsed) -> Option<(Handler, usize)> {
         ) => (Fleet(TASKS_USAGE), 0),
         ("tasks", Some("links")) => (Links, 0),
         ("tasks", Some("wait")) => (Wait(waits::Noun::Task), 1),
-        ("inbox", Some("escalate" | "answer" | "pass")) => (Fleet(INBOX_USAGE), 1),
+        ("inbox", Some("escalate")) => (Fleet(INBOX_USAGE), 1),
         ("roles", None | Some("list")) => (Fleet(ROLES_USAGE), 0),
         ("shells", None | Some("list" | "open" | "close")) => (Shells, 0),
         (

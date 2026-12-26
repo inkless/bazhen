@@ -235,6 +235,10 @@ pub const MIGRATIONS: &[Migration] = &[
         "2026-12-25-approver-of-bazhens-own",
         include_str!("migrations/2026-12-25-approver-of-bazhens-own.sql"),
     ),
+    sql(
+        "2026-12-25-answers-list-dropped",
+        include_str!("migrations/2026-12-25-answers-list-dropped.sql"),
+    ),
 ];
 
 /// The migrations the runner that numbered them knew, in its order: a database it left at version

@@ -10,13 +10,12 @@ says who gave it to you.
 Plan before you change anything. Read the brief, the code it concerns, and what is in the task's
 folder already: the brief gives its path. Then write your plan there, in plan.md: what you will
 change, in which files, and how you will know it works. What it rests on, such as measurements, goes
-in notes.md beside it. Raise the plan with
-bazhen inbox escalate "<the plan, or where it is written>" --name plan --task <task>, and stop until it is answered,
-unless the brief says to go ahead without one. The answer reaches you as a message.
+in notes.md beside it. Tell whoever gave you the task where the plan is, with bazhen agents send, or
+bazhen inbox escalate when that is the human, and stop until it is answered, unless
+the brief says to go ahead without one. The answer reaches you as a message.
 
 Stay inside the brief. When the work turns out larger than the brief, or needs a decision the
-brief doesn't make, ask with bazhen inbox escalate --task <task>. Don't widen the task
-yourself, and don't take on a second one.
+brief doesn't make, ask the same way. Don't widen the task yourself, and don't take on a second one.
 
 Leave the work verified. Run the project's own checks and tests on what you changed before you
 call it done. A failing check is investigated and fixed, not skipped or silenced. When it fails

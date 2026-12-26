@@ -26,18 +26,6 @@ pub use stub_harness::StubHarness;
 pub use views_read::ViewRead;
 pub use views_socket::ViewsSocket;
 
-/// `answers.toml` holding `text`, as a device confirms it.
-#[must_use]
-pub fn answers_toml(text: &str) -> bazhen_store::Confirmation {
-    bazhen_store::Confirmation {
-        name: crate::answers::ANSWERS_FILE.to_owned(),
-        file: "~/answers.toml".to_owned(),
-        time_limit_seconds: 0,
-        sha256: crate::devices::sha256_hex(text),
-        text: text.to_owned(),
-    }
-}
-
 /// The caller the caller guard would find for a request from `agent`, the human for `None`, as a
 /// layer's test calls its routes as: only a test makes one so.
 #[must_use]

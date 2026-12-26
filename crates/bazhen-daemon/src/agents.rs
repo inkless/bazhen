@@ -41,7 +41,6 @@ use tokio_util::task::TaskTracker;
 
 use self::lifecycle::{Doing, from_runtime};
 use self::prompts::{Composed, Prompts};
-use crate::answers::{AskTable, word_of};
 use crate::budget::{Budget, Counts, TerminalLimit};
 use crate::channel::reconnect::Channel;
 use crate::channels::Channels;
@@ -74,9 +73,6 @@ pub(crate) enum AgentError {
     /// Another live agent holds the name asked for.
     #[error("another agent is named {0}; close it or pick another name")]
     NameTaken(String),
-    /// The name asked for is this word of the lists of who is asked.
-    #[error("{}", crate::answers::has_a_meaning(.0))]
-    NameMeans(&'static str),
     /// The agent is recorded failed; `why` carries no secret.
     #[error("agent {agent} failed to launch: {why}")]
     LaunchFailed { agent: String, why: String },
@@ -415,8 +411,6 @@ pub(crate) struct AgentsDeps {
     pub(crate) handing: crate::mail::Handing,
     /// What the layers do in the write that records an agent closed.
     pub(crate) on_close: crate::layer::OnCloses,
-    /// The table of `answers.toml` a layer reads, whose word no new agent is named.
-    pub(crate) asked: Option<AskTable>,
     /// How many agents an agent may have launched open at once, and how far down a chain of
     /// launches one may still launch.
     pub(crate) launch_limits: LaunchLimits,
@@ -903,7 +897,6 @@ impl Agents {
             turns: Arc::default(),
             hooks: Arc::clone(&deps.hooks),
             handing: deps.handing.clone(),
-            asked: deps.asked,
             on_close: deps.on_close.clone(),
             launch_limits: deps.launch_limits,
         }))
@@ -1458,13 +1451,12 @@ impl Agents {
         E: Send + 'static,
     {
         let budget = Arc::clone(&self.deps.budget);
-        let (limits, asked_by) = (self.deps.launch_limits, self.deps.asked);
+        let limits = self.deps.launch_limits;
         let key = key.to_owned();
         let job =
             move |w: &StoreWriter<'_>| -> Result<Result<(Recorded, T), Replayed>, Refusal<E>> {
                 let agent = launch.agent.clone();
                 let (prompt, labels) = (launch.prompt.text.clone(), launch.labels.clone());
-                let limits = (limits, asked_by.as_ref());
                 let (recorded, also) =
                     match record(w, &key, asked, launch, &budget, limits, naming)? {
                         Ok(recorded) => recorded,
@@ -1527,7 +1519,7 @@ fn record<A, E>(
     asked: Asked,
     launch: Recording,
     budget: &Budget,
-    (limits, lists): (LaunchLimits, Option<&AskTable>),
+    limits: LaunchLimits,
     naming: impl FnOnce(&StoreWriter<'_>, &str) -> Result<Named<A>, E>,
 ) -> Result<Result<(Recorded, A), Replayed>, Refusal<E>> {
     // Under the same transaction as the record, so two launches with one key make one.
@@ -1558,9 +1550,6 @@ fn record<A, E>(
         None => {
             let (name, ordinal) = reads.next_default_name(&launch.project, &launch.cwd)?;
             (name, Some(ordinal))
-        }
-        Some(name) if let Some(word) = word_of(name, lists) => {
-            return Err(AgentError::NameMeans(word).into());
         }
         Some(name) if reads.live_agent_named(name)?.is_some() => {
             return Err(AgentError::NameTaken(name.clone()).into());
@@ -1920,7 +1909,6 @@ pub(crate) mod tests {
         pub(crate) login_shell: Option<String>,
         pub(crate) launch_limits: LaunchLimits,
         pub(crate) shorten_at: Option<u32>,
-        pub(crate) asked: Option<AskTable>,
         /// The layers its store opens with.
         pub(crate) layers: &'static [bazhen_store::Segment],
         /// The layers whose hooks run as an agent closes, each among `layers`.
@@ -1945,7 +1933,6 @@ pub(crate) mod tests {
                 login_shell: None,
                 launch_limits: LaunchLimits::default(),
                 shorten_at: None,
-                asked: None,
                 layers: &[],
                 closing: &[],
                 told: crate::testing::told(),
@@ -1999,7 +1986,6 @@ pub(crate) mod tests {
             hooks: Arc::clone(&hooks),
             handing,
             on_close: crate::layer::OnCloses::of(&store, setup.closing).unwrap(),
-            asked: setup.asked,
             launch_limits: setup.launch_limits,
         });
         Fixture {
@@ -2252,30 +2238,6 @@ pub(crate) mod tests {
                 Some("repo-agent-2".to_owned())
             ]
         );
-    }
-
-    #[test]
-    fn launches_no_agent_under_a_word_of_the_lists_of_who_is_asked_whatever_its_case() {
-        let f = setup_with(Setup {
-            asked: Some(crate::answers::testing::QUESTIONS),
-            ..Setup::default()
-        });
-        let words = ["me", "No", "approver", "LEAD"];
-        let refused = words.map(|word| {
-            runtime()
-                .block_on(f.launch(named(word, word)))
-                .map(|launched| launched.agent_id)
-                .map_err(|err| err.to_string())
-        });
-        assert_eq!(
-            refused,
-            ["me", "no", "approver", "lead"].map(|word| Err(format!(
-                "no agent can be named {word}: it has a meaning of its own in answers.toml; pick \
-                 another name"
-            )))
-        );
-        assert_eq!(f.events().len(), 0);
-        runtime().block_on(f.launch(named("k", "lead-1"))).unwrap();
     }
 
     #[test]

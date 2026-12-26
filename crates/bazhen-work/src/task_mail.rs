@@ -1,16 +1,12 @@
 //! What the task verbs tell agents. An agent may know nothing of Bazhen, so the mail that gives it
 //! a task carries everything it needs to answer.
 
-use std::time::Duration;
-
 use bazhen_daemon::layer::{MAIL_LIMIT, length, whole};
 use bazhen_protocol::ids::{AgentId, AttentionId};
 use bazhen_protocol::names::Role;
 use bazhen_protocol::short_ids::called;
 use bazhen_protocol::tasks::{Task, TaskDetail, TaskOutcome};
 use bazhen_protocol::text::{literal, note_escaped, quote_note};
-
-use crate::questions::Asking;
 
 /// The note on a subtask cancelled because its parent finished.
 pub(crate) const CANCELLED_WITH_PARENT: &str = "Cancelled with its parent task.";
@@ -251,10 +247,11 @@ fn assigned(
     if !grants.is_empty() {
         lines.push(hand_on(&id, grants));
     }
-    lines.push(format!(
-        "If you are stuck, or need a decision: bazhen inbox escalate \"<question>\" \
-         --task {id}"
-    ));
+    lines.push(
+        "If you are stuck, or need a decision, ask whoever gave you this. To ask the human: \
+         bazhen inbox escalate \"<question>\""
+            .to_owned(),
+    );
     lines.push(format!("To read the task again: bazhen tasks show {id}"));
     lines.join("\n\n")
 }
@@ -428,78 +425,6 @@ pub(crate) fn cancelled_mail(task: &Task, from: Who<'_>) -> String {
         task_named(task),
         literal(&task.title),
         by(from)
-    )
-}
-
-/// What an agent asked a question is told of its time.
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct Time {
-    /// How long it has; none where it has as long as it can answer.
-    pub(crate) left: Option<Duration>,
-    /// Whether other agents are asked after it, before the human is.
-    pub(crate) others: bool,
-}
-
-/// To the agent asked question `id` by `from`, about `task`: `asking`'s text, the asker's words, as
-/// the one line it is; who passed it on, if an agent did; and who is asked once its `time` is over.
-pub(crate) fn asked_mail(
-    id: &AttentionId,
-    from: Agent<'_>,
-    task: Option<&Task>,
-    asking: &Asking<'_>,
-    passed_by: Who<'_>,
-    time: Time,
-) -> String {
-    let you = if passed_by.is_some() { "" } else { " you" };
-    let named = asking
-        .name
-        .map_or_else(String::new, |name| format!(", named {name}"));
-    let about = task.map_or_else(String::new, |task| {
-        format!(
-            ", about task {} ({})",
-            task_named(task),
-            literal(&task.title)
-        )
-    });
-    let passed = passed_by.map_or_else(String::new, |by| {
-        format!(" {} passes it on to you.", agent_named(by))
-    });
-    let after = match time.left.map(within) {
-        Some(within) if time.others => format!(
-            "Unless you answer within {within}, whoever the human listed after you is asked \
-             instead, or the human."
-        ),
-        Some(within) => format!("The human is asked too unless you answer within {within}."),
-        None => "Nobody else is asked while you can answer, so answer it or pass it on.".to_owned(),
-    };
-    format!(
-        "{} asks{you} a question{named}{about}.{passed} In the asker's words, quoted:\n{}\n\n\
-         Answer it with bazhen inbox answer {id} \"<your answer>\": it reaches the asker as a \
-         message from you. If only the human can decide this, pass it on to them: bazhen inbox \
-         pass {id} me. {after}",
-        agent_named(from),
-        quote_note(&note_escaped(asking.text)),
-    )
-}
-
-/// `left`, as the agent that has it to answer in reads it.
-fn within(left: Duration) -> String {
-    match left.as_secs() / 60 {
-        0 | 1 => "a minute".to_owned(),
-        60 => "an hour".to_owned(),
-        minutes if minutes.is_multiple_of(60) => format!("{} hours", minutes / 60),
-        minutes => format!("{minutes} minutes"),
-    }
-}
-
-/// To the agent that asked question `id`, `text`, when `by` answers it: an agent's words, and so
-/// quoted under its name, never the human's.
-pub(crate) fn answered_mail(id: &AttentionId, by: Agent<'_>, text: &str, words: &str) -> String {
-    format!(
-        "{} answered your question {id}, {}. In its words, each line quoted:\n{}",
-        agent_named(by),
-        literal(text),
-        quote_note(&note_escaped(words))
     )
 }
 

@@ -204,13 +204,11 @@ export const TaskCommandResponse = z.object({
 export type TaskCommandResponse = z.infer<typeof TaskCommandResponse>;
 
 /**
- * `POST /v1/escalations`, an agent's verb: a question or problem for the human's inbox, about
- * one of its tasks when it names one.
+ * `POST /v1/escalations`, an agent's verb: a question or problem for the human's inbox.
  */
 export const EscalateRequest = z.object({
   idempotencyKey: IdempotencyKey,
   summary: z.string().trim().min(1).max(2000),
-  taskId: Id("task").optional(),
 });
 export type EscalateRequest = z.infer<typeof EscalateRequest>;
 

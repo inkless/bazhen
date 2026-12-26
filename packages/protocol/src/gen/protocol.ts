@@ -51,9 +51,6 @@ export type AgentShell = z.infer<typeof AgentShell>;
 export const AgentState = z.enum(["starting", "running", "exited", "unknown", "lost", "closing", "closed", "failed"]);
 export type AgentState = z.infer<typeof AgentState>;
 
-export const AnswerEscalationRequest = z.object({ body: z.string().min(1).max(20000), idempotencyKey: z.string().min(1).max(200) });
-export type AnswerEscalationRequest = z.infer<typeof AnswerEscalationRequest>;
-
 export const AppKey = z.object({ action: z.string().max(64), chords: z.array(z.string().max(64)).max(4) });
 export type AppKey = z.infer<typeof AppKey>;
 
@@ -186,7 +183,7 @@ export type EnvironmentKind = z.infer<typeof EnvironmentKind>;
 export const ErrorCode = z.enum(["invalid_request", "unsupported", "launch_failed", "conflict", "stale_generation", "not_resumable", "unavailable", "server_unconfirmed", "needs_restart", "busy", "not_found", "origin_not_allowed", "host_not_allowed", "forbidden", "unpaired", "pairing_failed", "rate_limited", "terminal_limit", "need_unmet", "launcher_changed"]);
 export type ErrorCode = z.infer<typeof ErrorCode>;
 
-export const EscalateResponse = z.object({ askedAgentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).optional(), attentionId: z.string().regex(new RegExp("^attn_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), why: z.string().optional() });
+export const EscalateResponse = z.object({ attentionId: z.string().regex(new RegExp("^attn_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")) });
 export type EscalateResponse = z.infer<typeof EscalateResponse>;
 
 export const EventId = z.number().int().min(1).max(9007199254740991);
@@ -423,9 +420,6 @@ export type PairResponse = z.infer<typeof PairResponse>;
 export const PairingMode = z.enum(["auto", "always"]);
 export type PairingMode = z.infer<typeof PairingMode>;
 
-export const PassEscalationRequest = z.object({ agentId: z.string().optional(), idempotencyKey: z.string().min(1).max(200) });
-export type PassEscalationRequest = z.infer<typeof PassEscalationRequest>;
-
 export const PastSessionId = z.string().regex(new RegExp("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"), { message: "a past session is named by its id, a UUID in lowercase hex with its dashes" });
 export type PastSessionId = z.infer<typeof PastSessionId>;
 
@@ -450,13 +444,13 @@ export type ProgramPart = z.infer<typeof ProgramPart>;
 export const ProgramState = z.enum(["unconfirmed", "confirmed", "changed", "unnamed", "unusable", "stopped"]);
 export type ProgramState = z.infer<typeof ProgramState>;
 
-export const ProgramText = z.object({ file: z.string(), means: z.string().nullable().default(null), text: z.string(), timeLimitSeconds: z.number().int().min(0).max(4294967295) });
+export const ProgramText = z.object({ file: z.string(), text: z.string(), timeLimitSeconds: z.number().int().min(0).max(4294967295) });
 export type ProgramText = z.infer<typeof ProgramText>;
 
 export const ProgramsArgs = z.object({});
 export type ProgramsArgs = z.infer<typeof ProgramsArgs>;
 
-export const ProgramsFields = z.object({ asked: z.string().nullable().default(null), askedFile: z.string().nullable().default(null), mayAct: z.boolean().default(false), problem: z.string().nullable() });
+export const ProgramsFields = z.object({ approverFile: z.string().nullable().default(null), mayAct: z.boolean().default(false), problem: z.string().nullable() });
 export type ProgramsFields = z.infer<typeof ProgramsFields>;
 
 export const ProjectCommandResponse = z.object({ eventIds: z.array(z.number().int().min(0).max(9007199254740991)), folder: z.string(), name: z.string(), prefix: z.string().optional(), projectId: z.string(), worktrees: z.boolean().default(true) });
@@ -783,7 +777,7 @@ export type Environment = z.infer<typeof Environment>;
 export const ErrorResponse = z.object({ busy: z.array(BusyShell).optional(), error: ErrorCode, message: z.string() });
 export type ErrorResponse = z.infer<typeof ErrorResponse>;
 
-export const EscalateRequest = z.object({ idempotencyKey: IdempotencyKey, name: z.string().regex(new RegExp("^[a-z][a-z0-9-]{0,31}$")).optional(), summary: z.string().trim().min(1).max(2000), taskId: z.string().regex(new RegExp("^(?:task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}|[A-Za-z]{1,4}-[1-9][0-9]{0,8})$")).optional() });
+export const EscalateRequest = z.object({ idempotencyKey: IdempotencyKey, summary: z.string().trim().min(1).max(2000) });
 export type EscalateRequest = z.infer<typeof EscalateRequest>;
 
 export const EventEnvelope = z.object({ actor: z.string(), causationId: EventId.nullable(), correlationId: z.string().nullable(), entityId: z.string(), entityType: z.string(), id: EventId, payload: z.unknown(), ts: z.string(), type: z.string() });

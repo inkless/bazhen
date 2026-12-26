@@ -914,141 +914,22 @@ fn a_launch_neither_call_saw_settle_is_said_to_be_under_way() -> Res<()> {
 }
 
 #[test]
-fn escalate_sends_the_words_as_one_question_about_the_task_named() -> Res<()> {
+fn escalate_sends_the_words_as_one_question() -> Res<()> {
     let s = Scene::new()?;
     let attn = "attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d";
     s.daemon.answer::<tasks::EscalateResponse>(
         "POST /v1/escalations",
         json!({ "attentionId": attn }),
     )?;
-    let ran = s.bazhen_with(
-        &[
-            "inbox", "escalate", "Pin", "24", "or", "26?", "--task", TASK,
-        ],
-        AS_AGENT,
-    )?;
+    let ran = s.bazhen_with(&["inbox", "escalate", "Pin", "24", "or", "26?"], AS_AGENT)?;
     assert_eq!(
         ran.stdout,
         format!("escalated as {attn}; the human answers in the inbox\n")
     );
     assert_eq!(
         masked(&s.daemon.body("POST /v1/escalations", 0)?),
-        json!({ "idempotencyKey": KEY, "summary": "Pin 24 or 26?", "taskId": TASK })
+        json!({ "idempotencyKey": KEY, "summary": "Pin 24 or 26?" })
     );
-    Ok(())
-}
-
-#[test]
-fn escalate_sends_the_question_s_name_and_says_who_was_asked_and_why_the_human_was() -> Res<()> {
-    let s = Scene::new()?;
-    let attn = "attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d";
-    let mut said = Vec::new();
-    for answer in [
-        json!({ "attentionId": attn, "askedAgentId": OTHER }),
-        json!({ "attentionId": attn, "why": "you have 3 tasks" }),
-    ] {
-        s.daemon
-            .answer::<tasks::EscalateResponse>("POST /v1/escalations", answer)?;
-        let ran = s.bazhen_with(
-            &["inbox", "escalate", "Go ahead?", "--name", "plan"],
-            AS_AGENT,
-        )?;
-        said.push(ran.stdout);
-    }
-    assert_eq!(
-        said,
-        [
-            format!("asked {OTHER} as {attn}; the human is asked last, unless an agent answers\n"),
-            format!("escalated as {attn}; asked the human, as you have 3 tasks\n"),
-        ]
-    );
-    assert_eq!(
-        masked(&s.daemon.body("POST /v1/escalations", 0)?),
-        json!({ "idempotencyKey": KEY, "summary": "Go ahead?", "name": "plan" })
-    );
-    Ok(())
-}
-
-#[test]
-fn answer_sends_the_words_to_the_question_named_and_refuses_an_option_among_them() -> Res<()> {
-    let s = Scene::new()?;
-    let attn = "attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d";
-    let route = format!("POST /v1/escalations/{attn}/answer");
-    s.daemon
-        .answer::<tasks::TaskCommandResponse>(&route, json!({ "eventIds": [7] }))?;
-    let ran = s.bazhen_with(&["inbox", "answer", attn, "Yes,", "pin", "24."], AS_AGENT)?;
-    assert_eq!(ran.stdout, format!("answered {attn}\n"));
-    assert_eq!(
-        masked(&s.daemon.body(&route, 0)?),
-        json!({ "idempotencyKey": KEY, "body": "Yes, pin 24." })
-    );
-    for (args, why) in [
-        (&["inbox", "answer"][..], "missing the question to answer"),
-        (&["inbox", "answer", attn], "missing your answer"),
-        (
-            &["inbox", "answer", attn, "Yes", "--task", TASK],
-            "put the text in quotes: it holds --task",
-        ),
-    ] {
-        let ran = s.bazhen_with(args, AS_AGENT)?;
-        assert!(ran.stderr.starts_with(why), "{args:?}: {}", ran.stderr);
-    }
-    Ok(())
-}
-
-#[test]
-fn pass_names_the_agent_to_ask_and_no_agent_for_me_whatever_its_case_unless_as_at_me() -> Res<()> {
-    let s = Scene::new()?;
-    let attn = "attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d";
-    let route = format!("POST /v1/escalations/{attn}/pass");
-    let mut said = Vec::new();
-    for to in ["dev-27", "me", "ME", "@LK-201", "@me"] {
-        s.daemon
-            .answer::<tasks::TaskCommandResponse>(&route, json!({ "eventIds": [7] }))?;
-        said.push(
-            s.bazhen_with(&["inbox", "pass", attn, to], AS_AGENT)?
-                .stdout,
-        );
-    }
-    let sent = [0, 1, 2, 3, 4].map(|n| s.daemon.body(&route, n).map(|body| masked(&body)));
-    let to_human = || json!({ "idempotencyKey": KEY });
-    assert_eq!(
-        said,
-        ["dev-27", "the human", "the human", "@LK-201", "@me"]
-            .map(|to| format!("passed {attn} to {to}\n"))
-    );
-    assert_eq!(
-        sent.into_iter().collect::<Res<Vec<_>>>()?,
-        [
-            json!({ "idempotencyKey": KEY, "agentId": "dev-27" }),
-            to_human(),
-            to_human(),
-            json!({ "idempotencyKey": KEY, "agentId": "LK-201" }),
-            json!({ "idempotencyKey": KEY, "agentId": "me" }),
-        ]
-    );
-    for (args, why) in [
-        (&["inbox", "pass"][..], "missing the question to pass on"),
-        (
-            &["inbox", "pass", attn],
-            "missing whom to pass it to: an agent, or me for the human",
-        ),
-        (
-            &["inbox", "pass", attn, "not/a/name"],
-            "not an agent's name or id: not/a/name",
-        ),
-        (
-            &["inbox", "pass", attn, "dev-27", "please"],
-            "inbox pass takes no please",
-        ),
-        (
-            &["inbox", "pass", attn, "dev-27", "--note", "I think 24."],
-            "inbox pass takes no --note",
-        ),
-    ] {
-        let ran = s.bazhen_with(args, AS_AGENT)?;
-        assert!(ran.stderr.starts_with(why), "{args:?}: {}", ran.stderr);
-    }
     Ok(())
 }
 

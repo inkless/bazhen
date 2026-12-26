@@ -1,6 +1,5 @@
 //! What the agent that owns a task is told when the agent on it ends before it is done.
 
-use super::questions::{close, led};
 use super::*;
 use crate::task_mail::{Agent, abandoned_mail};
 

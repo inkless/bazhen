@@ -423,6 +423,14 @@ fn refuses_a_send_without_one_text_or_with_another_verbs_option_as_usage() -> Re
             "--file is for agents send",
         ),
         (
+            &["inbox", "escalate", "Pin it?", "--task", TASK],
+            "inbox escalate takes no --task, only the question",
+        ),
+        (
+            &["inbox", "escalate", "Pin it?", "--name", "dev-27"],
+            "inbox escalate takes no --name, only the question",
+        ),
+        (
             &["agents", "send", OTHER, "hi", "--timeout", "5"],
             "give --wait too",
         ),

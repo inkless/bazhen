@@ -86,13 +86,13 @@ mistakes Settings shows; `bazhen doctor` shows what it runs with. `bazhen config
 mistakes in the file, each with its line or its setting, whether or not the daemon runs: run it
 after an edit, before a restart, until it finds none. It doesn't look at whether the port is free or
 a folder can be made. `bazhen config apply` then has the running daemon take the file: `[memory]`,
-`[notifications]`, `[[keep]]`, `[programs]`, `[approver]` and the launchers for Claude Code count at
-once, and it names what else changed, which counts after a restart. With a mistake in the file nothing
-changes, and it names each as `config check` does, in words that can quote a wrong size or address. A
-script you confirmed goes on running as it was until you confirm the change or press Stop in Settings,
-and a launcher for Claude Code that changed starts nothing until you start it yourself. Reload in
-Settings, on a paired browser, does the same: Settings then says on which line each mistake is, or
-what waits for a restart.
+`[notifications]`, `[[keep]]`, `[permissions]`, `[programs]`, `[approver]` and the launchers for
+Claude Code count at once, and it names what else changed, which counts after a restart. With a
+mistake in the file nothing changes, and it names each as `config check` does, in words that can
+quote a wrong size or address. A script you confirmed goes on running as it was until you confirm
+the change or press Stop in Settings, and a launcher for Claude Code that changed starts nothing
+until you start it yourself. Reload in Settings, on a paired browser, does the same: Settings then
+says on which line each mistake is, or what waits for a restart.
 
 ```toml
 [daemon]
@@ -135,6 +135,9 @@ default = "holder" # the only runtime: "tmux" is refused when the config is read
 
 [attach]
 detach_keys = "ctrl-],ctrl-]" # what detaches `bazhen terminals attach`, as ctrl-p,ctrl-q; or --detach-keys
+
+[permissions] # leave it out, and an agent waits for your answer for as long as it takes
+deny_after_minutes = 30 # after how long the answer becomes no, 1 to 1260 (21 hours)
 
 [approver] # who answers permission requests while you have it switched on; see "The approver"
 model = "sonnet" # the model Claude Code is asked for; this one unless you say
@@ -403,23 +406,26 @@ no app and doesn't ask.
 Everything an agent needs you for collects in the inbox, and each item offers only what can be
 done about it now:
 
-- **Approvals** (a tool call asking to run): Allow or Deny. If nobody answers within 30 minutes, or
-  the time you set (see "Who is asked"), the answer becomes no: the agent is told that nobody
-  answered, and the item says when that will be.
-  The time stops while the machine sleeps. Answering in the terminal instead closes the item. If the
-  daemon restarts meanwhile, the item closes and a new one opens, with the full time. After that, a
-  Claude Code request you answer in the terminal may stay in the inbox, or show again, until the
-  agent's turn ends, its next prompt, or its time is over. Pressing either button changes nothing
-  for a tool that already ran. An idle agent gets no messages while such an item is open: once it is
-  closed, send it another message or type in its terminal, and it gets them all. A Claude Code
-  request can be answered from the inbox for 23 and a half hours at most, restarts included; after
-  that it leaves the inbox and waits in the terminal. A
-  request from a Codex thread that belongs to no Bazhen agent shows only in the terminal. **Deny
-  with a reason** tells the agent why, in up to 2,000 characters. Claude Code gets it as the
-  refusal's own message. Codex has no place for one, so it goes into the agent's turn just before
-  the refusal, and shows in its terminal as if typed there. If the agent may not have got it, the
-  request is denied all the same, and the item says so and keeps your words. That nobody answered
-  reaches Codex the same way, but the item doesn't say if the agent may not have got it.
+- **Approvals** (a tool call asking to run): Allow or Deny. The agent waits for as long as it takes.
+  With `deny_after_minutes` under `[permissions]`, the answer becomes no after that time: the agent
+  is told that nobody answered, and the item says when that will be. The time stops while the
+  machine sleeps, and a change of it counts for the requests that come after. Answering in the
+  terminal instead closes the item. If the daemon restarts meanwhile, the item closes and a new one
+  opens, with the full time. After that, a Claude Code request you answer in the terminal may stay
+  in the inbox, or show again, until the agent's turn ends, its next prompt, or its time is over.
+  Pressing either button changes nothing for a tool that already ran. An idle agent gets no messages
+  while such an item is open: once it is closed, send it another message or type in its terminal,
+  and it gets them all. A Claude Code request can be answered from the inbox for 20 days, or 21 at
+  most where the daemon restarts meanwhile; after that, only in the terminal. An agent that has run
+  since before those 20 days came in keeps the 24 hours it had until you respawn it, and on a
+  platform Bazhen has no `bazhen-hook` for, mail held back by such an item for more than 23 hours
+  waits for the agent's next turn. A request from a Codex thread that belongs to no Bazhen agent
+  shows only in the terminal. **Deny with a reason** tells the agent why, in up to 2,000 characters.
+  Claude Code gets it as the refusal's own message. Codex has no place for one, so it goes into the
+  agent's turn just before the refusal, and shows in its terminal as if typed there. If the agent
+  may not have got it, the request is denied all the same, and the item says so and keeps your
+  words. That nobody answered reaches Codex the same way, but the item doesn't say if the agent may
+  not have got it.
 - **Questions**: a Claude Code `AskUserQuestion` is answered in the terminal; the inbox links to
   it. A Codex question (`request_user_input`) can be answered from the inbox when it is a single
   question and not a secret. Codex 0.166 lets an agent ask one only in **Plan mode** (switched
@@ -433,60 +439,6 @@ done about it now:
   with Esc in the middle of an answer can be told of too, as Claude Code says nothing of that.
 - **Failed turns**, **mail that couldn't be delivered**, and what an agent raises: Reply (sent to
   the agent as a message), Send the message again, or Dismiss.
-
-## Who is asked
-
-An agent's permission request is asked of you, and after 30 minutes the answer is no. Settings
-says what holds now. To change it, write `~/.config/bazhen/answers.toml`:
-
-```toml
-[permissions]
-ask = ["me for 2h", "no"]
-```
-
-- `"me for 30m"` or `"me for 2h"` asks you for that long, from 1 minute to 21 hours, and `"no"` is
-  then the answer.
-- `ask = ["me"]` asks you until you answer: with Claude Code for 22 hours in the inbox, and after that
-  in the terminal.
-
-An agent's question goes to whoever gave it the task, and after 15 minutes to you too. A list can
-name others to ask before you:
-
-```toml
-[questions]
-ask = ["lead for 15m", "codex-lead for 1h", "me"]
-
-[questions.review]
-ask = ["lead for 1h", "me"]
-```
-
-- `lead` is whoever gave the task; any other word is an agent's name. Each is asked in turn, alone,
-  for its time. One that is gone, or that the asker started or ever gave work, is passed over.
-- You are always asked last. End the list with `"me"` to say so; only after an agent with no time can
-  it be left out. `"no"` can't be listed: a question isn't a yes or no, so dismiss one you won't
-  answer.
-- An agent listed with no time, as `"lead"`, is asked for as long as it runs. One that hangs, is out
-  of quota, or was started again with a fresh conversation keeps the question waiting, so give a time
-  where that matters.
-- `[questions.review]` is for questions named `review` (`--name review`) and replaces the general list
-  for them. The agent that asks picks the name, so treat it as a hint, not a check.
-- When you gave the task yourself, `lead` is you: you are asked at once, and nobody listed after it
-  gets the question, also while you are away. The same goes for an agent that has no task, or no
-  longer has one because its lead closed.
-- A name means whichever agent has it when its turn comes.
-
-**It changes nothing until you confirm it.** Agents can write this file too, so open Settings in a
-paired browser and press **Read and confirm** under Who is asked. The sheet says in words what the
-list means. Bazhen notices a new or changed file within half a minute, without a restart.
-
-- What you confirmed holds for the requests and questions that come after it, also once the file is
-  edited, wrong or deleted. **Use the default**, in Settings, goes back to what holds with no file.
-  A request or a question that is open already keeps the list it came under.
-- A file with anything in it that Bazhen can't do is refused whole, and Settings names the key.
-  A permission request can be listed for nobody but you, and a project can't have a list of its
-  own.
-- If you confirmed a `notify` program, it runs at once when no Bazhen page is in sight. While one is,
-  it waits for up to 5 minutes, so with a shorter time than that it may not run at all.
 
 ## Programs you confirm
 
@@ -897,9 +849,7 @@ never given another task: send it a message, or start a new agent on the new wor
 | `bazhen agents wait <agent> idle\|ready\|ended\|<state>`                           | Wait until the agent is idle, running, closed or failed, or in a lifecycle state                 |
 | `bazhen agents send <agent> <text>\|--file …`                                      | Message an agent; inside an agent, also itself, as a note                                        |
 | `bazhen agents send <agent> <text> --reply`                                        | Inside an agent: send, then wait for that agent's reply                                          |
-| `bazhen inbox escalate <question> [--name …] [--task …]`                           | Inside an agent: ask whoever gave it the task, an agent first and then you                       |
-| `bazhen inbox answer <question> <text>`                                            | Inside an agent: answer a question another agent asked it                                        |
-| `bazhen inbox pass <question> <agent>\|me`                                         | Inside an agent: pass a question it was asked to another agent, or to you                        |
+| `bazhen inbox escalate <question>`                                                 | Inside an agent: ask you a question                                                              |
 
 `<task>` is a task's short id, as `LK-214`, in capitals or not, or its long one. Each task gets one
 when it is made, however it is made, and keeps it: its project's letters, taken from the project's
@@ -912,22 +862,13 @@ a name, unique among those not closed or failed: the one it was launched with (`
 is never given twice. A project of 1 to 4 letters gives `<project>-agent-<n>` instead, so that no
 such name is also a task's short id. An agent started on a task is named by the task's short id
 alone, as `LK-214`: while another agent has that name, the task can't be started until you close
-that one or rename it. No new agent can be named `me`, `lead`, `no` or `approver`, whatever the
-case, as they mean something else in `answers.toml`; one that has such a name keeps it. Claude Code
-shows it as its session's name, which keeps the old one after a rename until the agent next starts.
-Mail stays with the agent's id, which a rename doesn't change. The `@` is no part of a name: one
-typed before a name you give an agent is dropped.
+that one or rename it. Claude Code shows it as its session's name, which keeps the old one after a
+rename until the agent next starts. Mail stays with the agent's id, which a rename doesn't change.
+The `@` is no part of a name: one typed before a name you give an agent is dropped.
 
-An agent's question goes to whoever gave it the task, unless your
-[lists](#who-is-asked) say otherwise. When that is another agent, it gets the
-question as mail and has 15 minutes to answer; then, or as soon as that agent closes, the question
-shows in your inbox too, and the first answer counts. It goes to you at once when you gave the task,
-when the agent is on several tasks and names none, or when the one to ask is the agent itself, one
-it started or one it ever gave work, directly or through others. The agent asked can also pass the
-question on. With `me` it reaches you at once, and that agent may still answer. With another agent,
-that one answers instead, in the time that was left; never the asker, nor one it started or ever gave
-work. An agent the asker gave work since can pass the question only to you. `me` always means you
-here: an agent of that name is given as `@me`, or by its id.
+An agent's question to you, with `bazhen inbox escalate`, is in your inbox at once, and your answer
+reaches it as a message. What it asks another agent, such as the one that gave it the task, is an
+ordinary message.
 
 An agent whose turn is over is woken by its mail: the answer to a question it escalated, word that
 you dismissed that question or opened it again, another agent's message, or a note it sends itself.
@@ -940,25 +881,25 @@ always does, as it must run outside the sandbox, and in `readOnly` it can't set 
 of hours are untried.
 
 A Claude Code agent runs `bazhen agents list`, `agents whoami`, `agents rename`, `agents send`,
-`agents wait`, `agents close`, every `bazhen tasks` verb, `bazhen inbox escalate`, `inbox answer`,
-`inbox pass` and `bazhen roles` without a permission prompt: the settings it starts with allow them,
-beside your own, and the daemon decides what each agent may do with them: it closes only an agent it
-launched, and with no option. Other `bazhen` commands still ask, the other `agents` verbs among
-them, and so does one given a file to read (`--file`, `--brief-file`).
-That prompt is a match on the command's text, which a quoted spelling can slip past, so the CLI
-holds the line itself: an agent's file is read only from under the directory it was launched in,
-judged by where the file the CLI opened lies, not by the path it was named by. Only the exact path
-`/dev/stdin` is exempt; other text goes in quotes. For the same reason, an agent launches agents
-(`--launch` on `tasks create` and `tasks start`) only in its own directory or under it, judged by
-where the directory leads, and the daemon records the launch in the directory it judged. The new
-agent is in its task's project, whatever its folder is called: a task an agent makes is in that
-agent's project, or else in its parent's. For a task in no project, it is in the project of the
-agent that starts it, or, when you do, in the project whose folder it starts in or under. You, outside any agent, read a file from
-anywhere. An agent that messages another with Claude Code's own SendMessage instead of `bazhen
-agents send` shows the message on both agents' pages, as sent and with delivery not tracked: Bazhen
-sees it leave, never arrive. It is matched to the agent whose session answers to the name it was
-sent to, the name that agent was last started with. The web app lists both kinds under Agent
-messages in an agent's Details, with what Bazhen told it, but not what you sent it.
+`agents wait`, `agents close`, every `bazhen tasks` verb, `bazhen inbox escalate` and `bazhen roles`
+without a permission prompt: the settings it starts with allow them, beside your own, and the daemon
+decides what each agent may do with them: it closes only an agent it launched, and with no option.
+Other `bazhen` commands still ask, the other `agents` verbs among them, and so does one given a file
+to read (`--file`, `--brief-file`). That prompt is a match on the command's text, which a quoted
+spelling can slip past, so the CLI holds the line itself: an agent's file is read only from under
+the directory it was launched in, judged by where the file the CLI opened lies, not by the path it
+was named by. Only the exact path `/dev/stdin` is exempt; other text goes in quotes. For the same
+reason, an agent launches agents (`--launch` on `tasks create` and `tasks start`) only in its own
+directory or under it, judged by where the directory leads, and the daemon records the launch in the
+directory it judged. The new agent is in its task's project, whatever its folder is called: a task
+an agent makes is in that agent's project, or else in its parent's. For a task in no project, it is
+in the project of the agent that starts it, or, when you do, in the project whose folder it starts
+in or under. You, outside any agent, read a file from anywhere. An agent that messages another with
+Claude Code's own SendMessage instead of `bazhen agents send` shows the message on both agents'
+pages, as sent and with delivery not tracked: Bazhen sees it leave, never arrive. It is matched to
+the agent whose session answers to the name it was sent to, the name that agent was last started
+with. The web app lists both kinds under Agent messages in an agent's Details, with what Bazhen told
+it, but not what you sent it.
 
 A Codex agent calls the same verbs as tools (`agents_list`, `tasks_start`, …) of `bazhen mcp`, an
 MCP server Bazhen gives each of its threads: a command in Codex's `workspace-write` sandbox can't

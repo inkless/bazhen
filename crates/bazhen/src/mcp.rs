@@ -194,7 +194,7 @@ struct Spec {
 
 /// Each tool's name, description and arguments, and the words after them its verb always takes:
 /// each verb's own arguments, less what names a file.
-const SPECS: [(&str, &str, &[Param], &[&str]); 21] = [
+const SPECS: [(&str, &str, &[Param], &[&str]); 19] = [
     (
         "agents_list",
         "List the agents Bazhen runs.",
@@ -368,52 +368,13 @@ const SPECS: [(&str, &str, &[Param], &[&str]); 21] = [
     ),
     (
         "inbox_escalate",
-        "Ask a question of whoever gave you the task, or the agents the human listed for it; the \
-             human is asked last, unless an agent answers.",
-        &[
-            word(
-                "question",
-                Text,
-                true,
-                "what to ask, in at most 500 characters",
-            ),
-            option("name", Text, false, "a word for what you ask, as plan"),
-            option("task", Text, false, "the task it is about"),
-        ],
-        &[],
-    ),
-    (
-        "inbox_answer",
-        "Answer a question another agent asked you.",
-        &[
-            word(
-                "question",
-                Text,
-                true,
-                "the question's id, as its message gives it",
-            ),
-            word("text", Text, true, "your answer"),
-        ],
-        &[],
-    ),
-    (
-        "inbox_pass",
-        "Pass a question another agent asked you to the human, or to an agent, which answers it \
-             instead of you.",
-        &[
-            word(
-                "question",
-                Text,
-                true,
-                "the question's id, as its message gives it",
-            ),
-            word(
-                "to",
-                Text,
-                true,
-                "me for the human, or an agent's name or id; an agent named me as @me, or by its id",
-            ),
-        ],
+        "Ask the human a question. To ask another agent, send it a message.",
+        &[word(
+            "question",
+            Text,
+            true,
+            "what to ask, in at most 500 characters",
+        )],
         &[],
     ),
     ("roles_list", "List the roles an agent can have.", &[], &[]),

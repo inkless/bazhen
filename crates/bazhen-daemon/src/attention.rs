@@ -335,7 +335,7 @@ async fn unanswered(
     if !approvals.held(attention) {
         return Err(refused());
     }
-    let words = crate::answers::nobody_answered_in(time);
+    let words = crate::deny_after::nobody_answered_in(time);
     let (deny, why) = (ApprovalDecision::Deny, Some(Why::Daemon(&words)));
     let deciding = Deciding::on(shared, agents, attention, deny, why).await?;
     shared

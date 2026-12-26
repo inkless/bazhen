@@ -31,7 +31,7 @@ const AT_ONCE: usize = 4;
 /// The most of the user's file, in bytes: it is one argument of the command.
 const RULES_MAX: u64 = 64 * 1024;
 /// The user's file, from the config folder.
-const FILE: &str = "prompts/approver.md";
+pub(crate) const FILE: &str = "prompts/approver.md";
 const SHIPPED: &str = include_str!("../../config/prompts/approver.md");
 
 pub(crate) struct Own {

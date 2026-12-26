@@ -5,8 +5,7 @@
       "fields": {
         "problem": null,
         "mayAct": true,
-        "asked": "You are asked. After 30 minutes the answer is no.",
-        "askedFile": "~/.config/bazhen/answers.toml"
+        "approverFile": "~/.config/bazhen/prompts/approver.md"
       },
       "lists": {
         "programs": [
@@ -74,14 +73,6 @@
             "file": "/srv/f",
             "timeLimitSeconds": 10,
             "confirmation": null
-          },
-          {
-            "id": "answers.toml",
-            "state": "unconfirmed",
-            "problem": null,
-            "file": "~/.config/bazhen/answers.toml",
-            "timeLimitSeconds": null,
-            "confirmation": null
           }
         ],
         "changes": [
@@ -114,8 +105,7 @@
     "wire": {
       "fields": {
         "problem": "programs is a table: write [programs.<name>]",
-        "asked": null,
-        "askedFile": null
+        "approverFile": null
       },
       "lists": {
         "programs": [],

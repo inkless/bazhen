@@ -31,8 +31,8 @@ use jiff::Timestamp;
 use tokio::sync::oneshot;
 use tokio_util::sync::{CancellationToken, DropGuard};
 
-use crate::answers::Clock;
 use crate::channel::rpc::{RequestId, Rpc};
+use crate::deny_after::Clock;
 use crate::writer::Writer;
 
 /// The most tool calls an agent's started list keeps, the oldest going first: a call is only

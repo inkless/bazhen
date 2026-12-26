@@ -20,14 +20,12 @@
       "now": {
         "file": "~/bin/alert",
         "timeLimitSeconds": 20,
-        "text": "#!/bin/sh\ncat\n",
-        "means": null
+        "text": "#!/bin/sh\ncat\n"
       },
       "confirmed": {
         "file": "/srv/alert",
         "timeLimitSeconds": 10,
-        "text": "#!/bin/sh\n",
-        "means": null
+        "text": "#!/bin/sh\n"
       }
     }
   },
@@ -43,25 +41,6 @@
       },
       "confirmed": null,
       "altered": true
-    }
-  },
-  {
-    "name": "the list of who is asked",
-    "wire": {
-      "name": "answers.toml",
-      "digest": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
-      "now": {
-        "file": "~/.config/bazhen/answers.toml",
-        "timeLimitSeconds": 0,
-        "text": "[permissions]\nask = [\"me for 2h\", \"no\"]\n",
-        "means": "You are asked. After 2 hours the answer is no."
-      },
-      "confirmed": {
-        "file": "~/.config/bazhen/answers.toml",
-        "timeLimitSeconds": 0,
-        "text": "[permissions]\nask = [\"me\"]\n",
-        "means": "You are asked until you answer."
-      }
     }
   },
   {

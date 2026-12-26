@@ -21,15 +21,6 @@ export const programRow = (more: Partial<ProgramRow> = {}): ProgramRow => ({
   ...more,
 });
 
-/** The list of who is asked. */
-export const listRow = (more: Partial<ProgramRow> = {}): ProgramRow =>
-  programRow({
-    id: "answers.toml",
-    file: "~/.config/bazhen/answers.toml",
-    timeLimitSeconds: null,
-    ...more,
-  });
-
 export const changeRow = (more: Partial<ProgramChangeRow> = {}): ProgramChangeRow => ({
   id: "1",
   name: "notify",
@@ -43,15 +34,6 @@ export const programText = (text: string) => ({
   file: "~/bin/notify",
   timeLimitSeconds: 10,
   text,
-  means: null,
-});
-
-/** A list of who is asked, whose `text` means what `means` says. */
-export const listText = (text: string, means: string) => ({
-  file: "~/.config/bazhen/answers.toml",
-  timeLimitSeconds: 0,
-  text,
-  means,
 });
 
 export const programOffer = (more: Partial<ProgramOffer> = {}): ProgramOffer => ({
@@ -63,20 +45,13 @@ export const programOffer = (more: Partial<ProgramOffer> = {}): ProgramOffer => 
   ...more,
 });
 
-/** Who is asked with no list confirmed. */
-export const ASKED = "You are asked. After 30 minutes the answer is no.";
-
 /** The view of `programs`, as the daemon serves it. */
 export const programsBody = (
   programs: readonly ProgramRow[],
   changes: readonly ProgramChangeRow[] = [],
-  {
-    problem = null,
-    mayAct = true,
-    asked = null,
-  }: { problem?: string | null; mayAct?: boolean; asked?: string | null } = {},
+  { problem = null, mayAct = true }: { problem?: string | null; mayAct?: boolean } = {},
 ) => ({
-  fields: { problem, mayAct, asked, askedFile: "~/.config/bazhen/answers.toml" },
+  fields: { problem, mayAct, approverFile: "~/.config/bazhen/prompts/approver.md" },
   lists: { programs: programs.map((row) => ({ ...row })), changes: changes.map((c) => ({ ...c })) },
 });
 

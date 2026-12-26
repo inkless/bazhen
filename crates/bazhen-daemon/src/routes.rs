@@ -34,6 +34,7 @@ use crate::callers;
 use crate::events::{self, Streaming};
 use crate::guard::{self, Allowlists, Arrival, Refusal};
 use crate::heartbeat::{HEARTBEAT, Heartbeat};
+use crate::in_force::Live;
 use crate::keys::Keys;
 use crate::layer::Routes;
 use crate::paired::{self, Gated, Pairing, Viewer};
@@ -128,6 +129,8 @@ pub(crate) struct Shared {
     pub(crate) reminders: Arc<crate::reminders::Reminders>,
     /// The user's key bindings, once a config directory is given.
     pub(crate) keys: Arc<Keys>,
+    /// The settings that count as soon as the config file is applied.
+    pub(crate) live: Live,
     /// The programs the human named and confirmed.
     pub(crate) programs: Arc<Programs>,
     /// What applies the config file, where this daemon runs terminals.
@@ -183,6 +186,7 @@ impl Shared {
             on_items: crate::layer::OnItems::default(),
             reminders: Arc::default(),
             keys: Arc::new(Keys::new(None)),
+            live: Live::default(),
             programs: Arc::default(),
             applier: None,
             own: None,
@@ -197,6 +201,12 @@ impl Shared {
             layer_waits: crate::layer::WaitKinds::default(),
             agent_open: Arc::from([]),
         }
+    }
+
+    /// The same, going by the settings in `live`.
+    pub(crate) fn with_live(mut self, live: Live) -> Self {
+        self.live = live;
+        self
     }
 
     /// The same, judging the layers' kinds of wait, `waits`.
@@ -2698,7 +2708,6 @@ mod tests {
         let answered = [
             rename(LEAD, "t", "PEER"),
             rename(LEAD, "x", "-x"),
-            rename(LEAD, "m", "Me"),
             rename(gone, "u", "x"),
             rename("nobody", "v", "x"),
             rename(LEAD, "k", "other"),
@@ -2716,14 +2725,6 @@ mod tests {
                     400,
                     json!("invalid_request"),
                     json!("not an agent's name: -x at line 1 column 34")
-                ),
-                (
-                    400,
-                    json!("invalid_request"),
-                    json!(
-                        "no agent can be named me: it has a meaning of its own in answers.toml; \
-                         pick another name"
-                    )
                 ),
                 (404, json!("not_found"), json!(format!("no agent {gone}"))),
                 (

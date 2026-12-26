@@ -1,7 +1,6 @@
 //! The programs' routes, over HTTP alone: what is confirmed is what a paired device read, so
 //! confirming, stopping and trying one are a paired device's, and its text is only the human's.
-//! `answers.toml` is confirmed and stopped by them too, under that name. The approver's switch is
-//! here too, on both listeners.
+//! The approver's switch is here too, on both listeners.
 
 use axum::body::Bytes;
 use axum::extract::State;
@@ -21,14 +20,11 @@ use crate::routes::{PathId, Shared, fail, internal};
 
 fn refusal(err: &ProgramError) -> Response {
     let (status, code) = match err {
-        ProgramError::Unknown(_) | ProgramError::NoList => {
-            (StatusCode::NOT_FOUND, ErrorCode::NotFound)
-        }
+        ProgramError::Unknown(_) => (StatusCode::NOT_FOUND, ErrorCode::NotFound),
         ProgramError::Unusable { .. }
         | ProgramError::Changed(_)
         | ProgramError::NotConfirmed(_)
         | ProgramError::Altered(_)
-        | ProgramError::NotAProgram(_)
         | ProgramError::Running(_) => (StatusCode::CONFLICT, ErrorCode::Conflict),
         ProgramError::NotPaired(_) => (StatusCode::FORBIDDEN, ErrorCode::Forbidden),
         ProgramError::Stopping => (StatusCode::SERVICE_UNAVAILABLE, ErrorCode::Unavailable),

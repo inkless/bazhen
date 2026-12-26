@@ -111,7 +111,7 @@ orphaned() {
 # hook gives up at once.
 case "$1" in
   wait) limit=82800 ;;
-  PermissionRequest) limit=84600 ;;
+  PermissionRequest) limit=1814400 ;;
   # PostToolUse runs on every tool call, and a fold it misses waits for a wake.
   PostToolUse) limit=2 ;;
   *) limit=600 ;;

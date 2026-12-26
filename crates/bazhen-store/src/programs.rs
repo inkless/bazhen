@@ -1,12 +1,10 @@
 //! The programs paired devices confirmed: what runs under each name until a device confirms
 //! another or stops it. A row is never changed, so each confirmation stays for the human to see,
-//! and each opens a notice in the same transaction. A program that keeps failing opens one too. The
-//! list of who is asked is kept as they are, under its file's name, which can't be a program's.
+//! and each opens a notice in the same transaction. A program that keeps failing opens one too.
 
 use bazhen_protocol::events::NoticeOpened;
 use bazhen_protocol::ids::{DeviceId, NoticeId};
 use bazhen_protocol::notices::{ASKED_CHANGED, PROGRAM_CONFIRMED, PROGRAM_FAILED, PROGRAM_STOPPED};
-use bazhen_protocol::programs::is_program_name;
 use bazhen_protocol::time::timestamp_ms;
 use rusqlite::{OptionalExtension, Row};
 
@@ -199,12 +197,7 @@ fn record(
         Some(_) => (PROGRAM_CONFIRMED, "confirmed"),
         None => (PROGRAM_STOPPED, "stopped"),
     };
-    // What `answers.toml` changes, the default takes back: "stopped" could read as asking no more.
-    let (kind, change) = match text {
-        _ if is_program_name(&of.name) => (kind, format!("The program {} was {done}", of.name)),
-        Some(_) => (ASKED_CHANGED, format!("{} was confirmed", of.name)),
-        None => (ASKED_CHANGED, "The default was set again".to_owned()),
-    };
+    let change = format!("The program {} was {done}", of.name);
     tell(w, kind, &change, &by, &now)?;
     Ok(())
 }
@@ -483,27 +476,6 @@ mod tests {
                 ),
             ]
         );
-    }
-
-    #[test]
-    fn a_change_of_the_list_of_who_is_asked_opens_a_notice_of_its_own_kind() {
-        let dir = TempDir::new("programs-list-notice");
-        let mut store = Store::open(&dir.db("a.db")).unwrap();
-        let phone = paired(&mut store, "Phone");
-        let list = Confirmation {
-            name: "answers.toml".to_owned(),
-            ..alert("one")
-        };
-        store.confirm_program(&list, &phone).unwrap();
-        store.stop_program("answers.toml", &phone).unwrap();
-        let said = ["answers.toml was confirmed", "The default was set again"].map(|change| {
-            (
-                "asked_changed".to_owned(),
-                "open".to_owned(),
-                format!("{change} on a device paired less than a minute ago: Phone"),
-            )
-        });
-        assert_eq!(notices(&store), said);
     }
 
     #[test]

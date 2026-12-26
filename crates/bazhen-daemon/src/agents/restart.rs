@@ -839,8 +839,7 @@ pub(crate) mod tests {
 
     use super::*;
     use crate::agents::tests::{
-        Fixture, Setup, behind_gateway, gateway, gateway_digest, request, setup_with, stubbed,
-        through_gateway,
+        Fixture, behind_gateway, gateway, gateway_digest, request, stubbed, through_gateway,
     };
     use crate::launchers::Launchers;
     use crate::testing::runtime;
@@ -1289,71 +1288,6 @@ pub(crate) mod tests {
         assert_eq!(
             (respawned, relaunched, then, found(&f, &agent).state),
             (409, 409, AgentState::Exited, AgentState::Lost)
-        );
-    }
-
-    /// `agent` renamed `lead`, as one that had the name before lists had the word has it.
-    fn named_as_the_word(f: &Fixture, agent: &AgentId) {
-        let rename = bazhen_store::Rename {
-            key: "name".to_owned(),
-            caller: None,
-            agent: agent.clone(),
-            name: "lead".to_owned(),
-            refused: None,
-        };
-        runtime()
-            .block_on(f.store.run(move |store| store.rename_agent(&rename)))
-            .unwrap()
-            .unwrap();
-    }
-
-    /// An agent's daemon whose lists of who is asked have the word `lead`, on `stub`.
-    fn with_the_word(stub: &StubHarness) -> Fixture {
-        setup_with(Setup {
-            harnesses: stub.served_as(bazhen_protocol::agents::HarnessId::ClaudeCode),
-            asked: Some(crate::answers::testing::QUESTIONS),
-            ..Setup::default()
-        })
-    }
-
-    fn name_of(f: &Fixture, agent: &AgentId) -> Option<String> {
-        let reader = f.store.reader().unwrap();
-        let (name, _) = reader
-            .reads()
-            .agent_name_and_state(agent.as_str())
-            .unwrap()?;
-        name
-    }
-
-    #[test]
-    #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-    fn starts_an_exited_agent_named_as_a_word_of_the_lists_again_under_its_name() {
-        bazhen_test_signal::require_sandbox().unwrap();
-        let (f, agent, generation) = exited_on(with_the_word(&StubHarness::new(pull()).resuming()));
-        named_as_the_word(&f, &agent);
-        let req = respawning("r-1", generation);
-        let again = f
-            .agents
-            .respawn(agent.as_str(), &req, recording(&f, &Calls::default()));
-        runtime().block_on(again).unwrap();
-        assert_eq!(
-            (name_of(&f, &agent), respawned(&f).len()),
-            (Some("lead".to_owned()), 1)
-        );
-    }
-
-    #[test]
-    fn relaunches_a_lost_agent_named_as_a_word_of_the_lists_under_its_name() {
-        let (f, agent, generation) = lost_on(with_the_word(&StubHarness::new(pull()).resuming()));
-        named_as_the_word(&f, &agent);
-        let req = relaunching("r-1", generation, None);
-        let again = f
-            .agents
-            .relaunch(agent.as_str(), &req, recording(&f, &Calls::default()));
-        runtime().block_on(again).unwrap();
-        assert_eq!(
-            (name_of(&f, &agent), created(&f, &agent).is_some()),
-            (Some("lead".to_owned()), true)
         );
     }
 

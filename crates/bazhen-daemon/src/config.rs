@@ -15,6 +15,7 @@ mod fixture;
 
 use std::collections::BTreeMap;
 use std::path::Path;
+use std::time::Duration;
 
 use bazhen_client::paths::{self, Inputs, Paths};
 use bazhen_client::{Unread, read_regular};
@@ -94,6 +95,9 @@ pub struct Config {
     /// The commands of the user's own that agents can be started through.
     pub launchers: NamedLaunchers,
     pub approver: ApproverSettings,
+    /// `permissions.deny_after_minutes`: how long the human is asked about a permission request
+    /// before the answer is no. None, and they are asked until they answer.
+    pub deny_after: Option<Duration>,
 }
 
 /// `[approver]`: how the automatic approver asks Claude Code.
@@ -257,6 +261,8 @@ pub struct FileConfig {
     pub launchers: NamedLaunchers,
     /// `[approver]`.
     pub approver: ApproverSettings,
+    /// `permissions.deny_after_minutes`.
+    pub deny_after_minutes: Option<u32>,
 }
 
 /// A configuration the daemon can't start with; the message names the file or variable, and the
@@ -282,6 +288,8 @@ const DEFAULT_START_DEADLINE_SECONDS: u64 = 60;
 const DEFAULT_QUIET_AFTER_MS: u64 = 20 * 60 * 1000;
 /// The most history a holder keeps, as `HOLDER_MAX_HISTORY_LINES` in packages/protocol.
 const HOLDER_MAX_HISTORY_LINES: u32 = 100_000;
+/// 21 hours: well under the time a harness's hook is held for.
+const DENY_AFTER_MINUTES_MAX: u32 = 21 * 60;
 const CONFIG_FILE: &str = "config.toml";
 
 /// Why `web.listen = "lan"`, `web.lan_port` and `web.lan_allow` are refused, after the key: this
@@ -474,6 +482,9 @@ pub fn resolve_config(
         programs: file.programs.clone(),
         launchers: file.launchers.clone(),
         approver: file.approver.clone(),
+        deny_after: file
+            .deny_after_minutes
+            .map(|minutes| Duration::from_mins(minutes.into())),
     })
 }
 
@@ -632,6 +643,8 @@ impl OriginsFrom {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use bazhen_client::paths::{self, Inputs};
 
     use super::{
@@ -1096,6 +1109,37 @@ mod tests {
         for (body, key) in refused {
             let why = read(body).unwrap_err().0;
             assert!(why.contains(key), "{body}: {why}");
+        }
+    }
+
+    #[test]
+    fn denies_a_request_after_the_minutes_set_up_to_21_hours_and_never_where_none_are() {
+        let read = |body: &str| {
+            let file = parse_config(
+                "/c/config.toml",
+                format!("[permissions]\n{body}").as_bytes(),
+            )?;
+            resolve_config(&file, NO_ENV).map(|config| config.deny_after)
+        };
+        let after = |minutes| Ok(Some(Duration::from_mins(minutes)));
+        assert_eq!(
+            ["", "deny_after_minutes = 1", "deny_after_minutes = 1260"].map(read),
+            [Ok(None), after(1), after(1260)]
+        );
+        for (body, why) in [
+            ("deny_after_minutes = 0", ".deny_after_minutes: Too small"),
+            ("deny_after_minutes = 1261", ".deny_after_minutes: Too big"),
+            (
+                "deny_after_minutes = \"30m\"",
+                ".deny_after_minutes: Invalid",
+            ),
+            ("ask = [\"me\"]", ": Unrecognized key: \"ask\""),
+        ] {
+            let said = read(body).unwrap_err().0;
+            assert!(
+                said.contains(&format!("permissions{why}")),
+                "{body}: {said}"
+            );
         }
     }
 

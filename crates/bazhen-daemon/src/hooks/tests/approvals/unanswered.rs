@@ -49,8 +49,9 @@ fn message(reply: Option<(String, String)>) -> Option<String> {
 }
 
 #[test]
-fn refuses_a_request_nobody_answered_in_30_minutes_and_tells_its_agent_what_to_do_instead() {
+fn refuses_a_request_nobody_answered_in_the_time_set_and_tells_its_agent_what_to_do_instead() {
     let f = fixture();
+    f.deny_after(30);
     let (early, told, late) = paused().block_on(async {
         let (held, id) = asked(&f, event(call("ls", None), "PermissionRequest", None)).await;
         tokio::time::sleep(JUST_SHORT).await;
@@ -75,6 +76,7 @@ fn refuses_a_request_nobody_answered_in_30_minutes_and_tells_its_agent_what_to_d
 #[test]
 fn leaves_alone_a_request_that_was_answered_in_its_terminal_first() {
     let f = fixture();
+    f.deny_after(30);
     runtime().block_on(async {
         let started = event(call("ls", None), "PreToolUse", Some("toolu_1"));
         posted(&f, "PreToolUse", &started).await;
@@ -87,12 +89,11 @@ fn leaves_alone_a_request_that_was_answered_in_its_terminal_first() {
 }
 
 #[test]
-fn asks_with_no_limit_where_the_confirmed_list_gives_none() {
+fn asks_for_as_long_as_it_takes_where_no_time_is_set() {
     let f = fixture();
-    f.asks(r#"["me"]"#);
     let open = runtime().block_on(async {
         let (held, _) = asked(&f, event(call("ls", None), "PermissionRequest", None)).await;
-        passed(&f, TIME * 2).await;
+        passed(&f, Duration::from_hours(21)).await;
         let open = (open_items(&f).len(), held.is_finished());
         held.abort();
         open
@@ -101,15 +102,16 @@ fn asks_with_no_limit_where_the_confirmed_list_gives_none() {
 }
 
 #[test]
-fn refuses_after_the_time_the_confirmed_list_gives() {
+fn keeps_to_the_time_that_was_set_as_the_request_came() {
     let f = fixture();
-    f.asks(r#"["me for 45m", "no"]"#);
+    f.deny_after(45);
     let (at_30, told) = paused().block_on(async {
         let (held, _) = asked(&f, event(call("ls", None), "PermissionRequest", None)).await;
+        f.deny_after(None);
         tokio::time::sleep(TIME).await;
         let at_30 = open_items(&f).len();
         tokio::time::sleep(Duration::from_mins(15)).await;
-        (at_30, message(reply(held).await))
+        (at_30, message(refused(&f, held).await))
     });
     let told = told.unwrap_or_default();
     assert_eq!((at_30, reasons(&f)), (1, vec!["timed_out".to_owned()]));
@@ -122,6 +124,7 @@ fn refuses_after_the_time_the_confirmed_list_gives() {
 #[test]
 fn says_when_an_answer_becomes_no_only_while_a_no_can_reach_what_asked() {
     let f = fixture();
+    f.deny_after(30);
     let (hooks, agent) = (&f.shared.hooks, &f.agent);
     let inbox = Inbox(Arc::clone(&hooks.approvals), f.shared.store.kinds());
     let minutes: Vec<Option<i64>> = runtime().block_on(async {

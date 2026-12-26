@@ -6,10 +6,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { fakeSubjects } from "../../subjects/subjects.fixture.ts";
 import { Programs } from "./Programs.tsx";
 import {
-  ASKED,
   CONFIRMATION,
   changeRow,
-  listRow,
   programRow,
   programsBody,
   refused,
@@ -87,70 +85,6 @@ describe("the programs in Settings", () => {
       "Try, gone",
       "Stop, gone",
     ]);
-  });
-
-  it("draws the list of who is asked apart from the programs, with what holds now and no Try", async () => {
-    const list = listRow({ state: "changed", confirmation: CONFIRMATION });
-    const changes = [changeRow({ name: "answers.toml" }), changeRow()];
-    await open(programsBody([list, confirmed], changes, { asked: ASKED }));
-    const sections = [...document.querySelectorAll("section")].map((section) => [
-      section.querySelector("h2")?.textContent,
-      section.textContent?.includes(ASKED),
-      [...section.querySelectorAll("button")].map((b) => b.getAttribute("aria-label")),
-      [...section.querySelectorAll("summary")].map((s) => s.textContent?.split(" ")[0]),
-    ]);
-    expect(sections).toEqual([
-      [
-        "Who is asked",
-        true,
-        ["Read the change, answers.toml", "Use the default, answers.toml"],
-        ["answers.toml"],
-      ],
-      ["Programs", false, ["Read, notify", "Try, notify", "Stop, notify"], ["notify"]],
-    ]);
-  });
-
-  it("names the default, not a stop, wherever a confirmed list is taken back", async () => {
-    const list = listRow({ state: "confirmed", confirmation: CONFIRMATION });
-    const changes = [changeRow({ name: "answers.toml", stopped: true })];
-    await open(programsBody([list], changes, { asked: ASKED }), lost);
-    await press("Use the default, answers.toml");
-    expect(alerts()).toEqual([
-      "It isn't known whether the default is used: couldn't reach the daemon",
-    ]);
-    const said = String(document.querySelector("section")?.textContent);
-    expect([
-      said.includes("press Use the default, then run"),
-      said.includes("Default used again on Phone"),
-      /stop/i.test(said),
-      said.split("~/.config/bazhen/answers.toml").length - 1,
-    ]).toEqual([true, true, false, 1]);
-  });
-
-  it("says who is asked and which file changes that, where there is no such file yet", async () => {
-    await open(programsBody([], [], { asked: ASKED }));
-    const said = [...document.querySelectorAll("p")].map((el) => el.textContent);
-    expect([said, buttons()]).toEqual([
-      [
-        "What happens when an agent asks for permission.",
-        ASKED,
-        "To change it, write ~/.config/bazhen/answers.toml, then confirm it here. Bazhen's README says how.",
-      ],
-      [],
-    ]);
-  });
-
-  it("asks a browser that isn't paired to pair once, above both", async () => {
-    await open(programsBody([listRow(), confirmed], [], { mayAct: false }));
-    expect(buttons()).toEqual(["Pair this browser", "Read, answers.toml", "Read, notify"]);
-  });
-
-  it("asks it once too where there is no list, and not at all with nothing to confirm", async () => {
-    const asked = { mayAct: false, asked: ASKED };
-    const { serve } = await open(programsBody([confirmed], [], asked));
-    const one = buttons();
-    serve(programsBody([], [], asked));
-    expect([one, buttons()]).toEqual([["Pair this browser", "Read, notify"], []]);
   });
 
   it("says what is wrong with the whole table", async () => {

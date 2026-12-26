@@ -6,8 +6,6 @@ use crate::config::NamedPrograms;
 use crate::in_force::InForce;
 use crate::testing::{TempDir, runtime};
 
-mod list;
-
 /// A daemon's programs over a store of their own, with a phone paired.
 struct Fixture {
     dir: TempDir,
@@ -63,7 +61,6 @@ impl Fixture {
                     .map(|(name, value)| ((*name).into(), (*value).into()))
                     .collect(),
                 origin: Some("https://bazhen.example.com".to_owned()),
-                asked: Some(crate::answers::testing::QUESTIONS),
                 tracker: TaskTracker::new(),
                 stop: CancellationToken::new(),
             },
@@ -283,7 +280,6 @@ fn a_digest_covers_the_name_the_path_the_time_limit_and_the_text() {
         file: file.to_owned(),
         time_limit_seconds,
         text: text.to_owned(),
-        means: None,
     };
     let digests: std::collections::BTreeSet<String> = [
         digest("a", &of("/f", 10, "#!x")),

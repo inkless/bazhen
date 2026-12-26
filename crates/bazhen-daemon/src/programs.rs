@@ -5,9 +5,6 @@
 //! A copy is held to its confirmed text before each run and written again where it differs. It
 //! runs under no shell, in few of the user's variables, in a process group of its own that is
 //! killed once it outlives the time limit confirmed with it.
-//!
-//! `answers.toml` is confirmed as a program is, under its file's name, which no program can have. It
-//! is never run: a permission request that opens is asked as the list a device confirmed says.
 
 use std::collections::BTreeMap;
 use std::fs::Permissions;
@@ -28,12 +25,11 @@ use tokio::process::Command;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
-use crate::answers::{ANSWERS_FILE, Answers, AskTable, Asks, parse_answers};
+use crate::approver;
 use crate::config::NamedProgram;
 use crate::devices::{sha256_hex, unprintable};
 use crate::env::Env;
 use crate::in_force::Live;
-use crate::keys::shown;
 use crate::paired::NotPaired;
 use crate::private_dir::ensure_private_dir;
 use crate::writer::Writer;
@@ -53,8 +49,6 @@ const BUSY: Duration = Duration::from_millis(200);
 pub(crate) enum ProgramError {
     #[error("config.toml names no program {0}")]
     Unknown(String),
-    #[error("there is no {ANSWERS_FILE}")]
-    NoList,
     #[error("{name} can't be confirmed: {why}")]
     Unusable { name: String, why: String },
     #[error("{0} has changed since it was shown: read it again")]
@@ -67,8 +61,6 @@ pub(crate) enum ProgramError {
     NotPaired(#[from] NotPaired),
     #[error("{0} is running already")]
     Running(String),
-    #[error("{0} isn't a program")]
-    NotAProgram(String),
     #[error("the daemon is stopping")]
     Stopping,
     #[error("{0}")]
@@ -93,7 +85,7 @@ pub(crate) fn of_the_store(err: bazhen_store::ProgramError) -> ProgramError {
 pub(crate) struct World {
     /// The user's home, which `~/` in a program's path is.
     pub(crate) home: PathBuf,
-    /// The config directory, where `answers.toml` is; none, and there is no such file.
+    /// The config directory, where the user's rules for the approver are; none, and there are none.
     pub(crate) config: Option<PathBuf>,
     /// The folder the copies are kept in.
     pub(crate) folder: PathBuf,
@@ -102,8 +94,6 @@ pub(crate) struct World {
     pub(crate) env: Env,
     /// The first of the outside addresses, which a link a program is given leads to.
     pub(crate) origin: Option<String>,
-    /// The table of `answers.toml` a layer reads.
-    pub(crate) asked: Option<AskTable>,
     pub(crate) tracker: TaskTracker,
     pub(crate) stop: CancellationToken,
 }
@@ -155,46 +145,11 @@ pub(crate) fn is_altered(confirmed: &Confirmation) -> bool {
     sha256_hex(&confirmed.text) != confirmed.sha256
 }
 
-fn text_of(confirmed: Confirmation, asked: Option<&AskTable>) -> ProgramText {
+fn text_of(confirmed: Confirmation) -> ProgramText {
     ProgramText {
-        means: means(&confirmed.name, &confirmed.text, asked),
         file: confirmed.file,
         time_limit_seconds: confirmed.time_limit_seconds,
         text: confirmed.text,
-    }
-}
-
-/// What the `text` of `name` means in words, where it is a list of who is asked that can be used.
-fn means(name: &str, text: &str, asked: Option<&AskTable>) -> Option<String> {
-    if name != ANSWERS_FILE {
-        return None;
-    }
-    let answers = parse_answers(text.as_bytes(), asked).ok()?;
-    Some(answers.in_words(asked))
-}
-
-/// Who is asked while `held` is what was confirmed of `answers.toml`, with the table `asked` a layer
-/// reads: as with no file where nothing is, or what is there can't be used.
-pub(crate) fn asks_by(held: Option<&Confirmation>, asked: Option<&AskTable>) -> Answers {
-    held.filter(|held| !is_altered(held))
-        .and_then(|held| parse_answers(held.text.as_bytes(), asked).ok())
-        .unwrap_or_default()
-}
-
-/// Whom a permission request that opens now is asked of. What was confirmed can't always be read,
-/// and the request opens all the same, as with no file.
-pub(crate) async fn asks(store: &Writer, asked: Option<&AskTable>) -> Asks {
-    let held = store
-        .run(|store| store.reads().program_in_force(ANSWERS_FILE))
-        .await
-        .map_err(|err| err.to_string())
-        .and_then(|held| held.map_err(|err| err.to_string()));
-    match held {
-        Ok(held) => asks_by(held.as_ref(), asked).permissions,
-        Err(why) => {
-            tracing::warn!("bazhen: can't read who is asked, so the default holds: {why}");
-            Asks::default()
-        }
     }
 }
 
@@ -219,19 +174,8 @@ pub(crate) fn holds_hidden(c: char) -> String {
     )
 }
 
-/// The text of what `name` names, at `path`, or why it can't be confirmed.
-fn read_as(name: &str, path: &Path, asked: Option<&AskTable>) -> Result<String, String> {
-    let text = read_text(path)?;
-    if name == ANSWERS_FILE {
-        parse_answers(text.as_bytes(), asked).map_err(|problem| problem.to_string())?;
-    } else if !text.starts_with("#!") {
-        return Err("it doesn't start with #! and what runs it".to_owned());
-    }
-    Ok(text)
-}
-
-/// The text of the file at `path`, or why it can't be confirmed: a person must be able to read all
-/// of it.
+/// The text of the program at `path`, or why it can't be confirmed: a person must be able to read
+/// all of it.
 fn read_text(path: &Path) -> Result<String, String> {
     let bytes = read_regular(path, PROGRAM_TEXT_MAX as u64).map_err(|unread| match unread {
         Unread::NotAFile => "it isn't a regular file".to_owned(),
@@ -246,6 +190,9 @@ fn read_text(path: &Path) -> Result<String, String> {
         });
     match found {
         Some((at, c)) => Err(format!("line {at} {}", holds_hidden(c))),
+        None if !text.starts_with("#!") => {
+            Err("it doesn't start with #! and what runs it".to_owned())
+        }
         None => Ok(text),
     }
 }
@@ -264,10 +211,6 @@ fn signature(path: &Path) -> String {
         ),
         Err(err) => format!("error:{}", errno_name(&err)),
     }
-}
-
-fn is_there(path: &Path) -> bool {
-    std::fs::symlink_metadata(path).is_ok()
 }
 
 /// Removes what is at `path`, with the folders in it that can't be written.
@@ -341,8 +284,7 @@ impl Programs {
         }
     }
 
-    /// What can be confirmed by each name now, or why it can't: the programs, and `answers.toml`
-    /// while it is there.
+    /// What can be confirmed by each name now, or why it can't.
     pub(crate) fn entries(&self) -> BTreeMap<String, Result<NamedProgram, String>> {
         self.read().0
     }
@@ -355,42 +297,13 @@ impl Programs {
         Option<String>,
     ) {
         let now = self.live.now();
-        let mut entries = now.programs.named.clone();
-        if let Some(list) = self.world.config.as_deref().and_then(|at| self.list(at)) {
-            entries.insert(ANSWERS_FILE.to_owned(), list);
-        }
-        (entries, now.programs.problem.clone())
+        (now.programs.named.clone(), now.programs.problem.clone())
     }
 
-    /// The `answers.toml` in the config directory `config`, if there is one, or why none can be
-    /// used: a project's own would do nothing yet.
-    fn list(&self, config: &Path) -> Option<Result<NamedProgram, String>> {
-        let projects = std::fs::read_dir(config.join("projects"));
-        let mut own: Vec<_> = projects
-            .into_iter()
-            .flatten()
-            .flatten()
-            .filter(|project| is_there(&project.path().join(ANSWERS_FILE)))
-            .map(|project| shown(None, &project.file_name().to_string_lossy()))
-            .collect();
-        own.sort();
-        if let Some(project) = own.first() {
-            return Some(Err(format!(
-                "projects/{project}/{ANSWERS_FILE}: a project can't have its own yet"
-            )));
-        }
-        is_there(&config.join(ANSWERS_FILE)).then(|| {
-            let file = self.list_file();
-            Ok(NamedProgram {
-                file: file.ok_or_else(|| "its path isn't UTF-8".to_owned())?,
-                time_limit_seconds: 0,
-            })
-        })
-    }
-
-    /// The path of `answers.toml`, whether or not it is there, under the user's home as `~/`.
-    pub(crate) fn list_file(&self) -> Option<String> {
-        let path = self.world.config.as_ref()?.join(ANSWERS_FILE);
+    /// The path of the user's rules for the approver, whether or not they are there, under the user's
+    /// home as `~/`.
+    pub(crate) fn approver_file(&self) -> Option<String> {
+        let path = self.world.config.as_ref()?.join(approver::FILE);
         let path = path.to_str()?;
         let home = self.world.home.to_str().filter(|home| !home.is_empty());
         let under = home
@@ -406,11 +319,6 @@ impl Programs {
         }
     }
 
-    /// The table of `answers.toml` a layer reads.
-    pub(crate) const fn asked(&self) -> Option<&AskTable> {
-        self.world.asked.as_ref()
-    }
-
     /// The hash of the text `program` holds now, or why it can't be confirmed; the file is read
     /// again only if it changed.
     pub(crate) fn sha256_now(&self, name: &str, program: &NamedProgram) -> Result<String, String> {
@@ -422,7 +330,7 @@ impl Programs {
         {
             return now.clone();
         }
-        let now = read_as(name, &path, self.asked()).map(|text| sha256_hex(&text));
+        let now = read_text(&path).map(|text| sha256_hex(&text));
         read.insert(name.to_owned(), (signature, now.clone()));
         now
     }
@@ -436,14 +344,10 @@ impl Programs {
         let program = self
             .entries()
             .remove(name)
-            .ok_or_else(|| match name {
-                ANSWERS_FILE => ProgramError::NoList,
-                _ => ProgramError::Unknown(name.to_owned()),
-            })?
+            .ok_or_else(|| ProgramError::Unknown(name.to_owned()))?
             .map_err(unusable)?;
-        let text = read_as(name, &self.path_of(&program.file), self.asked()).map_err(unusable)?;
+        let text = read_text(&self.path_of(&program.file)).map_err(unusable)?;
         Ok(ProgramText {
-            means: means(name, &text, self.asked()),
             file: program.file,
             time_limit_seconds: program.time_limit_seconds,
             text,
@@ -485,9 +389,7 @@ impl Programs {
         let held = self.in_force(store, name.clone()).await?;
         let altered = held.as_ref().is_some_and(is_altered);
         self.blocking(move |programs| {
-            let confirmed = held
-                .filter(|_| !altered)
-                .map(|held| text_of(held, programs.asked()));
+            let confirmed = held.filter(|_| !altered).map(text_of);
             let now = programs.now(&name)?;
             Ok(ProgramOffer {
                 digest: digest(&name, &now),
@@ -523,9 +425,7 @@ impl Programs {
                     text: now.text,
                 };
                 // Before the row, so no row is ever without its copy.
-                if confirmed.name != ANSWERS_FILE {
-                    programs.copy(&confirmed)?;
-                }
+                programs.copy(&confirmed)?;
                 Ok(confirmed)
             })
             .await?;
@@ -558,9 +458,6 @@ impl Programs {
         store: &Writer,
         name: String,
     ) -> Result<TryProgramResponse, ProgramError> {
-        if name == ANSWERS_FILE {
-            return Err(ProgramError::NotAProgram(name));
-        }
         let turn = self
             .turn(&name)
             .try_lock_owned()
@@ -671,7 +568,7 @@ impl Programs {
         let folder = self
             .world
             .folder
-            .join(digest(&confirmed.name, &text_of(confirmed.clone(), None)));
+            .join(digest(&confirmed.name, &text_of(confirmed.clone())));
         // The copy keeps the file's name: an interpreter may choose by its extension.
         let name = Path::new(&confirmed.file)
             .file_name()

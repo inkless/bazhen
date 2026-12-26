@@ -183,20 +183,6 @@ const VERBS: &[(&[&str], Set)] = &[
         )?;
         Ok(())
     }),
-    (&["inbox", "answer", "attn_1", "Yes."], |d| {
-        d.answer::<tasks::TaskCommandResponse>(
-            "POST /v1/escalations/attn_1/answer",
-            json!({ "eventIds": [] }),
-        )?;
-        Ok(())
-    }),
-    (&["inbox", "pass", "attn_1", "me"], |d| {
-        d.answer::<tasks::TaskCommandResponse>(
-            "POST /v1/escalations/attn_1/pass",
-            json!({ "eventIds": [] }),
-        )?;
-        Ok(())
-    }),
     (
         &[
             "tasks", "create", "--title", "t", "--brief", "b", "--launch", "codex",

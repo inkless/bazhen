@@ -50,6 +50,6 @@
     "VIEW_SUBS_PER_SOCKET": 64,
     "VISIBILITY_HEARTBEAT_MS": 30000
   },
-  "reason": "An escalation is asked first of the agent that gave its asker the task, and raises no item in the human's inbox until that agent's time is over or it closes; one over 500 characters is refused, where a build before cut it.",
-  "revision": 9
+  "reason": "An escalation goes to the human at once, never to another agent first, so no agent answers one or passes it on.",
+  "revision": 10
 }

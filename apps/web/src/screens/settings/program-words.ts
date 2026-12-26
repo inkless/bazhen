@@ -1,4 +1,4 @@
-import { LIST, type ProgramRow, type TryProgramResponse } from "../../subjects/programs.ts";
+import type { ProgramRow, TryProgramResponse } from "../../subjects/programs.ts";
 
 const WHEN: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
 
@@ -31,70 +31,7 @@ export interface Standing {
   readonly runs: boolean;
 }
 
-/** What taking a confirmation back is called: of a program, that it stops. */
-const STOP = {
-  button: "Stop",
-  latest: "Latest confirmations and stops",
-  refused: "It wasn't stopped",
-  unknown: "It isn't known whether it stopped",
-};
-
-/** The same of the list of who is asked: "stop" could be read as asking the person no more. */
-const USE_DEFAULT: typeof STOP = {
-  button: "Use the default",
-  latest: "Latest changes",
-  refused: "The default isn't used",
-  unknown: "It isn't known whether the default is used",
-};
-
-export const stopWords = (name: string) => (name === LIST ? USE_DEFAULT : STOP);
-
-/** A confirmation of `name`, or its end, as the latest changes say it. */
-export function changeOf(name: string, stopped: boolean): string {
-  if (!stopped) return `${name} confirmed`;
-  return name === LIST ? "Default used again" : `${name} stopped`;
-}
-
-/** Where the list of who is asked stands: what holds meanwhile is said beside it. */
-function listStanding({ state, problem, confirmation, altered }: ProgramRow): Standing {
-  const holds = confirmation === null || altered ? "" : " What you confirmed still holds.";
-  if (altered && state !== "unusable" && state !== "unnamed") {
-    return {
-      said: "What you confirmed was changed in Bazhen's database. It doesn't hold until you confirm it again.",
-      read: "Read and confirm",
-      runs: false,
-    };
-  }
-  const words: Record<ProgramRow["state"], Omit<Standing, "runs">> = {
-    unconfirmed: {
-      said: "Waiting for you. It changes nothing until you confirm it.",
-      read: "Read and confirm",
-    },
-    stopped: {
-      said: "The default is used. The file changes nothing until you confirm it again.",
-      read: "Read and confirm",
-    },
-    confirmed: {
-      said:
-        confirmation === null
-          ? "Confirmed."
-          : `Confirmed on ${confirmation.deviceName}, ${when(confirmation.at)}.`,
-      read: "Read",
-    },
-    changed: { said: `It changed since you confirmed it.${holds}`, read: "Read the change" },
-    unusable: { said: `Can't be used: ${problem ?? "it can't be read"}.${holds}`, read: null },
-    unnamed: {
-      said: altered
-        ? "The file is gone. What you confirmed was changed in Bazhen's database, so it doesn't hold."
-        : "The file is gone. What you confirmed still holds, until you use the default.",
-      read: null,
-    },
-  };
-  return { ...words[state], runs: false };
-}
-
 export function standing(program: ProgramRow): Standing {
-  if (program.id === LIST) return listStanding(program);
   const { state, changed, problem, confirmation, altered } = program;
   const runs = confirmation !== null && !altered;
   if (altered && (state === "confirmed" || state === "changed")) {
@@ -136,10 +73,6 @@ export function standing(program: ProgramRow): Standing {
   };
   return { ...words[state], runs };
 }
-
-/** Where the person's rules for the approver go: beside `listFile`, the list of who is asked. */
-export const rulesFile = (listFile: string | null) =>
-  `${listFile?.slice(0, listFile.lastIndexOf("/") + 1) ?? ""}prompts/approver.md`;
 
 /** How a try ended. */
 export function tried({ exitCode, problem }: TryProgramResponse): string {

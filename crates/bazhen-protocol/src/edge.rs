@@ -23,7 +23,7 @@ use crate::mail::{
     SendMessageRequest, WaitMessagesRequest,
 };
 use crate::mail_events::ApprovalDecision;
-use crate::names::{NameOrNone, Role};
+use crate::names::NameOrNone;
 use crate::notices::{DEVICE_NAME_MAX, DismissNoticeRequest, PAIRING_CODE_TYPED_MAX, PairRequest};
 use crate::programs::{ConfirmProgramRequest, SwitchApproverRequest, is_digest};
 use crate::shells::{
@@ -254,12 +254,6 @@ pub const ESCALATION_SUMMARY_MAX_CHARS: usize = 2000;
 /// The rule an escalation's summary holds to, as a refusal names it.
 pub const ESCALATION_SUMMARY_RULE: &str = "summary is 1 to 2000 characters once trimmed";
 
-/// The rule the task an escalation names holds to, as a refusal names it.
-pub const ESCALATION_TASK_RULE: &str = "taskId is a task id";
-
-/// The rule an escalation's name holds to, as a refusal names it: a role's key's.
-pub const QUESTION_NAME_RULE: &str = "name is 1 to 32 of a-z, 0-9 and -, starting with a letter";
-
 /// Whether `key` is an idempotency key: 1 to 200 code points, not starting with
 /// [`LAYER_KEY_PREFIX`].
 #[must_use]
@@ -358,18 +352,6 @@ impl EdgeCheck for EscalateRequest {
             ESCALATION_SUMMARY_RULE,
         )?;
         self.summary = summary.to_owned();
-        holds(
-            self.task_id
-                .as_deref()
-                .is_none_or(|id| Named::<Task>::parse(id).is_some()),
-            ESCALATION_TASK_RULE,
-        )?;
-        holds(
-            self.name
-                .as_deref()
-                .is_none_or(|name| Role::parse(name).is_some()),
-            QUESTION_NAME_RULE,
-        )?;
         Ok(self)
     }
 }
@@ -981,8 +963,6 @@ mod tests {
         assert!(!refused::<CreateTaskRequest>(&at_bounds));
     }
 
-    const TASK: &str = "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d";
-
     #[test]
     fn a_finish_holds_its_note_to_a_message_s_length_and_to_what_a_note_may_hold() {
         let finish = |note: &str| json!({ "idempotencyKey": KEY, "outcome": "done", "note": note });
@@ -1068,36 +1048,18 @@ mod tests {
         );
         let longest = format!(" {} ", "\u{1f600}".repeat(ESCALATION_SUMMARY_MAX_CHARS));
         assert!(verdict::<EscalateRequest>(&escalate(&longest)).is_ok());
-        let named = json!({ "idempotencyKey": KEY, "summary": "?", "taskId": TASK });
-        assert!(verdict::<EscalateRequest>(&named).is_ok());
         assert_eq!(
             [
                 escalate("   "),
                 escalate(&"s".repeat(ESCALATION_SUMMARY_MAX_CHARS + 1)),
-                json!({ "idempotencyKey": KEY, "summary": "?", "taskId": "x" }),
                 json!({ "idempotencyKey": "", "summary": "?" }),
             ]
             .map(|body| verdict::<EscalateRequest>(&body).err()),
             [
                 Some(ESCALATION_SUMMARY_RULE.to_owned()),
                 Some(ESCALATION_SUMMARY_RULE.to_owned()),
-                Some(ESCALATION_TASK_RULE.to_owned()),
                 Some(KEY_RULE.to_owned()),
             ]
-        );
-    }
-
-    #[test]
-    fn an_escalation_s_name_is_a_word_of_1_to_32_characters() {
-        let named = |name: &str| {
-            let body = json!({ "idempotencyKey": KEY, "summary": "?", "name": name });
-            verdict::<EscalateRequest>(&body).err()
-        };
-        let longest = "p".repeat(32);
-        assert_eq!(["plan", "merge-2", &longest].map(named), [None, None, None]);
-        assert_eq!(
-            ["", "Plan", "2nd", "a plan", "plan\n", &"p".repeat(33)].map(named),
-            [const { Some(QUESTION_NAME_RULE) }; 6].map(|rule| rule.map(str::to_owned))
         );
     }
 

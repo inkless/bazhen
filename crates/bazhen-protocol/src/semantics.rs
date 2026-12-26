@@ -12,7 +12,7 @@
 //! way a client of the build before would misread.
 
 /// How many times the protocol has changed in a way its schema doesn't show.
-pub const REVISION: u32 = 9;
+pub const REVISION: u32 = 10;
 
 /// Why `REVISION` last moved.
-pub const REASON: &str = "An escalation is asked first of the agent that gave its asker the task, and raises no item in the human's inbox until that agent's time is over or it closes; one over 500 characters is refused, where a build before cut it.";
+pub const REASON: &str = "An escalation goes to the human at once, never to another agent first, so no agent answers one or passes it on.";
