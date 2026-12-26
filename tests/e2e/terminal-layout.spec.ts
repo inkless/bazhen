@@ -200,7 +200,8 @@ test("a phone's line keeps Details and the picked tab in view with many shells, 
   for (let n = 0; n < 4; n += 1) await openShell(page, { linkedAgentId: agentId });
   await page.goto(appPage(`/agents/${agentId}`));
   const tabs = page.getByRole("tablist", { name: "The agent and its shells" }).getByRole("tab");
-  await expect(tabs).toHaveCount(5);
+  // The agent, what it changed, and its four shells.
+  await expect(tabs).toHaveCount(6);
   await tabs.last().tap();
   await expect(tabs.last()).toBeInViewport({ ratio: 0.99 });
   await expect(page.getByRole("button", { name: "New shell here" })).toBeInViewport({ ratio: 1 });
@@ -352,15 +353,16 @@ test("an agent and its shells are tabs in a room too low and narrow for two term
   expect(await screen(page, shellId)).toContain("x");
 
   // Typed in as the window changes, to a compact one too, the shell goes on taking what is typed.
-  for (const [short, typed] of [
-    [{ width: 860, height: 520 }, "yz"],
-    [{ width: 590, height: 900 }, "vw"],
+  // A compact window has a tab more, for what the agent changed.
+  for (const [short, count, typed] of [
+    [{ width: 860, height: 520 }, 2, "yz"],
+    [{ width: 590, height: 900 }, 3, "vw"],
   ] as const) {
     await page.setViewportSize({ width: 860, height: 900 });
     await expect(dock.getByRole("textbox", { name: "Terminal input" })).toBeFocused();
     await expect.poll(() => outOfView(page)).toEqual([]);
     await page.setViewportSize(short);
-    await expect(tabs).toHaveCount(2);
+    await expect(tabs).toHaveCount(count);
     await expect(well(page)).toHaveCount(1);
     await expect(input(page)).toBeFocused();
     await page.keyboard.type(typed);
