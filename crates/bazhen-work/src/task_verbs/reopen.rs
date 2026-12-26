@@ -217,7 +217,7 @@ impl Opening<'_> {
                 caller: self.caller,
                 task: self.task,
                 agent,
-                preset,
+                preset: preset.as_ref(),
                 key: self.key,
                 reopening: Some(Reopening {
                     finished,
@@ -229,7 +229,7 @@ impl Opening<'_> {
             .record(tx)?;
             event_ids.extend(granted.event_ids);
             response.assignment_id = Some(granted.assignment_id);
-            response.preset = Some(preset.clone());
+            response.preset.clone_from(preset);
         }
         let to = back.map(|(agent, _)| agent);
         if let (None, Some(opened)) = (self.caller, opened) {
@@ -270,13 +270,13 @@ impl Opening<'_> {
 }
 
 /// The agent `task` goes back to when it is opened again, the last on it, while that one can take
-/// it, and the preset it had: by the name the preset has now, or the default when nothing defines it any
+/// it, and the preset it had: by the name the preset has now, or none when nothing defines it any
 /// more. One on another task can't.
 pub(super) fn goes_back(
     gated: &Gated<'_>,
     book: &PresetBook,
     task: &TaskId,
-) -> Result<Option<(AgentId, Preset)>, Granting> {
+) -> Result<Option<(AgentId, Option<Preset>)>, Granting> {
     let reads = TaskReads(gated);
     let Some(last) = reads.last_on(task)? else {
         return Ok(None);
@@ -286,8 +286,9 @@ pub(super) fn goes_back(
     }
     let preset = reads
         .last_preset(task, &last)?
-        .and_then(|preset| book.held(&preset).map(|now| now.key.clone()))
-        .unwrap_or_default();
-    check_preset(book, &preset)?;
+        .and_then(|preset| book.held(&preset).map(|now| now.key.clone()));
+    if let Some(preset) = &preset {
+        check_preset(book, preset)?;
+    }
     Ok(Some((last, preset)))
 }

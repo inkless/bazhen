@@ -168,8 +168,12 @@ pub struct TaskAssignmentRow {
     pub short_id: Option<ShortId>,
     /// The task's title, cut to [`TITLE_MAX_BYTES`] as [`row_text`] cuts it.
     pub title: String,
-    /// The preset the agent holds the task in.
-    pub preset: String,
+    /// The preset the agent holds the task in; null for none.
+    #[cfg_attr(
+        feature = "schema",
+        schemars(with = "bazhen_protocol::schema::Required<String>")
+    )]
+    pub preset: Option<String>,
 }
 
 /// The first of `rows`, as many as `most` bytes hold, as JSON writes them.

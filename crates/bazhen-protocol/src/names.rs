@@ -218,9 +218,6 @@ impl AgentRef {
 #[serde(try_from = "String", into = "String")]
 pub struct Preset(String);
 
-/// The preset a request gives when it names none.
-pub const DEFAULT_PRESET: &str = "worker";
-
 impl Preset {
     pub fn parse(text: &str) -> Option<Self> {
         let mut bytes = text.bytes();
@@ -229,18 +226,8 @@ impl Preset {
         (starts && rest && text.len() <= 32).then(|| Self(text.to_owned()))
     }
 
-    pub fn worker() -> Self {
-        Self(DEFAULT_PRESET.to_owned())
-    }
-
     pub fn as_str(&self) -> &str {
         &self.0
-    }
-}
-
-impl Default for Preset {
-    fn default() -> Self {
-        Self::worker()
     }
 }
 

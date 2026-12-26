@@ -48,7 +48,7 @@ pub(super) fn on(f: &Fixture, task: &str) -> Vec<(AgentId, String)> {
         .assignments
         .into_iter()
         .filter(|a| a.state == AssignmentState::Active)
-        .map(|a| (a.agent_id, a.preset.as_str().to_owned()))
+        .map(|a| (a.agent_id, a.preset.unwrap().as_str().to_owned()))
         .collect()
 }
 
@@ -99,7 +99,7 @@ fn gives_a_done_task_back_to_the_agent_on_it_with_one_brief_that_says_what_to_ch
         bodies(&f)[before..],
         [opened_mail(
             &detail,
-            &Preset::parse("worker").unwrap(),
+            Some(&Preset::parse("worker").unwrap()),
             None,
             Opened {
                 finished: true,

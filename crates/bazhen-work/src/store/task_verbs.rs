@@ -108,7 +108,7 @@ pub(crate) async fn note_task(
                 .ok_or_else(|| TaskVerbError::NoTask(note.task.clone()))?;
             let preset = caller
                 .and_then(|agent| view.active.iter().find(|a| a.agent_id == *agent))
-                .map(|a| a.preset.clone());
+                .and_then(|a| a.preset.clone());
             let noted = TaskNoted {
                 text: note.text.clone(),
                 preset,
@@ -146,7 +146,7 @@ pub(crate) fn add_note(
 pub(crate) struct NewGrant<'a> {
     pub(crate) task: &'a TaskId,
     pub(crate) agent: &'a AgentId,
-    pub(crate) preset: &'a Preset,
+    pub(crate) preset: Option<&'a Preset>,
 }
 
 /// Records the grant in `tx`, answering the new assignment's id and its event's.
@@ -165,7 +165,7 @@ pub(crate) fn grant(
         &AssignmentGranted {
             task_id: grant.task.clone(),
             agent_id: grant.agent.clone(),
-            preset: grant.preset.clone(),
+            preset: grant.preset.cloned(),
         },
     )?;
     Ok((id, granted))

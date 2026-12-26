@@ -123,8 +123,10 @@ impl std::fmt::Debug for LinkRemoved {
 pub struct AssignmentGranted {
     pub task_id: TaskId,
     pub agent_id: AgentId,
+    /// Null for none.
     #[serde(rename = "role")]
-    pub preset: Preset,
+    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<Preset>"))]
+    pub preset: Option<Preset>,
 }
 
 /// Why an assignment was ended by its own event: taken away, or its worker's part done. A task

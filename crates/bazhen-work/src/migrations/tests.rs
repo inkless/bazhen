@@ -843,3 +843,89 @@ fn names_who_finished_each_task_last_as_its_event_has_it_and_no_one_for_an_open_
         ]
     );
 }
+
+#[test]
+fn upgrades_through_an_assignment_with_no_preset() {
+    upgrades_through("2026-12-26-assignment-preset-optional");
+}
+
+/// A store at the migration before the one that lets an assignment have no preset, holding
+/// assignments active, ended and given again, one delegated under another and a task under one.
+fn held_before_no_preset(dir: &TempDir) -> std::path::PathBuf {
+    let path = cores(dir);
+    let name = "2026-12-26-task-finished-by";
+    let at = work().migrations.iter().position(|m| m.name == name);
+    drop(Store::open_layered(&path, &[work_before(at.unwrap() + 1)]).unwrap());
+    Connection::open(&path)
+        .unwrap()
+        .execute_batch(&format!(
+            "UPDATE assignments SET state = 'ended', end_reason = 'task_finished'
+               WHERE id = '{UNDER}';
+             INSERT INTO assignments (id, task_id, agent_session_id, role, state,
+               created_event_id, updated_event_id)
+             SELECT 'asg_again', task_id, agent_session_id, 'retired-preset', 'active',
+               created_event_id, updated_event_id FROM assignments WHERE id = '{UNDER}';"
+        ))
+        .unwrap();
+    path
+}
+
+/// Every row of the adopted tables, and the schema, keys and indexes around them; all but the
+/// declaration of the assignments table itself, which the migration changes.
+fn held(path: &std::path::Path) -> Vec<Vec<Vec<Option<String>>>> {
+    let db = Connection::open(path).unwrap();
+    [
+        "SELECT id, task_id, agent_session_id, role, parent_assignment_id, state, end_reason,
+           CAST(created_event_id AS TEXT), CAST(updated_event_id AS TEXT)
+         FROM assignments ORDER BY id",
+        "SELECT id, delegated_from FROM tasks ORDER BY id",
+        "SELECT CAST(event_id AS TEXT), task_id, author_role, text FROM task_notes ORDER BY 1",
+        "SELECT type, name, tbl_name, sql FROM sqlite_master WHERE name <> 'assignments'
+         ORDER BY type, name",
+        "SELECT name, type, CAST(pk AS TEXT) FROM pragma_table_info('assignments') ORDER BY name",
+        "SELECT \"table\", \"from\", \"to\", on_delete FROM pragma_foreign_key_list('assignments')
+         ORDER BY \"from\"",
+        "SELECT \"table\" FROM pragma_foreign_key_check",
+    ]
+    .map(|sql| rows(&db, sql))
+    .to_vec()
+}
+
+fn preset_required(path: &std::path::Path) -> Vec<Vec<Option<String>>> {
+    rows(
+        &Connection::open(path).unwrap(),
+        "SELECT CAST(\"notnull\" AS TEXT) FROM pragma_table_info('assignments')
+         WHERE name = 'role'",
+    )
+}
+
+#[test]
+fn lets_an_assignment_have_no_preset_and_keeps_every_row_key_and_index() {
+    let dir = TempDir::try_new("no-preset").unwrap();
+    let path = held_before_no_preset(&dir);
+    let before = held(&path);
+    drop(Store::open_layered(&path, &[work()]).unwrap());
+    assert_eq!(
+        (held(&path), preset_required(&path)),
+        (before, vec![vec![Some("0".to_owned())]])
+    );
+}
+
+#[test]
+fn keeps_the_assignments_as_they_were_when_letting_one_have_no_preset_fails_halfway() {
+    let dir = TempDir::try_new("no-preset-halfway").unwrap();
+    let path = held_before_no_preset(&dir);
+    Connection::open(&path)
+        .unwrap()
+        .execute_batch(
+            "CREATE TRIGGER refuses BEFORE UPDATE ON assignments WHEN new.id = 'asg_again'
+             BEGIN SELECT RAISE(ABORT, 'refused'); END",
+        )
+        .unwrap();
+    let before = held(&path);
+    let opened = Store::open_layered(&path, &[work()]).map(drop);
+    assert_eq!(
+        (opened.is_err(), held(&path), preset_required(&path)),
+        (true, before, vec![vec![Some("1".to_owned())]])
+    );
+}

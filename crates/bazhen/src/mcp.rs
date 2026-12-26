@@ -182,7 +182,7 @@ const fn option(name: &'static str, kind: Kind, required: bool, about: &'static 
 }
 
 const AGENT: &str = "an agent's name or id";
-const PRESET: &str = "the launched agent's preset, one bazhen presets lists; worker unless given";
+const PRESET: &str = "the launched agent's preset, one bazhen presets lists; none unless given";
 const LAUNCH: &str = "the harness of the new agent, as bazhen agents launch takes it";
 const LAUNCHER: &str = "the launcher in config.toml to start it through";
 const WORKTREE: &str = "give the agent a git worktree of its own, whatever its project says";

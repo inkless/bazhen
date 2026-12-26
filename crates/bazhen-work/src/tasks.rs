@@ -239,20 +239,25 @@ mod tests {
     }
 
     #[test]
-    fn takes_the_launch_a_valid_body_asks_for_with_the_task_its_role_a_worker_s_unless_it_says() {
+    fn takes_the_launch_a_valid_body_asks_for_with_the_task_on_no_preset_unless_it_names_one() {
         let launch = |launch: Value| {
             let (_, launch) = asked(&with("launch", launch)).unwrap();
-            launch.map(|l| (l.harness.as_str().to_owned(), l.preset.as_str().to_owned()))
+            launch.map(|l| {
+                let preset = l.preset.map(|p| p.as_str().to_owned());
+                (l.harness.as_str().to_owned(), preset)
+            })
         };
-        let asked_for = |harness: &str, preset: &str| Some((harness.to_owned(), preset.to_owned()));
+        let asked_for = |harness: &str, preset: Option<&str>| {
+            Some((harness.to_owned(), preset.map(str::to_owned)))
+        };
         assert_eq!(
             [
                 launch(json!({ "harness": "codex", "preset": "reviewer" })),
                 launch(json!({ "harness": "claude-code" })),
             ],
             [
-                asked_for("codex", "reviewer"),
-                asked_for("claude-code", "worker")
+                asked_for("codex", Some("reviewer")),
+                asked_for("claude-code", None)
             ]
         );
         for refused in [

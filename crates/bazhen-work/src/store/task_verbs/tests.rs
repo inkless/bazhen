@@ -217,7 +217,7 @@ fn grants_a_role_to_its_agent_by_whoever_gave_it() {
                 &NewGrant {
                     task: &task(1),
                     agent: &agent(3),
-                    preset: &preset("reviewer"),
+                    preset: Some(&preset("reviewer")),
                 },
             )
         })
@@ -225,8 +225,8 @@ fn grants_a_role_to_its_agent_by_whoever_gave_it() {
     let view = store.reads().task_view(&task(1)).unwrap().unwrap();
     let held = view.active.iter().find(|a| a.id == granted).unwrap();
     assert_eq!(
-        (&held.agent_id, held.preset.as_str(),),
-        (&agent(3), "reviewer")
+        (&held.agent_id, held.preset.clone()),
+        (&agent(3), Some(preset("reviewer")))
     );
     assert_eq!(
         store.event(event),

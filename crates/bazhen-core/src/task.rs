@@ -55,7 +55,7 @@ pub type Caller<'a> = Option<&'a AgentId>;
 pub struct ActiveAssignment {
     pub id: AssignmentId,
     pub agent_id: AgentId,
-    pub preset: Preset,
+    pub preset: Option<Preset>,
 }
 
 /// An open or finished task, with the assignments still active on it.

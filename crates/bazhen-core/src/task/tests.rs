@@ -25,7 +25,7 @@ fn asgn(agent: &AgentId, key: &str) -> ActiveAssignment {
     ActiveAssignment {
         id: id(),
         agent_id: agent.clone(),
-        preset: preset(key),
+        preset: Some(preset(key)),
     }
 }
 

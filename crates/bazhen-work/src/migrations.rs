@@ -95,6 +95,11 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
         sql: include_str!("migrations/2026-12-26-task-finished-by.sql"),
         run: None,
     },
+    Migration {
+        name: "2026-12-26-assignment-preset-optional",
+        sql: include_str!("migrations/2026-12-26-assignment-preset-optional.sql"),
+        run: None,
+    },
 ];
 
 #[cfg(test)]
