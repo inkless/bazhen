@@ -1,25 +1,12 @@
 import { ErrorState } from "@bazhen/web-ui/ErrorState.tsx";
 import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
-import { Pressed, type StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
+import type { StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
 import { useState } from "react";
-import { FOLDERS, NOW, THIRTY, folderOf } from "../../subjects/notebook.fixture.ts";
+import { FOLDERS, NOW, TEN, THIRTY, folderOf } from "../../subjects/notebook.fixture.ts";
 import type { Picked } from "./folders.ts";
 import { NotebookPage, type NotebookPageProps } from "./NotebookPage.tsx";
 
 export default { title: "Notebook", component: NotebookPage } satisfies StoryMeta;
-
-const TEN = [
-  "larkspur",
-  "field-notes",
-  "quince",
-  "harbour",
-  "almanac",
-  "teasel",
-  "northwind",
-  "copperleaf",
-  "saltmarsh",
-  "juniper",
-];
 
 const LARGE = { folders: [...THIRTY], more: true };
 
@@ -49,13 +36,6 @@ export const AllProjects = () => <Shown />;
 
 /** The tasks in no project, by their titles. */
 export const NoProject = () => <Shown picked="none" />;
-
-/** The project picked from ten. */
-export const Picking = () => (
-  <Pressed names={["Folders of: All projects"]}>
-    <Shown />
-  </Pressed>
-);
 
 /** A file found by a part of its name. */
 export const Finding = () => <Shown picked={{ project: "larkspur" }} typed="sync" />;

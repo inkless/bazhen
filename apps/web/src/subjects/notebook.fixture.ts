@@ -87,3 +87,17 @@ export const FOLDERS: readonly NotebookFolder[] = [
 export const THIRTY: readonly NotebookFolder[] = Array.from({ length: 30 }, (_, n) =>
   taskFolder("larkspur", `LK-${300 + n}`, `Piece of work ${n + 1}`, older(20, n * HOUR)),
 );
+
+/** Ten projects to pick from. */
+export const TEN = [
+  "larkspur",
+  "field-notes",
+  "quince",
+  "harbour",
+  "almanac",
+  "teasel",
+  "northwind",
+  "copperleaf",
+  "saltmarsh",
+  "juniper",
+];
