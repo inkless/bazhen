@@ -86,6 +86,7 @@ COUNTED_KILLS_TARGETS = ["test-falsify", "test-falsify-base", "test-mutants-hold
 "apps/web/src/terminal/streams.ts" = "tests/e2e/gallery.spec.ts"
 "apps/web/src/terminal/terminal.fixture.ts" = "tests/e2e/gallery.spec.ts"
 "apps/web/src/terminal/last-room.fixture.ts" = "apps/web/src/terminal/last-room.test.ts"
+"apps/web/src/terminal/canvas.fixture.ts" = "apps/web/src/terminal/session.test.ts"
 "apps/web/src/shell/size.ts" = "apps/web/src/shell/Shell.test.ts"
 "apps/web/src/shell/new-project.ts" = "apps/web/src/shell/Shell.test.ts"
 "apps/web/src/shell/PageMessage.tsx" = "apps/web/src/shell/Shell.test.ts"

@@ -1,3 +1,9 @@
+/* The room a terminal leaves around its text, which the rows over and under it start at too. Its
+   scrollbar fills the right one, as wide as `EDGE_PX` in `sight.ts` says. */
+:root {
+  --terminal-edge: var(--space-8);
+}
+
 /* The heights of a terminal's parts, which `dock.css` adds up to say what two of them need. */
 :root {
   --terminal-well-least: 6rem;
@@ -80,7 +86,8 @@
   width: max-content;
   /* Its scrollbar then draws in the strip the fit keeps for it, not over the last columns. */
   min-width: 100%;
-  padding: var(--space-12) var(--space-14);
+  /* That strip is the right edge. */
+  padding: var(--terminal-edge) 0 var(--terminal-edge) var(--terminal-edge);
 }
 
 /* On a touch device, xterm.js's input lies over the cursor's line, unseen, so that a long press
@@ -145,7 +152,7 @@
 
 /* The strip for the scrollbar, which the fit keeps in a grid of the view's own. */
 .terminal-well[data-watching] > .terminal-host[data-apart] .xterm-screen {
-  margin-right: 14px;
+  margin-right: var(--terminal-edge);
 }
 
 /* xterm.js paints this layer black, which would show in the padding, and has it scroll, though it
@@ -218,7 +225,9 @@
   align-items: center;
   box-sizing: border-box;
   height: var(--terminal-status-height);
-  padding: 0 calc(var(--space-14) + var(--edge-right)) 0 calc(var(--space-14) + var(--edge-left));
+  padding-block: 0;
+  padding-inline: calc(var(--terminal-edge) + var(--edge-left))
+    calc(var(--terminal-edge) + var(--edge-right));
   border-top: var(--stroke-hairline) solid var(--color-terminal-line);
   background: var(--color-terminal-head);
   color: var(--color-terminal-muted);

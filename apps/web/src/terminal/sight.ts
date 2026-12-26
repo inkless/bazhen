@@ -16,10 +16,11 @@ export interface Sight {
 
 export const WHOLE: Sight = { scaled: false, clipped: false, byHand: false, high: false };
 
-/** The strip xterm.js's fit keeps for its scrollbar, in px. */
-const SCROLLBAR_PX = 14;
-/** What shows beside the cursor once panned to it: the padding, at the grid's edges. */
-const BESIDE_PX = 14;
+/**
+ * A terminal's edge in px, `--terminal-edge` in `terminal.css`: the strip xterm.js's fit keeps for
+ * the scrollbar, and what shows beside the cursor once panned to it.
+ */
+export const EDGE_PX = 8;
 
 const overflows = (box: HTMLElement) =>
   box.scrollWidth > box.clientWidth || box.scrollHeight > box.clientHeight;
@@ -30,7 +31,7 @@ function inside(host: HTMLElement, term: Terminal): Cell {
   const style = getComputedStyle(term.element);
   const px = (name: string) => Number.parseFloat(style.getPropertyValue(name)) || 0;
   return {
-    width: host.clientWidth - px("padding-left") - px("padding-right") - SCROLLBAR_PX,
+    width: host.clientWidth - px("padding-left") - px("padding-right") - EDGE_PX,
     height: host.clientHeight - px("padding-top") - px("padding-bottom"),
   };
 }
@@ -109,8 +110,8 @@ export function attachSight(
     const y = grid.top - box.top + host.scrollTop + cursorY * height;
     const across = { at: host.scrollLeft, shows: host.clientWidth };
     const down = { at: host.scrollTop, shows: host.clientHeight };
-    host.scrollLeft = panned(across, x - BESIDE_PX, x + width + BESIDE_PX);
-    host.scrollTop = panned(down, y - BESIDE_PX, y + height + BESIDE_PX);
+    host.scrollLeft = panned(across, x - EDGE_PX, x + width + EDGE_PX);
+    host.scrollTop = panned(down, y - EDGE_PX, y + height + EDGE_PX);
     look();
   };
   const draw = () => {

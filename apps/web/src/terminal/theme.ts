@@ -31,5 +31,7 @@ export function terminalTheme(set: TuiTheme): ITheme {
     selectionBackground: colour("selection"),
     selectionInactiveBackground: colour("selection"),
     selectionForeground: colour("selection-text"),
+    // xterm.js draws a line of this down the scrollbar's strip, white unless it is given.
+    overviewRulerBorder: `${colour("bg")}00`,
   };
 }

@@ -1126,6 +1126,95 @@ test("a click in a terminal driven elsewhere takes it over with no key, telling 
   expect(await sentInStory(page)).toBe("<engage>\u001b[Iq");
 });
 
+/** A terminal's one edge, in px. */
+const EDGE = 8;
+
+for (const [device, options] of [
+  ["a phone", { hasTouch: true, isMobile: true, viewport: { width: 393, height: 852 } }],
+  ["a computer", { viewport: { width: 1280, height: 800 } }],
+] as const) {
+  test(`a terminal on ${device} has every column and row that fits within its edge of ${EDGE}px`, async ({
+    browser,
+  }) => {
+    const page = await (await browser.newContext(options)).newPage();
+    await drawn(page, "terminal--driving", "dark");
+    await expect.poll(() => terminalScreen(page)).toMatch(/routes/);
+    const { grid, fits, edge } = await page.evaluate<{
+      grid: string;
+      fits: string;
+      edge: number[];
+    }>(`(() => {
+      const grid = globalThis.bazhenViews.term_story.grid();
+      const [cols, rows] = grid.split("x").map(Number);
+      const host = document.querySelector(".terminal-host").getBoundingClientRect();
+      const text = document.querySelector(".xterm-screen").getBoundingClientRect();
+      const fit = (room, cell) => Math.floor((room - 2 * ${EDGE}) / cell + 0.001);
+      return {
+        grid,
+        fits: [fit(host.width, text.width / cols), fit(host.height, text.height / rows)].join("x"),
+        edge: [text.left - host.left, text.top - host.top],
+      };
+    })()`);
+    expect({ grid, edge }).toEqual({ grid: fits, edge: [EDGE, EDGE] });
+    await page.context().close();
+  });
+}
+
+test("an agent's head starts where its terminal's text does", async ({ page }) => {
+  await drawn(page, "agent-screen--running", "dark");
+  const starts = await page.evaluate<number[]>(`[".terminal-head > :first-child", ".xterm-screen"]
+    .map((part) => document.querySelector(part).getBoundingClientRect().left)`);
+  expect(starts[0]).toBe(starts[1]);
+});
+
+/** The colours in the strip at the right of the terminal's text, on a ground of pure teal. */
+async function coloursInStrip(page: Page): Promise<string[]> {
+  const host = await page.locator(".terminal-host").boundingBox();
+  if (host === null) return [];
+  const { x, y, width, height } = host;
+  const clip = { x: x + width - EDGE, y, width: EDGE, height };
+  const shot = (await page.screenshot({ clip })).toString("base64");
+  return page.evaluate<string[]>(`(async () => {
+    const bytes = Uint8Array.from(atob("${shot}"), (c) => c.charCodeAt(0));
+    const picture = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
+    const context = new OffscreenCanvas(picture.width, picture.height).getContext("2d");
+    context.drawImage(picture, 0, 0);
+    const { data } = context.getImageData(0, 0, picture.width, picture.height);
+    const seen = new Set();
+    for (let at = 0; at < data.length; at += 4) seen.add(data.slice(at, at + 3).join(" "));
+    return [...seen];
+  })()`);
+}
+
+for (const [story, theme, next] of [
+  ["terminal--driving", "dark", "light"],
+  ["terminal--driving-light", "light", "dark"],
+] as const) {
+  test(`a ${theme} terminal's scrollbar is as wide as its edge, with no line drawn in it, nor once it turns ${next}`, async ({
+    page,
+  }) => {
+    // A line of nearly any colour shows on it, a white one in the light terminal too.
+    await page.addInitScript(`
+      const sheet = new CSSStyleSheet();
+      sheet.replaceSync(
+        ".terminal-host, .terminal-host :is(.xterm, .xterm-viewport, .xterm-scrollable-element) " +
+          "{ background: rgb(0 128 128) !important; }",
+      );
+      document.adoptedStyleSheets = [sheet];
+    `);
+    await drawn(page, story, "dark");
+    await expect.poll(() => terminalScreen(page)).toMatch(/routes/);
+    const bar = await page.locator(".terminal-host .scrollbar.vertical").boundingBox();
+    expect(bar?.width).toBe(EDGE);
+    const terminal = page.locator(".terminal[data-terminal]");
+    await expect.poll(() => coloursInStrip(page)).toEqual(["0 128 128"]);
+    await read(page, `globalThis.storyTheme("${next}")`);
+    await expect(terminal).toHaveAttribute("data-terminal", next);
+    await page.waitForTimeout(200);
+    expect(await coloursInStrip(page)).toEqual(["0 128 128"]);
+  });
+}
+
 /** Where the terminal's grid is, how much its well is taller than it with its padding, and the ground. */
 const placed = (page: Page) =>
   page.evaluate<{ x: number; y: number; over: number; hatched: boolean }>(`(() => {

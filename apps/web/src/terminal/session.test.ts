@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { StreamEnv } from "../client/terminal-stream.ts";
+import { fakeCanvas } from "./canvas.fixture.ts";
 import { DEFAULT_KEY_MAP } from "./keymap.ts";
 import { lastRoomReader } from "./last-room.fixture.ts";
 import { ROOM_HELD_MS } from "./room.ts";
@@ -12,13 +13,14 @@ import { fakeStreams } from "./terminal.fixture.ts";
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const CELL = { width: 10, height: 20 };
-/** The strip xterm.js's fit keeps for its scrollbar, in px. */
-const SCROLLBAR_PX = 14;
+/** The strip kept for the scrollbar, a terminal's right edge, in px. */
+const SCROLLBAR_PX = 8;
 /** The letters xterm.js draws to measure one. */
 const MEASURED_LETTERS = 32;
 
 const resized = new Map<Element, () => void>();
 beforeEach(() => {
+  fakeCanvas();
   // happy-dom lays nothing out, so every letter is measured as CELL.
   vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(
     CELL.width * MEASURED_LETTERS,

@@ -8,6 +8,7 @@ import { AppKeysProvider } from "./keys/AppKeys.tsx";
 import { ShortcutList } from "./keys/ShortcutList.tsx";
 import { DeviceKeysContext, SettingsContext, StreamsContext } from "../terminal/streams.ts";
 import { Terminal } from "../terminal/Terminal.tsx";
+import { fakeCanvas } from "../terminal/canvas.fixture.ts";
 import { fakeStreams } from "../terminal/terminal.fixture.ts";
 
 // Option is only a Mac's. xterm.js reads the platform once, as it is imported, and takes a page whose
@@ -21,6 +22,7 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const roots: Root[] = [];
 
 beforeEach(() => {
+  fakeCanvas();
   // happy-dom lays nothing out, and a font isn't taken by a terminal with no width.
   vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (
     this: HTMLElement,

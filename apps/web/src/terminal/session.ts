@@ -30,7 +30,7 @@ import { swallowAnswered } from "./queries.ts";
 import { followRoom } from "./room.ts";
 import { attachScrollInput } from "./scroll-input.ts";
 import type { TerminalSettings } from "./settings.ts";
-import { type Sight, attachSight } from "./sight.ts";
+import { EDGE_PX, type Sight, attachSight } from "./sight.ts";
 import { scrollbackFor, startSnapshot } from "./snapshot.ts";
 import { takeOnFocus } from "./take-on-focus.ts";
 import { terminalTheme } from "./theme.ts";
@@ -129,6 +129,8 @@ export function openSession(
     allowProposedApi: true,
     cursorBlink: true,
     scrollback: scrollbackFor(null),
+    // The only option for the scrollbar's width.
+    overviewRuler: { width: EDGE_PX },
   });
   const fit = new FitAddon();
   term.loadAddon(fit);
