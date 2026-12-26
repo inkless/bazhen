@@ -8,6 +8,7 @@ use std::future::Future;
 use std::pin::{Pin, pin};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 use axum::Extension;
 use axum::body::Bytes;
@@ -37,6 +38,12 @@ use crate::heartbeat::{Beat, Heartbeat, Pulse};
 use crate::paired;
 use crate::routes::{PathId, Shared, not_found};
 use crate::terminals::Answer;
+
+/// The most frames, and bytes of them, read from a view's socket once a send to it has failed, and
+/// how long that may take.
+const MOST_LAST_FRAMES: usize = 1024;
+const MOST_LAST_BYTES: usize = STREAM_FRAME_MAX_BYTES;
+const LAST_WITHIN: Duration = Duration::from_secs(1);
 
 /// What a view from another build is told.
 pub(crate) const ANOTHER_PAGE: &str = "this page is from another build of Bazhen than the daemon. \
@@ -580,6 +587,44 @@ impl View<'_> {
     }
 }
 
+/// Hears what is left in the socket of a view that can't be sent to any more, so what was typed just
+/// before the view went is still typed. Reads until the socket ends: input can be there before the
+/// runtime knows of it, so a read that finds none yet doesn't mean there is none. Bounded, for a
+/// peer that is still there, and stops as the daemon does or the view's device is revoked.
+async fn hear_the_last<E>(
+    view: &mut View<'_>,
+    mut heard: Pin<&mut impl Stream<Item = Result<Message, E>>>,
+) {
+    let how = view.how;
+    let by = Instant::now() + LAST_WITHIN;
+    let mut left = MOST_LAST_BYTES;
+    for _ in 0..MOST_LAST_FRAMES {
+        if view.closing.is_some() {
+            return;
+        }
+        let message = tokio::select! {
+            biased;
+            () = how.stop.cancelled() => return,
+            () = device_ended(how.device.as_ref()) => return,
+            () = until(Some(by)) => return,
+            message = heard.next() => message,
+        };
+        let Some(Ok(message)) = message else {
+            return;
+        };
+        let len = match &message {
+            Message::Text(text) => text.len(),
+            Message::Binary(data) | Message::Ping(data) | Message::Pong(data) => data.len(),
+            Message::Close(_) => return,
+        };
+        let Some(after) = left.checked_sub(len) else {
+            return;
+        };
+        left = after;
+        view.heard(message);
+    }
+}
+
 /// Serves one socket: sends on `sink` and hears from `heard` until it ends, leaving the view's
 /// attachment, if it joined, as it does. A close the route sends goes after what the hub queued
 /// before it, and the view leaves its attachment once that close is sent, or at once when its
@@ -587,7 +632,8 @@ impl View<'_> {
 /// device's view is sent nothing more but its close, whatever was queued for it. The socket
 /// then waits, reading what the peer still sends, for the
 /// peer's close, as long as the close may take: dropped at once, unread input would reset the
-/// connection under its last frames. A close that answers the peer's ends it once sent.
+/// connection under its last frames. A close that answers the peer's ends it once sent. Once a send
+/// fails, only what is left in the socket is heard.
 pub(crate) async fn serve<E>(
     sink: impl Sink<Message> + Send,
     heard: impl Stream<Item = Result<Message, E>> + Send,
@@ -631,7 +677,7 @@ pub(crate) async fn serve<E>(
                     closed = true;
                     view.leave();
                 }
-                Wrote::Failed => return,
+                Wrote::Failed => return hear_the_last(&mut view, heard.as_mut()).await,
             },
             () = cancelled(view.closing.as_ref().map(|c| c.place.ended())) => return,
             () = until(view.closing.as_ref().map(|c| c.by)) => return,
@@ -796,13 +842,12 @@ mod tests {
     //! in on one channel, what it is sent comes out on another.
 
     use std::convert::Infallible;
-    use std::time::Duration;
 
     use super::*;
     use crate::stream::closing::MAX_CLOSING_BYTES;
     use crate::stream::hub::HubOptions;
     use crate::stream::hub::tests::{Fake, Log, size};
-    use crate::testing::runtime;
+    use crate::testing::{paused, runtime};
 
     const WAIT: Duration = Duration::from_secs(5);
     const BUILD: &str = "this-build";
@@ -1310,6 +1355,52 @@ mod tests {
     // signal scan can't tell from a holder stream's close; over the fake runtime it signals nothing.
     #[test]
     #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+    fn types_what_a_view_sent_before_it_went_though_a_send_to_it_fails_first() {
+        bazhen_test_signal::require_sandbox().unwrap();
+        runtime().block_on(async {
+            let served = Served::running();
+            let (driver, attachment, _observer) = driven(&served, quiet()).await;
+            driver.say(r#"{"type":"ping"}"#);
+            driver.send(Message::Binary(Bytes::from_static(b"ls\r")));
+            drop(driver);
+            let ends = once(|| served.ends(), |ends| !ends.is_empty()).await;
+            assert_eq!(
+                (served.fake.written(), ends),
+                (vec!["ls\r".to_owned()], ended(&attachment, "client_closed"))
+            );
+        });
+    }
+
+    // Sandbox-only by name alone: it serves a view through serve, whose closes of the socket the
+    // signal scan can't tell from a holder stream's close; over the fake runtime it signals nothing.
+    #[test]
+    #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+    fn types_nothing_a_view_that_may_not_type_sent_before_it_went_as_a_send_to_it_fails() {
+        bazhen_test_signal::require_sandbox().unwrap();
+        runtime().block_on(async {
+            let served = Served::running();
+            let (_driver, _, _observer) = driven(&served, quiet()).await;
+            for mode in ["observe", "interactive"] {
+                let mut view = served.open(terminal().as_str(), quiet());
+                let attachment = view.attached(mode).await;
+                view.say(r#"{"type":"ping"}"#);
+                view.send(Message::Binary(Bytes::from_static(b"no\r")));
+                drop(view);
+                let end = ended(&attachment, "client_closed");
+                let ends = once(|| served.ends(), |ends| ends.ends_with(&end)).await;
+                assert_eq!(
+                    (served.fake.written(), ends.last()),
+                    (vec![], end.last()),
+                    "{mode}"
+                );
+            }
+        });
+    }
+
+    // Sandbox-only by name alone: it serves a view through serve, whose closes of the socket the
+    // signal scan can't tell from a holder stream's close; over the fake runtime it signals nothing.
+    #[test]
+    #[ignore = "signals processes; runs in make test-real ARGS=rust"]
     fn leaves_the_terminal_once_the_client_closes() {
         bazhen_test_signal::require_sandbox().unwrap();
         runtime().block_on(async {
@@ -1618,19 +1709,11 @@ mod tests {
         });
     }
 
-    // Sandbox-only by name alone: it serves a view through serve, whose closes of the socket the
-    // signal scan can't tell from a holder stream's close; over the fake runtime it signals nothing.
-    #[test]
-    #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-    fn serves_a_view_on_the_socket_s_router_from_a_task_of_its_own() {
-        bazhen_test_signal::require_sandbox().unwrap();
-        let served = Served::running();
-        // Its workers serve the socket while this thread waits on it.
-        let rt = tokio::runtime::Builder::new_multi_thread()
-            .worker_threads(2)
-            .enable_all()
-            .build()
-            .unwrap();
+    /// The socket's router over `served`, listening on `rt`, and what stops it.
+    fn listen(
+        rt: &tokio::runtime::Runtime,
+        served: &Served,
+    ) -> (std::net::SocketAddr, crate::routes::Stop) {
         let stop = crate::routes::Stop::default();
         let mut shared = Shared::new(BUILD, stop.clone(), crate::writer::Writer::closed());
         shared.streams = Some(served.streams.clone());
@@ -1638,8 +1721,7 @@ mod tests {
             .block_on(tokio::net::TcpListener::bind("127.0.0.1:0"))
             .unwrap();
         let address = listener.local_addr().unwrap();
-        let connections = TaskTracker::new();
-        connections.spawn_on(
+        TaskTracker::new().spawn_on(
             crate::accept::serve_on(
                 listener,
                 crate::testing::without_the_callers_socket(crate::routes::socket_router(shared)),
@@ -1650,8 +1732,18 @@ mod tests {
             ),
             rt.handle(),
         );
+        (address, stop)
+    }
+
+    type Dialled = tungstenite::WebSocket<std::net::TcpStream>;
+
+    /// A client of the terminal's stream over TCP. Waits on the socket, so never on the runtime
+    /// that serves it.
+    fn dial(address: std::net::SocketAddr) -> Dialled {
         let tcp = std::net::TcpStream::connect(address).unwrap();
         tcp.set_read_timeout(Some(WAIT)).unwrap();
+        // Else Nagle's algorithm may hold back what is sent, for a reset to drop unsent.
+        tcp.set_nodelay(true).unwrap();
         let url = format!("ws://{address}/v1/terminals/{}/stream", terminal());
         let shook = tungstenite::client(url, tcp);
         let status = match &shook {
@@ -1666,17 +1758,41 @@ mod tests {
             Some(101),
             "the socket's router didn't upgrade the stream"
         );
-        let (mut ws, _) = shook.unwrap();
+        shook.unwrap().0
+    }
+
+    /// The first text frame `ws` hears that `pick` keeps.
+    fn read_until<T>(ws: &mut Dialled, pick: impl Fn(StreamServerFrame) -> Option<T>) -> T {
+        loop {
+            if let tungstenite::Message::Text(text) = ws.read().unwrap()
+                && let Some(picked) = pick(serde_json::from_str(&text).unwrap())
+            {
+                return picked;
+            }
+        }
+    }
+
+    // Sandbox-only by name alone: it serves a view through serve, whose closes of the socket the
+    // signal scan can't tell from a holder stream's close; over the fake runtime it signals nothing.
+    #[test]
+    #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+    fn serves_a_view_on_the_socket_s_router_from_a_task_of_its_own() {
+        bazhen_test_signal::require_sandbox().unwrap();
+        let served = Served::running();
+        // Its workers serve the socket while this thread waits on it.
+        let rt = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_all()
+            .build()
+            .unwrap();
+        let (address, stop) = listen(&rt, &served);
+        let mut ws = dial(address);
         ws.send(tungstenite::Message::text(hello(BUILD, "observe")))
             .unwrap();
-        let attachment_id = loop {
-            if let tungstenite::Message::Text(text) = ws.read().unwrap()
-                && let StreamServerFrame::Attached { attachment_id, .. } =
-                    serde_json::from_str(&text).unwrap()
-            {
-                break attachment_id;
-            }
-        };
+        let attachment_id = read_until(&mut ws, |frame| match frame {
+            StreamServerFrame::Attached { attachment_id, .. } => Some(attachment_id),
+            _ => None,
+        });
         ws.close(None).unwrap();
         while ws.read().is_ok() {}
         let all_ended = rt.block_on(served.ended());
@@ -1685,6 +1801,118 @@ mod tests {
             (all_ended, served.ends()),
             (true, ended(&attachment_id, "client_closed"))
         );
+    }
+
+    /// Whether a client over TCP had output unread as it typed a line and went, which made its close
+    /// a reset, what was typed, and how its view ended. Until the line is sent the runtime hears
+    /// nothing of it; `then` is what the terminal does before the runtime can.
+    fn typed_before_a_reset(
+        types: &[tungstenite::Message],
+        then: impl FnOnce(&Served),
+    ) -> (bool, Vec<String>, bool) {
+        let served = Served::running();
+        // Serves only while this thread waits on it.
+        let rt = runtime();
+        let (address, stop) = listen(&rt, &served);
+        let dialled = rt.spawn_blocking(move || {
+            let mut ws = dial(address);
+            ws.send(tungstenite::Message::text(hello(BUILD, "interactive")))
+                .unwrap();
+            let attachment = read_until(&mut ws, |frame| match frame {
+                StreamServerFrame::Attached { attachment_id, .. } => Some(attachment_id),
+                _ => None,
+            });
+            ws.send(tungstenite::Message::text(r#"{"type":"engage"}"#))
+                .unwrap();
+            read_until(&mut ws, |frame| {
+                matches!(frame, StreamServerFrame::Lease { driver: true, .. }).then_some(())
+            });
+            (ws, attachment)
+        });
+        let (mut ws, attachment) = rt.block_on(dialled).unwrap();
+        ws.get_ref().set_nonblocking(true).unwrap();
+        served.fake.print("output the client never reads\r\n");
+        let unread = rt.block_on(once(
+            || ws.get_ref().peek(&mut [0]).is_ok(),
+            |unread| *unread,
+        ));
+        for message in types {
+            ws.send(message.clone()).unwrap();
+        }
+        drop(ws);
+        then(&served);
+        let ends = rt.block_on(once(|| served.ends(), |ends| !ends.is_empty()));
+        stop.now(crate::routes::Reason::Requested);
+        let gone = ends == ended(&attachment, "client_closed");
+        (unread, served.fake.written(), gone)
+    }
+
+    // Sandbox-only by name alone: it serves a view through serve, whose closes of the socket the
+    // signal scan can't tell from a holder stream's close; over the fake runtime it signals nothing.
+    #[test]
+    #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+    fn types_what_a_tcp_client_sent_before_it_reset_though_a_send_to_it_fails_first() {
+        bazhen_test_signal::require_sandbox().unwrap();
+        let types = [
+            tungstenite::Message::text(r#"{"type":"ping"}"#),
+            tungstenite::Message::binary(b"ls\r".to_vec()),
+        ];
+        assert_eq!(
+            typed_before_a_reset(&types, |_| ()),
+            (true, vec!["ls\r".to_owned()], true)
+        );
+    }
+
+    // Sandbox-only by name alone: it serves a view through serve, whose closes of the socket the
+    // signal scan can't tell from a holder stream's close; over the fake runtime it signals nothing.
+    #[test]
+    #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+    fn types_what_a_tcp_client_sent_though_a_send_fails_before_the_runtime_knows_of_it() {
+        bazhen_test_signal::require_sandbox().unwrap();
+        let types = [tungstenite::Message::binary(b"ls\r".to_vec())];
+        assert_eq!(
+            typed_before_a_reset(&types, |served| served.fake.print("more\r\n")),
+            (true, vec!["ls\r".to_owned()], true)
+        );
+    }
+
+    // Sandbox-only by name alone: it serves a view through serve, whose closes of the socket the
+    // signal scan can't tell from a holder stream's close; over the fake runtime it signals nothing.
+    #[test]
+    #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+    fn gives_another_view_the_lease_at_once_while_it_hears_the_last_of_one_it_can_t_send_to() {
+        bazhen_test_signal::require_sandbox().unwrap();
+        // Time stands still while a view has something to do, so the last read never times out here.
+        paused().block_on(async {
+            let served = Served::running();
+            let (driver, _, _observer) = driven(&served, quiet()).await;
+            let mut other = served.open(terminal().as_str(), quiet());
+            other.attached("interactive").await;
+            let Client { says, hears, .. } = driver;
+            drop(hears);
+            let old =
+                |input: &'static [u8]| says.send(Ok(Message::Binary(Bytes::from_static(input))));
+            let _ = says.send(Ok(Message::Text(r#"{"type":"ping"}"#.into())));
+            let _ = old(b"first\r");
+            once(|| served.fake.written(), |typed| !typed.is_empty()).await;
+            other.say(r#"{"type":"engage"}"#);
+            let took = other
+                .until(|frame| {
+                    matches!(frame, StreamServerFrame::Lease { driver: true, .. }).then_some(())
+                })
+                .await;
+            let _ = old(b"late\r");
+            other.send(Message::Binary(Bytes::from_static(b"new\r")));
+            let typed = once(|| served.fake.written(), |typed| typed.len() > 1).await;
+            assert_eq!(
+                (took, served.ends(), typed),
+                (
+                    Ok(()),
+                    vec![],
+                    vec!["first\r".to_owned(), "new\r".to_owned()]
+                )
+            );
+        });
     }
 
     /// What `write` sends a socket from what the route queued itself and what the hub queued,
@@ -1938,6 +2166,86 @@ mod tests {
                 vec![b"\x1b".to_vec(), b"x".to_vec()]
             )
         );
+    }
+
+    /// What is typed of `waiting`, then of `later` once `then` was done, by a view that can't be
+    /// sent to and whose socket stays open, and how long it was heard.
+    fn typed_last(
+        how: &How,
+        waiting: impl IntoIterator<Item = Message>,
+        then: impl FnOnce(),
+        later: Option<Message>,
+    ) -> (Vec<Vec<u8>>, Duration) {
+        let typed = Arc::new(Typed::default());
+        let streams = typed.behind_the_route();
+        let mut view = view_past_its_hello(&streams, how);
+        let took = paused().block_on(async {
+            let later = futures_util::stream::once(async {
+                tokio::time::sleep(LAST_WITHIN / 2).await;
+                then();
+                // As from another task: the reader is polled again before the frame is there.
+                tokio::task::yield_now().await;
+                later
+            });
+            let frames = futures_util::stream::iter(waiting)
+                .chain(later.filter_map(std::future::ready))
+                .map(Ok::<_, Infallible>)
+                .chain(futures_util::stream::pending());
+            let began = Instant::now();
+            let _ = tokio::time::timeout(WAIT, hear_the_last(&mut view, pin!(frames))).await;
+            began.elapsed()
+        });
+        (typed.typed(), took)
+    }
+
+    fn input() -> Message {
+        Message::Binary(Bytes::from_static(b"ls\r"))
+    }
+
+    #[test]
+    fn hears_no_more_than_1024_frames_or_1_mib_from_a_view_it_can_t_send_to() {
+        let frames = |bytes: usize| {
+            std::iter::repeat_with(move || Message::Binary(vec![b'x'; bytes].into())).take(3000)
+        };
+        assert_eq!(
+            [1, 1 << 18, 1 << 20]
+                .map(|bytes| { typed_last(&quiet(), frames(bytes), || (), None).0.len() }),
+            [1024, 4, 1]
+        );
+    }
+
+    #[test]
+    fn hears_a_view_it_can_t_send_to_for_1_s_where_its_socket_stays_open() {
+        assert_eq!(
+            typed_last(&quiet(), [], || (), Some(input())),
+            (vec![b"ls\r".to_vec()], Duration::from_secs(1))
+        );
+    }
+
+    #[test]
+    fn hears_nothing_more_from_a_revoked_device_s_view_it_can_t_send_to() {
+        let holds = crate::devices::Holds::default();
+        let hold = holds.hold("dev_1", &CancellationToken::new(), true);
+        let how = How {
+            device: Some(hold.cut().clone()),
+            ..quiet()
+        };
+        let revoked_meanwhile =
+            typed_last(&how, [input()], || holds.revoke("dev_1"), Some(input()));
+        assert_eq!(
+            [
+                revoked_meanwhile.0,
+                typed_last(&how, [input()], || (), None).0
+            ],
+            [vec![b"ls\r".to_vec()], vec![]]
+        );
+    }
+
+    #[test]
+    fn hears_nothing_more_from_a_view_it_can_t_send_to_once_the_daemon_stops() {
+        let how = quiet();
+        let typed = typed_last(&how, [input()], || how.stop.cancel(), Some(input())).0;
+        assert_eq!(typed, [b"ls\r"]);
     }
 
     // Sandbox-only by name alone: it serves a view through serve, whose closes of the socket the
