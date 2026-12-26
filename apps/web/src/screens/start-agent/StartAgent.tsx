@@ -166,25 +166,16 @@ const PLAIN: Pick<PresetDefinition, "key" | "title" | "description" | "icon" | "
   color: null,
 };
 
-/** The preset an agent of a project starts in unless the person picks another. */
-const PROJECT_PRESET = "worker";
-
-/**
- * The preset picked, or else the default: Plain for No project, and Worker for a project.
- */
-function usePresetChoice(isOpen: boolean, isNone: boolean) {
+/** The preset picked, or else Plain, which also stands in for one that has gone. */
+function usePresetChoice(isOpen: boolean) {
   const { read, readAgain } = usePresets(isOpen);
-  const [picked, pick] = useState<string | null>(null);
-  const presets = [...(read.status === "ready" ? read.presets : []), PLAIN];
-  const key = picked ?? (isNone ? PLAIN.key : PROJECT_PRESET);
-  const preset =
-    presets.find((one) => one.key === key) ?? (read.status === "loading" ? null : PLAIN);
+  const [picked, pick] = useState(PLAIN.key);
+  const presets = [PLAIN, ...(read.status === "ready" ? read.presets : [])];
+  const preset = presets.find((one) => one.key === picked) ?? PLAIN;
   const why =
     read.status === "failed" ? `Couldn't read the presets: ${failureOf(read.error)}` : null;
-  /** Whether the person picked it, and it isn't the project's own. */
-  const isPicked = preset !== null && preset.key === picked;
   const isReading = read.status === "loading";
-  return { presets, preset, isPicked, isReading, why, pick, readAgain };
+  return { presets, preset, isReading, why, pick, readAgain };
 }
 
 interface PresetFieldProps extends ReturnType<typeof usePresetChoice> {
@@ -192,14 +183,11 @@ interface PresetFieldProps extends ReturnType<typeof usePresetChoice> {
   readonly isDisabled: boolean;
 }
 
-/**
- * Scrolls `list` alone, and no further than it takes to show its checked preset whole: from where it
- * is for a preset the person picked, and else from its top, so the presets above it show if they fit.
- */
-function showChecked(list: HTMLElement, isPicked: boolean) {
-  const row = list.querySelector(":checked")?.closest("label");
+/** Scrolls `list` alone, and no further than it takes to show the preset of `key` whole. */
+function showPreset(list: HTMLElement, key: string) {
+  const input = [...list.querySelectorAll("input")].find(({ value }) => value === key);
+  const row = input?.closest("label");
   if (row == null) return;
-  if (!isPicked) list.scrollTop = 0;
   const [shown, wanted] = [list.getBoundingClientRect(), row.getBoundingClientRect()];
   // Its edge is seen whole with the room above and below it that it has at its side.
   const room = wanted.left - shown.left;
@@ -209,22 +197,22 @@ function showChecked(list: HTMLElement, isPicked: boolean) {
 }
 
 /** The preset list's ref, which keeps the preset of `key` in view as it is chosen and as the list shrinks. */
-function useCheckedInView(key: string | undefined, isPicked: boolean) {
+function useCheckedInView(key: string) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const list = ref.current;
-    if (list === null || key === undefined) return undefined;
+    if (list === null) return undefined;
     // It reports once as it starts, which shows the preset just chosen.
-    const observer = new ResizeObserver(() => showChecked(list, isPicked));
+    const observer = new ResizeObserver(() => showPreset(list, key));
     observer.observe(list);
     return () => observer.disconnect();
-  }, [key, isPicked]);
+  }, [key]);
   return ref;
 }
 
 function PresetField({ id, isDisabled, ...choice }: PresetFieldProps) {
-  const { presets, preset, isPicked, isReading, why, pick, readAgain } = choice;
-  const list = useCheckedInView(preset?.key, isPicked);
+  const { presets, preset, isReading, why, pick, readAgain } = choice;
+  const list = useCheckedInView(preset.key);
   return (
     <>
       <fieldset className="start-agent-presets start-agent-group" disabled={isDisabled}>
@@ -236,7 +224,7 @@ function PresetField({ id, isDisabled, ...choice }: PresetFieldProps) {
                 type="radio"
                 name={id}
                 value={key}
-                checked={key === preset?.key}
+                checked={key === preset.key}
                 onChange={() => pick(key)}
               />
               <span className="start-agent-preset-title">
@@ -385,10 +373,10 @@ function StartForm({ isOpen, onOpenChange, onStarted, project: startsIn }: Start
   const cwd = project.folder ?? directory.trim();
   /** Whether Directory takes focus as it is drawn: not when it is back for another project. */
   const [takesFocus, setTakesFocus] = useState(project.isNone);
-  const presetChoice = usePresetChoice(isOpen, project.isNone);
+  const presetChoice = usePresetChoice(isOpen);
   const { preset } = presetChoice;
   const isUsable = startWith.problem === null;
-  const canStart = cwd !== "" && preset !== null && isUsable;
+  const canStart = cwd !== "" && isUsable;
   const preview = useStartPreview(isOpen ? cwd : "", project.project);
   const defaultName = preview.name;
   /** Each harness has conversations of its own in each folder, so one picked holds there alone. */
@@ -444,7 +432,7 @@ function StartForm({ isOpen, onOpenChange, onStarted, project: startsIn }: Start
   const summary = [
     name.trim() || defaultName,
     startWith.name,
-    preset?.title,
+    preset.title,
     model === null ? null : `model: ${modelLabel(model, modelsOf(startWith, models))}`,
     mode === null ? null : `permissions: ${modeName(harness, mode)}`,
     continued === null ? null : "past conversation",
