@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
+import { useIsEmpty } from "../../shell/beginning.ts";
 import { navigateInstead, useCameFrom } from "../../shell/router.tsx";
-import { type Route, pathOf } from "../../shell/routes.ts";
+import { HOME, type Route, pathOf } from "../../shell/routes.ts";
 import { visits } from "../../shell/visits.ts";
 import { useFleet } from "../../subjects/fleet.ts";
 import {
@@ -35,7 +36,8 @@ export function placeAfter(
 /**
  * Takes the person off the page of shell `id` once it closes under them, however it was closed: a
  * `shell` null from the start was closed before they came, and one an action is replacing goes to
- * its new one. It says whether they are on their way. The page and its Details both call it, as a
+ * its new one. With nowhere to go and nothing left in Bazhen, it is to Needs you, which welcomes
+ * them. It says whether they are on their way. The page and its Details both call it, as a
  * narrow window draws one of them alone, and the first to act takes them.
  */
 export function useLeaveClosed(id: string, shell: object | null | undefined): boolean {
@@ -47,10 +49,12 @@ export function useLeaveClosed(id: string, shell: object | null | undefined): bo
   if (shell && !seen) setSeen(true);
   /** Settled once, as the shell closes: one opened later draws nobody off this page. */
   const [to, setTo] = useState<Route | null | undefined>();
-  const isRead = shells.status !== "loading" && fleet.status !== "loading";
+  const isEmpty = useIsEmpty(id);
+  const isRead = shells.status !== "loading" && fleet.status !== "loading" && isEmpty !== undefined;
   if (seen && shell === null && to === undefined && isRead && tries.get(id)?.flying !== true) {
     const before = from === undefined ? visits() : [...visits(), from];
-    setTo(placeAfter(id, before, shells.data?.shells ?? [], fleet.data?.agents ?? []));
+    const place = placeAfter(id, before, shells.data?.shells ?? [], fleet.data?.agents ?? []);
+    setTo(place ?? (isEmpty ? HOME : null));
   }
   useEffect(() => {
     const isHere = window.location.pathname === pathOf({ name: "shell", id });

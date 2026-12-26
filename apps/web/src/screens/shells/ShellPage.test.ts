@@ -45,12 +45,16 @@ function page(answer: (path: string) => unknown = done, before: readonly Route[]
   else navigate({ name: "shell", id: ID });
   const drawn = mount((path) => (path === "/v1/roles" ? rolesAnswer([]) : answer(path)));
   drawn.render(createElement(ProjectsProvider, null, createElement(Routed)));
-  /** Lists the shells `open`, by number, and the agents `agents`. */
-  const others = (open: readonly number[], agents: readonly number[] = []) =>
+  /** Lists the shells `open`, by number, the agents `agents` and the projects `made`. */
+  const others = (
+    open: readonly number[],
+    agents: readonly number[] = [],
+    made: Parameters<typeof rowsBody>[0] = [[1, "larkspur"]],
+  ) =>
     act(() => {
       drawn.fake.view(drawn.fake.subOf("shells"), shellsBody(open.map((n) => wireShell(n))));
       drawn.fake.view(drawn.fake.subOf("agents"), fleetBody(agents.map((n) => wireAgent(n))));
-      drawn.fake.view(drawn.fake.subOf("work.projects"), rowsBody([[1, "larkspur"]]));
+      drawn.fake.view(drawn.fake.subOf("work.projects"), rowsBody(made));
     });
   /** Each action posted, with its key. */
   const posts = () =>
@@ -130,6 +134,14 @@ describe("ShellPage", () => {
       expect.stringContaining("This shell is closed."),
       `/shells/${ID}`,
     ]);
+  });
+
+  it("takes them from the last thing in Bazhen, once it closes under them, to its welcome", () => {
+    const { fake, others } = page();
+    others([1], [], []);
+    act(() => fake.view(1, shellBody(1, { state: "lost" })));
+    act(() => fake.gone(1, "not_found"));
+    expect(window.location.pathname).toBe("/needs-you");
   });
 
   it("waits for the shell a restart opens, though the old one goes first", async () => {

@@ -2,7 +2,10 @@
 import { act, createElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FrameContext } from "../../shell/frame.ts";
+import { ProjectsProvider } from "../../shell/project.tsx";
+import { rowsBody } from "../../shell/projects.fixture.ts";
 import { mounted } from "../needs-you/needs.fixture.ts";
+import { rolesAnswer } from "../../subjects/roles.fixture.ts";
 import { ShellPageDetails } from "./ShellPageDetails.tsx";
 import { NOW, shellBody, shellsBody, wireId, wireShell } from "./shells.fixture.ts";
 import { fleetBody } from "../fleet/fleet.fixture.ts";
@@ -20,10 +23,13 @@ const done = () => ({ eventIds: [], terminalId: ID });
 const refused = (problem: object) => () =>
   Promise.reject(Object.assign(new Error("refused"), { problem }));
 
+const drawn = () =>
+  createElement(ProjectsProvider, null, createElement(ShellPageDetails, { id: ID, now: NOW }));
+
 /** The Details of a shell the view gives as `over` makes it, its actions answered by `answer`. */
 function details(over: Parameters<typeof shellBody>[1] = {}, answer: () => unknown = done) {
-  const { fake, render } = mount(answer);
-  render(createElement(ShellPageDetails, { id: ID, now: NOW }));
+  const { fake, render } = mount((path) => (path === "/v1/roles" ? rolesAnswer([]) : answer()));
+  render(drawn());
   act(() => fake.view(1, shellBody(1, over)));
   const posts = () => fake.sent.flatMap((s) => (s.type === "act" ? [[s.path, s.body]] : []));
   return { fake, posts };
@@ -145,6 +151,7 @@ describe("ShellPageDetails", () => {
     const { fake } = details();
     act(() => fake.view(fake.subOf("shells"), shellsBody([wireShell(2)])));
     act(() => fake.view(fake.subOf("agents"), fleetBody([])));
+    act(() => fake.view(fake.subOf("work.projects"), rowsBody([[1, "larkspur"]])));
     act(() => fake.gone(1, "not_found"));
     expect(window.location.pathname).toBe(`/shells/${wireId("term", 2)}`);
   });
@@ -154,12 +161,11 @@ describe("ShellPageDetails", () => {
     const { fake, render } = mount(done);
     const leaveDetails = vi.fn<() => void>();
     const value = { dropDetails: () => () => {}, leaveDetails, showFleet: null };
-    render(
-      createElement(FrameContext, { value }, createElement(ShellPageDetails, { id: ID, now: NOW })),
-    );
+    render(createElement(FrameContext, { value }, drawn()));
     act(() => fake.view(1, shellBody(1)));
     act(() => fake.view(fake.subOf("shells"), shellsBody([])));
     act(() => fake.view(fake.subOf("agents"), fleetBody([])));
+    act(() => fake.view(fake.subOf("work.projects"), rowsBody([[1, "larkspur"]])));
     const before = leaveDetails.mock.calls.length;
     act(() => fake.gone(1, "not_found"));
     expect([before, leaveDetails.mock.calls.length, text()]).toEqual([0, 1, ""]);

@@ -542,11 +542,22 @@ function Begins() {
 }
 const BEGINS = everywhere({ centre: () => createElement(Begins) });
 
-/** Answers the agents view with `live` agents of lark and one ended, and the projects' with `made`. */
-function listFleet(fake: ReturnType<typeof fakeSubjects>, live: 0 | 1, made: readonly Listed[]) {
+/**
+ * Answers the agents view with `live` agents of lark and one ended, the projects' with `made`, and
+ * the shells' with a count of `shells`.
+ */
+function listFleet(
+  fake: ReturnType<typeof fakeSubjects>,
+  live: 0 | 1,
+  made: readonly Listed[],
+  shells = 0,
+) {
   const none = { fields: { liveCount: 0, endedCount: 1 }, lists: {} };
   for (const s of fake.sent.filter((sent) => sent.type === "open")) {
     if (s.view === "agents") act(() => fake.view(s.sub, live === 0 ? none : ONE_AGENT));
+    if (s.view === "shells") {
+      act(() => fake.view(s.sub, { fields: { shellCount: shells }, lists: {} }));
+    }
   }
   listProjects(fake, made);
 }
@@ -558,21 +569,23 @@ const subOf = ({ sent }: ReturnType<typeof fakeSubjects>, view: string) =>
 const railButtons = () => controls(".bz-shell-rail");
 
 describe("a Bazhen with nothing in it", () => {
-  it("is empty without a project or a live agent, whatever has ended", () => {
+  it("is empty without a project, a live agent or an open shell, whatever has ended", () => {
     const found = (
       [
-        [0, []],
-        [1, []],
-        [0, [[2, "lark"]]],
+        [0, [], 0],
+        [1, [], 0],
+        [0, [[2, "lark"]], 0],
+        [0, [], 1],
       ] as const
-    ).map(([live, made]) => {
+    ).map(([live, made, shells]) => {
       const { centre, fake } = openShell("/needs-you", BEGINS);
       const before = centre();
-      listFleet(fake, live, made);
+      listFleet(fake, live, made, shells);
       return [before, centre()];
     });
     expect(found).toEqual([
       ["undefined", "true"],
+      ["undefined", "false"],
       ["undefined", "false"],
       ["undefined", "false"],
     ]);
@@ -583,6 +596,7 @@ describe("a Bazhen with nothing in it", () => {
     act(() =>
       fake.view(subOf(fake, "agents"), { fields: { liveCount: 0, endedCount: 0 }, lists: {} }),
     );
+    act(() => fake.view(subOf(fake, "shells"), { fields: { shellCount: 0 }, lists: {} }));
     const before = centre();
     const sub = subOf(fake, "work.projects");
     act(() => fake.tell({ type: "gone", sub, gen: fake.opened(sub).gen, reason: "too_large" }));
