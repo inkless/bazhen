@@ -113,10 +113,39 @@ test("reads what an agent was asked for, and a file of its task, beside its term
   await expect(listed.getByRole("link", { name: "c.md" })).toBeFocused();
 
   await listed.getByRole("link", { name: "All 4 files" }).click();
-  await expect(page).toHaveURL(new RegExp(`/tasks/${shortId}/files$`));
-  const whole = page.getByRole("article", { name: title }).getByRole("region", { name: "Files" });
-  await expect(whole).toBeFocused();
-  await expect(whole.getByRole("link")).toHaveCount(4);
+  // The folder has no page of its own: it opens at its newest file, the rest beside it.
+  await expect(page).toHaveURL(pageOf(shortId, "c.md"));
+  const whole = page.getByRole("navigation", { name: "Files beside it" });
+  await expect(whole.getByRole("link", { name: /\.md$/ })).toHaveCount(4);
+  await finish();
+});
+
+test("finds a task's file in the notebook, and comes back to what was typed", async ({ page }) => {
+  const name = `${uniqueName("found")}.md`;
+  const { shortId, title, finish } = await taskWith(page, {
+    [name]: "# What was found\n",
+    "a.md": "a",
+    "b.md": "b",
+    "c.md": "c",
+  });
+  await page.getByRole("banner").getByRole("link", { name: "Notebook" }).click();
+  await expect(page).toHaveURL(/\/notebook$/);
+  const notebook = page.getByRole("region", { name: "Notebook" });
+  await notebook.getByRole("button", { name: /^Folders of: / }).click();
+  await page.getByRole("menuitemradio", { name: "All projects" }).click();
+  const folder = notebook.getByRole("region", { name: title });
+  await expect(folder.getByRole("listitem")).toHaveText([/c\.md/, /b\.md/, /a\.md/]);
+  await expect(folder.getByRole("link", { name: /^All 4 files/ })).toBeVisible();
+
+  await notebook.getByRole("searchbox", { name: "Find a file by name" }).fill(name.toUpperCase());
+  await expect(notebook.getByRole("listitem")).toHaveCount(1);
+  await folder.getByRole("link", { name }).click();
+  await expect(page.getByRole("heading", { name: "What was found" })).toBeVisible();
+  await expect(page).toHaveURL(pageOf(shortId, name));
+  await page.goBack();
+  await expect(notebook.getByRole("listitem")).toHaveCount(1);
+  await folder.getByRole("link", { name: /^Go to the task/ }).click();
+  await expect(page).toHaveURL(new RegExp(`/tasks/${shortId}$`));
   await finish();
 });
 

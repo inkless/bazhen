@@ -98,7 +98,7 @@ function type(text: string) {
 
 /** Picks `to` in the menu of projects, which says `from` now. */
 async function pick(from: string, to: string) {
-  await press(`Project: ${from}`);
+  await press(`Folders of: ${from}`);
   const items = [...document.querySelectorAll<HTMLElement>("[role^=menuitem]")];
   const found = items.find((item) => item.textContent === to);
   if (found === undefined) throw new Error(`no project "${to}" to pick`);
@@ -224,6 +224,6 @@ describe("NotebookScreen", () => {
     await settle();
     expect(names()).toEqual(["FN-31 Draw the map without the network"]);
     expect(document.querySelector("input")?.value).toBe("map");
-    expect(button("Project: field-notes")).toBeDefined();
+    expect(button("Folders of: field-notes")).toBeDefined();
   });
 });

@@ -17,8 +17,8 @@
 
 .notebook-head h1 {
   margin: 0;
-  font: var(--typography-display);
-  letter-spacing: var(--typography-display-letter-spacing);
+  font: var(--typography-title);
+  letter-spacing: var(--typography-title-letter-spacing);
 }
 
 /* A project's name is as long as it comes. */
@@ -35,10 +35,12 @@
 /* At the end of the line, or on a line of its own where it would be too narrow. */
 .notebook-head > .search-field {
   flex: 0 1 360px;
+  min-inline-size: 0;
   margin-inline-start: auto;
 }
 
 .notebook-head .search-box {
+  min-inline-size: 0;
   min-block-size: var(--size-control);
   border-radius: var(--radius-m);
 }
@@ -77,8 +79,8 @@
   min-inline-size: 0;
   margin: 0;
   overflow-wrap: anywhere;
-  font: var(--typography-body-bold);
-  letter-spacing: var(--typography-body-bold-letter-spacing);
+  font: var(--typography-body-strong);
+  letter-spacing: var(--typography-body-strong-letter-spacing);
 }
 
 .notebook-project {
@@ -122,8 +124,8 @@
   flex: 1;
   min-inline-size: 0;
   color: var(--color-text);
-  font: var(--typography-body-strong);
-  letter-spacing: var(--typography-body-strong-letter-spacing);
+  font: var(--typography-label);
+  letter-spacing: var(--typography-label-letter-spacing);
   overflow-wrap: anywhere;
   text-decoration: none;
 }
@@ -166,20 +168,24 @@
   .notebook-link {
     padding-block: var(--space-14);
   }
+
+  .notebook-folder > header > .notebook-link {
+    margin-block: calc(-1 * var(--space-14));
+  }
 }
 
 .bz-shell[data-size="compact"] .notebook-head {
   gap: var(--space-8) var(--space-16);
-  padding: var(--space-8) var(--space-10);
+  padding: var(--space-8) var(--space-12);
 }
 
 .bz-shell[data-size="compact"] .notebook-head > .search-field {
-  flex: 1 0 100%;
+  flex: 1 1 100%;
 }
 
 .bz-shell[data-size="compact"] .notebook-folders {
   gap: var(--space-10);
-  padding: var(--space-14) var(--space-10);
+  padding: var(--space-14) var(--space-12);
 }
 
 .bz-shell[data-size="compact"] .notebook-folder {

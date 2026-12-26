@@ -52,7 +52,7 @@ export const NoProject = () => <Shown picked="none" />;
 
 /** The project picked from ten. */
 export const Picking = () => (
-  <Pressed names={["Project: All projects"]}>
+  <Pressed names={["Folders of: All projects"]}>
     <Shown />
   </Pressed>
 );

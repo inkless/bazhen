@@ -126,7 +126,7 @@ function ProjectPicker({ picked, onPick, projects }: PickerProps) {
   return (
     <Menu
       trigger={
-        <Button icon="folder" aria-label={`Project: ${label}`}>
+        <Button icon="folder" aria-label={`Folders of: ${label}`}>
           {label}
         </Button>
       }
