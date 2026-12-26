@@ -216,6 +216,11 @@ Shift-drag is the program's as well. Then copy with Cmd+C on a Mac and Ctrl+Inse
 Ctrl+C goes to the program. Select once the program has stopped printing: the selection stays where
 it is on the screen while the text moves under it.
 
+Ctrl+V in Claude Code or Codex pastes the picture in the clipboard of the computer the agent runs on,
+on a Mac too (Ctrl, not Cmd). If the agent finds none though you copied one there, run
+`bazhen env refresh` in a terminal on that desktop, then stop the agent and respawn it. On Linux,
+Claude Code needs `wl-clipboard` installed, or `xclip` on X11.
+
 Codex starts full screen, as it does outside Bazhen. It then keeps its place when the page reloads,
 and the prompt it is answering stays in view. In exchange:
 

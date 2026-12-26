@@ -1555,10 +1555,6 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/TerminalFailedReason.json"),
     ),
     (
-        "TerminalImage.json",
-        include_str!("../../../../packages/protocol/schema/TerminalImage.json"),
-    ),
-    (
         "TerminalKey.json",
         include_str!("../../../../packages/protocol/schema/TerminalKey.json"),
     ),

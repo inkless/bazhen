@@ -62,7 +62,7 @@ use bazhen_protocol::tasks::{
     AddTaskNoteRequest, CreateTaskRequest, CreateTaskResponse, EscalateRequest, EscalateResponse,
     FinishTaskRequest, TaskCommandResponse, TaskDetail,
 };
-use bazhen_protocol::terminals::{TerminalImage, TerminalScreen};
+use bazhen_protocol::terminals::TerminalScreen;
 use bazhen_protocol::text::{
     TASK_NOTE_MAX_BYTES, is_origin, is_plain_remote, quote_note, task_note_text,
 };
@@ -503,7 +503,6 @@ const MESSAGES: &[(&str, RoundTrip)] = &[
     ("ShellPrompt", round_trips_at_edge::<ShellPrompt>),
     ("ShellReport", round_trips_at_edge::<ShellReport>),
     ("SignalAgentRequest", round_trips::<SignalAgentRequest>),
-    ("TerminalImage", round_trips::<TerminalImage>),
     ("TerminalScreen", round_trips::<TerminalScreen>),
     ("StateSnapshot", round_trips::<StateSnapshot>),
     ("ApplyConfigResponse", round_trips::<ApplyConfigResponse>),

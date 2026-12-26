@@ -70,7 +70,7 @@ use bazhen_protocol::tasks::{
     AddTaskNoteRequest, CreateTaskRequest, CreateTaskResponse, EscalateRequest, EscalateResponse,
     FinishTaskRequest, TaskCommandResponse, TaskDetail,
 };
-use bazhen_protocol::terminals::{TerminalImage, TerminalScreen};
+use bazhen_protocol::terminals::TerminalScreen;
 use bazhen_protocol::text::{
     TASK_NOTE_MAX_BYTES, is_origin, is_plain_remote, quote_note, task_note_text,
 };
@@ -213,7 +213,6 @@ const MESSAGES: &[Message] = &[
     message("WorktreesRoot", read::<WorktreesRoot>),
     message("RemoveWorktreeRequest", at_edge::<RemoveWorktreeRequest>),
     message("RemoveWorktreeResponse", read::<RemoveWorktreeResponse>),
-    message("TerminalImage", read::<TerminalImage>),
     message("TerminalScreen", read::<TerminalScreen>),
     message("ShellsThemeRequest", at_edge::<ShellsThemeRequest>),
     message("ShellsThemeResponse", read::<ShellsThemeResponse>),
