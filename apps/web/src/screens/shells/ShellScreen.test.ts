@@ -15,7 +15,7 @@ afterEach(() => {
 });
 
 /** The screen of `shell`, and what its buttons asked for. */
-function draw(shell: OpenShell | null, over: Partial<ShellScreenProps> = {}) {
+function draw(shell: OpenShell, over: Partial<ShellScreenProps> = {}) {
   const asked: unknown[] = [];
   const container = document.body.appendChild(document.createElement("div"));
   const root = createRoot(container);
@@ -47,13 +47,5 @@ describe("ShellScreen", () => {
       true,
       true,
     ]);
-  });
-
-  it("leads from a closed shell to Needs you", () => {
-    const { container } = draw(null);
-    expect([
-      container.querySelector(".empty-state-title")?.textContent,
-      container.querySelector("a")?.getAttribute("href"),
-    ]).toEqual(["This shell is closed.", "/needs-you"]);
   });
 });

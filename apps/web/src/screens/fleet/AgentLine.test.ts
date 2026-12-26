@@ -78,21 +78,6 @@ describe("AgentLine", () => {
     ]);
   });
 
-  it("says its project and its role under its name, and only what it has", () => {
-    const line = fleetLine("lark-3", { labels: { role: "lead" } });
-    const plain = fleetLine("lark-3", { labels: {} });
-    expect(
-      [{ line }, { line: plain }, { line, project: "lark" }, { line: plain, project: "lark" }].map(
-        (props) => texts({ ...props, delta: "12s" }),
-      ),
-    ).toEqual([
-      ["@lark-3", "Lead"],
-      ["@lark-3", undefined],
-      ["@lark-3", "lark · Lead"],
-      ["@lark-3", "lark"],
-    ]);
-  });
-
   it("draws the icon of the role's file in its color, hidden from a screen reader", () => {
     const markup = renderToStaticMarkup(
       createElement(AgentLine, { line: fleetLine("a"), role: LEAD, delta: "12s" }),

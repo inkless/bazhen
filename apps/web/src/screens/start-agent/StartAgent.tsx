@@ -33,7 +33,7 @@ import { checkAgentName } from "../agent/RenameAgent.tsx";
 import { RoleIcon } from "../fleet/RoleIcon.tsx";
 import { failureOf } from "../needs-you/NeedRowView.tsx";
 import { useKeyOf } from "../request-key.ts";
-import { LastUsed, Problem } from "./fields.tsx";
+import { FolderField, Problem } from "./fields.tsx";
 import { modelLabel } from "./ModelField.tsx";
 import { modeName, MoreField } from "./MoreField.tsx";
 import { useProjectChoice } from "./project-choice.ts";
@@ -525,30 +525,21 @@ function StartForm({ isOpen, onOpenChange, onStarted, project: startsIn }: Start
           }
         />
         {project.folder === undefined ? (
-          <>
-            <label className="start-agent-field">
-              <span className="start-agent-label">Directory</span>
-              <input
-                ref={directoryField}
-                autoFocus={takesFocus}
-                className="start-agent-path"
-                value={directory}
-                placeholder="~/src/…"
-                readOnly={pending}
-                {...wrong("directory", directoryProblem)}
-                autoCapitalize="off"
-                autoCorrect="off"
-                spellCheck={false}
-                onChange={(event) => {
-                  setDirectory(event.target.value);
-                  setLeftDirectory(false);
-                }}
-                onBlur={() => setLeftDirectory(true)}
-              />
-            </label>
-            <Problem id={`${id}-directory`} why={directoryProblem} />
-            <LastUsed isDisabled={pending} onPick={pickFolder} />
-          </>
+          <FolderField
+            id={`${id}-directory`}
+            label="Directory"
+            ref={directoryField}
+            autoFocus={takesFocus}
+            value={directory}
+            why={directoryProblem}
+            isDisabled={pending}
+            onType={(typed) => {
+              setDirectory(typed);
+              setLeftDirectory(false);
+            }}
+            onLeave={() => setLeftDirectory(true)}
+            onPick={pickFolder}
+          />
         ) : (
           <>
             <div className="start-agent-where">

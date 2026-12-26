@@ -1,24 +1,35 @@
 // @vitest-environment happy-dom
 import { act, createElement } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { FrameContext } from "../../shell/frame.ts";
+import { ProjectsProvider } from "../../shell/project.tsx";
+import { rowsBody } from "../../shell/projects.fixture.ts";
 import { mounted } from "../needs-you/needs.fixture.ts";
+import { rolesAnswer } from "../../subjects/roles.fixture.ts";
 import { ShellPageDetails } from "./ShellPageDetails.tsx";
-import { NOW, shellBody, wireId } from "./shells.fixture.ts";
+import { NOW, shellBody, shellsBody, wireId, wireShell } from "./shells.fixture.ts";
+import { fleetBody } from "../fleet/fleet.fixture.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const { mount, unmount } = mounted();
-afterEach(unmount);
+afterEach(() => {
+  unmount();
+  window.history.replaceState(null, "", "/");
+});
 
 const ID = wireId("term", 1);
 const done = () => ({ eventIds: [], terminalId: ID });
 const refused = (problem: object) => () =>
   Promise.reject(Object.assign(new Error("refused"), { problem }));
 
+const drawn = () =>
+  createElement(ProjectsProvider, null, createElement(ShellPageDetails, { id: ID, now: NOW }));
+
 /** The Details of a shell the view gives as `over` makes it, its actions answered by `answer`. */
 function details(over: Parameters<typeof shellBody>[1] = {}, answer: () => unknown = done) {
-  const { fake, render } = mount(answer);
-  render(createElement(ShellPageDetails, { id: ID, now: NOW }));
+  const { fake, render } = mount((path) => (path === "/v1/roles" ? rolesAnswer([]) : answer()));
+  render(drawn());
   act(() => fake.view(1, shellBody(1, over)));
   const posts = () => fake.sent.flatMap((s) => (s.type === "act" ? [[s.path, s.body]] : []));
   return { fake, posts };
@@ -135,9 +146,28 @@ describe("ShellPageDetails", () => {
     ]);
   });
 
-  it("has nothing to show of a shell that has closed", () => {
+  it("takes them on once the shell closes, where the page beside it isn't drawn", () => {
+    window.history.replaceState(null, "", `/shells/${ID}`);
     const { fake } = details();
+    act(() => fake.view(fake.subOf("shells"), shellsBody([wireShell(2)])));
+    act(() => fake.view(fake.subOf("agents"), fleetBody([])));
+    act(() => fake.view(fake.subOf("work.projects"), rowsBody([[1, "larkspur"]])));
     act(() => fake.gone(1, "not_found"));
-    expect(text()).toContain("No details to show.");
+    expect(window.location.pathname).toBe(`/shells/${wireId("term", 2)}`);
+  });
+
+  it("goes back to the page of a shell that has closed, once there is nowhere else to go", () => {
+    window.history.replaceState(null, "", `/shells/${ID}`);
+    const { fake, render } = mount(done);
+    const leaveDetails = vi.fn<() => void>();
+    const value = { dropDetails: () => () => {}, leaveDetails, showFleet: null };
+    render(createElement(FrameContext, { value }, drawn()));
+    act(() => fake.view(1, shellBody(1)));
+    act(() => fake.view(fake.subOf("shells"), shellsBody([])));
+    act(() => fake.view(fake.subOf("agents"), fleetBody([])));
+    act(() => fake.view(fake.subOf("work.projects"), rowsBody([[1, "larkspur"]])));
+    const before = leaveDetails.mock.calls.length;
+    act(() => fake.gone(1, "not_found"));
+    expect([before, leaveDetails.mock.calls.length, text()]).toEqual([0, 1, ""]);
   });
 });

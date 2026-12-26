@@ -1,8 +1,7 @@
-import { EmptyState } from "@bazhen/web-ui/EmptyState.tsx";
 import { ErrorState } from "@bazhen/web-ui/ErrorState.tsx";
 import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
-import { DetailsButton } from "../../shell/DetailsButton.tsx";
-import { RouteLink } from "../../shell/router.tsx";
+import { NoDetails } from "../../shell/frame.ts";
+import { PageMessage, WayOut } from "../../shell/PageMessage.tsx";
 import { useAgent } from "../../subjects/agent.ts";
 import type { SizeClass } from "../../shell/Shell.tsx";
 import { AgentRoom } from "./AgentRoom.tsx";
@@ -25,14 +24,19 @@ export function AgentScreen({ id, size, now }: AgentScreenProps) {
   const problem = live.status === "error" ? live.error : null;
   if (problem !== null && isMissing(problem.code)) {
     return (
-      <EmptyState title="There's no such agent.">
-        <RouteLink to={{ name: "needs-you" }}>Go to Needs you</RouteLink> <DetailsButton />
-      </EmptyState>
+      <PageMessage title="There's no such agent.">
+        <WayOut />
+      </PageMessage>
     );
   }
   const card = live.data?.card ?? null;
   if (live.data === undefined || card === null) {
-    return <ErrorState message={problem?.message ?? UNREADABLE} />;
+    return (
+      <>
+        <NoDetails />
+        <ErrorState message={problem?.message ?? UNREADABLE} />
+      </>
+    );
   }
   return (
     <>

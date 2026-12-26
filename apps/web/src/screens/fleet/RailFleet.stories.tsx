@@ -1,5 +1,5 @@
 import { Button } from "@bazhen/web-ui/Button.tsx";
-import { Pressed, ShownOnce, type StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
+import { ShownOnce, type StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
 import type { ReactNode } from "react";
 import { ProjectsProvider } from "../../shell/project.tsx";
 import { rowsBody } from "../../shell/projects.fixture.ts";
@@ -50,11 +50,6 @@ const AGENTS = [
   }),
 ];
 
-const ENDED = [
-  wireAgent(8, { state: "closed", stateChangedAt: ago(5400), headline: null }),
-  wireAgent(9, { state: "failed", stateChangedAt: ago(90_000), headline: null }),
-];
-
 const PROJECTS = rowsBody([
   [1, "lark"],
   [2, "fernhill"],
@@ -66,16 +61,9 @@ const serving =
   ({ view }) => ({ body: view === "work.projects" ? PROJECTS : body });
 
 /** The first of two projects: a lead above workers that moved later, one waiting on the person. */
-export const Listed = () => <Rail serve={serving(fleetBody(AGENTS, ENDED))} />;
+export const Listed = () => <Rail serve={serving(fleetBody(AGENTS))} />;
 
-/** The ended agents, shown on request under the live ones. */
-export const EndedShown = () => (
-  <Pressed names={["Show ended"]}>
-    <Rail serve={serving(fleetBody(AGENTS.slice(0, 2), ENDED))} />
-  </Pressed>
-);
-
-/** No agent running, and none ended. */
+/** No agent running. */
 export const Empty = () => <Rail serve={serving(fleetBody([]))} />;
 
 const WAYS = { startFirst: <Button variant="primary">Start an agent</Button> };
@@ -99,7 +87,6 @@ export const Long = () => (
     serve={serving(
       fleetBody(
         Array.from({ length: 12 }, (_, i) => wireAgent(i + 1, { headline: null })),
-        [],
         { liveCount: 230 },
       ),
     )}

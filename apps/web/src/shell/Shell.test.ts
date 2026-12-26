@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { Button, type ButtonProps } from "@bazhen/web-ui/Button.tsx";
 import { Dialog } from "@bazhen/web-ui/Dialog.tsx";
-import { Fragment, type ReactNode, act, createElement } from "react";
+import { Fragment, type ReactNode, act, createElement, useReducer } from "react";
 import { type Root, createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import { fakeHost } from "../host/host.fixture.ts";
@@ -10,6 +10,8 @@ import { useBeginning } from "./beginning.ts";
 import { DetailsButton } from "./DetailsButton.tsx";
 import { programRow, programsBody } from "../subjects/programs.fixture.ts";
 import { fakeSubjects, wireId } from "../subjects/subjects.fixture.ts";
+import { LeaveDetails } from "./frame.ts";
+import { FleetWay, PageLink, PageMessage, WayOut } from "./PageMessage.tsx";
 import { type Listed, rowsBody } from "./projects.fixture.ts";
 import { RailHead, useStartFirst } from "./RailLists.tsx";
 import { navigate } from "./router.tsx";
@@ -55,6 +57,26 @@ const RAIL_LESS: Screens = { ...PLAIN, settings: { centre: named, noRail: true }
 /** A screen naming its route, as `named` does, inside a scroll pane. */
 const inPane = (route: Route) => createElement(ScrollPane, { label: "List" }, named(route));
 const PANED = everywhere({ centre: inPane, details: named });
+
+/** A whole-page message with a way on. */
+const Message = () =>
+  createElement(
+    PageMessage,
+    { title: "Nothing." },
+    createElement(PageLink, { to: { name: "tasks" } }, "Go to Tasks"),
+  );
+
+/** The message, once its button is pressed. */
+function Late() {
+  const [isRead, read] = useReducer(() => true, false);
+  return isRead ? createElement(Message) : createElement("button", { onClick: read }, "Load");
+}
+
+/** Details with nothing left to show, once their button is pressed. */
+function Going() {
+  const [isGone, go] = useReducer(() => true, false);
+  return isGone ? createElement(LeaveDetails) : createElement("button", { onClick: go }, "Go");
+}
 
 const roots: Root[] = [];
 
@@ -520,11 +542,22 @@ function Begins() {
 }
 const BEGINS = everywhere({ centre: () => createElement(Begins) });
 
-/** Answers the agents view with `live` agents of lark and one ended, and the projects' with `made`. */
-function listFleet(fake: ReturnType<typeof fakeSubjects>, live: 0 | 1, made: readonly Listed[]) {
+/**
+ * Answers the agents view with `live` agents of lark and one ended, the projects' with `made`, and
+ * the shells' with a count of `shells`.
+ */
+function listFleet(
+  fake: ReturnType<typeof fakeSubjects>,
+  live: 0 | 1,
+  made: readonly Listed[],
+  shells = 0,
+) {
   const none = { fields: { liveCount: 0, endedCount: 1 }, lists: {} };
   for (const s of fake.sent.filter((sent) => sent.type === "open")) {
     if (s.view === "agents") act(() => fake.view(s.sub, live === 0 ? none : ONE_AGENT));
+    if (s.view === "shells") {
+      act(() => fake.view(s.sub, { fields: { shellCount: shells }, lists: {} }));
+    }
   }
   listProjects(fake, made);
 }
@@ -536,21 +569,23 @@ const subOf = ({ sent }: ReturnType<typeof fakeSubjects>, view: string) =>
 const railButtons = () => controls(".bz-shell-rail");
 
 describe("a Bazhen with nothing in it", () => {
-  it("is empty without a project or a live agent, whatever has ended", () => {
+  it("is empty without a project, a live agent or an open shell, whatever has ended", () => {
     const found = (
       [
-        [0, []],
-        [1, []],
-        [0, [[2, "lark"]]],
+        [0, [], 0],
+        [1, [], 0],
+        [0, [[2, "lark"]], 0],
+        [0, [], 1],
       ] as const
-    ).map(([live, made]) => {
+    ).map(([live, made, shells]) => {
       const { centre, fake } = openShell("/needs-you", BEGINS);
       const before = centre();
-      listFleet(fake, live, made);
+      listFleet(fake, live, made, shells);
       return [before, centre()];
     });
     expect(found).toEqual([
       ["undefined", "true"],
+      ["undefined", "false"],
       ["undefined", "false"],
       ["undefined", "false"],
     ]);
@@ -561,6 +596,7 @@ describe("a Bazhen with nothing in it", () => {
     act(() =>
       fake.view(subOf(fake, "agents"), { fields: { liveCount: 0, endedCount: 0 }, lists: {} }),
     );
+    act(() => fake.view(subOf(fake, "shells"), { fields: { shellCount: 0 }, lists: {} }));
     const before = centre();
     const sub = subOf(fake, "work.projects");
     act(() => fake.tell({ type: "gone", sub, gen: fake.opened(sub).gen, reason: "too_large" }));
@@ -1083,6 +1119,53 @@ function pick(label: string) {
 /** The landmarks named `name` anywhere in the page, a sheet's included. */
 const anywhere = (name: string) => regions(document.body).filter((region) => region === name);
 
+describe("a whole-page message in the shell", () => {
+  /** Tasks with its Details beside it, and Settings, which is but a message. */
+  const MIXED: Screens = {
+    ...SCREENS,
+    settings: { centre: () => createElement(Message), details: named },
+  };
+
+  it.each([
+    ["beside it", 1280, "aside:Details"],
+    ["in a sheet", 1000, "button:Details"],
+  ])("has no Details %s, nor a way to them, and the next screen has its own", (_, width, way) => {
+    resize(width, 800);
+    const { container } = openShell("/settings", MIXED);
+    chord("KeyB", "B", { alt: true });
+    const seen = [[...regions(container), ...anywhere("aside:Details")]];
+    act(() => navigate({ name: "tasks" }));
+    seen.push(regions(container));
+    expect(seen).toEqual([
+      ["nav:Rail", "main:"],
+      ["nav:Rail", "main:", way],
+    ]);
+  });
+
+  it("is gone back to on a phone from Details that have nothing left to show", () => {
+    resize(390, 844);
+    const { container } = openShell("/tasks", {
+      ...OPENS_DETAILS,
+      tasks: { ...OPENS_DETAILS.tasks, details: () => createElement(Going) },
+    });
+    act(() => press(container, "main button", "Details"));
+    const seen = [regions(container).includes("main:")];
+    act(() => press(container, ".bz-shell-details-body button", "Go"));
+    seen.push(regions(container).includes("main:"));
+    expect(seen).toEqual([false, true]);
+  });
+
+  it("leads from an address of nothing to Needs you, or on a phone to Fleet", () => {
+    const ways = [1280, 390].map((width) => {
+      resize(width, 844);
+      const out = createElement(PageMessage, { title: "Nothing." }, createElement(WayOut));
+      const { container } = openShell("/tasks", everywhere({ centre: () => out }));
+      return [...container.querySelectorAll("main :is(a, button)")].map((e) => e.textContent);
+    });
+    expect(ways).toEqual([["Go to Needs you"], ["Go to Fleet"]]);
+  });
+});
+
 describe("the shell's keys", () => {
   it("goes to Needs you on Mod+I", () => {
     openShell("/tasks");
@@ -1545,6 +1628,37 @@ describe("the shell's focus", () => {
     act(() => navigate({ name: "settings" }));
     seen.push(focused());
     expect(seen).toEqual(["page", "pane"]);
+  });
+
+  it("puts focus on a whole-page message's first way on, not on the page around it", () => {
+    resize(1280, 800);
+    const { container } = openShell("/tasks", {
+      ...PLAIN,
+      settings: { centre: () => createElement(Message), details: named },
+      tasks: { centre: () => createElement(Late), details: named },
+    });
+    const centre = container.querySelector("main");
+    act(() => centre?.focus());
+    const seen = [focused()];
+    act(() => press(container, "main button", "Load"));
+    seen.push(focused());
+    act(() => navigate({ name: "settings" }));
+    seen.push(focused());
+    expect(seen).toEqual(["centre", "Go to Tasks", "Go to Tasks"]);
+  });
+
+  it("moves focus to the Fleet tab a message leads to, on a phone alone", () => {
+    const [phone, computer] = [390, 1280].map((width) => {
+      resize(width, 844);
+      const way = createElement(PageMessage, { title: "Nothing." }, createElement(FleetWay));
+      const { container } = openShell("/tasks", everywhere({ centre: () => way }));
+      act(() => press(container, "main button", "Go to Fleet"));
+      return [container.querySelector("main") === null, focused()];
+    });
+    expect([phone, computer]).toEqual([
+      [true, "Fleet"],
+      [false, "page"],
+    ]);
   });
 
   it("leaves focus on a control a move keeps", () => {

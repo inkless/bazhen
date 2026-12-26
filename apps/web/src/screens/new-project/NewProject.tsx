@@ -12,7 +12,7 @@ import {
 import { refusalOf } from "../../subjects/refusal.ts";
 import { failureOf } from "../needs-you/NeedRowView.tsx";
 import { useKeyOf } from "../request-key.ts";
-import { LastUsed, Problem } from "../start-agent/fields.tsx";
+import { FolderField, Problem } from "../start-agent/fields.tsx";
 import { WorktreesSwitch } from "./WorktreesSwitch.tsx";
 import { checkProjectName, lettersProblem } from "./checks.ts";
 import "./new-project.css";
@@ -118,6 +118,10 @@ function NewProjectForm({ isOpen, onOpenChange, onMade }: Making) {
     forgetRefusal();
     setLeft((before) => new Set([...before].filter((one) => one !== field)));
   };
+  const typeFolder = (to: string) => {
+    typeIn("folder");
+    setFolder(to);
+  };
   const canMake = name.trim() !== "" && folder.trim() !== "";
   const submit = (event: SubmitEvent) => {
     event.preventDefault();
@@ -184,28 +188,16 @@ function NewProjectForm({ isOpen, onOpenChange, onMade }: Making) {
           />
         </label>
         <Problem id={`${id}-name`} why={why.name} />
-        <label className="start-agent-field start-agent-group">
-          <span className="start-agent-label">Folder</span>
-          <input
-            ref={folderInput}
-            {...field("folder")}
-            className="start-agent-path"
-            autoCapitalize="off"
-            placeholder="~/src/…"
-            value={folder}
-            onChange={(event) => {
-              typeIn("folder");
-              setFolder(event.target.value);
-            }}
-          />
-        </label>
-        <Problem id={`${id}-folder`} why={why.folder} />
-        <LastUsed
+        <FolderField
+          id={`${id}-folder`}
+          label="Folder"
+          ref={folderInput}
+          value={folder}
+          why={why.folder}
           isDisabled={pending}
-          onPick={(picked) => {
-            typeIn("folder");
-            setFolder(picked);
-          }}
+          startsGroup
+          onType={typeFolder}
+          onPick={typeFolder}
         />
         <label className="start-agent-field start-agent-group">
           <span className="start-agent-label">Letters for short IDs</span>

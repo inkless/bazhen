@@ -5,19 +5,15 @@ import type { FleetRow } from "./line.ts";
 
 const rows = (...ids: string[]) => ids.map((id) => fleetLine(id));
 
-/** A list of `agents`, none live left out, with `ended` after them. */
-const fleet = (agents: FleetRow[], ended: FleetRow[] = []): Fleet => ({
-  complete: true,
-  agents,
-  ended,
-});
+/** A list of `agents`, none live left out. */
+const fleet = (agents: FleetRow[]): Fleet => ({ complete: true, agents });
 
 const ids = (lines: readonly FleetRow[]) => lines.map(({ id }) => id).join("");
 
-/** What a list draws of `now` while it holds `held`: its live ids, its ended ids, and its count. */
+/** What a list draws of `now` while it holds `held`: its ids and its count. */
 function drawn(now: Fleet, held: Fleet | null) {
-  const { live, ended, updates } = arrange(now, held);
-  return [ids(live), ids(ended), updates];
+  const { lines, updates } = arrange(now, held);
+  return [ids(lines), updates];
 }
 
 describe("changesBetween", () => {
@@ -40,20 +36,20 @@ describe("changesBetween", () => {
 
 describe("arrange", () => {
   it("draws the fleet as it is while nothing is held", () => {
-    expect(drawn(fleet(rows("b", "a"), rows("x")), null)).toEqual(["ba", "x", 0]);
+    expect(drawn(fleet(rows("b", "a")), null)).toEqual(["ba", 0]);
   });
 
   it("keeps each line in its held place, a new one waiting and one gone staying", () => {
-    expect(drawn(fleet(rows("d", "c", "a")), fleet(rows("a", "b", "c")))).toEqual(["abc", "", 3]);
+    expect(drawn(fleet(rows("d", "c", "a")), fleet(rows("a", "b", "c")))).toEqual(["abc", 3]);
   });
 
   it("says in a held place what the agent says now, ended ones included", () => {
-    const now = fleet([fleetLine("a", { needsYou: true })], [fleetLine("b", { state: "closed" })]);
-    const { live } = arrange(now, fleet(rows("a", "b")));
-    const said = live.map((l) => [l.id, l.needsYou, l.state]);
+    const now = fleet([fleetLine("a", { needsYou: true })]);
+    const { lines } = arrange(now, fleet(rows("a", "b")));
+    const said = lines.map((l) => [l.id, l.needsYou, l.state]);
     expect(said).toEqual([
       ["a", true, "running"],
-      ["b", false, "closed"],
+      ["b", false, "ended"],
     ]);
   });
 
@@ -61,26 +57,11 @@ describe("arrange", () => {
     const held = fleet([fleetLine("a"), fleetLine("b", { needsYou: true })]);
     const now = fleet(rows("a"));
     const states = [now, { ...now, complete: false }].map((one) =>
-      arrange(one, held).live.map(({ state }) => state),
+      arrange(one, held).lines.map(({ state }) => state),
     );
     expect(states).toEqual([
       ["running", "ended"],
       ["running", "running"],
     ]);
-  });
-
-  it("holds the ended agents too, showing those asked for since after them", () => {
-    const held = fleet(rows("a"), rows("x", "y"));
-    expect(drawn(fleet(rows("a"), rows("w", "x", "y", "z")), held)).toEqual(["a", "xyz", 1]);
-  });
-
-  it("draws an agent that ended while held once, in its live place", () => {
-    const held = fleet(rows("a", "b"), rows("x"));
-    expect(drawn(fleet(rows("a"), rows("b", "x")), held)).toEqual(["ab", "x", 1]);
-  });
-
-  it("draws an agent that ended while held once when the ended are shown after", () => {
-    const ended = rows("b", "x");
-    expect(drawn(fleet(rows("a"), ended), fleet(rows("a", "b"), ended))).toEqual(["ab", "x", 1]);
   });
 });

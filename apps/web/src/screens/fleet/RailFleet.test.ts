@@ -20,8 +20,6 @@ afterEach(() => {
   window.history.replaceState(null, "", "/");
 });
 
-const ENDED = wireAgent(9, { state: "closed" });
-
 /** Types `text` over what `field` holds. */
 function type(field: HTMLInputElement | null, text: string) {
   field?.focus();
@@ -85,22 +83,6 @@ function rail(answer?: (path: string) => unknown, roles?: readonly RoleDefinitio
     act(() => page.fake.view(sub("work.projects"), rowsBody(projects)));
   list(...MADE);
   return { ...page, opens, acts, sub, press, titles, buttons, point, list };
-}
-
-/** `n` ended agents, "@lark-1" first. */
-const endedAgents = (n: number) =>
-  Array.from({ length: n }, (_, i) => wireAgent(i + 1, { state: "closed" }));
-
-/** The rail of a fleet with `count` ended agents, 20 of them shown and more asked for. */
-async function endedPage(count: number) {
-  const page = rail();
-  const { fake, sub, press, element } = page;
-  act(() => fake.view(sub("agents"), fleetBody([], [], { endedCount: count })));
-  await press("Show ended");
-  act(() => fake.view(sub("agents", 1), fleetBody([], endedAgents(20))));
-  act(() => element.querySelector<HTMLElement>(".fleet-list-ended:last-child button")?.focus());
-  await press("Show more");
-  return page;
 }
 
 describe("RailFleet", () => {
@@ -194,56 +176,15 @@ describe("RailFleet", () => {
     ]);
   });
 
-  it("asks for ended agents only while they are shown, never reading the live ones again", async () => {
-    const { fake, sub, opens, press, titles } = rail();
-    act(() => fake.view(sub("agents"), fleetBody([wireAgent(1)], [], { endedCount: 1 })));
-    await press("Show ended");
-    act(() => fake.view(sub("agents", 1), fleetBody([], [ENDED])));
-    const shown = titles();
-    await press("Hide ended");
-    expect([opens("agents").map((s) => s.args), shown, titles()]).toEqual([
-      [
-        { live: 200, ended: 0 },
-        { live: 0, ended: 20 },
-      ],
-      ["@lark-1", "@lark-9"],
-      ["@lark-1"],
+  it("neither counts nor asks for the agents that have ended", () => {
+    const { fake, sub, opens, buttons, element } = rail();
+    act(() => fake.view(sub("agents"), fleetBody([wireAgent(1)], { endedCount: 3 })));
+    const said = element.querySelector(".rail-agents")?.textContent;
+    expect([opens("agents").map((s) => s.args), buttons(), said]).toEqual([
+      [{ live: 200, ended: 0 }],
+      [],
+      expect.not.stringContaining("ended"),
     ]);
-  });
-
-  it("says whether the ended agents are shown", async () => {
-    const { fake, sub, press, element } = rail();
-    act(() => fake.view(sub("agents"), fleetBody([], [], { endedCount: 1 })));
-    const expanded = () => element.querySelector("[aria-expanded]")?.getAttribute("aria-expanded");
-    const before = expanded();
-    await press("Show ended");
-    expect([before, expanded()]).toEqual(["false", "true"]);
-  });
-
-  it("keeps the ended agents drawn while more of them load", async () => {
-    const { opens, titles } = await endedPage(30);
-    expect([opens("agents").at(-1)?.args, titles().length]).toEqual([{ live: 0, ended: 40 }, 20]);
-  });
-
-  it("keeps Show more focused while more load, then moves to the first of the last ones", async () => {
-    const { fake, sub, buttons } = await endedPage(30);
-    const focused = [document.activeElement?.textContent];
-    act(() => fake.view(sub("agents", 2), fleetBody([], endedAgents(30))));
-    focused.push(document.activeElement?.querySelector(".agent-line-title")?.textContent);
-    expect([focused, buttons()]).toEqual([
-      ["Show more", "@lark-21"],
-      ["Start the first", "Hide ended"],
-    ]);
-  });
-
-  it("offers only a first agent where none has ended, and no more than the daemon gave", async () => {
-    const { fake, sub, press, buttons } = rail();
-    act(() => fake.view(sub("agents"), fleetBody([])));
-    const none = buttons();
-    act(() => fake.view(sub("agents"), fleetBody([], [], { endedCount: 30 })));
-    await press("Show ended");
-    act(() => fake.view(sub("agents", 1), fleetBody([], endedAgents(19))));
-    expect([none, buttons()]).toEqual([["Start the first"], ["Start the first", "Hide ended"]]);
   });
 
   it("says why the agents can't be read, in place of a list", () => {

@@ -118,6 +118,12 @@ export const shellBody = (n: number, over: Partial<ShellRow> = {}): ViewBody => 
   },
 });
 
+/** The body of the view of the folders used last. */
+export const usedBody = (folders: readonly string[]): ViewBody => ({
+  fields: { folderCount: folders.length, tooLongCount: 0 },
+  lists: { folders: folders.map((folder) => ({ id: folder, folder, usedAt: ago(60) })) },
+});
+
 /** What a read of the view of one failed shell answers, or of what `over` makes of it. */
 export const shellRead = (over: Partial<ShellRow> = {}) => ({
   at: 1,

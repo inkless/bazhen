@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act, createElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
+import { ProjectsProvider } from "../../shell/project.tsx";
 import { navigate } from "../../shell/router.tsx";
 import { mounted } from "../needs-you/needs.fixture.ts";
 import { type OfferedShell, useOffers } from "./offers.ts";
@@ -91,6 +92,9 @@ const tryIn = (where: string) =>
       .find((b) => b.textContent === "Try again")
       ?.click(),
   );
+
+/** The path of each request sent; nothing for what has none. */
+const pathsOf = (sent: readonly object[]) => sent.map((one) => Reflect.get(one, "path"));
 
 describe("useOffers", () => {
   it("dismisses by force only a shell that is closing", async () => {
@@ -214,16 +218,21 @@ describe("useOffers", () => {
   it("takes one Try again between the shell's page and the rail", async () => {
     const read = Promise.withResolvers<unknown>();
     const { fake, render } = mount(() => read.promise);
-    render([
-      createElement(RailShells, { key: "rail", now: NOW }),
-      createElement(ShellPage, { key: "page", id: wireId("term", 1), now: NOW }),
-    ]);
+    render(
+      createElement(
+        ProjectsProvider,
+        null,
+        createElement(RailShells, { now: NOW }),
+        createElement(ShellPage, { id: wireId("term", 1), now: NOW }),
+      ),
+    );
     const failed = { state: "failed", started: false } as const;
-    act(() => fake.view(1, shellsBody([wireShell(1, failed)])));
-    act(() => fake.view(2, shellBody(1, failed)));
+    act(() => fake.view(fake.subOf("shells"), shellsBody([wireShell(1, failed)])));
+    act(() => fake.view(fake.subOf("shell"), shellBody(1, failed)));
     await tryIn(".shell-notice-offers");
     await tryIn(".shell-line-notice");
-    expect(fake.sent.filter((s) => s.type === "get")).toHaveLength(1);
+    const once = `/v1/views/shell?id=${wireId("term", 1)}`;
+    expect(pathsOf(fake.sent).filter((path) => path === once)).toHaveLength(1);
   });
 
   it("posts once for two presses, and stays pending until the row changes", async () => {

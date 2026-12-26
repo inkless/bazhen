@@ -18,13 +18,10 @@ const ROLES = new Map(
 function Rail({
   lines,
   current,
-  projects,
   roles = ROLES,
 }: {
   lines: FleetLine[];
   current?: string;
-  /** Each line's project, where the list holds more than one's. */
-  projects?: string[];
   roles?: RoleBook;
 }) {
   return (
@@ -37,12 +34,11 @@ function Rail({
         listStyle: "none",
       }}
     >
-      {lines.map((line, i) => (
+      {lines.map((line) => (
         <li key={line.id}>
           <AgentLine
             line={line}
             role={definitionOf(line, roles)}
-            project={projects?.[i]}
             delta={since(changedAt(line), NOW)}
             current={line.id === current}
           />
@@ -112,14 +108,6 @@ const MODELS = [
 
 /** The model each runs on: short, long, not known, with no percent, and as long as one gets. */
 export const Models = () => <Rail lines={MODELS} />;
-
-/** The same with their projects, which give way first. */
-export const ModelsOfAllProjects = () => (
-  <Rail
-    lines={MODELS}
-    projects={MODELS.map((_, i) => ["lark", "fernhill-mobile-app"][i % 2] ?? "")}
-  />
-);
 
 /** A lead marked, a reviewer, a one-off with no role, one with no name, and long text cut. */
 export const Roles = () => (

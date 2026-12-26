@@ -19,7 +19,11 @@ function Rail({ shells, shellCount }: { shells: ShellLineRow[]; shellCount?: num
         shellCount={shellCount ?? shells.length}
         now={NOW}
         onOffer={nothing}
+        place="/home/dev/src/larkspur"
+        places={[]}
         onNew={nothing}
+        onNewAt={nothing}
+        onNewBeside={nothing}
         onShowMore={nothing}
       />
     </div>

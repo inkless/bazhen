@@ -2,7 +2,7 @@
 import { act, createElement } from "react";
 import { type Root, createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { navigate, RouteLink, useRoute } from "./router.tsx";
+import { navigate, navigateInstead, RouteLink, useCameFrom, useRoute } from "./router.tsx";
 import type { Route } from "./routes.ts";
 
 const roots: Root[] = [];
@@ -40,6 +40,39 @@ const click = (link: HTMLElement, init: MouseEventInit = {}) =>
   act(() => {
     link.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, ...init }));
   });
+
+/** Where the page at `to`, put in place of the one opened from `from`, says it came from. */
+const cameFrom = (from: Route, to: Route) => {
+  navigate(from);
+  navigate({ name: "shell", id: "gone" });
+  navigateInstead(to);
+  const seen: (Route | undefined)[] = [];
+  const root = createRoot(document.createElement("div"));
+  roots.push(root);
+  const Reader = () => {
+    seen.push(useCameFrom());
+    return null;
+  };
+  act(() => root.render(createElement(Reader)));
+  return seen.at(-1);
+};
+
+describe("navigateInstead", () => {
+  it("puts a page in another's place, in the same entry of the history", () => {
+    navigate({ name: "shell", id: "gone" });
+    const { length } = window.history;
+    navigateInstead({ name: "tasks" });
+    expect([window.location.pathname, window.history.length - length]).toEqual(["/tasks", 0]);
+  });
+
+  it("keeps where the page in its place was opened from, unless that is itself", () => {
+    const settings: Route = { name: "settings" };
+    expect([cameFrom(settings, { name: "tasks" }), cameFrom(settings, settings)]).toEqual([
+      settings,
+      undefined,
+    ]);
+  });
+});
 
 describe("the router", () => {
   it("tells each reader each route the page moves to", () => {

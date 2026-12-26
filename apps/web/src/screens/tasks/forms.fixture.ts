@@ -41,8 +41,12 @@ export const saidOf = (element: Element | undefined) =>
     .map((id) => document.getElementById(id)?.textContent)
     .join(" ");
 
-/** Lets what was asked settle. */
-export const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+/** Lets what was asked settle, and focus go back from what closed, which takes React Aria two frames. */
+export const settle = () =>
+  act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  });
 
 /** Presses `label`'s button and lets what it asked settle. */
 export async function press(label: string) {

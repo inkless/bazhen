@@ -1,11 +1,15 @@
 import { Button } from "@bazhen/web-ui/Button.tsx";
+import { Icon } from "@bazhen/web-ui/Icon.tsx";
 import { Lamp } from "@bazhen/web-ui/Lamp.tsx";
+import { Menu, type MenuEntry } from "@bazhen/web-ui/Menu.tsx";
 import { memo, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRevealedLines } from "../../shell/reveal.ts";
 import { RouteLink, usePath } from "../../shell/router.tsx";
 import { since } from "../fleet/line.ts";
 import { type ShellFolderRow, type ShellLineRow, standaloneGroups } from "./folders.ts";
 import { useHeldGroups } from "./hold.ts";
+import { NewShellButton } from "./NewShellButton.tsx";
+import type { Place } from "./places.ts";
 import { OFFER_LABELS, type ShellOffer, shellStanding } from "./standing.ts";
 import "./shells.css";
 
@@ -76,10 +80,18 @@ export type ShellListProps = {
   closedAt?: ReadonlyMap<string, number>;
   /** The shells with an action on its way. */
   pending?: ReadonlySet<string>;
+  /** Where New shell opens one. */
+  place: Place;
+  /** The menu of where else one can open. */
+  places: readonly MenuEntry[];
   /** A new shell is on its way. */
   opening?: boolean;
   onOffer: ShellLineProps["onOffer"];
   onNew: () => void;
+  /** Opens one at the item of `places` with this id. */
+  onNewAt: (id: string) => void;
+  /** Opens one more in the folder of the shell with this id. */
+  onNewBeside: (id: string) => void;
   /** Left out when no more can be shown. */
   onShowMore?: (() => void) | undefined;
 };
@@ -92,9 +104,13 @@ export function ShellList({
   now,
   closedAt,
   pending,
+  place,
+  places,
   opening = false,
   onOffer,
   onNew,
+  onNewAt,
+  onNewBeside,
   onShowMore,
 }: ShellListProps) {
   const id = useId();
@@ -124,23 +140,49 @@ export function ShellList({
       <header className="shell-list-head">
         <h2 id={id}>Shells</h2>
         <span className="shell-list-count">{`${count} standalone${more ? " shown" : ""}`}</span>
-        <Button
-          size="sm"
-          isPending={opening}
-          onPress={() => {
-            passNext();
-            onNew();
-          }}
-        >
-          New shell
-        </Button>
+        <div className="shell-list-new">
+          <NewShellButton
+            size="sm"
+            place={place}
+            opening={opening}
+            onPress={() => {
+              passNext();
+              onNew();
+            }}
+          />
+          <Menu
+            placement="bottom end"
+            trigger={
+              <Button size="sm" aria-label="Open a shell in another folder">
+                <Icon name="chevron-down" size="sm" />
+              </Button>
+            }
+            items={places}
+            onAction={(item) => {
+              passNext();
+              onNewAt(item);
+            }}
+          />
+        </div>
       </header>
       <div className="shell-list-body" {...box}>
         {groups.map((group) => (
           <section key={group.id} aria-labelledby={`${id}-${group.id}`}>
-            <h3 id={`${id}-${group.id}`} className="shell-list-folder">
-              {group.path}
-            </h3>
+            <div className="shell-list-folder">
+              <h3 id={`${id}-${group.id}`}>{group.path}</h3>
+              <Button
+                size="sm"
+                variant="quiet"
+                aria-label={`Open another shell in ${group.path}`}
+                onPress={() => {
+                  const beside = group.shells.find(({ state }) => state !== "closed");
+                  passNext();
+                  onNewBeside((beside ?? group.shells[0])?.id ?? "");
+                }}
+              >
+                <Icon name="plus" size="sm" />
+              </Button>
+            </div>
             <ul>
               {group.shells.map((shell) => (
                 <li key={shell.id}>

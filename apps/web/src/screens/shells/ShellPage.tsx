@@ -1,10 +1,13 @@
-import { EmptyState } from "@bazhen/web-ui/EmptyState.tsx";
 import { ErrorState } from "@bazhen/web-ui/ErrorState.tsx";
 import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
 import { useMemo } from "react";
-import { RouteLink } from "../../shell/router.tsx";
+import { NoDetails } from "../../shell/frame.ts";
+import { FleetWay, PageMessage, WayOut } from "../../shell/PageMessage.tsx";
 import { useShell } from "../../subjects/shells.ts";
 import { useClock } from "../live.ts";
+import { useLeaveClosed } from "./leave.ts";
+import { useNewShell } from "./new-shell.ts";
+import { NewShellButton } from "./NewShellButton.tsx";
 import { type OfferedShell, useOffers } from "./offers.ts";
 import { ShellScreen } from "./ShellScreen.tsx";
 
@@ -23,9 +26,21 @@ type ShellPageProps = {
 /** The shell `id` names, live, with its terminal: each shell's page is its own, its actions too. */
 export const ShellPage = (props: ShellPageProps) => <OnePage key={props.id} {...props} />;
 
+/** Shown at the address of a shell that is closed, or that never was. */
+function ClosedShell() {
+  const { place, opening, open } = useNewShell();
+  return (
+    <PageMessage title="This shell is closed.">
+      <NewShellButton place={place} opening={opening} onPress={open} tooltipSide="bottom" />
+      <FleetWay />
+    </PageMessage>
+  );
+}
+
 function OnePage({ id, now }: ShellPageProps) {
   const live = useShell(id);
   const shell = live.status === "loading" ? undefined : live.data;
+  const isLeaving = useLeaveClosed(id, shell);
   const waiting = shell?.state === "creating" || shell?.state === "closing";
   const clock = useClock(waiting ? WAIT_TICK_MS : TICK_MS, now);
   const offered = useMemo(() => (shell ? [shell] : NONE), [shell]);
@@ -34,13 +49,21 @@ function OnePage({ id, now }: ShellPageProps) {
   const failed = live.status === "error" ? live.error : undefined;
   if (failed?.code === "invalid_request") {
     return (
-      <EmptyState title="No shell has this address.">
-        <RouteLink to={{ name: "needs-you" }}>Go to Needs you</RouteLink>
-      </EmptyState>
+      <PageMessage title="No shell has this address.">
+        <WayOut />
+      </PageMessage>
     );
   }
   const error = failed && <ErrorState message={failed.message} />;
-  if (live.data === undefined) return error;
+  if (live.data === undefined) {
+    return (
+      <>
+        <NoDetails />
+        {error}
+      </>
+    );
+  }
+  if (live.data === null) return isLeaving ? null : <ClosedShell />;
   return (
     <>
       {error}

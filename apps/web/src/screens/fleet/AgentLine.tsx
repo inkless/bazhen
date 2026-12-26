@@ -11,8 +11,6 @@ export type AgentLineProps = {
   line: FleetLine;
   /** The role it was started in, if the daemon still has it. */
   role?: RoleDefinition | undefined;
-  /** Its project, where the list holds more than one's. */
-  project?: string | undefined;
   /** How long since it last said something new, as `since` writes it. */
   delta: string;
   /** The agent open in the centre. */
@@ -27,15 +25,14 @@ export type AgentLineProps = {
  * One agent in the fleet, at a glance: its lamp, its role's icon if that has one, its name, how long
  * since it last said something new, its headline, its role, the model it runs on, and how full its
  * context is.
- * Its button's label is the name it shows, then its project and its state in words, so what a speech
- * user reads off the line names it; the button stretches over the whole line, and the role, the
- * headline, the model and the context are its description. The context in words is hidden, as the meter is
- * named on its own; a description still reads it.
+ * Its button's label is the name it shows, then its state in words, so what a speech user reads off
+ * the line names it; the button stretches over the whole line, and the role, the headline, the model
+ * and the context are its description. The context in words is hidden, as the meter is named on its
+ * own; a description still reads it.
  */
 export const AgentLine = memo(function AgentLine({
   line,
   role,
-  project,
   delta,
   current = false,
   tabStop = true,
@@ -67,7 +64,7 @@ export const AgentLine = memo(function AgentLine({
           className="agent-line-open"
           tabIndex={tabStop ? 0 : -1}
           aria-current={current ? "page" : undefined}
-          aria-label={[saidAgent(line.label), project ?? [], word].flat().join(", ")}
+          aria-label={`${saidAgent(line.label)}, ${word}`}
           aria-describedby={described.length === 0 ? undefined : described.join(" ")}
           onClick={() => onOpen?.(line.id)}
         >
@@ -84,23 +81,13 @@ export const AgentLine = memo(function AgentLine({
         <span className="agent-line-word" data-tone={LAMP_TONES[lamp]}>
           {word}
         </span>
-        {(project !== undefined || roleName !== null) && (
+        {roleName !== null && (
           <span className="agent-line-sub">
-            {project !== undefined && (
-              <span className="agent-line-part" data-first-cut>
-                <span>
-                  <span>{project}</span>
-                  {roleName !== null && <span className="agent-line-dot">{" · "}</span>}
-                </span>
+            <span className="agent-line-part">
+              <span>
+                <span id={`${id}-role`}>{roleName}</span>
               </span>
-            )}
-            {roleName !== null && (
-              <span className="agent-line-part">
-                <span>
-                  <span id={`${id}-role`}>{roleName}</span>
-                </span>
-              </span>
-            )}
+            </span>
           </span>
         )}
         {(line.model !== null || context !== null) && (

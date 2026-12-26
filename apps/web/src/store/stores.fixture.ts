@@ -126,6 +126,12 @@ export function fakeStores(
     if (open?.type !== "open") throw new Error(`no open of ${sub}`);
     return open;
   };
+  /** The `sub` of the latest open of `view`. */
+  const subOf = (view: string) => {
+    const open = sent.findLast((s) => s.type === "open" && s.view === view);
+    if (open?.type !== "open") throw new Error(`no open of ${view}`);
+    return open.sub;
+  };
   const tell = (frame: ViewFrame) => {
     for (const listener of frames) listener(frame);
   };
@@ -162,6 +168,7 @@ export function fakeStores(
     logged,
     details,
     opened,
+    subOf,
     tell,
     /** Sends `body` whole for `sub`'s latest open. */
     gone: (sub: number, reason: GoneReason) =>

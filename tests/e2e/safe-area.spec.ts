@@ -44,6 +44,9 @@ const newPage = async (browser: Browser, options: BrowserContextOptions, insets:
   return page;
 };
 
+/** The address of an agent just started: its page has Details, which one of no agent hasn't. */
+const agentPath = async (page: Page) => `/agents/${await startAgent(page, uniqueName("edges"))}`;
+
 /** Every region of the page at `path` that the window can show, brought into view in turn. */
 async function eachRegion(page: Page, path: string, look: (region: string) => Promise<void>) {
   await page.goto(appPage(path));
@@ -55,7 +58,7 @@ async function eachRegion(page: Page, path: string, look: (region: string) => Pr
     await expect(page.getByRole("navigation", { name: "Rail" })).toBeVisible();
     await look("the fleet");
     if ((await page.getByRole("tab").count()) > 3) {
-      await page.goto(appPage(`/agents/${await startAgent(page, uniqueName("edges"))}`));
+      await page.goto(appPage(path));
       await page.getByRole("button", { name: "Details" }).click();
       await expect(page.getByRole("complementary", { name: "Details" })).toBeVisible();
       await look("Details");
@@ -68,7 +71,7 @@ for (const { name, options, insets } of DEVICES) {
     browser,
   }) => {
     const page = await newPage(browser, options, insets);
-    for (const path of ["/needs-you", "/agents/a"]) {
+    for (const path of ["/needs-you", await agentPath(page)]) {
       await eachRegion(page, path, async (region) => {
         await fillPanes(page);
         expect(await drawnOutside(page, insets), `${path}, ${region}`).toEqual([]);
@@ -96,7 +99,7 @@ for (const { region, at, on, edges } of PADDED_ONCE) {
     browser,
   }) => {
     const page = await newPage(browser, on.options, NO_INSETS);
-    await page.goto(appPage(region === "the centre" ? "/needs-you" : "/agents/a"));
+    await page.goto(appPage(region === "the centre" ? "/needs-you" : await agentPath(page)));
     await expect(page.getByRole("main")).toBeVisible();
     if (region === "a sheet") {
       await goTo(page, "keyboard shortcuts");
@@ -359,7 +362,7 @@ test("the fleet's drawer and Details' sheet keep clear of the screen's edges", a
 }) => {
   const insets = { top: 24, right: 40, bottom: 20, left: 40 };
   const page = await newPage(browser, touch(700, 900), insets);
-  await page.goto(appPage("/agents/a"));
+  await page.goto(appPage(await agentPath(page)));
   const strip = page.getByRole("navigation", { name: "Agents" });
   await strip.getByRole("button", { name: "Fleet" }).click();
   const drawer = page.getByRole("dialog", { name: "Fleet" });

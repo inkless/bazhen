@@ -4,7 +4,6 @@ import "./links.css";
 import "./shell.css";
 import { Button } from "@bazhen/web-ui/Button.tsx";
 import { chordLabel } from "@bazhen/web-ui/chord.ts";
-import { EmptyState } from "@bazhen/web-ui/EmptyState.tsx";
 import { Icon } from "@bazhen/web-ui/Icon.tsx";
 import type { IconName } from "@bazhen/web-ui/icons.generated.tsx";
 import { Sheet } from "@bazhen/web-ui/Sheet.tsx";
@@ -34,6 +33,7 @@ import { useAppViewport } from "./app-viewport.ts";
 import { type Beginning, BeginningContext, useIsEmpty } from "./beginning.ts";
 import { ConnectionBanner, useAnotherBuildToast } from "./Connection.tsx";
 import { DetailsContext, type DetailsDoor } from "./DetailsButton.tsx";
+import { FrameContext, type FrameWays } from "./frame.ts";
 import { LiveGoTo } from "./go-to/LiveGoTo.tsx";
 import { SettingsLink } from "./IconLink.tsx";
 import { AgentKeys } from "./keys/AgentKeys.tsx";
@@ -47,6 +47,7 @@ import { type AppAction, chordFor } from "./keys/table.ts";
 import { Mark } from "./Mark.tsx";
 import { NewProjectContext } from "./new-project.ts";
 import { type Project, ProjectsProvider, useProjects } from "./project.tsx";
+import { firstWayIn, PageLink, PageMessage } from "./PageMessage.tsx";
 import { ProjectSwitcher } from "./ProjectSwitcher.tsx";
 import { RailLists } from "./RailLists.tsx";
 import { navigate, RouteLink, useMove, usePath, useRoute } from "./router.tsx";
@@ -62,7 +63,10 @@ export type { SizeClass };
 export interface Screen {
   /** What fills the centre, in a window of `size`. */
   readonly centre: (route: Route, size: SizeClass) => ReactNode;
-  /** What fills Details. A route without it has no Details, and nothing that opens or hides one. */
+  /**
+   * What fills Details. A route without it has no Details, and nothing that opens or hides one; nor
+   * has a screen that draws `NoDetails`.
+   */
   readonly details?: (route: Route) => ReactNode;
   /** Set where the screen goes without the rail, and so without all that opens or hides it. */
   readonly noRail?: true;
@@ -320,10 +324,10 @@ interface Landing {
 /** The page's element every overlay mounts in, beside the app's root (index.html). */
 const OVERLAYS = "overlays";
 
-/** Puts focus on the screen's scroll pane, or on the centre where its screen draws none. */
+/** Puts focus on the screen's scroll pane or its message's first way on, or else on the centre. */
 function landOn(centre: Landing) {
   const region = centre.current;
-  if (region !== null) (scrollPaneIn(region) ?? region).focus();
+  if (region !== null) (scrollPaneIn(region) ?? firstWayIn(region) ?? region).focus();
 }
 
 /** The screen's region, which takes focus, or its scroll pane does, when nothing else holds it. */
@@ -539,6 +543,28 @@ function Frame({
     flushSync(() => setInDetails(false));
     (detailsDoor.current ?? centreRef.current)?.focus();
   };
+  /** How many parts of the screen say it has nothing for Details. */
+  const [bare, setBare] = useState(0);
+  const compact = size === "compact";
+  const ways = useMemo<FrameWays>(
+    () => ({
+      dropDetails: () => {
+        setBare((n) => n + 1);
+        setSheetAsked(false);
+        return () => setBare((n) => n - 1);
+      },
+      leaveDetails: () => setInDetails(false),
+      showFleet: compact
+        ? () => {
+            flushSync(() => setPicked("fleet"));
+            frame.current
+              ?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
+              ?.focus();
+          }
+        : null,
+    }),
+    [compact],
+  );
   const ownTab = tabOf(route);
   const tab = picked ?? ownTab;
   useEffect(() => {
@@ -546,7 +572,6 @@ function Frame({
     if (route !== undefined && pathOf(route) !== path) navigate(route, { replace: true });
   }, [path, route]);
 
-  const compact = size === "compact";
   // A window that grows or shrinks past compact draws another switcher, with its dialog closed.
   const [wasCompact, setWasCompact] = useState(compact);
   if (wasCompact !== compact) {
@@ -559,8 +584,10 @@ function Frame({
   const railShown = hasRail && (railInDrawer || !railHidden);
   const railButton = hasRail && !railShown;
   const detailsOf = route === undefined ? undefined : screens[route.name].details;
-  const detailsBody = route === undefined ? undefined : detailsOf?.(route);
-  const hasDetails = detailsOf !== undefined;
+  const detailsBody = route !== undefined && (
+    <FrameContext value={ways}>{detailsOf?.(route)}</FrameContext>
+  );
+  const hasDetails = detailsOf !== undefined && bare === 0;
   const detailsShown = hasDetails && (detailsInSheet || !detailsHidden);
   const detailsButton = hasDetails && (detailsInSheet || detailsHidden);
   // Open only where the window draws them as a drawer or a sheet: one kept open at another size
@@ -659,14 +686,17 @@ function Frame({
       </BeginningContext>
     </NewProjectContext>
   );
-  const centre =
-    route === undefined ? (
-      <EmptyState title="Nothing is at this address.">
-        <RouteLink to={HOME}>Go to Needs you</RouteLink>
-      </EmptyState>
-    ) : (
-      screenOf(route)
-    );
+  const centre = (
+    <FrameContext value={ways}>
+      {route === undefined ? (
+        <PageMessage title="Nothing is at this address.">
+          <PageLink to={HOME}>Go to Needs you</PageLink>
+        </PageMessage>
+      ) : (
+        screenOf(route)
+      )}
+    </FrameContext>
+  );
   const shortcuts = (
     <ShortcutList isOpen={keysOpen} onOpenChange={setKeysOpen} side={compact ? "bottom" : "end"} />
   );
