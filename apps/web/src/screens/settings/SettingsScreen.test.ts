@@ -8,6 +8,7 @@ import { fakeHost } from "../../host/host.fixture.ts";
 import { HostContext } from "../../host/hooks.ts";
 import { ProjectsProvider } from "../../shell/project.tsx";
 import type { SizeClass } from "../../shell/Shell.tsx";
+import { devicesAnswer } from "../../subjects/devices.fixture.ts";
 import { fakeSubjects, wireId } from "../../subjects/subjects.fixture.ts";
 import { SettingsScreen } from "./SettingsScreen.tsx";
 
@@ -32,7 +33,9 @@ function open(
   }: { answer?: unknown; blocked?: boolean; size?: SizeClass } = {},
 ) {
   const device = fakeDevice(stored, how);
-  const { Provide, sent } = fakeSubjects(() => answer);
+  const { Provide, sent } = fakeSubjects((path) =>
+    path === "/v1/devices" ? devicesAnswer([], null) : answer,
+  );
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   roots.push(root);
   const screen = createElement(

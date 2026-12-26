@@ -50,7 +50,6 @@ const row = (id: string, summary: string) => ({
   closeText: null,
   closedAt: null,
   detail: null,
-  device: null,
   id,
   kind: "permission",
   label: "Approval",

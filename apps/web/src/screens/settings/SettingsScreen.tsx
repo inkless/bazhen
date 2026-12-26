@@ -15,6 +15,7 @@ import type { SizeClass } from "../../shell/Shell.tsx";
 import { defaultFontSize } from "../../terminal/font-size.ts";
 import { FONT_SIZES } from "../../terminal/settings.ts";
 import { ConfigFile } from "./ConfigFile.tsx";
+import { Devices } from "./Devices.tsx";
 import { Programs } from "./Programs.tsx";
 import { ProjectOrder } from "./ProjectOrder.tsx";
 import { useShellsTheme } from "./shells-theme.ts";
@@ -43,7 +44,7 @@ const KEYS_EXAMPLE = String.raw`{"shift+enter": "\u001b\r"}`;
 
 /**
  * What of config.toml doesn't count, the order of the person's projects, the programs they confirm,
- * and what this device keeps for itself, each setting applied as it is chosen or saved. At every
+ * the devices they paired, and what this device keeps for itself, each setting applied as it is chosen or saved. At every
  * `size` but compact, whose tabs lead elsewhere, a link goes back to where the person was.
  */
 export function SettingsScreen({ size }: { readonly size: SizeClass }) {
@@ -62,6 +63,7 @@ export function SettingsScreen({ size }: { readonly size: SizeClass }) {
           <ConfigFile />
           <ProjectOrder />
           <Programs />
+          <Devices />
           <p>The settings below are kept in this browser, and each device has its own.</p>
           {!isKept && (
             <p role="alert" className="settings-problem">

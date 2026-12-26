@@ -47,7 +47,6 @@ fn seen(
             token_hash: "t".to_owned(),
             secure: true,
             origin: "https://h".to_owned(),
-            address: None,
             forwarded: false,
         })
         .unwrap()

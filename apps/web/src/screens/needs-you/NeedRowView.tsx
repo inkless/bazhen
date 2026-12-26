@@ -2,7 +2,6 @@ import {
   AnswerAttentionRequest,
   type ApprovalDecision,
   type ApprovalFiles,
-  type NoticeDevice,
   SendMessageRequest,
 } from "@bazhen/protocol/web";
 import { Button } from "@bazhen/web-ui/Button.tsx";
@@ -97,10 +96,7 @@ const saidNo = (error: unknown) => typeof refusalOf(error).code === "string";
 const whose = (row: NeedRow): ReactNode =>
   row.agentLabel === null ? quoted(row) : <AgentLabel label={row.agentLabel} />;
 
-const quoted = (row: NeedRow) => `\u201c${row.device?.name ?? row.summary}\u201d`;
-
-export const pairedFrom = (device: NoticeDevice): string =>
-  device.address === null ? device.origin : `${device.origin} from ${device.address}`;
+const quoted = (row: NeedRow) => `\u201c${row.summary}\u201d`;
 
 /**
  * One try of an action on a row, kept under its key so trying again can't do it twice. It is
@@ -251,13 +247,6 @@ function CutShort({ row }: { row: NeedRow }) {
 function Note({ row }: { row: NeedRow }) {
   if (row.answersInTerminal)
     return <p className="need-note">Answer it in the agent&apos;s terminal.</p>;
-  if (row.source === "notice" && !row.actions.includes("dismiss") && row.device !== null) {
-    return (
-      <p className="need-note">
-        Dismiss it on this machine with <code>bazhen devices dismiss {row.device.id}</code>
-      </p>
-    );
-  }
   if (row.detail?.files != null && row.detail.path !== null)
     return (
       <p className="need-note">{`It also asks to write anywhere in ${spelled(row.detail.path)}. Allowing it here allows only this change.`}</p>
@@ -400,7 +389,6 @@ export const NeedRowView = memo(function NeedRowView({
   }, [over, ended]);
   const project = useProjectName()(row.project);
   const notice = row.source === "notice";
-  const subject = row.device?.name ?? row.summary;
 
   const lead = DRAWN.find(offers);
   const variantOf = (action: Action) => (action === lead ? "primary" : "secondary");
@@ -413,7 +401,6 @@ export const NeedRowView = memo(function NeedRowView({
   const where = [
     project,
     row.agentShortLabel === null ? null : <AgentLabel key="agent" label={row.agentShortLabel} />,
-    row.device === null ? null : pairedFrom(row.device),
   ].filter((part) => part !== null);
   const described = [
     where.length === 0 ? [] : whereId,
@@ -546,7 +533,7 @@ export const NeedRowView = memo(function NeedRowView({
       ref={card}
       className="need"
       data-need={row.id}
-      aria-label={`${row.label}: ${subject}`}
+      aria-label={`${row.label}: ${row.summary}`}
       aria-describedby={described === "" ? undefined : described}
       tabIndex={-1}
       onFocus={onFocus}
@@ -563,7 +550,7 @@ export const NeedRowView = memo(function NeedRowView({
         )}
         <span className="need-waited">{waited(row.openedAt, now)}</span>
       </p>
-      <h2 className="need-summary">{subject}</h2>
+      <h2 className="need-summary">{row.summary}</h2>
       {task !== undefined && (
         <p className="need-task" id={taskId}>
           Task{" "}
@@ -702,7 +689,7 @@ export const ClosedRowView = memo(function ClosedRowView({
           {`${row.unanswered ? "\u2013" : "\u2713"} ${row.closeText}`}
         </b>
       )}
-      <span className="need-closed-what">{row.device?.name ?? row.summary}</span>
+      <span className="need-closed-what">{row.summary}</span>
       <span className="need-closed-where">
         {dotted(
           [
@@ -718,7 +705,7 @@ export const ClosedRowView = memo(function ClosedRowView({
         <Button
           variant="quiet"
           size="sm"
-          aria-label={`Undo: ${row.closeText ?? "closed"}, ${row.device?.name ?? row.summary}`}
+          aria-label={`Undo: ${row.closeText ?? "closed"}, ${row.summary}`}
           isPending={pending}
           onPress={() => act("Undo", (key) => actions.reopen(row.id, key))}
         >

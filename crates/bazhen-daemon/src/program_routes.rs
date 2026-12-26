@@ -171,7 +171,6 @@ mod tests {
             token_hash: "h".to_owned(),
             secure: true,
             origin: "https://h".to_owned(),
-            address: None,
             forwarded: false,
         };
         let phone = store.pair_device(&phone).unwrap().device_id;

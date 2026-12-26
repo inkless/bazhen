@@ -1,0 +1,78 @@
+.devices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.devices :is(h2, h3) {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.devices h2:focus {
+  outline: none;
+}
+
+.devices h3 {
+  font: var(--typography-body-bold);
+  letter-spacing: var(--typography-body-bold-letter-spacing);
+}
+
+.devices ul {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.devices > ul {
+  margin-block-start: var(--space-8);
+}
+
+.devices li {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: var(--space-12);
+}
+
+.devices li > .button {
+  flex: none;
+}
+
+.device-about {
+  min-inline-size: 0;
+}
+
+.device-about p {
+  overflow-wrap: anywhere;
+}
+
+.device-this {
+  color: var(--color-tone-accent-fg);
+  font: var(--typography-body-sm);
+  letter-spacing: var(--typography-body-sm-letter-spacing);
+}
+
+.devices code {
+  font: var(--typography-code);
+  letter-spacing: var(--typography-code-letter-spacing);
+  white-space: nowrap;
+}
+
+.devices details > p {
+  padding-block-end: var(--space-12);
+}
+
+.devices summary {
+  display: list-item;
+  align-content: center;
+  min-block-size: var(--size-hit-min);
+  border-radius: var(--radius-s);
+  color: var(--color-text);
+  font: var(--typography-body-sm);
+  letter-spacing: var(--typography-body-sm-letter-spacing);
+  cursor: pointer;
+}

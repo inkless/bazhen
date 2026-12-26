@@ -2,6 +2,9 @@
 
 use std::path::PathBuf;
 
+use bazhen_protocol::events::NoticeOpened;
+use bazhen_protocol::ids::NoticeId;
+
 /// A directory of the test's own, removed when the test ends, whether or not it passed.
 pub(crate) struct TempDir(PathBuf);
 
@@ -24,6 +27,24 @@ impl Drop for TempDir {
         // A directory left in the temp dir costs nothing a test would see.
         let _ = std::fs::remove_dir_all(&self.0);
     }
+}
+
+/// Opens a notice, as a daemon does; its id.
+pub(crate) fn notice(store: &mut crate::Store) -> String {
+    let id = NoticeId::mint(crate::now_ms(), crate::urandom().unwrap());
+    store
+        .write(|w| {
+            w.append(&crate::events::NewEvent::NoticeOpened {
+                notice: id.clone(),
+                payload: NoticeOpened {
+                    kind: "update".to_owned(),
+                    summary: "s".to_owned(),
+                    device: None,
+                },
+            })
+        })
+        .unwrap();
+    id.to_string()
 }
 
 /// What a snapshot is told of the daemon in a test.

@@ -19,7 +19,6 @@ use serde_json::{Map, Value};
 
 use crate::ids::AgentId;
 use crate::mail::{ApprovalDetail, AttentionAction};
-use crate::notices::NoticeDevice;
 
 mod agent;
 mod agent_list;
@@ -718,12 +717,6 @@ pub struct NeedRow {
         schemars(with = "crate::schema::Required<ApprovalDetail>")
     )]
     pub detail: Option<ApprovalDetail>,
-    /// The device a notice is about.
-    #[cfg_attr(
-        feature = "schema",
-        schemars(with = "crate::schema::Required<NoticeDevice>")
-    )]
-    pub device: Option<NoticeDevice>,
 }
 
 /// A summary may quote a tool's input or mail, and a label an agent's name: this shows ids, the

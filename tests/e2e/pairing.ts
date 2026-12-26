@@ -19,17 +19,14 @@ export async function issueCode(home: string): Promise<string> {
 }
 
 /**
- * Dismisses the open notices of the daemon at `home` over its socket, as the owner does with
- * `bazhen devices dismiss`: no paired browser can dismiss a pairing, and the specs count what the
- * inbox holds. Only those of `deviceId`, when it names one.
+ * Dismisses the open notices of the daemon at `home` over its socket, as the specs count what the
+ * inbox holds.
  */
-export async function dismissNotices(home: string, deviceId?: string): Promise<void> {
+export async function dismissNotices(home: string): Promise<void> {
   const state = await socketCall(home, "GET", "/v1/state");
   const notices: unknown = Reflect.get(Object(state), "notices");
   for (const notice of Array.isArray(notices) ? notices : []) {
     if (Reflect.get(Object(notice), "state") !== "open") continue;
-    const device: unknown = Reflect.get(Object(notice), "device");
-    if (deviceId !== undefined && Reflect.get(Object(device), "id") !== deviceId) continue;
     const id = String(Reflect.get(Object(notice), "id"));
     await socketCall(home, "POST", `/v1/notices/${id}/dismiss`, { idempotencyKey: `e2e-${id}` });
   }

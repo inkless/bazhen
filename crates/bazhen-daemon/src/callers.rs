@@ -3104,7 +3104,6 @@ mod tests {
                 token_hash: crate::devices::hash_token(&token),
                 secure: false,
                 origin: ORIGIN.1.to_owned(),
-                address: None,
                 forwarded: false,
             };
             let paired = store.run(move |store| {
@@ -3127,6 +3126,48 @@ mod tests {
             assert_eq!((switch(false), on()), ((200, json!({})), false));
             let refusal = refused("forbidden", "an agent can't turn on the automatic approver");
             assert_eq!((switch(true), on()), (refusal, false));
+            thread.finish();
+        }
+
+        #[test]
+        fn an_agent_neither_lists_nor_removes_devices_though_it_holds_a_device_s_cookie() {
+            let (_dir, store, thread) = daemon();
+            let token = crate::devices::token_of([7; 32]);
+            let cookie = format!("bazhen_device={token}");
+            let device = bazhen_store::NewDevice {
+                name: "Phone".to_owned(),
+                token_hash: crate::devices::hash_token(&token),
+                secure: false,
+                origin: ORIGIN.1.to_owned(),
+                forwarded: false,
+            };
+            let runtime = crate::testing::try_runtime().unwrap();
+            let paired = runtime.block_on(store.run(move |store| store.pair_device(&device)));
+            let phone = paired.unwrap().unwrap().device_id;
+            let revoke = format!("/v1/devices/{}/revoke", phone.as_str());
+            let asks = |method, path: &str| {
+                let agent = reading(Ok(peer(150, &[100, 10, 1], None)));
+                let headers = [HOST, ORIGIN, ("cookie", cookie.as_str())];
+                ask(
+                    http(&store, agent, true),
+                    method,
+                    path,
+                    &headers,
+                    None,
+                    true,
+                )
+            };
+            let started = format!(
+                "the caller, pid 150, was started from {}'s terminal",
+                agent('1').as_str()
+            );
+            let refusal = |what| refused("forbidden", &format!("an agent can't {what}: {started}"));
+            assert_eq!(
+                [asks("GET", "/v1/devices"), asks("POST", &revoke)],
+                [refusal("list paired devices"), refusal("revoke a device")]
+            );
+            let left = store.reader().unwrap().reads().devices().unwrap();
+            assert_eq!(left.len(), 1);
             thread.finish();
         }
 

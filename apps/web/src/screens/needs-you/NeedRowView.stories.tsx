@@ -5,7 +5,7 @@ import { useDraft } from "../../subjects/needs-you.ts";
 import type { HeldTask } from "../../subjects/fleet.ts";
 import { FakeApp } from "../app.fixture.tsx";
 import { ClosedRowView, NeedRowView } from "./NeedRowView.tsx";
-import { DEVICE, NOTICE, agentOf, answered, needRow } from "./needs.fixture.ts";
+import { NOTICE, agentOf, answered, needRow } from "./needs.fixture.ts";
 import "./needs-you.css";
 
 export default { title: "Need row", component: NeedRowView } satisfies StoryMeta;
@@ -244,25 +244,21 @@ export const Messages = () => (
   />
 );
 
-/** A pairing seen on this machine, which can dismiss it, and on a paired device, which can't. */
-export const Notices = () => {
-  const notice = {
-    ...NOTICE,
-    kind: "device_paired",
-    label: "New device",
-    tone: "danger",
-    device: DEVICE,
-    summary: "A device was paired",
-  } as const;
-  return (
-    <Rows
-      rows={[
-        needRow("here", { ...notice, actions: ["dismiss"] }),
-        needRow("there", { ...notice, device: { ...DEVICE, name: "iPad", address: null } }),
-      ]}
-    />
-  );
-};
+/** A notice, which names no agent. */
+export const Notices = () => (
+  <Rows
+    rows={[
+      needRow("changed", {
+        ...NOTICE,
+        kind: "program_confirmed",
+        label: "Program confirmed",
+        tone: "caution",
+        actions: ["dismiss"],
+        summary: "The program notify was confirmed on a paired device: Pixel",
+      }),
+    ]}
+  />
+);
 
 /** Allow pressed, its answer still on its way. */
 export const Pending = () => (
@@ -419,14 +415,6 @@ export const Closed = () => (
           summary: "Pause after the tests pass",
           closeText: "sent again",
           closedAt: "2026-12-18T14:30:00Z",
-        }),
-        needRow("revoked", {
-          ...NOTICE,
-          label: "New device",
-          tone: "neutral",
-          device: DEVICE,
-          closeText: "device revoked",
-          closedAt: "2026-12-17T08:00:00Z",
         }),
       ].map((row) => (
         <ClosedRowView key={row.id} row={row} now={NOW} />

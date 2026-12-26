@@ -1,4 +1,4 @@
-//! Pairing, devices and their notices over the API: the cookie gate in front of the HTTP API, the
+//! Pairing, devices and notices over the API: the cookie gate in front of the HTTP API, the
 //! exchange of a code for a device, the owner's device routes on the socket, and dismissing a
 //! notice.
 
@@ -87,6 +87,27 @@ impl<S: Sync> FromRequestParts<S> for PairedDevice {
         std::future::ready(match parts.extensions.get::<Viewer>() {
             Some(Viewer::Device { id, .. }) => Ok(Self(id.clone())),
             _ => Err(NotPaired),
+        })
+    }
+}
+
+/// Who may see and revoke the paired devices: the owner on the socket, or a paired device, whose id
+/// it holds. A browser that never paired is refused.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct OwnerOrDevice(Option<DeviceId>);
+
+impl<S: Sync> FromRequestParts<S> for OwnerOrDevice {
+    type Rejection = NotPaired;
+
+    fn from_request_parts(
+        parts: &mut Parts,
+        _: &S,
+    ) -> impl Future<Output = Result<Self, NotPaired>> {
+        std::future::ready(match parts.extensions.get::<Viewer>() {
+            Some(Viewer::Device { id, .. }) => Ok(Self(Some(id.clone()))),
+            Some(Viewer::OwnerLoopback) => Err(NotPaired),
+            // No gate ran, so this came over the socket.
+            None => Ok(Self(None)),
         })
     }
 }
@@ -352,8 +373,6 @@ async fn paired(
         token_hash: devices::hash_token(&token),
         secure,
         origin: origin.to_owned(),
-        // Only a LAN listener knows the peer's address, and this daemon serves none.
-        address: None,
         forwarded,
     };
     let made = match shared
@@ -381,19 +400,31 @@ async fn paired(
     response
 }
 
-/// The devices still paired, each with when it lapses unless used.
-pub(crate) async fn list(State(shared): State<Shared>) -> Response {
+/// The devices still paired, each with when it lapses unless used, and which of them asks.
+pub(crate) async fn list(
+    State(shared): State<Shared>,
+    OwnerOrDevice(this_device): OwnerOrDevice,
+) -> Response {
     let store = shared.store.clone();
     let read = tokio::task::spawn_blocking(move || store.reader()?.reads().devices()).await;
     match read {
-        Ok(Ok(devices)) => Json(DevicesResponse { devices }).into_response(),
+        Ok(Ok(devices)) => Json(DevicesResponse {
+            devices,
+            this_device,
+        })
+        .into_response(),
         Ok(Err(err)) => internal(&err),
         Err(err) => internal(&crate::joined::said(&err)),
     }
 }
 
-/// Revokes a device and closes every stream it holds, so it can't keep watching.
-pub(crate) async fn revoke(State(shared): State<Shared>, PathId(id): PathId) -> Response {
+/// Revokes a device and closes every stream it holds, so it can't keep watching. A paired device may
+/// revoke any, itself included.
+pub(crate) async fn revoke(
+    State(shared): State<Shared>,
+    PathId(id): PathId,
+    _: OwnerOrDevice,
+) -> Response {
     let revoking = id.clone();
     match shared
         .store
@@ -459,7 +490,7 @@ pub(crate) async fn dismiss(
         .await;
     match answer {
         Ok(Ok(dismissed)) => Json(dismissed).into_response(),
-        Ok(Err(err @ (DismissError::NotOpen(_) | DismissError::ByDevice(_)))) => {
+        Ok(Err(err @ DismissError::NotOpen(_))) => {
             fail(StatusCode::CONFLICT, ErrorCode::Conflict, &err.to_string())
         }
         Ok(Err(DismissError::Once(bazhen_store::OnceError::Conflict(key)))) => fail(
@@ -693,6 +724,41 @@ mod tests {
             let cookie = paired.cookie.unwrap();
             let sent = cookie.split(';').next().unwrap().to_owned();
             (sent, paired.body["deviceId"].as_str().unwrap().to_owned())
+        }
+
+        /// Revokes `device` over HTTP, as the browser whose cookie is `cookie`.
+        fn revoke(&self, cookie: &str, device: &str) -> Answer {
+            let mut headers = vec![("host", HOST), ("origin", OWN)];
+            if !cookie.is_empty() {
+                headers.push(("cookie", cookie));
+            }
+            let path = format!("/v1/devices/{device}/revoke");
+            send(&self.http, "POST", &path, &headers, None)
+        }
+
+        /// The ids of the devices that browser is shown, sorted, and which it is told it is.
+        fn listed(&self, cookie: &str) -> (Vec<String>, Value) {
+            let body = self.get("/v1/devices", &[("cookie", cookie)]).body;
+            let devices = body["devices"].as_array().unwrap();
+            let id = |d: &Value| d["id"].as_str().unwrap().to_owned();
+            let mut ids: Vec<String> = devices.iter().map(id).collect();
+            ids.sort();
+            (ids, body["thisDevice"].clone())
+        }
+
+        /// Opens a notice that `program` fails; its id.
+        fn notice(&self, program: &'static str) -> String {
+            let store = self.shared.store.clone();
+            let opened = tokio::runtime::Builder::new_current_thread()
+                .build()
+                .unwrap()
+                .block_on(store.run(move |store| store.program_failed(program, "it exited 1")));
+            assert!(opened.unwrap().unwrap());
+            let state = send(&self.socket, "GET", "/v1/state", &[], None);
+            let notices = state.body["notices"].as_array().unwrap();
+            let of = |n: &&Value| n["summary"].as_str().unwrap().contains(program);
+            let notice = notices.iter().find(of).unwrap();
+            notice["id"].as_str().unwrap().to_owned()
         }
 
         fn get(&self, path: &str, headers: &[(&str, &str)]) -> Answer {
@@ -1173,60 +1239,47 @@ mod tests {
     }
 
     #[test]
-    fn opens_a_notice_of_the_pairing_that_only_the_owner_may_dismiss() {
+    fn dismisses_a_notice_for_a_paired_device_as_for_the_owner_a_pairing_opening_none() {
         let daemon = over_a_store(true);
         let (cookie, device) = daemon.paired();
-        let owner = send(&daemon.socket, "GET", "/v1/state", &[], None);
+        let state = || send(&daemon.socket, "GET", "/v1/state", &[], None).body;
+        assert_eq!(state()["notices"], json!([]));
+        let theirs = daemon.notice("notify");
+        let ours = daemon.notice("approve");
         let seen = daemon.get("/v1/state", &[("cookie", &cookie)]);
-        let notice = owner.body["notices"][0]["id"].as_str().unwrap().to_owned();
-        let path = format!("/v1/notices/{notice}/dismiss");
+        assert_eq!(seen.body["notices"][0]["actions"], json!(["dismiss"]));
         let by_device = send(
             &daemon.http,
             "POST",
-            &path,
+            &format!("/v1/notices/{theirs}/dismiss"),
             &[("host", HOST), ("origin", OWN), ("cookie", &cookie)],
             Some(json!({"idempotencyKey": "k1"})),
         );
-        let dismissed = send(
-            &daemon.socket,
-            "POST",
-            &path,
-            &[],
-            Some(json!({"idempotencyKey": "k2"})),
-        );
-        let replayed = send(
-            &daemon.socket,
-            "POST",
-            &path,
-            &[],
-            Some(json!({"idempotencyKey": "k2"})),
-        );
-        let after = send(&daemon.socket, "GET", "/v1/state", &[], None);
-        assert_eq!(
-            (
-                &owner.body["notices"][0]["device"]["id"],
-                &owner.body["notices"][0]["actions"],
-                &seen.body["notices"][0]["actions"],
-                (by_device.status, by_device.body),
-                dismissed.status,
-                replayed.body == dismissed.body,
-                &after.body["notices"][0]["state"],
-            ),
-            (
-                &json!(device),
-                &json!(["dismiss"]),
-                &json!([]),
-                (
-                    409,
-                    json!({
-                        "error": "conflict",
-                        "message": format!("notice {notice} can't be answered with dismiss by this device")
-                    })
-                ),
-                200,
-                true,
-                &json!("closed"),
+        let by_owner = || {
+            send(
+                &daemon.socket,
+                "POST",
+                &format!("/v1/notices/{ours}/dismiss"),
+                &[],
+                Some(json!({"idempotencyKey": "k2"})),
             )
+        };
+        let (dismissed, replayed) = (by_owner(), by_owner());
+        assert_eq!(
+            (by_device.status, dismissed.status, replayed.body),
+            (200, 200, dismissed.body)
+        );
+        let after = state();
+        let closed = |n: usize| {
+            let notice = &after["notices"][n];
+            (&notice["state"], &notice["closedFrom"]["id"])
+        };
+        assert_eq!(
+            [closed(0), closed(1)],
+            [
+                (&json!("closed"), &json!(device)),
+                (&json!("closed"), &Value::Null)
+            ]
         );
     }
 
@@ -1234,8 +1287,7 @@ mod tests {
     fn opens_again_a_dismissed_notice_only_for_the_owner_never_a_paired_device() {
         let daemon = over_a_store(true);
         let (cookie, _) = daemon.paired();
-        let owner = send(&daemon.socket, "GET", "/v1/state", &[], None);
-        let notice = owner.body["notices"][0]["id"].as_str().unwrap().to_owned();
+        let notice = daemon.notice("notify");
         let key = |key: &str| Some(json!({ "idempotencyKey": key }));
         let dismissed = send(
             &daemon.socket,
@@ -1272,54 +1324,6 @@ mod tests {
                 ),
                 200,
                 &json!("open"),
-            )
-        );
-    }
-
-    #[test]
-    fn refuses_to_open_again_a_dismissed_notice_whose_device_was_revoked_since() {
-        let daemon = over_a_store(true);
-        let (_, device) = daemon.paired();
-        let owner = send(&daemon.socket, "GET", "/v1/state", &[], None);
-        let notice = owner.body["notices"][0]["id"].as_str().unwrap().to_owned();
-        let key = |key: &str| Some(json!({ "idempotencyKey": key }));
-        let dismissed = send(
-            &daemon.socket,
-            "POST",
-            &format!("/v1/notices/{notice}/dismiss"),
-            &[],
-            key("d"),
-        );
-        let revoked = send(
-            &daemon.socket,
-            "POST",
-            &format!("/v1/devices/{device}/revoke"),
-            &[],
-            None,
-        );
-        let path = format!("/v1/needs/{notice}/reopen");
-        let refused = send(&daemon.socket, "POST", &path, &[], key("r"));
-        let after = send(&daemon.socket, "GET", "/v1/state", &[], None);
-        assert_eq!(
-            (
-                dismissed.status,
-                revoked.status,
-                (refused.status, refused.body),
-                &after.body["notices"][0]["state"],
-            ),
-            (
-                200,
-                200,
-                (
-                    409,
-                    json!({
-                        "error": "conflict",
-                        "message": format!(
-                            "notice {notice}'s device has been revoked, so it can't be opened again"
-                        )
-                    })
-                ),
-                &json!("closed"),
             )
         );
     }
@@ -1444,7 +1448,7 @@ mod tests {
                 Some(1),
                 (200, json!({})),
                 unpaired(),
-                json!({"devices": []}),
+                json!({"devices": [], "thisDevice": null}),
                 (
                     404,
                     json!({"error": "not_found", "message": "no device dev_nobody"})
@@ -1744,6 +1748,86 @@ mod tests {
             ),
             (None, Some(1008), None)
         );
+    }
+
+    /// A device leaves the list only by losing its way in, the streams it holds open included.
+    #[test]
+    fn a_paired_device_that_removes_itself_from_the_list_is_cut_off() {
+        let daemon = over_a_store(true);
+        let (cookie, device) = daemon.paired();
+        let (other, kept) = daemon.paired();
+        let listening = listen(&daemon, true);
+        let mut own = listening.watch(&daemon, &cookie);
+        let mut others = listening.watch(&daemon, &other);
+        let open = closed_with(&mut own, QUIET);
+        let revoked = daemon.revoke(&cookie, &device);
+        assert_eq!((open, revoked.status, revoked.body), (None, 200, json!({})));
+        assert_eq!(
+            (
+                daemon.get("/v1/state", &[("cookie", &cookie)]).body,
+                closed_with(&mut own, HEARD),
+                closed_with(&mut others, QUIET),
+                daemon.listed(&other),
+            ),
+            (
+                unpaired(),
+                Some(1008),
+                None,
+                (vec![kept.clone()], json!(kept))
+            )
+        );
+    }
+
+    #[test]
+    fn a_paired_device_lists_every_device_and_which_it_is_and_removes_another() {
+        let daemon = over_a_store(true);
+        let (cookie, device) = daemon.paired();
+        let (theirs, other) = daemon.paired();
+        lapse(&daemon, &other);
+        // One past its time is listed still.
+        let both = (vec![device.clone(), other.clone()], json!(device));
+        assert_eq!(daemon.listed(&cookie), both);
+        assert_eq!(daemon.revoke(&cookie, &other).status, 200);
+        assert_eq!(
+            (
+                daemon.listed(&cookie),
+                daemon.get("/v1/state", &[("cookie", &theirs)]).body
+            ),
+            ((vec![device.clone()], json!(device)), unpaired())
+        );
+    }
+
+    #[test]
+    fn a_browser_never_paired_neither_lists_nor_removes_a_device() {
+        let daemon = over_a_store(false);
+        let (cookie, device) = daemon.paired();
+        let listed = daemon.get("/v1/devices", &[]);
+        let revoked = daemon.revoke("", &device);
+        assert_eq!(
+            [
+                (listed.status, &listed.body["error"]),
+                (revoked.status, &revoked.body["error"])
+            ],
+            [(403, &json!("forbidden")), (403, &json!("forbidden"))]
+        );
+        assert_eq!(
+            daemon.listed(&cookie),
+            (vec![device.clone()], json!(device))
+        );
+    }
+
+    #[test]
+    fn a_paired_device_gets_no_pairing_code() {
+        let daemon = over_a_store(true);
+        let (cookie, _) = daemon.paired();
+        let asked = send(
+            &daemon.http,
+            "POST",
+            "/v1/pairing/codes",
+            &[("host", HOST), ("origin", OWN), ("cookie", &cookie)],
+            None,
+        );
+        assert_eq!((asked.status, &asked.body["code"]), (404, &Value::Null));
     }
 
     #[test]

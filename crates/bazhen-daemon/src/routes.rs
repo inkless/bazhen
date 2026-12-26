@@ -24,7 +24,6 @@ use bazhen_protocol::daemon::{
     ErrorCode, ErrorResponse, FieldRefused, HealthResponse, HealthStatus, StopResponse, StoreHealth,
 };
 use bazhen_protocol::events::EVENT_FRAME_MAX_BYTES;
-use bazhen_protocol::notices::device_dismisses;
 use bazhen_store::{LayerReads, Reader, SnapshotError, SnapshotView};
 use tokio_util::sync::CancellationToken;
 
@@ -516,7 +515,6 @@ impl Snapshotter {
 pub(crate) async fn state(
     State(shared): State<Shared>,
     caller: Option<Extension<crate::callers::Caller>>,
-    viewer: Option<Extension<Viewer>>,
 ) -> Response {
     let caller = crate::callers::caller_of(caller);
     let store = shared.store.clone();
@@ -527,14 +525,6 @@ pub(crate) async fn state(
     .await;
     match read {
         Ok(Ok(mut snapshot)) => {
-            // What to do about a notice is the owner's, but for the kinds a device may dismiss.
-            if let Some(Extension(Viewer::Device { .. })) = viewer {
-                for notice in &mut snapshot.notices {
-                    if !device_dismisses(&notice.kind) {
-                        notice.actions.clear();
-                    }
-                }
-            }
             for shell in &mut snapshot.shells {
                 crate::callers::shell_for(caller.as_ref(), shell);
             }
@@ -764,11 +754,11 @@ fn core_routes(on: On) -> Listed {
         .both("/views/{name}", get(crate::views::one))
         .both("/files/{*path}", crate::files::route())
         .both("/terminals/{id}/stream", get(crate::stream::route::stream))
-        // Whoever pairs and revokes devices is the owner at this machine: over HTTP, a paired
-        // device could let in another, or keep out the owner's.
+        // A new device takes a code made at this machine: over HTTP, a paired one could let in
+        // another.
         .socket_only("/pairing/codes", post(paired::issue))
-        .socket_only("/devices", get(paired::list))
-        .socket_only("/devices/{id}/revoke", post(paired::revoke))
+        .both("/devices", get(paired::list))
+        .both("/devices/{id}/revoke", post(paired::revoke))
         // How a browser pairs. A caller on the socket is the owner already.
         .http_only("/pairing", post(paired::pair))
         // A program is confirmed on the paired device that showed its text, which only HTTP has.
@@ -1997,8 +1987,6 @@ mod tests {
             reaching(Reach::SocketOnly),
             [
                 "/pairing/codes",
-                "/devices",
-                "/devices/{id}/revoke",
                 "/hooks",
                 "/hooks/ack",
                 "/shells/{id}/report",

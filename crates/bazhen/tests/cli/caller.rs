@@ -16,7 +16,6 @@ use crate::support::{FakeDaemon, Ran, Res, Scene};
 
 const TOKEN: &str = "tttttttttttttttttttttttttttttttttttttttttt_";
 const DEV: &str = "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d";
-const NTC: &str = "ntc_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d";
 const ASGN: &str = "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d";
 const AT: &str = "2026-11-16T12:00:00.000Z";
 
@@ -99,29 +98,16 @@ const VERBS: &[(&[&str], Set)] = &[
         Ok(())
     }),
     (&["devices"], |d| {
-        d.answer::<notices::DevicesResponse>("GET /v1/devices", json!({ "devices": [] }))?;
-        state(d)
+        d.answer::<notices::DevicesResponse>(
+            "GET /v1/devices",
+            json!({ "devices": [], "thisDevice": null }),
+        )?;
+        Ok(())
     }),
     (&["devices", "revoke", DEV], |d| {
         d.answer::<notices::RevokeDeviceResponse>(
             &format!("POST /v1/devices/{DEV}/revoke"),
             json!({}),
-        )?;
-        Ok(())
-    }),
-    (&["devices", "dismiss", DEV], |d| {
-        let notice = json!({
-            "id": NTC, "kind": "device_paired", "state": "open", "closeReason": null, "summary": "s",
-            "openedAt": AT, "device": { "id": DEV, "name": "p", "origin": "o", "address": null },
-            "actions": ["dismiss"], "closedBy": null, "closedFrom": null,
-        });
-        d.answer::<agents::StateSnapshot>(
-            "GET /v1/state",
-            snapshot(json!({ "notices": [notice] })),
-        )?;
-        d.answer::<notices::DismissNoticeResponse>(
-            &format!("POST /v1/notices/{NTC}/dismiss"),
-            json!({ "eventIds": [1] }),
         )?;
         Ok(())
     }),

@@ -1,7 +1,7 @@
 //! The host's desktop, told what needs the human: each item for them as it opens, unless a
-//! dashboard is in sight to show it, and each notice. A notification shows on a locked screen, so
-//! one for an item never carries its summary, which can hold a command, a URL or a token: only the
-//! agent's project, and a fixed line for its kind.
+//! dashboard is in sight to show it, each notice, and each device as it pairs. A notification shows
+//! on a locked screen, so one for an item never carries its summary, which can hold a command, a
+//! URL or a token: only the agent's project, and a fixed line for its kind.
 //!
 //! What shows them is behind [`Show`], so this file starts no process and sends no signal.
 
@@ -180,8 +180,8 @@ const PAGE: u32 = 500;
 /// What an event opened that the desktop may be told of.
 #[derive(Debug, PartialEq, Eq)]
 enum Opened {
-    /// A notice, by its summary, or by a line for its kind where a device's name is in that:
-    /// nothing a device chose is shown.
+    /// A notice, by its summary, or by a line for its kind where a device's name is in that; or a
+    /// device paired. Nothing a device chose is shown.
     Notice(String),
     /// An item for the human, by the project of the agent it is for, if it is in one, and the
     /// line for its kind.
@@ -195,6 +195,7 @@ enum Opened {
 /// allowed to stop the notifications after it.
 fn opened(reads: bazhen_store::Reads<'_>, event: &bazhen_store::StoredEvent) -> Option<Opened> {
     match event.kind.as_str() {
+        "device.paired" => Some(Opened::Notice("A new device paired".to_owned())),
         "notice.opened" => serde_json::from_str::<NoticeOpened>(&event.payload)
             .ok()
             .map(|notice| {

@@ -8,9 +8,11 @@
           "name": "phone",
           "pairedAt": "2026-11-16T12:00:00.000Z",
           "lastSeenAt": "2026-11-16T12:00:00.000Z",
-          "expiresAt": "2026-11-16T12:00:00.000Z"
+          "expiresAt": "2026-11-16T12:00:00.000Z",
+          "origin": "https://bazhen.example"
         }
-      ]
+      ],
+      "thisDevice": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
     }
   },
   {
@@ -22,16 +24,19 @@
           "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\ud83d",
           "pairedAt": "2026-11-16T12:00:00.000Z",
           "lastSeenAt": "2026-11-16T12:00:00.000Z",
-          "expiresAt": "2026-11-16T12:00:00.000Z"
+          "expiresAt": "2026-11-16T12:00:00.000Z",
+          "origin": "https://bazhen.example"
         },
         {
           "id": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "name": "\udc4d first",
           "pairedAt": "2026-11-16T12:00:00.000Z",
           "lastSeenAt": "2026-11-16T12:00:00.000Z",
-          "expiresAt": "2026-11-16T12:00:00.000Z"
+          "expiresAt": "2026-11-16T12:00:00.000Z",
+          "origin": null
         }
-      ]
+      ],
+      "thisDevice": null
     }
   },
   {
@@ -44,11 +49,13 @@
           "pairedAt": "2026-11-16T12:00:00.000Z",
           "lastSeenAt": "2026-11-16T12:00:00.000Z",
           "expiresAt": "2026-11-16T12:00:00.000Z",
+          "origin": "https://bazhen.example",
           "fieldFromANewerDaemon": {
             "any": [1]
           }
         }
       ],
+      "thisDevice": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
       "fieldFromANewerDaemon": {
         "any": [1]
       }
@@ -64,6 +71,7 @@
           "pairedAt": "2026-11-16T12:00:00.000Z",
           "lastSeenAt": "2026-11-16T12:00:00.000Z",
           "expiresAt": "2026-11-16T12:00:00.000Z",
+          "origin": "https://bazhen.example",
           "fieldFromANewerDaemon": {
             "any": [1]
           }
@@ -74,11 +82,13 @@
           "pairedAt": "2026-11-16T12:00:00.000Z",
           "lastSeenAt": "2026-11-16T12:00:00.000Z",
           "expiresAt": "2026-11-16T12:00:00.000Z",
+          "origin": null,
           "fieldFromANewerDaemon": {
             "any": [1]
           }
         }
       ],
+      "thisDevice": null,
       "fieldFromANewerDaemon": {
         "any": [1]
       }

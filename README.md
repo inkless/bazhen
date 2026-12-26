@@ -36,18 +36,18 @@ arguments on to the target's command, which reads them as its shell would.
 
 ## Commands
 
-| Command                            | Does                                                                                                                                                                |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm install --frozen-lockfile`   | Install exactly what the lockfile records, and the git hooks (husky)                                                                                                |
-| `make dev`                         | Start the daemon (`http://127.0.0.1:7900`) and the web dev server (`http://127.0.0.1:7901`); no vite keyboard shortcuts                                             |
-| `make bazhen ARGS='<noun> <verb>'` | The CLI: `start`, `stop`, `status`, `doctor`, `env refresh`, `config [check \| apply]`, `devices [list \| pair \| revoke <id> \| dismiss <id>]`, and the rest below |
-| `make check-pr`                    | The branch's `Control:` and `Guard:` lines, then the gates its change can affect, by CI's selection: before a PR                                                    |
-| `make check`                       | Standards check, lint, format check, type-check, small and medium tests, clippy, cargo-deny, nextest                                                                |
-| `make test`                        | Small tests                                                                                                                                                         |
-| `make test-real ARGS='[suite…]'`   | The tests that need a sandbox, in a throwaway Linux container: api, e2e, holder, rust                                                                               |
-| `make test-falsify`                | Run the branch's new tests against the base's source, Rust ones against mutants of the change, in a sandbox only; CI runs it on PRs                                 |
-| `make build`                       | Install the dependencies, build the packages, the web bundle the daemon serves at `http://127.0.0.1:7900`, and the holder                                           |
-| `make format`                      | Rewrite files with oxfmt and rustfmt                                                                                                                                |
+| Command                            | Does                                                                                                                                                |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm install --frozen-lockfile`   | Install exactly what the lockfile records, and the git hooks (husky)                                                                                |
+| `make dev`                         | Start the daemon (`http://127.0.0.1:7900`) and the web dev server (`http://127.0.0.1:7901`); no vite keyboard shortcuts                             |
+| `make bazhen ARGS='<noun> <verb>'` | The CLI: `start`, `stop`, `status`, `doctor`, `env refresh`, `config [check \| apply]`, `devices [list \| pair \| revoke <id>]`, and the rest below |
+| `make check-pr`                    | The branch's `Control:` and `Guard:` lines, then the gates its change can affect, by CI's selection: before a PR                                    |
+| `make check`                       | Standards check, lint, format check, type-check, small and medium tests, clippy, cargo-deny, nextest                                                |
+| `make test`                        | Small tests                                                                                                                                         |
+| `make test-real ARGS='[suite…]'`   | The tests that need a sandbox, in a throwaway Linux container: api, e2e, holder, rust                                                               |
+| `make test-falsify`                | Run the branch's new tests against the base's source, Rust ones against mutants of the change, in a sandbox only; CI runs it on PRs                 |
+| `make build`                       | Install the dependencies, build the packages, the web bundle the daemon serves at `http://127.0.0.1:7900`, and the holder                           |
+| `make format`                      | Rewrite files with oxfmt and rustfmt                                                                                                                |
 
 Contributing, for people and agents: [AGENTS.md](AGENTS.md) and [docs/standards/](docs/standards/).
 
@@ -367,9 +367,9 @@ for 5 minutes, and after 20 wrong tries it is burned and `bazhen devices pair` m
 browser paired over HTTPS stays paired until it goes 30 days unused. One paired over plain HTTP
 stays paired for a day: a browser sends a cookie to every port on a host, so other servers on
 this machine's loopback can receive that one. `bazhen devices` lists paired browsers, and
-`bazhen devices revoke <id>` ends one, closing the views it has open. Each pairing shows in the
-inbox, and on this machine's desktop as it happens, until `bazhen devices dismiss <id>` dismisses
-it; no browser can, though a paired device can run that command in a shell, as it can anything.
+`bazhen devices revoke <id>` ends one, closing the views it has open. A paired browser lists and
+removes them too, itself included, under Devices in Settings. This machine's desktop tells
+you each time a device pairs.
 Pairing guards the route, but a paired phone can do anything you can: never put the route on the
 public internet. Limit who can reach it with the route's own filter, such as Caddy's `remote_ip`
 matcher, which also keeps strangers away from the pairing form.
@@ -474,8 +474,9 @@ process group. One that has left the group, as `setsid` makes it do, goes on. If
 nothing ends a run at its limit any more.
 
 Each confirmation and each stop shows in the inbox with the device it came from, and Settings lists
-the latest; open a line there for the device's id. If you didn't make one, stop the program, then
-run `bazhen devices revoke <id>`.
+the latest; open a line there for when its device paired and the device's id. If you didn't make
+one, stop the program, then remove the device under Devices in Settings, or run
+`bazhen devices revoke <id>`.
 
 ### An alert on your phone
 

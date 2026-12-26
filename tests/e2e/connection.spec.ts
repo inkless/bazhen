@@ -1,7 +1,7 @@
 import { startDaemon, stopDaemon } from "./daemon-process.ts";
 import { appOrigin, restartableDaemon } from "./daemons.ts";
 import { appPage, daemonHome, expect, test } from "./page.ts";
-import { dismissNotices, issueCode } from "./pairing.ts";
+import { issueCode } from "./pairing.ts";
 import { pair, thenStopped } from "./restartable.ts";
 
 const DOWN = "Can't reach Bazhen. Showing what it last said.";
@@ -22,10 +22,7 @@ test.describe("an unpaired browser", () => {
 
     await code.fill(await issueCode(daemonHome()));
     await page.getByLabel("Device name").fill("e2e form");
-    const answered = page.waitForResponse("**/v1/pairing");
     await pairs.click();
-    const paired: unknown = await (await answered).json();
-    await dismissNotices(daemonHome(), String(Reflect.get(Object(paired), "deviceId")));
     await expect(page.getByRole("heading", { name: "Settings", exact: true })).toBeVisible();
 
     await page.reload();

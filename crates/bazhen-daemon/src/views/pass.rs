@@ -547,7 +547,6 @@ mod tests {
                 token_hash: "hash".to_owned(),
                 secure: true,
                 origin: "https://h".to_owned(),
-                address: None,
                 forwarded: false,
             })
             .unwrap()

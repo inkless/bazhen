@@ -418,12 +418,9 @@ mod tests {
             .to_string();
             let mut seen = Vec::new();
             for asking in [None, agent] {
-                let state = crate::routes::state(
-                    axum::extract::State(shared.clone()),
-                    caller(&asking),
-                    None,
-                )
-                .await;
+                let state =
+                    crate::routes::state(axum::extract::State(shared.clone()), caller(&asking))
+                        .await;
                 seen.push(answered(state).await["shells"][0]["lastCommand"].clone());
                 let waited = crate::waits::condition::wait(
                     axum::extract::State(shared.clone()),

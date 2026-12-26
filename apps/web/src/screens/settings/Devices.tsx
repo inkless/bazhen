@@ -1,0 +1,130 @@
+import { Button } from "@bazhen/web-ui/Button.tsx";
+import { ConfirmDialog } from "@bazhen/web-ui/ConfirmDialog.tsx";
+import { type RefObject, useRef, useState } from "react";
+import { type Device, useDevices } from "../../subjects/devices.ts";
+import { refusalOf } from "../../subjects/refusal.ts";
+import { messageOf, when } from "./program-words.ts";
+import "./devices.css";
+
+/** The browsers let in with a code, each until it is removed here or expires. */
+export function Devices() {
+  const { devices, failed, remove } = useDevices();
+  const heading = useRef<HTMLHeadingElement>(null);
+  if (devices === null && failed === null) return null;
+  const rows = (of: readonly Device[]) => (
+    <ul>
+      {of.map((device) => (
+        <Row
+          key={device.id}
+          device={device}
+          isThis={device.id === devices?.thisDevice}
+          remove={remove}
+          heading={heading}
+        />
+      ))}
+    </ul>
+  );
+  return (
+    <section className="devices" aria-labelledby="devices-heading">
+      <h2 ref={heading} id="devices-heading" tabIndex={-1}>
+        Devices
+      </h2>
+      {failed === "unpaired" ? (
+        <p>
+          Only a paired browser can see and remove paired devices here, and this one isn&apos;t
+          paired. In a terminal, <code>bazhen devices</code> lists them and{" "}
+          <code>bazhen devices pair</code> prints a code to pair one.
+        </p>
+      ) : (
+        <p>
+          {devices?.working.length === 0 && "No device is paired. "}A paired device can do anything
+          you can here. To pair one, run <code>bazhen devices pair</code> in a terminal on the
+          computer Bazhen runs on, and enter the code on the device.
+        </p>
+      )}
+      {failed !== null && failed !== "unpaired" && (
+        <p role="alert" className="settings-problem">
+          {devices === null ? "Your devices can't be shown" : "This list may be out of date"}:{" "}
+          {failed.why}
+        </p>
+      )}
+      {devices !== null && devices.working.length > 0 && rows(devices.working)}
+      {devices !== null && devices.expired.length > 0 && (
+        <details>
+          <summary>Expired ({devices.expired.length})</summary>
+          <p>These must pair again to get in.</p>
+          {rows(devices.expired)}
+        </details>
+      )}
+    </section>
+  );
+}
+
+interface RowProps {
+  readonly device: Device;
+  /** Whether it is the browser this page is in. */
+  readonly isThis: boolean;
+  readonly remove: (id: string) => Promise<void>;
+  /** Takes the focus from a row's button as the row goes. */
+  readonly heading: RefObject<HTMLElement | null>;
+}
+
+function Row({ device, isThis, remove, heading }: RowProps) {
+  const [isRemoving, setRemoving] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const { id, name, origin, pairedAt, lastSeenAt } = device;
+  const press = () => {
+    setRemoving(true);
+    setProblem(null);
+    remove(id).then(
+      () => heading.current?.focus(),
+      (error: unknown) => {
+        setRemoving(false);
+        setProblem(notRemoved(error));
+      },
+    );
+  };
+  return (
+    <li>
+      <div className="device-about">
+        <h3>
+          {name}
+          {isThis && <span className="device-this"> This device</span>}
+        </h3>
+        <p>Last used {when(lastSeenAt)}</p>
+        <p>
+          Paired {when(pairedAt)}
+          {origin !== null && ` at ${origin}`}
+        </p>
+        {problem !== null && (
+          <p role="alert" className="settings-problem">
+            {problem}
+          </p>
+        )}
+      </div>
+      <ConfirmDialog
+        trigger={
+          <Button aria-label={`Remove, ${name}`} isPending={isRemoving}>
+            Remove…
+          </Button>
+        }
+        title={isThis ? "Remove the device you are on?" : `Remove ${name}?`}
+        message={
+          isThis
+            ? `This is ${name}, the browser you are using now. It is signed out at once, and you need a new code from the computer Bazhen runs on to get back in.`
+            : "It is signed out at once, and needs a new code to pair again."
+        }
+        confirm={isThis ? "Sign out and remove" : "Remove"}
+        destructive
+        isDisabled={isRemoving}
+        onConfirm={press}
+      />
+    </li>
+  );
+}
+
+/** Why a removal failed, or that nobody knows: a lost answer has no code of the daemon's. */
+function notRemoved(error: unknown): string {
+  const isRefused = typeof refusalOf(error).code === "string";
+  return `${isRefused ? "It wasn't removed" : "It isn't known whether it was removed"}: ${messageOf(error)}`;
+}

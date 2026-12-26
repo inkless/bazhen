@@ -1,35 +1,26 @@
 //! `bazhen env refresh`, `bazhen devices` and `bazhen approver off`: the daemon's environment taken
-//! again from this shell, the devices paired with the daemon, paired, listed, revoked and dismissed,
+//! again from this shell, the devices paired with the daemon, paired, listed and revoked,
 //! and the approver switched off.
 
-use bazhen::bazhen_protocol::{agents, daemon, notices, programs};
+use bazhen::bazhen_protocol::{daemon, notices, programs};
 use serde_json::{Value, json};
 
-use crate::support::fixtures::{AGENT, OTHER, snapshot};
-use crate::support::{KEY, Ran, Res, Scene, masked};
+use crate::support::fixtures::{AGENT, OTHER};
+use crate::support::{Ran, Res, Scene};
 
 const DEV: &str = "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d";
 const DEV2: &str = "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d";
-const NTC: &str = "ntc_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d";
 const ENV: &str = "POST /v1/daemon/env";
 
 fn refreshed(kept: u32, removed: &Value, refused: &[&str], unchanged: &[&str]) -> Value {
     json!({ "capturedAt": "t", "kept": kept, "removed": removed, "refused": refused, "unchanged": unchanged })
 }
 
-fn device(id: &str, name: &str, expires_at: &str) -> Value {
+fn device(id: &str, name: &str, expires_at: &str, origin: Option<&str>) -> Value {
     json!({
         "id": id, "name": name, "pairedAt": "2026-11-01T00:00:00.000Z",
         "lastSeenAt": "2026-11-02T00:00:00.000Z", "expiresAt": expires_at,
-    })
-}
-
-fn notice(id: &str, device: &str, state: &str) -> Value {
-    json!({
-        "id": id, "kind": "device_paired", "state": state, "closeReason": null,
-        "summary": "A device paired", "openedAt": "2026-11-01T00:00:00.000Z",
-        "device": { "id": device, "name": "phone", "origin": "https://box.tail.ts.net", "address": null },
-        "actions": ["dismiss"], "closedBy": null, "closedFrom": null,
+        "origin": origin,
     })
 }
 
@@ -96,29 +87,32 @@ fn devices_pair_shows_a_code_to_enter_until_when_it_works_and_where_to_open() ->
 }
 
 #[test]
-fn devices_lists_each_marking_an_expired_one_and_a_new_one_with_names_safe_to_print() -> Res<()> {
+fn devices_lists_each_with_where_it_paired_from_marking_an_expired_one_all_safe_to_print() -> Res<()>
+{
     let s = Scene::new()?;
+    let origin = Some("https://box\u{1b}[2J");
     s.daemon.answer::<notices::DevicesResponse>(
         "GET /v1/devices",
         json!({ "devices": [
-            device(DEV, "\u{1b}[2Jphone\u{200b}", "2099-01-01T00:00:00.000Z"),
-            device(DEV2, "old laptop", "2020-01-01T00:00:00.000Z"),
-        ] }),
+            device(DEV, "\u{1b}[2Jphone\u{200b}", "2099-01-01T00:00:00.000Z", origin),
+            device(DEV2, "old laptop", "2020-01-01T00:00:00.000Z", None),
+        ], "thisDevice": null }),
     )?;
-    s.daemon.answer::<agents::StateSnapshot>(
-        "GET /v1/state",
-        snapshot(json!({ "notices": [notice(NTC, DEV, "open")] })),
-    )?;
-    let used = "paired 2026-11-01T00:00:00.000Z, last used 2026-11-02T00:00:00.000Z";
+    let (paired, used) = (
+        "paired 2026-11-01T00:00:00.000Z",
+        "last used 2026-11-02T00:00:00.000Z",
+    );
     assert_eq!(
         s.bazhen(&["devices"])?.stdout,
         format!(
-            "{DEV}  ?[2Jphone?  {used} (new: `bazhen devices dismiss` once you know it)\n\
-             {DEV2}  old laptop  {used} (expired)\n"
+            "{DEV}  ?[2Jphone?  {paired} from https://box?[2J, {used}\n\
+             {DEV2}  old laptop  {paired}, {used} (expired)\n"
         )
     );
-    s.daemon
-        .answer::<notices::DevicesResponse>("GET /v1/devices", json!({ "devices": [] }))?;
+    s.daemon.answer::<notices::DevicesResponse>(
+        "GET /v1/devices",
+        json!({ "devices": [], "thisDevice": null }),
+    )?;
     assert_eq!(
         s.bazhen(&["devices", "list"])?.stdout,
         "no paired devices; pair one with `bazhen devices pair`\n"
@@ -146,39 +140,6 @@ fn devices_revoke_revokes_or_says_the_daemons_refusal() -> Res<()> {
         s.bazhen(&["devices", "revoke", DEV])?,
         refused(format!("/v1/devices/{DEV}/revoke: HTTP 404: {unknown}\n"))
     );
-    Ok(())
-}
-
-#[test]
-fn devices_dismiss_dismisses_a_devices_open_pairing_notice_and_fails_when_it_has_none() -> Res<()> {
-    let s = Scene::new()?;
-    let dismiss = format!("POST /v1/notices/{NTC}/dismiss");
-    s.daemon.answer::<agents::StateSnapshot>(
-        "GET /v1/state",
-        snapshot(json!({ "notices": [
-            notice(NTC, DEV, "open"),
-            notice("ntc_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d", DEV2, "closed"),
-        ] })),
-    )?;
-    s.daemon
-        .answer::<notices::DismissNoticeResponse>(&dismiss, json!({ "eventIds": [4] }))?;
-    assert_eq!(
-        s.bazhen(&["devices", "dismiss", DEV])?,
-        Ran {
-            code: 0,
-            stdout: format!("dismissed the pairing notice of {DEV}\n"),
-            stderr: String::new()
-        }
-    );
-    assert_eq!(
-        masked(&s.daemon.body(&dismiss, 0)?),
-        json!({ "idempotencyKey": KEY })
-    );
-    assert_eq!(
-        s.bazhen(&["devices", "dismiss", DEV2])?,
-        refused(format!("no open pairing notice for {DEV2}\n"))
-    );
-    assert_eq!(s.daemon.calls(&dismiss).len(), 1);
     Ok(())
 }
 
@@ -267,10 +228,7 @@ fn refuses_env_and_devices_without_their_words_or_with_one_more_sending_nothing(
     let cases: &[(&[&str], &str)] = &[
         (&["env"], "env needs a verb"),
         (&["devices", "revoke"], "usage: bazhen devices revoke <id>"),
-        (
-            &["devices", "dismiss"],
-            "usage: bazhen devices dismiss <id>",
-        ),
+        (&["devices", "dismiss", DEV], "devices has no verb dismiss"),
         (&["devices", "forget", DEV], "devices has no verb forget"),
     ];
     for (argv, says) in cases {

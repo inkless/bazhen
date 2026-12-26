@@ -111,38 +111,30 @@ fn harness_version(
     Ok(())
 }
 
-/// A notice opens again only from a dismissal, its device not revoked since, and forgets who
-/// dismissed it.
+/// A notice opens again only from a dismissal, and forgets who dismissed it.
 fn notice_reopened(
     tx: &Transaction<'_>,
     id: u64,
     event: &NewEvent,
     notice: &NoticeId,
 ) -> Result<(), AppendError> {
-    let closed: Option<(String, Option<String>, bool)> = tx
+    let closed: Option<(String, Option<String>)> = tx
         .query_row(
-            &format!(
-                "SELECT state, close_reason, {} FROM notices n WHERE id = ?",
-                needs::DEVICE_REVOKED
-            ),
+            "SELECT state, close_reason FROM notices WHERE id = ?",
             [notice.as_str()],
-            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            |row| Ok((row.get(0)?, row.get(1)?)),
         )
         .optional()?;
     let refuse = |reason: String| AppendError::Refused {
         event: event.name(),
         reason,
     };
-    let (state, reason, revoked) =
-        closed.ok_or_else(|| refuse(format!("no notice {}", notice.as_str())))?;
+    let (state, reason) = closed.ok_or_else(|| refuse(format!("no notice {}", notice.as_str())))?;
     if !needs::notice_reopens(&state, reason.as_deref()) {
         return Err(refuse(format!(
             "the notice is {state}, as {}",
             reason.as_deref().unwrap_or("nothing")
         )));
-    }
-    if revoked {
-        return Err(refuse("its device has been revoked".to_owned()));
     }
     tx.execute(
         "UPDATE notices SET state = 'open', close_reason = NULL, closed_by = NULL,

@@ -9,8 +9,8 @@ use crate::attention::raised;
 use crate::events::Writer;
 use crate::testing::TempDir;
 use crate::{
-    AttentionKindSpec, AttentionView, Dismissal, NewDevice, OpenAttention, Reopening, Segment,
-    Store, ViewError, Viewer, ViewerClass,
+    AttentionKindSpec, AttentionView, NewDevice, OpenAttention, Reopening, Segment, Store,
+    ViewError, Viewer, ViewerClass,
 };
 
 const NOTES: &[AttentionKindSpec] = &[AttentionKindSpec {
@@ -187,18 +187,16 @@ impl Fixture {
         device
     }
 
-    /// An open notice of `kind`, about `device` when one is given, opened at `second`.
-    fn notice(&self, n: u16, kind: &str, device: Option<&str>, second: u32) -> String {
+    /// An open notice of `kind`, opened at `second`.
+    fn notice(&self, n: u16, kind: &str, second: u32) -> String {
         let notice = id("ntc", n);
         let event = self.event(second);
         self.store
             .db
             .execute(
-                "INSERT INTO notices (id, kind, state, summary, device_id, device_name,
-                   device_origin, device_address, created_event_id, updated_event_id)
-                   VALUES (?1, ?2, 'open', ?3, ?4, CASE WHEN ?4 IS NULL THEN NULL ELSE 'phone' END,
-                     CASE WHEN ?4 IS NULL THEN NULL ELSE 'https://h' END, NULL, ?5, ?5)",
-                (&notice, kind, format!("{kind} {n}"), device, event),
+                "INSERT INTO notices (id, kind, state, summary, created_event_id, updated_event_id)
+                   VALUES (?1, ?2, 'open', ?3, ?4, ?4)",
+                (&notice, kind, format!("{kind} {n}"), event),
             )
             .unwrap();
         notice
@@ -249,7 +247,7 @@ fn puts_what_holds_an_agent_up_first_then_failures_then_the_rest_each_newest_fir
     let done = f.item(5, &agent, "task_done", 5);
     let undeliverable = f.item(6, &agent, "undeliverable", 6);
     let stuck = f.item(7, &agent, "stuck_starting", 7);
-    let notice = f.notice(1, "device_paired", None, 8);
+    let notice = f.notice(1, "program_failed", 8);
     let stale = f.item(8, &agent, "note.stale", 9);
     assert_eq!(
         ids(&f.owner(0).lists.open),
@@ -272,11 +270,11 @@ fn serves_the_latest_closed_newest_closed_first_as_many_as_asked_and_counts_ever
     let f = Fixture::new("closed");
     let agent = f.agent(1, Some("lead"), "running");
     let open = f.item(100, &agent, "approval", 0);
-    let first = f.notice(1, "device_paired", None, 1);
+    let first = f.notice(1, "program_failed", 1);
     let items: Vec<String> = (1..=22)
         .map(|n| f.item(n, &agent, "failed", 1 + u32::from(n)))
         .collect();
-    let second = f.notice(2, "device_paired", None, 30);
+    let second = f.notice(2, "program_failed", 30);
     f.close_notice(&second, "dismissed", None, 99);
     for (n, item) in items.iter().rev().enumerate() {
         f.close_item(item, Some("dismissed"), 100 + u32::try_from(n).unwrap());
@@ -306,39 +304,50 @@ fn serves_the_latest_closed_newest_closed_first_as_many_as_asked_and_counts_ever
 }
 
 #[test]
-fn shows_a_device_an_approval_as_the_owner_but_no_action_on_a_notice() {
+fn shows_a_device_an_approval_as_the_owner_sees_it() {
     let f = Fixture::new("viewer");
     let agent = f.agent(1, Some("lead"), "running");
     let detail = r#"{"tool":"Bash","command":"ls","path":null,"cwd":"/w","cut":[]}"#;
     let approval = f.raise(1, &agent, "approval", 1, Some("toolu_1"), Some(detail));
-    let device = f.device(1, "phone");
-    let notice = f.notice(1, "device_paired", Some(&device), 2);
     let seen = |viewer| {
         let view = f.view(viewer, 0).unwrap();
-        let (item, notice) = (
-            row(&view.lists.open, &approval),
-            row(&view.lists.open, &notice),
-        );
+        let item = row(&view.lists.open, &approval);
         (
             item.actions.clone(),
             item.detail.as_ref().and_then(|d| d.command.clone()),
-            notice.actions.clone(),
-            notice.device.as_ref().map(|d| d.name.clone()),
         )
     };
-    let both = vec![AttentionAction::Allow, AttentionAction::Deny];
-    let phone = Some("phone".to_owned());
+    let whole = (
+        vec![AttentionAction::Allow, AttentionAction::Deny],
+        Some("ls".to_owned()),
+    );
     assert_eq!(
-        (seen(ViewerClass::Owner), seen(ViewerClass::Device)),
+        [seen(ViewerClass::Owner), seen(ViewerClass::Device)],
+        [whole.clone(), whole]
+    );
+}
+
+/// The owner is told of a pairing by the desktop, and finds the device among the paired ones.
+#[test]
+fn asks_nothing_of_the_owner_once_a_device_is_paired() {
+    let mut f = Fixture::new("paired");
+    f.store
+        .pair_device(&NewDevice {
+            name: "Phone".to_owned(),
+            token_hash: "a".repeat(64),
+            secure: true,
+            origin: "http://127.0.0.1:7900".to_owned(),
+            forwarded: false,
+        })
+        .unwrap();
+    let view = f.owner(20);
+    assert_eq!(
         (
-            (
-                both.clone(),
-                Some("ls".to_owned()),
-                vec![AttentionAction::Dismiss],
-                phone.clone()
-            ),
-            (both, Some("ls".to_owned()), vec![], phone),
-        )
+            ids(&view.lists.open),
+            ids(&view.lists.closed),
+            view.fields.open_count
+        ),
+        (vec![], vec![], 0)
     );
 }
 
@@ -346,10 +355,10 @@ fn shows_a_device_an_approval_as_the_owner_but_no_action_on_a_notice() {
 fn a_device_may_dismiss_a_programs_notice_and_a_closed_one_says_where() {
     let f = Fixture::new("program-notice");
     let device = f.device(1, "phone");
-    let confirmed = f.notice(1, "program_confirmed", None, 1);
-    let stopped = f.notice(2, "program_stopped", None, 2);
-    let failed = f.notice(4, "program_failed", None, 2);
-    let asked = f.notice(5, "asked_changed", None, 2);
+    let confirmed = f.notice(1, "program_confirmed", 1);
+    let stopped = f.notice(2, "program_stopped", 2);
+    let failed = f.notice(4, "program_failed", 2);
+    let asked = f.notice(5, "asked_changed", 2);
     let view = f.view(ViewerClass::Device, 0).unwrap();
     let drawn = |id: &str| {
         let row = row(&view.lists.open, id);
@@ -393,7 +402,7 @@ fn names_and_draws_a_layer_kind_as_its_layer_declares_and_one_nobody_declares_by
     let agent = f.agent(1, Some("lead"), "running");
     let stale = f.item(1, &agent, "note.stale", 1);
     let gone = f.item(2, &agent, "gone.kind", 2);
-    let notice = f.notice(1, "later_kind", None, 3);
+    let notice = f.notice(1, "later_kind", 3);
     let view = f.owner(0);
     let drawn = |id: &str| {
         let row = row(&view.lists.open, id);
@@ -564,10 +573,9 @@ fn says_how_each_closed_item_and_notice_ended_and_when() {
     let in_tui = f.item(2, &agent, "question", 2);
     let unsaid = f.item(3, &agent, "failed", 3);
     let device = f.device(1, "phone");
-    let here = f.notice(1, "device_paired", Some(&device), 4);
-    let shell = f.notice(2, "other", None, 5);
-    let tablet = f.device(2, "tablet");
-    let revoked = f.notice(3, "device_paired", Some(&tablet), 6);
+    let here = f.notice(1, "program_failed", 4);
+    let shell = f.notice(2, "other", 5);
+    let revoked = f.notice(3, "other", 6);
     f.close_item(&answered, Some("answered"), 10);
     f.close_item(&in_tui, Some("answered_in_tui"), 11);
     f.close_item(&unsaid, None, 12);
@@ -688,7 +696,7 @@ fn calls_each_item_s_agent_beside_its_project_by_name_and_a_nameless_one_by_its_
         .zip(1..)
         .map(|(agent, n)| f.item(n, agent, "escalation", u32::from(n)))
         .collect::<Vec<_>>();
-    let notice = f.notice(5, "device_paired", None, 5);
+    let notice = f.notice(5, "program_failed", 5);
     let view = f.owner(0);
     let some = |text: &str| Some(text.to_owned());
     assert_eq!(
@@ -711,7 +719,7 @@ fn calls_each_item_s_agent_beside_its_project_by_name_and_a_nameless_one_by_its_
 }
 
 #[test]
-fn offers_to_open_again_only_what_was_dismissed_and_a_notice_only_to_the_owner_its_device_kept() {
+fn offers_to_open_again_only_what_was_dismissed_and_a_notice_only_to_the_owner() {
     let f = Fixture::new("reopenable");
     let agent = f.agent(1, Some("lead"), "running");
     let dismissed = f.item(1, &agent, "escalation", 1);
@@ -720,34 +728,16 @@ fn offers_to_open_again_only_what_was_dismissed_and_a_notice_only_to_the_owner_i
     let unsaid = f.item(4, &agent, "failed", 4);
     let open = f.item(5, &agent, "escalation", 5);
     let device = f.device(1, "phone");
-    let put_away = f.notice(1, "device_paired", Some(&device), 6);
-    let tablet = f.device(2, "tablet");
-    let revoked = f.notice(2, "device_paired", Some(&tablet), 7);
-    let laptop = f.device(3, "laptop");
-    let gone_since = f.notice(3, "device_paired", Some(&laptop), 8);
+    let put_away = f.notice(1, "program_failed", 6);
+    let revoked = f.notice(2, "other", 7);
     f.close_item(&dismissed, Some("dismissed"), 10);
     f.close_item(&answered, Some("answered"), 11);
     f.close_item(&replied, Some("replied"), 12);
     f.close_item(&unsaid, None, 13);
     f.close_notice(&put_away, "dismissed", Some(&device), 14);
     f.close_notice(&revoked, "revoked", None, 15);
-    f.close_notice(&gone_since, "dismissed", None, 16);
-    f.store
-        .db
-        .execute(
-            "UPDATE devices SET revoked_at = ?1 WHERE id = ?2",
-            (at(17), &laptop),
-        )
-        .unwrap();
     let rows = [
-        &dismissed,
-        &answered,
-        &replied,
-        &unsaid,
-        &put_away,
-        &revoked,
-        &gone_since,
-        &open,
+        &dismissed, &answered, &replied, &unsaid, &put_away, &revoked, &open,
     ];
     let offered = |viewer: ViewerClass| {
         let view = f.view(viewer, 20).unwrap();
@@ -756,11 +746,11 @@ fn offers_to_open_again_only_what_was_dismissed_and_a_notice_only_to_the_owner_i
     };
     assert_eq!(
         offered(ViewerClass::Owner),
-        [true, false, false, false, true, false, false, false]
+        [true, false, false, false, true, false, false]
     );
     assert_eq!(
         offered(ViewerClass::Device),
-        [true, false, false, false, false, false, false, false]
+        [true, false, false, false, false, false, false]
     );
 }
 
@@ -840,55 +830,11 @@ fn puts_an_item_opened_again_back_where_it_was_among_the_open_with_its_open_acti
 }
 
 #[test]
-fn stops_offering_to_open_again_a_dismissed_notice_once_its_device_is_revoked() {
-    let dir = TempDir::new("reopenable-revoked");
-    let mut store = Store::open(&dir.db("views.db")).unwrap();
-    let device = store
-        .pair_device(&NewDevice {
-            name: "Phone".to_owned(),
-            token_hash: "a".repeat(64),
-            secure: true,
-            origin: "http://127.0.0.1:7900".to_owned(),
-            address: None,
-            forwarded: false,
-        })
-        .unwrap()
-        .device_id;
-    let notice: String = store
-        .db
-        .query_row("SELECT id FROM notices", [], |row| row.get(0))
-        .unwrap();
-    store
-        .dismiss_notice(&Dismissal {
-            notice: notice.clone(),
-            key: "d".to_owned(),
-            by: Viewer::OwnerSocket,
-            from_device: None,
-        })
-        .unwrap();
-    let offered = |store: &Store| {
-        let view = store
-            .reads()
-            .needs_you(
-                ViewerClass::Owner,
-                NeedsYouArgs { closed: 20 },
-                &store.kinds(),
-                &Offers,
-            )
-            .unwrap();
-        row(&view.lists.closed, &notice).reopenable
-    };
-    let before = offered(&store);
-    store.revoke_device(device.as_str()).unwrap();
-    assert_eq!((before, offered(&store)), (true, false));
-}
-
-#[test]
 fn shows_the_most_urgent_of_too_many_open_and_counts_them_all_notices_included() {
     let f = Fixture::new("open-cap");
     let agent = f.agent(1, Some("lead"), "running");
     let approval = f.item(1, &agent, "approval", 1);
-    let notice = f.notice(1, "device_paired", None, 2);
+    let notice = f.notice(1, "program_failed", 2);
     let oldest = f.item(2, &agent, "escalation", 3);
     for n in 3..=OPEN_SHOWN {
         f.item(u16::try_from(n).unwrap(), &agent, "escalation", 4);
@@ -917,7 +863,7 @@ fn names_the_items_opened_last_whether_shown_or_not_and_no_notice_or_closed_one(
     let last = f.item(90, &agent, "escalation", 0);
     let closed = f.item(91, &agent, "approval", 2);
     f.close_item(&closed, Some("dismissed"), 3);
-    f.notice(1, "device_paired", None, 4);
+    f.notice(1, "program_failed", 4);
     let opened = |item: &str| -> u64 {
         let sql = "SELECT created_event_id FROM attention_items WHERE id = ?1";
         let event: i64 = f.store.db.query_row(sql, [item], |row| row.get(0)).unwrap();

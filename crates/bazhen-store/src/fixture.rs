@@ -134,6 +134,10 @@ const PAST_THE_GOLDEN: &[(&str, &str)] = &[
         "2026-12-25-answers-list-dropped",
         "forgets_what_was_confirmed_of_answers_toml_and_no_program",
     ),
+    (
+        "2026-12-25-device-origin",
+        "keeps_where_each_device_paired_from_and_no_notice_of_a_pairing",
+    ),
 ];
 
 const MIGRATION_TESTS: &str = include_str!("migrations/tests.rs");

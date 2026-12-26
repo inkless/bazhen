@@ -27,25 +27,11 @@ fn printed(ran: &Ran) -> String {
     format!("{}{}", ran.stdout, ran.stderr)
 }
 
-/// What each notice offers its viewer, and the state as every viewer sees it: all of it but
-/// that.
-fn offers(mut state: StateSnapshot) -> (Vec<Vec<String>>, StateSnapshot) {
-    let offered = state
-        .notices
-        .iter_mut()
-        .map(|n| std::mem::take(&mut n.actions))
-        .collect();
-    (offered, state)
-}
-
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn serves_its_socket_as_http_but_for_a_notices_actions_and_stop_and_takes_no_approval_from_an_agent()
- {
+fn serves_its_socket_as_http_but_for_stop_and_takes_no_approval_from_an_agent() {
     bazhen_test_signal::require_sandbox().unwrap();
     let daemon = Daemon::start().unwrap();
-    // Pairing leaves a notice, which the socket's caller, the owner, alone dismisses; the
-    // paired browser never may, its own pairing's included.
     let cookie = daemon.pair_browser("Laptop", &daemon.url()).unwrap();
     let over_http: StateSnapshot = daemon
         .browser("GET", "/v1/state", &[("cookie", &cookie)], None::<&()>)
@@ -72,26 +58,19 @@ fn serves_its_socket_as_http_but_for_a_notices_actions_and_stop_and_takes_no_app
         )
         .unwrap();
     let as_user = daemon.call("POST", answer, Some(&body)).unwrap();
-    let ((owner_offered, owner_sees), (browser_offered, browser_sees)) =
-        (offers(as_owner), offers(over_http));
-    assert_eq!(owner_sees, browser_sees, "the state over each");
+    assert_eq!(as_owner, over_http, "the state over each");
     assert_eq!(
         (
-            owner_offered,
-            browser_offered,
             stop_over_http.status,
             (as_agent.status, as_agent.error().unwrap().error),
             as_user.status != 403,
         ),
         (
-            vec![vec!["dismiss".to_owned()]],
-            vec![vec![]],
             404,
             (403, bazhen_protocol::daemon::ErrorCode::Forbidden),
             true
         ),
-        "what a notice offers the owner and the browser, stop over HTTP, and an answer from an \
-         agent and from the user"
+        "stop over HTTP, and an answer from an agent and from the user"
     );
 }
 

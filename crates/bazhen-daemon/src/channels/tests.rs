@@ -1269,7 +1269,7 @@ fn closes_an_approval_its_server_settled_for_the_reason_it_gives() {
 
 /// What `/v1/state` offers for each open item, oldest first.
 async fn actions(f: &Fixture) -> Vec<Value> {
-    let response = crate::routes::state(State(f.shared.clone()), None, None).await;
+    let response = crate::routes::state(State(f.shared.clone()), None).await;
     let bytes = axum::body::to_bytes(response.into_body(), 1 << 20)
         .await
         .unwrap();

@@ -47,7 +47,7 @@ use bazhen_protocol::mail::{
 };
 use bazhen_protocol::names::{AGENT_NAME_MAX, AgentName, AgentRef, ModelName, PastSessionId, Role};
 use bazhen_protocol::notices::{
-    DEVICE_NAME_MAX, DEVICE_PAIRED, DevicesResponse, DismissNoticeRequest, DismissNoticeResponse,
+    DEVICE_NAME_MAX, DevicesResponse, DismissNoticeRequest, DismissNoticeResponse,
     PAIRING_ALPHABET, PAIRING_CODE_LENGTH, PairRequest, PairResponse, PairingCodeResponse,
     RevokeDeviceResponse,
 };
@@ -488,7 +488,6 @@ struct Constants {
     pairing_alphabet: &'static str,
     pairing_code_length: usize,
     device_name_max: usize,
-    device_paired: &'static str,
     hook_protocol_version: &'static str,
     hook_reply_type: &'static str,
     hook_reply_max_bytes: usize,
@@ -522,7 +521,6 @@ fn constants() -> Constants {
         pairing_alphabet: PAIRING_ALPHABET,
         pairing_code_length: PAIRING_CODE_LENGTH,
         device_name_max: DEVICE_NAME_MAX,
-        device_paired: DEVICE_PAIRED,
         hook_protocol_version: HOOK_PROTOCOL_VERSION,
         hook_reply_type: HOOK_REPLY_TYPE,
         hook_reply_max_bytes: HOOK_REPLY_MAX_BYTES,

@@ -209,7 +209,7 @@ only reads, so it needs no running daemon and changes nothing.
 config apply has the running daemon take config.toml as it is now, and says which settings count now
 and which after a restart. With a mistake in the file it names them and changes nothing.";
 
-const DEVICES_USAGE: &str = "usage: bazhen devices [list | pair | revoke <id> | dismiss <id>]";
+const DEVICES_USAGE: &str = "usage: bazhen devices [list | pair | revoke <id>]";
 
 pub(crate) const TERMINALS_USAGE: &str = r"usage:
   bazhen terminals attach <agent|shell|terminal> [--direct] [--detach-keys <keys>] [--home <dir>]
@@ -325,7 +325,7 @@ fn route(p: &args::Parsed) -> Option<(Handler, usize)> {
         ("terminals", Some("attach")) => (Attach, 1),
         ("terminals", Some("screen")) => (Screen, 1),
         ("devices", Some("pair")) => (Pair, 0),
-        ("devices", None | Some("list" | "revoke" | "dismiss")) => (Devices, 0),
+        ("devices", None | Some("list" | "revoke")) => (Devices, 0),
         ("env", Some("refresh")) => (EnvRefresh, 0),
         ("approver", Some("off")) => (ApproverOff, 0),
         ("config", Some("check")) => (ConfigCheck, 0),
@@ -351,7 +351,7 @@ fn most_words(handler: Handler, p: &args::Parsed) -> Option<(usize, &'static str
         Pair => Some((2, DEVICES_USAGE)),
         Devices => match p.word(1) {
             None => None,
-            Some("revoke" | "dismiss") => Some((3, DEVICES_USAGE)),
+            Some("revoke") => Some((3, DEVICES_USAGE)),
             Some(_) => Some((2, DEVICES_USAGE)),
         },
         _ => None,

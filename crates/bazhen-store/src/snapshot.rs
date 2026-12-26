@@ -238,8 +238,8 @@ impl Reads<'_> {
 /// them.
 fn notices(db: &rusqlite::Connection) -> Result<Vec<Notice>, SnapshotError> {
     let mut statement = db.prepare(
-        "SELECT n.id, n.kind, n.state, n.close_reason, n.summary, e.ts, n.device_id, n.device_name,
-           n.device_origin, n.device_address, n.closed_by, n.closed_from_device, d.name
+        "SELECT n.id, n.kind, n.state, n.close_reason, n.summary, e.ts, n.closed_by,
+           n.closed_from_device, d.name
          FROM notices n JOIN events e ON e.id = n.created_event_id
          LEFT JOIN devices d ON d.id = n.closed_from_device
          WHERE n.state = 'open' OR n.id IN (
@@ -248,19 +248,8 @@ fn notices(db: &rusqlite::Connection) -> Result<Vec<Notice>, SnapshotError> {
     )?;
     let rows = statement
         .query_map([CLOSED_NOTICES_SHOWN], |row| {
-            let device = match row.get::<_, Option<String>>(6)? {
-                Some(id) => Some(serde_json::json!({
-                    "id": id,
-                    "name": row.get::<_, String>(7)?,
-                    "origin": row.get::<_, String>(8)?,
-                    "address": row.get::<_, Option<String>>(9)?,
-                })),
-                None => None,
-            };
-            let closed_from = match row.get::<_, Option<String>>(11)? {
-                Some(id) => {
-                    Some(serde_json::json!({ "id": id, "name": row.get::<_, String>(12)? }))
-                }
+            let closed_from = match row.get::<_, Option<String>>(7)? {
+                Some(id) => Some(serde_json::json!({ "id": id, "name": row.get::<_, String>(8)? })),
                 None => None,
             };
             let state: String = row.get(2)?;
@@ -276,9 +265,8 @@ fn notices(db: &rusqlite::Connection) -> Result<Vec<Notice>, SnapshotError> {
                 "closeReason": row.get::<_, Option<String>>(3)?,
                 "summary": row.get::<_, String>(4)?,
                 "openedAt": row.get::<_, String>(5)?,
-                "device": device,
                 "actions": actions,
-                "closedBy": row.get::<_, Option<String>>(10)?,
+                "closedBy": row.get::<_, Option<String>>(6)?,
                 "closedFrom": closed_from,
             }))
         })?

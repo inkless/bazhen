@@ -1,15 +1,10 @@
-//! Paired devices and the notices they open: a device paired opens its notice in the same
-//! transaction, a revocation is flushed to disk and closes the device's open notices, and only the
-//! owner on this machine dismisses one, but for the kinds [`device_dismisses`] names.
+//! Paired devices, and dismissing a notice. A revocation is flushed to disk as it commits.
 
 use std::time::Duration;
 
-use bazhen_protocol::events::{DevicePaired, NoticeClosed, NoticeOpened};
+use bazhen_protocol::events::{DevicePaired, NoticeClosed};
 use bazhen_protocol::ids::{DeviceId, NoticeId};
-use bazhen_protocol::notices::{
-    DEVICE_PAIRED, Device, DismissNoticeResponse, NoticeCloseReason, NoticeCloser, NoticeDevice,
-    device_dismisses,
-};
+use bazhen_protocol::notices::{Device, DismissNoticeResponse, NoticeCloseReason, NoticeCloser};
 use bazhen_protocol::time::timestamp_ms;
 use rusqlite::OptionalExtension;
 use serde::Serialize;
@@ -24,9 +19,6 @@ pub const LOOPBACK_IDLE: Duration = Duration::from_hours(24);
 /// How stale a device's last use may get before a request records it, and sets the cookie again.
 pub const TOUCH_EVERY: Duration = Duration::from_hours(1);
 
-/// What a pairing's notice says, here and on a locked screen: nothing the device chose.
-const DEVICE_PAIRED_SUMMARY: &str = "A new device paired";
-
 /// A device to pair: its name as it may be stored, the hash of its token (never the token), and
 /// where it paired from.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -37,8 +29,6 @@ pub struct NewDevice {
     pub secure: bool,
     /// The allowed origin it paired from.
     pub origin: String,
-    /// The connection's own peer, on the LAN listener only.
-    pub address: Option<String>,
     /// Paired through a forwarder: over loopback TCP from a socket no readable process holds,
     /// each process that may hold it the human's.
     pub forwarded: bool,
@@ -168,9 +158,6 @@ pub enum DismissError {
     /// The notice is closed, or never was.
     #[error("notice {0} is not open")]
     NotOpen(String),
-    /// A paired device asked: one paired with a stolen code would otherwise hide its own pairing.
-    #[error("notice {0} can't be answered with dismiss by this device")]
-    ByDevice(String),
     #[error(transparent)]
     Once(#[from] OnceError),
     #[error(transparent)]
@@ -188,8 +175,7 @@ impl From<serde_json::Error> for DismissError {
 }
 
 impl Store {
-    /// Records a newly paired device under the hash of its token, and opens its notice in the
-    /// same transaction, so no crash leaves a pairing the inbox never shows.
+    /// Records a newly paired device under the hash of its token.
     ///
     /// # Errors
     ///
@@ -200,8 +186,8 @@ impl Store {
             let at = crate::now();
             w.connection().execute(
                 "INSERT INTO devices
-                   (id, name, token_hash, paired_at, last_seen_at, secure, forwarded)
-                 VALUES (?, ?, ?, ?, ?, ?, ?)",
+                   (id, name, token_hash, paired_at, last_seen_at, secure, forwarded, origin)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     id.as_str(),
                     &device.name,
@@ -210,25 +196,13 @@ impl Store {
                     &at,
                     i64::from(device.secure),
                     i64::from(device.forwarded),
+                    &device.origin,
                 ),
             )?;
             w.append(&NewEvent::DevicePaired {
                 device: id.clone(),
                 payload: DevicePaired {
                     name: device.name.clone(),
-                },
-            })?;
-            w.append(&NewEvent::NoticeOpened {
-                notice: NoticeId::mint(crate::now_ms(), crate::urandom()?),
-                payload: NoticeOpened {
-                    kind: DEVICE_PAIRED.to_owned(),
-                    summary: DEVICE_PAIRED_SUMMARY.to_owned(),
-                    device: Some(NoticeDevice {
-                        id: id.clone(),
-                        name: device.name.clone(),
-                        origin: device.origin.clone(),
-                        address: device.address.clone(),
-                    }),
                 },
             })?;
             Ok(Paired {
@@ -238,8 +212,8 @@ impl Store {
         })
     }
 
-    /// Revokes a device and closes its open notices, flushed to disk as it commits: lost to a
-    /// crash, a revocation would let the device back in. One already revoked is left as it is.
+    /// Revokes a device, flushed to disk as it commits: lost to a crash, a revocation would let the
+    /// device back in. One already revoked is left as it is.
     ///
     /// # Errors
     ///
@@ -261,26 +235,7 @@ impl Store {
                 "UPDATE devices SET revoked_at = ? WHERE id = ?",
                 (crate::now(), id),
             )?;
-            w.append(&NewEvent::DeviceRevoked {
-                device: device.clone(),
-            })?;
-            let open: Vec<String> = db
-                .prepare(
-                    "SELECT id FROM notices WHERE state = 'open' AND device_id = ?
-                     ORDER BY created_event_id",
-                )?
-                .query_map([id], |row| row.get(0))?
-                .collect::<rusqlite::Result<_>>()?;
-            for notice in open.iter().filter_map(|n| NoticeId::parse(n)) {
-                w.append(&NewEvent::NoticeClosed {
-                    notice,
-                    payload: NoticeClosed {
-                        reason: NoticeCloseReason::Revoked,
-                        by: NoticeCloser::Revoke,
-                        from_device: None,
-                    },
-                })?;
-            }
+            w.append(&NewEvent::DeviceRevoked { device })?;
             Ok(Revoked::Now)
         })
     }
@@ -298,8 +253,7 @@ impl Store {
         Ok(())
     }
 
-    /// Dismisses an open notice for the owner on this machine, or answers what its key was first
-    /// answered. A paired device dismisses only the kinds [`device_dismisses`] names.
+    /// Dismisses an open notice, or answers what its key was first answered.
     ///
     /// # Errors
     ///
@@ -311,20 +265,17 @@ impl Store {
         self.once(&dismissal.key, &dismissal.request_text()?, |w| {
             let not_open = || DismissError::NotOpen(dismissal.notice.clone());
             let notice = NoticeId::parse(&dismissal.notice).ok_or_else(not_open)?;
-            let kind: String = w
+            let open = w
                 .connection()
-                .query_row(
-                    "SELECT kind FROM notices WHERE id = ? AND state = 'open'",
-                    [notice.as_str()],
-                    |row| row.get(0),
-                )
-                .optional()?
-                .ok_or_else(not_open)?;
+                .prepare("SELECT 1 FROM notices WHERE id = ? AND state = 'open'")?
+                .exists([notice.as_str()])?;
+            if !open {
+                return Err(not_open());
+            }
             let by = match &dismissal.by {
                 Viewer::OwnerSocket => NoticeCloser::OwnerSocket,
                 Viewer::OwnerLoopback => NoticeCloser::OwnerLoopback,
-                Viewer::Device(_) if device_dismisses(&kind) => NoticeCloser::PairedDevice,
-                Viewer::Device(_) => return Err(DismissError::ByDevice(dismissal.notice.clone())),
+                Viewer::Device(_) => NoticeCloser::PairedDevice,
             };
             let from_device = match (&dismissal.by, &dismissal.from_device) {
                 (Viewer::Device(device), _) => Some(device.clone()),
@@ -408,7 +359,7 @@ impl Reads<'_> {
     pub fn devices(self) -> rusqlite::Result<Vec<Device>> {
         self.0
             .prepare(
-                "SELECT id, name, paired_at, last_seen_at, secure FROM devices
+                "SELECT id, name, paired_at, last_seen_at, secure, origin FROM devices
                  WHERE revoked_at IS NULL ORDER BY paired_at, id",
             )?
             .query_map((), |row| {
@@ -423,6 +374,7 @@ impl Reads<'_> {
                     paired_at: row.get(2)?,
                     last_seen_at: row.get(3)?,
                     expires_at: crate::iso(expires_at),
+                    origin: row.get(5)?,
                 })
             })?
             .collect()
@@ -443,7 +395,7 @@ impl Reads<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::TempDir;
+    use crate::testing::{TempDir, notice};
 
     fn device(name: &str, token: char, secure: bool) -> NewDevice {
         NewDevice {
@@ -451,21 +403,8 @@ mod tests {
             token_hash: token.to_string().repeat(64),
             secure,
             origin: "http://127.0.0.1:7900".to_owned(),
-            address: None,
             forwarded: false,
         }
-    }
-
-    /// The notice the device's pairing opened.
-    fn notice_of(store: &Store, device: &DeviceId) -> String {
-        store
-            .db
-            .query_row(
-                "SELECT id FROM notices WHERE device_id = ?",
-                [device.as_str()],
-                |row| row.get(0),
-            )
-            .unwrap()
     }
 
     fn closed(store: &Store, notice: &str) -> (String, Option<String>, Option<String>) {
@@ -495,39 +434,26 @@ mod tests {
         store.pair_device(&device("Laptop", 'a', false)).unwrap();
         let again = store.pair_device(&device("Phone", 'a', true));
         assert!(matches!(again, Err(PairError::Sqlite(_))), "{again:?}");
-        let notices: i64 = store
+        let kept: i64 = store
             .db
-            .query_row("SELECT count(*) FROM notices", (), |row| row.get(0))
+            .query_row("SELECT count(*) FROM devices", (), |row| row.get(0))
             .unwrap();
-        assert_eq!((store.reads().latest_event_id().unwrap(), notices), (2, 1));
+        assert_eq!((store.reads().latest_event_id().unwrap(), kept), (1, 1));
     }
 
     #[test]
-    fn revokes_once_closing_only_that_devices_open_notice_and_refuses_a_device_never_paired() {
+    fn revokes_a_device_once_and_refuses_one_never_paired() {
         let dir = TempDir::new("revoke");
         let mut store = Store::open(&dir.db("a.db")).unwrap();
-        let laptop = store
-            .pair_device(&device("Laptop", 'a', false))
-            .unwrap()
-            .device_id;
-        let phone = store
-            .pair_device(&device("Phone", 'b', true))
-            .unwrap()
-            .device_id;
-        let (laptops, phones) = (notice_of(&store, &laptop), notice_of(&store, &phone));
+        let [laptop, phone] = [("Laptop", 'a'), ("Phone", 'b')].map(|(name, token)| {
+            let paired = store.pair_device(&device(name, token, true)).unwrap();
+            paired.device_id
+        });
         assert_eq!(store.revoke_device(phone.as_str()).unwrap(), Revoked::Now);
         let after = store.reads().latest_event_id().unwrap();
         assert_eq!(
             store.revoke_device(phone.as_str()).unwrap(),
             Revoked::Already
-        );
-        assert_eq!(store.reads().latest_event_id().unwrap(), after);
-        assert_eq!(
-            [closed(&store, &phones), closed(&store, &laptops)],
-            [
-                ("closed".to_owned(), Some("revoked".to_owned()), None),
-                ("open".to_owned(), None, None)
-            ]
         );
         let never = DeviceId::mint(1, [7; 16]);
         for id in [never.as_str(), "nope"] {
@@ -538,41 +464,16 @@ mod tests {
             );
         }
         assert_eq!(store.reads().latest_event_id().unwrap(), after);
+        let left = store.reads().devices().unwrap();
+        assert_eq!(left.iter().map(|d| &d.id).collect::<Vec<_>>(), [&laptop]);
     }
 
     #[test]
-    fn revoking_leaves_a_notice_already_dismissed_as_it_was() {
-        let dir = TempDir::new("revoke-dismissed");
-        let mut store = Store::open(&dir.db("a.db")).unwrap();
-        let laptop = store
-            .pair_device(&device("Laptop", 'a', false))
-            .unwrap()
-            .device_id;
-        let notice = notice_of(&store, &laptop);
-        store
-            .dismiss_notice(&dismissal("k", &notice, Viewer::OwnerLoopback))
-            .unwrap();
-        assert_eq!(store.revoke_device(laptop.as_str()).unwrap(), Revoked::Now);
-        assert_eq!(
-            closed(&store, &notice),
-            ("closed".to_owned(), Some("dismissed".to_owned()), None)
-        );
-    }
-
-    #[test]
-    fn dismisses_for_the_owner_only_and_refuses_a_notice_not_open() {
+    fn dismisses_a_notice_once_for_the_owner_or_a_paired_device_and_refuses_one_not_open() {
         let dir = TempDir::new("dismiss");
         let mut store = Store::open(&dir.db("a.db")).unwrap();
-        let laptop = store
-            .pair_device(&device("Laptop", 'a', false))
-            .unwrap()
-            .device_id;
-        let notice = notice_of(&store, &laptop);
-        let by_device = store.dismiss_notice(&dismissal("d", &notice, Viewer::Device(laptop)));
-        assert!(
-            matches!(&by_device, Err(DismissError::ByDevice(n)) if *n == notice),
-            "{by_device:?}"
-        );
+        let phone = store.pair_device(&device("Phone", 'a', true)).unwrap();
+        let (first, second) = (notice(&mut store), notice(&mut store));
         let unknown = NoticeId::mint(1, [7; 16]);
         for id in [unknown.as_str(), "ntc_nope"] {
             let refused = store.dismiss_notice(&dismissal(id, id, Viewer::OwnerSocket));
@@ -581,24 +482,36 @@ mod tests {
                 "{refused:?}"
             );
         }
-        assert_eq!(store.reads().latest_event_id().unwrap(), 2);
-        let first = store
-            .dismiss_notice(&dismissal("k", &notice, Viewer::OwnerSocket))
+        assert_eq!(store.reads().latest_event_id().unwrap(), 3);
+        let dismissed = store
+            .dismiss_notice(&dismissal("k", &first, Viewer::OwnerSocket))
             .unwrap();
-        assert_eq!(first.event_ids, [3]);
-        let again = store.dismiss_notice(&dismissal("k", &notice, Viewer::OwnerSocket));
-        assert_eq!(again.unwrap(), first);
-        let closed_now = store.dismiss_notice(&dismissal("k2", &notice, Viewer::OwnerSocket));
+        assert_eq!(dismissed.event_ids, [4]);
+        let again = store.dismiss_notice(&dismissal("k", &first, Viewer::OwnerSocket));
+        assert_eq!(again.unwrap(), dismissed);
+        let closed_now = store.dismiss_notice(&dismissal("k2", &first, Viewer::OwnerSocket));
         assert!(
             matches!(closed_now, Err(DismissError::NotOpen(_))),
             "{closed_now:?}"
         );
-        let other = store.dismiss_notice(&dismissal("k", &notice, Viewer::OwnerLoopback));
+        let other = store.dismiss_notice(&dismissal("k", &first, Viewer::OwnerLoopback));
         assert!(
             matches!(other, Err(DismissError::Once(OnceError::Conflict(_)))),
             "{other:?}"
         );
-        assert_eq!(store.reads().latest_event_id().unwrap(), 3);
+        assert_eq!(store.reads().latest_event_id().unwrap(), 4);
+        let device = Viewer::Device(phone.device_id.clone());
+        store
+            .dismiss_notice(&dismissal("d", &second, device))
+            .unwrap();
+        assert_eq!(
+            closed(&store, &second),
+            (
+                "closed".to_owned(),
+                Some("dismissed".to_owned()),
+                Some(phone.device_id.to_string())
+            )
+        );
     }
 
     #[test]
@@ -618,7 +531,7 @@ mod tests {
             (Viewer::OwnerLoopback, Some(paired[0].clone()), None),
         ];
         for (n, (by, from, recorded)) in cases.into_iter().enumerate() {
-            let notice = notice_of(&store, &paired[n]);
+            let notice = notice(&mut store);
             store
                 .dismiss_notice(&Dismissal {
                     from_device: from,
@@ -637,12 +550,11 @@ mod tests {
     fn refuses_to_close_a_notice_that_is_closed_or_was_never_opened() {
         let dir = TempDir::new("close-twice");
         let mut store = Store::open(&dir.db("a.db")).unwrap();
-        let laptop = store
-            .pair_device(&device("Laptop", 'a', false))
-            .unwrap()
-            .device_id;
-        let notice = NoticeId::parse(&notice_of(&store, &laptop)).unwrap();
-        store.revoke_device(laptop.as_str()).unwrap();
+        let notice = notice(&mut store);
+        store
+            .dismiss_notice(&dismissal("k", &notice, Viewer::OwnerSocket))
+            .unwrap();
+        let notice = NoticeId::parse(&notice).unwrap();
         let close = |notice: NoticeId| NewEvent::NoticeClosed {
             notice,
             payload: NoticeClosed {
@@ -689,12 +601,20 @@ mod tests {
                 )
                 .unwrap();
         }
-        let listed: Vec<(String, String, String)> = store
+        // As one paired before the daemon kept where from.
+        store
+            .db
+            .execute(
+                "UPDATE devices SET origin = NULL WHERE id = ?",
+                [ids[1].as_str()],
+            )
+            .unwrap();
+        let listed: Vec<(String, String, String, Option<String>)> = store
             .reads()
             .devices()
             .unwrap()
             .into_iter()
-            .map(|d| (d.id.as_str().to_owned(), d.paired_at, d.expires_at))
+            .map(|d| (d.id.to_string(), d.paired_at, d.expires_at, d.origin))
             .collect();
         assert_eq!(
             listed,
@@ -702,12 +622,14 @@ mod tests {
                 (
                     ids[1].as_str().to_owned(),
                     "2026-11-01T00:00:00.000Z".to_owned(),
-                    "2026-12-10T12:30:00.250Z".to_owned()
+                    "2026-12-10T12:30:00.250Z".to_owned(),
+                    None
                 ),
                 (
                     ids[0].as_str().to_owned(),
                     "2026-11-02T00:00:00.000Z".to_owned(),
-                    "2026-11-11T12:30:00.250Z".to_owned()
+                    "2026-11-11T12:30:00.250Z".to_owned(),
+                    Some("http://127.0.0.1:7900".to_owned())
                 ),
             ]
         );
@@ -811,17 +733,7 @@ mod tests {
     fn snapshots_every_open_notice_and_the_twenty_last_closed_oldest_first() {
         let dir = TempDir::new("snapshot-notices");
         let mut store = Store::open(&dir.db("a.db")).unwrap();
-        let notices: Vec<String> = (0..23_u8)
-            .map(|n| {
-                let paired = store
-                    .pair_device(&NewDevice {
-                        token_hash: format!("{n:064}"),
-                        ..device("D", 'x', true)
-                    })
-                    .unwrap();
-                notice_of(&store, &paired.device_id)
-            })
-            .collect();
+        let notices: Vec<String> = (0..23).map(|_| notice(&mut store)).collect();
         // Closed newest first, so the two closed earliest, and left out, were opened last.
         for (n, notice) in notices.iter().take(22).enumerate().rev() {
             store

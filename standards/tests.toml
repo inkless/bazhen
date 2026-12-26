@@ -38,6 +38,7 @@ COUNTED_KILLS_TARGETS = ["test-falsify", "test-falsify-base", "test-mutants-hold
 "apps/web/src/screens/tasks/tasks.fixture.ts" = "apps/web/src/screens/tasks/sections.test.ts"
 "apps/web/src/screens/pairing/PairForm.tsx" = "apps/web/src/screens/pairing/PairBrowser.test.ts"
 "apps/web/src/subjects/config.fixture.ts" = "apps/web/src/screens/settings/ConfigFile.test.ts"
+"apps/web/src/subjects/devices.fixture.ts" = "apps/web/src/screens/settings/Devices.test.ts"
 "apps/web/src/screens/settings/Approver.tsx" = "apps/web/src/screens/settings/ApproverSwitch.test.ts"
 "apps/web/src/screens/settings/ProgramTry.tsx" = "apps/web/src/screens/settings/Programs.test.ts"
 "apps/web/src/subjects/programs.fixture.ts" = "apps/web/src/screens/settings/Programs.test.ts"

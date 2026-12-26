@@ -146,8 +146,7 @@
               "cwd": "/home/someone/work",
               "files": { "names": ["/w/lk-198/src/a.rs", "/w/lk-198/src/b.rs"], "total": 3 },
               "cut": ["tool", "command", "path", "cwd", "files"]
-            },
-            "device": null
+            }
           }
         ],
         "observed": [
@@ -268,8 +267,7 @@
               "cwd": null,
               "files": null,
               "cut": []
-            },
-            "device": null
+            }
           }
         ],
         "observed": [
@@ -383,8 +381,7 @@
             "refusesAt": null,
             "unanswered": false,
             "reopenable": false,
-            "detail": null,
-            "device": null
+            "detail": null
           }
         ],
         "observed": []
@@ -486,8 +483,7 @@
             "refusesAt": null,
             "unanswered": false,
             "reopenable": false,
-            "detail": null,
-            "device": null
+            "detail": null
           }
         ],
         "observed": []
@@ -589,8 +585,7 @@
             "refusesAt": null,
             "unanswered": false,
             "reopenable": false,
-            "detail": null,
-            "device": null
+            "detail": null
           }
         ],
         "observed": []
@@ -699,13 +694,7 @@
             "refusesAt": null,
             "unanswered": false,
             "reopenable": false,
-            "detail": null,
-            "device": {
-              "id": "dev_01900000000070008000000000000006",
-              "name": "phone",
-              "origin": "https://phone.local",
-              "address": "192.168.1.20"
-            }
+            "detail": null
           }
         ],
         "observed": []
@@ -814,13 +803,7 @@
             "refusesAt": null,
             "unanswered": false,
             "reopenable": true,
-            "detail": null,
-            "device": {
-              "id": "dev_01900000000070008000000000000007",
-              "name": "phone",
-              "origin": "https://phone.local",
-              "address": null
-            }
+            "detail": null
           }
         ],
         "observed": []
@@ -3981,7 +3964,6 @@
                 "any": [1]
               }
             },
-            "device": null,
             "fieldFromANewerDaemon": {
               "any": [1]
             }
@@ -4129,7 +4111,6 @@
                 "any": [1]
               }
             },
-            "device": null,
             "fieldFromANewerDaemon": {
               "any": [1]
             }
@@ -4278,7 +4259,6 @@
             "unanswered": false,
             "reopenable": false,
             "detail": null,
-            "device": null,
             "fieldFromANewerDaemon": {
               "any": [1]
             }
@@ -4405,7 +4385,6 @@
             "unanswered": false,
             "reopenable": false,
             "detail": null,
-            "device": null,
             "fieldFromANewerDaemon": {
               "any": [1]
             }
@@ -4535,7 +4514,6 @@
             "unanswered": false,
             "reopenable": false,
             "detail": null,
-            "device": null,
             "fieldFromANewerDaemon": {
               "any": [1]
             }
@@ -4675,15 +4653,6 @@
             "unanswered": false,
             "reopenable": false,
             "detail": null,
-            "device": {
-              "id": "dev_01900000000070008000000000000006",
-              "name": "phone",
-              "origin": "https://phone.local",
-              "address": "192.168.1.20",
-              "fieldFromANewerDaemon": {
-                "any": [1]
-              }
-            },
             "fieldFromANewerDaemon": {
               "any": [1]
             }
@@ -4823,15 +4792,6 @@
             "unanswered": false,
             "reopenable": true,
             "detail": null,
-            "device": {
-              "id": "dev_01900000000070008000000000000007",
-              "name": "phone",
-              "origin": "https://phone.local",
-              "address": null,
-              "fieldFromANewerDaemon": {
-                "any": [1]
-              }
-            },
             "fieldFromANewerDaemon": {
               "any": [1]
             }
