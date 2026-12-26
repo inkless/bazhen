@@ -58,7 +58,7 @@ fn claude_code_asks_for_the_model_its_launch_named_in_each_mode_it_takes() {
     let daemon = daemon(&model).unwrap();
     let run = || -> Res<_> {
         let mut seen = Vec::new();
-        for mode in ["ask", "acceptEdits", "plan"] {
+        for mode in ["ask", "acceptEdits", "plan", "auto"] {
             let launched = daemon.launch_agent_with(json!({
                 "idempotencyKey": mode,
                 "model": "claude-sonnet-5-5",
@@ -88,7 +88,12 @@ fn claude_code_asks_for_the_model_its_launch_named_in_each_mode_it_takes() {
                 !asked.is_empty() && asked.iter().all(|m| *m == sonnet())
             ))
             .collect::<Vec<_>>(),
-        ["ask", "acceptEdits", "plan"].map(|mode| (mode, sonnet(), Some(mode.to_owned()), true)),
+        ["ask", "acceptEdits", "plan", "auto"].map(|mode| (
+            mode,
+            sonnet(),
+            Some(mode.to_owned()),
+            true
+        )),
         "each agent started in its mode, `ask` as Claude Code's `default`, shows its model and \
          mode, and sends its turn on that model: {seen:?}"
     );

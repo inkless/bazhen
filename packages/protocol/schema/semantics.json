@@ -50,6 +50,6 @@
     "VIEW_SUBS_PER_SOCKET": 64,
     "VISIBILITY_HEARTBEAT_MS": 30000
   },
-  "reason": "An escalation goes to the human at once, never to another agent first, so no agent answers one or passes it on.",
-  "revision": 10
+  "reason": "Claude Code takes the permission mode auto, so a launch may ask for it on either harness.",
+  "revision": 11
 }

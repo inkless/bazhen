@@ -460,9 +460,17 @@ fn check_past(
     )))
 }
 
-/// Holds what the checks before the write settled for a launch by `by`: that it is in `by`'s
-/// permission mode, on a harness that takes that mode. A launch that isn't was asked past them,
-/// a fault of the daemon's own.
+/// Whether an agent in permission mode `own` may start one in `asked`. One with no mode recorded
+/// runs in its harness's default, which nothing here knows, so it may pick only the strictest.
+fn may_start_in(own: Option<PermissionMode>, asked: Option<PermissionMode>) -> bool {
+    asked.map_or(own.is_none(), |asked| {
+        own.unwrap_or(PermissionMode::Plan).allows(asked)
+    })
+}
+
+/// Holds what the checks before the write settled for a launch by `by`: that its permission mode
+/// is one `by` may start an agent in. A launch that isn't was asked past them, a fault of the
+/// daemon's own.
 fn check_launchers_mode(
     reads: bazhen_store::Reads<'_>,
     by: &AgentId,
@@ -472,7 +480,7 @@ fn check_launchers_mode(
         .agent_launch(by.as_str())?
         .ok_or_else(|| AgentError::Unknown(by.as_str().to_owned()))?
         .permission_mode;
-    if launch.permission_mode != mode || mode.is_some_and(|mode| !mode.fits(launch.harness)) {
+    if !may_start_in(mode, launch.permission_mode) {
         return Err(AgentError::Internal(format!(
             "a launch by {by} was asked outside its permission mode"
         )));
@@ -888,6 +896,16 @@ impl Agents {
         self.launch_as(req, None).await
     }
 
+    /// Launches one agent for the agent `by`, as `launch` does, held to what `by` may do unasked.
+    pub(crate) async fn launch_by(
+        &self,
+        req: &LaunchAgentRequest,
+        by: &AgentId,
+    ) -> Result<LaunchAgentResponse, AgentError> {
+        self.launch_as(&self.held_to_launcher(req, by).await?, Some(by))
+            .await
+    }
+
     /// The name a launch in `req`'s folder asking for no name would take now, and its project,
     /// found as the launch finds them. Nothing is held for it.
     pub(crate) async fn default_name(
@@ -948,7 +966,7 @@ impl Agents {
     /// wrote.
     ///
     /// It is answered once it has settled, a repeat's too. Launched by `by`, it is held as
-    /// `launch_by` holds an agent's launch, in `by`'s own permission mode.
+    /// `launch_by` holds an agent's launch.
     pub(crate) async fn launch_given<A, T, E>(
         &self,
         req: &LaunchAgentRequest,
@@ -962,7 +980,7 @@ impl Agents {
         E: Send + 'static,
     {
         let req = &match by {
-            Some(by) => self.in_launchers_mode(req, by).await?,
+            Some(by) => self.held_to_launcher(req, by).await?,
             None => req.clone(),
         };
         let launched = self
@@ -989,16 +1007,16 @@ impl Agents {
         }
     }
 
-    /// `req` in the permission mode of `by`, who launches it, so no agent widens what it may do
-    /// by launching one: refused where it asks for another, or `by`'s doesn't fit its harness.
-    /// One that has ended is refused in the write that records the launch.
-    async fn in_launchers_mode(
+    /// `req` as `by` may launch it: in the permission mode it picks, or `by`'s own on its harness,
+    /// so no agent widens what it may do by launching one, and refused where it picks a looser
+    /// one. An agent that has ended is refused in the write that records the launch.
+    async fn held_to_launcher(
         &self,
         req: &LaunchAgentRequest,
         by: &AgentId,
     ) -> Result<LaunchAgentRequest, AgentError> {
         let (store, id) = (self.deps.store.clone(), by.clone());
-        let launcher = self
+        let own = self
             .deps
             .tracker
             .spawn_blocking(move || -> Result<_, AgentError> {
@@ -1011,33 +1029,33 @@ impl Agents {
                     crate::joined::ended(&err)
                 ))
             })??
-            .ok_or_else(|| AgentError::Unknown(by.as_str().to_owned()))?;
-        let mode = launcher.permission_mode;
-        let named = |mode: Option<PermissionMode>| {
-            mode.map_or_else(
-                || "the harness's own default".to_owned(),
-                |mode| format!("permission mode {}", mode.as_str()),
-            )
-        };
-        if req.permission_mode.is_some() && req.permission_mode != mode {
-            return Err(AgentError::Invalid(format!(
-                "{by} runs in {}, so an agent it launches runs in it too, not in {}",
-                named(mode),
-                named(req.permission_mode)
-            )));
-        }
-        if let Some(mode) = mode
-            && !mode.fits(req.harness)
+            .ok_or_else(|| AgentError::Unknown(by.as_str().to_owned()))?
+            .permission_mode;
+        let permission_mode = req
+            .permission_mode
+            .or_else(|| own.map(|own| own.on(req.harness)));
+        if let Some(asked) = permission_mode
+            && !may_start_in(own, permission_mode)
         {
-            return Err(AgentError::Invalid(format!(
-                "{by} runs in permission mode {}, which {} doesn't take, so it can't launch an \
-                 agent on it",
-                mode.as_str(),
-                req.harness.as_str()
+            let asked = asked.as_str();
+            return Err(AgentError::Invalid(own.map_or_else(
+                || {
+                    format!(
+                        "{by} was started in no permission mode, so for an agent it starts it can \
+                         pick only plan or readOnly, not {asked}"
+                    )
+                },
+                |own| {
+                    format!(
+                        "{by} runs in permission mode {}, so it can't start an agent in {asked}, \
+                         which is looser",
+                        own.as_str()
+                    )
+                },
             )));
         }
         Ok(LaunchAgentRequest {
-            permission_mode: mode,
+            permission_mode,
             ..req.clone()
         })
     }

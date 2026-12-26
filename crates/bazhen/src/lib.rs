@@ -105,8 +105,8 @@ launch starts in --dir, else where it runs, in the project --project names, else
 folder it starts in or under: one started in a git worktree outside that folder is in no project
 unless --project says which. --compact-window sets the tokens of context the harness compacts at, on every start of the
 agent. --model names the harness's model, and
---permission-mode what the agent may do unasked: ask, acceptEdits or plan for claude-code, ask,
-auto or readOnly for codex; each holds on every start of the agent. --session starts it on a copy
+--permission-mode what the agent may do unasked: ask, acceptEdits, auto or plan for claude-code,
+ask, auto or readOnly for codex; each holds on every start of the agent. --session starts it on a copy
 of one of the folder's past sessions, which agents sessions lists, newest first, with the agent
 that holds each; the original is left as it was. close --confirm-busy ends what runs in the agent's
 shells; --force records closed an agent whose terminal's server can't be shown gone, though it

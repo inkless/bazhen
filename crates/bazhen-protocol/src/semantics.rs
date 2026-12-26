@@ -12,7 +12,8 @@
 //! way a client of the build before would misread.
 
 /// How many times the protocol has changed in a way its schema doesn't show.
-pub const REVISION: u32 = 10;
+pub const REVISION: u32 = 11;
 
 /// Why `REVISION` last moved.
-pub const REASON: &str = "An escalation goes to the human at once, never to another agent first, so no agent answers one or passes it on.";
+pub const REASON: &str =
+    "Claude Code takes the permission mode auto, so a launch may ask for it on either harness.";

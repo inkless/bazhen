@@ -134,6 +134,7 @@ fn each_mode_claude_code_takes_is_its_own_permission_mode() {
         (PermissionMode::Ask, "default"),
         (PermissionMode::AcceptEdits, "acceptEdits"),
         (PermissionMode::Plan, "plan"),
+        (PermissionMode::Auto, "auto"),
     ];
     for (mode, flag) in modes {
         let harness = ClaudeCode::new(deps(&[], None));
@@ -1248,29 +1249,26 @@ fn bounds_a_hook_s_wait_on_a_start_a_second_short_of_when_its_client_gives_up() 
 }
 
 #[test]
-fn refuses_to_launch_resume_or_fork_in_a_mode_claude_code_has_none_of() {
+fn refuses_to_launch_resume_or_fork_in_codex_s_read_only_mode() {
     let harness = ClaudeCode::new(deps(&[OTHER_LINE], Some("acceptEdits")));
     let session = ExternalRef {
         environment_id: EnvironmentId::parse("env_01900000000070008000000000000001").unwrap(),
         kind: ExternalRefKind::ClaudeSession,
         id: "old".to_owned(),
     };
-    for mode in [PermissionMode::Auto, PermissionMode::ReadOnly] {
-        let request = LaunchRequest {
-            permission_mode: Some(mode),
-            ..LaunchRequest::default()
-        };
-        let refused = Err(LaunchError::Refused(format!(
-            "claude-code has no permission mode {}",
-            mode.as_str()
-        )));
-        assert_eq!(ready(harness.launch(&request, None)), refused);
-        assert_eq!(
-            ready(harness.resume(&request, &session, None).unwrap()),
-            refused
-        );
-        assert_eq!(ready(harness.fork(&request, "old", None)), refused);
-    }
+    let request = LaunchRequest {
+        permission_mode: Some(PermissionMode::ReadOnly),
+        ..LaunchRequest::default()
+    };
+    let refused = Err(LaunchError::Refused(
+        "claude-code has no permission mode readOnly".to_owned(),
+    ));
+    assert_eq!(ready(harness.launch(&request, None)), refused);
+    assert_eq!(
+        ready(harness.resume(&request, &session, None).unwrap()),
+        refused
+    );
+    assert_eq!(ready(harness.fork(&request, "old", None)), refused);
 }
 
 /// A past session's id, the `n`th.

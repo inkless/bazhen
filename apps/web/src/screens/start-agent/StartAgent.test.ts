@@ -722,7 +722,7 @@ describe("StartAgent", () => {
     pickPreset("worker");
     await press("Start");
     expect([offered, said, launches().map((l) => [l.path, l.body])]).toEqual([
-      ["Default", "Ask first", "Accept edits", "Plan only"],
+      ["Default", "Ask first", "Accept edits", "Auto", "Plan only"],
       expect.stringContaining("Plain · permissions: Plan only"),
       [
         ["/v1/agents", expect.objectContaining({ permissionMode: "plan" })],

@@ -244,8 +244,8 @@ pub const NOTE_SAFE_RULE: &str =
     "a note can't hold control characters but newline and tab, or invisible characters";
 
 /// Why a launch's permission mode is refused: its harness has no such setting.
-pub const PERMISSION_MODE_RULE: &str = "permissionMode is one its harness takes: ask, or \
-acceptEdits and plan for claude-code, auto and readOnly for codex";
+pub const PERMISSION_MODE_RULE: &str = "permissionMode is one its harness takes: ask or \
+auto, or acceptEdits and plan for claude-code, readOnly for codex";
 
 /// The rule a launch's directory holds to, as a refusal names it.
 pub const LAUNCH_CWD_RULE: &str = "launch.cwd is a path";

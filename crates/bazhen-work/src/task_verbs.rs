@@ -115,6 +115,7 @@ pub(crate) const AGENT_OPEN: &[(&str, &str)] = &[
     ("POST", "/escalations"),
     ("POST", "/escalations/{id}/withdraw"),
     ("GET", "/presets"),
+    ("POST", "/presets/{id}/agents"),
     ("POST", "/projects"),
     ("POST", "/projects/{id}/folder"),
     ("POST", "/projects/{id}/prefix"),

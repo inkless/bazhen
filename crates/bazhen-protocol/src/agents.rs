@@ -115,7 +115,7 @@ impl HarnessId {
 /// | `ask` | `default` | `on-request` / `read-only` |
 /// | `acceptEdits` | `acceptEdits` | — |
 /// | `plan` | `plan` | — |
-/// | `auto` | — | `on-request` / `workspace-write` |
+/// | `auto` | `auto` | `on-request` / `workspace-write` |
 /// | `readOnly` | — | `never` / `read-only` |
 ///
 /// None lets an agent act unasked beyond what its harness calls safe: a launch never bypasses
@@ -158,9 +158,31 @@ impl PermissionMode {
     /// Whether `harness` has a setting this mode means.
     pub fn fits(self, harness: HarnessId) -> bool {
         match self {
-            Self::Ask => true,
+            Self::Ask | Self::Auto => true,
             Self::AcceptEdits | Self::Plan => harness == HarnessId::ClaudeCode,
-            Self::Auto | Self::ReadOnly => harness == HarnessId::Codex,
+            Self::ReadOnly => harness == HarnessId::Codex,
+        }
+    }
+
+    /// Whether an agent in this mode may start one in `other`, which lets it do no more unasked.
+    pub fn allows(self, other: Self) -> bool {
+        let unasked = |mode| match mode {
+            Self::Plan | Self::ReadOnly => 0,
+            Self::Ask => 1,
+            Self::AcceptEdits => 2,
+            Self::Auto => 3,
+        };
+        unasked(other) <= unasked(self)
+    }
+
+    /// This mode on `harness`, or the nearest it has that lets an agent do no more unasked.
+    #[must_use]
+    pub fn on(self, harness: HarnessId) -> Self {
+        match self {
+            mode if mode.fits(harness) => mode,
+            Self::Plan => Self::ReadOnly,
+            Self::ReadOnly => Self::Plan,
+            Self::Ask | Self::AcceptEdits | Self::Auto => Self::Ask,
         }
     }
 }
@@ -1258,6 +1280,51 @@ mod tests {
                 "env A=1 /bin/wrapper '--flag x' claude",
                 r"sh -c 'it'\''s  $HOME' ''",
             ]
+        );
+    }
+
+    #[test]
+    fn an_agent_may_start_others_in_its_mode_and_the_stricter_ones_alone() {
+        let may = PermissionMode::ALL.map(|own| {
+            let allowed = PermissionMode::ALL.into_iter().filter(|m| own.allows(*m));
+            (own.as_str(), allowed.map(PermissionMode::as_str).collect())
+        });
+        let strictest = || vec!["plan", "readOnly"];
+        assert_eq!(
+            may,
+            [
+                ("ask", vec!["ask", "plan", "readOnly"]),
+                (
+                    "acceptEdits",
+                    vec!["ask", "acceptEdits", "plan", "readOnly"]
+                ),
+                ("plan", strictest()),
+                (
+                    "auto",
+                    vec!["ask", "acceptEdits", "plan", "auto", "readOnly"]
+                ),
+                ("readOnly", strictest()),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_mode_a_harness_lacks_is_the_nearest_it_has_and_never_a_looser_one() {
+        let on = PermissionMode::ALL.map(|mode| {
+            let on = HarnessId::ALL.map(|harness| mode.on(harness));
+            assert!(on.iter().all(|on| mode.allows(*on)), "{mode:?}: {on:?}");
+            (mode.as_str(), on.map(PermissionMode::as_str))
+        });
+        assert_eq!(
+            on,
+            [
+                ("ask", ["ask", "ask"]),
+                ("acceptEdits", ["acceptEdits", "ask"]),
+                ("plan", ["plan", "readOnly"]),
+                ("auto", ["auto", "auto"]),
+                ("readOnly", ["plan", "readOnly"]),
+            ],
+            "each on Claude Code, then on Codex"
         );
     }
 

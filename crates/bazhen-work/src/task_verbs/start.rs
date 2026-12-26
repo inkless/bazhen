@@ -239,8 +239,8 @@ struct Given {
     made: Option<u64>,
 }
 
-/// Where the agent is launched. The core holds an agent's start to that agent's own permission mode
-/// and directory.
+/// Where the agent is launched. The core holds an agent's start to a permission mode no looser than
+/// that agent's.
 struct Place {
     cwd: String,
     /// None for the launch's own, found by where it starts.

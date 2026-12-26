@@ -521,6 +521,11 @@ fn launch(p: &Parsed, daemon: &Daemon, out: &mut Out) -> Step<Said> {
             )
         })
         .transpose()?;
+    // What a launcher runs is shown to a person, never to an agent.
+    let shown = match &launcher {
+        Some(launcher) if by_person(daemon)? => Some(launcher),
+        _ => None,
+    };
     let request = LaunchAgentRequest {
         idempotency_key: key()?,
         harness,
@@ -538,9 +543,9 @@ fn launch(p: &Parsed, daemon: &Daemon, out: &mut Out) -> Step<Said> {
         session,
         instructions: None,
         launcher: launcher.as_ref().map(|l| l.name.clone()),
-        launcher_digest: launcher.as_ref().and_then(|l| l.digest.clone()),
+        launcher_digest: shown.and_then(|l| l.digest.clone()),
     };
-    if let Some(launcher) = &launcher {
+    if let Some(launcher) = shown {
         show_first(launcher, out);
     }
     // A launch from a preset is the work layer's, which words the preset's prompt.

@@ -5163,45 +5163,29 @@ mod tests {
     }
 
     #[test]
-    fn refuses_a_launch_by_an_agent_out_of_its_mode() {
+    fn launches_by_an_agent_in_a_stricter_mode_it_picks_and_refuses_it_a_looser_one() {
         let stub = StubHarness::new(pull());
         let (f, core) = launching(&stub);
-        let by = launcher(&f, "k-0", Some(PermissionMode::Plan));
-        let by_it = |key: &str| Launch {
-            by: Some(by.clone()),
-            ..launch(key)
+        let by = launcher(&f, "k-0", Some(PermissionMode::Ask));
+        let picking = |key: &str, mode| {
+            let asked = Launch {
+                by: Some(by.clone()),
+                permission_mode: Some(mode),
+                ..launch(key)
+            };
+            runtime().block_on(core.launch(asked, keeping))
         };
-        runtime()
-            .block_on(core.launch(by_it("k-1"), keeping))
-            .unwrap();
+        let stricter = picking("k-1", PermissionMode::Plan).unwrap().0.agent_id;
         let before = f.types().len();
-        let asked = [
-            Launch {
-                permission_mode: Some(PermissionMode::AcceptEdits),
-                ..by_it("k-4")
-            },
-            Launch {
-                harness: HarnessId::Codex,
-                ..by_it("k-5")
-            },
-        ];
-        let refused = asked
-            .into_iter()
-            .map(|asked| refusal(runtime().block_on(core.launch(asked, keeping))))
-            .collect::<Vec<_>>();
+        let looser = refusal(picking("k-2", PermissionMode::AcceptEdits));
         assert_eq!(
-            (refused, f.types().len()),
+            (launched_as(&f, &stricter).1, looser, f.types().len()),
             (
-                vec![
-                    Some(AgentError::Invalid(format!(
-                        "{by} runs in permission mode plan, so an agent it launches runs in it \
-                         too, not in permission mode acceptEdits"
-                    ))),
-                    Some(AgentError::Invalid(format!(
-                        "{by} runs in permission mode plan, which codex doesn't take, so it \
-                         can't launch an agent on it"
-                    ))),
-                ],
+                Some(PermissionMode::Plan),
+                Some(AgentError::Invalid(format!(
+                    "{by} runs in permission mode ask, so it can't start an agent in \
+                     acceptEdits, which is looser"
+                ))),
                 before
             )
         );
@@ -5278,8 +5262,8 @@ mod tests {
                     "an agent's call launches only as that agent, {caller}, not {other}"
                 ))),
                 Some(AgentError::Invalid(format!(
-                    "{caller} runs in the harness's own default, so an agent it launches runs \
-                     in it too, not in permission mode acceptEdits"
+                    "{caller} was started in no permission mode, so for an agent it starts it \
+                     can pick only plan or readOnly, not acceptEdits"
                 ))),
                 Some(other.as_str().to_owned()),
             )
