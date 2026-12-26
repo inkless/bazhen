@@ -25,6 +25,9 @@ const anyRoute: Arbitrary<Route> = oneof(
     string({ minLength: 1 }).filter(isName),
     array(string({ minLength: 1 }).filter(isName), { minLength: 1, maxLength: 4 }),
   ).map(([id, names]): Route => ({ name: "task-file", id, path: names.join("/") })),
+  string({ minLength: 1 })
+    .filter(isName)
+    .map((id): Route => ({ name: "task", id, at: "files" })),
 );
 
 /** The route of the file whose path, as sent, is `rest` below a task's files. */
@@ -54,12 +57,18 @@ describe("the routes", () => {
     });
   });
 
+  it("read the path of a task's files, which names none, as its page at them", () => {
+    const files = { name: "task", id: "tsk_2", at: "files" };
+    expect(["", "/"].map(readFile)).toEqual([files, files]);
+    expect(["/tasks/./files", "/tasks/%E0/files"].map(parseRoute)).toEqual([undefined, undefined]);
+  });
+
   it("take a path to a file only if it names one and never steps out of the folder", () => {
     expect(["/..a/b", "/a/..."].map(readFile)).toEqual([
       { name: "task-file", id: "tsk_2", path: "..a/b" },
       { name: "task-file", id: "tsk_2", path: "a/..." },
     ]);
-    const refused = ["", "/", "/%2e%2e/x", "/a/%2E%2E", "/a%2F..%2Fb", "/a//b", "/%E0", "/."];
+    const refused = ["/%2e%2e/x", "/a/%2E%2E", "/a%2F..%2Fb", "/a//b", "/%E0", "/."];
     expect(refused.map(readFile)).toEqual(refused.map(() => undefined));
   });
 

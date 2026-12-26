@@ -15,7 +15,7 @@ import {
 } from "@bazhen/protocol/web";
 import { useCallback, useMemo } from "react";
 import type { Async } from "../store/async.ts";
-import { useStores, useView } from "../store/hooks.ts";
+import { useKeptView, useStores, useView } from "../store/hooks.ts";
 import { viewRef } from "../store/views.ts";
 import { fieldsReader, rowReader } from "./rows.ts";
 
@@ -102,10 +102,9 @@ export function useTask(id: string): Async<TaskInFull> {
     },
     [stores],
   );
-  return useView(
-    useMemo(() => viewRef(VIEW, { id }), [id]),
-    select,
-  );
+  const ref = useMemo(() => viewRef(VIEW, { id }), [id]);
+  useKeptView(ref);
+  return useView(ref, select);
 }
 
 /** What should change in a task opened again, if anything is said of it. */

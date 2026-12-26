@@ -19,11 +19,11 @@ const withShortId = (shortId: string | null): Task => ({
 });
 
 /** Where the page is once the address names `task` by `id`, and whether it said it would move. */
-function moved(id: string, task: Task, path?: string) {
+function moved(id: string, task: Task, below?: Parameters<typeof useShortAddress>[2]) {
   window.history.replaceState(null, "", "/here");
   const said: boolean[] = [];
   const Address = () => {
-    said.push(useShortAddress(id, task, path));
+    said.push(useShortAddress(id, task, below));
     return null;
   };
   mount().render(createElement(Address));
@@ -34,17 +34,23 @@ function moved(id: string, task: Task, path?: string) {
 describe("useShortAddress", () => {
   it("turns an id that isn't the task's short one into it, on the task's page and its files'", () => {
     const task = withShortId("LK-214");
-    expect([moved(ID, task), moved("lk-214", task), moved(ID, task, "files/a b.md")]).toEqual([
+    expect([
+      moved(ID, task),
+      moved("lk-214", task),
+      moved(ID, task, { path: "files/a b.md" }),
+      moved(ID, task, { at: "files" }),
+    ]).toEqual([
       [true, "/tasks/LK-214"],
       [true, "/tasks/LK-214"],
       [true, "/tasks/LK-214/files/files/a%20b.md"],
+      [true, "/tasks/LK-214/files"],
     ]);
   });
 
   it("stays at the short id, at a task with none, and while the task isn't read", () => {
     const stays = [
       moved("LK-214", withShortId("LK-214")),
-      moved(ID, withShortId(null), "plan.md"),
+      moved(ID, withShortId(null), { path: "plan.md" }),
       moved(ID, { status: "loading" }),
     ];
     expect(stays).toEqual(stays.map(() => [false, "/here"]));

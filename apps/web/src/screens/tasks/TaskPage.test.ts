@@ -231,6 +231,32 @@ describe("TaskPage", () => {
     }
   });
 
+  it("goes to its files once they are drawn, where it was opened at them, and only the once", () => {
+    const went = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => undefined);
+    const { element, render } = mount();
+    const files = listed("plan.md");
+    const draw = (over: Partial<TaskPageProps>) =>
+      render(createElement(TaskPage, { task: readTask(), size: "large", now: NOW, ...over }));
+    const seen = () => [
+      went.mock.calls.length,
+      document.activeElement?.closest("section")?.querySelector("h2")?.textContent,
+    ];
+    draw({ files });
+    const unasked = seen();
+    draw({ at: "files", files: { status: "reading" } });
+    const reading = seen();
+    draw({ at: "files", files });
+    const drawn = seen();
+    element.querySelector("a")?.focus();
+    draw({ at: "files", files: listed("plan.md", "notes.md") });
+    expect([unasked, reading, drawn, seen()]).toEqual([
+      [0, undefined],
+      [0, undefined],
+      [1, "Files"],
+      [1, undefined],
+    ]);
+  });
+
   it("says why its files can't be listed, over those listed before", () => {
     const data = { files: [fileAt("plan.md")], more: false };
     const files = { status: "failed", message: "no answer", data } as const;

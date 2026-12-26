@@ -16,19 +16,25 @@ const TICK_MS = 30_000;
 
 const UNREADABLE = "This page can't read what the daemon says of this task.";
 
-export type TaskScreenProps = { id: string; size: SizeClass; now?: number };
+export type TaskScreenProps = {
+  id: string;
+  /** The part of the page to open it at; its start where left out. */
+  at?: "files" | undefined;
+  size: SizeClass;
+  now?: number;
+};
 
 /**
  * The task of `id`, live: its short id, or its long one, which the address then gives way to the
  * short one for. It waits for the fleet too, which names the agents on it. `now` pins the clock its
  * ages are counted to.
  */
-export function TaskScreen({ id, size, now }: TaskScreenProps) {
+export function TaskScreen({ id, at, size, now }: TaskScreenProps) {
   const live = useTask(id);
   const fleet = useFleet();
   const clock = useClock(TICK_MS, now);
   const problem = live.status === "error" ? live.error : null;
-  const isElsewhere = useShortAddress(id, live);
+  const isElsewhere = useShortAddress(id, live, { at });
   if (problem !== null && isMissing(problem.code)) return <NoSuchTask />;
   if (
     isElsewhere ||
@@ -44,6 +50,7 @@ export function TaskScreen({ id, size, now }: TaskScreenProps) {
   return (
     <LiveTask
       task={{ ...live.data, card }}
+      at={at}
       size={size}
       isStale={problem !== null}
       agents={fleet.status === "loading" ? undefined : fleet.data?.agents}

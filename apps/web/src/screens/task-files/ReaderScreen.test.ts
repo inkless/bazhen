@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
 import { act, createElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { framed } from "../../shell/frame.fixture.ts";
+import { FrameContext } from "../../shell/frame.ts";
 import { wireId } from "../../subjects/subjects.fixture.ts";
 import { NOW, ago } from "../fleet/fleet.fixture.ts";
 import { mounted } from "../needs-you/needs.fixture.ts";
@@ -29,30 +31,35 @@ const MB = 1024 * 1024;
 /** The reader at `path`, over a folder that `answer` answers for. */
 async function reader(path: string, answer: (path: string) => unknown) {
   const page = mount(answer);
-  page.render(createElement(ReaderScreen, { id: ID, path, now: NOW }));
+  const frame = framed();
+  const screen = createElement(ReaderScreen, { id: ID, path, now: NOW });
+  page.render(createElement(FrameContext, { value: frame.ways }, screen));
   await settle();
   const texts = (selector: string) =>
     [...page.element.querySelectorAll(selector)].map((e) => e.textContent);
   const asked = () => page.fake.sent.flatMap((sent) => (sent.type === "file" ? [sent.path] : []));
   const sub = page.fake.sent.flatMap((sent) => (sent.type === "open" ? [sent.sub] : []))[0] ?? 0;
-  return { ...page, texts, asked, sub };
+  return { ...page, texts, asked, sub, dropped: frame.dropped };
 }
 
 describe("ReaderScreen", () => {
   it("opens the file at the address the task's list gives it", async () => {
     const odd = fileAt("a b/100%.txt", { address: "projects/lark/tasks/LK-214/a%20b/100%25.txt" });
-    const { texts, asked } = await reader("a b/100%.txt", holding([odd], { [odd.path]: "hello" }));
+    const answer = holding([odd], { [odd.path]: "hello" });
+    const { texts, asked, dropped } = await reader("a b/100%.txt", answer);
     expect(asked()).toEqual(["/v1/files/projects/lark/tasks/LK-214/a%20b/100%25.txt"]);
     expect(texts("h1, .reader-text")).toEqual(["a b/100%.txt", "hello"]);
+    expect(dropped()).toBe(0);
   });
 
   it.each(["../../secret.txt", "tasks/LK-9/plan.md", "Plan.md", "%70lan.md"])(
     "asks for nothing at an address the list doesn't name: %s",
     async (path) => {
-      const { texts, asked, element } = await reader(path, holding([fileAt("plan.md")]));
+      const { texts, asked, element, dropped } = await reader(path, holding([fileAt("plan.md")]));
       expect(asked()).toEqual([]);
       expect(texts(".empty-state-title")).toEqual(["There's no such file in the task's folder."]);
       expect(element.querySelector("a")?.getAttribute("href")).toBe(`/tasks/${ID}`);
+      expect(dropped()).toBe(1);
     },
   );
 

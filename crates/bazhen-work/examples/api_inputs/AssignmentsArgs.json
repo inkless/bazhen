@@ -1,6 +1,10 @@
 [
   { "name": "example 1", "wire": {} },
   {
+    "name": "one agent's",
+    "wire": { "agent": "agent_01a29b14fb5f740a94032adf71c37177" }
+  },
+  {
     "name": "example 1, with a field no version defines in each of its objects",
     "wire": { "fieldFromANewerDaemon": { "any": [1] } }
   }

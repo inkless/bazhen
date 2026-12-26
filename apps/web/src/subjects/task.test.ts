@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, createElement } from "react";
+import { type ReactNode, act, createElement } from "react";
 import { type Root, createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Async } from "../store/async.ts";
@@ -26,12 +26,21 @@ function mount() {
     seen.push(useTask(ID));
     return null;
   };
+  const draw = (node: ReactNode) =>
+    act(async () => root.render(createElement(fake.Provide, null, node)));
   act(() => root.render(createElement(fake.Provide, null, createElement(Probe))));
+  /** Goes elsewhere, then back to what reads the task: how that finds it on each draw. */
+  const back = async () => {
+    await draw(null);
+    seen.length = 0;
+    await draw(createElement(Probe));
+    return seen.map(({ status }) => status);
+  };
   const task = () => {
     const last = seen.at(-1);
     return last?.status === "ready" ? last.data : undefined;
   };
-  return { fake, task };
+  return { fake, task, back };
 }
 
 const CARD = {
@@ -179,6 +188,12 @@ describe("useTask", () => {
         ?.notes.slice(1)
         .map((row, i) => row === before?.[i]),
     ).toEqual([true, true]);
+  });
+
+  it("has the task at once for a person who comes back to it", async () => {
+    const { fake, back } = mount();
+    act(() => fake.view(1, BODY));
+    expect(await back()).toEqual(["ready"]);
   });
 });
 

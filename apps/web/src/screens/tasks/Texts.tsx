@@ -11,9 +11,15 @@ import type { ReadTask } from "./TaskPage.tsx";
 type Drawing = {
   readonly pages: ReadonlyMap<string, Page | undefined>;
   readonly routeTo: (path: string) => Route | undefined;
+  /** The level of the headings the texts stand under. */
+  readonly under: number;
 };
 
-const TextsContext = createContext<Drawing>({ pages: new Map(), routeTo: () => undefined });
+const TextsContext = createContext<Drawing>({
+  pages: new Map(),
+  routeTo: () => undefined,
+  under: 2,
+});
 
 const NO_FILES: readonly FolderFile[] = [];
 
@@ -23,6 +29,8 @@ const FOLDER = "";
 export type TextsProps = {
   task: ReadTask;
   files: Read<FolderFiles> | undefined;
+  /** The level of the headings they stand under. */
+  under?: number;
   children: ReactNode;
 };
 
@@ -30,7 +38,7 @@ export type TextsProps = {
  * Reads the texts of a task's page once for all of it: what they show of the task's folder is read
  * within one page's limits, however many of them show it.
  */
-export function Texts({ task: { card, notes }, files, children }: TextsProps) {
+export function Texts({ task: { card, notes }, files, under = 2, children }: TextsProps) {
   const { brief, note } = card;
   const list = files !== undefined && "data" in files ? files.data?.files : undefined;
   const id = card.shortId ?? card.id;
@@ -55,7 +63,7 @@ export function Texts({ task: { card, notes }, files, children }: TextsProps) {
       paths.has(path) ? { name: "task-file", id, path } : undefined,
     [paths, id],
   );
-  const drawing = useMemo(() => ({ pages, routeTo }), [pages, routeTo]);
+  const drawing = useMemo(() => ({ pages, routeTo, under }), [pages, routeTo, under]);
   return (
     <TextsContext value={drawing}>
       <PicturesContext value={pictures}>{children}</PicturesContext>
@@ -63,12 +71,9 @@ export function Texts({ task: { card, notes }, files, children }: TextsProps) {
   );
 }
 
-/** The level of the headings a text stands under. */
-const UNDER = 2;
-
 /** What a person or an agent wrote, drawn as Markdown, or as it is written where that is too much. */
 export function Text({ children: text }: { children: string }) {
-  const { pages, routeTo } = use(TextsContext);
+  const { pages, routeTo, under } = use(TextsContext);
   const { idOf, goTo } = useHeadings();
   const page = pages.get(text);
   if (page === undefined) return <p className="task-text">{text}</p>;
@@ -76,7 +81,7 @@ export function Text({ children: text }: { children: string }) {
     <Markdown
       page={page}
       path={FOLDER}
-      under={UNDER}
+      under={under}
       idOf={idOf}
       routeTo={routeTo}
       onHeading={goTo}

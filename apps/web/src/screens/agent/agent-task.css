@@ -1,0 +1,80 @@
+/* A file open in Details fills it, scrolling under its own head. */
+.agent-with-task:has(> .agent-file) {
+  block-size: 100%;
+}
+
+.agent-file {
+  display: flex;
+  flex-direction: column;
+  block-size: 100%;
+}
+
+.agent-task {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-14);
+  padding: 14px var(--space-16) var(--space-16);
+  border-block-end: var(--stroke-hairline) solid var(--color-border);
+}
+
+.agent-task-title > div {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  margin-block-end: var(--space-4);
+}
+
+.agent-task-title .task-link {
+  margin-inline-start: auto;
+}
+
+.agent-task-title h3 {
+  font: var(--typography-title);
+  letter-spacing: var(--typography-title-letter-spacing);
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.agent-task .task-outside-address {
+  display: none;
+}
+
+.agent-task .task-row.task-outside {
+  min-block-size: var(--size-control);
+  padding-block: var(--space-6);
+}
+
+/* The way to all of a part is at the end of its heading's line, so that it takes none of its own. */
+.agent-task .task-part-head > .task-link {
+  margin-inline-start: auto;
+}
+
+/* A subtask's title is what tells it from the others, so it takes a second line here. */
+.agent-task .task-line:not(:has(> .file-kind)) > .task-row-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+/* A link's room for a finger is over what is around it, and moves nothing. */
+@media (pointer: coarse) {
+  :is(.agent-task .task-part-head, .agent-task-title > div, .agent-file .reader-title > p)
+    > .task-link {
+    margin-block: calc(-1 * var(--space-14));
+  }
+}
+
+.agent-task .task-note {
+  padding-block: var(--space-8);
+}
+
+.agent-task .task-result {
+  padding: var(--space-10) var(--space-12);
+}
+
+.agent-task .task-rows + .task-link {
+  display: inline-block;
+  margin-block-start: var(--space-6);
+}

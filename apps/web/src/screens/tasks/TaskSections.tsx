@@ -3,6 +3,7 @@ import { Icon } from "@bazhen/web-ui/Icon.tsx";
 import { Lamp } from "@bazhen/web-ui/Lamp.tsx";
 import { StatusChip } from "@bazhen/web-ui/StatusChip.tsx";
 import { LAMP_TONES } from "@bazhen/web-ui/tone.ts";
+import type { ReactNode } from "react";
 import { RouteLink } from "../../shell/router.tsx";
 import { taskRoute } from "../../shell/routes.ts";
 import { AgentLabel, saidAgent } from "../../subjects/agent-name.tsx";
@@ -23,7 +24,7 @@ import type { ReadTask, TaskPageAgent } from "./TaskPage.tsx";
 import { Text } from "./Texts.tsx";
 
 /** The fleet's agents by id, or undefined while they can't be read. */
-type ById = ReadonlyMap<string, TaskPageAgent> | undefined;
+export type ById = ReadonlyMap<string, TaskPageAgent> | undefined;
 
 type Shown = { task: ReadTask; agents: ById; now: number };
 
@@ -36,8 +37,13 @@ const LEFT: Readonly<Record<AssignmentEndReason, string>> = {
   parent_ended: "ended with its parent",
 };
 
-/** How an ended task ended: by whom it was finished, when, and the note it ended with. */
-export function Result({ task: { card, past }, agents, now }: Shown) {
+/** How an ended task ended: by whom it was finished, when, and the note it ended with, as `text`. */
+export function Result({
+  task: { card, past },
+  agents,
+  now,
+  text = <ResultText card={card} />,
+}: Shown & { text?: ReactNode }) {
   const when = card.finishedAt === null ? "" : ago(card.finishedAt, now);
   const by = past[0]?.endReason === "task_finished" ? past[0] : undefined;
   return (
@@ -54,11 +60,18 @@ export function Result({ task: { card, past }, agents, now }: Shown) {
           </>
         )}
       </p>
-      {card.note !== null && <Text>{card.note}</Text>}
-      {card.noteCut && <Cut what="note" />}
+      {text}
     </section>
   );
 }
+
+/** The note a task ended with, if any. */
+export const ResultText = ({ card }: { card: ReadTask["card"] }) => (
+  <>
+    {card.note !== null && <Text>{card.note}</Text>}
+    {card.noteCut && <Cut what="note" />}
+  </>
+);
 
 /** What the page says of the task beside its text: its project, its age, and what it waits for. */
 export function About({ task, now }: { task: ReadTask; now: number }) {
@@ -151,7 +164,7 @@ const PULL = /\/(?:pull|pulls|pull-requests|merge_requests)\/\d+/;
  * An address outside Bazhen: the row opens it in a new tab. One the person's script no longer
  * answers for says when it last did, as what it shows may be old.
  */
-function OutsideLink({ row, now }: { row: TaskLinkRow; now: number }) {
+export function OutsideLink({ row, now }: { row: TaskLinkRow; now: number }) {
   const { address, name, labels, notReadSince } = row;
   const short = address.replace(/^https:\/\//, "");
   return (
@@ -177,12 +190,18 @@ export function Asked({ card }: { card: ReadTask["card"] }) {
   return (
     <PageSection title="What was asked for">
       <Fold key={card.id}>
-        <Text>{card.brief}</Text>
-        {card.briefCut && <Cut what="brief" />}
+        <Brief card={card} />
       </Fold>
     </PageSection>
   );
 }
+
+export const Brief = ({ card }: { card: ReadTask["card"] }) => (
+  <>
+    <Text>{card.brief}</Text>
+    {card.briefCut && <Cut what="brief" />}
+  </>
+);
 
 /** Who is on it and who was. */
 export function Agents({ task, agents, now }: Shown) {
@@ -275,7 +294,7 @@ export function Subtasks({ task: { subtasks, subtaskCount } }: { task: ReadTask 
   );
 }
 
-function Subtask({ row }: { row: SubtaskRow }) {
+export function Subtask({ row }: { row: SubtaskRow }) {
   const chip = chipOf(row);
   return (
     <div className="task-row task-line">
@@ -299,14 +318,28 @@ export function Notes({ task: { card, notes, noteCount }, agents, now }: Shown) 
   return (
     <PageSection title="Notes" count={count === 0 ? undefined : count}>
       <Rows rows={notes} count={noteCount} cut={["newest", "notes"]} empty="No notes yet." plain>
-        {(row) => <Note row={row} agents={agents} now={now} />}
+        {(row) => (
+          <Note row={row} agents={agents} now={now}>
+            <NoteText row={row} />
+          </Note>
+        )}
       </Rows>
     </PageSection>
   );
 }
 
-function Note({ row, agents, now }: { row: TaskNoteRow; agents: ById; now: number }) {
-  const { agentId, role, text, textCut, at } = row;
+export const NoteText = ({ row: { text, textCut } }: { row: TaskNoteRow }) => (
+  <>
+    <Text>{text}</Text>
+    {textCut && <Cut what="note" />}
+  </>
+);
+
+type NoteProps = { row: TaskNoteRow; agents: ById; now: number; children: ReactNode };
+
+/** A note's age and who wrote it, over its text. */
+export function Note({ row, agents, now, children }: NoteProps) {
+  const { agentId, role, at } = row;
   return (
     <div className="task-note">
       <span className="task-age">{since(at, now)}</span>
@@ -314,8 +347,7 @@ function Note({ row, agents, now }: { row: TaskNoteRow; agents: ById; now: numbe
         {agentId === null ? <b>You</b> : <AgentLink id={agentId} agents={agents} />}
         {role !== null && ` ${role}`}
       </p>
-      <Text>{text}</Text>
-      {textCut && <Cut what="note" />}
+      {children}
     </div>
   );
 }
@@ -327,7 +359,7 @@ const Cut = ({ what }: { what: "brief" | "note" }) => (
   </p>
 );
 
-function AgentLink({ id, agents }: { id: string; agents: ById }) {
+export function AgentLink({ id, agents }: { id: string; agents: ById }) {
   return (
     <RouteLink to={{ name: "agent", id }} className="task-link">
       <AgentLabel label={labelOf(id, agents)} />
