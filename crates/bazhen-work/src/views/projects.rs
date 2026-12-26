@@ -45,6 +45,11 @@ pub struct ProjectsFields {
     /// How many projects there are, No project not counted, of which `projects` shows the first, as many as
     /// [`PROJECTS_SHOWN`] says.
     pub project_count: u64,
+    /// The human's home folder, which `~` stands for at the start of a folder; left out where the
+    /// daemon knows of none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(with = "String"))]
+    pub home: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -111,10 +116,15 @@ fn projects(
             })
         },
     )?;
-    let projects = fitting(projects, ROWS_MAX_BYTES)?;
+    let home = std::env::home_dir()
+        .filter(|home| home.is_absolute())
+        .and_then(|home| home.into_os_string().into_string().ok());
+    let around = serde_json::to_string(&home)?.len();
+    let projects = fitting(projects, ROWS_MAX_BYTES.saturating_sub(around))?;
     let view = ProjectsView {
         fields: ProjectsFields {
             project_count: u64::try_from(count).unwrap_or(0),
+            home,
         },
         lists: ProjectsLists { projects },
     };

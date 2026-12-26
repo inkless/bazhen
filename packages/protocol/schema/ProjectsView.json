@@ -4,6 +4,9 @@
   "properties": {
     "fields": {
       "properties": {
+        "home": {
+          "type": "string"
+        },
         "projectCount": {
           "format": "uint64",
           "maximum": 9007199254740991,

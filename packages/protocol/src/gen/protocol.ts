@@ -465,7 +465,7 @@ export type ProjectRow = z.infer<typeof ProjectRow>;
 export const ProjectsArgs = z.object({});
 export type ProjectsArgs = z.infer<typeof ProjectsArgs>;
 
-export const ProjectsFields = z.object({ projectCount: z.number().int().min(0).max(9007199254740991) });
+export const ProjectsFields = z.object({ home: z.string().optional(), projectCount: z.number().int().min(0).max(9007199254740991) });
 export type ProjectsFields = z.infer<typeof ProjectsFields>;
 
 export const ProtocolVersion = z.string().regex(new RegExp("^[0-9]+\\.[0-9]+$"));

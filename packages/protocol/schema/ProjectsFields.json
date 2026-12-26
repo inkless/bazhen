@@ -2,6 +2,9 @@
   "$id": "ProjectsFields",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
+    "home": {
+      "type": "string"
+    },
     "projectCount": {
       "format": "uint64",
       "maximum": 9007199254740991,

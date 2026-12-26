@@ -3,7 +3,8 @@
     "name": "example 1",
     "wire": {
       "fields": {
-        "projectCount": 1
+        "projectCount": 1,
+        "home": "/home/u"
       },
       "lists": {
         "projects": [
@@ -55,6 +56,7 @@
     "wire": {
       "fields": {
         "projectCount": 1,
+        "home": "/home/u",
         "fieldFromANewerDaemon": {
           "any": [1]
         }
