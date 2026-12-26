@@ -924,15 +924,18 @@ of that one too, `~/.bazhen/worktrees/LK-214/other`, on a branch `LK-214` there,
 is. So one task can end in a pull request in each. An agent's is of its own task; `--task LK-214`
 names any. The project's setting doesn't count for it.
 
-A worktree stays until it is taken away. `bazhen worktrees list` shows each one and what keeps it,
-and `bazhen worktrees remove LK-214` takes the task's away, and their branches with them: each once
-no agent of the task is open and no shell in any of them, everything in it is committed and its
-repository's main branch has it, squashed or not. Otherwise it says what would be lost and leaves it
-all as it is. Files git ignores go with the folder and it doesn't say so: what a build left, but also
-an `.env` an agent wrote there. Only those `.worktreeinclude` names keep it, while they differ from
-the ones in the repository's own folder. Any agent can remove one so. `--force`, which only you may
-give, removes the folder with what is in it, though not while such an agent or shell is open, and
-leaves a branch whose commits main doesn't have.
+When a task is done and its last agent closes, its worktrees go by themselves, and their branches
+with them: each where no shell is open in any of them, everything in it is committed and its
+repository's main branch has it, squashed or not. One that would lose something stays, as do those of
+a task that is cancelled, or done only after its agent closed. `bazhen worktrees list` shows each one
+there is and what keeps it, and `bazhen worktrees remove LK-214`, for you and any agent, takes a
+task's away by the same rule, or says what keeps them. `--force`, which only you may give, removes a
+folder with what is in it, though not while an agent of the task or such a shell is open, and leaves
+a branch whose commits main doesn't have.
+
+Files git ignores go with the folder and nothing says so: what a build left, but also an `.env` an
+agent wrote there. Only those `.worktreeinclude` names keep it, while they differ from the ones in
+the repository's own folder.
 
 Claude Code and Codex ask before they first work in a repository you haven't told them to trust, in a
 worktree or not. The agent waits at that question in its terminal, shown as starting, until you
