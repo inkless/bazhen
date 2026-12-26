@@ -848,6 +848,9 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-daemon/src/stream/route.rs::Hub::leave" = """\
   hands the view to Hub::leave; reads no bytes"""
 "crates/bazhen-daemon/src/stream/route.rs::Hub::close" = "calls Hub::close; reads no bytes"
+"crates/bazhen-daemon/src/stream/route.rs::hear_the_last" = """\
+  counts the frames already read whole from a view's socket, and their lengths, and hands each to \
+  View::heard; parses none of them"""
 "crates/bazhen-daemon/src/stream/route.rs::View::heard" = """\
   parses a text frame through read, serde_json of a str, and hands a binary frame's input whole to \
   Views::write; parses none of the input"""
