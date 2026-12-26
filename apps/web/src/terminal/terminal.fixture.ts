@@ -155,3 +155,9 @@ export function fakeStreams(scene: Scene): StreamEnv {
     log: () => undefined,
   };
 }
+
+/** `text` in UTF-8, or bytes, in base64. */
+export function base64(text: string | Uint8Array): string {
+  const bytes = typeof text === "string" ? new TextEncoder().encode(text) : text;
+  return btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(""));
+}

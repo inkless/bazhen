@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
 import type { StreamStatus } from "../client/terminal-stream.ts";
 import { WHOLE } from "./sight.ts";
-import { drivenWords, followWords, gridWords, liveWords, takenWords, wellWords } from "./words.ts";
+import {
+  drivenWords,
+  followWords,
+  gridWords,
+  liveWords,
+  takenWords,
+  uncopiedWords,
+  wellWords,
+} from "./words.ts";
 
 const attached = (over: object = {}): StreamStatus => ({
   kind: "attached",
@@ -138,4 +146,17 @@ describe("what the sheet says of a terminal's text", () => {
       "Only what is on the screen. To copy something earlier, close this and scroll to it first.",
     ]);
   });
+});
+
+it("says how a text that wasn't copied begins, and whether it still can be", () => {
+  const text = "one\ntwo";
+  expect([
+    uncopiedWords({ text, canCopy: true }),
+    uncopiedWords({ text, canCopy: false }),
+    uncopiedWords("too long"),
+  ]).toEqual([
+    "Not copied yet: “one two”",
+    "Not copied, as this page can't use the clipboard: “one two”",
+    "Not copied: the text is longer than 1 MB.",
+  ]);
 });

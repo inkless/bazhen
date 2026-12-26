@@ -40,6 +40,7 @@ const LOOK: Look = {
   keyMap: DEFAULT_KEY_MAP,
   settings: BUILT_IN,
   holdsToPaste: false,
+  copy: null,
 };
 const boundTo = (text: string): Look => ({ ...LOOK, keyMap: new Map([["ctrl+j", text]]) });
 

@@ -2,13 +2,14 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { StreamEnv } from "../client/terminal-stream.ts";
 import { fakeCanvas } from "./canvas.fixture.ts";
+import { MOST_COPIED_BYTES } from "./clipboard-write.ts";
 import { DEFAULT_KEY_MAP } from "./keymap.ts";
 import { lastRoomReader } from "./last-room.fixture.ts";
 import { ROOM_HELD_MS } from "./room.ts";
 import { GRID_ARRIVES_MS, type SessionEvents, openSession } from "./session.ts";
 import { BUILT_IN, type TerminalSettings } from "./settings.ts";
 import { CLICK_SETTLES_MS, FOCUS_SETTLES_MS } from "./take-on-focus.ts";
-import { fakeStreams } from "./terminal.fixture.ts";
+import { base64, fakeStreams } from "./terminal.fixture.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -74,6 +75,7 @@ const EVENTS: SessionEvents = {
   follow: () => undefined,
   sight: () => undefined,
   ctrl: () => undefined,
+  uncopied: () => undefined,
 };
 
 /** A terminal open in `host`, in the device's `settings`. */
@@ -82,6 +84,7 @@ const open = (
   host: HTMLElement,
   settings: TerminalSettings = BUILT_IN,
   events: SessionEvents = EVENTS,
+  copy: ((text: string) => Promise<void>) | null = null,
 ) =>
   openSession(
     host,
@@ -95,6 +98,7 @@ const open = (
       lateFont: null,
       guardsClose: false,
       holdsToPaste: false,
+      copy: () => copy,
     },
     events,
   );
@@ -608,4 +612,186 @@ it("leaves no listener on the page once closed", async () => {
   const during = [onWindow(), onDocument()].map((types) => types.includes("mouseup"));
   close();
   expect([during, onWindow(), onDocument()]).toEqual([[true, true], [], []]);
+});
+
+/** A program's write to the clipboard. */
+const writes = (text: string) => `\x1b]52;c;${base64(text)}\x07`;
+
+/** A terminal this view drives, focused, on a page with a clipboard that `copy` stands for. */
+async function openCopying({
+  scene = {},
+  copy,
+}: {
+  scene?: Partial<Parameters<typeof fakeStreams>[0]>;
+  copy?: ((text: string) => Promise<void>) | null;
+} = {}) {
+  vi.useFakeTimers();
+  vi.spyOn(document, "hasFocus").mockReturnValue(true);
+  const { host } = box(80, 24);
+  const copied: string[] = [];
+  const told: unknown[] = [];
+  const takes = async (text: string) => void copied.push(text);
+  const session = open(
+    fakeStreams({ screen: "$ ", ...scene }),
+    host,
+    BUILT_IN,
+    { ...EVENTS, uncopied: (now) => told.push(now) },
+    copy === undefined ? takes : copy,
+  );
+  await pass(ROOM_HELD_MS * 2);
+  session.focus();
+  await pass(0);
+  const input = host.querySelector("textarea");
+  return {
+    session,
+    copied,
+    told,
+    /** Has the program print `text`. */
+    prints: async (text: string) => {
+      Reflect.apply(Reflect.get(globalThis, "storyPrints"), undefined, [text]);
+      await pass(20);
+    },
+    key: () => input?.dispatchEvent(new KeyboardEvent("keydown", { key: "Shift", bubbles: true })),
+    press: () =>
+      host
+        .querySelector(".xterm-screen")
+        ?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })),
+    blur: () => input?.blur(),
+    close: () => {
+      session.close();
+      vi.useRealTimers();
+    },
+  };
+}
+
+/** Has the browser say whether the person pressed anything of late. */
+const pressedOfLate = (isActive: boolean) =>
+  vi.stubGlobal("navigator", Object.create(navigator, { userActivation: { value: { isActive } } }));
+
+it("copies what a program writes to the clipboard after a key or a press in its terminal, once for each", async () => {
+  const t = await openCopying();
+  await t.prints(writes("before any"));
+  t.press();
+  await t.prints(writes("dragged") + writes("again"));
+  t.key();
+  await t.prints(writes("keyed"));
+  t.close();
+  expect([t.copied, t.told.filter((now) => now !== null)]).toEqual([["dragged", "keyed"], []]);
+});
+
+it("copies nothing a program writes to a view that doesn't drive, has no focus, or whose page has none", async () => {
+  const t = await openCopying();
+  vi.spyOn(document, "hasFocus").mockReturnValue(false);
+  t.press();
+  await t.prints(writes("page away"));
+  vi.spyOn(document, "hasFocus").mockReturnValue(true);
+  t.blur();
+  await t.prints(writes("no focus"));
+  t.session.focus();
+  await t.prints(writes("focused again, no press since"));
+  t.press();
+  story("storyTaken");
+  await t.prints(writes("driven elsewhere"));
+  t.close();
+  expect([t.copied, t.told.filter((now) => now !== null)]).toEqual([[], []]);
+});
+
+it("copies nothing from the screen a view comes back to, and still takes the press before it", async () => {
+  const t = await openCopying({ scene: { screen: writes("old") } });
+  t.press();
+  story("storyDrops");
+  await pass(5000);
+  await t.prints(writes("new"));
+  t.close();
+  expect(t.copied).toEqual(["new"]);
+});
+
+it("never answers a program that asks what the clipboard holds", async () => {
+  const t = await openCopying();
+  const before = sent().length;
+  t.press();
+  await t.prints("\x1b]52;c;?\x07");
+  const answered = sent().slice(before);
+  await t.prints(writes("after"));
+  t.close();
+  expect([answered, t.copied]).toEqual([[], ["after"]]);
+});
+
+it("offers a copy the browser wouldn't take, until the next key or press", async () => {
+  pressedOfLate(false);
+  const t = await openCopying();
+  t.press();
+  await t.prints(writes("late"));
+  const late = t.told.at(-1);
+  t.key();
+  const cleared = t.told.at(-1);
+  await t.prints(writes("later"));
+  const later = t.told.at(-1);
+  t.close();
+  expect([t.copied, late, cleared, later]).toEqual([
+    [],
+    { text: "late", canCopy: true },
+    null,
+    { text: "later", canCopy: true },
+  ]);
+});
+
+it("offers a copy the browser refused, unless a key or press came first", async () => {
+  const refusals: (() => void)[] = [];
+  const t = await openCopying({
+    copy: () => new Promise((_, reject) => refusals.push(() => reject(new Error("refused")))),
+  });
+  t.press();
+  await t.prints(writes("first"));
+  refusals[0]?.();
+  await pass(0);
+  const first = t.told.at(-1);
+  t.press();
+  await t.prints(writes("second"));
+  t.key();
+  refusals[1]?.();
+  await pass(0);
+  t.close();
+  expect([first, t.told.at(-1)]).toEqual([{ text: "first", canCopy: true }, null]);
+});
+
+it("copies what it offered once Copy is pressed, and says so where that is refused too", async () => {
+  pressedOfLate(false);
+  const copy = vi.fn<(text: string) => Promise<void>>().mockResolvedValue();
+  copy.mockRejectedValueOnce(new Error("refused"));
+  const t = await openCopying({ copy });
+  t.press();
+  await t.prints(writes("late"));
+  t.session.copyAgain();
+  await pass(0);
+  const refused = t.told.at(-1);
+  t.key();
+  await t.prints(writes("later"));
+  t.session.copyAgain();
+  await pass(0);
+  t.session.copyAgain();
+  await pass(0);
+  t.close();
+  expect([refused, copy.mock.calls, t.told.at(-1)]).toEqual([
+    { text: "late", canCopy: false },
+    [["late"], ["later"]],
+    null,
+  ]);
+});
+
+it("says what a page with no clipboard couldn't copy, and that a copy was too long", async () => {
+  const none = await openCopying({ copy: null });
+  none.press();
+  await none.prints(writes("here"));
+  none.close();
+  const t = await openCopying();
+  t.press();
+  await t.prints(writes("a".repeat(MOST_COPIED_BYTES + 1)));
+  await pass(1000);
+  t.close();
+  expect([none.told.at(-1), t.copied, t.told.at(-1)]).toEqual([
+    { text: "here", canCopy: false },
+    [],
+    "too long",
+  ]);
 });

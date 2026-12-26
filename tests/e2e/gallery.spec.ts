@@ -1126,6 +1126,53 @@ test("a click in a terminal driven elsewhere takes it over with no key, telling 
   expect(await sentInStory(page)).toBe("<engage>\u001b[Iq");
 });
 
+/** Has the story's program write `text` to the clipboard `after` ms from now, and waits for it. */
+const copiesInStory = async (page: Page, text: string, after = 0) => {
+  const osc = `\u001b]52;c;${Buffer.from(text).toString("base64")}\u0007`;
+  // By the page's own word: the browser takes a script Playwright runs, as a poll does, for a press.
+  const printed = page.waitForEvent("console", (said) => said.text() === `printed ${text}`);
+  await read(
+    page,
+    `void setTimeout(() => {
+      globalThis.storyPrints(${JSON.stringify(osc)});
+      setTimeout(() => console.log(${JSON.stringify(`printed ${text}`)}), 500);
+    }, ${after})`,
+  );
+  await printed;
+};
+
+test("what a program copies as a drag ends is in the clipboard, and what it copies too late is offered, the terminal keeping its focus", async ({
+  browser,
+}) => {
+  const context = await browser.newContext({ permissions: ["clipboard-read", "clipboard-write"] });
+  const page = await context.newPage();
+  await drawn(page, "terminal--driving", "dark");
+  const terminal = page.getByRole("region", { name: "api shell" });
+  const screen = terminal.locator(".xterm-screen");
+  const input = terminal.locator(".xterm-helper-textarea");
+  const offer = terminal.getByRole("button", { name: "Copy", exact: true });
+  const clipboard = () => read(page, "navigator.clipboard.readText()");
+  await screen.hover({ position: { x: 20, y: 20 } });
+  await page.mouse.down();
+  await screen.hover({ position: { x: 120, y: 20 } });
+  await page.mouse.up();
+  await copiesInStory(page, "dragged");
+  await expect.poll(clipboard).toBe("dragged");
+  await expect(offer).toHaveCount(0);
+
+  await screen.click();
+  // Chromium lets a page write for five seconds after a press.
+  await copiesInStory(page, "late", 6000);
+  await expect(terminal.getByText("Not copied yet: “late”")).toBeVisible();
+  await expect(input).toBeFocused();
+  expect(await clipboard()).toBe("dragged");
+  await offer.click();
+  await expect.poll(clipboard).toBe("late");
+  await expect(offer).toHaveCount(0);
+  await expect(input).toBeFocused();
+  await context.close();
+});
+
 /** A terminal's one edge, in px. */
 const EDGE = 8;
 

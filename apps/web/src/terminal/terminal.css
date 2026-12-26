@@ -202,6 +202,24 @@
   bottom: var(--space-12);
 }
 
+[data-terminal] .terminal-uncopied {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+}
+
+[data-terminal] .terminal-uncopied > p {
+  min-width: 0;
+  margin: 0;
+}
+
+[data-terminal] .terminal-uncopied > .button {
+  flex: none;
+  border-color: var(--color-terminal-line);
+  background: var(--color-terminal-head);
+  color: var(--color-terminal-text);
+}
+
 [data-terminal] .terminal-live {
   position: absolute;
   right: calc(var(--space-16) + var(--edge-right));

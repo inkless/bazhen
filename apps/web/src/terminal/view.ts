@@ -1,6 +1,7 @@
 import type { TuiTheme } from "@bazhen/protocol/web";
 import { terminalFont } from "@bazhen/web-ui/font.ts";
 import type { GridSize, StreamEnv, StreamStatus } from "../client/terminal-stream.ts";
+import type { Copy, Uncopied } from "./clipboard-write.ts";
 import { FOLLOWING, type Follow } from "./follow.ts";
 import type { KeyMap } from "./keymap.ts";
 import { type Recent, holdRecent } from "./recent.ts";
@@ -17,6 +18,8 @@ export interface ViewState {
   readonly follow: Follow;
   readonly sight: Sight;
   readonly ctrl: boolean;
+  /** What a program copied that didn't reach the clipboard. */
+  readonly uncopied: Uncopied | null;
 }
 
 export const OPENING: ViewState = {
@@ -26,6 +29,7 @@ export const OPENING: ViewState = {
   follow: FOLLOWING,
   sight: WHOLE,
   ctrl: false,
+  uncopied: null,
 };
 
 export interface Look {
@@ -35,6 +39,8 @@ export interface Look {
   readonly settings: TerminalSettings;
   /** Whether the device has a long press, which then pastes on the cursor's line. */
   readonly holdsToPaste: boolean;
+  /** Puts a text in the device's clipboard; null where the page has none. */
+  readonly copy: Copy | null;
 }
 
 /** What to show, and how. */
@@ -104,6 +110,7 @@ function openView(
           lateFont: inTime ? null : font.settled,
           guardsClose,
           holdsToPaste: now.holdsToPaste,
+          copy: () => now.copy,
         },
         {
           status(status) {
@@ -115,6 +122,7 @@ function openView(
           follow: (follow) => change({ follow }),
           sight: (sight) => change({ sight }),
           ctrl: (ctrl) => change({ ctrl }),
+          uncopied: (uncopied) => change({ uncopied }),
         },
       );
     };
