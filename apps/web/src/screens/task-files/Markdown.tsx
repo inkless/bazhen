@@ -25,6 +25,8 @@ export type MarkdownProps = {
   routeTo: (path: string) => Route | undefined;
   /** Goes to a heading of this page. */
   onHeading: (slug: string) => void;
+  /** The level of the heading the page stands under, 1 where its file's name heads it. */
+  under?: number;
 };
 
 type Parts = MarkdownProps & {
@@ -135,12 +137,12 @@ function draw(token: Token, key: number, props: Parts, depth: number): ReactNode
   }
 }
 
-/** A heading, one level under what it is written as, since the file's name heads the page. */
+/** A heading, as far under the one the page stands under as it is written under none. */
 function Heading({ token, ...props }: Drawing & { token: Tokens.Heading }) {
-  const { page, idOf, depth } = props;
+  const { page, idOf, depth, under = 1 } = props;
   const heading = page.headings.get(token);
   return createElement(
-    `h${Math.min(token.depth + 1, 6)}`,
+    `h${Math.min(token.depth + under, 6)}`,
     {
       "data-level": token.depth,
       ...(heading === undefined ? {} : { id: idOf(heading.slug), tabIndex: -1 }),

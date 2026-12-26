@@ -375,6 +375,10 @@ order, until the page has 50, or 20 MiB or 100 million pixels of them. An HTML p
 in as data before it is drawn, so its frame still loads nothing. In Markdown one that can't be shown
 is a link to it that says why; above an HTML page a line says how many it is without.
 
+The task page draws what was asked for, the notes and the finish note the same way, as files at the
+top of the folder (`screens/tasks/Texts.tsx`), all within one page's limits for pictures. Each line
+of them stays a line, as many are written with no thought of Markdown.
+
 **The device's settings.** `shell/device-settings.ts` keeps them for the page's life: `app.tsx` makes
 one store over the host's storage and hands it down, and the Settings screen reads and changes it.
 It checks a value as loading does and stores nothing it can't use, leaves a stored one it can't use
