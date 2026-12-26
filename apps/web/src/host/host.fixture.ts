@@ -12,7 +12,10 @@ export interface Notified {
  * is asked to show, to copy and to keep, and a test sets whether the page is shown and what the
  * person allowed.
  */
-export function fakeHost(permission: NotifyPermission = "granted") {
+export function fakeHost(
+  permission: NotifyPermission = "granted",
+  where: Host["platform"]["host"] = "browser",
+) {
   const notified: Notified[] = [];
   const badges: number[] = [];
   const copied: string[] = [];
@@ -25,7 +28,7 @@ export function fakeHost(permission: NotifyPermission = "granted") {
     for (const listener of onShown) listener();
   };
   const host: Host = {
-    platform: { host: "browser", os: "linux" },
+    platform: { host: where, os: "linux" },
     capabilities: new Set(["notify", "badge", "copy"]),
     storage: {
       read: (key) => stored.get(key) ?? null,

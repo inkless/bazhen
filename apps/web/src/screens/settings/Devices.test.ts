@@ -2,6 +2,9 @@
 import { act, createElement } from "react";
 import { type Root, createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
+import { HostContext } from "../../host/hooks.ts";
+import { fakeHost } from "../../host/host.fixture.ts";
+import type { Host } from "../../host/host.ts";
 import { EXPIRED, devicesAnswer, pairedDevice } from "../../subjects/devices.fixture.ts";
 import type { Device } from "../../subjects/devices.ts";
 import { refused } from "../../subjects/programs.fixture.ts";
@@ -19,6 +22,8 @@ afterEach(() => {
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)));
 const texts = (selector: string) =>
   [...document.querySelectorAll(selector)].map((el) => el.textContent);
+/** What it says of the desktop app. */
+const ofTheApp = () => texts(".devices > p").filter((text) => text.includes("desktop app"));
 const press = async (find: string) => {
   act(() => document.querySelector<HTMLElement>(find)?.click());
   await settle();
@@ -39,7 +44,11 @@ const PHONE = pairedDevice(1, { name: "Pixel" });
  */
 async function open(
   devices: readonly Device[],
-  how: { list?: () => unknown; revoke?: () => unknown } = {},
+  how: {
+    list?: () => unknown;
+    revoke?: () => unknown;
+    where?: Host["platform"]["host"];
+  } = {},
 ) {
   let held = devices;
   const list = () => devicesAnswer(held, THIS.id);
@@ -51,7 +60,9 @@ async function open(
   });
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   roots.push(root);
-  act(() => root.render(createElement(fake.Provide, null, createElement(Devices))));
+  const { host } = fakeHost("granted", how.where);
+  const page = createElement(fake.Provide, null, createElement(Devices));
+  act(() => root.render(createElement(HostContext, { value: host }, page)));
   await settle();
   const acted = () => fake.sent.flatMap((sent) => (sent.type === "act" ? [sent.path] : []));
   const holds = (next: readonly Device[]) => {
@@ -64,6 +75,17 @@ describe("the paired devices in Settings", () => {
   it("lists each that can get in, the latest used first, and says which this one is", async () => {
     await open([THIS, PHONE]);
     expect(texts("h3")).toEqual(["Pixel", "Laptop This device"]);
+  });
+
+  it("says in the desktop app alone that its window is let in and isn't listed", async () => {
+    const unlisted = () => devicesAnswer([PHONE], pairedDevice(9).id);
+    await open([], { list: unlisted });
+    await open([PHONE, THIS], { where: "desktop" });
+    expect(ofTheApp()).toEqual([]);
+    await open([], { list: unlisted, where: "desktop" });
+    expect(ofTheApp()).toEqual([
+      "This window is the desktop app. It gets in by itself, so it isn't in the list.",
+    ]);
   });
 
   it("says where each paired from, and leaves that out where it isn't known", async () => {

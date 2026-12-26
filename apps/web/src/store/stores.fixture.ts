@@ -61,6 +61,8 @@ export function fakeStores(
   const sent: Sent[] = [];
   /** What each read was asked with, in order, for a test to see it abort. */
   const reads: (ReadOptions | undefined)[] = [];
+  /** How often the socket was to be tried at once. */
+  const tried = { count: 0 };
   const frames = new Set<(frame: ViewFrame) => void>();
   const ups = new Set<() => void>();
   const downs = new Set<() => void>();
@@ -116,6 +118,9 @@ export function fakeStores(
     onPaired: listen(paireds),
     onAnotherBuild: listen(builds),
     checkPairing: () => undefined,
+    tryNow: () => {
+      tried.count += 1;
+    },
     isUp: () => startsUp,
     start: () => undefined,
     stop: () => undefined,
@@ -165,6 +170,7 @@ export function fakeStores(
     stores,
     sent,
     reads,
+    tried,
     logged,
     details,
     opened,

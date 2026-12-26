@@ -729,6 +729,35 @@ describe("createClient's reconnect", () => {
     expect(fake.sockets.length - before).toBe(1);
   });
 
+  it("tries at once when told to, and again from 500 ms however long the backoff had grown", () => {
+    const fake = fakePage();
+    const client = createClient(fake.env);
+    client.start();
+    for (let attempt = 0; attempt < 4; attempt++) {
+      fake.last().events.close(FAILED);
+      fake.advance(LAST_RETRY_MS);
+    }
+    fake.last().events.close(FAILED);
+    const before = fake.sockets.length;
+    client.tryNow();
+    fake.last().events.close(FAILED);
+    fake.advance(FIRST_RETRY_MS);
+    expect(fake.sockets.length - before).toBe(2);
+  });
+
+  it("opens a socket in place of one that is up when told to try now", () => {
+    const fake = fakePage();
+    const client = createClient(fake.env);
+    const told: string[] = [];
+    client.onUp(() => told.push("up"));
+    client.onDown(() => told.push("down"));
+    client.start();
+    fake.last().events.open();
+    client.tryNow();
+    fake.last().events.open();
+    expect([told, fake.sockets.length]).toEqual([["up", "down", "up"], 2]);
+  });
+
   it("tries at once when the device comes online or the page is shown, and not while up", () => {
     const fake = fakePage();
     const client = createClient(fake.env);

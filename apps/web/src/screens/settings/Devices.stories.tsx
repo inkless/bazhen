@@ -59,6 +59,17 @@ export const RemovingThisOne = () => (
   </Listed>
 );
 
+/** The desktop app's window, which isn't one of them. */
+export const InTheDesktopApp = () => (
+  <FakeApp where="desktop" answer={() => devicesAnswer(SEVERAL, pairedDevice(30).id)}>
+    <ShownOnce selector=".devices">
+      <div className="settings-body">
+        <Devices />
+      </div>
+    </ShownOnce>
+  </FakeApp>
+);
+
 /** A browser let in without pairing isn't shown them. */
 export const Unpaired = () => (
   <Listed devices={[]} answer={() => Promise.reject(refused("forbidden", "not paired"))} />

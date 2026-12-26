@@ -125,6 +125,8 @@ export interface Client {
    * terminal's stream it cut off. While the views socket is down it is asked once.
    */
   checkPairing(): void;
+  /** Opens a socket at once, in place of one that is up, and soon again if it is refused. */
+  tryNow(): void;
   /** Whether the socket is up. */
   isUp(): boolean;
   /** Checks the build and opens the socket. */
@@ -402,7 +404,7 @@ export function createClient(env: ClientEnv): Client {
     old.close();
   }
 
-  /** The machine slept: an open socket may be dead without knowing it, so start a fresh one. */
+  /** Starts a fresh socket, as after the machine slept: an open one may be dead without knowing it. */
   function woke(): void {
     dropOpen();
     now();
@@ -473,6 +475,7 @@ export function createClient(env: ClientEnv): Client {
     checkPairing() {
       if (up || !probedDown) probe(!up);
     },
+    tryNow: woke,
     isUp: () => up,
     start() {
       if (running) return;
