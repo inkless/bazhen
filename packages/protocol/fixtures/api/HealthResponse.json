@@ -5,6 +5,7 @@
       "status": "ok",
       "appVersion": "0.1.0",
       "protocolId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "page": "http://127.0.0.1:7900",
       "runtimes": [
         {
           "kind": "holder",
@@ -33,7 +34,8 @@
           "state": "unreachable",
           "version": null
         }
-      ]
+      ],
+      "page": "http://127.0.0.1:7900"
     }
   },
   {
@@ -183,6 +185,7 @@
       "status": "ok",
       "appVersion": "0.1.0",
       "protocolId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "page": "http://127.0.0.1:7900",
       "runtimes": [
         {
           "kind": "holder",
@@ -226,7 +229,8 @@
           "state": "unreachable",
           "version": null
         }
-      ]
+      ],
+      "page": "http://127.0.0.1:7900"
     }
   },
   {

@@ -5,6 +5,9 @@
     "appVersion": {
       "type": "string"
     },
+    "page": {
+      "type": "string"
+    },
     "protocolId": {
       "type": "string"
     },

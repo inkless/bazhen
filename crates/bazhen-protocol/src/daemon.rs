@@ -49,6 +49,11 @@ pub struct HealthResponse {
     pub protocol_id: String,
     /// Every runtime, each read by itself.
     pub runtimes: Vec<RuntimeHealthReport>,
+    /// Where this computer's browser finds the web client, as `http://127.0.0.1:7900`; absent from
+    /// an older daemon.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(with = "String"))]
+    pub page: Option<String>,
     /// The store, where it can't be opened, as when its files were removed from under the daemon;
     /// absent while it opens, and from an older daemon.
     #[serde(default, skip_serializing_if = "Option::is_none")]
