@@ -1,9 +1,10 @@
-import { BrowserWindow, app, nativeTheme, shell } from "electron";
+import { BrowserWindow, type Session, app, nativeTheme, shell } from "electron";
 import { findPage } from "./find.ts";
 import { follow } from "./follow.ts";
 import { LOOK } from "./look.ts";
 import { whereTo } from "./navigation.ts";
 import { isNotice, noticePage } from "./notice.ts";
+import { type Jar, apiOf, cookieOf, isRefusal, pairing } from "./pairing.ts";
 import { mayUse } from "./permissions.ts";
 import { countIn } from "./title.ts";
 import { zoomedBy } from "./zoom.ts";
@@ -30,6 +31,18 @@ function openOutside(url: string): void {
     console.error(`bazhen: the browser didn't open: ${String(error)}`);
   });
 }
+
+/** The cookies `session` sends to the page's API, which the page itself can't read. */
+const jarOf = ({ cookies }: Session): Jar => ({
+  async read(page) {
+    const held = await cookies.get({ url: apiOf(page) });
+    return held.map(({ name, value }) => `${name}=${value}`).join("; ");
+  },
+  async keep(page, setCookie) {
+    const cookie = cookieOf(page, setCookie, Date.now());
+    if (cookie !== null) await cookies.set(cookie);
+  },
+});
 
 /**
  * Opens the window onto the page of the daemon on `socket`, the person's own, whose id is `uid`.
@@ -75,8 +88,10 @@ export function openWindow(socket: string, uid: number, spellcheck: boolean): Br
       load(noticePage(what));
     },
   });
+  const paired = pairing(socket, jarOf(page.session), () => performance.now());
   const look = async () => {
     const found = await findPage(socket, uid);
+    if (typeof found === "object") await paired.check(found.page);
     if (window.isDestroyed()) return;
     following.found(found);
     setTimeout(() => void look(), LOOK_EVERY_MS);
@@ -88,6 +103,10 @@ export function openWindow(socket: string, uid: number, spellcheck: boolean): Br
   page.session.setPermissionCheckHandler((_page, permission, asker) =>
     mayUse(permission, asker, origin),
   );
+
+  page.session.webRequest.onCompleted(({ url, statusCode }) => {
+    if (isRefusal(url, statusCode, origin)) void paired.refused(origin);
+  });
 
   page.setWindowOpenHandler(({ url }) => {
     const place = whereTo(url, origin);

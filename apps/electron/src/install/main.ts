@@ -41,7 +41,7 @@ if (what === "install") {
   console.log("If Bazhen runs an older build: make build, then bazhen stop, then bazhen start.");
 } else if (what === "remove") {
   system.remove();
-  console.log(`Removed. Its pairing stays in ${system.kept}.`);
+  console.log(`Removed. Its data stays in ${system.kept}.`);
 } else {
   throw new Error("say install or remove");
 }

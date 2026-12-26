@@ -42,6 +42,44 @@ test("shows the daemon's page, with nothing of the program's in it", async ({ de
   ).toEqual([]);
 });
 
+/** What the page's API answers the page. */
+const answered = ({ page }: Desktop) =>
+  page.evaluate(async () => (await fetch("/v1/state")).status);
+
+test("pairs over the socket before it opens the page, which can't read what it got", async ({
+  desktop,
+}) => {
+  const server = await serve();
+  server.admit("bazhen_device=one");
+  desktop.pairsWith("bazhen_device=one");
+  const running = await desktop.launch(server.origin);
+  expect(await answered(running)).toBe(200);
+  expect(await running.page.evaluate(() => document.cookie)).toBe("");
+  expect(desktop.pairings()).toBe(1);
+});
+
+test("pairs again once the page is refused, and keeps that over a restart", async ({ desktop }) => {
+  const server = await serve();
+  const running = await desktop.launch(server.origin);
+  expect([await answered(running), desktop.pairings()]).toEqual([200, 0]);
+  server.admit("bazhen_device=two");
+  desktop.pairsWith("bazhen_device=two");
+  expect(await answered(running)).toBe(401);
+  await expect.poll(() => answered(running)).toBe(200);
+  await running.app.close();
+  expect(await answered(await desktop.launch(server.origin))).toBe(200);
+  expect(desktop.pairings()).toBe(1);
+});
+
+test("asks once and leaves the page be where the daemon can't pair it", async ({ desktop }) => {
+  const server = await serve();
+  server.admit("bazhen_device=none");
+  const running = await desktop.launch(server.origin);
+  expect([await answered(running), await answered(running)]).toEqual([401, 401]);
+  await expect(running.page.getByRole("heading", { name: "Stand-in" })).toBeVisible();
+  expect(desktop.pairings()).toBe(1);
+});
+
 test("keeps the page in Chromium's sandbox", async ({ desktop }) => {
   const { origin } = await serve();
   const running = await desktop.launch(origin);
