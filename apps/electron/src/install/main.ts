@@ -38,6 +38,7 @@ const system = here();
 const [what] = process.argv.slice(2);
 if (what === "install") {
   console.log(`Installed ${system.install()}. Start Bazhen from your launcher.`);
+  console.log("If Bazhen runs an older build: make build, then bazhen stop, then bazhen start.");
 } else if (what === "remove") {
   system.remove();
   console.log(`Removed. Its pairing stays in ${system.kept}.`);

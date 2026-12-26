@@ -411,9 +411,14 @@ Ctrl+W reach the terminal. `keys.toml` rebinds the first three.
 The Mac app is signed by no one, which macOS accepts from an app built on the same Mac. It has
 run on a Mac in a test only, and no one has used it on one yet.
 
-On Linux the app never runs without Chromium's sandbox. Ubuntu 24.04 refuses the sandbox to a
-program that has no AppArmor profile, so there the app stops before its window opens. To allow it,
-put this in `/etc/apparmor.d/bazhen-desktop`, with your own home folder in the path, and run
+Bazhen has to be as new as the window: after an update run `make build`, `bazhen stop` and
+`bazhen start` too. One from before the window could find it makes the window say it is too old; one a
+little newer opens, without the three keys.
+
+On Linux the app never runs without Chromium's sandbox. Stock Ubuntu 24.04 refuses the sandbox to a
+program that has no AppArmor profile, so there the app stops before its window opens. It is so only
+where `/proc/sys/kernel/apparmor_restrict_unprivileged_userns` is there and holds 1. To allow it, put
+this in `/etc/apparmor.d/bazhen-desktop`, with your own home folder in the path, and run
 `sudo apparmor_parser --replace /etc/apparmor.d/bazhen-desktop`:
 
 ```
