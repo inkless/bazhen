@@ -108,6 +108,10 @@ pub struct PresetDefinition {
     /// doesn't know the name draws it in.
     #[serde(default)]
     pub color: Option<String>,
+    /// The folder its agents keep notes of their own in, below their project's in the notebook, with
+    /// `{{name}}` for the name an agent was launched with; null for none.
+    #[serde(default)]
+    pub notes_folder: Option<String>,
     pub prompt: String,
     pub source: PresetSource,
 }
@@ -122,6 +126,7 @@ impl std::fmt::Debug for PresetDefinition {
             .field("priority", &self.priority)
             .field("icon", &self.icon)
             .field("color", &self.color)
+            .field("notes_folder", &self.notes_folder)
             .field("prompt", &self.prompt.len())
             .field("source", &self.source)
             .finish()

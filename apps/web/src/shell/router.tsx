@@ -123,11 +123,13 @@ export const LinksTaken = LinksContext.Provider;
 
 /**
  * A link to `to`: a real `href`, so it opens in a new tab or window as any link does, and a plain
- * click goes there in place. It is marked the current page while the page is there.
+ * click goes there in place. It is marked the current page while the page is there, unless it is to
+ * an agent's file, which no address tells from the agent's page.
  */
 export function RouteLink({ to, className, label, describedBy, children }: RouteLinkProps) {
   const href = pathOf(to);
-  const here = usePath() === href;
+  const isFile = to.name === "agent" && to.file !== undefined;
+  const here = usePath() === href && !isFile;
   const isTaken = use(LinksContext);
   return (
     <a

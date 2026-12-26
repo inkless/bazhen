@@ -538,6 +538,21 @@ impl Reads<'_> {
             .transpose()
     }
 
+    /// The name the agent was launched with, whatever it was renamed to since; `None` for one that
+    /// had none, or that the store doesn't know. Its launch's event stays for as long as it does.
+    ///
+    /// # Errors
+    ///
+    /// `SQLite`'s.
+    pub fn launched_name(self, agent_id: &str) -> rusqlite::Result<Option<String>> {
+        let name: Option<Option<String>> = self.first(
+            "SELECT json_extract(e.payload, '$.name')
+             FROM agent_sessions a JOIN events e ON e.id = a.created_event_id WHERE a.id = ?",
+            agent_id,
+        )?;
+        Ok(name.flatten())
+    }
+
     /// The agent not ended that holds `name`, ignoring case.
     ///
     /// # Errors

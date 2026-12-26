@@ -2,8 +2,8 @@
 
 use serde::{Deserialize, Serialize};
 
-/// `GET /v1/tasks/:id/files`: what the folder holds, as it is now. One that isn't there holds
-/// nothing.
+/// `GET /v1/tasks/:id/files` and `GET /v1/agents/:id/files`: what the folder holds, as it is now.
+/// One that isn't there holds nothing.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "FolderFiles", rename_all = "camelCase")]

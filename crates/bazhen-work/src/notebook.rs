@@ -40,11 +40,12 @@ pub(crate) fn folder(notebook: &Path, project: &str) -> PathBuf {
     projects.join(format!("{base}-{}", digest.get(..8).unwrap_or(&digest)))
 }
 
-/// The files of a task's folder its agents are told of, which a list of it starts with.
+/// The files of a task's folder, or an agent's own, that agents are told of, which a list of it
+/// starts with.
 pub(crate) const TOLD: [&str; 3] = ["plan.md", "notes.md", "handoff.md"];
 
 /// The folder of the task called `task` below that of its project's agents, or below the one of the
-/// tasks in no project, which holds nothing else.
+/// tasks in no project, which holds besides them only the folders presets name.
 pub(crate) fn of_task(project: &str, task: &str) -> PathBuf {
     let tasks = if project.is_empty() { "" } else { "tasks" };
     Path::new(tasks).join(task)

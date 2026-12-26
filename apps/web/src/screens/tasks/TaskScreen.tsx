@@ -3,7 +3,7 @@ import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
 import type { SizeClass } from "../../shell/Shell.tsx";
 import { useFleet } from "../../subjects/fleet.ts";
 import { useTask } from "../../subjects/task.ts";
-import { useTaskFiles } from "../../subjects/task-files.ts";
+import { useFolderFiles } from "../../subjects/task-files.ts";
 import { isMissing } from "../agent/agent.ts";
 import { useClock } from "../live.ts";
 import { useTaskCommands } from "./commands.ts";
@@ -71,6 +71,6 @@ type LiveTaskProps = Omit<TaskPageProps, "commands" | "files"> & {
 
 function LiveTask({ isStale, ...page }: LiveTaskProps) {
   const commands = useTaskCommands(page.task);
-  const files = useTaskFiles(page.task.card.id);
+  const files = useFolderFiles({ of: "task", id: page.task.card.id });
   return <TaskPage {...page} files={files} commands={isStale ? undefined : commands} />;
 }

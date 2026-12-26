@@ -1,17 +1,13 @@
-import { EmptyState } from "@bazhen/web-ui/EmptyState.tsx";
 import { ErrorState } from "@bazhen/web-ui/ErrorState.tsx";
 import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
 import { StatusChip } from "@bazhen/web-ui/StatusChip.tsx";
-import { type ReactNode, useCallback, useId, useLayoutEffect, useRef, useState } from "react";
-import { LinksTaken, RouteLink } from "../../shell/router.tsx";
+import { type ReactNode, useId } from "react";
+import { RouteLink } from "../../shell/router.tsx";
 import type { Route, RouteOf } from "../../shell/routes.ts";
-import { scrollPaneIn } from "../../shell/ScrollPane.tsx";
 import { type HeldTask, useFleet } from "../../subjects/fleet.ts";
 import { useTask } from "../../subjects/task.ts";
-import { type FolderFiles, type Read, useTaskFiles } from "../../subjects/task-files.ts";
+import { type FolderFiles, type Read, useFolderFiles } from "../../subjects/task-files.ts";
 import { taskName } from "../../subjects/tasks.ts";
-import { FileOf, type MissingFile } from "../task-files/FileOf.tsx";
-import { FileRow } from "../task-files/FilesSection.tsx";
 import { PageSection } from "../tasks/PageSection.tsx";
 import type { ReadTask } from "../tasks/TaskPage.tsx";
 import {
@@ -27,6 +23,8 @@ import {
 } from "../tasks/TaskSections.tsx";
 import { chipOf } from "../tasks/stands.tsx";
 import { Texts } from "../tasks/Texts.tsx";
+import { FilesInPlace, type ShownFolder } from "./FilesInPlace.tsx";
+import { LatestFiles } from "./LatestFiles.tsx";
 import { Peek, useCuts } from "./Peek.tsx";
 import "../tasks/tasks.css";
 import "../tasks/task-page.css";
@@ -36,13 +34,15 @@ import "./agent-task.css";
 type AtTask = RouteOf<"task">;
 
 /** The most of each that Details lists: the rest is on the task's page. */
-const MOST = { links: 3, subtasks: 5, files: 3, notes: 2 };
+const MOST = { links: 3, subtasks: 5, notes: 2 };
 
 export type AgentTaskProps = {
   held: HeldTask;
   /** Whether the agent is on it still, not only the last to have finished its part. */
   isOn: boolean;
   now: number;
+  /** The agent's own folder, whose files open in Details' place too. */
+  own?: ShownFolder;
   /** What Details has under the task. */
   children?: ReactNode;
 };
@@ -51,13 +51,12 @@ export type AgentTaskProps = {
  * The start of each part of an agent's task, over the rest of Details. A file of it opens in
  * Details' place, so the terminal beside it stays; all else is on the task's page.
  */
-export function AgentTask({ held, isOn, now, children }: AgentTaskProps) {
+export function AgentTask({ held, isOn, now, own, children }: AgentTaskProps) {
   const { taskId, shortId, title } = held;
   const live = useTask(taskId);
-  const files = useTaskFiles(taskId);
+  const files = useFolderFiles({ of: "task", id: taskId });
   const fleet = useFleet();
   const id = shortId ?? taskId;
-  const { path, box, take } = useFileInPlace(id);
   const problem = live.status === "error" ? live.error : null;
   const data = live.status === "loading" ? undefined : live.data;
   const task = data?.card ? { ...data, card: data.card } : undefined;
@@ -65,91 +64,28 @@ export function AgentTask({ held, isOn, now, children }: AgentTaskProps) {
     fleet.status === "loading"
       ? undefined
       : fleet.data && new Map(fleet.data.agents.map((agent) => [agent.id, agent]));
+  const folder = { folder: { of: "task", id }, name: taskName({ shortId, title }), files } as const;
   return (
-    <div ref={box} className="agent-with-task">
-      <LinksTaken value={take}>
-        {path !== null && (
-          <div className="agent-file">
-            <FileOf
-              task={{ id, name: taskName({ shortId, title }) }}
-              files={files}
-              path={path}
-              now={now}
-              Missing={NoFile}
-              aside={
-                <LinksTaken value={NONE_TAKEN}>
-                  <RouteLink to={{ name: "task-file", id, path }} className="task-link">
-                    Open large
-                  </RouteLink>
-                </LinksTaken>
-              }
-            />
-          </div>
+    <FilesInPlace folders={own === undefined ? [folder] : [folder, own]} now={now}>
+      <TaskInShort
+        held={{ shortId, title }}
+        to={{ name: "task", id }}
+        task={task}
+        files={files}
+        agents={agents}
+        isOn={isOn}
+        now={now}
+      >
+        {live.status === "loading" && <Skeleton label="Loading the task" />}
+        {live.status !== "loading" && (problem !== null || task === undefined) && (
+          <ErrorState
+            message={`Can't read the task: ${problem?.message ?? "this page is older than the daemon"}`}
+          />
         )}
-        <div hidden={path !== null}>
-          <TaskInShort
-            held={{ shortId, title }}
-            to={{ name: "task", id }}
-            task={task}
-            files={files}
-            agents={agents}
-            isOn={isOn}
-            now={now}
-          >
-            {live.status === "loading" && <Skeleton label="Loading the task" />}
-            {live.status !== "loading" && (problem !== null || task === undefined) && (
-              <ErrorState
-                message={`Can't read the task: ${problem?.message ?? "this page is older than the daemon"}`}
-              />
-            )}
-          </TaskInShort>
-          {children}
-        </div>
-      </LinksTaken>
-    </div>
+      </TaskInShort>
+      {children}
+    </FilesInPlace>
   );
-}
-
-const NONE_TAKEN = () => false;
-
-const NoFile = ({ title, id }: MissingFile) => (
-  <EmptyState title={title}>
-    <RouteLink to={{ name: "task", id }}>Back to the task</RouteLink>
-  </EmptyState>
-);
-
-/**
- * The file of task `id` that is open in Details' place, and what takes a link to one, or from it
- * back to the task. Focus goes to the file as it opens, and back to what opened it.
- */
-function useFileInPlace(id: string) {
-  const [path, setPath] = useState<string | null>(null);
-  const box = useRef<HTMLDivElement>(null);
-  const opener = useRef<Element | null>(null);
-  const drawn = useRef<string | null>(null);
-  const take = useCallback(
-    (to: Route) => {
-      if (!("id" in to) || to.id !== id) return false;
-      if (to.name === "task-file") {
-        if (path === null) opener.current = document.activeElement;
-        setPath(to.path);
-        return true;
-      }
-      if (to.name !== "task" || path === null) return false;
-      setPath(null);
-      return true;
-    },
-    [id, path],
-  );
-  useLayoutEffect(() => {
-    if (drawn.current === path || box.current === null) return;
-    drawn.current = path;
-    const opened = opener.current;
-    const back = opened instanceof HTMLElement && opened.isConnected ? opened : null;
-    const to = path === null ? (back ?? box.current.querySelector("a")) : scrollPaneIn(box.current);
-    to?.focus();
-  }, [path]);
-  return { path, box, take };
 }
 
 type InShortProps = {
@@ -205,7 +141,14 @@ function TaskInShort({ held, to, task, files, agents, isOn, now, children }: InS
           {task.card.state === "open" && !isOn && <PartDone task={task} agents={agents} />}
           <Asked task={task} to={to} />
           <Subtasks task={task} to={to} />
-          <Files read={files} to={to} now={now} />
+          <LatestFiles
+            title="Files"
+            level={4}
+            folder={{ of: "task", id: to.id }}
+            read={files}
+            now={now}
+            renderMore={(words) => <More to={{ ...to, at: "files" }}>{words}</More>}
+          />
           <Notes task={task} to={to} agents={agents} now={now} />
         </Texts>
       )}
@@ -308,40 +251,6 @@ function Subtasks({ task: { subtasks, subtaskCount }, to }: PartProps) {
           </li>
         ))}
       </ul>
-    </PageSection>
-  );
-}
-
-/** Those written to last, the newest first. */
-function Files({ read, to, now }: { read: Read<FolderFiles>; to: AtTask; now: number }) {
-  if (read.status === "reading") return null;
-  const { files = [], more = false } = read.data ?? {};
-  if (read.status === "ready" && files.length === 0) return null;
-  const isCut = more || files.length > MOST.files;
-  const latest = files.toSorted((a, b) => Date.parse(b.modifiedAt) - Date.parse(a.modifiedAt));
-  return (
-    <PageSection
-      title="Files"
-      count={isCut || files.length === 0 ? undefined : files.length}
-      more={
-        isCut && (
-          <More to={{ ...to, at: "files" }}>
-            {more ? "All files" : `All ${files.length} files`}
-          </More>
-        )
-      }
-      level={4}
-    >
-      {read.status === "failed" && <p>{`Can't list the task's files: ${read.message}`}</p>}
-      {files.length > 0 && (
-        <ul className="task-rows">
-          {latest.slice(0, MOST.files).map((file) => (
-            <li key={file.path}>
-              <FileRow taskId={to.id} file={file} now={now} />
-            </li>
-          ))}
-        </ul>
-      )}
     </PageSection>
   );
 }

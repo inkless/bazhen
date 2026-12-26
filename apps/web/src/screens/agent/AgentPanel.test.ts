@@ -2,8 +2,11 @@
 import { act, createElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { mounted } from "../needs-you/needs.fixture.ts";
+import { eitherOf, fileAt, holding } from "../task-files/task-files.fixture.ts";
+import { refusing, settle } from "../tasks/forms.fixture.ts";
 import { AgentPanel } from "./AgentPanel.tsx";
 import { fleetBody, tasksBody, wireAgent } from "../fleet/fleet.fixture.ts";
+import { readTask, taskBody } from "../tasks/tasks.fixture.ts";
 import {
   NOW,
   ago,
@@ -18,7 +21,10 @@ import {
 import { buttons, press } from "./page.fixture.ts";
 
 const { mount, unmount } = mounted();
-afterEach(unmount);
+afterEach(() => {
+  unmount();
+  window.history.replaceState(null, "", "/");
+});
 
 type Page = ReturnType<typeof mount>;
 
@@ -100,7 +106,128 @@ const taskLinks = (within: string) =>
 
 const headings = () => [...document.querySelectorAll("h3")].map((h) => h.textContent);
 
+const PAGE = `/agents/${wireId("agent", 1)}`;
+
+/** Details of agent 1, `tasks` its own, once its folder is read as `answer` says. */
+async function withFiles(answer: (path: string) => unknown, tasks = tasksBody({})) {
+  const page = drawn(mount(answer), tasks);
+  act(() => page.fake.view(1, agentBody()));
+  await settle();
+  const texts = (selector: string) =>
+    [...page.element.querySelectorAll(selector)].map((e) => e.textContent);
+  const follow = async (name: string) => {
+    const link = [...page.element.querySelectorAll("a")].find((a) => a.textContent === name);
+    link?.focus();
+    act(() => link?.click());
+    await settle();
+  };
+  return { ...page, texts, follow };
+}
+
+/** Four files, each written to an hour before the one ahead of it. */
+const FOUR = ["d.md", "a.md", "c.md", "b.html"].map((path, i) =>
+  fileAt(path, { modifiedAt: ago(3600 * (i + 1)) }),
+);
+
 describe("AgentPanel", () => {
+  it("lists the files of an agent without a task over the agent, and none where it has none", async () => {
+    const { texts } = await withFiles(holding([fileAt("about-me.html")]));
+    expect([texts("h3").slice(0, 2), texts(".task-row-title")]).toEqual([
+      ["Files", "Agent"],
+      ["about-me.html"],
+    ]);
+    unmount();
+    expect((await withFiles(holding([]))).texts("h3")[0]).toBe("Agent");
+  });
+
+  it("lists the three written to last, and all of them and back as asked", async () => {
+    const { texts } = await withFiles(holding(FOUR));
+    const seen = () => [texts(".task-part-head"), texts(".task-row-title")];
+    const latest = seen();
+    press("All 4 files");
+    const all = seen();
+    press("Show fewer");
+    expect([latest, all, seen()]).toEqual([
+      [["FilesAll 4 files"], ["d.md", "a.md", "c.md"]],
+      [["Files4Show fewer"], ["d.md", "a.md", "c.md", "b.html"]],
+      latest,
+    ]);
+  });
+
+  it("says the list may not be whole, once all it has are listed", async () => {
+    const said = "There may be more files than these.";
+    const { texts } = await withFiles(holding(FOUR, {}, true));
+    const before = texts(".task-part > p");
+    press("All files");
+    const after = [texts(".task-part > p"), texts(".task-part-head")];
+    unmount();
+    const short = await withFiles(holding(FOUR.slice(1), {}, true));
+    expect([before, after, short.texts(".task-part > p"), short.texts(".task-part-head")]).toEqual([
+      [],
+      [[said], ["FilesShow fewer"]],
+      [said],
+      ["Files"],
+    ]);
+  });
+
+  it("opens the agent's own file in Details' place, a page of HTML too, and goes back to it", async () => {
+    const answer = holding([fileAt("about-me.html")], { "about-me.html": "<b>Me</b>" });
+    const { element, texts, follow } = await withFiles(answer);
+    await follow("about-me.html");
+    const opened = [
+      element.querySelector("iframe")?.getAttribute("srcdoc")?.includes("<b>Me</b>"),
+      element.querySelector(".agent-details")?.closest("[hidden]") !== null,
+      texts(".reader-title p > span:first-child"),
+      window.location.pathname,
+    ];
+    await follow("Back to the agent");
+    expect(opened).toEqual([true, true, ["@lark-3"], "/"]);
+    expect([element.querySelector(".agent-file"), document.activeElement?.textContent]).toEqual([
+      null,
+      "about-me.html",
+    ]);
+  });
+
+  it("gives the agent's own file no page of its own, its links the agent's and none the current page", async () => {
+    window.history.replaceState(null, "", PAGE);
+    const { element, texts, follow } = await withFiles(
+      holding([fileAt("a.txt")], { "a.txt": "x" }),
+    );
+    const row = element.querySelector(".task-row-title");
+    expect([row?.getAttribute("href"), row?.hasAttribute("aria-current")]).toEqual([PAGE, false]);
+    await follow("a.txt");
+    expect([texts(".reader-text"), texts(".agent-file .task-link")]).toEqual([["x"], []]);
+    expect(window.location.pathname).toBe(PAGE);
+  });
+
+  it("tells an agent's own files from its task's, and opens each from its own folder", async () => {
+    const task = holding([fileAt("plan.md", { address: "task/plan.md" })], {
+      "plan.md": "The task's",
+    });
+    const own = holding([fileAt("plan.md", { address: "own/plan.md" })], { "plan.md": "Its own" });
+    const page = await withFiles(eitherOf(task, own), tasksBody({ 1: "Merge the log" }));
+    act(() => page.fake.view(subOf(page, "work.task"), taskBody(readTask())));
+    await settle();
+    const heads = page.texts(".task-part-head");
+    const read = [];
+    for (const [row, back] of [
+      [0, "Back to the task"],
+      [1, "Back to the agent"],
+    ] as const) {
+      act(() => page.element.querySelectorAll<HTMLElement>(".task-line a")[row]?.click());
+      await settle();
+      read.push(page.texts(".agent-file .md"));
+      await page.follow(back);
+    }
+    expect(heads.filter((head) => head?.includes("iles"))).toEqual(["Files1", "Its own files1"]);
+    expect(read).toEqual([["The task's"], ["Its own"]]);
+  });
+
+  it("says why an agent's own files can't be listed", async () => {
+    const { texts } = await withFiles(refusing("/files", [null, "no answer"]));
+    expect(texts(".task-part > p")).toEqual(["Can't list the agent's files: no answer"]);
+  });
+
   it("names each shell a close would end, by its label if it has no name, leaving out one already closing", () => {
     const shells = [
       wireShell(1, "pnpm dev"),

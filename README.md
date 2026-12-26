@@ -1057,8 +1057,8 @@ nothing more than that shows, and may hold up to 64 waits at once. `bazhen shell
 <state>|ended` waits on a shell the same way.
 
 Presets are configuration. Bazhen ships three, lead, worker and reviewer, each a Markdown file whose
-front matter says how it is listed (`title`, `description`, `priority`, `icon` and `color`), and
-whose body is the preset's prompt. A preset limits nothing: an agent from any preset may be in a project or
+front matter says how it is listed (`title`, `description`, `priority`, `icon` and `color`) and where
+its agents keep notes of their own (`notesFolder`), and whose body is the preset's prompt. A preset limits nothing: an agent from any preset may be in a project or
 in none, and start as many others as its work takes, from any preset. A file
 `~/.config/bazhen/presets/<preset>.md` replaces the built-in of its name whole, or adds a preset, and
 takes effect at its next use. A file that doesn't parse is reported and skipped, and the copy read
@@ -1075,6 +1075,15 @@ Pin in an agent's Details, stand before the others on every device, in the same 
 agent, and `color` gives that icon one of `purple`, `pink` or `cyan`. The built-in lead has priority
 100 and a purple flag, and the other two have none of these. A value that isn't one of these is
 noted by `bazhen presets`, and the preset is used without it.
+
+`notesFolder` gives each of a preset's agents a folder of its own for its notes. It is a path below
+the project's folder in the notebook, or below the notebook's `tasks/` for an agent in no project,
+and `{{name}}` in it is the name the agent is launched with. The built-in lead has
+`notesFolder: leads/{{name}}`, so a lead named `ada` keeps its plan and its hand-off in `leads/ada/`.
+A preset of your own needs the setting too, also one that replaces the built-in lead. The agent is
+told the folder's full path and makes it when it first writes there, and its Details list the files
+in it, each to open beside its terminal. A name in the path is of letters, digits, `-` and `_`, and
+YAML needs quotes around a value that starts with `{{`. Renaming an agent leaves its folder as it is.
 
 What agents are told is configuration too, in `~/.config/bazhen/prompts/`: `fleet.md`, what every
 agent Bazhen launches is told, with its project's folder at `{{folder}}`; and `preset.md`, what one
@@ -1138,7 +1147,7 @@ on the reminder. For agents shortened at a small size, such as 100k, 70% may be 
 `remind_at`, such as `"50%"`.
 
 An agent launched from a preset starts with Bazhen's fleet instructions, then `## You were started as: <title>`
-and the preset's prompt. `tasks create --launch` and `tasks start` launch from the preset the agent has on the task; a request to
+and the preset's prompt, and last, where its preset has a `notesFolder`, the line `Your own folder: <path>`. `tasks create --launch` and `tasks start` launch from the preset the agent has on the task; a request to
 `POST /v1/presets/{preset}/agents` launches from the preset its path names, and `POST /v1/agents` refuses a
 body with a `preset`. Claude Code reads the prompt from a file only you can read, in the daemon's
 run directory (`--append-system-prompt-file`), so it is never in a process's arguments; Codex gets

@@ -942,7 +942,7 @@ export type PinAgentRequest = z.infer<typeof PinAgentRequest>;
 export const PrefixView = z.object({ fields: PrefixFields, lists: PrefixLists });
 export type PrefixView = z.infer<typeof PrefixView>;
 
-export const PresetDefinition = z.object({ color: z.string().nullable().default(null), description: z.string(), icon: z.string().nullable().default(null), key: Preset, priority: z.number().int().min(-9007199254740991).max(9007199254740991).default(0), prompt: z.string(), source: PresetSource, title: z.string() });
+export const PresetDefinition = z.object({ color: z.string().nullable().default(null), description: z.string(), icon: z.string().nullable().default(null), key: Preset, notesFolder: z.string().nullable().default(null), priority: z.number().int().min(-9007199254740991).max(9007199254740991).default(0), prompt: z.string(), source: PresetSource, title: z.string() });
 export type PresetDefinition = z.infer<typeof PresetDefinition>;
 
 export const ProgramChangeRow = z.object({ at: Timestamp, deviceId: z.string().regex(new RegExp("^dev_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), deviceName: z.string(), devicePairedAt: Timestamp, file: z.string(), id: z.string(), name: z.string(), stopped: z.boolean() });

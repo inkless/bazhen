@@ -75,6 +75,7 @@ mod tests {
             priority: 0,
             icon: None,
             color: None,
+            notes_folder: None,
             prompt: name.to_owned(),
             source: PresetSource::Builtin,
         }

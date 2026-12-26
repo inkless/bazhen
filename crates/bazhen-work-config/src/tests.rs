@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use crate::preset_file::{FILE_MAX, PresetSource, parse_preset};
-use bazhen_protocol::names::Preset;
+use bazhen_protocol::names::{AgentName, Preset};
 use bazhen_protocol::presets::PresetProblem;
 
 use crate::test_log::logged;
@@ -130,7 +130,7 @@ fn keeps_a_role_file_s_last_good_copy_once_it_stops_parsing() {
             &[problem(
                 "presets/tester.md",
                 "line 3: its front matter has a key a preset file doesn't take; it takes title, \
-                 description, priority, icon and color; the copy read before stands"
+                 description, priority, icon, color and notesFolder; the copy read before stands"
             )][..]
         )
     );
@@ -158,7 +158,7 @@ fn skips_a_role_file_that_never_parsed_leaving_bazhen_s_own_role_of_its_key() {
             &[problem(
                 "presets/lead.md",
                 "line 3: its front matter has a key a preset file doesn't take; it takes title, \
-                 description, priority, icon and color"
+                 description, priority, icon, color and notesFolder"
             )][..]
         )
     );
@@ -333,8 +333,8 @@ fn takes_a_prompt_that_leaves_out_a_placeholder_and_says_so_as_a_notice() {
         (
             now.problems(),
             now.notices(),
-            now.launch_prompt(Some(&preset("lead")))
-                .ends_with("You are a Lead.")
+            now.launch_prompt(Some(&preset("worker")))
+                .ends_with("You are a Worker.")
         ),
         (
             &[][..],
@@ -404,7 +404,7 @@ fn says_nothing_a_person_typed_in_a_role_or_prompt_file_to_agents_or_the_log() {
             .collect::<Vec<_>>(),
         [
             "presets/keyed.md: line 3: its front matter has a key a preset file doesn't take; it \
-             takes title, description, priority, icon and color",
+             takes title, description, priority, icon, color and notesFolder",
             "presets/quoted.md: line 3: its front matter isn't YAML",
             "prompts/fleet.md: line 3: a {{ that starts no placeholder: a placeholder is a name \
              of lowercase letters or -, then }}; Bazhen's own stands",
@@ -457,7 +457,7 @@ fn composes_each_shipped_prompt_byte_for_byte_as_it_is_recorded_here() {
         ),
         (
             "launch lead",
-            "bd951d4550e27210501fcd65663affaeafd1bf140ffa82433e1ab177008834cb",
+            "43aac6e6621fc4bb8c7ff5dd74172d3bdee71ef07e8fda41c584e5a9cd5462c0",
         ),
         (
             "launch worker",
@@ -690,6 +690,78 @@ fn takes_a_role_without_a_line_of_how_it_is_listed_that_is_wrong_and_says_which_
         now.launch_prompt(Some(&preset("tester")))
             .ends_with("Test it.")
     );
+}
+
+#[test]
+fn says_an_agent_s_own_folder_after_a_user_s_templates_where_its_preset_names_one_and_no_line_else()
+{
+    let config = TempDir::new("notes-folder");
+    config.write("prompts/fleet.md", "A fleet.\n");
+    config.write("prompts/preset.md", "{{title}}: {{prompt}}\n");
+    let tester = "---\ntitle: Tester\nnotesFolder: tests/by-{{name}}\n---\nTest it.\n";
+    config.write("presets/tester.md", tester);
+    config.write("presets/plain.md", "---\ntitle: Plain\n---\nGo.\n");
+    let read = Config::new(Some(config.path().to_owned()));
+    let told = || {
+        let now = read.current();
+        ["tester", "plain"].map(|key| now.launch_prompt(Some(&preset(key))))
+    };
+    let first = told();
+    config.write("prompts/preset.md", "\n");
+    assert_eq!(
+        first,
+        [
+            "Tester: Test it.\n\nYour own folder: {{folder}}/tests/by-{{name}}",
+            "Plain: Go."
+        ]
+    );
+    assert_eq!(told(), ["", ""]);
+}
+
+#[test]
+fn takes_a_notes_folder_below_the_project_s_alone_and_goes_without_any_other_saying_so() {
+    let config = TempDir::new("notes-folders");
+    let read = Config::new(Some(config.path().to_owned()));
+    let ada = AgentName::parse("ada").unwrap();
+    let taken = |folder: &str| {
+        let text = format!("---\ntitle: Tester\nnotesFolder: {folder}\n---\nTest it.\n");
+        config.write("presets/tester.md", &text);
+        let now = read.current();
+        assert_eq!(now.problems(), [], "{folder}");
+        let notices = now.notices().to_vec();
+        (now.notes_folder(&preset("tester"), &ada), notices)
+    };
+    for (folder, own) in [
+        ("leads/{{name}}", "leads/ada"),
+        ("by-{{name}}/notes_1", "by-ada/notes_1"),
+        ("shared", "shared"),
+    ] {
+        assert_eq!(taken(folder), (Some(own.to_owned()), Vec::new()));
+    }
+    let long = "a".repeat(201);
+    for folder in [
+        "/etc",
+        "..",
+        "../tasks",
+        "a/../../b",
+        "a/./b",
+        "a//b",
+        "a/",
+        "a b",
+        "a/{{title}}",
+        "~/a",
+        "\"\"",
+        "7",
+        long.as_str(),
+    ] {
+        let notice = "line 3: notesFolder must be names of letters, digits, - and _ with / between \
+                      them, {{name}} for the agent's; the preset is used without it";
+        assert_eq!(
+            taken(folder),
+            (None, vec![problem("presets/tester.md", notice)]),
+            "{folder}"
+        );
+    }
 }
 
 #[test]

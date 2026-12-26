@@ -5,7 +5,7 @@
   min-block-size: 0;
 }
 
-:is(.task-page, .agent-task) :is(h1, h2, h3, h4, p, dl, dd) {
+:is(.task-page, .agent-task, .agent-own-files) :is(h1, h2, h3, h4, p, dl, dd) {
   margin: 0;
 }
 
@@ -198,7 +198,7 @@
   letter-spacing: var(--typography-caption-letter-spacing);
 }
 
-.task-part-head :is(h2, h4) {
+.task-part-head :is(h2, h3, h4) {
   font: var(--typography-caption-bold);
   letter-spacing: var(--typography-caption-bold-letter-spacing);
 }

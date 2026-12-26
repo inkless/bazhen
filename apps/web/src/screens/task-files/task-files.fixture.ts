@@ -23,6 +23,11 @@ export const holding =
     return asked === undefined ? taken(path) : texts[asked.path];
   };
 
+/** Answers what is asked of agents' own folders, their files at `own/`, as `own` does, and the rest as `task` does. */
+export const eitherOf =
+  (task: (path: string) => unknown, own: (path: string) => unknown) => (path: string) =>
+    /^\/v1\/(agents|files\/own)\//.test(path) ? own(path) : task(path);
+
 const bytes = (base64: string) => Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
 
 /** A picture of a page as an agent takes one, 720 by 400 pixels. */

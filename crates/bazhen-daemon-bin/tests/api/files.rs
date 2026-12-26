@@ -2,7 +2,7 @@
 //! and nothing outside it; an agent reads none.
 
 use std::fs;
-use std::os::unix::fs::PermissionsExt as _;
+use std::os::unix::fs::{PermissionsExt as _, symlink};
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime};
 
@@ -180,6 +180,47 @@ fn lists_a_task_s_files_to_the_human_alone_at_addresses_that_open_those_very_fil
         .unwrap();
     assert_eq!(opened, names.map(|name| (name, 200, name.to_owned(), true)));
     assert_eq!((listed.more, refused.status), (false, 403));
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn lists_an_agent_s_own_files_to_the_human_alone_and_neither_lists_nor_opens_what_they_link_to() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let (daemon, root) = serving(0o755).unwrap();
+    let given = daemon.started("task", "claude-code", "lead").unwrap();
+    let shown = get(&daemon, &format!("/v1/tasks/{}", given.task)).unwrap();
+    let task = PathBuf::from(shown.json::<TaskDetail>().unwrap().folder.unwrap());
+    let called = shown.json::<TaskDetail>().unwrap().short_id.unwrap();
+    let own = task
+        .ancestors()
+        .nth(2)
+        .unwrap()
+        .join(format!("leads/{called}"));
+    fs::create_dir_all(&own).unwrap();
+    fs::write(own.join("about-me.html"), "ME").unwrap();
+    symlink(daemon.in_work("secret.txt"), own.join("out.txt")).unwrap();
+    let path = format!("/v1/agents/{}/files", given.id());
+    let listed: FolderFiles = get(&daemon, &path).unwrap().json().unwrap();
+    let addresses: Vec<_> = listed.files.iter().map(|file| &file.address).collect();
+    let below = own.strip_prefix(root.canonicalize().unwrap()).unwrap();
+    let at = |name: &str| below.join(name).display().to_string();
+    let read = |name: &str| get(&daemon, &format!("/v1/files/{}", at(name))).unwrap();
+    let (opened, linked) = (read("about-me.html"), read("out.txt"));
+    let token = daemon.token_of(given.id()).unwrap();
+    let as_agent = [("bazhen-agent-token", token.as_str())];
+    let refused = daemon
+        .call_with("GET", &path, &as_agent, None::<&()>)
+        .unwrap();
+    assert_eq!(
+        (addresses, listed.more),
+        (vec![&at("about-me.html")], false)
+    );
+    assert_eq!((opened.status, opened.text()), (200, "ME".to_owned()));
+    assert_eq!(
+        (linked.status, linked.text().contains("SECRET")),
+        (404, false)
+    );
+    assert_eq!(refused.status, 403);
 }
 
 /// The folders beside `notes/`'s files that hold a copy with `text` in it.

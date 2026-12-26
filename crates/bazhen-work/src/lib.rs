@@ -3,6 +3,7 @@
 //! work move here from the core a step at a time.
 
 mod agent_end;
+mod agent_files;
 mod attention;
 #[cfg(test)]
 mod commute;

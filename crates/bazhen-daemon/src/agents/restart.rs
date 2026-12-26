@@ -574,10 +574,15 @@ impl Agents {
         launch: &AgentLaunch,
     ) -> Result<Composed, AgentError> {
         let (store, reading) = (self.deps.store.clone(), agent.clone());
-        let given = self
+        let (given, name) = self
             .deps
             .tracker
-            .spawn_blocking(move || store.reader()?.reads().given_prompt(reading.as_str()))
+            .spawn_blocking(move || {
+                let reader = store.reader()?;
+                let reads = reader.reads();
+                let given = reads.given_prompt(reading.as_str())?;
+                Ok::<_, rusqlite::Error>((given, reads.launched_name(reading.as_str())?))
+            })
             .await
             .map_err(|err| {
                 AgentError::Internal(format!(
@@ -592,7 +597,7 @@ impl Agents {
         // its labels is: the words it was launched with, if a layer's haven't changed since.
         let folder = self.folder_beyond(&launch.project).await?;
         let told = self.told(launch.labels.clone()).await?;
-        Ok(Composed::naming(&told, folder.as_deref()))
+        Ok(Composed::naming(&told, folder.as_deref()).named(name.as_deref().unwrap_or_default()))
     }
 
     /// Whether a session of the agent's harness is one agent's at a time.
@@ -2574,7 +2579,11 @@ pub(crate) mod tests {
             }))
             .unwrap()
             .unwrap();
-        "a fleet of another day".clone_into(&mut told.lock().unwrap());
+        let named = f.last("agent.launched")["name"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        "another day's fleet, {{name}}".clone_into(&mut told.lock().unwrap());
         let (f, kept, kept_at) = ended(f, kept, AgentChange::Lost);
         let (f, unkept, unkept_at) = ended(f, unkept, AgentChange::Lost);
         for (agent, generation, key) in [(&kept, kept_at, "r-1"), (&unkept, unkept_at, "r-2")] {
@@ -2595,7 +2604,7 @@ pub(crate) mod tests {
             started,
             [
                 (Some("fleet".to_owned()), false),
-                (Some("a fleet of another day".to_owned()), true),
+                (Some(format!("another day's fleet, {named}")), true),
             ]
         );
     }
