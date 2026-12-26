@@ -279,6 +279,16 @@ describe("AgentRoom", () => {
     expect([hasDock(), document.activeElement?.textContent]).toEqual([false, "Shells 1"]);
   });
 
+  it("moves focus to the agent's terminal as a tap on Hide takes the dock away", async () => {
+    const stop = followPresses();
+    room([shell(1)]);
+    const own = terminalIn(".docked-room-main");
+    window.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "touch" }));
+    await press("Hide");
+    stop();
+    expect([hasDock(), document.activeElement === own]).toEqual([false, true]);
+  });
+
   it("sets the dock beside the terminal, and gives it more room, as asked", async () => {
     room([shell(1)]);
     const before = layout();

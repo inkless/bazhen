@@ -96,13 +96,16 @@ describe("focusTerminal", () => {
     expect([under, isIn(input)]).toEqual([false, true]);
   });
 
-  it("leaves a finger's press without a keyboard, unless asked to", () => {
+  it.each([
+    ["a tap", () => point("touch")],
+    ["a key", () => window.dispatchEvent(key("keydown", "ArrowDown", { metaKey: true }))],
+  ])("focuses it after %s on an iPad", (_, act) => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Macintosh; Intel Mac OS X 10_15_7");
+    vi.spyOn(navigator, "maxTouchPoints", "get").mockReturnValue(5);
     const input = draw("one");
-    point("touch");
+    act();
     focusTerminal(() => input);
-    const tapped = isIn(input);
-    focusTerminal(() => input, { onTouch: true });
-    expect([tapped, isIn(input)]).toEqual([false, true]);
+    expect(isIn(input)).toBe(true);
   });
 });
 

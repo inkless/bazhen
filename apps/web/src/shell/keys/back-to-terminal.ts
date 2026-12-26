@@ -3,7 +3,7 @@ import { useShells } from "../../subjects/shells.ts";
 import { useProjects } from "../project.tsx";
 import { navigate, useRoute } from "../router.tsx";
 import type { Route } from "../routes.ts";
-import { focusHere, focusOpened } from "../terminal-focus.ts";
+import { focusHere } from "../terminal-focus.ts";
 
 /** As many of the newest shells as the rail asks for first, so the page holds them once. */
 const SHELLS = 100;
@@ -40,8 +40,7 @@ export function useBackToTerminal(show: () => void): () => boolean {
     if (to === null || (to !== route && !isLive(to))) return false;
     show();
     navigate(to);
-    // Asked for by name, so a touch device's goes too.
-    (to === route ? focusHere : focusOpened)(to, { onTouch: true });
+    if (to === route) focusHere(to);
     return true;
   };
 }

@@ -1,4 +1,3 @@
-import { wantsKeyBar } from "../terminal/bar-keys.ts";
 import { inTerminal, terminalInput } from "../terminal/focus.ts";
 import { behindModal } from "./keys/listen.ts";
 import type { Route } from "./routes.ts";
@@ -8,8 +7,6 @@ const DRAWN_WITHIN_MS = 10_000;
 
 /** The person's presses so far, of a key or a pointer, a held key's repeats not among them. */
 let count = 0;
-/** Whether the last press was a finger's. */
-let touched = false;
 /** The keys down now, and those kept from terminals, by code. */
 const down = new Set<string>();
 const kept = new Set<string>();
@@ -17,15 +14,6 @@ let giveUp = () => {};
 
 /** A point in the person's presses, for `focusTerminal` to be asked from once an answer comes. */
 export const pressesNow = (): number => count;
-
-/** Whether opening something puts focus in its terminal: a finger's press would raise a keyboard. */
-export const opensFocused = (): boolean =>
-  !touched &&
-  !wantsKeyBar({
-    coarse: matchMedia("(pointer: coarse)").matches,
-    maxTouchPoints: navigator.maxTouchPoints,
-    userAgent: navigator.userAgent,
-  });
 
 function press() {
   count += 1;
@@ -36,7 +24,6 @@ function keyDown({ code, repeat }: KeyboardEvent) {
   down.add(code);
   if (repeat) return;
   press();
-  touched = false;
   if (inTerminal(document.activeElement)) kept.delete(code);
   else kept.add(code);
 }
@@ -44,11 +31,6 @@ function keyDown({ code, repeat }: KeyboardEvent) {
 function keyUp({ code }: KeyboardEvent) {
   down.delete(code);
   kept.delete(code);
-}
-
-function pointerDown({ pointerType }: PointerEvent) {
-  press();
-  touched = pointerType === "touch";
 }
 
 function keep(event: KeyboardEvent) {
@@ -70,7 +52,7 @@ export function followPresses(): () => void {
   const how = { capture: true, signal: following.signal };
   window.addEventListener("keydown", keyDown, how);
   window.addEventListener("keyup", keyUp, how);
-  window.addEventListener("pointerdown", pointerDown, how);
+  window.addEventListener("pointerdown", press, how);
   // Not in the window's capture, where the app's own keys are taken: held, those go on.
   document.addEventListener("keydown", keep, how);
   document.addEventListener("keypress", keep, how);
@@ -85,8 +67,6 @@ export function followPresses(): () => void {
 export interface FocusAsk {
   /** The presses at the person's own: any since means they have gone on to something else. */
   readonly since?: number;
-  /** Whether a touch device's terminal takes focus too, as for someone typing already. */
-  readonly onTouch?: boolean;
 }
 
 /**
@@ -95,9 +75,9 @@ export interface FocusAsk {
  */
 export function focusTerminal(
   find: () => HTMLElement | null,
-  { since = count, onTouch = false }: FocusAsk = {},
+  { since = count }: FocusAsk = {},
 ): void {
-  if (since !== count || !(onTouch || opensFocused())) return;
+  if (since !== count) return;
   giveUp();
   for (const code of down) kept.add(code);
   const path = window.location.pathname;
@@ -144,8 +124,8 @@ function inputAt(route: Route): HTMLElement | null {
 }
 
 /** Puts focus in the terminal of `route`, the page's own, or in its first where that has none. */
-export function focusHere(route: Route, ask?: FocusAsk): void {
-  focusTerminal(() => inputAt(route) ?? terminalInput(document), ask);
+export function focusHere(route: Route): void {
+  focusTerminal(() => inputAt(route) ?? terminalInput(document));
 }
 
 /** Puts focus in the terminal of the agent or shell `route` opens; another route has none. */
