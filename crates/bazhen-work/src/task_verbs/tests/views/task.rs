@@ -7,9 +7,10 @@ use super::super::routes::{router, send};
 use super::super::set::set_as;
 use super::super::*;
 use super::longest_short_ids;
+use super::tasks::{put_off, waiting};
 use crate::views::{
     BRIEF_MAX_BYTES, FINISH_NOTE_MAX_BYTES, NOTE_MAX_BYTES, TASK_ROWS_SHOWN, TASK_TITLE_MAX_BYTES,
-    TITLE_MAX_BYTES,
+    TITLE_MAX_BYTES, WAITS_SHOWN,
 };
 use crate::{LINK_ADDRESS_MAX_CHARS, LINK_LABELS_MAX, LINK_WORDS_MAX_CHARS, LINKS_MAX};
 
@@ -75,7 +76,7 @@ fn shows_an_open_task_with_its_brief_as_written() {
         json!({
             "fields": {
                 "holderCount": 0, "pastCount": 0, "subtaskCount": 0, "openBelowCount": 0,
-                "noteCount": 0,
+                "noteCount": 0, "waitsOnCount": 0,
             },
             "lists": {
                 "task": [{
@@ -91,14 +92,70 @@ fn shows_an_open_task_with_its_brief_as_written() {
                     "ownerAgentId": null,
                     "parentTaskId": null,
                     "parentShortId": null,
+                    "parentTitle": null,
+                    "project": null,
                     "lastAgentId": null,
                     "createdAt": view["lists"]["task"][0]["createdAt"],
                     "finishedAt": null,
                 }],
                 "links": [], "holders": [], "past": [], "subtasks": [], "openBelow": [],
-                "notes": [],
+                "notes": [], "waitsOn": [],
             },
         })
+    );
+}
+
+#[test]
+fn names_the_project_a_task_is_in_and_the_parent_it_is_part_of() {
+    let f = fixture();
+    let parent = made_titled(&f, "a", "Ship the release", "Ship it.");
+    let task = under(&f, "b", "Fix the build", &parent);
+    let named = task.clone();
+    sql(&f, move |db| {
+        db.execute("UPDATE tasks SET project = 'lark' WHERE id = ?", [named])
+    });
+    let said = |id: &str| {
+        let view = page(&f, id);
+        let card = &view["lists"]["task"][0];
+        ["project", "parentTaskId", "parentShortId", "parentTitle"].map(|key| card[key].clone())
+    };
+    assert_eq!(
+        [said(&task), said(&parent)],
+        [
+            [
+                json!("lark"),
+                json!(parent),
+                json!("T-1"),
+                json!("Ship the release"),
+            ],
+            [json!(null), json!(null), json!(null), json!(null)],
+        ]
+    );
+}
+
+#[test]
+fn names_the_first_three_open_tasks_it_waits_for_and_counts_them_all() {
+    let f = fixture();
+    let task = made(&f, "a", "b");
+    let beside = made(&f, "b", "b");
+    let [done, held, free, later, more] =
+        ["Done", "Held", "Free", "Later", "More"].map(|title| made_titled(&f, title, title, "b"));
+    given(&f, &held, "g", &f.to, "worker");
+    put_off(&f, &later);
+    waiting(&f, &beside, &[&more]);
+    waiting(&f, &task, &[&done, &later, &held, &free, &more]);
+    finished(&f, &done, "f", "cancelled", None);
+    let view = page(&f, &task);
+    assert_eq!(
+        (&view["lists"]["waitsOn"], &view["fields"]["waitsOnCount"]),
+        (
+            &json!([
+                { "id": later, "shortId": f.called(&later), "title": "Later", "stands": "put_off" },
+                { "id": held, "shortId": f.called(&held), "title": "Held", "stands": "held" },
+                { "id": free, "shortId": f.called(&free), "title": "Free", "stands": "available" },
+            ]),
+            &json!(4)
+        )
     );
 }
 
@@ -368,6 +425,76 @@ fn answers_an_id_no_task_has_as_not_found_and_one_that_is_no_tasks_as_refused() 
     );
 }
 
+/// Quotes, which JSON writes as two bytes each, at more than a text's cap of `max`.
+fn quotes(max: usize) -> String {
+    "\"".repeat(max)
+}
+
+/// Gives `task` as many links as one can have, and `rows` in each list of its page but the tasks it
+/// waits for, which are one more than are shown, each as long as it can be.
+fn fill(db: &rusqlite::Connection, task: &str, rows: usize) -> rusqlite::Result<()> {
+    let words = "\u{1f600}".repeat(LINK_WORDS_MAX_CHARS);
+    for n in 0..LINKS_MAX {
+        db.execute(
+            "INSERT INTO task_links (id, task_id, address, name, labels,
+               created_event_id, updated_event_id, not_read_since)
+             VALUES (?, ?, ?, ?, ?, 1, 1, '2026-07-04T10:00:00.000Z')",
+            (
+                format!("link_{}", body(n)),
+                task,
+                format!("{:a<LINK_ADDRESS_MAX_CHARS$}", format!("https://{n}")),
+                &words,
+                json!(vec![
+                    json!({ "text": words, "tone": "attention" });
+                    LINK_LABELS_MAX
+                ])
+                .to_string(),
+            ),
+        )?;
+    }
+    for n in 1..=rows {
+        db.execute(
+            "INSERT INTO tasks (id, title, brief, state, parent_task_id, created_event_id,
+               updated_event_id, created_by) VALUES (?, ?, '', 'open', ?, 1, 1, 'human')",
+            (format!("task_{}", body(n)), quotes(TITLE_MAX_BYTES), task),
+        )?;
+        for (at, state, reason) in [(0, "active", None), (1, "ended", Some("task_finished"))] {
+            let id = body(n * 2 + at);
+            db.execute(
+                "INSERT INTO assignments (id, task_id, agent_session_id, role, state,
+                   end_reason, created_event_id, updated_event_id)
+                 VALUES (?, ?, ?, ?, ?, ?, 1, 1)",
+                (
+                    format!("asgn_{id}"),
+                    task,
+                    format!("agent_{id}"),
+                    "r".repeat(32),
+                    state,
+                    reason,
+                ),
+            )?;
+        }
+        db.execute(
+            "INSERT INTO task_notes (event_id, task_id, agent_session_id, author_role, text,
+               at) VALUES (?, ?, ?, ?, ?, '2026-12-22T11:40:00.000Z')",
+            (
+                i64::try_from(9_000_000_000_000_000 + n).unwrap(),
+                task,
+                format!("agent_{}", body(n)),
+                "r".repeat(32),
+                quotes(NOTE_MAX_BYTES),
+            ),
+        )?;
+    }
+    for n in 1..=WAITS_SHOWN + 1 {
+        db.execute(
+            "INSERT INTO task_waits (task_id, place, waits_on) VALUES (?, ?, ?)",
+            (task, i64::try_from(n).unwrap(), format!("task_{}", body(n))),
+        )?;
+    }
+    Ok(())
+}
+
 #[test]
 fn keeps_its_largest_body_within_a_layer_views_budget_saying_what_it_cut_and_counting_all() {
     let f = fixture();
@@ -375,73 +502,28 @@ fn keeps_its_largest_body_within_a_layer_views_budget_saying_what_it_cut_and_cou
     let id = format!("task_{}", body(0));
     let task = id.clone();
     sql(&f, move |db| {
-        // Quotes, which JSON writes as two bytes each, at more than each text's cap.
-        let quotes = |max: usize| "\"".repeat(max);
+        let parent = format!("task_{}", body(1_000));
         db.execute(
-            "INSERT INTO tasks (id, title, brief, note, state, owner_agent_id, created_event_id,
-               updated_event_id, created_by, finished_at)
-             VALUES (?, ?, ?, ?, 'cancelled', ?, 1, 1, 'human', '2026-12-22T11:40:00.000Z')",
+            "INSERT INTO tasks (id, title, brief, state, created_event_id, updated_event_id,
+               created_by) VALUES (?, ?, '', 'open', 1, 1, 'human')",
+            (&parent, quotes(TITLE_MAX_BYTES)),
+        )?;
+        db.execute(
+            "INSERT INTO tasks (id, title, brief, note, state, owner_agent_id, parent_task_id,
+               project, created_event_id, updated_event_id, created_by, finished_at)
+             VALUES (?, ?, ?, ?, 'cancelled', ?, ?, ?, 1, 1, 'human',
+               '2026-12-22T11:40:00.000Z')",
             (
                 &task,
                 quotes(TASK_TITLE_MAX_BYTES),
                 quotes(BRIEF_MAX_BYTES),
                 quotes(FINISH_NOTE_MAX_BYTES),
                 format!("agent_{}", body(0)),
+                parent,
+                quotes(TITLE_MAX_BYTES),
             ),
         )?;
-        let words = "\u{1f600}".repeat(LINK_WORDS_MAX_CHARS);
-        for n in 0..LINKS_MAX {
-            db.execute(
-                "INSERT INTO task_links (id, task_id, address, name, labels,
-                   created_event_id, updated_event_id, not_read_since)
-                 VALUES (?, ?, ?, ?, ?, 1, 1, '2026-07-04T10:00:00.000Z')",
-                (
-                    format!("link_{}", body(n)),
-                    &task,
-                    format!("{:a<LINK_ADDRESS_MAX_CHARS$}", format!("https://{n}")),
-                    &words,
-                    json!(vec![
-                        json!({ "text": words, "tone": "attention" });
-                        LINK_LABELS_MAX
-                    ])
-                    .to_string(),
-                ),
-            )?;
-        }
-        for n in 1..=past {
-            db.execute(
-                "INSERT INTO tasks (id, title, brief, state, parent_task_id, created_event_id,
-                   updated_event_id, created_by) VALUES (?, ?, '', 'open', ?, 1, 1, 'human')",
-                (format!("task_{}", body(n)), quotes(TITLE_MAX_BYTES), &task),
-            )?;
-            for (at, state, reason) in [(0, "active", None), (1, "ended", Some("task_finished"))] {
-                let id = body(n * 2 + at);
-                db.execute(
-                    "INSERT INTO assignments (id, task_id, agent_session_id, role, state,
-                       end_reason, created_event_id, updated_event_id)
-                     VALUES (?, ?, ?, ?, ?, ?, 1, 1)",
-                    (
-                        format!("asgn_{id}"),
-                        &task,
-                        format!("agent_{id}"),
-                        "r".repeat(32),
-                        state,
-                        reason,
-                    ),
-                )?;
-            }
-            db.execute(
-                "INSERT INTO task_notes (event_id, task_id, agent_session_id, author_role, text,
-                   at) VALUES (?, ?, ?, ?, ?, '2026-12-22T11:40:00.000Z')",
-                (
-                    i64::try_from(9_000_000_000_000_000 + n).unwrap(),
-                    &task,
-                    format!("agent_{}", body(n)),
-                    "r".repeat(32),
-                    quotes(NOTE_MAX_BYTES),
-                ),
-            )?;
-        }
+        fill(db, &task, past)?;
         longest_short_ids(db)
     });
     let view = page(&f, &id);
@@ -452,27 +534,42 @@ fn keeps_its_largest_body_within_a_layer_views_budget_saying_what_it_cut_and_cou
     assert_eq!(
         (
             LISTS.map(|list| each(&view, list, "id").len()),
+            each(&view, "waitsOn", "id").len(),
             &view["fields"],
-            [&card["title"], &card["brief"], &card["note"]].map(written),
+            [
+                &card["title"],
+                &card["brief"],
+                &card["note"],
+                &card["parentTitle"],
+                &card["project"],
+            ]
+            .map(written),
             [&card["briefCut"], &card["noteCut"]],
             written(&view["lists"]["notes"][0]["text"]),
             &view["lists"]["notes"][0]["textCut"],
         ),
         (
             [TASK_ROWS_SHOWN; 5],
+            WAITS_SHOWN,
             &json!({
                 "holderCount": past, "pastCount": past, "subtaskCount": past,
                 "openBelowCount": past, "noteCount": past,
+                "waitsOnCount": WAITS_SHOWN + 1,
             }),
-            [TASK_TITLE_MAX_BYTES, BRIEF_MAX_BYTES, FINISH_NOTE_MAX_BYTES],
+            [
+                TASK_TITLE_MAX_BYTES,
+                BRIEF_MAX_BYTES,
+                FINISH_NOTE_MAX_BYTES,
+                TITLE_MAX_BYTES,
+                TITLE_MAX_BYTES,
+            ],
             [&json!(true), &json!(true)],
             NOTE_MAX_BYTES,
             &json!(true),
         )
     );
     assert_eq!(view["lists"]["links"].as_array().unwrap().len(), LINKS_MAX);
-    // A parent's id writes 39 bytes, quoted, and its short one 16, where this one's nulls write 4.
-    assert!(bytes + 35 + 12 <= VIEW_BUDGET_BYTES, "{bytes} bytes");
+    assert!(bytes <= VIEW_BUDGET_BYTES, "{bytes} bytes");
 }
 
 #[test]

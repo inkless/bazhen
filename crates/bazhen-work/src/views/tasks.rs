@@ -259,7 +259,7 @@ pub struct FinishedTaskRow {
 
 /// A project's name, or null: required, as an `Option`'s own schema isn't.
 #[cfg(feature = "schema")]
-fn project_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+pub(super) fn project_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
     schemars::json_schema!({ "type": ["string", "null"] })
 }
 
@@ -419,7 +419,7 @@ fn held(gated: ViewReads<'_, '_>) -> rusqlite::Result<Vec<HeldTaskRow>> {
 }
 
 /// The project's name in `row`'s column `at`, cut as a title is.
-fn project_at(row: &rusqlite::Row<'_>, at: usize) -> rusqlite::Result<Option<String>> {
+pub(super) fn project_at(row: &rusqlite::Row<'_>, at: usize) -> rusqlite::Result<Option<String>> {
     let name: Option<String> = row.get(at)?;
     Ok(name.map(|name| row_text(&name, TITLE_MAX_BYTES)))
 }
@@ -431,7 +431,7 @@ fn unheld(
     order: &str,
     shown: usize,
 ) -> rusqlite::Result<Vec<AvailableTaskRow>> {
-    let mut waits = waits(gated, which, order, shown)?;
+    let mut waits = waits_of(gated, &picked(which, order), [limit(shown)])?;
     let mut links = links_of(gated, &picked(which, order), [limit(shown)])?;
     gated.query_map(
         &format!(
@@ -460,22 +460,21 @@ fn unheld(
     )
 }
 
-/// The open tasks each of those `unheld` shows waits for: the first few, and how many.
-fn waits(
+/// The open tasks each task whose id `ids` gives waits for: the first few, and how many. `ids` is
+/// SQL, its placeholders bound to `with`.
+pub(super) fn waits_of(
     gated: ViewReads<'_, '_>,
-    which: &str,
-    order: &str,
-    shown: usize,
+    ids: &str,
+    with: impl rusqlite::Params,
 ) -> rusqlite::Result<HashMap<TaskId, (Vec<TaskWait>, u64)>> {
     let open = gated.query_map(
         &format!(
             "SELECT w.task_id, t.id, t.title, {HELD}, t.put_off, t.short_prefix, t.short_number
                FROM task_waits w JOIN tasks t ON t.id = w.waits_on AND t.state = 'open'
-              WHERE w.task_id IN ({})
-              ORDER BY w.task_id, w.place",
-            picked(which, order)
+              WHERE w.task_id IN ({ids})
+              ORDER BY w.task_id, w.place"
         ),
-        [limit(shown)],
+        with,
         |row| {
             Ok((
                 id_at(row, 0)?,

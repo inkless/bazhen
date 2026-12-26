@@ -47,6 +47,8 @@ const CARD = {
   ownerAgentId: null,
   parentTaskId: null,
   parentShortId: null,
+  parentTitle: null,
+  project: "lark",
   lastAgentId: null,
   createdAt: AT,
   finishedAt: null,
@@ -85,7 +87,22 @@ const link = (n: number, over: object = {}) => ({
   ...over,
 });
 
-const COUNTS = { holderCount: 1, pastCount: 30, subtaskCount: 1, openBelowCount: 1, noteCount: 2 };
+const wait = (n: number, over: object = {}) => ({
+  id: wireId("task", n),
+  shortId: `LK-${n}`,
+  title: `Task ${n}`,
+  stands: "held",
+  ...over,
+});
+
+const COUNTS = {
+  holderCount: 1,
+  pastCount: 30,
+  subtaskCount: 1,
+  openBelowCount: 1,
+  noteCount: 2,
+  waitsOnCount: 4,
+};
 const BODY = {
   fields: COUNTS,
   lists: {
@@ -96,11 +113,12 @@ const BODY = {
     subtasks: [subtask(2)],
     openBelow: [{ id: wireId("task", 2), shortId: "LK-2", title: "Task 2" }],
     notes: [note(2), note(1)],
+    waitsOn: [wait(3)],
   },
 };
 
 describe("useTask", () => {
-  it("holds the task, its links, who is and was on it, its subtasks and notes, and how many of each", () => {
+  it("holds the task, its links, who is and was on it, its subtasks, its notes and what it waits for, and how many of each", () => {
     const { fake, task } = mount();
     act(() => fake.view(1, BODY));
     const { task: _, ...lists } = BODY.lists;
@@ -127,6 +145,7 @@ describe("useTask", () => {
             { id: wireId("task", 3), shortId: null, title: "Task 3" },
           ],
           notes: [note(2, { at: "today" }), note(1)],
+          waitsOn: [wait(3, { stands: "done" }), wait(4)],
         },
       }),
     );
@@ -138,11 +157,13 @@ describe("useTask", () => {
       subtasks: [subtask(3)],
       openBelow: [{ id: wireId("task", 3), shortId: null, title: "Task 3" }],
       notes: [note(1)],
+      waitsOn: [wait(4)],
       holderCount: null,
       pastCount: null,
       subtaskCount: null,
       openBelowCount: null,
       noteCount: null,
+      waitsOnCount: null,
     });
   });
 

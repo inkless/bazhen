@@ -13,6 +13,7 @@ import type {
   TaskLinkRow,
   TaskNoteRow,
   TaskPastRow,
+  TaskWait,
 } from "../../subjects/task.ts";
 import { ago } from "../fleet/fleet.fixture.ts";
 import type { TaskAgent, TaskLists } from "./sections.ts";
@@ -121,6 +122,7 @@ export function readTask(
     subtasks = [],
     notes = [],
     openBelow = [],
+    waitsOn = [],
     ...counts
   } = over;
   return {
@@ -137,6 +139,8 @@ export function readTask(
       ownerAgentId: null,
       parentTaskId: null,
       parentShortId: null,
+      parentTitle: null,
+      project: null,
       lastAgentId: null,
       createdAt: ago(7200),
       finishedAt: null,
@@ -153,6 +157,8 @@ export function readTask(
     openBelow,
     openBelowCount: openBelow.length,
     noteCount: notes.length,
+    waitsOn,
+    waitsOnCount: waitsOn.length,
     ...counts,
   };
 }
@@ -189,6 +195,15 @@ export const subtaskRow = (n: number, over: Partial<SubtaskRow> = {}): SubtaskRo
   ...over,
 });
 
+/** The `n`th task, open, as one that another waits for. */
+export const waitRow = (n: number, over: Partial<TaskWait> = {}): TaskWait => ({
+  id: wireId("task", n),
+  shortId: null,
+  title: `Task ${n}`,
+  stands: "available",
+  ...over,
+});
+
 /** The person's `n`th note, or what `over` makes of it. */
 export const noteRow = (n: number, over: Partial<TaskNoteRow> = {}): TaskNoteRow => ({
   id: String(n),
@@ -202,7 +217,7 @@ export const noteRow = (n: number, over: Partial<TaskNoteRow> = {}): TaskNoteRow
 
 /** The body of the task's view. */
 export function taskBody(task: ReadTask): ViewBody {
-  const { card, links, holders, past, subtasks, openBelow, notes, ...counts } = task;
+  const { card, links, holders, past, subtasks, openBelow, notes, waitsOn, ...counts } = task;
   return {
     fields: counts,
     lists: {
@@ -213,6 +228,7 @@ export function taskBody(task: ReadTask): ViewBody {
       subtasks: [...subtasks],
       openBelow: [...openBelow],
       notes: [...notes],
+      waitsOn: [...waitsOn],
     },
   };
 }

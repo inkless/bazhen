@@ -11,7 +11,9 @@ use rusqlite::OptionalExtension as _;
 use serde::{Deserialize, Serialize};
 
 use super::links::{TaskLinkRow, link_row, links_of};
-use super::tasks::{HELD, TaskStands, limit, minted_at, unreadable};
+use super::tasks::{
+    HELD, TaskStands, TaskWait, limit, minted_at, project_at, unreadable, waits_of,
+};
 use super::{TITLE_MAX_BYTES, id_at, short_id_at};
 use crate::store::short_ids::BY_SHORT_ID;
 use crate::store::task_reads::LAST_ON;
@@ -29,7 +31,7 @@ pub const TASK_TITLE_MAX_BYTES: usize = 800;
 /// How long the brief may be, in bytes as JSON writes it. The protocol takes 20,000 characters:
 /// all of them fit in ASCII, but a long brief in another script may be cut, and no view serves the
 /// rest.
-pub const BRIEF_MAX_BYTES: usize = 35 << 10;
+pub const BRIEF_MAX_BYTES: usize = 34 << 10;
 
 /// How long the note a task finished with may be, in bytes as JSON writes it. The protocol takes
 /// 20,000 characters, as for a brief, so a long one is cut, and no view serves the rest.
@@ -73,6 +75,8 @@ pub struct TaskPageFields {
     pub subtask_count: u64,
     pub open_below_count: u64,
     pub note_count: u64,
+    /// How many open tasks it waits for.
+    pub waits_on_count: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -100,6 +104,9 @@ pub struct TaskPageLists {
     /// Its notes, the newest first.
     #[cfg_attr(feature = "schema", schemars(length(max = TASK_ROWS_SHOWN)))]
     pub notes: Vec<TaskNoteRow>,
+    /// The first of the open tasks it waits for, in the order said.
+    #[cfg_attr(feature = "schema", schemars(length(max = super::WAITS_SHOWN)))]
+    pub waits_on: Vec<TaskWait>,
 }
 
 /// A task as its page shows it.
@@ -143,6 +150,15 @@ pub struct TaskCard {
     /// That task's short id; null with none.
     #[cfg_attr(feature = "schema", schemars(schema_with = "super::short_id_schema"))]
     pub parent_short_id: Option<ShortId>,
+    /// That task's title, cut to [`TITLE_MAX_BYTES`] as [`row_text`] cuts it; null with none.
+    #[cfg_attr(feature = "schema", schemars(schema_with = "text_schema"))]
+    pub parent_title: Option<String>,
+    /// The project it is part of, its name cut as that title is; null for one in no project.
+    #[cfg_attr(
+        feature = "schema",
+        schemars(schema_with = "super::tasks::project_schema")
+    )]
+    pub project: Option<String>,
     /// Whom reopening it gives it back to when no one is named; null when no agent was ever on it.
     #[cfg_attr(
         feature = "schema",
@@ -176,6 +192,8 @@ impl std::fmt::Debug for TaskCard {
             .field("owner_agent_id", &self.owner_agent_id)
             .field("parent_task_id", &self.parent_task_id)
             .field("parent_short_id", &self.parent_short_id)
+            .field("parent_title", &self.parent_title.as_ref().map(String::len))
+            .field("project", &self.project)
             .field("last_agent_id", &self.last_agent_id)
             .field("created_at", &self.created_at)
             .field("finished_at", &self.finished_at)
@@ -405,7 +423,8 @@ fn card(
             &format!(
                 "SELECT t.id, t.title, t.state, t.brief, t.note, t.owner_agent_id,
                         t.parent_task_id, t.finished_at, t.short_prefix, t.short_number,
-                        p.short_prefix, p.short_number, {HELD}, t.put_off
+                        p.short_prefix, p.short_number, {HELD}, t.put_off, p.title,
+                        t.project
                    FROM tasks t LEFT JOIN tasks p ON p.id = t.parent_task_id WHERE t.id = ?"
             ),
             [id.as_str()],
@@ -431,6 +450,10 @@ fn card(
                     owner_agent_id: maybe_id_at(row, 5)?,
                     parent_task_id: maybe_id_at(row, 6)?,
                     parent_short_id: short_id_at(row, 10)?,
+                    parent_title: row
+                        .get::<_, Option<String>>(14)?
+                        .map(|title| row_text(&title, TITLE_MAX_BYTES)),
+                    project: project_at(row, 15)?,
                     last_agent_id: last_agent_id.cloned(),
                     finished_at: row.get(7)?,
                 })
@@ -568,6 +591,9 @@ fn task(
     let Some(card) = card(gated, &id, last.as_ref())? else {
         return Ok(None);
     };
+    let (waits_on, waits_on_count) = waits_of(gated, "?", [id.as_str()])?
+        .remove(&id)
+        .unwrap_or_default();
     let assigned = "SELECT count(*) FROM assignments WHERE task_id = ? AND state =";
     let view = TaskPage {
         fields: TaskPageFields {
@@ -591,6 +617,7 @@ fn task(
                 "SELECT count(*) FROM task_notes WHERE task_id = ?",
                 &id,
             )?,
+            waits_on_count,
         },
         lists: TaskPageLists {
             task: vec![card],
@@ -605,6 +632,7 @@ fn task(
             subtasks: subtasks(gated, &id)?,
             open_below: open_below(gated, &id)?,
             notes: notes(gated, &id)?,
+            waits_on,
         },
     };
     Ok(Some(serde_json::to_value(view)?))
@@ -633,6 +661,8 @@ mod tests {
             owner_agent_id: None,
             parent_task_id: None,
             parent_short_id: None,
+            parent_title: Some(text()),
+            project: None,
             last_agent_id: None,
             created_at: String::new(),
             finished_at: None,
@@ -651,6 +681,7 @@ mod tests {
                 "TaskCard { id: task_019b45d24da87000a000000000000001, short_id: None, \
                  title: 18, state: Open, stands: None, brief: 18, brief_cut: false, note: Some(18), note_cut: false, \
                  owner_agent_id: None, parent_task_id: None, parent_short_id: None, \
+                 parent_title: Some(18), project: None, \
                  last_agent_id: None, created_at: \"\", finished_at: None }",
                 "TaskNoteRow { id: \"1\", agent_id: None, role: None, text: 18, \
                  text_cut: false, at: \"\" }",

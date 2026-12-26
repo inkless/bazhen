@@ -7,7 +7,8 @@
         "noteCount": 2,
         "openBelowCount": 2,
         "pastCount": 6,
-        "subtaskCount": 5
+        "subtaskCount": 5,
+        "waitsOnCount": 4
       },
       "lists": {
         "holders": [
@@ -196,10 +197,32 @@
             "ownerAgentId": null,
             "parentShortId": null,
             "parentTaskId": null,
+            "parentTitle": null,
+            "project": "lark",
             "shortId": "LK-214",
             "stands": "held",
             "state": "open",
             "title": "Ship the release"
+          }
+        ],
+        "waitsOn": [
+          {
+            "id": "task_01a29b14fb6a7e3f8a7c9e1b3d5f7a9c",
+            "shortId": "LK-216",
+            "stands": "held",
+            "title": "Say which window won"
+          },
+          {
+            "id": "task_01a29b14fb6b7e3f8a7c9e1b3d5f7a9c",
+            "shortId": "LK-219",
+            "stands": "available",
+            "title": "Rotate the signing key"
+          },
+          {
+            "id": "task_01a29b14fb6c7e3f8a7c9e1b3d5f7a9c",
+            "shortId": null,
+            "stands": "put_off",
+            "title": "Move the docs"
           }
         ]
       }
@@ -210,7 +233,8 @@
         "noteCount": 2,
         "openBelowCount": 2,
         "pastCount": 6,
-        "subtaskCount": 5
+        "subtaskCount": 5,
+        "waitsOnCount": 4
       },
       "lists": {
         "holders": [
@@ -399,10 +423,32 @@
             "ownerAgentId": null,
             "parentShortId": null,
             "parentTaskId": null,
+            "parentTitle": null,
+            "project": "lark",
             "shortId": "LK-214",
             "stands": "held",
             "state": "open",
             "title": "Ship the release"
+          }
+        ],
+        "waitsOn": [
+          {
+            "id": "task_01a29b14fb6a7e3f8a7c9e1b3d5f7a9c",
+            "shortId": "LK-216",
+            "stands": "held",
+            "title": "Say which window won"
+          },
+          {
+            "id": "task_01a29b14fb6b7e3f8a7c9e1b3d5f7a9c",
+            "shortId": "LK-219",
+            "stands": "available",
+            "title": "Rotate the signing key"
+          },
+          {
+            "id": "task_01a29b14fb6c7e3f8a7c9e1b3d5f7a9c",
+            "shortId": null,
+            "stands": "put_off",
+            "title": "Move the docs"
           }
         ]
       }
@@ -416,7 +462,8 @@
         "noteCount": 0,
         "openBelowCount": 0,
         "pastCount": 0,
-        "subtaskCount": 0
+        "subtaskCount": 0,
+        "waitsOnCount": 0
       },
       "lists": {
         "holders": [],
@@ -438,12 +485,15 @@
             "ownerAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
             "parentShortId": "LK-9",
             "parentTaskId": "task_01a29b14fb5c7e3f8a7c9e1b3d5f7a9c",
+            "parentTitle": "Ship the release",
+            "project": null,
             "shortId": null,
             "stands": null,
             "state": "done",
             "title": "Bump the version"
           }
-        ]
+        ],
+        "waitsOn": []
       }
     },
     "wire": {
@@ -452,7 +502,8 @@
         "noteCount": 0,
         "openBelowCount": 0,
         "pastCount": 0,
-        "subtaskCount": 0
+        "subtaskCount": 0,
+        "waitsOnCount": 0
       },
       "lists": {
         "holders": [],
@@ -474,12 +525,15 @@
             "ownerAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
             "parentShortId": "LK-9",
             "parentTaskId": "task_01a29b14fb5c7e3f8a7c9e1b3d5f7a9c",
+            "parentTitle": "Ship the release",
+            "project": null,
             "shortId": null,
             "stands": null,
             "state": "done",
             "title": "Bump the version"
           }
-        ]
+        ],
+        "waitsOn": []
       }
     }
   },
@@ -491,7 +545,8 @@
         "noteCount": 0,
         "openBelowCount": 0,
         "pastCount": 0,
-        "subtaskCount": 0
+        "subtaskCount": 0,
+        "waitsOnCount": 0
       },
       "lists": {
         "holders": [],
@@ -513,12 +568,15 @@
             "ownerAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
             "parentShortId": "LK-9",
             "parentTaskId": "task_01a29b14fb5c7e3f8a7c9e1b3d5f7a9c",
+            "parentTitle": "Ship the release",
+            "project": null,
             "shortId": null,
             "stands": "available",
             "state": "open",
             "title": "Bump the version"
           }
-        ]
+        ],
+        "waitsOn": []
       }
     },
     "wire": {
@@ -527,7 +585,8 @@
         "noteCount": 0,
         "openBelowCount": 0,
         "pastCount": 0,
-        "subtaskCount": 0
+        "subtaskCount": 0,
+        "waitsOnCount": 0
       },
       "lists": {
         "holders": [],
@@ -549,12 +608,15 @@
             "ownerAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
             "parentShortId": "LK-9",
             "parentTaskId": "task_01a29b14fb5c7e3f8a7c9e1b3d5f7a9c",
+            "parentTitle": "Ship the release",
+            "project": null,
             "shortId": null,
             "stands": "available",
             "state": "open",
             "title": "Bump the version"
           }
-        ]
+        ],
+        "waitsOn": []
       }
     }
   },
@@ -566,7 +628,8 @@
         "noteCount": 0,
         "openBelowCount": 0,
         "pastCount": 0,
-        "subtaskCount": 0
+        "subtaskCount": 0,
+        "waitsOnCount": 0
       },
       "lists": {
         "holders": [],
@@ -588,12 +651,15 @@
             "ownerAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
             "parentShortId": "LK-9",
             "parentTaskId": "task_01a29b14fb5c7e3f8a7c9e1b3d5f7a9c",
+            "parentTitle": "Ship the release",
+            "project": null,
             "shortId": null,
             "stands": "put_off",
             "state": "open",
             "title": "Bump the version"
           }
-        ]
+        ],
+        "waitsOn": []
       }
     },
     "wire": {
@@ -602,7 +668,8 @@
         "noteCount": 0,
         "openBelowCount": 0,
         "pastCount": 0,
-        "subtaskCount": 0
+        "subtaskCount": 0,
+        "waitsOnCount": 0
       },
       "lists": {
         "holders": [],
@@ -624,12 +691,15 @@
             "ownerAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
             "parentShortId": "LK-9",
             "parentTaskId": "task_01a29b14fb5c7e3f8a7c9e1b3d5f7a9c",
+            "parentTitle": "Ship the release",
+            "project": null,
             "shortId": null,
             "stands": "put_off",
             "state": "open",
             "title": "Bump the version"
           }
-        ]
+        ],
+        "waitsOn": []
       }
     }
   },
@@ -641,7 +711,8 @@
         "noteCount": 0,
         "openBelowCount": 0,
         "pastCount": 0,
-        "subtaskCount": 0
+        "subtaskCount": 0,
+        "waitsOnCount": 0
       },
       "lists": {
         "holders": [],
@@ -663,12 +734,15 @@
             "ownerAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
             "parentShortId": "LK-9",
             "parentTaskId": "task_01a29b14fb5c7e3f8a7c9e1b3d5f7a9c",
+            "parentTitle": "Ship the release",
+            "project": null,
             "shortId": null,
             "stands": null,
             "state": "cancelled",
             "title": "Bump the version"
           }
-        ]
+        ],
+        "waitsOn": []
       }
     },
     "wire": {
@@ -677,7 +751,8 @@
         "noteCount": 0,
         "openBelowCount": 0,
         "pastCount": 0,
-        "subtaskCount": 0
+        "subtaskCount": 0,
+        "waitsOnCount": 0
       },
       "lists": {
         "holders": [],
@@ -699,12 +774,15 @@
             "ownerAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
             "parentShortId": "LK-9",
             "parentTaskId": "task_01a29b14fb5c7e3f8a7c9e1b3d5f7a9c",
+            "parentTitle": "Ship the release",
+            "project": null,
             "shortId": null,
             "stands": null,
             "state": "cancelled",
             "title": "Bump the version"
           }
-        ]
+        ],
+        "waitsOn": []
       }
     }
   },
@@ -716,7 +794,8 @@
         "noteCount": 2,
         "openBelowCount": 2,
         "pastCount": 6,
-        "subtaskCount": 5
+        "subtaskCount": 5,
+        "waitsOnCount": 4
       },
       "lists": {
         "holders": [
@@ -905,10 +984,32 @@
             "ownerAgentId": null,
             "parentShortId": null,
             "parentTaskId": null,
+            "parentTitle": null,
+            "project": "lark",
             "shortId": "LK-214",
             "stands": "held",
             "state": "open",
             "title": "Ship the release"
+          }
+        ],
+        "waitsOn": [
+          {
+            "id": "task_01a29b14fb6a7e3f8a7c9e1b3d5f7a9c",
+            "shortId": "LK-216",
+            "stands": "held",
+            "title": "Say which window won"
+          },
+          {
+            "id": "task_01a29b14fb6b7e3f8a7c9e1b3d5f7a9c",
+            "shortId": "LK-219",
+            "stands": "available",
+            "title": "Rotate the signing key"
+          },
+          {
+            "id": "task_01a29b14fb6c7e3f8a7c9e1b3d5f7a9c",
+            "shortId": null,
+            "stands": "put_off",
+            "title": "Move the docs"
           }
         ]
       }
@@ -929,7 +1030,8 @@
         "noteCount": 2,
         "openBelowCount": 2,
         "pastCount": 6,
-        "subtaskCount": 5
+        "subtaskCount": 5,
+        "waitsOnCount": 4
       },
       "lists": {
         "fieldFromANewerDaemon": {
@@ -1263,10 +1365,47 @@
             "ownerAgentId": null,
             "parentShortId": null,
             "parentTaskId": null,
+            "parentTitle": null,
+            "project": "lark",
             "shortId": "LK-214",
             "stands": "held",
             "state": "open",
             "title": "Ship the release"
+          }
+        ],
+        "waitsOn": [
+          {
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            },
+            "id": "task_01a29b14fb6a7e3f8a7c9e1b3d5f7a9c",
+            "shortId": "LK-216",
+            "stands": "held",
+            "title": "Say which window won"
+          },
+          {
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            },
+            "id": "task_01a29b14fb6b7e3f8a7c9e1b3d5f7a9c",
+            "shortId": "LK-219",
+            "stands": "available",
+            "title": "Rotate the signing key"
+          },
+          {
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            },
+            "id": "task_01a29b14fb6c7e3f8a7c9e1b3d5f7a9c",
+            "shortId": null,
+            "stands": "put_off",
+            "title": "Move the docs"
           }
         ]
       }
