@@ -81,14 +81,32 @@ body {
   min-block-size: 0;
 }
 
+/* A window at its size's narrowest gives up 4px of each space, and has them back 100px wider: so a
+   long project name keeps some 11 letters, however many need you. */
 .bz-shell-top {
+  --narrowest: 600px;
+  --spare: clamp(0px, (100vw - var(--narrowest)) / 25, 4px);
   display: flex;
   grid-column: 1 / -1;
   align-items: center;
-  gap: var(--space-8);
-  padding-inline: calc(14px + var(--edge-left)) calc(14px + var(--edge-right));
+  gap: calc(var(--space-4) + var(--spare));
+  padding-inline: calc(10px + var(--spare) + var(--edge-left))
+    calc(10px + var(--spare) + var(--edge-right));
   border-block-end: 1px solid var(--color-border);
   white-space: nowrap;
+}
+
+.bz-shell[data-size="expanded"] .bz-shell-top {
+  --narrowest: 840px;
+}
+
+.bz-shell[data-size="large"] .bz-shell-top {
+  --narrowest: 1200px;
+}
+
+.bz-shell-top > :is(.bz-shell-top-link, .bz-shell-top-needs, .button:not(.icon-button)),
+.bz-shell-top > .project-switcher > .button {
+  padding-inline: calc(var(--space-8) + var(--spare));
 }
 
 .bz-shell-name {
