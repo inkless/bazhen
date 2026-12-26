@@ -1,9 +1,9 @@
 import { BrowserWindow, app, nativeTheme, shell } from "electron";
-import { readAddress, writeAddress } from "./address-file.ts";
-import { originAt } from "./address.ts";
+import { findPage } from "./find.ts";
+import { follow } from "./follow.ts";
 import { LOOK } from "./look.ts";
 import { whereTo } from "./navigation.ts";
-import { addressSent, isNotice, noticePage } from "./notice.ts";
+import { isNotice, noticePage } from "./notice.ts";
 import { mayUse } from "./permissions.ts";
 import { countIn } from "./title.ts";
 
@@ -12,7 +12,10 @@ const ABORTED = -3;
 /** Where the page goes when one of its notifications is clicked. */
 const NOTIFIED_ROUTE = "/needs-you";
 
-const ELSEWHERE = "Only an address on this computer works, such as 127.0.0.1:7900.";
+/** How often the app asks whether Bazhen runs, and where its page is. */
+const LOOK_EVERY_MS = 2_000;
+/** The origin while no page of Bazhen's is shown, which no address has. */
+const NOWHERE = "";
 
 /** Brings `window` up from wherever it is: hidden, minimised or behind others. */
 export function raise(window: BrowserWindow): void {
@@ -28,12 +31,14 @@ function openOutside(url: string): void {
 }
 
 /**
- * Opens the window onto the page of the daemon whose address `addressFile` keeps. The page gets
- * what it gets in a browser and no more: main reads its title and its address, and it can ask
- * main for nothing.
+ * Opens the window onto the page of the daemon on `socket`, the person's own, whose id is `uid`.
+ * The page gets what it gets in a browser and no more: main reads its title and its address, and
+ * it can ask main for nothing.
  */
-export function openWindow(addressFile: string, spellcheck: boolean): BrowserWindow {
-  let origin = readAddress(addressFile);
+export function openWindow(socket: string, uid: number, spellcheck: boolean): BrowserWindow {
+  let origin = NOWHERE;
+  /** Where in Bazhen the page was last, to open it there again. */
+  let route = "/";
   let leavesNotice = false;
 
   const window = new BrowserWindow({
@@ -57,21 +62,23 @@ export function openWindow(addressFile: string, spellcheck: boolean): BrowserWin
     // A load that fails is `did-fail-load`'s to answer, below.
     page.loadURL(url).catch(() => undefined);
   };
-  const host = () => new URL(origin).host;
-  const notice = (says: string, address = host(), refused?: string) => {
-    leavesNotice = true;
-    load(noticePage({ says, address, ...(refused === undefined ? {} : { refused }) }));
-  };
-  const unanswered = () => `Bazhen isn't answering at ${host()}.`;
-  const tryAddress = (typed: string) => {
-    const next = originAt(typed);
-    if (next === null) {
-      notice(unanswered(), typed, ELSEWHERE);
-      return;
-    }
-    if (next !== origin) writeAddress(addressFile, next);
-    origin = next;
-    load(`${origin}/`);
+  const following = follow({
+    now: () => performance.now(),
+    open: (at) => {
+      origin = at;
+      load(`${origin}${route}`);
+    },
+    say: (what) => {
+      origin = NOWHERE;
+      leavesNotice = true;
+      load(noticePage(what));
+    },
+  });
+  const look = async () => {
+    const found = await findPage(socket, uid);
+    if (window.isDestroyed()) return;
+    following.found(found);
+    setTimeout(() => void look(), LOOK_EVERY_MS);
   };
 
   page.session.setPermissionRequestHandler((_page, permission, answer, details) => {
@@ -88,12 +95,6 @@ export function openWindow(addressFile: string, spellcheck: boolean): BrowserWin
     return { action: "deny" };
   });
   page.on("will-frame-navigate", (event) => {
-    if (isNotice(page.getURL())) {
-      event.preventDefault();
-      const typed = addressSent(event.url);
-      if (typed !== null) tryAddress(typed);
-      return;
-    }
     // A frame's own first page, which the page wrote into it.
     if (!event.isMainFrame && event.url.startsWith("about:")) return;
     const place = whereTo(event.url, origin);
@@ -105,14 +106,23 @@ export function openWindow(addressFile: string, spellcheck: boolean): BrowserWin
     if (whereTo(event.url, origin) === "window") return;
     event.preventDefault();
     // Whatever sends the window elsewhere isn't Bazhen, which never does.
-    if (event.isMainFrame) notice(unanswered());
+    if (event.isMainFrame) following.failed();
   });
 
   page.on("did-fail-load", (_event, code, _why, _url, isMainFrame) => {
-    if (isMainFrame && code !== ABORTED) notice(unanswered());
+    if (isMainFrame && code !== ABORTED) following.failed();
   });
-  page.on("render-process-gone", () => notice("Bazhen's page stopped working."));
+  page.on("render-process-gone", () => {
+    // Where it was may be what stopped it.
+    route = "/";
+    following.stopped();
+  });
+  const cameTo = (url: string) => {
+    const { origin: at, pathname, search, hash } = new URL(url);
+    if (at === origin) route = `${pathname}${search}${hash}`;
+  };
   page.on("did-navigate", (_event, url) => {
+    cameTo(url);
     if (!leavesNotice || isNotice(url)) return;
     leavesNotice = false;
     // Or going back would leave Bazhen for the notice.
@@ -122,7 +132,9 @@ export function openWindow(addressFile: string, spellcheck: boolean): BrowserWin
   // Electron gives the page's own `window.focus()` no effect, so a click on a notification raises
   // nothing. This is what main sees of one.
   page.on("did-navigate-in-page", (_event, url, isMainFrame) => {
-    if (isMainFrame && !window.isFocused() && new URL(url).pathname === NOTIFIED_ROUTE) {
+    if (!isMainFrame) return;
+    cameTo(url);
+    if (!window.isFocused() && new URL(url).pathname === NOTIFIED_ROUTE) {
       raise(window);
     }
   });
@@ -134,6 +146,6 @@ export function openWindow(addressFile: string, spellcheck: boolean): BrowserWin
     app.setBadgeCount(countIn(title));
   });
 
-  load(`${origin}/`);
+  void look();
   return window;
 }

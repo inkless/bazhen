@@ -1,6 +1,7 @@
-import { join } from "node:path";
+import { tmpdir, userInfo } from "node:os";
 import { type BrowserWindow, Menu, app } from "electron";
 import { manners } from "./platform.ts";
+import { socketPath } from "./socket.ts";
 import { openWindow, raise } from "./window.ts";
 
 /** The launcher entry's file name, which is how a Linux desktop finds the window's name and icon. */
@@ -28,7 +29,10 @@ function hideOnClose(window: BrowserWindow): void {
 }
 
 function start(): void {
-  const window = openWindow(join(app.getPath("userData"), "address.json"), spellcheck);
+  const { uid } = userInfo();
+  const runtimeDir = process.env["XDG_RUNTIME_DIR"];
+  const socket = socketPath({ platform: process.platform, runtimeDir, tmp: tmpdir(), uid });
+  const window = openWindow(socket, uid, spellcheck);
   if (hidesOnClose) hideOnClose(window);
   app.on("second-instance", () => raise(window));
   // On a Mac: a click on the Dock icon, and on a notification.

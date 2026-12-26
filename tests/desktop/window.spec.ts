@@ -1,6 +1,5 @@
 import { readFileSync } from "node:fs";
-import { createServer } from "node:net";
-import { type Desktop, type StandIn, expect, listening, standIn, test } from "./desktop.ts";
+import { type Desktop, type StandIn, expect, standIn, test } from "./desktop.ts";
 
 const servers: StandIn[] = [];
 const serve = async (options?: Parameters<typeof standIn>[0]) => {
@@ -19,7 +18,7 @@ const isShown = ({ app }: Desktop) =>
 const filters = (pid: number) =>
   Number(/^Seccomp_filters:\s*(\d+)$/m.exec(readFileSync(`/proc/${pid}/status`, "utf8"))?.[1]);
 
-const notice = (host: string) => `Bazhen isn't answering at ${host}.`;
+const ABSENT = "Bazhen isn't running on this computer.";
 
 test("shows the daemon's page, with nothing of the program's in it", async ({ desktop }) => {
   const { origin } = await serve();
@@ -89,10 +88,10 @@ test("opens no file, no other program and no page the page made", async ({ deskt
 
 test("follows no redirect to another site", async ({ desktop }) => {
   const other = await serve();
-  const { origin, host } = await serve({ away: `${other.origin}/caught` });
+  const { origin } = await serve({ away: `${other.origin}/caught` });
   const { page } = await desktop.launch(origin);
   await page.evaluate(() => location.assign("/away"));
-  await expect(page.getByRole("heading", { name: notice(host) })).toBeVisible();
+  await expect(page.getByRole("heading", { name: ABSENT })).toBeVisible();
   expect(other.asked).toEqual([]);
 });
 
@@ -144,49 +143,78 @@ test("puts the count in the page's title on its icon, and takes it off", async (
   await expect.poll(running.counts).toEqual([2, 0]);
 });
 
-test("says when nothing answers, and opens Bazhen once it does", async ({ desktop }) => {
-  const gone = await standIn();
-  await gone.close();
-  const { page } = await desktop.launch(gone.origin);
-  await expect(page.getByRole("heading", { name: notice(gone.host) })).toBeVisible();
-  await expect(page.getByRole("textbox", { name: "Address" })).toHaveValue(gone.host);
+test("says when Bazhen isn't running, and opens it once it is", async ({ desktop }) => {
+  const { page } = await desktop.launch();
+  await expect(page.getByRole("heading", { name: ABSENT })).toBeVisible();
+  await expect(page.getByText("bazhen start", { exact: true })).toBeVisible();
 
-  await serve({ port: Number(new URL(gone.origin).port) });
-  await page.getByRole("button", { name: "Try again" }).click();
+  const { origin } = await serve();
+  await desktop.daemon(origin);
   await expect(page.getByRole("heading", { name: "Stand-in" })).toBeVisible();
   expect(await page.evaluate(() => history.length)).toBe(1);
 });
 
-test("says the same of a port forward with nothing behind it", async ({ desktop }) => {
-  const forward = createServer((socket) => socket.destroy());
-  const host = `127.0.0.1:${await listening(forward)}`;
-  const { page } = await desktop.launch(`http://${host}`);
-  await expect(page.getByRole("heading", { name: notice(host) })).toBeVisible();
-  forward.close();
+test("opens nothing that answers on Bazhen's usual port but isn't it", async ({ desktop }) => {
+  const other = await serve({ port: 7900 });
+  const { page } = await desktop.launch();
+  await expect(page.getByRole("heading", { name: ABSENT })).toBeVisible();
+  // Time for the app to look twice more.
+  await page.waitForTimeout(5_000);
+  await expect(page.getByRole("heading", { name: ABSENT })).toBeVisible();
+  expect(other.asked).toEqual([]);
 });
 
-test("takes another address on this computer, and keeps it", async ({ desktop }) => {
-  const gone = await standIn();
-  await gone.close();
-  const { origin, host } = await serve();
-  const { app, page } = await desktop.launch(gone.origin);
-  const address = page.getByRole("textbox", { name: "Address" });
-
-  await address.fill("example.com:7900");
-  await address.press("Enter");
-  await expect(page.getByRole("alert")).toHaveText(
-    "Only an address on this computer works, such as 127.0.0.1:7900.",
-  );
-  await expect(address).toHaveValue("example.com:7900");
-
-  await address.fill(host);
-  await address.press("Enter");
+test("goes along when Bazhen comes back on another port, to where it was", async ({ desktop }) => {
+  const [before, after] = [await serve(), await serve()];
+  const { page } = await desktop.launch(before.origin);
   await expect(page.getByRole("heading", { name: "Stand-in" })).toBeVisible();
-  expect(JSON.parse(desktop.kept())).toEqual({ origin });
+  await page.evaluate(() => history.pushState(null, "", "/tasks?of=me"));
+  await desktop.stopDaemon();
+  await desktop.daemon(after.origin);
+  await expect(page).toHaveURL(`${after.origin}/tasks?of=me`);
+});
 
-  await app.close();
-  const next = await desktop.launch();
-  await expect(next.page.getByRole("heading", { name: "Stand-in" })).toBeVisible();
+test("takes the page away once Bazhen stays gone", async ({ desktop }) => {
+  const { origin } = await serve();
+  const { page } = await desktop.launch(origin);
+  await expect(page.getByRole("heading", { name: "Stand-in" })).toBeVisible();
+  await desktop.stopDaemon();
+  await expect(page.getByRole("heading", { name: ABSENT })).toBeVisible({ timeout: 20_000 });
+});
+
+test("says when Bazhen is too old to tell where its page is", async ({ desktop }) => {
+  const { page } = await desktop.launch("older");
+  await expect(
+    page.getByRole("heading", { name: "Bazhen on this computer is too old for this window." }),
+  ).toBeVisible();
+});
+
+test("lets the notice stand when the page keeps stopping", async ({ desktop }) => {
+  const { origin } = await serve();
+  const { app, page } = await desktop.launch(origin);
+  await expect(page.getByRole("heading", { name: "Stand-in" })).toBeVisible();
+  // Of the window, as Playwright's page ends with its process. While it ends, it has none.
+  const heading = () =>
+    app
+      .evaluate(({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows()[0]?.webContents.executeJavaScript(
+          "document.querySelector('h1').innerText",
+        ),
+      )
+      .catch(() => "none");
+  const crash = () =>
+    app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0]?.webContents.forcefullyCrashRenderer(),
+    );
+  const says = (what: string) => expect.poll(heading, { intervals: [100] }).toBe(what);
+  await crash();
+  await says("Bazhen's page stopped working.");
+  await says("Stand-in");
+  await crash();
+  await says("Bazhen's page keeps stopping.");
+  // Time for the app to look twice more.
+  await new Promise((resolve) => setTimeout(resolve, 5_000));
+  expect(await heading()).toBe("Bazhen's page keeps stopping.");
 });
 
 test("brings the running window up when it is started again", async ({ desktop }) => {

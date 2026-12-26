@@ -338,7 +338,8 @@ either: Settings says so, and a change lasts until the page reloads.
 The daemon listens on `127.0.0.1` only and never terminates TLS. It doesn't serve the LAN itself,
 and refuses `web.listen = "lan"` ([docs/lan.md](docs/lan.md)). To open it from another machine,
 forward a port to it over SSH, through Tailscale or another VPN when the machines aren't on one
-network: [docs/remote.md](docs/remote.md) needs no proxy or external origin.
+network: [docs/remote.md](docs/remote.md) needs no proxy or external origin. Another machine's
+Bazhen opens in a browser only: the desktop window shows the one on its own computer.
 
 To open it from a phone, bring your own route to that port that runs on this machine, such as a
 local reverse proxy: a proxy on another host can't reach a loopback port.

@@ -251,10 +251,14 @@ desktop app's notifications follow the same rule, and only one of the two notifi
 the rest of this section is _(planned)_. It is a main process alone, with no preload, no bridge
 and no message from the page:
 
-- It opens `http://127.0.0.1:7900/`, or the address it was last given, which it takes only on this
-  computer. When nothing answers there it says so, with Try again and a field for the address. It
-  neither proves the daemon nor starts it, so whatever listens on that port is what it shows, as in
-  a browser tab.
+- It finds the daemon by its Unix socket, at the default place alone, and only a socket that is the
+  person's own. `/v1/health` over it names the page (`page`), whatever its port. The app tries no
+  port, and neither shows nor keeps an address. It asks every two seconds, so it opens Bazhen once
+  it runs, and goes along to another port, where it opens the same route.
+- When nothing answers on the socket it says that Bazhen isn't running on this computer and how to
+  start it, and does nothing else. A page that was open stays for ten seconds first, longer than a
+  restart takes. It doesn't start the daemon, nor ask the port to prove itself.
+- It opens no other computer's Bazhen, also not through a forwarded port: that is for a browser.
 - The page runs in Chromium's sandbox, in an isolated context, held to that origin. Links and pages
   elsewhere go to the browser, http(s) only, and a redirect elsewhere is refused. The page may
   notify and write to the clipboard, and is refused every other permission.
@@ -295,8 +299,8 @@ desktop app opens `http://127.0.0.1:<port>/`. The page's version is the daemon's
 on disk to tamper with, and the page is same-origin with the API, as a tab is. A daemon built in a
 checkout serves the checkout's build for development.
 
-**Proving and starting the daemon** _(planned; today neither the socket nor `/v1/health`'s
-`HealthResponse` carries an instance id or the port)_. The app asks the daemon over its owner-only Unix socket for
+**Proving and starting the daemon** _(planned; today `/v1/health` names the page's address but
+carries no instance id)_. The app asks the daemon over its owner-only Unix socket for
 its port and an instance id, and loads the page only when `/v1/health` over TCP answers the same
 id, before every load, reload and navigation: while the daemon is down any process can listen on
 its port, and this keeps a stranger's page from the bridge and every key. If nothing answers, the

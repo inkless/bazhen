@@ -1,7 +1,6 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { type Server, createServer } from "node:http";
-import type { Server as NetServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -59,7 +58,7 @@ export async function standIn(options: { port?: number; away?: string } = {}): P
   };
 }
 
-export async function listening(server: NetServer, port = 0) {
+async function listening(server: Server, port: number) {
   await new Promise<void>((resolve) => server.listen(port, "127.0.0.1", resolve));
   const address = server.address();
   if (address === null || typeof address === "string") throw new Error("the server has no port");
@@ -101,12 +100,14 @@ export interface Desktop {
 
 /** Starts the app and tells of its windows, in a home of the test's own. */
 export interface Launcher {
-  /** Starts the app, with `origin` as the address it kept, or none. */
-  launch(origin?: string): Promise<Desktop>;
+  /** Starts the app, beside a daemon whose page is at `page`, or none. */
+  launch(page?: string): Promise<Desktop>;
+  /** Has a daemon run whose page is at `page`, in place of one before it; "older" names no page. */
+  daemon(page: string): Promise<void>;
+  /** Stops that daemon. */
+  stopDaemon(): Promise<void>;
   /** Starts the app once more beside the running one and waits for that start to end. */
   again(): { readonly status: number | null; readonly said: string };
-  /** The address the app keeps for its next start. */
-  kept(): string;
 }
 
 type Recorded = { opened: string[]; counts: number[] };
@@ -122,23 +123,39 @@ export const test = playwrightTest.extend<DesktopOptions & { desktop: Launcher }
   session: ["x11", { option: true }],
   desktop: async ({ session }, use) => {
     const home = mkdtempSync(join(tmpdir(), "bazhen-desktop-"));
-    const addressFile = join(home, "config", "Bazhen", "address.json");
+    const run = join(home, "run");
+    mkdirSync(join(run, "bazhen"), { recursive: true });
+    let health = "";
+    let daemon: Server | null = null;
+    const startDaemon = async (page: string) => {
+      health = JSON.stringify({ status: "ok", protocolId: "a", ...(page !== "older" && { page }) });
+      if (daemon !== null) return;
+      const started = createServer((_asked, answer) => answer.end(health));
+      daemon = started;
+      await new Promise<void>((resolve) => {
+        started.listen(join(run, "bazhen", "bazhen.sock"), resolve);
+      });
+    };
+    const stopDaemon = async () => {
+      if (daemon !== null) await closed(daemon);
+      daemon = null;
+    };
     const env = {
       ...displayOf(session),
       HOME: home,
       LANG: "C.UTF-8",
       PATH: process.env["PATH"] ?? "",
       XDG_CONFIG_HOME: join(home, "config"),
-      XDG_RUNTIME_DIR: process.env["XDG_RUNTIME_DIR"] ?? "",
+      // The test's own, as the daemon's socket is in it.
+      XDG_RUNTIME_DIR: run,
       XDG_SESSION_TYPE: session,
     };
     const started: ElectronApplication[] = [];
     await use({
-      async launch(origin) {
-        if (origin !== undefined) {
-          mkdirSync(join(home, "config", "Bazhen"), { recursive: true });
-          writeFileSync(addressFile, JSON.stringify({ origin }));
-        }
+      daemon: startDaemon,
+      stopDaemon,
+      async launch(page) {
+        if (page !== undefined) await startDaemon(page);
         const app = await _electron.launch({
           executablePath: PROGRAM,
           args: [APP],
@@ -148,17 +165,18 @@ export const test = playwrightTest.extend<DesktopOptions & { desktop: Launcher }
           env,
         });
         started.push(app);
-        const page = await app.firstWindow();
-        return desktop(app, page);
+        const window = await app.firstWindow();
+        if (page?.startsWith("http:") === true) await window.waitForURL(`${page}/`);
+        return desktop(app, window);
       },
       again() {
         const { status, stderr, error } = spawnSync(PROGRAM, [APP], { env, encoding: "utf8" });
         if (error !== undefined) throw error;
         return { status, said: stderr };
       },
-      kept: () => readFileSync(addressFile, "utf8"),
     });
     for (const app of started) await app.close();
+    await stopDaemon();
     rmSync(home, { recursive: true, force: true });
   },
 });
@@ -195,5 +213,7 @@ async function desktop(app: ElectronApplication, page: Page): Promise<Desktop> {
 function displayOf(session: DesktopOptions["session"]): Record<string, string> {
   const name = process.env[session === "x11" ? "BAZHEN_TEST_X11" : "BAZHEN_TEST_WAYLAND"];
   if (name === undefined) throw new Error(`no ${session} display was started`);
-  return session === "x11" ? { DISPLAY: `:${name}` } : { WAYLAND_DISPLAY: name };
+  if (session === "x11") return { DISPLAY: `:${name}` };
+  // By its path, as the app's runtime folder is another.
+  return { WAYLAND_DISPLAY: join(process.env["XDG_RUNTIME_DIR"] ?? "", name) };
 }
