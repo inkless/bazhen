@@ -201,12 +201,12 @@ A worktree is the git worktree the agents of one task work in, on the branch of 
 create makes the task one more, of the repository <folder> is in, for a change there, and says where
 it is; the one the task has of it, if it has. An agent's is of its own task unless --task names one.
 list shows each and why it can't go yet, if it can't. remove takes the task's away, and the branch
-with each, where nothing would be lost: no agent of the task is open, no change in it isn't
-committed, and the repository's main branch has every commit. Files git ignores go with it, and it
-doesn't say so, an .env an agent wrote there too; only those .worktreeinclude names keep it, while
-they differ from the ones in the repository's own folder.
---force, for a person alone, takes away what is in it too; a branch with commits that main doesn't
-have still stays.";
+with each, where nothing would be lost: no agent of the task is open and no shell in any of them, no
+change in it isn't committed, and the repository's main branch has every commit. Files git ignores
+go with it, and it doesn't say so, an .env an agent wrote there too; only those .worktreeinclude
+names keep it, while they differ from the ones in the repository's own folder.
+--force, for a person alone, takes away what is in it too, though not while such an agent or shell is
+open; a branch with commits that main doesn't have still stays.";
 
 pub(crate) const EVENTS_USAGE: &str = "usage:
   bazhen events follow [--after <event>] [--json]
