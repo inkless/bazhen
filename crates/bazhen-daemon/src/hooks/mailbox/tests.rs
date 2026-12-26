@@ -676,6 +676,33 @@ fn mails_the_agent_its_reminder_as_its_memory_fills_up_and_once_it_was_shortened
 }
 
 #[test]
+fn reminds_an_agent_told_none_of_bazhens_words_of_nothing() {
+    let mut f = fixture(long());
+    f.shared =
+        f.shared
+            .clone()
+            .with_reminders(crate::testing::reminders(crate::testing::reminding(
+                RemindAt::Percent(26),
+            )));
+    rusqlite::Connection::open(f.dir.path().join("bazhen.db"))
+        .unwrap()
+        .execute(
+            "UPDATE agent_prompts SET told = 0 WHERE agent_id = ?",
+            [f.agent.as_str()],
+        )
+        .map(|changed| assert_eq!(changed, 1))
+        .unwrap();
+    f.post("UserPromptSubmit", &prompt("go", "p-1"));
+    f.post("statusline", &status_line("session-1", 260));
+    let folded = f.post("PostToolUse", &tool_done("p-1"));
+    let mail = rusqlite::Connection::open(f.dir.path().join("bazhen.db")).unwrap();
+    let sent: i64 = mail
+        .query_row("SELECT count(*) FROM mailbox", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!((sent, folded.stdout.contains("write it down")), (0, false));
+}
+
+#[test]
 fn says_what_of_an_agents_takes_its_mail_through_each_turn_and_nothing_once_it_closes() {
     let f = fixture(long());
     let mailbox = &f.shared.hooks.mailbox;

@@ -48,7 +48,10 @@ pub(super) fn on(f: &Fixture, task: &str) -> Vec<(AgentId, String)> {
         .assignments
         .into_iter()
         .filter(|a| a.state == AssignmentState::Active)
-        .map(|a| (a.agent_id, a.preset.unwrap().as_str().to_owned()))
+        .map(|a| {
+            let preset = a.preset.map(|p| p.as_str().to_owned());
+            (a.agent_id, preset.unwrap_or_default())
+        })
         .collect()
 }
 
@@ -418,7 +421,7 @@ fn holds_what_to_change_to_a_task_note_s_rules_or_goes_without_and_never_shows_i
 }
 
 #[test]
-fn gives_a_task_held_in_a_role_nothing_defines_now_as_a_worker_s_and_answers_so() {
+fn gives_a_task_back_on_no_preset_when_nothing_defines_the_one_it_was_held_in() {
     let f = fixture();
     let task = made(&f, "c", "b");
     let id = granted_id(&assign_as(&f, None, &task, "a", f.to.as_str(), "lead"));
@@ -430,11 +433,7 @@ fn gives_a_task_held_in_a_role_nothing_defines_now_as_a_worker_s_and_answers_so(
     let answer = reopen_as(&f, None, &task, "r", json!({}));
     assert_eq!(
         (answer.0, &answer.1["preset"], on(&f, &task)),
-        (
-            200,
-            &json!("worker"),
-            vec![(f.to.clone(), "worker".to_owned())]
-        )
+        (200, &Value::Null, vec![(f.to.clone(), String::new())])
     );
 }
 

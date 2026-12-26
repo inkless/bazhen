@@ -11,7 +11,10 @@
       "type": "string"
     },
     "preset": {
-      "type": "string"
+      "type": [
+        "string",
+        "null"
+      ]
     },
     "shortId": {
       "anyOf": [

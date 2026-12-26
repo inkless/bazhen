@@ -467,7 +467,6 @@ fleet = "the fleet: its prompt, and agents seen as a team on tasks"
   "BUILTIN_PRESETS",
   "CreateTaskRequest",
   "CreateTaskResponse",
-  "DEFAULT_PRESET",
   "delegated_from",
   "EscalateRequest",
   "EscalateResponse",
@@ -572,7 +571,6 @@ presets = { was = "roles", why = "roles are presets now" }
 
 [WORKFLOW_RENAMED.bazhen-protocol]
 BUILTIN_PRESETS = { was = "BUILTIN_ROLES", why = "roles are presets now" }
-DEFAULT_PRESET = { was = "DEFAULT_ROLE", why = "roles are presets now" }
 Preset = { was = "Role", why = "roles are presets now" }
 preset = { was = "role", why = "roles are presets now" }
 PresetDefinition = { was = "RoleDefinition", why = "roles are presets now" }

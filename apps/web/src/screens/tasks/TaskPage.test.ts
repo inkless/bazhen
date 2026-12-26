@@ -470,6 +470,27 @@ describe("TaskPage", () => {
     expect(texts(".task-line-says")).toEqual(["worker, finished its part", "worker"]);
   });
 
+  it("says no preset of an agent that has none, on it now or before", () => {
+    const past = [
+      { ...pastRow(2, "completed"), preset: null },
+      { ...pastRow(3, null), preset: null },
+    ];
+    const { section, texts } = page(readTask({ holders: [holderRow(1, null)], past }));
+    expect([
+      section("Agents").links.map(([name]) => name),
+      texts(".task-agent-who > span"),
+      texts(".task-line-says"),
+    ]).toEqual([
+      [
+        "agent lark-1, needs you",
+        "An agent that isn't listed, finished its part",
+        "An agent that isn't listed",
+      ],
+      [],
+      ["finished its part"],
+    ]);
+  });
+
   it("lists its subtasks, each a link with its state as a word beside it", () => {
     const subtasks = [subtaskRow(2), subtaskRow(3, { state: "cancelled" })];
     const { section, texts } = page(readTask({ subtasks }));

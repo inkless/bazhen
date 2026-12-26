@@ -210,6 +210,16 @@ async fn launch(shared: &Shared, agent: &AgentId) -> Result<Option<AgentLaunch>,
         .map_err(|_| "its launch couldn't be read")
 }
 
+async fn told_words(shared: &Shared, agent: &AgentId) -> Result<bool, &'static str> {
+    let id = agent.as_str().to_owned();
+    shared
+        .store
+        .run(move |store| store.reads().told_words(&id))
+        .await
+        .map_err(|_| "the store ran no read")?
+        .map_err(|_| "its launch couldn't be read")
+}
+
 /// Where a reminder goes.
 pub(crate) enum Over<'a> {
     /// The agent's mail.
@@ -293,11 +303,15 @@ async fn reminder(
     over: &Over<'_>,
 ) -> Result<Option<Reminder>, String> {
     let launch = launch(shared, agent).await?;
-    let Some(launch) = launch.filter(|launch| over.reaches(launch.external_ref.as_ref())) else {
+    if !launch.is_some_and(|launch| over.reaches(launch.external_ref.as_ref())) {
         return Ok(None);
-    };
+    }
+    // The words speak of Bazhen's own, so one told none of those is reminded of nothing.
+    if !told_words(shared, agent).await? {
+        return Ok(None);
+    }
     let reminds = shared.reminders.reminds.clone();
-    tokio::task::spawn_blocking(move || reminds.now(&launch.labels, moment))
+    tokio::task::spawn_blocking(move || reminds.now(moment))
         .await
         .map_err(|err| crate::joined::said(&err))
 }

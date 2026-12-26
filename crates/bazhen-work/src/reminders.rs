@@ -1,4 +1,4 @@
-//! What an agent launched from a preset is reminded of as its memory fills up and is shortened: Bazhen's
+//! What an agent told Bazhen's words is reminded of as its memory fills up and is shortened: Bazhen's
 //! own words, or the user's, from two files of the config folder, read again at each sending. A
 //! blank file turns its reminder off.
 
@@ -8,8 +8,6 @@ use bazhen_client::{Unread, errno_name, read_regular};
 use bazhen_daemon::layer::{MemoryMoment, Reminder, Reminds};
 use bazhen_protocol::presets::{ReminderText, Reminders};
 use bazhen_work_config::reminders;
-
-use crate::presets::preset_of;
 
 const NEARLY_FULL: &str = "reminders/nearly-full.md";
 const SHORTENED: &str = "reminders/shortened.md";
@@ -21,11 +19,10 @@ const MAX_CHARS: usize = 8_000;
 /// The most bytes that many characters take.
 const MAX_BYTES: u64 = 4 * 8_000;
 
-/// What reminds the agents launched from a preset from the config folder `config`.
+/// What reminds agents from the config folder `config`.
 pub(crate) fn reminds(config: &Path) -> Reminds {
     let config = config.to_owned();
-    Reminds::new(move |labels, moment| {
-        preset_of(labels)?;
+    Reminds::new(move |moment| {
         let (name, text) = at(&config, moment);
         match text {
             Ok(text) => text.map(|text| Reminder { text, name }),
@@ -46,7 +43,7 @@ fn at(config: &Path, moment: MemoryMoment) -> (&'static str, Result<Option<Strin
     (name, read(&config.join(name), shipped))
 }
 
-/// What an agent launched from a preset would be sent now at each moment.
+/// What an agent told Bazhen's words would be sent now at each moment.
 pub(crate) fn texts(config: &Path) -> Reminders {
     let text = |moment| match at(config, moment).1 {
         Ok(Some(text)) => ReminderText::Sent { text },
@@ -81,14 +78,10 @@ fn read(path: &Path, shipped: &str) -> Result<Option<String>, String> {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
     use std::fs;
     use std::path::PathBuf;
 
-    use bazhen_protocol::names::Preset;
-
     use super::*;
-    use crate::presets::preset_labels;
 
     /// A config folder of the test's own, removed when it is dropped, whether the test passed or
     /// not.
@@ -112,16 +105,15 @@ mod tests {
             fs::write(self.0.join(name), text).unwrap();
         }
 
-        /// What an agent from a preset is reminded of at `moment`.
+        /// The reminder at `moment`.
         fn reminder(&self, moment: MemoryMoment) -> Option<String> {
-            let labels = preset_labels(&Preset::parse("anything").unwrap()).unwrap();
-            let reminder = reminds(&self.0).now(&labels, moment)?;
+            let reminder = reminds(&self.0).now(moment)?;
             Some(reminder.text)
         }
     }
 
     #[test]
-    fn gives_an_agent_in_a_role_each_moments_file_as_it_is_now_and_a_plain_agent_none() {
+    fn gives_each_moments_file_as_it_is_now() {
         let folder = Folder::new("moments");
         folder.write(NEARLY_FULL, "Write it down.\n");
         folder.write(SHORTENED, "Read it again.\n");
@@ -129,16 +121,14 @@ mod tests {
         let first = both.map(|moment| folder.reminder(moment));
         folder.write(SHORTENED, "Read it twice.\n");
         let edited = folder.reminder(MemoryMoment::Shortened);
-        let plain = both.map(|moment| reminds(&folder.0).now(&BTreeMap::new(), moment));
         assert_eq!(
-            (first, edited, plain),
+            (first, edited),
             (
                 [
                     Some("Write it down.\n".to_owned()),
                     Some("Read it again.\n".to_owned())
                 ],
-                Some("Read it twice.\n".to_owned()),
-                [None, None]
+                Some("Read it twice.\n".to_owned())
             )
         );
     }

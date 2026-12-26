@@ -761,7 +761,8 @@ struct Reopen {
 struct Starting {
     idempotency_key: String,
     harness: agents::HarnessId,
-    preset: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    preset: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     cwd: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -1481,6 +1481,7 @@ impl Agents {
             move |w: &StoreWriter<'_>| -> Result<Result<(Recorded, T), Replayed>, Refusal<E>> {
                 let agent = launch.agent.clone();
                 let labels = launch.labels.clone();
+                let untold = asked.instructions == Some(LaunchInstructions::None);
                 let (recorded, also) =
                     match record(w, &key, asked, launch, &budget, &prompts, naming)? {
                         Ok(recorded) => recorded,
@@ -1488,6 +1489,9 @@ impl Agents {
                     };
                 w.give_prompt(agent.as_str(), &recorded.prompt.text)
                     .map_err(AgentError::from)?;
+                if untold {
+                    w.told_nothing(agent.as_str()).map_err(AgentError::from)?;
+                }
                 w.label_launched(agent.as_str(), &labels)
                     .map_err(|err| match err {
                         LabelRefused::TooLong => AgentError::Invalid(err.to_string()),
@@ -3026,6 +3030,27 @@ pub(crate) mod tests {
                 ),
                 Vec::<String>::new()
             )
+        );
+    }
+
+    #[test]
+    fn keeps_that_an_agent_launched_on_no_instructions_was_told_nothing() {
+        let f = setup();
+        let told = |key: &str, instructions| {
+            let asked = LaunchAgentRequest {
+                instructions,
+                ..request(key)
+            };
+            let agent = runtime().block_on(f.launch(asked)).unwrap().agent_id;
+            let reads = f.store.reader().unwrap();
+            reads.reads().told_words(agent.as_str()).unwrap()
+        };
+        assert_eq!(
+            [
+                told("k-1", None),
+                told("k-2", Some(LaunchInstructions::None))
+            ],
+            [true, false]
         );
     }
 

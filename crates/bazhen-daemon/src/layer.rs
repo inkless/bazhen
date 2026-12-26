@@ -704,38 +704,29 @@ impl fmt::Debug for Reminder {
     }
 }
 
-/// What gives an agent's reminder at a moment of its memory, given its labels, or none. Taking it
-/// may read files, so the core takes it off the async threads, once per moment.
+/// What gives the reminder at a moment of an agent's memory, or none: of an agent the core told
+/// its words. Taking it may read files, so the core takes it off the async threads, once per
+/// moment.
 #[derive(Clone)]
 pub struct Reminds(Arc<Reminding>);
 
-/// The reminder, given an agent's labels and the moment.
-type Reminding =
-    dyn Fn(&BTreeMap<LabelWord, LabelWord>, MemoryMoment) -> Option<Reminder> + Send + Sync;
+/// The reminder, given the moment.
+type Reminding = dyn Fn(MemoryMoment) -> Option<Reminder> + Send + Sync;
 
 impl Reminds {
-    pub fn new(
-        now: impl Fn(&BTreeMap<LabelWord, LabelWord>, MemoryMoment) -> Option<Reminder>
-        + Send
-        + Sync
-        + 'static,
-    ) -> Self {
+    pub fn new(now: impl Fn(MemoryMoment) -> Option<Reminder> + Send + Sync + 'static) -> Self {
         Self(Arc::new(now))
     }
 
     /// No reminder, for a daemon no layer gives one.
     pub(crate) fn nothing() -> Self {
-        Self::new(|_, _| None)
+        Self::new(|_| None)
     }
 
-    /// The reminder in force now at `moment`, for an agent labelled `labels`.
+    /// The reminder in force now at `moment`.
     #[must_use]
-    pub fn now(
-        &self,
-        labels: &BTreeMap<LabelWord, LabelWord>,
-        moment: MemoryMoment,
-    ) -> Option<Reminder> {
-        (self.0)(labels, moment)
+    pub fn now(&self, moment: MemoryMoment) -> Option<Reminder> {
+        (self.0)(moment)
     }
 }
 
@@ -3306,7 +3297,7 @@ mod tests {
     fn reminds_agents_from_the_config_folder_through_the_one_layer_that_gives_it() {
         fn giving(config: &Path) -> Reminds {
             let text = config.display().to_string();
-            Reminds::new(move |_, _| {
+            Reminds::new(move |_| {
                 let text = text.clone();
                 Some(Reminder { text, name: "a.md" })
             })
@@ -3319,7 +3310,7 @@ mod tests {
         }
         let read = |layers: &[Layer]| {
             let given = reminds(layers, Path::new("/config"))?;
-            let given = given.and_then(|r| r.now(&BTreeMap::new(), MemoryMoment::Shortened));
+            let given = given.and_then(|r| r.now(MemoryMoment::Shortened));
             Ok(given.map(|reminder| reminder.text))
         };
         assert_eq!(

@@ -117,7 +117,7 @@ fn create_reads_a_brief_file_and_starts_an_agent_under_a_parent_saying_its_name(
 /// A person's new agent starts where they run the command, an agent's where the daemon knows that
 /// agent to be; `--dir` is from where the command runs for both.
 #[test]
-fn start_asks_for_a_worker_unless_told_in_the_directory_of_whoever_asks() -> Res<()> {
+fn start_asks_for_no_preset_unless_told_in_the_directory_of_whoever_asks() -> Res<()> {
     let s = Scene::new()?;
     let answer = starts(&s, None)?;
     s.daemon
@@ -151,10 +151,10 @@ fn start_asks_for_a_worker_unless_told_in_the_directory_of_whoever_asks() -> Res
     assert_eq!(
         bodies,
         [
-            json!({ "idempotencyKey": KEY, "harness": "codex", "preset": "worker", "cwd": s.dir }),
-            json!({ "idempotencyKey": KEY, "harness": "codex", "preset": "worker" }),
+            json!({ "idempotencyKey": KEY, "harness": "codex", "cwd": s.dir }),
+            json!({ "idempotencyKey": KEY, "harness": "codex" }),
             json!({ "idempotencyKey": KEY, "harness": "codex", "preset": "reviewer", "cwd": s.dir.join("work") }),
-            json!({ "idempotencyKey": KEY, "harness": "codex", "preset": "worker", "cwd": "~/proj", "launcher": "gateway" }),
+            json!({ "idempotencyKey": KEY, "harness": "codex", "cwd": "~/proj", "launcher": "gateway" }),
         ]
     );
     Ok(())

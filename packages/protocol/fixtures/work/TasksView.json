@@ -204,7 +204,7 @@
             "holders": [
               {
                 "agentId": "agent_01a29b14fb5f740a94032adf71c37177",
-                "preset": "worker"
+                "preset": null
               }
             ],
             "id": "task_01a29b14fb617e3f8a7c9e1b3d5f7a9c",
@@ -527,7 +527,7 @@
             "holders": [
               {
                 "agentId": "agent_01a29b14fb5f740a94032adf71c37177",
-                "preset": "worker"
+                "preset": null
               }
             ],
             "id": "task_01a29b14fb617e3f8a7c9e1b3d5f7a9c",
