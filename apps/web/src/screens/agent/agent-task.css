@@ -9,6 +9,11 @@
   block-size: 100%;
 }
 
+/* However wide Details are, all their room is the file's: its name and Outline open the lists. */
+.agent-file > .reader {
+  container-name: none;
+}
+
 .agent-task {
   display: flex;
   flex-direction: column;

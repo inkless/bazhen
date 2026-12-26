@@ -1715,3 +1715,43 @@ pre {
   letter-spacing: var(--typography-body-strong-letter-spacing);
   color: var(--color-tone-danger-fg);
 }
+
+/* Over the region's own border, and wider than it, as a pointer needs. */
+.resize-edge {
+  position: absolute;
+  z-index: 1;
+  inset-block: 0;
+  inset-inline-start: -4px;
+  inline-size: 9px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+/* While it is dragged, all of the page is the edge: a frame under the pointer would take its moves. */
+.resize-edge[data-moving]::before {
+  position: fixed;
+  inset: 0;
+  content: "";
+}
+
+.resize-edge-line {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 3px;
+  inline-size: var(--focus-ring-width);
+}
+
+.resize-edge:hover > .resize-edge-line {
+  background: var(--color-border-strong);
+}
+
+/* It goes over a dark terminal and a light page alike. */
+.resize-edge[data-moving] > .resize-edge-line {
+  background: var(--color-tone-accent-solid);
+}
+
+@media (forced-colors: active) {
+  .resize-edge:is(:hover, [data-moving]) > .resize-edge-line {
+    background: Highlight;
+  }
+}

@@ -8,6 +8,7 @@ import { fakeHost } from "../host/host.fixture.ts";
 import { HostContext } from "../host/hooks.ts";
 import { useBeginning } from "./beginning.ts";
 import { DetailsButton } from "./DetailsButton.tsx";
+import { DeviceContext, createDeviceStore, windowPage } from "./device-settings.ts";
 import { programRow, programsBody } from "../subjects/programs.fixture.ts";
 import { fakeSubjects, wireId } from "../subjects/subjects.fixture.ts";
 import { LeaveDetails } from "./frame.ts";
@@ -100,6 +101,7 @@ function openShell(
   rail?: ReactNode,
   startAgent?: ShellProps["startAgent"],
   newProject?: ShellProps["newProject"],
+  { host } = fakeHost(),
 ) {
   window.history.replaceState(null, "", path);
   const entries = window.history.length;
@@ -114,7 +116,16 @@ function openShell(
     null,
     createElement(Shell, { screens, rail, startAgent, newProject }),
   );
-  act(() => root.render(createElement(HostContext, { value: fakeHost().host }, page)));
+  const device = createDeviceStore({ storage: host.storage, ...windowPage(window) });
+  act(() =>
+    root.render(
+      createElement(
+        HostContext,
+        { value: host },
+        createElement(DeviceContext, { value: device }, page),
+      ),
+    ),
+  );
   /** What the centre shows: the screen's, or the shell's own not-found state. */
   const centre = () =>
     (container.querySelector("main output") ?? container.querySelector("main .empty-state"))
@@ -231,6 +242,83 @@ describe("the shell", () => {
     act(() => resize(390, 844));
     seen.push(centre());
     expect(seen).toEqual(["large", "compact"]);
+  });
+});
+
+/** A press of an arrow on the edge of Details, let go after `times` of it. */
+function pressEdge(key: string, times: number) {
+  const edge = document.querySelector<HTMLElement>("[role=separator]");
+  const tell = (type: string) =>
+    act(() => void edge?.dispatchEvent(new KeyboardEvent(type, { key, bubbles: true })));
+  for (let n = 0; n < times; n += 1) tell("keydown");
+  tell("keyup");
+}
+
+/** How wide Details are drawn. */
+const detailsWidth = () =>
+  document.querySelector<HTMLElement>(".bz-shell")?.style.getPropertyValue("--details-width");
+
+/** How wide its edge says they can be. */
+const widest = () => document.querySelector("[role=separator]")?.getAttribute("aria-valuemax");
+
+describe("the edge of Details", () => {
+  it("resizes them for every screen, and for the next time on this device", () => {
+    resize(1600, 900);
+    const kept = fakeHost();
+    const { container } = openShell("/tasks", SCREENS, undefined, undefined, undefined, kept);
+    pressEdge("ArrowLeft", 2);
+    act(() => navigate({ name: "settings" }));
+    const elsewhere = detailsWidth();
+    container.remove();
+    openShell("/tasks", SCREENS, undefined, undefined, undefined, kept);
+    expect([elsewhere, kept.host.storage.read("bazhen.detailsWidth"), detailsWidth()]).toEqual([
+      "404px",
+      "404",
+      "404px",
+    ]);
+  });
+
+  it("gives way in a narrow window and is as it was in a wide one again", () => {
+    resize(2200, 1200);
+    openShell("/tasks");
+    pressEdge("ArrowLeft", 20);
+    const seen = [detailsWidth()];
+    for (const width of [1400, 1200, 2200]) {
+      act(() => resize(width, 1200));
+      seen.push(detailsWidth());
+    }
+    expect(seen).toEqual(["692px", "514px", "372px", "692px"]);
+  });
+
+  it("has the rail's room too on a screen that goes without the rail", () => {
+    resize(1400, 900);
+    const bare: Screen = { centre: named, details: named, noRail: true };
+    openShell("/tasks", { ...SCREENS, settings: bare });
+    const before = widest();
+    act(() => navigate({ name: "settings" }));
+    expect([before, widest()]).toEqual(["514", "854"]);
+  });
+
+  it("goes back to the usual width on a double click, and forgets the other", () => {
+    resize(1600, 900);
+    const kept = fakeHost();
+    openShell("/tasks", SCREENS, undefined, undefined, undefined, kept);
+    pressEdge("ArrowLeft", 2);
+    const edge = document.querySelector("[role=separator]");
+    act(() => void edge?.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })));
+    expect([detailsWidth(), kept.host.storage.read("bazhen.detailsWidth")]).toEqual([
+      "372px",
+      null,
+    ]);
+  });
+
+  it("is only where Details are a panel", () => {
+    openShell("/tasks");
+    const counts = [1600, 1000, 390].map((width) => {
+      act(() => resize(width, 900));
+      return document.querySelectorAll("[role=separator]").length;
+    });
+    expect(counts).toEqual([1, 0, 0]);
   });
 });
 
