@@ -27,6 +27,8 @@ async function expectSandboxed(running: Desktop) {
 }
 
 const ABSENT = "Bazhen isn't running on this computer.";
+/** Each session's own scale. A window on Wayland has 1 at first, until the desktop tells it. */
+const SCALE = { x11: 1, wayland: 1.5 };
 
 test("shows the daemon's page, with nothing of the program's in it", async ({ desktop }) => {
   const { origin } = await serve();
@@ -55,9 +57,7 @@ test("draws for the system it is started in, sharp at a fractional scale", async
   const platform = await app.evaluate(({ app: electronApp }) =>
     electronApp.commandLine.getSwitchValue("ozone-platform"),
   );
-  await expect
-    .poll(() => page.evaluate(() => window.devicePixelRatio))
-    .toBe({ x11: 1, wayland: 1.5 }[session]);
+  await expect.poll(() => page.evaluate(() => window.devicePixelRatio)).toBe(SCALE[session]);
   expect(platform).toBe(session);
 });
 
@@ -151,18 +151,18 @@ async function pressed({ app, page }: Desktop, ...keys: string[]) {
 
 test("zooms the page on Ctrl with + and -, keeps it for the next start, and undoes it on 0", async ({
   desktop,
+  session,
 }) => {
   const { origin } = await serve();
   const first = await desktop.launch(origin);
-  const plain = await first.page.evaluate(() => devicePixelRatio);
-  const near = (levels: number) => plain * 1.2 ** levels;
+  const near = (levels: number) => SCALE[session] * 1.2 ** levels;
   await expect.poll(await pressed(first, "=", "=", "=", "-")).toBeCloseTo(near(1), 2);
   expect(await first.page.evaluate(() => globalThis.keys)).toEqual([]);
   await first.app.close();
 
   const second = await desktop.launch();
   await expect.poll(await pressed(second)).toBeCloseTo(near(1), 2);
-  await expect.poll(await pressed(second, "0")).toBeCloseTo(plain, 2);
+  await expect.poll(await pressed(second, "0")).toBeCloseTo(near(0), 2);
 });
 
 test("puts the count in the page's title on its icon, and takes it off", async ({ desktop }) => {
