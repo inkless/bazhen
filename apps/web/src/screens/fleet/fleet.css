@@ -170,11 +170,12 @@
   overflow-wrap: anywhere;
 }
 
+/* One row. Where it is short of room the project gives way first, then the role, and the model only
+   once both are gone: each shrinks so much more readily than the next that the next stays whole. */
 .agent-line-foot {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-4) var(--space-8);
+  gap: var(--space-8);
   padding-inline-start: var(--space-20);
   color: var(--color-text-muted);
   font: var(--typography-caption);
@@ -182,13 +183,68 @@
 }
 
 .agent-line-word {
+  flex: none;
   color: var(--tone-fg);
   font: var(--typography-caption-bold);
   letter-spacing: var(--typography-caption-bold-letter-spacing);
 }
 
-.agent-line-context {
+.agent-line-sub {
+  display: flex;
+  flex: 0 10000000 auto;
+  min-width: 0;
+}
+
+/* The project or the role. In less room than a few letters take, what it holds wraps onto a second
+   row, which is hidden, so it goes whole, dot and all. The first row is what it wraps from. */
+.agent-line-part {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  overflow: hidden;
+  min-width: 0;
+  height: 1lh;
+}
+
+.agent-line-part[data-first-cut] {
+  flex-shrink: 100000;
+}
+
+.agent-line-part::before {
+  width: 0.02px;
+  height: 1lh;
+  content: "";
+}
+
+.agent-line-part > span {
+  display: flex;
+  flex: 1 1 5ch;
+  min-width: 0;
+  max-width: max-content;
+}
+
+.agent-line-part > span > span,
+.agent-line-model {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
+.agent-line-part .agent-line-dot {
+  flex: none;
+}
+
+.agent-line-figures {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-width: 0;
   margin-inline-start: auto;
+}
+
+.agent-line-context {
+  flex: none;
 }
 
 @media (forced-colors: active) {

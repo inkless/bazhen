@@ -35,7 +35,7 @@ pub use agent::{
 };
 pub use agent_list::{
     AGENT_LIST, AgentListArgs, AgentListFields, AgentListGroup, AgentListHeadline, AgentListLists,
-    AgentListRow, AgentListView, LIVE_SHOWN, ROW_TEXT_MAX_BYTES, ShellCount,
+    AgentListRow, AgentListView, LIVE_SHOWN, ROW_MODEL_MAX_BYTES, ROW_TEXT_MAX_BYTES, ShellCount,
 };
 mod config;
 mod keys;

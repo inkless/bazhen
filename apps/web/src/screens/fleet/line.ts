@@ -20,6 +20,7 @@ export type FleetLine = Pick<
   | "startPhase"
   | "stateChangedAt"
   | "contextUsedPercent"
+  | "model"
 > & { state: LineState };
 
 /** An agent's state, or that it has ended with how not known yet. */

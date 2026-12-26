@@ -16,7 +16,11 @@ pub const AGENT_LIST: &str = "agents";
 
 /// How long a project or a note's line may be in a list, in bytes as JSON writes it: the text is
 /// cut there, at a character's edge, with any control character made a space.
-pub const ROW_TEXT_MAX_BYTES: usize = 200;
+pub const ROW_TEXT_MAX_BYTES: usize = 192;
+
+/// How long a model's name may be in a list, in bytes as JSON writes it, cut as
+/// [`ROW_TEXT_MAX_BYTES`] says.
+pub const ROW_MODEL_MAX_BYTES: usize = 40;
 
 /// How many live agents the `agents` view shows when its args don't say.
 pub const LIVE_SHOWN: u32 = 100;
@@ -164,6 +168,10 @@ pub struct AgentListRow {
     /// How full its context is, as its harness last said.
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<f64>"))]
     pub context_used_percent: Option<f64>,
+    /// The model it runs on, as its harness last said, or else as its launch asked for: without
+    /// what follows its name in brackets, and cut as [`ROW_MODEL_MAX_BYTES`] says.
+    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
+    pub model: Option<String>,
     /// What the layer that launched it labelled it with, each label's value by its key.
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Labels"))]
     pub labels: BTreeMap<LabelWord, LabelWord>,

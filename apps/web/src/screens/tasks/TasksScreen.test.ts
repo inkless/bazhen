@@ -37,6 +37,7 @@ const AGENT = {
   startOverdueAt: null,
   startPhase: null,
   contextUsedPercent: null,
+  model: null,
   labels: { role: "worker" },
 };
 const FLEET = {

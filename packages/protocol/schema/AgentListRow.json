@@ -79,6 +79,12 @@
       },
       "type": "object"
     },
+    "model": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "name": {
       "type": "string"
     },
@@ -172,6 +178,7 @@
     "headline",
     "stateChangedAt",
     "contextUsedPercent",
+    "model",
     "labels"
   ],
   "type": "object"

@@ -12,7 +12,7 @@ use bazhen_protocol::ids::{AgentId, EnvironmentId};
 use bazhen_protocol::shells::TerminalState;
 use bazhen_protocol::views::{
     AgentListArgs, AgentListFields, AgentListGroup, AgentListHeadline, AgentListLists,
-    AgentListRow, AgentListView, ROW_TEXT_MAX_BYTES, ShellCount, agent_label,
+    AgentListRow, AgentListView, ROW_MODEL_MAX_BYTES, ROW_TEXT_MAX_BYTES, ShellCount, agent_label,
 };
 use sha2::{Digest as _, Sha256};
 
@@ -38,7 +38,7 @@ const AGENTS: &str = "SELECT a.id, coalesce(a.name, ''), a.environment_id, a.har
           SELECT max(id) FROM events WHERE entity_type = 'agent' AND entity_id = a.id
             AND type IN ('agent.launched', 'agent.respawn_requested',
                          'agent.relaunch_requested'))) END,
-       a.launcher
+       a.launcher, coalesce(json_extract(a.usage, '$.model'), a.model)
      FROM agent_sessions a LEFT JOIN terminals t ON t.id = a.terminal_id
      LEFT JOIN activity_latest s ON s.agent_session_id = a.id
      LEFT JOIN agent_notes n ON n.event_id = (
@@ -192,6 +192,7 @@ impl Reads<'_> {
                     needs_you: row.get(13)?,
                     start_requested_at: row.get(14)?,
                     launcher: row.get(15)?,
+                    model: row.get(16)?,
                 })
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -235,6 +236,7 @@ struct Columns {
     needs_you: bool,
     start_requested_at: Option<String>,
     launcher: Option<String>,
+    model: Option<String>,
 }
 
 impl Columns {
@@ -288,6 +290,7 @@ impl Columns {
                 headline,
                 state_changed_at: self.state_changed_at,
                 context_used_percent: self.context_used_percent,
+                model: self.model.as_deref().and_then(row_model),
                 labels: serde_json::from_str(&self.labels)?,
             },
             project: self.project,
@@ -298,6 +301,17 @@ impl Columns {
 /// `text` cut to [`ROW_TEXT_MAX_BYTES`], as [`super::cut`] cuts.
 pub(crate) fn row_text(text: &str) -> String {
     super::cut(text, ROW_TEXT_MAX_BYTES)
+}
+
+/// The model `said`, as a list names it: without the brackets its name ends in, as in
+/// `Opus 5.6 (1M context)`, and cut to [`ROW_MODEL_MAX_BYTES`]. None where that leaves nothing.
+fn row_model(said: &str) -> Option<String> {
+    let name = said
+        .strip_suffix(')')
+        .and_then(|said| said.rsplit_once('('))
+        .map_or(said, |(name, _)| name);
+    let name = super::cut(name.trim(), ROW_MODEL_MAX_BYTES);
+    (!name.is_empty()).then_some(name)
 }
 
 /// A group's id: stable for its environment and project, and saying neither, since ids may be

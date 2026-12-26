@@ -27,14 +27,12 @@ function named(line: FleetLine) {
   return said;
 }
 
-/** The title a line shows, and what its foot says after its state. */
-function texts(props: AgentLineProps) {
+/** What each of `parts` of a line says: its title and what its foot says after its state, unless given. */
+function texts(props: AgentLineProps, parts = [".agent-line-title", ".agent-line-sub"]) {
   const container = document.createElement("div");
   const root = createRoot(container);
   act(() => root.render(createElement(AgentLine, props)));
-  const said = [".agent-line-title", ".agent-line-sub"].map(
-    (part) => container.querySelector(part)?.textContent,
-  );
+  const said = parts.map((part) => container.querySelector(part)?.textContent);
   act(() => root.unmount());
   return said;
 }
@@ -48,22 +46,36 @@ describe("AgentLine", () => {
     ]);
   });
 
-  it("is described by its role, then its headline, then its context in words", () => {
+  it("is described by its role, its headline, its model, then its context in words", () => {
     const markup = draw(fleetLine("lark-3", { contextUsedPercent: 41.4 }));
-    const [role, headline, context] = String(attribute(markup, "aria-describedby")).split(" ");
+    const [role, headline, model, context] = String(attribute(markup, "aria-describedby")).split(
+      " ",
+    );
     expect(markup).toContain(`id="${role}">Worker<`);
     expect(markup).toContain(`id="${headline}">Writing the merge step`);
+    expect(markup).toContain(`id="${model}">Opus 5.6<`);
     expect(markup).toContain(`<span hidden="" id="${context}">Context 41% used</span>`);
   });
 
   it("has no description, and draws none of it, with no role, no headline and no context", () => {
-    const bare = { labels: {}, headline: null, contextUsedPercent: null };
+    const bare = { labels: {}, headline: null, model: null, contextUsedPercent: null };
     const markup = draw(fleetLine("lark-3", bare));
     expect([
       attribute(markup, "aria-describedby"),
       markup.includes("agent-line-headline"),
-      markup.includes('role="meter"'),
+      markup.includes("agent-line-figures"),
     ]).toEqual([undefined, false, false]);
+  });
+
+  it("says its model beside its percent, and either alone where the other isn't known", () => {
+    const figures = [{}, { model: null }, { contextUsedPercent: null }].map((over) =>
+      texts({ line: fleetLine("a", over), delta: "12s" }, [".agent-line-model", ".meter-figure"]),
+    );
+    expect(figures).toEqual([
+      ["Opus 5.6", "41%"],
+      [undefined, "41%"],
+      ["Opus 5.6", undefined],
+    ]);
   });
 
   it("says its project and its role under its name, and only what it has", () => {

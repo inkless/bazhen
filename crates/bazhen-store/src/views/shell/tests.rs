@@ -74,7 +74,7 @@ fn calls_a_shells_agent_what_a_row_calls_it_now() {
             Some("p (000001)".to_owned()),
             Some("@lead".to_owned()),
             Some("@lead (000001)".to_owned()),
-            Some(format!("{} (000001)", "p".repeat(200))),
+            Some(format!("{} (000001)", "p".repeat(192))),
         ]
     );
 }
@@ -122,7 +122,7 @@ fn shows_a_shells_name_last_command_and_folders_whole_and_its_label_cut() {
     assert_eq!(row.shell.last_command, Some(command));
     assert_eq!(row.shell.cwd, cwd);
     assert_eq!(row.shell.current_cwd, Some(now_in));
-    assert_eq!(row.label, "é".repeat(100));
+    assert_eq!(row.label, "é".repeat(96));
 }
 
 #[test]

@@ -213,15 +213,15 @@ fn cuts_what_a_row_shows_of_its_name_and_folders() {
     let shells = f.view(100);
 
     let row = &shells.lists.shells[0];
-    let named = format!("n {}", "x".repeat(198));
+    let named = format!("n {}", "x".repeat(190));
     assert_eq!(row.name.as_deref(), Some(named.as_str()));
     assert_eq!(row.label, named);
-    assert_eq!(row.cwd, format!("/{}", "c".repeat(199)));
+    assert_eq!(row.cwd, format!("/{}", "c".repeat(191)));
     assert_eq!(
         row.current_cwd.as_deref(),
-        Some(format!("/{}", "d".repeat(199)).as_str())
+        Some(format!("/{}", "d".repeat(191)).as_str())
     );
-    assert_eq!(shells.lists.folders[0].label, "c".repeat(200));
+    assert_eq!(shells.lists.folders[0].label, "c".repeat(192));
 }
 
 #[test]

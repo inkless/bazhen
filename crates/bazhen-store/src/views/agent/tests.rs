@@ -243,7 +243,7 @@ fn calls_its_launcher_what_a_row_calls_it_now() {
             Some("@a1".to_owned()),
             Some("@lead".to_owned()),
             Some("@lead (000001)".to_owned()),
-            Some(format!("{} (000001)", "p".repeat(200))),
+            Some(format!("{} (000001)", "p".repeat(192))),
         ]
     );
 }
@@ -389,13 +389,13 @@ fn cuts_a_shells_name_last_command_and_folders_as_a_list_row_does() {
     let row = &page.lists.shells[0].shell;
     assert_eq!(
         row.last_command.as_deref(),
-        Some(format!("echo {}", "x".repeat(195)).as_str())
+        Some(format!("echo {}", "x".repeat(187)).as_str())
     );
-    assert_eq!(row.name.as_deref(), Some("n".repeat(200).as_str()));
+    assert_eq!(row.name.as_deref(), Some("n".repeat(192).as_str()));
     assert_eq!(row.cwd, format!("/{}", " ".repeat(100)));
     assert_eq!(
         row.current_cwd.as_deref(),
-        Some(format!("/{}", "\"".repeat(99)).as_str())
+        Some(format!("/{}", "\"".repeat(95)).as_str())
     );
 }
 

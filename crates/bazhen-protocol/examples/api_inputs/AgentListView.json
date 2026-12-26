@@ -47,6 +47,7 @@
             },
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": 41.5,
+            "model": "Opus 5.6",
             "labels": { "role": "worker" }
           },
           {
@@ -67,6 +68,7 @@
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": null,
+            "model": null,
             "labels": {}
           },
           {
@@ -90,6 +92,7 @@
             },
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": 41.5,
+            "model": "Opus 5.6",
             "labels": { "role": "worker" }
           },
           {
@@ -110,6 +113,7 @@
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": null,
+            "model": null,
             "labels": {}
           },
           {
@@ -133,6 +137,7 @@
             },
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": 41.5,
+            "model": "Opus 5.6",
             "labels": { "role": "worker" }
           },
           {
@@ -153,6 +158,7 @@
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": null,
+            "model": null,
             "labels": {}
           },
           {
@@ -176,6 +182,7 @@
             },
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": 41.5,
+            "model": "Opus 5.6",
             "labels": { "role": "worker" }
           },
           {
@@ -196,6 +203,7 @@
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": null,
+            "model": null,
             "labels": {}
           },
           {
@@ -219,6 +227,7 @@
             },
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": 41.5,
+            "model": "Opus 5.6",
             "labels": { "role": "worker" }
           }
         ],
@@ -244,6 +253,7 @@
             },
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": 41.5,
+            "model": "Opus 5.6",
             "labels": { "role": "worker" }
           },
           {
@@ -264,6 +274,7 @@
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": null,
+            "model": null,
             "labels": {}
           },
           {
@@ -287,6 +298,7 @@
             },
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": 41.5,
+            "model": "Opus 5.6",
             "labels": { "role": "worker" }
           },
           {
@@ -307,6 +319,7 @@
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": null,
+            "model": null,
             "labels": {}
           },
           {
@@ -330,6 +343,7 @@
             },
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": 41.5,
+            "model": "Opus 5.6",
             "labels": { "role": "worker" }
           },
           {
@@ -350,6 +364,7 @@
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": null,
+            "model": null,
             "labels": {}
           },
           {
@@ -373,6 +388,7 @@
             },
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": 41.5,
+            "model": "Opus 5.6",
             "labels": { "role": "worker" }
           },
           {
@@ -393,6 +409,7 @@
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": null,
+            "model": null,
             "labels": {}
           },
           {
@@ -416,6 +433,7 @@
             },
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": 41.5,
+            "model": "Opus 5.6",
             "labels": { "role": "worker" }
           }
         ]
@@ -470,6 +488,7 @@
             },
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": 41.5,
+            "model": "Opus 5.6",
             "labels": {
               "role": "worker"
             }
@@ -497,6 +516,7 @@
             },
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": 41.5,
+            "model": "Opus 5.6",
             "labels": {
               "role": "worker"
             }
@@ -565,6 +585,7 @@
             },
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": 41.5,
+            "model": "Opus 5.6",
             "labels": { "role": "worker" },
             "fieldFromANewerDaemon": {
               "any": [1]
@@ -591,6 +612,7 @@
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": null,
+            "model": null,
             "labels": {},
             "fieldFromANewerDaemon": {
               "any": [1]
@@ -623,6 +645,7 @@
             },
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": 41.5,
+            "model": "Opus 5.6",
             "labels": { "role": "worker" },
             "fieldFromANewerDaemon": {
               "any": [1]
@@ -649,6 +672,7 @@
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": null,
+            "model": null,
             "labels": {},
             "fieldFromANewerDaemon": {
               "any": [1]
@@ -681,6 +705,7 @@
             },
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": 41.5,
+            "model": "Opus 5.6",
             "labels": { "role": "worker" },
             "fieldFromANewerDaemon": {
               "any": [1]
@@ -707,6 +732,7 @@
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": null,
+            "model": null,
             "labels": {},
             "fieldFromANewerDaemon": {
               "any": [1]
@@ -739,6 +765,7 @@
             },
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": 41.5,
+            "model": "Opus 5.6",
             "labels": { "role": "worker" },
             "fieldFromANewerDaemon": {
               "any": [1]
@@ -765,6 +792,7 @@
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": null,
+            "model": null,
             "labels": {},
             "fieldFromANewerDaemon": {
               "any": [1]
@@ -797,6 +825,7 @@
             },
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": 41.5,
+            "model": "Opus 5.6",
             "labels": { "role": "worker" },
             "fieldFromANewerDaemon": {
               "any": [1]
@@ -831,6 +860,7 @@
             },
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": 41.5,
+            "model": "Opus 5.6",
             "labels": { "role": "worker" },
             "fieldFromANewerDaemon": {
               "any": [1]
@@ -857,6 +887,7 @@
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": null,
+            "model": null,
             "labels": {},
             "fieldFromANewerDaemon": {
               "any": [1]
@@ -889,6 +920,7 @@
             },
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": 41.5,
+            "model": "Opus 5.6",
             "labels": { "role": "worker" },
             "fieldFromANewerDaemon": {
               "any": [1]
@@ -915,6 +947,7 @@
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": null,
+            "model": null,
             "labels": {},
             "fieldFromANewerDaemon": {
               "any": [1]
@@ -947,6 +980,7 @@
             },
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": 41.5,
+            "model": "Opus 5.6",
             "labels": { "role": "worker" },
             "fieldFromANewerDaemon": {
               "any": [1]
@@ -973,6 +1007,7 @@
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": null,
+            "model": null,
             "labels": {},
             "fieldFromANewerDaemon": {
               "any": [1]
@@ -1005,6 +1040,7 @@
             },
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": 41.5,
+            "model": "Opus 5.6",
             "labels": { "role": "worker" },
             "fieldFromANewerDaemon": {
               "any": [1]
@@ -1031,6 +1067,7 @@
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": null,
+            "model": null,
             "labels": {},
             "fieldFromANewerDaemon": {
               "any": [1]
@@ -1063,6 +1100,7 @@
             },
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": 41.5,
+            "model": "Opus 5.6",
             "labels": { "role": "worker" },
             "fieldFromANewerDaemon": {
               "any": [1]

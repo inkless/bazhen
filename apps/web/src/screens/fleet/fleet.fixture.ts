@@ -24,6 +24,7 @@ export function fleetLine(id: string, over: Partial<FleetRow> = {}): FleetRow {
     headline: { text: "Writing the merge step's tests; two of five pass.", at: ago(12) },
     stateChangedAt: ago(240),
     contextUsedPercent: 41,
+    model: "Opus 5.6",
     ...over,
   };
 }

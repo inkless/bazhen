@@ -18,10 +18,13 @@ const ROLES = new Map(
 function Rail({
   lines,
   current,
+  projects,
   roles = ROLES,
 }: {
   lines: FleetLine[];
   current?: string;
+  /** Each line's project, where the list holds more than one's. */
+  projects?: string[];
   roles?: RoleBook;
 }) {
   return (
@@ -34,11 +37,12 @@ function Rail({
         listStyle: "none",
       }}
     >
-      {lines.map((line) => (
+      {lines.map((line, i) => (
         <li key={line.id}>
           <AgentLine
             line={line}
             role={definitionOf(line, roles)}
+            project={projects?.[i]}
             delta={since(changedAt(line), NOW)}
             current={line.id === current}
           />
@@ -94,6 +98,26 @@ export const Context = () => (
     lines={[41, 85, 97, 100, null].map((contextUsedPercent, i) =>
       fleetLine(`LK-${i + 1}`, { contextUsedPercent, headline: null }),
     )}
+  />
+);
+
+const MODELS = [
+  fleetLine("LK-214"),
+  fleetLine("LK-207", { model: "gpt-5.3-codex-spark", contextUsedPercent: 50 }),
+  fleetLine("LK-209", { model: null, contextUsedPercent: 90 }),
+  fleetLine("LK-211", { model: "claude-opus-5-6", contextUsedPercent: null }),
+  fleetLine("LK-212", { labels: { role: "reviewer" }, needsYou: true }),
+  fleetLine("LK-213", { model: "bedrock/anthropic.claude-opus-5-6-v1:0-l" }),
+];
+
+/** The model each runs on: short, long, not known, with no percent, and as long as one gets. */
+export const Models = () => <Rail lines={MODELS} />;
+
+/** The same with their projects, which give way first. */
+export const ModelsOfAllProjects = () => (
+  <Rail
+    lines={MODELS}
+    projects={MODELS.map((_, i) => ["lark", "fernhill-mobile-app"][i % 2] ?? "")}
   />
 );
 

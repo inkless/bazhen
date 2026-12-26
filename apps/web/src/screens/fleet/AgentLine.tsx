@@ -25,10 +25,11 @@ export type AgentLineProps = {
 
 /**
  * One agent in the fleet, at a glance: its lamp, its role's icon if that has one, its name, how long
- * since it last said something new, its headline, its role, and how full its context is.
+ * since it last said something new, its headline, its role, the model it runs on, and how full its
+ * context is.
  * Its button's label is the name it shows, then its project and its state in words, so what a speech
  * user reads off the line names it; the button stretches over the whole line, and the role, the
- * headline and the context are its description. The context in words is hidden, as the meter is
+ * headline, the model and the context are its description. The context in words is hidden, as the meter is
  * named on its own; a description still reads it.
  */
 export const AgentLine = memo(function AgentLine({
@@ -47,6 +48,7 @@ export const AgentLine = memo(function AgentLine({
   const described = [
     roleName === null ? null : `${id}-role`,
     line.headline === null ? null : `${id}-headline`,
+    line.model === null ? null : `${id}-model`,
     context === null ? null : `${id}-context`,
   ].filter((part) => part !== null);
 
@@ -84,17 +86,38 @@ export const AgentLine = memo(function AgentLine({
         </span>
         {(project !== undefined || roleName !== null) && (
           <span className="agent-line-sub">
-            {project}
-            {project !== undefined && roleName !== null && " · "}
-            {roleName !== null && <span id={`${id}-role`}>{roleName}</span>}
+            {project !== undefined && (
+              <span className="agent-line-part" data-first-cut>
+                <span>
+                  <span>{project}</span>
+                  {roleName !== null && <span className="agent-line-dot">{" · "}</span>}
+                </span>
+              </span>
+            )}
+            {roleName !== null && (
+              <span className="agent-line-part">
+                <span>
+                  <span id={`${id}-role`}>{roleName}</span>
+                </span>
+              </span>
+            )}
           </span>
         )}
-        {context !== null && (
-          <span className="agent-line-context">
-            <span hidden id={`${id}-context`}>
-              {`Context ${Math.round(context)}% used`}
-            </span>
-            <Meter value={context} tone={contextTone(context)} label="Context used" />
+        {(line.model !== null || context !== null) && (
+          <span className="agent-line-figures">
+            {line.model !== null && (
+              <span className="agent-line-model" id={`${id}-model`}>
+                {line.model}
+              </span>
+            )}
+            {context !== null && (
+              <span className="agent-line-context">
+                <span hidden id={`${id}-context`}>
+                  {`Context ${Math.round(context)}% used`}
+                </span>
+                <Meter value={context} tone={contextTone(context)} label="Context used" />
+              </span>
+            )}
           </span>
         )}
       </span>
