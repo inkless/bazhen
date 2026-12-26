@@ -6,7 +6,16 @@
   overscroll-behavior: contain;
 }
 
-/* Its ring is drawn inside, where the centre doesn't clip it. */
-.bz-scroll-pane:focus-visible {
-  outline-offset: calc(-1 * var(--focus-ring-width));
+/* It has focus so that the keys scroll it, and a ring round the page would say nothing. */
+@media (forced-colors: none) {
+  .bz-scroll-pane:focus-visible {
+    outline: none;
+  }
+}
+
+/* Drawn inside, where the centre doesn't clip it. */
+@media (forced-colors: active) {
+  .bz-scroll-pane:focus-visible {
+    outline-offset: calc(-1 * var(--focus-ring-width));
+  }
 }

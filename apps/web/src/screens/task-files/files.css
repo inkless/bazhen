@@ -177,8 +177,7 @@ button.reader-file {
 }
 
 .reader-file[aria-current="page"] {
-  box-shadow: var(--selection-edge);
-  background: var(--color-surface-selected);
+  background: var(--selection-ground);
 }
 
 .reader-file[aria-current="page"]:hover {

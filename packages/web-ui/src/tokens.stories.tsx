@@ -140,7 +140,10 @@ const Stroked: Drawn = ({ name }) =>
       style={{
         ...stroked,
         outline: "var(--focus-ring-width) solid var(--color-focus-ring)",
-        outlineOffset: "var(--focus-ring-offset)",
+        outlineOffset:
+          name === "focus-ring-offset-filled"
+            ? "var(--focus-ring-offset-filled)"
+            : "var(--focus-ring-offset)",
       }}
     />
   ) : (

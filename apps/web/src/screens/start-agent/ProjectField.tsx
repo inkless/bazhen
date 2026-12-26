@@ -106,6 +106,7 @@ function ProjectList({ id, choices, current, onChoose, onClose }: ProjectListPro
             <li key={choice.id}>
               <button
                 type="button"
+                className="picks"
                 aria-current={choice.id === current?.id ? "true" : undefined}
                 onClick={() => onChoose(choice)}
               >

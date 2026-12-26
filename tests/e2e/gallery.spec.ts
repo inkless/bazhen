@@ -506,6 +506,21 @@ test("coarse input draws the coarse pointer's tokens under a mouse", async ({ pa
   expect(await computed(story, "--size-hit-min")).toBe(fine);
 });
 
+test("focus is ringed once Tab has moved it, not after a click or another key", async ({
+  page,
+}) => {
+  await page.goto("/gallery.html?frame=button--variants&scheme=light");
+  const [first, second] = [page.getByRole("button").nth(0), page.getByRole("button").nth(1)];
+  await page.keyboard.press("Escape");
+  await first.focus();
+  await expect(first).toHaveCSS("outline-style", "none");
+  await page.keyboard.press("Tab");
+  await expect(second).toBeFocused();
+  await expect(second).toHaveCSS("outline-style", "solid");
+  await first.click();
+  await expect(first).toHaveCSS("outline-style", "none");
+});
+
 test("a segmented control's tabs are one tab stop, the arrows select, and a disabled one is skipped", async ({
   page,
 }) => {

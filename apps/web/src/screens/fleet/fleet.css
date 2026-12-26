@@ -61,9 +61,9 @@
   gap: var(--space-4);
   box-sizing: border-box;
   width: 100%;
-  margin: var(--space-6) 0;
+  margin: 1px 0;
   padding: var(--space-10) var(--space-10) var(--space-10) var(--space-12);
-  border-radius: var(--radius-l);
+  border-radius: var(--radius-m);
   color: var(--color-text);
 }
 
@@ -76,13 +76,12 @@
 }
 
 .agent-line:has(.agent-line-open:focus-visible) {
-  outline: var(--focus-ring-width) solid var(--color-focus-ring);
+  outline: var(--focus-ring-width) var(--focus-ring-style) var(--color-focus-ring);
   outline-offset: var(--focus-ring-offset);
 }
 
 .agent-line[data-current] {
-  box-shadow: var(--selection-edge);
-  background: var(--color-surface-selected);
+  background: var(--selection-ground);
 }
 
 .agent-line[data-current]:hover {

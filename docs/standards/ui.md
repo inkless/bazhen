@@ -12,7 +12,8 @@ How the app is put together (its layers, state, routes, the host and the desktop
 | The bundled fonts in `design/fonts/` are the files their pinned release holds, byte for byte     | `make check` (hashes), `make fonts-verify` (upstream)                           |
 | Every text/background pair the UI draws meets WCAG 2.2 AA, in every theme                        | `make test` (`packages/web-ui/src/token-sheet.test.ts`)                         |
 | A new pair of foreground and background is added to that test                                    | review                                                                          |
-| What is selected, current or on is drawn by the shared edge or fill                              | `make check` (`scripts/selection-marks.ts`)                                     |
+| What is selected, current or on is drawn by the shared grey or fill, and focus by the one ring   | `make check` (`scripts/selection-marks.ts`)                                     |
+| The picked grey stands out from what it lies on by the least the look was chosen with            | `make test` (`packages/web-ui/src/token-sheet.test.ts`)                         |
 | Screens take interactive widgets from `packages/web-ui/src/`, never from `react-aria-components` | `make lint` (`onlyThrough` in `scripts/lint-config.ts`, `bazhen/static-import`) |
 | Every component `packages/web-ui/src/` exports is the `component` of a story                     | `make check` (`scripts/check-standards.ts`)                                     |
 | A width query breaks at a size class's width, in px                                              | `make check` (`scripts/check-standards.ts`)                                     |
@@ -58,6 +59,11 @@ colour's `hex` isn't its components'.
   A screen draws a status only through `Lamp` (a state as a shape: every state has its own, so it
   reads in forced colours and with no motion) or `StatusChip` (a status in words), and picks the
   tone, never a colour; so will configuration, when it names a status.
+- **On the picked grey**, `color.on-selected.*`: the muted text, the tones' `fg` and the roles'
+  colours again, darker in light and lighter in dark, as the grey is too strong for the usual ones
+  to read on. One rule in `ui.css` puts them in place inside whatever is selected or current, so a
+  component names the usual token. A thing marked by a native state, such as a radio's row or a
+  project's button, takes the class `picks` for it.
 
 Spacing, radius, sizes, type and motion have one tier, also in `base.tokens.json`: the scale is
 the token (`space.2` to `space.24`, named by their px on even steps, `duration.fast`). A category gets a second tier
@@ -93,13 +99,24 @@ A height query has no class.
 - **Stacking**: `z.*`, web only, in one order: `base`, `dock`, `key-bar`, `scrim` (under a drawer or
   a sheet), `drawer`, `popover`, `modal`, `toast`. A layer takes its place in that order; it doesn't
   write a number.
-- **Focus**: the ring is `focus.ring.width` and `focus.ring.offset` in `color.focus-ring`, the
-  text's colour, so that it isn't taken for a selection's accent edge. It is drawn as an outline on
-  keyboard focus only, outside what can be selected, so such rows and tabs stand at least 4px apart.
-  In a terminal it is `color.terminal.bright`.
-- **Strokes**: `stroke.hairline` (1px) is every border and divider, and `stroke.selection` (1.5px)
-  the edge all round a selected row or tab. A lamp's rings and corners are its own geometry, not
-  strokes, and stay numbers.
+- **Focus**: the ring is one thin grey line, `focus.ring.width` in `color.focus-ring`, just within
+  what has focus (`focus.ring.offset`). A filled button, a switch, a checkbox and whatever else has
+  a strong edge of its own would hide it there, so round those it stands clear, by
+  `focus.ring.offset-filled`. In a terminal it is `color.terminal.focus-ring`.
+  - It shows only once Tab, an arrow, Home, End, J or K has moved focus, and goes at the next click
+    or shortcut. `:focus-visible` alone won't do, as the browser counts any key: a shortcut to a
+    page would ring the whole page. `followFocusRing` (`packages/web-ui/src/focus-ring.ts`) decides
+    it, once for the page, and `ui.css` turns `--focus-ring-style` on by it. A stylesheet that must
+    draw the ring itself, as on a row round its button, writes
+    `outline: var(--focus-ring-width) var(--focus-ring-style) var(--color-focus-ring)`.
+  - A text field has no ring: its caret says it. Its edge is the same with the caret in it or not,
+    `border.strong` in a form and the quiet `border` on a search box, whose icon or words say what
+    it is, as an edge that changed would make the field one left look like the one in use. Nor has
+    a region or a scroll pane a ring, nor a list where the grey itself moves with the keys: Go to
+    and the lists of projects.
+  - Forced colours draw every outline, at 2px, as the browser decides.
+- **Strokes**: `stroke.hairline` (1px) is every border and divider. A lamp's rings and corners are
+  its own geometry, not strokes, and stay numbers.
 - **Motion**: `duration.instant` to `duration.slow`, `duration.pulse` for a repeating pulse, and
   `easing.standard`, `easing.enter` (coming in) and `easing.exit` (going out). Under reduced
   motion every duration is 0, so motion drawn with them stops by itself.
@@ -317,15 +334,21 @@ in `ui.css`, styled on React Aria's `data-*` states (`data-hovered`, `data-press
 `data-focus-visible`, `data-selected`) rather than `:hover` and `:focus`, which stick after a
 tap on a phone.
 
-What is selected, current or on is blue, and what the pointer is over is a faint grey:
+What is selected or current is a quiet grey, with no line round it, and what the pointer is over is
+a fainter one:
 
-- A row, a tab or a link in a list is `surface.selected` with `box-shadow: var(--selection-edge)`,
-  the `accent` all round. The tint alone is too close to what is around it to be the mark.
-- A segmented control's choice, a pressed `ToggleButton` and the top bar's link to the page shown
-  are `background: var(--selection-fill)`, the `accent`. Its link to Needs you is red while anything
-  is open, on that page too, so there it takes the edge.
-- In a terminal, whose theme may not be the page's, both are `color.terminal.tone.accent`, and a
-  tab is `color.terminal.raised`. The Shells button is the exception: on, it is the terminal's
+- A row, a tab, a link, a segmented control's choice or a radio's row is
+  `background: var(--selection-ground)`, which is `surface.selected`. The grey is the only mark, and
+  quiet by choice, so it isn't held to 3:1. The test measures the ground itself instead: at least
+  1.4:1 in light and 1.7:1 in dark against what it lies on, and a little less in three places that
+  have their own floor there: a dialog's raised ground in dark, a segmented control's track
+  (`surface.sunken`), and a row under the pointer.
+- A pressed `ToggleButton`, a switch and a checkbox that are on are
+  `background: var(--selection-fill)`, the `accent`.
+- The top bar's link to Needs you is red while anything is open, on that page too, so there it is
+  `color.tone.attention.solid-current`.
+- In a terminal, whose theme may not be the page's, the grey is `color.terminal.selected` and the
+  fill `color.terminal.tone.accent`. The Shells button is the exception: on, it is the terminal's
   green, the `line`, `bg` and `text` of `color.terminal.banner.positive`.
 - Forced colours drop fills and shadows, so there a selection is an outline in `Highlight` within
   its edge, and with the focus on it a double one, whose outer line is the ring.

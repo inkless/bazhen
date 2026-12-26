@@ -36,7 +36,7 @@ export const ShellLine = memo(function ShellLine({
   const { lamp, word, notice, offers } = shellStanding(shell, now, closedAt);
   return (
     <>
-      <div className="shell-line">
+      <div className="shell-line picks">
         <Lamp state={lamp} />
         <RouteLink
           to={{ name: "shell", id: shell.id }}

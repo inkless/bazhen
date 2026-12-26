@@ -86,7 +86,7 @@
   gap: var(--space-10);
   box-sizing: border-box;
   min-block-size: var(--size-row);
-  margin: var(--space-6) 0;
+  margin: 1px 0;
   padding-inline: var(--space-12) var(--space-10);
   border-radius: var(--radius-m);
 }
@@ -96,13 +96,12 @@
 }
 
 .shell-line:has(.shell-line-open:focus-visible) {
-  outline: var(--focus-ring-width) solid var(--color-focus-ring);
+  outline: var(--focus-ring-width) var(--focus-ring-style) var(--color-focus-ring);
   outline-offset: var(--focus-ring-offset);
 }
 
 .shell-line:has(.shell-line-open[aria-current="page"]) {
-  box-shadow: var(--selection-edge);
-  background: var(--color-surface-selected);
+  background: var(--selection-ground);
 }
 
 .shell-line:has(.shell-line-open[aria-current="page"]):hover {

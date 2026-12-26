@@ -43,7 +43,7 @@
   position: absolute;
   inset-inline: 0;
   block-size: 2px;
-  background: var(--color-focus-ring);
+  background: var(--color-text);
   content: "";
   pointer-events: none;
 }

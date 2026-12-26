@@ -247,7 +247,7 @@ function RoleField({ id, isDisabled, ...choice }: RoleFieldProps) {
         )}
         <div ref={list} className="start-agent-role-list">
           {roles.map(({ key, title, description, icon, color, isOff }) => (
-            <label key={key} className="start-agent-role">
+            <label key={key} className="start-agent-role picks">
               <input
                 type="radio"
                 name={id}

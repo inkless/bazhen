@@ -1,5 +1,6 @@
 import { StrictMode, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
+import { followFocusRing } from "@bazhen/web-ui/focus-ring.ts";
 import { startPageFaces } from "@bazhen/web-ui/font.ts";
 import { applyTheme, themeStore } from "@bazhen/web-ui/theme.ts";
 import tokens from "@bazhen/web-ui/tokens.generated.css?raw";
@@ -79,6 +80,7 @@ function page(): ReactNode {
 }
 
 startPageFaces();
+followFocusRing({ window, root: document.documentElement });
 
 const root = document.getElementById("root");
 if (!root) throw new Error("missing #root element");

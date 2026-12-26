@@ -14,6 +14,24 @@
         "$value": "{color.border.strong}"
       }
     },
+    "on-selected": {
+      "role": {
+        "purple": {
+          "$value": "{color.text.$root}"
+        },
+        "pink": {
+          "$value": "{color.text.$root}"
+        },
+        "cyan": {
+          "$value": "{color.text.$root}"
+        }
+      }
+    },
+    "focus-ring": {
+      "$root": {
+        "$value": "{color.text.$root}"
+      }
+    },
     "role": {
       "pink": {
         "$value": { "colorSpace": "oklch", "components": [0.82, 0.125, 342.5], "hex": "#fca3da" }

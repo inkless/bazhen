@@ -63,7 +63,7 @@
   margin-inline-end: var(--space-8);
 }
 
-/* The ring of a link in a line that is clipped is drawn inside it. */
+/* The ring of a link in a line that is clipped is drawn inside it, in forced colours too. */
 .task-page-parent > .task-link:focus-visible {
   outline-offset: calc(-1 * var(--focus-ring-width));
 }

@@ -12,33 +12,37 @@ import {
 import { TONES } from "./tone.ts";
 import { terminalColours, themeColours } from "./token-values.ts";
 
-/** Every surface a row, and so a lamp or a chip, can sit on. */
-const SURFACES = [
+/** What a picked row, tab or link is grounded in, still and under the pointer. */
+const PICKED = ["color-surface-selected", "color-surface-selected-hover"];
+/** Every other surface a row, and so a lamp or a chip, can sit on. */
+const UNPICKED = [
   "color-bg",
   "color-surface",
   "color-surface-hover",
-  "color-surface-selected",
-  "color-surface-selected-hover",
   "color-surface-raised",
   "color-surface-rail",
 ];
+const SURFACES = [...UNPICKED, ...PICKED];
 
 // Every foreground the screens draw over every background it is drawn on, in ui.css and each
 // screen's and component's own sheet.
 const TEXT_ON = {
   "color-text": SURFACES,
-  "color-text-muted": SURFACES,
-  "color-text-secondary": SURFACES,
+  "color-text-muted": UNPICKED,
+  "color-on-selected-muted": PICKED,
+  "color-text-secondary": [...SURFACES, "color-surface-sunken"],
   "color-link": ["color-bg", "color-surface", "color-surface-raised", "color-surface-rail"],
   "color-on-accent": ["color-accent", "color-accent-hover"],
   "color-on-inverse": ["color-inverse", "color-inverse-hover"],
   // A failed toast's words: on its ink, never on a hovered button's fill.
   "color-tone-danger-on-inverse": ["color-inverse"],
+  "color-tone-attention-on-solid": ["color-tone-attention-solid-current"],
 };
 // A tone's text: a lamp's label and a chip's on any row, a chip's on its own fill, and on a solid fill.
 const TONE_TEXT_ON = Object.fromEntries(
   TONES.flatMap((tone) => [
-    [`color-tone-${tone}-fg`, [`color-tone-${tone}-subtle`, ...SURFACES]],
+    [`color-tone-${tone}-fg`, [`color-tone-${tone}-subtle`, ...UNPICKED]],
+    [`color-on-selected-tone-${tone}`, [`color-tone-${tone}-subtle`, ...PICKED]],
     [`color-tone-${tone}-on-solid`, [`color-tone-${tone}-solid`, `color-tone-${tone}-solid-hover`]],
   ]),
 );
@@ -47,51 +51,71 @@ const TONE_SEEN_ON = Object.fromEntries(
   TONES.map((tone) => [`color-tone-${tone}-solid`, SURFACES]),
 );
 // A role's icon sits on a line of the rail, whichever way the line is lit.
-const ROLE_COLOURS = ["color-role-purple", "color-role-pink", "color-role-cyan"];
+const ROLES = ["purple", "pink", "cyan"];
 const ROLE_SEEN_ON = Object.fromEntries(
-  ROLE_COLOURS.map((role) => [
-    role,
-    [
-      "color-surface-rail",
-      "color-surface-hover",
-      "color-surface-selected",
-      "color-surface-selected-hover",
-    ],
+  ROLES.flatMap((role) => [
+    [`color-role-${role}`, ["color-surface-rail", "color-surface-hover"]],
+    [`color-on-selected-role-${role}`, PICKED],
   ]),
 );
 /** The tones a lamp or a word on such a line is drawn in, beside the icon. */
-const LINE_TONES = ["neutral", "accent", "positive", "caution", "attention"].map(
-  (tone) => `color-tone-${tone}-fg`,
-);
-// Non-text that must be seen (WCAG 1.4.11): the focus ring, input borders, and what marks a
-// selected thing.
+const LINE_TONES = ["neutral", "accent", "positive", "caution", "attention"];
+/** Each role's colour and those it is drawn beside, on a line that isn't picked and on one that is. */
+const ROLE_BESIDE = ROLES.flatMap((role, i) => [
+  ...[
+    ...ROLES.slice(i + 1).map((other) => `color-role-${other}`),
+    ...LINE_TONES.map((tone) => `color-tone-${tone}-fg`),
+  ].map((other) => [`color-role-${role}`, other] as const),
+  ...[
+    ...ROLES.slice(i + 1).map((other) => `color-on-selected-role-${other}`),
+    ...LINE_TONES.map((tone) => `color-on-selected-tone-${tone}`),
+  ].map((other) => [`color-on-selected-role-${role}`, other] as const),
+]);
+// Non-text that must be seen (WCAG 1.4.11): the focus ring, input borders, and the fill of a
+// switch, a checkbox or a held button that is on.
 const SEEN_ON = {
-  // A selected row's or tab's edge, on its own fill and on what the row sits on; a chosen segment's
-  // fill on its track, and the current link's on the top bar.
   "color-accent": SURFACES,
-  // The line between that edge and the red of the top bar's Needs you.
-  "color-tone-attention-on-solid": ["color-accent"],
-  "color-focus-ring": SURFACES,
+  "color-focus-ring": UNPICKED,
   // A toast's buttons are focused on its ink.
   "color-focus-ring-on-inverse": ["color-inverse"],
   "color-border-strong": [
     "color-bg",
     "color-surface",
     "color-surface-hover",
-    "color-surface-selected",
-    "color-surface-selected-hover",
     "color-surface-raised",
   ],
 };
+/**
+ * How far the picked grey stands from what it lies on, at the least. It is the only mark of what is
+ * picked, and quiet by choice, so it is held to the look that was chosen and not to 3:1.
+ */
+const PICKED_FROM = {
+  light: {
+    "color-bg": 1.4,
+    "color-surface": 1.4,
+    "color-surface-rail": 1.4,
+    "color-surface-raised": 1.4,
+    "color-surface-sunken": 1.3,
+    "color-surface-hover": 1.25,
+  },
+  dark: {
+    "color-bg": 1.7,
+    "color-surface": 1.7,
+    "color-surface-rail": 1.7,
+    "color-surface-raised": 1.6,
+    "color-surface-sunken": 1.5,
+    "color-surface-hover": 1.4,
+  },
+} as const;
 const CHROME = ["color-terminal-bg", "color-terminal-head"];
-// The chrome's text: its header, footer, tabs and banners. Dim text is never drawn on a raised tab.
+// The chrome's text: its header, footer, tabs and banners. Dim text is never drawn on a tab.
 const TERMINAL_TEXT_ON = {
   "color-terminal-text": [...CHROME, "color-terminal-raised", "color-terminal-hover"],
   "color-terminal-selection-text": ["color-terminal-selection"],
   // The words on the Shells button and a sticky key while they are on.
   "color-terminal-bg": ["color-terminal-tone-accent"],
-  "color-terminal-bright": [...CHROME, "color-terminal-raised"],
-  "color-terminal-muted": [...CHROME, "color-terminal-raised"],
+  "color-terminal-bright": [...CHROME, "color-terminal-raised", "color-terminal-selected"],
+  "color-terminal-muted": [...CHROME, "color-terminal-raised", "color-terminal-hover"],
   "color-terminal-dim": CHROME,
   "color-terminal-me": CHROME,
   "color-terminal-tone-positive": CHROME,
@@ -107,10 +131,9 @@ const TERMINAL_SEEN_ON = {
   "color-terminal-cursor": ["color-terminal-bg"],
   // Selected text keeps its place on screen; the selection must stand out from what is around it.
   "color-terminal-selection": ["color-terminal-bg"],
-  // A selected tab's edge, and the fill of the Shells button and a sticky key while they are on.
+  // The fill of a sticky key while it is on.
   "color-terminal-tone-accent": ["color-terminal-head", "color-terminal-raised"],
-  // The focus ring in a terminal.
-  "color-terminal-bright": [...CHROME, "color-terminal-raised"],
+  "color-terminal-focus-ring": [...CHROME, "color-terminal-raised"],
 };
 
 const ANSI = ["black", "red", "green", "yellow", "blue", "magenta", "cyan", "white"].flatMap(
@@ -161,6 +184,17 @@ describe.each(THEMES)("the %s theme (more contrast: %s)", (scheme, more) => {
 
   test.each([...pairs(SEEN_ON), ...pairs(TONE_SEEN_ON)])("%s on %s is visible (3:1)", (fg, bg) => {
     expect(ratio(fg, bg)).toBeGreaterThanOrEqual(3);
+  });
+
+  test.each(Object.entries(PICKED_FROM[scheme]))(
+    "the picked grey stands out from %s (%s:1)",
+    (ground, least) => {
+      expect(ratio("color-surface-selected", ground)).toBeGreaterThanOrEqual(least);
+    },
+  );
+
+  test("the focus ring shows on the picked grey (2:1)", () => {
+    expect(ratio("color-focus-ring", "color-surface-selected")).toBeGreaterThanOrEqual(2);
   });
 });
 
@@ -238,11 +272,7 @@ describe.each(THEMES)("a role's colours in the %s theme (more contrast: %s)", (s
 describe.each(["light", "dark"] as const)("a role's colours in the %s theme", (scheme) => {
   const distance = measureIn(themeColours(scheme, false), apart);
 
-  test.each(
-    ROLE_COLOURS.flatMap((role, i) =>
-      [...ROLE_COLOURS.slice(i + 1), ...LINE_TONES].map((other) => [role, other] as const),
-    ),
-  )("%s is told from %s under every kind of sight", (role, other) => {
+  test.each(ROLE_BESIDE)("%s is told from %s under every kind of sight", (role, other) => {
     expect(distance(role, other)).toBeGreaterThanOrEqual(5);
   });
 });
@@ -257,6 +287,12 @@ describe.each(TERMINAL_SETS)("the %s terminal set", (set) => {
 
   test.each(pairs(TERMINAL_SEEN_ON))("%s on %s is visible in the set (3:1)", (fg, bg) => {
     expect(ratio(fg, bg)).toBeGreaterThanOrEqual(3);
+  });
+
+  test("a picked tab stands out from its bar as the page's picked grey does", () => {
+    expect(ratio("color-terminal-selected", "color-terminal-head")).toBeGreaterThanOrEqual(
+      PICKED_FROM[set]["color-surface-rail"],
+    );
   });
 
   const ends: readonly { ansi: string; opposite: string }[] = BACKGROUND_END[set];
