@@ -143,6 +143,8 @@ export const test = playwrightTest.extend<DesktopOptions & { desktop: Launcher }
           executablePath: PROGRAM,
           args: [APP],
           chromiumSandbox: true,
+          // Or Playwright tells the page the system is light, whatever the app says.
+          colorScheme: null,
           env,
         });
         started.push(app);

@@ -67,20 +67,24 @@ test("opens another site in the browser and stays where it is", async ({ desktop
   expect([page.url(), other.asked, running.app.windows().length]).toEqual([`${origin}/`, [], 1]);
 });
 
-test("opens no file and no other program", async ({ desktop }) => {
+test("opens no file, no other program and no page the page made", async ({ desktop }) => {
   const { origin } = await serve();
   const running = await desktop.launch(origin);
   const { page } = running;
-  for (const url of ["file:///etc/passwd", "vscode://file/etc/passwd", "about:blank"]) {
+  // Chromium itself keeps a page from a file. It would follow the blob:, so only the app stops that.
+  const made = await page.evaluate(() =>
+    URL.createObjectURL(new Blob(["<h1>Made</h1>"], { type: "text/html" })),
+  );
+  for (const url of ["file:///etc/passwd", "vscode://file/etc/passwd", made]) {
     await page.evaluate((to) => window.open(to), url);
-    await page.evaluate((to) => location.assign(to), url).catch(() => undefined);
+    await page.evaluate((to) => location.assign(to), url);
+    // Time for a navigation nothing stopped to land.
+    await page.waitForTimeout(500);
   }
-  await expect(page.getByRole("heading", { name: "Stand-in" })).toBeVisible();
-  expect([page.url(), await running.opened(), running.app.windows().length]).toEqual([
-    `${origin}/`,
-    [],
-    1,
-  ]);
+  // Asked of the page, as Playwright's locators wait for a navigation the window stopped.
+  const shown = await page.evaluate(() => [location.href, document.querySelector("h1")?.innerText]);
+  expect(shown).toEqual([`${origin}/`, "Stand-in"]);
+  expect([await running.opened(), running.app.windows().length]).toEqual([[], 1]);
 });
 
 test("follows no redirect to another site", async ({ desktop }) => {
