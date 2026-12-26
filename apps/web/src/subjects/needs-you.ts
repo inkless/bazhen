@@ -50,6 +50,9 @@ export interface NeedsYou {
   readonly closed: readonly NeedRow[];
 }
 
+/** How many more closed rows each ask shows: the protocol's step for a list's size. */
+export const CLOSED_STEP = 20;
+
 const VIEW = "needs_you";
 const LISTS = ["open", "closed"] as const;
 

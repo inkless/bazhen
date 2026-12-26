@@ -318,8 +318,11 @@ fn item_need(row: ItemRow, kinds: &Kinds, view: &dyn AttentionView) -> Result<Ne
         .transpose()?;
     let (summary, summary_cut) = summary_of(row.summary, row.open);
     let close_text = (!row.open).then(|| {
-        approver_said(row.approver_said.as_deref())
-            .unwrap_or_else(|| reason.map_or("closed", item_closed).to_owned())
+        approver_said(row.approver_said.as_deref()).unwrap_or_else(|| {
+            reason
+                .map_or("closed", |why| item_closed(&kind, why))
+                .to_owned()
+        })
     });
     Ok(Need {
         urgency,
@@ -469,8 +472,11 @@ fn approver_said(payload: Option<&str>) -> Option<String> {
 }
 
 /// Why a closed item ended, as a screen says it.
-fn item_closed(reason: AttentionCloseReason) -> &'static str {
+fn item_closed(kind: &AttentionKind, reason: AttentionCloseReason) -> &'static str {
     match reason {
+        AttentionCloseReason::Stale if *kind == AttentionKind::Escalation => {
+            "the agent took it back"
+        }
         AttentionCloseReason::Answered => "answered here",
         AttentionCloseReason::AnsweredInTui => "answered in the terminal",
         AttentionCloseReason::TimedOut => "nobody answered: refused",

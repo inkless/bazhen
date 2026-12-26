@@ -66,6 +66,10 @@ pub(crate) fn routes(core: RouteCore) -> Routes {
         .both("/tasks/{id}/set", post(set).with_state(core.clone()))
         .both("/tasks/{id}/link", post(link).with_state(core.clone()))
         .both("/escalations", post(escalate).with_state(core.clone()))
+        .both(
+            "/escalations/{id}/withdraw",
+            post(withdraw).with_state(core.clone()),
+        )
         .both("/roles", get(crate::roles::roles).with_state(core.clone()))
         .both(
             "/roles/{id}/agents",
@@ -114,6 +118,7 @@ pub(crate) const AGENT_OPEN: &[(&str, &str)] = &[
     ("POST", "/tasks/{id}/set"),
     ("POST", "/tasks/{id}/link"),
     ("POST", "/escalations"),
+    ("POST", "/escalations/{id}/withdraw"),
     ("GET", "/roles"),
 ];
 
@@ -1040,7 +1045,7 @@ pub(crate) mod reopen;
 pub(crate) mod set;
 pub(crate) mod start;
 
-use escalate::escalate;
+use escalate::{escalate, withdraw};
 use link::link;
 use reopen::reopen;
 use set::set;

@@ -1411,6 +1411,17 @@ describe("a question's reply", () => {
     expect(element.querySelector("[data-need]")).toBeNull();
   });
 
+  it("says the agent took its question back, and keeps the words written to it", () => {
+    const { fake, sub, row } = typing([question("a")], "main");
+    act(() => fake.view(sub(1), needsBody([], [], 1)));
+    const closed = needRow("a", { closeText: "the agent took it back" });
+    act(() => fake.view(sub(2), needsBody([], [closed], 1)));
+    expect([row("a").querySelector(".need-over")?.textContent, fieldOf(row("a")).value]).toEqual([
+      "This has closed (the agent took it back), so your words weren't sent. Copy them if you still need them.",
+      "main",
+    ]);
+  });
+
   it("discards no words by a tap as their card closes under it", async () => {
     const { fake, sub, row } = typing([question("a")], "main");
     act(() => fake.view(sub(1), needsBody([])));

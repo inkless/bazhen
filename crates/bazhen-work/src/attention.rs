@@ -3,7 +3,8 @@
 //! question.
 
 use bazhen_daemon::layer::{
-    AttentionAction, AttentionItem, AttentionKindSpec, AttentionTurn, HookError, LayerTx,
+    AttentionAction, AttentionId, AttentionItem, AttentionKindSpec, AttentionTurn, HookError,
+    LayerTx,
 };
 use bazhen_protocol::views::Tone;
 use rusqlite::OptionalExtension as _;
@@ -36,6 +37,18 @@ pub(crate) const KINDS: &[AttentionKindSpec] = &[
     },
 ];
 
+/// Whether item `id` tells the human of a subtask that fell to them, which its agent never asked.
+pub(crate) fn fell(tx: &LayerTx<'_>, id: &AttentionId) -> rusqlite::Result<bool> {
+    let fell = tx
+        .query_row(
+            "SELECT fell FROM escalations WHERE attention_id = ?",
+            [id.as_str()],
+            |row| row.get(0),
+        )
+        .optional()?;
+    Ok(fell.unwrap_or(false))
+}
+
 /// Tells the agent that asked the human `item` that they dismissed it, or opened it again, as
 /// event `event` recorded: an agent may have stopped to wait for the answer. A subtask that fell to
 /// the human was never its agent's question, so its agent is told nothing.
@@ -50,15 +63,7 @@ pub(crate) fn on_attention(
     turn: AttentionTurn,
     event: u64,
 ) -> Result<Vec<u64>, HookError> {
-    let fell = tx
-        .query_row(
-            "SELECT fell FROM escalations WHERE attention_id = ?",
-            [item.id.as_str()],
-            |row| row.get::<_, bool>(0),
-        )
-        .optional()?
-        .unwrap_or(false);
-    if fell || item.kind.as_str() != ESCALATION {
+    if item.kind.as_str() != ESCALATION || fell(tx, &item.id)? {
         return Ok(Vec::new());
     }
     let body = match turn {

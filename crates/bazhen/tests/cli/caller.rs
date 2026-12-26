@@ -17,6 +17,7 @@ use crate::support::{FakeDaemon, Ran, Res, Scene};
 const TOKEN: &str = "tttttttttttttttttttttttttttttttttttttttttt_";
 const DEV: &str = "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d";
 const ASGN: &str = "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d";
+const QUESTION: &str = "attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d";
 const AT: &str = "2026-11-16T12:00:00.000Z";
 
 type Set = fn(&FakeDaemon) -> Res<()>;
@@ -162,10 +163,17 @@ const VERBS: &[(&[&str], Set)] = &[
         )?;
         Ok(())
     }),
+    (&["inbox", "withdraw", QUESTION], |d| {
+        d.answer::<mail::DismissAttentionResponse>(
+            &format!("POST /v1/escalations/{QUESTION}/withdraw"),
+            json!({ "eventIds": [1] }),
+        )?;
+        Ok(())
+    }),
     (&["inbox", "escalate", "Pin it?"], |d| {
         d.answer::<tasks::EscalateResponse>(
             "POST /v1/escalations",
-            json!({ "attentionId": "attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d" }),
+            json!({ "attentionId": QUESTION }),
         )?;
         Ok(())
     }),

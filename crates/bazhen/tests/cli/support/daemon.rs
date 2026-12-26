@@ -836,6 +836,10 @@ const REQUESTS: &[(&str, Check)] = &[
     ),
     ("POST /v1/projects/*/forget", is::<projects::Forget>),
     ("POST /v1/escalations", is::<tasks::EscalateRequest>),
+    (
+        "POST /v1/escalations/*/withdraw",
+        is::<mail::DismissAttentionRequest>,
+    ),
     ("POST /v1/escalations/*/answer", is::<Answering>),
     ("POST /v1/escalations/*/pass", is::<Passing>),
     ("POST /v1/messages/wait", is::<mail::WaitMessagesRequest>),

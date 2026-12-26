@@ -161,8 +161,10 @@ or failed to start, and 5 if the timeout runs out, as agents wait.";
 
 pub(crate) const INBOX_USAGE: &str = "usage:
   bazhen inbox escalate <question>
+  bazhen inbox withdraw <question's id>
 escalate asks the human, in at most 500 characters; the answer reaches you as a message. To ask
-another agent, send it a message: bazhen agents send.";
+another agent, send it a message: bazhen agents send. withdraw takes back a question of yours that
+is still open, by the id escalate printed.";
 
 pub(crate) const ROLES_USAGE: &str = "usage:
   bazhen roles [list]";
@@ -329,7 +331,7 @@ fn route(p: &args::Parsed) -> Option<(Handler, usize)> {
         ) => (Fleet(TASKS_USAGE), 0),
         ("tasks", Some("links")) => (Links, 0),
         ("tasks", Some("wait")) => (Wait(waits::Noun::Task), 1),
-        ("inbox", Some("escalate")) => (Fleet(INBOX_USAGE), 1),
+        ("inbox", Some("escalate" | "withdraw")) => (Fleet(INBOX_USAGE), 1),
         ("roles", None | Some("list")) => (Fleet(ROLES_USAGE), 0),
         ("shells", None | Some("list" | "open" | "close")) => (Shells, 0),
         (

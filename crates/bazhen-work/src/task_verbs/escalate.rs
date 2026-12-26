@@ -1,4 +1,5 @@
-//! `POST /v1/escalations`: an agent's question or problem, put in the human's inbox.
+//! `POST /v1/escalations`: an agent's question or problem, put in the human's inbox; and
+//! `POST /v1/escalations/{id}/withdraw`: the agent takes it back.
 
 use axum::Extension;
 use axum::body::Bytes;
@@ -6,19 +7,16 @@ use axum::extract::State;
 use axum::response::Response;
 use bazhen_core::task::{Refusal, TaskRefused};
 use bazhen_daemon::layer::{
-    Caller, LayerTx, RouteCore, SUMMARY_MAX, Undelivered, length, printable,
+    Caller, LayerTx, PathId, RouteCore, SUMMARY_MAX, Undelivered, length, printable,
 };
 use bazhen_protocol::edge::edge;
 use bazhen_protocol::ids::AgentId;
-use bazhen_protocol::mail::AttentionKind;
+use bazhen_protocol::mail::{DismissAttentionRequest, DismissAttentionResponse};
 use bazhen_protocol::tasks::{EscalateRequest, EscalateResponse};
 use serde::Serialize;
 
 use super::{Granting, answer, check_caller, once_in};
-use crate::attention::ESCALATION;
-
-/// How many of an agent's escalations may wait for the human at once.
-const OPEN_ESCALATIONS: usize = 5;
+use crate::attention::{ESCALATION, fell};
 
 /// The escalation as the TypeScript daemon kept it under its key.
 #[derive(Serialize)]
@@ -75,18 +73,6 @@ impl Escalating<'_> {
             return Err(refused(Refusal::Forbidden, "only an agent escalates"));
         };
         check_caller(tx, Some(caller))?;
-        let open = tx
-            .reads()
-            .open_attention(caller.as_str())?
-            .into_iter()
-            .filter(|item| item.kind == AttentionKind::Escalation)
-            .count();
-        if open >= OPEN_ESCALATIONS {
-            return Err(refused(
-                Refusal::Conflict,
-                &format!("{open} of your escalations wait for answers already"),
-            ));
-        }
         let length = length(self.summary);
         if length > SUMMARY_MAX {
             return Err(Undelivered::invalid(format!(
@@ -105,6 +91,75 @@ impl Escalating<'_> {
         let attention_id = tx.raise(ESCALATION, caller, &text)?;
         Ok(EscalateResponse { attention_id })
     }
+}
+
+/// What a withdrawal's key is kept for.
+#[derive(Serialize)]
+struct KeptWithdraw<'a> {
+    caller: Option<&'a str>,
+    withdraw: &'a str,
+}
+
+/// `POST /v1/escalations/{id}/withdraw`: closes an open question of the calling agent's own, which
+/// no longer needs the human. The agent is told nothing, as it is the one who knows.
+pub(crate) async fn withdraw(
+    State(core): State<RouteCore>,
+    Extension(caller): Extension<Caller>,
+    PathId(id): PathId,
+    body: Bytes,
+) -> Response {
+    answer(withdrawn(&core, &caller, id, &body).await)
+}
+
+async fn withdrawn(
+    core: &RouteCore,
+    caller: &Caller,
+    id: String,
+    body: &[u8],
+) -> Result<DismissAttentionResponse, Granting> {
+    let req =
+        edge::<DismissAttentionRequest>(body).map_err(|refused| Undelivered::invalid(refused.0))?;
+    let by = caller.agent().cloned();
+    core.acting_for(caller)
+        .write(move |tx| {
+            let kept = serde_json::to_string(&KeptWithdraw {
+                caller: by.as_ref().map(AgentId::as_str),
+                withdraw: &id,
+            })?;
+            once_in(tx, &req.idempotency_key, &kept, || {
+                take_back(tx, by.as_ref(), &id)
+            })
+        })
+        .await?
+}
+
+fn take_back(
+    tx: &LayerTx<'_>,
+    caller: Option<&AgentId>,
+    id: &str,
+) -> Result<DismissAttentionResponse, Granting> {
+    let Some(caller) = caller else {
+        return Err(refused(
+            Refusal::Forbidden,
+            "only an agent takes back a question; you dismiss one",
+        ));
+    };
+    let open = tx.reads().open_attention(caller.as_str())?;
+    let asked = open
+        .into_iter()
+        .find(|item| item.id.as_str() == id && item.kind.as_str() == ESCALATION);
+    let item = match asked {
+        Some(item) if !fell(tx, &item.id)? => item,
+        _ => {
+            return Err(refused(
+                Refusal::Conflict,
+                &format!("you have no open question {id}"),
+            ));
+        }
+    };
+    Ok(DismissAttentionResponse {
+        event_ids: vec![tx.withdraw(&item.id)?],
+    })
 }
 
 fn refused(refusal: Refusal, message: &str) -> Granting {
