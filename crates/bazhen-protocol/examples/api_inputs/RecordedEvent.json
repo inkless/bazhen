@@ -359,6 +359,7 @@
       "payload": {
         "model": "claude-opus",
         "contextUsedPercent": 42.5,
+        "contextUsedTokens": 142000,
         "contextWindowTokens": 200000,
         "limits": [
           {
@@ -390,6 +391,7 @@
         "before": {
           "model": "claude-opus",
           "contextUsedPercent": 42.5,
+          "contextUsedTokens": 142000,
           "contextWindowTokens": 200000,
           "limits": [
             {
@@ -2953,6 +2955,7 @@
       "payload": {
         "model": "claude-opus",
         "contextUsedPercent": 42.5,
+        "contextUsedTokens": 142000,
         "contextWindowTokens": 200000,
         "limits": [
           {
@@ -3003,6 +3006,7 @@
         "before": {
           "model": "claude-opus",
           "contextUsedPercent": 42.5,
+          "contextUsedTokens": 142000,
           "contextWindowTokens": 200000,
           "limits": [
             {

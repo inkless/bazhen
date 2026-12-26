@@ -2,6 +2,7 @@ import { EmptyState } from "@bazhen/web-ui/EmptyState.tsx";
 import { ErrorState } from "@bazhen/web-ui/ErrorState.tsx";
 import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
 import { useHost } from "../../host/hooks.ts";
+import { useProjectName } from "../../shell/project.tsx";
 import { useAgentMail } from "../../subjects/agent-mail.ts";
 import { agentLabel } from "../../subjects/agent-name.tsx";
 import { type ShellRow, useAgent } from "../../subjects/agent.ts";
@@ -10,6 +11,7 @@ import { useLaunchers } from "../../subjects/launchers.ts";
 import { roleOf } from "../../subjects/roles.ts";
 import { ended } from "../fleet/line.ts";
 import { useClock } from "../live.ts";
+import { contextOf } from "./context.ts";
 import { AgentDetails } from "./AgentDetails.tsx";
 import { type ReadAgent, isMissing } from "./agent.ts";
 import type { LinkedShell } from "./CloseAgent.tsx";
@@ -56,6 +58,7 @@ type PanelProps = {
 function Panel({ agent, now, gone }: PanelProps) {
   const { card, live, shells, shellCount } = agent;
   const clock = useClock(TICK_MS, now);
+  const projectNameOf = useProjectName();
   const { launchedBy, launchedByLabel, generation } = card;
   const { read, readAgain } = useLaunchers(card.launcher !== null, generation);
   const { onRename, ...commands } = useAgentCommands(card, shells, readAgain);
@@ -78,7 +81,8 @@ function Panel({ agent, now, gone }: PanelProps) {
             ? null
             : { id: launchedBy, label: launchedByLabel ?? "Another agent" },
         tasks,
-        contextUsedPercent: live?.usage?.contextUsedPercent ?? null,
+        project: projectNameOf(card.project),
+        context: contextOf(card, live?.usage),
         lastStartedAt: card.lastStartedAt,
         cwd: card.cwd,
         attachCommand: gone ? null : card.attachCommand,

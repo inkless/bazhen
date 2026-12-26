@@ -74,6 +74,10 @@
   overflow-wrap: anywhere;
 }
 
+.agent-context-sizes {
+  color: var(--color-text-muted);
+}
+
 .agent-task-id {
   font: var(--typography-label);
   font-variant-numeric: tabular-nums;

@@ -45,6 +45,7 @@
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "launcher": "gateway",
+            "compactWindowTokens": 300000,
             "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
@@ -83,6 +84,7 @@
             "usage": {
               "model": "claude-opus-5-5",
               "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
               "limits": [
                 {
@@ -245,6 +247,7 @@
               "served": true
             },
             "model": null,
+            "compactWindowTokens": 300000,
             "permissionMode": null,
             "launcher": "gateway",
             "labels": {
@@ -273,6 +276,7 @@
             "usage": {
               "model": "claude-opus-5-5",
               "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
               "limits": [
                 {
@@ -425,6 +429,7 @@
             "canOpenShell": false,
             "launchedBy": null,
             "launcher": null,
+            "compactWindowTokens": null,
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
@@ -551,6 +556,7 @@
             "headline": null,
             "needsRestart": null,
             "model": null,
+            "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
             "labels": {},
@@ -682,6 +688,7 @@
             "canOpenShell": false,
             "launchedBy": null,
             "launcher": null,
+            "compactWindowTokens": null,
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": {
@@ -794,6 +801,7 @@
               "served": false
             },
             "model": null,
+            "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
             "labels": {},
@@ -911,6 +919,7 @@
             "canOpenShell": false,
             "launchedBy": null,
             "launcher": null,
+            "compactWindowTokens": null,
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
@@ -1017,6 +1026,7 @@
             "headline": null,
             "needsRestart": null,
             "model": null,
+            "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
             "labels": {},
@@ -1128,6 +1138,7 @@
             "canOpenShell": false,
             "launchedBy": null,
             "launcher": null,
+            "compactWindowTokens": null,
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
@@ -1232,6 +1243,7 @@
             "headline": null,
             "needsRestart": null,
             "model": null,
+            "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
             "labels": {},
@@ -1344,6 +1356,7 @@
             "canOpenShell": false,
             "launchedBy": null,
             "launcher": null,
+            "compactWindowTokens": null,
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
@@ -1467,6 +1480,7 @@
             "headline": null,
             "needsRestart": null,
             "model": null,
+            "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
             "labels": {},
@@ -1594,6 +1608,7 @@
             "canOpenShell": false,
             "launchedBy": null,
             "launcher": null,
+            "compactWindowTokens": null,
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
@@ -1715,6 +1730,7 @@
             "headline": null,
             "needsRestart": null,
             "model": null,
+            "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
             "labels": {},
@@ -1840,6 +1856,7 @@
             "canOpenShell": false,
             "launchedBy": null,
             "launcher": null,
+            "compactWindowTokens": null,
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
@@ -1931,6 +1948,7 @@
             "headline": null,
             "needsRestart": null,
             "model": null,
+            "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
             "labels": {},
@@ -2026,6 +2044,7 @@
             "canOpenShell": false,
             "launchedBy": null,
             "launcher": null,
+            "compactWindowTokens": null,
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
@@ -2117,6 +2136,7 @@
             "headline": null,
             "needsRestart": null,
             "model": null,
+            "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
             "labels": {},
@@ -2212,6 +2232,7 @@
             "canOpenShell": false,
             "launchedBy": null,
             "launcher": null,
+            "compactWindowTokens": null,
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
@@ -2303,6 +2324,7 @@
             "headline": null,
             "needsRestart": null,
             "model": null,
+            "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
             "labels": {},
@@ -2398,6 +2420,7 @@
             "canOpenShell": false,
             "launchedBy": null,
             "launcher": null,
+            "compactWindowTokens": null,
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
@@ -2489,6 +2512,7 @@
             "headline": null,
             "needsRestart": null,
             "model": null,
+            "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
             "labels": {},
@@ -2584,6 +2608,7 @@
             "canOpenShell": false,
             "launchedBy": null,
             "launcher": null,
+            "compactWindowTokens": null,
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
@@ -2675,6 +2700,7 @@
             "headline": null,
             "needsRestart": null,
             "model": null,
+            "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
             "labels": {},
@@ -2781,6 +2807,7 @@
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "launcher": null,
+            "compactWindowTokens": null,
             "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
@@ -2816,6 +2843,7 @@
             "usage": {
               "model": "claude-opus-5-5",
               "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
               "limits": [
                 {
@@ -2921,6 +2949,7 @@
               "served": true
             },
             "model": null,
+            "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
             "labels": {
@@ -2946,6 +2975,7 @@
             "usage": {
               "model": "claude-opus-5-5",
               "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
               "limits": [
                 {
@@ -3051,6 +3081,7 @@
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "launcher": null,
+            "compactWindowTokens": null,
             "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
@@ -3086,6 +3117,7 @@
             "usage": {
               "model": "claude-opus-5-5",
               "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
               "limits": [
                 {
@@ -3191,6 +3223,7 @@
               "served": true
             },
             "model": null,
+            "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
             "labels": {
@@ -3216,6 +3249,7 @@
             "usage": {
               "model": "claude-opus-5-5",
               "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
               "limits": [
                 {
@@ -3321,6 +3355,7 @@
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "launcher": null,
+            "compactWindowTokens": null,
             "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
@@ -3356,6 +3391,7 @@
             "usage": {
               "model": "claude-opus-5-5",
               "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
               "limits": [
                 {
@@ -3461,6 +3497,7 @@
               "served": true
             },
             "model": null,
+            "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
             "labels": {
@@ -3486,6 +3523,7 @@
             "usage": {
               "model": "claude-opus-5-5",
               "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
               "limits": [
                 {
@@ -3591,6 +3629,7 @@
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "launcher": null,
+            "compactWindowTokens": null,
             "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
@@ -3626,6 +3665,7 @@
             "usage": {
               "model": "claude-opus-5-5",
               "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
               "limits": [
                 {
@@ -3731,6 +3771,7 @@
               "served": true
             },
             "model": null,
+            "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
             "labels": {
@@ -3756,6 +3797,7 @@
             "usage": {
               "model": "claude-opus-5-5",
               "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
               "limits": [
                 {
@@ -3861,6 +3903,7 @@
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "launcher": null,
+            "compactWindowTokens": null,
             "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
@@ -3896,6 +3939,7 @@
             "usage": {
               "model": "claude-opus-5-5",
               "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
               "limits": [
                 {
@@ -4001,6 +4045,7 @@
               "served": true
             },
             "model": null,
+            "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
             "labels": {
@@ -4026,6 +4071,7 @@
             "usage": {
               "model": "claude-opus-5-5",
               "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
               "limits": [
                 {
@@ -4131,6 +4177,7 @@
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "launcher": null,
+            "compactWindowTokens": null,
             "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
@@ -4166,6 +4213,7 @@
             "usage": {
               "model": "claude-opus-5-5",
               "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
               "limits": [
                 {
@@ -4274,6 +4322,7 @@
               "served": true
             },
             "model": null,
+            "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
             "labels": {
@@ -4299,6 +4348,7 @@
             "usage": {
               "model": "claude-opus-5-5",
               "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
               "limits": [
                 {
@@ -4404,6 +4454,7 @@
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "launcher": null,
+            "compactWindowTokens": null,
             "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
@@ -4439,6 +4490,7 @@
             "usage": {
               "model": "claude-opus-5-5",
               "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
               "limits": [
                 {
@@ -4546,6 +4598,7 @@
               "served": true
             },
             "model": null,
+            "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
             "labels": {
@@ -4571,6 +4624,7 @@
             "usage": {
               "model": "claude-opus-5-5",
               "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
               "limits": [
                 {
@@ -4675,6 +4729,7 @@
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "launcher": null,
+            "compactWindowTokens": null,
             "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
@@ -4710,6 +4765,7 @@
             "usage": {
               "model": "claude-opus-5-5",
               "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
               "limits": [
                 {
@@ -4818,6 +4874,7 @@
               "served": true
             },
             "model": null,
+            "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
             "labels": {
@@ -4843,6 +4900,7 @@
             "usage": {
               "model": "claude-opus-5-5",
               "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
               "limits": [
                 {
@@ -4948,6 +5006,7 @@
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "launcher": null,
+            "compactWindowTokens": null,
             "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
@@ -4983,6 +5042,7 @@
             "usage": {
               "model": "claude-opus-5-5",
               "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
               "limits": [
                 {
@@ -5094,6 +5154,7 @@
               "served": true
             },
             "model": null,
+            "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
             "labels": {
@@ -5119,6 +5180,7 @@
             "usage": {
               "model": "claude-opus-5-5",
               "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
               "limits": [
                 {
@@ -5224,6 +5286,7 @@
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "launcher": null,
+            "compactWindowTokens": null,
             "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
@@ -5259,6 +5322,7 @@
             "usage": {
               "model": "claude-opus-5-5",
               "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
               "limits": [
                 {
@@ -5362,6 +5426,7 @@
               "served": true
             },
             "model": null,
+            "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
             "labels": {
@@ -5387,6 +5452,7 @@
             "usage": {
               "model": "claude-opus-5-5",
               "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
               "limits": [
                 {
@@ -5485,6 +5551,7 @@
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "launcher": null,
+            "compactWindowTokens": null,
             "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
@@ -5520,6 +5587,7 @@
             "usage": {
               "model": "claude-opus-5-5",
               "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
               "limits": [
                 {
@@ -5622,6 +5690,7 @@
               "served": true
             },
             "model": null,
+            "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
             "labels": {
@@ -5647,6 +5716,7 @@
             "usage": {
               "model": "claude-opus-5-5",
               "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
               "limits": [
                 {
@@ -5745,6 +5815,7 @@
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "launcher": null,
+            "compactWindowTokens": null,
             "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
@@ -5780,6 +5851,7 @@
             "usage": {
               "model": "claude-opus-5-5",
               "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
               "limits": [
                 {
@@ -5880,6 +5952,7 @@
               "served": true
             },
             "model": null,
+            "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
             "labels": {
@@ -5905,6 +5978,7 @@
             "usage": {
               "model": "claude-opus-5-5",
               "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
               "limits": [
                 {
@@ -6003,6 +6077,7 @@
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "launcher": null,
+            "compactWindowTokens": null,
             "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
@@ -6038,6 +6113,7 @@
             "usage": {
               "model": "claude-opus-5-5",
               "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
               "limits": [
                 {
@@ -6136,6 +6212,7 @@
               "served": true
             },
             "model": null,
+            "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
             "labels": {
@@ -6161,6 +6238,7 @@
             "usage": {
               "model": "claude-opus-5-5",
               "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
               "limits": [
                 {
@@ -6257,6 +6335,7 @@
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "launcher": null,
+            "compactWindowTokens": null,
             "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
@@ -6292,6 +6371,7 @@
             "usage": {
               "model": "claude-opus-5-5",
               "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
               "limits": [
                 {
@@ -6367,6 +6447,7 @@
               "served": true
             },
             "model": null,
+            "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
             "labels": {
@@ -6392,6 +6473,7 @@
             "usage": {
               "model": "claude-opus-5-5",
               "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
               "limits": [
                 {
@@ -6460,6 +6542,7 @@
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "launcher": null,
+            "compactWindowTokens": null,
             "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
@@ -6495,6 +6578,7 @@
             "usage": {
               "model": "claude-opus-5-5",
               "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
               "limits": [
                 {
@@ -6570,6 +6654,7 @@
               "served": true
             },
             "model": null,
+            "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
             "labels": {
@@ -6595,6 +6680,7 @@
             "usage": {
               "model": "claude-opus-5-5",
               "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
               "limits": [
                 {
@@ -6663,6 +6749,7 @@
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "launcher": null,
+            "compactWindowTokens": null,
             "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
@@ -6698,6 +6785,7 @@
             "usage": {
               "model": "claude-opus-5-5",
               "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
               "limits": [
                 {
@@ -6773,6 +6861,7 @@
               "served": true
             },
             "model": null,
+            "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
             "labels": {
@@ -6798,6 +6887,7 @@
             "usage": {
               "model": "claude-opus-5-5",
               "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
               "limits": [
                 {
@@ -6866,6 +6956,7 @@
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "launcher": null,
+            "compactWindowTokens": null,
             "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
@@ -6901,6 +6992,7 @@
             "usage": {
               "model": "claude-opus-5-5",
               "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
               "limits": [
                 {
@@ -6976,6 +7068,7 @@
               "served": true
             },
             "model": null,
+            "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
             "labels": {
@@ -7001,6 +7094,7 @@
             "usage": {
               "model": "claude-opus-5-5",
               "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
               "limits": [
                 {
@@ -7069,6 +7163,7 @@
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "launcher": null,
+            "compactWindowTokens": null,
             "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
@@ -7104,6 +7199,7 @@
             "usage": {
               "model": "claude-opus-5-5",
               "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
               "limits": [
                 {
@@ -7179,6 +7275,7 @@
               "served": true
             },
             "model": null,
+            "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
             "labels": {
@@ -7204,6 +7301,7 @@
             "usage": {
               "model": "claude-opus-5-5",
               "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
               "limits": [
                 {
@@ -7261,6 +7359,7 @@
             "canOpenShell": false,
             "launchedBy": null,
             "launcher": null,
+            "compactWindowTokens": null,
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
@@ -7322,6 +7421,7 @@
             "headline": null,
             "needsRestart": null,
             "model": "opus",
+            "compactWindowTokens": null,
             "permissionMode": "ask",
             "launcher": null,
             "labels": {},
@@ -7380,6 +7480,7 @@
             "canOpenShell": false,
             "launchedBy": null,
             "launcher": null,
+            "compactWindowTokens": null,
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
@@ -7441,6 +7542,7 @@
             "headline": null,
             "needsRestart": null,
             "model": "opus",
+            "compactWindowTokens": null,
             "permissionMode": "acceptEdits",
             "launcher": null,
             "labels": {},
@@ -7499,6 +7601,7 @@
             "canOpenShell": false,
             "launchedBy": null,
             "launcher": null,
+            "compactWindowTokens": null,
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
@@ -7560,6 +7663,7 @@
             "headline": null,
             "needsRestart": null,
             "model": "opus",
+            "compactWindowTokens": null,
             "permissionMode": "plan",
             "launcher": null,
             "labels": {},
@@ -7618,6 +7722,7 @@
             "canOpenShell": false,
             "launchedBy": null,
             "launcher": null,
+            "compactWindowTokens": null,
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
@@ -7679,6 +7784,7 @@
             "headline": null,
             "needsRestart": null,
             "model": "gpt-5.5",
+            "compactWindowTokens": null,
             "permissionMode": "auto",
             "launcher": null,
             "labels": {},
@@ -7737,6 +7843,7 @@
             "canOpenShell": false,
             "launchedBy": null,
             "launcher": null,
+            "compactWindowTokens": null,
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
@@ -7798,6 +7905,7 @@
             "headline": null,
             "needsRestart": null,
             "model": "gpt-5.5",
+            "compactWindowTokens": null,
             "permissionMode": "readOnly",
             "launcher": null,
             "labels": {},
@@ -7856,6 +7964,7 @@
             "canOpenShell": false,
             "launchedBy": null,
             "launcher": null,
+            "compactWindowTokens": null,
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
@@ -7917,6 +8026,7 @@
             "headline": null,
             "needsRestart": null,
             "model": null,
+            "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
             "labels": {},
@@ -7975,6 +8085,7 @@
             "canOpenShell": false,
             "launchedBy": null,
             "launcher": null,
+            "compactWindowTokens": null,
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
@@ -8039,6 +8150,7 @@
             "headline": null,
             "needsRestart": null,
             "model": "gpt-5.5",
+            "compactWindowTokens": null,
             "permissionMode": "readOnly",
             "launcher": null,
             "labels": {
@@ -8100,6 +8212,7 @@
             "canOpenShell": false,
             "launchedBy": null,
             "launcher": null,
+            "compactWindowTokens": null,
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
@@ -8161,6 +8274,7 @@
             "headline": null,
             "needsRestart": null,
             "model": "gpt-5.5",
+            "compactWindowTokens": null,
             "permissionMode": "readOnly",
             "launcher": null,
             "labels": {},
@@ -8245,6 +8359,7 @@
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "launcher": null,
+            "compactWindowTokens": null,
             "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
@@ -8308,6 +8423,7 @@
             "usage": {
               "model": "claude-opus-5-5",
               "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
               "limits": [
                 {
@@ -8532,6 +8648,7 @@
               "served": true
             },
             "model": null,
+            "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
             "labels": {
@@ -8560,6 +8677,7 @@
             "usage": {
               "model": "claude-opus-5-5",
               "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
               "limits": [
                 {
@@ -8719,6 +8837,7 @@
             "canOpenShell": false,
             "launchedBy": null,
             "launcher": null,
+            "compactWindowTokens": null,
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
@@ -8881,6 +9000,7 @@
             "headline": null,
             "needsRestart": null,
             "model": null,
+            "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
             "labels": {},
@@ -9014,6 +9134,7 @@
             "canOpenShell": false,
             "launchedBy": null,
             "launcher": null,
+            "compactWindowTokens": null,
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": {
@@ -9172,6 +9293,7 @@
               "served": false
             },
             "model": null,
+            "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
             "labels": {},
@@ -9299,6 +9421,7 @@
             "canOpenShell": false,
             "launchedBy": null,
             "launcher": null,
+            "compactWindowTokens": null,
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
@@ -9435,6 +9558,7 @@
             "headline": null,
             "needsRestart": null,
             "model": null,
+            "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
             "labels": {},
@@ -9556,6 +9680,7 @@
             "canOpenShell": false,
             "launchedBy": null,
             "launcher": null,
+            "compactWindowTokens": null,
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
@@ -9695,6 +9820,7 @@
             "headline": null,
             "needsRestart": null,
             "model": null,
+            "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
             "labels": {},
@@ -9817,6 +9943,7 @@
             "canOpenShell": false,
             "launchedBy": null,
             "launcher": null,
+            "compactWindowTokens": null,
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
@@ -9985,6 +10112,7 @@
             "headline": null,
             "needsRestart": null,
             "model": null,
+            "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
             "labels": {},
@@ -10122,6 +10250,7 @@
             "canOpenShell": false,
             "launchedBy": null,
             "launcher": null,
+            "compactWindowTokens": null,
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
@@ -10288,6 +10417,7 @@
             "headline": null,
             "needsRestart": null,
             "model": null,
+            "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
             "labels": {},
@@ -10423,6 +10553,7 @@
             "canOpenShell": false,
             "launchedBy": null,
             "launcher": null,
+            "compactWindowTokens": null,
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
@@ -10549,6 +10680,7 @@
             "headline": null,
             "needsRestart": null,
             "model": null,
+            "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
             "labels": {},
@@ -10654,6 +10786,7 @@
             "canOpenShell": false,
             "launchedBy": null,
             "launcher": null,
+            "compactWindowTokens": null,
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
@@ -10780,6 +10913,7 @@
             "headline": null,
             "needsRestart": null,
             "model": null,
+            "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
             "labels": {},
@@ -10885,6 +11019,7 @@
             "canOpenShell": false,
             "launchedBy": null,
             "launcher": null,
+            "compactWindowTokens": null,
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
@@ -11011,6 +11146,7 @@
             "headline": null,
             "needsRestart": null,
             "model": null,
+            "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
             "labels": {},
@@ -11116,6 +11252,7 @@
             "canOpenShell": false,
             "launchedBy": null,
             "launcher": null,
+            "compactWindowTokens": null,
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
@@ -11242,6 +11379,7 @@
             "headline": null,
             "needsRestart": null,
             "model": null,
+            "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
             "labels": {},
@@ -11347,6 +11485,7 @@
             "canOpenShell": false,
             "launchedBy": null,
             "launcher": null,
+            "compactWindowTokens": null,
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
@@ -11473,6 +11612,7 @@
             "headline": null,
             "needsRestart": null,
             "model": null,
+            "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
             "labels": {},
@@ -11594,6 +11734,7 @@
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "launcher": null,
+            "compactWindowTokens": null,
             "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
@@ -11657,6 +11798,7 @@
             "usage": {
               "model": "claude-opus-5-5",
               "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
               "limits": [
                 {
@@ -11807,6 +11949,7 @@
               "served": true
             },
             "model": null,
+            "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
             "labels": {
@@ -11835,6 +11978,7 @@
             "usage": {
               "model": "claude-opus-5-5",
               "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
               "limits": [
                 {
@@ -11955,6 +12099,7 @@
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "launcher": null,
+            "compactWindowTokens": null,
             "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
@@ -12018,6 +12163,7 @@
             "usage": {
               "model": "claude-opus-5-5",
               "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
               "limits": [
                 {
@@ -12168,6 +12314,7 @@
               "served": true
             },
             "model": null,
+            "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
             "labels": {
@@ -12196,6 +12343,7 @@
             "usage": {
               "model": "claude-opus-5-5",
               "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
               "limits": [
                 {
@@ -12316,6 +12464,7 @@
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "launcher": null,
+            "compactWindowTokens": null,
             "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
@@ -12379,6 +12528,7 @@
             "usage": {
               "model": "claude-opus-5-5",
               "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
               "limits": [
                 {
@@ -12529,6 +12679,7 @@
               "served": true
             },
             "model": null,
+            "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
             "labels": {
@@ -12557,6 +12708,7 @@
             "usage": {
               "model": "claude-opus-5-5",
               "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
               "limits": [
                 {
@@ -12677,6 +12829,7 @@
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "launcher": null,
+            "compactWindowTokens": null,
             "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
@@ -12740,6 +12893,7 @@
             "usage": {
               "model": "claude-opus-5-5",
               "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
               "limits": [
                 {
@@ -12890,6 +13044,7 @@
               "served": true
             },
             "model": null,
+            "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
             "labels": {
@@ -12918,6 +13073,7 @@
             "usage": {
               "model": "claude-opus-5-5",
               "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
               "limits": [
                 {
@@ -13038,6 +13194,7 @@
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "launcher": null,
+            "compactWindowTokens": null,
             "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
@@ -13101,6 +13258,7 @@
             "usage": {
               "model": "claude-opus-5-5",
               "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
               "limits": [
                 {
@@ -13251,6 +13409,7 @@
               "served": true
             },
             "model": null,
+            "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
             "labels": {
@@ -13279,6 +13438,7 @@
             "usage": {
               "model": "claude-opus-5-5",
               "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
               "limits": [
                 {
@@ -13399,6 +13559,7 @@
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "launcher": null,
+            "compactWindowTokens": null,
             "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
@@ -13462,6 +13623,7 @@
             "usage": {
               "model": "claude-opus-5-5",
               "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
               "limits": [
                 {
@@ -13615,6 +13777,7 @@
               "served": true
             },
             "model": null,
+            "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
             "labels": {
@@ -13643,6 +13806,7 @@
             "usage": {
               "model": "claude-opus-5-5",
               "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
               "limits": [
                 {
@@ -13763,6 +13927,7 @@
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "launcher": null,
+            "compactWindowTokens": null,
             "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
@@ -13826,6 +13991,7 @@
             "usage": {
               "model": "claude-opus-5-5",
               "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
               "limits": [
                 {
@@ -13978,6 +14144,7 @@
               "served": true
             },
             "model": null,
+            "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
             "labels": {
@@ -14006,6 +14173,7 @@
             "usage": {
               "model": "claude-opus-5-5",
               "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
               "limits": [
                 {
@@ -14125,6 +14293,7 @@
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "launcher": null,
+            "compactWindowTokens": null,
             "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
@@ -14188,6 +14357,7 @@
             "usage": {
               "model": "claude-opus-5-5",
               "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
               "limits": [
                 {
@@ -14341,6 +14511,7 @@
               "served": true
             },
             "model": null,
+            "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
             "labels": {
@@ -14369,6 +14540,7 @@
             "usage": {
               "model": "claude-opus-5-5",
               "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
               "limits": [
                 {
@@ -14489,6 +14661,7 @@
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "launcher": null,
+            "compactWindowTokens": null,
             "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
@@ -14552,6 +14725,7 @@
             "usage": {
               "model": "claude-opus-5-5",
               "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
               "limits": [
                 {
@@ -14708,6 +14882,7 @@
               "served": true
             },
             "model": null,
+            "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
             "labels": {
@@ -14736,6 +14911,7 @@
             "usage": {
               "model": "claude-opus-5-5",
               "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
               "limits": [
                 {
@@ -14856,6 +15032,7 @@
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "launcher": null,
+            "compactWindowTokens": null,
             "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
@@ -14919,6 +15096,7 @@
             "usage": {
               "model": "claude-opus-5-5",
               "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
               "limits": [
                 {
@@ -15062,6 +15240,7 @@
               "served": true
             },
             "model": null,
+            "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
             "labels": {
@@ -15090,6 +15269,7 @@
             "usage": {
               "model": "claude-opus-5-5",
               "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
               "limits": [
                 {
@@ -15203,6 +15383,7 @@
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "launcher": null,
+            "compactWindowTokens": null,
             "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
@@ -15266,6 +15447,7 @@
             "usage": {
               "model": "claude-opus-5-5",
               "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
               "limits": [
                 {
@@ -15408,6 +15590,7 @@
               "served": true
             },
             "model": null,
+            "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
             "labels": {
@@ -15436,6 +15619,7 @@
             "usage": {
               "model": "claude-opus-5-5",
               "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
               "limits": [
                 {
@@ -15549,6 +15733,7 @@
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "launcher": null,
+            "compactWindowTokens": null,
             "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
@@ -15612,6 +15797,7 @@
             "usage": {
               "model": "claude-opus-5-5",
               "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
               "limits": [
                 {
@@ -15747,6 +15933,7 @@
               "served": true
             },
             "model": null,
+            "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
             "labels": {
@@ -15775,6 +15962,7 @@
             "usage": {
               "model": "claude-opus-5-5",
               "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
               "limits": [
                 {
@@ -15888,6 +16076,7 @@
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "launcher": null,
+            "compactWindowTokens": null,
             "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
@@ -15951,6 +16140,7 @@
             "usage": {
               "model": "claude-opus-5-5",
               "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
               "limits": [
                 {
@@ -16084,6 +16274,7 @@
               "served": true
             },
             "model": null,
+            "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
             "labels": {
@@ -16112,6 +16303,7 @@
             "usage": {
               "model": "claude-opus-5-5",
               "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
               "limits": [
                 {
@@ -16223,6 +16415,7 @@
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "launcher": null,
+            "compactWindowTokens": null,
             "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
@@ -16286,6 +16479,7 @@
             "usage": {
               "model": "claude-opus-5-5",
               "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
               "limits": [
                 {
@@ -16391,6 +16585,7 @@
               "served": true
             },
             "model": null,
+            "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
             "labels": {
@@ -16419,6 +16614,7 @@
             "usage": {
               "model": "claude-opus-5-5",
               "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
               "limits": [
                 {
@@ -16502,6 +16698,7 @@
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "launcher": null,
+            "compactWindowTokens": null,
             "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
@@ -16565,6 +16762,7 @@
             "usage": {
               "model": "claude-opus-5-5",
               "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
               "limits": [
                 {
@@ -16670,6 +16868,7 @@
               "served": true
             },
             "model": null,
+            "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
             "labels": {
@@ -16698,6 +16897,7 @@
             "usage": {
               "model": "claude-opus-5-5",
               "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
               "limits": [
                 {
@@ -16781,6 +16981,7 @@
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "launcher": null,
+            "compactWindowTokens": null,
             "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
@@ -16844,6 +17045,7 @@
             "usage": {
               "model": "claude-opus-5-5",
               "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
               "limits": [
                 {
@@ -16949,6 +17151,7 @@
               "served": true
             },
             "model": null,
+            "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
             "labels": {
@@ -16977,6 +17180,7 @@
             "usage": {
               "model": "claude-opus-5-5",
               "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
               "limits": [
                 {
@@ -17060,6 +17264,7 @@
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "launcher": null,
+            "compactWindowTokens": null,
             "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
@@ -17123,6 +17328,7 @@
             "usage": {
               "model": "claude-opus-5-5",
               "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
               "limits": [
                 {
@@ -17228,6 +17434,7 @@
               "served": true
             },
             "model": null,
+            "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
             "labels": {
@@ -17256,6 +17463,7 @@
             "usage": {
               "model": "claude-opus-5-5",
               "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
               "limits": [
                 {
@@ -17339,6 +17547,7 @@
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "launcher": null,
+            "compactWindowTokens": null,
             "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
@@ -17402,6 +17611,7 @@
             "usage": {
               "model": "claude-opus-5-5",
               "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
               "limits": [
                 {
@@ -17507,6 +17717,7 @@
               "served": true
             },
             "model": null,
+            "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
             "labels": {
@@ -17535,6 +17746,7 @@
             "usage": {
               "model": "claude-opus-5-5",
               "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
               "limits": [
                 {
@@ -17602,6 +17814,7 @@
             "canOpenShell": false,
             "launchedBy": null,
             "launcher": null,
+            "compactWindowTokens": null,
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
@@ -17683,6 +17896,7 @@
             "headline": null,
             "needsRestart": null,
             "model": "opus",
+            "compactWindowTokens": null,
             "permissionMode": "ask",
             "launcher": null,
             "labels": {},
@@ -17751,6 +17965,7 @@
             "canOpenShell": false,
             "launchedBy": null,
             "launcher": null,
+            "compactWindowTokens": null,
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
@@ -17832,6 +18047,7 @@
             "headline": null,
             "needsRestart": null,
             "model": "opus",
+            "compactWindowTokens": null,
             "permissionMode": "acceptEdits",
             "launcher": null,
             "labels": {},
@@ -17900,6 +18116,7 @@
             "canOpenShell": false,
             "launchedBy": null,
             "launcher": null,
+            "compactWindowTokens": null,
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
@@ -17981,6 +18198,7 @@
             "headline": null,
             "needsRestart": null,
             "model": "opus",
+            "compactWindowTokens": null,
             "permissionMode": "plan",
             "launcher": null,
             "labels": {},
@@ -18049,6 +18267,7 @@
             "canOpenShell": false,
             "launchedBy": null,
             "launcher": null,
+            "compactWindowTokens": null,
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
@@ -18130,6 +18349,7 @@
             "headline": null,
             "needsRestart": null,
             "model": "gpt-5.5",
+            "compactWindowTokens": null,
             "permissionMode": "auto",
             "launcher": null,
             "labels": {},
@@ -18198,6 +18418,7 @@
             "canOpenShell": false,
             "launchedBy": null,
             "launcher": null,
+            "compactWindowTokens": null,
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
@@ -18279,6 +18500,7 @@
             "headline": null,
             "needsRestart": null,
             "model": "gpt-5.5",
+            "compactWindowTokens": null,
             "permissionMode": "readOnly",
             "launcher": null,
             "labels": {},
@@ -18347,6 +18569,7 @@
             "canOpenShell": false,
             "launchedBy": null,
             "launcher": null,
+            "compactWindowTokens": null,
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
@@ -18428,6 +18651,7 @@
             "headline": null,
             "needsRestart": null,
             "model": null,
+            "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
             "labels": {},
@@ -18496,6 +18720,7 @@
             "canOpenShell": false,
             "launchedBy": null,
             "launcher": null,
+            "compactWindowTokens": null,
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
@@ -18580,6 +18805,7 @@
             "headline": null,
             "needsRestart": null,
             "model": "gpt-5.5",
+            "compactWindowTokens": null,
             "permissionMode": "readOnly",
             "launcher": null,
             "labels": {
@@ -18651,6 +18877,7 @@
             "canOpenShell": false,
             "launchedBy": null,
             "launcher": null,
+            "compactWindowTokens": null,
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
@@ -18732,6 +18959,7 @@
             "headline": null,
             "needsRestart": null,
             "model": "gpt-5.5",
+            "compactWindowTokens": null,
             "permissionMode": "readOnly",
             "launcher": null,
             "labels": {},

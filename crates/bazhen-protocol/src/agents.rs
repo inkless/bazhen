@@ -322,6 +322,10 @@ pub struct Usage {
     )]
     #[cfg_attr(feature = "schema", schemars(with = "f64", range(min = 0, max = 100)))]
     pub context_used_percent: Option<f64>,
+    /// How many tokens its context holds, to the nearest thousand.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(with = "u64"))]
+    pub context_used_tokens: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(with = "u64", range(min = 1)))]
     pub context_window_tokens: Option<u64>,
@@ -454,6 +458,10 @@ pub struct Agent {
     /// own. What the harness reports it runs on is `usage.model`.
     #[serde(default)]
     pub model: Option<ModelName>,
+    /// The size its launch has its harness shorten the conversation at, which every start of it is
+    /// given; null for the harness's own.
+    #[serde(default)]
+    pub compact_window_tokens: Option<u32>,
     /// The permission mode its launch asked for, which every start of it is given; null for the
     /// daemon's default or the harness's own.
     #[serde(default)]

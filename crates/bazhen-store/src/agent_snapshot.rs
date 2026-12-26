@@ -98,6 +98,7 @@ struct AgentRow {
     state: String,
     launched_by: Option<String>,
     model: Option<String>,
+    compact_window: Option<u32>,
     permission_mode: Option<String>,
     launcher: Option<String>,
     terminal_id: Option<String>,
@@ -127,7 +128,7 @@ pub(crate) const AGENT_ROWS: &str =
                 AND type IN ('agent.launched', 'agent.respawn_requested',
                              'agent.relaunch_requested'))) END,
            (SELECT ts FROM events WHERE id = a.last_started_event_id), a.model,
-           a.permission_mode, a.launcher
+           a.permission_mode, a.launcher, a.compact_window
          FROM agent_sessions a LEFT JOIN terminals t ON t.id = a.terminal_id
          LEFT JOIN activity_latest s ON s.agent_session_id = a.id
          LEFT JOIN agent_notes n ON n.event_id = (
@@ -206,6 +207,7 @@ fn agents_where(
                 model: row.get(24)?,
                 permission_mode: row.get(25)?,
                 launcher: row.get(26)?,
+                compact_window: row.get(27)?,
             })
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -323,6 +325,7 @@ fn agent(
         headline,
         needs_restart: restart,
         model: row.model.map(word).transpose()?,
+        compact_window_tokens: row.compact_window,
         permission_mode: row.permission_mode.map(word).transpose()?,
         launcher: launcher.clone(),
         labels,

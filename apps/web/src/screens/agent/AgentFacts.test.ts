@@ -23,20 +23,35 @@ describe("AgentFacts", () => {
   it("leaves out what the agent hasn't reported, rather than drawing it as nothing", () => {
     const { box } = draw(
       AgentFacts,
-      agentDetails({ agent: { model: null, contextUsedPercent: null, lastStartedAt: null } }),
+      agentDetails({
+        agent: { model: null, project: null, context: null, lastStartedAt: null },
+      }),
     );
     expect(facts(box)).toEqual(["Name", "Harness", "Role", "Started by", "Directory"]);
   });
 
   it("names an agent's launcher before its harness, whose memory isn't reported through one", () => {
-    const agent = { launcher: "claude-gateway", model: "some-model", contextUsedPercent: null };
+    const agent = { launcher: "claude-gateway", model: "some-model", context: null };
     const { box } = draw(AgentFacts, agentDetails({ agent }));
     const said = [...box.querySelectorAll("dd")].map((dd) => dd.textContent);
-    expect([facts(box).slice(1, 5), said[1], said[4]]).toEqual([
+    expect([facts(box).slice(2, 6), said[2], said[5]]).toEqual([
       ["Harness", "Role", "Started by", "Context"],
       "claude-gateway · Claude Code · some-model",
       "Not reported through a launcher",
     ]);
+  });
+
+  it("says which project it is in, and the tokens its context holds beside how full it is", () => {
+    const { box } = draw(AgentFacts, agentDetails());
+    const said = new Map(
+      [...box.querySelectorAll("dt")].map((dt) => [dt.textContent, dt.nextElementSibling]),
+    );
+    const context = said.get("Context");
+    expect([
+      said.get("Project")?.textContent,
+      context?.querySelector(".meter-figure")?.textContent,
+      context?.querySelector(".agent-context-sizes")?.textContent,
+    ]).toEqual(["lark", "47% · 142k of 300k tokens", "Shortened at 300k, window 1M"]);
   });
 
   it("links to each task it holds by its short id, which the link says before its title", () => {
@@ -51,7 +66,7 @@ describe("AgentFacts", () => {
       a.getAttribute("href"),
     ]);
     expect([facts(box).slice(0, 4), said, links]).toEqual([
-      ["Name", "Task", "Task", "Harness"],
+      ["Name", "Task", "Task", "Project"],
       ["LK-214 Sync", "Merge"],
       [
         ["LK-214 Sync", "/tasks/LK-214"],

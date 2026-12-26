@@ -56,6 +56,15 @@
                 },
                 "type": "array"
               },
+              "compactWindowTokens": {
+                "format": "uint32",
+                "maximum": 4294967295,
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
               "cwd": {
                 "type": "string"
               },
@@ -443,6 +452,7 @@
               "headline",
               "needsRestart",
               "model",
+              "compactWindowTokens",
               "permissionMode",
               "launcher",
               "labels",
@@ -799,6 +809,12 @@
                         "maximum": 100,
                         "minimum": 0,
                         "type": "number"
+                      },
+                      "contextUsedTokens": {
+                        "format": "uint64",
+                        "maximum": 9007199254740991,
+                        "minimum": 0,
+                        "type": "integer"
                       },
                       "contextWindowTokens": {
                         "format": "uint64",

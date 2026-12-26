@@ -75,6 +75,12 @@
               "minimum": 0,
               "type": "number"
             },
+            "contextUsedTokens": {
+              "format": "uint64",
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
             "contextWindowTokens": {
               "format": "uint64",
               "maximum": 9007199254740991,
@@ -985,6 +991,12 @@
           "minimum": 0,
           "type": "number"
         },
+        "contextUsedTokens": {
+          "format": "uint64",
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
         "contextWindowTokens": {
           "format": "uint64",
           "maximum": 9007199254740991,
@@ -1014,6 +1026,35 @@
               "usedPercent"
             ],
             "type": "object"
+          },
+          "maxItems": 20,
+          "type": "array"
+        },
+        "model": {
+          "maxLength": 200,
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "streamed": {
+      "description": "The model an agent runs, how full its context is and how near each usage limit its account\nis, each part once its harness says it.",
+      "properties": {
+        "contextUsedPercent": {
+          "format": "double",
+          "maximum": 100,
+          "minimum": 0,
+          "type": "number"
+        },
+        "contextWindowTokens": {
+          "format": "uint64",
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "limits": {
+          "items": {
+            "$ref": "#/$defs/UsageLimit"
           },
           "maxItems": 20,
           "type": "array"

@@ -249,6 +249,16 @@ fn calls_its_launcher_what_a_row_calls_it_now() {
 }
 
 #[test]
+fn says_the_size_its_launch_has_it_shortened_at_and_none_where_that_is_the_harnesss_own() {
+    let f = Fixture::new("agent-compact-window");
+    let agent = f.agent(1, "p", "running");
+    let size = || f.page(&agent, 0).lists.agent[0].compact_window_tokens;
+    let own = size();
+    f.sql("UPDATE agent_sessions SET compact_window = 300000");
+    assert_eq!((own, size()), (None, Some(300_000)));
+}
+
+#[test]
 fn says_a_launcher_the_store_lacks_by_its_id_with_no_label() {
     let f = Fixture::new("agent-launcher-gone");
     let gone = id("agent", 9);

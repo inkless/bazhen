@@ -1,6 +1,7 @@
 import type { ListedLauncher, ViewBody } from "@bazhen/protocol/web";
 import type { AgentCard, AgentLive, ObservedRow, ShellRow } from "../../subjects/agent.ts";
 import type { AgentSummary } from "./agent.ts";
+import type { ContextUse } from "./context.ts";
 import type { AgentDetailsProps } from "./AgentDetails.tsx";
 
 /** A worker at work in a project, or what `over` makes of it. */
@@ -38,6 +39,16 @@ export const listedLauncher = (over: Partial<ListedLauncher> = {}): ListedLaunch
   ...over,
 });
 
+/** 142k tokens of the 300k its launch set, in a window of a million, or what `over` makes of it. */
+export const contextUse = (over: Partial<ContextUse> = {}): ContextUse => ({
+  harness: "claude-code",
+  percent: 47,
+  tokens: 142_000,
+  windowTokens: 1_000_000,
+  shortensAt: 300_000,
+  ...over,
+});
+
 /** What Details is given for an agent that has reported everything, or what `over` makes of it. */
 export function agentDetails(
   over: Partial<Omit<AgentDetailsProps, "agent">> & {
@@ -56,7 +67,8 @@ export function agentDetails(
       role: "worker",
       startedBy: { id: "agent_lead", label: "@lark-lead" },
       tasks: [],
-      contextUsedPercent: 41,
+      project: "lark",
+      context: contextUse(),
       lastStartedAt: ago(7200),
       cwd: "/home/ada/src/lark",
       attachCommand: null,
@@ -190,6 +202,7 @@ export const wireCard = (over: Partial<AgentCard> = {}): AgentCard => ({
   headline: null,
   needsRestart: null,
   model: "opus",
+  compactWindowTokens: null,
   permissionMode: null,
   launcher: null,
   labels: { role: "worker" },
@@ -254,11 +267,13 @@ export const wireMessage = (n: number): ObservedRow => ({
 /** The body of the agent's view. */
 export const agentBody = ({
   card = wireCard(),
+  live = wireLive(),
   shells = [],
   messages = [],
   fields = {},
 }: {
   card?: AgentCard;
+  live?: AgentLive;
   shells?: ShellRow[];
   messages?: ObservedRow[];
   fields?: ViewBody["fields"];
@@ -269,5 +284,5 @@ export const agentBody = ({
     shellCount: shells.length,
     ...fields,
   },
-  lists: { agent: [card], live: [wireLive()], shells, attention: [], observed: messages },
+  lists: { agent: [card], live: [live], shells, attention: [], observed: messages },
 });

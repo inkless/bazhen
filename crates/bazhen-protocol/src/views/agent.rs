@@ -158,6 +158,8 @@ pub struct AgentCard {
         schemars(with = "crate::schema::Required<ModelName>")
     )]
     pub model: Option<ModelName>,
+    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<u32>"))]
+    pub compact_window_tokens: Option<u32>,
     #[cfg_attr(
         feature = "schema",
         schemars(with = "crate::schema::Required<PermissionMode>")
@@ -261,6 +263,7 @@ impl AgentCard {
             headline,
             needs_restart,
             model,
+            compact_window_tokens,
             permission_mode,
             launcher,
             labels,
@@ -299,6 +302,7 @@ impl AgentCard {
             headline,
             needs_restart,
             model,
+            compact_window_tokens,
             permission_mode,
             launcher,
             labels,
