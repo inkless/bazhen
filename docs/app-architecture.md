@@ -375,9 +375,9 @@ the packaged build on a stock machine.
 **Routes.** One typed table, `shell/routes.ts`, each route with a parser, a builder and typed search
 params _(planned)_, read through one hook, `useRoute()`, on path URLs (`/` goes to `/needs-you`):
 `/needs-you`, `/agents/:id`, `/shells/:id`, `/tasks`, `/tasks/:id`, `/tasks/:id/files` (the same page,
-opened at its files), `/tasks/:id/files/*path`, each by the task's short id (`/tasks/LK-214`), which
-one opened by its long id turns into, `/settings`;
-later `/projects/:id`, `/notebook/*path`. Routes never take `/v1`, `/assets` or `/files`. The daemon
+opened at its files), each by the task's short id (`/tasks/LK-214`), which one opened by its long id
+turns into, `/notebook/*path`, `/settings`; later `/projects/:id`. `/tasks/:id/files/*path`, where a
+task's file had its page before, turns into the file's in the notebook. Routes never take `/v1`, `/assets` or `/files`. The daemon
 never answers a path under `/v1` or `/files` with the page, so `/files/…` _(planned, with
 `/v1/files`)_ is its sandboxed-file route's alone: a grant URL reaches its file or a 404, never the
 app. Under `/assets` a path is the bundle's file or a 404. The daemon serves the page for every
@@ -405,15 +405,19 @@ project shown only as the list can't be read. The Tasks screen starts in it, unt
 there; that pick is kept for the page's life (`screens/tasks/choices.tsx`), not on the device. Ended
 agents aren't narrowed by it.
 
-**A task's files.** The task's page lists what its folder holds, and each file opens in the reader
-(`screens/task-files/`), in the centre. In a room too narrow for the list beside it, the file's name
-opens the list. Agents write these files, so what one holds is never
-trusted. The reader opens only a path in the task's current list, at the address the list gives, and
-reads at most 1 MiB, or 10 MiB of a picture. A PNG, JPEG, GIF or WebP is one by its first bytes,
+**The notebook's files.** Each file of the notebook has one page, at its path there, whichever task or
+agent it is of: `NotebookFileScreen.tsx`, in the centre, with the files of its folder beside it. The
+daemon says which folder that is (`GET /v1/notebook/*path`), so the page knows no folder's name. A task's
+page lists what its folder holds, and each opens there. Back names the page the person came from and
+returns to it, however many files they read since; by the file's address alone it goes to its task. In a
+room too narrow for the list beside it, the file's name opens the list.
+
+Agents write these files, so what one holds is never trusted. The reader (`Reader.tsx`) opens only a file
+in its folder's current list, at the address the list gives, and reads at most 1 MiB, or 10 MiB of a picture. A PNG, JPEG, GIF or WebP is one by its first bytes,
 whatever its name, and is drawn from a blob of that type (`Picture.tsx`), if it has no more than 50
 million pixels and, where less motion is asked for, at its first frame alone. Markdown is read by
 `marked`'s lexer alone and drawn as the app's own elements (`Markdown.tsx`): HTML in it shows as it
-is written, and only an http(s) address, a file of the same folder or a heading of the page is a
+is written, and only an http(s) address, a file of the notebook or a heading of the page is a
 link. HTML is drawn in a frame with
 an empty `sandbox`, from its text (`framed.ts`): what could load or open an address is taken out of
 it first, and a policy of ours in front lets only its own styles and written-in pictures show, so a
@@ -421,7 +425,7 @@ link out of it is plain words. One to a place in the page goes there, and opened
 shows nothing of the file. A button shows the file as its text. `index.html`'s own
 `frame-src 'none'` holds a frame to what the app writes in it. Any other text shows as it is, and so
 does Markdown or HTML that would come to more than the app can draw at once, as a few kilobytes can.
-A page of either kind shows the pictures its text names that are in the task's current list, and
+A page of either kind shows the pictures its text names that are in its folder's current list, and
 loads no other (`pictures.ts`). The app reads each as it does one opened by itself, in the page's
 order, until the page has 50, or 20 MiB or 100 million pixels of them. An HTML page has them written
 in as data before it is drawn, so its frame still loads nothing. In Markdown one that can't be shown
@@ -434,8 +438,8 @@ of them stays a line, as many are written with no thought of Markdown.
 **An agent's own files.** An agent keeps files in a folder of its own where its preset names one
 (`notesFolder`). Its Details list them
 (`screens/agent/LatestFiles.tsx`) over its own facts, and under its task where it has one, whose files
-are listed apart. They open in the same reader, in Details' own place alone: they have no page and no
-address.
+are listed apart. They open in the same reader, in Details' own place, which leads to the page each has in
+the notebook.
 
 **An agent's task.** An agent's Details have the task it is on over its own facts
 (`screens/agent/AgentTask.tsx`), or the one whose work it finished last where it is on none. They

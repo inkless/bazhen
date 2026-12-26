@@ -3,8 +3,8 @@ import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { LinksTaken, RouteLink } from "../../shell/router.tsx";
 import type { Route } from "../../shell/routes.ts";
 import { scrollPaneIn } from "../../shell/ScrollPane.tsx";
-import type { Folder, FolderFiles, Read } from "../../subjects/task-files.ts";
-import { FileOf, type MissingFile } from "../task-files/FileOf.tsx";
+import { type Folder, type FolderFiles, type Read, placeOf } from "../../subjects/task-files.ts";
+import { FileOf, type MissingFile, OpenFile } from "../task-files/FileOf.tsx";
 import { fileRoute, ownerRoute } from "../task-files/folder.ts";
 import "./agent-task.css";
 
@@ -34,21 +34,27 @@ export function FilesInPlace({ folders, now, children }: FilesInPlaceProps) {
       <LinksTaken value={take}>
         {open && shown && (
           <div className="agent-file">
-            <FileOf
-              {...shown}
-              path={open.path}
-              now={now}
-              Missing={NoFile}
-              aside={
-                open.folder.of === "task" && (
-                  <LinksTaken value={NONE_TAKEN}>
-                    <RouteLink to={fileRoute(open.folder, open.path)} className="task-link">
-                      Open large
+            <FileOf folder={shown.folder} files={shown.files} path={open.path} Missing={NoFile}>
+              {(found) => (
+                <OpenFile
+                  {...found}
+                  name={shown.name}
+                  now={now}
+                  back={
+                    <RouteLink to={ownerRoute(shown.folder)} className="reader-back">
+                      Back
                     </RouteLink>
-                  </LinksTaken>
-                )
-              }
-            />
+                  }
+                  aside={
+                    <LinksTaken value={NONE_TAKEN}>
+                      <RouteLink to={fileRoute(found.file)} className="task-link">
+                        Open large
+                      </RouteLink>
+                    </LinksTaken>
+                  }
+                />
+              )}
+            </FileOf>
           </div>
         )}
         <div hidden={Boolean(shown)}>{children}</div>
@@ -67,13 +73,17 @@ const NoFile = ({ title, folder }: MissingFile) => (
 
 const isSame = (a: Folder, b: Folder) => a.of === b.of && a.id === b.id;
 
-type OpenFile = { readonly folder: Folder; readonly path: string };
+type InPlace = { readonly folder: Folder; readonly path: string };
 
-/** The file `to` is the page of, if it is one's. */
-function fileAt(to: Route): OpenFile | undefined {
-  if (to.name === "task-file") return { folder: { of: "task", id: to.id }, path: to.path };
-  if (to.name !== "agent" || to.file === undefined) return undefined;
-  return { folder: { of: "agent", id: to.id }, path: to.file };
+/** The file of `folders` that `to` is the page of, if it is one's. */
+function fileAt(to: Route, folders: readonly ShownFolder[]): InPlace | undefined {
+  if (to.name !== "notebook-file") return undefined;
+  for (const { folder, files } of folders) {
+    const list = "data" in files ? files.data?.files : undefined;
+    const file = list?.find((one) => placeOf(one) === to.path);
+    if (file !== undefined) return { folder, path: file.path };
+  }
+  return undefined;
 }
 
 /**
@@ -81,14 +91,13 @@ function fileAt(to: Route): OpenFile | undefined {
  * back to whose it is. Focus goes to the file as it opens, and back to what opened it.
  */
 function useFileInPlace(folders: readonly ShownFolder[]) {
-  const [open, setOpen] = useState<OpenFile | null>(null);
+  const [open, setOpen] = useState<InPlace | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const opener = useRef<Element | null>(null);
-  const drawn = useRef<OpenFile | null>(null);
+  const drawn = useRef<InPlace | null>(null);
   const take = (to: Route) => {
-    const file = fileAt(to);
+    const file = fileAt(to, folders);
     if (file !== undefined) {
-      if (!folders.some(({ folder }) => isSame(folder, file.folder))) return false;
       if (open === null) opener.current = document.activeElement;
       setOpen(file);
       return true;

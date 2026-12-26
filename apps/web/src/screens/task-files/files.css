@@ -32,7 +32,9 @@
   display: inline-flex;
   flex: none;
   align-items: center;
+  gap: var(--space-8);
   box-sizing: border-box;
+  max-inline-size: 100%;
   min-block-size: var(--size-control);
   padding-inline: var(--space-12);
   border: var(--stroke-hairline) solid var(--color-border);
@@ -42,6 +44,11 @@
   letter-spacing: var(--typography-label-letter-spacing);
   text-decoration: none;
   white-space: pre;
+}
+
+.reader-back > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .reader-back:hover {
@@ -215,6 +222,37 @@ button.reader-file {
   letter-spacing: var(--typography-caption-letter-spacing);
 }
 
+/* Whose the files under it are, and the way there. */
+.reader-of {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+  padding: var(--space-8);
+  font: var(--typography-caption-bold);
+  letter-spacing: var(--typography-caption-bold-letter-spacing);
+}
+
+.reader-of > span {
+  min-inline-size: 0;
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.reader-of > a {
+  flex: none;
+  color: var(--color-link);
+  text-underline-offset: 2px;
+}
+
+/* A finger needs the height, and the line stays as high as it was. */
+@media (pointer: coarse) {
+  .reader-of > a {
+    margin-block: calc(-1 * var(--space-14));
+    padding-block: var(--space-14);
+  }
+}
+
 .reader-heading {
   box-sizing: border-box;
   inline-size: 100%;
@@ -310,6 +348,27 @@ button.reader-file {
   overflow-wrap: anywhere;
   tab-size: 4;
   white-space: pre-wrap;
+}
+
+/* Too narrow for the name beside the buttons, so it stands under them, over what is said of it. */
+@container reader (width < 600px) {
+  .reader-head {
+    flex-wrap: wrap;
+    padding: var(--space-8) var(--space-12);
+  }
+
+  .reader-back {
+    margin-inline-end: auto;
+  }
+
+  .reader-title {
+    flex-basis: 100%;
+    order: 1;
+  }
+
+  .reader-title > p {
+    flex-basis: 100%;
+  }
 }
 
 @container reader (width >= 840px) {

@@ -5,29 +5,30 @@ import { Sheet } from "@bazhen/web-ui/Sheet.tsx";
 import { Fragment, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { RouteLink } from "../../shell/router.tsx";
 import { ScrollPane } from "../../shell/ScrollPane.tsx";
-import type { Route } from "../../shell/routes.ts";
-import type {
-  FileContent,
-  Folder,
-  FolderFile,
-  FolderFiles,
-  Read,
+import {
+  type FileContent,
+  type FolderFile,
+  type FolderFiles,
+  type Read,
+  placeOf,
 } from "../../subjects/task-files.ts";
 import { ago } from "../fleet/line.ts";
 import { FileKind, MORE } from "./FilesSection.tsx";
 import { kindOf, sizeOf } from "./files.ts";
-import { fileRoute, ownerRoute } from "./folder.ts";
+import { fileRoute } from "./folder.ts";
 import { Markdown } from "./Markdown.tsx";
 import { Frame } from "./Frame.tsx";
 import { useHeadings } from "./headings.ts";
+import { linksOf } from "./links.ts";
 import { type Heading, readMarkdown } from "./page.ts";
 import { Picture } from "./Picture.tsx";
 import { PicturesContext, marked, picturesOf, usePictures } from "./pictures.ts";
 import "./files.css";
 
 export type ReaderProps = {
-  folder: Folder;
-  /** What the task or the agent whose folder it is is called. */
+  /** The way back from it. */
+  back: ReactNode;
+  /** What its folder, or whose it is, is called. */
   name: string;
   list: FolderFiles;
   /** The one of `list` that is open. */
@@ -39,58 +40,60 @@ export type ReaderProps = {
   problem?: string | null;
   /** Said beside `name`. */
   aside?: ReactNode;
+  /** What can be done with the file, at the end of its line. */
+  tools?: ReactNode;
+  /** Stands over the folder's files. */
+  above?: ReactNode;
 };
 
 const NO_PICTURES: ReadonlyMap<string, number> = new Map();
 
 /**
- * One file of a folder, in the place of its task's or agent's page: the folder's files, the page and
- * its outline side by side, or in a narrow room the page alone, its name opening the list and a
- * button its outline.
+ * One file of a folder: the folder's files, the page and its outline side by side, or in a narrow
+ * room the page alone, its name opening the list and a button its outline.
  */
 export function Reader(props: ReaderProps) {
-  const { folder, name, list, file, read, now, problem = null, aside } = props;
-  const { of, id } = folder;
+  const { back, name, list, file, read, now, problem = null, aside, tools, above } = props;
   const { path, bytes, modifiedAt } = file;
   const text = "data" in read && read.data?.is === "text" ? read.data.text : undefined;
   const { shown } = kindOf(path);
+  // What a file links to is found from its place in the notebook, so one may link out of its folder.
+  const place = placeOf(file);
   const page = useMemo(
     () => (text !== undefined && shown === "markdown" ? readMarkdown(text) : undefined),
     [text, shown],
   );
   /** The one the person asked to see as its text. */
   const [asText, setAsText] = useState<string | null>(null);
-  const isFramed = text !== undefined && text !== "" && shown === "html" && asText !== path;
+  const isFramed = text !== undefined && text !== "" && shown === "html" && asText !== place;
   // The same while the list names the same files, however often one is written to.
-  const named = JSON.stringify(list.files.map((one) => one.path));
-  const paths = useMemo(() => new Set<unknown>(JSON.parse(named)), [named]);
+  const named = JSON.stringify(list.files.map((one) => [placeOf(one), one.kept]));
+  const { has, routeTo } = useMemo(() => linksOf(JSON.parse(named), list.more), [named, list.more]);
   const frame = useMemo(
-    () => (isFramed ? marked(text, path, (to) => paths.has(to)) : undefined),
-    [isFramed, text, path, paths],
+    () => (isFramed ? marked(text, place, has) : undefined),
+    [isFramed, text, place, has],
   );
   const wanted = useMemo(
-    () => frame?.wanted ?? (page === undefined ? NO_PICTURES : picturesOf(page, path)),
-    [frame, page, path],
+    () => frame?.wanted ?? (page === undefined ? NO_PICTURES : picturesOf(page, place)),
+    [frame, page, place],
   );
-  const { pictures, areRead } = usePictures(list.files, wanted);
+  const placed = useMemo(
+    () => list.files.map((one) => ({ ...one, path: placeOf(one) })),
+    [list.files],
+  );
+  const { pictures, areRead } = usePictures(placed, wanted);
   const { idOf, goTo } = useHeadings();
-  const routeTo = useCallback(
-    (to: string): Route | undefined => (paths.has(to) ? fileRoute({ of, id }, to) : undefined),
-    [paths, of, id],
-  );
   const headings = page === undefined ? [] : [...page.headings.values()];
   const written = ago(modifiedAt, now);
   return (
     <article className="reader" aria-label={path}>
       <header className="reader-head">
-        <RouteLink to={ownerRoute(folder)} className="reader-back">
-          Back<span className="reader-wide">{` to the ${of}`}</span>
-        </RouteLink>
+        {back}
         <div className="reader-title">
-          {list.files.length > 1 ? (
+          {list.files.length > 1 || above !== undefined ? (
             <h1>
               <span className="reader-wide">{breaking(path)}</span>
-              <FileChoice folder={folder} list={list} path={path} />
+              <FileChoice list={list} file={file} above={above} />
             </h1>
           ) : (
             <h1>{breaking(path)}</h1>
@@ -105,24 +108,26 @@ export function Reader(props: ReaderProps) {
           </p>
         </div>
         {headings.length > 0 && <OutlineButton headings={headings} onHeading={goTo} />}
-        {(frame !== undefined || asText === path) && (
-          <Button onPress={() => setAsText(asText === path ? null : path)}>
-            {asText === path ? "Show as a page" : "Show as text"}
+        {(frame !== undefined || asText === place) && (
+          <Button onPress={() => setAsText(asText === place ? null : place)}>
+            {asText === place ? "Show as a page" : "Show as text"}
           </Button>
         )}
+        {tools}
       </header>
       <div className="reader-room">
-        <nav className="reader-files" aria-label={`Files of the ${of}`}>
+        <nav className="reader-files" aria-label="Files beside it">
+          {above}
           <ul>
             {list.files.map((one) => (
               <li key={one.path}>
-                <FileLink folder={folder} path={one.path} />
+                <FileLink file={one} />
               </li>
             ))}
           </ul>
           {list.more && <p>{MORE}</p>}
         </nav>
-        <ScrollPane key={path} label={path}>
+        <ScrollPane key={place} label={path}>
           <div className="reader-page">
             {problem !== null && <ErrorState message={problem} />}
             {read.status === "failed" && (
@@ -146,7 +151,7 @@ export function Reader(props: ReaderProps) {
             {text === "" && <p className="reader-said">The file is empty.</p>}
             {page !== undefined && (
               <PicturesContext value={pictures}>
-                <Markdown page={page} path={path} idOf={idOf} routeTo={routeTo} onHeading={goTo} />
+                <Markdown page={page} path={place} idOf={idOf} routeTo={routeTo} onHeading={goTo} />
               </PicturesContext>
             )}
             {text !== undefined && page === undefined && frame === undefined && (
@@ -191,9 +196,9 @@ const breaking = (path: string) =>
     </Fragment>
   ));
 
-const FileLink = ({ folder, path }: { folder: Folder; path: string }) => (
-  <RouteLink to={fileRoute(folder, path)} className="reader-file">
-    <FileLabel path={path} />
+const FileLink = ({ file }: { file: FolderFile }) => (
+  <RouteLink to={fileRoute(file)} className="reader-file">
+    <FileLabel path={file.path} />
   </RouteLink>
 );
 
@@ -258,11 +263,15 @@ function WhileDrawn({ onGone }: { onGone: () => void }) {
 }
 
 /** The file's name in a room with no list beside, which opens the list to choose another from. */
-function FileChoice({ folder, list, path }: { folder: Folder; list: FolderFiles; path: string }) {
+function FileChoice({
+  list,
+  file: { path, address },
+  above,
+}: Pick<ReaderProps, "list" | "file" | "above">) {
   /** The file it was opened at, so going to another closes it. */
   const [openAt, setOpenAt] = useState<string | null>(null);
   const button = useRef<HTMLButtonElement>(null);
-  const isOpen = openAt === path;
+  const isOpen = openAt === address;
   const end = path.lastIndexOf("/") + 1;
   return (
     <>
@@ -276,7 +285,7 @@ function FileChoice({ folder, list, path }: { folder: Folder; list: FolderFiles;
         onClick={() => {
           // Not every browser gives a pressed button focus, and closing gives it back to what had it.
           button.current?.focus();
-          setOpenAt(path);
+          setOpenAt(address);
         }}
       >
         <span className="reader-folder">{path.slice(0, end)}</span>
@@ -284,12 +293,13 @@ function FileChoice({ folder, list, path }: { folder: Folder; list: FolderFiles;
         <Icon name="chevron-down" size="sm" />
       </button>
       <Sheet
-        title={list.more ? "Files" : `All ${list.files.length} files`}
+        title={list.more || list.files.length === 1 ? "Files" : `All ${list.files.length} files`}
         side="bottom"
         isOpen={isOpen}
-        onOpenChange={(open) => setOpenAt(open ? path : null)}
+        onOpenChange={(open) => setOpenAt(open ? address : null)}
       >
         <div className="reader-files-sheet">
+          {above}
           <ul>
             {list.files.map((one) => (
               <li key={one.path}>
@@ -303,7 +313,7 @@ function FileChoice({ folder, list, path }: { folder: Folder; list: FolderFiles;
                     <FileLabel path={path} />
                   </button>
                 ) : (
-                  <FileLink folder={folder} path={one.path} />
+                  <FileLink file={one} />
                 )}
               </li>
             ))}

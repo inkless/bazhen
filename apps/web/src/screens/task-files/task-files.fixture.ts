@@ -1,4 +1,5 @@
-import type { FolderFile } from "../../subjects/task-files.ts";
+import { wireId } from "../../subjects/subjects.fixture.ts";
+import type { FolderFile, NotebookFolder } from "../../subjects/task-files.ts";
 import { ago } from "../fleet/fleet.fixture.ts";
 import { taken } from "../tasks/forms.fixture.ts";
 
@@ -22,6 +23,30 @@ export const holding =
     if (path.endsWith("/files")) return { files, more };
     const asked = files.find(({ address }) => path === `/v1/files/${address}`);
     return asked === undefined ? taken(path) : texts[asked.path];
+  };
+
+const NOTEBOOK = "/v1/notebook/";
+
+/**
+ * Answers a read of each of `files` in the notebook with the folder they are in, LK-214's or what `over`
+ * makes of it, and what each holds as `holding` does. It refuses any other file as the daemon does.
+ */
+export const shelving =
+  (
+    files: readonly FolderFile[],
+    texts: Readonly<Record<string, unknown>> = {},
+    over: Partial<NotebookFolder> = {},
+  ) =>
+  (path: string) => {
+    if (!path.startsWith(NOTEBOOK)) return holding(files, texts)(path);
+    const address = path.slice(NOTEBOOK.length);
+    if (!files.some((file) => file.address === address)) {
+      const problem = { code: "not_found", message: "no such file" };
+      return Promise.reject(Object.assign(new Error(problem.message), { problem }));
+    }
+    const task = { id: wireId("task", 1), shortId: "LK-214", title: "Keep the cart" };
+    const of = { path: "tasks/LK-214", project: null, below: "LK-214", task };
+    return { address, folder: { ...of, files, more: false, ...over } };
   };
 
 /** Answers what is asked of agents' own folders, their files at `own/`, as `own` does, and the rest as `task` does. */

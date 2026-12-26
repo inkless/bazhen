@@ -43,7 +43,7 @@ export function LatestFiles(props: LatestFilesProps) {
         <ul className="task-rows">
           {(areAll ? newest : newest.slice(0, MOST)).map((file) => (
             <li key={file.path}>
-              <FileRow folder={folder} file={file} now={now} />
+              <FileRow file={file} now={now} />
             </li>
           ))}
         </ul>

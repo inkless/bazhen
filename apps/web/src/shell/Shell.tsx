@@ -121,6 +121,7 @@ const TITLES: Readonly<Record<RouteName, string>> = {
   tasks: "Tasks",
   task: "Task",
   "task-file": "File",
+  "notebook-file": "File",
   settings: "Settings",
 };
 
@@ -132,6 +133,7 @@ const TAB_ICONS: Readonly<Record<RouteName, IconName>> = {
   tasks: "list-checks",
   task: "list-checks",
   "task-file": "list-checks",
+  "notebook-file": "book-open",
   settings: "settings",
 };
 
@@ -165,16 +167,29 @@ interface TopLinkProps {
   /** What its key does, which is to go there. */
   readonly action: AppAction;
   readonly className?: string;
+  /** The page is of what it leads to, though not that page itself. */
+  readonly isWithin?: boolean;
   readonly children: ReactNode;
 }
 
 /** A way the top bar has to a screen, its key drawn and read out as the buttons' beside it are. */
-function TopLink({ to, action, className = "bz-shell-top-link", children }: TopLinkProps) {
+function TopLink({
+  to,
+  action,
+  className = "bz-shell-top-link",
+  isWithin = false,
+  children,
+}: TopLinkProps) {
   const { kbd } = useHintFor()(action);
   const id = useId();
   const hint = kbd !== undefined && canonical(kbd, "app") !== null ? kbd : undefined;
   return (
-    <RouteLink to={to} className={className} describedBy={hint === undefined ? undefined : id}>
+    <RouteLink
+      to={to}
+      className={className}
+      describedBy={hint === undefined ? undefined : id}
+      isWithin={isWithin}
+    >
       {children}
       {hint !== undefined && (
         <>
@@ -217,6 +232,7 @@ interface TopBarProps {
 /** The bar over the regions, at every size but compact: the fleet, the project, Needs you, Tasks, Go to, the keys and Settings. */
 function TopBar({ goTo, keys, openGoTo, openKeys, onNewProject, switching, fleet }: TopBarProps) {
   const hintFor = useHintFor();
+  const isTask = useRoute()?.name === "task";
   return (
     <Landmark as="header" role="banner" className="bz-shell-top">
       {fleet}
@@ -224,7 +240,7 @@ function TopBar({ goTo, keys, openGoTo, openKeys, onNewProject, switching, fleet
       <span className="bz-shell-name">bazhen</span>
       <ProjectSwitcher isCompact={false} {...switching} onNew={onNewProject} />
       <NeedsYouLink />
-      <TopLink to={{ name: "tasks" }} action="tasks">
+      <TopLink to={{ name: "tasks" }} action="tasks" isWithin={isTask}>
         Tasks
       </TopLink>
       <Button ref={goTo} icon="search" {...hintFor("goto")} onPress={openGoTo}>

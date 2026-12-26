@@ -83,7 +83,28 @@ describe("navigateInstead", () => {
   });
 });
 
+/** What the page's entry in the history keeps. */
+const entry = (): unknown => window.history.state;
+
+const file = (path: string): Route => ({ name: "notebook-file", path });
+
 describe("the router", () => {
+  it("keeps where the notebook was opened from through its files, and only through them", () => {
+    navigate({ name: "task", id: "LK-214" });
+    navigate(file("tasks/LK-214/plan.md"));
+    navigate(file("tasks/LK-214/notes.md"));
+    const kept = entry();
+    navigate({ name: "tasks" });
+    const after = entry();
+    window.history.replaceState(null, "", "/notebook/a.md");
+    navigate(file("b.md"));
+    expect([kept, after, entry()]).toEqual([
+      { from: "/tasks/LK-214" },
+      { from: "/notebook/tasks/LK-214/notes.md" },
+      null,
+    ]);
+  });
+
   it("tells each reader each route the page moves to", () => {
     const seen = watchRoute();
     act(() => navigate({ name: "task", id: "t1" }));

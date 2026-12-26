@@ -3,7 +3,8 @@ import type { MarkedToken, Token, Tokens } from "marked";
 import { type ReactNode, createElement, memo, use } from "react";
 import { RouteLink } from "../../shell/router.tsx";
 import type { Route } from "../../shell/routes.ts";
-import { outsideLink, pathFrom, unescaped } from "./files.ts";
+import { unescaped } from "../../subjects/task-files.ts";
+import { outsideLink, pathFrom } from "./files.ts";
 import { type Page, withCharacters, wordsOf } from "./page.ts";
 import { Drawn } from "./Picture.tsx";
 import { type InPage, PicturesContext } from "./pictures.ts";
@@ -17,11 +18,11 @@ const LONGEST_LINK = 2048;
 
 export type MarkdownProps = {
   page: Page;
-  /** The file's path in its folder, which its links to other files start from. */
+  /** The file's path, which its links to other files start from. */
   path: string;
   /** The id of the element of the heading that `slug` names. */
   idOf: (slug: string) => string;
-  /** The route of the file at a path of the same folder, if there is one. */
+  /** The route of the file at such a path, if there is one. */
   routeTo: (path: string) => Route | undefined;
   /** Goes to a heading of this page. */
   onHeading: (slug: string) => void;
@@ -38,9 +39,8 @@ type Drawing = Parts & { readonly depth: number };
 
 /**
  * A page of Markdown, drawn as elements of the app's own and never from HTML: what is written as
- * HTML shows as it is written. A picture of the same folder shows once `PicturesContext` has it, and
- * no other is loaded. A link leads to an http(s) address, a file of the same folder or a heading of
- * the page, or is only words.
+ * HTML shows as it is written. A picture shows once `PicturesContext` has it, and no other is
+ * loaded. A link leads to an http(s) address, a file or a heading of the page, or is only words.
  */
 export const Markdown = memo((props: MarkdownProps) => (
   <div className="md">{props.page.blocks.map((token, i) => draw(token, i, props, 0))}</div>
@@ -193,18 +193,19 @@ function Table({ token, ...props }: Drawing & { token: Tokens.Table }) {
   );
 }
 
-/** The route of the file of the same folder that `href` leads to, if it leads to one. */
+/** The route of the file that `href` leads to, if it leads to one. */
 function routeOf(href: string, { path, routeTo }: MarkdownProps): Route | undefined {
   const to = href.length > LONGEST_LINK ? undefined : pathFrom(path, withCharacters(href));
   return to === undefined ? undefined : routeTo(to);
 }
 
-/** Why a picture of the same folder isn't shown, after its words. */
+/** Why a picture that is a file isn't shown, after its words. */
 const WHY: Readonly<Record<Exclude<InPage["is"], "shown">, string>> = {
   "too-large": " (too large to show here)",
   damaged: " (damaged)",
   "not-picture": " (not a picture that can be shown)",
   unread: " (can't be read)",
+  elsewhere: " (in another folder)",
 };
 
 /** A picture of the same folder, or what it shows in words, which lead to it and say why. */

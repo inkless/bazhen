@@ -71,7 +71,14 @@ describe("the pictures of a page", () => {
     refused.catch(() => undefined);
     const { draw, are, isDone } = pictures(gif(), gif(), gif(), "text", refused);
     await draw({ files: [...files, fileAt("e")], wanted: once("a", "b", "c", "d", "e", "gone") });
-    expect(are()).toEqual(["a shown", "b damaged", "c too-large", "d not-picture", "e unread"]);
+    expect(are()).toEqual([
+      "a shown",
+      "b damaged",
+      "c too-large",
+      "d not-picture",
+      "e unread",
+      "gone elsewhere",
+    ]);
     expect(isDone()).toBe(true);
   });
 

@@ -25,6 +25,9 @@ const anyRoute: Arbitrary<Route> = oneof(
     string({ minLength: 1 }).filter(isName),
     array(string({ minLength: 1 }).filter(isName), { minLength: 1, maxLength: 4 }),
   ).map(([id, names]): Route => ({ name: "task-file", id, path: names.join("/") })),
+  array(string({ minLength: 1 }).filter(isName), { minLength: 1, maxLength: 5 }).map(
+    (names): Route => ({ name: "notebook-file", path: names.join("/") }),
+  ),
   string({ minLength: 1 })
     .filter(isName)
     .map((id): Route => ({ name: "task", id, at: "files" })),
@@ -70,6 +73,17 @@ describe("the routes", () => {
     ]);
     const refused = ["/%2e%2e/x", "/a/%2E%2E", "/a%2F..%2Fb", "/a//b", "/%E0", "/."];
     expect(refused.map(readFile)).toEqual(refused.map(() => undefined));
+  });
+
+  it("read a path below the notebook as the file at it, and none that leaves it or names none", () => {
+    expect(parseRoute("/notebook/projects/lark/tasks/LK-214/a%20b%2525.md")).toEqual({
+      name: "notebook-file",
+      path: "projects/lark/tasks/LK-214/a b%25.md",
+    });
+    const refused = ["", "/", "/..", "/a/%2E%2E", "/a%2Fb", "/a//b", "/%E0"];
+    expect(refused.map((rest) => parseRoute(`/notebook${rest}`))).toEqual(
+      refused.map(() => undefined),
+    );
   });
 
   it("read a path with a trailing slash as the path without it", () => {

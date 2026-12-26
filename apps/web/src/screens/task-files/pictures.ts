@@ -80,7 +80,7 @@ export function canvasSize({ naturalWidth, naturalHeight }: HTMLImageElement) {
 /** A picture of a page, or why it isn't shown there. */
 export type InPage =
   | (Opened & { readonly is: "shown"; readonly blob: Blob })
-  | { readonly is: "too-large" | "damaged" | "not-picture" | "unread" };
+  | { readonly is: "too-large" | "damaged" | "not-picture" | "unread" | "elsewhere" };
 
 /** The pictures of a page by their paths; one that is still being read isn't among them. */
 export type InPages = ReadonlyMap<string, InPage>;
@@ -121,8 +121,8 @@ function hold(file: FolderFile, key: string, read: ReturnType<typeof useReadFile
 const NONE: InPages = new Map();
 
 /**
- * The pictures at `wanted`, each a path of `files` and how often it counts, in the page's order,
- * and whether all are read. They are shown until one of the page's limits is met, and none after. One
+ * The pictures at `wanted`, each by its path and how often it counts, in the page's order, and
+ * whether all are read. One that isn't of `files` is elsewhere, and isn't read. They are shown until one of the page's limits is met, and none after. One
  * written to again is read again, and what was read stands meanwhile; one that can't be read is asked
  * for again every so often.
  */
@@ -210,7 +210,14 @@ export function usePictures(
       old.clear();
     };
   }, []);
-  return { pictures: held.pictures, areRead: held.key === key || asked.length === 0 };
+  const pictures = useMemo(() => {
+    const paths = new Set(files.map(({ path }) => path));
+    const others = [...wanted.keys()].filter((path) => !paths.has(path));
+    if (others.length === 0) return held.pictures;
+    const elsewhere = { is: "elsewhere" } as const;
+    return new Map([...held.pictures, ...others.map((path) => [path, elsewhere] as const)]);
+  }, [files, wanted, held.pictures]);
+  return { pictures, areRead: held.key === key || asked.length === 0 };
 }
 
 /**

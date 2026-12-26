@@ -180,7 +180,7 @@ describe("AgentPanel", () => {
       texts(".reader-title p > span:first-child"),
       window.location.pathname,
     ];
-    await follow("Back to the agent");
+    await follow("Back");
     expect(opened).toEqual([true, true, ["@lark-3"], "/"]);
     expect([element.querySelector(".agent-file"), document.activeElement?.textContent]).toEqual([
       null,
@@ -188,16 +188,18 @@ describe("AgentPanel", () => {
     ]);
   });
 
-  it("gives the agent's own file no page of its own, its links the agent's and none the current page", async () => {
+  it("links to the agent's own file at its page in the notebook, and opens it large there", async () => {
     window.history.replaceState(null, "", PAGE);
     const { element, texts, follow } = await withFiles(
-      holding([fileAt("a.txt")], { "a.txt": "x" }),
+      holding([fileAt("a.txt", { address: "leads/lark-3/a.txt" })], { "a.txt": "x" }),
     );
     const row = element.querySelector(".task-row-title");
-    expect([row?.getAttribute("href"), row?.hasAttribute("aria-current")]).toEqual([PAGE, false]);
     await follow("a.txt");
-    expect([texts(".reader-text"), texts(".agent-file .task-link")]).toEqual([["x"], []]);
-    expect(window.location.pathname).toBe(PAGE);
+    const inPlace = [texts(".reader-text"), window.location.pathname];
+    await follow("Open large");
+    const at = "/notebook/leads/lark-3/a.txt";
+    expect([row?.getAttribute("href"), inPlace]).toEqual([at, [["x"], PAGE]]);
+    expect(window.location.pathname).toBe(at);
   });
 
   it("tells an agent's own files from its task's, and opens each from its own folder", async () => {
@@ -210,14 +212,11 @@ describe("AgentPanel", () => {
     await settle();
     const heads = page.texts(".task-part-head");
     const read = [];
-    for (const [row, back] of [
-      [0, "Back to the task"],
-      [1, "Back to the agent"],
-    ] as const) {
+    for (const row of [0, 1]) {
       act(() => page.element.querySelectorAll<HTMLElement>(".task-line a")[row]?.click());
       await settle();
       read.push(page.texts(".agent-file .md"));
-      await page.follow(back);
+      await page.follow("Back");
     }
     expect(heads.filter((head) => head?.includes("iles"))).toEqual(["Files1", "Its own files1"]);
     expect(read).toEqual([["The task's"], ["Its own"]]);

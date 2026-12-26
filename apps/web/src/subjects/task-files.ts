@@ -1,9 +1,14 @@
-import { type FolderFile, FolderFiles } from "@bazhen/protocol/web";
+import {
+  type FolderFile,
+  FolderFiles,
+  NotebookFile,
+  type NotebookFolder,
+} from "@bazhen/protocol/web";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { FileContent } from "../store/async.ts";
+import type { FileContent, Schema } from "../store/async.ts";
 import { useStores } from "../store/hooks.ts";
 
-export type { FileContent, FolderFile, FolderFiles };
+export type { FileContent, FolderFile, FolderFiles, NotebookFile, NotebookFolder };
 
 /** Whose folder it is: a task's, or an agent's own. `id` is any the daemon takes for it. */
 export type Folder = { readonly of: "task" | "agent"; readonly id: string };
@@ -12,7 +17,13 @@ export type Folder = { readonly of: "task" | "agent"; readonly id: string };
 export type Read<T> =
   | { readonly status: "reading" }
   | { readonly status: "ready"; readonly data: T }
-  | { readonly status: "failed"; readonly message: string; readonly data?: T };
+  | {
+      readonly status: "failed";
+      readonly message: string;
+      /** The daemon's code for why, where it was the daemon that said no. */
+      readonly code?: string;
+      readonly data?: T;
+    };
 
 /** The most of a file that is read, in bytes. */
 const MOST = { text: 1024 * 1024, picture: 10 * 1024 * 1024 };
@@ -22,10 +33,18 @@ const PACE_MS = 15_000;
 
 const READING = { status: "reading" } as const;
 
+/** The daemon's code for `error`, where it was the daemon that said no. */
+function codeOf(error: unknown): { readonly code?: string } {
+  const problem: unknown = error instanceof Error && "problem" in error ? error.problem : null;
+  if (typeof problem !== "object" || problem === null || !("code" in problem)) return {};
+  return typeof problem.code === "string" ? { code: problem.code } : {};
+}
+
 /** `error` over what `last` had read. */
 const failed = <T>(error: unknown, last: Read<T>): Read<T> => ({
   status: "failed",
   message: error instanceof Error ? error.message : "it can't be read",
+  ...codeOf(error),
   ...("data" in last ? { data: last.data } : {}),
 });
 
@@ -49,24 +68,24 @@ function keepAsking(client: Client, ask: () => void): () => void {
   };
 }
 
+/** What was read last, and from where. */
+type Held<T> = { readonly from: string; readonly read: Read<T> };
+
 /**
- * The files in the folder: read at once, then every so often while the page is in sight, and
- * each time the daemon is reached again. A list that says the same is the same object.
+ * What the daemon answers at `from`: read at once, then every so often while the page is in sight, and
+ * each time the daemon is reached again. An answer that says the same is the same object. What was
+ * read from elsewhere before stands until there is one.
  */
-export function useFolderFiles({ of, id }: Folder): Read<FolderFiles> {
+function useKept<T>(from: string, schema: Schema<T>): Held<T> {
   const { client } = useStores();
-  const from = `/v1/${of}s/${encodeURIComponent(id)}/files`;
-  const [held, setHeld] = useState<{ from: string; read: Read<FolderFiles> }>({
-    from,
-    read: READING,
-  });
+  const [held, setHeld] = useState<Held<T>>({ from, read: READING });
   useEffect(() => {
     let reading = new AbortController();
     const ask = () => {
       reading.abort();
       reading = new AbortController();
       const { signal } = reading;
-      const land = (next: (last: Read<FolderFiles>) => Read<FolderFiles>) => {
+      const land = (next: (last: Read<T>) => Read<T>) => {
         if (signal.aborted) return;
         setHeld((last) => {
           const before = last.from === from ? last.read : READING;
@@ -74,7 +93,7 @@ export function useFolderFiles({ of, id }: Folder): Read<FolderFiles> {
           return JSON.stringify(read) === JSON.stringify(before) ? last : { from, read };
         });
       };
-      client.get(from, FolderFiles, { signal }).then(
+      client.get(from, schema, { signal }).then(
         (data) => land(() => ({ status: "ready", data })),
         (error: unknown) => land((last) => failed(error, last)),
       );
@@ -85,8 +104,44 @@ export function useFolderFiles({ of, id }: Folder): Read<FolderFiles> {
       stop();
       reading.abort();
     };
-  }, [client, from]);
+  }, [client, from, schema]);
+  return held;
+}
+
+/** The files in the folder, as they are now. */
+export function useFolderFiles({ of, id }: Folder): Read<FolderFiles> {
+  const from = `/v1/${of}s/${encodeURIComponent(id)}/files`;
+  const held = useKept(from, FolderFiles);
   return held.from === from ? held.read : READING;
+}
+
+/** The path in the notebook of the file at `address`. */
+export const placeOf = ({ address }: Pick<FolderFile, "address">): string =>
+  address.split("/").map(unescaped).join("/");
+
+/** `part` of an address with its escapes read, or as it is when they can't be. */
+export function unescaped(part: string): string {
+  try {
+    return decodeURIComponent(part);
+  } catch {
+    return part;
+  }
+}
+
+/**
+ * The file at `path` in the notebook, with the files beside it, as they are now. Going from one to
+ * another of the same folder, what was read of the folder stands meanwhile.
+ */
+export function useNotebookFile(path: string): Read<NotebookFile> {
+  const from = `/v1/notebook/${path.split("/").map(encodeURIComponent).join("/")}`;
+  const { from: heldFrom, read } = useKept(from, NotebookFile);
+  const folder = "data" in read ? read.data?.folder : undefined;
+  const beside = useMemo((): Read<NotebookFile> => {
+    const file = folder?.files.find((one) => placeOf(one) === path);
+    if (folder === undefined || file === undefined) return READING;
+    return { status: "ready", data: { address: file.address, folder } };
+  }, [folder, path]);
+  return heldFrom === from ? read : beside;
 }
 
 /** Calls `ask`, which stays the same, at the pace a file that can't be read is asked for again. */

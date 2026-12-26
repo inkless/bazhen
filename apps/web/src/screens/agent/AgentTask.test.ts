@@ -189,7 +189,7 @@ describe("AgentTask", () => {
     ]);
     expect([below?.closest("[hidden]") !== null, window.location.pathname]).toEqual([true, "/"]);
     expect(document.activeElement?.closest(".agent-file")).not.toBeNull();
-    await follow("Back to the task");
+    await follow("Back");
     expect([element.querySelector(".agent-file"), below?.closest("[hidden]")]).toEqual([
       null,
       null,
@@ -218,9 +218,9 @@ describe("AgentTask", () => {
     await page.follow("plan.md");
     await page.follow("Open large");
     const large = window.location.pathname;
-    await page.follow("Back to the task");
+    await page.follow("Back");
     await page.follow("Open the task");
-    expect([large, window.location.pathname]).toEqual([`${PAGE}/files/plan.md`, PAGE]);
+    expect([large, window.location.pathname]).toEqual(["/notebook/tasks/LK-214/plan.md", PAGE]);
   });
 
   it("still leads to the task, and has the agent below, where the task can't be read", async () => {
