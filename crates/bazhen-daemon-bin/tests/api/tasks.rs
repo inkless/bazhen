@@ -564,8 +564,8 @@ fn links_a_task_as_its_agent_and_the_human_say_and_shows_it_in_the_page_and_the_
         let on_it = daemon.started("first", "claude-code", "worker")?;
         let (worker, task) = (on_it.id(), &on_it.task);
         let pull = "https://code.example/lark/pull/431";
-        let put = daemon.as_agent(worker, &["tasks", "link", task, pull, "--name", "#431"])?;
-        let refused = daemon.as_agent(&lead, &["tasks", "link", task, pull, "--remove"])?;
+        let put = daemon.as_agent(worker, &["tasks", "link", task, pull, "--name", "#430"])?;
+        let renamed = daemon.as_agent(&lead, &["tasks", "link", task, pull, "--name", "#431"])?;
         let said = daemon.call(
             "POST",
             &format!("/v1/tasks/{task}/link"),
@@ -582,7 +582,7 @@ fn links_a_task_as_its_agent_and_the_human_say_and_shows_it_in_the_page_and_the_
             .call("GET", "/v1/views/work.tasks", None::<&()>)?
             .json()?;
         Ok((
-            (put.code, refused.code),
+            (put.code, renamed.code),
             (said.status, events),
             shown.contains(&format!("link {pull}  \"#431\"  [\"CI failing\"]")),
             view["body"]["lists"]["held"][0]["links"].clone(),
@@ -591,12 +591,12 @@ fn links_a_task_as_its_agent_and_the_human_say_and_shows_it_in_the_page_and_the_
     assert_eq!(
         daemon.explained(run()).unwrap(),
         (
-            (Some(0), Some(1)),
+            (Some(0), Some(0)),
             (200, Some(1)),
             true,
             serde_json::json!([{ "name": "#431",
                 "label": { "text": "CI failing", "tone": "danger" } }])
         ),
-        "named by the worker, refused the lead, labelled by the human, shown, and on the row"
+        "named by the worker, renamed by another agent, labelled by the human, shown, and on the row"
     );
 }
