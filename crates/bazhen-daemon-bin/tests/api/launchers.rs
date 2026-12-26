@@ -101,15 +101,17 @@ fn an_agent_started_through_a_wrapper_gets_mail_asks_the_inbox_and_goes_through_
         assert_eq!(started(&daemon, &agent)?, AgentState::Running);
         daemon.doing_becomes(&agent, ActivityValue::Idle, UP)?;
         allowed_in_the_inbox(&daemon, &agent, "tool", "touch allowed")?;
-        // A verb agents are taught runs with no ask, which would hold its turn open.
-        let verb = daemon.mail(&agent, "verb", "[[fake:bash:bazhen agents whoami]]")?;
-        daemon.message_becomes(&verb, MailboxState::Delivered, TURN)?;
-        allowed_in_the_inbox(
-            &daemon,
-            &agent,
-            "reads-a-file",
-            "bazhen agents send nobody --file missing.txt",
-        )?;
+        // A verb agents are taught runs with no ask, which would hold its turn open, a file or not.
+        for (key, verb) in [
+            ("verb", "bazhen agents whoami"),
+            (
+                "reads-a-file",
+                "bazhen agents send nobody --file missing.txt",
+            ),
+        ] {
+            let verb = daemon.mail(&agent, key, &format!("[[fake:bash:{verb}]]"))?;
+            daemon.message_becomes(&verb, MailboxState::Delivered, TURN)?;
+        }
         wait_within("a turn in its transcript", UP, || {
             Ok(daemon.transcript(&agent)?.contains(r#""type":"assistant""#))
         })?;

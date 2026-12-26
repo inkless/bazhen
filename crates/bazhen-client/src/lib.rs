@@ -182,13 +182,35 @@ impl std::fmt::Display for Unread {
 
 impl std::error::Error for Unread {}
 
-/// The bytes of the regular file at `path`, at most `max` of them, as `Regular::read` reads them.
+/// The bytes of the regular file at `path`, at most `max` of them. A FIFO would block an open
+/// until a writer came, and a device may have no end, so neither is read: the path is looked at
+/// first, opened without blocking, and looked at again through the open file, which a FIFO put in
+/// its place between the two can't pass; and no more than `max` and one byte is ever read.
 ///
 /// # Errors
 ///
-/// As `Regular::read`.
+/// `NotAFile` for anything but a regular file, `TooLarge` past `max`, and `Io` when it can't be
+/// opened or read.
 pub fn read_regular(path: &Path, max: u64) -> Result<Vec<u8>, Unread> {
-    Regular::read(path, max).map(Regular::into_bytes)
+    if !std::fs::metadata(path).map_err(Unread::Io)?.is_file() {
+        return Err(Unread::NotAFile);
+    }
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(o_nonblock() | o_noctty())
+        .open(path)
+        .map_err(Unread::Io)?;
+    if !file.metadata().map_err(Unread::Io)?.is_file() {
+        return Err(Unread::NotAFile);
+    }
+    let mut bytes = Vec::new();
+    file.take(max.saturating_add(1))
+        .read_to_end(&mut bytes)
+        .map_err(Unread::Io)?;
+    if u64::try_from(bytes.len()).unwrap_or(u64::MAX) > max {
+        return Err(Unread::TooLarge { max });
+    }
+    Ok(bytes)
 }
 
 /// Why a file system call failed, by its errno as Node names it (`ENOENT`), since its message
@@ -216,69 +238,6 @@ pub fn errno_name(err: &std::io::Error) -> &'static str {
     .into_iter()
     .find_map(|(errno, name)| (errno.raw_os_error() == raw).then_some(name))
     .unwrap_or("an unexpected error")
-}
-
-/// A regular file's bytes, with the file they were read through still open, so where that file
-/// lies can be asked of the file itself and never of its path again.
-pub struct Regular {
-    bytes: Vec<u8>,
-    file: std::fs::File,
-}
-
-/// The bytes by their length alone: the file may be a role's prompt, a task's brief or a token.
-impl std::fmt::Debug for Regular {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Regular")
-            .field("bytes", &self.bytes.len())
-            .field("file", &self.file)
-            .finish()
-    }
-}
-
-impl Regular {
-    /// The regular file at `path`, at most `max` bytes of it. A FIFO would block an open until a
-    /// writer came, and a device may have no end, so neither is read: the path is looked at
-    /// first, opened without blocking, and looked at again through the open file, which a FIFO
-    /// put in its place between the two can't pass; and no more than `max` and one byte is ever
-    /// read.
-    ///
-    /// # Errors
-    ///
-    /// `NotAFile` for anything but a regular file, `TooLarge` past `max`, and `Io` when it can't
-    /// be opened or read.
-    pub fn read(path: &Path, max: u64) -> Result<Self, Unread> {
-        if !std::fs::metadata(path).map_err(Unread::Io)?.is_file() {
-            return Err(Unread::NotAFile);
-        }
-        let file = std::fs::OpenOptions::new()
-            .read(true)
-            .custom_flags(o_nonblock() | o_noctty())
-            .open(path)
-            .map_err(Unread::Io)?;
-        if !file.metadata().map_err(Unread::Io)?.is_file() {
-            return Err(Unread::NotAFile);
-        }
-        let mut bytes = Vec::new();
-        (&file)
-            .take(max.saturating_add(1))
-            .read_to_end(&mut bytes)
-            .map_err(Unread::Io)?;
-        if u64::try_from(bytes.len()).unwrap_or(u64::MAX) > max {
-            return Err(Unread::TooLarge { max });
-        }
-        Ok(Self { bytes, file })
-    }
-
-    /// The file the bytes were read through.
-    #[must_use]
-    pub fn file(&self) -> &std::fs::File {
-        &self.file
-    }
-
-    #[must_use]
-    pub fn into_bytes(self) -> Vec<u8> {
-        self.bytes
-    }
 }
 
 /// `O_NONBLOCK` on the systems Bazhen is built for (`deny.toml`'s targets: Linux and macOS, on
@@ -616,21 +575,6 @@ mod tests {
             printed.contains("agent_x") && printed.contains("<redacted>"),
             "{printed}"
         );
-    }
-
-    #[test]
-    fn a_file_read_shows_how_many_bytes_it_holds_but_never_a_byte() {
-        let dir = TempDir::new("regular");
-        let path = dir.0.join("brief.md");
-        std::fs::write(&path, "export TOKEN=s3cret").unwrap();
-        let read = Regular::read(&path, 64).unwrap();
-        for shown in [format!("{read:?}"), format!("{read:#?}")] {
-            assert!(!shown.contains("s3cret"), "{shown}");
-            let squashed: String = shown.split_whitespace().collect();
-            assert!(!squashed.contains("115,51,99,114,101,116"), "{shown}");
-            assert!(shown.contains("bytes: 19"), "{shown}");
-            assert!(shown.contains("file: File"), "{shown}");
-        }
     }
 
     #[test]

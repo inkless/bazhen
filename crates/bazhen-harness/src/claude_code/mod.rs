@@ -120,10 +120,6 @@ const AGENT_VERBS: [&str; 9] = [
     "roles",
 ];
 
-/// A verb given a file to read (`--file`, `--brief-file`) asks as before: allowed, it would put
-/// any file the agent can read into mail and the event log with no prompt. Ask overrides allow.
-const READS_A_FILE: &str = "Bash(bazhen *-file*)";
-
 /// The characters a permission rule, or the flag that lists the rules, gives a meaning of its own,
 /// so a rule for a folder with any in its path would name other files or break the list.
 const NOT_IN_A_RULE: [char; 9] = ['*', '?', '[', ']', '{', '}', '(', ')', '\\'];
@@ -297,13 +293,10 @@ impl ClaudeCode {
 
     /// The `--settings` the launch passes.
     fn settings(&self, request: &LaunchRequest) -> Js {
-        let mut permissions = vec![
-            (
-                "allow".to_owned(),
-                Js::Array(allowed().iter().map(|rule| string(rule)).collect()),
-            ),
-            ("ask".to_owned(), Js::Array(vec![string(READS_A_FILE)])),
-        ];
+        let mut permissions = vec![(
+            "allow".to_owned(),
+            Js::Array(allowed().iter().map(|rule| string(rule)).collect()),
+        )];
         // Not `--add-dir`, which also loads the skills, commands and agents the folder holds, so
         // one agent could give another its own. The user's own list is kept beside this one.
         if let Some(folder) = &request.folder {
@@ -456,46 +449,6 @@ fn hooks(hook: &str) -> Js {
     ])
 }
 
-/// The hooks a launcher's plugin installs: a launch's own, and one that asks about a verb that
-/// reads a file, since a plugin can set no permission.
-fn plugin_hooks(hook: &str) -> Js {
-    let ask = object([(
-        "hookSpecificOutput",
-        object([
-            ("hookEventName", string("PreToolUse")),
-            ("permissionDecision", string("ask")),
-            (
-                "permissionDecisionReason",
-                string("It reads a file into what it sends."),
-            ),
-        ]),
-    )]);
-    let asks = object([
-        ("matcher", string("Bash")),
-        (
-            "hooks",
-            Js::Array(vec![object([
-                ("type", string("command")),
-                ("if", string(READS_A_FILE)),
-                (
-                    "command",
-                    string(&format!("printf %s {}", shell_word(&ask.stringify()))),
-                ),
-                ("timeout", seconds(HOOK_TIMEOUT_S)),
-            ])]),
-        ),
-    ]);
-    let mut hooks = hooks(hook);
-    if let Js::Object(events) = &mut hooks {
-        for (event, groups) in events {
-            if let ("PreToolUse", Js::Array(groups)) = (event.as_str(), groups) {
-                groups.push(asks.clone());
-            }
-        }
-    }
-    hooks
-}
-
 /// Whether a line of a Claude Code transcript is one `--resume` can load the session from. A
 /// session where only a command such as `/model` ran holds `system` entries and no message, and
 /// resumes. Claude Code also writes metadata lines (`mode`, `permission-mode`, `atis-latch`,
@@ -642,7 +595,7 @@ impl Harness for ClaudeCode {
             ("description", string("Reports this agent to Bazhen")),
             ("version", string("1.0.0")),
         ]);
-        let hooks = object([("hooks", plugin_hooks(&self.deps.hook_command))]);
+        let hooks = object([("hooks", hooks(&self.deps.hook_command))]);
         Some(vec![
             LauncherFile {
                 path: ".claude-plugin/plugin.json",

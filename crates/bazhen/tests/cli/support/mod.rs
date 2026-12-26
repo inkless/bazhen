@@ -160,7 +160,7 @@ impl Scene {
     pub(crate) fn run_of(&self, binary: &Path, args: &[&str], env: &[(&str, &str)]) -> Res<Ran> {
         let mut all = self.base_env();
         all.extend(env.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())));
-        run(binary, args, &all, &self.dir, Fed::Text(""), &self.calls)
+        run(binary, args, &all, &self.dir, "", &self.calls)
     }
 
     /// Runs `bazhen <args>` in `dir`, with `env` over the scene's environment.
@@ -173,42 +173,8 @@ impl Scene {
         let mut all = self.base_env();
         all.push(("BAZHEN_HOME".into(), self.home.display().to_string()));
         all.extend(env.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())));
-        run(
-            Path::new(CLI),
-            args,
-            &all,
-            &self.dir,
-            Fed::Text(input),
-            &self.calls,
-        )
+        run(Path::new(CLI), args, &all, &self.dir, input, &self.calls)
     }
-
-    /// As `bazhen_with`, with the file `stdin` as the CLI's stdin, as a shell's `<` gives it.
-    pub(crate) fn bazhen_from(
-        &self,
-        args: &[&str],
-        env: &[(&str, &str)],
-        stdin: fs::File,
-    ) -> Res<Ran> {
-        let mut all = self.base_env();
-        all.push(("BAZHEN_HOME".into(), self.home.display().to_string()));
-        all.extend(env.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())));
-        run(
-            Path::new(CLI),
-            args,
-            &all,
-            &self.dir,
-            Fed::File(stdin),
-            &self.calls,
-        )
-    }
-}
-
-/// What a run's stdin is.
-enum Fed<'a> {
-    /// A pipe that is given this text.
-    Text(&'a str),
-    File(fs::File),
 }
 
 impl Drop for Scene {
@@ -262,20 +228,16 @@ fn run(
     args: &[&str],
     env: &[(String, String)],
     cwd: &Path,
-    fed: Fed<'_>,
+    input: &str,
     calls: &Calls,
 ) -> Res<Ran> {
     let from = calls.len();
-    let (stdin, input) = match fed {
-        Fed::Text(input) => (Stdio::piped(), input),
-        Fed::File(file) => (Stdio::from(file), ""),
-    };
     let mut child = Command::new(binary)
         .args(args)
         .env_clear()
         .envs(env.iter().map(|(k, v)| (k, v)))
         .current_dir(cwd)
-        .stdin(stdin)
+        .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()?;

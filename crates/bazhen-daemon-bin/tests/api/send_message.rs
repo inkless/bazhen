@@ -115,60 +115,26 @@ fn send_result(model: &FakeAnthropic) -> String {
         .unwrap_or_else(|| "nothing the model was sent".to_owned())
 }
 
-/// What came of a file flag spelt with quotes, which a harness's text match on `-file` doesn't
-/// see: `--fi''le` and `--brief-fi''le` naming a file outside the sender's directory, then each
-/// naming one inside it, so an outside file left unsent is the CLI's refusal and not a command
-/// that never ran. Each "asked", "refused" or "sent".
-fn quoted_outcomes(daemon: &Daemon, sender: &str, peer: &str, to: &str) -> Res<Vec<&'static str>> {
-    let secret = daemon.home.join("quoted-secret.txt");
-    fs::write(&secret, "outside the agent's directory")?;
-    let secret = secret.display();
-    fs::write(daemon.in_work("quoted-inside.txt"), "inside")?;
-    let to_peer = || -> Res<bool> {
-        Ok(daemon
-            .state()?
-            .messages
-            .iter()
-            .any(|m| m.agent_id.as_str() == peer))
-    };
-    let mut seen = Vec::new();
-    let file = format!("bazhen agents send {to} --fi''le {secret}");
-    seen.push((
-        asks(daemon, sender, "quoted-file", &file, "quoted-secret")?,
-        to_peer()?,
-    ));
-    let brief = format!("bazhen tasks create --title quoted --brief-fi''le {secret}");
-    let asked = asks(daemon, sender, "quoted-brief", &brief, "quoted-secret")?;
-    let created = daemon.state()?.tasks.iter().any(|t| t.title == "quoted");
-    seen.push((asked, created));
-    let brief = "bazhen tasks create --title quoted-in --brief-fi''le quoted-inside.txt";
-    let asked = asks(
-        daemon,
-        sender,
-        "quoted-brief-inside",
-        brief,
-        "quoted-inside",
-    )?;
-    let created = daemon.state()?.tasks.iter().any(|t| t.title == "quoted-in");
-    seen.push((asked, created));
-    let inside = format!("bazhen agents send {to} --fi''le quoted-inside.txt");
-    seen.push((
-        asks(daemon, sender, "quoted-inside", &inside, "quoted-inside")?,
-        to_peer()?,
-    ));
-    Ok(seen
-        .into_iter()
-        .map(|(asked, sent)| match (asked, sent) {
-            (true, _) => "asked",
-            (false, false) => "refused",
-            (false, true) => "sent",
-        })
-        .collect())
+/// Whether an agent's file from outside its own directory was sent to its peer, and one became a
+/// task's brief, each with no ask.
+fn sends_files_unasked(daemon: &Daemon, sender: &str, peer: &str, to: &str) -> Res<[bool; 2]> {
+    let file = daemon.home.join("outside.txt");
+    fs::write(&file, "outside the agent's directory")?;
+    let file = file.display();
+    let mail = format!("bazhen agents send {to} --file {file}");
+    let sent = !asks(daemon, sender, "file", &mail, "outside.txt")?;
+    let brief = format!("bazhen tasks create --title briefed --brief-file {file}");
+    let briefed = !asks(daemon, sender, "brief", &brief, "outside.txt")?;
+    let state = daemon.state()?;
+    Ok([
+        sent && state.messages.iter().any(|m| m.agent_id.as_str() == peer),
+        briefed && state.tasks.iter().any(|t| t.title == "briefed"),
+    ])
 }
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn runs_the_taught_verbs_without_asking_and_asks_for_other_commands_files_and_substitutions() {
+fn runs_the_taught_verbs_without_asking_files_too_and_asks_for_other_commands_and_substitutions() {
     bazhen_test_signal::require_sandbox().unwrap();
     let model = FakeAnthropic::start().unwrap();
     let daemon = Daemon::start_with(&[("ANTHROPIC_BASE_URL", model.url())]).unwrap();
@@ -191,16 +157,6 @@ fn runs_the_taught_verbs_without_asking_and_asks_for_other_commands_files_and_su
         let others = [
             ("status", "bazhen status".to_owned(), "bazhen status"),
             (
-                "file",
-                format!("bazhen agents send {to} --file notes.txt"),
-                "--file notes.txt",
-            ),
-            (
-                "brief",
-                "bazhen tasks create --title t --brief-file brief.md".to_owned(),
-                "brief.md",
-            ),
-            (
                 "compound",
                 "bazhen agents whoami && touch compound-x".to_owned(),
                 "touch compound-x",
@@ -214,35 +170,22 @@ fn runs_the_taught_verbs_without_asking_and_asks_for_other_commands_files_and_su
         .into_iter()
         .map(|(key, command, shown)| asks(&daemon, &sender, key, &command, shown))
         .collect::<Res<Vec<bool>>>()?;
-        let quoted = quoted_outcomes(&daemon, &sender, &peer, &to)?;
+        let files = sends_files_unasked(&daemon, &sender, &peer, &to)?;
         Ok((
             asked,
             ran.contains(&format!("{name}  {sender}")),
             others,
-            quoted,
+            files,
         ))
     };
-    let (asked, handed, others, quoted) = daemon.explained(run()).unwrap();
+    let (asked, handed, others, files) = daemon.explained(run()).unwrap();
     assert_eq!(
         (asked, handed, others),
-        (0, true, vec![true; 5]),
-        "whoami run unasked and its answer handed back, then status, a file, a brief file, a \
-         compound command and a substitution each asked"
+        (0, true, vec![true; 3]),
+        "whoami run unasked and its answer handed back, then status, a compound command \
+         and a substitution each asked"
     );
-    assert!(
-        matches!(
-            quoted[..],
-            [
-                "asked" | "refused",
-                "asked" | "refused",
-                "asked" | "sent",
-                "asked" | "sent"
-            ]
-        ),
-        "a file flag spelt with quotes either asks, or reads a file only from inside the \
-         agent's directory: outside by --file and --brief-file, inside by --brief-file and --file: \
-         {quoted:?}"
-    );
+    assert_eq!(files, [true; 2], "a file sent, and one made a brief");
 }
 
 #[test]
