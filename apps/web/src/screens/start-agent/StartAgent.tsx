@@ -158,11 +158,10 @@ function useStart({ onStarted, onGone, onLauncherChanged }: StartEvents) {
 }
 
 /** The choice of no role, which no role's key can be. */
-const PLAIN: Pick<RoleDefinition, "key" | "title" | "description" | "needs" | "icon" | "color"> = {
+const PLAIN: Pick<RoleDefinition, "key" | "title" | "description" | "icon" | "color"> = {
   key: "",
   title: "Plain",
   description: "No role, and no instructions from Bazhen. For a quick question or another repo.",
-  needs: [],
   icon: null,
   color: null,
 };
@@ -171,19 +170,13 @@ const PLAIN: Pick<RoleDefinition, "key" | "title" | "description" | "needs" | "i
 const PROJECT_ROLE = "worker";
 
 /**
- * The role picked, or else the default: Plain for No project, and Worker for a project. No project
- * turns off a role that needs one, which the daemon would refuse; picked before, it is the choice
- * again once a project is.
+ * The role picked, or else the default: Plain for No project, and Worker for a project.
  */
 function useRoleChoice(isOpen: boolean, isNone: boolean) {
   const { read, readAgain } = useRoles(isOpen);
   const [picked, pick] = useState<string | null>(null);
-  const roles = [...(read.status === "ready" ? read.roles : []), PLAIN].map((role) => ({
-    ...role,
-    isOff: isNone && role.needs.includes("project"),
-  }));
-  const isPickedOff = roles.some((one) => one.isOff && one.key === picked);
-  const key = (isPickedOff ? null : picked) ?? (isNone ? PLAIN.key : PROJECT_ROLE);
+  const roles = [...(read.status === "ready" ? read.roles : []), PLAIN];
+  const key = picked ?? (isNone ? PLAIN.key : PROJECT_ROLE);
   const role = roles.find((one) => one.key === key) ?? (read.status === "loading" ? null : PLAIN);
   const why = read.status === "failed" ? `Couldn't read the roles: ${failureOf(read.error)}` : null;
   /** Whether the person picked it, and it isn't the project's own. */
@@ -230,37 +223,24 @@ function useCheckedInView(key: string | undefined, isPicked: boolean) {
 function RoleField({ id, isDisabled, ...choice }: RoleFieldProps) {
   const { roles, role, isPicked, isReading, why, pick, readAgain } = choice;
   const list = useCheckedInView(role?.key, isPicked);
-  const off = roles.filter(({ isOff }) => isOff).map(({ title }) => title);
   return (
     <>
-      <fieldset
-        className="start-agent-roles start-agent-group"
-        disabled={isDisabled}
-        aria-describedby={off.length === 0 ? undefined : `${id}-off`}
-      >
+      <fieldset className="start-agent-roles start-agent-group" disabled={isDisabled}>
         <legend>Role</legend>
-        {/* Focus passes over a radio that is off, so the group says why for whoever can't see it. */}
-        {off.length > 0 && (
-          <p id={`${id}-off`} hidden>
-            {`Needs a project: ${off.join(", ")}.`}
-          </p>
-        )}
         <div ref={list} className="start-agent-role-list">
-          {roles.map(({ key, title, description, icon, color, isOff }) => (
+          {roles.map(({ key, title, description, icon, color }) => (
             <label key={key} className="start-agent-role picks">
               <input
                 type="radio"
                 name={id}
                 value={key}
                 checked={key === role?.key}
-                disabled={isOff}
                 onChange={() => pick(key)}
               />
               <span className="start-agent-role-title">
                 <RoleIcon role={{ icon, color }} />
                 {title}
               </span>{" "}
-              {isOff ? <span className="start-agent-role-needs">Needs a project</span> : null}{" "}
               <span className="start-agent-role-description">{description}</span>
             </label>
           ))}
@@ -278,7 +258,7 @@ function RoleField({ id, isDisabled, ...choice }: RoleFieldProps) {
           isDisabled={isDisabled}
           onPress={() => {
             // The button goes as the roles are read, so focus goes to the ones there are.
-            list.current?.querySelector<HTMLElement>("input:not([disabled])")?.focus();
+            list.current?.querySelector<HTMLElement>("input")?.focus();
             readAgain();
           }}
         >

@@ -212,8 +212,7 @@ struct KeptLink<'a> {
     remove: bool,
 }
 
-/// `POST /v1/tasks/:id/link`: sets a link on the task or takes it off, for an agent on it, its
-/// owner or the human.
+/// `POST /v1/tasks/:id/link`: sets a link on the task or takes it off.
 pub(crate) async fn link(
     State(core): State<RouteCore>,
     Extension(caller): Extension<Caller>,
@@ -273,7 +272,10 @@ async fn linked(
                     }
                 };
                 let event_ids = change.into_iter().collect();
-                Ok(TaskCommandResponse { event_ids })
+                Ok(TaskCommandResponse {
+                    event_ids,
+                    open_below_count: None,
+                })
             })
         })
         .await?

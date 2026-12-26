@@ -36,9 +36,7 @@ fn sends_every_event_after_the_snapshot_in_order_and_none_for_a_retried_create()
     let task = |title: &str| {
         serde_json::json!({
             "title": title,
-            "ownerAgentId": null,
             "parentTaskId": null,
-            "delegatedFrom": null,
         })
     };
     assert_eq!(retried, created);

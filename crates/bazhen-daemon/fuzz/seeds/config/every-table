@@ -3,7 +3,7 @@ port = 7901
 
 [agents]
 shell = "direct"
-max_launched = 2
+start_deadline_seconds = 60
 
 [agents.env]
 deny = ["AWS_*"]

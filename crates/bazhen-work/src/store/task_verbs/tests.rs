@@ -1,10 +1,9 @@
 //! The task verbs' writes, over rows laid down as the projections leave them.
 
 use bazhen_core::task::Refusal;
-use bazhen_protocol::task_events::AssignmentEndedReason;
 
 use super::*;
-use crate::store::task_reads::tests::{Held, Row, agent, asgn, holding, role, task};
+use crate::store::task_reads::tests::{Held, Row, agent, holding, role, task};
 use crate::testing::{hides_the_secret, on_store};
 
 fn note(caller: Option<u8>, on: u8, key: &str, text: &str) -> NewNote {
@@ -19,9 +18,9 @@ fn note(caller: Option<u8>, on: u8, key: &str, text: &str) -> NewNote {
 /// Task 1, open and owned by agent 1, with agent 2 its worker; task 2 done.
 fn tasks() -> [Row; 3] {
     [
-        Row::Task(1, "open", Some(1), None, None, 1),
-        Row::Asgn(1, 1, 2, "worker", None, None, 2),
-        Row::Task(2, "done", None, None, None, 3),
+        Row::Task(1, "open", Some(1), None, 1),
+        Row::Asgn(1, 1, 2, "worker", None, 2),
+        Row::Task(2, "done", None, None, 3),
     ]
 }
 
@@ -209,7 +208,7 @@ fn answers_a_key_used_again_with_its_first_answer_and_refuses_it_for_another_not
 }
 
 #[test]
-fn grants_a_role_under_the_assignment_given_and_counts_its_agent_as_having_held_it() {
+fn grants_a_role_to_its_agent_by_whoever_gave_it() {
     let store = holding(&tasks());
     let (granted, event) = store
         .writing(Some(2), |tx| {
@@ -219,7 +218,6 @@ fn grants_a_role_under_the_assignment_given_and_counts_its_agent_as_having_held_
                     task: &task(1),
                     agent: &agent(3),
                     role: &role("reviewer"),
-                    parent: Some(asgn(1)),
                 },
             )
         })
@@ -227,14 +225,9 @@ fn grants_a_role_under_the_assignment_given_and_counts_its_agent_as_having_held_
     let view = store.reads().task_view(&task(1)).unwrap().unwrap();
     let held = view.active.iter().find(|a| a.id == granted).unwrap();
     assert_eq!(
-        (
-            &held.agent_id,
-            held.role.as_str(),
-            &held.parent_assignment_id
-        ),
-        (&agent(3), "reviewer", &Some(asgn(1)))
+        (&held.agent_id, held.role.as_str(),),
+        (&agent(3), "reviewer")
     );
-    assert_eq!(store.reads().granters(&granted).unwrap(), [agent(2)]);
     assert_eq!(
         store.event(event),
         (
@@ -245,47 +238,22 @@ fn grants_a_role_under_the_assignment_given_and_counts_its_agent_as_having_held_
 }
 
 #[test]
-fn ends_an_assignment_and_none_under_it_and_refuses_one_already_ended() {
-    let store = holding(&[
-        Row::Task(1, "open", None, None, None, 1),
-        Row::Asgn(1, 1, 1, "lead", None, None, 2),
-        Row::Asgn(2, 1, 2, "worker", Some(1), None, 3),
-    ]);
-    let event = store
-        .writing(Some(3), |tx| {
-            end_assignment(tx, &asgn(1), AssignmentEndedReason::Unassigned)
-        })
-        .unwrap();
-    assert_eq!(
-        (store.ends(), store.event(event).1),
-        (
-            vec![
-                ("ended".to_owned(), Some("unassigned".to_owned())),
-                ("active".to_owned(), None),
-            ],
-            agent(3).as_str().to_owned()
-        )
-    );
-    let again = store.writing(None, |tx| {
-        end_assignment(tx, &asgn(1), AssignmentEndedReason::Unassigned)
-    });
-    assert!(
-        matches!(again, Err(AppendError::Refused { .. })),
-        "{again:?}"
-    );
-}
-
-#[test]
 fn finishes_a_task_with_its_note_ending_those_on_it_and_none_under_them_and_refuses_it_finished() {
     let store = holding(&[
-        Row::Task(1, "open", None, None, None, 1),
-        Row::Asgn(1, 1, 1, "lead", None, None, 2),
-        Row::Task(2, "open", Some(1), Some(1), Some(1), 3),
-        Row::Asgn(2, 2, 2, "worker", Some(1), None, 4),
+        Row::Task(1, "open", None, None, 1),
+        Row::Asgn(1, 1, 1, "lead", None, 2),
+        Row::Task(2, "open", Some(1), Some(1), 3),
+        Row::Asgn(2, 2, 2, "worker", None, 4),
     ]);
     let event = store
         .writing(Some(1), |tx| {
-            finish_task(tx, &task(1), TaskOutcome::Done, Some("shipped"))
+            finish_task(
+                tx,
+                &task(1),
+                Some(&agent(1)),
+                TaskOutcome::Done,
+                Some("shipped"),
+            )
         })
         .unwrap();
     let (state, note): (String, Option<String>) = store.read(|reads| {
@@ -311,7 +279,7 @@ fn finishes_a_task_with_its_note_ending_those_on_it_and_none_under_them_and_refu
         )
     );
     let again = store.writing(None, |tx| {
-        finish_task(tx, &task(1), TaskOutcome::Cancelled, None)
+        finish_task(tx, &task(1), None, TaskOutcome::Cancelled, None)
     });
     assert!(
         matches!(again, Err(AppendError::Refused { .. })),
@@ -319,100 +287,82 @@ fn finishes_a_task_with_its_note_ending_those_on_it_and_none_under_them_and_refu
     );
 }
 
-/// Task 1's state, note, whether it has a time it finished, owner and the assignment it was
-/// delegated from.
-type Standing = (String, Option<String>, bool, Option<String>, Option<String>);
+/// Task 1's state, note, whether it has a time it finished, and who finished it.
+type Standing = (String, Option<String>, bool, Option<String>);
 
 fn standing(held: &Held) -> Standing {
     held.read(|reads| {
         reads
             .0
             .query_row(
-                "SELECT state, note, finished_at IS NOT NULL, owner_agent_id, delegated_from
-                 FROM tasks WHERE id = ?",
+                "SELECT state, note, finished_at IS NOT NULL, finished_by FROM tasks WHERE id = ?",
                 [task(1).as_str()],
-                |row| {
-                    Ok((
-                        row.get(0)?,
-                        row.get(1)?,
-                        row.get(2)?,
-                        row.get(3)?,
-                        row.get(4)?,
-                    ))
-                },
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
             )
             .unwrap()
     })
 }
 
-fn reopened(owner: Option<u8>, from: Option<u8>, note: Option<&str>) -> OpenedAgain {
+fn reopened(note: Option<&str>) -> OpenedAgain {
     OpenedAgain {
-        owner_agent_id: owner.map(agent),
-        delegated_from: from.map(asgn),
         note: note.map(str::to_owned),
     }
 }
 
 #[test]
-fn opens_a_done_and_a_cancelled_task_again_with_its_giver_and_no_end_and_refuses_an_open_one() {
+fn keeps_who_finished_a_task_until_it_is_opened_again_and_opens_no_open_one() {
     let store = holding(&[
-        Row::Task(1, "open", Some(1), None, None, 1),
-        Row::Asgn(1, 1, 2, "worker", None, None, 2),
+        Row::Task(1, "open", Some(1), None, 1),
+        Row::Asgn(1, 1, 2, "worker", None, 2),
     ]);
     let mut seen = Vec::new();
-    for (outcome, to) in [
-        (TaskOutcome::Done, reopened(Some(2), Some(1), None)),
-        (TaskOutcome::Cancelled, reopened(None, None, Some("again"))),
+    for (outcome, by) in [
+        (TaskOutcome::Done, Some(agent(2))),
+        (TaskOutcome::Cancelled, None),
     ] {
         store
             .writing(None, move |tx| {
-                finish_task(tx, &task(1), outcome, Some("shipped"))
+                finish_task(tx, &task(1), by.as_ref(), outcome, Some("shipped"))
             })
             .unwrap();
         seen.push(standing(&store));
         store
-            .writing(None, move |tx| reopen_task(tx, &task(1), None, to))
+            .writing(None, |tx| reopen_task(tx, &task(1), None, reopened(None)))
             .unwrap();
         seen.push(standing(&store));
     }
-    let row = |state: &str, note: Option<&str>, owner: Option<u8>, from: Option<u8>| {
-        (
-            state.to_owned(),
-            note.map(str::to_owned),
-            note.is_some(),
-            owner.map(|n| agent(n).to_string()),
-            from.map(|n| asgn(n).to_string()),
-        )
+    let finished = |state: &str, by: &str| {
+        let note = Some("shipped".to_owned());
+        (state.to_owned(), note, true, Some(by.to_owned()))
     };
+    let open = ("open".to_owned(), None, false, None);
     assert_eq!(
         seen,
         [
-            row("done", Some("shipped"), Some(1), None),
-            row("open", None, Some(2), Some(1)),
-            row("cancelled", Some("shipped"), Some(2), Some(1)),
-            row("open", None, None, None),
+            finished("done", agent(2).as_str()),
+            open.clone(),
+            finished("cancelled", "human"),
+            open.clone(),
         ]
     );
-    let again = store.writing(None, |tx| {
-        reopen_task(tx, &task(1), None, reopened(Some(1), None, None))
-    });
+    let again = store.writing(None, |tx| reopen_task(tx, &task(1), None, reopened(None)));
     assert!(
         matches!(again, Err(AppendError::Refused { .. })),
         "{again:?}"
     );
-    assert_eq!(standing(&store), row("open", None, None, None));
+    assert_eq!(standing(&store), open);
 }
 
 #[test]
 fn keeps_what_to_change_as_a_note_of_whoever_opened_the_task_and_no_agent_s_headline() {
-    let store = holding(&[Row::Task(1, "done", Some(1), None, None, 1)]);
+    let store = holding(&[Row::Task(1, "done", Some(1), None, 1)]);
     let event = store
         .writing(Some(1), |tx| {
             reopen_task(
                 tx,
                 &task(1),
                 Some(&agent(1)),
-                reopened(Some(1), None, Some("use the new flag")),
+                reopened(Some("use the new flag")),
             )
         })
         .unwrap();

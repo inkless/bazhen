@@ -683,7 +683,16 @@ impl<'a, 'i> Table<'a, 'i> {
             .map(|key| format!("\"{}\"", key.get_ref()))
             .collect();
         let s = if names.len() > 1 { "s" } else { "" };
-        let message = format!("Unrecognized key{s}: {}", names.join(", "));
+        let mut message = format!("Unrecognized key{s}: {}", names.join(", "));
+        let limits: Vec<&str> = names
+            .iter()
+            .map(String::as_str)
+            .filter(|name| self.path == "agents" && FORMER_LIMITS.contains(name))
+            .collect();
+        if !limits.is_empty() {
+            message.push_str(". Bazhen no longer limits what agents start, so delete ");
+            message.push_str(&limits.join(", "));
+        }
         let issue = Issue::new(&self.path, &message).or_at(first.span().start);
         self.add(Issue {
             setting: None,
@@ -691,6 +700,9 @@ impl<'a, 'i> Table<'a, 'i> {
         });
     }
 }
+
+/// Keys of `[agents]` that limited what agents start, quoted as a message has them.
+const FORMER_LIMITS: [&str; 2] = ["\"max_launched\"", "\"max_launch_depth\""];
 
 /// Read apart from the rest: nothing it holds stops the daemon.
 pub(super) const LAUNCHERS: &str = "launchers";
@@ -725,21 +737,13 @@ pub(super) fn file_config(root: &DeTable<'_>) -> (FileConfig, Vec<Issue>) {
 /// Reads the `[agents]` table into `out`.
 fn agents_table(agents: &Table<'_, '_>, out: &mut FileConfig) {
     out.shell = agents.field("shell", |v, p| choice(v, p, &SHELLS));
-    out.max_launched = agents.field("max_launched", |v, p| int(v, p, 0, None));
-    out.max_launch_depth = agents.field("max_launch_depth", |v, p| int(v, p, 1, None));
     out.start_deadline_seconds = agents.field("start_deadline_seconds", |v, p| int(v, p, 1, None));
     if let Some(env) = agents.table("env") {
         out.env_deny = env.field("deny", env_rules);
         out.env_passthrough = env.field("passthrough", env_rules);
         env.strict(&["deny", "passthrough"]);
     }
-    agents.strict(&[
-        "shell",
-        "max_launched",
-        "max_launch_depth",
-        "start_deadline_seconds",
-        "env",
-    ]);
+    agents.strict(&["shell", "start_deadline_seconds", "env"]);
 }
 
 /// Reads the `[approver]` table into `out`.

@@ -275,14 +275,6 @@ fn names_each_setting_that_waits_for_a_restart_until_it_is_as_the_daemon_started
         ("agents.env", "[agents.env]\ndeny = [\"FOO\"]".to_owned()),
         ("agents.shell", "[agents]\nshell = \"login\"".to_owned()),
         (
-            "agents.max_launched",
-            "[agents]\nmax_launched = 2".to_owned(),
-        ),
-        (
-            "agents.max_launch_depth",
-            "[agents]\nmax_launch_depth = 2".to_owned(),
-        ),
-        (
             "agents.start_deadline_seconds",
             "[agents]\nstart_deadline_seconds = 77".to_owned(),
         ),

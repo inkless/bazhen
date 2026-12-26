@@ -141,7 +141,13 @@ describe("AgentTask", () => {
   it("says how a finished task ended, and nothing of the agent's part", async () => {
     const { texted } = await inShort(
       {
-        card: { state: "done", stands: null, note: "Merged.", finishedAt: ago(120) },
+        card: {
+          state: "done",
+          stands: null,
+          note: "Merged.",
+          finishedBy: { agentId: wireId("agent", 1) },
+          finishedAt: ago(120),
+        },
         past: [pastRow(1, "task_finished")],
       },
       { isOn: false },

@@ -796,3 +796,50 @@ fn turns_worktrees_on_for_the_projects_there_are() {
         [["app", "1"].map(|s| Some(s.to_owned()))]
     );
 }
+
+#[test]
+fn upgrades_through_who_finished_a_task() {
+    upgrades_through("2026-12-26-task-finished-by");
+}
+
+#[test]
+fn names_who_finished_each_task_last_as_its_event_has_it_and_no_one_for_an_open_one_or_none() {
+    let dir = TempDir::try_new("finished-by").unwrap();
+    let path = cores(&dir);
+    let name = "2026-12-26-task-finished-by";
+    let at = work().migrations.iter().position(|m| m.name == name);
+    drop(Store::open_layered(&path, &[work_before(at.unwrap())]).unwrap());
+    let db = Connection::open(&path).unwrap();
+    db.execute_batch(
+        "INSERT INTO tasks (id, title, brief, state, created_event_id, updated_event_id,
+           created_by) VALUES
+           ('a-users', 'T', '', 'done', 1, 1, 'human'),
+           ('b-again', 'T', '', 'cancelled', 1, 1, 'human'),
+           ('c-open-again', 'T', '', 'open', 1, 1, 'human'),
+           ('d-event-gone', 'T', '', 'done', 1, 1, 'human');",
+    )
+    .unwrap();
+    for (task, by) in [
+        ("a-users", "user"),
+        ("b-again", "human"),
+        ("b-again", AGENT),
+        ("c-open-again", AGENT),
+    ] {
+        event(&db, "2026-12-26T10:00:00.000Z", "task.finished", task, by);
+    }
+    drop(db);
+    drop(Store::open_layered(&path, &[work()]).unwrap());
+    let row = |id: &str, by: Option<&str>| vec![Some(id.to_owned()), by.map(str::to_owned)];
+    assert_eq!(
+        rows(
+            &Connection::open(&path).unwrap(),
+            "SELECT id, finished_by FROM tasks WHERE id LIKE '_-%' ORDER BY id"
+        ),
+        [
+            row("a-users", Some("human")),
+            row("b-again", Some(AGENT)),
+            row("c-open-again", None),
+            row("d-event-gone", None),
+        ]
+    );
+}

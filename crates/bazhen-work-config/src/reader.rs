@@ -5,13 +5,13 @@
 //! folder (`roles/lead.md`), since agents are shown it and have no need of the user's home. The
 //! log names the file and a fixed kind of problem only: a problem's words can quote the file.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::UNIX_EPOCH;
 
 use crate::role_file::{FILE_MAX, RoleFile, RoleSource, parse_role};
-use crate::roles::{Skipped, UserRole, resolve_roles};
+use crate::roles::{UserRole, resolve_roles};
 use bazhen_client::{Unread, errno_name, read_regular};
 use bazhen_core::roles::RoleBook;
 use bazhen_protocol::roles::{RoleDefinition, RoleProblem};
@@ -160,9 +160,9 @@ impl Config {
     }
 
     /// The roles in force: Bazhen's, each replaced whole by a user's file of its key, and the
-    /// user's files of new keys. A file that doesn't parse, or that resolving refuses, gives its
-    /// copy taken before in this run if there is one, and is skipped if not. With them, a notice of
-    /// each line that a file taken as it is now goes without.
+    /// user's files of new keys. A file that doesn't parse gives its copy taken before in this run
+    /// if there is one, and is skipped if not. With them, a notice of each line that a file taken as
+    /// it is now goes without.
     fn read_roles(
         &self,
         state: &mut State,
@@ -170,26 +170,33 @@ impl Config {
         found: &mut Vec<Found>,
     ) -> (RoleBook, Vec<RoleProblem>) {
         let files = listed.as_ref().map_or(&[][..], |l| l.files.as_slice());
-        let mut read: Vec<(String, Option<RoleFile>)> = Vec::new();
-        let mut fallen: HashSet<String> = HashSet::new();
+        let mut user: Vec<UserRole> = Vec::new();
+        let mut notices = Vec::new();
         for file in files {
             let shown = format!("{ROLES}/{file}");
             match self.read_role(file) {
-                Ok(file) => read.push((shown, Some(file))),
-                Err((problem, kind)) => {
-                    let kept = state.roles.contains_key(&shown);
-                    found.push(Found {
+                Ok(read) => {
+                    notices.extend(read.notices.into_iter().map(|problem| RoleProblem {
                         file: shown.clone(),
-                        problem: if kept {
-                            format!("{problem}{KEPT}")
-                        } else {
-                            problem
-                        },
-                        kind,
-                    });
-                    fallen.insert(shown.clone());
-                    read.push((shown, None));
+                        problem,
+                    }));
+                    state.roles.insert(shown.clone(), read.role);
                 }
+                Err((problem, kind)) => found.push(Found {
+                    file: shown.clone(),
+                    problem: if state.roles.contains_key(&shown) {
+                        format!("{problem}{KEPT}")
+                    } else {
+                        problem
+                    },
+                    kind,
+                }),
+            }
+            if let Some(role) = state.roles.get(&shown) {
+                user.push(UserRole {
+                    file: shown,
+                    role: role.clone(),
+                });
             }
         }
         if let Err(error) = listed {
@@ -199,64 +206,7 @@ impl Config {
                 kind: "folder",
             });
         }
-        loop {
-            let user: Vec<UserRole> = read
-                .iter()
-                .filter_map(|(shown, file)| {
-                    let role = if fallen.contains(shown) {
-                        state.roles.get(shown).cloned()
-                    } else {
-                        file.as_ref().map(|file| file.role.clone())
-                    }?;
-                    Some(UserRole {
-                        file: shown.clone(),
-                        role,
-                    })
-                })
-                .collect();
-            let (book, refused) = resolve_roles(&self.builtins, &user);
-            let back: Vec<&Skipped> = refused
-                .iter()
-                .filter(|p| !fallen.contains(&p.file) && state.roles.contains_key(&p.file))
-                .collect();
-            if back.is_empty() {
-                let refused_files: HashSet<&str> =
-                    refused.iter().map(|p| p.file.as_str()).collect();
-                for taken in user
-                    .iter()
-                    .filter(|u| !refused_files.contains(u.file.as_str()))
-                {
-                    state.roles.insert(taken.file.clone(), taken.role.clone());
-                }
-                let notices = read
-                    .iter()
-                    .filter(|(shown, _)| {
-                        !fallen.contains(shown) && !refused_files.contains(shown.as_str())
-                    })
-                    .filter_map(|(shown, file)| Some((shown, file.as_ref()?)))
-                    .flat_map(|(shown, file)| {
-                        file.notices.iter().map(|notice| RoleProblem {
-                            file: shown.clone(),
-                            problem: notice.clone(),
-                        })
-                    })
-                    .collect();
-                found.extend(refused.into_iter().map(|p| Found {
-                    file: p.file,
-                    problem: p.served,
-                    kind: "grants",
-                }));
-                return (book, notices);
-            }
-            for p in back {
-                found.push(Found {
-                    file: p.file.clone(),
-                    problem: format!("{}{KEPT}", p.served),
-                    kind: "grants",
-                });
-                fallen.insert(p.file.clone());
-            }
-        }
+        (resolve_roles(&self.builtins, &user), notices)
     }
 
     /// A user's role file, by its name in the folder, or why it isn't one, and the kind of why.

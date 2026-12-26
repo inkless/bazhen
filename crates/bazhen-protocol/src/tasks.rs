@@ -119,11 +119,12 @@ pub struct Task {
     pub short_id: Option<ShortId>,
     pub title: String,
     pub state: TaskState,
+    /// The agent that made it; null when the human did.
     #[cfg_attr(
         feature = "schema",
         schemars(with = "crate::schema::Required<AgentId>")
     )]
-    pub owner_agent_id: Option<AgentId>,
+    pub created_by: Option<AgentId>,
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<TaskId>"))]
     pub parent_task_id: Option<TaskId>,
 }
@@ -136,11 +137,6 @@ pub struct Assignment {
     pub task_id: TaskId,
     pub agent_id: AgentId,
     pub role: Role,
-    #[cfg_attr(
-        feature = "schema",
-        schemars(with = "crate::schema::Required<AssignmentId>")
-    )]
-    pub parent_assignment_id: Option<AssignmentId>,
     pub state: AssignmentState,
     #[cfg_attr(
         feature = "schema",
@@ -183,6 +179,18 @@ impl std::fmt::Debug for TaskNote {
     }
 }
 
+/// Who finished a task: an agent, or the human as null.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "Finisher", rename_all = "camelCase")]
+pub struct Finisher {
+    #[cfg_attr(
+        feature = "schema",
+        schemars(with = "crate::schema::Required<AgentId>")
+    )]
+    pub agent_id: Option<AgentId>,
+}
+
 /// `GET /v1/tasks/:id`: a task with its brief, assignments, subtasks and notes.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -199,11 +207,12 @@ pub struct TaskDetail {
     pub short_id: Option<ShortId>,
     pub title: String,
     pub state: TaskState,
+    /// The agent that made it; null when the human did.
     #[cfg_attr(
         feature = "schema",
         schemars(with = "crate::schema::Required<AgentId>")
     )]
-    pub owner_agent_id: Option<AgentId>,
+    pub created_by: Option<AgentId>,
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<TaskId>"))]
     pub parent_task_id: Option<TaskId>,
     /// That task's short id.
@@ -217,6 +226,14 @@ pub struct TaskDetail {
     pub brief: String,
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
     pub note: Option<String>,
+    /// Who finished it; none while it is open, and for one finished before the daemon kept who.
+    #[serde(
+        default,
+        deserialize_with = "crate::nullable::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "Finisher"))]
+    pub finished_by: Option<Finisher>,
     pub assignments: Vec<Assignment>,
     pub subtasks: Vec<Task>,
     #[serde(default)]
@@ -257,7 +274,8 @@ impl std::fmt::Debug for TaskDetail {
             .field("short_id", &self.short_id)
             .field("title", &self.title)
             .field("state", &self.state)
-            .field("owner_agent_id", &self.owner_agent_id)
+            .field("created_by", &self.created_by)
+            .field("finished_by", &self.finished_by)
             .field("parent_task_id", &self.parent_task_id)
             .field("parent_short_id", &self.parent_short_id)
             .field("brief", &self.brief.len())
@@ -479,6 +497,14 @@ impl std::fmt::Debug for AddTaskNoteRequest {
 pub struct TaskCommandResponse {
     #[cfg_attr(feature = "schema", schemars(with = "Vec<crate::schema::EventId>"))]
     pub event_ids: Vec<u64>,
+    /// How many tasks under a finished one are open still; absent when none is.
+    #[serde(
+        default,
+        deserialize_with = "crate::nullable::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "u64"))]
+    pub open_below_count: Option<u64>,
 }
 
 /// The new agent a task is started on. The work layer names it.
@@ -529,8 +555,7 @@ pub struct Launch {
     )]
     #[cfg_attr(feature = "schema", schemars(with = "bool"))]
     pub worktree: Option<bool>,
-    /// The task whose worktree it starts in, in place of its own task's. For the human and that
-    /// task's owner.
+    /// The task whose worktree it starts in, in place of its own task's.
     #[serde(
         default,
         deserialize_with = "crate::nullable::optional",
@@ -579,6 +604,7 @@ pub struct EscalateResponse {
 }
 
 crate::object::objects!(
+    Finisher,
     Task,
     Assignment,
     TaskNote,
@@ -657,7 +683,7 @@ mod tests {
                 "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
                 "title": "Port events",
                 "state": "open",
-                "ownerAgentId": null,
+                "createdBy": null,
                 "parentTaskId": null,
                 "brief": "export TOKEN=s3cret",
                 "note": "export TOKEN=s3cret",

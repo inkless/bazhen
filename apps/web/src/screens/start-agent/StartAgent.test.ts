@@ -65,9 +65,7 @@ const Page = () => createElement(ProjectsProvider, null, createElement(Opened));
 
 const noAnswer = () => refused("unavailable", "");
 
-const roleOf = (key: string, title: string, needs: string[] = []) =>
-  roleDefinition(key, { title, needs });
-const ROLES = rolesAnswer([roleOf("lead", "Lead", ["project"]), roleOf("worker", "Worker")]);
+const ROLES = rolesAnswer([roleDefinition("lead"), roleDefinition("worker")]);
 
 const LAUNCH = /^\/v1\/(?:roles\/[^/]+\/)?agents$/;
 
@@ -218,16 +216,6 @@ async function choose(name: string) {
 
 const roles = () => [...document.querySelectorAll<HTMLInputElement>(".start-agent-role input")];
 const role = () => roles().find((input) => input.checked)?.value;
-/** The words of each role that is off for want of a project. */
-const needing = () =>
-  [...document.querySelectorAll(".start-agent-role:has(.start-agent-role-needs)")].map((row) =>
-    row.textContent?.replace(/\s+/g, " "),
-  );
-/** What the group of roles is described by. */
-const rolesNote = () => {
-  const id = document.querySelector(".start-agent-roles")?.getAttribute("aria-describedby");
-  return document.getElementById(id ?? "")?.textContent;
-};
 const pickRole = (key: string) =>
   act(() =>
     roles()
@@ -601,12 +589,7 @@ describe("StartAgent", () => {
 
   it("keeps the chosen role in view as the role list shrinks and as another is chosen", async () => {
     const { resize, scrolled } = layRoles(150);
-    const anywhere = [roleOf("lead", "Lead"), roleOf("worker", "Worker")];
-    open(
-      () => STARTED,
-      noAnswer,
-      () => ({ ...ROLES, roles: anywhere }),
-    );
+    open(() => STARTED);
     await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
     const whole = scrolled();
     resize(100);
@@ -661,29 +644,16 @@ describe("StartAgent", () => {
     ]);
   });
 
-  it("offers an agent of no project the roles that need none, and starts it in the one picked", async () => {
-    const some = [roleOf("lead", "Lead", ["project"]), roleOf("worker", "Worker", ["another"])];
-    const { launches } = open(
-      () => STARTED,
-      noAnswer,
-      () => ({ ...ROLES, roles: some }),
-    );
+  it("starts an agent of no project in any role picked", async () => {
+    const { launches } = open(() => STARTED);
     await settled();
-    const offered = roles().map((input) => [input.value, input.disabled]);
-    pickRole("worker");
+    pickRole("lead");
     type("Directory", "~/src/lark");
     await press("Start");
-    expect([offered, launches().map((l) => [l.path, l.body])]).toEqual([
+    expect(launches().map((l) => [l.path, l.body])).toEqual([
       [
-        ["lead", true],
-        ["worker", false],
-        ["", false],
-      ],
-      [
-        [
-          "/v1/roles/worker/agents",
-          { harness: "claude-code", cwd: "~/src/lark", project: { none: true } },
-        ],
+        "/v1/roles/lead/agents",
+        { harness: "claude-code", cwd: "~/src/lark", project: { none: true } },
       ],
     ]);
   });
@@ -720,23 +690,6 @@ describe("StartAgent", () => {
     await choose("lark");
     seen.push(role());
     expect(seen).toEqual(["", "worker", "", "worker"]);
-  });
-
-  it("leaves a picked role that needs a project for No project, and says why it is off", async () => {
-    const { fake } = open(() => STARTED);
-    fleet(fake, [["lark", [1]]]);
-    await choose("lark");
-    pickRole("lead");
-    const seen = [[role(), needing(), rolesNote()]];
-    await choose("No project");
-    seen.push([role(), needing(), rolesNote()]);
-    await choose("lark");
-    seen.push([role(), needing(), rolesNote()]);
-    expect(seen).toEqual([
-      ["lead", [], undefined],
-      ["", ["Lead Needs a project What a lead does."], "Needs a project: Lead."],
-      ["lead", [], undefined],
-    ]);
   });
 
   it("starts a Plain agent on no instructions, in a project too", async () => {

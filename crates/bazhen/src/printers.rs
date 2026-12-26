@@ -5,7 +5,6 @@ use bazhen_protocol::agents::{
 };
 use bazhen_protocol::ids::{AgentId, TaskId};
 use bazhen_protocol::mail::AttentionState;
-use bazhen_protocol::names::Role;
 use bazhen_protocol::roles::RolesResponse;
 use bazhen_protocol::short_ids::{ShortId, called};
 use bazhen_protocol::tasks::{Assignment, AssignmentState, Task, TaskDetail, TaskNote, TaskState};
@@ -127,7 +126,7 @@ pub(crate) fn fleet(s: &StateSnapshot, now_ms: i64) -> Vec<FleetAgent> {
         .collect()
 }
 
-/// Each role with what it hands on and limits, then each file that was skipped and why, then each
+/// Each role with what it says of itself, then each file that was skipped and why, then each
 /// taken with a notice.
 pub(crate) fn list_roles(r: &RolesResponse) -> String {
     let mut lines: Vec<String> = r
@@ -135,21 +134,6 @@ pub(crate) fn list_roles(r: &RolesResponse) -> String {
         .iter()
         .map(|role| {
             let mut parts = vec![format!("{}  {}", role.key, role.title)];
-            parts.push(if role.grants.is_empty() {
-                "grants nothing".to_owned()
-            } else {
-                let grants: Vec<&str> = role.grants.iter().map(Role::as_str).collect();
-                format!("grants {}", grants.join(", "))
-            });
-            if role.single_per_task {
-                parts.push("one per task".to_owned());
-            }
-            if let Some(most) = role.max_active_tasks {
-                parts.push(format!("at most {most} task(s) at once"));
-            }
-            if !role.needs.is_empty() {
-                parts.push(format!("needs {}", role.needs.join(", ")));
-            }
             if !role.description.is_empty() {
                 parts.push(role.description.clone());
             }
@@ -174,8 +158,7 @@ pub(crate) fn list_roles(r: &RolesResponse) -> String {
 pub(crate) struct NoSuchAgent(pub(crate) String);
 
 /// The asking agent: its name and where it runs, each task it is on with its role, and whom it
-/// reports to there: the agent holding the assignment it was given under, else the task's owner,
-/// else the human.
+/// reports to there ([`told_of`]).
 pub(crate) fn whoami(s: &StateSnapshot, agent: &str) -> Result<String, NoSuchAgent> {
     let me = s
         .agents
@@ -195,13 +178,7 @@ pub(crate) fn whoami(s: &StateSnapshot, agent: &str) -> Result<String, NoSuchAge
         .into_iter()
         .map(|a| {
             let task = s.tasks.iter().find(|t| t.id == a.task_id);
-            let giver = s
-                .assignments
-                .iter()
-                .find(|p| Some(&p.id) == a.parent_assignment_id.as_ref())
-                .map(|p| p.agent_id.clone())
-                .or_else(|| task.and_then(|t| t.owner_agent_id.clone()));
-            let to = giver.map_or_else(|| "the human".to_owned(), |g| shown(s, &g));
+            let to = who(s, task.and_then(|t| told_of(s, t)));
             let title = task.map_or_else(String::new, |t| literal(&t.title));
             format!(
                 "  {}  {title}  as {}, reporting to {to}",
@@ -230,6 +207,25 @@ pub(crate) fn whoami(s: &StateSnapshot, agent: &str) -> Result<String, NoSuchAge
     Ok(lines.join("\n"))
 }
 
+/// An agent as it is printed, or the human as `None`.
+fn who(s: &StateSnapshot, agent: Option<&AgentId>) -> String {
+    agent.map_or_else(|| "the human".to_owned(), |agent| shown(s, agent))
+}
+
+/// Who is told how `task` goes: the agent on the task it is part of, or, where no one is on one, the
+/// agent that made it; `None` for the human.
+fn told_of<'s>(s: &'s StateSnapshot, task: &'s Task) -> Option<&'s AgentId> {
+    s.assignments
+        .iter()
+        .find(|a| Some(&a.task_id) == task.parent_task_id.as_ref() && is_active(a))
+        .map(|a| &a.agent_id)
+        .or(task.created_by.as_ref())
+}
+
+fn is_active(assignment: &Assignment) -> bool {
+    assignment.state == AssignmentState::Active
+}
+
 /// A task's id as a person says it: the short one, or the long one of a task without.
 fn id_shown(task: &Task) -> String {
     called(task.short_id.as_ref(), &task.id)
@@ -245,20 +241,16 @@ pub(crate) fn task_shown(s: &StateSnapshot, id: &TaskId) -> String {
     (s.tasks.iter().find(|t| t.id == *id)).map_or_else(|| id.to_string(), id_shown)
 }
 
-/// Open tasks, each with its assignees. Given an agent, only the tasks it is assigned or owns.
+/// Open tasks, each with its assignees. Given an agent, only the tasks it is on or made.
 pub(crate) fn list_tasks(s: &StateSnapshot, agent: Option<&str>) -> String {
-    let active: Vec<&Assignment> = s
-        .assignments
-        .iter()
-        .filter(|a| a.state == AssignmentState::Active)
-        .collect();
+    let active: Vec<&Assignment> = s.assignments.iter().filter(|a| is_active(a)).collect();
     let tasks: Vec<&Task> = s
         .tasks
         .iter()
         .filter(|t| {
             t.state == TaskState::Open
                 && agent.is_none_or(|me| {
-                    t.owner_agent_id.as_ref().is_some_and(|o| o.as_str() == me)
+                    t.created_by.as_ref().is_some_and(|o| o.as_str() == me)
                         || active
                             .iter()
                             .any(|a| a.task_id == t.id && a.agent_id.as_str() == me)
@@ -296,20 +288,17 @@ pub(crate) fn list_tasks(s: &StateSnapshot, agent: Option<&str>) -> String {
 }
 
 fn note_writer(s: &StateSnapshot, n: &TaskNote) -> String {
-    match &n.agent_id {
-        None => "the human".to_owned(),
-        Some(agent) => {
-            let role = n.role.as_ref().map_or("owner", |r| r.as_str());
-            format!("{}, its {role}", shown(s, agent))
-        }
+    let by = who(s, n.agent_id.as_ref());
+    match &n.role {
+        Some(role) => format!("{by}, its {}", role.as_str()),
+        None => by,
     }
 }
 
 pub(crate) fn show_task(d: &TaskDetail, s: &StateSnapshot) -> String {
-    let owner = d
-        .owner_agent_id
-        .as_ref()
-        .map_or_else(|| "the human".to_owned(), |o| shown(s, o));
+    let finisher = d.finished_by.as_ref().map_or_else(String::new, |by| {
+        format!(" by {}", who(s, by.agent_id.as_ref()))
+    });
     let parent = d.parent_task_id.as_ref().map_or_else(String::new, |p| {
         format!("; part of {}", called(d.parent_short_id.as_ref(), p))
     });
@@ -325,8 +314,9 @@ pub(crate) fn show_task(d: &TaskDetail, s: &StateSnapshot) -> String {
             literal(&d.title)
         ),
         format!(
-            "state: {}; owner: {owner}{parent}{project}{put_off}",
-            d.state.as_str()
+            "state: {}{finisher}; made by {}{parent}{project}{put_off}",
+            d.state.as_str(),
+            who(s, d.created_by.as_ref())
         ),
     ];
     if let Some(folder) = &d.folder {

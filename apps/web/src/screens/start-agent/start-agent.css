@@ -268,9 +268,6 @@
 .start-agent-role:has(input:disabled) {
   cursor: default;
 }
-.start-agent-role:has(.start-agent-role-needs) > :not(.start-agent-role-needs) {
-  opacity: 0.45;
-}
 .start-agent-role + .start-agent-role {
   margin-block-start: var(--space-4);
 }
@@ -294,11 +291,6 @@
   letter-spacing: var(--typography-body-strong-letter-spacing);
 }
 
-.start-agent-role-needs {
-  color: var(--color-text-muted);
-  font: var(--typography-caption);
-  letter-spacing: var(--typography-caption-letter-spacing);
-}
 .start-agent-role-description {
   grid-column: 2 / -1;
   color: var(--color-text-muted);

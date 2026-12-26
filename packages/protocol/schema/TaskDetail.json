@@ -30,13 +30,6 @@
             "pattern": "^asgn_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
             "type": "string"
           },
-          "parentAssignmentId": {
-            "pattern": "^asgn_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
           "role": {
             "pattern": "^[a-z][a-z0-9-]{0,31}$",
             "type": "string"
@@ -58,7 +51,6 @@
           "taskId",
           "agentId",
           "role",
-          "parentAssignmentId",
           "state",
           "endReason"
         ],
@@ -68,6 +60,28 @@
     },
     "brief": {
       "type": "string"
+    },
+    "createdBy": {
+      "pattern": "^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "finishedBy": {
+      "properties": {
+        "agentId": {
+          "pattern": "^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "agentId"
+      ],
+      "type": "object"
     },
     "folder": {
       "type": "string"
@@ -191,13 +205,6 @@
       },
       "type": "array"
     },
-    "ownerAgentId": {
-      "pattern": "^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
-      "type": [
-        "string",
-        "null"
-      ]
-    },
     "parentShortId": {
       "pattern": "^[A-Z]{1,4}-[1-9][0-9]{0,8}$",
       "type": "string"
@@ -231,16 +238,16 @@
     "subtasks": {
       "items": {
         "properties": {
-          "id": {
-            "pattern": "^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
-            "type": "string"
-          },
-          "ownerAgentId": {
+          "createdBy": {
             "pattern": "^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
             "type": [
               "string",
               "null"
             ]
+          },
+          "id": {
+            "pattern": "^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
+            "type": "string"
           },
           "parentTaskId": {
             "pattern": "^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
@@ -269,7 +276,7 @@
           "id",
           "title",
           "state",
-          "ownerAgentId",
+          "createdBy",
           "parentTaskId"
         ],
         "type": "object"
@@ -283,16 +290,16 @@
       "default": [],
       "items": {
         "properties": {
-          "id": {
-            "pattern": "^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
-            "type": "string"
-          },
-          "ownerAgentId": {
+          "createdBy": {
             "pattern": "^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
             "type": [
               "string",
               "null"
             ]
+          },
+          "id": {
+            "pattern": "^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
+            "type": "string"
           },
           "parentTaskId": {
             "pattern": "^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
@@ -321,7 +328,7 @@
           "id",
           "title",
           "state",
-          "ownerAgentId",
+          "createdBy",
           "parentTaskId"
         ],
         "type": "object"
@@ -333,7 +340,7 @@
     "id",
     "title",
     "state",
-    "ownerAgentId",
+    "createdBy",
     "parentTaskId",
     "brief",
     "note",

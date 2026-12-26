@@ -100,8 +100,7 @@ pub struct StartTaskRequest {
     )]
     #[cfg_attr(feature = "schema", schemars(with = "bool"))]
     pub worktree: Option<bool>,
-    /// The task whose worktree it starts in, in place of its own task's. For the human and that
-    /// task's owner.
+    /// The task whose worktree it starts in, in place of its own task's.
     #[serde(
         default,
         deserialize_with = "bazhen_protocol::nullable::optional",
@@ -156,7 +155,7 @@ struct KeptStart<'a> {
 }
 
 /// `POST /v1/tasks/:id/start`: launches a new agent for an open task that nobody holds, and gives
-/// it the task, for the human or the agent that owns it.
+/// it the task.
 pub(crate) async fn start(
     State(core): State<RouteCore>,
     Extension(caller): Extension<Caller>,
@@ -287,9 +286,8 @@ impl Starting {
                     Some(asked) => asked,
                     None => start.launch.worktree_from.is_some() || gives_worktrees(tx, project)?,
                 };
-                let also = move |tx: &LayerTx<'_>, agent: &AgentId| {
-                    start.give(tx, &roles, given, agent, &folders)
-                };
+                let also =
+                    move |tx: &LayerTx<'_>, agent: &AgentId| start.give(tx, given, agent, &folders);
                 Ok(Naming {
                     name,
                     worktree,
@@ -312,11 +310,6 @@ impl Starting {
                 .write(move |tx| this.replayed(tx))
                 .await??
                 .ok_or_else(|| Granting::Internal("a repeated launch started no task".to_owned())),
-            // The agent it names was undone with its launch, and lacks only what its launch does.
-            Err(LaunchError::Also(Granting::AgentNeeds(_, unmet))) => Err(match &this.caller {
-                Some(by) => Granting::AgentNeeds(by.clone(), unmet),
-                None => Granting::LaunchNeeds(unmet),
-            }),
             Err(LaunchError::Also(err)) => Err(err),
             Err(LaunchError::Refused(err)) if err.failed_to_start() => {
                 // Without the task's id the launch's own error is still the answer.
@@ -510,7 +503,6 @@ impl Starting {
     fn give(
         &self,
         tx: &LayerTx<'_>,
-        roles: &Snapshot,
         given: Given,
         agent: &AgentId,
         folders: &Folders,
@@ -525,9 +517,7 @@ impl Starting {
             task: &task,
             agent,
             role: &self.launch.role,
-            roles,
             key: &self.key,
-            giver: self.caller.as_ref(),
             reopening: None,
             folders,
         }

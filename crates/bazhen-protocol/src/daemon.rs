@@ -641,15 +641,13 @@ pub enum ErrorCode {
     RateLimited,
     /// A new agent or shell refused: as many terminals are open as the daemon allows.
     TerminalLimit,
-    /// A role refused to an agent that lacks what the role needs, such as a project.
-    NeedUnmet,
     /// A person's start through a launcher that isn't, or may not be, as they were shown it.
     LauncherChanged,
 }
 
 impl ErrorCode {
     /// Every code, in the order the protocol lists them.
-    pub const ALL: [Self; 20] = [
+    pub const ALL: [Self; 19] = [
         Self::InvalidRequest,
         Self::Unsupported,
         Self::LaunchFailed,
@@ -668,7 +666,6 @@ impl ErrorCode {
         Self::PairingFailed,
         Self::RateLimited,
         Self::TerminalLimit,
-        Self::NeedUnmet,
         Self::LauncherChanged,
     ];
 }

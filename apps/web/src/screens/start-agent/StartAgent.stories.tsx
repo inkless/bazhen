@@ -17,7 +17,6 @@ const ROLES = rolesAnswer([
   {
     ...LEAD,
     description: "Runs a body of work through other agents and delivers it whole.",
-    needs: ["project"],
   },
   roleDefinition("worker", {
     description: "Does one task within its brief, plan first, and reports when done.",

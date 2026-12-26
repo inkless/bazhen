@@ -46,19 +46,18 @@ pub(crate) const OWNS: &[&str] = &[
     "task_prefixes_current",
     "tasks_short",
     "work_under",
-    "work_up",
     "work_down",
 ];
 
 /// What of [`OWNS`] no schema holds: the tables the first migration rebuilds the adopted ones in,
-/// then names back, one a migration made and a later one dropped, and the names the recursive reads
-/// give their CTEs.
+/// then names back, what one migration made and a later one dropped, and the names the recursive
+/// reads give their CTEs.
 pub(crate) const SCRATCH: &[&str] = &[
     "tasks_new",
     "assignments_new",
     "task_notes_new",
+    "assignments_parent",
     "asked_first",
     "work_under",
-    "work_up",
     "work_down",
 ];

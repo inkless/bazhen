@@ -1,8 +1,8 @@
-//! What the agent that owns a task is told when the agent on it ends before it is done.
+//! Who is told when the agent on a task ends before it is done.
 
 use super::subtasks::{led as leads, part_given, subtask};
 use super::*;
-use crate::task_mail::{Agent, abandoned_mail, completed_mail, giver_told};
+use crate::task_mail::{Agent, abandoned_mail, hearer_told};
 
 /// Records that `by` asked for `agent`'s close, or the human when it names none.
 fn asked_to_close(f: &Fixture, agent: &AgentId, by: Option<&AgentId>) {
@@ -127,7 +127,7 @@ fn leaves_a_closed_leads_workers_at_work_and_tells_the_lead_after_it_when_each_i
         };
         mail.push((
             next.to_string(),
-            giver_told(
+            hearer_told(
                 &named(&f, part),
                 TaskOutcome::Done,
                 Some(from),
@@ -139,43 +139,7 @@ fn leaves_a_closed_leads_workers_at_work_and_tells_the_lead_after_it_when_each_i
 }
 
 #[test]
-fn tells_the_others_on_a_task_of_a_part_done_once_the_lead_that_gave_it_is_closed() {
-    let f = fixture();
-    let (task, _) = leads(&f, "p", &f.peer);
-    let other = f.launched_in("launch-3", "worker");
-    for (key, worker) in [("one", &f.to), ("two", &other)] {
-        granted_id(&assign_as(
-            &f,
-            Some(&f.peer),
-            &task,
-            key,
-            worker.as_str(),
-            "worker",
-        ));
-    }
-    close(&f, &f.peer);
-    let next = f.launched_in("launch-4", "lead");
-    granted_id(&assign_as(&f, None, &task, "n", next.as_str(), "lead"));
-    let before = bodies(&f).len();
-    let answer = finish_as(&f, Some(&f.to), &task, &finishing("d", "done", None, false));
-    assert_eq!(answer.0, 200, "{}", answer.1);
-    let name = agent_named(&f, &f.to);
-    let done = completed_mail(
-        &named(&f, &task),
-        Agent {
-            id: &f.to,
-            name: &name,
-        },
-        None,
-    );
-    assert_eq!(
-        told(&f, before),
-        [&other, &next].map(|agent| (agent.to_string(), done.clone()))
-    );
-}
-
-#[test]
-fn tells_the_lead_alone_that_its_part_is_done_while_another_agent_is_on_its_task() {
+fn tells_every_agent_on_a_task_that_a_part_of_it_is_done() {
     let f = fixture();
     let (task, _) = leads(&f, "p", &f.peer);
     let reviewer = f.launched_in("launch-3", "reviewer");
@@ -203,12 +167,47 @@ fn tells_the_lead_alone_that_its_part_is_done_while_another_agent_is_on_its_task
         id: &f.to,
         name: &name,
     };
+    let done = hearer_told(&named(&f, &part), TaskOutcome::Done, Some(from), None);
     assert_eq!(
         told(&f, before),
-        [(
-            f.peer.to_string(),
-            giver_told(&named(&f, &part), TaskOutcome::Done, Some(from), None)
-        )]
+        [&f.peer, &reviewer].map(|agent| (agent.to_string(), done.clone()))
+    );
+}
+
+#[test]
+fn tells_every_agent_on_a_task_that_the_agent_on_a_part_of_it_was_closed() {
+    let f = fixture();
+    let (task, _) = leads(&f, "p", &f.peer);
+    let reviewer = f.launched_in("launch-3", "reviewer");
+    granted_id(&assign_as(
+        &f,
+        None,
+        &task,
+        "r",
+        reviewer.as_str(),
+        "reviewer",
+    ));
+    let part = subtask(&part_given(
+        &f,
+        &f.peer,
+        "one",
+        f.to.as_str(),
+        "worker",
+        None,
+    ));
+    let before = bodies(&f).len();
+    f.try_close(&f.to).unwrap();
+    let on: Vec<&str> = (f.detail(&part).assignments.iter())
+        .map(|a| a.state.as_str())
+        .collect();
+    assert_eq!(
+        (told(&f, before), on),
+        (
+            [&f.peer, &reviewer]
+                .map(|hearer| left(&f, hearer, &f.to, &part, false))
+                .to_vec(),
+            vec!["ended"]
+        )
     );
 }
 

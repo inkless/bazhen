@@ -47,7 +47,7 @@ const FULL = readTask({
   card: {
     shortId: "LK-214",
     stands: "held",
-    ownerAgentId: wireId("agent", 1),
+    createdBy: wireId("agent", 1),
     parentTaskId: wireId("task", 9),
     parentShortId: "LK-207",
     parentTitle: "Notes open in two windows at once",
@@ -190,6 +190,7 @@ export const Finished = () => (
             state: "done",
             stands: null,
             finishedAt: ago(600),
+            finishedBy: { agentId: wireId("agent", 1) },
             note: "Merged; both windows keep up.",
           },
           past: [pastRow(1, "task_finished"), pastRow(2, "unassigned")],

@@ -35,20 +35,13 @@ export const AgentColor = z.enum(["purple", "pink", "cyan"]);
 export type AgentColor = z.infer<typeof AgentColor>;
 
 /**
- * A role as its file defines it (foundation-design §11.4): what an assignment in it may hand on,
- * whether a task has at most one holder of it, how many tasks an agent may hold in it at once,
- * and the prompt an agent launched in it starts with.
+ * A role as its file defines it (foundation-design §11.4): how it is listed, and the prompt an agent
+ * launched in it starts with.
  */
 export const RoleDefinition = z.object({
   key: Role,
   title: z.string(),
   description: z.string(),
-  grants: z.array(Role),
-  singlePerTask: z.boolean(),
-  /** Null for no limit. */
-  maxActiveTasks: z.int().positive().nullable(),
-  /** What an agent launched in it must be given, such as `project`; ignore a word not known. */
-  needs: z.array(z.string()),
   /** Where a client lists the role's agents among the others: the higher, the nearer the top. */
   priority: z.int().default(0),
   /** An `AgentIcon`; null for none. Draw none for a name not known. */

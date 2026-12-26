@@ -7,7 +7,7 @@
 use std::fs;
 use std::path::PathBuf;
 
-use bazhen_protocol::roles::{RoleDefinition, RoleProblem, RoleSource};
+use bazhen_protocol::roles::{RoleDefinition, RoleSource};
 use bazhen_work_config::role_file::{SYNTAX, parse_role};
 use bazhen_work_config::roles::{UserRole, resolve_roles};
 use serde::de::DeserializeOwned;
@@ -36,15 +36,14 @@ fn rows<'a>(value: &'a Value, key: &str) -> Result<&'a Vec<Value>> {
         .ok_or_else(|| format!("no {key} array"))
 }
 
-/// The definitions in a frozen fixture, from before a role said what it needs or how it is listed:
-/// each needs nothing, and is listed as a role that says nothing of it is.
+/// The definitions in a frozen fixture, from before a role said how it is listed: each is listed as
+/// a role that says nothing of it is.
 fn frozen(value: &Value) -> Result<RoleDefinition> {
     let mut role = value.clone();
     let fields = role
         .as_object_mut()
         .ok_or_else(|| format!("{value}: not a role"))?;
     for (key, unsaid) in [
-        ("needs", json!([])),
         ("priority", json!(0)),
         ("icon", Value::Null),
         ("color", Value::Null),
@@ -67,6 +66,7 @@ fn resolves_role_files_as_packages_core_does() -> Result<()> {
         .iter()
         .map(frozen)
         .collect::<Result<_>>()?;
+    let mut resolved = 0;
     for case in rows(&fixture, "cases")? {
         let user: Vec<UserRole> = rows(case, "user")?
             .iter()
@@ -77,26 +77,19 @@ fn resolves_role_files_as_packages_core_does() -> Result<()> {
                 })
             })
             .collect::<Result<_>>()?;
-        let (book, skipped) = resolve_roles(&builtins, &user);
-        let problems: Vec<RoleProblem> = skipped
-            .into_iter()
-            .map(|s| RoleProblem {
-                file: s.file,
-                problem: s.words,
-            })
-            .collect();
+        // One with a problem was skipped for what it grants, which nothing reads now.
+        if !rows(case, "problems")?.is_empty() {
+            continue;
+        }
+        resolved += 1;
+        let book = resolve_roles(&builtins, &user);
         let roles: Vec<RoleDefinition> = rows(case, "roles")?
             .iter()
             .map(frozen)
             .collect::<Result<_>>()?;
-        let want: Vec<RoleProblem> = decode(&case["problems"])?;
-        assert_eq!(
-            (book.roles(), problems),
-            (roles.as_slice(), want),
-            "{}",
-            case["name"]
-        );
+        assert_eq!(book.roles(), roles.as_slice(), "{}", case["name"]);
     }
+    assert_eq!(resolved, 4);
     Ok(())
 }
 

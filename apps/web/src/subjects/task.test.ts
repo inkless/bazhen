@@ -53,7 +53,7 @@ const CARD = {
   briefCut: false,
   note: null,
   noteCut: false,
-  ownerAgentId: null,
+  createdBy: null,
   parentTaskId: null,
   parentShortId: null,
   parentTitle: null,
@@ -61,6 +61,7 @@ const CARD = {
   lastAgentId: null,
   createdAt: AT,
   finishedAt: null,
+  finishedBy: null,
 };
 const holder = (n: number, over: object = {}) => ({
   id: wireId("asgn", n),

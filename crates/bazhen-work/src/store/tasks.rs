@@ -1,12 +1,10 @@
 //! Tasks made by request: once per idempotency key, and refused under a parent that isn't there or
-//! isn't open, or, for an agent, one it has no authority on.
+//! isn't open.
 
-use bazhen_core::task::assignment_of;
 use bazhen_daemon::layer::{LayerTx, Unavailable};
 use bazhen_protocol::edge::is_task_brief;
 use bazhen_protocol::events::TaskCreated;
-use bazhen_protocol::ids::{AgentId, AssignmentId, TaskId, kind};
-use bazhen_protocol::nullable::Nullable;
+use bazhen_protocol::ids::{AgentId, TaskId, kind};
 use bazhen_protocol::short_ids::{Named, ShortId};
 use bazhen_protocol::tasks::{Launch, TaskState, is_task_title};
 use bazhen_store::{AppendError, Gated, LayerEvent, OnceError};
@@ -18,7 +16,7 @@ use super::task_events::{fields, int};
 use super::task_reads::{TaskReadError, TaskReads};
 
 /// A task the caller asks for, each field already held to the protocol's rules, its title
-/// trimmed: the human's, or an agent's, which owns it.
+/// trimmed: the human's or an agent's.
 #[derive(Clone, PartialEq, Eq)]
 pub(crate) struct NewTask {
     pub(crate) caller: Option<AgentId>,
@@ -66,9 +64,6 @@ pub(crate) struct MadeTask {
     pub(crate) short_id: ShortId,
     /// The `task.created` event's id.
     pub(crate) event: u64,
-    /// For an agent's subtask, the assignment on the parent it delegates under; none for one it
-    /// makes as the parent's owner, or the human's.
-    pub(crate) delegated_from: Option<AssignmentId>,
 }
 
 impl NewTask {
@@ -134,9 +129,8 @@ impl From<serde_json::Error> for CreateTaskError {
     }
 }
 
-/// Makes `task` in `tx`, before any grant. A subtask is made under the assignment its maker has on
-/// the parent, if it is on it. Who made it is kept with it as its event names its maker: the agent,
-/// or the human as `human`.
+/// Makes `task` in `tx`, before any grant. Who made it is kept with it as its event names its
+/// maker: the agent, or the human as `human`.
 ///
 /// # Errors
 ///
@@ -147,7 +141,6 @@ pub(crate) fn create_task(tx: &LayerTx<'_>, task: &NewTask) -> Result<MadeTask, 
     {
         return Err(CreateTaskError::NoCaller(caller.as_str().to_owned()));
     }
-    let mut delegated_from = None;
     let parent = task.parent_in(tx)?;
     if let Some(parent) = &parent {
         let view = TaskReads(tx)
@@ -158,11 +151,6 @@ pub(crate) fn create_task(tx: &LayerTx<'_>, task: &NewTask) -> Result<MadeTask, 
                 view.state.as_str().to_owned(),
             ));
         }
-        delegated_from = task
-            .caller
-            .as_ref()
-            .and_then(|maker| assignment_of(&view, maker))
-            .map(|from| from.id.clone());
     }
     // As the TypeScript projection parsed it: a title or brief it would refuse is a bug in
     // whatever asked, and nothing of it is recorded.
@@ -177,11 +165,7 @@ pub(crate) fn create_task(tx: &LayerTx<'_>, task: &NewTask) -> Result<MadeTask, 
     let payload = TaskCreated {
         title: task.title.clone(),
         brief: task.brief.clone(),
-        owner_agent_id: task.caller.clone(),
         parent_task_id: parent,
-        delegated_from: delegated_from
-            .clone()
-            .map_or(Nullable::Null, Nullable::Value),
     };
     let maker = task.caller.as_ref().map_or("human", AgentId::as_str);
     let (event, short_id) = record_created(tx, &id, &payload, maker, task.project.as_deref())?;
@@ -189,7 +173,6 @@ pub(crate) fn create_task(tx: &LayerTx<'_>, task: &NewTask) -> Result<MadeTask, 
         task_id: id,
         short_id,
         event,
-        delegated_from,
     })
 }
 
@@ -224,17 +207,15 @@ pub(crate) fn record_created(
         })?
         .id;
     tx.execute(
-        "INSERT INTO tasks (id, title, brief, state, owner_agent_id, parent_task_id,
-           delegated_from, created_event_id, updated_event_id, created_by, project,
+        "INSERT INTO tasks (id, title, brief, state, parent_task_id,
+           created_event_id, updated_event_id, created_by, project,
            short_prefix, short_number)
-         VALUES (?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+         VALUES (?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?)",
         (
             id.as_str(),
             &payload.title,
             &payload.brief,
-            payload.owner_agent_id.as_ref().map(AgentId::as_str),
             payload.parent_task_id.as_ref().map(TaskId::as_str),
-            payload.delegated_from.value().map(AssignmentId::as_str),
             int(event)?,
             int(event)?,
             maker,
@@ -358,16 +339,16 @@ mod tests {
         })
     }
 
-    /// Who made task `task`, as its row keeps it, and its owner.
-    fn made_by(daemon: &Daemon, task: &TaskId) -> (String, Option<String>) {
+    /// Who made task `task`, as its row keeps it.
+    fn made_by(daemon: &Daemon, task: &TaskId) -> String {
         let task = task.clone();
         daemon
             .runtime
             .block_on(system(daemon).read(move |db| {
                 db.query_row(
-                    "SELECT created_by, owner_agent_id FROM tasks WHERE id = ?",
+                    "SELECT created_by FROM tasks WHERE id = ?",
                     [task.as_str()],
-                    |row| Ok((row.get(0)?, row.get(1)?)),
+                    |row| row.get(0),
                 )
             }))
             .unwrap()
@@ -506,18 +487,12 @@ mod tests {
     }
 
     #[test]
-    fn makes_an_agents_task_owned_by_it_and_none_for_an_agent_that_cant_act() {
+    fn keeps_the_agent_that_made_a_task_and_makes_none_for_an_agent_that_cant_act() {
         let daemon = daemon();
         let mine = made(&daemon, &task("mine", Some(&daemon.to)))
             .unwrap()
             .task_id;
-        assert_eq!(
-            made_by(&daemon, &mine),
-            (
-                daemon.to.as_str().to_owned(),
-                Some(daemon.to.as_str().to_owned())
-            )
-        );
+        assert_eq!(made_by(&daemon, &mine), daemon.to.as_str());
         assert_eq!(
             kept_request(&daemon, "layer:work:once:mine"),
             format!(
@@ -548,19 +523,13 @@ mod tests {
     }
 
     #[test]
-    fn reads_a_brief_as_written_by_whoever_made_the_task_whoever_owns_it_now() {
+    fn reads_a_brief_as_written_by_whoever_made_the_task() {
         let daemon = daemon();
         let humans = made(&daemon, &task("human", None)).unwrap().task_id;
         let agents = made(&daemon, &task("agent", Some(&daemon.to)))
             .unwrap()
             .task_id;
-        let moved = agents.to_string();
-        on_store(&daemon, move |store| {
-            let to_the_human = "UPDATE tasks SET owner_agent_id = NULL WHERE id = ?";
-            store.write(|w| w.connection().execute(to_the_human, [moved]))
-        })
-        .unwrap();
-        assert_eq!(made_by(&daemon, &humans).0, "human");
+        assert_eq!(made_by(&daemon, &humans), "human");
         let missing = TaskId::mint(1, [9; 16]);
         let to = daemon.to.clone();
         let authors = daemon

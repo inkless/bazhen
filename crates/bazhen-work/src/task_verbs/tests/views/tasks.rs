@@ -61,7 +61,7 @@ fn lists_a_task_as_held_while_an_assignment_is_in_force_and_as_available_with_no
     let (owned, by) = (once.clone(), f.peer.clone());
     sql(&f, move |db| {
         db.execute(
-            "UPDATE tasks SET owner_agent_id = ? WHERE id = ?",
+            "UPDATE tasks SET created_by = ? WHERE id = ?",
             [by.as_str(), &owned],
         )
     });
@@ -99,7 +99,7 @@ fn lists_a_task_as_held_while_an_assignment_is_in_force_and_as_available_with_no
                             "id": free,
                             "shortId": "T-1",
                             "title": "Fix the build",
-                            "ownerAgentId": null,
+                            "createdBy": null,
                             "createdAt": made_at(0),
                             "project": null,
                             "waitsOn": [],
@@ -111,7 +111,7 @@ fn lists_a_task_as_held_while_an_assignment_is_in_force_and_as_available_with_no
                             "id": once,
                             "shortId": "T-2",
                             "title": "Test the build",
-                            "ownerAgentId": f.peer.as_str(),
+                            "createdBy": f.peer.as_str(),
                             "createdAt": made_at(1),
                             "project": "repo",
                             "waitsOn": [],
@@ -268,9 +268,9 @@ fn fills_each_list(f: &Fixture, long: bool) -> [usize; 4] {
             let task = format!("task_{}", body(n));
             let title = "\"".repeat(if long { 200 } else { 20 });
             db.execute(
-                "INSERT INTO tasks (id, title, brief, state, owner_agent_id, parent_task_id,
-                   created_event_id, updated_event_id, created_by, finished_at, put_off, project)
-                 VALUES (?1, ?2, '', iif(?3 = 3, 'cancelled', 'open'), ?4, ?1, 1, 1, 'human',
+                "INSERT INTO tasks (id, title, brief, state, created_by, parent_task_id,
+                   created_event_id, updated_event_id, finished_at, put_off, project)
+                 VALUES (?1, ?2, '', iif(?3 = 3, 'cancelled', 'open'), ?4, ?1, 1, 1,
                    iif(?3 = 3, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), NULL), ?3 = 2, ?5)",
                 (
                     &task,

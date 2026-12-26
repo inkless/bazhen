@@ -192,6 +192,7 @@ impl Setting<'_> {
         };
         Ok(TaskCommandResponse {
             event_ids: vec![set_task(tx, self.task, set)?],
+            open_below_count: None,
         })
     }
 }

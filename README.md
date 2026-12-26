@@ -887,8 +887,8 @@ never given another task: send it a message, or start a new agent on the new wor
 | `bazhen tasks show <task>`                                                         | One task in full: brief, assignments, subtasks, note                                             |
 | `bazhen tasks create --title … --brief …\|--brief-file … [--parent <task>]`        | A new task, or a part of `<task>`; with `--launch` as below, started at once                     |
 | `bazhen tasks start <task> --launch <harness> [--launcher …] [--dir …] [--role …]` | Start a new agent on a task nobody has, in a git worktree of its own (see below)                 |
-| `bazhen tasks done [<task>] [--note …] [--cascade]`                                | Finish it; a worker, only its part while others are on it. `--cascade` cancels subtasks          |
-| `bazhen tasks cancel <task> [--note …] [--cascade]`                                | Cancel it                                                                                        |
+| `bazhen tasks done [<task>] [--note …] [--cascade]`                                | Finish it, for every agent on it. Its open subtasks stay open, unless `--cascade` cancels them   |
+| `bazhen tasks cancel <task> [--note …] [--cascade]`                                | Cancel it; its open subtasks likewise                                                            |
 | `bazhen tasks reopen <task> [--note …]`                                            | Open a finished task again, with what to change: back to the agent last on it, if it can take it |
 | `bazhen tasks set <task> [--waits-on <task>,…\|none] [--later\|--now]`             | Say what it waits for, or put it off; it can still be given out                                  |
 | `bazhen tasks link <task> <address> [--name …] [--labels …]`                       | Put a pull request or any address on it, with labels people see; `--remove` takes it off         |
@@ -983,29 +983,30 @@ under Agent messages in an agent's Details, with what Bazhen told it, but not wh
 
 A Codex agent calls the same verbs as tools (`agents_list`, `tasks_start`, …) of `bazhen mcp`, an
 MCP server Bazhen gives each of its threads: a command in Codex's `workspace-write` sandbox can't
-reach the daemon's socket, and Codex runs the server outside the sandbox. So a tool takes no path:
-none names a file, a directory or another daemon (`--file`, `--brief-file`, `--dir`, `--home`,
-`--port`), and a text that reads like a path is sent as text. Each answers with what its verb
-prints. The agent's permission mode picks the tools, which Codex runs without asking: `ask`,
-`auto` and a launch that names no mode get all of them, whatever your own Codex config lets the
-thread do; `readOnly` gets those that only read, `inbox_escalate` and `inbox_withdraw`, so a thread
-that may only read can still reach you. That split is `tools_for` in `crates/bazhen-protocol/src/tools.rs`. An
-agent keeps the tools its thread was loaded with when the daemon restarts, on a newer build too; a
-respawn gives it that build's. A thread's tools are its launch mode's:
-Codex's `/permissions` presets change its sandbox, not its tools. Bazhen's `ask` is the TUI's
-read-only preset, whose tools run unasked as `ask`'s do, and no preset of the Codex Bazhen pins
-gives `readOnly`'s settings, so a preset can't leave a thread offered more than its mode; to change
-a thread's tools, launch the agent again in another mode. A later Codex with a preset that gives
-`readOnly`'s settings (`never` asking, a read-only sandbox) would leave a thread switched to it
-with its launch mode's tools: the presets are listed in the Codex harness's test
-`a_thread_gets_the_read_row_only_from_settings_no_tui_preset_gives`, to check when the pin moves.
-A server named `bazhen` in your own Codex config is merged under the one Bazhen gives its
-threads. Bazhen sets each field that could switch the server off, narrow its tools or move it
-(`command`, `args`, `cwd`, `enabled`, `required`, `enabled_tools`, `disabled_tools`, `tools`, the
-timeouts, `env_vars`, and `BAZHEN_SOCKET` and `BAZHEN_AGENT_ID` in `env`), so yours can't change
-those. Other keys of your `env` still reach the server, which reads none of them. One with a
-`url` makes Codex refuse the thread's config (`url is not supported for stdio in
-mcp_servers.bazhen`), so rename yours.
+reach the daemon's socket, and Codex runs the server outside the sandbox. So a tool reads no file
+and calls no other daemon: none takes `--file`, `--brief-file`, `--home` or `--port`, and a text
+that reads like a path is sent as text. The one path a tool takes is the folder a new agent starts
+in, `dir` on `tasks_create` and `tasks_start`, in full: any folder, as with `--dir`. Each answers
+with what its verb prints. The agent's permission mode picks the tools, which Codex runs without
+asking: `ask`, `auto` and a launch that names no mode get all of them, whatever your own Codex
+config lets the thread do; `readOnly` gets those that only read, `inbox_escalate` and
+`inbox_withdraw`, so a thread that may only read can still reach you. That split is `tools_for` in
+`crates/bazhen-protocol/src/tools.rs`. An agent keeps the tools its thread was loaded with when the
+daemon restarts, on a newer build too; a respawn gives it that build's. A thread's tools are its
+launch mode's: Codex's `/permissions` presets change its sandbox, not its tools. Bazhen's `ask` is
+the TUI's read-only preset, whose tools run unasked as `ask`'s do, and no preset of the Codex Bazhen
+pins gives `readOnly`'s settings, so a preset can't leave a thread offered more than its mode; to
+change a thread's tools, launch the agent again in another mode. A later Codex with a preset that
+gives `readOnly`'s settings (`never` asking, a read-only sandbox) would leave a thread switched to
+it with its launch mode's tools: the presets are listed in the Codex harness's test
+`a_thread_gets_the_read_row_only_from_settings_no_tui_preset_gives`, to check when the pin moves. A
+server named `bazhen` in your own Codex config is merged under the one Bazhen gives its threads.
+Bazhen sets each field that could switch the server off, narrow its tools or move it (`command`,
+`args`, `cwd`, `enabled`, `required`, `enabled_tools`, `disabled_tools`, `tools`, the timeouts,
+`env_vars`, and `BAZHEN_SOCKET` and `BAZHEN_AGENT_ID` in `env`), so yours can't change those. Other
+keys of your `env` still reach the server, which reads none of them. One with a `url` makes Codex
+refuse the thread's config (`url is not supported for stdio in mcp_servers.bazhen`), so rename
+yours.
 
 ### Waiting
 
@@ -1034,17 +1035,14 @@ nothing more than that shows, and may hold up to 64 waits at once. `bazhen shell
 <state>|ended` waits on a shell the same way.
 
 Roles are configuration. Bazhen ships three, lead, worker and reviewer, each a Markdown file whose
-front matter says which roles its brief tells it to hand parts on in (`grants`), whether a task has
-only one (`singlePerTask`), how many tasks an agent may hold in it at once (`maxActiveTasks`), what
-an agent in it needs (`needs`) and how it is listed (`priority`, `icon` and `color`), and whose body
-is the role's prompt.
-`needs: [project]`, the one need there is, keeps the role from an agent in no project: the daemon
-refuses to launch one in it or to give it one, and says how to make or name a project. The built-in lead has it. A file
+front matter says how it is listed (`title`, `description`, `priority`, `icon` and `color`), and
+whose body is the role's prompt. A role limits nothing: an agent in any role may be in a project or
+in none, and start as many others as its work takes, in any role. A file
 `~/.config/bazhen/roles/<role>.md` replaces the built-in of its name whole, or adds a role, and
-takes effect at its next use. Nothing of the built-in carries over, so a `lead.md` of yours without
-`needs` needs no project. A role can't grant itself, directly or through a role it grants, but
-a file that replaces the built-in lead may grant lead, as the built-in does. A file that doesn't parse is reported and skipped, and the copy read
-before it changed, or the built-in, stands; `bazhen roles` lists both.
+takes effect at its next use. A file that doesn't parse is reported and skipped, and the copy read
+before it changed, or the built-in, stands. One that still has `grants`, `singlePerTask`,
+`maxActiveTasks` or `needs`, which limited something in earlier versions, is used without them.
+`bazhen roles` lists both.
 
 A project's agents are listed by their role's `priority`, a whole number, the highest first; it is
 0 for a role that gives none and for an agent with no role, and may be below 0. `icon` draws one of
@@ -1138,13 +1136,15 @@ other leads on parts of its task, and a worker or reviewer keep to its own. `coo
 earlier name for lead: an agent that holds it is one, and no one is given it anew, unless a role
 file of yours defines it. A `coordinator.md` of yours is used as written and changes nothing of
 lead: to change that, write `lead.md`. `bazhen roles` notes such a file. `done` finishes the task,
-but from an agent whose role grants nothing it ends only that agent's own part while others are on
-the task, with its note kept on the task. Closing an agent ends its own work and no one else's: the
-agents a closed lead started stay on their parts, and the agent that leads the task next is mailed
-when each part is done. When the last agent on a task is closed or fails to start, the agent that
-owns the task is mailed that no one is on it, with the command that starts another, unless it closed
-that agent itself. Every agent Bazhen launches is told these commands as it starts, beside its
-harness's own instructions. A finished task shows in the list of tasks.
+whoever gives it, and ends the work of every agent on it. Open parts of it stay open, and the answer
+says how many there are; `--cascade` cancels them with it. When a task is done, every agent on the
+task it is part of is mailed; where nobody is on that one, or it is part of none, the agent that
+made it is. Closing an agent ends its own work and no one else's: the agents a closed lead started
+stay on their parts, and the agent that leads the task next is mailed when each part is done. When
+the last agent on a task is closed or fails to start, the same agents, but for one that closed it,
+are mailed that no one is on it, with the command that starts another. Every agent Bazhen launches
+is told these commands as it starts, beside its harness's own instructions. A finished task shows in
+the list of tasks.
 
 **Who is asking.** Inside an agent, the CLI says which agent it is, by `BAZHEN_AGENT_ID` and the
 token in `BAZHEN_AGENT_AUTH_FILE`, over the daemon's 0600 Unix socket, the one in `BAZHEN_SOCKET`:
@@ -1218,12 +1218,12 @@ on a call to the daemon, such as opening the stream again.
 With the peer reader running, a call on the daemon's socket from inside an agent is that agent's.
 Each start of an agent gets a token, in a file only you can read, which its `bazhen` commands and
 hooks present. A token shows only that the call is yours: any of your processes, other agents
-included, can read the file. The daemon also reads which process made the call. A process running
-in an agent's terminal is that agent's, whether or not it presents a token. Any token it presents
-must be that agent's own. So an agent can't answer approvals, pair or revoke a browser, stop the
-daemon, change the environment later agents get, launch agents outside the limits an agent's
-launches have, run other agents' terminals or the shells, or pass as another agent. That holds even
-when it unsets its environment. Only a call made outside every agent's terminal is yours.
+included, can read the file. The daemon also reads which process made the call. A process running in
+an agent's terminal is that agent's, whether or not it presents a token. Any token it presents must
+be that agent's own. So an agent can't answer approvals, pair or revoke a browser, stop the daemon,
+change the environment later agents get, launch an agent in another permission mode than its own,
+run other agents' terminals or the shells, or pass as another agent. That holds even when it unsets
+its environment. Only a call made outside every agent's terminal is yours.
 
 Codex runs an agent's commands in its app-server, outside the agent's terminal. So a call from a
 process under a Codex app-server (`codex app-server`, the managed one included), or from one whose

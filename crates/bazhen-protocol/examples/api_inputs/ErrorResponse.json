@@ -160,13 +160,6 @@
     }
   },
   {
-    "name": "error = \"need_unmet\"",
-    "wire": {
-      "error": "need_unmet",
-      "message": ""
-    }
-  },
-  {
     "name": "error = \"launcher_changed\"",
     "wire": {
       "error": "launcher_changed",

@@ -10,10 +10,7 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use bazhen_core::roles::RoleBook;
-use bazhen_core::task::{
-    ActiveAssignment, Finish, Refusal, Subtasks, TaskRefused, TaskView, TasksHeld, assignment_of,
-    check_finish, check_grant,
-};
+use bazhen_core::task::{Refusal, TaskRefused, check_finish, check_grant};
 use bazhen_daemon::layer::{
     AppendError, Caller, Folders, LabelError, LayerTx, OnceError, PathId, Refused, RouteCore,
     Routes, Unavailable, Undelivered, fail, internal,
@@ -23,12 +20,10 @@ use bazhen_protocol::edge::edge;
 use bazhen_protocol::ids::{AgentId, AssignmentId, TaskId, kind};
 use bazhen_protocol::names::Role;
 use bazhen_protocol::short_ids::{Named, called};
-use bazhen_protocol::task_events::{AssignmentEndedReason, TaskNoted};
 use bazhen_protocol::tasks::{
     AddTaskNoteRequest, CreateTaskResponse, FinishTaskRequest, Launch, Task, TaskCommandResponse,
     TaskDetail, TaskOutcome,
 };
-use bazhen_protocol::text::{TASK_NOTE_MAX_BYTES, trim};
 use bazhen_store::Gated;
 use bazhen_work_config::Snapshot;
 use serde::Serialize;
@@ -36,19 +31,17 @@ use serde::de::DeserializeOwned;
 
 use crate::agent_end::EndError;
 use crate::notebook::{TOLD, of_task};
-use crate::roles::{NeedUnmet, check_needs, undefined};
+use crate::roles::undefined;
 use crate::store::short_ids::task_named;
 use crate::store::task_events::project_given;
 use crate::store::task_reads::{TaskReadError, TaskReads};
-use crate::store::task_verbs::{
-    NewGrant, NewNote, TaskVerbError, add_note, end_assignment, finish_task, grant, note_task,
-};
+use crate::store::task_verbs::{NewGrant, NewNote, TaskVerbError, finish_task, grant, note_task};
 use crate::store::tasks::{CreateTaskError, NewTask, create_task, open};
 use crate::task_mail::{
-    Agent, CANCELLED_WITH_PARENT, Opened, Who, assigned_mail, cancelled_mail, completed_mail,
-    finished_mail, giver_told, opened_mail, start_command,
+    Agent, CANCELLED_WITH_PARENT, Opened, Who, assigned_mail, cancelled_mail, finished_mail,
+    hearer_told, opened_mail, start_command,
 };
-use crate::telling::{Tell, reachable, tell};
+use crate::telling::{Tell, tell};
 
 /// The layer's routes, each open to agents as well as the human where [`AGENT_OPEN`] lists it.
 pub(crate) fn routes(core: RouteCore) -> Routes {
@@ -301,10 +294,6 @@ pub(crate) enum Granting {
     NoCaller(AgentId),
     /// Nothing defines the role; the one that took its place, if it was renamed.
     NoRole(Role, Option<Role>),
-    /// The agent to be given the role lacks what the role needs.
-    AgentNeeds(AgentId, NeedUnmet),
-    /// The agent a launch in the role would start lacks what the role needs.
-    LaunchNeeds(NeedUnmet),
     Refused(TaskRefused),
     /// The task wasn't made.
     Create(CreateTaskError),
@@ -330,16 +319,6 @@ impl Granting {
             Self::NoTask(id) => format!("no task {id}"),
             Self::NoCaller(agent) => format!("no agent {agent} that is open"),
             Self::NoRole(role, now) => undefined(role.as_str(), now.as_ref()),
-            Self::AgentNeeds(agent, NeedUnmet { role, need }) => {
-                format!("the role {role} needs a {need}, and agent {agent} is in none")
-            }
-            Self::LaunchNeeds(NeedUnmet { role, need }) => {
-                format!(
-                    "the role {role} needs a {need}, and this launch is in none: make one for its \
-                     folder (bazhen projects add <name> <folder>, or New project in the app), or \
-                     name one (bazhen agents launch --project <name>)"
-                )
-            }
             Self::Refused(refused) => refused.to_string(),
             Self::Create(err) => err.to_string(),
             Self::Send(err) => err.to_string(),
@@ -440,9 +419,6 @@ pub(crate) fn granting(err: Granting) -> Response {
             fail(StatusCode::NOT_FOUND, ErrorCode::NotFound, &message)
         }
         Granting::NoRole(..) => fail(StatusCode::BAD_REQUEST, ErrorCode::InvalidRequest, &message),
-        Granting::AgentNeeds(..) | Granting::LaunchNeeds(_) => {
-            fail(StatusCode::CONFLICT, ErrorCode::NeedUnmet, &message)
-        }
         Granting::Refused(refused) => {
             let (status, code) = match refused.refusal {
                 Refusal::Forbidden => (StatusCode::FORBIDDEN, ErrorCode::Forbidden),
@@ -579,9 +555,8 @@ struct KeptFinish<'a> {
     cascade: bool,
 }
 
-/// `POST /v1/tasks/:id/finish`: ends the task, and with it every assignment on it, or for a
-/// worker, while others are on it, only its own part. Who gave the work out and who was still on
-/// it are told; with `cascade`, its open subtasks are cancelled with it.
+/// `POST /v1/tasks/:id/finish`: ends the task, and with it every assignment on it. Whoever hears
+/// of it and who was still on it are told; with `cascade`, its open subtasks are cancelled with it.
 pub(crate) async fn finish(
     State(core): State<RouteCore>,
     Extension(caller): Extension<Caller>,
@@ -600,7 +575,6 @@ async fn finished(
     let req = edge::<FinishTaskRequest>(body).map_err(|refused| Undelivered::invalid(refused.0))?;
     let given = given(id)?;
     let by = caller.agent().cloned();
-    let roles = roles(core).await?;
     core.acting_for(caller)
         .write(move |tx| {
             let task = task_of(tx, &given)?;
@@ -618,12 +592,7 @@ async fn finished(
                     task: &task,
                     outcome: req.outcome,
                     note: req.note.as_deref(),
-                    subtasks: if cascade {
-                        Subtasks::CancelWithIt
-                    } else {
-                        Subtasks::Refuse
-                    },
-                    book: roles.book(),
+                    cascade,
                 }
                 .record(tx)
             })
@@ -637,92 +606,44 @@ struct Finishing<'a> {
     task: &'a TaskId,
     outcome: TaskOutcome,
     note: Option<&'a str>,
-    subtasks: Subtasks,
-    book: &'a RoleBook,
+    /// Whether its open subtasks, however deep, are cancelled with it. They stay open otherwise.
+    cascade: bool,
 }
 
 impl Finishing<'_> {
-    /// Finishes the task, or the caller's part in it, and tells who hears of it, all in one write: a
-    /// step that fails undoes the finish, which its caller can try again, so no giver goes untold of
-    /// a finish that was recorded (`finish`).
+    /// Finishes the task and tells who hears of it, all in one write: a step that fails undoes the
+    /// finish, which its caller can try again, so no one goes untold of a finish that was recorded
+    /// (`finish`).
     fn record(&self, tx: &LayerTx<'_>) -> Result<TaskCommandResponse, Granting> {
         check_caller(tx, self.caller)?;
         let reads = TaskReads(tx);
         let view = reads
             .task_view(self.task)?
             .ok_or_else(|| no_such(self.task))?;
-        let finish = check_finish(&view, self.caller, self.outcome, self.subtasks, self.book)?;
+        check_finish(&view)?;
         let task = reads.task(self.task)?.ok_or_else(|| no_such(self.task))?;
         let caller_name = name_of(tx, self.caller)?;
         let from = self.caller.map(|id| Agent {
             id,
             name: &caller_name,
         });
-        let event_ids = match finish {
-            Finish::Assignment(own) => {
-                let giver = reads.granters(&own.id)?.into_iter().next();
-                let giver = giver.or_else(|| view.owner_agent_id.clone());
-                let hear = match giver {
-                    Some(giver) if !reachable(tx, &giver)? => {
-                        view.active.iter().map(|a| a.agent_id.clone()).collect()
-                    }
-                    giver => giver.into_iter().collect(),
-                };
-                self.complete(tx, &task, own, hear)?
-            }
-            Finish::Task => {
-                Undelivered::within_limit(&finished_mail(&task, self.outcome, from, self.note))?;
-                self.end_with_subtasks(tx, from)?
-            }
-        };
-        Ok(TaskCommandResponse { event_ids })
-    }
-
-    /// A worker's part done while others are on the task: its note is kept on the task, and its
-    /// assignment ends. The agent that gave the part out hears, or, with that one gone, the others on
-    /// the task.
-    fn complete(
-        &self,
-        tx: &LayerTx<'_>,
-        task: &Task,
-        own: &ActiveAssignment,
-        hear: Vec<AgentId>,
-    ) -> Result<Vec<u64>, Granting> {
-        let worker_name = name_of(tx, Some(&own.agent_id))?;
-        let worker = Agent {
-            id: &own.agent_id,
-            name: &worker_name,
-        };
-        let note = self.note.map(trim).filter(|note| !note.is_empty());
-        let mut event_ids = Vec::new();
-        if let Some(text) = note {
-            part_note_fits(text)?;
-            let noted = TaskNoted {
-                text: text.to_owned(),
-                role: Some(own.role.clone()),
-            };
-            event_ids.push(add_note(tx, self.task, Some(&own.agent_id), noted)?);
-        }
-        let ended = end_assignment(tx, &own.id, AssignmentEndedReason::Completed)?;
-        event_ids.push(ended);
-        let to = hear
-            .into_iter()
-            .map(|agent| Tell {
-                body: completed_mail(task, worker, note),
-                agent,
-            })
-            .collect();
-        event_ids.extend(tell(tx, ended, to, self.caller)?);
-        Ok(event_ids)
+        Undelivered::within_limit(&finished_mail(&task, self.outcome, from, self.note))?;
+        let event_ids = self.end_with_subtasks(tx, from)?;
+        let open_below = reads.open_subtasks_under(self.task)?.len();
+        Ok(TaskCommandResponse {
+            event_ids,
+            open_below_count: (open_below > 0).then_some(open_below as u64),
+        })
     }
 
     /// The task finished, its open subtasks cancelled first when the caller asked, deepest
     /// first, so each finishes before its parent.
     fn end_with_subtasks(&self, tx: &LayerTx<'_>, from: Who<'_>) -> Result<Vec<u64>, Granting> {
         let reads = TaskReads(tx);
-        let subtasks = match self.subtasks {
-            Subtasks::CancelWithIt => reads.open_subtasks_under(self.task)?,
-            Subtasks::Refuse => Vec::new(),
+        let subtasks = if self.cascade {
+            reads.open_subtasks_under(self.task)?
+        } else {
+            Vec::new()
         };
         let mut event_ids = Vec::new();
         for id in &subtasks {
@@ -742,8 +663,8 @@ impl Finishing<'_> {
         Ok(event_ids)
     }
 
-    /// One task finished, and the agents that gave it out and that were still on it told
-    /// (`end`): who gave it out is read before the finish ends their assignments.
+    /// One task finished, and whoever hears of it and the agents on it told (`end`): who is on it is
+    /// read before the finish ends their assignments.
     fn end(
         &self,
         tx: &LayerTx<'_>,
@@ -755,28 +676,20 @@ impl Finishing<'_> {
             .task_view(ended.task)?
             .ok_or_else(|| no_such(ended.task))?;
         let task = reads.task(ended.task)?.ok_or_else(|| no_such(ended.task))?;
-        let mut givers = hearers(reads, &task)?;
-        for a in &view.active {
-            if let Some(giver) = reads.granters(&a.id)?.into_iter().next()
-                && !givers.contains(&giver)
-                && view.active.iter().any(|on| on.agent_id == giver)
-            {
-                givers.push(giver);
-            }
-        }
+        let hearers = hearers(reads, &task)?;
         let workers: Vec<AgentId> = view
             .active
             .iter()
             .map(|a| a.agent_id.clone())
-            .filter(|agent| !givers.contains(agent))
+            .filter(|agent| !hearers.contains(agent))
             .collect();
-        let finished = finish_task(tx, ended.task, ended.outcome, ended.note)?;
-        let told = giver_told(&task, ended.outcome, from, ended.note);
+        let finished = finish_task(tx, ended.task, self.caller, ended.outcome, ended.note)?;
+        let told = hearer_told(&task, ended.outcome, from, ended.note);
         let stop = match ended.outcome {
             TaskOutcome::Cancelled => cancelled_mail(&task, from),
             TaskOutcome::Done => finished_mail(&task, ended.outcome, from, ended.note),
         };
-        let mut to: Vec<Tell> = givers
+        let mut to: Vec<Tell> = hearers
             .into_iter()
             .map(|agent| Tell {
                 body: told.clone(),
@@ -793,36 +706,20 @@ impl Finishing<'_> {
     }
 }
 
-/// Who hears that `task` is finished: its owner while that one is on the task above it, or else the
-/// agents on that task, or, where no one is on one, its owner.
-fn hearers(reads: TaskReads<'_, '_>, task: &Task) -> Result<Vec<AgentId>, Granting> {
-    let owner = task.owner_agent_id.clone();
+/// Who hears how `task` goes: the agents on the task it is part of, or, where no one is on one, the
+/// agent that made it.
+pub(crate) fn hearers(
+    reads: TaskReads<'_, '_>,
+    task: &Task,
+) -> Result<Vec<AgentId>, TaskReadError> {
     let above = match &task.parent_task_id {
-        Some(parent) => {
-            reads
-                .task_view(parent)?
-                .ok_or_else(|| no_such(parent))?
-                .active
-        }
-        None => Vec::new(),
+        Some(parent) => reads.task_view(parent)?.map(|view| view.active),
+        None => None,
     };
-    if above.is_empty() || above.iter().any(|a| Some(&a.agent_id) == owner.as_ref()) {
-        return Ok(owner.into_iter().collect());
+    match above {
+        Some(on) if !on.is_empty() => Ok(on.into_iter().map(|a| a.agent_id).collect()),
+        _ => Ok(task.created_by.iter().cloned().collect()),
     }
-    Ok(above.into_iter().map(|a| a.agent_id).collect())
-}
-
-/// Refuses what a worker says of its part when it is longer than a note on the task may be: a
-/// finish's own note may be longer, so the worker is told the limit it met and what to do.
-fn part_note_fits(note: &str) -> Result<(), Undelivered> {
-    if note.len() <= TASK_NOTE_MAX_BYTES {
-        return Ok(());
-    }
-    Err(Undelivered::invalid(format!(
-        "the note is {} bytes, and may be {TASK_NOTE_MAX_BYTES} at most while others are still on \
-         the task: shorten it and finish again. Nothing was recorded",
-        note.len()
-    )))
 }
 
 /// A task a finish ends: the one asked for, or a subtask cancelled with it.
@@ -850,11 +747,8 @@ pub(crate) struct Grant<'a> {
     pub(crate) task: &'a TaskId,
     pub(crate) agent: &'a AgentId,
     pub(crate) role: &'a Role,
-    pub(crate) roles: &'a Snapshot,
     /// The verb's key, which the mail's keys are derived from.
     pub(crate) key: &'a str,
-    /// Who gives it out, whose assignment on the task, or on the one it is part of, it is made under.
-    pub(crate) giver: Option<&'a AgentId>,
     /// Set when the task is given back.
     pub(crate) reopening: Option<Reopening<'a>>,
     /// Where the task's own folder is made.
@@ -879,27 +773,6 @@ fn check_role(book: &RoleBook, role: &Role) -> Result<(), Granting> {
     }
     let now = book.renamed(role).map(|r| r.key.clone());
     Err(Granting::NoRole(role.clone(), now))
-}
-
-/// The assignment `giver` has on `task`, seen as `view`, or else on the task it is part of.
-fn given_from(
-    reads: TaskReads<'_, '_>,
-    task: &TaskId,
-    view: &TaskView,
-    giver: &AgentId,
-) -> Result<Option<AssignmentId>, Granting> {
-    if let Some(on) = assignment_of(view, giver) {
-        return Ok(Some(on.id.clone()));
-    }
-    let Some(parent) = reads
-        .task(task)?
-        .ok_or_else(|| no_such(task))?
-        .parent_task_id
-    else {
-        return Ok(None);
-    };
-    let above = reads.task_view(&parent)?.ok_or_else(|| no_such(&parent))?;
-    Ok(assignment_of(&above, giver).map(|on| on.id.clone()))
 }
 
 /// Refuses `body` when it holds `key`, which named the agent a task went to: a client of an older
@@ -927,26 +800,13 @@ impl Grant<'_> {
     /// agent was on the task before.
     pub(crate) fn record(&self, tx: &LayerTx<'_>) -> Result<Granted, Granting> {
         let agent = self.agent;
-        let book = self.roles.book();
         let reads = TaskReads(tx);
         let no_task = || Granting::NoTask(self.task.as_str().to_owned());
         let view = reads.task_view(self.task)?.ok_or_else(no_task)?;
         let mut detail = reads.task_detail(self.task)?.ok_or_else(no_task)?;
         let author = reads.brief_author(self.task)?;
         let by = (self.caller, author.as_ref());
-        let held = reads
-            .active_assignments_of(agent)?
-            .iter()
-            .filter(|a| book.holds(&a.role, self.role))
-            .count();
-        let held = TasksHeld(u64::try_from(held).unwrap_or(u64::MAX));
-        check_grant(&view, agent, self.role, book, held)?;
-        check_needs(tx, book, self.role, agent)?
-            .map_err(|unmet| Granting::AgentNeeds(agent.clone(), unmet))?;
-        let parent = match self.giver {
-            Some(giver) => given_from(reads, self.task, &view, giver)?,
-            None => None,
-        };
+        check_grant(&view, agent)?;
         let project = project_given(tx, self.task, agent)?.unwrap_or_default();
         let called = called(detail.short_id.as_ref(), &detail.id);
         detail.folder = self
@@ -958,14 +818,13 @@ impl Grant<'_> {
                     message: format!("task {called}'s folder can't be made: {err}"),
                 })
             })?;
-        let body = brief_of(tx, &detail, self.role, book, by, self.reopening)?;
+        let body = brief_of(tx, &detail, self.role, by, self.reopening)?;
         let (assignment_id, granted) = grant(
             tx,
             &NewGrant {
                 task: self.task,
                 agent,
                 role: self.role,
-                parent,
             },
         )?;
         let mut event_ids = vec![granted];
@@ -991,11 +850,9 @@ fn brief_of(
     gated: &Gated<'_>,
     detail: &TaskDetail,
     role: &Role,
-    book: &RoleBook,
     (caller, author): (Option<&AgentId>, Option<&AgentId>),
     reopening: Option<Reopening<'_>>,
 ) -> Result<String, Granting> {
-    let grants = book.rules(role).grants;
     let caller_name = name_of(gated, caller)?;
     let from = caller.map(|id| Agent {
         id,
@@ -1018,9 +875,9 @@ fn brief_of(
                 note,
                 said,
             };
-            opened_mail(detail, role, grants, brief_by, opened)
+            opened_mail(detail, role, brief_by, opened)
         }
-        None => assigned_mail(detail, role, grants, from, brief_by),
+        None => assigned_mail(detail, role, from, brief_by),
     };
     Undelivered::within_limit(&body)?;
     Ok(body)

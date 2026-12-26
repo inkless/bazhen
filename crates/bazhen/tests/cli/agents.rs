@@ -301,13 +301,12 @@ fn json_prints_an_attention_kind_newer_than_it_knows_as_the_daemon_named_it() ->
 #[test]
 fn whoami_says_who_the_agent_is_who_launched_it_and_whom_it_reports_to_on_each_task() -> Res<()> {
     let s = Scene::new()?;
-    let parent = assigned(TASK2, OTHER, json!({ "role": "coordinator" }));
     s.daemon.takes(Some(AGENT))?;
     state(
         &s,
         json!({
-            "tasks": [task(TASK, "Write the notes", json!({}))],
-            "assignments": [parent.clone(), assigned(TASK, AGENT, json!({ "parentAssignmentId": parent["id"] }))],
+            "tasks": [task(TASK2, "Ship it", json!({})), task(TASK, "Write the notes", json!({ "parentTaskId": TASK2 }))],
+            "assignments": [assigned(TASK2, OTHER, json!({ "role": "lead" })), assigned(TASK, AGENT, json!({}))],
             "agents": [agent(AGENT, "dev-27", json!({ "launchedBy": OTHER })), agent(OTHER, "coordinator-1", json!({}))],
         }),
     )?;
@@ -330,7 +329,7 @@ fn whoami_writes_a_tasks_title_as_one_quoted_value_so_it_cant_say_whom_the_agent
     state(
         &s,
         json!({
-            "tasks": [task(TASK, &title, json!({ "ownerAgentId": OTHER }))],
+            "tasks": [task(TASK, &title, json!({ "createdBy": OTHER }))],
             "assignments": [assigned(TASK, AGENT, json!({}))],
             "agents": [agent(AGENT, "dev-27", json!({})), agent(OTHER, "coordinator-1", json!({}))],
         }),
@@ -350,13 +349,13 @@ fn whoami_writes_a_tasks_title_as_one_quoted_value_so_it_cant_say_whom_the_agent
 }
 
 #[test]
-fn whoami_reports_to_a_tasks_owner_or_else_the_human_and_says_a_launch_role() -> Res<()> {
+fn whoami_reports_to_a_tasks_maker_where_no_one_is_above_and_says_a_launch_role() -> Res<()> {
     let s = Scene::new()?;
     s.daemon.takes(Some(AGENT))?;
     state(
         &s,
         json!({
-            "tasks": [task(TASK, "t", json!({ "ownerAgentId": OTHER }))],
+            "tasks": [task(TASK, "t", json!({ "createdBy": OTHER }))],
             "assignments": [assigned(TASK, AGENT, json!({}))],
             "agents": [agent(AGENT, "dev-27", json!({})), agent(OTHER, "coordinator-1", json!({}))],
         }),

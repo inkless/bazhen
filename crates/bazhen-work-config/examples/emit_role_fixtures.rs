@@ -61,15 +61,9 @@ const KEYS_AND_SCALARS: &[(&str, &str, Class)] = &[
     ("a title alone", "title: Tester", Role),
     (
         "every key",
-        "title: Tester\ndescription: Tests it.\ngrants: [worker, lead]\nsinglePerTask: true\nmaxActiveTasks: 2\nneeds: [project]\npriority: 10\nicon: compass\ncolor: cyan",
+        "title: Tester\ndescription: Tests it.\npriority: 10\nicon: compass\ncolor: cyan",
         Role,
     ),
-    (
-        "grants as a block list",
-        "title: T\ngrants:\n  - worker\n  - reviewer",
-        Role,
-    ),
-    ("an empty grant list", "title: T\ngrants: []", Role),
     ("a quoted title", "title: 'Tester: the one'", Role),
     (
         "a double-quoted title with escapes",
@@ -163,101 +157,55 @@ const SPACES_AND_TYPES: &[(&str, &str, Class)] = &[
     ("a map title", "title: {a: b}", Problem),
     ("a null description", "title: T\ndescription: null", Problem),
     ("a number description", "title: T\ndescription: 3", Problem),
-    ("singlePerTask True", "title: T\nsinglePerTask: True", Role),
-    (
-        "singlePerTask FALSE",
-        "title: T\nsinglePerTask: FALSE",
-        Role,
-    ),
-    ("singlePerTask yes", "title: T\nsinglePerTask: yes", Problem),
-    (
-        "singlePerTask quoted",
-        "title: T\nsinglePerTask: 'true'",
-        Problem,
-    ),
-    ("singlePerTask 1", "title: T\nsinglePerTask: 1", Problem),
-    (
-        "singlePerTask null",
-        "title: T\nsinglePerTask: null",
-        Problem,
-    ),
 ];
 
-/// How each kind of YAML scalar reads as a limit.
-const MAX_ACTIVE_TASKS: &[(&str, Class)] = &[
-    ("1", Role),
-    ("+3", Role),
-    ("007", Role),
-    ("1.0", Role),
-    ("2.", Role),
-    ("1e1", Role),
-    ("1.5e1", Role),
-    ("0x10", Role),
-    ("0o7", Role),
-    ("0b1", Problem),
-    ("0", Problem),
-    ("-1", Problem),
-    ("1.5", Problem),
-    (".5", Problem),
-    ("1_000", Problem),
-    ("'1'", Problem),
-    ("~", Role),
-    ("null", Role),
-    ("NULL", Role),
-    ("Null", Role),
-    ("nul", Problem),
-    (".inf", Problem),
-    ("-.Inf", Problem),
-    (".nan", Problem),
-    (".NaN", Problem),
-    ("9007199254740993", Problem),
-    ("1e400", Problem),
-    ("[1]", Problem),
-    ("true", Problem),
+/// How each kind of YAML scalar reads as a number, where one that is none is a notice.
+const PRIORITIES: [&str; 21] = [
+    "+3",
+    "007",
+    "2.",
+    "1e1",
+    "1.5e1",
+    "0x10",
+    "0o7",
+    "0b1",
+    "0",
+    ".5",
+    "1_000",
+    "NULL",
+    "Null",
+    "nul",
+    "-.Inf",
+    ".NaN",
+    "9007199254740993",
+    "1e400",
+    "[1]",
+    "true",
+    "-9007199254740992",
 ];
 
-fn max_active_tasks() -> impl Iterator<Item = Case> {
-    MAX_ACTIVE_TASKS.iter().map(|&(value, class)| {
-        let front = format!("title: T\nmaxActiveTasks: {value}");
-        case(format!("maxActiveTasks {value}"), file(&front, BODY), class)
+fn priorities() -> impl Iterator<Item = Case> {
+    PRIORITIES.iter().map(|value| {
+        let front = format!("title: T\npriority: {value}");
+        case(format!("priority {value}"), file(&front, BODY), Role)
     })
 }
 
-const GRANTS: &[(&str, &str, Class)] = &[
-    ("grants not a list", "title: T\ngrants: worker", Problem),
+/// Keys that limited an agent in the role: each is a notice, whatever it holds.
+const FORMER: &[(&str, &str, Class)] = &[
     (
-        "a grant of no valid role",
-        "title: T\ngrants: [Lead]",
-        Problem,
-    ),
-    ("a grant of a number", "title: T\ngrants: [1]", Problem),
-    ("a grant of null", "title: T\ngrants: [~]", Problem),
-    (
-        "a second grant invalid",
-        "title: T\ngrants: [worker, 'a b']",
-        Problem,
-    ),
-];
-
-const NEEDS: &[(&str, &str, Class)] = &[
-    ("needs a project", "title: T\nneeds: [project]", Role),
-    (
-        "a need named twice",
-        "title: T\nneeds: [project, project]",
+        "every former key",
+        "title: T\ngrants: [worker, lead]\nsinglePerTask: true\nmaxActiveTasks: 2\nneeds: [project]",
         Role,
     ),
-    ("an empty needs list", "title: T\nneeds: []", Role),
-    ("needs not a list", "title: T\nneeds: project", Problem),
-    ("needs null", "title: T\nneeds: ~", Problem),
     (
-        "a need of no known word",
-        "title: T\nneeds: [Project]",
-        Problem,
+        "former keys of values they never took",
+        "needs: 1\nmaxActiveTasks: many\nsinglePerTask: ~\ntitle: T\ngrants:\n  - [X]",
+        Role,
     ),
-    ("a need of a number", "title: T\nneeds: [1]", Problem),
     (
-        "a second need unknown",
-        "title: T\nneeds: [project, 'a b']",
+        "a former key and an unknown one",
+        "title: T\nneeds: [project]\nzed: 1",
         Problem,
     ),
 ];
@@ -310,15 +258,6 @@ const LISTED: &[(&str, &str, Class)] = &[
     ),
 ];
 
-fn grant_lengths() -> impl Iterator<Item = Case> {
-    [("a grant of 33", 32, Problem), ("a grant of 32", 31, Role)]
-        .into_iter()
-        .map(|(name, bs, class)| {
-            let front = format!("title: T\ngrants: [a{}]", "b".repeat(bs));
-            case(name, file(&front, BODY), class)
-        })
-}
-
 const KEYS_AND_SYNTAX: &[(&str, &str, Class)] = &[
     ("an unknown key", "title: W\nmaxActiveTask: 1", Problem),
     ("two unknown keys", "title: W\nzed: 1\nalpha: 2", Problem),
@@ -338,11 +277,11 @@ const KEYS_AND_SYNTAX: &[(&str, &str, Class)] = &[
         "description: 4\ntitle: 3",
         Problem,
     ),
-    ("a missing title and a bad grant", "grants: [X]", Problem),
+    ("a former key and no title", "grants: [X]", Problem),
     ("a quoted key", "\"title\": T", Role),
     ("a number key", "title: T\n1: x", Problem),
     ("a comment", "# a comment\ntitle: T # trailing", Role),
-    ("a flow map", "{title: T, singlePerTask: true}", Role),
+    ("a flow map", "{title: T, priority: 1}", Role),
     ("a duplicate key", "title: A\ntitle: B", Syntax),
     ("front matter a scalar", "hello", Problem),
     ("front matter a list", "- a", Problem),
@@ -372,10 +311,8 @@ fn front() -> impl Iterator<Item = Case> {
     fronts(KEYS_AND_SCALARS)
         .chain(lengths())
         .chain(fronts(SPACES_AND_TYPES))
-        .chain(max_active_tasks())
-        .chain(fronts(GRANTS))
-        .chain(grant_lengths())
-        .chain(fronts(NEEDS))
+        .chain(priorities())
+        .chain(fronts(FORMER))
         .chain(fronts(LISTED))
         .chain(fronts(KEYS_AND_SYNTAX))
 }

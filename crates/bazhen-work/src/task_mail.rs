@@ -70,11 +70,10 @@ fn by(who: Who<'_>) -> String {
 pub(crate) fn assigned_mail(
     task: &TaskDetail,
     role: &Role,
-    grants: &[Role],
     from: Who<'_>,
     brief_by: Who<'_>,
 ) -> String {
-    brief_mail(task, role, grants, (from, brief_by), None)
+    brief_mail(task, role, (from, brief_by), None)
 }
 
 /// What an agent is told when it is given its task back: as [`assigned_mail`], with who gave it
@@ -83,17 +82,15 @@ pub(crate) fn assigned_mail(
 pub(crate) fn opened_mail(
     task: &TaskDetail,
     role: &Role,
-    grants: &[Role],
     brief_by: Who<'_>,
     opened: Opened<'_>,
 ) -> String {
-    brief_mail(task, role, grants, (opened.by, brief_by), Some(opened))
+    brief_mail(task, role, (opened.by, brief_by), Some(opened))
 }
 
 fn brief_mail(
     task: &TaskDetail,
     role: &Role,
-    grants: &[Role],
     (from, brief_by): (Who<'_>, Who<'_>),
     opened: Option<Opened<'_>>,
 ) -> String {
@@ -105,7 +102,7 @@ fn brief_mail(
     if let Some(said) = opened.and_then(|opened| opened.said) {
         before.extend(said_lines(said));
     }
-    let mail = |kept: Option<usize>| assigned(task, role, grants, from, brief_by, &before, kept);
+    let mail = |kept: Option<usize>| assigned(task, role, from, brief_by, &before, kept);
     let uncut = mail(None);
     if length(&uncut) <= MAIL_LIMIT {
         return uncut;
@@ -212,7 +209,6 @@ fn brief(task: &TaskDetail, by: Who<'_>, kept: Option<usize>) -> String {
 fn assigned(
     task: &TaskDetail,
     role: &Role,
-    grants: &[Role],
     from: Who<'_>,
     brief_by: Who<'_>,
     before: &[String],
@@ -244,9 +240,6 @@ fn assigned(
     lines.push(format!(
         "  bazhen tasks done {id} --note \"<what you did, in a sentence or two>\""
     ));
-    if !grants.is_empty() {
-        lines.push(hand_on(&id, grants));
-    }
     lines.push(
         "If you are stuck, or need a decision, ask whoever gave you this. To ask the human: \
          bazhen inbox escalate \"<question>\""
@@ -254,43 +247,6 @@ fn assigned(
     );
     lines.push(format!("To read the task again: bazhen tasks show {id}"));
     lines.join("\n\n")
-}
-
-/// How an agent whose role grants others hands part of its task to a new agent.
-fn hand_on(task: &str, grants: &[Role]) -> String {
-    let articled: Vec<String> = grants.iter().map(|role| article(role.as_str())).collect();
-    let keys: Vec<&str> = grants.iter().map(Role::as_str).collect();
-    [
-        format!(
-            "To hand part of it to a new agent (as {}), run:",
-            or_list(&articled)
-        ),
-        format!(
-            "  bazhen tasks create --parent {task} --title \"<title>\" --brief \
-             \"<instructions>\" --launch <claude-code or codex> [--role {}]",
-            keys.join("|")
-        ),
-        "  Bazhen starts the agent on that part alone and names it by that part's short id, and it \
-         tells you when it is finished."
-            .to_owned(),
-    ]
-    .join("\n")
-}
-
-fn article(role: &str) -> String {
-    if role.starts_with(['a', 'e', 'i', 'o', 'u']) {
-        format!("an {role}")
-    } else {
-        format!("a {role}")
-    }
-}
-
-fn or_list(items: &[String]) -> String {
-    match items {
-        [] => String::new(),
-        [only] => only.clone(),
-        [most @ .., last] => format!("{} or {last}", most.join(", ")),
-    }
 }
 
 /// What `task` is called in mail.
@@ -303,9 +259,9 @@ pub(crate) fn start_command(task: &str) -> String {
     format!("bazhen tasks start {task} --launch <claude-code or codex>")
 }
 
-/// To the agent that owns a task, when the human opens it again: given back to `to`, or with nobody
-/// on it.
-pub(crate) fn owner_opened_mail(task: &Task, to: Option<Agent<'_>>) -> String {
+/// To an agent that hears how a task goes, when the human opens it again: given back to `to`, or
+/// with nobody on it.
+pub(crate) fn opened_again_mail(task: &Task, to: Option<Agent<'_>>) -> String {
     let how = to.map_or_else(
         || {
             format!(
@@ -316,15 +272,14 @@ pub(crate) fn owner_opened_mail(task: &Task, to: Option<Agent<'_>>) -> String {
         |to| format!("The human gave it back to {}.", agent_named(to)),
     );
     format!(
-        "Task {} ({}) is open again: the human opened it. {how} It is still yours to finish or \
-         cancel.",
+        "Task {} ({}) is open again: the human opened it. {how}",
         task_named(task),
         literal(&task.title)
     )
 }
 
-/// To the agent that owns a task, when `agent`, the last on it, was closed before it was done, or
-/// `failed` to start.
+/// To an agent that hears how a task goes, when `agent`, the last on it, was closed before it was
+/// done, or `failed` to start.
 pub(crate) fn abandoned_mail(task: &Task, agent: Agent<'_>, failed: bool) -> String {
     let ended = if failed {
         "failed to start"
@@ -366,9 +321,9 @@ pub(crate) fn finished_mail(
     with_note(head, note)
 }
 
-/// To an agent that gave a task out, or that is on the one it is part of, when it finishes: as
-/// [`finished_mail`] says it, and of a done one how to open it again, where that fits beside the note.
-pub(crate) fn giver_told(
+/// To an agent that hears how a task goes, when it finishes: as [`finished_mail`] says it, and of a
+/// done one how to open it again, where that fits beside the note.
+pub(crate) fn hearer_told(
     task: &Task,
     outcome: TaskOutcome,
     from: Who<'_>,
@@ -385,17 +340,6 @@ pub(crate) fn giver_told(
     } else {
         told
     }
-}
-
-/// To whoever gave a worker its part, when the worker is done while others are on the task.
-pub(crate) fn completed_mail(task: &Task, worker: Agent<'_>, note: Option<&str>) -> String {
-    let head = format!(
-        "{} finished its part of task {} ({}).",
-        agent_named(worker),
-        task_named(task),
-        literal(&task.title)
-    );
-    with_note(head, note)
 }
 
 /// To an agent still working on a task someone else cancelled.

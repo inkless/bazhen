@@ -110,11 +110,23 @@ const KEYS_PAST_THE_GOLDEN: &[(&str, &str)] = &[("attention.opened", "detail")];
 
 /// The keys streamed when the golden was frozen that no event is written with since, with each
 /// one's place, so a frame of an older event leaves them out now.
-const KEYS_DROPPED: &[(&str, usize, &str)] =
-    &[("agent.launched", 9, "role"), ("task.noted", 0, "handoff")];
+const KEYS_DROPPED: &[(&str, usize, &str)] = &[
+    ("agent.launched", 9, "role"),
+    ("task.created", 1, "ownerAgentId"),
+    ("task.created", 3, "delegatedFrom"),
+    ("task.noted", 0, "handoff"),
+    ("assignment.granted", 3, "parentAssignmentId"),
+];
 
-/// The key of `KEYS_DROPPED` the golden's one note was streamed with, as its frame has it.
-const DROPPED_OF_A_NOTE: &str = r#""handoff":false,"#;
+/// The keys of `KEYS_DROPPED` the golden's frames have, by the event type of those that do, each as
+/// it is there.
+const DROPPED_OF_A_FRAME: &[(&str, &[&str])] = &[
+    (
+        r#""type":"task.created""#,
+        &[r#""ownerAgentId":null,"#, r#","delegatedFrom":null"#],
+    ),
+    (r#""type":"task.noted""#, &[r#""handoff":false,"#]),
+];
 
 #[test]
 fn registers_every_event_type_the_typescript_daemon_does_streaming_the_same_keys() {
@@ -140,7 +152,7 @@ fn registers_every_event_type_the_typescript_daemon_does_streaming_the_same_keys
 }
 
 #[test]
-fn streams_each_event_the_typescript_daemon_wrote_byte_for_byte_as_its_stream_did_but_a_notes_handoff()
+fn streams_each_event_the_typescript_daemon_wrote_byte_for_byte_as_its_stream_did_but_the_keys_dropped()
  {
     let dir = TempDir::new("events-frames");
     let store = written_by_typescript(&dir.db("bazhen.db"));
@@ -156,11 +168,16 @@ fn streams_each_event_the_typescript_daemon_wrote_byte_for_byte_as_its_stream_di
         .unwrap()
         .iter()
         .map(|f| f.as_str().unwrap())
-        .inspect(|f| {
-            let noted = f.contains(r#""type":"task.noted""#);
-            assert_eq!(f.contains(DROPPED_OF_A_NOTE), noted, "{f}");
+        .map(|f| {
+            let mut frame = f.to_owned();
+            for (kind, dropped) in DROPPED_OF_A_FRAME {
+                for key in *dropped {
+                    assert_eq!(f.contains(key), f.contains(kind), "{key} in {f}");
+                    frame = frame.replace(key, "");
+                }
+            }
+            frame
         })
-        .map(|f| f.replace(DROPPED_OF_A_NOTE, ""))
         .collect();
     assert_eq!(frames, expected);
     assert!(

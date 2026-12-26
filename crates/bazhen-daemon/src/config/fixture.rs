@@ -3,7 +3,8 @@
 //! environment, read to the same settings or refused with the same words. A case that sets a LAN
 //! listener's key, or reaches the LAN listener, is refused here instead: this daemon serves
 //! loopback only. So is a case the TypeScript daemon read to tmux as the default runtime: this
-//! daemon runs holders only. The fixture is never edited: test a change of behaviour in Rust.
+//! daemon runs holders only. A case that limits what agents may launch is refused for its key, which
+//! this daemon hasn't. The fixture is never edited: test a change of behaviour in Rust.
 
 use std::collections::BTreeMap;
 
@@ -30,10 +31,11 @@ fn fixture() -> Value {
         if let Some(error) = error {
             outcome["error"] = error.into();
         }
-        if let Some(config) = outcome["config"].as_object_mut()
-            && let Some(path) = config.remove("bank")
-        {
-            config.insert("notebook".to_owned(), path);
+        if let Some(config) = outcome["config"].as_object_mut() {
+            config.remove("launchLimits");
+            if let Some(path) = config.remove("bank") {
+                config.insert("notebook".to_owned(), path);
+            }
         }
     }
     fixture
@@ -65,10 +67,6 @@ fn as_json(config: &Config) -> Value {
         "envRules": { "deny": config.env_rules.deny, "passthrough": config.env_rules.passthrough },
         "desktopNotifications": config.desktop_notifications,
         "retypeLastCommand": config.retype_last_command,
-        "launchLimits": {
-            "maxLaunched": config.launch_limits.max_launched,
-            "maxDepth": config.launch_limits.max_depth,
-        },
         "startDeadlineMs": config.start_deadline_ms,
         "maxOpenTerminals": config.max_open_terminals,
         "historyLines": config.history_lines,
@@ -109,10 +107,26 @@ fn lan_key(case: &Value) -> Option<&'static str> {
         .find(|key| web.contains_key(*key))
 }
 
+/// Whether a case's file limits what agents may launch.
+fn limits_launches(case: &Value) -> bool {
+    let (root, _) = DeTable::parse_recoverable(case["toml"].as_str().unwrap());
+    let Some(DeValue::Table(agents)) = root.get_ref().get("agents").map(toml::Spanned::get_ref)
+    else {
+        return false;
+    };
+    ["max_launched", "max_launch_depth"]
+        .into_iter()
+        .any(|key| agents.contains_key(key))
+}
+
+/// The cases whose file limits what agents may launch, counted so that a change to which cases this
+/// takes for one shows.
+const LIMIT_CASES: usize = 56;
+
 /// The cases the TypeScript daemon read to tmux as the default runtime, counted so that a change
 /// to which cases this takes for one shows. `runtime` is read before `web`, so a case that sets a
 /// LAN listener's key too is refused for tmux.
-const TMUX_CASES: usize = 3;
+const TMUX_CASES: usize = 1;
 
 /// The cases that set a LAN listener's key in `[web]`, counted so that a change to which cases
 /// this takes for one shows.
@@ -127,6 +141,7 @@ fn reads_every_case_as_the_typescript_daemon_does() {
     let mut wrong = Vec::new();
     let mut lan_key_cases = 0;
     let mut tmux_cases = 0;
+    let mut limit_cases = 0;
     for case in cases {
         let got = outcome(file, case);
         let ts = &case["outcome"];
@@ -134,6 +149,11 @@ fn reads_every_case_as_the_typescript_daemon_does() {
             // A TOML parser's own words differ past what it says the file is.
             got.as_ref().is_err_and(|message| {
                 message.starts_with(&format!("{file}: Invalid TOML document: "))
+            })
+        } else if limits_launches(case) {
+            limit_cases += 1;
+            got.as_ref().is_err_and(|message| {
+                message.starts_with(&format!("{file}: agents: Unrecognized key"))
             })
         } else if ts["config"]["defaultRuntime"] == "tmux" {
             tmux_cases += 1;
@@ -159,7 +179,10 @@ fn reads_every_case_as_the_typescript_daemon_does() {
         wrong.len(),
         wrong.join("\n")
     );
-    assert_eq!((lan_key_cases, tmux_cases), (LAN_KEY_CASES, TMUX_CASES));
+    assert_eq!(
+        (lan_key_cases, tmux_cases, limit_cases),
+        (LAN_KEY_CASES, TMUX_CASES, LIMIT_CASES)
+    );
 }
 
 #[test]

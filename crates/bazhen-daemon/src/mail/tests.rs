@@ -12,21 +12,17 @@ pub(crate) use crate::testing::{pull, taking};
 pub(crate) type Fixture = crate::testing::Daemon;
 
 pub(crate) fn fixture(stub: StubHarness) -> Fixture {
-    fixture_with(stub, crate::config::LaunchLimits::default(), 100)
+    fixture_with(stub, 100)
 }
 
-/// The fixture, its agents' launches held to `limits`, with room for `terminals` open at once.
-pub(crate) fn fixture_with(
-    stub: StubHarness,
-    limits: crate::config::LaunchLimits,
-    terminals: u64,
-) -> Fixture {
-    Fixture::try_with(stub, limits, terminals, &[]).unwrap()
+/// The fixture, with room for `terminals` open at once.
+pub(crate) fn fixture_with(stub: StubHarness, terminals: u64) -> Fixture {
+    Fixture::try_with(stub, terminals, &[]).unwrap()
 }
 
 /// The fixture, its store opened with `layers`.
 pub(crate) fn fixture_on(stub: StubHarness, layers: &[bazhen_store::Segment]) -> Fixture {
-    Fixture::try_with(stub, crate::config::LaunchLimits::default(), 100, layers).unwrap()
+    Fixture::try_with(stub, 100, layers).unwrap()
 }
 
 impl Fixture {

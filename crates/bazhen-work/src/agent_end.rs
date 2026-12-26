@@ -1,5 +1,5 @@
 //! Ends what an agent held when it ends, in the write that recorded the end, and once at start for
-//! what a store was left holding, and tells each owner whose task that left with no one.
+//! what a store was left holding, and tells whoever hears of each task that left with no one.
 
 use bazhen_daemon::layer::{AppendError, HookError, LayerTx, Undelivered};
 use bazhen_protocol::agents::AgentState;
@@ -9,7 +9,7 @@ use bazhen_protocol::tasks::{Assignment, AssignmentEndReason};
 use crate::store::task_events::end_assignments;
 use crate::store::task_reads::{TaskReadError, TaskReads};
 use crate::task_mail::{Agent, abandoned_mail};
-use crate::task_verbs::name_of;
+use crate::task_verbs::{hearers, name_of};
 use crate::telling::{Tell, tell_each};
 
 /// Why an end wrote nothing.
@@ -28,8 +28,8 @@ pub(crate) enum EndError {
 }
 
 /// Ends what agent `agent` held when it ended, by event `ended`, closed or failed to start: its own
-/// assignments and no one else's. The owner of each task that leaves with no one on it is told, in
-/// the write that recorded the end, so no restart between them leaves it untold.
+/// assignments and no one else's. Whoever hears of each task that leaves with no one on it is told,
+/// in the write that recorded the end, so no restart between them leaves it untold.
 ///
 /// # Errors
 ///
@@ -42,29 +42,26 @@ pub(crate) fn on_close(
     let held = TaskReads(tx).active_assignments_of(agent)?;
     let reason = AssignmentEndReason::AgentClosed.as_str();
     end_assignments(tx, ended, "agent_session_id", agent.as_str(), reason)?;
-    Ok(tell_owners(tx, &held)?)
+    Ok(tell_hearers(tx, &held)?)
 }
 
-/// Tells the agent that owns each task of `held`, assignments their agents' end ended, that no one
-/// is on it, where no one is: it may be waiting for the task, and no one else would say. An owner
-/// that closed the agent itself knows. Told once: what ended isn't held at the next start. The key
-/// is of the agent and the task, clear of the event's keys `tell` uses, which the same write may
-/// have used for this owner.
+/// Tells whoever hears of each task of `held`, assignments their agents' end ended, that no one is
+/// on it, where no one is: they may be waiting for the task, and no one else would say. One that
+/// closed the agent itself knows. Told once: what ended isn't held at the next start. The key is of
+/// the agent, the task and who is told, as each hearer's mail needs one of its own. It is clear of
+/// the event's keys `tell` uses, which the same write may have used for the same agent.
 ///
 /// # Errors
 ///
 /// [`EndError`].
-fn tell_owners(tx: &LayerTx<'_>, held: &[Assignment]) -> Result<Vec<u64>, EndError> {
+fn tell_hearers(tx: &LayerTx<'_>, held: &[Assignment]) -> Result<Vec<u64>, EndError> {
     let mut to = Vec::new();
     for on in held {
         let agent = &on.agent_id;
         let task = TaskReads(tx)
             .task(&on.task_id)?
             .ok_or_else(|| EndError::NoTask(on.task_id.to_string()))?;
-        let Some(owner) = task.owner_agent_id.clone() else {
-            continue;
-        };
-        if TaskReads(tx).anyone_on(&task.id)? || tx.reads().closed_by(agent, &owner)? {
+        if TaskReads(tx).anyone_on(&task.id)? {
             continue;
         }
         let state = tx.reads().agent_state(agent.as_str())?;
@@ -74,13 +71,18 @@ fn tell_owners(tx: &LayerTx<'_>, held: &[Assignment]) -> Result<Vec<u64>, EndErr
             id: agent,
             name: &name,
         };
-        to.push((
-            format!("abandoned:{agent}:{}", task.id),
-            Tell {
-                body: abandoned_mail(&task, named, failed),
-                agent: owner,
-            },
-        ));
+        for hearer in hearers(TaskReads(tx), &task)? {
+            if tx.reads().closed_by(agent, &hearer)? {
+                continue;
+            }
+            to.push((
+                format!("abandoned:{agent}:{}:{hearer}", task.id),
+                Tell {
+                    body: abandoned_mail(&task, named, failed),
+                    agent: hearer,
+                },
+            ));
+        }
     }
     Ok(tell_each(tx, to)?)
 }
@@ -123,14 +125,14 @@ fn end_held_by_the_ended(tx: &LayerTx<'_>) -> Result<Vec<Assignment>, EndError> 
     Ok(held)
 }
 
-/// Ends what agents that have ended still hold, before the daemon takes any command, and tells the
-/// owners of those tasks. Its mail goes once the start's write commits.
+/// Ends what agents that have ended still hold, before the daemon takes any command, and tells
+/// whoever hears of those tasks. Its mail goes once the start's write commits.
 ///
 /// # Errors
 ///
 /// [`EndError`]; the daemon logs it, keeps nothing this wrote, and starts all the same.
 pub(crate) fn at_start(tx: &LayerTx<'_>) -> Result<(), HookError> {
     let held = end_held_by_the_ended(tx)?;
-    tell_owners(tx, &held)?;
+    tell_hearers(tx, &held)?;
     Ok(())
 }

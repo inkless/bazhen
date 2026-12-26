@@ -60,7 +60,7 @@ export const Task = z.object({
   title: z.string(),
   state: TaskState,
   /** The agent that created it, or null when the human did. */
-  ownerAgentId: Id("agent").nullable(),
+  createdBy: Id("agent").nullable(),
   parentTaskId: Id("task").nullable(),
 });
 export type Task = z.infer<typeof Task>;
@@ -70,8 +70,6 @@ export const Assignment = z.object({
   taskId: Id("task"),
   agentId: Id("agent"),
   role: Role,
-  /** The assignment it was delegated from; null when the human assigned it. */
-  parentAssignmentId: Id("asgn").nullable(),
   state: AssignmentState,
   endReason: AssignmentEndReason.nullable(),
 });
@@ -127,7 +125,7 @@ export const TaskNote = z.object({
   agentId: Id("agent").nullable(),
   /**
    * The role its agent held on the task when it wrote it; null for the human, and for an agent
-   * that held none there, which writes as the task's owner.
+   * that held none there.
    */
   role: Role.nullable(),
   text: z.string(),
@@ -186,9 +184,8 @@ export const CreateTaskResponse = z.object({
 export type CreateTaskResponse = z.infer<typeof CreateTaskResponse>;
 
 /**
- * `POST /v1/tasks/:id/finish`: marks it done or cancelled, ending its assignments; from a worker,
- * `done` completes only its own assignment while others are on the task. `cascade` cancels its open
- * subtasks with it, which it otherwise refuses to finish over.
+ * `POST /v1/tasks/:id/finish`: marks it done or cancelled, ending every assignment on it. `cascade`
+ * cancels its open subtasks with it, which otherwise stay open.
  */
 export const FinishTaskRequest = z.object({
   idempotencyKey: IdempotencyKey,
@@ -200,6 +197,8 @@ export type FinishTaskRequest = z.infer<typeof FinishTaskRequest>;
 
 export const TaskCommandResponse = z.object({
   eventIds: z.array(z.number().int().positive()),
+  /** How many tasks under a finished one, at any depth, are still open; absent when none is. */
+  openBelowCount: z.number().int().positive().optional(),
 });
 export type TaskCommandResponse = z.infer<typeof TaskCommandResponse>;
 

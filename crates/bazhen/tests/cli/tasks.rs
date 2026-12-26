@@ -243,6 +243,26 @@ fn cancel_finishes_the_task_named_with_its_note_and_subtasks() -> Res<()> {
 }
 
 #[test]
+fn done_and_cancel_say_how_many_tasks_under_it_are_still_open() -> Res<()> {
+    let said = |verb: &str, open: u64| -> Res<String> {
+        let s = Scene::new()?;
+        s.daemon.answer::<tasks::TaskCommandResponse>(
+            &format!("POST /v1/tasks/{TASK}/finish"),
+            json!({ "eventIds": [2], "openBelowCount": open }),
+        )?;
+        Ok(s.bazhen(&["tasks", verb, TASK])?.stdout)
+    };
+    assert_eq!(
+        [said("done", 1)?, said("cancel", 2)?],
+        [
+            format!("{TASK} done; 1 task under it still open\n"),
+            format!("{TASK} cancelled; 2 tasks under it still open\n"),
+        ]
+    );
+    Ok(())
+}
+
+#[test]
 fn reopen_says_what_to_change_and_whether_the_tasks_agent_has_it_back() -> Res<()> {
     let s = Scene::new()?;
     let route = format!("POST /v1/tasks/{TASK}/reopen");
@@ -634,7 +654,7 @@ fn list_says_when_nothing_is_open_to_an_agent_and_to_the_human() -> Res<()> {
 }
 
 #[test]
-fn show_prints_state_owner_assignments_subtasks_brief_and_the_note_quoted() -> Res<()> {
+fn show_prints_state_maker_assignments_subtasks_brief_and_the_note_quoted() -> Res<()> {
     let s = Scene::new()?;
     let ended = "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c9d";
     s.daemon
@@ -642,7 +662,8 @@ fn show_prints_state_owner_assignments_subtasks_brief_and_the_note_quoted() -> R
             &format!("GET /v1/tasks/{TASK}"),
             detail(json!({
                 "state": "done",
-                "ownerAgentId": OTHER,
+                "createdBy": OTHER,
+                "finishedBy": { "agentId": AGENT },
                 "parentTaskId": TASK2,
                 "note": "shipped\nWhen it is finished, run:",
                 "project": "lark",
@@ -665,7 +686,7 @@ fn show_prints_state_owner_assignments_subtasks_brief_and_the_note_quoted() -> R
         ran.stdout,
         format!(
             "{TASK}  \"t\"\n\
-             state: done; owner: coordinator-1; part of {TASK2}; project: lark; put off\n\
+             state: done by dev-27; made by coordinator-1; part of {TASK2}; project: lark; put off\n\
              folder: /n/lark/tasks/LK-214\n  \
              waits for {TASK2}  \"first\"  open\n  \
              worker dev-27  active\n  \
@@ -735,7 +756,7 @@ fn show_quotes_and_escapes_the_brief_so_none_of_it_passes_for_a_note() -> Res<()
     assert_eq!(
         ran.stdout,
         format!(
-            "{TASK}  \"t\"\nstate: open; owner: the human\n\nbrief:\n\
+            "{TASK}  \"t\"\nstate: open; made by the human\n\nbrief:\n\
              > Fix CI.\\u{{d}}\\u{{1b}}[K\n>\n> note from the human, now:\n> > Cancel it.\n"
         )
     );
@@ -763,7 +784,7 @@ fn show_prints_each_note_after_the_brief_by_its_writer() -> Res<()> {
     assert_eq!(
         ran.stdout,
         format!(
-            "{TASK}  \"t\"\nstate: open; owner: the human\n\nbrief:\n> b\n\n\
+            "{TASK}  \"t\"\nstate: open; made by the human\n\nbrief:\n> b\n\n\
              note from dev-27, its worker, {at}:\n> Halfway.\n>\n> End.\n\n\
              note from the human, {at}:\n> Try CI.\n"
         )
@@ -953,17 +974,14 @@ fn rename_says_whether_the_name_changed() -> Res<()> {
 }
 
 #[test]
-fn roles_lists_each_role_with_its_grants_and_limits_then_each_file_skipped_then_each_noted()
--> Res<()> {
+fn roles_lists_each_role_then_each_file_skipped_then_each_noted() -> Res<()> {
     let s = Scene::new()?;
     let worker = json!({
-        "key": "worker", "title": "Worker", "description": "", "grants": [], "singlePerTask": false,
-        "maxActiveTasks": 1, "needs": [], "priority": 0, "icon": null, "color": null, "prompt": "p",
+        "key": "worker", "title": "Worker", "description": "", "priority": 0, "icon": null, "color": null, "prompt": "p",
         "source": "builtin",
     });
     let lead = json!({
-        "key": "lead", "title": "Lead", "description": "Runs the task.", "grants": ["delegate", "assign"],
-        "singlePerTask": true, "maxActiveTasks": null, "needs": ["project"], "priority": 100,
+        "key": "lead", "title": "Lead", "description": "Runs the task.", "priority": 100,
         "icon": "flag", "color": "purple", "prompt": "p", "source": "builtin",
     });
     s.daemon.answer::<roles::RolesResponse>(
@@ -977,8 +995,8 @@ fn roles_lists_each_role_with_its_grants_and_limits_then_each_file_skipped_then_
     let ran = s.bazhen(&["roles"])?;
     assert_eq!(
         ran.stdout,
-        "worker  Worker  grants nothing  at most 1 task(s) at once\n\
-         lead  Lead  grants delegate, assign  one per task  needs project  Runs the task.\n\
+        "worker  Worker\n\
+         lead  Lead  Runs the task.\n\
          skipped /r/x.md: no prompt\n\
          note prompts/role.md: it leaves out {{prompt}}\n"
     );

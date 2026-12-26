@@ -2,16 +2,16 @@
   "$id": "Task",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
-    "id": {
-      "pattern": "^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
-      "type": "string"
-    },
-    "ownerAgentId": {
+    "createdBy": {
       "pattern": "^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
       "type": [
         "string",
         "null"
       ]
+    },
+    "id": {
+      "pattern": "^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
+      "type": "string"
     },
     "parentTaskId": {
       "pattern": "^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
@@ -40,7 +40,7 @@
     "id",
     "title",
     "state",
-    "ownerAgentId",
+    "createdBy",
     "parentTaskId"
   ],
   "type": "object"

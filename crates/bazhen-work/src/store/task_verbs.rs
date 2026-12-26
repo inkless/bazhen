@@ -6,14 +6,13 @@ use bazhen_daemon::layer::{ActingCore, LayerTx, Unavailable};
 use bazhen_protocol::ids::{AgentId, AssignmentId, TaskId};
 use bazhen_protocol::names::Role;
 use bazhen_protocol::task_events::{
-    AssignmentEnded, AssignmentEndedReason, AssignmentGranted, LinkRemoved, OpenedAgain,
-    TaskFinished, TaskNoted, WaitsSet,
+    AssignmentGranted, LinkRemoved, OpenedAgain, TaskFinished, TaskNoted, WaitsSet,
 };
 use bazhen_protocol::tasks::{Link, TaskCommandResponse, TaskOutcome};
 use bazhen_store::{AppendError, OnceError};
 use serde::Serialize;
 
-use super::task_events::{AssignmentChange, TaskChange, change_assignment, change_task};
+use super::task_events::{TaskChange, change_task, grant_assignment};
 use super::task_reads::{TaskReadError, TaskReads};
 use super::tasks::open;
 
@@ -118,6 +117,7 @@ pub(crate) async fn note_task(
             let noted = add_note(tx, &note.task, caller, noted)?;
             Ok(TaskCommandResponse {
                 event_ids: vec![noted],
+                open_below_count: None,
             })
         })
         .await?
@@ -148,9 +148,6 @@ pub(crate) struct NewGrant<'a> {
     pub(crate) task: &'a TaskId,
     pub(crate) agent: &'a AgentId,
     pub(crate) role: &'a Role,
-    /// The assignment it is granted under: none when whoever grants it is on neither the task nor
-    /// the one it is part of.
-    pub(crate) parent: Option<AssignmentId>,
 }
 
 /// Records the grant in `tx`, answering the new assignment's id and its event's.
@@ -163,37 +160,20 @@ pub(crate) fn grant(
     grant: &NewGrant<'_>,
 ) -> Result<(AssignmentId, u64), AppendError> {
     let id: AssignmentId = tx.mint()?;
-    let granted = change_assignment(
+    let granted = grant_assignment(
         tx,
         id.as_str(),
-        &AssignmentChange::Granted(AssignmentGranted {
+        &AssignmentGranted {
             task_id: grant.task.clone(),
             agent_id: grant.agent.clone(),
             role: grant.role.clone(),
-            parent_assignment_id: grant.parent.clone(),
-        }),
+        },
     )?;
     Ok((id, granted))
 }
 
-/// Ends `assignment` for `reason` in `tx`.
-///
-/// # Errors
-///
-/// [`AppendError`]: an assignment not active is refused.
-pub(crate) fn end_assignment(
-    tx: &LayerTx<'_>,
-    assignment: &AssignmentId,
-    reason: AssignmentEndedReason,
-) -> Result<u64, AppendError> {
-    change_assignment(
-        tx,
-        assignment.as_str(),
-        &AssignmentChange::Ended(AssignmentEnded { reason }),
-    )
-}
-
-/// Finishes `task` as `outcome`, with `note`, in `tx`: every assignment on it ends.
+/// Finishes `task` as `outcome`, with `note`, in `tx`, for `by`, the human as `None`: every
+/// assignment on it ends.
 ///
 /// # Errors
 ///
@@ -201,13 +181,14 @@ pub(crate) fn end_assignment(
 pub(crate) fn finish_task(
     tx: &LayerTx<'_>,
     task: &TaskId,
+    by: Option<&AgentId>,
     outcome: TaskOutcome,
     note: Option<&str>,
 ) -> Result<u64, AppendError> {
     change_task(
         tx,
         task.as_str(),
-        None,
+        by,
         &TaskChange::Finished(TaskFinished {
             outcome,
             note: note.map(str::to_owned),

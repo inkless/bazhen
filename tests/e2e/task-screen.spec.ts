@@ -28,7 +28,7 @@ test("opens a task from the board, and shows who takes it and what is noted as i
   await expect(task.getByRole("link", { name: `agent ${name}, worker, ` })).toBeVisible();
   await act(`/v1/tasks/${taskId}/finish`, { outcome: "done", note: "It was the lockfile." });
   const ended = task.getByRole("region", { name: "How it ended" });
-  await expect(ended).toContainText(name);
+  await expect(ended).toContainText("Finished by you");
   await expect(ended.getByText("It was the lockfile.")).toBeVisible();
 });
 

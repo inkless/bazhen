@@ -11,7 +11,7 @@ const created = {
   actor: "human",
   causationId: null,
   correlationId: null,
-  payload: { title: "t", brief: "secret plan", ownerAgentId: null, parentTaskId: null },
+  payload: { title: "t", brief: "secret plan", parentTaskId: null },
 };
 
 /** Whether a create request takes the title. */

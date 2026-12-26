@@ -12,13 +12,6 @@
     "description": {
       "type": "string"
     },
-    "grants": {
-      "items": {
-        "pattern": "^[a-z][a-z0-9-]{0,31}$",
-        "type": "string"
-      },
-      "type": "array"
-    },
     "icon": {
       "default": null,
       "type": [
@@ -30,21 +23,6 @@
       "pattern": "^[a-z][a-z0-9-]{0,31}$",
       "type": "string"
     },
-    "maxActiveTasks": {
-      "format": "uint64",
-      "maximum": 9007199254740991,
-      "minimum": 1,
-      "type": [
-        "integer",
-        "null"
-      ]
-    },
-    "needs": {
-      "items": {
-        "type": "string"
-      },
-      "type": "array"
-    },
     "priority": {
       "default": 0,
       "format": "int64",
@@ -54,9 +32,6 @@
     },
     "prompt": {
       "type": "string"
-    },
-    "singlePerTask": {
-      "type": "boolean"
     },
     "source": {
       "enum": [
@@ -73,10 +48,6 @@
     "key",
     "title",
     "description",
-    "grants",
-    "singlePerTask",
-    "maxActiveTasks",
-    "needs",
     "prompt",
     "source"
   ],

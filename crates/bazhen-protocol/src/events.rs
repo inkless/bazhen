@@ -8,11 +8,8 @@ use serde::{Deserialize, Serialize};
 pub mod typed;
 
 use crate::agents::{EnvironmentKind, HarnessId};
-use crate::ids::{
-    AgentId, AssignmentId, AttachmentId, DeviceId, EnvironmentId, TaskId, TerminalId,
-};
+use crate::ids::{AgentId, AttachmentId, DeviceId, EnvironmentId, TaskId, TerminalId};
 use crate::notices::{NoticeCloseReason, NoticeCloser, NoticeDevice, NoticeReopener};
-use crate::nullable::Nullable;
 use crate::record::Record;
 use crate::shells::TuiTheme;
 use crate::stream::AttachmentMode;
@@ -259,13 +256,9 @@ pub const EVENT_KINDS: &[EventKind] = &[
 /// the readers of its fixtures, and test stand-ins for the work layer name them: the daemon's and
 /// the store's product code never does, so the core stays blind to which layer runs.
 pub const WORK_EVENT_KINDS: &[EventKind] = &[
-    of_work(
-        "task.created",
-        "task",
-        &["title", "ownerAgentId", "parentTaskId", "delegatedFrom"],
-    ),
+    of_work("task.created", "task", &["title", "parentTaskId"]),
     of_work("task.finished", "task", &["outcome"]),
-    of_work("task.reopened", "task", &["ownerAgentId", "delegatedFrom"]),
+    of_work("task.reopened", "task", &[]),
     of_work(
         "task.owner_changed",
         "task",
@@ -278,7 +271,7 @@ pub const WORK_EVENT_KINDS: &[EventKind] = &[
     of_work(
         "assignment.granted",
         "assignment",
-        &["taskId", "agentId", "role", "parentAssignmentId"],
+        &["taskId", "agentId", "role"],
     ),
     of_work("assignment.ended", "assignment", &["reason"]),
     of_work("project.created", "project", &["name", "folder"]),
@@ -427,21 +420,8 @@ pub struct TaskCreated {
     pub title: String,
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::TaskBrief"))]
     pub brief: String,
-    #[cfg_attr(
-        feature = "schema",
-        schemars(with = "crate::schema::Required<AgentId>")
-    )]
-    pub owner_agent_id: Option<AgentId>,
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<TaskId>"))]
     pub parent_task_id: Option<TaskId>,
-    /// The assignment an agent delegated it under; null when delegated as the parent's owner, and
-    /// absent from a daemon from before the field.
-    #[serde(
-        default,
-        skip_serializing_if = "Nullable::is_absent",
-        deserialize_with = "Nullable::present"
-    )]
-    pub delegated_from: Nullable<AssignmentId>,
 }
 
 /// A brief is text an agent is told: it shows only how long it is.
@@ -450,9 +430,7 @@ impl std::fmt::Debug for TaskCreated {
         f.debug_struct("TaskCreated")
             .field("title", &self.title)
             .field("brief", &self.brief.len())
-            .field("owner_agent_id", &self.owner_agent_id)
             .field("parent_task_id", &self.parent_task_id)
-            .field("delegated_from", &self.delegated_from)
             .finish()
     }
 }
@@ -816,7 +794,7 @@ crate::object::objects!(
 
 #[cfg(test)]
 mod tests {
-    use serde_json::{Value, json};
+    use serde_json::json;
 
     use super::{
         EVENT_KINDS, Event, EventFrame, EventStreamQuery, HumanActor, NoticeOpened, TaskCreated,
@@ -840,31 +818,6 @@ mod tests {
         );
     }
     use crate::redaction::hides_the_secret;
-
-    #[test]
-    fn a_task_created_keeps_its_delegated_from_absent_null_or_a_value_as_it_came() {
-        let base = json!({
-            "title": "Port events",
-            "brief": "b",
-            "ownerAgentId": null,
-            "parentTaskId": null,
-        });
-        let with = |from: Option<Value>| {
-            let mut payload = base.clone();
-            if let Some(from) = from {
-                payload["delegatedFrom"] = from;
-            }
-            payload
-        };
-        for payload in [
-            with(None),
-            with(Some(Value::Null)),
-            with(Some(json!("asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"))),
-        ] {
-            let decoded: TaskCreated = serde_json::from_value(payload.clone()).unwrap();
-            assert_eq!(serde_json::to_value(&decoded).unwrap(), payload);
-        }
-    }
 
     #[test]
     fn an_event_payload_keyed_like_serde_json_raw_value_is_that_object() {
@@ -1043,9 +996,7 @@ mod tests {
             r#"{
                 "title": "Port events",
                 "brief": "export TOKEN=s3cret",
-                "ownerAgentId": null,
-                "parentTaskId": null,
-                "delegatedFrom": null
+                "parentTaskId": null
             }"#,
         )
         .unwrap();

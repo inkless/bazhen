@@ -6,8 +6,7 @@ use std::path::{Path, PathBuf};
 use axum::response::Response;
 
 use super::folders::notebook;
-use super::routes::started;
-use super::subtasks::{granted_under, kept, led, part_given, subtask, tasks};
+use super::subtasks::{kept, led, part_given, subtask, tasks};
 use bazhen_daemon::testing::HeldCreates;
 
 use super::*;
@@ -24,18 +23,6 @@ pub(super) fn launching(key: &str, role: &str, parent: Option<&str>) -> Value {
         body["parentTaskId"] = json!(parent);
     }
     body
-}
-
-/// The fixture, its agents' launches held to these limits.
-fn limited(max_launched: u64, max_depth: u64) -> Fixture {
-    fixture_on(
-        pull(),
-        LaunchLimits {
-            max_launched,
-            max_depth,
-        },
-        100,
-    )
 }
 
 /// How many agents the store knows.
@@ -201,8 +188,8 @@ fn launches_one_in_the_starters_directory_recording_who_launched_it_and_mails_it
 }
 
 #[test]
-fn launches_and_starts_once_for_a_repeated_request_the_cap_notwithstanding() {
-    let f = limited(1, 3);
+fn launches_and_starts_once_for_a_repeated_request() {
+    let f = fixture();
     led(&f, "p", &f.to);
     let body = launching("d", "worker", None);
     let first = create_as(&f, Some(&f.to), &body);
@@ -215,44 +202,8 @@ fn launches_and_starts_once_for_a_repeated_request_the_cap_notwithstanding() {
 }
 
 #[test]
-fn refuses_past_the_cap_of_open_agents_it_launched_until_one_closes() {
-    let f = limited(1, 3);
-    led(&f, "p", &f.to);
-    let first = assignee(
-        &f,
-        &create_as(&f, Some(&f.to), &launching("d1", "worker", None)),
-    );
-    let count = agents(&f);
-    let past = refused(&create_as(
-        &f,
-        Some(&f.to),
-        &launching("d2", "worker", None),
-    ));
-    let after = agents(&f);
-    f.set_state(&first, "closed");
-    assert_eq!(
-        (
-            past,
-            after,
-            create_as(&f, Some(&f.to), &launching("d3", "worker", None)).0
-        ),
-        (
-            (
-                409,
-                "1 agents you launched are still open, the most at once (1): close those that \
-                 are done with bazhen agents close <agent>, or ask the human to raise \
-                 agents.max_launched"
-                    .to_owned()
-            ),
-            count,
-            200
-        )
-    );
-}
-
-#[test]
 fn refuses_past_the_terminal_budget_launching_and_making_nothing() {
-    let f = fixture_on(pull(), LaunchLimits::default(), 2);
+    let f = fixture_on(pull(), 2);
     led(&f, "p", &f.to);
     let before = (agents(&f), tasks(&f).len());
     let answer = create_as(&f, Some(&f.to), &launching("d", "worker", None));
@@ -267,25 +218,27 @@ fn refuses_past_the_terminal_budget_launching_and_making_nothing() {
 }
 
 #[test]
-fn refuses_an_agent_that_was_itself_launched_as_deep_as_launches_may_go() {
-    let f = limited(5, 1);
+fn lets_an_agent_start_any_number_of_others_and_each_of_those_its_own_however_deep() {
+    let f = fixture();
     led(&f, "p", &f.to);
-    let answer = create_as(&f, Some(&f.to), &launching("d1", "lead", None));
-    let lead = assignee(&f, &answer);
-    let sub = subtask(&answer);
-    assert_eq!(
-        refused(&create_as(
-            &f,
-            Some(&lead),
-            &launching("d2", "worker", Some(&sub))
-        )),
-        (
-            409,
-            "you were launched 1 launches down, the deepest that may launch \
-             (agents.max_launch_depth)"
-                .to_owned()
-        )
-    );
+    let beside: Vec<u16> = (0..6)
+        .map(|n| {
+            create_as(
+                &f,
+                Some(&f.to),
+                &launching(&format!("w{n}"), "worker", None),
+            )
+            .0
+        })
+        .collect();
+    let mut by = f.to.clone();
+    let mut down = Vec::new();
+    for n in 0..4 {
+        let answer = create_as(&f, Some(&by), &launching(&format!("l{n}"), "lead", None));
+        by = assignee(&f, &answer);
+        down.push(answer.0);
+    }
+    assert_eq!((beside, down), (vec![200; 6], vec![200; 4]));
 }
 
 #[test]
@@ -420,82 +373,6 @@ fn launches_for_a_brief_whose_mail_is_past_the_limit_cutting_it_short_in_the_mai
         ),
         ((false, MAIL_LIMIT), (true, true), count + 1)
     );
-}
-
-#[test]
-fn holds_the_cap_for_a_launch_still_on_its_way_so_two_at_once_cant_both_pass_it() {
-    let f = limited(1, 3);
-    led(&f, "p", &f.to);
-    let count = agents(&f);
-    let held = hold(&f);
-    let (first, second) = f.runtime.block_on(async {
-        let first = asked(&f, &f.to, &launching("d1", "worker", None));
-        reached(&held).await;
-        let second = asked(&f, &f.to, &launching("d2", "worker", None));
-        let second = bounded("the second request's answer", async {
-            tokio::select! {
-                answer = second => answered(answer.unwrap()).await,
-                () = held.reached() => panic!("a second launch reached the runtime past the cap"),
-            }
-        })
-        .await;
-        held.release(1);
-        (joined(first).await.0, second)
-    });
-    assert_eq!(
-        (first, refused(&second), agents(&f)),
-        (
-            200,
-            (
-                409,
-                "1 agents you launched are still open, the most at once (1): close those that \
-                 are done with bazhen agents close <agent>, or ask the human to raise \
-                 agents.max_launched"
-                    .to_owned()
-            ),
-            count + 1
-        )
-    );
-}
-
-#[test]
-fn counts_a_launch_on_its_way_as_the_one_agent_it_records_not_twice() {
-    let f = limited(2, 3);
-    led(&f, "p", &f.to);
-    let held = hold(&f);
-    let to = f.to.as_str().to_owned();
-    let (starting, both) = f.runtime.block_on(async {
-        let first = asked(&f, &f.to, &launching("d1", "worker", None));
-        reached(&held).await;
-        let starting: i64 = f
-            .store()
-            .run(move |store| {
-                store.write(|w| {
-                    Ok::<_, AppendError>(w.connection().query_row(
-                        "SELECT count(*) FROM agent_sessions WHERE launched_by = ?",
-                        [to],
-                        |row| row.get(0),
-                    )?)
-                })
-            })
-            .await
-            .unwrap()
-            .unwrap();
-        let mut second = asked(&f, &f.to, &launching("d2", "reviewer", None));
-        bounded("the second launch reaching the runtime", async {
-            tokio::select! {
-                () = held.reached() => {}
-                answer = &mut second => {
-                    let answer = answered(answer.unwrap()).await;
-                    panic!("the second launch was answered before it started: {answer:?}");
-                }
-            }
-        })
-        .await;
-        held.release(2);
-        (starting, [joined(first).await.0, joined(second).await.0])
-    });
-    assert_eq!((starting, both), (1, [200, 200]));
 }
 
 /// The permission mode an agent was launched in.
@@ -904,31 +781,12 @@ fn makes_a_task_in_none_once_its_makers_or_its_parents_project_was_forgotten() {
 }
 
 #[test]
-fn gives_no_role_that_needs_a_project_to_an_agent_whose_project_was_forgotten() {
-    let f = fixture();
-    let agent = f.launched_in_root("launch-3");
-    let task = made(&f, "t", "b");
-    let lead = |key: &str| assign_as(&f, None, &task, key, agent.as_str(), "lead");
-    forgotten(&f, "atlas");
-    assert_eq!(lead("a"), (409, lacks_a_project(&agent)));
-    put_in(&f, &agent, "atlas");
-    granted_id(&lead("b"));
-}
-
-#[test]
-fn launches_no_lead_for_a_starter_in_no_project_and_leaves_its_key_unused() {
+fn launches_a_lead_for_a_starter_in_no_project() {
     let f = fixture();
     led(&f, "p", &f.to);
     put_in(&f, &f.to, "");
-    let before = (tasks(&f).len(), started(&f));
-    let ask = || create_as(&f, Some(&f.to), &launching("d", "lead", None));
-    let answer = ask();
-    f.settle();
-    assert_eq!(answer, (409, lacks_a_project(&f.to)));
-    assert_eq!((tasks(&f).len(), started(&f)), before);
-    put_in(&f, &f.to, "atlas");
-    let again = ask();
-    assert_eq!(again.0, 200, "{}", again.1);
+    let answer = create_as(&f, Some(&f.to), &launching("d", "lead", None));
+    assert_eq!(answer.0, 200, "{}", answer.1);
 }
 
 /// Asks, as `caller`, that `task` be started on a new agent as `body` says, on Claude Code unless
@@ -998,17 +856,6 @@ fn starts_an_open_task_on_a_new_agent_in_the_task_s_project_and_mails_it_the_bri
             count + 1
         )
     );
-}
-
-#[test]
-fn starts_a_lead_s_own_subtask_under_the_assignment_it_leads_by() {
-    let f = fixture();
-    let (parent, leading) = led(&f, "p", &f.to);
-    let body = json!({ "idempotencyKey": "c", "title": "T", "brief": "b", "parentTaskId": parent });
-    let sub = subtask(&create_as(&f, Some(&f.to), &body));
-    let answer = start_as(&f, Some(&f.to), &sub, "s", &json!({}));
-    assert_eq!(answer.0, 200, "{}", answer.1);
-    assert_eq!(granted_under(&f, &answer.1["assignmentId"]), Some(leading));
 }
 
 #[test]
@@ -1298,16 +1145,10 @@ fn refuses_a_start_by_its_owner_once_that_one_is_closing_launching_nothing() {
 fn launches_an_agent_in_any_role_for_a_worker_on_the_task_the_part_is_of() {
     let f = fixture();
     let parent = made(&f, "p", "b");
-    let own = granted_id(&assign_as(&f, None, &parent, "a", f.to.as_str(), "worker"));
+    granted_id(&assign_as(&f, None, &parent, "a", f.to.as_str(), "worker"));
     let answer = create_as(&f, Some(&f.to), &launching("d", "reviewer", Some(&parent)));
     let agent = assignee(&f, &answer);
-    assert_eq!(
-        (
-            launched(&f, &agent).3,
-            granted_under(&f, &answer.1["assignmentId"])
-        ),
-        (Some("reviewer".to_owned()), Some(own))
-    );
+    assert_eq!(launched(&f, &agent).3, Some("reviewer".to_owned()));
 }
 
 #[test]
@@ -1541,7 +1382,7 @@ fn refuses_a_new_agent_on_a_task_its_last_one_can_go_on_with_saying_how_and_then
                 f.peer
             ),
             200,
-            vec![(f.peer.clone(), "worker".to_owned(), None)]
+            vec![(f.peer.clone(), "worker".to_owned())]
         )
     );
 }

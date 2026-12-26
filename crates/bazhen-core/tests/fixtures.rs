@@ -15,7 +15,7 @@ use bazhen_core::{attention, machine::InvalidTransition, task};
 use bazhen_protocol::agents::AgentState;
 use bazhen_protocol::mail::{AttentionCloseReason, AttentionState, MailboxState};
 use bazhen_protocol::shells::TerminalState;
-use bazhen_protocol::tasks::{AssignmentEndReason, AssignmentState, TaskOutcome, TaskState};
+use bazhen_protocol::tasks::{TaskOutcome, TaskState};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
@@ -164,19 +164,6 @@ fn moves_each_machine_as_packages_core_does_and_refuses_in_its_words() -> Result
             answer(task::next(from, outcome))
         },
         task::is_final,
-    )?;
-    let ends: Vec<&str> = AssignmentEndReason::ALL
-        .iter()
-        .map(|r| r.as_str())
-        .collect();
-    check_machine::<AssignmentState>(
-        rows(&machines, "assignment")?,
-        &ends,
-        |from, name| {
-            let reason = by_name(&AssignmentEndReason::ALL, AssignmentEndReason::as_str, name)?;
-            answer(task::next_assignment(from, reason))
-        },
-        task::assignment_is_final,
     )
 }
 

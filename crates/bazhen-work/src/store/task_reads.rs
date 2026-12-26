@@ -1,15 +1,14 @@
 //! What the task verbs read of tasks and assignments to decide and to tell, as the TypeScript store
-//! read them: a task as its checks see it, a task in full, the line an assignment was granted
-//! under, what stands above a task, and its open subtasks.
+//! read them: a task as its checks see it, a task in full, and its open subtasks.
 //!
 //! The recursive walks end because a parent id only ever names a row that exists when its child
 //! is written, and never changes after: no chain of parents can loop.
 
 use bazhen_core::task::{ActiveAssignment, TaskView};
-use bazhen_protocol::ids::{AgentId, AssignmentId, TaskId};
+use bazhen_protocol::ids::{AgentId, TaskId};
 use bazhen_protocol::names::Role;
 use bazhen_protocol::short_ids::{ShortId, called};
-use bazhen_protocol::tasks::{Assignment, Link, Task, TaskDetail, TaskState};
+use bazhen_protocol::tasks::{Assignment, Finisher, Link, Task, TaskDetail};
 use serde::Deserialize;
 
 use bazhen_store::Gated;
@@ -22,10 +21,10 @@ use serde_json::{Map, Value};
 pub(crate) struct TaskReads<'a, 'c>(pub(crate) &'a Gated<'c>);
 
 const ASSIGNMENT: &str = "SELECT id, task_id AS taskId, agent_session_id AS agentId, role,
-    parent_assignment_id AS parentAssignmentId, state, end_reason AS endReason FROM assignments";
+    state, end_reason AS endReason FROM assignments";
 
-const TASK: &str = "SELECT id, short_prefix || '-' || short_number AS shortId, title, state, owner_agent_id AS ownerAgentId,
-    parent_task_id AS parentTaskId FROM tasks";
+const TASK: &str = "SELECT id, short_prefix || '-' || short_number AS shortId, title, state,
+    nullif(created_by, 'human') AS createdBy, parent_task_id AS parentTaskId FROM tasks";
 
 const NOTE: &str = "SELECT n.event_id AS eventId, n.task_id AS taskId,
     n.agent_session_id AS agentId, n.author_role AS role, n.text, n.at
@@ -36,12 +35,9 @@ const NOTE: &str = "SELECT n.event_id AS eventId, n.task_id AS taskId,
 pub(crate) const LAST_ON: &str = "SELECT a.agent_session_id AS agent,
       CASE WHEN a.end_reason = 'task_finished' AND a.updated_event_id = t.updated_event_id THEN 0
            WHEN a.end_reason = 'completed' THEN 1
-           ELSE 2 END AS standing,
-      EXISTS (SELECT 1 FROM assignments g WHERE g.id = a.parent_assignment_id
-                AND g.task_id = a.task_id) AS givenOnIt
+           ELSE 2 END AS standing
     FROM assignments a JOIN tasks t ON t.id = a.task_id WHERE t.id = ?
-    ORDER BY standing, CASE standing WHEN 0 THEN givenOnIt END,
-      CASE standing WHEN 0 THEN a.created_event_id ELSE a.updated_event_id END DESC
+    ORDER BY standing, CASE standing WHEN 0 THEN a.created_event_id END, a.updated_event_id DESC
     LIMIT 1";
 
 /// A row of `task_links` as the protocol's [`Link`], in JSON.
@@ -74,13 +70,6 @@ struct TaskRow {
     id: TaskId,
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct ViewRow {
-    state: TaskState,
-    owner_agent_id: Option<AgentId>,
-}
-
 /// A task's row with its brief, note, project and whether it is put off, read in the one statement.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -90,6 +79,7 @@ struct DetailRow {
     parent_short_id: Option<ShortId>,
     brief: String,
     note: Option<String>,
+    finished_by: Option<String>,
     project: Option<String>,
     put_off: bool,
 }
@@ -103,20 +93,9 @@ impl TaskReads<'_, '_> {
     ///
     /// [`TaskReadError`] when a row doesn't read as the protocol's, or `SQLite` fails.
     pub(crate) fn task_view(self, task: &TaskId) -> Result<Option<TaskView>, TaskReadError> {
-        let sql = "SELECT state, owner_agent_id AS ownerAgentId FROM tasks WHERE id = ?";
-        let Some(row) = rows::<ViewRow>(self.0, sql, [task.as_str()])?
-            .into_iter()
-            .next()
-        else {
+        let Some(row) = self.task(task)? else {
             return Ok(None);
         };
-        let open_subtasks: Vec<Task> = rows(
-            self.0,
-            &format!(
-                "{TASK} WHERE parent_task_id = ? AND state = 'open' ORDER BY created_event_id"
-            ),
-            [task.as_str()],
-        )?;
         let active: Vec<Assignment> = rows(
             self.0,
             &format!(
@@ -126,12 +105,7 @@ impl TaskReads<'_, '_> {
         )?;
         Ok(Some(TaskView {
             state: row.state,
-            owner_agent_id: row.owner_agent_id,
             active: active.into_iter().map(active_of).collect(),
-            open_subtasks: open_subtasks
-                .iter()
-                .map(|t| called(t.short_id.as_ref(), &t.id))
-                .collect(),
         }))
     }
 
@@ -202,27 +176,6 @@ impl TaskReads<'_, '_> {
         Ok(called(short.as_ref(), task))
     }
 
-    /// The agents assignment `assignment` was granted under, nearest first, up through every
-    /// task.
-    ///
-    /// # Errors
-    ///
-    /// [`TaskReadError`] when a row doesn't read as the protocol's, or `SQLite` fails.
-    pub(crate) fn granters(self, assignment: &AssignmentId) -> Result<Vec<AgentId>, TaskReadError> {
-        let rows: Vec<AgentRow> = rows(
-            self.0,
-            "WITH RECURSIVE work_up (id, parent, agent, depth) AS (
-               SELECT id, parent_assignment_id, agent_session_id, 0 FROM assignments WHERE id = ?
-               UNION ALL
-               SELECT a.id, a.parent_assignment_id, a.agent_session_id, work_up.depth + 1
-                 FROM assignments a JOIN work_up ON a.id = work_up.parent
-             )
-             SELECT agent FROM work_up WHERE depth > 0 ORDER BY depth",
-            [assignment.as_str()],
-        )?;
-        Ok(rows.into_iter().map(|r| r.agent).collect())
-    }
-
     /// A task's open subtasks, however deep, the deepest first, so each can finish before its
     /// parent.
     ///
@@ -274,8 +227,7 @@ impl TaskReads<'_, '_> {
         )
     }
 
-    /// Agent `agent`'s active assignments, oldest first: the roles it holds, which a role's limit
-    /// counts.
+    /// Agent `agent`'s active assignments, oldest first: the roles it holds.
     ///
     /// # Errors
     ///
@@ -294,10 +246,9 @@ impl TaskReads<'_, '_> {
         )
     }
 
-    /// The agent `task` goes back to when it is given back: the one its finish took off it, one given
-    /// the task from outside it before one given it on it, then the latest given it; or, with
-    /// none, the last to complete its part, or else to come off it. `None` when no agent was ever
-    /// on it.
+    /// The agent `task` goes back to when it is given back: the one its finish took off it, the
+    /// first given it where there were several; or, with none, the last to complete its part, or
+    /// else to come off it. `None` when no agent was ever on it.
     ///
     /// # Errors
     ///
@@ -349,7 +300,8 @@ impl TaskReads<'_, '_> {
 /// transaction.
 fn detail(db: &Gated<'_>, task: &TaskId) -> Result<Option<TaskDetail>, TaskReadError> {
     let id = task.as_str();
-    let task_row = "SELECT id, short_prefix || '-' || short_number AS shortId, title, state, owner_agent_id AS ownerAgentId,
+    let task_row = "SELECT id, short_prefix || '-' || short_number AS shortId, title, state,
+        nullif(created_by, 'human') AS createdBy, finished_by AS finishedBy,
         parent_task_id AS parentTaskId, brief, note, project, put_off AS putOff,
         (SELECT p.short_prefix || '-' || p.short_number FROM tasks p
           WHERE p.id = tasks.parent_task_id) AS parentShortId
@@ -362,11 +314,12 @@ fn detail(db: &Gated<'_>, task: &TaskId) -> Result<Option<TaskDetail>, TaskReadE
         short_id: row.task.short_id,
         title: row.task.title,
         state: row.task.state,
-        owner_agent_id: row.task.owner_agent_id,
+        created_by: row.task.created_by,
         parent_task_id: row.task.parent_task_id,
         parent_short_id: row.parent_short_id,
         brief: row.brief,
         note: row.note,
+        finished_by: row.finished_by.as_deref().map(finisher).transpose()?,
         assignments: rows(
             db,
             &format!("{ASSIGNMENT} WHERE task_id = ? ORDER BY created_event_id"),
@@ -386,7 +339,7 @@ fn detail(db: &Gated<'_>, task: &TaskId) -> Result<Option<TaskDetail>, TaskReadE
         waits_on: rows(
             db,
             "SELECT t.id, t.short_prefix || '-' || t.short_number AS shortId, t.title, t.state,
-               t.owner_agent_id AS ownerAgentId, t.parent_task_id AS parentTaskId
+               nullif(t.created_by, 'human') AS createdBy, t.parent_task_id AS parentTaskId
              FROM task_waits w JOIN tasks t ON t.id = w.waits_on WHERE w.task_id = ?
              ORDER BY w.place",
             [id],
@@ -395,6 +348,14 @@ fn detail(db: &Gated<'_>, task: &TaskId) -> Result<Option<TaskDetail>, TaskReadE
         folder: None,
         links: links(db, id)?,
     }))
+}
+
+/// Who a task's `finished_by` names: an agent, or the human as `human`.
+fn finisher(by: &str) -> serde_json::Result<Finisher> {
+    let agent = (by != "human").then(|| Value::String(by.to_owned()));
+    Ok(Finisher {
+        agent_id: agent.map(serde_json::from_value).transpose()?,
+    })
 }
 
 /// The links on the task `id`, in the order they were added.
@@ -453,7 +414,6 @@ fn active_of(a: Assignment) -> ActiveAssignment {
         id: a.id,
         agent_id: a.agent_id,
         role: a.role,
-        parent_assignment_id: a.parent_assignment_id,
     }
 }
 

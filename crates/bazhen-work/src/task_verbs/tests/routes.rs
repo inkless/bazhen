@@ -332,22 +332,14 @@ fn answers_the_roles_in_force_with_a_role_the_config_folder_adds() {
     let f = fixture();
     f.role_file(
         "tester",
-        "---\ntitle: Tester\nneeds: [project]\npriority: -2\nicon: bug\ncolor: red\n---\nTest it.\n",
+        "---\ntitle: Tester\npriority: -2\nicon: bug\ncolor: red\n---\nTest it.\n",
     );
     let (status, body) = send(&f, &router(&f, true), "GET", "/v1/roles", None);
     let roles: Vec<Value> = body["roles"]
         .as_array()
         .into_iter()
         .flatten()
-        .map(|role| {
-            json!([
-                role["key"],
-                role["needs"],
-                role["priority"],
-                role["icon"],
-                role["color"]
-            ])
-        })
+        .map(|role| json!([role["key"], role["priority"], role["icon"], role["color"]]))
         .collect();
     assert_eq!(
         (
@@ -361,15 +353,15 @@ fn answers_the_roles_in_force_with_a_role_the_config_folder_adds() {
             200,
             true,
             vec![
-                json!(["lead", ["project"], 100, "flag", "purple"]),
-                json!(["worker", [], 0, null, null]),
-                json!(["reviewer", [], 0, null, null]),
-                json!(["tester", ["project"], -2, "bug", null])
+                json!(["lead", 100, "flag", "purple"]),
+                json!(["worker", 0, null, null]),
+                json!(["reviewer", 0, null, null]),
+                json!(["tester", -2, "bug", null])
             ],
             json!([]),
             json!([{
                 "file": "roles/tester.md",
-                "problem": "line 6: color must be one of purple, pink, cyan; the role is used without it"
+                "problem": "line 5: color must be one of purple, pink, cyan; the role is used without it"
             }])
         )
     );
@@ -577,7 +569,7 @@ pub(super) fn started(f: &Fixture) -> (i64, i64, i64, usize) {
 }
 
 #[test]
-fn starts_nothing_in_no_project_for_a_role_that_needs_one_and_leaves_the_key_unused() {
+fn starts_an_agent_with_any_role_in_a_project_or_in_none() {
     let f = fixture();
     let socket = router(&f, true);
     let launch = |role: &str, key: &str, project: Value| {
@@ -588,31 +580,17 @@ fn starts_nothing_in_no_project_for_a_role_that_needs_one_and_leaves_the_key_unu
             "project": project,
         });
         let path = format!("/v1/roles/{role}/agents");
-        send(&f, &socket, "POST", &path, Some(&ask))
+        send(&f, &socket, "POST", &path, Some(&ask)).0
     };
     let none = json!({ "none": true });
-    let before = started(&f);
-    let answer = launch("lead", "l", none.clone());
-    f.settle();
     assert_eq!(
-        answer,
-        (
-            409,
-            refusal(
-                "need_unmet",
-                "the role lead needs a project, and this launch is in none: make one for its folder \
-                 (bazhen projects add <name> <folder>, or New project in the app), or name one \
-                 (bazhen agents launch --project <name>)"
-            )
-        )
+        [
+            launch("lead", "l1", none.clone()),
+            launch("lead", "l2", json!("repo")),
+            launch("worker", "w", none),
+        ],
+        [200, 200, 200]
     );
-    assert_eq!(started(&f), before);
-    let launched = [
-        launch("lead", "l", json!("repo")),
-        launch("worker", "w", none),
-    ];
-    assert_eq!(launched.each_ref().map(|l| l.0), [200, 200], "{launched:?}");
-    assert_eq!(started(&f).3, before.3 + 2);
 }
 
 #[test]
@@ -632,20 +610,4 @@ fn refuses_a_launch_naming_no_project_there_is_and_leaves_its_key_unused() {
     assert_eq!(answer, (400, refusal("invalid_request", said)));
     assert_eq!(started(&f), before);
     assert_eq!(launch("repo").0, 200);
-}
-
-/// No project's folder holds the root, so a launch there that names none is in none.
-#[test]
-fn takes_a_launchs_project_as_recorded_for_what_its_role_needs() {
-    let f = fixture();
-    let socket = router(&f, true);
-    let launch = |cwd: &str| {
-        let ask = json!({ "idempotencyKey": cwd, "harness": "claude-code", "cwd": cwd });
-        let (status, answer) = send(&f, &socket, "POST", "/v1/roles/lead/agents", Some(&ask));
-        (status, answer["error"].clone())
-    };
-    assert_eq!(
-        [launch("/"), launch("~/repo")],
-        [(409, json!("need_unmet")), (200, Value::Null)]
-    );
 }

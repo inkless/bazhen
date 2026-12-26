@@ -177,7 +177,7 @@ const task = (n: number, title: string) => ({
   linkCount: 0,
 });
 
-const FREE = { ownerAgentId: null, createdAt: "2026-12-20T10:00:00.000Z", waitsOn: [] };
+const FREE = { createdBy: null, createdAt: "2026-12-20T10:00:00.000Z", waitsOn: [] };
 
 const TASKS = {
   fields: { heldCount: 1, availableCount: 1, putOffCount: 1, finishedCount: 1 },

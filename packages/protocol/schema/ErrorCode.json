@@ -20,7 +20,6 @@
     "pairing_failed",
     "rate_limited",
     "terminal_limit",
-    "need_unmet",
     "launcher_changed"
   ],
   "type": "string"

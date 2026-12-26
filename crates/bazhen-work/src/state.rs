@@ -19,7 +19,7 @@ fn state(reads: ViewReads<'_, '_>) -> Result<StateRows, ViewError> {
             rows(
                 reads,
                 "SELECT id, short_prefix || '-' || short_number AS shortId, title, state,
-                   owner_agent_id AS ownerAgentId,
+                   nullif(created_by, 'human') AS createdBy,
                    parent_task_id AS parentTaskId FROM tasks ORDER BY created_event_id",
             )?,
         ),
@@ -28,7 +28,7 @@ fn state(reads: ViewReads<'_, '_>) -> Result<StateRows, ViewError> {
             rows(
                 reads,
                 "SELECT id, task_id AS taskId, agent_session_id AS agentId, role,
-                   parent_assignment_id AS parentAssignmentId, state, end_reason AS endReason
+                   state, end_reason AS endReason
                  FROM assignments ORDER BY created_event_id",
             )?,
         ),

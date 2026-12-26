@@ -1541,17 +1541,13 @@
       "payload": {
         "title": "Port events",
         "brief": "Port the event stream.",
-        "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
-        "delegatedFrom": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
+        "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d"
       }
     },
     "parsed": {
       "type": "task.created",
       "payload": {
         "brief": "Port the event stream.",
-        "delegatedFrom": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
         "title": "Port events"
       }
@@ -1564,17 +1560,13 @@
       "payload": {
         "title": "Port events",
         "brief": "Port the event stream.",
-        "ownerAgentId": null,
-        "parentTaskId": null,
-        "delegatedFrom": null
+        "parentTaskId": null
       }
     },
     "parsed": {
       "type": "task.created",
       "payload": {
         "brief": "Port the event stream.",
-        "delegatedFrom": null,
-        "ownerAgentId": null,
         "parentTaskId": null,
         "title": "Port events"
       }
@@ -1587,7 +1579,6 @@
       "payload": {
         "title": "Port events",
         "brief": "Port the event stream.",
-        "ownerAgentId": null,
         "parentTaskId": null
       }
     },
@@ -1595,7 +1586,6 @@
       "type": "task.created",
       "payload": {
         "brief": "Port the event stream.",
-        "ownerAgentId": null,
         "parentTaskId": null,
         "title": "Port events"
       }
@@ -1674,17 +1664,13 @@
     "wire": {
       "type": "task.reopened",
       "payload": {
-        "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "delegatedFrom": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "note": "Use the new flag."
       }
     },
     "parsed": {
       "type": "task.reopened",
       "payload": {
-        "delegatedFrom": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "note": "Use the new flag.",
-        "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
+        "note": "Use the new flag."
       }
     }
   },
@@ -1693,17 +1679,13 @@
     "wire": {
       "type": "task.reopened",
       "payload": {
-        "ownerAgentId": null,
-        "delegatedFrom": null,
         "note": null
       }
     },
     "parsed": {
       "type": "task.reopened",
       "payload": {
-        "delegatedFrom": null,
-        "note": null,
-        "ownerAgentId": null
+        "note": null
       }
     }
   },
@@ -1953,15 +1935,13 @@
       "payload": {
         "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "role": "worker",
-        "parentAssignmentId": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
+        "role": "worker"
       }
     },
     "parsed": {
       "type": "assignment.granted",
       "payload": {
         "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "parentAssignmentId": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "role": "worker",
         "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
       }
@@ -1974,15 +1954,13 @@
       "payload": {
         "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "role": "worker",
-        "parentAssignmentId": null
+        "role": "worker"
       }
     },
     "parsed": {
       "type": "assignment.granted",
       "payload": {
         "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "parentAssignmentId": null,
         "role": "worker",
         "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
       }
@@ -6605,9 +6583,7 @@
       "payload": {
         "title": "Port events",
         "brief": "Port the event stream.",
-        "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
-        "delegatedFrom": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "fieldFromANewerDaemon": {
           "any": [
             1
@@ -6624,8 +6600,6 @@
       "type": "task.created",
       "payload": {
         "brief": "Port the event stream.",
-        "delegatedFrom": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
         "title": "Port events"
       }
@@ -6638,9 +6612,7 @@
       "payload": {
         "title": "Port events",
         "brief": "Port the event stream.",
-        "ownerAgentId": null,
         "parentTaskId": null,
-        "delegatedFrom": null,
         "fieldFromANewerDaemon": {
           "any": [
             1
@@ -6657,8 +6629,6 @@
       "type": "task.created",
       "payload": {
         "brief": "Port the event stream.",
-        "delegatedFrom": null,
-        "ownerAgentId": null,
         "parentTaskId": null,
         "title": "Port events"
       }
@@ -6671,7 +6641,6 @@
       "payload": {
         "title": "Port events",
         "brief": "Port the event stream.",
-        "ownerAgentId": null,
         "parentTaskId": null,
         "fieldFromANewerDaemon": {
           "any": [
@@ -6689,7 +6658,6 @@
       "type": "task.created",
       "payload": {
         "brief": "Port the event stream.",
-        "ownerAgentId": null,
         "parentTaskId": null,
         "title": "Port events"
       }
@@ -6808,8 +6776,6 @@
     "wire": {
       "type": "task.reopened",
       "payload": {
-        "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "delegatedFrom": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "note": "Use the new flag.",
         "fieldFromANewerDaemon": {
           "any": [
@@ -6826,9 +6792,7 @@
     "parsed": {
       "type": "task.reopened",
       "payload": {
-        "delegatedFrom": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "note": "Use the new flag.",
-        "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
+        "note": "Use the new flag."
       }
     }
   },
@@ -6837,8 +6801,6 @@
     "wire": {
       "type": "task.reopened",
       "payload": {
-        "ownerAgentId": null,
-        "delegatedFrom": null,
         "note": null,
         "fieldFromANewerDaemon": {
           "any": [
@@ -6855,9 +6817,7 @@
     "parsed": {
       "type": "task.reopened",
       "payload": {
-        "delegatedFrom": null,
-        "note": null,
-        "ownerAgentId": null
+        "note": null
       }
     }
   },
@@ -7233,7 +7193,6 @@
         "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "role": "worker",
-        "parentAssignmentId": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "fieldFromANewerDaemon": {
           "any": [
             1
@@ -7250,7 +7209,6 @@
       "type": "assignment.granted",
       "payload": {
         "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "parentAssignmentId": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "role": "worker",
         "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
       }
@@ -7264,7 +7222,6 @@
         "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "role": "worker",
-        "parentAssignmentId": null,
         "fieldFromANewerDaemon": {
           "any": [
             1
@@ -7281,7 +7238,6 @@
       "type": "assignment.granted",
       "payload": {
         "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "parentAssignmentId": null,
         "role": "worker",
         "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
       }

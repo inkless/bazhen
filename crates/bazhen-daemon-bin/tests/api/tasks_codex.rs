@@ -48,9 +48,7 @@ fn codex_agents_launched_in_no_mode_start_one_another_on_a_task_message_and_fini
         let part = daemon.on_its_agent(&id, "codex")?;
         let to = part.id();
         let detail = daemon.task_detail(&id)?;
-        let handed = detail
-            .owner_agent_id
-            .is_some_and(|owner| owner.as_str() == from)
+        let handed = detail.created_by.is_some_and(|by| by.as_str() == from)
             && to != from
             && daemon
                 .shown_agent(to)?

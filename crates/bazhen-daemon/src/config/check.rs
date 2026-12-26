@@ -331,7 +331,7 @@ remind_at = "400k"
 shorten_at = "400k"
 
 [agents]
-max_launched = "five"
+start_deadline_seconds = "five"
 [agents.env]
 deny = [
   "GOOD_*",
@@ -365,7 +365,7 @@ file = "~/bin/approver"
                 ),
                 at(
                     14,
-                    "agents.max_launched: Invalid input: expected number, received string"
+                    "agents.start_deadline_seconds: Invalid input: expected number, received string"
                 ),
                 at(
                     18,
@@ -384,6 +384,32 @@ file = "~/bin/approver"
                     "programs.approver: it does nothing now: the automatic approver goes by the rules in prompts/approver.md"
                 ),
                 at(30, r#"(top level): Unrecognized key: "colours""#),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_limit_on_what_agents_start_is_said_to_do_nothing_any_more() {
+        let gone = "Bazhen no longer limits what agents start, so delete";
+        assert_eq!(
+            [
+                "[agents]\nmax_launched = 3\n",
+                "[agents]\nshel = \"fish\"\nmax_launch_depth = 2\nmax_launched = 3\n",
+                "[web]\nmax_launched = 3\n",
+            ]
+            .map(found),
+            [
+                vec![at(
+                    2,
+                    &format!(r#"agents: Unrecognized key: "max_launched". {gone} "max_launched""#)
+                )],
+                vec![at(
+                    2,
+                    &format!(
+                        r#"agents: Unrecognized keys: "shel", "max_launch_depth", "max_launched". {gone} "max_launch_depth", "max_launched""#
+                    )
+                )],
+                vec![at(2, r#"web: Unrecognized key: "max_launched""#)],
             ]
         );
     }

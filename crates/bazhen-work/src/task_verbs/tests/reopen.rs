@@ -5,7 +5,7 @@ use super::*;
 use bazhen_protocol::tasks::{AssignmentState, TaskState};
 
 use crate::ReopenTaskRequest;
-use crate::task_mail::{Opened, opened_mail, owner_opened_mail};
+use crate::task_mail::{Opened, opened_again_mail, opened_mail};
 
 /// Asks, as `caller`, that `task` be opened again as `body` says, over the key `key`.
 pub(super) fn reopen_as(
@@ -42,28 +42,22 @@ fn done(f: &Fixture, task: &str) {
     assert_eq!(answer.0, 200, "{}", answer.1);
 }
 
-/// Who is on `task` now, in which role and under which assignment.
-pub(super) fn on(f: &Fixture, task: &str) -> Vec<(AgentId, String, Option<String>)> {
+/// Who is on `task` now, and in which role.
+pub(super) fn on(f: &Fixture, task: &str) -> Vec<(AgentId, String)> {
     f.detail(task)
         .assignments
         .into_iter()
         .filter(|a| a.state == AssignmentState::Active)
-        .map(|a| {
-            (
-                a.agent_id,
-                a.role.as_str().to_owned(),
-                a.parent_assignment_id.map(|id| id.as_str().to_owned()),
-            )
-        })
+        .map(|a| (a.agent_id, a.role.as_str().to_owned()))
         .collect()
 }
 
-/// `task`'s row: its owner, its parent and the assignment it was delegated from.
+/// `task`'s row: the agent that made it and its parent.
 fn row(f: &Fixture, task: &str) -> TaskRow {
     tasks(f).into_iter().find(|row| row.0 == task).unwrap()
 }
 
-/// The lead `f.to`'s task, its assignment on it, and the subtask it delegated to `f.peer`, done.
+/// The lead `f.to`'s task, its assignment on it, and the subtask it gave `f.peer`, done.
 fn done_under_a_lead(f: &Fixture) -> (String, String, String) {
     let (parent, leading) = led(f, "p", &f.to);
     let sub = subtask(&part_given(f, &f.to, "d", f.peer.as_str(), "worker", None));
@@ -98,7 +92,7 @@ fn gives_a_done_task_back_to_the_agent_on_it_with_one_brief_that_says_what_to_ch
             TaskState::Open,
             &None,
             vec![(None, "Use the new flag.")],
-            vec![(f.to.clone(), "worker".to_owned(), None)],
+            vec![(f.to.clone(), "worker".to_owned())],
         )
     );
     assert_eq!(
@@ -106,7 +100,6 @@ fn gives_a_done_task_back_to_the_agent_on_it_with_one_brief_that_says_what_to_ch
         [opened_mail(
             &detail,
             &Role::parse("worker").unwrap(),
-            &[],
             None,
             Opened {
                 finished: true,
@@ -150,25 +143,16 @@ fn tells_the_agent_a_cancelled_task_goes_back_to_the_note_it_was_cancelled_with_
 #[test]
 fn lets_a_lead_whose_own_task_was_opened_again_open_its_subtask_and_keep_it() {
     let f = fixture();
-    let (parent, before, sub) = done_under_a_lead(&f);
+    let (parent, _, sub) = done_under_a_lead(&f);
     done(&f, &parent);
-    let leading = granted_id(&reopen_as(&f, None, &parent, "r1", json!({})));
+    granted_id(&reopen_as(&f, None, &parent, "r1", json!({})));
     let answer = reopen_as(&f, Some(&f.to), &sub, "r2", json!({ "note": "Pin 26." }));
     assert_eq!(answer.0, 200, "{}", answer.1);
     let lead = f.to.as_str().to_owned();
-    let kept = (
-        sub.clone(),
-        Some(lead),
-        Some(parent.clone()),
-        Some(leading.clone()),
-    );
-    assert_ne!(leading, before);
+    let kept = (sub.clone(), Some(lead), Some(parent));
     assert_eq!(
         (row(&f, &sub), on(&f, &sub)),
-        (
-            kept.clone(),
-            vec![(f.peer.clone(), "worker".to_owned(), Some(leading))]
-        )
+        (kept.clone(), vec![(f.peer.clone(), "worker".to_owned())])
     );
     let named = crate::task_mail::named(f.to.as_str(), &agent_named(&f, &f.to));
     let last = bodies(&f).last().unwrap().clone();
@@ -196,15 +180,10 @@ fn leaves_a_lead_the_subtask_the_human_opens_and_tells_it_so_once_it_leads_no_mo
     assert_eq!(
         (row(&f, &sub), on(&f, &sub), mail.len(), mail.get(1)),
         (
-            (
-                sub.clone(),
-                Some(lead),
-                Some(parent.clone()),
-                Some(leading.clone())
-            ),
-            vec![(f.peer.clone(), "worker".to_owned(), Some(leading.clone()))],
+            (sub.clone(), Some(lead), Some(parent.clone())),
+            vec![(f.peer.clone(), "worker".to_owned())],
             2,
-            Some(&owner_opened_mail(
+            Some(&opened_again_mail(
                 &named(&f, &sub),
                 Some(Agent {
                     id: &f.peer,
@@ -228,8 +207,8 @@ fn leaves_a_lead_the_subtask_the_human_opens_and_tells_it_so_once_it_leads_no_mo
             items(&f)
         ),
         (
-            (sub.clone(), Some(f.to.to_string()), Some(parent), None),
-            vec![(f.peer.clone(), "worker".to_owned(), None)],
+            (sub.clone(), Some(f.to.to_string()), Some(parent)),
+            vec![(f.peer.clone(), "worker".to_owned())],
             2,
             Vec::new()
         )
@@ -239,7 +218,7 @@ fn leaves_a_lead_the_subtask_the_human_opens_and_tells_it_so_once_it_leads_no_mo
 #[test]
 fn opens_a_subtask_again_as_soon_as_its_worker_is_done_and_gives_it_back_to_it() {
     let f = fixture();
-    let (_, leading) = led(&f, "p", &f.to);
+    led(&f, "p", &f.to);
     let sub = subtask(&part_given(&f, &f.to, "d", f.peer.as_str(), "worker", None));
     let reported = finish_as(
         &f,
@@ -251,34 +230,9 @@ fn opens_a_subtask_again_as_soon_as_its_worker_is_done_and_gives_it_back_to_it()
     let answer = reopen_as(&f, Some(&f.to), &sub, "r", json!({ "note": "use it" }));
     assert_eq!(
         (answer.0, on(&f, &sub)),
-        (
-            200,
-            vec![(f.peer.clone(), "worker".to_owned(), Some(leading))]
-        ),
+        (200, vec![(f.peer.clone(), "worker".to_owned())]),
         "{}",
         answer.1
-    );
-}
-
-#[test]
-fn leaves_a_gone_agent_s_own_task_to_the_human_who_opens_it_and_a_running_one_s_to_it() {
-    let f = fixture();
-    let own = |key: &str| {
-        let body = json!({ "idempotencyKey": key, "title": "T", "brief": "b" });
-        let made = create_as(&f, Some(&f.to), &body);
-        made.1["taskId"].as_str().unwrap().to_owned()
-    };
-    let (first, second) = (own("o1"), own("o2"));
-    done(&f, &first);
-    done(&f, &second);
-    let kept = reopen_as(&f, None, &first, "r1", json!({}));
-    done(&f, &first);
-    f.set_state(&f.to.clone(), "closed");
-    let taken = reopen_as(&f, None, &second, "r2", json!({}));
-    assert_eq!((kept.0, taken.0), (200, 200), "{} {}", kept.1, taken.1);
-    assert_eq!(
-        (row(&f, &first).1, row(&f, &second).1),
-        (Some(f.to.as_str().to_owned()), None)
     );
 }
 
@@ -315,7 +269,7 @@ fn gives_it_to_the_last_agent_on_it_in_the_role_that_one_last_had() {
     assert_eq!(second.1["role"], "lead", "{}", second.1);
     assert_eq!(
         (on(&f, &task), on(&f, &other)),
-        (Vec::new(), vec![(f.peer.clone(), "lead".to_owned(), None)])
+        (Vec::new(), vec![(f.peer.clone(), "lead".to_owned())])
     );
 }
 
@@ -372,7 +326,7 @@ fn tells_the_owner_of_a_task_the_human_opens_that_nobody_is_on_it() {
     assert_eq!(
         (bodies(&f)[before..].to_vec(), row(&f, &sub).1),
         (
-            vec![owner_opened_mail(&named(&f, &sub), None)],
+            vec![opened_again_mail(&named(&f, &sub), None)],
             Some(f.to.as_str().to_owned())
         )
     );
@@ -396,7 +350,7 @@ fn gives_an_open_task_nobody_is_on_back_to_its_agent_and_says_how_to_start_one_w
         (back.0, now, left, events(&f)),
         (
             200,
-            vec![(f.to.clone(), "worker".to_owned(), None)],
+            vec![(f.to.clone(), "worker".to_owned())],
             (
                 409,
                 format!(
@@ -424,7 +378,7 @@ fn gives_a_task_held_under_a_role_s_former_name_under_the_name_it_has_now() {
     done(&f, &task);
     let answer = reopen_as(&f, None, &task, "r", json!({}));
     assert_eq!(answer.0, 200, "{}", answer.1);
-    assert_eq!(on(&f, &task), [(f.to.clone(), "lead".to_owned(), None)]);
+    assert_eq!(on(&f, &task), [(f.to.clone(), "lead".to_owned())]);
 }
 
 #[test]
@@ -479,7 +433,7 @@ fn gives_a_task_held_in_a_role_nothing_defines_now_as_a_worker_s_and_answers_so(
         (
             200,
             &json!("worker"),
-            vec![(f.to.clone(), "worker".to_owned(), None)]
+            vec![(f.to.clone(), "worker".to_owned())]
         )
     );
 }
@@ -501,23 +455,6 @@ fn opens_a_task_with_nobody_on_it_when_the_agent_last_on_it_has_another() {
             on(&f, &other).len()
         ),
         (200, None, TaskState::Open, Vec::new(), 1)
-    );
-}
-
-#[test]
-fn opens_a_task_with_nobody_on_it_when_its_agent_lacks_what_its_role_needs_now() {
-    let f = fixture();
-    let task = made(&f, "c", "b");
-    granted_id(&assign_as(&f, None, &task, "a", f.to.as_str(), "lead"));
-    done(&f, &task);
-    let id = f.to.as_str().to_owned();
-    sql(&f, move |db| {
-        db.execute("UPDATE agent_sessions SET project = '' WHERE id = ?", [&id])
-    });
-    let answer = reopen_as(&f, None, &task, "r", json!({}));
-    assert_eq!(
-        (answer.0, f.detail(&task).state, on(&f, &task)),
-        (200, TaskState::Open, Vec::new())
     );
 }
 
@@ -608,27 +545,25 @@ fn refuses_to_open_a_part_of_a_finished_task_whoever_asks() {
 }
 
 #[test]
-fn gives_a_gone_agent_s_part_to_the_agent_that_opens_it_and_a_running_one_s_and_the_human_s_not() {
+fn leaves_a_task_its_maker_s_whoever_opens_it_again_and_once_its_maker_is_gone() {
     let f = fixture();
     let (_, _, sub) = done_under_a_lead(&f);
     let next = f.launched_alone("next");
     let human = made(&f, "h", "b");
     done(&f, &human);
-    let mut owners = Vec::new();
-    for (key, task) in [("r1", &sub), ("r2", &human)] {
-        let answer = reopen_as(&f, Some(&next), task, key, json!({}));
+    let mut makers = Vec::new();
+    for (key, by, task) in [("r1", Some(&next), &sub), ("r2", Some(&next), &human)] {
+        let answer = reopen_as(&f, by, task, key, json!({}));
         assert_eq!(answer.0, 200, "{}", answer.1);
-        owners.push(row(&f, task).1);
+        makers.push(row(&f, task).1);
     }
     done(&f, &sub);
     f.set_state(&f.to.clone(), "closed");
-    let answer = reopen_as(&f, Some(&next), &sub, "r3", json!({}));
+    let answer = reopen_as(&f, None, &sub, "r3", json!({}));
     assert_eq!(answer.0, 200, "{}", answer.1);
-    owners.push(row(&f, &sub).1);
-    assert_eq!(
-        owners,
-        [Some(f.to.to_string()), None, Some(next.to_string())]
-    );
+    makers.push(row(&f, &sub).1);
+    let lead = Some(f.to.to_string());
+    assert_eq!(makers, [lead.clone(), None, lead]);
 }
 
 #[test]

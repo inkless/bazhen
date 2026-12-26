@@ -4,8 +4,8 @@
 //! makes for an agent's verbs, and nothing else.
 //!
 //! Each tool is one verb of `AGENT_TOOLS`. Its arguments become the verb's own command line, given
-//! as they are and never parsed, so a value that reads like an option stays text, and no argument
-//! names a file, a directory or another daemon. The verb runs as the CLI runs it, and the tool's
+//! as they are and never parsed, so a value that reads like an option stays text. A start's `dir` says
+//! where the new agent works, as a person's does; no other argument names a file, a directory or another daemon. The verb runs as the CLI runs it, and the tool's
 //! answer is what the CLI would print. The server calls as the Codex thread the call names, as a
 //! command in that thread does, and serves one thread only: its agent's, whose id Bazhen gives it.
 //! It writes nothing but its answers once it has started.
@@ -26,7 +26,7 @@ use crate::args::Parsed;
 use crate::call::{CALL, Daemon, Failed};
 use crate::out::Out;
 use crate::{Exit, Handler, dispatch, paths, route, waits};
-use Kind::{Flag, Seconds, Task, Text};
+use Kind::{Flag, Folder, Seconds, Task, Text};
 
 pub(crate) const MCP_USAGE: &str = "usage:
   bazhen mcp [--permission-mode ask|auto|acceptEdits|plan|readOnly]
@@ -137,6 +137,8 @@ enum Kind {
     /// A task's id, which the verb puts in the path it calls.
     Task,
     Flag,
+    /// A folder's full path, as the server's own folder is not the agent's to go by.
+    Folder,
     /// Whole seconds a wait may take, at most `AGENT_TOOL_WAIT_MAX_S`.
     Seconds,
 }
@@ -184,8 +186,10 @@ const ROLE: &str = "the launched agent's role, one bazhen roles lists; worker un
 const LAUNCH: &str = "the harness of the new agent, as bazhen agents launch takes it";
 const LAUNCHER: &str = "the launcher in config.toml to start it through";
 const WORKTREE: &str = "give the agent a git worktree of its own, whatever its project says";
-const NO_WORKTREE: &str = "start the agent in your directory itself, not in a git worktree";
-const IN: &str = "the task whose worktree the agent starts in, one you own, as to review its work";
+const NO_WORKTREE: &str = "start the agent in the folder itself, not in a git worktree";
+const IN: &str = "the task whose worktree the agent starts in, as to review its work; without dir";
+const DIR: &str =
+    "the full path of the folder the agent starts in, any there is; yours unless given";
 const FROM: &str = "the task whose commit the agent's new worktree starts from; main unless given";
 const TIMEOUT: &str = "how long to wait, in whole seconds; 60 unless given";
 
@@ -271,6 +275,7 @@ const SPECS: [(&str, &str, &[Param], &[&str]); 20] = [
             option("launch", Text, false, LAUNCH),
             option("launcher", Text, false, LAUNCHER),
             option("role", Text, false, ROLE),
+            option("dir", Folder, false, DIR),
             option("worktree", Flag, false, WORKTREE),
             option("no-worktree", Flag, false, NO_WORKTREE),
             option("in", Task, false, IN),
@@ -287,6 +292,7 @@ const SPECS: [(&str, &str, &[Param], &[&str]); 20] = [
             option("launch", Text, true, LAUNCH),
             option("launcher", Text, false, LAUNCHER),
             option("role", Text, false, ROLE),
+            option("dir", Folder, false, DIR),
             option("worktree", Flag, false, WORKTREE),
             option("no-worktree", Flag, false, NO_WORKTREE),
             option("in", Task, false, IN),
@@ -300,7 +306,12 @@ const SPECS: [(&str, &str, &[Param], &[&str]); 20] = [
         &[
             word("task", Task, false, "the task's id"),
             option("note", Text, false, "a note on how it ended"),
-            option("cascade", Flag, false, "end its subtasks too"),
+            option(
+                "cascade",
+                Flag,
+                false,
+                "cancel its open subtasks too; without it they stay open",
+            ),
         ],
         &[],
     ),
@@ -310,7 +321,12 @@ const SPECS: [(&str, &str, &[Param], &[&str]); 20] = [
         &[
             word("task", Task, true, "the task's id"),
             option("note", Text, false, "a note on why"),
-            option("cascade", Flag, false, "cancel its subtasks too"),
+            option(
+                "cascade",
+                Flag,
+                false,
+                "cancel its open subtasks too; without it they stay open",
+            ),
         ],
         &[],
     ),
@@ -438,7 +454,7 @@ fn listed(tool: &AgentTool) -> Value {
                     "maximum": AGENT_TOOL_WAIT_MAX_S,
                     "description": p.about,
                 }),
-                Kind::Text | Kind::Task => {
+                Kind::Text | Kind::Task | Kind::Folder => {
                     json!({ "type": "string", "description": p.about })
                 }
             };
@@ -522,6 +538,14 @@ fn argument(p: &Param, value: &Value) -> Result<Given, String> {
             .map(|s| Given::Text(s.to_string()))
             .ok_or_else(|| format!("is whole seconds from 1 to {AGENT_TOOL_WAIT_MAX_S}")),
         Kind::Text => text(value).map(Given::Text),
+        Kind::Folder => {
+            let given = text(value)?;
+            if given.starts_with('/') || given.starts_with('~') {
+                Ok(Given::Text(given))
+            } else {
+                Err(format!("is a folder's full path, not {given}"))
+            }
+        }
         Kind::Task => {
             let given = text(value)?;
             if Named::<kind::Task>::parse(&given).is_some() {
@@ -867,7 +891,7 @@ mod tests {
 
     /// The command-line options that name a file, a directory or another daemon. No tool gives
     /// one: the server runs outside Codex's sandbox.
-    const UNOFFERED: [&str; 5] = ["file", "brief-file", "dir", "home", "port"];
+    const UNOFFERED: [&str; 4] = ["file", "brief-file", "home", "port"];
 
     const TASK: &str = "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d";
     const ASGN: &str = "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d";
@@ -888,12 +912,15 @@ mod tests {
     }
 
     #[test]
-    fn no_tool_takes_a_file_a_directory_or_another_daemon() {
+    fn no_tool_takes_a_file_or_another_daemon_and_only_a_start_takes_a_folder() {
         let pathlike = ["file", "path", "dir", "home", "cwd", "port", "socket"];
         for t in &AGENT_TOOLS {
             let listed = listed(t);
             let properties = listed["inputSchema"]["properties"].as_object().unwrap();
             for name in properties.keys() {
+                if name == "dir" && ["tasks_create", "tasks_start"].contains(&t.name) {
+                    continue;
+                }
                 assert!(
                     !pathlike.iter().any(|p| name.contains(p)),
                     "{} takes {name}",
@@ -937,6 +964,7 @@ mod tests {
             Kind::Seconds => json!(5),
             Kind::Task => json!(TASK),
             Kind::Text => json!("x"),
+            Kind::Folder => json!("/"),
         };
         for t in &AGENT_TOOLS {
             let arguments: Map<String, Value> = spec(t.name)
@@ -987,7 +1015,7 @@ mod tests {
             ),
             (
                 "tasks_start",
-                json!({ "task": TASK, "launch": "codex", "dir": "/" }),
+                json!({ "task": TASK, "launch": "codex", "home": "/" }),
             ),
             ("agents_list", json!({ "home": "/" })),
             (
@@ -999,6 +1027,25 @@ mod tests {
             let refused = line(name, &arguments).unwrap_err();
             assert!(refused.contains("takes no argument"), "{name}: {refused}");
         }
+    }
+
+    #[test]
+    fn a_start_takes_a_folder_by_its_full_path_only() {
+        let folder = |dir: &str| {
+            line(
+                "tasks_start",
+                &json!({ "task": TASK, "launch": "codex", "dir": dir }),
+            )
+            .map(|parsed| parsed.value("dir").map(str::to_owned))
+        };
+        assert_eq!(
+            ["/srv/lark", "~/lark", "../lark"].map(folder),
+            [
+                Ok(Some("/srv/lark".to_owned())),
+                Ok(Some("~/lark".to_owned())),
+                Err("dir: is a folder's full path, not ../lark".to_owned()),
+            ]
+        );
     }
 
     #[test]

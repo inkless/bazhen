@@ -20,8 +20,9 @@ use rusqlite::types::ValueRef;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
 
-use super::task_events::{AssignmentChange, TaskChange, change_assignment, change_task};
+use super::task_events::{TaskChange, change_task, grant_assignment};
 use super::tasks::record_created;
+use crate::testing::end_assignment;
 use crate::testing::{acting, daemon, latest_event, on_store, system};
 
 /// The layer's tables, each with the columns it keeps since the fixture was frozen and the
@@ -32,6 +33,7 @@ const TABLES: &[(&str, &[&str], &[&str])] = &[
         &[
             "created_by",
             "finished_at",
+            "finished_by",
             "project",
             "put_off",
             "short_number",
@@ -47,16 +49,24 @@ const TABLES: &[(&str, &[&str], &[&str])] = &[
     ),
 ];
 
-/// What the layer no longer keeps of a note, by its one name as a column of `task_notes` and a key
-/// of `task.noted`. The fixture has it, so its test sets it aside there, once it has seen it.
-const NOTE_DROPPED: &str = "handoff";
+/// What the layer no longer keeps, by the table whose rows, or the event whose payload, had it. The
+/// fixture has each, so its test sets it aside there, once it has seen it.
+const DROPPED: &[(&str, &[&str])] = &[
+    ("tasks", &["owner_agent_id", "delegated_from"]),
+    ("task_notes", &["handoff"]),
+    ("assignments", &["parent_assignment_id"]),
+    ("task.created", &["ownerAgentId", "delegatedFrom"]),
+    ("task.noted", &["handoff"]),
+    ("assignment.granted", &["parentAssignmentId"]),
+];
 
-/// Takes what the layer no longer keeps from `note`, a row or a payload of the fixture's.
-fn drop_from_note(note: &mut Map<String, Value>) {
-    assert!(
-        note.remove(NOTE_DROPPED).is_some(),
-        "a note's {NOTE_DROPPED}"
-    );
+/// Takes what the layer no longer keeps from `had`, a row of the table `of` or a payload of the
+/// event `of`, both the fixture's.
+fn drop_from(of: &str, had: &mut Map<String, Value>) {
+    let dropped = DROPPED.iter().find(|(kept, _)| *kept == of);
+    for name in dropped.map_or(&[][..], |(_, names)| names) {
+        assert!(had.remove(*name).is_some(), "{of}'s {name}");
+    }
 }
 
 fn fixture() -> Value {
@@ -89,7 +99,12 @@ fn take(daemon: &Daemon, step: &Value) -> Result<u64, AppendError> {
             let maker = if actor == "user" { "human" } else { &actor };
             record_created(tx, &id, &decode(&payload), maker, None).map(|(event, _)| event)
         }
-        "task.finished" => change_task(tx, &entity, None, &TaskChange::Finished(decode(&payload))),
+        "task.finished" => change_task(
+            tx,
+            &entity,
+            author.as_ref(),
+            &TaskChange::Finished(decode(&payload)),
+        ),
         // Only a daemon before this one moved a task to another owner.
         "task.owner_changed" => {
             let event = tx
@@ -100,14 +115,8 @@ fn take(daemon: &Daemon, step: &Value) -> Result<u64, AppendError> {
                 })?
                 .id;
             tx.execute(
-                "UPDATE tasks SET owner_agent_id = ?, delegated_from = ?, updated_event_id = ?
-                 WHERE id = ?",
-                (
-                    payload["ownerAgentId"].as_str(),
-                    payload["delegatedFrom"].as_str(),
-                    i64::try_from(event).unwrap(),
-                    &entity,
-                ),
+                "UPDATE tasks SET updated_event_id = ? WHERE id = ?",
+                (i64::try_from(event).unwrap(), &entity),
             )?;
             Ok(event)
         }
@@ -117,12 +126,8 @@ fn take(daemon: &Daemon, step: &Value) -> Result<u64, AppendError> {
             author.as_ref(),
             &TaskChange::Noted(decode(&payload)),
         ),
-        "assignment.granted" => {
-            change_assignment(tx, &entity, &AssignmentChange::Granted(decode(&payload)))
-        }
-        "assignment.ended" => {
-            change_assignment(tx, &entity, &AssignmentChange::Ended(decode(&payload)))
-        }
+        "assignment.granted" => grant_assignment(tx, &entity, &decode(&payload)),
+        "assignment.ended" => end_assignment(tx, &entity, payload["reason"].as_str().unwrap()),
         other => panic!("no event {other} of the layer's"),
     };
     let written = match step["actor"].as_str().unwrap() {
@@ -200,24 +205,42 @@ fn close(daemon: &Daemon, agent: &str, closed: u64) {
         .unwrap();
 }
 
-/// Ends the assignments granted, however deep, under one that event `event` ended, as the daemon the
-/// fixture was frozen from did. This one leaves them.
-fn end_under(daemon: &Daemon, event: u64) {
+/// Each assignment of the fixture's that was granted under another, and that other, as JSON.
+fn granted_under(fixture: &Value) -> String {
+    let steps = fixture["steps"].as_array().unwrap().iter();
+    let pairs: Vec<Value> = steps
+        .filter(|step| step["type"] == "assignment.granted")
+        .map(|step| {
+            [&step["entityId"], &step["payload"]["parentAssignmentId"]]
+                .into_iter()
+                .cloned()
+                .collect()
+        })
+        .collect();
+    Value::from(pairs).to_string()
+}
+
+/// Ends the assignments granted, however deep, under one that event `event` ended, by `under`
+/// ([`granted_under`]), as the daemon the fixture was frozen from did. This one leaves them.
+fn end_under(daemon: &Daemon, event: u64, under: &str) {
     let event = i64::try_from(event).unwrap();
+    let under = under.to_owned();
     on_store(daemon, move |store| {
         store.write(|w| {
             w.connection().execute(
-                "WITH RECURSIVE work_under (id) AS (
-                   SELECT a.id FROM assignments a JOIN assignments p ON a.parent_assignment_id = p.id
+                "WITH RECURSIVE granted (id, parent) AS (
+                   SELECT value ->> 0, value ->> 1 FROM json_each(?2)
+                 ),
+                 work_under (id) AS (
+                   SELECT g.id FROM granted g JOIN assignments p ON g.parent = p.id
                      WHERE p.updated_event_id = ?1 AND p.state = 'ended'
                    UNION
-                   SELECT a.id FROM assignments a
-                     JOIN work_under ON a.parent_assignment_id = work_under.id
+                   SELECT g.id FROM granted g JOIN work_under ON g.parent = work_under.id
                  )
                  UPDATE assignments SET state = 'ended', end_reason = 'parent_ended',
                    updated_event_id = ?1
                  WHERE state = 'active' AND id IN (SELECT id FROM work_under)",
-                [event],
+                (event, &under),
             )
         })
     })
@@ -228,6 +251,7 @@ fn end_under(daemon: &Daemon, event: u64) {
 /// each step of the layer's how it went otherwise than in TypeScript.
 fn replay(daemon: &Daemon, fixture: &Value, base: u64) -> Vec<String> {
     let mut rows = fixture["tables"]["events"].as_array().unwrap().iter();
+    let under = granted_under(fixture);
     let mut wrong = Vec::new();
     for (i, step) in fixture["steps"].as_array().unwrap().iter().enumerate() {
         let kind = step["type"].as_str().unwrap();
@@ -242,7 +266,7 @@ fn replay(daemon: &Daemon, fixture: &Value, base: u64) -> Vec<String> {
                 if kind == "agent.closed" {
                     let id = row["id"].as_u64().unwrap() + base;
                     close(daemon, step["entityId"].as_str().unwrap(), id);
-                    end_under(daemon, id);
+                    end_under(daemon, id, &under);
                 }
             }
             continue;
@@ -251,7 +275,7 @@ fn replay(daemon: &Daemon, fixture: &Value, base: u64) -> Vec<String> {
         match (&got, refused) {
             (Ok(event), None) => {
                 rows.next().unwrap();
-                end_under(daemon, *event);
+                end_under(daemon, *event, &under);
             }
             (Err(AppendError::Refused { reason, .. }), Some(want)) if reason == want => {}
             (Ok(_), Some(want)) => wrong.push(format!(
@@ -304,6 +328,11 @@ fn table(daemon: &Daemon, name: &str, base: u64) -> Vec<Map<String, Value>> {
             for column in *since {
                 assert!(row.remove(*column).is_some(), "{name}.{column}");
             }
+            let unused = DROPPED.iter().find(|(kept, _)| *kept == name);
+            for column in unused.map_or(&[][..], |(_, names)| names) {
+                let left = row.remove(*column).unwrap_or_default();
+                assert!(left.is_null(), "{name}.{column} is written");
+            }
             for column in *events {
                 let id = row[*column].as_u64().unwrap();
                 row[*column] = (id - base).into();
@@ -347,8 +376,8 @@ fn takes_and_refuses_each_task_event_as_the_typescript_store_did_and_leaves_its_
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     for (name, ..) in TABLES {
         let mut want: Vec<Map<String, Value>> = decode(&fixture["tables"][*name]);
-        if *name == "task_notes" {
-            want.iter_mut().for_each(drop_from_note);
+        for row in &mut want {
+            drop_from(name, row);
         }
         assert_eq!(table(&daemon, name, base), want, "the rows of {name}");
     }
@@ -366,9 +395,8 @@ fn takes_and_refuses_each_task_event_as_the_typescript_store_did_and_leaves_its_
                 row["actor"] = "human".into();
             }
             row["payload"] = serde_json::from_str(row["payload"].as_str().unwrap()).unwrap();
-            if row["type"] == "task.noted" {
-                drop_from_note(row["payload"].as_object_mut().unwrap());
-            }
+            let kind = row["type"].as_str().unwrap().to_owned();
+            drop_from(&kind, row["payload"].as_object_mut().unwrap());
             row
         })
         .collect();
@@ -398,19 +426,33 @@ fn adds_to_v1_state_the_tasks_and_assignments_the_typescript_store_snapshotted_o
     let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../packages/protocol/fixtures/agents/snapshot.json");
     let want: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
-    let want = &want["snapshot"];
-    // The short id is the layer's own since the fixture was frozen.
-    let short: Vec<Option<Value>> = state["tasks"]
+    let mut want = want["snapshot"].clone();
+    for (section, dropped) in [
+        ("tasks", "ownerAgentId"),
+        ("assignments", "parentAssignmentId"),
+    ] {
+        for row in want[section].as_array_mut().unwrap() {
+            let row = row.as_object_mut().unwrap();
+            assert!(row.remove(dropped).is_some(), "{section}'s {dropped}");
+        }
+    }
+    // The short id and who made it are the layer's own since the fixture was frozen.
+    let since: Vec<[Option<Value>; 2]> = state["tasks"]
         .as_array_mut()
         .unwrap()
         .iter_mut()
-        .map(|task| task.as_object_mut().unwrap().remove("shortId"))
+        .map(|task| {
+            let task = task.as_object_mut().unwrap();
+            ["shortId", "createdBy"].map(|key| task.remove(key))
+        })
         .collect();
+    let lead = Value::from("agent_0190000000007000800000000000000b");
+    let made = [("T-1", Value::Null), ("PX-1", lead), ("T-2", Value::Null)];
     assert_eq!(
-        (status, short, &state["tasks"], &state["assignments"]),
+        (status, since, &state["tasks"], &state["assignments"]),
         (
             200,
-            ["T-1", "PX-1", "T-2"].map(|id| Some(id.into())).to_vec(),
+            made.map(|(id, by)| [Some(id.into()), Some(by)]).to_vec(),
             &want["tasks"],
             &want["assignments"]
         )
