@@ -91,7 +91,7 @@ jobs:
         env:
           PARTITION: ${{ matrix.partition }}
           CARGO_BUILD_JOBS: 2
-        run: make test-rust-all ARGS="says_how_a_cut_off_fetch_went"
+        run: make test-rust-all ARGS="worktrees::tests"
       # Each test's time in this slice. A leg whose tests passed must have written it; one whose
       # build failed has none to keep.
       - name: Check the tests wrote their times
