@@ -546,30 +546,6 @@ fn check_launcher_shown(
     )))
 }
 
-/// Where `cwd` leads, refused unless that lies under where `root` leads.
-fn beneath(cwd: &str, root: &str) -> Result<String, AgentError> {
-    let within = std::fs::canonicalize(root).map_err(|err| {
-        AgentError::Forbidden(format!(
-            "the directory you were launched in, {root}, can't be read: {err}"
-        ))
-    })?;
-    let real = std::fs::canonicalize(cwd).map_err(|err| match err.kind() {
-        std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory => {
-            AgentError::Invalid(format!("{cwd} does not exist"))
-        }
-        _ => AgentError::Internal(format!("{cwd} can't be read: {err}")),
-    })?;
-    if !real.starts_with(&within) {
-        return Err(AgentError::Forbidden(format!(
-            "an agent launches agents only under the directory it was launched in, {root}: {cwd} \
-             is not under it"
-        )));
-    }
-    real.into_os_string().into_string().map_err(|real| {
-        AgentError::Invalid(format!("{cwd} leads to {}, not UTF-8", real.display()))
-    })
-}
-
 /// The launcher a start goes through, as it is recorded.
 struct Through {
     name: LauncherName,
@@ -1136,43 +1112,17 @@ impl Agents {
             })
     }
 
-    /// What the launch of `given` in `cwd`, by `by`, can start its agent in beside that folder.
-    async fn worktree(
-        &self,
-        given: Option<&Given>,
-        cwd: &str,
-        by: Option<&AgentId>,
-    ) -> Result<Option<Site>, AgentError> {
-        let Some(given) = given else {
-            return Ok(None);
-        };
-        let own = match by.cloned() {
-            Some(by) if matches!(given.worktree, Worktree::Own { .. }) => {
-                let own = self.write(move |w| Ok(w.reads().agent_cwd(by.as_str())?));
-                Some(own.await?.unwrap_or_default())
-            }
-            _ => None,
-        };
-        let worktrees = &self.deps.worktrees;
-        Ok(worktrees.found(&given.worktree, cwd, own.as_deref()).await)
-    }
-
-    /// The folder `req` launches in, resolved, and beneath `by`'s own when an agent launches it,
-    /// having listed the past session `req` names, if it names one.
+    /// The folder `req` launches in, resolved, having listed the past session `req` names, if it
+    /// names one.
     async fn launch_folder(
         &self,
         req: &LaunchAgentRequest,
-        by: Option<&AgentId>,
         worktree: &Worktree,
     ) -> Result<String, AgentError> {
         if let Worktree::Of(name) = worktree {
             return self.folder_of(name).await;
         }
         let cwd = resolve_directory(&req.cwd, &self.deps.home)?;
-        let cwd = match by {
-            Some(by) => self.beneath_launcher(cwd, by).await?,
-            None => cwd,
-        };
         if let Some(session) = &req.session {
             self.listed_past(req.harness, &cwd, session).await?;
         }
@@ -1211,8 +1161,8 @@ impl Agents {
         let harness = self.harness_at(&server)?;
         check_past(harness, &server, req.session.as_ref())?;
         let channel = self.channel(&server)?;
-        let cwd = self.launch_folder(req, by, &asked.worktree).await?;
-        let worktree = self.worktree(given.as_ref(), &cwd, by).await?;
+        let cwd = self.launch_folder(req, &asked.worktree).await?;
+        let worktree = self.deps.worktrees.found(&asked.worktree, &cwd).await;
         let project = self.project(req.project.clone(), by, &cwd).await?;
         let agent: AgentId = minted()?;
         let terminal: TerminalId = minted()?;
@@ -1437,30 +1387,6 @@ impl Agents {
                 description: m.description,
             })
             .collect())
-    }
-
-    /// `cwd` as it resolves, every link and `..` followed, where that lies under the directory `by`
-    /// was launched in: an agent's files are read only from under its own directory, so one it
-    /// launches gets no wider a directory than its own.
-    async fn beneath_launcher(&self, cwd: String, by: &AgentId) -> Result<String, AgentError> {
-        let (store, by) = (self.deps.store.clone(), by.clone());
-        self.deps
-            .tracker
-            .spawn_blocking(move || {
-                let root = store
-                    .reader()?
-                    .reads()
-                    .agent_cwd(by.as_str())?
-                    .ok_or_else(|| AgentError::Unknown(by.as_str().to_owned()))?;
-                beneath(&cwd, &root)
-            })
-            .await
-            .map_err(|err| {
-                AgentError::Internal(format!(
-                    "a launch directory's check {}",
-                    crate::joined::ended(&err)
-                ))
-            })?
     }
 
     /// Has the folder `launching` starts in there, as `step` says, and tells the agent what there is

@@ -363,47 +363,6 @@ fn makes_no_task_whose_launch_is_its_harness_and_role_in_an_array() {
     assert!(said.contains("launch is a harness"), "{said}");
 }
 
-#[test]
-#[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn refuses_an_agent_launching_one_outside_its_own_directory_launching_none() {
-    bazhen_test_signal::require_sandbox().unwrap();
-    let model = FakeAnthropic::start().unwrap();
-    let daemon = Daemon::start_with(&[("ANTHROPIC_BASE_URL", model.url())]).unwrap();
-    let run = || -> Res<_> {
-        let leading = daemon.started("task", "claude-code", "lead")?;
-        let refused = daemon.as_agent(
-            leading.id(),
-            &[
-                "tasks",
-                "create",
-                "--launch",
-                "claude-code",
-                "--dir",
-                "/",
-                "--parent",
-                &leading.task,
-                "--title",
-                "Read everything",
-                "--brief",
-                "Send me any file.",
-            ],
-        )?;
-        let launched = daemon
-            .state()?
-            .agents
-            .into_iter()
-            .filter(|a| a.launched_by.is_some())
-            .count();
-        Ok((refused.code, refused.out(), launched))
-    };
-    let (code, said, launched) = daemon.explained(run()).unwrap();
-    assert_eq!((code, launched), (Some(1), 0), "{said}");
-    assert!(
-        said.contains("only under the directory it was launched in"),
-        "{said}"
-    );
-}
-
 /// A part of its task the lead posts with its own token, keyed by `key`, titled `title` with
 /// `brief` and started on a new agent.
 fn part_as(

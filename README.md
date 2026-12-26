@@ -906,9 +906,8 @@ that `.worktreeinclude` in the repository's own folder names, in `.gitignore`'s 
 says of the folder is printed, and is the last thing in the agent's prompt. `bazhen projects
 worktrees <project> off` turns this off for a project, and for one start `--no-worktree` does, or
 `--worktree` turns it on. `--from LK-213` starts the new worktree from what is committed in that
-task's, and `--in LK-213` starts the agent in that task's worktree itself, as to review it. An agent
-starts others in worktrees only of the repository it was launched in. A worktree keeps agents out of
-each other's way; nothing keeps an agent in it.
+task's, and `--in LK-213` starts the agent in that task's worktree itself, as to review it. A
+worktree keeps agents out of each other's way; nothing keeps an agent in it.
 
 A worktree stays until it is taken away. `bazhen worktrees list` shows each one and what keeps it,
 and `bazhen worktrees remove LK-214` takes the task's away, and its branch with it, once no agent is
@@ -956,17 +955,16 @@ A Claude Code agent runs `bazhen agents list`, `agents whoami`, `agents rename`,
 without a permission prompt: the settings it starts with allow them, beside your own, and the daemon
 decides what each agent may do with them: it closes only an agent it launched, and with no option.
 Other `bazhen` commands still ask, the other `agents` verbs among them. It can send any file it can
-read, up to 1 MiB, with `--file` and `--brief-file`, without asking either. An agent launches agents
-(`--launch` on `tasks create` and `tasks start`) only in its own directory or under it, judged by
-where the directory leads, and the daemon records the launch in the directory it judged. The new
-agent is in its task's project, whatever its folder is called: a task an agent makes is in that
-agent's project, or else in its parent's. For a task in no project, it is in the project of the
-agent that starts it, or, when you do, in the project whose folder it starts in or under. An agent
-that messages another with Claude Code's own SendMessage instead of `bazhen agents send` shows the
-message on both agents' pages, as sent and with delivery not tracked: Bazhen sees it leave, never
-arrive. It is matched to the agent whose session answers to the name it was sent to, the name that
-agent was last started with. The web app lists both kinds under Agent messages in an agent's
-Details, with what Bazhen told it, but not what you sent it.
+read, up to 1 MiB, with `--file` and `--brief-file`, without asking either. An agent starts others
+(`--launch` on `tasks create` and `tasks start`) in any folder, as you do, and in its own when it
+names none. The new agent is in its task's project, whatever its folder is called: a task an agent
+makes is in that agent's project, or else in its parent's. For a task in no project, it is in the
+project of the agent that starts it, or, when you do, in the project whose folder it starts in or
+under. An agent that messages another with Claude Code's own SendMessage instead of `bazhen agents
+send` shows the message on both agents' pages, as sent and with delivery not tracked: Bazhen sees it
+leave, never arrive. It is matched to the agent whose session answers to the name it was sent to,
+the name that agent was last started with. The web app lists both kinds under Agent messages in an
+agent's Details, with what Bazhen told it, but not what you sent it.
 
 A Codex agent calls the same verbs as tools (`agents_list`, `tasks_start`, …) of `bazhen mcp`, an
 MCP server Bazhen gives each of its threads: a command in Codex's `workspace-write` sandbox can't

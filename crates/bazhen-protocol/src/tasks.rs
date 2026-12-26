@@ -490,9 +490,8 @@ pub struct Launch {
     /// Its role on the task, and the one it is launched in.
     #[serde(default)]
     pub role: Role,
-    /// Where the agent starts. One an agent starts runs in that agent's own directory or one under
-    /// it, judged by where it leads, and is refused (403) anywhere else; without it, in that
-    /// agent's own. A person's start names it.
+    /// Where the agent starts; without it, one an agent starts runs in that agent's own directory.
+    /// A person's start names it.
     #[serde(
         default,
         deserialize_with = "crate::nullable::optional",
