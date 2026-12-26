@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
 import { act, createElement } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { wireId } from "../../subjects/subjects.fixture.ts";
 import { NOW, ago } from "../fleet/fleet.fixture.ts";
 import { mounted } from "../needs-you/needs.fixture.ts";
 import { fileAt } from "../task-files/task-files.fixture.ts";
+import { press } from "./forms.fixture.ts";
 import { TaskPage, type TaskPageProps } from "./TaskPage.tsx";
 import {
   holderRow,
@@ -20,7 +21,10 @@ import {
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const { mount, unmount } = mounted();
-afterEach(unmount);
+afterEach(() => {
+  unmount();
+  vi.restoreAllMocks();
+});
 
 const LARK = pageAgent(wireId("agent", 1), { label: "@lark-1", needsYou: true });
 
@@ -30,7 +34,7 @@ function page(
   task: TaskPageProps["task"],
   { size = "large", ...around }: Around = { agents: [LARK] },
 ) {
-  const { element, render, host } = mount();
+  const { element, render, host, fake } = mount();
   render(createElement(TaskPage, { task, size, ...around, now: NOW }));
   const texts = (selector: string) =>
     [...element.querySelectorAll(selector)].map((e) => e.textContent ?? "");
@@ -56,8 +60,18 @@ function page(
         (e) => e.getAttribute("aria-label") ?? e.querySelector("h2")?.textContent ?? e.textContent,
       ),
     ]);
-  return { element, host, texts, section, order };
+  return { element, host, fake, texts, section, order };
 }
+
+/** The task's folder with a file at each of `paths`. */
+const listed = (...paths: string[]) => ({
+  status: "ready" as const,
+  data: { files: paths.map((path) => fileAt(path)), more: false },
+});
+
+/** The files the page asked for, in the order it did. */
+const filesRead = ({ sent }: ReturnType<typeof mount>["fake"]) =>
+  sent.flatMap((each) => (each.type === "file" ? [each.path] : []));
 
 const agentPath = (n: number) => `/agents/${wireId("agent", n)}`;
 const address = (n: number) => linkRow(n).address;
@@ -79,12 +93,82 @@ const COMMANDS = {
   onReopen: () => {},
 };
 
+/** How a brief that is a table of so many rows shows. */
+const tableOf = (rows: number) => {
+  const brief = `|a|\n|-|\n${"|b|\n".repeat(rows)}`;
+  const { element, section } = page(readTask({ card: { brief } }));
+  const isAsWritten = section("What was asked for").says[0] === brief;
+  return { tables: element.querySelectorAll("table").length, isAsWritten };
+};
+
 describe("TaskPage", () => {
-  it("shows a brief as it was written, its markup as text", () => {
-    const brief = "First.\n\n<b>Then</b> **this**.";
-    const { section, element } = page(readTask({ card: { brief } }));
-    expect(section("What was asked for").says).toEqual([brief]);
-    expect(element.querySelector("b")).toBeNull();
+  it("draws a brief, a finish note and a note as Markdown, each line its own and HTML as text", () => {
+    const text = "# Goal\nOne\ntwo **now**\n\n<b>x</b>";
+    const { element } = page(
+      readTask({
+        card: { brief: text, note: `${text} 2`, state: "done" },
+        notes: [noteRow(1, { text: `${text} 3` })],
+      }),
+    );
+    const drawn = [...element.querySelectorAll(".md")].map((e) =>
+      e.innerHTML.replaceAll(/ (?:id|tabindex)="[^"]*"/g, ""),
+    );
+    const html =
+      '<h3 data-level="1">Goal</h3><p>One<br>two <strong>now</strong></p>' +
+      "<p>&lt;b&gt;x&lt;/b&gt;";
+    expect(drawn).toEqual([`${html} 2</p>`, `${html}</p>`, `${html} 3</p>`]);
+  });
+
+  it("draws a table, and shows one that is too much to draw as it is written", () => {
+    expect([tableOf(2), tableOf(30_000)]).toEqual([
+      { tables: 1, isAsWritten: false },
+      { tables: 0, isAsWritten: true },
+    ]);
+  });
+
+  it("leads from a text to a file of the task's folder, and to a heading of the same text", () => {
+    const text = "# To do\n\n[plan](plan.md), [gone](gone.md), [up](#to-do)";
+    const files = listed("plan.md");
+    const { element } = page(
+      readTask({ card: { shortId: "LK-214", brief: text }, notes: [noteRow(1, { text })] }),
+      { files },
+    );
+    const links = [...element.querySelectorAll(".md a")].map((a) => a.getAttribute("href"));
+    expect(links).toEqual(["/tasks/LK-214/files/plan.md", "/tasks/LK-214/files/plan.md"]);
+    act(() => element.querySelector<HTMLElement>(".task-note .md-link")?.click());
+    expect(document.activeElement).toBe(element.querySelector(".task-note h3"));
+  });
+
+  it("folds the long brief of the next task, though the one before was opened", async () => {
+    vi.spyOn(Element.prototype, "scrollHeight", "get").mockReturnValue(900);
+    const { element, render } = mount();
+    const isOpen = (n: number) => {
+      render(
+        createElement(TaskPage, {
+          task: readTask({ card: { id: wireId("task", n) } }),
+          size: "large",
+          now: NOW,
+        }),
+      );
+      return element.querySelector(".task-fold[data-open]") !== null;
+    };
+    isOpen(1);
+    await press("Show all of it");
+    expect([isOpen(1), isOpen(2)]).toEqual([true, false]);
+  });
+
+  it("reads a picture of the task's folder once, however many of its texts show it", async () => {
+    const text = "![the page](files/page.png)";
+    const files = listed("files/page.png", "files/other.png");
+    const { fake } = page(
+      readTask({
+        card: { brief: text, note: `Done. ${text}`, state: "done" },
+        notes: [noteRow(1, { text: `See ${text}` })],
+      }),
+      { files },
+    );
+    await act(async () => {});
+    expect(filesRead(fake)).toEqual(["/v1/files/tasks/LK-214/files/page.png"]);
   });
 
   it("lists the files in its folder, each opening in the reader, and says there may be more", () => {
@@ -430,16 +514,13 @@ describe("TaskPage", () => {
   it("says who wrote each note, in what role, which hands it over, and how long ago", () => {
     const { texts } = page(
       readTask({
-        notes: [
-          noteRow(1, { agentId: LARK.id, role: "worker", text: "Over\nto you." }),
-          noteRow(2),
-        ],
+        notes: [noteRow(1, { agentId: LARK.id, role: "worker", text: "Over to you." }), noteRow(2)],
       }),
     );
-    expect([texts(".task-note-who"), texts(".task-age"), texts(".task-note .task-text")]).toEqual([
+    expect([texts(".task-note-who"), texts(".task-age"), texts(".task-note .md")]).toEqual([
       ["agent @lark-1 worker", "You"],
       ["1m", "2m"],
-      ["Over\nto you.", "Note 2"],
+      ["Over to you.", "Note 2"],
     ]);
   });
 

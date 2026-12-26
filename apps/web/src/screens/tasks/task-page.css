@@ -367,7 +367,7 @@ div.task-facts-line {
   min-inline-size: 0;
 }
 
-/* What a person or an agent wrote, as they wrote it: its line breaks kept, and never as markup. */
+/* A text that is too much to draw, as it is written. */
 .task-text {
   color: var(--color-text);
   font: var(--typography-body-prose);
@@ -392,8 +392,27 @@ div.task-facts-line {
   border-block-start: var(--stroke-hairline) solid var(--color-border);
 }
 
-.task-note > p {
+.task-note > :not(.task-age) {
   grid-column: 2;
+  min-inline-size: 0;
+}
+
+/* A list in a note starts as any other does, though the notes are a list themselves. */
+.task-notes ul {
+  list-style-type: disc;
+}
+
+.task-notes ul ul {
+  list-style-type: circle;
+}
+
+.task-notes ul ul ul {
+  list-style-type: square;
+}
+
+/* The room around a text is its section's. */
+.task-page .md > :last-child {
+  margin-block-end: 0;
 }
 
 .task-note-who b {

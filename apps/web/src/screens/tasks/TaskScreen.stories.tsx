@@ -3,7 +3,7 @@ import { useSizeClass } from "../../shell/size.ts";
 import { type Serve, wireId } from "../../subjects/subjects.fixture.ts";
 import { FakeApp } from "../app.fixture.tsx";
 import { NOW, ago, fleetBody, wireAgent } from "../fleet/fleet.fixture.ts";
-import { fileAt, holding } from "../task-files/task-files.fixture.ts";
+import { PICTURE, fileAt, holding } from "../task-files/task-files.fixture.ts";
 import { taken } from "./forms.fixture.ts";
 import { TaskScreen } from "./TaskScreen.tsx";
 import {
@@ -94,11 +94,13 @@ const FULL = readTask({
   ],
 });
 
+const PAGE_BEFORE = "files/what-the-page-looked-like-before-the-merge-step.png";
+
 const FILES = [
   fileAt("plan.md", { modifiedAt: ago(240) }),
   fileAt("notes.md", { bytes: 6_540 }),
   fileAt("handoff.md", { bytes: 3_080 }),
-  fileAt("files/what-the-page-looked-like-before-the-merge-step.png", { bytes: 217_000 }),
+  fileAt(PAGE_BEFORE, { bytes: 217_000 }),
   fileAt("scratch/run.log", { bytes: 1_468_006, modifiedAt: ago(10_800) }),
 ];
 
@@ -117,6 +119,59 @@ const FEW = readTask({
 /** One nobody is on yet, with one of each thing, that waits for another task. */
 export const Few = () => (
   <Shown task={{ body: taskBody(FEW) }} id="LK-219" answer={holding(FILES.slice(0, 1), {})} />
+);
+
+const LONG = `Two windows can have the same note open. When both save, the second one wins, and whoever typed in the first loses it. Nothing says so until a reload.
+
+## What should happen
+
+- Edits from both windows are merged as they arrive, paragraph by paragraph.
+- If both changed the **same** paragraph, the later one stays, and the earlier one is kept under it, marked, until someone picks.
+- The cursor stays where it was. No reload, and no dialog while typing.
+
+## How to know it works
+
+1. Open one note in two windows and type in both for a minute, offline and online.
+2. Every word is in both windows within two seconds of the last key.
+3. \`make replay\` gives the same note from the same edits, in any order.
+
+## Where to look
+
+The save queue in \`sync/queue.ts\` already keeps edits in order. The merge belongs behind it, not before it. [The plan](plan.md) has the steps.
+
+![The page before the merge step](files/what-the-page-looked-like-before-the-merge-step.png)
+
+\`\`\`ts
+queue.on("edit", (edit) => note.merge(edit));
+\`\`\`
+
+| Paragraph changed in | Is kept       |
+| -------------------- | ------------- |
+| one window           | as it is      |
+| both windows         | the later one |
+`;
+
+/** A long brief, folded, and a note drawn as its writer laid it out. */
+export const LongBrief = () => (
+  <Shown
+    task={{
+      body: taskBody(
+        readTask({
+          card: { shortId: "LK-214", stands: "held", brief: LONG, project: "lark" },
+          holders: [holderRow(1)],
+          notes: [
+            noteRow(1, {
+              agentId: wireId("agent", 1),
+              role: "worker",
+              text: "The merge step passes; see [the plan](plan.md).\n\n**Left to do**\n- [x] say which window won\n- [ ] the reload test, in `sync/reload.test.ts`\n\n```sh\nmake replay ARGS=two-windows\n```",
+            }),
+          ],
+        }),
+      ),
+    }}
+    id="LK-214"
+    answer={holding(FILES.slice(0, 4), { [PAGE_BEFORE]: PICTURE })}
+  />
 );
 
 /** One just made: nobody on it, no notes. */

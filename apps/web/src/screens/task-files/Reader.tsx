@@ -2,7 +2,7 @@ import { Button } from "@bazhen/web-ui/Button.tsx";
 import { ErrorState } from "@bazhen/web-ui/ErrorState.tsx";
 import { Icon } from "@bazhen/web-ui/Icon.tsx";
 import { Sheet } from "@bazhen/web-ui/Sheet.tsx";
-import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { RouteLink } from "../../shell/router.tsx";
 import { ScrollPane } from "../../shell/ScrollPane.tsx";
 import type { Route } from "../../shell/routes.ts";
@@ -12,6 +12,7 @@ import { FileKind, MORE } from "./FilesSection.tsx";
 import { kindOf, sizeOf } from "./files.ts";
 import { Markdown } from "./Markdown.tsx";
 import { Frame } from "./Frame.tsx";
+import { useHeadings } from "./headings.ts";
 import { type Heading, readMarkdown } from "./page.ts";
 import { Picture } from "./Picture.tsx";
 import { PicturesContext, marked, picturesOf, usePictures } from "./pictures.ts";
@@ -38,7 +39,6 @@ const NO_PICTURES: ReadonlyMap<string, number> = new Map();
  * its outline.
  */
 export function Reader({ task, list, file, read, now, problem = null }: ReaderProps) {
-  const id = useId();
   const { path, bytes, modifiedAt } = file;
   const text = "data" in read && read.data?.is === "text" ? read.data.text : undefined;
   const { shown } = kindOf(path);
@@ -61,15 +61,7 @@ export function Reader({ task, list, file, read, now, problem = null }: ReaderPr
     [frame, page, path],
   );
   const { pictures, areRead } = usePictures(list.files, wanted);
-  const idOf = useCallback((slug: string) => `${id}-${slug}`, [id]);
-  const goTo = useCallback(
-    (slug: string) => {
-      const heading = document.getElementById(idOf(slug));
-      heading?.focus({ preventScroll: true });
-      heading?.scrollIntoView();
-    },
-    [idOf],
-  );
+  const { idOf, goTo } = useHeadings();
   const routeTo = useCallback(
     (to: string): Route | undefined =>
       paths.has(to) ? { name: "task-file", id: task.id, path: to } : undefined,

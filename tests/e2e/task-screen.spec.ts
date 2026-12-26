@@ -18,7 +18,10 @@ test("opens a task from the board, and shows who takes it and what is noted as i
   await board.getByRole("link", { name: `${shortId} ${title}`, exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/tasks/${shortId}$`));
   const task = page.getByRole("article", { name: title });
-  await expect(task.getByText("It fails on Node 26.\nOnly in CI.")).toBeVisible();
+  await expect(task.getByText("It fails on Node 26.")).toHaveText(
+    "It fails on Node 26. Only in CI.",
+    { useInnerText: true },
+  );
   await expect(task.getByText("No one is on it.")).toBeVisible();
 
   await startOn(page, taskId, name);

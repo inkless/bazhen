@@ -43,12 +43,15 @@ function cellsIn(text: string): number {
 
 const isHeading = (token: Token): token is Tokens.Heading => token.type === "heading";
 
-/** The parts of `text`, or undefined where it is too long, too wide or too deep to be drawn. */
-export function readMarkdown(text: string): Page | undefined {
+/**
+ * The parts of `text`, or undefined where it is too long, too wide or too deep to be drawn. Each of
+ * its lines stays one where `areLinesKept`, as in a text written with no thought of Markdown.
+ */
+export function readMarkdown(text: string, { areLinesKept = false } = {}): Page | undefined {
   if (text.length > MOST_DRAWN || cellsIn(text) > MOST_CELLS) return undefined;
   let blocks: readonly Token[];
   try {
-    blocks = new Lexer({ gfm: true }).lex(text);
+    blocks = new Lexer({ gfm: true, breaks: areLinesKept }).lex(text);
   } catch (error) {
     // Lists or quotes within each other by the thousand.
     if (error instanceof RangeError) return undefined;

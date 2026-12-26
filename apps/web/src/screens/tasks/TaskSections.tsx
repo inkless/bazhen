@@ -16,9 +16,11 @@ import type {
 } from "../../subjects/task.ts";
 import { taskName } from "../../subjects/tasks.ts";
 import { ago, lampOf, since } from "../fleet/line.ts";
+import { Fold } from "./Fold.tsx";
 import { PageSection, Rows } from "./PageSection.tsx";
 import { STANDS, Word, chipOf } from "./stands.tsx";
 import type { ReadTask, TaskPageAgent } from "./TaskPage.tsx";
+import { Text } from "./Texts.tsx";
 
 /** The fleet's agents by id, or undefined while they can't be read. */
 type ById = ReadonlyMap<string, TaskPageAgent> | undefined;
@@ -52,7 +54,7 @@ export function Result({ task: { card, past }, agents, now }: Shown) {
           </>
         )}
       </p>
-      {card.note !== null && <p className="task-text">{card.note}</p>}
+      {card.note !== null && <Text>{card.note}</Text>}
       {card.noteCut && <Cut what="note" />}
     </section>
   );
@@ -174,8 +176,10 @@ function OutsideLink({ row, now }: { row: TaskLinkRow; now: number }) {
 export function Asked({ card }: { card: ReadTask["card"] }) {
   return (
     <PageSection title="What was asked for">
-      <p className="task-text">{card.brief}</p>
-      {card.briefCut && <Cut what="brief" />}
+      <Fold key={card.id}>
+        <Text>{card.brief}</Text>
+        {card.briefCut && <Cut what="brief" />}
+      </Fold>
     </PageSection>
   );
 }
@@ -310,7 +314,7 @@ function Note({ row, agents, now }: { row: TaskNoteRow; agents: ById; now: numbe
         {agentId === null ? <b>You</b> : <AgentLink id={agentId} agents={agents} />}
         {role !== null && ` ${role}`}
       </p>
-      <p className="task-text">{text}</p>
+      <Text>{text}</Text>
       {textCut && <Cut what="note" />}
     </div>
   );

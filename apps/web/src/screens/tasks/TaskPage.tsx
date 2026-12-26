@@ -26,6 +26,7 @@ import {
   Subtasks,
 } from "./TaskSections.tsx";
 import { chipOf } from "./stands.tsx";
+import { Texts } from "./Texts.tsx";
 import "./tasks.css";
 import "./task-page.css";
 
@@ -81,45 +82,47 @@ export function TaskPage({ task, size, agents, files, now, commands, children }:
   return (
     <article className="task-page" aria-labelledby={id} {...focus}>
       <Bar card={card}>{commands && <TaskActs task={task} commands={commands} />}</Bar>
-      {size === "large" ? (
-        <div className="task-page-room">
+      <Texts task={task} files={files}>
+        {size === "large" ? (
+          <div className="task-page-room">
+            <ScrollPane label="The task">
+              <div className="task-page-column">
+                {children}
+                {title}
+                {result}
+                {links}
+                {asked}
+                {notes}
+              </div>
+            </ScrollPane>
+            <ScrollPane label="About the task">
+              <div className="task-page-side">
+                <About task={task} now={now} />
+                {on}
+                {subtasks}
+                {folder}
+              </div>
+            </ScrollPane>
+          </div>
+        ) : (
           <ScrollPane label="The task">
             <div className="task-page-column">
               {children}
-              {title}
+              <div className="task-page-top">
+                {title}
+                <AboutLine task={task} now={now} />
+              </div>
               {result}
               {links}
+              {on}
               {asked}
               {notes}
-            </div>
-          </ScrollPane>
-          <ScrollPane label="About the task">
-            <div className="task-page-side">
-              <About task={task} now={now} />
-              {on}
               {subtasks}
               {folder}
             </div>
           </ScrollPane>
-        </div>
-      ) : (
-        <ScrollPane label="The task">
-          <div className="task-page-column">
-            {children}
-            <div className="task-page-top">
-              {title}
-              <AboutLine task={task} now={now} />
-            </div>
-            {result}
-            {links}
-            {on}
-            {asked}
-            {notes}
-            {subtasks}
-            {folder}
-          </div>
-        </ScrollPane>
-      )}
+        )}
+      </Texts>
     </article>
   );
 }
