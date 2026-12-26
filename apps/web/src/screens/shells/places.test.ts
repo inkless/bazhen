@@ -10,12 +10,12 @@ const project = (name: string, folder: string) => ({ name, folder });
 
 describe("otherPlaces", () => {
   it("lists home and a typed folder where nothing else is known, No project being no place", () => {
-    expect(listed([project("No project", "")], undefined, [])).toEqual(LAST);
+    expect(listed([project("No project", "")], undefined, [], null)).toEqual(LAST);
   });
 
   it("lists once a folder of two projects, or one written with a slash at its end", () => {
     const projects = [project("wren", "/src/wren"), project("wren docs", "/src/wren/")];
-    expect(listed(projects, "/src/larkspur", ["/src/larkspur/", "/src/wren", "/"])).toEqual([
+    expect(listed(projects, "/src/larkspur", ["/src/larkspur/", "/src/wren", "/"], null)).toEqual([
       "wren",
       "-",
       "/",
@@ -25,12 +25,17 @@ describe("otherPlaces", () => {
   });
 
   it("lists a home used last as Home folder alone", () => {
-    const used = ["/home/dev", "/Users/dev", "/root", "/home/dev/src"];
-    expect(listed([], undefined, used)).toEqual(["/home/dev/src", "-", ...LAST]);
+    const used = ["/data/dev/", "/data/dev/src", "/home/build"];
+    expect(listed([], undefined, used, "/data/dev")).toEqual([
+      "/data/dev/src",
+      "/home/build",
+      "-",
+      ...LAST,
+    ]);
   });
 
   it("lists the five folders used last", () => {
     const used = ["/1", "/2", "/3", "/4", "/5", "/6"];
-    expect(listed([], undefined, used)).toEqual(["/1", "/2", "/3", "/4", "/5", "-", ...LAST]);
+    expect(listed([], undefined, used, null)).toEqual(["/1", "/2", "/3", "/4", "/5", "-", ...LAST]);
   });
 });

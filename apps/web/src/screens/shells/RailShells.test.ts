@@ -2,7 +2,7 @@
 import { act, createElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { ProjectsProvider } from "../../shell/project.tsx";
-import { type Listed, rowsBody } from "../../shell/projects.fixture.ts";
+import { HOME, type Listed, rowsBody } from "../../shell/projects.fixture.ts";
 import { navigate } from "../../shell/router.tsx";
 import { mounted } from "../needs-you/needs.fixture.ts";
 import { keepLastRoom } from "../../terminal/last-room.ts";
@@ -203,10 +203,7 @@ describe("RailShells", () => {
   it("lists the other places a shell can open, each once", async () => {
     const { list, know, menu } = rail();
     list([]);
-    know(
-      [[1, "larkspur"], [2, "wren"], "none"],
-      ["/made/wren", "/srv", "/made/larkspur", "/home/dev"],
-    );
+    know([[1, "larkspur"], [2, "wren"], "none"], ["/made/wren", "/srv", "/made/larkspur", HOME]);
     expect(await menu()).toEqual(["wren · /made/wren", "/srv", "Home folder", "Other folder…"]);
   });
 

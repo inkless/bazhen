@@ -23,17 +23,16 @@ export function placeOf(id: string): { readonly place: Place } | null {
 
 const plain = (folder: string) => folder.replace(/(?<=.)\/+$/, "");
 
-/** A person's home by where systems keep them: the web isn't told which folder is home. */
-const isHome = (folder: string) => /^(?:\/home\/[^/]+|\/Users\/[^/]+|\/root)$/.test(folder);
-
 /**
  * Where else a shell can open than in `current`, New shell's own: the other projects, the folders
- * of `used` that are none of theirs, home, and one the person types. Each folder is listed once.
+ * of `used` that are none of theirs, home, and one the person types. Each folder is listed once,
+ * `home` only as Home folder.
  */
 export function otherPlaces(
   projects: readonly Pick<Project, "name" | "folder">[],
   current: Place,
   used: readonly string[],
+  home: string | null,
 ): readonly MenuEntry[] {
   const listed = new Set(current === undefined ? [] : [plain(current)]);
   const isNew = (folder: string) => {
@@ -43,7 +42,7 @@ export function otherPlaces(
     return true;
   };
   const made = projects.filter(({ folder }) => isNew(folder));
-  const recent = used.filter((folder) => !isHome(plain(folder)) && isNew(folder));
+  const recent = used.filter((folder) => plain(folder) !== home && isNew(folder));
   return [
     ...made.map(({ name, folder }) => ({ id: IN + folder, label: name, description: folder })),
     ...(made.length > 0 ? [{ separator: true as const, id: "after-projects" }] : []),

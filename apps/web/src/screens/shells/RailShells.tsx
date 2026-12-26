@@ -3,6 +3,7 @@ import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
 import { useMemo, useState } from "react";
 import { useProjects } from "../../shell/project.tsx";
 import { useRecentFolders } from "../../subjects/folders.ts";
+import { useHomeFolder } from "../../subjects/projects.ts";
 import { SHELLS_SHOWN, useShellActions, useShells } from "../../subjects/shells.ts";
 import { useClock, useShown } from "../live.ts";
 import { useNewShell } from "./new-shell.ts";
@@ -31,11 +32,12 @@ export function RailShells({ now }: { now?: number }) {
   const actions = useShellActions();
   const { projects } = useProjects();
   const { place, opening, open, openIn } = useNewShell();
+  const home = useHomeFolder();
   const used = useRecentFolders();
   const recent = used.status === "loading" ? undefined : used.data;
   const places = useMemo(
-    () => otherPlaces(projects, place, recent?.map(({ folder }) => folder) ?? []),
-    [projects, place, recent],
+    () => otherPlaces(projects, place, recent?.map(({ folder }) => folder) ?? [], home),
+    [projects, place, recent, home],
   );
   const [asksFolder, setAsksFolder] = useState(false);
   const pickPlace = (id: string) => {
