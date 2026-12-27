@@ -1749,13 +1749,27 @@ pre {
   color: var(--color-tone-danger-fg);
 }
 
+/* How far a start edge reaches before its region, and over what is in it, which starts what is
+   pressed there after that. */
+:root {
+  --resize-edge-before: 4px;
+  --resize-edge-over: 5px;
+}
+
+@media (pointer: coarse) {
+  :root {
+    --resize-edge-before: 14px;
+    --resize-edge-over: 14px;
+  }
+}
+
 /* Over the region's own border, and wider than it, as a pointer needs. */
 .resize-edge {
   position: absolute;
   z-index: 1;
   inset-block: 0;
-  inset-inline-start: -4px;
-  inline-size: 9px;
+  inset-inline-start: calc(-1 * var(--resize-edge-before));
+  inline-size: calc(var(--resize-edge-before) + var(--resize-edge-over));
   cursor: col-resize;
   touch-action: none;
 }
@@ -1799,11 +1813,6 @@ pre {
 }
 
 @media (pointer: coarse) {
-  .resize-edge {
-    inset-inline-start: -14px;
-    inline-size: 28px;
-  }
-
   .resize-edge-line {
     inset-inline-start: 13px;
   }

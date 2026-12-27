@@ -197,6 +197,17 @@ async function pressNamed(label: string) {
   await drawn();
 }
 
+/** The lines with a + beside their number, by what they say. */
+const offered = (box: Element) => {
+  const said = inFile(box, "[data-line]").map((line) => line.textContent.trim());
+  return inFile(box, "[data-column-number]").flatMap((number, row) =>
+    number.hasAttribute("data-offers-comment") ? [said[row]] : [],
+  );
+};
+
+const point = (target: EventTarget | undefined, init: PointerEventInit = {}) =>
+  pointer("pointermove", target, { pointerType: "mouse", ...init });
+
 const labels = () => buttons().map((of) => of.textContent);
 
 const area = (box: Element) => box.querySelector<HTMLTextAreaElement>(".changes-field textarea");
@@ -264,6 +275,37 @@ describe("commenting", () => {
     const line = inFile(box, "[data-line]")[1];
     pointer("pointerdown", line, { pointerType: "touch" });
     expect([after, isLeft(line)]).toEqual([[false, false, false], true]);
+  });
+
+  it("offers a comment beside the line pointed at, by its code or its number, and no other", async () => {
+    const { box } = await code(rowsWith(CODE));
+    const seen = [offered(box)];
+    for (const target of [inFile(box, "[data-line]")[1], inFile(box, "[data-column-number]")[2]]) {
+      point(target);
+      seen.push(offered(box));
+    }
+    inFile(box, "pre")[0]?.dispatchEvent(new PointerEvent("pointerleave"));
+    expect([...seen, offered(box)]).toEqual([[], ["old(one);"], ["now(one);"], []]);
+  });
+
+  it("offers one beside the line pointed at while the field is open under another", async () => {
+    const { box } = await code(rowsWith(CODE));
+    await pressNumber(box, 0);
+    point(inFile(box, "[data-line]")[3]);
+    expect([notes(box).length, offered(box)]).toEqual([1, ["then(one);"]]);
+  });
+
+  it("offers one beside the line a finger tapped, and opens no field by that", async () => {
+    const { box } = await code(rowsWith(CODE));
+    const seen = [1, 3].map((row) => {
+      const line = inFile(box, "[data-line]")[row];
+      pointer("pointerdown", line, { pointerType: "touch" });
+      pointer("pointerup", line, { pointerType: "touch" });
+      pointer("click", line, { pointerType: "touch" });
+      return offered(box);
+    });
+    await drawn();
+    expect([seen, notes(box)]).toEqual([[["old(one);"], ["then(one);"]], []]);
   });
 
   it("gathers what is written, and gives focus back to its line", async () => {

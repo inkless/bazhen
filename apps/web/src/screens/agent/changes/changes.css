@@ -160,6 +160,8 @@
 }
 
 .changes-code {
+  /* How far the edge that resizes the panel reaches over the lines: their numbers start after it. */
+  --changes-edge: 0px;
   --diffs-font-family: var(--font-family-mono);
   --diffs-font-size: 12.5px;
   --diffs-line-height: 20px;
@@ -181,6 +183,10 @@
   min-inline-size: 0;
   overflow: hidden auto;
   font-variant-ligatures: none;
+}
+
+.right-panel:has(> .resize-edge) .changes-code {
+  --changes-edge: var(--resize-edge-over);
 }
 
 .changes-code:focus-visible {

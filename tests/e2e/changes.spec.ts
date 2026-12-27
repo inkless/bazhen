@@ -180,6 +180,83 @@ test("a saved and a half-typed comment outlast Details in the place of Changes, 
   await areBoth();
 });
 
+/** Where each line and number of Changes is. */
+const placesOf = (page: Page) =>
+  changes(page)
+    .locator("[data-line], [data-column-number]")
+    .evaluateAll((all) => all.map((one) => JSON.stringify(one.getBoundingClientRect())));
+
+/** The start of the + that shows, just inside it, and whether it ends before the digits. */
+async function plusOf(page: Page) {
+  const number = changes(page).locator("[data-offers-comment]");
+  await expect(number).toHaveCount(1);
+  return number.evaluate((cell) => {
+    const { ownerDocument: shown } = cell;
+    const view = shown.defaultView;
+    if (view === null) throw new Error("The + is on no page");
+    const { insetInlineStart, inlineSize } = view.getComputedStyle(cell, "::after");
+    const { x, y } = cell.getBoundingClientRect();
+    const digits = shown.createRange();
+    digits.selectNodeContents(cell.querySelector("[data-line-number-content]") ?? cell);
+    const start = x + Number.parseFloat(insetInlineStart);
+    const isClear = start + Number.parseFloat(inlineSize) <= digits.getBoundingClientRect().x + 0.5;
+    return { x: start + 1, y: y + 10, isClear };
+  });
+}
+
+const fieldOf = (page: Page) => changes(page).getByRole("textbox", { name: /^Comment on/ });
+const pickedLines = (page: Page) => changes(page).locator("[data-line][data-selected-line]");
+
+test("a + beside the line pointed at opens a comment on it, or on the lines dragged over from it, and moves nothing", async ({
+  page,
+}) => {
+  await opened(page);
+  await button(page, /^Changes/).click();
+  const line = (n: number) => changes(page).locator("[data-line]").nth(n);
+  await expect(line(1)).toContainText("export const count = 2;");
+  await settled(page);
+  const before = await placesOf(page);
+  await line(1).hover();
+  const plus = await plusOf(page);
+  expect([plus.isClear, await placesOf(page)]).toEqual([true, before]);
+
+  await page.mouse.click(plus.x, plus.y);
+  await expect(fieldOf(page)).toBeFocused();
+  await expect(pickedLines(page)).toHaveCount(1);
+  await changes(page).getByRole("button", { name: "Cancel" }).click();
+  await expect(fieldOf(page)).toHaveCount(0);
+
+  await line(0).hover();
+  const from = await plusOf(page);
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await line(1).hover();
+  await page.mouse.up();
+  await expect(fieldOf(page)).toBeFocused();
+  await expect(pickedLines(page)).toHaveCount(2);
+});
+
+test.describe("by finger", () => {
+  test.use({ hasTouch: true, isMobile: true });
+
+  test("a tap on a line shows its +, which opens a comment beside the edge that resizes Changes", async ({
+    page,
+  }) => {
+    await opened(page);
+    await button(page, /^Changes/).click();
+    const line = changes(page).locator("[data-line]").nth(1);
+    await expect(line).toContainText("export const count = 2;");
+    await expect(page.getByRole("separator", { name: "Width of Changes" })).toBeVisible();
+    await settled(page);
+    await line.tap();
+    const plus = await plusOf(page);
+    expect(plus.isClear).toBe(true);
+    await expect(fieldOf(page)).toHaveCount(0);
+    await page.touchscreen.tap(plus.x, plus.y);
+    await expect(fieldOf(page)).toBeFocused();
+  });
+});
+
 for (const panel of ["Changes", "Details"]) {
   test(`${panel} at full size cover the terminal, which is never resized, and give it back`, async ({
     page,
