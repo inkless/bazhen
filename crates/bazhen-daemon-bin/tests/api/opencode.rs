@@ -9,8 +9,8 @@ use std::time::Duration;
 
 use bazhen_holder_proto::body::Signal;
 use bazhen_protocol::agents::{
-    ActivityValue, AgentCommand, AgentState, ExternalRefKind, HarnessModelsResponse,
-    LaunchAgentResponse,
+    ActivitySource, ActivityValue, AgentCommand, AgentState, ExternalRefKind,
+    HarnessModelsResponse, LaunchAgentResponse,
 };
 use bazhen_protocol::mail::{Attention, AttentionCloseReason, AttentionState, MailboxState};
 use bazhen_protocol::stream::AttachmentMode;
@@ -473,6 +473,35 @@ fn says_what_it_is_doing_and_what_waits_for_a_person_also_to_a_new_daemon() {
     let ran = run();
     let (held, after) = shown(&daemon, ran).unwrap();
     assert_eq!(held, after, "the request the new daemon holds");
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn stays_idle_through_a_restart_of_the_daemon() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeChat::start().unwrap();
+    let mut daemon = daemon(&model).unwrap();
+    let mut run = || -> Res<_> {
+        let launched = launch(&daemon, "rests", json!({}))?;
+        let agent = launched.agent_id.as_str();
+        daemon.doing_becomes(agent, ActivityValue::Idle, UP)?;
+        let activity = |daemon: &Daemon| -> Res<_> {
+            Ok(daemon.shown_agent(agent)?.activity.ok_or("no activity")?)
+        };
+        let before = activity(&daemon)?.observed_at;
+        daemon.crash()?;
+        daemon.restart()?;
+        let mut shown = Vec::new();
+        wait_within("its own word to the new daemon", UP, || {
+            let now = activity(&daemon)?;
+            shown.push(now.value);
+            Ok(now.source == ActivitySource::Native && now.observed_at != before)
+        })?;
+        shown.dedup();
+        Ok(shown)
+    };
+    let ran = run();
+    assert_eq!(shown(&daemon, ran).unwrap(), vec![ActivityValue::Idle]);
 }
 
 #[test]
