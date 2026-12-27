@@ -291,6 +291,13 @@ pub(crate) const KNOWN_MISMATCHES: Known<'static> = &[
         LONE,
     ),
     (
+        "RestartAgentRequest",
+        "/idempotencyKey",
+        "loneSurrogate",
+        OWNER_STRINGS,
+        LONE,
+    ),
+    (
         "RestartShellRequest",
         "/idempotencyKey",
         "loneSurrogate",

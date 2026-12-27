@@ -137,6 +137,10 @@ pub fn agent_commands(state: AgentState, terminal: Option<TerminalState>) -> Vec
             accepts(state, AgentEvent::RespawnRequested),
             AgentCommand::Respawn,
         ),
+        (
+            state == AgentState::Running && terminal == Some(TerminalState::Running),
+            AgentCommand::Restart,
+        ),
         (state == AgentState::Running, AgentCommand::Signal),
         (
             accepts(state, AgentEvent::RelaunchRequested),
@@ -149,9 +153,9 @@ pub fn agent_commands(state: AgentState, terminal: Option<TerminalState>) -> Vec
 }
 
 /// The commands the daemon would take on an agent now, as a client is offered them. Every
-/// command names a generation, so an agent without one is offered none; respawn is offered only
-/// when `resumes` says starting the agent again resumes its harness session, and `resumes` is
-/// asked only then.
+/// command names a generation, so an agent without one is offered none; respawn and restart are
+/// offered only when `resumes` says starting the agent again resumes its harness session, and
+/// `resumes` is asked only then.
 pub fn offered_commands(
     state: AgentState,
     terminal: Option<TerminalState>,
@@ -162,8 +166,9 @@ pub fn offered_commands(
         return Vec::new();
     }
     let mut commands = agent_commands(state, terminal);
-    if commands.contains(&AgentCommand::Respawn) && !resumes() {
-        commands.retain(|&c| c != AgentCommand::Respawn);
+    let resuming = |c: &AgentCommand| matches!(c, AgentCommand::Respawn | AgentCommand::Restart);
+    if commands.iter().any(resuming) && !resumes() {
+        commands.retain(|c| !resuming(c));
     }
     commands
 }

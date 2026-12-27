@@ -162,3 +162,30 @@ fn a_codex_agent_respawned_as_soon_as_it_was_terminated_keeps_its_new_turn() {
     let result = run();
     assert_eq!(daemon.explained(result).unwrap(), (Some(0), true, true));
 }
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn a_codex_agent_at_work_is_restarted_only_once_confirmed_which_stops_its_command() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeResponses::start().unwrap();
+    let daemon = ticking_on(&model).unwrap();
+    let run = || -> Res<_> {
+        let launched = ticking(&daemon, "sandboxed", "old")?;
+        let agent = launched.agent_id.as_str();
+        let refused = daemon.bazhen(&["agents", "restart", agent])?;
+        let kept = goes_on(&daemon, "old");
+        let confirmed = daemon.bazhen(&["agents", "restart", agent, "--confirm-busy"])?;
+        daemon.agent_running(agent)?;
+        let gone = gone("old", SETTLE);
+        let began = runs_ticks(&daemon, &launched, ("sandboxed", "new"), AGAIN).is_ok();
+        // A stop of the old turn that came late would end this one meanwhile.
+        thread::sleep(WATCHED);
+        let new = began && goes_on(&daemon, "new");
+        Ok(((refused.code, kept), (confirmed.code, gone, new)))
+    };
+    let result = run();
+    assert_eq!(
+        daemon.explained(result).unwrap(),
+        ((Some(1), true), (Some(0), true, true))
+    );
+}

@@ -194,6 +194,14 @@ const KNOWN_CORE_DIFFERENCES: &[KnownDifference] = &[
         ts: &[],
         why: "a respawn whose answer was lost is closed through the holder it was asked of",
     },
+    KnownDifference {
+        table: "commands",
+        state: "running",
+        terminal_state: Some("running"),
+        rust: &["close", "restart", "signal"],
+        ts: &["close", "signal"],
+        why: "a running agent's program is stopped and started again on its conversation",
+    },
 ];
 
 #[test]
@@ -223,13 +231,11 @@ fn offers_the_commands_packages_core_offers_in_every_state_but_those_it_leads_in
         };
         differing.insert(at);
         let known = &KNOWN_CORE_DIFFERENCES[at];
-        // Every command names a generation: an agent without one is offered none.
+        // Every command names a generation: an agent without one is offered none. One whose
+        // session doesn't resume isn't offered a restart.
         let offered = |commands: &[&str]| {
-            if generation.is_some() {
-                json!(commands)
-            } else {
-                json!([])
-            }
+            let takes = |c: &&&str| generation.is_some() && (resumes || **c != "restart");
+            json!(commands.iter().filter(takes).collect::<Vec<_>>())
         };
         assert_eq!(
             (&row["commands"], &row["offered"]),

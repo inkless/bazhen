@@ -116,6 +116,9 @@ pub(crate) enum AgentError {
     /// The person asking wasn't shown the launcher as it is now.
     #[error("{0}")]
     LauncherChanged(String),
+    /// It is at work, or may be, and stopping it wasn't confirmed.
+    #[error("{0}")]
+    AtWork(String),
     /// A step on the agent's linked shells, answered as the shells' own.
     #[error(transparent)]
     Shells(ShellError),

@@ -825,6 +825,10 @@ const REQUESTS: &[(&str, Check)] = &[
         is::<agents::RespawnAgentRequest>,
     ),
     (
+        "POST /v1/agents/*/restart",
+        is::<agents::RestartAgentRequest>,
+    ),
+    (
         "POST /v1/agents/*/relaunch",
         is::<agents::RelaunchAgentRequest>,
     ),

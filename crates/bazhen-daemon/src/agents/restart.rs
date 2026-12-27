@@ -1,5 +1,6 @@
 //! Starting an agent again, at the next generation. A respawn starts an exited agent's process
-//! again in the same terminal, resuming its harness session; a relaunch starts a lost agent on a
+//! again in the same terminal, resuming its harness session; a restart stops a running agent's
+//! process and then does the same; a relaunch starts a lost agent on a
 //! new terminal, resuming its session or, when asked, on a fresh one. Each is recorded requested
 //! first, so a daemon that dies meanwhile leaves a record of the start under way, for an agent
 //! reconcile to settle; none runs yet. One rejected leaves the agent on the terminal it had,
@@ -14,10 +15,11 @@ use bazhen_harness::{
 };
 use bazhen_protocol::agent_events::{
     AgentRelaunchRejected, AgentRelaunchRequested, AgentRespawnRejected, AgentRestarted,
-    RelaunchRejectedReason, RespawnRejectedReason,
+    AgentSignalled, RelaunchRejectedReason, RespawnRejectedReason,
 };
 use bazhen_protocol::agents::{
-    AgentCommand, AgentCommandResponse, ExternalRef, RelaunchAgentRequest, RespawnAgentRequest,
+    ActivityValue, AgentCommand, AgentCommandResponse, AgentState, ExternalRef,
+    RelaunchAgentRequest, RespawnAgentRequest, RestartAgentRequest, Signal,
 };
 use bazhen_protocol::events::RuntimeRefPayload;
 use bazhen_protocol::ids::{AgentId, EnvironmentId, TerminalId};
@@ -37,6 +39,7 @@ use crate::hooks::limits;
 use crate::shells::RUNTIME;
 use crate::terminals::{Kind, NewTerminal, Recorded, Restart, TerminalError};
 use crate::tokens::Minted;
+use crate::waits::{Judged, Watching};
 
 /// What stopped a start once it was recorded requested.
 pub(super) enum Failed {
@@ -260,6 +263,76 @@ struct Found {
     launch: AgentLaunch,
 }
 
+/// Who asks for a start again in the agent's terminal, and how.
+struct Asking<'a> {
+    id: &'a str,
+    key: &'a str,
+    /// The whole request, as its key records it.
+    request: &'a str,
+    by: Option<&'a AgentId>,
+    theme: Option<TuiTheme>,
+    /// The digest of the launcher the person asking was shown.
+    shown: Option<&'a str>,
+}
+
+impl Asking<'_> {
+    async fn found(
+        &self,
+        agents: &Agents,
+        generation: u64,
+        command: AgentCommand,
+    ) -> Result<Result<Found, AgentCommandResponse>, AgentError> {
+        agents
+            .found(self.id, self.key, self.request, generation, command)
+            .await
+    }
+}
+
+/// What a start again in the agent's terminal needs.
+struct Ready<'a> {
+    agent: AgentId,
+    terminal: Recorded,
+    /// The generation it is at, before the start.
+    generation: u64,
+    launch: AgentLaunch,
+    session: ExternalRef,
+    channel: Option<&'a Channel>,
+    launcher: Option<Launcher>,
+    launcher_digest: Option<String>,
+    prompt: Composed,
+    prompt_file: String,
+}
+
+/// How long a program asked to end is waited for before a restart leaves it running.
+const STOPS_WITHIN: Duration = Duration::from_secs(10);
+
+/// What a restart of an agent `doing` this would end, for a restart to be confirmed; none where
+/// it would end nothing.
+fn unconfirmed(doing: Option<ActivityValue>) -> Option<&'static str> {
+    match doing {
+        Some(
+            ActivityValue::Idle
+            | ActivityValue::Done
+            | ActivityValue::Failed
+            | ActivityValue::Limited,
+        ) => None,
+        Some(ActivityValue::Working) => {
+            Some("is at work: what it is doing stops if it is restarted")
+        }
+        Some(ActivityValue::NeedsApproval) => Some(
+            "is at work: what it is doing stops if it is restarted, and the permission it asks \
+             for goes with it",
+        ),
+        Some(ActivityValue::WaitingInput) => Some(
+            "is at work: what it is doing stops if it is restarted, and the question it asks \
+             goes with it",
+        ),
+        Some(ActivityValue::Unknown) | None => Some(
+            "may be at work, which Bazhen can't tell: what it may be doing stops if it is restarted",
+        ),
+    }
+}
+
 impl Agents {
     /// Starts an exited agent again on its harness session, at the next generation. One with no
     /// session to resume is refused with nothing recorded. `replaced` settles what the agent's
@@ -276,25 +349,205 @@ impl Agents {
         F: FnOnce(AgentId) -> BoxFuture<'static, ()> + Send,
     {
         let request = asked("respawn", id, req)?;
-        let key = &req.idempotency_key;
+        let asking = Asking {
+            id,
+            key: &req.idempotency_key,
+            request: &request,
+            by,
+            theme: req.theme,
+            shown: req.launcher_digest.as_deref(),
+        };
         let _turn = self.deps.turns.take(id).await;
-        let Found { found, launch } = match self
-            .found(id, key, &request, req.generation, AgentCommand::Respawn)
+        let found = match asking
+            .found(self, req.generation, AgentCommand::Respawn)
             .await?
         {
             Ok(found) => found,
             Err(prior) => return Ok(prior),
         };
-        let agent = found.agent_id.clone();
+        // Known before anything happens, so it is refused with nothing recorded.
+        let ready = self.ready(&asking, found).await?;
+        self.start_in_place(&asking, ready, None, replaced).await
+    }
+
+    /// Stops a running agent and starts it again on its harness session, in the same terminal at
+    /// the next generation. What would refuse a respawn refuses this before the agent is stopped,
+    /// as does its being at work, unless that is confirmed. One that doesn't stop is left running;
+    /// one that stops and doesn't start is left exited, to be respawned. `replaced` is as a
+    /// respawn's.
+    pub(crate) async fn restart<F>(
+        &self,
+        id: &str,
+        req: &RestartAgentRequest,
+        by: Option<&AgentId>,
+        replaced: F,
+    ) -> Result<AgentCommandResponse, AgentError>
+    where
+        F: FnOnce(AgentId) -> BoxFuture<'static, ()> + Send,
+    {
+        let request = asked("restart", id, req)?;
+        let asking = Asking {
+            id,
+            key: &req.idempotency_key,
+            request: &request,
+            by,
+            theme: req.theme,
+            shown: req.launcher_digest.as_deref(),
+        };
+        // The agent's own turn is given back while it stops, as recording its exit takes it. This
+        // one is held throughout, so the same restart asked again meanwhile waits for its answer.
+        let _restarting = self.deps.turns.take(&format!("restart {id}")).await;
+        let confirmed = req.confirm_busy == Some(true);
+        let stopped = match self.stop(&asking, req.generation, confirmed).await? {
+            Ok(stopped) => stopped,
+            Err(prior) => return Ok(prior),
+        };
+        self.exited(id, req.generation).await?;
+        let _turn = self.deps.turns.take(id).await;
+        let found = match asking
+            .found(self, req.generation, AgentCommand::Respawn)
+            .await?
+        {
+            Ok(found) => found,
+            Err(prior) => return Ok(prior),
+        };
+        let ready = self.ready(&asking, found).await?;
+        // A server ends what an agent left running only while none is on its session, which this
+        // one is again once its start is recorded.
+        self.stopped(&ready.agent).await?;
+        self.start_in_place(&asking, ready, Some(stopped), replaced)
+            .await
+    }
+
+    /// Asks a running agent's program to end, once nothing would refuse the start after it; the
+    /// event that records it, or the first answer to the key.
+    async fn stop(
+        &self,
+        asking: &Asking<'_>,
+        generation: u64,
+        confirmed: bool,
+    ) -> Result<Result<u64, AgentCommandResponse>, AgentError> {
+        let _turn = self.deps.turns.take(asking.id).await;
+        let found = match asking
+            .found(self, generation, AgentCommand::Restart)
+            .await?
+        {
+            Ok(found) => found,
+            Err(prior) => return Ok(Err(prior)),
+        };
+        let ready = self.ready(asking, found).await?;
+        let (agent, session) = (ready.agent.clone(), ready.session.clone());
+        let held_alone = self.held_alone(&ready.launch);
+        self.write(move |w| {
+            refuse_taken(w, &agent, &session, held_alone, "")?;
+            let doing = w.reads().latest_activity(agent.as_str())?;
+            match unconfirmed(doing.map(|doing| doing.value)).filter(|_| !confirmed) {
+                Some(why) => Err(AgentError::AtWork(format!("agent {agent} {why}"))),
+                None => Ok(()),
+            }
+        })
+        .await?;
+        let signal = Signal::Sigterm;
+        self.deps
+            .terminals
+            .signal(&ready.terminal, signal)
+            .await
+            .map_err(|cause| from_runtime(asking.id, Doing::Signal, cause))?;
+        let (agent, actor) = (ready.agent, asker(asking.by));
+        let change = AgentChange::Signalled(AgentSignalled { signal });
+        self.write(move |w| append_as(w, &agent, &actor, change))
+            .await
+            .map(Ok)
+    }
+
+    /// Waits until the agent `id` runs no more at `generation`, as the store records it.
+    async fn exited(&self, id: &str, generation: u64) -> Result<(), AgentError> {
+        let judge = || async {
+            let id = id.to_owned();
+            let now = self
+                .deps
+                .store
+                .run(move |store| store.reads().agent_terminal(&id))
+                .await??;
+            let runs = now.is_some_and(|now| {
+                now.state == AgentState::Running && now.generation == Some(generation)
+            });
+            Ok::<_, AgentError>(Judged {
+                done: !runs,
+                value: runs,
+            })
+        };
+        let (first, watching) =
+            Watching::first(self.deps.store.committed(), STOPS_WITHIN, judge).await?;
+        if watching.until(first, judge).await? {
+            return Err(AgentError::Conflict(format!(
+                "agent {id} was asked to stop and still runs after {} seconds, so it wasn't \
+                 started again",
+                STOPS_WITHIN.as_secs()
+            )));
+        }
+        Ok(())
+    }
+
+    /// What starting the agent `found` again in its terminal needs, or why it can't be.
+    async fn ready(&self, asking: &Asking<'_>, found: Found) -> Result<Ready<'_>, AgentError> {
+        let Found { found, launch } = found;
+        let id = asking.id;
         let (Some(terminal), Some(generation)) = (recorded(&found), found.generation) else {
             return Err(no_terminal(id));
         };
-        // Known before anything happens, so it is refused with nothing recorded.
-        let session = self.resumable(id, &launch, "")?;
+        let session = self.resumable(id, &launch, "")?.clone();
         let channel = self.channel(&launch.server())?;
-        let shown = req.launcher_digest.as_deref();
-        let (launcher, launcher_digest) = self.launched_through(id, &launch, by, shown).await?;
+        let (launcher, launcher_digest) = self
+            .launched_through(id, &launch, asking.by, asking.shown)
+            .await?;
+        let agent = found.agent_id;
         let (prompt, prompt_file) = self.prompt_for(&agent, &launch).await?;
+        Ok(Ready {
+            agent,
+            terminal,
+            generation,
+            launch,
+            session,
+            channel,
+            launcher,
+            launcher_digest,
+            prompt,
+            prompt_file,
+        })
+    }
+
+    /// Starts an exited agent's process again in its terminal, in the agent's turn; answered with
+    /// `stopped`, the event of the stop before it, where there was one.
+    async fn start_in_place<F>(
+        &self,
+        asking: &Asking<'_>,
+        ready: Ready<'_>,
+        stopped: Option<u64>,
+        replaced: F,
+    ) -> Result<AgentCommandResponse, AgentError>
+    where
+        F: FnOnce(AgentId) -> BoxFuture<'static, ()> + Send,
+    {
+        let Ready {
+            agent,
+            terminal,
+            generation,
+            launch,
+            session,
+            channel,
+            launcher,
+            launcher_digest,
+            prompt,
+            prompt_file,
+        } = ready;
+        let Asking {
+            id,
+            key,
+            request,
+            by,
+            ..
+        } = *asking;
         let (requesting, actor) = (agent.clone(), asker(by));
         let (held_alone, resuming) = (self.held_alone(&launch), session.clone());
         let requested = self
@@ -307,13 +560,13 @@ impl Agents {
         let again = Again {
             launch: &launch,
             channel,
-            session: Some(session),
+            session: Some(&session),
             environment: session.environment_id.clone(),
             generation: generation + 1,
             prompt,
             prompt_file,
             // Drawn as it was last, unless it is asked otherwise.
-            theme: req.theme.or(launch.theme),
+            theme: asking.theme.or(launch.theme),
             launcher,
         };
         let prompt_hash = again.prompt.hash.clone();
@@ -339,8 +592,10 @@ impl Agents {
                     launcher_digest,
                     resumed,
                 };
-                let finished = self.finish(&agent, key, &request, move |w| {
-                    Ok(vec![requested, done.recorded(w)?])
+                let finished = self.finish(&agent, key, request, move |w| {
+                    let mut events: Vec<u64> = stopped.into_iter().collect();
+                    events.extend([requested, done.recorded(w)?]);
+                    Ok(events)
                 });
                 self.keep_connected(channel, finished.await)
             }
@@ -874,8 +1129,10 @@ pub(crate) mod tests {
     use std::sync::{Arc, Mutex};
 
     use bazhen_harness::LaunchError;
-    use bazhen_protocol::agent_events::AgentExited;
-    use bazhen_protocol::agents::{AgentState, ExitStatus, LaunchAgentRequest, PermissionMode};
+    use bazhen_protocol::agent_events::{AgentExited, AgentReady, ReadySign};
+    use bazhen_protocol::agents::{
+        Activity, ActivitySource, ExitStatus, LaunchAgentRequest, PermissionMode,
+    };
     use bazhen_protocol::names::ModelName;
     use bazhen_store::NewEvent;
 
@@ -930,21 +1187,27 @@ pub(crate) mod tests {
 
     /// `agent` recorded as `change` says its terminal ended; with its generation.
     fn ended(f: Fixture, agent: AgentId, change: AgentChange) -> (Fixture, AgentId, u64) {
-        let recorded = agent.clone();
-        runtime()
-            .block_on(f.store.run(move |store| {
+        runtime().block_on(told(&f, &agent, change));
+        let generation = found(&f, &agent).generation.unwrap();
+        (f, agent, generation)
+    }
+
+    /// Records `change` of `agent`, as the daemon hears it.
+    async fn told(f: &Fixture, agent: &AgentId, change: AgentChange) {
+        let agent = agent.clone();
+        f.store
+            .run(move |store| {
                 store.write(|w| {
                     w.append(&NewEvent::Agent {
-                        agent: recorded,
+                        agent,
                         actor: bazhen_store::Actor::System.as_str().to_owned(),
                         change,
                     })
                 })
-            }))
+            })
+            .await
             .unwrap()
             .unwrap();
-        let generation = found(&f, &agent).generation.unwrap();
-        (f, agent, generation)
     }
 
     fn found(f: &Fixture, agent: &AgentId) -> bazhen_store::AgentTerminal {
@@ -994,6 +1257,360 @@ pub(crate) mod tests {
         f.fake()
             .set(|state| respawned = std::mem::take(&mut state.respawned));
         respawned
+    }
+
+    /// An agent launched on `f`, its harness up and last reported `doing`; and its generation.
+    fn running_on(f: Fixture, doing: Option<ActivityValue>) -> (Fixture, AgentId, u64) {
+        running(launched_on(f), doing)
+    }
+
+    /// The same, of an `agent` launched already.
+    fn running(
+        (f, agent): (Fixture, AgentId),
+        doing: Option<ActivityValue>,
+    ) -> (Fixture, AgentId, u64) {
+        let ready = AgentChange::Ready(AgentReady {
+            sign: ReadySign::ClaudeHook,
+        });
+        let (f, agent, generation) = ended(f, agent, ready);
+        if let Some(value) = doing {
+            let activity = Activity {
+                value,
+                source: ActivitySource::Native,
+                confidence: 1.0,
+                observed_at: "2026-12-26T10:00:00.000Z".to_owned(),
+                detail: None,
+                resets_at: None,
+            };
+            runtime().block_on(told(&f, &agent, AgentChange::Activity(activity)));
+        }
+        (f, agent, generation)
+    }
+
+    fn restarting(key: &str, generation: u64) -> RestartAgentRequest {
+        RestartAgentRequest {
+            idempotency_key: key.to_owned(),
+            generation,
+            theme: None,
+            launcher_digest: None,
+            confirm_busy: None,
+        }
+    }
+
+    /// Waits until an agent is recorded signalled once more than the `before` times it was, which
+    /// it is once its program was asked to end.
+    async fn asked_to_end(f: &Fixture, before: usize) {
+        let mut committed = f.store.committed();
+        while f.fake_signalled().len() <= before || f.last_of("agent.signalled").is_none() {
+            committed.changed().await.unwrap();
+        }
+    }
+
+    /// `agent`'s program ends, and `then` is recorded of it in its turn, as the watch records an
+    /// exit.
+    async fn ends(f: &Fixture, agent: &AgentId, then: AgentChange) {
+        f.fake_exit_unseen(&f.terminal_of(agent.as_str()));
+        let _turn = f.agents.deps.turns.take(agent.as_str()).await;
+        told(f, agent, then).await;
+    }
+
+    /// What a restart of `agent` answers, its program ending as `then` says once it is asked to.
+    fn restarted(
+        f: &Fixture,
+        agent: &AgentId,
+        req: &RestartAgentRequest,
+        then: AgentChange,
+    ) -> Result<AgentCommandResponse, AgentError> {
+        let (calls, before) = (Calls::default(), f.fake_signalled().len());
+        runtime().block_on(async {
+            let restart = f
+                .agents
+                .restart(agent.as_str(), req, None, recording(f, &calls));
+            let ending = async {
+                asked_to_end(f, before).await;
+                ends(f, agent, then).await;
+            };
+            let mut restart = std::pin::pin!(restart);
+            tokio::select! {
+                answer = &mut restart => return answer,
+                () = ending => {}
+            }
+            restart.await
+        })
+    }
+
+    fn unknown_exit() -> AgentChange {
+        AgentChange::Exited(AgentExited {
+            exit: ExitStatus::Unknown,
+        })
+    }
+
+    #[test]
+    fn restarts_a_running_agent_on_its_session_in_its_terminal_once_its_program_has_ended() {
+        let stub = StubHarness::new(pull()).resuming();
+        let (f, agent, generation) = running_on(stubbed(&stub), Some(ActivityValue::Idle));
+        let terminal = f.terminal_of(agent.as_str());
+        let before = f.types().len();
+        let req = restarting("r-1", generation);
+        let [first, again] = [(); 2].map(|()| restarted(&f, &agent, &req, unknown_exit()));
+        let now = found(&f, &agent);
+        let started: Vec<(String, Vec<String>, u64)> = respawned(&f)
+            .into_iter()
+            .map(|(terminal, restart)| (terminal, restart.argv, restart.generation))
+            .collect();
+        let mut argv: Vec<String> = STUB_RESUME_ARGV.map(str::to_owned).to_vec();
+        argv.push(STUB_SESSION.to_owned());
+        assert_eq!(
+            (
+                f.types().split_off(before),
+                first.as_ref().map(|first| first.event_ids.len()),
+                first == again,
+                f.fake_signalled(),
+                started,
+                (now.state, now.generation),
+            ),
+            (
+                [
+                    "agent.signalled",
+                    "agent.exited",
+                    "agent.respawn_requested",
+                    "agent.respawned"
+                ]
+                .map(str::to_owned)
+                .to_vec(),
+                Ok(3),
+                true,
+                vec![(terminal.clone(), Signal::Sigterm)],
+                vec![(terminal, argv, generation + 1)],
+                (AgentState::Starting, Some(generation + 1)),
+            )
+        );
+    }
+
+    #[test]
+    fn restarts_an_agent_at_work_or_that_may_be_only_once_that_is_confirmed() {
+        let refused = |doing: Option<ActivityValue>| {
+            let stub = StubHarness::new(pull()).resuming();
+            let (f, agent, generation) = running_on(stubbed(&stub), doing);
+            let before = f.types().len();
+            let req = restarting("r-1", generation);
+            let refused = restarted(&f, &agent, &req, unknown_exit()).err();
+            if refused.is_some() {
+                assert_eq!((f.types().len(), f.fake_signalled()), (before, Vec::new()));
+                let confirmed = RestartAgentRequest {
+                    confirm_busy: Some(true),
+                    ..restarting("r-2", generation)
+                };
+                restarted(&f, &agent, &confirmed, unknown_exit()).unwrap();
+            }
+            assert_eq!(respawned(&f).len(), 1);
+            refused.map(|why| {
+                assert!(matches!(why, AgentError::AtWork(_)), "{why:?}");
+                why.to_string().replace(agent.as_str(), "it")
+            })
+        };
+        let says = |what: &str| Some(what.to_owned());
+        assert_eq!(
+            [
+                None,
+                Some(ActivityValue::Unknown),
+                Some(ActivityValue::Working),
+                Some(ActivityValue::NeedsApproval),
+                Some(ActivityValue::WaitingInput),
+                Some(ActivityValue::Idle),
+                Some(ActivityValue::Done),
+                Some(ActivityValue::Failed),
+                Some(ActivityValue::Limited),
+            ]
+            .map(refused),
+            [
+                says(
+                    "agent it may be at work, which Bazhen can't tell: what it may be doing stops if it is restarted"
+                ),
+                says(
+                    "agent it may be at work, which Bazhen can't tell: what it may be doing stops if it is restarted"
+                ),
+                says("agent it is at work: what it is doing stops if it is restarted"),
+                says(
+                    "agent it is at work: what it is doing stops if it is restarted, and the permission it asks for goes with it"
+                ),
+                says(
+                    "agent it is at work: what it is doing stops if it is restarted, and the question it asks goes with it"
+                ),
+                None,
+                None,
+                None,
+                None,
+            ]
+        );
+    }
+
+    /// Binds both agents to one session, as only a store written to otherwise holds them.
+    fn bound_alike(f: &Fixture, agents: [&AgentId; 2]) {
+        let bound = agents.map(ToString::to_string);
+        runtime()
+            .block_on(f.store.run(move |store| {
+                store.write(|w| {
+                    for id in &bound {
+                        w.connection().execute(
+                            "UPDATE agent_sessions SET external_ref =
+                               json_set(external_ref, '$.id', 't-1')
+                             WHERE id = ?",
+                            [id],
+                        )?;
+                    }
+                    Ok::<_, rusqlite::Error>(())
+                })
+            }))
+            .unwrap()
+            .unwrap();
+    }
+
+    #[test]
+    fn refuses_a_restart_whose_start_would_be_refused_leaving_the_agent_running() {
+        let idle = Some(ActivityValue::Idle);
+        let refused = |(f, agent, generation): (Fixture, AgentId, u64), shown| {
+            let before = f.types();
+            let req = RestartAgentRequest {
+                launcher_digest: shown,
+                ..restarting("r-1", generation)
+            };
+            let refused = restarted(&f, &agent, &req, unknown_exit()).unwrap_err();
+            assert_eq!((f.types(), f.fake_signalled()), (before, Vec::new()));
+            refused
+        };
+        let no_conversation = running_on(stubbed(&StubHarness::new(pull())), idle);
+        let f = behind_gateway(&StubHarness::new(pull()).resuming());
+        let launched = runtime()
+            .block_on(f.launch(through_gateway("k-1")))
+            .unwrap();
+        let behind = running((f, launched.agent_id), idle);
+        let alone = StubHarness::new(pull()).resuming().held_alone();
+        let held = running_on(stubbed(&alone), idle);
+        let other = runtime()
+            .block_on(held.0.launch(request("k-2")))
+            .unwrap()
+            .agent_id;
+        bound_alike(&held.0, [&held.1, &other]);
+        let refused = [
+            refused(no_conversation, None),
+            refused(behind, Some(gateway_digest(&["moved", "claude"]))),
+            refused(held, None),
+        ];
+        assert!(
+            matches!(
+                refused,
+                [
+                    AgentError::NotResumable(_),
+                    AgentError::LauncherChanged(_),
+                    AgentError::SessionTaken(_)
+                ]
+            ),
+            "{refused:?}"
+        );
+    }
+
+    #[test]
+    fn leaves_an_agent_that_doesnt_end_when_asked_running_and_says_so() {
+        let stub = StubHarness::new(pull()).resuming();
+        let (f, agent, generation) = running_on(stubbed(&stub), Some(ActivityValue::Idle));
+        let calls = Calls::default();
+        let kept = crate::testing::try_paused()
+            .unwrap()
+            .block_on(f.agents.restart(
+                agent.as_str(),
+                &restarting("r-1", generation),
+                None,
+                recording(&f, &calls),
+            ));
+        assert_eq!(
+            (
+                kept.map_err(|err| err.to_string()),
+                found(&f, &agent).state,
+                f.types().last().cloned(),
+                respawned(&f).len(),
+            ),
+            (
+                Err(format!(
+                    "agent {agent} was asked to stop and still runs after 10 seconds, so it \
+                     wasn't started again"
+                )),
+                AgentState::Running,
+                Some("agent.signalled".to_owned()),
+                0,
+            )
+        );
+    }
+
+    #[test]
+    fn leaves_an_agent_whose_start_fails_after_its_stop_exited_with_the_reason_recorded() {
+        let stub = StubHarness::new(pull()).resuming();
+        let (f, agent, generation) = running_on(stubbed(&stub), Some(ActivityValue::Idle));
+        f.fake().set(|state| {
+            state.respawns_refused = Some(TerminalError::Other("no room for it".to_owned()));
+        });
+        let req = restarting("r-1", generation);
+        let failed = restarted(&f, &agent, &req, unknown_exit());
+        let now = found(&f, &agent);
+        assert_eq!(
+            (
+                matches!(failed, Err(AgentError::Unavailable(why)) if why.contains("no room")),
+                f.last("agent.respawn_rejected")["detail"].clone(),
+                bazhen_core::agent::agent_commands(now.state, now.terminal_state),
+                now.generation,
+            ),
+            (
+                true,
+                serde_json::json!("no room for it"),
+                vec![AgentCommand::Close, AgentCommand::Respawn],
+                Some(generation),
+            )
+        );
+    }
+
+    #[test]
+    fn starts_no_agent_again_that_was_closed_while_it_ended() {
+        let stub = StubHarness::new(pull()).resuming();
+        let (f, agent, generation) = running_on(stubbed(&stub), Some(ActivityValue::Idle));
+        let req = restarting("r-1", generation);
+        let refused = restarted(&f, &agent, &req, AgentChange::Closing);
+        assert_eq!(
+            (refused, respawned(&f).len()),
+            (
+                Err(AgentError::Conflict(format!("agent {agent} is closing"))),
+                0
+            )
+        );
+    }
+
+    #[test]
+    fn answers_a_restart_asked_again_while_it_runs_as_the_first_stopping_the_agent_once() {
+        let stub = StubHarness::new(pull()).resuming();
+        let (f, agent, generation) = running_on(stubbed(&stub), Some(ActivityValue::Idle));
+        let calls = Calls::default();
+        let req = restarting("r-1", generation);
+        let id = agent.as_str();
+        let restarting = format!("restart {id}");
+        let (first, again, ()) = runtime().block_on(async {
+            let first = f.agents.restart(id, &req, None, recording(&f, &calls));
+            let again = async {
+                asked_to_end(&f, 0).await;
+                f.agents
+                    .restart(id, &req, None, recording(&f, &calls))
+                    .await
+            };
+            let ending = async {
+                while !f.agents.deps.turns.waiting(&restarting) && f.fake_signalled().len() < 2 {
+                    tokio::task::yield_now().await;
+                }
+                ends(&f, &agent, unknown_exit()).await;
+            };
+            tokio::join!(first, again, ending)
+        });
+        assert_eq!(
+            (first.is_ok(), first == again, f.fake_signalled().len()),
+            (true, true, 1)
+        );
     }
 
     /// The spec a harness answers once it has the session again.
@@ -2038,23 +2655,7 @@ pub(crate) mod tests {
             .block_on(f.launch(request("k-2")))
             .unwrap()
             .agent_id;
-        let bound = [agent.to_string(), other.to_string()];
-        runtime()
-            .block_on(f.store.run(move |store| {
-                store.write(|w| {
-                    for id in &bound {
-                        w.connection().execute(
-                            "UPDATE agent_sessions SET external_ref =
-                               json_set(external_ref, '$.id', 't-1')
-                             WHERE id = ?",
-                            [id],
-                        )?;
-                    }
-                    Ok::<_, rusqlite::Error>(())
-                })
-            }))
-            .unwrap()
-            .unwrap();
+        bound_alike(&f, [&agent, &other]);
         let before = f.types().len();
         let id = agent.as_str();
         let refused = runtime().block_on(f.agents.relaunch(

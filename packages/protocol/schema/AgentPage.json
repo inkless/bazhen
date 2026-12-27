@@ -49,6 +49,7 @@
                   "enum": [
                     "close",
                     "respawn",
+                    "restart",
                     "signal",
                     "relaunch"
                   ],

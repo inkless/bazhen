@@ -12,8 +12,8 @@ use crate::agents::{
     AgentCommandResponse, CallerResponse, CloseAgentRequest, DefaultAgentNameRequest,
     DefaultAgentNameResponse, FleetAgent, HarnessModelsResponse, LaunchAgentRequest,
     LaunchAgentResponse, LaunchersResponse, PastSessionsResponse, PinAgentRequest,
-    RelaunchAgentRequest, RenameAgentRequest, RespawnAgentRequest, SignalAgentRequest,
-    StateSnapshot,
+    RelaunchAgentRequest, RenameAgentRequest, RespawnAgentRequest, RestartAgentRequest,
+    SignalAgentRequest, StateSnapshot,
 };
 use crate::changes::AgentChangesResponse;
 use crate::daemon::{
@@ -175,6 +175,7 @@ pub fn add_messages(generator: &mut SchemaGenerator) -> Result<Vec<String>, Stri
         generator.subschema_for::<RenameShellRequest>(),
         generator.subschema_for::<RestartShellRequest>(),
         generator.subschema_for::<RespawnAgentRequest>(),
+        generator.subschema_for::<RestartAgentRequest>(),
         generator.subschema_for::<RevokeDeviceResponse>(),
         generator.subschema_for::<PresetsResponse>(),
         generator.subschema_for::<StartTextsResponse>(),
@@ -745,6 +746,7 @@ pub fn verdict(name: &str, body: &[u8]) -> Option<Result<serde_json::Value, Stri
         "ReplyAttentionRequest" => given(edge::<ReplyAttentionRequest>(body)),
         "ResendAttentionRequest" => given(edge::<ResendAttentionRequest>(body)),
         "RespawnAgentRequest" => given(edge::<RespawnAgentRequest>(body)),
+        "RestartAgentRequest" => given(edge::<RestartAgentRequest>(body)),
         "RestartShellRequest" => given(edge::<RestartShellRequest>(body)),
         "SendMessageRequest" => given(edge::<SendMessageRequest>(body)),
         "ShellDecline" => given(edge::<ShellDecline>(body)),

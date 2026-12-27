@@ -1216,6 +1216,7 @@ The verbs the web client's agent controls use, for a terminal or a script:
 | `bazhen agents launch claude-code\|codex\|<launcher> [--dir …] [--name …] [--project …] [--as …] [--compact-window <tokens>] [--model …] [--permission-mode …]` | Start an agent in `--dir`, else where the command runs, in the project `--project` names, else in the one whose folder that is in; `--compact-window` sets when its harness compacts, `--model` its model, and `--permission-mode` what it may do unasked (`ask`, `acceptEdits` or `plan` for Claude Code; `ask`, `auto` or `readOnly` for Codex), on every start |
 | `bazhen agents close <agent> [--confirm-busy] [--force]`                                                                                                        | Close it; `--confirm-busy` also ends what runs in its shells. An agent may close any agent, with neither option                                                                                                                                                                                                                                                   |
 | `bazhen agents respawn <agent>`                                                                                                                                 | Start an exited agent again, on its harness session                                                                                                                                                                                                                                                                                                               |
+| `bazhen agents restart <agent> [--confirm-busy]`                                                                                                                | Stop a running agent and start it again on its conversation. Text typed in its prompt and not sent is lost. One at work, or that may be, is refused; `--confirm-busy` stops what it is doing                                                                                                                                                                      |
 | `bazhen agents relaunch <agent> [--fresh]`                                                                                                                      | Start a lost agent again on a new terminal; `--fresh` if its session can't resume                                                                                                                                                                                                                                                                                 |
 | `bazhen agents signal <agent> INT\|TERM\|HUP\|KILL`                                                                                                             | Send its process a signal, named with or without `SIG`                                                                                                                                                                                                                                                                                                            |
 | `bazhen shells list [--all]`                                                                                                                                    | The shells neither closed nor failed, or with `--all` every one                                                                                                                                                                                                                                                                                                   |
@@ -1232,7 +1233,7 @@ The verbs the web client's agent controls use, for a terminal or a script:
 | `bazhen worktrees remove <task> [--force]`                                                                                                                      | Take a task's worktree away, and its branch, where nothing would be lost; `--force` though something would                                                                                                                                                                                                                                                        |
 | `bazhen events follow [--after <event>]`                                                                                                                        | Each event as it happens, until Ctrl-C; it tries again while the daemon is away                                                                                                                                                                                                                                                                                   |
 
-All but `shells list`, which only reads, `launch`, `respawn`, `relaunch`, `signal`, a `close` with no
+All but `shells list`, which only reads, `launch`, `respawn`, `restart`, `relaunch`, `signal`, a `close` with no
 option and those on projects and worktrees are yours alone: the daemon refuses them to an agent, and the
 CLI prints its refusal. A command acts on the agent or shell as `/v1/state` shows it at that moment,
 by its id; if it moved on before the command arrived, the daemon refuses it as stale and the CLI
@@ -1242,16 +1243,16 @@ mistake in the command line, with nothing sent, and 3 when no daemon is running.
 CLI's reading of the daemon's answer: `{ agentId, eventIds }`, and a launch's `terminalId`; for a
 shell `{ terminalId, eventIds }`, and for `shells list` the shells as `/v1/state` shows them.
 
-`launch`, `respawn` and `relaunch` wait up to 60 s, since the daemon answers once the harness is
+`launch`, `respawn`, `restart` and `relaunch` wait up to 60 s, since the daemon answers once the harness is
 set up, and a cold Codex app-server takes a while to start. The first launch in a Codex home takes
 longer: Codex first copies its whole package (about 450 MB) there, and the daemon gives that start
 10 minutes. The daemon goes on starting the agent
 whether or not the CLI waits. So when the call ends unanswered, a launch asks again with the same
-idempotency key, which never launches a second agent, and a respawn or relaunch reads `/v1/state`;
-asked again, a respawn or relaunch could run a start that failed a second time. If the agent is
+idempotency key, which never launches a second agent, and a respawn, restart or relaunch reads `/v1/state`;
+asked again, one of those could run a start that failed a second time. If the agent is
 still starting, or may yet start, the command says so and exits 5, as a wait that ran out does.
 `--json` then prints the launch's answer so far, `{ agentId, terminalId, eventIds }` holding only
-`agent.launched`, or for a respawn or relaunch the agent as `/v1/state` shows it.
+`agent.launched`, or for a respawn, restart or relaunch the agent as `/v1/state` shows it.
 `tasks start` and `tasks create --launch` wait as long, since the daemon answers once the launch
 settles. Cut short, each asks again with the same key, which never launches a second agent, and if
 that ends unanswered too while the daemon still answers, it says the start is under way and exits 5.

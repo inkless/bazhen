@@ -2,7 +2,8 @@
 
 use bazhen_protocol::agents::{
     CloseAgentRequest, DefaultAgentNameRequest, LaunchAgentRequest, PinAgentRequest,
-    RelaunchAgentRequest, RenameAgentRequest, RespawnAgentRequest, SignalAgentRequest,
+    RelaunchAgentRequest, RenameAgentRequest, RespawnAgentRequest, RestartAgentRequest,
+    SignalAgentRequest,
 };
 use bazhen_protocol::daemon::EnvRefreshRequest;
 use bazhen_protocol::edge::{
@@ -105,6 +106,7 @@ fuzz_target!(|body: &[u8]| {
     settled::<CloseAgentRequest>(body);
     settled::<SignalAgentRequest>(body);
     settled::<RespawnAgentRequest>(body);
+    settled::<RestartAgentRequest>(body);
     settled::<RelaunchAgentRequest>(body);
     settled::<LaunchAgentRequest>(body);
     settled::<DefaultAgentNameRequest>(body);

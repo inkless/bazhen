@@ -34,7 +34,7 @@ const AGAIN: Duration = Duration::from_secs(60);
 const SOON: Duration = Duration::from_secs(1);
 
 /// How long a server may take to let go of an ended agent's session and end what runs there, and
-/// how long a close waits for that.
+/// how long a close or a restart waits for that.
 const STOPPED_WITHIN: Duration = Duration::from_secs(3);
 
 /// A session an agent is off, or is back on.
@@ -187,7 +187,7 @@ impl Releases {
             .await
             .is_err()
         {
-            tracing::warn!("bazhen: agent {agent} closes, though what it ran may still go on");
+            tracing::warn!("bazhen: what agent {agent} left running may still go on");
         }
     }
 

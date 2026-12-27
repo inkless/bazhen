@@ -18,7 +18,7 @@ export type AgentCli = z.infer<typeof AgentCli>;
 export const AgentColor = z.enum(["purple", "pink", "cyan"]);
 export type AgentColor = z.infer<typeof AgentColor>;
 
-export const AgentCommand = z.enum(["close", "respawn", "signal", "relaunch"]);
+export const AgentCommand = z.enum(["close", "respawn", "restart", "signal", "relaunch"]);
 export type AgentCommand = z.infer<typeof AgentCommand>;
 
 export const AgentCondition = z.enum(["starting", "running", "exited", "unknown", "lost", "closing", "closed", "failed", "ended", "ready", "idle"]);
@@ -1013,6 +1013,9 @@ export type ResendAttentionResponse = z.infer<typeof ResendAttentionResponse>;
 
 export const RespawnAgentRequest = z.object({ generation: z.number().int().min(0).max(9007199254740991), idempotencyKey: IdempotencyKey, launcherDigest: z.string().regex(new RegExp("^[0-9a-f]{64}$")).optional(), theme: TuiTheme.optional() });
 export type RespawnAgentRequest = z.infer<typeof RespawnAgentRequest>;
+
+export const RestartAgentRequest = z.object({ confirmBusy: z.boolean().optional(), generation: z.number().int().min(0).max(9007199254740991), idempotencyKey: IdempotencyKey, launcherDigest: z.string().regex(new RegExp("^[0-9a-f]{64}$")).optional(), theme: TuiTheme.optional() });
+export type RestartAgentRequest = z.infer<typeof RestartAgentRequest>;
 
 export const RestartShellRequest = z.object({ generation: z.number().int().min(0).max(9007199254740991), idempotencyKey: IdempotencyKey, retype: z.literal(true).optional(), theme: TuiTheme.optional() });
 export type RestartShellRequest = z.infer<typeof RestartShellRequest>;

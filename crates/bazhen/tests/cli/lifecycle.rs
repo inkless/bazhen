@@ -31,7 +31,7 @@ fn holding(s: &Scene, agents: &[Value], event_ids: &[u64]) -> Res<()> {
             .get("id")
             .and_then(Value::as_str)
             .ok_or("an agent without an id")?;
-        for action in ["close", "respawn", "relaunch", "signal"] {
+        for action in ["close", "respawn", "restart", "relaunch", "signal"] {
             s.daemon.answer::<agents::AgentCommandResponse>(
                 &format!("POST /v1/agents/{id}/{action}"),
                 json!({ "agentId": id, "eventIds": event_ids }),
@@ -145,17 +145,20 @@ fn each_command_goes_to_the_agent_named_at_its_generation_as_its_switches_ask() 
     let runs = [
         s.bazhen(&["agents", "close", "reviewer"])?,
         s.bazhen(&["agents", "respawn", "REVIEWER"])?,
+        s.bazhen(&["agents", "restart", "reviewer"])?,
         s.bazhen(&["agents", "relaunch", "reviewer"])?,
         s.bazhen(&["agents", "signal", "reviewer", "TERM"])?,
     ];
     s.bazhen(&["agents", "close", AGENT, "--confirm-busy"])?;
     s.bazhen(&["agents", "close", AGENT, "--force"])?;
+    s.bazhen(&["agents", "restart", AGENT, "--confirm-busy"])?;
     s.bazhen(&["agents", "relaunch", AGENT, "--fresh"])?;
     assert_eq!(
         runs,
         [
             ok(format!("closed reviewer ({AGENT})\n")),
             ok(format!("respawned reviewer ({AGENT})\n")),
+            ok(format!("restarted reviewer ({AGENT})\n")),
             ok(format!("relaunched reviewer ({AGENT})\n")),
             ok(format!("sent SIGTERM to reviewer ({AGENT})\n")),
         ]
@@ -172,10 +175,12 @@ fn each_command_goes_to_the_agent_named_at_its_generation_as_its_switches_ask() 
         [
             to("close", json!({})),
             to("respawn", json!({})),
+            to("restart", json!({})),
             to("relaunch", json!({})),
             to("signal", json!({ "signal": "SIGTERM" })),
             to("close", json!({ "confirmBusy": true })),
             to("close", json!({ "force": true })),
+            to("restart", json!({ "confirmBusy": true })),
             to("relaunch", json!({ "fresh": true })),
         ]
     );
@@ -265,7 +270,7 @@ fn refuses_sending_nothing_an_agent_the_daemon_doesnt_have_or_one_with_no_termin
 }
 
 /// A refusal is printed as the daemon wrote it, after the route, and the command isn't sent
-/// again; only a close refused as busy, and not confirmed, adds how to close anyway.
+/// again; only a close or restart refused as busy, and not confirmed, adds how to do it anyway.
 #[test]
 fn prints_a_refusal_as_the_daemon_said_it_sent_once_saying_how_to_close_a_busy_agent_anyway()
 -> Res<()> {
@@ -310,6 +315,30 @@ fn prints_a_refusal_as_the_daemon_said_it_sent_once_saying_how_to_close_a_busy_a
         );
     }
     assert_eq!(s.daemon.calls(&format!("POST {close}")).len(), cases.len());
+    Ok(())
+}
+
+#[test]
+fn says_how_to_restart_an_agent_at_work_anyway_unless_that_was_confirmed() -> Res<()> {
+    let s = Scene::new()?;
+    holding(&s, &[running()], &[7])?;
+    let restart = format!("/v1/agents/{AGENT}/restart");
+    let busy = r#"{"error":"busy","message":"reviewer is at work"}"#;
+    let route = format!("POST {restart}");
+    s.daemon.fail(&route, 409, serde_json::from_str(busy)?)?;
+    let refused = s.bazhen(&["agents", "restart", "reviewer"])?;
+    s.daemon.fail(&route, 409, serde_json::from_str(busy)?)?;
+    let confirmed = s.bazhen(&["agents", "restart", "reviewer", "--confirm-busy"])?;
+    let said = format!("{restart}: HTTP 409: {busy}\n");
+    assert_eq!(
+        [refused, confirmed],
+        [
+            failed(format!(
+                "{said}restart it with --confirm-busy to stop what it is doing\n"
+            )),
+            failed(said),
+        ]
+    );
     Ok(())
 }
 
@@ -394,7 +423,7 @@ fn then_reads(s: &Scene, after: &Value) -> Res<()> {
 }
 
 #[test]
-fn waits_for_the_daemon_to_set_up_the_harness_of_a_launch_respawn_or_relaunch() -> Res<()> {
+fn waits_for_the_daemon_to_set_up_the_harness_of_a_launch_respawn_restart_or_relaunch() -> Res<()> {
     let s = Scene::new()?;
     holding(&s, &[running()], &[7])?;
     s.daemon.answer_late::<agents::LaunchAgentResponse>(
@@ -402,7 +431,7 @@ fn waits_for_the_daemon_to_set_up_the_harness_of_a_launch_respawn_or_relaunch() 
         SLOW_START,
         json!({ "agentId": AGENT, "terminalId": TERM, "eventIds": [1, 2] }),
     )?;
-    for action in ["respawn", "relaunch"] {
+    for action in ["respawn", "restart", "relaunch"] {
         s.daemon.answer_late::<agents::AgentCommandResponse>(
             &format!("POST /v1/agents/{AGENT}/{action}"),
             SLOW_START,
@@ -412,6 +441,7 @@ fn waits_for_the_daemon_to_set_up_the_harness_of_a_launch_respawn_or_relaunch() 
     let mut runs = [
         s.start(&["agents", "launch", "codex"])?,
         s.start(&["agents", "respawn", "reviewer"])?,
+        s.start(&["agents", "restart", "reviewer"])?,
         s.start(&["agents", "relaunch", "reviewer"])?,
     ];
     let mut ran = Vec::new();
@@ -423,6 +453,7 @@ fn waits_for_the_daemon_to_set_up_the_harness_of_a_launch_respawn_or_relaunch() 
         [
             ok(format!("launched {AGENT}\n")),
             ok(format!("respawned reviewer ({AGENT})\n")),
+            ok(format!("restarted reviewer ({AGENT})\n")),
             ok(format!("relaunched reviewer ({AGENT})\n")),
         ]
     );
@@ -605,7 +636,7 @@ fn says_what_a_launch_or_respawn_cut_short_is_doing_in_its_harnesss_words() -> R
 /// turn, or its call broke off before the daemon had it, so it isn't called failed, nor sent
 /// again, which would run a start that failed a second time.
 #[test]
-fn says_a_respawn_or_relaunch_nothing_shows_took_may_still_start() -> Res<()> {
+fn says_a_respawn_restart_or_relaunch_nothing_shows_took_may_still_start() -> Res<()> {
     let s = Scene::new()?;
     let exited = agent(
         AGENT,
@@ -613,7 +644,7 @@ fn says_a_respawn_or_relaunch_nothing_shows_took_may_still_start() -> Res<()> {
         json!({ "state": "exited", "generation": 3, "terminalId": TERM }),
     );
     let mut runs = Vec::new();
-    for verb in ["respawn", "relaunch"] {
+    for verb in ["respawn", "restart", "relaunch"] {
         runs.push(cut_short(&s, verb, &[], &exited, Ok(answered()))?);
         assert_eq!(
             s.daemon
@@ -631,7 +662,7 @@ fn says_a_respawn_or_relaunch_nothing_shows_took_may_still_start() -> Res<()> {
              agent: bazhen agents shows where it stands\n"
         ),
     };
-    assert_eq!(runs, [may_yet("respawn"), may_yet("relaunch")]);
+    assert_eq!(runs, ["respawn", "restart", "relaunch"].map(may_yet));
     Ok(())
 }
 
@@ -800,7 +831,7 @@ fn a_first_start_through_a_launcher_as_it_is_now_shows_what_runs_before_it_does(
     let launched = json!({ "agentId": AGENT, "terminalId": TERM, "eventIds": [1, 2] });
     s.daemon
         .answer::<agents::LaunchAgentResponse>(LAUNCH, launched)?;
-    let ran = |started: &str, problem: Option<&str>| -> Res<[(String, String); 4]> {
+    let ran = |started: &str, problem: Option<&str>| -> Res<[(String, String); 5]> {
         launchers(
             &s,
             &json!([{ "name": "gateway", "harness": "claude-code", "command": ["wrapper", "exec claude"], "models": [], "started": started, "digest": "a".repeat(64), "problem": problem }]),
@@ -812,6 +843,7 @@ fn a_first_start_through_a_launcher_as_it_is_now_shows_what_runs_before_it_does(
         Ok([
             said(&["agents", "launch", "gateway"])?,
             said(&["agents", "respawn", AGENT])?,
+            said(&["agents", "restart", AGENT])?,
             said(&["agents", "relaunch", AGENT])?,
             said(&["agents", "close", AGENT])?,
         ])
@@ -820,6 +852,7 @@ fn a_first_start_through_a_launcher_as_it_is_now_shows_what_runs_before_it_does(
         [
             (first.to_owned(), format!("launched {AGENT}\n")),
             (first.to_owned(), format!("respawned reviewer ({AGENT})\n")),
+            (first.to_owned(), format!("restarted reviewer ({AGENT})\n")),
             (first.to_owned(), format!("relaunched reviewer ({AGENT})\n")),
             (String::new(), format!("closed reviewer ({AGENT})\n")),
         ]
@@ -843,13 +876,19 @@ fn a_first_start_through_a_launcher_as_it_is_now_shows_what_runs_before_it_does(
     );
     let digests: Vec<Value> = posted(&s)
         .into_iter()
-        .take(4)
+        .take(5)
         .map(|(_, body)| body["launcherDigest"].clone())
         .collect();
     let shown = json!("a".repeat(64));
     assert_eq!(
         digests,
-        [shown.clone(), shown.clone(), shown, Value::Null],
+        [
+            shown.clone(),
+            shown.clone(),
+            shown.clone(),
+            shown,
+            Value::Null
+        ],
         "each start says what was shown"
     );
     Ok(())
@@ -1016,6 +1055,10 @@ fn refuses_a_malformed_lifecycle_command_as_usage() -> Res<()> {
             "agents respawn takes no --fresh",
         ),
         (
+            &["agents", "restart", AGENT, "--force"],
+            "agents restart takes no --force",
+        ),
+        (
             &["agents", "signal", AGENT, "INT", "--force"],
             "agents signal takes no --force",
         ),
@@ -1025,7 +1068,7 @@ fn refuses_a_malformed_lifecycle_command_as_usage() -> Res<()> {
         ),
         (
             &["tasks", "list", "--confirm-busy"],
-            "--confirm-busy is for agents close and shells close",
+            "--confirm-busy is for agents close, agents restart and shells close",
         ),
         (
             &["agents", "close", AGENT, "now"],
