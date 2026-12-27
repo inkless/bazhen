@@ -490,15 +490,26 @@ file = "~/bin/approver"
     #[test]
     fn settings_that_cant_go_together_are_looked_at_once_each_can_be_read() {
         let plain = "web.external_origins = [\"http://bazhen.example.com\"]\n";
-        let refused = "web.external_origins: http://bazhen.example.com is plain HTTP to another host; use https, or set web.allow_insecure_origins";
+        let refused = "web.external_origins: http://bazhen.example.com is plain HTTP to another host; use https";
         assert_eq!(found(plain), [(None, refused.to_owned())]);
         assert_eq!(
-            found(&format!("{plain}web.allow_insecure_origins = 1\n")),
+            found(&format!("{plain}web.pairing = 1\n")),
             [at(
                 2,
-                "web.allow_insecure_origins: Invalid input: expected boolean, received number"
+                r#"web.pairing: Invalid option: expected one of "auto"|"always""#
             )]
         );
+    }
+
+    #[test]
+    fn refuses_the_setting_that_let_plain_http_in_by_its_name_whatever_it_is_set_to() {
+        let refused = format!("web.allow_insecure_origins: {}", super::super::HTTPS_ONLY);
+        for set in ["true", "false", "1"] {
+            assert_eq!(
+                found(&format!("[web]\nallow_insecure_origins = {set}\n")),
+                [at(2, &refused)]
+            );
+        }
     }
 
     #[test]

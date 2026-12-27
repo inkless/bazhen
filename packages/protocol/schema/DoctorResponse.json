@@ -757,9 +757,6 @@
     },
     "web": {
       "properties": {
-        "allowInsecureOrigins": {
-          "type": "boolean"
-        },
         "app": {
           "type": [
             "string",
@@ -811,8 +808,7 @@
       },
       "required": [
         "externalOrigins",
-        "from",
-        "allowInsecureOrigins"
+        "from"
       ],
       "type": "object"
     }
