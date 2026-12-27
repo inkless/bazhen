@@ -135,13 +135,18 @@ fn an_agent_in_a_worktree_made_for_it_is_told_what_the_human_is_shown_of_one() {
     let agent = assignee(&f, &answer);
     let worker = shown.presets.iter().find(|p| p.key.as_str() == "worker");
     let text = worker.unwrap().parts.iter().flat_map(|part| &part.pieces);
+    // The start says the path as it was asked for, the worktree's repository where it really is.
+    let asked = root_of(&f, &f.to);
     let repo = home.join("repo").display().to_string();
     let value = |with| match with {
         FilledIn::Folder => notebook(&f).join("projects/repo").display().to_string(),
         FilledIn::Name | FilledIn::Branch => "T-1".to_owned(),
         FilledIn::Worktree => folder(&f, &answer).display().to_string(),
         FilledIn::Repository => repo.clone(),
-        FilledIn::Start => format!("the commit checked out in {repo}, as there is no origin."),
+        FilledIn::Start => format!(
+            "the commit checked out in {}, as there is no origin.",
+            asked.display()
+        ),
     };
     assert_eq!(
         prompt(&f, &agent),
