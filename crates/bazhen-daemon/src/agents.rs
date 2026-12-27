@@ -2792,32 +2792,28 @@ pub(crate) mod tests {
             });
             let answer = answer.unwrap();
             assert_eq!(chosen.unwrap().kept, vec![]);
+            let drawn = async {
+                while f.spec(&answer).theme != Some(TuiTheme::Light) {
+                    tokio::task::yield_now().await;
+                }
+            };
+            let _ = tokio::time::timeout(std::time::Duration::from_secs(5), drawn).await;
             assert_eq!(f.spec(&answer).theme, Some(TuiTheme::Light));
         });
     }
 
     #[test]
-    fn draws_a_running_agent_in_the_theme_chosen_with_the_shells_in_its_own_turn() {
+    fn draws_a_running_agent_in_the_theme_chosen_before_the_choice_is_answered() {
         let stub = StubHarness::new(pull());
         let f = stubbed(&stub);
-        let shells = f.shells();
-        let choice = |key: &str, theme| bazhen_protocol::theme::ChooseThemeRequest {
-            idempotency_key: key.to_owned(),
-            theme,
+        let light = bazhen_protocol::theme::ChooseThemeRequest {
+            idempotency_key: "t-1".to_owned(),
+            theme: bazhen_protocol::theme::Theme::Light,
         };
         runtime().block_on(async {
-            use bazhen_protocol::theme::Theme;
             let answer = f.launch(request("k-1")).await.unwrap();
-            let turn = f.agents.deps.turns.take(answer.agent_id.as_str()).await;
-            let light = choice("t-1", Theme::Light);
-            let (chosen, before) = tokio::join!(shells.choose_theme(&light), async {
-                while !f.agents.deps.turns.waiting(answer.agent_id.as_str()) {
-                    tokio::task::yield_now().await;
-                }
-                let before = f.spec(&answer).theme;
-                drop(turn);
-                before
-            });
+            let before = f.spec(&answer).theme;
+            let chosen = f.shells().choose_theme(&light).await;
             assert_eq!(chosen.unwrap().kept, vec![]);
             assert_eq!(
                 (before, f.spec(&answer).theme),

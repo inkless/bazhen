@@ -3,6 +3,8 @@
 //! programs in it, telling one that asked, and the store records it, which has every page showing
 //! the terminal repaint.
 
+use std::sync::{Arc, PoisonError};
+
 use bazhen_protocol::events::TerminalThemeChanged;
 use bazhen_protocol::ids::TerminalId;
 use bazhen_protocol::shells::{TerminalState, TuiTheme};
@@ -19,7 +21,7 @@ impl Shells {
     /// Holds every page and terminal to the theme chosen, and says which terminals kept their old
     /// look.
     pub(crate) async fn choose_theme(
-        &self,
+        self: &Arc<Self>,
         req: &ChooseThemeRequest,
     ) -> Result<ThemeResponse, ShellError> {
         let (request, theme) = (asked("theme", None, req)?, req.theme);
@@ -30,7 +32,7 @@ impl Shells {
     /// Has the terminals look as the page in use does, unless a light or dark is chosen, and says
     /// which kept their old look.
     pub(crate) async fn use_page_look(
-        &self,
+        self: &Arc<Self>,
         req: &PageLookRequest,
     ) -> Result<ThemeResponse, ShellError> {
         let (request, look) = (asked("look", None, req)?, req.look);
@@ -38,12 +40,13 @@ impl Shells {
         self.draw_in(&req.idempotency_key, &request, change).await
     }
 
-    /// Records `change`, then draws every terminal in the look it left. Changes are made one at a
-    /// time, in the order they came, so the last one is what every terminal ends in; one repeated
-    /// under its key changes nothing. The look is recorded before the terminals are read, so a shell
-    /// opened meanwhile either is among them or starts in it.
+    /// Records `change`, then draws every terminal in the look it left, but for those of agents a
+    /// command holds, which are drawn after it. Changes are made one at a time, in the order they
+    /// came, so the last one is what every terminal ends in; one repeated under its key changes
+    /// nothing. The look is recorded before the terminals are read, so a shell opened meanwhile
+    /// either is among them or starts in it.
     async fn draw_in(
-        &self,
+        self: &Arc<Self>,
         key: &str,
         request: &str,
         change: impl FnOnce(&StoreWriter<'_>) -> rusqlite::Result<Themed> + Send + 'static,
@@ -62,7 +65,17 @@ impl Shells {
             Err(prior) => return Ok(prior),
         };
         self.nudge.nudge();
-        let drawn = terminals.iter().map(|(id, turn)| self.draw(id, turn, look));
+        let drawn = terminals.iter().map(|(id, turn)| async move {
+            let _turn = if turn == id {
+                self.deps.turns.take(turn).await
+            } else if let Some(free) = self.deps.turns.try_take(turn) {
+                free
+            } else {
+                self.draw_later(id.clone(), turn.clone());
+                return Ok(None);
+            };
+            self.draw(id, turn, look).await
+        });
         let kept = try_join_all(drawn);
         let kept = kept.await?.into_iter().flatten().collect();
         let response = ThemeResponse { kept };
@@ -72,16 +85,49 @@ impl Shells {
         Ok(response)
     }
 
-    /// Draws one terminal in `theme`, in `turn`: its id if it kept its old one. One still opening is
-    /// started in what is recorded here. A running one's holder is told even when the record has the
-    /// theme already, as an earlier try may have reached one and not the other.
+    /// Has terminal `id` drawn once the command that holds its agent, whose turn is `turn`, is
+    /// through, in the look recorded by then: a start may take minutes, as while git checks out a
+    /// worktree. A terminal already waiting isn't put in again. The daemon's stop ends the wait.
+    fn draw_later(self: &Arc<Self>, id: String, turn: String) {
+        let is_first = self
+            .undrawn
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(id.clone());
+        if !is_first {
+            return;
+        }
+        let (shells, stop) = (Arc::clone(self), self.deps.stop.clone());
+        self.deps.tracker.spawn(async move {
+            let taken = stop.run_until_cancelled(shells.deps.turns.take(&turn));
+            let Some(_turn) = taken.await else {
+                return;
+            };
+            // Before the look is read, so a change recorded after that waits anew.
+            shells
+                .undrawn
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .remove(&id);
+            let drawn = async {
+                let themed = shells.deps.store.run(|s| s.reads().themed());
+                shells.draw(&id, &turn, themed.await??.look).await
+            };
+            if let Err(err) = drawn.await {
+                tracing::warn!("bazhen: terminal {id} keeps its theme: {err}");
+            }
+        });
+    }
+
+    /// Draws one terminal in `theme`, with its `turn` held: its id if it kept its old one. One still
+    /// opening is started in what is recorded here. A running one's holder is told even when the
+    /// record has the theme already, as an earlier try may have reached one and not the other.
     async fn draw(
         &self,
         id: &str,
         turn: &str,
         theme: TuiTheme,
     ) -> Result<Option<TerminalId>, ShellError> {
-        let _turn = self.deps.turns.take(turn).await;
         let read = id.to_owned();
         let found = self.deps.store.run(move |s| s.reads().terminal(&read));
         let Some(found) = found.await?? else {
@@ -120,10 +166,11 @@ mod tests {
     use bazhen_protocol::theme::Theme;
 
     use super::*;
+    use crate::agents::tests::{Fixture, request, stubbed};
     use crate::shells::tests::{Harness, opening, setup};
     use crate::terminals::TerminalError;
     use crate::terminals::fake::Held;
-    use crate::testing::runtime;
+    use crate::testing::{pull, runtime};
 
     fn choosing(key: &str, look: TuiTheme) -> ChooseThemeRequest {
         ChooseThemeRequest {
@@ -297,11 +344,65 @@ mod tests {
         });
     }
 
+    /// An agent that runs in the dark, and the shells beside it.
+    fn beside_an_agent() -> (Fixture, Arc<Shells>, [String; 2]) {
+        let f = stubbed(&pull());
+        let launched = runtime().block_on(f.launch(request("k"))).unwrap();
+        let terminal = launched.terminal_id.unwrap();
+        let ids = [launched.agent_id.as_str(), terminal.as_str()].map(str::to_owned);
+        let shells = f.shells();
+        (f, shells, ids)
+    }
+
+    async fn promptly<T>(work: impl Future<Output = T>) -> T {
+        tokio::time::timeout(Duration::from_secs(5), work)
+            .await
+            .expect("it went on waiting for the agent")
+    }
+
+    async fn drained(tracker: &tokio_util::task::TaskTracker) {
+        tracker.close();
+        promptly(tracker.wait()).await;
+    }
+
+    #[test]
+    fn answers_while_a_command_holds_an_agent_which_is_drawn_once_after_it_in_the_last_look() {
+        let (f, shells, [agent, terminal]) = beside_an_agent();
+        runtime().block_on(async {
+            let turn = shells.deps.turns.take(&agent).await;
+            let choices = async {
+                shells.choose_theme(&choosing("t1", Light)).await.unwrap();
+                shells.choose_theme(&choosing("t2", Dark)).await.unwrap()
+            };
+            assert_eq!(promptly(choices).await.kept, vec![]);
+            assert_eq!(f.fake().state.lock().unwrap().themes_set, vec![]);
+            drop(turn);
+            drained(&shells.deps.tracker).await;
+            assert_eq!(
+                f.fake().state.lock().unwrap().themes_set,
+                [(terminal, Dark)]
+            );
+        });
+    }
+
+    #[test]
+    fn stops_waiting_for_an_agent_a_command_holds_as_the_daemon_stops() {
+        let (f, shells, [agent, _]) = beside_an_agent();
+        runtime().block_on(async {
+            let _turn = shells.deps.turns.take(&agent).await;
+            let light = choosing("t", Light);
+            promptly(shells.choose_theme(&light)).await.unwrap();
+            shells.deps.stop.cancel();
+            drained(&shells.deps.tracker).await;
+            assert_eq!(f.fake().state.lock().unwrap().themes_set, vec![]);
+        });
+    }
+
     #[test]
     fn starts_a_shell_still_opening_in_the_look_chosen_meanwhile() {
         let h = setup(100);
         let held = Held::shut();
-        let shells = h.again(None).holding_opens(held.clone());
+        let shells = Arc::new(h.again(None).holding_opens(held.clone()));
         runtime().block_on(async {
             let opened = opening("a");
             let chosen = async {
@@ -321,7 +422,7 @@ mod tests {
     fn has_the_views_show_the_theme_chosen_with_no_shell_to_draw() {
         let nudge = crate::views::Nudge::default();
         let h = setup(100);
-        let shells = h.again(None).nudging(nudge.clone());
+        let shells = Arc::new(h.again(None).nudging(nudge.clone()));
         runtime().block_on(async {
             shells.choose_theme(&choosing("t", Light)).await.unwrap();
             let reader = h.store.reader().unwrap();

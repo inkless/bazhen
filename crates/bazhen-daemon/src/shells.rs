@@ -313,6 +313,8 @@ pub(crate) struct Shells {
     restarts: crate::restarts::Restarts,
     /// What has the views show a new theme, which no event tells of.
     nudge: crate::views::Nudge,
+    /// The terminals of agents a command held as the theme changed, each to be drawn after it.
+    undrawn: Mutex<HashSet<String>>,
     /// The lines restarts are to type back, each until its new shell's first prompt.
     retypes: PendingRetypes,
     /// What handles the shells' reports, each to its end.
@@ -575,6 +577,7 @@ impl Shells {
             foreground_fault: Mutex::new(None),
             restarts: crate::restarts::Restarts::default(),
             nudge: crate::views::Nudge::default(),
+            undrawn: Mutex::new(HashSet::new()),
             keeper: self::reports::Keeper::default(),
             unreconciled: Mutex::new(reconcile::Unreconciled::default()),
             strays: Mutex::new(strays::Strays::default()),
