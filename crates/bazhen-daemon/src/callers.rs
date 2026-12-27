@@ -58,11 +58,13 @@ pub(crate) enum Identity {
 }
 
 /// Why a caller whose process wasn't read in time is refused.
-pub(crate) const LATE_REASON: &str = "the caller's process wasn't read in time; try again";
+pub(crate) const LATE_REASON: &str =
+    "Bazhen is too busy to answer right now; try again in a moment";
 
-/// Why a caller is refused where what was read of it changed meanwhile.
+/// Why a caller is refused where what was read of it changed meanwhile. A person reads it in the
+/// app, so it says nothing of processes.
 pub(crate) const RACED_REASON: &str =
-    "the caller's process couldn't be told for sure just now; try again";
+    "Bazhen couldn't tell whether you or one of your agents is asking; try again in a moment";
 
 fn refused(reason: impl Into<String>) -> Identity {
     Identity::Refused {
@@ -2617,7 +2619,7 @@ mod tests {
             let (_dir, store, thread) = daemon();
             let unread = "the caller's process can't be read for sure: \
                           the caller's ancestors go past 256 processes";
-            let late_reason = "the caller's process wasn't read in time; try again";
+            let late_reason = "Bazhen is too busy to answer right now; try again in a moment";
             assert_eq!(
                 [
                     ask(
@@ -3401,8 +3403,9 @@ mod tests {
             let (_dir, store, thread) = daemon();
             let unread = "the caller's process can't be read for sure: \
                           the caller's ancestors go past 256 processes";
-            let late_reason = "the caller's process wasn't read in time; try again";
-            let raced_reason = "the caller's process couldn't be told for sure just now; try again";
+            let late_reason = "Bazhen is too busy to answer right now; try again in a moment";
+            let raced_reason = "Bazhen couldn't tell whether you or one of your agents is asking; \
+                                try again in a moment";
             let raced = || Peers::with(READ, |_, _| Err(Refused::HolderChanged));
             let at = |port| Ok(std::net::SocketAddr::from(([127, 0, 0, 1], port)));
             let unpinned = PeerSocket::tcp(at(40000), at(7900), Ok(None));

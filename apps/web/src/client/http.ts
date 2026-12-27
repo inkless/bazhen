@@ -47,9 +47,6 @@ export function refusal(status: number, text: string): Problem {
   };
 }
 
-/** What a read says once the daemon has gone on asking for it later. */
-export const TOO_BUSY = "Bazhen is too busy to answer right now.";
-
 /**
  * How long the daemon says to wait before a read is asked again; null where it doesn't say, as
  * asking again then gets the same answer: a harness that fails, or a store that can't be read.
@@ -57,15 +54,6 @@ export const TOO_BUSY = "Bazhen is too busy to answer right now.";
 export function againInMs(res: Response): number | null {
   const seconds = Number.parseInt(res.headers.get("retry-after") ?? "", 10);
   return res.status === 503 && seconds >= 0 ? seconds * 1000 : null;
-}
-
-/**
- * Why a read failed. The daemon says when to ask again when it couldn't tell in time who asks,
- * which says nothing to a person; any other refusal keeps its words, as one says to restart it.
- */
-export function readRefusal(res: Response, text: string): Problem {
-  const problem = refusal(res.status, text);
-  return againInMs(res) === null ? problem : { ...problem, message: TOO_BUSY };
 }
 
 /** The daemon couldn't be reached at all. */

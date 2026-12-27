@@ -17,7 +17,6 @@ import {
   againInMs,
   readBody,
   readFile,
-  readRefusal,
   refusal,
 } from "./http.ts";
 import type { Unpaired } from "./pass.ts";
@@ -280,7 +279,7 @@ export function createClient(env: ClientEnv): Client {
       try {
         return await request(path, init, read, (res, text) => {
           least = againInMs(res);
-          return readRefusal(res, text);
+          return refusal(res.status, text);
         });
       } catch (err) {
         signal?.throwIfAborted();
@@ -293,7 +292,7 @@ export function createClient(env: ClientEnv): Client {
         if (stopped) throw err;
       }
     }
-    return request(path, init, read, readRefusal);
+    return request(path, init, read);
   }
 
   const get = <T>(path: string, schema: Schema<T>, options?: ReadOptions) =>
