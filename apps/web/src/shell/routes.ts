@@ -13,7 +13,16 @@ export type Route =
   | { readonly name: "task-file"; readonly id: string; readonly path: string }
   /** A file of the notebook, by its whole path there. */
   | { readonly name: "notebook-file"; readonly path: string }
-  | { readonly name: "settings" };
+  | { readonly name: "settings" }
+  /** What agents start with, at one of its pages, or its list. */
+  | { readonly name: "presets"; readonly show?: StartsPage };
+
+/** A page of what agents start with: one preset's text, or what every preset's agent gets. */
+export type StartsPage =
+  | { readonly of: "preset"; readonly key: string }
+  | { readonly of: "text" }
+  | { readonly of: "reminders" }
+  | { readonly of: "tools"; readonly harness: string };
 
 export type RouteName = Route["name"];
 
@@ -34,6 +43,7 @@ const FIXED: Readonly<Record<string, Route>> = {
   "needs-you": { name: "needs-you" },
   tasks: { name: "tasks" },
   settings: { name: "settings" },
+  presets: { name: "presets" },
 };
 
 /** Each route of one id, by the segment before it. */
@@ -41,6 +51,7 @@ const BY_ID = {
   agents: (id: string): Route => ({ name: "agent", id }),
   shells: (id: string): Route => ({ name: "shell", id }),
   tasks: (id: string): Route => ({ name: "task", id }),
+  presets: (key: string): Route => ({ name: "presets", show: { of: "preset", key } }),
 } as const;
 
 const isById = (segment: string): segment is keyof typeof BY_ID => Object.hasOwn(BY_ID, segment);
@@ -74,11 +85,25 @@ export function parseRoute(path: string): Route | undefined {
     const below = pathBelow([second, ...rest]);
     return below === undefined ? undefined : { name: "notebook-file", path: below };
   }
+  if (first === "presets" && second !== undefined && rest.length > 0) {
+    return startsPage(second, rest);
+  }
   if (rest.length > 0) return undefined;
   if (second === undefined) return Object.hasOwn(FIXED, first) ? FIXED[first] : undefined;
   const id = decoded(second);
   if (!isById(first) || id === undefined || NOT_IDS.has(id)) return undefined;
   return BY_ID[first](id);
+}
+
+/** The page below `/presets` that isn't a preset's own: two segments, so no preset's key is one. */
+function startsPage(group: string, [page = "", ...rest]: readonly string[]): Route | undefined {
+  if (rest.length > 0) return undefined;
+  if (group === "all" && (page === "text" || page === "reminders")) {
+    return { name: "presets", show: { of: page } };
+  }
+  const harness = decoded(page);
+  if (group !== "tools" || harness === undefined || NOT_IDS.has(harness)) return undefined;
+  return { name: "presets", show: { of: "tools", harness } };
 }
 
 /** The file that `parts`, each as sent, name below the task sent as `task`; its files for none. */
@@ -110,11 +135,21 @@ const BASE: Readonly<Record<RouteName, string>> = {
   "task-file": "/tasks",
   "notebook-file": "/notebook",
   settings: "/settings",
+  presets: "/presets",
 };
+
+/** The path of a page of what agents start with, below its list's. */
+function startsPath(show: StartsPage): string {
+  if (show.of === "preset") return encodeURIComponent(show.key);
+  return show.of === "tools" ? `tools/${encodeURIComponent(show.harness)}` : `all/${show.of}`;
+}
 
 /** The path of `route`, which `parseRoute` reads back as the same route. */
 export function pathOf(route: Route): string {
   if (route.name === "notebook-file") return `${BASE[route.name]}/${escaped(route.path)}`;
+  if (route.name === "presets" && route.show !== undefined) {
+    return `${BASE.presets}/${startsPath(route.show)}`;
+  }
   if (!("id" in route)) return BASE[route.name];
   const own = `${BASE[route.name]}/${encodeURIComponent(route.id)}`;
   if (route.name === "task" && route.at !== undefined) return `${own}/${route.at}`;

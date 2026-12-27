@@ -18,6 +18,7 @@ import { useKeys } from "../../subjects/keys.ts";
 import { ConfigFile } from "./ConfigFile.tsx";
 import { Devices } from "./Devices.tsx";
 import { Programs } from "./Programs.tsx";
+import { PresetList } from "./PresetList.tsx";
 import { ProjectOrder } from "./ProjectOrder.tsx";
 import { useShellsTheme } from "./shells-theme.ts";
 
@@ -65,6 +66,7 @@ export function SettingsScreen({ size }: { readonly size: SizeClass }) {
         <div className="settings-body">
           <ConfigFile />
           <ProjectOrder />
+          <PresetList />
           <Programs />
           <Devices />
           <p>The settings below are kept in this browser, and each device has its own.</p>

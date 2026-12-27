@@ -181,6 +181,8 @@ function usePresetChoice(isOpen: boolean) {
 interface PresetFieldProps extends ReturnType<typeof usePresetChoice> {
   readonly id: string;
   readonly isDisabled: boolean;
+  readonly hasRead: boolean;
+  readonly onRead: () => void;
 }
 
 /** Scrolls `list` alone, and no further than it takes to show the preset of `key` whole. */
@@ -210,7 +212,7 @@ function useCheckedInView(key: string) {
   return ref;
 }
 
-function PresetField({ id, isDisabled, ...choice }: PresetFieldProps) {
+function PresetField({ id, isDisabled, hasRead, onRead, ...choice }: PresetFieldProps) {
   const { presets, preset, isReading, why, pick, readAgain } = choice;
   const list = useCheckedInView(preset.key);
   return (
@@ -234,6 +236,17 @@ function PresetField({ id, isDisabled, ...choice }: PresetFieldProps) {
               <span className="start-agent-preset-description">{description}</span>
             </label>
           ))}
+        </div>
+        <div className="start-agent-read">
+          <Button
+            size="sm"
+            icon="book-open"
+            autoFocus={hasRead}
+            isDisabled={isDisabled}
+            onPress={onRead}
+          >
+            {preset.key === PLAIN.key ? "Read what presets say" : "Read what this preset says"}
+          </Button>
         </div>
       </fieldset>
       {isReading && (
@@ -333,7 +346,14 @@ interface PickedModel {
   readonly model: HarnessModel;
 }
 
-function StartForm({ isOpen, onOpenChange, onStarted, project: startsIn }: Starting) {
+function StartForm({
+  isOpen,
+  onOpenChange,
+  onStarted,
+  onRead,
+  isAside,
+  project: startsIn,
+}: Starting) {
   const [directory, setDirectory] = useState("");
   const { read: launchers, readAgain: readLaunchersAgain } = useLaunchers(isOpen);
   const harnesses = startsWith(launchers);
@@ -374,6 +394,8 @@ function StartForm({ isOpen, onOpenChange, onStarted, project: startsIn }: Start
   /** Whether Directory takes focus as it is drawn: not when it is back for another project. */
   const [takesFocus, setTakesFocus] = useState(project.isNone);
   const presetChoice = usePresetChoice(isOpen);
+  /** Whether the person went to read what a preset says, so focus comes back to where they went. */
+  const [hasRead, setHasRead] = useState(false);
   const { preset } = presetChoice;
   const isUsable = startWith.problem === null;
   const canStart = cwd !== "" && isUsable;
@@ -442,7 +464,7 @@ function StartForm({ isOpen, onOpenChange, onStarted, project: startsIn }: Start
     <Dialog
       title="Start an agent"
       width="wide"
-      isOpen={isOpen}
+      isOpen={isOpen && !isAside}
       onOpenChange={onOpenChange}
       isDismissable={!pending}
       headAction={
@@ -539,7 +561,16 @@ function StartForm({ isOpen, onOpenChange, onStarted, project: startsIn }: Start
           isDisabled={pending}
           onChoose={setPickedStart}
         />
-        <PresetField {...presetChoice} id={`${id}-preset`} isDisabled={pending} />
+        <PresetField
+          {...presetChoice}
+          id={`${id}-preset`}
+          isDisabled={pending}
+          hasRead={hasRead}
+          onRead={() => {
+            setHasRead(true);
+            onRead(preset.key === PLAIN.key ? undefined : preset.key);
+          }}
+        />
         <label className="start-agent-field start-agent-group">
           <span className="start-agent-label">Name</span>
           <input

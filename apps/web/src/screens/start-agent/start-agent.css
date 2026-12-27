@@ -253,6 +253,10 @@
   border-radius: var(--radius-l);
 }
 
+.start-agent-read {
+  margin-block-start: var(--space-8);
+}
+
 /* The title beside its radio, and what the preset does under the title. */
 .start-agent-preset {
   display: grid;

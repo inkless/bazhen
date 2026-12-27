@@ -376,7 +376,9 @@ the packaged build on a stock machine.
 params _(planned)_, read through one hook, `useRoute()`, on path URLs (`/` goes to `/needs-you`):
 `/needs-you`, `/agents/:id`, `/shells/:id`, `/tasks`, `/tasks/:id`, `/tasks/:id/files` (the same page,
 opened at its files), each by the task's short id (`/tasks/LK-214`), which one opened by its long id
-turns into, `/notebook/*path`, `/settings`; later `/projects/:id`. `/tasks/:id/files/*path`, where a
+turns into, `/notebook/*path`, `/settings`, and `/presets`, what agents start with, with a page for
+each part: `/presets/:key`, `/presets/all/text`, `/presets/all/reminders` and
+`/presets/tools/:harness`; later `/projects/:id`. `/tasks/:id/files/*path`, where a
 task's file had its page before, turns into the file's in the notebook. Routes never take `/v1`, `/assets` or `/files`. The daemon
 never answers a path under `/v1` or `/files` with the page, so `/files/…` _(planned, with
 `/v1/files`)_ is its sandboxed-file route's alone: a grant URL reaches its file or a 404, never the

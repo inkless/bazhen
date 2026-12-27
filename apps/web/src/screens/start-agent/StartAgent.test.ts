@@ -18,6 +18,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.useRealTimers();
+  read.length = 0;
 });
 
 const ID = wireId("agent", 4);
@@ -28,12 +29,16 @@ const refused = (code: string | null, message: string) =>
 
 const WILLOW = { id: wireId("proj", 3), name: "willow", folder: "/willow" };
 
+/** What the person went to read, in order: a preset's key, or undefined for every preset. */
+const read: (string | undefined)[] = [];
+
 /**
  * The dialog, open, two buttons that open it again, on no project and on the current one, and one
  * that has just made a project.
  */
 function Opened() {
   const [isOpen, setOpen] = useState(true);
+  const [isAside, setAside] = useState(false);
   const { current, add } = useProjects();
   const [project, setProject] = useState<Project | undefined>();
   const opener = (label: string, on: Project | undefined) => {
@@ -46,6 +51,11 @@ function Opened() {
   const dialog = createElement(StartAgent, {
     isOpen,
     project,
+    isAside,
+    onRead: (key) => {
+      read.push(key);
+      setAside(true);
+    },
     onOpenChange: setOpen,
     onStarted: (go) => {
       setOpen(false);
@@ -58,6 +68,7 @@ function Opened() {
     opener("Again", undefined),
     opener("Beside", current),
     createElement("button", { type: "button", onClick: () => add(WILLOW) }, "Just made"),
+    createElement("button", { type: "button", onClick: () => setAside(false) }, "Back to it"),
     dialog,
   );
 }
@@ -356,6 +367,36 @@ const pickHarness = (id: string) =>
   act(() =>
     document.querySelector<HTMLInputElement>(`input[type="radio"][value="${id}"]`)?.click(),
   );
+
+const chooseWorker = () =>
+  act(() => document.querySelector<HTMLElement>('input[value="worker"]')?.click());
+
+describe("reading what presets say from the start form", () => {
+  it("goes to every preset's text for Plain, and to the chosen one's for any other", async () => {
+    open(noAnswer);
+    await press("Read what presets say");
+    await press("Back to it");
+    chooseWorker();
+    await press("Read what this preset says");
+    expect(read).toEqual([undefined, "worker"]);
+  });
+
+  it("keeps what is filled in while it is away, and gives focus back to the way there", async () => {
+    open(noAnswer);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    chooseWorker();
+    type("Name", "docs-2");
+    await press("Read what this preset says");
+    const away = dialogs();
+    await press("Back to it");
+    expect([
+      away,
+      field("Name")?.value,
+      document.querySelector<HTMLInputElement>('input[value="worker"]')?.checked,
+      document.activeElement?.textContent,
+    ]).toEqual([0, "docs-2", true, "Read what this preset says"]);
+  });
+});
 
 describe("StartAgent", () => {
   it("can't start until there is a directory", () => {
