@@ -140,7 +140,9 @@ export function createApp(client: Client, host: Host, streams: StreamEnv): App {
   const connection = createConnection(client);
   const presets = createPresets(client);
   const guardsClose = offersInstall(thisPlatform(host.platform));
-  const copy = host.capabilities.has("copy") ? (text: string) => host.copy(text) : null;
+  const copy = host.capabilities.has("copy")
+    ? (text: string | Promise<string>) => host.copy(text)
+    : null;
   const device = createDeviceStore({ ...windowPage(window), storage: host.storage });
   const stores: Omit<Stores, "startTheme"> = {
     client,

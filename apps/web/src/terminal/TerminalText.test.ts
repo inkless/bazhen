@@ -3,6 +3,7 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import type { BufferText } from "./buffer-text.ts";
+import type { Copy } from "./clipboard-write.ts";
 import { CopyContext } from "./streams.ts";
 import { TerminalText } from "./TerminalText.tsx";
 
@@ -10,8 +11,6 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 let root: Root | undefined;
 afterEach(() => act(async () => root?.unmount()));
-
-type Copy = (text: string) => Promise<void>;
 
 /** Opens the sheet on `over` a two-line text, with `copy` for the page's clipboard. */
 async function opened(copy: Copy | null, over: Partial<BufferText> = {}) {
@@ -27,7 +26,7 @@ const words = () => foot()?.querySelector("p:not([aria-live])")?.textContent;
 
 describe("the sheet with a terminal's text", () => {
   it("copies all of the text while the tap is handled, and says so once it is copied", async () => {
-    const copied: string[] = [];
+    const copied: unknown[] = [];
     await opened((text) => {
       copied.push(text);
       return Promise.resolve();

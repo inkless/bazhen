@@ -4,6 +4,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { KeyBar } from "./KeyBar.tsx";
 import { Terminal } from "./Terminal.tsx";
+import type { Copy } from "./clipboard-write.ts";
 import { offersInstall, thisPlatform } from "./install.ts";
 import { DEFAULT_KEY_MAP, type KeyMap } from "./keymap.ts";
 import { CopyContext, GuardsCloseContext, KeyMapContext, StreamsContext } from "./streams.ts";
@@ -41,8 +42,13 @@ const guardsClose = () =>
   );
 
 /** As the app's host copies, in a browser that has a clipboard. */
-const copy =
-  "clipboard" in navigator ? (text: string) => navigator.clipboard.writeText(text) : null;
+const copy: Copy | null =
+  "clipboard" in navigator
+    ? (text) =>
+        typeof text === "string"
+          ? navigator.clipboard.writeText(text)
+          : navigator.clipboard.write([new ClipboardItem({ "text/plain": text })])
+    : null;
 
 /** A terminal over a fake daemon in `scene`, under a head that says who drives. */
 function Shown({

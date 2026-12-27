@@ -41,7 +41,11 @@ export interface Host {
   badge(count: number): void;
   /** Opens an http(s) link outside the app; any other link throws. */
   openExternal(url: string): void;
-  copy(text: string): Promise<void>;
+  /**
+   * Copies `text`, or one still to come, which the browser is asked for at once and is refused
+   * for by an error: the clipboard then keeps what it had.
+   */
+  copy(text: string | Promise<string>): Promise<void>;
   /** Saves `blob` as a file named `name`. */
   download(name: string, blob: Blob): void;
 }
@@ -127,7 +131,8 @@ export function browserHost(win: Window & typeof globalThis = window): Host {
     },
     copy: async (text) => {
       if (clipboard === undefined) throw new Error("this page can't reach the clipboard");
-      await clipboard.writeText(text);
+      if (typeof text === "string") await clipboard.writeText(text);
+      else await clipboard.write([new win.ClipboardItem({ "text/plain": text })]);
     },
     download(name, blob) {
       const href = win.URL.createObjectURL(blob);

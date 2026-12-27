@@ -1173,6 +1173,38 @@ test("what a program copies as a drag ends is in the clipboard, and what it copi
   await context.close();
 });
 
+test("in Safari, what a program copies as a drag ends is in the clipboard by a copy asked for at the press, and a click that copies nothing leaves the clipboard alone", async ({
+  browser,
+}) => {
+  const context = await browser.newContext({ permissions: ["clipboard-read", "clipboard-write"] });
+  const page = await context.newPage();
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  // This browser only says it is Safari, long after a press: its clipboard still is Chromium's.
+  await page.addInitScript(`
+    Object.defineProperty(Navigator.prototype, "vendor", { value: "Apple Computer, Inc." });
+    Object.defineProperty(UserActivation.prototype, "isActive", { value: false });
+  `);
+  await drawn(page, "terminal--driving", "dark");
+  await read(page, "globalThis.storyPrints('\\x1b[?1002h\\x1b[?1006h')");
+  const terminal = page.getByRole("region", { name: "api shell" });
+  const screen = terminal.locator(".xterm-screen");
+  const clipboard = () => read(page, "navigator.clipboard.readText()");
+  await screen.hover({ position: { x: 20, y: 20 } });
+  await page.mouse.down();
+  await screen.hover({ position: { x: 120, y: 20 } });
+  await page.mouse.up();
+  await copiesInStory(page, "dragged");
+  await expect.poll(clipboard).toBe("dragged");
+
+  await screen.click();
+  await copiesInStory(page, "late", 6000);
+  await expect(terminal.getByText("Not copied yet: “late”")).toBeVisible();
+  expect(await clipboard()).toBe("dragged");
+  expect(errors).toEqual([]);
+  await context.close();
+});
+
 /** A terminal's one edge, in px. */
 const EDGE = 8;
 

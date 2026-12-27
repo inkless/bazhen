@@ -232,6 +232,7 @@ export function openSession(
   const holdsFocus = () => holdsTerminalFocus(term, document.activeElement);
   const writes = takeWrites(host, term.parser, {
     mayTake: () => driving && !isReplay && document.hasFocus() && holdsFocus(),
+    hasMouse: () => term.modes.mouseTrackingMode !== "none",
     copy,
     uncopied: (now) => events.uncopied(now),
   });

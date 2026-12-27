@@ -2,9 +2,10 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { StreamEnv } from "../client/terminal-stream.ts";
 import { fakeCanvas } from "./canvas.fixture.ts";
-import { MOST_COPIED_BYTES } from "./clipboard-write.ts";
+import { type Copy, MOST_COPIED_BYTES } from "./clipboard-write.ts";
 import { DEFAULT_KEY_MAP } from "./keymap.ts";
 import { lastRoomReader } from "./last-room.fixture.ts";
+import { COPY_HELD_MS } from "./pending-copy.ts";
 import { ROOM_HELD_MS } from "./room.ts";
 import { GRID_ARRIVES_MS, type SessionEvents, openSession } from "./session.ts";
 import { BUILT_IN, type TerminalSettings } from "./settings.ts";
@@ -84,7 +85,7 @@ const open = (
   host: HTMLElement,
   settings: TerminalSettings = BUILT_IN,
   events: SessionEvents = EVENTS,
-  copy: ((text: string) => Promise<void>) | null = null,
+  copy: Copy | null = null,
 ) =>
   openSession(
     host,
@@ -623,14 +624,14 @@ async function openCopying({
   copy,
 }: {
   scene?: Partial<Parameters<typeof fakeStreams>[0]>;
-  copy?: ((text: string) => Promise<void>) | null;
+  copy?: Copy | null;
 } = {}) {
   vi.useFakeTimers();
   vi.spyOn(document, "hasFocus").mockReturnValue(true);
   const { host } = box(80, 24);
   const copied: string[] = [];
   const told: unknown[] = [];
-  const takes = async (text: string) => void copied.push(text);
+  const takes = async (text: string | Promise<string>) => void copied.push(await text);
   const session = open(
     fakeStreams({ screen: "$ ", ...scene }),
     host,
@@ -652,10 +653,12 @@ async function openCopying({
       await pass(20);
     },
     key: () => input?.dispatchEvent(new KeyboardEvent("keydown", { key: "Shift", bubbles: true })),
-    press: () =>
+    press: (pointerType = "") =>
       host
         .querySelector(".xterm-screen")
-        ?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })),
+        ?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType })),
+    /** Lets go of the mouse, wherever the drag took it. */
+    release: () => document.body.dispatchEvent(new PointerEvent("pointerup", { bubbles: true })),
     blur: () => input?.blur(),
     close: () => {
       session.close();
@@ -667,6 +670,32 @@ async function openCopying({
 /** Has the browser say whether the person pressed anything of late. */
 const pressedOfLate = (isActive: boolean) =>
   vi.stubGlobal("navigator", Object.create(navigator, { userActivation: { value: { isActive } } }));
+
+/** Makes the browser `vendor`'s, some seconds after the last press. */
+const inBrowserOf = (vendor: string) =>
+  vi.stubGlobal(
+    "navigator",
+    Object.create(navigator, {
+      vendor: { value: vendor },
+      userActivation: { value: { isActive: false } },
+    }),
+  );
+const SAFARI = "Apple Computer, Inc.";
+
+/**
+ * A terminal in Safari whose program has the mouse: `held` has each copy its page asked for, as
+ * its text or the error that ended it.
+ */
+async function openInSafari(scene: { screen: string } = WITH_MOUSE) {
+  inBrowserOf(SAFARI);
+  const held: unknown[] = [];
+  const copy = async (text: string | Promise<string>) => {
+    const at = held.push("open") - 1;
+    held[at] = await Promise.resolve(text).catch((reason: unknown) => reason);
+    await text;
+  };
+  return { ...(await openCopying({ scene, copy })), held };
+}
 
 it("copies what a program writes to the clipboard after a key or a press in its terminal, once for each", async () => {
   const t = await openCopying();
@@ -757,7 +786,7 @@ it("offers a copy the browser refused, unless a key or press came first", async 
 
 it("copies what it offered once Copy is pressed, and says so where that is refused too", async () => {
   pressedOfLate(false);
-  const copy = vi.fn<(text: string) => Promise<void>>().mockResolvedValue();
+  const copy = vi.fn<Copy>().mockResolvedValue();
   copy.mockRejectedValueOnce(new Error("refused"));
   const t = await openCopying({ copy });
   t.press();
@@ -794,4 +823,117 @@ it("says what a page with no clipboard couldn't copy, and that a copy was too lo
     [],
     "too long",
   ]);
+});
+
+it("copies in Safari what a program answers a drag with, however long the drag, by a copy open since the press", async () => {
+  const t = await openInSafari();
+  t.press("mouse");
+  const pressed = [...t.held];
+  await pass(20_000);
+  t.release();
+  await t.prints(writes("dragged") + writes("again"));
+  await pass(COPY_HELD_MS);
+  t.close();
+  expect([pressed, t.held, t.told]).toEqual([["open"], ["dragged"], []]);
+});
+
+it("ends an open copy with an error, saying nothing, on the next press or key, some seconds after the release, and as the terminal goes", async () => {
+  const t = await openInSafari();
+  const ended: unknown[] = [];
+  const endsBy = async (act: () => unknown) => {
+    await act();
+    await pass(0);
+    ended.push(t.held.filter((what) => what instanceof Error).length);
+  };
+  t.press("mouse");
+  await endsBy(() => t.press("mouse"));
+  await endsBy(() => t.key());
+  t.press("mouse");
+  await pass(COPY_HELD_MS * 2);
+  t.release();
+  await endsBy(() => pass(COPY_HELD_MS - 1));
+  await endsBy(() => pass(1));
+  t.press("mouse");
+  await endsBy(() => t.blur());
+  t.session.focus();
+  t.press("mouse");
+  await endsBy(() => t.session.close());
+  vi.useRealTimers();
+  expect([ended, t.held.length, t.told]).toEqual([[1, 2, 2, 3, 4, 5], 5, []]);
+});
+
+it("offers in Safari a copy that came before the release or long after it, and ends the one it held", async () => {
+  const t = await openInSafari();
+  t.press("mouse");
+  await t.prints(writes("from before"));
+  const before = t.told.at(-1);
+  t.press("mouse");
+  t.release();
+  await pass(COPY_HELD_MS);
+  await t.prints(writes("late"));
+  const late = t.told.at(-1);
+  t.press("mouse");
+  t.release();
+  await t.prints(writes("a".repeat(MOST_COPIED_BYTES + 1)));
+  await pass(1000);
+  t.close();
+  expect([before, late, t.told.at(-1), t.held.map((what) => what instanceof Error)]).toEqual([
+    { text: "from before", canCopy: true },
+    { text: "late", canCopy: true },
+    "too long",
+    [true, true, true],
+  ]);
+});
+
+it("gives a copy open in one terminal nothing that another's program copies", async () => {
+  const t = await openInSafari();
+  t.press("mouse");
+  t.release();
+  const other = await openInSafari();
+  await other.prints(writes("elsewhere"));
+  t.session.close();
+  other.close();
+  expect([t.held, t.told, other.held, other.told]).toEqual([[expect.any(Error)], [], [], []]);
+});
+
+it("offers once what an open copy was refused, whether at the press or as its text came", async () => {
+  inBrowserOf(SAFARI);
+  const told = [];
+  for (const refused of [
+    async () => Promise.reject(new Error("refused")),
+    async (text: string | Promise<string>) => {
+      await text;
+      throw new Error("refused");
+    },
+  ]) {
+    const on = await openCopying({ scene: WITH_MOUSE, copy: refused });
+    on.press("mouse");
+    await pass(100);
+    on.release();
+    await on.prints(writes("dragged"));
+    await pass(COPY_HELD_MS);
+    on.close();
+    told.push(on.told);
+  }
+  const notice = [{ text: "dragged", canCopy: true }];
+  expect(told).toEqual([notice, notice]);
+});
+
+it("opens a copy at a press only for a mouse, a program that has it, and Safari", async () => {
+  const t = await openInSafari();
+  for (const pointer of ["touch", "pen"]) {
+    t.press(pointer);
+    t.release();
+  }
+  t.key();
+  t.close();
+  const plain = await openInSafari({ screen: "$ " });
+  plain.press("mouse");
+  plain.close();
+  inBrowserOf("Google Inc.");
+  const copy = vi.fn<Copy>().mockResolvedValue();
+  const elsewhere = await openCopying({ scene: WITH_MOUSE, copy });
+  elsewhere.press("mouse");
+  elsewhere.close();
+  expect([t.held, plain.held, copy.mock.calls]).toEqual([[], [], []]);
 });
