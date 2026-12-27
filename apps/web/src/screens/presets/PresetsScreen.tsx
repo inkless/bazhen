@@ -42,18 +42,26 @@ function titleOf(show: StartsPage, presets: readonly Titled[]): string {
   return `For ${harness === undefined ? show.harness : harnessName(harness)}`;
 }
 
-/** Every page there is, in three groups. */
-function List({ at, presets }: { at: StartsPage | undefined; presets: readonly Titled[] }) {
+interface ListProps {
+  readonly at: StartsPage | undefined;
+  readonly presets: readonly Titled[];
+  /** The harnesses Bazhen starts agents on, which may be fewer than those it has a name for. */
+  readonly tools: StartTextsResponse["tools"];
+}
+
+/** Every page there is, in three groups; one with no pages isn't shown. */
+function List({ at, presets, tools }: ListProps) {
   const id = useId();
   const groups: readonly [string, readonly StartsPage[]][] = [
     ["Presets", presets.map(({ key }) => ({ of: "preset", key }))],
     ["For every preset", [{ of: "text" }, { of: "reminders" }]],
-    ["Bazhen's tools", HarnessId.options.map((harness) => ({ of: "tools", harness }))],
+    ["Bazhen's tools", tools.map(({ harness }) => ({ of: "tools", harness }))],
   ];
+  const listed = groups.filter(([, pages]) => pages.length > 0);
   const shown = at && pathOf(to(at));
   return (
     <nav className="starts-list" aria-label={TITLE}>
-      {groups.map(([title, pages], i) => (
+      {listed.map(([title, pages], i) => (
         <section key={title} aria-labelledby={`${id}-${i}`}>
           <h2 id={`${id}-${i}`}>{title}</h2>
           {pages.map((page) => {
@@ -263,7 +271,8 @@ export function PresetsScreen({ show, size }: { show: StartsPage | undefined; si
       </div>
     </ScrollPane>
   );
-  const list = <List at={at} presets={presets} />;
+  const tools = read.status === "ready" ? read.texts.tools : [];
+  const list = <List at={at} presets={presets} tools={tools} />;
   if (!isCompact) {
     return (
       <article className="starts">

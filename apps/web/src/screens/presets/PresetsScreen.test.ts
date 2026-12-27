@@ -113,6 +113,17 @@ describe("what agents start with", () => {
     ]);
   });
 
+  it("lists the tools of the harnesses Bazhen starts agents on, and no other", async () => {
+    await open({ texts: () => ({ ...START_TEXTS, tools: START_TEXTS.tools.slice(0, 1) }) });
+    const one = words("nav section:nth-child(3)");
+    unmount();
+    await open({ texts: () => ({ ...START_TEXTS, tools: [] }) });
+    expect([one, words("nav section:nth-child(3)")]).toEqual([
+      ["Bazhen's toolsFor Claude Code"],
+      [],
+    ]);
+  });
+
   it("shows the list or a page by itself in a compact window, each with its way back", async () => {
     await open({ size: "compact" });
     const list = [words("h1"), words("header a"), document.querySelectorAll("nav").length];
