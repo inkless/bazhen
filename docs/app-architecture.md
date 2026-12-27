@@ -448,9 +448,10 @@ styles and written-in pictures, so those it takes from other files are missing.
 A page of either kind shows the pictures its text names that are files of the notebook, and loads no
 other (`pictures.ts`). One of another folder is found as a link to it is, in that folder's own list,
 which the app asks for by the file's path, for 10 folders a page at most (`useFilesElsewhere`). The
-app reads each as it does one opened by itself, in the page's order, until the page has 50, or 20 MiB or 100 million pixels of them. An HTML page has them written
-in as data before it is drawn, so its frame still loads nothing. In Markdown one that can't be shown
-is a link to it that says why; above an HTML page a line says how many it is without.
+app reads each as it does one opened by itself, in the page's order, until the page has 50, or 20 MiB
+or 100 million pixels of them. An HTML page has them written in as data before it is drawn, so its
+frame still loads nothing. In Markdown one that can't be shown is a link to it that says why; above
+an HTML page a line says how many it is without.
 
 The task page draws what was asked for, the notes and the finish note the same way, as files at the
 top of the folder (`screens/tasks/Texts.tsx`), all within one page's limits for pictures. Each line
