@@ -111,6 +111,11 @@
   letter-spacing: var(--typography-label-letter-spacing);
 }
 
+.agent-since {
+  margin-inline-start: var(--space-4);
+  color: var(--color-text-muted);
+}
+
 .agent-cwd {
   font: var(--typography-code);
   letter-spacing: var(--typography-code-letter-spacing);

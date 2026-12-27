@@ -1,52 +1,24 @@
-import { StartTextsResponse } from "@bazhen/protocol/web";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { useStores } from "../store/hooks.ts";
+import { AgentToldResponse, StartTextsResponse } from "@bazhen/protocol/web";
+import { useEffect, useRef } from "react";
+import { type Answer, useAnswer } from "../store/answer.ts";
 
-/** What an agent started now would be told, or why it can't be read. */
-export type ReadStartTexts =
-  | { readonly status: "reading" }
-  | { readonly status: "ready"; readonly texts: StartTextsResponse }
-  | { readonly status: "failed"; readonly error: unknown };
+export type { Answer };
 
-/**
- * What agents start with, read as this is drawn, as the daemon is reached, and each time `onShown`
- * calls the listener it is given, as the files behind it may have changed. What was read stands
- * until it is read again, and where that fails.
- */
-export function useStartTexts(onShown: (listener: () => void) => () => void): {
-  read: ReadStartTexts;
-  readAgain: () => void;
-} {
-  const { client } = useStores();
-  const [read, setRead] = useState<ReadStartTexts>({ status: "reading" });
-  const again = useRef<() => void>(() => undefined);
+type OnShown = (listener: () => void) => () => void;
+
+/** What an agent started now would be told; the files behind it may change at any time. */
+export const useStartTexts = (onShown: OnShown) =>
+  useAnswer("/v1/presets/texts", StartTextsResponse, onShown);
+
+/** The text the agent `id` was given at its launch, read again once it is launched again. */
+export function useAgentTold(id: string, onShown: OnShown, generation: number | null) {
+  const path = `/v1/agents/${encodeURIComponent(id)}/told`;
+  const { read, readAgain } = useAnswer(path, AgentToldResponse, onShown);
+  const seen = useRef(generation);
   useEffect(() => {
-    let reading = new AbortController();
-    const ask = () => {
-      reading.abort();
-      reading = new AbortController();
-      const { signal } = reading;
-      client.get("/v1/presets/texts", StartTextsResponse, { signal }).then(
-        (texts) => {
-          if (!signal.aborted) setRead({ status: "ready", texts });
-        },
-        (error: unknown) => {
-          if (signal.aborted) return;
-          setRead((last) => (last.status === "ready" ? last : { status: "failed", error }));
-        },
-      );
-    };
-    ask();
-    again.current = () => {
-      setRead((last) => (last.status === "ready" ? last : { status: "reading" }));
-      ask();
-    };
-    const stops = [client.onUp(ask), onShown(ask)];
-    return () => {
-      again.current = () => undefined;
-      for (const stop of stops) stop();
-      reading.abort();
-    };
-  }, [client, onShown]);
-  return { read, readAgain: useCallback(() => again.current(), []) };
+    const was = seen.current;
+    seen.current = generation;
+    if (was !== null && was !== generation) readAgain();
+  }, [generation, readAgain]);
+  return { read, readAgain };
 }

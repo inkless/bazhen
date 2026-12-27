@@ -24,7 +24,9 @@ export type StartsPage =
   | { readonly of: "preset"; readonly key: string }
   | { readonly of: "text" }
   | { readonly of: "reminders" }
-  | { readonly of: "tools"; readonly harness: string };
+  | { readonly of: "tools"; readonly harness: string }
+  /** The text one agent was given at its launch. */
+  | { readonly of: "agent"; readonly id: string };
 
 export type RouteName = Route["name"];
 
@@ -88,6 +90,11 @@ export function parseRoute(path: string): Route | undefined {
     const below = pathBelow([second, ...rest]);
     return below === undefined ? undefined : { name: "notebook-file", path: below };
   }
+  if (first === "agents" && second !== undefined && rest.length === 1 && rest[0] === "told") {
+    const id = decoded(second);
+    if (id === undefined || NOT_IDS.has(id)) return undefined;
+    return { name: "presets", show: { of: "agent", id } };
+  }
   if (first === "presets" && second !== undefined && rest.length > 0) {
     return startsPage(second, rest);
   }
@@ -143,7 +150,7 @@ const BASE: Readonly<Record<RouteName, string>> = {
 };
 
 /** The path of a page of what agents start with, below its list's. */
-function startsPath(show: StartsPage): string {
+function startsPath(show: Exclude<StartsPage, { of: "agent" }>): string {
   if (show.of === "preset") return encodeURIComponent(show.key);
   return show.of === "tools" ? `tools/${encodeURIComponent(show.harness)}` : `all/${show.of}`;
 }
@@ -152,6 +159,9 @@ function startsPath(show: StartsPage): string {
 export function pathOf(route: Route): string {
   if (route.name === "notebook-file") return `${BASE[route.name]}/${escaped(route.path)}`;
   if (route.name === "presets" && route.show !== undefined) {
+    if (route.show.of === "agent") {
+      return `${BASE.agent}/${encodeURIComponent(route.show.id)}/told`;
+    }
     return `${BASE.presets}/${startsPath(route.show)}`;
   }
   if (!("id" in route)) return BASE[route.name];

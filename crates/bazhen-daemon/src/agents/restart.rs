@@ -3210,4 +3210,76 @@ pub(crate) mod tests {
             ]
         );
     }
+
+    /// The words an agent told "fleet" is started again on by `again`, and whether they are others
+    /// than its last: once with them kept and once not, one like it being told others by then.
+    fn told_again(
+        ended_so: impl Fn(Fixture) -> (Fixture, AgentId, u64),
+        again: impl Fn(&Fixture, &AgentId, u64) -> Result<AgentCommandResponse, AgentError>,
+    ) -> [(Option<String>, bool); 2] {
+        [true, false].map(|kept| {
+            let stub = StubHarness::new(pull()).resuming();
+            let told = Arc::new(Mutex::new("fleet".to_owned()));
+            let now = Arc::clone(&told);
+            let f = crate::agents::tests::setup_with(crate::agents::tests::Setup {
+                harnesses: stub.served_as(bazhen_protocol::agents::HarnessId::ClaudeCode),
+                told: crate::layer::Told::new(move |_| now.lock().unwrap().clone()),
+                ..crate::agents::tests::Setup::default()
+            });
+            let (f, agent, generation) = ended_so(f);
+            "another day's fleet".clone_into(&mut told.lock().unwrap());
+            if !kept {
+                let forgot = agent.as_str().to_owned();
+                runtime()
+                    .block_on(f.store.run(move |store| {
+                        store.write(|w| {
+                            w.connection()
+                                .execute("DELETE FROM agent_prompts WHERE agent_id = ?", [forgot])
+                        })
+                    }))
+                    .unwrap()
+                    .unwrap();
+            }
+            again(&f, &agent, generation).unwrap();
+            let asked = stub.resumes_asked.lock().unwrap();
+            let [(request, _)] = asked.as_slice() else {
+                panic!("resumed {} times", asked.len());
+            };
+            (request.instructions.clone(), request.instructions_changed)
+        })
+    }
+
+    /// What `told_again` answers of a start that gives the kept words, or today's with none kept.
+    fn kept_or_todays() -> [(Option<String>, bool); 2] {
+        [
+            (Some("fleet".to_owned()), false),
+            (Some("another day's fleet".to_owned()), true),
+        ]
+    }
+
+    #[test]
+    fn restarts_a_running_agent_on_its_launch_prompt_and_one_that_kept_none_on_todays() {
+        let told = told_again(
+            |f| running_on(f, Some(ActivityValue::Idle)),
+            |f, agent, generation| {
+                restarted(f, agent, &restarting("r-1", generation), unknown_exit())
+            },
+        );
+        assert_eq!(told, kept_or_todays());
+    }
+
+    #[test]
+    #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+    fn respawns_an_exited_agent_on_its_launch_prompt_and_one_that_kept_none_on_todays() {
+        bazhen_test_signal::require_sandbox().unwrap();
+        let told = told_again(exited_on, |f, agent, generation| {
+            runtime().block_on(f.agents.respawn(
+                agent.as_str(),
+                &respawning("r-1", generation),
+                None,
+                recording(f, &Calls::default()),
+            ))
+        });
+        assert_eq!(told, kept_or_todays());
+    }
 }

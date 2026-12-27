@@ -10,6 +10,7 @@ import { type TasksOf, useFleet, useTasksOf } from "../../subjects/fleet.ts";
 import { useLaunchers } from "../../subjects/launchers.ts";
 import { useFolderFiles } from "../../subjects/task-files.ts";
 import { presetOf } from "../../subjects/presets.ts";
+import { useAgentTold } from "../../subjects/start-texts.ts";
 import { ended } from "../fleet/line.ts";
 import { useClock } from "../live.ts";
 import { contextOf } from "./context.ts";
@@ -78,7 +79,9 @@ function Panel({ agent, tasks: { held, last }, now, gone }: PanelProps) {
   const { launchedBy, launchedByLabel, generation } = card;
   const { read, readAgain } = useLaunchers(card.launcher !== null, generation);
   const { onRename, ...commands } = useAgentCommands(card, shells, readAgain);
-  const { error, isReading, ...mail } = useAgentMail(agent, gone, useHost());
+  const host = useHost();
+  const { error, isReading, ...mail } = useAgentMail(agent, gone, host);
+  const told = useAgentTold(card.id, host.onShown, generation);
   const folder = { of: "agent", id: card.id } as const;
   const files = useFolderFiles(folder);
   const own = { folder, name: agentLabel(card, false), files };
@@ -89,6 +92,7 @@ function Panel({ agent, tasks: { held, last }, now, gone }: PanelProps) {
   const details = (
     <AgentDetails
       agent={{
+        id: card.id,
         name: card.name,
         label: agentLabel(card, false),
         pinned: listedAs?.pinned,
@@ -97,6 +101,7 @@ function Panel({ agent, tasks: { held, last }, now, gone }: PanelProps) {
         launcher: card.launcher,
         model: live?.usage?.model ?? card.model,
         preset: presetOf(card),
+        told: told.read,
         startedBy:
           launchedBy === null
             ? null

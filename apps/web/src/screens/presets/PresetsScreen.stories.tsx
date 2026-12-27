@@ -1,10 +1,9 @@
 import type { StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
-import type { StartsPage } from "../../shell/routes.ts";
 import type { SizeClass } from "../../shell/Shell.tsx";
 import { LEAD, presetDefinition, presetsAnswer } from "../../subjects/presets.fixture.ts";
 import { START_TEXTS } from "../../subjects/start-texts.fixture.ts";
 import { FakeApp } from "../app.fixture.tsx";
-import { PresetsScreen } from "./PresetsScreen.tsx";
+import { PresetsScreen, type TodaysPage } from "./PresetsScreen.tsx";
 
 export default { title: "What agents start with", component: PresetsScreen } satisfies StoryMeta;
 
@@ -14,7 +13,7 @@ const PRESETS = [
 ];
 
 interface OverProps {
-  readonly show?: StartsPage;
+  readonly show?: TodaysPage;
   readonly size?: SizeClass;
 }
 

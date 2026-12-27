@@ -12,6 +12,7 @@ import { NotebookChoicesProvider } from "./screens/notebook/choices.tsx";
 import { NotebookScreen } from "./screens/notebook/NotebookScreen.tsx";
 import { NewProject } from "./screens/new-project/NewProject.tsx";
 import { PairBrowser } from "./screens/pairing/PairBrowser.tsx";
+import { AgentText } from "./screens/presets/AgentText.tsx";
 import { PresetsScreen } from "./screens/presets/PresetsScreen.tsx";
 import { SettingsScreen } from "./screens/settings/SettingsScreen.tsx";
 import { RailShells } from "./screens/shells/RailShells.tsx";
@@ -95,8 +96,15 @@ const SCREENS: Screens = {
   },
   settings: { centre: (_, size) => <SettingsScreen size={size} />, noRail: true },
   presets: {
-    centre: (route, size) =>
-      route.name === "presets" && <PresetsScreen show={route.show} size={size} />,
+    centre: (route, size) => {
+      if (route.name !== "presets") return null;
+      const { show } = route;
+      return show?.of === "agent" ? (
+        <AgentText key={show.id} id={show.id} size={size} />
+      ) : (
+        <PresetsScreen show={show} size={size} />
+      );
+    },
     noRail: true,
   },
 };
