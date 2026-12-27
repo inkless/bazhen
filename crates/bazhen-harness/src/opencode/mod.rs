@@ -9,7 +9,7 @@ mod tests;
 
 use bazhen_opencode::Plan;
 use bazhen_protocol::agent_events::ReadySign;
-use bazhen_protocol::agents::{ExternalRef, ExternalRefKind, HarnessId};
+use bazhen_protocol::agents::{ActivityValue, ExternalRef, ExternalRefKind, HarnessId};
 use bazhen_protocol::shells::TuiTheme;
 use bazhen_protocol::tools::UnaskedVerb;
 
@@ -17,15 +17,20 @@ use crate::claude_code::AGENT_VERBS;
 use crate::js::Js;
 use crate::{
     ActivitySource, AgentRef, Answer, BoxFuture, Capabilities, ChannelPort, Delivery, Evidence,
-    Gate, Harness, HarnessDeps, HarnessDoctor, IngestContext, Ingested, Keyed, LaunchError,
-    LaunchRequest, LaunchSpec, Listen, MailRefusal, Model, Observed, Origin, Outgoing, PastSession,
-    Pending, PushPort, Pushed, ReadySource, Reply, Report, Resolution, RunPort, Session,
-    SessionRef, own_program,
+    Gate, Harness, HarnessActivity, HarnessDeps, HarnessDoctor, Held, HookOutput, IngestContext,
+    Ingested, Keyed, LaunchError, LaunchRequest, LaunchSpec, Listen, MailRefusal, Model, Observed,
+    Origin, Outgoing, PastSession, Pending, PushPort, Pushed, ReadySource, Reply, Report,
+    Resolution, RunPort, Session, SessionRef, own_program,
 };
 
 /// What an agent on opencode is told beside its instructions.
 const ON_OPENCODE: &str = "A `bazhen` command with a `>` anywhere in it waits until your person \
     allows it. Write messages and tasks without that character.";
+
+/// What a person is told of a session that the agent's mode and instructions don't hold in.
+const LACKING: &str = "A session on its screen doesn't have this agent's mode and instructions yet. \
+    Bazhen keeps trying. Until then your own opencode settings decide there, or the mode it had \
+    before.";
 
 /// opencode's screen asks its terminal for its colours, so it is shown on either.
 const THEMES: [TuiTheme; 2] = [TuiTheme::Light, TuiTheme::Dark];
@@ -131,6 +136,39 @@ fn now<'a, T: Send + 'a>(value: T) -> BoxFuture<'a, T> {
     Box::pin(std::future::ready(value))
 }
 
+/// What an agent whose starter tells `state` is doing. One that waits for a person is at work too.
+fn doing(state: &Js) -> HarnessActivity {
+    let some = |what: &str| matches!(state.field(what), Some(Js::Array(all)) if !all.is_empty());
+    let mut detail = None;
+    let value = if some("permissions") {
+        ActivityValue::NeedsApproval
+    } else if some("forms") {
+        ActivityValue::WaitingInput
+    } else if some("lacking") {
+        detail = Some(LACKING.to_owned());
+        ActivityValue::WaitingInput
+    } else if some("active") {
+        ActivityValue::Working
+    } else {
+        ActivityValue::Idle
+    };
+    HarnessActivity {
+        detail,
+        ..HarnessActivity::of(value)
+    }
+}
+
+/// The answer to a state, so the starter knows the daemon has it: the hook client prints nothing
+/// when the daemon is gone.
+fn taken() -> HookOutput {
+    HookOutput {
+        exit_code: 0,
+        stdout: "taken".to_owned(),
+        stderr: String::new(),
+        carried: Vec::new(),
+    }
+}
+
 fn no_past<T>() -> Result<T, LaunchError> {
     Err(LaunchError::Refused(
         "Bazhen can't start opencode from a past conversation yet".to_owned(),
@@ -151,7 +189,7 @@ impl Harness for Opencode {
         Capabilities {
             delivery: Delivery::None,
             approvals: false,
-            activity: ActivitySource::None,
+            activity: ActivitySource::Hooks,
             ready: ReadySource::Hooks,
         }
     }
@@ -218,29 +256,46 @@ impl Harness for Opencode {
         let (Report::Hook { event, payload }, Some(agent)) = (report, context.agent) else {
             return Ingested::nothing();
         };
-        let Some(session) = (event == "SessionStart")
-            .then(|| Js::parse(payload))
-            .flatten()
-            .and_then(|payload| Some(payload.field("session_id")?.as_str()?.to_owned()))
+        let Some(said) = Js::parse(payload) else {
+            return Ingested::nothing();
+        };
+        let Some(session) = said
+            .field("session_id")
+            .and_then(Js::as_str)
             .filter(|id| !id.is_empty())
+            .map(|id| SessionRef {
+                kind: ExternalRefKind::OpencodeSession,
+                id: id.to_owned(),
+            })
         else {
             return Ingested::nothing();
         };
-        let ready = Observed::Ready {
-            sign: ReadySign::OpencodeStarter,
+        let (observed, reply, reply_gate) = match event {
+            "SessionStart" => {
+                let sign = ReadySign::OpencodeStarter;
+                (vec![Observed::Ready { sign }], Reply::Quiet, Gate::None)
+            }
+            // A person may go over to another session on opencode's screen.
+            "State" => {
+                let moved = context.session.is_some_and(|bound| *bound != session);
+                let started = moved.then_some(Observed::SessionStarted { compacted: false });
+                let doing = Observed::Activity(doing(&said));
+                let facts = started.into_iter().chain([doing]).collect();
+                (facts, Reply::Now(taken()), Gate::Owner)
+            }
+            "wait" => (Vec::new(), Reply::Hold(Held::Waiter), Gate::Owner),
+            _ => return Ingested::nothing(),
         };
+        let of_agent = |fact| Keyed::agent(agent, Gate::Owner, fact);
         Ingested {
-            observed: vec![Keyed::agent(agent, Gate::Owner, ready)],
+            observed: observed.into_iter().map(of_agent).collect(),
             origin: Some(Origin {
-                session: Some(SessionRef {
-                    kind: ExternalRefKind::OpencodeSession,
-                    id: session,
-                }),
+                session: Some(session),
                 transcript: None,
                 subagent: None,
             }),
-            reply: Reply::Quiet,
-            reply_gate: Gate::None,
+            reply,
+            reply_gate,
         }
     }
 

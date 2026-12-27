@@ -1,6 +1,6 @@
 use std::sync::Mutex as StdMutex;
 
-use bazhen_harness::{BoxFuture, UNTRACKED};
+use bazhen_harness::{BoxFuture, HookOutput, UNTRACKED};
 use bazhen_protocol::agents::{
     ExternalRefKind, LaunchAgentRequest, LaunchAgentResponse, RelaunchAgentRequest,
 };
@@ -251,6 +251,29 @@ fn session_start(session: &str, source: &str) -> Value {
         "hook_event_name": "SessionStart", "session_id": session, "source": source,
         "transcript_path": format!("/t/{session}.jsonl"),
     })
+}
+
+#[test]
+fn answers_a_report_at_once_with_all_its_harness_says_to_it() {
+    let f = fixture();
+    let said = Reply::Now(HookOutput {
+        exit_code: 2,
+        stdout: "out".to_owned(),
+        stderr: "err".to_owned(),
+        carried: Vec::new(),
+    });
+    let hooks = &f.shared.hooks;
+    let answered = runtime().block_on(hooks.reply(&f.shared, &f.agent, &said, None, None));
+    let Ok(Answering::Now(reply)) = answered else {
+        panic!("not answered at once: {answered:?}");
+    };
+    let expected = HookReply {
+        exit_code: 2,
+        stdout: "out".to_owned(),
+        stderr: "err".to_owned(),
+        offered: Vec::new(),
+    };
+    assert_eq!(reply, expected);
 }
 
 #[test]

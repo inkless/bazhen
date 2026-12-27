@@ -652,6 +652,12 @@ impl Daemon {
     /// loaded for it that Codex still has loaded.
     #[cfg(target_os = "linux")]
     pub(crate) fn mcp_helpers(&self, agent: &str) -> Res<Vec<String>> {
+        self.helpers(agent, &["mcp"])
+    }
+
+    /// The pids of every program that runs as the agent with `first` as its first arguments.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn helpers(&self, agent: &str, first: &[&str]) -> Res<Vec<String>> {
         let socket = format!("BAZHEN_SOCKET={}", self.socket().display());
         let agent_id = format!("BAZHEN_AGENT_ID={agent}");
         let mut found = Vec::new();
@@ -659,7 +665,9 @@ impl Daemon {
             let read = |name| fs::read(entry.path().join(name)).unwrap_or_default();
             let (args, env) = (read("cmdline"), read("environ"));
             let has = |var: &String| env.split(|b| *b == 0).any(|v| v == var.as_bytes());
-            if args.split(|b| *b == 0).nth(1) == Some(b"mcp") && has(&socket) && has(&agent_id) {
+            let mut args = args.split(|b| *b == 0).skip(1);
+            let runs = first.iter().all(|arg| args.next() == Some(arg.as_bytes()));
+            if runs && has(&socket) && has(&agent_id) {
                 found.push(entry.file_name().to_string_lossy().into_owned());
             }
         }

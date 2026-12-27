@@ -9,7 +9,8 @@ use std::time::Duration;
 
 use bazhen_holder_proto::body::Signal;
 use bazhen_protocol::agents::{
-    AgentCommand, AgentState, ExternalRefKind, HarnessModelsResponse, LaunchAgentResponse,
+    ActivityValue, AgentCommand, AgentState, ExternalRefKind, HarnessModelsResponse,
+    LaunchAgentResponse,
 };
 use bazhen_protocol::stream::AttachmentMode;
 use bazhen_testkit::fake_chat::FakeChat;
@@ -395,6 +396,125 @@ fn keeps_its_mode_and_who_it_is_in_a_session_begun_on_its_screen() {
     let is_told = |r: &String| !r.contains("the first words") && r.matches(REVIEWER).count() == 1;
     let told = last.iter().filter(|r| is_told(r)).count();
     assert!(told > 0 && told == last.len(), "{last:?}");
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn says_what_it_is_doing_and_what_waits_for_a_person_also_to_a_new_daemon() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeChat::start().unwrap();
+    let mut daemon = daemon(&model).unwrap();
+    let mut run = || -> Res<_> {
+        let launched = launch(&daemon, "does", json!({ "permissionMode": "ask" }))?;
+        let agent = launched.agent_id.as_str();
+        let press = |daemon: &Daemon, key: &str| -> Res<()> {
+            let view = daemon.view(&terminal(&launched)?, AttachmentMode::Interactive)?;
+            view.drive()?;
+            view.type_text(key)?;
+            view.close();
+            Ok(())
+        };
+        daemon.doing_becomes(agent, ActivityValue::Idle, UP)?;
+        daemon.prompt(&launched, "[[fake:slow:3000]]")?;
+        daemon.doing_becomes(agent, ActivityValue::Working, UP)?;
+        daemon.doing_becomes(agent, ActivityValue::Idle, UP)?;
+
+        daemon.prompt(&launched, "[[fake:bash:touch made]]")?;
+        daemon.doing_becomes(agent, ActivityValue::NeedsApproval, UP)?;
+        daemon.crash()?;
+        daemon.restart()?;
+        daemon.doing_becomes(agent, ActivityValue::NeedsApproval, UP)?;
+        // Opened once the new daemon has answered the state it was told.
+        let waits = || daemon.helpers(agent, &["wait", "once"]);
+        wait_within("a request held at the new daemon", UP, || {
+            Ok(!waits()?.is_empty())
+        })?;
+        let held = waits()?;
+        daemon.agent_shows(&launched, "Allow once")?;
+        press(&daemon, "\r")?;
+        daemon.doing_becomes(agent, ActivityValue::Idle, UP)?;
+
+        daemon.prompt(&launched, "[[fake:question:Which way?]]")?;
+        daemon.doing_becomes(agent, ActivityValue::WaitingInput, UP)?;
+        daemon.agent_shows(&launched, "Which way?")?;
+        press(&daemon, "\r")?;
+        daemon.doing_becomes(agent, ActivityValue::Idle, UP)?;
+        Ok((held, waits()?))
+    };
+    let ran = run();
+    let (held, after) = shown(&daemon, ran).unwrap();
+    assert_eq!(held, after, "the request the new daemon holds");
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn follows_its_person_to_another_session_on_the_screen_and_comes_back_on_it() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeChat::start().unwrap();
+    let daemon = daemon(&model).unwrap();
+    let run = || -> Res<_> {
+        let launched = launch(&daemon, "goes", json!({}))?;
+        let agent = launched.agent_id.as_str();
+        say(&daemon, &model, &launched, "the first words")?;
+        let session = || -> Res<_> { Ok(daemon.shown_agent(agent)?.external_ref) };
+        let first = session()?;
+        daemon.prompt(&launched, "/new")?;
+        say(&daemon, &model, &launched, "the second words")?;
+        wait_within("the agent on the new session", UP, || {
+            Ok(session()?.is_some_and(|now| first.as_ref() != Some(&now)))
+        })?;
+        let second = session()?;
+        daemon.doing_becomes(agent, ActivityValue::Idle, UP)?;
+        respawn(&daemon, &launched, 0)?;
+        say(&daemon, &model, &launched, "the third words")?;
+        Ok((second, session()?))
+    };
+    let (second, after) = shown(&daemon, run()).unwrap();
+    assert_eq!(second, after);
+    let last = asked(&model, &["the third words"]);
+    assert!(
+        last.iter()
+            .all(|r| r.contains("the second words") && !r.contains("the first words")),
+        "{last:?}"
+    );
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn started_by_an_agent_in_auto_does_unasked_what_its_persons_own_settings_let_it() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeChat::start().unwrap();
+    let daemon = daemon(&model).unwrap();
+    let settings = daemon.home.join(".config/opencode/opencode.json");
+    let mut own = model.opencode_settings();
+    own["permission"] = json!({ "bash": { "*": "ask", "touch let*": "allow" } });
+    fs::write(settings, own.to_string()).unwrap();
+    let run = || -> Res<_> {
+        let lead = daemon.launch_agent_with(json!({
+            "idempotencyKey": "lead", "permissionMode": "auto",
+        }))?;
+        daemon.agent_running(lead.agent_id.as_str())?;
+        // It starts in the home, where the command that asks for it runs.
+        let ran = daemon.as_agent(
+            lead.agent_id.as_str(),
+            &["agents", "launch", "opencode", "--json"],
+        )?;
+        let launched: LaunchAgentResponse = serde_json::from_str(&ran.stdout)
+            .map_err(|e| format!("{e}: {} {}", ran.stdout, ran.stderr))?;
+        daemon.agent_running(launched.agent_id.as_str())?;
+        daemon.agent_shows(&launched, READY)?;
+        daemon.prompt(&launched, "[[fake:bash:touch let-it]]")?;
+        wait_within("the command its settings let it", UP, || {
+            Ok(daemon.home.join("let-it").exists())
+        })?;
+        daemon.prompt(&launched, "[[fake:bash:touch asked]]")?;
+        daemon.agent_shows(&launched, "Allow once")?;
+        let mode = daemon
+            .shown_agent(launched.agent_id.as_str())?
+            .permission_mode;
+        Ok((mode, daemon.home.join("asked").exists()))
+    };
+    assert_eq!(shown(&daemon, run()).unwrap(), (None, false));
 }
 
 #[test]

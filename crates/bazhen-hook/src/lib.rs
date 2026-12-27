@@ -95,6 +95,8 @@ fn run() -> Option<i32> {
     if !is_token(&agent) || !is_token(&event) {
         return None;
     }
+    // One that asks once ends with the daemon that held it, so what ran it knows of a restart.
+    let once = event == "wait" && env::args().nth(2).as_deref() == Some("once");
     let token = agent_token();
     let mut payload = Vec::new();
     io::stdin().read_to_end(&mut payload).ok()?;
@@ -114,7 +116,7 @@ fn run() -> Option<i32> {
         |left| post_as(&socket, "/v1/hooks", &request, left, token.as_deref()),
         sleep,
         match event.as_str() {
-            "wait" => Asks::AFewTimesLate,
+            "wait" if !once => Asks::AFewTimesLate,
             "PermissionRequest" => Asks::UntilAnswered,
             _ => Asks::Once,
         },
