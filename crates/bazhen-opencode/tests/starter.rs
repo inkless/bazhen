@@ -189,6 +189,9 @@ fn answer(stream: &TcpStream, sessions: &Sessions, says: &Says) -> Res<()> {
                 first.split(' ').next(),
             ) {
                 (None, _) => ("404 Not Found", json!({})),
+                (Some(session), _) if session.contains_key("busy") => {
+                    ("503 Service Unavailable", json!({}))
+                }
                 (Some(session), Some("PATCH")) => {
                     let given: Map<String, Value> = serde_json::from_slice(&body)?;
                     session.extend(given);
@@ -532,7 +535,11 @@ fn is_given(scene: &Scene, session: &str, plan: &Plan) -> Res<()> {
     let started = Instant::now();
     loop {
         let held = scene.sessions().remove(session).unwrap_or_default();
-        if held.get("instructions/entries/bazhen") == Some(&json!({ "value": plan.instructions }))
+        let told = plan
+            .instructions
+            .as_ref()
+            .map(|told| json!({ "value": told }));
+        if held.get("instructions/entries/bazhen") == told.as_ref()
             && held.get("permissions") == Some(&json!(plan.rules))
         {
             return Ok(());
@@ -578,4 +585,27 @@ fn gives_each_session_of_its_screen_the_rules_and_instructions_but_not_a_subagen
     assert_eq!(held["ses_child"], json!({ "parentID": "ses_one" }));
     assert_eq!(held["ses_untouched"], json!({ "parentID": null }));
     Ok(())
+}
+
+#[test]
+fn gives_the_other_sessions_theirs_while_the_server_fails_on_one_and_that_one_later() -> Res<()> {
+    let scene = Scene::new("busy", AS_ASKED)?;
+    let put = |id: &str, value: Value| {
+        let held = scene.sessions.lock();
+        held.unwrap_or_else(PoisonError::into_inner)
+            .insert(id.to_owned(), value);
+    };
+    put("ses_a", json!({ "busy": true }));
+    put("ses_b", json!({}));
+    put("ses_c", json!({ "busy": true }));
+    put("active", json!({ "ses_a": {}, "ses_b": {}, "ses_c": {} }));
+    let plan = scene.plan("ses_one");
+    while_it_runs(&scene, plan.clone(), || {
+        is_given(&scene, "ses_b", &plan)?;
+        put("active", json!({}));
+        put("ses_a", json!({}));
+        put("ses_c", json!({}));
+        is_given(&scene, "ses_a", &plan)?;
+        is_given(&scene, "ses_c", &plan)
+    })
 }

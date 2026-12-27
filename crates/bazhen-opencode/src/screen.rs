@@ -33,21 +33,24 @@ impl Sessions {
     }
 
     /// Gives each of `named` what the plan's own session has, once. One that a session started, as
-    /// a subagent's is, keeps what that one gave it.
+    /// a subagent's is, keeps what that one gave it. One the server fails on stays due, and holds
+    /// up no other.
     fn see(&mut self, api: &Api, named: Vec<String>) -> Result<(), ApiError> {
-        self.due.extend(named);
-        while let Some(session) = self.due.last() {
-            if !self.given.contains(session) {
-                match give_if_root(api, &self.plan, session) {
-                    // It was deleted meanwhile.
-                    Ok(()) | Err(ApiError::Status { status: 404, .. }) => {}
-                    Err(error) => return Err(error),
-                }
-                self.given.push(session.clone());
+        let mut seen = Ok(());
+        for session in std::mem::take(&mut self.due).into_iter().chain(named) {
+            if self.given.contains(&session) || self.due.contains(&session) {
+                continue;
             }
-            self.due.pop();
+            match give_if_root(api, &self.plan, &session) {
+                // It was deleted meanwhile.
+                Ok(()) | Err(ApiError::Status { status: 404, .. }) => self.given.push(session),
+                Err(error) => {
+                    self.due.push(session);
+                    seen = Err(error);
+                }
+            }
         }
-        Ok(())
+        seen
     }
 }
 
