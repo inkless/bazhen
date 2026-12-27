@@ -10,6 +10,7 @@ import { useBeginning } from "./beginning.ts";
 import { DetailsButton } from "./DetailsButton.tsx";
 import { DeviceContext, createDeviceStore } from "./device-settings.ts";
 import { programRow, programsBody } from "../subjects/programs.fixture.ts";
+import { usePanels } from "../subjects/panels.ts";
 import { fakeSubjects, wireId } from "../subjects/subjects.fixture.ts";
 import { LeaveDetails } from "./frame.ts";
 import { FleetWay, PageLink, PageMessage, WayOut } from "./PageMessage.tsx";
@@ -80,6 +81,17 @@ function Late() {
 function Going() {
   const [isGone, go] = useReducer(() => true, false);
   return isGone ? createElement(LeaveDetails) : createElement("button", { onClick: go }, "Go");
+}
+
+/** A way to have Shells over the whole screen, and the name of the panel that may be. */
+function Filling() {
+  const { fill, over } = usePanels();
+  return createElement(
+    Fragment,
+    null,
+    createElement("button", { onClick: () => fill("shells") }, "Fill"),
+    createElement("mark", null, over?.panel ?? "none"),
+  );
 }
 
 const roots: Root[] = [];
@@ -1481,6 +1493,20 @@ describe("the shell's layout", () => {
         [null, "/agents/a1"],
         ["own", "/agents/a1"],
       ]);
+    });
+
+    it("is seen as the person comes back to it, over Shells at full size", () => {
+      resize(1280, 800);
+      const { container } = openShell(at, {
+        ...TERMINALS,
+        agent: { ...TERMINALS.agent, centre: () => createElement(Filling) },
+      });
+      const covering = () => container.querySelector("mark")?.textContent;
+      act(() => navigateWithin(AGENT));
+      act(() => press(container, "button", "Fill"));
+      const before = covering();
+      byHistory(at);
+      expect([before, covering(), besideNow()]).toEqual(["shells", "none", ["own", at]]);
     });
 
     it("keeps its address while a narrower window has no room for it, and shows it once there is", () => {

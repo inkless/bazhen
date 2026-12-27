@@ -21,7 +21,7 @@ function tabs(
   picked: string | null,
   shells = [dockedShell("web", UNSERVED)],
   agent = agentSummary(),
-  over: { compact?: boolean; onNew?: () => void; changes?: AgentTabChanges } = {},
+  over: { onNew?: () => void; changes?: AgentTabChanges } = {},
 ) {
   const picks: (string | null)[] = [];
   const opens: (string | null)[] = [];
@@ -46,7 +46,6 @@ function tabs(
     changes: over.changes,
     opening: false,
     terminal: createElement("i", { id: "own" }),
-    isOnlyLine: over.compact === true,
   };
   const value = { press: () => undefined, button: createRef<HTMLButtonElement>() };
   act(() => root.render(createElement(DetailsContext, { value }, createElement(AgentTabs, props))));
@@ -56,9 +55,9 @@ function tabs(
 const nameOf = (button: Element) => button.getAttribute("aria-label") ?? button.textContent;
 
 /** The last word of the agent's tab, by its class, then what the buttons after the tabs say. */
-const line = (shells: ReturnType<typeof dockedShell>[], compact: boolean) => {
+const line = (shells: ReturnType<typeof dockedShell>[]) => {
   document.body.replaceChildren();
-  tabs(null, shells, agentSummary(), { compact, onNew: () => undefined });
+  tabs(null, shells, agentSummary(), { onNew: () => undefined });
   const words = document.querySelector("[role=tab] > :last-child");
   const buttons = [...document.querySelectorAll(".tab-bar > button")];
   return [words?.className, ...buttons.map((b) => nameOf(b))];
@@ -97,12 +96,11 @@ describe("AgentTabs", () => {
     expect(document.querySelector("[role=tab]")?.textContent).toBe("agent @lark-3, installing");
   });
 
-  it("says all on a compact window's one line, and less of it beside shells", () => {
+  it("says all on its one line, and less of it beside shells", () => {
     const shell = dockedShell("web", UNSERVED);
-    expect([line([], true), line([shell], true), line([], false)]).toEqual([
+    expect([line([]), line([shell])]).toEqual([
       ["agent-tabs-word", "+ Shell", "Details"],
       ["visually-hidden", "New shell here", "Details"],
-      ["visually-hidden", "New shell here"],
     ]);
   });
 

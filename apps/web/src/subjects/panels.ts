@@ -1,9 +1,9 @@
 import { useSyncExternalStore } from "react";
 import { useStores } from "../store/hooks.ts";
 
-export { LEAST_WIDTH, type RightPanel, standing } from "../store/panels.ts";
+export { isAtBottom, LEAST_WIDTH, type Panel, type Place, standing } from "../store/panels.ts";
 
-/** What stands at the right of the terminals, for every agent and shell, and what changes it. */
+/** What stands beside the terminals, for every agent and shell, and what changes it. */
 export function usePanels() {
   const { panels } = useStores();
   const state = useSyncExternalStore(panels.watch, panels.current);

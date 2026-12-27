@@ -133,7 +133,7 @@ describe("a device's settings", () => {
     const { store, items, otherTab } = fakeDevice({ "bazhen.fontFamily": "Menlo" });
     let woken = 0;
     store.watch(() => (woken += 1));
-    otherTab("bazhen.shells-dock", "{}");
+    otherTab("bazhen.panels", "{}");
     const ignored = woken;
     otherTab("bazhen.fontFamily", "Iosevka");
     store.save("fontSize", "16");

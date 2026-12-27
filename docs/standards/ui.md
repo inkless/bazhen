@@ -699,15 +699,13 @@ below the fold. So:
 - Between a key and one of the app's tabs is at least 10px that answers to neither, so a finger
   that misses a key hits nothing.
 - Every terminal shown is wholly in view. In a wider, taller window the agent's screen measures the
-  room it is given, less any banner, bar or soft keyboard (`dockFit`,
-  `apps/web/src/screens/agent/dock-fit.ts`). With the height for the agent's terminal and its dock
-  at their least, the dock sits where the person chose; without it, beside the terminal from 600px
-  wide, whatever was chosen; and with room for one terminal only, they are tabs. A touch screen's
-  key bars and taller buttons count. `dock.css` adds those heights up from the parts' own, and
-  `dockFit` reads them from it. A room that grows changes only with 16px to spare, so a size near a
-  limit doesn't change it back and forth. While the soft keyboard is up the room changes neither to
-  tabs nor from them, as drawing the terminals anew would close it: a dock with room for one shows
-  only the terminal typed in, and tabs stay tabs, until it goes.
+  height it is given, less any banner, bar or soft keyboard (`useDockFit`,
+  `apps/web/src/screens/agent/dock-fit.ts`): Shells stand under the agent's terminal while there is
+  the least height of both. A touch screen's key bars and taller buttons count. `dock.css` adds those
+  heights up from the parts' own, and `useDockFit` reads them from it. A room that grows takes Shells
+  again only with 16px to spare, so a height near the limit doesn't open and close them over and
+  over. While the soft keyboard is up, a room that had the height for both shows only the terminal
+  typed in, until it goes: anything else would take focus, and the keyboard with it.
 - A panel beside a terminal (the fleet, an agent's shells, Details) opens and closes by one button,
   `PanelButton` (`apps/web/src/shell/PanelButton.tsx`), and its key: an icon with its word and no
   frame, muted while the panel is out of view. Its head ends in its corner, `PanelCorner`: icons
@@ -719,24 +717,28 @@ below the fold. So:
   are for typing in, so focus goes to the shell as they open and, by their button or their ×, back
   to the agent's terminal. Tab goes from the Details button into Details, which come before the
   terminal in the page's order, as a terminal keeps Tab for its program.
-- Details and Changes have one place, at the right of the terminal: opening one puts the other away,
-  and what is open is one choice for every agent. Either can be at full size, which is all the room
-  under the terminal's line, until its size button, another panel, a shell or another page is asked
-  for. The terminal it covers keeps its size, so its program isn't resized. One that is open and has
-  lost its room beside the terminal steps aside until there is room again: a panel covers a terminal
-  only when asked to.
-- Each has room beside the terminal while that keeps 60 columns of its own text (520px at 14px, 448px
-  at a touch screen's 12px) and it has its own least width: 320px for Details, 400px for Changes.
-  Without it, one that is asked for has the whole room and no size button, and takes focus from the
-  terminal it hides. So an upright iPad has Details beside the terminal and Changes in its place.
-- Beside the terminal each is as wide as its edge was last dragged to, kept for each on the device:
-  372px for Details and half of the room for Changes until then, and again on a double click. Only
-  the edge's line moves on the way, so the terminal is resized once. A finger can't hover to find the
-  edge, so on a touch screen it has a grip, and takes a finger 14px to either side.
-- What an agent changed in the code (`apps/web/src/screens/agent/changes/`) gives way to a shell that is
-  asked for while it covers the terminals. In a compact window it is a tab, after the agent's
-  own. Focus goes into it only when it covers the terminal being typed in. What draws its lines is
-  loaded once it is first shown, with only the languages that
+- Details, Changes and Shells share one place, at the right of the terminal: opening one there puts
+  the other away. Shells have a second place, under the terminal, where they are at first, and stand
+  there whatever is at the right. What is open, and where Shells are, is one choice for every agent.
+  Any of the three can be at full size, which is all the room under the terminal's line, until its
+  size button, another panel, a shell or another page is asked for. What it covers keeps its size, so
+  the agent's program isn't resized. One that is open and has lost its room beside the terminal steps
+  aside until there is room again: a panel covers a terminal only when asked to.
+- Each has room at the right while the terminal keeps 60 columns of its own text (520px at 14px,
+  448px at a touch screen's 12px) and it has its own least width: 320px for Details and Shells, 400px
+  for Changes. Without it, one that is asked for has the whole room and no size button, and takes
+  focus from the terminal it hides. So an upright iPad has Details beside the terminal and Changes in
+  its place. Shells under the terminal have room by the height above, and offer a move only to a
+  place with room for them.
+- Beside the terminal each is as large as its edge was last dragged to, kept for each on the device:
+  372px wide for Details, half of the room for Changes and 42% of it for Shells until then, and 38%
+  of its height for Shells under the terminal; and again on a double click. Only the edge's line
+  moves on the way, so each terminal is resized once. A finger can't hover to find the edge, so on a
+  touch screen it has a grip, and takes a finger 14px to either side, or, over the key bar above
+  Shells, only about the grip.
+- In a compact window, what an agent changed in the code (`apps/web/src/screens/agent/changes/`) is
+  a tab, after the agent's own. Focus goes into it only when it covers the terminal being typed in.
+  What draws its lines is loaded once it is first shown, with only the languages that
   `apps/web/src/screens/agent/changes/languages.ts` lists.
 - When the pane that opens leaves focus nowhere, as on a control the fleet's list took with it,
   focus moves to the pane.

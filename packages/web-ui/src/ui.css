@@ -1749,6 +1749,14 @@ pre {
   touch-action: none;
 }
 
+.resize-edge[data-side="top"] {
+  inset-block: -4px auto;
+  inset-inline: 0;
+  inline-size: auto;
+  block-size: 9px;
+  cursor: row-resize;
+}
+
 /* While it is dragged, all of the page is the edge: a frame under the pointer would take its moves. */
 .resize-edge[data-moving]::before {
   position: fixed;
@@ -1761,6 +1769,13 @@ pre {
   inset-block: 0;
   inset-inline-start: 3px;
   inline-size: var(--focus-ring-width);
+}
+
+.resize-edge[data-side="top"] > .resize-edge-line {
+  inset-block: 3px auto;
+  inset-inline: 0;
+  inline-size: auto;
+  block-size: var(--focus-ring-width);
 }
 
 .resize-edge:hover > .resize-edge-line {
@@ -1791,6 +1806,24 @@ pre {
     block-size: 40px;
     border-radius: 3px;
     background: var(--color-border-strong);
+  }
+
+  /* Only about its grip, as there are keys and buttons all along it. */
+  .resize-edge[data-side="top"] {
+    inset-block-start: -12px;
+    inset-inline: calc(50% - 40px);
+    block-size: 24px;
+  }
+
+  .resize-edge[data-side="top"] > .resize-edge-line {
+    inset-block-start: 11px;
+  }
+
+  .resize-edge[data-side="top"] .resize-edge-grip {
+    inset-block-start: -2px;
+    inset-inline-start: calc(50% - 20px);
+    inline-size: 40px;
+    block-size: 5px;
   }
 }
 

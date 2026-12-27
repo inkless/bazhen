@@ -2,7 +2,7 @@ import { use, useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { DetailsButton } from "../../shell/DetailsButton.tsx";
 import { useAppKey } from "../../shell/keys/AppKeys.tsx";
-import { PanelEdge, RoomContext, useRightPanel } from "../../shell/right-panel.tsx";
+import { PanelEdge, RoomContext, usePanel } from "../../shell/right-panel.tsx";
 import { useProjectName } from "../../shell/project.tsx";
 import { navigate } from "../../shell/router.tsx";
 import { ScreenLine } from "../../shell/ScreenLine.tsx";
@@ -25,11 +25,12 @@ import { AgentWell } from "./AgentWell.tsx";
 import { type ReadAgent, openTerminal, summaryOf } from "./agent.ts";
 import { ChangesButton, changesLabel } from "./changes/ChangesButton.tsx";
 import { ChangesPanel } from "./changes/ChangesPanel.tsx";
-import { DockedRoom } from "./DockedRoom.tsx";
-import { type Typing, useRoomLayout } from "./dock-fit.ts";
+import { DockEdge } from "./DockEdge.tsx";
+import { type Typing, useDockFit } from "./dock-fit.ts";
 import { shownShell } from "./dock-shells.ts";
 import { ShellDock } from "./ShellDock.tsx";
 import { ShellsButton } from "./ShellsButton.tsx";
+import "./dock.css";
 
 /** How often a wait moves on while a shell opens or closes, and how often the clock does else. */
 const WAIT_TICK_MS = 1_000;
@@ -156,19 +157,18 @@ export type AgentRoomProps = {
 };
 
 /**
- * An agent's terminal with its shells: in a dock under it or beside it, or as tabs in a compact
- * window or with no room for two terminals.
+ * An agent's terminal with its shells: in a dock under it or at its right, or over it with no room
+ * for two terminals, and as tabs in a compact window.
  */
 export const AgentRoom = (props: AgentRoomProps) => (
   <SizedRoom key={props.size === "compact" ? "compact" : "roomy"} {...props} />
 );
 
-/** The room at one kind of size: `useRoomLayout` hands one kind's on to the other's. */
+/** The room at one kind of size: `useDockFit` hands one kind's on to the other's. */
 function SizedRoom({ agent, size, now }: AgentRoomProps) {
   const { card, shells } = agent;
   const count = Math.max(agent.shellCount ?? 0, shells.length);
   const unlisted = count - shells.length;
-  const { layout, arrange } = useDock(card.id);
   const { picked, pick, opens } = usePicked(agent);
   const waiting = shells.some(({ state }) => state === "creating" || state === "closing");
   const clock = useClock(waiting ? WAIT_TICK_MS : TICK_MS, now);
@@ -180,14 +180,13 @@ function SizedRoom({ agent, size, now }: AgentRoomProps) {
   const element = useRef<HTMLDivElement>(null);
   const touch = useWantsKeyBar();
   const place = { agentId: card.id, element, compact };
-  const room = useRoomLayout(place, {
+  const fit = useDockFit(place, {
     typing: () => typingIn(element.current, picked),
     onSwap: (toTabs, typing, docked) => {
       const inDock = shownShell(shells, picked)?.id ?? null;
       if (toTabs) {
-        if (typing === "shell") pick(inDock);
         // A person turning a phone looks at what they picked still.
-        else if (typing === "agent" || !compact) pick(null);
+        if (typing !== null) pick(typing === "shell" ? inDock : null);
         return inDock;
       }
       if (picked === null && docked !== null) pick(docked);
@@ -199,17 +198,18 @@ function SizedRoom({ agent, size, now }: AgentRoomProps) {
       if (pane) terminalInput(pane)?.focus();
     },
   });
-  const tabbed = compact || room?.fit === "tabs";
-  const hidden = layout.hidden ?? size === "medium";
-  const inRight = useRightPanel("changes", use(RoomContext));
-  const { hasRoom, isCovering: isCovered, uncover } = inRight;
+  const room = use(RoomContext);
+  const { hasHeight = false, only = null } = fit ?? {};
+  const inRight = usePanel("changes", room, { hasHeight });
+  const { hasRoom, uncover } = inRight;
+  const dock = usePanel("shells", room, { hasHeight, isUsual: size !== "medium" });
   const changes = useChanges(card.id, agent.live?.activity?.value === "working", inRight.isShown);
   const panel = useRef<HTMLElement>(null);
   const reveal = () => {
-    if (isCovered) uncover();
-    if (!tabbed && hidden) arrange({ hidden: false });
+    if (compact) uncover();
+    else if (!dock.isSeen) dock.open();
   };
-  useAwaited(agent, unlisted, tabbed || room !== null ? reveal : null);
+  useAwaited(agent, unlisted, compact || fit !== null ? reveal : null);
   const onNew = card.canOpenShell
     ? () => {
         reveal();
@@ -227,10 +227,19 @@ function SizedRoom({ agent, size, now }: AgentRoomProps) {
     flushSync(change);
     focusAgent(element.current, button.current);
   };
+  /** Makes a `change` that leaves the dock in view, and puts focus in its terminal. */
+  const toDock = (change: () => void) => {
+    flushSync(change);
+    const first = shownShell(shells, picked);
+    if (first !== undefined) focusIn(first.id);
+    else if (!dock.hasRoom) {
+      element.current?.querySelector<HTMLElement>(".dock-new-slot button")?.focus();
+    }
+  };
   /** Leaves focus where it is, but for what the change hides. */
   const toggleChanges = () => {
     const had = document.activeElement;
-    if (inRight.isShown) {
+    if (inRight.isSeen) {
       if (panel.current?.contains(had) === true) toAgent(inRight.close);
       else inRight.close();
       return;
@@ -244,25 +253,22 @@ function SizedRoom({ agent, size, now }: AgentRoomProps) {
   };
   /** A press of a button that hides the dock goes back to the agent, as its key does from a shell. */
   const toggle = (isPress: boolean) => {
-    if (!hidden && !isCovered) {
+    if (dock.isSeen) {
       const leaves = isPress || document.activeElement?.closest(".dock") != null;
-      const hide = () => arrange({ hidden: true });
-      if (leaves) toAgent(hide, shellsButton);
-      else hide();
+      if (leaves) toAgent(dock.close, shellsButton);
+      else dock.close();
       return;
     }
-    flushSync(reveal);
-    const first = shownShell(shells, picked);
-    if (first !== undefined) focusIn(first.id);
+    toDock(reveal);
   };
 
   const ids = shells.map(({ id }) => id);
-  const tabs = tabbed ? [null, ...ids] : hidden ? [] : ids;
-  const shown = tabbed ? picked : (shownShell(shells, picked)?.id ?? null);
+  const tabs = compact ? [null, ...ids] : dock.isShown ? ids : [];
+  const shown = compact ? picked : (shownShell(shells, picked)?.id ?? null);
   const step = (by: 1 | -1) => () => {
     const next = tabs[(tabs.indexOf(shown) + by + tabs.length) % tabs.length] ?? null;
     flushSync(() => {
-      if (isCovered) uncover();
+      if (compact || !dock.isSeen) uncover();
       pick(next);
     });
     focusIn(next);
@@ -270,7 +276,7 @@ function SizedRoom({ agent, size, now }: AgentRoomProps) {
   useAppKey("shell.previous", tabs.length > 1 ? step(-1) : undefined);
   useAppKey("shell.next", tabs.length > 1 ? step(1) : undefined);
   useAppKey("shell.new", onNew);
-  useAppKey("dock.toggle", tabbed ? undefined : () => toggle(false));
+  useAppKey("dock.toggle", compact ? undefined : () => toggle(false));
   useAppKey("changes.toggle", toggleChanges);
 
   const projectNameOf = useProjectName();
@@ -283,8 +289,9 @@ function SizedRoom({ agent, size, now }: AgentRoomProps) {
     terminal: openTerminal(card),
     ...(!compact && { drivenAt }),
   };
-  const { position, expanded } = layout;
-  const beside = room?.fit === "beside";
+  const isRight = dock.place === "right";
+  const elsewhere = isRight ? "bottom" : "right";
+  const fitsThere = isRight ? hasHeight : dock.hasWidth;
   const changesPanel = (
     <ChangesPanel
       agentId={card.id}
@@ -292,7 +299,7 @@ function SizedRoom({ agent, size, now }: AgentRoomProps) {
       terminalId={openTerminal(card)?.id ?? null}
       onTerminal={() => {
         uncover();
-        if (tabbed) pick(null);
+        if (compact) pick(null);
         focusIn(null);
       }}
       data={changes.data}
@@ -321,49 +328,40 @@ function SizedRoom({ agent, size, now }: AgentRoomProps) {
       onClose={onClose}
       onLeave={(id) => focusNext(element.current, id)}
       terminal={<AgentWell {...well} />}
-      changes={
-        compact
-          ? {
-              label: changesLabel(changes.data),
-              isPicked: inRight.isShown,
-              onPick: inRight.open,
-              panel: changesPanel,
-            }
-          : undefined
-      }
-      isOnlyLine={compact}
+      changes={{
+        label: changesLabel(changes.data),
+        isPicked: inRight.isShown,
+        onPick: inRight.open,
+        panel: changesPanel,
+      }}
     />
   );
-  const inDock = (only: Typing) => (
-    <DockedRoom
-      position={beside ? "right" : position}
-      expanded={expanded}
-      only={only}
-      dock={
-        hidden ? null : (
-          <ShellDock
-            {...ofShells}
-            theme={card.theme}
-            opening={opening}
-            onPick={pick}
-            onOpen={focusIn}
-            onClose={onClose}
-            onLeave={(id) => focusNext(element.current, id)}
-            position={position}
-            onMove={
-              beside
-                ? undefined
-                : () => arrange({ position: position === "right" ? "bottom" : "right" })
-            }
-            expanded={expanded}
-            onExpand={() => arrange({ expanded: !expanded })}
-            onHide={() => toggle(true)}
-          />
-        )
-      }
-    >
-      <AgentWell {...well} />
-    </DockedRoom>
+  const inDock = () => (
+    <>
+      <div className="docked-room-main">
+        <AgentWell {...well} />
+      </div>
+      {dock.isShown && (
+        <ShellDock
+          {...ofShells}
+          theme={card.theme}
+          opening={opening}
+          onPick={pick}
+          onOpen={focusIn}
+          onClose={onClose}
+          onLeave={(id) => focusNext(element.current, id)}
+          place={dock.place}
+          onMove={fitsThere ? () => toDock(() => dock.move(elsewhere, fitsThere)) : undefined}
+          isFull={dock.isFull}
+          hasRoom={dock.hasRoom}
+          onResize={dock.resize && (() => toDock(() => dock.resize?.()))}
+          edge={
+            dock.isBeside && (isRight ? <PanelEdge panel="shells" /> : <DockEdge room={element} />)
+          }
+          onHide={() => toggle(true)}
+        />
+      )}
+    </>
   );
   const line = (
     <ScreenLine theme={card.theme}>
@@ -374,18 +372,16 @@ function SizedRoom({ agent, size, now }: AgentRoomProps) {
           <>
             <ChangesButton
               data={changes.data}
-              isShown={inRight.isShown}
+              isShown={inRight.isSeen}
               onToggle={toggleChanges}
               ref={changesButton}
             />
-            {!tabbed && (
-              <ShellsButton
-                count={count}
-                shown={!hidden && !isCovered}
-                onToggle={() => toggle(true)}
-                ref={shellsButton}
-              />
-            )}
+            <ShellsButton
+              count={count}
+              shown={dock.isSeen}
+              onToggle={() => toggle(true)}
+              ref={shellsButton}
+            />
             <DetailsButton />
           </>
         }
@@ -398,8 +394,9 @@ function SizedRoom({ agent, size, now }: AgentRoomProps) {
       className="agent-room"
       data-agent={card.id}
       data-key-bar={touch || undefined}
+      data-only={(dock.isBeside && !isRight && only) || undefined}
     >
-      {tabbed ? inTabs() : room !== null && inDock(room.only)}
+      {compact ? inTabs() : fit !== null && inDock()}
     </div>
   );
   if (compact) return terminals;

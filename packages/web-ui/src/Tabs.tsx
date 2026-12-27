@@ -32,9 +32,15 @@ export interface TabsProps {
 /** Keeps a press on a tab's × from selecting the tab. */
 const keep = (event: SyntheticEvent) => event.stopPropagation();
 
-/** Brings a tab into view in a row that pans, once it is drawn or selected. */
+/** Keeps the selected tab in view in a row that pans, as it is drawn or selected and as the row is resized. */
 const show = (tab: HTMLElement | null) => {
-  tab?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  const pan = () => tab?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  pan();
+  const row = tab?.parentElement;
+  if (!row) return undefined;
+  const observer = new ResizeObserver(pan);
+  observer.observe(row);
+  return () => observer.disconnect();
 };
 
 /**

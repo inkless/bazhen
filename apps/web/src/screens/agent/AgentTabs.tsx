@@ -38,15 +38,13 @@ export type AgentTabsProps = Omit<AgentShellsProps, "onPick" | "onOpen"> & {
   onLeave: (id: string) => void;
   /** The agent's own terminal, drawn while no shell of it is picked. */
   terminal: ReactNode;
-  /** What the agent changed, as a tab after its own; left out where that shows beside the tabs. */
+  /** What the agent changed, as a tab after its own. */
   changes?: AgentTabChanges | undefined;
-  /** The tabs are the window's only line, a compact one's: they say all, and open Details. */
-  isOnlyLine: boolean;
 };
 
 /**
- * In a compact window, or a room for one terminal: the agent, what it changed and its shells as
- * tabs, the picked one filling the screen.
+ * In a compact window: the agent, what it changed and its shells as tabs, the picked one filling the
+ * screen. They are its only line, so they say all, and open Details.
  */
 export function AgentTabs({
   agent,
@@ -66,7 +64,6 @@ export function AgentTabs({
   opening,
   terminal,
   changes,
-  isOnlyLine,
 }: AgentTabsProps) {
   // A phone has room for one name, and what runs says more than where.
   const names = tabNames(
@@ -88,7 +85,7 @@ export function AgentTabs({
     land: () => tabs.current?.querySelector<HTMLElement>("[role=tab][aria-selected=true]")?.focus(),
     focused: () => inTabs(tabs.current),
   });
-  const isAlone = isOnlyLine && shells.length === 0 && unlisted === 0;
+  const isAlone = shells.length === 0 && unlisted === 0;
   const { lamp, word } = lampOf({ ...agent, startPhase: agent.starting?.phase ?? null });
   const own = (
     <>
@@ -148,7 +145,7 @@ export function AgentTabs({
                 {isAlone ? "+ Shell" : "+"}
               </Button>
             )}
-            {isOnlyLine && <DetailsButton />}
+            <DetailsButton />
           </>
         }
       >

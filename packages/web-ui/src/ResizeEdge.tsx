@@ -6,22 +6,32 @@ const KEY_STEP = 16;
 
 export type ResizeEdgeProps = {
   label: string;
-  /** The width of what is after the edge, in px, and the least and the most it can have. */
-  width: number;
+  /** Whether it is the region's start edge, dragged sideways, or its top one, dragged up and down. */
+  side?: "start" | "top";
+  /** The size of what is after the edge, in px, and the least and the most it can have. */
+  size: number;
   least: number;
   most: number;
-  /** Called once with the new width: as the edge is let go, or the arrow key that moved it is. */
-  onResize: (width: number) => void;
+  /** Called once with the new size: as the edge is let go, or the arrow key that moved it is. */
+  onResize: (size: number) => void;
   /** Called on a double click. */
   onReset: () => void;
 };
 
 /**
- * The edge at the start of a region, dragged or moved with the arrow keys to make that wider. Only
- * its line moves on the way, so that what is slow to draw at another width is drawn at the last
- * alone. The region is its containing block.
+ * The edge at the start or the top of a region, dragged or moved with the arrow keys to make that
+ * larger. Only its line moves on the way, so that what is slow to draw at another size is drawn at
+ * the last alone. The region is its containing block.
  */
-export function ResizeEdge({ label, width, least, most, onResize, onReset }: ResizeEdgeProps) {
+export function ResizeEdge({
+  label,
+  side = "start",
+  size,
+  least,
+  most,
+  onResize,
+  onReset,
+}: ResizeEdgeProps) {
   const [moved, setMoved] = useState<number | null>(null);
   /** Where the pointer has it, which may be past what it can have; null while it isn't moved. */
   const asked = useRef<number | null>(null);
@@ -31,31 +41,34 @@ export function ResizeEdge({ label, width, least, most, onResize, onReset }: Res
     const next = within(asked.current);
     asked.current = null;
     setMoved(null);
-    if (next !== width) onResize(next);
+    if (next !== size) onResize(next);
   };
   const { moveProps } = useMove({
-    onMove({ deltaX, pointerType }) {
-      const from = asked.current ?? width;
+    onMove({ deltaX, deltaY, pointerType }) {
+      const from = asked.current ?? size;
+      const by = side === "top" ? deltaY : deltaX;
       const isKey = pointerType === "keyboard";
-      asked.current = isKey ? within(from - deltaX * KEY_STEP) : from - deltaX;
+      asked.current = isKey ? within(from - by * KEY_STEP) : from - by;
       setMoved(within(asked.current));
     },
     onMoveEnd({ pointerType }) {
       if (pointerType !== "keyboard") finish();
     },
   });
-  const shown = moved ?? width;
+  const shown = moved ?? size;
+  const line = `${size - shown}px`;
   return (
     <div
       {...moveProps}
       role="separator"
-      aria-orientation="vertical"
+      aria-orientation={side === "top" ? "horizontal" : "vertical"}
       aria-label={label}
       aria-valuenow={shown}
       aria-valuemin={least}
       aria-valuemax={most}
       tabIndex={0}
       className="resize-edge"
+      data-side={side}
       data-moving={moved === null ? undefined : ""}
       // A drag leaves focus where the person types.
       onMouseDown={(event) => event.preventDefault()}
@@ -63,7 +76,7 @@ export function ResizeEdge({ label, width, least, most, onResize, onReset }: Res
       onBlur={finish}
       onDoubleClick={onReset}
     >
-      <span className="resize-edge-line" style={{ translate: `${width - shown}px` }}>
+      <span className="resize-edge-line" style={{ translate: side === "top" ? `0 ${line}` : line }}>
         <span className="resize-edge-grip" />
       </span>
     </div>

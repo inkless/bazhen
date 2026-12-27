@@ -1,5 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
-import { createPanels, OLD_WIDTH_KEY, parseKept, standing } from "./panels.ts";
+import {
+  createPanels,
+  isAtBottom,
+  OLD_SHELLS_KEY,
+  OLD_WIDTH_KEY,
+  type PanelsState,
+  parseKept,
+  standing,
+} from "./panels.ts";
 
 /** A device's storage, held in a map. */
 function memory() {
@@ -10,32 +18,37 @@ function memory() {
   };
 }
 
-const NO_WIDTHS = { details: null, changes: null };
+const NO_WIDTHS = { details: null, changes: null, shells: null };
+const SHELLS = { place: "bottom", isOpen: undefined, height: null } as const;
+const NEW: PanelsState = { right: undefined, shells: SHELLS, widths: NO_WIDTHS, over: null };
 
-const widthsIn = (widths: unknown) => parseKept(JSON.stringify({ widths }), null).widths;
-const detailsIn = (stored: string | null, old: string) => parseKept(stored, old).widths.details;
+const widthsIn = (widths: unknown) => parseKept({ panels: JSON.stringify({ widths }) }).widths;
+const detailsIn = (panels: string | null, oldWidth: string) =>
+  parseKept({ panels, oldWidth }).widths.details;
+const shellsIn = (shells: unknown) => parseKept({ panels: JSON.stringify({ shells }) }).shells;
 
 describe("parseKept", () => {
   it.each([
     ['{"right":"changes"}', "changes"],
     ['{"right":"details"}', "details"],
+    ['{"right":"shells"}', "shells"],
     ['{"right":null}', null],
-    ['{"right":"shells"}', undefined],
+    ['{"right":"notes"}', undefined],
     ["{}", undefined],
     ["not json", undefined],
     ["7", undefined],
     [null, undefined],
-  ])("reads what %s says is open as %s", (stored, right) => {
-    expect(parseKept(stored, null)).toEqual({ right, widths: NO_WIDTHS });
+  ])("reads what %s says is open as %s", (panels, right) => {
+    expect(parseKept({ panels })).toEqual({ right, shells: SHELLS, widths: NO_WIDTHS });
   });
 
   it("takes a width that is a whole number of px no less than the panel's least", () => {
     expect([
-      widthsIn({ details: 320, changes: 400 }),
-      widthsIn({ details: 319, changes: 399 }),
+      widthsIn({ details: 320, changes: 400, shells: 320 }),
+      widthsIn({ details: 319, changes: 399, shells: 319 }),
       widthsIn({ details: 400.5, changes: "500" }),
       widthsIn("wide"),
-    ]).toEqual([{ details: 320, changes: 400 }, NO_WIDTHS, NO_WIDTHS, NO_WIDTHS]);
+    ]).toEqual([{ details: 320, changes: 400, shells: 320 }, NO_WIDTHS, NO_WIDTHS, NO_WIDTHS]);
   });
 
   it("takes Details' width from where it was kept before, until it is given or reset", () => {
@@ -47,7 +60,41 @@ describe("parseKept", () => {
       detailsIn('{"widths":{"details":null}}', "404"),
     ]).toEqual([404, 404, null, 500, null]);
   });
+
+  it("reads what it can of how Shells stand", () => {
+    expect([
+      shellsIn({ place: "right", isOpen: false, height: 300 }),
+      shellsIn({ place: "left", isOpen: 1, height: 0 }),
+      shellsIn(null),
+    ]).toEqual([{ place: "right", isOpen: false, height: 300 }, SHELLS, SHELLS]);
+  });
+
+  it.each([
+    ['{"position":"bottom","hidden":true}', null, undefined, "bottom", false],
+    ['{"position":"right","hidden":false}', null, "shells", "right", true],
+    ['{"position":"right","hidden":null}', null, "shells", "right", undefined],
+    ['{"position":"right","hidden":true}', null, undefined, "right", false],
+    ['{"position":"right"}', '{"right":"changes"}', "changes", "right", undefined],
+    ['{"position":"right"}', '{"right":null}', "shells", "right", undefined],
+    ['{"position":"right"}', '{"right":null,"shells":{}}', null, "bottom", undefined],
+    ["not json", null, undefined, "bottom", undefined],
+  ])(
+    "goes on from Shells kept before as %s, with %s",
+    (oldShells, panels, right, place, isOpen) => {
+      const kept = parseKept({ panels, oldShells });
+      expect([kept.right, kept.shells]).toEqual([right, { place, isOpen, height: null }]);
+    },
+  );
 });
+
+const over = (how: "asked" | "full" | null, panel: "changes" | "shells" = "changes") =>
+  how && { panel, how };
+
+/** Whether Shells, and Changes, are open in `state`. */
+const shown = (state: PanelsState) =>
+  (["shells", "changes"] as const).map(
+    (panel) => standing(state, panel, { hasRoom: true }).isShown,
+  );
 
 describe("standing", () => {
   it.each([
@@ -57,22 +104,52 @@ describe("standing", () => {
     ["asked", true, { isShown: true, isFull: false }],
     ["full", true, { isShown: true, isFull: true }],
     ["full", false, { isShown: true, isFull: true }],
-  ] as const)("is, over the terminal as %s and with room beside it %s, %o", (over, hasRoom, is) => {
+  ] as const)("is, over the terminal as %s and with room beside it %s, %o", (how, hasRoom, is) => {
+    const state = { ...NEW, right: "changes", over: over(how) } as const;
     expect([
-      standing({ right: "changes", over }, "changes", { hasRoom }),
-      standing({ right: "changes", over }, "details", { hasRoom, isUsual: true }),
+      standing(state, "changes", { hasRoom }),
+      standing(state, "details", { hasRoom, isUsual: true }),
     ]).toEqual([is, { isShown: false, isFull: false }]);
   });
 
   it("is open, until the person has said, where it usually is", () => {
-    const shown = [true, false].map((isUsual) =>
+    const seen = [true, false].map((isUsual) =>
       [undefined, null].map(
-        (right) => standing({ right, over: null }, "details", { hasRoom: true, isUsual }).isShown,
+        (right) => standing({ ...NEW, right }, "details", { hasRoom: true, isUsual }).isShown,
       ),
     );
-    expect(shown).toEqual([
+    expect(seen).toEqual([
       [true, false],
       [false, false],
+    ]);
+  });
+
+  it("is of Shells at the bottom whatever is at the right, and at the right theirs alone", () => {
+    const right = { ...SHELLS, place: "right", isOpen: true } as const;
+    expect([
+      shown({ ...NEW, right: "changes", shells: { ...SHELLS, isOpen: true } }),
+      shown({ ...NEW, right: "changes", shells: right }),
+      shown({ ...NEW, right: "shells", shells: right }),
+    ]).toEqual([
+      [true, true],
+      [false, true],
+      [true, false],
+    ]);
+  });
+
+  it("covers the terminal with the one panel that has it, and leaves the other as it was", () => {
+    const state = {
+      ...NEW,
+      right: "changes",
+      shells: { ...SHELLS, isOpen: true },
+      over: over("full", "shells"),
+    } as const;
+    expect([
+      standing(state, "shells", { hasRoom: true }),
+      standing(state, "changes", { hasRoom: true }),
+    ]).toEqual([
+      { isShown: true, isFull: true },
+      { isShown: true, isFull: false },
     ]);
   });
 });
@@ -86,10 +163,51 @@ describe("createPanels", () => {
     panels.open("changes", true);
     seen.push(panels.current());
     expect(seen).toEqual([
-      { right: undefined, widths: NO_WIDTHS, over: null },
-      { right: "details", widths: NO_WIDTHS, over: "full" },
-      { right: "changes", widths: NO_WIDTHS, over: null },
+      NEW,
+      { ...NEW, right: "details", over: { panel: "details", how: "full" } },
+      { ...NEW, right: "changes" },
     ]);
+  });
+
+  it("opens and closes Shells at the bottom, and leaves what is at the right", () => {
+    const panels = createPanels(memory());
+    panels.open("changes", true);
+    const seen = [];
+    panels.open("shells", true);
+    seen.push(panels.current());
+    panels.close("shells");
+    seen.push(panels.current());
+    expect(seen).toEqual(
+      [true, false].map((isOpen) => ({
+        ...NEW,
+        right: "changes",
+        shells: { ...SHELLS, isOpen },
+      })),
+    );
+  });
+
+  it("moves Shells to the right in place of what is there, and back under the terminal", () => {
+    const panels = createPanels(memory());
+    panels.open("changes", true);
+    const seen = [];
+    for (const place of ["right", "bottom"] as const) {
+      panels.move(place, true);
+      const now = panels.current();
+      seen.push([now.right, now.shells.place, isAtBottom(now, "shells")]);
+    }
+    expect(seen).toEqual([
+      ["shells", "right", false],
+      [null, "bottom", true],
+    ]);
+  });
+
+  it("gives Shells their height at the bottom, and their width at the right", () => {
+    const panels = createPanels(memory());
+    panels.size("shells", 300);
+    panels.move("right", true);
+    panels.size("shells", 500);
+    const { shells, widths } = panels.current();
+    expect([shells.height, widths]).toEqual([300, { ...NO_WIDTHS, shells: 500 }]);
   });
 
   it("lets one with no room cover the terminal until that is brought back, and keeps it open", () => {
@@ -98,8 +216,8 @@ describe("createPanels", () => {
     const asked = panels.current();
     panels.uncover();
     expect([asked, panels.current()]).toEqual([
-      { right: "changes", widths: NO_WIDTHS, over: "asked" },
-      { right: "changes", widths: NO_WIDTHS, over: null },
+      { ...NEW, right: "changes", over: { panel: "changes", how: "asked" } },
+      { ...NEW, right: "changes" },
     ]);
   });
 
@@ -109,10 +227,25 @@ describe("createPanels", () => {
     panels.open("changes", true);
     panels.fill("changes");
     const open = createPanels(storage).current();
-    panels.close();
+    panels.close("changes");
     expect([open, createPanels(storage).current()]).toEqual([
-      { right: "changes", widths: NO_WIDTHS, over: null },
-      { right: null, widths: NO_WIDTHS, over: null },
+      { ...NEW, right: "changes" },
+      { ...NEW, right: null },
+    ]);
+  });
+
+  it("keeps how Shells stand on the device, over how they were kept before", () => {
+    const storage = memory();
+    storage.write(OLD_SHELLS_KEY, '{"position":"right","hidden":false}');
+    const before = createPanels(storage);
+    const seen = [before.current().right];
+    before.move("bottom", true);
+    before.size("shells", 300);
+    const after = createPanels(storage).current();
+    expect([...seen, after.right, after.shells]).toEqual([
+      "shells",
+      null,
+      { place: "bottom", isOpen: true, height: 300 },
     ]);
   });
 
@@ -127,9 +260,9 @@ describe("createPanels", () => {
     seen.push(createPanels(storage).current().widths);
     expect([seen, storage.read(OLD_WIDTH_KEY)]).toEqual([
       [
-        { details: 404, changes: 700 },
-        { details: 404, changes: 700 },
-        { details: null, changes: 700 },
+        { ...NO_WIDTHS, details: 404, changes: 700 },
+        { ...NO_WIDTHS, details: 404, changes: 700 },
+        { ...NO_WIDTHS, changes: 700 },
       ],
       "404",
     ]);
@@ -145,7 +278,7 @@ describe("createPanels", () => {
     panels.open("details", true);
     panels.size("details", null);
     const unchanged = wake.mock.calls.length;
-    panels.close();
+    panels.close("details");
     stop();
     panels.open("changes", true);
     expect([opened, unchanged, wake.mock.calls.length]).toEqual([1, 1, 2]);

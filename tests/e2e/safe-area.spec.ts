@@ -218,15 +218,27 @@ test("the soft keyboard covers the home indicator and hides the tabs, so the key
   await page.context().close();
 });
 
-for (const { place, options, insets } of [
-  { place: "under", options: touch(820, 1180), insets: IPAD },
-  { place: "beside", options: touch(1024, 520), insets: IPHONE_ON_ITS_SIDE },
+for (const { place, options, insets, kept } of [
+  {
+    place: "under",
+    options: touch(820, 1180),
+    insets: IPAD,
+    kept: { shells: { isOpen: true } },
+  },
+  {
+    place: "beside",
+    options: touch(1300, 520),
+    insets: IPHONE_ON_ITS_SIDE,
+    kept: { right: "shells", shells: { place: "right", isOpen: true } },
+  },
 ] as const) {
   test(`with a dock ${place} an agent's terminal, each keeps clear of only the edges it meets`, async ({
     browser,
   }) => {
     const page = await newPage(browser, options, insets);
-    await page.addInitScript(`localStorage.setItem("bazhen.shells-dock", '{"hidden":false}')`);
+    await page.addInitScript(
+      `localStorage.setItem("bazhen.panels", ${JSON.stringify(JSON.stringify(kept))})`,
+    );
     const agentId = await startAgent(page, uniqueName("docked"));
     await openShell(page, { linkedAgentId: agentId });
     await page.goto(appPage(`/agents/${agentId}`));
@@ -265,7 +277,7 @@ test("the button that closes a docked shell, drawn while a key has it, keeps cle
   browser,
 }) => {
   const page = await newPage(browser, NOTCHED.options, NOTCHED.insets);
-  await page.addInitScript(`localStorage.setItem("bazhen.shells-dock", '{"hidden":false}')`);
+  await page.addInitScript(`localStorage.setItem("bazhen.panels", '{"shells":{"isOpen":true}}')`);
   const agentId = await startAgent(page, uniqueName("closes"));
   await openShell(page, { linkedAgentId: agentId });
   await page.goto(appPage(`/agents/${agentId}`));

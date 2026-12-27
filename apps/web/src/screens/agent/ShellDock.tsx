@@ -3,15 +3,14 @@ import { Lamp } from "@bazhen/web-ui/Lamp.tsx";
 import { Landmark } from "@bazhen/web-ui/Landmark.tsx";
 import { Tabs } from "@bazhen/web-ui/Tabs.tsx";
 import type { TuiTheme } from "@bazhen/protocol/web";
-import { useEffect, useRef } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 import { PanelCorner } from "../../shell/PanelCorner.tsx";
+import type { Place } from "../../subjects/panels.ts";
 import { inTabs, useShellClosing } from "../shells/closing.tsx";
 import { closes, shellClose } from "../shells/shell-close.ts";
 import { ShellPane, type ShellPaneProps, standingOf } from "../shells/ShellPane.tsx";
 import { type DockedShell, shownShell, tabNames } from "./dock-shells.ts";
 import "./dock.css";
-
-export type DockPosition = "bottom" | "right";
 
 /** An agent's shells, and what can be done to them, wherever they are drawn. */
 export type AgentShellsProps = Pick<ShellPaneProps, "now" | "onOffer"> & {
@@ -41,11 +40,16 @@ export type ShellDockProps = AgentShellsProps & {
   onClose: (shell: DockedShell, confirmed: string | null) => Promise<string | null>;
   /** A shell is being closed, so focus is to go to what is shown next. */
   onLeave: (id: string) => void;
-  position: DockPosition;
+  place: Place;
   /** Moves it to its other place; absent where it fits in no other. */
   onMove: (() => void) | undefined;
-  expanded: boolean;
-  onExpand: () => void;
+  /** Whether it has the whole room, and whether there is any for it beside the terminal. */
+  isFull: boolean;
+  hasRoom: boolean;
+  /** Gives it the whole room, or its own size back; absent where it has one size. */
+  onResize: (() => void) | undefined;
+  /** The edge that resizes it. */
+  edge?: ReactNode;
   /** Puts the dock away; its shells go on. */
   onHide: () => void;
 };
@@ -115,10 +119,12 @@ export function ShellDock({
   theme,
   onClose,
   onLeave,
-  position,
+  place,
   onMove,
-  expanded,
-  onExpand,
+  isFull,
+  hasRoom,
+  onResize,
+  edge,
   onHide,
 }: ShellDockProps) {
   const { row, land, onFocus, onBlur } = useKeptFocus();
@@ -145,7 +151,11 @@ export function ShellDock({
       label="Shells for this agent"
       className="dock"
       data-terminal={theme}
+      data-place={place}
+      data-full={isFull || undefined}
+      data-over={!hasRoom || undefined}
     >
+      {edge}
       <div ref={row} className="dock-tabs" onFocus={onFocus} onBlur={onBlur}>
         <Tabs
           label="Shells"
@@ -171,7 +181,7 @@ export function ShellDock({
               {onNew !== undefined && (
                 <span className="dock-new-slot">
                   <Button size="sm" variant="quiet" isPending={opening} onPress={onNew}>
-                    + Shell here
+                    +<span className="dock-new-words"> Shell here</span>
                   </Button>
                 </span>
               )}
@@ -182,8 +192,8 @@ export function ShellDock({
               <PanelCorner
                 panel="Shells"
                 action="dock.toggle"
-                move={onMove && { to: position === "right" ? "bottom" : "right", onMove }}
-                size={{ isFull: expanded, onToggle: onExpand, words: ["Expand", "Restore"] }}
+                move={onMove && { to: place === "right" ? "bottom" : "right", onMove }}
+                size={onResize && { isFull, onToggle: onResize }}
                 onHide={onHide}
               />
             </>

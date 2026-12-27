@@ -173,7 +173,7 @@ export function fakeStores(
     presets: createPresets(client, presets === null ? undefined : { status: "ready", presets }),
     closeTimes: createCloseTimes(),
     shellTries: createShellTries(),
-    dock: createDock({ read: () => null, write: () => undefined }),
+    dock: createDock(),
     panels: createPanels({ read: () => null, write: () => undefined }),
     changes: createChanges(client),
     sends: createSends(),

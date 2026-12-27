@@ -55,7 +55,7 @@ import { PanelCorner } from "./PanelCorner.tsx";
 import { PanelRoom } from "./PanelRoom.tsx";
 import { ProjectSwitcher } from "./ProjectSwitcher.tsx";
 import { RailLists } from "./RailLists.tsx";
-import { PanelEdge, useRightPanel, useRoom } from "./right-panel.tsx";
+import { PanelEdge, usePanel, useRoom } from "./right-panel.tsx";
 import { navigate, navigateWithin, RouteLink, useMove, usePath, useRoute } from "./router.tsx";
 import { HOME, parseRoute, pathOf, type Route, type RouteName } from "./routes.ts";
 import { scrollPaneIn } from "./ScrollPane.tsx";
@@ -640,8 +640,9 @@ function Frame({
   const [filled, setFilled] = useState<HTMLElement | null>(null);
   useLayoutEffect(() => setFilled(compact ? null : centreRef.current), [compact]);
   const room = useRoom(filled);
-  const inRight = useRightPanel("details", room, size === "large");
+  const inRight = usePanel("details", room, { isUsual: size === "large" });
   const detailsShown = hasDetails && inRight.isShown;
+  const detailsSeen = detailsShown && inRight.isSeen;
   const beside = inRight.hasRoom ? "beside" : "over";
   useFileInAddress({
     route,
@@ -649,8 +650,10 @@ function Frame({
     isShown: compact ? inDetails : inRight.isShown,
     show: () => {
       const { hasRoom } = inRight;
-      const now = standing(panelsNow(), "details", { hasRoom, isUsual: size === "large" });
-      if (!compact && !now.isShown) inRight.open();
+      const now = panelsNow();
+      const { isShown } = standing(now, "details", { hasRoom, isUsual: size === "large" });
+      const isUnder = now.over !== null && now.over.panel !== "details";
+      if (!compact && (!isShown || isUnder)) inRight.open();
     },
   });
   // Open only where the window draws it as a drawer: one kept open at another size isn't drawn, so
@@ -664,10 +667,10 @@ function Frame({
     railInDrawer ? toggleDrawer() : toggle(() => setRailHidden(railShown), fleetButton);
   const toggleDetails = () => {
     const terminal = route && terminalAt(route);
-    const covers = !detailsShown && !inRight.hasRoom;
+    const covers = !detailsSeen && !inRight.hasRoom;
     const isHidden = covers && document.activeElement?.closest(".bz-shell-screen") != null;
     toggle(
-      detailsShown ? inRight.close : inRight.open,
+      detailsSeen ? inRight.close : inRight.open,
       covers ? detailsRef : terminal ? { current: terminal } : detailsButton,
     );
     if (isHidden) detailsRef.current?.focus();
@@ -935,7 +938,7 @@ function Frame({
     </Landmark>
   );
   const wideDoor: DetailsDoor = {
-    isOpen: detailsShown,
+    isOpen: detailsSeen,
     press: toggleDetails,
     button: detailsButton,
   };

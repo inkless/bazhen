@@ -179,7 +179,7 @@ export function createApp(client: Client, host: Host, streams: StreamEnv): App {
     presets,
     closeTimes: createCloseTimes(),
     shellTries: createShellTries(),
-    dock: createDock(host.storage),
+    dock: createDock(),
     panels: createPanels(host.storage),
     changes: createChanges(client),
     comments: createComments(host.storage, window, client),
