@@ -734,7 +734,7 @@ test("follows a link within an HTML file, and shows the file as its text when as
   await finish();
 });
 
-test("follows a click from an HTML file to another of the notebook, and nowhere else in the app", async ({
+test("follows a click from an HTML file to another of the notebook, or to a page of the app by its whole address", async ({
   page,
   context,
 }) => {
@@ -744,8 +744,8 @@ test("follows a click from an HTML file to another of the notebook, and nowhere 
     "page.html":
       `<meta http-equiv="refresh" content="0;url=${appPage("/notebook")}">` +
       `<h1>The page</h1><a href="#end">Down</a> <a href="${theirs}" target="_top">Theirs</a>` +
-      ` <a href="page.html">This page</a>` +
-      ["/settings", "/notebook", "/v1/files/x", appPage("/settings"), "gone.html", ".."]
+      ` <a href="page.html">This page</a> <a href="${appPage("/settings")}">Settings</a>` +
+      ["/settings", "/notebook", "/v1/files/x", appPage("/v1/state"), "gone.html", ".."]
         .map((href) => ` <a class="words" href="${href}">Words</a>`)
         .join("") +
       `${TALL}<p id="end">End</p><a href="${theirs}">Theirs, from below</a>`,
@@ -758,6 +758,12 @@ test("follows a click from an HTML file to another of the notebook, and nowhere 
   for (const words of await drawn.locator(".words").all()) await words.click();
   await expect(drawn.locator(".words[href]")).toHaveCount(0);
   await expect(page).toHaveURL(pageOf(shortId, "page.html"));
+
+  await drawn.getByRole("link", { name: "Settings" }).click();
+  await expect(page).toHaveURL(appPage("/settings"));
+  await page.goBack();
+  await expect(page).toHaveURL(pageOf(shortId, "page.html"));
+  await expect(heading("The page")).toBeVisible();
 
   await drawn.getByRole("link", { name: "Theirs", exact: true }).click();
   await expect(heading("The shots")).toBeVisible();

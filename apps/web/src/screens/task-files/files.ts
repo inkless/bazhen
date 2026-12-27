@@ -44,10 +44,3 @@ export function pathFrom(from: string, href: string): string | undefined {
   }
   return at.join("/");
 }
-
-/** `href` as a link that may be opened outside the app: http or https alone. */
-export function outsideLink(href: string): string | undefined {
-  if (!URL.canParse(href)) return undefined;
-  const url = new URL(href);
-  return url.protocol === "http:" || url.protocol === "https:" ? url.href : undefined;
-}

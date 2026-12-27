@@ -9,8 +9,9 @@ import {
   useSyncExternalStore,
 } from "react";
 import { type FolderFile, useAskingAgain, useReadFile } from "../../subjects/task-files.ts";
+import type { Destination } from "../../shell/addresses.ts";
 import { type Route, pathOf } from "../../shell/routes.ts";
-import { LONGEST_LINK, outsideLink, pathFrom } from "./files.ts";
+import { LONGEST_LINK, pathFrom } from "./files.ts";
 import { framed } from "./framed.ts";
 import { type Page, withCharacters } from "./page.ts";
 
@@ -247,22 +248,17 @@ export interface Marked {
   readonly links: ReadonlyMap<string, Route>;
 }
 
-/** The address of the site `href` leads to, if it leads to one: the app itself is none. */
-function siteOf(href: string): string | undefined {
-  const site = href.length > LONGEST_LINK ? undefined : outsideLink(href);
-  // The desktop app would open an address of its own origin in its window, in the app's place.
-  return site === undefined || new URL(site).origin === window.location.origin ? undefined : site;
-}
-
 /**
  * `framed` of `text`, the file at `path`, with a mark for each picture that `mayBe` a file, and with
- * its links to sites and to the files `routeTo` has a route for.
+ * its links to the files `routeTo` has a route for, and to where `destinationOf` says a whole address
+ * leads: a page of the app or a site.
  */
 export function marked(
   text: string,
   path: string,
   mayBe: (path: string) => boolean,
   routeTo: (path: string) => Route | undefined = () => undefined,
+  destinationOf: (address: string) => Destination | null = () => null,
 ): Marked | undefined {
   // Not to be guessed, so none of the file's own words are taken for one. A UUID needs https.
   const random = crypto.getRandomValues(new Uint32Array(4));
@@ -277,13 +273,20 @@ export function marked(
     return `${mark}${paths.push(to) - 1}.`;
   };
   const hrefOf = (href: string) => {
-    const to = href.length > LONGEST_LINK ? undefined : pathFrom(path, href);
-    const route = to === undefined ? undefined : routeTo(to);
+    if (href.length > LONGEST_LINK) return undefined;
+    const to = pathFrom(path, href);
+    const whole = destinationOf(href);
+    const page = whole !== null && "route" in whole ? whole.route : undefined;
+    const route = to === undefined ? page : routeTo(to);
     if (route === undefined) return undefined;
     // The browser reports it whole only as one of the app's own origin.
     const address = new URL(pathOf(route), window.location.origin).href;
     links.set(address, route);
     return address;
+  };
+  const siteOf = (href: string) => {
+    const to = destinationOf(href);
+    return to !== null && "outside" in to ? to.outside : undefined;
   };
   const html = framed(text, srcOf, hrefOf, siteOf);
   return html === undefined ? undefined : { html, mark, paths, wanted, links };

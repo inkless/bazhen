@@ -52,6 +52,11 @@ describe("where an address leads", () => {
   it("is nowhere for what isn't http(s), hides whose it is, is too long or is no page here", () => {
     const none = [
       "javascript:alert(1)",
+      " JaVaScRiPt:alert(1)",
+      "java\nscript:alert(1)",
+      "vbscript:x",
+      "mailto:a@b.example",
+      "//a.example/b",
       "file:///etc/passwd",
       "data:text/html,x",
       `blob:${ORIGIN}/a`,

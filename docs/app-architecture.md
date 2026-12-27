@@ -438,14 +438,15 @@ whatever its name, and is drawn from a blob of that type (`Picture.tsx`), if it 
 million pixels and, where less motion is asked for, at its first frame alone. Markdown is read by
 `marked`'s lexer alone and drawn as the app's own elements (`Markdown.tsx`): HTML in it shows as it
 is written, and only an http(s) address, a page of the app, a file of the notebook or a heading of
-the page is a link. HTML is drawn in a sandboxed frame that runs no script, from its text (`framed.ts`): what could
-load or open an address is taken out of it first, and a policy of ours in front lets only its own
-styles and written-in pictures show, so a link out of it is plain words unless the app gives it an
-address. A link to a site has the browser open a tab of its own, the one thing the frame's sandbox
-allows, with no hold on the app's page and no word of it; the desktop app gives it to the person's
-browser. One to the app's own origin is no site and stays plain words, as the desktop app would open
-it in its window. One to a place in the page goes there, and opened in a tab of its own
-shows nothing of the file. A button shows the file as its text. `index.html`'s own
+the page is a link. HTML is drawn in a sandboxed frame that runs no script, from its text
+(`framed.ts`): what could load or open an address is taken out of it first, and a policy of ours in
+front lets only its own styles and written-in pictures show, so a link out of it is plain words
+unless the app gives it an address. A link to a site has the browser open a tab of its own, the one
+thing the frame's sandbox allows, with no hold on the app's page and no word of it; the desktop app
+gives it to the person's browser. A whole address of this Bazhen opens its page in place, as a link
+to a file does, and one of its own that is no page stays plain words. One to a place in the page
+goes there, and opened in a tab of its own shows nothing of the file. A button shows the file as its
+text. `index.html`'s own
 `frame-src 'none'` holds a frame to what the app writes in it, and is also how a link to another file
 of the notebook opens, as a frame with no script can't tell of a click: the app gives the link that
 file's page as its address, the browser blocks the frame's way there and reports it to the app, and
