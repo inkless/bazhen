@@ -16,6 +16,12 @@ const GONE = "script, link, base, template, iframe, frame, object, embed, set, a
 /** The elements whose `href` is a picture to draw, not somewhere to go. */
 const PICTURES: ReadonlySet<string> = new Set(["image", "feImage"]);
 
+/** The elements whose `href` is somewhere to go by a click. */
+const LINKS: ReadonlySet<string> = new Set(["a", "area"]);
+
+/** What has a link open elsewhere than in its frame, or tells another address of the click. */
+const ELSEWHERE = ["target", "ping", "download"];
+
 /** How often a page is read again at most; what still isn't clean then isn't drawn. */
 const MOST_ROUNDS = 5;
 
@@ -88,8 +94,42 @@ function placed(page: Document, srcOf: (src: string) => string | undefined): boo
   return had;
 }
 
-/** Takes every way out of `page` but for what is `ours`, and answers whether it had one. */
-function closed(page: Document, ours: readonly (Element | null)[]): boolean {
+/**
+ * Gives each link of `page` the address `hrefOf` has for it, and takes off it what would open it
+ * elsewhere or tell of it. Answers whether there was any of that to do; `given` are the addresses.
+ */
+function linked(
+  page: Document,
+  hrefOf: (href: string) => string | undefined,
+  given: Set<string>,
+): boolean {
+  let had = false;
+  for (const link of page.querySelectorAll("a[href], area[href]")) {
+    const href = link.getAttribute("href") ?? "";
+    if (!given.has(href)) {
+      const to = hrefOf(href);
+      if (to === undefined) continue;
+      link.setAttribute("href", to);
+      given.add(to);
+      had = true;
+    }
+    for (const name of ELSEWHERE) {
+      had ||= link.hasAttribute(name);
+      link.removeAttribute(name);
+    }
+  }
+  return had;
+}
+
+/**
+ * Takes every way out of `page` but for what is `ours` and links to an address `given`, and answers
+ * whether it had one.
+ */
+function closed(
+  page: Document,
+  ours: readonly (Element | null)[],
+  given: ReadonlySet<string>,
+): boolean {
   let had = false;
   for (const element of page.querySelectorAll(GONE)) {
     if (ours.includes(element)) continue;
@@ -102,6 +142,7 @@ function closed(page: Document, ours: readonly (Element | null)[]): boolean {
       const value = element.getAttribute(name) ?? "";
       if (!name.endsWith("href") || value.startsWith("#")) continue;
       if (PICTURES.has(element.localName) && value.startsWith("data:image/")) continue;
+      if (LINKS.has(element.localName) && name === "href" && given.has(value)) continue;
       element.removeAttribute(name);
       had = true;
     }
@@ -111,8 +152,10 @@ function closed(page: Document, ours: readonly (Element | null)[]): boolean {
 
 /**
  * The page a sandboxed frame draws of `text`, an HTML file no one vouches for, or undefined if it
- * can't be made safe or would hold the app up. A link out of it is left as plain words. One to a
- * place in the page goes there; opened in a tab of its own, it shows nothing of the file.
+ * can't be made safe or would hold the app up. A link out of it is left as plain words, unless
+ * `hrefOf` gives it an address of the app's, by the one it has: a click has the frame go there, which
+ * the app's own policy blocks and tells the app of. One to a place in the page goes there; opened in
+ * a tab of its own, it shows nothing of the file.
  *
  * `srcOf` may give a picture another address, by the one it has.
  *
@@ -122,8 +165,10 @@ function closed(page: Document, ours: readonly (Element | null)[]): boolean {
 export function framed(
   text: string,
   srcOf: (src: string) => string | undefined = () => undefined,
+  hrefOf: (href: string) => string | undefined = () => undefined,
 ): string | undefined {
   const until = performance.now() + MOST_MS;
+  const given = new Set<string>();
   let html = FRONT + text;
   for (let round = 0; round < MOST_ROUNDS; round += 1) {
     if (!isLight(html, until)) return undefined;
@@ -131,7 +176,8 @@ export function framed(
     // The first of each, as nothing of the file's can come before them.
     const ours = [page.querySelector("meta"), page.querySelector("base")];
     const hadPicture = placed(page, srcOf);
-    if (!closed(page, ours) && !hadPicture) return html;
+    const hadLink = linked(page, hrefOf, given);
+    if (!closed(page, ours, given) && !hadPicture && !hadLink) return html;
     for (const element of ours) element?.remove();
     html = FRONT + page.documentElement.outerHTML;
   }

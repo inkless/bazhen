@@ -12,6 +12,13 @@ function drawn(text: string) {
   return { html, page, policy: policy?.getAttribute("content") };
 }
 
+const given = "http://localhost/notebook/b.html";
+/** The address of the one file there is to link to. */
+const hrefOf = (href: string) => new Map([["b.html", given]]).get(href);
+/** What a frame draws of `text`, with a link to that file. */
+const withLinks = (text: string) =>
+  new DOMParser().parseFromString(framed(text, undefined, hrefOf) ?? "", "text/html");
+
 const isDrawnWith = (length: number) =>
   framed(`<img src="data:image/png,${"x".repeat(length)}">`) !== undefined;
 
@@ -53,6 +60,34 @@ describe("a page to be framed", () => {
       null,
       null,
       null,
+    ]);
+  });
+
+  it("keeps a link that is given an address, with nothing that would take it elsewhere", () => {
+    const page = withLinks(
+      `<a href="b.html" target="_top" ping="//e.example" download>b</a>` +
+        `<map><area href="b.html" target="_blank"></map>` +
+        `<svg><a href="b.html" xlink:href="//e.example" target="_top"><rect/></a></svg>` +
+        `<a href="c.html">c</a><a href="//e.example" target="_top">out</a><a href="#in">in</a>` +
+        `<math href="b.html"></math><svg><image href="b.html"/></svg>`,
+    );
+    const all = [...page.querySelectorAll("a, area, math, image")];
+    const addresses = [given, given, given, null, null, "#in", null, null];
+    expect(all.map((one) => one.getAttribute("href"))).toEqual(addresses);
+    const kept = [...page.querySelectorAll(`[href="${given}"]`)];
+    expect(kept.flatMap((one) => one.getAttributeNames())).toEqual(["href", "href", "href"]);
+  });
+
+  it("takes what would lead elsewhere off a link that has a given address already", () => {
+    const page = withLinks(
+      `<a href="b.html">b</a><a href="${given}" target="_top">b</a>` +
+        `<svg><image href="${given}"/></svg>`,
+    );
+    expect(page.querySelector("image")?.hasAttribute("href")).toBe(false);
+    const links = [...page.querySelectorAll("a")];
+    expect(links.map((one) => one.outerHTML)).toEqual([
+      `<a href="${given}">b</a>`,
+      `<a href="${given}">b</a>`,
     ]);
   });
 });

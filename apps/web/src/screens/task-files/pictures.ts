@@ -9,7 +9,8 @@ import {
   useSyncExternalStore,
 } from "react";
 import { type FolderFile, useAskingAgain, useReadFile } from "../../subjects/task-files.ts";
-import { pathFrom } from "./files.ts";
+import { type Route, pathOf } from "../../shell/routes.ts";
+import { LONGEST_LINK, pathFrom } from "./files.ts";
 import { framed } from "./framed.ts";
 import { type Page, withCharacters } from "./page.ts";
 
@@ -240,26 +241,43 @@ export interface Marked {
   readonly mark: string;
   readonly paths: readonly string[];
   readonly wanted: ReadonlyMap<string, number>;
+  /** Where each of its links leads, by the address the page has for it. */
+  readonly links: ReadonlyMap<string, Route>;
 }
 
-/** `framed` of `text`, the file at `path`, with a mark for each picture `has` its folder. */
+/**
+ * `framed` of `text`, the file at `path`, with a mark for each picture `has` its folder, and with its
+ * links to the files `routeTo` has a route for.
+ */
 export function marked(
   text: string,
   path: string,
   has: (path: string) => boolean,
+  routeTo: (path: string) => Route | undefined = () => undefined,
 ): Marked | undefined {
   // Not to be guessed, so none of the file's own words are taken for one. A UUID needs https.
   const random = crypto.getRandomValues(new Uint32Array(4));
   const mark = `data:image/${[...random].map((part) => part.toString(36)).join("-")}.`;
   const paths: string[] = [];
   const wanted = new Map<string, number>();
-  const html = framed(text, (src) => {
+  const links = new Map<string, Route>();
+  const srcOf = (src: string) => {
     const to = pathFrom(path, src);
     if (to === undefined || !has(to)) return undefined;
     wanted.set(to, (wanted.get(to) ?? 0) + 1);
     return `${mark}${paths.push(to) - 1}.`;
-  });
-  return html === undefined ? undefined : { html, mark, paths, wanted };
+  };
+  const hrefOf = (href: string) => {
+    const to = href.length > LONGEST_LINK ? undefined : pathFrom(path, href);
+    const route = to === undefined ? undefined : routeTo(to);
+    if (route === undefined) return undefined;
+    // The browser reports it whole only as one of the app's own origin.
+    const address = new URL(pathOf(route), window.location.origin).href;
+    links.set(address, route);
+    return address;
+  };
+  const html = framed(text, srcOf, hrefOf);
+  return html === undefined ? undefined : { html, mark, paths, wanted, links };
 }
 
 /**

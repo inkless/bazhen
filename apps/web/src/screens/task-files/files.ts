@@ -27,6 +27,9 @@ export function sizeOf(bytes: number): string {
   return `${size < 9.95 ? size.toFixed(1) : Math.round(size)} ${units[unit]}`;
 }
 
+/** The longest address that is a link, in characters: one can be written once and used by thousands. */
+export const LONGEST_LINK = 2048;
+
 /** The path that `href`, written in the file at `from`, leads to, if to one below where `from` starts. */
 export function pathFrom(from: string, href: string): string | undefined {
   const [address = ""] = href.split(/[?#]/);

@@ -4,7 +4,7 @@ import { Fragment, type ReactNode, createElement, memo, use } from "react";
 import { RouteLink } from "../../shell/router.tsx";
 import type { Route } from "../../shell/routes.ts";
 import { unescaped } from "../../subjects/task-files.ts";
-import { outsideLink, pathFrom } from "./files.ts";
+import { LONGEST_LINK, outsideLink, pathFrom } from "./files.ts";
 import { type Page, withCharacters, wordsOf } from "./page.ts";
 import { Drawn } from "./Picture.tsx";
 import { type InPage, PicturesContext } from "./pictures.ts";
@@ -12,9 +12,6 @@ import "./markdown.css";
 
 /** How far lists and quotes are drawn within each other; what is deeper is shown as it is written. */
 const DEEPEST = 24;
-
-/** The longest address that is a link, in characters: one can be written once and used by thousands. */
-const LONGEST_LINK = 2048;
 
 export type MarkdownProps = {
   page: Page;

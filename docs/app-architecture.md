@@ -431,7 +431,11 @@ an empty `sandbox`, from its text (`framed.ts`): what could load or open an addr
 it first, and a policy of ours in front lets only its own styles and written-in pictures show, so a
 link out of it is plain words. One to a place in the page goes there, and opened in a tab of its own
 shows nothing of the file. A button shows the file as its text. `index.html`'s own
-`frame-src 'none'` holds a frame to what the app writes in it. Any other text shows as it is, and so
+`frame-src 'none'` holds a frame to what the app writes in it, and is also how a link to another file
+of the notebook opens, as a frame with no script can't tell of a click: the app gives the link that
+file's page as its address, the browser blocks the frame's way there and reports it to the app, and
+the app goes there itself (`Frame.tsx`). It goes by no address but those it gave the page. Chromium
+leaves a step in the history as it blocks one, which the app takes back first (`leaving.ts`). Any other text shows as it is, and so
 does Markdown or HTML that would come to more than the app can draw at once, as a few kilobytes can.
 No more than 1 MiB is ever shown as text: a larger web page is drawn as a page or not at all.
 Where a web page can't be drawn, or is over 10 MiB, a link opens it in the browser at the daemon's

@@ -668,6 +668,70 @@ test("follows a link within an HTML file, and shows the file as its text when as
   await finish();
 });
 
+test("follows a click from an HTML file to another of the notebook, and nowhere else in the app", async ({
+  page,
+  context,
+}) => {
+  const other = await taskWith(page, { "shots.html": "<h1>The shots</h1>" });
+  const theirs = `../${other.shortId}/shots.html`;
+  const { shortId, finish } = await taskWith(page, {
+    "page.html":
+      `<meta http-equiv="refresh" content="0;url=${appPage("/notebook")}">` +
+      `<h1>The page</h1><a href="#end">Down</a> <a href="${theirs}" target="_top">Theirs</a>` +
+      ` <a href="page.html">This page</a>` +
+      ["/settings", "/notebook", "/v1/files/x", appPage("/settings"), "gone.html", ".."]
+        .map((href) => ` <a class="words" href="${href}">Words</a>`)
+        .join("") +
+      `${TALL}<p id="end">End</p><a href="${theirs}">Theirs, from below</a>`,
+  });
+  await page.goto(appPage(`/tasks/${shortId}`));
+  await page.getByRole("link", { name: "page.html" }).click();
+  const drawn = page.frameLocator("iframe");
+  const heading = (name: string) => drawn.getByRole("heading", { name });
+  await expect(heading("The page")).toBeVisible();
+  for (const words of await drawn.locator(".words").all()) await words.click();
+  await expect(drawn.locator(".words[href]")).toHaveCount(0);
+  await expect(page).toHaveURL(pageOf(shortId, "page.html"));
+
+  await drawn.getByRole("link", { name: "Theirs", exact: true }).click();
+  await expect(heading("The shots")).toBeVisible();
+  await expect(page).toHaveURL(pageOf(other.shortId, "shots.html"));
+  await expect(page.getByRole("link", { name: `Back to ${shortId}` })).toBeVisible();
+  // Once is enough, though the browser added a step of its own as it blocked the frame.
+  await page.goBack();
+  await expect(page).toHaveURL(pageOf(shortId, "page.html"));
+  await expect(heading("The page")).toBeVisible();
+
+  // A jump within the page is a step too, and not the one to take back.
+  await drawn.getByRole("link", { name: "Down" }).click();
+  await expect(drawn.getByText("End", { exact: true })).toBeInViewport();
+  await drawn.getByRole("link", { name: "Theirs, from below" }).press("Enter");
+  await expect(heading("The shots")).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(pageOf(shortId, "page.html"));
+  await expect(heading("The page")).toBeVisible();
+
+  // Chromium leaves the frame empty after one to the page itself that follows a jump.
+  await drawn.getByRole("link", { name: "Down" }).click();
+  await drawn.getByRole("link", { name: "This page" }).click();
+  await expect(heading("The page")).toBeInViewport();
+  await expect(page).toHaveURL(pageOf(shortId, "page.html"));
+
+  const opening = context.waitForEvent("page");
+  await drawn
+    .getByRole("link", { name: "Theirs", exact: true })
+    .click({ modifiers: ["ControlOrMeta"] });
+  const opened = await opening;
+  await expect(opened).toHaveURL(pageOf(other.shortId, "shots.html"));
+  await expect(
+    opened.frameLocator("iframe").getByRole("heading", { name: "The shots" }),
+  ).toBeVisible();
+  await expect(page).toHaveURL(pageOf(shortId, "page.html"));
+  await opened.close();
+  await other.finish();
+  await finish();
+});
+
 /** A picture as an address of its own, of `bytes`: what comes after a picture's end is passed over. */
 const heavyPicture = (bytes: number) =>
   `data:image/png;base64,${Buffer.concat([PNG, Buffer.alloc(bytes, 7)]).toString("base64")}`;

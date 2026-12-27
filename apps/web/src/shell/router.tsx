@@ -3,6 +3,7 @@ import {
   type PropsWithChildren,
   createContext,
   use,
+  useCallback,
   useMemo,
   useSyncExternalStore,
 } from "react";
@@ -152,6 +153,17 @@ const LinksContext = createContext<(to: Route) => boolean>(() => false);
  */
 export const LinksTaken = LinksContext.Provider;
 
+/** Takes the person to a route as a plain click on a `RouteLink` there does. */
+export function useGoTo(): (to: Route) => void {
+  const isTaken = use(LinksContext);
+  return useCallback(
+    (to) => {
+      if (!isTaken(to)) navigate(to);
+    },
+    [isTaken],
+  );
+}
+
 /**
  * A link to `to`: a real `href`, so it opens in a new tab or window as any link does, and a plain
  * click goes there in place. It is marked the current page while the page is there.
@@ -166,7 +178,7 @@ export function RouteLink({
 }: RouteLinkProps) {
   const href = pathOf(to);
   const isHere = usePath() === href;
-  const isTaken = use(LinksContext);
+  const goTo = useGoTo();
   return (
     <a
       href={href}
@@ -177,7 +189,7 @@ export function RouteLink({
       onClick={(e) => {
         if (!inPlace(e)) return;
         e.preventDefault();
-        if (!isTaken(to)) navigate(to);
+        goTo(to);
       }}
     >
       {children}
