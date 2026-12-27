@@ -56,6 +56,7 @@ impl PushPort for Port {
 pub fn taking(delivery: Delivery) -> Capabilities {
     Capabilities {
         delivery,
+        folds: delivery == Delivery::Pull,
         approvals: true,
         activity: ActivitySource::Hooks,
         ready: ReadySource::Hooks,

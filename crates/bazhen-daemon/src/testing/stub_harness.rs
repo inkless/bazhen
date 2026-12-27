@@ -241,6 +241,7 @@ pub(crate) fn pull() -> Capabilities {
     use bazhen_harness::{ActivitySource, Delivery, ReadySource};
     Capabilities {
         delivery: Delivery::Pull,
+        folds: true,
         approvals: true,
         activity: ActivitySource::Hooks,
         ready: ReadySource::Hooks,

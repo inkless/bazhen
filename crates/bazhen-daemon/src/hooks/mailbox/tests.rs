@@ -951,6 +951,27 @@ fn leaves_mail_sent_while_an_approval_is_held_to_fold_into_the_turn_the_inbox_le
 }
 
 #[test]
+fn hands_mail_at_once_to_an_agent_that_folds_none_while_the_inbox_can_answer_its_approval() {
+    let f = taking(long());
+    let (_approval, item) = f.ask_with(&json!({
+        "session_id": "ses_session-1",
+        "permission": {
+            "id": "per_1", "sessionID": "ses_session-1", "action": "shell", "resources": ["ls"],
+        },
+    }));
+    let waiter = f.hold(&json!({ "session_id": "ses_session-1" }));
+    let id = f.send("hello");
+    let offered = f.answered(waiter).map(|reply| reply.offered);
+    assert_eq!(
+        (
+            offered.is_some_and(|o| o.len() == 1 && o[0].starts_with(&format!("{id}-"))),
+            f.shared.hooks.approvals.held(&item)
+        ),
+        (true, true)
+    );
+}
+
+#[test]
 fn offers_mail_to_an_idle_agent_whose_subagent_waits_on_an_approval() {
     let f = fixture(long());
     let waiter = f.hold(&idle());

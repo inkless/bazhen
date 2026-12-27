@@ -493,6 +493,7 @@ impl Harness for ClaudeCode {
     fn capabilities(&self) -> Capabilities {
         Capabilities {
             delivery: Delivery::Pull,
+            folds: true,
             approvals: true,
             activity: ActivitySource::Hooks,
             ready: ReadySource::Hooks,

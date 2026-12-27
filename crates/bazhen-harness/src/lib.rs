@@ -240,6 +240,9 @@ pub trait Harness: Send + Sync {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Capabilities {
     pub delivery: Delivery,
+    /// Whether mail joins a turn under way at a tool call's end. Mail for one that waits on an
+    /// approval is held back to join there; for any other it goes to the waiter at once.
+    pub folds: bool,
     /// Whether its permission requests can be answered from the inbox.
     pub approvals: bool,
     pub activity: ActivitySource,

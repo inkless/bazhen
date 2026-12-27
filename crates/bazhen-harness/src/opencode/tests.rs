@@ -7,12 +7,15 @@ use bazhen_core::mail::{mail_label, quote_labels};
 use bazhen_opencode::{Effect, Rule};
 use bazhen_protocol::agents::PermissionMode;
 use bazhen_protocol::ids::{AgentId, EnvironmentId};
-use bazhen_protocol::mail::HOOK_REPLY_MAX_BYTES;
+use bazhen_protocol::mail::{
+    ApprovalDetail, ApprovalDetailField, ApprovalFiles, HOOK_REPLY_MAX_BYTES,
+};
+use bazhen_protocol::mail_events::ApprovalDecision;
 use bazhen_protocol::names::ModelName;
 use serde_json::{Value, json};
 
 use super::*;
-use crate::{Held, HookOutput, Mail, Output, RunError, Waiting};
+use crate::{Held, HookOutput, Mail, Output, RunError, ToolInput, Waiting};
 
 const AGENT: &str = "agent_01900000000070008000000000000001";
 
@@ -408,6 +411,200 @@ fn says_what_the_agent_does_before_which_messages_opencode_took() {
     let works = Observed::Activity(HarnessActivity::of(ActivityValue::Working));
     let facts = [works, taken("msg_1"), taken("msg_3")];
     assert_eq!(said.observed, owned(facts));
+}
+
+/// A starter's report that opencode asks `action` on `resources`, for a call of `input`, none where
+/// the starter found no call.
+fn permission(action: &str, resources: &[&str], input: Option<Value>) -> Value {
+    let mut payload = json!({
+        "session_id": "ses_one",
+        "cwd": "/work",
+        "permission": {
+            "id": "per_1", "sessionID": "ses_one", "action": action, "resources": resources,
+            "save": ["*"], "source": { "type": "tool", "messageID": "msg_1", "id": "call_1" },
+        },
+    });
+    if let Some(input) = input {
+        payload["call"] = json!({ "input": input });
+    }
+    payload
+}
+
+/// The summary, detail and input of the approval `payload` asks, which must be held for the inbox
+/// whichever of the agent's sessions it comes from.
+fn approval_of(payload: &Value) -> (String, ApprovalDetail, Option<ToolInput>) {
+    let asks = read("PermissionRequest", payload);
+    assert_eq!(session_of(&asks), on_one());
+    let [asked] = asks.observed.as_slice() else {
+        panic!("not one fact: {:?}", asks.observed);
+    };
+    let Observed::ApprovalAsked {
+        key,
+        summary,
+        question: false,
+        detail: Some(detail),
+        input,
+    } = &asked.fact
+    else {
+        panic!("not an approval: {asked:?}");
+    };
+    let held = Held::Approval {
+        key: key.clone(),
+        wait_ms: Some(crate::claude_code::APPROVAL_WAIT_MS),
+    };
+    assert_eq!(
+        (asked.gate, asks.reply_gate, asks.reply, key.key.as_str()),
+        (Gate::None, Gate::None, Reply::Hold(held), "per_1")
+    );
+    (summary.clone(), detail.clone(), input.clone())
+}
+
+fn whole_input(input: &Value) -> ToolInput {
+    ToolInput {
+        text: input.to_string(),
+        cut: false,
+    }
+}
+
+#[test]
+fn shows_a_request_to_run_a_command_by_the_whole_line_and_not_the_commands_opencode_reads_in_it() {
+    let line = "cat a | tee b && rm c";
+    let asked = permission(
+        "shell",
+        &["cat a", "tee b", "rm c"],
+        Some(json!({ "command": line, "workdir": "/tmp", "timeout": 5 })),
+    );
+    let (summary, detail, input) = approval_of(&asked);
+    assert_eq!(summary, format!("shell: {line}"));
+    assert_eq!(
+        detail,
+        crate::detail::approval("shell", Some(line), None, Some("/tmp"))
+    );
+    let beside = ToolInput {
+        text: r#"{"timeout":5,"permission.resources":["cat a","tee b","rm c"]}"#.to_owned(),
+        cut: false,
+    };
+    assert_eq!(input, Some(beside));
+    let one = permission("shell", &["ls"], Some(json!({ "command": "ls" })));
+    let one = approval_of(&one);
+    assert_eq!((one.1.cwd.as_deref(), one.2), (Some("/work"), None));
+}
+
+#[test]
+fn shows_which_files_and_folders_a_request_is_for() {
+    let given = json!({ "filePath": "b", "content": "x" });
+    let (summary, detail, input) =
+        approval_of(&permission("edit", &["a", "b"], Some(given.clone())));
+    assert_eq!(summary, "edit: a, b");
+    let changed = ApprovalFiles {
+        names: vec!["a".to_owned(), "b".to_owned()],
+        total: Some(2),
+    };
+    assert_eq!((detail.files, detail.cut), (Some(changed), vec![]));
+    assert_eq!(input, Some(whole_input(&given)));
+
+    let command = json!({ "command": "cat /etc/hosts" });
+    let (summary, detail, input) = approval_of(&permission(
+        "external_directory",
+        &["/etc/*"],
+        Some(command),
+    ));
+    assert_eq!(summary, "external_directory: /etc/*");
+    assert_eq!(
+        (detail.path.as_deref(), detail.command.as_deref(), input),
+        (Some("/etc/*"), Some("cat /etc/hosts"), None)
+    );
+}
+
+#[test]
+fn shows_what_a_tool_with_no_resource_of_its_own_is_called_with() {
+    let given = json!({ "title": "a bug" });
+    let (summary, _, input) =
+        approval_of(&permission("tracker_create", &["*"], Some(given.clone())));
+    assert_eq!(summary, r#"tracker_create: {"title":"a bug"}"#);
+    assert_eq!(input, Some(whole_input(&given)));
+}
+
+#[test]
+fn says_a_request_is_not_shown_whole_where_its_call_is_not_known() {
+    let shown = |action: &str, resources: &[&str], input| {
+        let (_, detail, input) = approval_of(&permission(action, resources, input));
+        (detail.cut, input.is_some_and(|input| input.cut))
+    };
+    let cut = vec![ApprovalDetailField::Command];
+    assert_eq!(shown("shell", &["ls", "rm a"], None), (cut.clone(), true));
+    assert_eq!(
+        shown("external_directory", &["/etc/*"], None),
+        (cut.clone(), true)
+    );
+    assert_eq!(shown("edit", &["a"], None), (vec![], true));
+    // A script's call, whose commands are named one by one.
+    let script = json!({ "code": "await run()" });
+    assert_eq!(shown("shell", &["ls"], Some(script)), (cut, false));
+    let (summary, detail, _) = approval_of(&permission("shell", &["ls", "rm a"], None));
+    assert_eq!(
+        (summary.as_str(), detail.command.as_deref()),
+        ("shell: ls, rm a", Some("ls\nrm a"))
+    );
+}
+
+#[test]
+fn tells_a_subagents_request_from_the_agents_own() {
+    let caller = |session: &str| {
+        let mut asked = permission("shell", &["ls"], None);
+        asked["permission"]["sessionID"] = json!(session);
+        match read("PermissionRequest", &asked).reply {
+            Reply::Hold(Held::Approval { key, .. }) => key.caller,
+            other => panic!("not held: {other:?}"),
+        }
+    };
+    assert_eq!(
+        [caller("ses_one"), caller("ses_sub")],
+        [None, Some("ses_sub".to_owned())]
+    );
+}
+
+#[test]
+fn holds_nothing_for_a_request_it_cannot_read() {
+    for (field, value) in [
+        ("id", json!("")),
+        ("action", json!(null)),
+        ("resources", json!("ls")),
+        ("resources", json!(["ls", 2])),
+    ] {
+        let mut asked = permission("shell", &["ls"], None);
+        asked["permission"][field] = value;
+        let asks = read("PermissionRequest", &asked);
+        assert_eq!(
+            (asks.observed, asks.reply),
+            (vec![], Reply::Quiet),
+            "{field}"
+        );
+    }
+}
+
+#[test]
+fn allows_a_request_once_and_refuses_it_in_the_humans_words() {
+    let replied = |decision, why| {
+        let with = Resolution::Decision(decision, why);
+        let Answer::Hook(output) = harness().answer(&Pending::Approval, with) else {
+            panic!("not a hook's answer");
+        };
+        serde_json::from_str::<Value>(&output.stdout).unwrap()
+    };
+    let label = mail_label("msg_1");
+    assert_eq!(
+        [
+            replied(ApprovalDecision::Allow, None),
+            replied(ApprovalDecision::Deny, None),
+            replied(ApprovalDecision::Deny, Some(&label)),
+        ],
+        [
+            json!({ "decision": "once" }),
+            json!({ "decision": "reject", "message": "Denied from the Bazhen inbox." }),
+            json!({ "decision": "reject", "message": quote_labels(&label) }),
+        ]
+    );
 }
 
 #[test]

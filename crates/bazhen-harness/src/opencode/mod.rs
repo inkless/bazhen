@@ -2,6 +2,7 @@
 //! (`bazhen opencode`, bazhen-opencode), which makes or opens the session, runs opencode's screen on
 //! it, and reports as a hook does. This says what the starter is to do, and reads its reports.
 
+mod asks;
 mod mail;
 mod models;
 mod rules;
@@ -14,7 +15,7 @@ use bazhen_protocol::agents::{ActivityValue, ExternalRef, ExternalRefKind, Harne
 use bazhen_protocol::shells::TuiTheme;
 use bazhen_protocol::tools::UnaskedVerb;
 
-use crate::claude_code::AGENT_VERBS;
+use crate::claude_code::{AGENT_VERBS, APPROVAL_WAIT_MS};
 use crate::js::Js;
 use crate::{
     ActivitySource, AgentRef, Answer, BoxFuture, Capabilities, ChannelPort, Delivery, Evidence,
@@ -189,7 +190,8 @@ impl Harness for Opencode {
     fn capabilities(&self) -> Capabilities {
         Capabilities {
             delivery: Delivery::Pull,
-            approvals: false,
+            folds: false,
+            approvals: true,
             activity: ActivitySource::Hooks,
             ready: ReadySource::Hooks,
         }
@@ -271,7 +273,7 @@ impl Harness for Opencode {
         else {
             return Ingested::nothing();
         };
-        let (observed, reply, reply_gate) = match event {
+        let (observed, reply, gate) = match event {
             "SessionStart" => {
                 let sign = ReadySign::OpencodeStarter;
                 let started = Observed::SessionStarted { compacted: false };
@@ -289,9 +291,19 @@ impl Harness for Opencode {
                 (facts, Reply::Now(taken()), Gate::Owner)
             }
             "wait" => (Vec::new(), Reply::Hold(Held::Waiter), Gate::Owner),
+            "PermissionRequest" => {
+                let Some((key, asked)) = asks::permission(&said, &session.id) else {
+                    return Ingested::nothing();
+                };
+                let held = Held::Approval {
+                    key,
+                    wait_ms: Some(APPROVAL_WAIT_MS),
+                };
+                (vec![asked], Reply::Hold(held), Gate::None)
+            }
             _ => return Ingested::nothing(),
         };
-        let of_agent = |fact| Keyed::agent(agent, Gate::Owner, fact);
+        let of_agent = |fact| Keyed::agent(agent, gate, fact);
         Ingested {
             observed: observed.into_iter().map(of_agent).collect(),
             origin: Some(Origin {
@@ -300,7 +312,7 @@ impl Harness for Opencode {
                 subagent: None,
             }),
             reply,
-            reply_gate,
+            reply_gate: gate,
         }
     }
 
@@ -327,6 +339,9 @@ impl Harness for Opencode {
     fn answer(&self, to: &Pending<'_>, with: Resolution<'_>) -> Answer {
         match (to, with) {
             (Pending::Waiter, Resolution::Mail(queued)) => Answer::Hook(mail::prompts(queued)),
+            (Pending::Approval, Resolution::Decision(decision, reason)) => {
+                Answer::Hook(asks::decided(decision, reason))
+            }
             (Pending::ServerRequest { .. }, _) => Answer::Unavailable,
             _ => Answer::Hook(HookOutput::quiet()),
         }

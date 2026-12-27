@@ -359,11 +359,25 @@ impl Mailbox {
         if !self.waiters.holds(agent) {
             return Ok(());
         }
-        // While the inbox can still answer an approval, mail waits to fold into its turn. Asked
-        // on the writer, so a hold that has just ended unanswered is read closed.
+        // While the inbox can still answer an approval, mail waits to fold into its turn, where
+        // the harness folds any. Asked on the writer, so a hold that has just ended unanswered is
+        // read closed.
         let (approvals, id) = (Arc::clone(&shared.hooks.approvals), agent.clone());
-        let approval_held = shared.store.run(move |_| approvals.hook_held(&id));
-        if approval_held.await.map_err(|err| err.to_string())? {
+        let agents = shared.agents.clone().ok_or("this daemon runs no agents")?;
+        let waits_to_fold = shared.store.run(move |store| {
+            let binding = store.reads().agent_binding(id.as_str());
+            binding.map(|binding| {
+                let folds = binding
+                    .and_then(|binding| {
+                        let harness = crate::mail::harness_of(agents.harnesses(), &binding)?;
+                        Some(harness.capabilities().folds)
+                    })
+                    .unwrap_or(true);
+                folds && approvals.hook_held(&id)
+            })
+        });
+        let waits_to_fold = waits_to_fold.await.map_err(|err| err.to_string())?;
+        if waits_to_fold.map_err(|err| err.to_string())? {
             return Ok(());
         }
         if let Some(reply) = self.hand(shared, agent, mail, None, None).await? {
