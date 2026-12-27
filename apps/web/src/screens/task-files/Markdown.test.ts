@@ -28,7 +28,7 @@ function drawn(text: string, pictures: InPages = new Map()) {
           path: "docs/plan.md",
           idOf: (slug) => `h-${slug}`,
           routeTo: (path) =>
-            path === "docs/notes.md" ? { name: "task-file", id: "task_1", path } : undefined,
+            path === "docs/notes.md" ? { name: "notebook-file", path } : undefined,
           onHeading,
         }),
       ),
@@ -163,8 +163,8 @@ describe("Markdown", () => {
       "Picture: A & b (damaged) Picture: notes.md (damaged) Picture: gone Picture: c (damaged)",
     );
     expect(links()).toEqual([
-      ["A & b", "/tasks/task_1/files/docs/notes.md"],
-      ["notes.md", "/tasks/task_1/files/docs/notes.md"],
+      ["A & b", "/notebook/docs/notes.md"],
+      ["notes.md", "/notebook/docs/notes.md"],
       ["Picture: c (damaged)", "https://a.example/"],
     ]);
     expect(element.querySelector("a a, img")).toBeNull();
@@ -174,7 +174,7 @@ describe("Markdown", () => {
     const { links, element, onHeading } = drawn(
       "# The end\n\n[n](notes.md#a) [up](../../notes.md) [none](gone.md) [h](#the-end) [no](#start)",
     );
-    expect(links()).toEqual([["n", "/tasks/task_1/files/docs/notes.md"]]);
+    expect(links()).toEqual([["n", "/notebook/docs/notes.md"]]);
     const buttons = [...element.querySelectorAll("button")];
     expect(buttons.map((b) => b.textContent)).toEqual(["h"]);
     act(() => buttons[0]?.click());

@@ -8,9 +8,12 @@ import {
   type Folder,
   type FolderFile,
   type FolderFiles,
+  type NotebookFile,
   type Read,
+  placeOf,
   useFolderFile,
   useFolderFiles,
+  useNotebookFile,
 } from "./task-files.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -27,6 +30,7 @@ const file = (over: Partial<FolderFile> = {}): FolderFile => ({
   address: "tasks/a/plan.md",
   bytes: 4,
   modifiedAt: "2026-12-20T10:00:00.000Z",
+  kept: false,
   ...over,
 });
 const list = (...files: FolderFile[]): FolderFiles => ({ files, more: false });
@@ -97,6 +101,50 @@ describe("a task's files", () => {
     await draw({ id: "task_2" });
     expect(seen[before]).toEqual({ status: "reading" });
     expect(last()).toEqual({ status: "failed", message: "no answer" });
+  });
+});
+
+const page = ({ path }: { path: string }) => useNotebookFile(path);
+
+/** What the daemon says of the file at `address`, in a folder of `files`. */
+const shelved = (address: string, ...beside: FolderFile[]): NotebookFile => ({
+  address,
+  folder: { path: "tasks/a", project: null, below: "a", task: null, files: beside, more: false },
+});
+
+describe("a file of the notebook", () => {
+  const odd = file({ path: "b c.md", address: "tasks/a/b%20c.md" });
+
+  it("is asked for by its path, and stands among its folder's files while it is read", async () => {
+    const reply = shelved(odd.address, file(), odd);
+    const { draw, seen, last, asked } = probe(page, shelved("tasks/a/plan.md", file(), odd), reply);
+    await draw({ path: "tasks/a/plan.md" });
+    const before = seen.length;
+    await draw({ path: "tasks/a/b c.md" });
+    expect(seen[before]).toEqual({ status: "ready", data: reply });
+    expect(last()).toEqual({ status: "ready", data: reply });
+    expect(asked()).toEqual(["/v1/notebook/tasks/a/plan.md", "/v1/notebook/tasks/a/b%20c.md"]);
+  });
+
+  it("isn't taken for one of the folder shown before that doesn't have it", async () => {
+    const { draw, seen } = probe(page, shelved("tasks/a/plan.md", file()), refused());
+    await draw({ path: "tasks/a/plan.md" });
+    const before = seen.length;
+    await draw({ path: "tasks/b/plan.md" });
+    expect(seen[before]).toEqual({ status: "reading" });
+  });
+
+  it("says by the daemon's code why it can't be read, where the daemon said", async () => {
+    const said = Object.assign(new Error("no such file"), { problem: { code: "not_found" } });
+    const none = Promise.reject(said);
+    none.catch(() => undefined);
+    const { draw, last } = probe(page, none);
+    await draw({ path: "gone.md" });
+    expect(last()).toEqual({ status: "failed", message: "no such file", code: "not_found" });
+  });
+
+  it("is at its address with the escapes read, or as they are where they can't be", () => {
+    expect([odd, { address: "a/%E0.md" }].map(placeOf)).toEqual(["tasks/a/b c.md", "a/%E0.md"]);
   });
 });
 

@@ -8,6 +8,7 @@ use std::time::{Duration, SystemTime};
 
 use bazhen_protocol::folders::FolderFiles;
 use bazhen_protocol::tasks::TaskDetail;
+use bazhen_work::NotebookFile;
 
 use crate::support::{Daemon, Reply, Res, UP, wait_within};
 
@@ -221,6 +222,53 @@ fn lists_an_agent_s_own_files_to_the_human_alone_and_neither_lists_nor_opens_wha
         (404, false)
     );
     assert_eq!(refused.status, 403);
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn answers_a_notebook_file_to_the_human_alone_and_no_such_file_alike_for_none_and_one_outside() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let (daemon, root) = serving(0o755).unwrap();
+    symlink(daemon.in_work("secret.txt"), root.join("notes/out.txt")).unwrap();
+    let path = "/v1/notebook/notes/plan.md";
+    let answer: NotebookFile = get(&daemon, path).unwrap().json().unwrap();
+    let listed: Vec<_> = answer
+        .folder
+        .files
+        .iter()
+        .map(|file| file.path.as_str())
+        .collect();
+    let refusals = [
+        "gone.md",
+        "out.txt",
+        "../../secret.txt",
+        "%2e%2e/%2e%2e/secret.txt",
+    ]
+    .map(|file| get(&daemon, &format!("/v1/notebook/notes/{file}")).unwrap())
+    .map(|reply| (reply.status, reply.error().unwrap().message));
+    let (agent, _terminal) = daemon.program(&["sh", "-c", "exec sleep 600"]).unwrap();
+    let token = daemon.token_of(&agent).unwrap();
+    let as_agent = [("bazhen-agent-token", token.as_str())];
+    let url = daemon.url();
+    let phone = daemon.pair_browser("Phone", &url).unwrap();
+    let paired = [("Origin", url.as_str()), ("cookie", phone.as_str())];
+    let paired_agent = [paired[0], paired[1], as_agent[0]];
+    let on_the_phone = daemon
+        .browser("GET", path, &paired, None::<&()>)
+        .unwrap()
+        .status;
+    let refused = [
+        daemon.call_with("GET", path, &as_agent, None::<&()>),
+        daemon.browser("GET", path, &paired_agent, None::<&()>),
+    ]
+    .map(|reply| reply.unwrap());
+    assert_eq!(
+        (answer.address.as_str(), answer.folder.path.as_str(), listed),
+        ("notes/plan.md", "notes", vec!["plan.md"])
+    );
+    assert_eq!(refusals, [(); 4].map(|()| (404, "no such file".to_owned())));
+    assert_eq!(on_the_phone, 200);
+    assert_eq!(refused.map(|reply| reply.status), [403; 2]);
 }
 
 /// The folders beside `notes/`'s files that hold a copy with `text` in it.

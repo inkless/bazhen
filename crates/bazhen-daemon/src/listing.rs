@@ -19,6 +19,7 @@ use bazhen_protocol::folders::{FolderFile, FolderFiles};
 use rustix::fs::{AtFlags, Dir, FileType, Stat, statat};
 use rustix::io::Errno;
 
+use crate::keep::{Rule, copied_from, copies_beside};
 use crate::web::plain_name;
 
 /// The most files listed.
@@ -30,50 +31,56 @@ const DEPTH: usize = 8;
 /// The latest second `iso` can write, in the last days of the year 9999.
 const LATEST: i64 = 253_402_207_200;
 
+/// How much of what is below a folder is listed as in it. Either way a file's old versions are where
+/// that file is, whatever folder they lie in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reach {
+    /// The files directly in it.
+    Own,
+    /// All of it, the folders in it too.
+    Whole,
+}
+
 /// A list as it is made.
 struct Listing<'a> {
     /// The folder listed, below the one served.
     top: &'a Path,
+    reach: Reach,
     first: &'a [&'a str],
+    /// What old versions are kept by, which tells the files that hold them.
+    rules: &'a [Rule],
     looked: usize,
     listed: FolderFiles,
 }
 
-/// The files in the folder at `below`, plain names under `root`, which is by its canonical path:
-/// those in its top named in `first`, then the rest, by name. None where the folder isn't there, or
-/// something else is in its place.
+/// The files in the folder at `below`, plain names under `root`, or in `root` itself where it is
+/// empty, as far as `reach` says; `root` is by its canonical path. Those in its top named in `first`
+/// come before the rest, by name, and those that hold old versions kept by `rules` are marked. None
+/// where the folder isn't there, or something else is in its place.
 ///
 /// # Errors
 ///
 /// The disk's own, but for a folder closed to the daemon, of which it says only that it may hold
 /// more.
-pub(crate) fn list(root: &Path, below: &Path, first: &[&str]) -> io::Result<FolderFiles> {
-    let top = match open_beneath(root, below) {
-        Err(err) if absent(&err) => return Ok(FolderFiles::default()),
-        Err(err) if err.kind() == io::ErrorKind::PermissionDenied => {
-            return Ok(FolderFiles {
-                more: true,
-                ..FolderFiles::default()
-            });
-        }
-        top => top?,
-    };
-    if !top.metadata()?.is_dir() {
-        return Ok(FolderFiles::default());
-    }
-    let mut listing = Listing::of(below, first);
-    // Looked up by name, so that no number of other files keeps them out.
-    for name in first {
-        if let Some(stat) = listing.stat(&top, name) {
-            listing.file(Path::new(name), &stat);
-        }
-    }
-    let mut folders = VecDeque::new();
-    if listing.folder(&top, Path::new(""), &mut folders).is_err() {
-        listing.listed.more = true;
-    }
-    listing.within(root, folders);
+pub(crate) fn list(
+    root: &Path,
+    below: &Path,
+    reach: Reach,
+    first: &[&str],
+    rules: &[Rule],
+) -> io::Result<FolderFiles> {
+    let mut listing = Listing::of(below, reach, first, rules);
+    listing.look(root)?;
     Ok(listing.listed)
+}
+
+/// The folder at `below` under `root`, or `root` itself, which is the user's own to place.
+fn opened(root: &Path, below: &Path) -> io::Result<File> {
+    if below.as_os_str().is_empty() {
+        File::open(root)
+    } else {
+        open_beneath(root, below)
+    }
 }
 
 /// Whether `err` says there is no such folder: nothing there, a link or a file on the way, or a
@@ -92,12 +99,62 @@ fn absent(err: &io::Error) -> bool {
 
 impl<'a> Listing<'a> {
     /// One of the folder at `top`, with nothing looked at yet.
-    fn of(top: &'a Path, first: &'a [&'a str]) -> Self {
+    fn of(top: &'a Path, reach: Reach, first: &'a [&'a str], rules: &'a [Rule]) -> Self {
         Self {
             top,
+            reach,
             first,
+            rules,
             looked: 0,
             listed: FolderFiles::default(),
+        }
+    }
+
+    /// Lists the folder, under `root`: the folders in its top that it doesn't go into.
+    fn look(&mut self, root: &Path) -> io::Result<VecDeque<PathBuf>> {
+        let top = match opened(root, self.top) {
+            Err(err) if absent(&err) => return Ok(VecDeque::new()),
+            Err(err) if err.kind() == io::ErrorKind::PermissionDenied => {
+                self.listed.more = true;
+                return Ok(VecDeque::new());
+            }
+            top => top?,
+        };
+        if !top.metadata()?.is_dir() {
+            return Ok(VecDeque::new());
+        }
+        // Looked up by name, so that no number of other files keeps them out.
+        for name in self.first {
+            if let Some(stat) = self.stat(&top, name) {
+                self.file(Path::new(name), &stat);
+            }
+        }
+        let mut folders = VecDeque::new();
+        if self.folder(&top, Path::new(""), &mut folders).is_err() {
+            self.listed.more = true;
+        }
+        if self.reach == Reach::Whole {
+            self.within(root, folders);
+            return Ok(VecDeque::new());
+        }
+        let beside = copies_beside(self.rules, self.top);
+        let there = |at: &PathBuf| {
+            at.iter()
+                .next()
+                .is_some_and(|at| folders.contains(&at.into()))
+        };
+        self.within(root, beside.into_iter().filter(there).collect());
+        Ok(folders)
+    }
+
+    /// Whether the file at `path` below the top is listed as in it, being of `original`, below the
+    /// folder served, where it holds old versions of that one.
+    fn holds(&self, path: &Path, original: Option<&Path>) -> bool {
+        match (self.reach, original) {
+            (Reach::Own, Some(original)) => original.parent() == Some(self.top),
+            (Reach::Own, None) => path.components().count() == 1,
+            (Reach::Whole, Some(original)) => original.starts_with(self.top),
+            (Reach::Whole, None) => true,
         }
     }
 
@@ -190,11 +247,16 @@ impl<'a> Listing<'a> {
         if FileType::from_raw_mode(stat.st_mode) != FileType::RegularFile {
             return;
         }
+        let whole = self.top.join(path);
+        let original = copied_from(self.rules, &whole);
+        if !self.holds(path, original.as_deref()) {
+            return;
+        }
         if self.listed.files.len() >= FILES {
             self.listed.more = true;
             return;
         }
-        let Some((path, address)) = path.to_str().zip(address(&self.top.join(path))) else {
+        let Some((path, address)) = path.to_str().zip(address(&whole)) else {
             return;
         };
         self.listed.files.push(FolderFile {
@@ -204,12 +266,13 @@ impl<'a> Listing<'a> {
                 .unwrap_or_default()
                 .min(MAX_SAFE_INTEGER),
             modified_at: crate::paired::iso(stat.st_mtime.clamp(0, LATEST) * 1_000),
+            kept: original.is_some(),
         });
     }
 }
 
 /// `below` as `/v1/files/` takes it: each byte escaped but those that mean nothing in an address.
-fn address(below: &Path) -> Option<String> {
+pub(crate) fn address(below: &Path) -> Option<String> {
     let mut address = String::new();
     for part in below {
         if !address.is_empty() {
@@ -260,7 +323,15 @@ mod tests {
         }
 
         fn list(&self) -> FolderFiles {
-            list(&self.root, Path::new("t"), &["plan.md", "notes.md"]).unwrap()
+            let rule = Rule::new("t/plan.md", "old/{date}.md", crate::keep::When::Daily).unwrap();
+            list(
+                &self.root,
+                Path::new("t"),
+                Reach::Whole,
+                &["plan.md", "notes.md"],
+                &[rule],
+            )
+            .unwrap()
         }
 
         fn paths(&self) -> Vec<String> {
@@ -310,6 +381,7 @@ mod tests {
                     address: "t/plan.md".to_owned(),
                     bytes: 7,
                     modified_at: "1970-01-02T00:00:00.000Z".to_owned(),
+                    kept: false,
                 }),
                 false
             )
@@ -317,10 +389,58 @@ mod tests {
     }
 
     #[test]
+    fn marks_the_files_a_rule_made_and_no_other() {
+        let served = Served::new();
+        served.write(&[
+            "plan.md",
+            "old/2026-12-24.md",
+            "old/why.md",
+            "a/old/2026-12-24.md",
+        ]);
+        let files = served.list().files;
+        let kept = files.iter().filter(|file| file.kept);
+        assert_eq!(
+            kept.map(|file| file.path.as_str()).collect::<Vec<_>>(),
+            ["old/2026-12-24.md"]
+        );
+    }
+
+    #[test]
+    fn lists_a_folder_s_own_files_with_their_old_versions_and_leaves_those_out_of_every_other() {
+        let served = Served::new();
+        served.write(&[
+            "plan.md",
+            "old/2026-12-24.md",
+            "old/why.md",
+            "a/plan.md",
+            "a/old/2026-12-24.md",
+        ]);
+        fs::write(served.root.join("top.md"), "t").unwrap();
+        let rule = Rule::new("**/plan.md", "old/{date}.md", crate::keep::When::Daily).unwrap();
+        let rules = [rule];
+        let listed = |below: &str, reach| {
+            let listed = list(&served.root, Path::new(below), reach, &[], &rules).unwrap();
+            assert!(!listed.more);
+            let files = listed.files.into_iter();
+            files.map(|file| file.address).collect::<Vec<_>>()
+        };
+        assert_eq!(
+            listed("t", Reach::Own),
+            ["t/plan.md", "t/old/2026-12-24.md"]
+        );
+        assert_eq!(listed("t/old", Reach::Whole), ["t/old/why.md"]);
+        assert_eq!(
+            listed("t/a", Reach::Whole),
+            ["t/a/plan.md", "t/a/old/2026-12-24.md"]
+        );
+        assert_eq!(listed("", Reach::Own), ["top.md"]);
+    }
+
+    #[test]
     fn tells_a_size_and_a_time_the_wire_can_t_carry_as_the_nearest_it_can() {
         let served = Served::new();
         served.write(&["a"]);
-        let mut listing = Listing::of(Path::new("t"), &[]);
+        let mut listing = Listing::of(Path::new("t"), Reach::Whole, &[], &[]);
         let top = File::open(served.root.join("t")).unwrap();
         let mut stat = listing.stat(&top, "a").unwrap();
         for (size, time) in [(1, -1), (i64::MAX, i64::MAX)] {
@@ -392,7 +512,7 @@ mod tests {
         fs::create_dir(served.root.join("beyond")).unwrap();
         fs::write(served.root.join("beyond/secret.md"), "s").unwrap();
         symlink(served.root.join("beyond"), served.root.join("t/swapped")).unwrap();
-        let mut listing = Listing::of(Path::new("t"), &[]);
+        let mut listing = Listing::of(Path::new("t"), Reach::Whole, &[], &[]);
         let seen = VecDeque::from(["swapped", "kept"].map(PathBuf::from));
         listing.within(&served.root, seen);
         let listed = listing.listed;
@@ -407,7 +527,7 @@ mod tests {
         symlink(served.root.join("t"), served.root.join("link")).unwrap();
         let _socket = UnixListener::bind(served.root.join("socket")).unwrap();
         for below in ["none", "none/t", "link", "t/file", "t/file/x", "socket"] {
-            let listed = list(&served.root, Path::new(below), &["file"]);
+            let listed = list(&served.root, Path::new(below), Reach::Whole, &["file"], &[]);
             assert_eq!(listed.unwrap(), FolderFiles::default(), "{below}");
         }
     }
@@ -490,7 +610,7 @@ mod tests {
             let listed = served.list();
             assert_eq!((listed.files.len(), listed.more), (1, true), "{kind:?}");
 
-            let mut listing = Listing::of(Path::new("t"), &[]);
+            let mut listing = Listing::of(Path::new("t"), Reach::Whole, &[], &[]);
             let top = File::open(served.root.join("t")).unwrap();
             let mut folders = VecDeque::new();
             listing.folder(&top, Path::new(""), &mut folders).unwrap();

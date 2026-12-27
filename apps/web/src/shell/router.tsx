@@ -33,7 +33,10 @@ export function useRoute(): Route | undefined {
   return useMemo(() => parseRoute(path), [path]);
 }
 
-/** What a history entry keeps: the path the person was at in the app when they opened it. */
+/**
+ * What a history entry keeps: the path the person was at in the app when they opened it, or, for a
+ * file of the notebook they went to from another, when they opened the first.
+ */
 interface Entry {
   readonly from: string;
 }
@@ -55,6 +58,13 @@ export function useCameFrom(): Route | undefined {
   return useMemo(() => (from === undefined ? undefined : parseRoute(from)), [from]);
 }
 
+/** What the entry of `route`, opened from here, keeps. */
+function entryFor(route: Route): Entry | null {
+  const isOn = route.name === "notebook-file" && parseRoute(currentPath())?.name === route.name;
+  const from = isOn ? currentFrom() : currentPath();
+  return from === undefined ? null : { from };
+}
+
 /**
  * Takes the page to `route` in place, as a new history entry, or in place of the current one with
  * `replace`, and tells every `useRoute`. `pushState` fires no `popstate`, so this does. Unless it
@@ -69,7 +79,7 @@ export function navigate(
   const isHere = window.location.pathname === to;
   if (replace) window.history.replaceState(window.history.state, "", to);
   else if (isHere) reopened += 1;
-  else window.history.pushState({ from: currentPath() } satisfies Entry, "", to);
+  else window.history.pushState(entryFor(route), "", to);
   window.dispatchEvent(new PopStateEvent("popstate"));
   if (!replace) focusOpened(route, since === undefined ? {} : { since });
 }
@@ -111,6 +121,8 @@ export type RouteLinkProps = PropsWithChildren<{
   label?: string;
   /** The id of the element that says more of it, as a button's key hint does. */
   describedBy?: string | undefined;
+  /** The page is of what it leads to, though not that page itself. */
+  isWithin?: boolean;
 }>;
 
 const LinksContext = createContext<(to: Route) => boolean>(() => false);
@@ -123,13 +135,18 @@ export const LinksTaken = LinksContext.Provider;
 
 /**
  * A link to `to`: a real `href`, so it opens in a new tab or window as any link does, and a plain
- * click goes there in place. It is marked the current page while the page is there, unless it is to
- * an agent's file, which no address tells from the agent's page.
+ * click goes there in place. It is marked the current page while the page is there.
  */
-export function RouteLink({ to, className, label, describedBy, children }: RouteLinkProps) {
+export function RouteLink({
+  to,
+  className,
+  label,
+  describedBy,
+  isWithin = false,
+  children,
+}: RouteLinkProps) {
   const href = pathOf(to);
-  const isFile = to.name === "agent" && to.file !== undefined;
-  const here = usePath() === href && !isFile;
+  const isHere = usePath() === href;
   const isTaken = use(LinksContext);
   return (
     <a
@@ -137,7 +154,7 @@ export function RouteLink({ to, className, label, describedBy, children }: Route
       className={className}
       aria-label={label}
       aria-describedby={describedBy}
-      aria-current={here ? "page" : undefined}
+      aria-current={isHere ? "page" : isWithin || undefined}
       onClick={(e) => {
         if (!inPlace(e)) return;
         e.preventDefault();

@@ -32,6 +32,19 @@ impl std::fmt::Debug for Snapshot {
     }
 }
 
+/// Whether `name` is `part` of a preset's `notesFolder` with an agent's name in it.
+fn fits(part: &str, name: &str) -> bool {
+    let named = part.matches(NAME).count();
+    let Some(at) = part.find(NAME) else {
+        return part == name;
+    };
+    let written = part.len() - named * NAME.len();
+    name.len()
+        .checked_sub(written)
+        .and_then(|left| name.get(at..at + left / named))
+        .is_some_and(|agent| AgentName::parse(agent).is_ok() && part.replace(NAME, agent) == name)
+}
+
 impl Snapshot {
     /// The presets in force.
     #[must_use]
@@ -102,6 +115,22 @@ impl Snapshot {
     pub fn notes_folder(&self, preset: &Preset, name: &AgentName) -> Option<String> {
         let below = self.book.held(preset)?.notes_folder.as_ref()?;
         Some(below.replace(NAME, name.as_str()))
+    }
+
+    /// Whether an agent of some preset would keep notes of its own in a folder within `folders`, the
+    /// names of the folders down from its project's, and not in that folder itself.
+    #[must_use]
+    pub fn leads_to_notes(&self, folders: &[&str]) -> bool {
+        self.book.presets().iter().any(|preset| {
+            preset.notes_folder.as_ref().is_some_and(|below| {
+                let parts: Vec<&str> = below.split('/').collect();
+                parts.len() > folders.len()
+                    && parts
+                        .iter()
+                        .zip(folders)
+                        .all(|(part, name)| fits(part, name))
+            })
+        })
     }
 
     /// What an agent is sent when another sends it `mail`. Each line of the sender's words is

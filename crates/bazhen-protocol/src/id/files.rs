@@ -523,6 +523,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/FolderFiles.json"),
     ),
     (
+        "FolderTask.json",
+        include_str!("../../../../packages/protocol/schema/FolderTask.json"),
+    ),
+    (
         "Foreground.json",
         include_str!("../../../../packages/protocol/schema/Foreground.json"),
     ),
@@ -913,6 +917,14 @@ pub(super) const FILES: &[(&str, &str)] = &[
     (
         "NewTaskTitle.json",
         include_str!("../../../../packages/protocol/schema/NewTaskTitle.json"),
+    ),
+    (
+        "NotebookFile.json",
+        include_str!("../../../../packages/protocol/schema/NotebookFile.json"),
+    ),
+    (
+        "NotebookFolder.json",
+        include_str!("../../../../packages/protocol/schema/NotebookFolder.json"),
     ),
     (
         "Notice.json",

@@ -42,6 +42,10 @@ async function taskWith(page: Page, files: Files) {
   return { taskId: String(taskId), agentId, shortId: String(shortId), title, folder, finish };
 }
 
+/** The address of the file at `path` of the task's folder, wherever in the notebook that is. */
+const pageOf = (shortId: string, path: string) =>
+  new RegExp(`/notebook/(.+/)?${shortId}/${path.replaceAll(".", "\\.")}$`);
+
 const LONG = Array.from({ length: 80 }, (_, i) => `Line ${i}.`).join("\n\n");
 
 test("opens a task's file from its page, goes about in it, and back", async ({ page }) => {
@@ -58,7 +62,7 @@ test("opens a task's file from its page, goes about in it, and back", async ({ p
   await listed.getByRole("link", { name: "plan.md" }).click();
 
   const plan = page.getByRole("article", { name: "plan.md" });
-  const files = page.getByRole("navigation", { name: "Files of the task" });
+  const files = page.getByRole("navigation", { name: "Files beside it" });
   await expect(plan.getByRole("heading", { name: "The plan" })).toBeVisible();
   await expect(files.locator("[aria-current]")).toHaveText(/plan\.md$/);
   const end = plan.getByRole("heading", { name: "The end" });
@@ -70,6 +74,7 @@ test("opens a task's file from its page, goes about in it, and back", async ({ p
   await expect(end).toBeInViewport();
   await expect(end).toBeFocused();
 
+  await expect(page).toHaveURL(pageOf(shortId, "plan.md"));
   await plan.getByRole("link", { name: "the notes" }).click();
   await expect(page.getByRole("heading", { name: "The notes" })).toBeVisible();
   await files.getByRole("link", { name: odd }).click();
@@ -79,8 +84,12 @@ test("opens a task's file from its page, goes about in it, and back", async ({ p
   await expect(page.getByText("<b>as it is</b>", { exact: true })).toBeVisible();
   await files.getByRole("link", { name: "files/a.bin" }).click();
   await expect(page.getByText("It is neither text nor a kind of picture")).toBeVisible();
-  await page.getByRole("link", { name: "Back to the task" }).click();
+  await page.getByRole("link", { name: `Back to ${shortId}` }).click();
   await expect(page).toHaveURL(new RegExp(`/tasks/${shortId}$`));
+  await expect(page.getByRole("banner").getByRole("link", { name: "Tasks" })).toHaveAttribute(
+    "aria-current",
+    "true",
+  );
   await finish();
 });
 
@@ -199,7 +208,10 @@ for (const { on, use } of [
       await close();
 
       await (on === "a computer" ? large.click() : large.tap());
-      await expect(page).toHaveURL(new RegExp(`/tasks/${shortId}/files/notes/what-was`));
+      await expect(page).toHaveURL(pageOf(shortId, path));
+      // It goes back to the agent it was opened from, not to its task.
+      await page.getByRole("link", { name: /^Back to @/ }).click();
+      await expect(page).toHaveURL(new RegExp(`/agents/${agentId}$`));
       await finish();
     });
   });
@@ -227,8 +239,8 @@ test("shows a file alone in a narrow window, never wider than it", async ({ page
   });
   await page.goto(appPage(`/tasks/${taskId}/files/plan.md`));
   await expect(page.getByRole("heading", { name: "The plan" })).toBeVisible();
-  await expect(page).toHaveURL(new RegExp(`/tasks/${shortId}/files/plan\\.md$`));
-  await expect(page.getByRole("navigation", { name: "Files of the task" })).toBeHidden();
+  await expect(page).toHaveURL(pageOf(shortId, "plan.md"));
+  await expect(page.getByRole("navigation", { name: "Files beside it" })).toBeHidden();
   const past = await page
     .locator("html, .bz-scroll-pane")
     .evaluateAll((all) => all.map((e) => e.scrollWidth - e.clientWidth));
@@ -246,6 +258,7 @@ test("shows a file alone in a narrow window, never wider than it", async ({ page
   await choose.click();
   const files = page.getByRole("dialog", { name: "All 2 files" });
   await expect(files.locator("[aria-current]")).toHaveText(/plan\.md$/);
+  await expect(files.getByRole("link", { name: "Go to the task" })).toBeVisible();
   await toRest(files, 844);
   await files.getByRole("button", { name: "plan.md" }).click();
   await expect(files).toHaveCount(0);
@@ -257,8 +270,29 @@ test("shows a file alone in a narrow window, never wider than it", async ({ page
   await expect(files).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Where it stands" })).toBeVisible();
   await expect(page.getByRole("region", { name: "handoff.md" })).toBeFocused();
-  await page.getByRole("link", { name: "Back", exact: true }).click();
+  await page.getByRole("link", { name: `Back to ${shortId}` }).click();
   await expect(page).toHaveURL(new RegExp(`/tasks/${shortId}$`));
+  await finish();
+});
+
+test("follows a link from one task's folder into another's, and back to where it began", async ({
+  page,
+}) => {
+  const other = await taskWith(page, { "notes.md": "# The other's notes\n" });
+  const { taskId, shortId, finish } = await taskWith(page, {
+    "plan.md": `# The plan\n\nSee [theirs](../${other.shortId}/notes.md).\n`,
+  });
+  await page.goto(appPage(`/tasks/${taskId}`));
+  await page.getByRole("link", { name: "plan.md" }).click();
+  await page.getByRole("link", { name: "theirs" }).click();
+  await expect(page.getByRole("heading", { name: "The other's notes" })).toBeVisible();
+  await expect(page).toHaveURL(pageOf(other.shortId, "notes.md"));
+  const files = page.getByRole("navigation", { name: "Files beside it" });
+  await expect(files.getByText(other.shortId, { exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: `Back to ${shortId}` })).toBeVisible();
+  await files.getByRole("link", { name: "Go to the task" }).click();
+  await expect(page).toHaveURL(new RegExp(`/tasks/${other.shortId}$`));
+  await other.finish();
   await finish();
 });
 
@@ -330,7 +364,7 @@ test("shows the pictures beside a page in it, and asks no one outside for any", 
   await expect(plan.getByRole("img")).toHaveCount(1);
 
   await page
-    .getByRole("navigation", { name: "Files of the task" })
+    .getByRole("navigation", { name: "Files beside it" })
     .getByRole("link", { name: "files/page.html" })
     .click();
   const look = page.frameLocator("iframe").getByRole("img", { name: "How it looks" });
@@ -394,10 +428,11 @@ test("draws an HTML file that can run nothing, load nothing and take no one anyw
   const opened: Page[] = [];
   context.on("page", (other) => opened.push(other));
   for (const path of Object.keys(files)) {
-    const address = appPage(`/tasks/${shortId}/files/${path}`);
-    await page.goto(address);
+    await page.goto(appPage(`/tasks/${shortId}/files/${path}`));
     const drawn = page.frameLocator("iframe");
     await expect(drawn.locator("body")).toContainText("Drawn");
+    await expect(page).toHaveURL(pageOf(shortId, path));
+    const address = page.url();
     await expect(drawn.locator("script, link, iframe, object, embed")).toHaveCount(0);
     const go = drawn.locator("#go");
     for (const how of [

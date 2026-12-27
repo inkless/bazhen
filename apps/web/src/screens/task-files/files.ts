@@ -1,3 +1,5 @@
+import { unescaped } from "../../subjects/task-files.ts";
+
 /** How a file is shown: Markdown drawn, HTML in a frame closed off, any other as its text. */
 export type Shown = "markdown" | "html" | "text";
 
@@ -25,16 +27,7 @@ export function sizeOf(bytes: number): string {
   return `${size < 9.95 ? size.toFixed(1) : Math.round(size)} ${units[unit]}`;
 }
 
-/** `part` of an address with its escapes read, or as it is when they can't be. */
-export function unescaped(part: string): string {
-  try {
-    return decodeURIComponent(part);
-  } catch {
-    return part;
-  }
-}
-
-/** The path in the task's folder that `href`, written in the file at `from`, leads to, if to one. */
+/** The path that `href`, written in the file at `from`, leads to, if to one below where `from` starts. */
 export function pathFrom(from: string, href: string): string | undefined {
   const [address = ""] = href.split(/[?#]/);
   if (address === "" || address.startsWith("/") || /^[a-z][a-z\d+.-]*:/i.test(address)) {

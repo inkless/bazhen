@@ -1,6 +1,7 @@
 import { type ReactNode, createContext, use, useCallback, useMemo } from "react";
 import type { Route } from "../../shell/routes.ts";
 import type { FolderFile, FolderFiles, Read } from "../../subjects/task-files.ts";
+import { fileRoute } from "../task-files/folder.ts";
 import { useHeadings } from "../task-files/headings.ts";
 import { Markdown } from "../task-files/Markdown.tsx";
 import { type Page, readMarkdown } from "../task-files/page.ts";
@@ -41,7 +42,6 @@ export type TextsProps = {
 export function Texts({ task: { card, notes }, files, under = 2, children }: TextsProps) {
   const { brief, note } = card;
   const list = files !== undefined && "data" in files ? files.data?.files : undefined;
-  const id = card.shortId ?? card.id;
   const pages = useMemo(() => {
     const texts = [note ?? [], brief, notes.map(({ text }) => text)].flat(2);
     return new Map(texts.map((text) => [text, readMarkdown(text, { areLinesKept: true })]));
@@ -57,12 +57,8 @@ export function Texts({ task: { card, notes }, files, under = 2, children }: Tex
     return all;
   }, [pages]);
   const { pictures } = usePictures(list ?? NO_FILES, wanted);
-  const paths = useMemo(() => new Set(list?.map(({ path }) => path)), [list]);
-  const routeTo = useCallback(
-    (path: string): Route | undefined =>
-      paths.has(path) ? { name: "task-file", id, path } : undefined,
-    [paths, id],
-  );
+  const routes = useMemo(() => new Map(list?.map((file) => [file.path, fileRoute(file)])), [list]);
+  const routeTo = useCallback((path: string): Route | undefined => routes.get(path), [routes]);
   const drawing = useMemo(() => ({ pages, routeTo, under }), [pages, routeTo, under]);
   return (
     <TextsContext value={drawing}>

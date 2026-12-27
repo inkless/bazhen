@@ -1,0 +1,315 @@
+// @vitest-environment happy-dom
+import { act, createElement } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { framed } from "../../shell/frame.fixture.ts";
+import { FrameContext } from "../../shell/frame.ts";
+import { wireId } from "../../subjects/subjects.fixture.ts";
+import { NOW, ago, fleetBody, wireAgent } from "../fleet/fleet.fixture.ts";
+import { mounted } from "../needs-you/needs.fixture.ts";
+import { press, settle } from "../tasks/forms.fixture.ts";
+import type { SizeClass } from "../../shell/Shell.tsx";
+import { NotebookFileScreen } from "./NotebookFileScreen.tsx";
+import { fileAt, shelving } from "./task-files.fixture.ts";
+
+const { mount, unmount } = mounted();
+afterEach(() => {
+  unmount();
+  vi.unstubAllGlobals();
+  window.history.replaceState(null, "", "/");
+});
+
+/** An image the browser has read as soon as it is asked for. */
+class Loaded extends Image {
+  constructor() {
+    super();
+    queueMicrotask(() => act(() => void this.dispatchEvent(new Event("load"))));
+  }
+}
+
+const MB = 1024 * 1024;
+
+/** The page of the file at `path` of LK-214's folder, over a notebook that `answer` answers for. */
+async function reader(path: string, answer: (path: string) => unknown, size: SizeClass = "large") {
+  const page = mount(answer);
+  const frame = framed();
+  const screen = createElement(NotebookFileScreen, {
+    path: `tasks/LK-214/${path}`,
+    size,
+    now: NOW,
+  });
+  page.render(createElement(FrameContext, { value: frame.ways }, screen));
+  await settle();
+  const texts = (selector: string) =>
+    [...page.element.querySelectorAll(selector)].map((e) => e.textContent);
+  const asked = () => page.fake.sent.flatMap((sent) => (sent.type === "file" ? [sent.path] : []));
+  return { ...page, texts, asked, dropped: frame.dropped };
+}
+
+/** The way back from a file of LK-214 opened from `from`, or by its address: what it says, and where to. */
+async function backFrom(from: string | null) {
+  const answer = shelving([fileAt("a.txt")], { "a.txt": "x" });
+  window.history.replaceState(from === null ? null : { from }, "", "/notebook/tasks/LK-214/a.txt");
+  const { fake, element } = await reader("a.txt", answer);
+  const fleet = fake.sent.find((s) => s.type === "open" && s.view === "agents");
+  if (fleet?.type !== "open") throw new Error("the agents weren't asked for");
+  act(() => fake.view(fleet.sub, fleetBody([wireAgent(1, { name: "LK-203" })])));
+  const link = element.querySelector(".reader-back");
+  const back = [link?.textContent, link?.getAttribute("href")];
+  unmount();
+  return back;
+}
+
+describe("NotebookFileScreen", () => {
+  it("reads the file at the address its folder's list gives it", async () => {
+    const odd = fileAt("a b/100%.txt");
+    const answer = shelving([odd], { [odd.path]: "hello" });
+    const { texts, asked, dropped } = await reader("a b/100%.txt", answer);
+    expect(asked()).toEqual(["/v1/files/tasks/LK-214/a%20b/100%25.txt"]);
+    expect(texts(".reader-choice, .reader-text")).toEqual(["a b/100%.txt", "hello"]);
+    expect(dropped()).toBe(0);
+  });
+
+  it("asks for nothing at an address of no file, and leads back", async () => {
+    const { texts, asked, element, dropped } = await reader(
+      "Plan.md",
+      shelving([fileAt("plan.md")]),
+    );
+    expect(asked()).toEqual([]);
+    expect(texts(".empty-state-title")).toEqual(["There's no such file in the notebook."]);
+    expect(element.querySelector("a")?.getAttribute("href")).toBe("/needs-you");
+    expect(dropped()).toBe(1);
+  });
+
+  it("goes to the address the file has now, with no step back to the one it had", async () => {
+    const moved = fileAt("plan.md", { address: "projects/lark/tasks/LK-214/plan.md" });
+    const now = shelving([moved]);
+    window.history.replaceState({ from: "/tasks" }, "", "/notebook/tasks/LK-214/plan.md");
+    const steps = window.history.length;
+    await reader("plan.md", (path) =>
+      now(path.replace("notebook/tasks", "notebook/projects/lark/tasks")),
+    );
+    expect([window.location.pathname, window.history.length - steps]).toEqual([
+      "/notebook/projects/lark/tasks/LK-214/plan.md",
+      0,
+    ]);
+    expect(window.history.state).toEqual({ from: "/tasks" });
+  });
+
+  it("names its folder, its project and its age, and leads from over the files to the task", async () => {
+    const answer = shelving([fileAt("a.txt")], { "a.txt": "x" }, { project: "larkspur" });
+    const { texts, element } = await reader("a.txt", answer);
+    expect(texts(".reader-title p")).toEqual(["larkspur / LK-2142.1 KB · written 1h ago"]);
+    expect(texts(".reader-files .reader-of > *")).toEqual(["LK-214", "Go to the task"]);
+    expect(element.querySelector(".reader-of a")?.getAttribute("href")).toBe("/tasks/LK-214");
+    unmount();
+    const none = shelving([fileAt("a.txt")], {}, { task: null, below: "", path: "" });
+    expect((await reader("a.txt", none)).texts(".reader-files .reader-of > *")).toEqual([
+      "Notebook",
+    ]);
+  });
+
+  it("goes back to the page the person came from by its name, and to its task from an address", async () => {
+    const back = [
+      await backFrom(null),
+      await backFrom("/tasks/LK-9"),
+      await backFrom(`/agents/${wireId("agent", 1)}`),
+      await backFrom("/needs-you"),
+    ];
+    expect(back).toEqual([
+      ["Back to LK-214", "/tasks/LK-214"],
+      ["Back to LK-9", "/tasks/LK-9"],
+      ["Back to @LK-203", `/agents/${wireId("agent", 1)}`],
+      ["Back to Needs you", "/needs-you"],
+    ]);
+  });
+
+  it("copies its address, but on a phone, which has no room for it", async () => {
+    window.history.replaceState(null, "", "/notebook/tasks/LK-214/a.txt");
+    const answer = shelving([fileAt("a.txt")], { "a.txt": "x" });
+    const { host } = await reader("a.txt", answer);
+    await press("Copy link");
+    expect(host.copied).toEqual([window.location.href]);
+    unmount();
+    const phone = await reader("a.txt", answer, "compact");
+    expect(phone.texts(".reader-head > button")).toEqual([]);
+  });
+
+  it("follows a link out of its folder, and none to a file its folder would list", async () => {
+    const text = "[a](../LK-9/plan.md) [b](notes.md) [c](gone.md) [d](files) [e](../../../x.md)";
+    const files = [fileAt("a.md"), fileAt("notes.md"), fileAt("files/x.txt")];
+    const { element } = await reader("a.md", shelving(files, { "a.md": text }));
+    const links = [...element.querySelectorAll(".md a")];
+    expect(links.map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
+      ["a", "/notebook/tasks/LK-9/plan.md"],
+      ["b", "/notebook/tasks/LK-214/notes.md"],
+    ]);
+  });
+
+  it("shows a picture of another folder as a link to its page, and doesn't read it", async () => {
+    const text = "![The cart](../LK-9/cart.png)";
+    const { element, texts, asked } = await reader(
+      "a.md",
+      shelving([fileAt("a.md")], { "a.md": text }),
+    );
+    expect(texts(".md-picture")).toEqual(["Picture: The cart (in another folder)"]);
+    expect(element.querySelector(".md-picture a")?.getAttribute("href")).toBe(
+      "/notebook/tasks/LK-9/cart.png",
+    );
+    expect(asked()).toEqual(["/v1/files/tasks/LK-214/a.md"]);
+  });
+
+  it("keeps the files beside it as it goes to another of them", async () => {
+    const answer = shelving([fileAt("a.txt"), fileAt("b.txt")], { "a.txt": "x", "b.txt": "y" });
+    const page = mount(answer);
+    const at = (path: string) =>
+      page.render(
+        createElement(NotebookFileScreen, {
+          path: `tasks/LK-214/${path}`,
+          size: "large",
+          now: NOW,
+        }),
+      );
+    at("a.txt");
+    await settle();
+    const list = page.element.querySelector(".reader-files");
+    at("b.txt");
+    expect(page.element.querySelector("h1")?.textContent).toContain("b.txt");
+    expect(page.element.querySelector(".reader-files")).toBe(list);
+    await settle();
+    expect(page.element.querySelector(".reader-text")?.textContent).toBe("y");
+  });
+
+  it("says so of a file that is too large, without asking for it, and of one that grew so since", async () => {
+    const large = fileAt("a.log", { bytes: 10 * MB + 1 });
+    const grown = fileAt("b.log", { bytes: MB });
+    const answer = shelving([large, grown], { "b.log": "x".repeat(MB + 1) });
+    const first = await reader("a.log", answer);
+    expect([first.asked(), first.texts(".reader-said")]).toEqual([
+      [],
+      ["It is too large to show here: 1 MB is the most, or 10 MB for a picture."],
+    ]);
+    unmount();
+    const second = await reader("b.log", answer);
+    expect(second.texts(".reader-said")[0]).toContain("It is too large to show here");
+    expect(second.texts(".reader-text")).toEqual([]);
+  });
+
+  it("doesn't say there is no such file where the list may not be whole", async () => {
+    const whole = shelving([fileAt("z.txt")]);
+    const cut = shelving([fileAt("z.txt")], {}, { files: [fileAt("plan.md")], more: true });
+    const { texts } = await reader("z.txt", cut);
+    expect(texts(".empty-state-title")).toEqual([
+      "The file isn't among those listed, and there may be more than these.",
+    ]);
+    unmount();
+    expect((await reader("z.txt", whole)).texts(".empty-state-title")).toEqual([]);
+  });
+
+  it("says a file is neither text nor a picture, is empty, or can't be read, in the daemon's words", async () => {
+    const files = ["a.png", "b.txt", "c.txt"].map((path) => fileAt(path));
+    const refused = Promise.reject(new Error("someone else could change it"));
+    refused.catch(() => undefined);
+    const answer = shelving(files, { "a.png": "PNG\0", "b.txt": "", "c.txt": refused });
+    const said: unknown[] = [];
+    for (const { path } of files) {
+      const { texts } = await reader(path, answer);
+      said.push(texts(".reader-said"));
+      unmount();
+    }
+    expect(said).toEqual([
+      ["It is neither text nor a kind of picture that can be shown here."],
+      ["The file is empty."],
+      ["Can't read the file: someone else could change it"],
+    ]);
+  });
+
+  it("offers the folder's files by its name, one that is alone too", async () => {
+    const answer = shelving([fileAt("a/b.txt"), fileAt("c.txt")], { "a/b.txt": "x" });
+    const { element } = await reader("a/b.txt", answer);
+    const button = element.querySelector("h1 button");
+    expect(button?.getAttribute("aria-label")).toBe("a/b.txt, choose another file");
+    expect(element.querySelector("article")?.getAttribute("aria-label")).toBe("a/b.txt");
+    act(() => void button?.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+    expect(button?.getAttribute("aria-expanded")).toBe("true");
+    expect(document.querySelector(".reader-files-sheet .reader-of")?.textContent).toBe(
+      "LK-214Go to the task",
+    );
+    unmount();
+    const alone = await reader("a.txt", shelving([fileAt("a.txt")], { "a.txt": "x" }));
+    expect(alone.element.querySelector("h1 button")).not.toBeNull();
+  });
+
+  it("draws Markdown with its outline, and any other file as its text", async () => {
+    const files = [fileAt("plan.md"), fileAt("page.xml")];
+    const text = "# One\n\n## Two\n";
+    const answer = shelving(files, { "plan.md": text, "page.xml": "<b>x</b>" });
+    const page = await reader("plan.md", answer);
+    expect(page.texts(".md h2, .md h3")).toEqual(["One", "Two"]);
+    expect(page.texts(".reader-outline button")).toEqual(["One", "Two"]);
+    unmount();
+    const xml = await reader("page.xml", answer);
+    expect(xml.texts(".reader-text")).toEqual(["<b>x</b>"]);
+    expect(xml.element.querySelector("b")).toBeNull();
+  });
+
+  it("takes a file for a picture by what it holds, not by its name", async () => {
+    const png = new Blob([Uint8Array.of(0x89), "PNG\r\n", Uint8Array.of(0x1a), "\n"]);
+    const files = [fileAt("a.html"), fileAt("b.png")];
+    const answer = shelving(files, { "a.html": png, "b.png": "<b>x</b>" });
+    vi.stubGlobal("Image", Loaded);
+    const picture = await reader("a.html", answer);
+    expect(picture.element.querySelector(".reader-picture img")?.getAttribute("alt")).toBe(
+      "a.html",
+    );
+    expect(picture.element.querySelector("iframe, .reader-text")).toBeNull();
+    unmount();
+    const text = await reader("b.png", answer);
+    expect([text.texts(".reader-text"), text.element.querySelector("img")]).toEqual([
+      ["<b>x</b>"],
+      null,
+    ]);
+  });
+
+  it("goes to a heading its Markdown links to, however the link writes it", async () => {
+    const text = "# Café\n\n[a](#caf%C3%A9) [b](#café) [c](#tea)\n";
+    const { element, texts } = await reader("a.md", shelving([fileAt("a.md")], { "a.md": text }));
+    expect(texts(".md-link")).toEqual(["a", "b"]);
+    await press("a");
+    expect(document.activeElement).toBe(element.querySelector(".md h2"));
+  });
+
+  it("draws HTML in a frame that may do nothing, and as its text when asked", async () => {
+    const answer = shelving([fileAt("page.html")], { "page.html": "<b>x</b><script>y</script>" });
+    const { element, texts } = await reader("page.html", answer);
+    const frame = () => element.querySelector("iframe");
+    expect(frame()?.getAttribute("sandbox")).toBe("");
+    expect(frame()?.getAttribute("srcdoc")).toContain("<b>x</b>");
+    expect(frame()?.getAttribute("srcdoc")).not.toContain("script>");
+    expect([element.querySelector("b"), texts(".reader-text")]).toEqual([null, []]);
+    await press("Show as text");
+    expect([frame(), texts(".reader-text")]).toEqual([null, ["<b>x</b><script>y</script>"]]);
+    await press("Show as a page");
+    expect(frame()).not.toBeNull();
+  });
+
+  it("draws HTML written to again in a frame of its own, with what went wrong above it", async () => {
+    let answer: (path: string) => unknown = shelving([fileAt("a.html")], { "a.html": "one" });
+    const { element, fake } = await reader("a.html", (path) => answer(path));
+    const frame = () => element.querySelector("iframe");
+    const first = frame();
+    answer = shelving([fileAt("a.html", { modifiedAt: ago(60) })], { "a.html": "two" });
+    act(() => fake.up());
+    await settle();
+    expect(frame()?.getAttribute("srcdoc")).toContain("two");
+    expect(frame()).not.toBe(first);
+    const refused = Promise.reject(new Error("no answer"));
+    refused.catch(() => undefined);
+    answer = () => refused;
+    act(() => fake.up());
+    await settle();
+    const drawn = [
+      ...element.querySelectorAll(".bz-scroll-pane iframe, .bz-scroll-pane [role=alert]"),
+    ];
+    expect(drawn.map((one) => one.textContent)).toEqual(["Can't list the files: no answer", ""]);
+  });
+});

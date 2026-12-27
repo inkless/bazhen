@@ -4,14 +4,15 @@
  */
 export type Route =
   | { readonly name: "needs-you" }
-  /** The agent's page. `file` is one of its own folder for Details to open; no address says it. */
-  | { readonly name: "agent"; readonly id: string; readonly file?: string }
+  | { readonly name: "agent"; readonly id: string }
   | { readonly name: "shell"; readonly id: string }
   | { readonly name: "tasks" }
   /** The task's page, or that page `at` its files. */
   | { readonly name: "task"; readonly id: string; readonly at?: "files" }
-  /** A file in the task's folder, by its path there. */
+  /** Where a file in the task's folder had its page, by its path there: it leads to the notebook's. */
   | { readonly name: "task-file"; readonly id: string; readonly path: string }
+  /** A file of the notebook, by its whole path there. */
+  | { readonly name: "notebook-file"; readonly path: string }
   | { readonly name: "settings" };
 
 export type RouteName = Route["name"];
@@ -69,6 +70,10 @@ export function parseRoute(path: string): Route | undefined {
   if (first === "tasks" && second !== undefined && rest[0] === "files") {
     return taskFile(second, rest.slice(1));
   }
+  if (first === "notebook" && second !== undefined) {
+    const below = pathBelow([second, ...rest]);
+    return below === undefined ? undefined : { name: "notebook-file", path: below };
+  }
   if (rest.length > 0) return undefined;
   if (second === undefined) return Object.hasOwn(FIXED, first) ? FIXED[first] : undefined;
   const id = decoded(second);
@@ -79,14 +84,21 @@ export function parseRoute(path: string): Route | undefined {
 /** The file that `parts`, each as sent, name below the task sent as `task`; its files for none. */
 function taskFile(task: string, parts: readonly string[]): Route | undefined {
   const id = decoded(task);
-  const names = parts.map(decoded);
   if (id === undefined || NOT_IDS.has(id)) return undefined;
-  if (names.length === 0) return { name: "task", id, at: "files" };
-  if (names.some((name) => name === undefined || NOT_IDS.has(name) || name.includes("/"))) {
-    return undefined;
-  }
-  return { name: "task-file", id, path: names.join("/") };
+  if (parts.length === 0) return { name: "task", id, at: "files" };
+  const path = pathBelow(parts);
+  return path === undefined ? undefined : { name: "task-file", id, path };
 }
+
+/** The path that `parts`, each as sent, name below a folder, if each names something in it. */
+function pathBelow(parts: readonly string[]): string | undefined {
+  const names = parts.map(decoded);
+  return names.some((name) => name === undefined || NOT_IDS.has(name) || name.includes("/"))
+    ? undefined
+    : names.join("/");
+}
+
+const escaped = (path: string) => path.split("/").map(encodeURIComponent).join("/");
 
 /** The path each route's own segment, or the one before its id, starts with. */
 const BASE: Readonly<Record<RouteName, string>> = {
@@ -96,14 +108,16 @@ const BASE: Readonly<Record<RouteName, string>> = {
   tasks: "/tasks",
   task: "/tasks",
   "task-file": "/tasks",
+  "notebook-file": "/notebook",
   settings: "/settings",
 };
 
-/** The path of `route`, which `parseRoute` reads back as the same route, less an agent's `file`. */
+/** The path of `route`, which `parseRoute` reads back as the same route. */
 export function pathOf(route: Route): string {
+  if (route.name === "notebook-file") return `${BASE[route.name]}/${escaped(route.path)}`;
   if (!("id" in route)) return BASE[route.name];
   const own = `${BASE[route.name]}/${encodeURIComponent(route.id)}`;
   if (route.name === "task" && route.at !== undefined) return `${own}/${route.at}`;
   if (route.name !== "task-file") return own;
-  return `${own}/files/${route.path.split("/").map(encodeURIComponent).join("/")}`;
+  return `${own}/files/${escaped(route.path)}`;
 }

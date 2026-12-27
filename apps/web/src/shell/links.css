@@ -38,13 +38,13 @@
   background: var(--color-surface-hover);
 }
 
-:is(.bz-shell-top-link, .bz-shell-icon-link)[aria-current="page"] {
+:is(.bz-shell-top-link, .bz-shell-icon-link)[aria-current] {
   border-color: transparent;
   background: var(--selection-ground);
 }
 
 /* The hint's own tint would be lighter than the ground. */
-.bz-shell-top-link[aria-current="page"] .kbd {
+.bz-shell-top-link[aria-current] .kbd {
   background: none;
   color: inherit;
 }
@@ -87,16 +87,12 @@
 }
 
 @media (forced-colors: active) {
-  :is(.bz-shell-top-link, .bz-shell-top-needs, .bz-shell-icon-link)[aria-current="page"] {
+  :is(.bz-shell-top-link, .bz-shell-top-needs, .bz-shell-icon-link)[aria-current] {
     outline: var(--focus-ring-width) solid Highlight;
     outline-offset: calc(-1 * var(--focus-ring-width));
   }
 
-  :is(
-      .bz-shell-top-link,
-      .bz-shell-top-needs,
-      .bz-shell-icon-link
-    )[aria-current="page"]:focus-visible {
+  :is(.bz-shell-top-link, .bz-shell-top-needs, .bz-shell-icon-link)[aria-current]:focus-visible {
     outline: calc(3 * var(--focus-ring-width)) double Highlight;
     outline-offset: calc(-1 * var(--focus-ring-width));
   }

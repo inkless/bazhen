@@ -39,6 +39,7 @@ const everywhere = (screen: Screen): Screens => ({
   tasks: screen,
   task: screen,
   "task-file": screen,
+  "notebook-file": screen,
   settings: screen,
 });
 
@@ -192,6 +193,20 @@ describe("the shell", () => {
       window.history.length - entries,
       current?.textContent,
     ]).toEqual(["/needs-you", 0, expect.stringContaining("Needs you")]);
+  });
+
+  it("marks Tasks in its top bar on a task's page, as what the page is within, and not on a file's", () => {
+    const { container } = openShell("/tasks");
+    const marked = (route: Route) => {
+      act(() => navigate(route));
+      const link = container.querySelector('.bz-shell-top a[href="/tasks"]');
+      return link?.getAttribute("aria-current");
+    };
+    expect([
+      marked({ name: "tasks" }),
+      marked({ name: "task", id: "LK-214" }),
+      marked({ name: "notebook-file", path: "tasks/LK-214/plan.md" }),
+    ]).toEqual(["page", "true", null]);
   });
 
   it("links to Tasks from its top bar, marking the link there as the page it is on", () => {

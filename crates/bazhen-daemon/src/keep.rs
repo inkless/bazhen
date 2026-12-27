@@ -119,6 +119,34 @@ impl Rule {
     }
 }
 
+/// The file that the one at `path`, under the served folder, holds old versions of by one of
+/// `rules`. It is told by where it is and what it is called, whether or not that file is still there.
+pub(crate) fn copied_from(rules: &[Rule], path: &Path) -> Option<PathBuf> {
+    let parts: Vec<&str> = path
+        .iter()
+        .map(|part| part.to_str())
+        .collect::<Option<_>>()?;
+    let (name, folders) = parts.split_last()?;
+    rules.iter().find_map(|rule| {
+        rule.day(name)?;
+        let beside: Vec<&str> = rule
+            .beside
+            .iter()
+            .filter_map(|part| part.to_str())
+            .collect();
+        let at = folders.strip_suffix(beside.as_slice())?;
+        among(&rule.folders, at).then(|| at.iter().chain([&rule.name.as_str()]).collect())
+    })
+}
+
+/// Where `rules` put the old versions of the files directly in the folder at `folder`, under the
+/// served one: folders below it, each once.
+pub(crate) fn copies_beside(rules: &[Rule], folder: &Path) -> BTreeSet<PathBuf> {
+    let at: Vec<&str> = folder.iter().filter_map(|part| part.to_str()).collect();
+    let named = rules.iter().filter(|rule| among(&rule.folders, &at));
+    named.map(|rule| rule.beside.clone()).collect()
+}
+
 /// Whether the folders' names `at` fit the pattern's `parts`.
 fn among(parts: &[String], at: &[&str]) -> bool {
     match (parts.split_first(), at.split_first()) {
@@ -370,6 +398,34 @@ mod tests {
 
     fn rule(when: When) -> Rule {
         Rule::new("**/notes.md", "old/{date}.md", when).unwrap()
+    }
+
+    #[test]
+    fn tells_which_file_a_copy_is_of_by_its_place_and_its_day() {
+        let rules = [
+            Rule::new("**/notes.md", "old/{date}.md", When::Daily).unwrap(),
+            Rule::new("a/*/log.md", "past/logs/log-{date}.md", When::Changed).unwrap(),
+        ];
+        let of = |path: &str| copied_from(&rules, Path::new(path));
+        for (copy, file) in [
+            ("old/2026-12-24.md", "notes.md"),
+            ("a/b/old/2026-12-24.md", "a/b/notes.md"),
+            ("a/b/past/logs/log-2026-12-24.md", "a/b/log.md"),
+        ] {
+            assert_eq!(of(copy), Some(PathBuf::from(file)), "{copy}");
+        }
+        for other in [
+            "2026-12-24.md",
+            "old/notes.md",
+            "old/2026-13-40.md",
+            "old/2026-12-24.txt",
+            "old/within/2026-12-24.md",
+            "logs/log-2026-12-24.md",
+            "b/c/past/logs/log-2026-12-24.md",
+            "",
+        ] {
+            assert_eq!(of(other), None, "{other}");
+        }
     }
 
     /// A folder whose files are kept by one rule, with what the last look found.

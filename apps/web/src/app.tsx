@@ -18,7 +18,8 @@ import { StartAgent } from "./screens/start-agent/StartAgent.tsx";
 import { BoardChoicesProvider } from "./screens/tasks/choices.tsx";
 import { TaskScreen } from "./screens/tasks/TaskScreen.tsx";
 import { TasksScreen } from "./screens/tasks/TasksScreen.tsx";
-import { ReaderScreen } from "./screens/task-files/ReaderScreen.tsx";
+import { NotebookFileScreen } from "./screens/task-files/NotebookFileScreen.tsx";
+import { TaskFileScreen } from "./screens/task-files/TaskFileScreen.tsx";
 import {
   createDeviceStore,
   DeviceContext,
@@ -82,7 +83,11 @@ const SCREENS: Screens = {
   },
   "task-file": {
     centre: (route) =>
-      route.name === "task-file" && <ReaderScreen key={route.id} id={route.id} path={route.path} />,
+      route.name === "task-file" && <TaskFileScreen id={route.id} path={route.path} />,
+  },
+  "notebook-file": {
+    centre: (route, size) =>
+      route.name === "notebook-file" && <NotebookFileScreen path={route.path} size={size} />,
   },
   settings: { centre: (_, size) => <SettingsScreen size={size} />, noRail: true },
 };

@@ -176,6 +176,7 @@ describe("the page", () => {
       { name: "tasks" },
       { name: "task", id: "t1" },
       { name: "task-file", id: "t1", path: "plan.md" },
+      { name: "notebook-file", path: "tasks/LK-214/plan.md" },
       { name: "settings" },
     ];
     const without = routes.filter((route) => {

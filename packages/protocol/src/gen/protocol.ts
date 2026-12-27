@@ -213,6 +213,9 @@ export type Finisher = z.infer<typeof Finisher>;
 export const FleetHeadline = z.object({ ageSeconds: z.number().int().min(0).max(9007199254740991), shortId: z.string().regex(new RegExp("^[A-Z]{1,4}-[1-9][0-9]{0,8}$")).optional(), taskId: z.string().regex(new RegExp("^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), text: z.string() });
 export type FleetHeadline = z.infer<typeof FleetHeadline>;
 
+export const FolderTask = z.object({ id: z.string().regex(new RegExp("^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), shortId: z.string().regex(new RegExp("^[A-Z]{1,4}-[1-9][0-9]{0,8}$")).optional(), title: z.string() });
+export type FolderTask = z.infer<typeof FolderTask>;
+
 export const ForgetProjectRequest = z.object({ idempotencyKey: z.string().min(1).max(200) });
 export type ForgetProjectRequest = z.infer<typeof ForgetProjectRequest>;
 
@@ -840,7 +843,7 @@ export type FleetSignal = z.infer<typeof FleetSignal>;
 export const FleetTask = z.object({ assignmentId: z.string().regex(new RegExp("^asgn_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), preset: Preset, shortId: z.string().regex(new RegExp("^[A-Z]{1,4}-[1-9][0-9]{0,8}$")).optional(), taskId: z.string().regex(new RegExp("^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")) });
 export type FleetTask = z.infer<typeof FleetTask>;
 
-export const FolderFile = z.object({ address: z.string(), bytes: z.number().int().min(0).max(9007199254740991), modifiedAt: Timestamp, path: z.string() });
+export const FolderFile = z.object({ address: z.string(), bytes: z.number().int().min(0).max(9007199254740991), kept: z.boolean(), modifiedAt: Timestamp, path: z.string() });
 export type FolderFile = z.infer<typeof FolderFile>;
 
 export const Foreground = z.object({ command: z.string(), since: Timestamp });
@@ -926,6 +929,9 @@ export type Message = z.infer<typeof Message>;
 
 export const NeedsYouFields = z.object({ approverBy: ApproverBy.optional(), approverHarness: HarnessId.optional(), approverOn: z.boolean().default(false), approverProblem: z.string().optional(), closedCount: z.number().int().min(0).max(9007199254740991), openCount: z.number().int().min(0).max(9007199254740991), openings: z.array(z.number().int().min(0).max(9007199254740991)), unansweredAt: z.array(Timestamp) });
 export type NeedsYouFields = z.infer<typeof NeedsYouFields>;
+
+export const NotebookFolder = z.object({ below: z.string(), files: z.array(z.object({ address: z.string(), bytes: z.number().int().min(0).max(9007199254740991), kept: z.boolean(), modifiedAt: z.string().regex(new RegExp("^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$")), path: z.string() })), more: z.boolean(), path: z.string(), project: z.string().nullable(), task: FolderTask.nullable() });
+export type NotebookFolder = z.infer<typeof NotebookFolder>;
 
 export const Notice = z.object({ actions: z.array(z.string()), closeReason: z.string().nullable(), closedBy: z.string().nullable(), closedFrom: ClosedFrom.nullable(), id: z.string().regex(new RegExp("^ntc_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), kind: z.string(), openedAt: Timestamp, state: NoticeState, summary: z.string() });
 export type Notice = z.infer<typeof Notice>;
@@ -1154,6 +1160,9 @@ export type Link = z.infer<typeof Link>;
 
 export const NeedRow = z.object({ actions: z.array(AttentionAction), agentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable(), agentLabel: z.string().nullable(), agentShortLabel: z.string().nullable(), answersInTerminal: z.boolean(), closeText: z.string().nullable(), closedAt: Timestamp.nullable(), detail: ApprovalDetail.nullable(), id: z.string(), kind: z.string(), label: z.string(), openedAt: Timestamp, openedEvent: z.number().int().min(0).max(9007199254740991), project: z.string().nullable(), refusesAt: Timestamp.nullable(), reopenable: z.boolean(), source: NeedSource, summary: z.string(), summaryCut: z.boolean(), tone: Tone, unanswered: z.boolean() });
 export type NeedRow = z.infer<typeof NeedRow>;
+
+export const NotebookFile = z.object({ address: z.string(), folder: NotebookFolder });
+export type NotebookFile = z.infer<typeof NotebookFile>;
 
 export const PastSessionsResponse = z.object({ sessions: z.array(PastSession) });
 export type PastSessionsResponse = z.infer<typeof PastSessionsResponse>;

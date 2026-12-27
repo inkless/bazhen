@@ -89,14 +89,7 @@ export function TaskPage({
   const asked = <Asked card={card} />;
   const notes = <Notes {...shown} />;
   const subtasks = <Subtasks task={task} />;
-  const folder = files && (
-    <FilesSection
-      taskId={card.shortId ?? card.id}
-      read={files}
-      now={now}
-      isSought={at === "files"}
-    />
-  );
+  const folder = files && <FilesSection read={files} now={now} isSought={at === "files"} />;
   return (
     <article className="task-page" aria-labelledby={id} {...focus}>
       <Bar card={card}>{commands && <TaskActs task={task} commands={commands} />}</Bar>

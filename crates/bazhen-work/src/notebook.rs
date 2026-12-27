@@ -4,7 +4,10 @@ use std::path::{Path, PathBuf};
 
 use bazhen_client::sha256;
 use bazhen_daemon::layer::{Keep, When};
+use bazhen_protocol::ids::kind;
 use bazhen_protocol::names::in_name_characters;
+use bazhen_protocol::short_ids::Named;
+use bazhen_work_config::Snapshot;
 
 /// The files whose old versions are kept: where a piece of work stands, and what was decided.
 pub(crate) const KEEP: [Keep; 2] = [
@@ -51,9 +54,137 @@ pub(crate) fn of_task(project: &str, task: &str) -> PathBuf {
     Path::new(tasks).join(task)
 }
 
+/// The names in `path`, unless one isn't text.
+fn parts(path: &Path) -> Option<Vec<&str>> {
+    path.iter().map(|part| part.to_str()).collect()
+}
+
+/// The task whose folder would be called `name`, if a task's can be.
+fn task_of(name: &str) -> Option<Named<kind::Task>> {
+    Named::parse(name).filter(|task| task.to_string() == name)
+}
+
+/// The task in whose folder `path` lies, a path below the notebook, and its path in there: empty for
+/// that folder itself.
+pub(crate) fn in_task(path: &Path) -> Option<(Named<kind::Task>, PathBuf)> {
+    match parts(path)?.as_slice() {
+        ["projects", _, "tasks", task, rest @ ..] | ["tasks", task, rest @ ..] => {
+            Some((task_of(task)?, rest.iter().collect()))
+        }
+        _ => None,
+    }
+}
+
+/// The name of the project's folder that `dir`, a path below the notebook, is in or is, if it is one's,
+/// and its path from there, or from the folder of the tasks in no project.
+pub(crate) fn below_project(dir: &Path) -> (Option<String>, PathBuf) {
+    let parts: Vec<_> = dir.iter().map(|part| part.to_string_lossy()).collect();
+    let names: Vec<&str> = parts.iter().map(AsRef::as_ref).collect();
+    match names.as_slice() {
+        ["projects", project, below @ ..] => (Some((*project).to_owned()), below.iter().collect()),
+        ["tasks", below @ ..] | below => (None, below.iter().collect()),
+    }
+}
+
+/// Whether everything in `dir`, a path below the notebook, belongs together, as a task's files do or
+/// an agent's own. A folder that only holds such folders isn't one, nor is a project's.
+pub(crate) fn whole(now: &Snapshot, dir: &Path) -> bool {
+    let Some(parts) = parts(dir) else {
+        return true;
+    };
+    match parts.as_slice() {
+        [] | ["projects" | "tasks"] | ["projects", _] | ["projects", _, "tasks"] => false,
+        ["projects", _, "tasks", task, ..] | ["tasks", task, ..] if task_of(task).is_some() => true,
+        ["projects", _, below @ ..] | ["tasks", below @ ..] => !now.leads_to_notes(below),
+        _ => true,
+    }
+}
+
+/// The folder whose files `file`, a path below the notebook, is shown among: the highest it lies in
+/// that is [`whole`], or else the one it lies directly in.
+pub(crate) fn folder_of<'a>(now: &Snapshot, file: &'a Path) -> &'a Path {
+    let above = || file.ancestors().skip(1);
+    above()
+        .filter(|dir| whole(now, dir))
+        .last()
+        .or_else(|| above().next())
+        .unwrap_or(file)
+}
+
 #[cfg(test)]
 mod tests {
+    use bazhen_daemon::testing::TempDir;
+    use bazhen_work_config::Config;
+
     use super::*;
+
+    fn with_preset(dir: &TempDir, notes: &str) -> std::sync::Arc<Snapshot> {
+        let presets = dir.path().join("presets");
+        std::fs::create_dir_all(&presets).unwrap();
+        let text = format!("---\ntitle: Tester\nnotesFolder: \"{notes}\"\n---\nGo.\n");
+        std::fs::write(presets.join("tester.md"), text).unwrap();
+        Config::new(Some(dir.path().to_owned())).current()
+    }
+
+    #[test]
+    fn a_file_is_shown_with_its_task_s_or_its_agent_s_or_else_its_first_folder_s() {
+        let dir = TempDir::try_new("folder-of").unwrap();
+        let now = with_preset(&dir, "tests/by-{{name}}");
+        let long = "projects/p/tasks/task_01900000000070008000000000000000";
+        for (file, folder) in [
+            ("projects/p/tasks/LK-214/plan.md", "projects/p/tasks/LK-214"),
+            (
+                "projects/p/tasks/LK-214/a/b/c.md",
+                "projects/p/tasks/LK-214",
+            ),
+            (&format!("{long}/a/b.md"), long),
+            ("projects/p/tasks/draft/a/b.md", "projects/p/tasks/draft"),
+            ("projects/p/tasks/loose.md", "projects/p/tasks"),
+            ("tasks/T-3/a/b.md", "tasks/T-3"),
+            ("tasks/loose.md", "tasks"),
+            ("projects/p/leads/ada/a/b.md", "projects/p/leads/ada"),
+            ("projects/p/leads/loose.md", "projects/p/leads"),
+            ("tasks/leads/ada/a/b.md", "tasks/leads/ada"),
+            ("projects/p/tests/by-ada/a/b.md", "projects/p/tests/by-ada"),
+            ("projects/p/research/a/b.md", "projects/p/research"),
+            ("projects/p/playbook.md", "projects/p"),
+            ("projects/loose.md", "projects"),
+            ("mine/a/b.md", "mine"),
+            ("loose.md", ""),
+        ] {
+            assert_eq!(
+                folder_of(&now, Path::new(file)),
+                Path::new(folder),
+                "{file}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_folder_no_preset_names_any_more_is_shown_with_the_rest_of_the_one_above_it() {
+        let dir = TempDir::try_new("folder-gone").unwrap();
+        let file = Path::new("projects/p/tests/ada/plan.md");
+        let folders = ["tests/{{name}}", "checks/{{name}}"]
+            .map(|notes| folder_of(&with_preset(&dir, notes), file));
+        assert_eq!(
+            folders,
+            ["projects/p/tests/ada", "projects/p/tests"].map(Path::new)
+        );
+    }
+
+    #[test]
+    fn a_task_s_folder_is_whole_even_where_a_preset_names_folders_as_any_task_s_could_be() {
+        let dir = TempDir::try_new("folder-named").unwrap();
+        let now = with_preset(&dir, "{{name}}/notes");
+        let whole = [
+            "tasks/T-3",
+            "projects/p/tasks/T-3",
+            "tasks/ada",
+            "projects/p/ada",
+        ]
+        .map(|dir| whole(&now, Path::new(dir)));
+        assert_eq!(whole, [true, true, false, false]);
+    }
 
     #[test]
     fn a_project_s_folder_is_its_name_and_a_digest_where_that_can_t_be_a_folder_s() {

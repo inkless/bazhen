@@ -1,15 +1,13 @@
+import type { NotebookFolder } from "../../subjects/task-files.ts";
 import type { StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
 import { FakeApp } from "../app.fixture.tsx";
 import { NOW, ago } from "../fleet/fleet.fixture.ts";
-import { readTask, taskBody } from "../tasks/tasks.fixture.ts";
-import { ReaderScreen } from "./ReaderScreen.tsx";
-import { PAGE, PICTURE, PLAN, fileAt, holding } from "./task-files.fixture.ts";
+import { useSizeClass } from "../../shell/size.ts";
+import { NotebookFileScreen } from "./NotebookFileScreen.tsx";
+import { PAGE, PICTURE, PLAN, fileAt, shelving } from "./task-files.fixture.ts";
 
-export default { title: "Task's file", component: ReaderScreen } satisfies StoryMeta;
+export default { title: "File in the notebook", component: NotebookFileScreen } satisfies StoryMeta;
 
-const TASK = taskBody(
-  readTask({ card: { shortId: "LK-214", title: "Keep the cart when a payment fails" } }),
-);
 const FILES = [
   fileAt("plan.md", { modifiedAt: ago(240) }),
   fileAt("notes.md", { bytes: 6_540 }),
@@ -41,10 +39,12 @@ const TEXTS = {
   "scratch/totals.csv": "payment,before,after\nsettled,0,0\nrefused,0,3\n",
 };
 
-const Shown = ({ path, more = false }: { path: string; more?: boolean }) => (
-  <FakeApp answer={holding(FILES, TEXTS, more)} serve={() => ({ body: TASK })}>
+const OF = { project: "larkspur", below: "tasks/LK-214", path: "projects/larkspur/tasks/LK-214" };
+
+const Shown = ({ path, over }: { path: string; over?: Partial<NotebookFolder> }) => (
+  <FakeApp answer={shelving(FILES, TEXTS, { ...OF, ...over })}>
     <div style={{ display: "flex", flexDirection: "column", height: "90vh" }}>
-      <ReaderScreen id="LK-214" path={path} now={NOW} />
+      <NotebookFileScreen path={`tasks/LK-214/${path}`} size={useSizeClass()} now={NOW} />
     </div>
   </FakeApp>
 );
@@ -67,7 +67,7 @@ export const LongName = () => (
 );
 
 /** Any other text, as it is; the list may not be whole. */
-export const Text = () => <Shown path="scratch/totals.csv" more />;
+export const Text = () => <Shown path="scratch/totals.csv" over={{ more: true }} />;
 
 /** A picture, which stands still here, as less motion is asked for. */
 export const Picture = () => <Shown path="files/before.png" />;
@@ -81,5 +81,10 @@ export const Neither = () => <Shown path="scratch/cart.db" />;
 /** One larger than is read of a text, which is read no further. */
 export const TooLarge = () => <Shown path="scratch/run.log" />;
 
-/** An address of no file the list names. */
-export const Missing = () => <Shown path="../../secret.txt" />;
+/** A file of a folder that is no task's. */
+export const NoTask = () => (
+  <Shown path="notes.md" over={{ project: null, below: "reading", path: "reading", task: null }} />
+);
+
+/** An address of no file. */
+export const Missing = () => <Shown path="nothing.md" />;

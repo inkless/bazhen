@@ -765,6 +765,36 @@ fn takes_a_notes_folder_below_the_project_s_alone_and_goes_without_any_other_say
 }
 
 #[test]
+fn tells_the_folders_above_a_preset_s_notes_from_those_notes_and_from_any_other() {
+    let config = TempDir::new("above-notes");
+    for (key, folder) in [
+        ("tester", "tests/by-{{name}}/{{name}}_{{name}}/notes"),
+        ("flat", "shared"),
+    ] {
+        let text = format!("---\ntitle: T\nnotesFolder: {folder}\n---\nGo.\n");
+        config.write(&format!("presets/{key}.md"), &text);
+    }
+    let now = Config::new(Some(config.path().to_owned())).current();
+    let above = |folder: &str| now.leads_to_notes(&folder.split('/').collect::<Vec<_>>());
+    for folder in ["leads", "tests", "tests/by-ada", "tests/by-ada/ada_ada"] {
+        assert!(above(folder), "{folder}");
+    }
+    for folder in [
+        "leads/ada",
+        "tests/ada",
+        "tests/by-",
+        "tests/by--ada",
+        "tests/by-ada/ada_bob",
+        "tests/by-ada/ada_ada/notes",
+        "tests/by-ada/ada_ada/notes/old",
+        "shared",
+        "lead",
+    ] {
+        assert!(!above(folder), "{folder}");
+    }
+}
+
+#[test]
 fn says_no_notice_of_a_file_that_isnt_taken() {
     let config = TempDir::new("untaken");
     let read = Config::new(Some(config.path().to_owned()));

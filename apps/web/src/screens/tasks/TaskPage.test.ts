@@ -134,7 +134,7 @@ describe("TaskPage", () => {
       { files },
     );
     const links = [...element.querySelectorAll(".md a")].map((a) => a.getAttribute("href"));
-    expect(links).toEqual(["/tasks/LK-214/files/plan.md", "/tasks/LK-214/files/plan.md"]);
+    expect(links).toEqual(["/notebook/tasks/LK-214/plan.md", "/notebook/tasks/LK-214/plan.md"]);
     act(() => element.querySelector<HTMLElement>(".task-note .md-link")?.click());
     expect(document.activeElement).toBe(element.querySelector(".task-note h3"));
   });
@@ -178,8 +178,8 @@ describe("TaskPage", () => {
     expect(section("Files")).toEqual({
       says: ["There may be more files than these."],
       links: [
-        ["plan.md", "/tasks/LK-214/files/plan.md"],
-        ["files/a b.png", "/tasks/LK-214/files/files/a%20b.png"],
+        ["plan.md", "/notebook/tasks/LK-214/plan.md"],
+        ["files/a b.png", "/notebook/tasks/LK-214/files/a%20b.png"],
       ],
     });
     expect(texts(".task-age")).toEqual(["2.1 KB · 1h", "212 KB · 1h"]);
