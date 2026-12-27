@@ -1,6 +1,6 @@
-//! Respawning a real Claude Code on its session. Claude Code writes a turn to its transcript just
+//! Respawning and restarting a real Claude Code on its session. Claude Code writes a turn to its transcript just
 //! after the turn's Stop hook, and for a moment the file holds only metadata, which `--resume`
-//! can't load; each test waits for the turn on disk before it kills the TUI.
+//! can't load; each test waits for the turn on disk before the TUI ends.
 
 use bazhen_holder_proto::body::Signal;
 use bazhen_protocol::agents::{
@@ -25,8 +25,8 @@ fn respawn(daemon: &Daemon, agent: &str, key: &str, generation: u64) -> Res<Repl
     )
 }
 
-/// A Claude Code agent that took one turn, which is on disk, then was killed from outside.
-fn killed_after_a_turn(daemon: &Daemon, key: &str, prompt: &str) -> Res<LaunchAgentResponse> {
+/// A Claude Code agent that took one turn, which is on disk, and is idle.
+fn idle_after_a_turn(daemon: &Daemon, key: &str, prompt: &str) -> Res<LaunchAgentResponse> {
     let launched = daemon.launch_agent(key)?;
     let agent = launched.agent_id.to_string();
     daemon.agent_running(&agent)?;
@@ -45,9 +45,76 @@ fn killed_after_a_turn(daemon: &Daemon, key: &str, prompt: &str) -> Res<LaunchAg
     if submitted != 1 {
         return Err(format!("{prompt:?} submitted {submitted} times").into());
     }
+    Ok(launched)
+}
+
+/// The same, then killed from outside.
+fn killed_after_a_turn(daemon: &Daemon, key: &str, prompt: &str) -> Res<LaunchAgentResponse> {
+    let launched = idle_after_a_turn(daemon, key, prompt)?;
+    let agent = launched.agent_id.to_string();
     daemon.signal_agent(&agent, Signal::Sigkill)?;
     daemon.agent_becomes(&agent, AgentState::Exited)?;
     Ok(launched)
+}
+
+/// What the agent's next turn sends the model.
+fn next_turn(
+    daemon: &Daemon,
+    model: &FakeAnthropic,
+    launched: &LaunchAgentResponse,
+) -> Res<Vec<String>> {
+    let sent = model.requests().len();
+    daemon.prompt(launched, "Which bird?")?;
+    let asked = || -> Vec<String> {
+        model
+            .requests()
+            .into_iter()
+            .skip(sent)
+            .filter(|r| r.contains("Which bird?"))
+            .collect()
+    };
+    wait_within("the next turn's request", UP, || Ok(!asked().is_empty()))?;
+    Ok(asked())
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn an_idle_agent_restarted_comes_back_on_its_session_and_its_next_turn_sends_what_was_said() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeAnthropic::start().unwrap();
+    let daemon = daemon(&model).unwrap();
+    let run = || -> Res<_> {
+        let launched = idle_after_a_turn(&daemon, "restarted", "Remember the word kestrel.")?;
+        let agent = launched.agent_id.to_string();
+        let idle = daemon.shown_agent(&agent)?;
+        let restarted = daemon.call(
+            "POST",
+            &format!("/v1/agents/{agent}/restart"),
+            Some(&json!({ "idempotencyKey": "restart", "generation": 0 })),
+        )?;
+        let events = restarted.json::<AgentCommandResponse>()?.event_ids;
+        daemon.agent_running(&agent)?;
+        let back = daemon.shown_agent(&agent)?;
+        let asked = next_turn(&daemon, &model, &launched)?;
+        Ok((idle, restarted.status, events, back, asked))
+    };
+    let (idle, status, events, back, asked) = daemon.explained(run()).unwrap();
+    assert_eq!(
+        (
+            idle.commands.contains(&AgentCommand::Restart),
+            status,
+            events.len(),
+            back.generation,
+            back.terminal_id == idle.terminal_id,
+            back.external_ref == idle.external_ref && idle.external_ref.is_some(),
+            asked
+                .iter()
+                .any(|r| r.contains("Remember the word kestrel.")),
+        ),
+        (true, 200, 3, Some(1), true, true, true),
+        "the restart offered, answered, with its three events; the agent back on generation 1, \
+         in its terminal and on its session; and the next turn sent the one before"
+    );
 }
 
 #[test]
@@ -68,18 +135,8 @@ fn comes_back_on_its_session_and_its_next_turn_sends_the_model_the_conversation_
         // sends.
         daemon.agent_running(&agent)?;
         let back = daemon.shown_agent(&agent)?;
-        let sent = model.requests().len();
-        daemon.prompt(&launched, "Which bird?")?;
-        let asked = || -> Vec<String> {
-            model
-                .requests()
-                .into_iter()
-                .skip(sent)
-                .filter(|r| r.contains("Which bird?"))
-                .collect()
-        };
-        wait_within("the next turn's request", UP, || Ok(!asked().is_empty()))?;
-        Ok((exited, respawned.status, events, back, asked()))
+        let asked = next_turn(&daemon, &model, &launched)?;
+        Ok((exited, respawned.status, events, back, asked))
     };
     let (exited, status, events, back, asked) = daemon.explained(run()).unwrap();
     assert_eq!(

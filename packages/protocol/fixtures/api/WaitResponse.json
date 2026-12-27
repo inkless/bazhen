@@ -57,6 +57,7 @@
         "commands": [
           "close",
           "respawn",
+          "restart",
           "signal",
           "relaunch"
         ],
@@ -139,6 +140,7 @@
         "commands": [
           "close",
           "respawn",
+          "restart",
           "signal",
           "relaunch"
         ],

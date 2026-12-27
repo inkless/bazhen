@@ -1,0 +1,38 @@
+{
+  "$id": "RestartAgentRequest",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "confirmBusy": {
+      "type": "boolean"
+    },
+    "generation": {
+      "format": "uint64",
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "idempotencyKey": {
+      "maxLength": 200,
+      "minLength": 1,
+      "pattern": "^(?!layer:)",
+      "type": "string",
+      "x-bazhen-message": "idempotencyKey is 1 to 200 characters, and doesn't start with layer:"
+    },
+    "launcherDigest": {
+      "pattern": "^[0-9a-f]{64}$",
+      "type": "string"
+    },
+    "theme": {
+      "enum": [
+        "light",
+        "dark"
+      ],
+      "type": "string"
+    }
+  },
+  "required": [
+    "idempotencyKey",
+    "generation"
+  ],
+  "type": "object"
+}

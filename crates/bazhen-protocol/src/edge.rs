@@ -14,7 +14,7 @@ use serde_json::error::Category;
 use crate::agents::{
     COMPACT_WINDOW_TOKENS, CloseAgentRequest, DefaultAgentNameRequest, LaunchAgentRequest,
     PinAgentRequest, RelaunchAgentRequest, RenameAgentRequest, RespawnAgentRequest,
-    SignalAgentRequest,
+    RestartAgentRequest, SignalAgentRequest,
 };
 use crate::daemon::EnvRefreshRequest;
 use crate::ids::kind::Task;
@@ -580,6 +580,15 @@ impl EdgeCheck for RelaunchAgentRequest {
 }
 
 impl EdgeCheck for RespawnAgentRequest {
+    fn checked(self) -> Result<Self, Refused> {
+        keyed(&self.idempotency_key)?;
+        generation(self.generation)?;
+        launcher_digest(self.launcher_digest.as_deref())?;
+        Ok(self)
+    }
+}
+
+impl EdgeCheck for RestartAgentRequest {
     fn checked(self) -> Result<Self, Refused> {
         keyed(&self.idempotency_key)?;
         generation(self.generation)?;
@@ -1343,6 +1352,7 @@ mod tests {
             [
                 verdict::<LaunchAgentRequest>(&launch).err(),
                 verdict::<RespawnAgentRequest>(&again).err(),
+                verdict::<RestartAgentRequest>(&again).err(),
                 verdict::<RelaunchAgentRequest>(&again).err(),
             ]
         };
@@ -1354,9 +1364,9 @@ mod tests {
                 asked(&"0A".repeat(32))
             ],
             [
-                [None, None, None],
-                [(); 3].map(|()| refused.clone()),
-                [(); 3].map(|()| refused.clone())
+                [None, None, None, None],
+                [(); 4].map(|()| refused.clone()),
+                [(); 4].map(|()| refused.clone())
             ]
         );
     }

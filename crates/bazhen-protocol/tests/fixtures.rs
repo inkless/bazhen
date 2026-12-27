@@ -13,8 +13,8 @@ use bazhen_protocol::agents::{
     Activity, AgentCommandResponse, CallerResponse, CloseAgentRequest, DefaultAgentNameRequest,
     DefaultAgentNameResponse, FleetAgent, HarnessId, HarnessModelsResponse, LaunchAgentRequest,
     LaunchAgentResponse, LaunchersResponse, PastSessionsResponse, PinAgentRequest,
-    RelaunchAgentRequest, RenameAgentRequest, RespawnAgentRequest, SignalAgentRequest,
-    StateSnapshot, Usage, UsageLimit,
+    RelaunchAgentRequest, RenameAgentRequest, RespawnAgentRequest, RestartAgentRequest,
+    SignalAgentRequest, StateSnapshot, Usage, UsageLimit,
 };
 use bazhen_protocol::changes::AgentChangesResponse;
 use bazhen_protocol::daemon::{
@@ -488,6 +488,10 @@ const MESSAGES: &[(&str, RoundTrip)] = &[
         round_trips::<ResendAttentionResponse>,
     ),
     ("RespawnAgentRequest", round_trips::<RespawnAgentRequest>),
+    (
+        "RestartAgentRequest",
+        round_trips_at_edge::<RestartAgentRequest>,
+    ),
     ("RevokeDeviceResponse", round_trips::<RevokeDeviceResponse>),
     ("KeysResponse", round_trips::<KeysResponse>),
     ("PresetsResponse", round_trips::<PresetsResponse>),

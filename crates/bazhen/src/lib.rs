@@ -90,6 +90,7 @@ pub(crate) const AGENTS_USAGE: &str = "usage:
   bazhen agents sessions claude-code|codex [--dir <dir>] [--json]
   bazhen agents close <agent> [--confirm-busy] [--force] [--json]
   bazhen agents respawn <agent> [--json]
+  bazhen agents restart <agent> [--confirm-busy] [--json]
   bazhen agents relaunch <agent> [--fresh] [--json]
   bazhen agents signal <agent> INT|TERM|HUP|KILL [--json]
   bazhen agents wait <agent> <state>|ended|ready|idle [--timeout <seconds>] [--json]
@@ -110,9 +111,11 @@ ask, auto or readOnly for codex; each holds on every start of the agent. --sessi
 of one of the folder's past sessions, which agents sessions lists, newest first, with the agent
 that holds each; the original is left as it was. close --confirm-busy ends what runs in the agent's
 shells; --force records closed an agent whose terminal's server can't be shown gone, though it
-may still run. An agent may close any agent, with neither option. relaunch --fresh starts a new
+may still run. An agent may close any agent, with neither option. restart stops a running agent and
+starts it again on its conversation: text typed in its prompt and not sent is lost, and one at work,
+or that may be, is refused without --confirm-busy. relaunch --fresh starts a new
 harness session when the old one can't resume.
-launch, respawn and relaunch wait up to 60 s for the harness to start, and exit 5 if the agent is
+launch, respawn, restart and relaunch wait up to 60 s for the harness to start, and exit 5 if the agent is
 starting still, or may yet start; --json then prints launch's answer so far, or the agent as the
 daemon's state holds it.
 wait exits 0 once the agent is in <state>, closed or failed for ended, running for ready (its
@@ -322,9 +325,10 @@ fn route(p: &args::Parsed) -> Option<(Handler, usize)> {
         ("doctor", _) => (Doctor, 0),
         ("agents", None | Some("list")) => (Fleet(AGENTS_USAGE), 0),
         ("agents", Some("whoami" | "rename" | "send")) => (Fleet(AGENTS_USAGE), 1),
-        ("agents", Some("launch" | "sessions" | "close" | "respawn" | "relaunch" | "signal")) => {
-            (Lifecycle, 1)
-        }
+        (
+            "agents",
+            Some("launch" | "sessions" | "close" | "respawn" | "restart" | "relaunch" | "signal"),
+        ) => (Lifecycle, 1),
         ("agents", Some("wait")) => (Wait(waits::Noun::Agent), 1),
         (
             "tasks",

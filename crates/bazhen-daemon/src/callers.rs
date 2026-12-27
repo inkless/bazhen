@@ -452,6 +452,7 @@ pub(crate) const AGENT_OPEN: &[(&str, &str)] = &[
     ("POST", "/v1/agents/:id/pin"),
     ("POST", "/v1/agents/:id/close"),
     ("POST", "/v1/agents/:id/respawn"),
+    ("POST", "/v1/agents/:id/restart"),
     ("POST", "/v1/agents/:id/relaunch"),
     ("POST", "/v1/agents/:id/signal"),
     ("GET", "/v1/worktrees"),

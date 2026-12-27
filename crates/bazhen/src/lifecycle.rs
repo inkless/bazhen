@@ -9,8 +9,8 @@ use std::time::Duration;
 use bazhen_protocol::agents::{
     Agent, AgentCommandResponse, CallerResponse, CloseAgentRequest, HarnessId, LaunchAgentRequest,
     LaunchAgentResponse, LauncherStarted, LaunchersResponse, ListedLauncher, PastSessionsResponse,
-    PermissionMode, RelaunchAgentRequest, RespawnAgentRequest, Signal, SignalAgentRequest,
-    StartDetail, StateSnapshot, typed,
+    PermissionMode, RelaunchAgentRequest, RespawnAgentRequest, RestartAgentRequest, Signal,
+    SignalAgentRequest, StartDetail, StateSnapshot, typed,
 };
 use bazhen_protocol::names::{
     LauncherName, MODEL_NAME_RULE, ModelName, NameOrNone, PAST_SESSION_ID_RULE, PastSessionId,
@@ -44,6 +44,7 @@ fn options(verb: &str) -> &'static [&'static str] {
         ],
         "sessions" => &["dir"],
         "close" => &["confirm-busy", "force"],
+        "restart" => &["confirm-busy"],
         "relaunch" => &["fresh"],
         _ => &[],
     }
@@ -124,6 +125,7 @@ pub(crate) fn answer(step: Step<String>, usage_text: &str, out: &mut Out) -> Res
 enum Command {
     Close { force: bool, confirm_busy: bool },
     Respawn,
+    Restart { confirm_busy: bool },
     Relaunch { fresh: bool },
     Signal(Signal),
 }
@@ -136,6 +138,9 @@ impl Command {
                 confirm_busy: p.has("confirm-busy"),
             },
             "respawn" => Self::Respawn,
+            "restart" => Self::Restart {
+                confirm_busy: p.has("confirm-busy"),
+            },
             "relaunch" => Self::Relaunch {
                 fresh: p.has("fresh"),
             },
@@ -146,7 +151,10 @@ impl Command {
 
     /// Whether the command starts the agent's harness, which the daemon answers once it is set up.
     fn starts(self) -> bool {
-        matches!(self, Self::Respawn | Self::Relaunch { .. })
+        matches!(
+            self,
+            Self::Respawn | Self::Restart { .. } | Self::Relaunch { .. }
+        )
     }
 
     /// Sends the command for the agent `id`, at `generation`, as `idempotency_key`, a start with
@@ -187,6 +195,17 @@ impl Command {
                 },
                 within,
             ),
+            Self::Restart { confirm_busy } => daemon.post(
+                &path("restart"),
+                &RestartAgentRequest {
+                    idempotency_key,
+                    generation,
+                    theme: None,
+                    launcher_digest,
+                    confirm_busy: confirm_busy.then_some(true),
+                },
+                within,
+            ),
             Self::Relaunch { fresh } => daemon.post(
                 &path("relaunch"),
                 &RelaunchAgentRequest {
@@ -216,6 +235,7 @@ impl Command {
         match self {
             Self::Close { .. } => format!("closed {label}"),
             Self::Respawn => format!("respawned {label}"),
+            Self::Restart { .. } => format!("restarted {label}"),
             Self::Relaunch { .. } => format!("relaunched {label}"),
             Self::Signal(signal) => format!("sent {} to {label}", signal.as_str()),
         }
@@ -273,6 +293,11 @@ fn verb(p: &Parsed, daemon: &Daemon, out: &mut Out) -> Step<Said> {
         }
         sent => sent.map_err(|stop| match command {
             Command::Close { confirm_busy, .. } => how_to_close_busy(stop, confirm_busy),
+            Command::Restart { confirm_busy } => confirming_busy(
+                stop,
+                confirm_busy,
+                "restart it with --confirm-busy to stop what it is doing",
+            ),
             _ => stop,
         })?,
     };
@@ -352,10 +377,10 @@ fn unanswered(
         let r = command.send(daemon, id, generation, idempotency_key, digest)?;
         return said(command, agent, &r, json);
     }
-    let asked = if matches!(command, Command::Relaunch { .. }) {
-        "relaunch"
-    } else {
-        "respawn"
+    let asked = match command {
+        Command::Relaunch { .. } => "relaunch",
+        Command::Restart { .. } => "restart",
+        Command::Close { .. } | Command::Respawn | Command::Signal(_) => "respawn",
     };
     Ok(Said::Starting {
         said: format!(
@@ -626,10 +651,19 @@ fn compact_window(given: &str) -> Step<u32> {
 
 /// A close refused as `busy` names what runs; unless it `confirmed` that, say how to end it.
 pub(crate) fn how_to_close_busy(stop: Stop, confirmed: bool) -> Stop {
+    confirming_busy(
+        stop,
+        confirmed,
+        "close again with --confirm-busy to end what runs",
+    )
+}
+
+/// A command refused as `busy` says what it would end; unless it `confirmed` that, say `how`.
+fn confirming_busy(stop: Stop, confirmed: bool, how: &str) -> Stop {
     match stop {
-        Stop::Call(Failed::Rejected(rejection)) if !confirmed && rejection.busy() => Stop::Refused(
-            format!("{rejection}\nclose again with --confirm-busy to end what runs"),
-        ),
+        Stop::Call(Failed::Rejected(rejection)) if !confirmed && rejection.busy() => {
+            Stop::Refused(format!("{rejection}\n{how}"))
+        }
         other => other,
     }
 }

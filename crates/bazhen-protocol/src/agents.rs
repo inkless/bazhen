@@ -365,6 +365,7 @@ pub struct Usage {
 pub enum AgentCommand {
     Close,
     Respawn,
+    Restart,
     Signal,
     Relaunch,
 }
@@ -1174,6 +1175,44 @@ pub struct RespawnAgentRequest {
     pub launcher_digest: Option<String>,
 }
 
+/// `POST /v1/agents/:id/restart`: a running agent's program stopped and started again on its
+/// conversation, in the same terminal.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "RestartAgentRequest", rename_all = "camelCase")]
+pub struct RestartAgentRequest {
+    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::IdempotencyKey"))]
+    pub idempotency_key: String,
+    #[serde(deserialize_with = "crate::js_number::whole")]
+    pub generation: u64,
+    #[serde(
+        default,
+        deserialize_with = "crate::nullable::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "TuiTheme"))]
+    pub theme: Option<TuiTheme>,
+    /// As a respawn's.
+    #[serde(
+        default,
+        deserialize_with = "crate::nullable::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(
+        feature = "schema",
+        schemars(with = "String", regex(pattern = "^[0-9a-f]{64}$"))
+    )]
+    pub launcher_digest: Option<String>,
+    /// Restart it though it is at work, or may be; without it such an agent is refused as `busy`.
+    #[serde(
+        default,
+        deserialize_with = "crate::nullable::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "bool"))]
+    pub confirm_busy: Option<bool>,
+}
+
 /// `POST /v1/agents/:id/relaunch`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -1256,6 +1295,7 @@ crate::object::objects!(
     LaunchersResponse,
     CloseAgentRequest,
     RespawnAgentRequest,
+    RestartAgentRequest,
     RelaunchAgentRequest,
     SignalAgentRequest,
 );

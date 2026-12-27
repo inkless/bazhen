@@ -1271,6 +1271,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/RespawnRejectedReason.json"),
     ),
     (
+        "RestartAgentRequest.json",
+        include_str!("../../../../packages/protocol/schema/RestartAgentRequest.json"),
+    ),
+    (
         "RestartShellRequest.json",
         include_str!("../../../../packages/protocol/schema/RestartShellRequest.json"),
     ),

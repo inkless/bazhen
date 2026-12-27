@@ -22,8 +22,8 @@ use bazhen_protocol::agents::{
     AgentCommandResponse, CallerResponse, CloseAgentRequest, DefaultAgentNameRequest,
     DefaultAgentNameResponse, FleetAgent, HarnessId, HarnessModelsResponse, LaunchAgentRequest,
     LaunchAgentResponse, LaunchersResponse, PastSessionsResponse, PinAgentRequest,
-    RelaunchAgentRequest, RenameAgentRequest, RespawnAgentRequest, SignalAgentRequest,
-    StateSnapshot,
+    RelaunchAgentRequest, RenameAgentRequest, RespawnAgentRequest, RestartAgentRequest,
+    SignalAgentRequest, StateSnapshot,
 };
 use bazhen_protocol::changes::AgentChangesResponse;
 use bazhen_protocol::daemon::{
@@ -189,6 +189,7 @@ const MESSAGES: &[Message] = &[
     message("ResendAttentionRequest", at_edge::<ResendAttentionRequest>),
     message("ResendAttentionResponse", read::<ResendAttentionResponse>),
     message("RespawnAgentRequest", read::<RespawnAgentRequest>),
+    message("RestartAgentRequest", at_edge::<RestartAgentRequest>),
     message("RestartShellRequest", at_edge::<RestartShellRequest>),
     message("RevokeDeviceResponse", read::<RevokeDeviceResponse>),
     message("PresetsResponse", read::<PresetsResponse>),

@@ -394,7 +394,11 @@ impl Verb<'_> {
                 "agents list and agents send --reply",
             ),
             ("force", false, "agents close and shells close"),
-            ("confirm-busy", false, "agents close and shells close"),
+            (
+                "confirm-busy",
+                false,
+                "agents close, agents restart and shells close",
+            ),
             ("fresh", false, "agents relaunch"),
             (
                 "launch",

@@ -13,7 +13,8 @@ use bazhen_harness::BoxFuture;
 use bazhen_protocol::agents::{
     AgentCommandResponse, CloseAgentRequest, DefaultAgentNameRequest, HarnessId,
     HarnessModelsResponse, LaunchAgentRequest, PastSessionsResponse, PinAgentRequest,
-    RelaunchAgentRequest, RenameAgentRequest, RespawnAgentRequest, SignalAgentRequest,
+    RelaunchAgentRequest, RenameAgentRequest, RespawnAgentRequest, RestartAgentRequest,
+    SignalAgentRequest,
 };
 use bazhen_protocol::daemon::ErrorCode;
 use bazhen_protocol::edge::{EdgeCheck, Refused, edge};
@@ -51,6 +52,7 @@ pub(crate) fn refusal(err: &AgentError) -> Response {
         AgentError::Unavailable(_) => (StatusCode::SERVICE_UNAVAILABLE, ErrorCode::Unavailable),
         AgentError::Forbidden(_) => (StatusCode::FORBIDDEN, ErrorCode::Forbidden),
         AgentError::LauncherChanged(_) => (StatusCode::CONFLICT, ErrorCode::LauncherChanged),
+        AgentError::AtWork(_) => (StatusCode::CONFLICT, ErrorCode::Busy),
         AgentError::Internal(_) => return internal(err),
         AgentError::Shells(err) => return crate::shell_routes::refusal(err),
     };
@@ -351,6 +353,29 @@ pub(crate) async fn respawn(
                 Box::pin(async move { crate::hooks::replaced(&hooks, &agent).await })
             };
             agents.respawn(&id, &req, by.as_ref(), replaced).await
+        },
+    )
+    .await
+}
+
+/// `POST /v1/agents/:id/restart`, over either listener: the running agent stopped, then started
+/// again as a respawn starts it.
+pub(crate) async fn restart(
+    State(shared): State<Shared>,
+    PathId(reference): PathId,
+    caller: Option<axum::Extension<Caller>>,
+    body: Bytes,
+) -> Response {
+    let (hooks, by) = (shared.clone(), caller_of(caller));
+    command(
+        &shared,
+        reference,
+        &body,
+        |agents, id, req: RestartAgentRequest| async move {
+            let replaced = move |agent: AgentId| -> BoxFuture<'static, ()> {
+                Box::pin(async move { crate::hooks::replaced(&hooks, &agent).await })
+            };
+            agents.restart(&id, &req, by.as_ref(), replaced).await
         },
     )
     .await
@@ -739,6 +764,7 @@ mod tests {
             AgentError::SessionTaken("x".to_owned()),
             AgentError::NeedsRestart("x".to_owned()),
             AgentError::LauncherChanged("x".to_owned()),
+            AgentError::AtWork("x".to_owned()),
             AgentError::Shells(ShellError::Busy {
                 message: "vim is running in agent x's shells".to_owned(),
                 busy: Vec::new(),
@@ -778,6 +804,7 @@ mod tests {
                 (409, code("not_resumable")),
                 (409, code("needs_restart")),
                 (409, code("launcher_changed")),
+                (409, code("busy")),
                 (409, code("busy")),
                 (503, code("unavailable")),
                 (409, code("conflict")),

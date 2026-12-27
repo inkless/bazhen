@@ -51,7 +51,7 @@
           ]
         },
         "attachCommand": "bazhen terminals attach term_1",
-        "commands": ["close", "respawn", "signal", "relaunch"],
+        "commands": ["close", "respawn", "restart", "signal", "relaunch"],
         "resumable": true,
         "canOpenShell": true,
         "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",

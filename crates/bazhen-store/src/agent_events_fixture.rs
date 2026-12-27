@@ -528,6 +528,19 @@ fn snapshots_agents_and_their_items_as_the_typescript_store_did_under_the_same_v
         let had = row.as_object_mut().unwrap().remove(AGENT_DROPPED);
         assert!(had.is_some(), "agents' {AGENT_DROPPED}");
     }
+    // Since then a running agent whose session resumes is offered a restart too.
+    for row in got["agents"].as_array_mut().unwrap() {
+        let restarts = row["state"] == "running" && row["resumable"] == true;
+        let commands = row["commands"].as_array_mut().unwrap();
+        let offered = commands.len();
+        commands.retain(|command| command != "restart");
+        assert_eq!(
+            commands.len() < offered,
+            restarts,
+            "a restart of {}",
+            row["id"]
+        );
+    }
     // The tasks and the assignments are the work layer's, which it adds through the daemon: the
     // store's own snapshot reads none of its tables.
     for section in ["tasks", "assignments"] {

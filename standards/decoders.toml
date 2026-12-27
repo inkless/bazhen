@@ -435,6 +435,8 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   hands its body to command; decodes nothing itself"""
 "crates/bazhen-daemon/src/agent_routes.rs::respawn" = """\
   hands its body to command; decodes nothing itself"""
+"crates/bazhen-daemon/src/agent_routes.rs::restart" = """\
+  hands its body to command; decodes nothing itself"""
 "crates/bazhen-daemon/src/agent_routes.rs::relaunch" = """\
   hands its body to command; decodes nothing itself"""
 "crates/bazhen-daemon/src/agents/transcript.rs::TranscriptReader::holds" = """\
