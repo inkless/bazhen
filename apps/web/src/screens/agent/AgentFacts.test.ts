@@ -42,6 +42,15 @@ describe("AgentFacts", () => {
     ]);
   });
 
+  it("says what an agent waits on a person for, right under its name", () => {
+    const waitsOn = "A session on its screen doesn't have this agent's mode yet.";
+    const { box } = draw(AgentFacts, agentDetails({ agent: { waitsOn } }));
+    expect([facts(box).slice(0, 2), box.querySelectorAll("dd")[1]?.textContent]).toEqual([
+      ["Name", "Needs you"],
+      waitsOn,
+    ]);
+  });
+
   it("says which project it is in, and the tokens its context holds beside how full it is", () => {
     const { box } = draw(AgentFacts, agentDetails());
     const said = new Map(

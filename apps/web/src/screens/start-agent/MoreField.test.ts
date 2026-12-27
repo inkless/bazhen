@@ -137,6 +137,30 @@ describe("MoreField", () => {
     ]);
   });
 
+  it("offers opencode the permissions its launch takes, after the default", () => {
+    const { picked, words } = pressEach("opencode");
+    expect([words, taken("opencode", picked.slice(0, -1)), picked.at(-1)]).toEqual([
+      ["Default", "Ask first", "Accept edits", "Plan only"],
+      [true, true, true],
+      null,
+    ]);
+  });
+
+  it("says that opencode's Default may allow more than Auto, and what holds in every choice", () => {
+    expect(pressEach("opencode").hint).toBe(
+      "Default is your own opencode settings, which may allow more than Claude Code's Auto does. " +
+        "With any other choice, what you always allowed in opencode still runs unasked.",
+    );
+  });
+
+  it("offers no past conversation for opencode, whose agents can't start on one", () => {
+    const { more } = pressEach("opencode");
+    expect([more, document.querySelector('[aria-label="Conversation"]')]).toEqual([
+      ["Fewer options: hide model and permissions", null],
+      null,
+    ]);
+  });
+
   it("shows the permissions it is given as the ones chosen", () => {
     expect(pressEach("codex").chosen).toEqual(["Ask", "Auto", "Read-only", "Default"]);
   });

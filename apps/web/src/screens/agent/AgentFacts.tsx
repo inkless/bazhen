@@ -37,6 +37,8 @@ export type AgentFactsProps = {
     tasks: readonly { taskId: string; shortId: string | null; title: string }[];
     /** The project it is in; null for none. */
     project: string | null;
+    /** What it waits on a person for, where its harness says so in words. */
+    waitsOn: string | null;
     /** Null until its harness reports how full it is. */
     context: ContextUse | null;
     lastStartedAt: string | null;
@@ -124,6 +126,7 @@ export function AgentFacts({ agent, now, onRename, onPin }: AgentFactsProps) {
           />
         )}
       </Fact>
+      {agent.waitsOn !== null && <Fact name="Needs you">{agent.waitsOn}</Fact>}
       {agent.tasks.map((task) => (
         <Fact key={task.taskId} name="Task">
           <RouteLink to={taskRoute(task.taskId, task.shortId)} className="task-link">

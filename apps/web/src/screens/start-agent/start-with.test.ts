@@ -16,7 +16,7 @@ describe("startsWith", () => {
 
   it("tells a launcher named as a harness is from that harness", () => {
     const ids = withLaunchers(listedLauncher({ name: "codex" })).map(({ id }) => id);
-    expect(new Set(ids).size).toBe(3);
+    expect(new Set(ids).size).toBe(HARNESSES.length + 1);
   });
 
   it("lists an entry that can't be read with why, though it says no harness", () => {

@@ -35,6 +35,15 @@ const MODES: Readonly<
   ],
 };
 
+/** What Default lets an agent of `harness` do, and what the other choices leave open. */
+const defaultWords = (harness: HarnessId): string =>
+  harness === "opencode"
+    ? "Default is your own opencode settings, which may allow more than Claude Code's Auto does. With any other choice, what you always allowed in opencode still runs unasked."
+    : `Default follows how ${harnessName(harness)} is set up, which may not ask first.`;
+
+/** Whether Bazhen can start an agent of `harness` on a past conversation. */
+const canContinue = (harness: HarnessId) => harness !== "opencode";
+
 /** The words for `mode` in `harness`. */
 export const modeName = (harness: HarnessId, mode: PermissionMode) =>
   MODES[harness].find(({ id }) => id === mode)?.label;
@@ -134,6 +143,7 @@ export function MoreField({
   const { isDisabled } = conversation;
   const [isOpen, setIsOpen] = useState(false);
   const id = useId();
+  const continues = canContinue(harness);
   return (
     <div className="start-agent-more">
       {/* Its words say what it does next, so it has no state to read out against them. */}
@@ -141,11 +151,19 @@ export function MoreField({
         size="sm"
         variant="quiet"
         {...(isOpen
-          ? { "aria-label": "Fewer options: hide model, permissions and past conversation" }
+          ? {
+              "aria-label": continues
+                ? "Fewer options: hide model, permissions and past conversation"
+                : "Fewer options: hide model and permissions",
+            }
           : {})}
         onPress={() => setIsOpen((open) => !open)}
       >
-        {isOpen ? "Fewer options" : "More: model, permissions, past conversation"}
+        {isOpen
+          ? "Fewer options"
+          : continues
+            ? "More: model, permissions, past conversation"
+            : "More: model, permissions"}
       </Button>
       {isOpen && (
         <div ref={showWhole} className="start-agent-options">
@@ -172,10 +190,10 @@ export function MoreField({
               onSelect={(chosen) => onMode(chosen === "default" ? null : chosen)}
             />
             <p id={id} className="start-agent-hint">
-              Default follows how {harnessName(harness)} is set up, which may not ask first.
+              {defaultWords(harness)}
             </p>
           </div>
-          <ConversationField key={gone} harness={harness} {...conversation} />
+          {continues && <ConversationField key={gone} harness={harness} {...conversation} />}
         </div>
       )}
     </div>

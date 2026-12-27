@@ -83,6 +83,21 @@ export const Unreported = () => (
   />
 );
 
+/** An opencode agent with a session on its screen that lacks the agent's mode. */
+export const NeedsYou = () => (
+  <Panel
+    {...agentDetails({
+      agent: {
+        harness: "opencode",
+        model: "some-provider/some-model",
+        waitsOn:
+          "A session on its screen doesn't have this agent's mode and instructions yet. Bazhen keeps trying. Until then your own opencode settings decide there, or the mode it had before.",
+      },
+      activity: "waiting_input",
+    })}
+  />
+);
+
 /** Lost: it can be relaunched or removed, and force closed once a close couldn't be confirmed. */
 export const Lost = () => (
   <Panel

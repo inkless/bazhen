@@ -1,4 +1,10 @@
-import type { AgentState, HarnessId, StartDetail, StartPhase } from "@bazhen/protocol/web";
+import type {
+  Activity,
+  AgentState,
+  HarnessId,
+  StartDetail,
+  StartPhase,
+} from "@bazhen/protocol/web";
 import { agentLabel } from "../../subjects/agent-name.tsx";
 import type { AgentDetail } from "../../subjects/agent.ts";
 import { presetOf } from "../../subjects/presets.ts";
@@ -110,6 +116,10 @@ export function openTerminal(card: ReadAgent["card"]): { id: string; generation:
   if (state === "starting" && terminalState !== "running") return null;
   return { id: terminalId, generation };
 }
+
+/** What an agent waits on a person for, where its harness says so in words; null otherwise. */
+export const waitsOn = (activity: Activity | null | undefined): string | null =>
+  activity?.value === "waiting_input" ? (activity.detail ?? null) : null;
 
 /** What the head says of an agent its view shows, in the project named `project`, or in none. */
 export function summaryOf(

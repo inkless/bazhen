@@ -69,6 +69,7 @@ export function agentDetails(
       preset: "worker",
       told: { status: "ready", answer: { kind: "told", parts: [], today: "same" } },
       startedBy: { id: "agent_lead", label: "@lark-lead" },
+      waitsOn: null,
       tasks: [],
       project: "lark",
       context: contextUse(),

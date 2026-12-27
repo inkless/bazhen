@@ -892,6 +892,7 @@ describe("StartAgent", () => {
     const alone = [
       ["Claude Code", true],
       ["Codex", true],
+      ["opencode", true],
     ];
     expect(said).toEqual([
       [

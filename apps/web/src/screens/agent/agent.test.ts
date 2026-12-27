@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { agentSummary, wireCard, wireId, wireLive } from "./agent.fixture.ts";
-import { openTerminal, subtitleOf, summaryOf, withoutTerminal } from "./agent.ts";
+import { openTerminal, subtitleOf, summaryOf, waitsOn, withoutTerminal } from "./agent.ts";
 
 describe("subtitleOf", () => {
   it("names an agent's role, project and harness", () => {
@@ -17,6 +17,22 @@ describe("subtitleOf", () => {
     expect(subtitleOf(agentSummary({ preset: null, project: null, harness: "codex" }))).toBe(
       "Plain · No project · /home/ada/src/lark · Codex",
     );
+  });
+});
+
+describe("waitsOn", () => {
+  const observed = { source: "native", confidence: 1, observedAt: "2026-12-20T10:00:00Z" } as const;
+  const detail = "A session on its screen doesn't have this agent's mode yet.";
+
+  it("gives an agent's words only while it waits on a person", () => {
+    const said = (["waiting_input", "failed", "working"] as const).map((value) =>
+      waitsOn({ ...observed, value, detail }),
+    );
+    expect(said).toEqual([detail, null, null]);
+  });
+
+  it("gives nothing for one that waits without words, or that has reported nothing", () => {
+    expect([waitsOn({ ...observed, value: "waiting_input" }), waitsOn(null)]).toEqual([null, null]);
   });
 });
 
