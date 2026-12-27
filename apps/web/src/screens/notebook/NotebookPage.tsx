@@ -1,5 +1,6 @@
 import { EmptyState } from "@bazhen/web-ui/EmptyState.tsx";
 import { type ReactNode, useId, useMemo } from "react";
+import { Mark } from "../../shell/Mark.tsx";
 import { RouteLink } from "../../shell/router.tsx";
 import { taskRoute } from "../../shell/routes.ts";
 import { calledOf, LATEST, nameOf, newest, opensAt } from "../../subjects/notebook.ts";
@@ -70,8 +71,12 @@ export function NotebookPage({
       }
     >
       {children}
-      {isNone && (
-        <EmptyState title={isFinding ? "No file here has that in its name." : noneIn(picked)} />
+      {isNone && isFinding && <EmptyState title="No file here has that in its name." />}
+      {isNone && !isFinding && (
+        <div className="mark-page">
+          <Mark />
+          <p className="mark-page-title">{noneIn(picked)}</p>
+        </div>
       )}
       {hits === undefined
         ? shown.map((folder) => (

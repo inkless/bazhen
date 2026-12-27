@@ -5,44 +5,13 @@
   min-block-size: 0;
 }
 
-/* Both keep a scrollbar's room, so the heading and what scrolls under it start on one line. */
-.settings-head,
-.settings > .bz-scroll-pane {
-  scrollbar-gutter: stable;
-}
-
-.settings-head {
-  flex: none;
-  overflow: hidden;
-  border-block-end: var(--stroke-hairline) solid var(--color-border);
-}
-
-.settings-head-line,
-.settings-body {
-  box-sizing: border-box;
-  inline-size: 100%;
-  max-inline-size: 44rem;
-  margin-inline: auto;
-}
-
-.settings-head-line {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-8);
-  padding: var(--space-10) var(--space-16);
-}
-
-.settings-head h1 {
-  margin: 0;
-  font: var(--typography-display);
-  letter-spacing: var(--typography-display-letter-spacing);
-}
-
 .settings-body {
   display: flex;
   flex-direction: column;
+  box-sizing: border-box;
+  inline-size: 100%;
+  max-inline-size: 760px;
+  margin-inline: auto;
   gap: var(--space-24);
   padding: var(--space-16) var(--space-16) var(--space-24);
 }

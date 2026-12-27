@@ -40,7 +40,7 @@ export function FileOf({ folder, files, path, Missing, children }: FileOfProps) 
   const { of } = folder;
   const list = files.data;
   const problem =
-    files.status === "failed" ? `Can't list the ${of}'s files: ${files.message}` : null;
+    files.status === "failed" ? `Couldn't list the ${of}'s files: ${files.message}` : null;
   if (list === undefined) return <ErrorState message={problem ?? ""} />;
   const file = list.files.find((one) => one.path === path);
   if (file === undefined) {

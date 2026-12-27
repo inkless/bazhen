@@ -10,6 +10,7 @@ import { contextTone, since } from "../fleet/line.ts";
 import { harnessName, presetName } from "./agent.ts";
 import { type ContextUse, contextSaid } from "./context.ts";
 import { type PinProps, RenameAgent, type RenameAgentProps } from "./RenameAgent.tsx";
+import "../tasks/task-page.css";
 
 export type AgentFactsProps = {
   agent: {
@@ -91,7 +92,7 @@ function StartedAs({ id, preset, told }: StartedAsProps) {
   }
   return (
     <>
-      <RouteLink to={{ name: "presets", show: { of: "agent", id } }} className="agent-link">
+      <RouteLink to={{ name: "presets", show: { of: "agent", id } }} className="task-link">
         {name}
       </RouteLink>{" "}
       {answer?.kind === "told" && answer.today === "different" && (
@@ -125,7 +126,7 @@ export function AgentFacts({ agent, now, onRename, onPin }: AgentFactsProps) {
       </Fact>
       {agent.tasks.map((task) => (
         <Fact key={task.taskId} name="Task">
-          <RouteLink to={taskRoute(task.taskId, task.shortId)} className="agent-link">
+          <RouteLink to={taskRoute(task.taskId, task.shortId)} className="task-link">
             {task.shortId !== null && (
               <>
                 <span className="agent-task-id">{task.shortId}</span>{" "}
@@ -144,7 +145,7 @@ export function AgentFacts({ agent, now, onRename, onPin }: AgentFactsProps) {
         {startedBy === null ? (
           "You"
         ) : (
-          <RouteLink to={{ name: "agent", id: startedBy.id }} className="agent-link">
+          <RouteLink to={{ name: "agent", id: startedBy.id }} className="task-link">
             <AgentLabel label={startedBy.label} />
           </RouteLink>
         )}

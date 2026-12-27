@@ -92,7 +92,7 @@ describe("TaskScreen", () => {
     const { fake, task, fleet, drawn } = screen();
     act(() => fake.view(task, TASK));
     act(() => fake.gone(fleet, "too_large"));
-    expect(drawn()).toEqual([["Sync"], ["An agent"], [`Can't read the fleet: ${TOO_LARGE}`]]);
+    expect(drawn()).toEqual([["Sync"], ["An agent"], [`Couldn't read the fleet: ${TOO_LARGE}`]]);
   });
 
   it("keeps the task it had read when a later read fails, and says so", () => {
@@ -100,7 +100,7 @@ describe("TaskScreen", () => {
     act(() => fake.view(fleet, FLEET));
     act(() => fake.view(task, TASK));
     act(() => fake.gone(task, "too_large"));
-    expect(drawn()).toEqual([["Sync"], ["@lark-1"], [`Can't read the task: ${TOO_LARGE}`]]);
+    expect(drawn()).toEqual([["Sync"], ["@lark-1"], [`Couldn't read the task: ${TOO_LARGE}`]]);
   });
 
   it("offers what can be done to an open task or an ended one only while it can be read", async () => {

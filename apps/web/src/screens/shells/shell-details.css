@@ -46,10 +46,6 @@
   letter-spacing: var(--typography-code-letter-spacing);
 }
 
-.shell-details-link {
-  color: var(--color-link);
-}
-
 .shell-details-actions {
   display: flex;
   flex-wrap: wrap;

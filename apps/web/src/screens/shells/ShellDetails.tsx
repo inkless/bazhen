@@ -7,6 +7,7 @@ import { since } from "../fleet/line.ts";
 import { Rename } from "../rename/Rename.tsx";
 import { CloseShell, type CloseShellProps } from "./CloseShell.tsx";
 import { checkShellName } from "./shell-name.ts";
+import "../tasks/task-page.css";
 import "./shell-details.css";
 
 export type ShellDetailsProps = {
@@ -88,7 +89,7 @@ export function ShellDetails({ shell, now, onClose, onRename }: ShellDetailsProp
           {agent === null ? (
             "None. It belongs to no task, and outlives tabs, devices and daemon restarts."
           ) : (
-            <RouteLink to={{ name: "agent", id: agent.id }} className="shell-details-link">
+            <RouteLink to={{ name: "agent", id: agent.id }} className="task-link">
               <AgentLabel label={agent.label} />
             </RouteLink>
           )}

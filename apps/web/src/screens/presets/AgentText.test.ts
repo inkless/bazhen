@@ -138,7 +138,7 @@ describe("the text an agent got", () => {
 
   it("leads back to its agent, also in a compact window, where it stands alone", async () => {
     await open(TOLD.same, "release-writer", "compact");
-    const back = document.querySelector(".starts-head a");
+    const back = document.querySelector(".bz-page-head a");
     expect([back?.textContent, back?.getAttribute("href"), words("h1"), words("nav")]).toEqual([
       "agent @ada",
       `/agents/${ID}`,

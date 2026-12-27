@@ -36,7 +36,7 @@ export function NotebookScreen({ now }: { now?: number }) {
   return (
     <NotebookPage {...page} notebook={read.data}>
       {read.status === "failed" && (
-        <ErrorState message={`Can't list the notebook: ${read.message}`} />
+        <ErrorState message={`Couldn't list the notebook: ${read.message}`} />
       )}
     </NotebookPage>
   );

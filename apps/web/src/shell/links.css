@@ -2,7 +2,7 @@
 .bz-shell-top-link,
 .bz-shell-top-needs,
 .bz-shell-icon-link,
-.bz-shell-back-link {
+.bz-shell-page-link {
   display: inline-flex;
   align-items: center;
   gap: var(--space-10);
@@ -33,6 +33,13 @@
   text-decoration: none;
 }
 
+button.bz-way-back {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
 .bz-way-back:hover {
   color: var(--color-text);
 }
@@ -61,7 +68,7 @@
   border-radius: var(--radius-pill);
 }
 
-:is(.bz-shell-top-link, .bz-shell-icon-link, .bz-shell-back-link):hover {
+:is(.bz-shell-top-link, .bz-shell-icon-link, .bz-shell-page-link):hover {
   background: var(--color-surface-hover);
 }
 

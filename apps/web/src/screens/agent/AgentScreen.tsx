@@ -29,18 +29,19 @@ export function AgentScreen({ id, size, now }: AgentScreenProps) {
       </PageMessage>
     );
   }
+  const why = problem && `Couldn't read the agent: ${problem.message}`;
   const card = live.data?.card ?? null;
   if (live.data === undefined || card === null) {
     return (
       <>
         <NoDetails />
-        <ErrorState message={problem?.message ?? UNREADABLE} />
+        <ErrorState message={why ?? UNREADABLE} />
       </>
     );
   }
   return (
     <>
-      {problem !== null && <ErrorState message={problem.message} />}
+      {why !== null && <ErrorState message={why} />}
       <AgentRoom agent={{ ...live.data, card }} size={size} now={now} />
     </>
   );

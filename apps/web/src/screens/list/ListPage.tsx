@@ -1,5 +1,6 @@
 import { SearchField, type SearchFieldProps } from "@bazhen/web-ui/SearchField.tsx";
 import { type ComponentProps, type ReactNode, useId } from "react";
+import { PageHead } from "../../shell/PageHead.tsx";
 import { ScrollPane } from "../../shell/ScrollPane.tsx";
 import "./list-page.css";
 
@@ -18,15 +19,14 @@ export function ListPage({ title, sections, choice, search, children, ...rest }:
   const id = useId();
   return (
     <section className="list-page" aria-labelledby={id} {...rest}>
-      <header className="list-page-head">
-        <h1 id={id}>{title}</h1>
+      <PageHead title={title} id={id}>
         {choice}
         {search === "later" ? (
           <div className="list-page-search-room" />
         ) : (
           search && <SearchField {...search} hideLabel placeholder={search.label} />
         )}
-      </header>
+      </PageHead>
       <ScrollPane label={sections}>
         <div className="list-page-body">{children}</div>
       </ScrollPane>

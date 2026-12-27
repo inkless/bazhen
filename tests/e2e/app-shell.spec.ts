@@ -71,7 +71,7 @@ test("a theme picked low in Settings doesn't scroll the app out of view", async 
   expect(await page.locator(".bz-shell").evaluate((shell) => shell.scrollTop)).toBe(0);
 });
 
-test("Settings has no fleet beside it, starts its heading and its body on one line, and goes back to the terminal", async ({
+test("Settings has no fleet beside it, has the way back before its heading at the edge, and goes back to the terminal", async ({
   page,
 }) => {
   const { agentId } = await launchProbe(page);
@@ -82,16 +82,17 @@ test("Settings has no fleet beside it, starts its heading and its body on one li
   const heading = page.getByRole("heading", { name: "Settings", exact: true });
   await expect(heading).toBeVisible();
   await expect(rail).toHaveCount(0);
-  const first = page.getByRole("heading", { name: "config.toml", exact: true });
+  const back = page.getByRole("link", { name: "Back", exact: true });
   for (const width of [1920, 820]) {
     await page.setViewportSize({ width, height: 900 });
-    const [head, body] = [await heading.boundingBox(), await first.boundingBox()];
-    expect(body?.x).toBeGreaterThan(16);
-    expect(body?.x).toBe(head?.x);
+    const [way, head] = [await back.boundingBox(), await heading.boundingBox()];
+    expect(way?.x).toBeLessThanOrEqual(16);
+    expect(head?.x).toBeGreaterThan((way?.x ?? 0) + (way?.width ?? 0));
+    expect(head?.x).toBeLessThan(200);
   }
   // A reload keeps where they came from.
   await page.reload();
-  await page.getByRole("link", { name: "Back", exact: true }).press("Enter");
+  await back.press("Enter");
   await expect(page).toHaveURL(new RegExp(`/agents/${agentId}$`));
   await expect(page.getByRole("textbox", { name: "Terminal input" })).toBeFocused();
 });

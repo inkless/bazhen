@@ -48,8 +48,9 @@ const FLEET = {
 };
 
 const TOO_LARGE = "this view is too large for the daemon to send";
-const FLEET_FAILED = `Can't read the fleet: ${TOO_LARGE}`;
-const TASKS_FAILED = "Can't read the tasks: this daemon has no such view; it may be another build";
+const FLEET_FAILED = `Couldn't read the fleet: ${TOO_LARGE}`;
+const TASKS_FAILED =
+  "Couldn't read the tasks: this daemon has no such view; it may be another build";
 
 const SCREEN = createElement(TasksScreen, { now: NOW });
 
@@ -181,7 +182,7 @@ describe("TasksScreen", () => {
     const { fake, subOf, errors } = screen();
     act(() => fake.gone(subOf("work.tasks"), "too_large"));
     act(() => fake.gone(subOf("agents"), "too_large"));
-    expect(errors()).toEqual([`Can't read the tasks: ${TOO_LARGE}`, FLEET_FAILED]);
+    expect(errors()).toEqual([`Couldn't read the tasks: ${TOO_LARGE}`, FLEET_FAILED]);
   });
 
   it("keeps the names of the agents once the fleet it had read fails, and says so", () => {

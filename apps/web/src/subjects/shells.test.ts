@@ -97,7 +97,7 @@ describe("useShell", () => {
         error: {
           code: null,
           message:
-            "This page can't read this shell; Bazhen may be another build. Reload. If this comes " +
+            "this page can't read it; Bazhen may be another build. Reload. If this comes " +
             "back, run bazhen stop, then bazhen start, on Bazhen's computer. Agents keep running.",
           retryable: false,
         },

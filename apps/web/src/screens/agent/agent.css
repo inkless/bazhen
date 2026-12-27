@@ -105,12 +105,6 @@
   letter-spacing: var(--typography-caption-letter-spacing);
 }
 
-.agent-link {
-  color: var(--color-link);
-  font: var(--typography-label);
-  letter-spacing: var(--typography-label-letter-spacing);
-}
-
 .agent-since {
   margin-inline-start: var(--space-4);
   color: var(--color-text-muted);

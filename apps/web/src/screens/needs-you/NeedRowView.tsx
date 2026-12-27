@@ -42,6 +42,7 @@ import { taskName } from "../../subjects/tasks.ts";
 import { typesText } from "../../shell/keys/match.ts";
 import { alone } from "../row-keys.ts";
 import { ago, becomesNo, waited } from "./waited.ts";
+import "../tasks/task-page.css";
 
 /** A reply goes as a message, so it is held to a message's length. */
 const REPLY_MAX = SendMessageRequest.shape.body.maxLength ?? undefined;
@@ -584,7 +585,7 @@ export const NeedRowView = memo(function NeedRowView({
       {task !== undefined && (
         <p className="need-task" id={taskId}>
           Task{" "}
-          <RouteLink to={taskRoute(task.taskId, task.shortId)}>
+          <RouteLink to={taskRoute(task.taskId, task.shortId)} className="task-link">
             <bdi>{taskName(task)}</bdi>
           </RouteLink>
         </p>

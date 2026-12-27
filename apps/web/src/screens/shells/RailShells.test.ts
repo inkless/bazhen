@@ -105,6 +105,15 @@ describe("RailShells", () => {
     expect(names()).toEqual(["api, idle"]);
   });
 
+  it("says why the shells can't be read, in place of a list", () => {
+    const { fake, element } = rail();
+    act(() => fake.gone(fake.subOf("shells"), "unavailable"));
+    expect([
+      element.querySelector("[role=alert]")?.textContent,
+      element.querySelector(".shell-list"),
+    ]).toEqual(["Couldn't read the shells: the daemon can't build this view now", null]);
+  });
+
   it("asks for more on Show more, keeping the list drawn meanwhile", async () => {
     const { list, opens, names, press } = rail();
     list([wire(1)], 150);

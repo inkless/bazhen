@@ -4,13 +4,14 @@ import { SegmentedControl } from "@bazhen/web-ui/SegmentedControl.tsx";
 import { useState } from "react";
 import { useHost } from "../../host/hooks.ts";
 import type { SizeClass } from "../../shell/Shell.tsx";
+import { WayBack } from "../../shell/WayBack.tsx";
 import { useAgent } from "../../subjects/agent.ts";
 import { AgentLabel, agentLabel } from "../../subjects/agent-name.tsx";
 import { presetOf, usePresets } from "../../subjects/presets.ts";
 import { useAgentTold } from "../../subjects/start-texts.ts";
 import { presetName } from "../agent/agent.ts";
 import { failureOf } from "../needs-you/NeedRowView.tsx";
-import { BackTo, headOf, Says, StartsLayout, TodaysText } from "./PresetsScreen.tsx";
+import { headOf, Says, StartsLayout, TodaysText } from "./PresetsScreen.tsx";
 import { Fold, Told } from "./Told.tsx";
 
 const pieces = (text: string) => [{ kind: "words", text }] as const;
@@ -130,17 +131,15 @@ export function AgentText({ id, size }: AgentTextProps) {
       title={name}
       size={size}
       back={
-        <BackTo route={{ name: "agent", id }}>
-          <span>
-            <AgentLabel label={label} />
-          </span>
-        </BackTo>
+        <WayBack to={{ name: "agent", id }}>
+          <AgentLabel label={label} />
+        </WayBack>
       }
     >
       {read.status === "reading" && <p role="status">Reading what it was told…</p>}
       {read.status === "failed" && (
         <ErrorState
-          message={`Couldn't read what it was told. ${failureOf(read.error)}`}
+          message={`Couldn't read what it was told: ${failureOf(read.error)}`}
           onRetry={readAgain}
         />
       )}

@@ -47,7 +47,9 @@ export function RailShells({ now }: { now?: number }) {
   };
   return (
     <>
-      {live.status === "error" && <ErrorState message={live.error.message} />}
+      {live.status === "error" && (
+        <ErrorState message={`Couldn't read the shells: ${live.error.message}`} />
+      )}
       {shown === undefined ? (
         live.status === "loading" && <Skeleton label="Loading the shells" />
       ) : (

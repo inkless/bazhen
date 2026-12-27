@@ -78,6 +78,6 @@ export const Loading = () => (
 /** What was read last stays where it can't be read again. */
 export const Failed = () => (
   <Shown>
-    <ErrorState message="Can't list the notebook: the daemon doesn't answer" />
+    <ErrorState message="Couldn't list the notebook: the daemon doesn't answer" />
   </Shown>
 );

@@ -5,6 +5,7 @@ import { DeviceContext } from "../../shell/device-settings.ts";
 import { fakeDevice } from "../../shell/device-settings.fixture.ts";
 import { ProjectsProvider } from "../../shell/project.tsx";
 import { devicesAnswer, pairedDevice } from "../../subjects/devices.fixture.ts";
+import { LEAD, presetDefinition, presetsAnswer } from "../../subjects/presets.fixture.ts";
 import { type Serve, wireId } from "../../subjects/subjects.fixture.ts";
 import { FakeApp } from "../app.fixture.tsx";
 import { SettingsScreen } from "./SettingsScreen.tsx";
@@ -13,6 +14,8 @@ export default { title: "Settings", component: SettingsScreen } satisfies StoryM
 
 const THIS = pairedDevice(1);
 const DEVICES = devicesAnswer([THIS, pairedDevice(9, { name: "iPad" })], THIS.id);
+
+const PRESETS = presetsAnswer([LEAD, presetDefinition("writer", { source: "user" })]);
 
 const shells = (count: number) => Array.from({ length: count }, (_, n) => wireId("term", n + 1));
 
@@ -30,7 +33,10 @@ function Over({ stored, kept = 0, serve = () => undefined }: OverProps) {
   const [{ store }] = useState(() => fakeDevice(stored));
   return (
     <FakeApp
-      answer={(path) => (path === "/v1/devices" ? DEVICES : { kept: shells(kept) })}
+      answer={(path) => {
+        if (path === "/v1/devices") return DEVICES;
+        return path === "/v1/presets" ? PRESETS : { kept: shells(kept) };
+      }}
       serve={serve}
     >
       <DeviceContext value={store}>

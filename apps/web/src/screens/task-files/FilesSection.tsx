@@ -28,7 +28,7 @@ export function FilesSection({ read, now, isSought = false }: FilesSectionProps)
   if (!isDrawn) return null;
   return (
     <PageSection title="Files" count={more ? undefined : files?.length} ref={section}>
-      {read.status === "failed" && <p>{`Can't list the task's files: ${read.message}`}</p>}
+      {read.status === "failed" && <p>{`Couldn't list the task's files: ${read.message}`}</p>}
       {files !== undefined && files.length > 0 && (
         <ul className="task-rows">
           {files.map((file) => (

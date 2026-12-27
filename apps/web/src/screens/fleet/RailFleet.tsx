@@ -18,6 +18,7 @@ const openAgent = (id: string) => navigate({ name: "agent", id });
 export function RailFleet({ now }: { now?: number }) {
   const live = useFleet();
   const fleet = live.status === "loading" ? undefined : live.data;
+  const why = live.status === "error" ? `Couldn't read the fleet: ${live.error.message}` : null;
   const { current: project, isOrdered } = useProjects();
   const agents = project?.agents ?? NONE;
   const presets = usePresetBook();
@@ -28,17 +29,13 @@ export function RailFleet({ now }: { now?: number }) {
   if (fleet === undefined || !isOrdered || project === undefined) {
     return (
       <div className="rail-agents" {...box}>
-        {live.status === "error" ? (
-          <ErrorState message={live.error.message} />
-        ) : (
-          <Skeleton label="Loading the agents" />
-        )}
+        {why === null ? <Skeleton label="Loading the agents" /> : <ErrorState message={why} />}
       </div>
     );
   }
   return (
     <div className="rail-agents" {...box}>
-      {live.status === "error" && <ErrorState message={live.error.message} />}
+      {why !== null && <ErrorState message={why} />}
       {/* Drawn afresh for another project, so nothing held or being renamed of the last one stays. */}
       <FleetList
         key={project.id}

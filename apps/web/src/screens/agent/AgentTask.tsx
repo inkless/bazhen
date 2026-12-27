@@ -79,7 +79,7 @@ export function AgentTask({ held, isOn, now, own, children }: AgentTaskProps) {
         {live.status === "loading" && <Skeleton label="Loading the task" />}
         {live.status !== "loading" && (problem !== null || task === undefined) && (
           <ErrorState
-            message={`Can't read the task: ${problem?.message ?? "this page is older than the daemon"}`}
+            message={`Couldn't read the task: ${problem?.message ?? "this page is older than the daemon"}`}
           />
         )}
       </TaskInShort>

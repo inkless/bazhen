@@ -47,7 +47,7 @@ export function AgentPanel({ id, now }: { id: string; now?: number }) {
   const problem = live.status === "error" ? live.error : null;
   return (
     <>
-      {problem !== null && <ErrorState message={problem.message} />}
+      {problem !== null && <ErrorState message={`Couldn't read the agent: ${problem.message}`} />}
       <Panel
         agent={{ ...live.data, card }}
         tasks={tasks.data ?? NO_TASKS}

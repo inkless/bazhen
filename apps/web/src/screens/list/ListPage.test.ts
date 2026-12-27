@@ -51,6 +51,6 @@ describe("ListPage", () => {
     const page = { title: "Tasks", sections: "Lists", search: "later" } as const;
     const { element } = draw(createElement(ListPage, page));
     expect(element.querySelector("input")).toBeNull();
-    expect(element.querySelector(".list-page-head > .list-page-search-room")).not.toBeNull();
+    expect(element.querySelector(".bz-page-head > .list-page-search-room")).not.toBeNull();
   });
 });

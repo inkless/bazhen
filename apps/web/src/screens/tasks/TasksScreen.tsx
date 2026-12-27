@@ -36,10 +36,10 @@ export function TasksScreen({ now }: { now?: number }) {
       now={clock}
     >
       {tasks.status === "error" && (
-        <ErrorState message={`Can't read the tasks: ${tasks.error.message}`} />
+        <ErrorState message={`Couldn't read the tasks: ${tasks.error.message}`} />
       )}
       {fleet.status === "error" && (
-        <ErrorState message={`Can't read the fleet: ${fleet.error.message}`} />
+        <ErrorState message={`Couldn't read the fleet: ${fleet.error.message}`} />
       )}
     </TaskBoard>
   );
