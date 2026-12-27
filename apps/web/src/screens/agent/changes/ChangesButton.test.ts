@@ -18,13 +18,13 @@ describe("ChangesButton", () => {
   });
 
   it.each([
-    [false, "false"],
-    [true, "true"],
-  ])("says whether they show, as %s, and asks to toggle", (isShown, pressed) => {
+    ["hidden", false],
+    ["shown", true],
+  ])("says whether they show while they are %s, and asks to toggle", (_, isShown) => {
     let toggles = 0;
     const { box } = draw(ChangesButton, { data: null, isShown, onToggle: () => (toggles += 1) });
     const button = box.querySelector("button");
     act(() => button?.click());
-    expect([button?.getAttribute("aria-pressed"), toggles]).toEqual([pressed, 1]);
+    expect([button?.getAttribute("aria-pressed"), toggles]).toEqual([String(isShown), 1]);
   });
 });
