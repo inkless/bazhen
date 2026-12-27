@@ -1,6 +1,7 @@
-import { useEffect, useRef, type ReactNode, type RefObject } from "react";
+import { use, useEffect, useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
 import {
   Heading,
+  OverlayTriggerStateContext,
   Sheet as AriaSheet,
   SheetBackdrop,
   SheetContent,
@@ -38,6 +39,7 @@ export function Sheet({ trigger, isOpen, onOpenChange, title, children, side }: 
       {({ isEntering, isExiting }) => (
         <>
           <KeepSliding sheet={sheet} isEntering={isEntering} isExiting={isExiting} />
+          <TakeKeys sheet={sheet} isExiting={isExiting} />
           <SheetBackdrop className="sheet-backdrop" />
           <AriaSheet ref={sheet} className="sheet">
             <SheetContent className="sheet-content">
@@ -112,5 +114,57 @@ function KeepSliding({
       scroller.removeEventListener("focusin", resumeAfterFocus);
     };
   }, [sheet, isEntering, isExiting]);
+  return null;
+}
+
+const MODIFIERS: ReadonlySet<string> = new Set(["Alt", "Control", "Meta", "Shift"]);
+
+/**
+ * React Aria leaves focus on the page behind a sheet until it has slid in, as moving it stops the
+ * slide on iOS. A key pressed before that would be the page's: Escape left the sheet open, Tab was
+ * lost, and text went to a terminal. So a sheet without focus yet closes on Escape, and takes focus
+ * for any other key, which the browser then does from there. It listens after the window's capture,
+ * where the app takes its own keys.
+ */
+function TakeKeys({
+  sheet,
+  isExiting,
+}: {
+  sheet: RefObject<HTMLDivElement | null>;
+  isExiting: boolean;
+}) {
+  const state = use(OverlayTriggerStateContext);
+  const latest = useRef(state);
+  useLayoutEffect(() => {
+    latest.current = state;
+  });
+  const hadFocus = useRef(false);
+  // One listener for the whole slide: a key can have the page draw this anew before it gets here,
+  // and the browser doesn't tell a listener added since.
+  useEffect(() => {
+    const element = sheet.current;
+    if (element === null || isExiting) return undefined;
+    const settle = () => {
+      hadFocus.current = true;
+    };
+    const take = (event: KeyboardEvent) => {
+      if (hadFocus.current || MODIFIERS.has(event.key) || !(event.target instanceof Node)) return;
+      // What is drawn after the sheet opened over it.
+      if (element.compareDocumentPosition(event.target) & Node.DOCUMENT_POSITION_FOLLOWING) return;
+      event.stopPropagation();
+      if (event.key === "Escape") {
+        event.preventDefault();
+        latest.current?.close();
+      } else {
+        element.querySelector<HTMLElement>("[role=dialog]")?.focus({ preventScroll: true });
+      }
+    };
+    element.addEventListener("focusin", settle);
+    document.addEventListener("keydown", take, { capture: true });
+    return () => {
+      element.removeEventListener("focusin", settle);
+      document.removeEventListener("keydown", take, { capture: true });
+    };
+  }, [sheet, isExiting]);
   return null;
 }

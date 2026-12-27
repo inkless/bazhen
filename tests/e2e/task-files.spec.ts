@@ -373,6 +373,32 @@ test("shows a file alone in a narrow window, never wider than it", async ({ page
   await finish();
 });
 
+test("keys pressed before the list has slid in are the list's", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  // The list has slid in once the browser says so, which it never does here.
+  await page.addInitScript(
+    'addEventListener("scrollend", (event) => event.stopImmediatePropagation(), true)',
+  );
+  const { taskId, finish } = await taskWith(page, { "plan.md": "a", "handoff.md": "b" });
+  await page.goto(appPage(`/tasks/${taskId}/files/plan.md`));
+  const choose = page.getByRole("button", { name: "plan.md, choose another file" });
+  const files = page.getByRole("dialog", { name: "All 2 files" });
+  await choose.click();
+  await toRest(files, 844);
+  await expect(choose).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(files.getByRole("button", { name: "Close" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(files).toHaveCount(0);
+
+  await choose.click();
+  await toRest(files, 844);
+  await page.keyboard.press("Escape");
+  await expect(files).toHaveCount(0);
+  await expect(choose).toBeFocused();
+  await finish();
+});
+
 test("follows a link from one task's folder into another's, and back to where it began", async ({
   page,
 }) => {
