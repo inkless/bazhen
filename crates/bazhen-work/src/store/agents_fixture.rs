@@ -21,7 +21,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
 
 use super::task_events::{TaskChange, change_task, grant_assignment};
-use super::tasks::record_created;
+use super::tasks::{agent_project, record_created};
 use crate::testing::end_assignment;
 use crate::testing::{acting, daemon, latest_event, on_store, system};
 
@@ -97,7 +97,9 @@ fn take(daemon: &Daemon, step: &Value) -> Result<u64, AppendError> {
             // The human made it, as the core names the human in a task; TypeScript named the
             // human `user`.
             let maker = if actor == "user" { "human" } else { &actor };
-            record_created(tx, &id, &decode(&payload), maker, None).map(|(event, _)| event)
+            let project = agent_project(tx, maker)?;
+            record_created(tx, &id, &decode(&payload), maker, project.as_deref())
+                .map(|(event, _)| event)
         }
         "task.finished" => change_task(
             tx,

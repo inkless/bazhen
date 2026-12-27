@@ -65,6 +65,17 @@ impl From<Failed> for Stop {
 
 pub(crate) type Step<T> = Result<T, Stop>;
 
+/// `stop`, saying of a call the daemon refused only what the daemon said.
+fn in_its_words(stop: Stop) -> Stop {
+    match stop {
+        Stop::Call(Failed::Rejected(rejection)) => match rejection.said() {
+            Some(said) => Stop::Refused(said),
+            None => Stop::Call(Failed::Rejected(rejection)),
+        },
+        stop => stop,
+    }
+}
+
 pub(crate) fn usage<T>(message: impl Into<String>) -> Step<T> {
     Err(Stop::Usage(message.into()))
 }
@@ -96,6 +107,26 @@ fn starting_still(harness: HarnessId) -> String {
 /// The options `agents send` takes beside its text; `--home` and `--port` are
 /// every verb's, and `run` refuses `--json` but with `agents send --reply`.
 const SEND_OPTIONS: [&str; 7] = ["file", "wait", "reply", "timeout", "json", "home", "port"];
+/// The options `tasks create` takes. `--name` is among them for [`Verb::launch`] to say why a task's
+/// agent has none.
+const CREATE_OPTIONS: [&str; 16] = [
+    "title",
+    "brief",
+    "brief-file",
+    "project",
+    "parent",
+    "launch",
+    "launcher",
+    "dir",
+    "as",
+    "worktree",
+    "no-worktree",
+    "in",
+    "from",
+    "name",
+    "home",
+    "port",
+];
 /// The options a note and a question take beside their text.
 const TEXT_OPTIONS: [&str; 2] = ["home", "port"];
 const DEFAULT_WAIT_S: u64 = 60;
@@ -879,9 +910,15 @@ impl Verb<'_> {
         })
     }
 
-    /// What was `done` to the task, the agent on it, and what there is to say of its folder.
+    /// What was `done` to the task, the project it was made in, the agent on it, and what there is to
+    /// say of its folder.
     fn started(&self, done: &str, r: &CreateTaskResponse) -> String {
-        let done = started(&format!("{done} {}", made(r)), self.on(r));
+        let within = match r.project.as_deref() {
+            None => String::new(),
+            Some("") => " in no project".to_owned(),
+            Some(project) => format!(" in {}", printable(project)),
+        };
+        let done = started(&format!("{done} {}{within}", made(r)), self.on(r));
         match &r.notice {
             Some(notice) => format!("{done}\n{}", printable(notice)),
             None => done,
@@ -946,21 +983,44 @@ impl Verb<'_> {
     }
 
     fn create(&self, out: &mut Out) -> Step<Answer> {
+        if let Some(other) = self.p.given().find(|o| !CREATE_OPTIONS.contains(o)) {
+            return usage(format!("tasks create takes no --{other}"));
+        }
+        if let Some(extra) = self.word(2) {
+            return usage(format!("tasks create takes no {}", printable(extra)));
+        }
         let title = need(self.value("title"), "--title")?.to_owned();
         let brief = self.brief()?;
+        let project = match self.value("project") {
+            Some(name) => Some(need(Some(name), "the project's name")?.to_owned()),
+            None => None,
+        };
         let launch = self.launch(out)?;
+        // Another build's daemon could make the task and drop its project.
+        if project.is_some() && launch.is_none() && !self.daemon.is_this_build()? {
+            return Err(Stop::Refused(self.daemon.another_build.to_owned()));
+        }
         let harness = launch.as_ref().map(|l| l.harness);
+        // The daemon knows whether a person asks, for whom alone the folder counts.
+        let placed = project.is_some() || self.has("parent") || launch.is_some();
         let request = CreateTaskRequest {
             idempotency_key: key()?,
             title,
             brief,
             parent_task_id: self.value("parent").map(str::to_owned),
             launch,
+            project,
+            cwd: (!placed).then(|| start_dir(".")),
         };
-        let r: Option<CreateTaskResponse> = match harness {
-            None => Some(self.daemon.post(CREATE, &request, CALL)?),
-            Some(harness) => self.launched(CREATE, &request, harness, out)?,
+        let r: Step<Option<CreateTaskResponse>> = match harness {
+            None => self
+                .daemon
+                .post(CREATE, &request, CALL)
+                .map(Some)
+                .map_err(Stop::from),
+            Some(harness) => self.launched(CREATE, &request, harness, out),
         };
+        let r = r.map_err(in_its_words)?;
         Ok(match r {
             Some(r) => self.started("created", &r).into(),
             None => UNDER_WAY,

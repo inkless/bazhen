@@ -10,10 +10,11 @@ use bazhen_protocol::tasks::{Launch, TaskState, is_task_title};
 use bazhen_store::{AppendError, Gated, LayerEvent, OnceError};
 use serde::Serialize;
 
-use super::projects::labelled;
+use super::projects::{all, labelled, name_key, spelled};
 use super::short_ids::{next_short_id, task_named};
 use super::task_events::{fields, int};
 use super::task_reads::{TaskReadError, TaskReads};
+use crate::starts_in::unknown;
 
 /// A task the caller asks for, each field already held to the protocol's rules, its title
 /// trimmed: the human's or an agent's.
@@ -24,8 +25,12 @@ pub(crate) struct NewTask {
     pub(crate) title: String,
     pub(crate) brief: String,
     pub(crate) parent: Option<Named<kind::Task>>,
-    /// The project it is in when neither its maker nor its parent is in one: that of the agent it
-    /// is started on.
+    /// The project its maker names for it, in any case.
+    pub(crate) asked: Option<String>,
+    /// The folder its maker makes it in, a full path.
+    pub(crate) cwd: Option<String>,
+    /// The project it is in when none is asked for and neither its maker nor its parent is in one:
+    /// that of the agent it is started on, or for a person of `cwd`.
     pub(crate) project: Option<String>,
 }
 
@@ -38,6 +43,8 @@ impl std::fmt::Debug for NewTask {
             .field("title", &self.title)
             .field("brief", &self.brief.len())
             .field("parent", &self.parent)
+            .field("asked", &self.asked)
+            .field("cwd", &self.cwd)
             .field("project", &self.project)
             .finish()
     }
@@ -55,6 +62,10 @@ struct Kept<'a> {
     parent_task_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     launch: Option<&'a Launch>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    project: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    cwd: Option<&'a str>,
 }
 
 /// A task just made, in the write that made it.
@@ -62,6 +73,8 @@ struct Kept<'a> {
 pub(crate) struct MadeTask {
     pub(crate) task_id: TaskId,
     pub(crate) short_id: ShortId,
+    /// The project it is in, if any.
+    pub(crate) project: Option<String>,
     /// The `task.created` event's id.
     pub(crate) event: u64,
 }
@@ -82,6 +95,12 @@ impl NewTask {
         })?))
     }
 
+    /// The folder a person makes it in, where nothing else says its project.
+    pub(crate) fn folder(&self) -> Option<&str> {
+        let said = self.caller.is_some() || self.asked.is_some() || self.parent.is_some();
+        self.cwd.as_deref().filter(|_| !said)
+    }
+
     /// The text a repeat of this request must match, when it asks for `launch` too.
     ///
     /// # Errors
@@ -94,6 +113,8 @@ impl NewTask {
             brief: &self.brief,
             parent_task_id: self.parent.as_ref().map(ToString::to_string),
             launch,
+            project: self.asked.as_deref(),
+            cwd: self.cwd.as_deref(),
         })
     }
 }
@@ -109,6 +130,19 @@ pub(crate) enum CreateTaskError {
     /// The parent is done or cancelled.
     #[error("the parent task is {0}")]
     ParentClosed(String),
+    /// No project has the name asked for; the text says which there are.
+    #[error("{0}")]
+    NoProject(String),
+    #[error(
+        "the parent task is in the project {parents}, so a part of it can't be made in {asked}"
+    )]
+    NotTheParents { parents: String, asked: String },
+    /// An agent asked for a project its task isn't in.
+    #[error(
+        "an agent's task is in its own project, or else its parent task's: this one is in {of}, \
+         not {asked}"
+    )]
+    NotTheAgents { of: String, asked: String },
     #[error(transparent)]
     Read(#[from] TaskReadError),
     #[error(transparent)]
@@ -152,6 +186,11 @@ pub(crate) fn create_task(tx: &LayerTx<'_>, task: &NewTask) -> Result<MadeTask, 
             ));
         }
     }
+    let project = match project_of(tx, task, parent.as_ref())? {
+        Some(project) => Some(project),
+        // It may have been forgotten since it was found.
+        None => labelled(tx, task.project.clone())?,
+    };
     // As the TypeScript projection parsed it: a title or brief it would refuse is a bug in
     // whatever asked, and nothing of it is recorded.
     if !is_task_title(&task.title) || !is_task_brief(&task.brief) {
@@ -168,17 +207,56 @@ pub(crate) fn create_task(tx: &LayerTx<'_>, task: &NewTask) -> Result<MadeTask, 
         parent_task_id: parent,
     };
     let maker = task.caller.as_ref().map_or("human", AgentId::as_str);
-    let (event, short_id) = record_created(tx, &id, &payload, maker, task.project.as_deref())?;
+    let (event, short_id) = record_created(tx, &id, &payload, maker, project.as_deref())?;
     Ok(MadeTask {
         task_id: id,
         short_id,
+        project,
         event,
     })
 }
 
+/// The project `task`, a part of `parent` if of any, is in by what it asks for, who makes it and
+/// what it is part of: the one it names, else its maker's, else its parent's; none where none says.
+/// A part is in its parent's project, if that is in one, and an agent names only the one its task
+/// would be in without.
+///
+/// # Errors
+///
+/// [`CreateTaskError`] for a project that isn't there, or that the task can't be in; `SQLite`'s.
+pub(crate) fn project_of(
+    gated: &Gated<'_>,
+    task: &NewTask,
+    parent: Option<&TaskId>,
+) -> Result<Option<String>, CreateTaskError> {
+    let own = match &task.caller {
+        Some(agent) => agent_project(gated, agent.as_str())?,
+        None => None,
+    };
+    let parents = match parent {
+        Some(parent) => labelled(gated, TaskReads(gated).project(parent)?)?,
+        None => None,
+    };
+    let Some(name) = &task.asked else {
+        return Ok(own.or(parents));
+    };
+    let Some(asked) = spelled(gated, name)? else {
+        return Err(CreateTaskError::NoProject(unknown(name, &all(gated)?)));
+    };
+    let other = |project: &String| name_key(project) != name_key(&asked);
+    if let Some(parents) = parents.clone().filter(other) {
+        return Err(CreateTaskError::NotTheParents { parents, asked });
+    }
+    let of = own.or(parents);
+    if task.caller.is_some() && of.as_ref().is_none_or(other) {
+        let of = of.unwrap_or_else(|| "no project".to_owned());
+        return Err(CreateTaskError::NotTheAgents { of, asked });
+    }
+    Ok(Some(asked))
+}
+
 /// Appends `task.created` for the task `id`, made by `maker` as its event names it, and lays down
-/// its row, in the project of the agent that made it, else in its parent's, else in `project`;
-/// answers the event's id and the short id it gave the task.
+/// its row, in `project`; answers the event's id and the short id it gave the task.
 ///
 /// # Errors
 ///
@@ -190,15 +268,7 @@ pub(crate) fn record_created(
     maker: &str,
     project: Option<&str>,
 ) -> Result<(u64, ShortId), AppendError> {
-    let of = match agent_project(tx, maker)? {
-        Some(project) => Some(project),
-        None => match &payload.parent_task_id {
-            Some(parent) => labelled(tx, TaskReads(tx).project(parent)?)?,
-            None => None,
-        },
-    };
-    let project = of.or_else(|| project.map(str::to_owned));
-    let short_id = next_short_id(tx, project.as_deref())?;
+    let short_id = next_short_id(tx, project)?;
     let event = tx
         .append(&LayerEvent {
             kind: "task.created",
@@ -271,6 +341,7 @@ mod tests {
                 let made = create_task(tx, &task)?;
                 Ok(CreateTaskResponse {
                     short_id: Some(made.short_id),
+                    project: Some(made.project.unwrap_or_default()),
                     task_id: made.task_id,
                     assignment_id: None,
                     agent_id: None,
@@ -301,6 +372,8 @@ mod tests {
             parent: request["parentTaskId"]
                 .as_str()
                 .map(|id| Named::parse(id).unwrap()),
+            asked: None,
+            cwd: None,
             project: None,
         }
     }
@@ -312,6 +385,8 @@ mod tests {
             title: "T".to_owned(),
             brief: "b".to_owned(),
             parent: None,
+            asked: None,
+            cwd: None,
             project: None,
         }
     }
@@ -389,6 +464,7 @@ mod tests {
         let answered = CreateTaskResponse {
             task_id: TaskId::mint(1, [7; 16]),
             short_id: None,
+            project: None,
             assignment_id: None,
             agent_id: None,
             event_ids: vec![1],
@@ -555,6 +631,8 @@ mod tests {
             title: "Port events".to_owned(),
             brief: "export TOKEN=s3cret".to_owned(),
             parent: None,
+            asked: None,
+            cwd: None,
             project: None,
         };
         hides_the_secret(&task, &["brief: 19", "Port events"]);

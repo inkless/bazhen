@@ -33,7 +33,7 @@ use super::{
 use crate::presets::preset_labels;
 use crate::store::projects::{gives_worktrees, labelled};
 use crate::store::task_reads::TaskReads;
-use crate::store::tasks::{NewTask, create_task};
+use crate::store::tasks::{NewTask, create_task, project_of};
 use crate::task_mail::named;
 
 /// The label key of the task an agent was launched for.
@@ -239,6 +239,8 @@ struct Given {
     task: TaskId,
     /// None for a task from before tasks had one.
     short_id: Option<ShortId>,
+    /// The project it was made in, empty for none, if the start made it.
+    project: Option<String>,
     /// The event that made it, if the start did.
     made: Option<u64>,
 }
@@ -347,20 +349,22 @@ impl Starting {
     }
 
     /// The agent is in the project its task is in: an open one's own, before that of the agent
-    /// starting it; and for a new one, that of the agent making it, before its parent's. A label whose
-    /// project was forgotten names none.
+    /// starting it; and for a new one, as [`project_of`] says. A label whose project was forgotten
+    /// names none.
     fn place(&self, gated: &Gated<'_>) -> Result<Place, Granting> {
-        let within = match &self.what {
-            What::New(task) => task.parent_in(gated)?,
-            What::Open(task) => Some(task.clone()),
-        };
-        let project = match &within {
-            Some(task) => {
-                let reads = TaskReads(gated);
+        let reads = TaskReads(gated);
+        let project = match &self.what {
+            What::New(task) => {
+                let parent = task.parent_in(gated)?;
+                if let Some(parent) = &parent {
+                    reads.task(parent)?.ok_or_else(|| no_such(parent))?;
+                }
+                project_of(gated, task, parent.as_ref())?
+            }
+            What::Open(task) => {
                 reads.task(task)?.ok_or_else(|| no_such(task))?;
                 labelled(gated, reads.project(task)?)?
             }
-            None => None,
         };
         let worktree = self.worktree(gated)?;
         let Some(by) = &self.caller else {
@@ -392,7 +396,7 @@ impl Starting {
             .ok_or_else(|| Granting::NoCaller(by.clone()))?;
         let owns = labelled(gated, Some(own.project))?;
         let project = match &self.what {
-            What::New(_) => owns.or(project),
+            What::New(_) => project,
             What::Open(_) => project.or(owns),
         };
         Ok(Place {
@@ -463,6 +467,7 @@ impl Starting {
                 return Ok(Given {
                     task: made.task_id,
                     short_id: Some(made.short_id),
+                    project: Some(made.project.unwrap_or_default()),
                     made: Some(made.event),
                 });
             }
@@ -496,6 +501,7 @@ impl Starting {
         Ok(Given {
             task: task.clone(),
             short_id: reads.task(task)?.and_then(|task| task.short_id),
+            project: None,
             made: None,
         })
     }
@@ -511,6 +517,7 @@ impl Starting {
         let Given {
             task,
             short_id,
+            project,
             made,
         } = given;
         // Before the grant, which moves the task's folder: a refusal then moves nothing.
@@ -530,6 +537,7 @@ impl Starting {
         let response = CreateTaskResponse {
             task_id: task,
             short_id,
+            project,
             assignment_id: Some(granted.assignment_id),
             agent_id: Some(agent.clone()),
             event_ids,

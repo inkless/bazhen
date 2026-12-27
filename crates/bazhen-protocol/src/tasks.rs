@@ -381,6 +381,28 @@ pub struct CreateTaskRequest {
     )]
     #[cfg_attr(feature = "schema", schemars(with = "Launch"))]
     pub launch: Option<Launch>,
+    /// The name, in any case, of the project the task is to be in. Left out, it is in its maker's,
+    /// else in its parent's, else for a person in the one whose folder holds `cwd`, or where the
+    /// agent `launch` starts does. An agent may name only the one its task would be in.
+    #[serde(
+        default,
+        deserialize_with = "crate::nullable::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "String", length(min = 1), extend("x-bazhen-check" = "wellFormed")))]
+    pub project: Option<String>,
+    /// The full path of the folder a person makes the task in. It counts only for one with no
+    /// `project`, `parentTaskId` or `launch`.
+    #[serde(
+        default,
+        deserialize_with = "crate::nullable::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(
+        feature = "schema",
+        schemars(with = "String", regex(pattern = r"^\/.*"))
+    )]
+    pub cwd: Option<String>,
 }
 
 /// A brief is text an agent is told: it shows only how long it is.
@@ -392,6 +414,8 @@ impl std::fmt::Debug for CreateTaskRequest {
             .field("brief", &self.brief.len())
             .field("parent_task_id", &self.parent_task_id)
             .field("launch", &self.launch)
+            .field("project", &self.project)
+            .field("cwd", &self.cwd)
             .finish()
     }
 }
@@ -409,6 +433,15 @@ pub struct CreateTaskResponse {
     )]
     #[cfg_attr(feature = "schema", schemars(with = "ShortId"))]
     pub short_id: Option<ShortId>,
+    /// The project of the task the request made, empty for none; left out where it made none, and
+    /// in an answer first given before tasks were made in one by request.
+    #[serde(
+        default,
+        deserialize_with = "crate::nullable::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "String"))]
+    pub project: Option<String>,
     /// Null when the request started no agent on it.
     #[cfg_attr(
         feature = "schema",

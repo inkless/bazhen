@@ -232,6 +232,10 @@ fn answer_reason(decision: ApprovalDecision, reason: Option<&str>) -> Result<(),
 
 /// The rule a task's parent holds to, as a refusal names it.
 pub const PARENT_RULE: &str = "parentTaskId is a task id";
+/// What a new task's project is held to.
+pub const PLACE_NAME_RULE: &str = "project is a name";
+/// What the folder a new task is made in is held to.
+pub const FULL_CWD_RULE: &str = "cwd is a full path";
 
 /// The most code points a finished task's note has: a message's length, since it is mailed.
 pub const FINISH_NOTE_MAX_CHARS: usize = 20_000;
@@ -317,6 +321,11 @@ impl EdgeCheck for CreateTaskRequest {
                 .as_deref()
                 .is_none_or(|id| Named::<Task>::parse(id).is_some()),
             PARENT_RULE,
+        )?;
+        holds(self.project.as_deref() != Some(""), PLACE_NAME_RULE)?;
+        holds(
+            self.cwd.as_deref().is_none_or(|cwd| cwd.starts_with('/')),
+            FULL_CWD_RULE,
         )?;
         self.launch.as_ref().map_or(Ok(()), task_launch)?;
         Ok(self)
@@ -997,6 +1006,10 @@ mod tests {
             json!({ "idempotencyKey": KEY, "title": "t", "brief": "b", "parentTaskId": "x" }),
             json!({ "idempotencyKey": KEY, "title": "t", "brief": "b", "parentTaskId": null }),
             json!({ "idempotencyKey": KEY, "title": "t", "brief": "b", "launch": null }),
+            json!({ "idempotencyKey": KEY, "title": "t", "brief": "b", "project": "" }),
+            json!({ "idempotencyKey": KEY, "title": "t", "brief": "b", "project": null }),
+            json!({ "idempotencyKey": KEY, "title": "t", "brief": "b", "cwd": "repo" }),
+            json!({ "idempotencyKey": KEY, "title": "t", "brief": "b", "cwd": "" }),
         ] {
             assert!(refused::<CreateTaskRequest>(&broken), "{broken}");
         }

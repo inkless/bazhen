@@ -32,6 +32,8 @@ use serde::de::DeserializeOwned;
 use crate::agent_end::EndError;
 use crate::notebook::{TOLD, of_task};
 use crate::presets::undefined;
+use crate::starts_in::holding;
+use crate::store::projects::all;
 use crate::store::short_ids::task_named;
 use crate::store::task_events::project_given;
 use crate::store::task_reads::{TaskReadError, TaskReads};
@@ -464,7 +466,7 @@ pub(crate) fn granting(err: Granting) -> Response {
         | Granting::Create(CreateTaskError::NoParent(_) | CreateTaskError::NoCaller(_)) => {
             fail(StatusCode::NOT_FOUND, ErrorCode::NotFound, &message)
         }
-        Granting::NoPreset(..) => {
+        Granting::NoPreset(..) | Granting::Create(CreateTaskError::NoProject(_)) => {
             fail(StatusCode::BAD_REQUEST, ErrorCode::InvalidRequest, &message)
         }
         Granting::Refused(refused) => {
@@ -474,10 +476,13 @@ pub(crate) fn granting(err: Granting) -> Response {
             };
             fail(status, code, &message)
         }
-        Granting::Create(CreateTaskError::ParentClosed(_)) => {
-            fail(StatusCode::CONFLICT, ErrorCode::Conflict, &message)
+        Granting::Create(CreateTaskError::NotTheAgents { .. }) => {
+            fail(StatusCode::FORBIDDEN, ErrorCode::Forbidden, &message)
         }
-        Granting::Conflict(_) => fail(StatusCode::CONFLICT, ErrorCode::Conflict, &message),
+        Granting::Conflict(_)
+        | Granting::Create(
+            CreateTaskError::ParentClosed(_) | CreateTaskError::NotTheParents { .. },
+        ) => fail(StatusCode::CONFLICT, ErrorCode::Conflict, &message),
         Granting::NoTerminals => fail(
             StatusCode::SERVICE_UNAVAILABLE,
             ErrorCode::Unavailable,
@@ -551,8 +556,12 @@ async fn created(
     launch: Option<Launch>,
 ) -> Result<CreateTaskResponse, Granting> {
     // Its key keeps its parent by the long id, so a repeat by the other one is the same request.
-    let (task, launch) = core
+    let (task, launch, there) = core
         .read(move |gated| {
+            let there = match task.folder().filter(|_| launch.is_none()) {
+                Some(folder) => Some((PathBuf::from(folder), all(gated)?)),
+                None => None,
+            };
             let parent = task.parent_in(gated).map_err(Granting::from);
             Ok(parent.and_then(|parent| {
                 let launch = launch.map(|launch| start::by_long_ids(gated, launch));
@@ -560,7 +569,7 @@ async fn created(
                     parent: parent.map(Named::Long),
                     ..task
                 };
-                Ok((task, launch.transpose()?))
+                Ok((task, launch.transpose()?, there))
             }))
         })
         .await???;
@@ -575,6 +584,11 @@ async fn created(
         };
         return starting.run(core, caller).await;
     }
+    let project = match there {
+        Some((folder, projects)) => core.blocking(move || holding(projects, &folder)).await?,
+        None => None,
+    };
+    let task = NewTask { project, ..task };
     core.acting_for(caller)
         .write(move |tx| {
             once_in(tx, &task.key, &kept, || {
@@ -582,6 +596,7 @@ async fn created(
                 Ok(CreateTaskResponse {
                     task_id: made.task_id,
                     short_id: Some(made.short_id),
+                    project: Some(made.project.unwrap_or_default()),
                     assignment_id: None,
                     agent_id: None,
                     event_ids: vec![made.event],

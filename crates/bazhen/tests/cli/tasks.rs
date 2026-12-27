@@ -74,9 +74,138 @@ fn create_sends_the_title_and_brief_under_a_fresh_key_and_prints_the_task() -> R
     );
     assert_eq!(
         masked(&s.daemon.body("POST /v1/tasks", 0)?),
-        json!({ "idempotencyKey": KEY, "title": "t", "brief": "b" })
+        json!({ "idempotencyKey": KEY, "title": "t", "brief": "b", "cwd": s.dir })
     );
     Ok(())
+}
+
+/// A created task, `short_id`, as a daemon answers one made in `project`, empty for none.
+fn created_in(project: &str, short_id: &str) -> Value {
+    json!({
+        "taskId": TASK, "shortId": short_id, "project": project,
+        "assignmentId": null, "eventIds": [1],
+    })
+}
+
+#[test]
+fn create_sends_the_project_it_names_without_where_it_runs_and_prints_the_one_it_is_in() -> Res<()>
+{
+    let s = Scene::new()?;
+    s.daemon
+        .answer::<daemon::HealthResponse>("GET /v1/health", health(json!({})))?
+        .answer::<tasks::CreateTaskResponse>("POST /v1/tasks", created_in("Lark", "LK-214"))?;
+    let ran = s.bazhen(&[
+        "tasks",
+        "create",
+        "--title",
+        "t",
+        "--brief",
+        "b",
+        "--project",
+        "lark",
+    ])?;
+    assert_eq!(
+        (ran.code, ran.stdout.as_str()),
+        (0, "created LK-214 in Lark\n"),
+        "{}",
+        ran.stderr
+    );
+    assert_eq!(
+        masked(&s.daemon.body("POST /v1/tasks", 0)?),
+        json!({ "idempotencyKey": KEY, "title": "t", "brief": "b", "project": "lark" })
+    );
+    Ok(())
+}
+
+#[test]
+fn create_says_a_task_is_in_no_project_and_sends_no_folder_for_a_part_of_another() -> Res<()> {
+    let s = Scene::new()?;
+    s.daemon
+        .answer::<tasks::CreateTaskResponse>("POST /v1/tasks", created_in("", "T-3"))?;
+    let ran = s.bazhen(&[
+        "tasks", "create", "--title", "t", "--brief", "b", "--parent", "T-2",
+    ])?;
+    assert_eq!(ran.stdout, "created T-3 in no project\n", "{}", ran.stderr);
+    assert_eq!(
+        masked(&s.daemon.body("POST /v1/tasks", 0)?),
+        json!({ "idempotencyKey": KEY, "title": "t", "brief": "b", "parentTaskId": "T-2" })
+    );
+    Ok(())
+}
+
+#[test]
+fn create_says_why_the_daemon_refused_it_in_the_daemons_words_alone() -> Res<()> {
+    let s = Scene::new()?;
+    let why = "no project is named \"wren\"; the projects are lark";
+    s.daemon
+        .answer::<daemon::HealthResponse>("GET /v1/health", health(json!({})))?
+        .fail(
+            "POST /v1/tasks",
+            400,
+            json!({ "error": "invalid_request", "message": why }),
+        )?;
+    let ran = s.bazhen(&[
+        "tasks",
+        "create",
+        "--title",
+        "t",
+        "--brief",
+        "b",
+        "--project",
+        "wren",
+    ])?;
+    assert_eq!(
+        (ran.code, ran.stdout.as_str(), ran.stderr),
+        (1, "", format!("{why}\n"))
+    );
+    Ok(())
+}
+
+/// A daemon from before a create could name a project makes the task in none.
+#[test]
+fn create_names_a_project_to_no_daemon_of_another_build() -> Res<()> {
+    let s = Scene::new()?;
+    s.daemon
+        .answer::<tasks::CreateTaskResponse>("POST /v1/tasks", created(None))?
+        .answer::<daemon::HealthResponse>(
+            "GET /v1/health",
+            health(json!({ "protocolId": "f".repeat(64) })),
+        )?;
+    let ran = s.bazhen(&[
+        "tasks",
+        "create",
+        "--title",
+        "t",
+        "--brief",
+        "b",
+        "--project",
+        "lark",
+    ])?;
+    assert_eq!(
+        (ran.code, ran.stderr.as_str()),
+        (1, format!("{ANOTHER_BUILD}\n").as_str())
+    );
+    assert_eq!(s.daemon.calls("POST /v1/tasks").len(), 0);
+    Ok(())
+}
+
+#[test]
+fn create_refuses_an_option_or_a_word_it_does_not_use_as_usage() -> Res<()> {
+    let create = |rest: &[&'static str]| {
+        [
+            &["tasks", "create", "--title", "t", "--brief", "b"][..],
+            rest,
+        ]
+        .concat()
+    };
+    refused_as_usage(vec![
+        (create(&["--note", "n"]), "tasks create takes no --note"),
+        (create(&["--task", TASK]), "tasks create takes no --task"),
+        (create(&["--cascade"]), "tasks create takes no --cascade"),
+        (create(&["--model", "m"]), "tasks create takes no --model"),
+        (create(&["build"]), "tasks create takes no build"),
+        (create(&["--project", ""]), "missing the project's name"),
+    ])
 }
 
 #[test]

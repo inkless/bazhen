@@ -825,7 +825,7 @@ export type ConfigLists = z.infer<typeof ConfigLists>;
 export const Containment = z.discriminatedUnion("state", [z.object({ oomPolicy: z.boolean(), state: z.literal("scoped"), swap: MemoryCap, systemd: z.number().int().min(1).max(9007199254740991), terminal: MemoryCap, total: MemoryCap }), z.object({ state: z.literal("uncontained"), why: z.string() }), z.object({ state: z.literal("unchecked") })]);
 export type Containment = z.infer<typeof Containment>;
 
-export const CreateTaskResponse = z.object({ agentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).optional(), assignmentId: z.string().regex(new RegExp("^asgn_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable(), eventIds: z.array(EventId), notice: z.string().optional(), shortId: z.string().regex(new RegExp("^[A-Z]{1,4}-[1-9][0-9]{0,8}$")).optional(), taskId: z.string().regex(new RegExp("^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")) });
+export const CreateTaskResponse = z.object({ agentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).optional(), assignmentId: z.string().regex(new RegExp("^asgn_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable(), eventIds: z.array(EventId), notice: z.string().optional(), project: z.string().optional(), shortId: z.string().regex(new RegExp("^[A-Z]{1,4}-[1-9][0-9]{0,8}$")).optional(), taskId: z.string().regex(new RegExp("^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")) });
 export type CreateTaskResponse = z.infer<typeof CreateTaskResponse>;
 
 export const DefaultAgentNameRequest = z.object({ cwd: z.string().min(1), project: NameOrNone.optional() });
@@ -1170,7 +1170,7 @@ export type AvailableTaskRow = z.infer<typeof AvailableTaskRow>;
 export const ConfigView = z.object({ fields: ConfigFields, lists: ConfigLists });
 export type ConfigView = z.infer<typeof ConfigView>;
 
-export const CreateTaskRequest = z.object({ brief: NewTaskBrief, idempotencyKey: IdempotencyKey, launch: Launch.optional(), parentTaskId: z.string().regex(new RegExp("^(?:task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}|[A-Za-z]{1,4}-[1-9][0-9]{0,8})$")).optional(), title: NewTaskTitle });
+export const CreateTaskRequest = z.object({ brief: NewTaskBrief, cwd: z.string().regex(new RegExp("^\\/.*")).optional(), idempotencyKey: IdempotencyKey, launch: Launch.optional(), parentTaskId: z.string().regex(new RegExp("^(?:task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}|[A-Za-z]{1,4}-[1-9][0-9]{0,8})$")).optional(), project: z.string().min(1).refine(checks.wellFormed, checks.wellFormed.message).optional(), title: NewTaskTitle });
 export type CreateTaskRequest = z.infer<typeof CreateTaskRequest>;
 
 export const DevicesResponse = z.object({ devices: z.array(Device), thisDevice: z.string().regex(new RegExp("^dev_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable() });
