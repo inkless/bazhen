@@ -1,3 +1,4 @@
+import type { AgentMessage } from "@bazhen/protocol/web";
 import type { StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
 import type { FolderFile } from "../../subjects/task-files.ts";
 import { useEffect, useState } from "react";
@@ -13,7 +14,16 @@ import { readTask, taskBody } from "../tasks/tasks.fixture.ts";
 import { AgentPanel } from "./AgentPanel.tsx";
 import { AgentScreen, type AgentScreenProps } from "./AgentScreen.tsx";
 import { LARK, changesOf } from "./changes/changes.fixture.ts";
-import { NOW, ago, agentBody, wireCard, wireId, wireMessage, wireShell } from "./agent.fixture.ts";
+import {
+  NOW,
+  ago,
+  agentBody,
+  messagesPage,
+  wireCard,
+  wireId,
+  wireMessage,
+  wireShell,
+} from "./agent.fixture.ts";
 import "../../shell/panel-room.css";
 
 export default { title: "Agent screen", component: AgentScreen } satisfies StoryMeta;
@@ -32,7 +42,7 @@ Write to me before you touch the protocol. When you are done:
 2. open the pull request and send me its number`;
 
 /** What went to the agent through Bazhen: an answer of the person's, and what Bazhen told it. */
-const MAIL = [
+const MAIL: AgentMessage[] = [
   {
     id: wireId("msg", 1),
     to: ID,
@@ -56,7 +66,7 @@ const MAIL = [
 
 /** Answers for the agent's own folder, of `files`, and for its task's, which holds none. */
 const answering = (files: readonly FolderFile[]) => (path: string) => {
-  if (path.endsWith("/messages")) return { messages: MAIL };
+  if (path.endsWith("/messages")) return messagesPage([wireMessage(1), ...MAIL.toReversed()]);
   if (path.startsWith("/v1/observed-messages/")) return { text: NEXT, cut: false };
   return holding(path.startsWith("/v1/tasks/") ? [] : files, TEXTS)(path);
 };
@@ -111,7 +121,7 @@ function Shown({
 export const Running = () => (
   <Shown
     serve={() => ({
-      body: agentBody({ shells: [wireShell(1, "pnpm dev")], messages: [wireMessage(1)] }),
+      body: agentBody({ shells: [wireShell(1, "pnpm dev")], observedCount: 1 }),
     })}
   />
 );

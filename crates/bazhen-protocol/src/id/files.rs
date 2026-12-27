@@ -879,6 +879,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/ListedLauncher.json"),
     ),
     (
+        "ListedMessage.json",
+        include_str!("../../../../packages/protocol/schema/ListedMessage.json"),
+    ),
+    (
         "ListedTask.json",
         include_str!("../../../../packages/protocol/schema/ListedTask.json"),
     ),

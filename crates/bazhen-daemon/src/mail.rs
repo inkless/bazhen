@@ -8,7 +8,8 @@ use std::sync::{Arc, Mutex as StdMutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use axum::body::Bytes;
-use axum::extract::State;
+use axum::extract::rejection::QueryRejection;
+use axum::extract::{Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use bazhen_harness::{
@@ -19,14 +20,15 @@ use bazhen_protocol::daemon::ErrorCode;
 use bazhen_protocol::edge::edge;
 use bazhen_protocol::ids::{AgentId, MessageId};
 use bazhen_protocol::mail::{
-    AgentMessagesResponse, MailboxState, MessageSender, SendMessageRequest, SendMessageResponse,
+    MESSAGES_PAGE, MailboxState, MessageSender, SendMessageRequest, SendMessageResponse,
 };
 use bazhen_protocol::mail_events::{MailAccepted, MailUndeliverable, UndeliverableReason};
 use bazhen_protocol::text::quote_note;
 use bazhen_store::{
-    AgentBinding, AppendError, MailChange, NewMail, OnceError, Store, Writer as StoreWriter,
+    AgentBinding, AppendError, MailChange, NewMail, OnceError, Store, ViewError,
+    Writer as StoreWriter,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
@@ -224,13 +226,30 @@ pub(crate) struct Queued {
 /// Unbounded, so a write at start, before anything drains it, neither waits nor loses mail.
 pub(crate) type Handing = mpsc::UnboundedSender<Queued>;
 
-/// The most messages `GET /v1/agents/:id/messages` answers: the newest.
-pub(crate) const MESSAGES_SHOWN: u32 = 200;
+/// Which page of an agent's messages is asked for.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct AskedPage {
+    /// The page before's `next`; left out for the newest.
+    before: Option<u64>,
+}
 
-/// `GET /v1/agents/:id/messages`: the newest messages to and from the agent, oldest first, with
-/// who wrote each and their words. Only the human's: the caller guard refuses an agent, as it
-/// does every route `AGENT_OPEN` doesn't name, since the words may hold what someone typed.
-pub(crate) async fn messages(State(shared): State<Shared>, PathId(reference): PathId) -> Response {
+/// `GET /v1/agents/:id/messages`: a page of the messages to and from the agent, newest first, with
+/// who wrote each, and their words where it went through Bazhen. Only the human's: the caller guard
+/// refuses an agent, as it does every route `AGENT_OPEN` doesn't name, since the words may hold what
+/// someone typed.
+pub(crate) async fn messages(
+    State(shared): State<Shared>,
+    PathId(reference): PathId,
+    asked: Result<Query<AskedPage>, QueryRejection>,
+) -> Response {
+    let Ok(Query(AskedPage { before })) = asked else {
+        return fail(
+            StatusCode::BAD_REQUEST,
+            ErrorCode::InvalidRequest,
+            "the query takes before, the next of the page before, at most once",
+        );
+    };
     let store = shared.store.clone();
     let read = tokio::task::spawn_blocking(move || {
         let reader = store.reader()?;
@@ -238,8 +257,8 @@ pub(crate) async fn messages(State(shared): State<Shared>, PathId(reference): Pa
         let Some(agent) = reads.resolve_agent(&reference)? else {
             return Ok(Err(reference));
         };
-        let messages = reads.agent_messages(&agent, MESSAGES_SHOWN)?;
-        Ok::<_, rusqlite::Error>(Ok(AgentMessagesResponse { messages }))
+        let limit = u32::try_from(MESSAGES_PAGE).unwrap_or(u32::MAX);
+        Ok::<_, ViewError>(Ok(reads.message_page(&agent, before, limit)?))
     })
     .await;
     match read {

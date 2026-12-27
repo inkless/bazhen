@@ -1,20 +1,19 @@
+import { Button } from "@bazhen/web-ui/Button.tsx";
 import { Icon } from "@bazhen/web-ui/Icon.tsx";
 import { useId, useState } from "react";
 import { useHost } from "../../host/hooks.ts";
-import { type AgentMail, type MailTrouble, useObservedText } from "../../subjects/agent-mail.ts";
+import {
+  type AgentMail,
+  type AgentMessages as Read,
+  type MailTrouble,
+  useObservedText,
+} from "../../subjects/agent-mail.ts";
 import { AgentLabel } from "../../subjects/agent-name.tsx";
 import { since } from "../fleet/line.ts";
 import { failureOf } from "../needs-you/NeedRowView.tsx";
 
-export type AgentMessagesProps = {
-  /** The latest, newest first. */
-  messages: readonly AgentMail[];
-  /** How many there are in all, or how many at least where there `isMore`. */
-  count: number;
-  isMore: boolean;
-  /** Not all of them are known yet, so none are counted. */
-  isReading: boolean;
-  /** Why those sent through Bazhen couldn't be read, or null. */
+export type AgentMessagesProps = Omit<Read, "failed"> & {
+  /** Why the latest couldn't be read, or null. */
   unread: string | null;
   now: number;
 };
@@ -104,17 +103,30 @@ function Message({ message, now }: { message: AgentMail; now: number }) {
   );
 }
 
-/** Why no message is listed, once all that can be read were. */
-const whyNone = (count: number, isMore: boolean) => {
-  if (count > 0) return "None of them can be shown.";
-  return isMore ? "None among its latest messages." : "None yet.";
-};
+/** How many of them are shown, and what reads the next. */
+function Older({ shown, count, older, onOlder }: { shown: number } & OlderProps) {
+  return (
+    <div className="agent-messages-older">
+      <span role={typeof older === "object" ? "alert" : undefined}>
+        {typeof older === "object"
+          ? `Couldn't read older ones: ${older.why}.`
+          : `The newest ${shown} of ${count}.`}
+      </span>
+      <Button size="sm" onPress={onOlder}>
+        {older === "reading" ? "Reading…" : "Show more"}
+      </Button>
+    </div>
+  );
+}
+
+type OlderProps = Pick<AgentMessagesProps, "count" | "older" | "onOlder">;
 
 /** What the agent, others and the person sent each other, folded under how many and how lately. */
 export function AgentMessages({
   messages,
   count,
-  isMore,
+  older,
+  onOlder,
   isReading,
   unread,
   now,
@@ -122,7 +134,7 @@ export function AgentMessages({
   const [open, setOpen] = useState(false);
   const id = useId();
   const last = messages[0] === undefined ? "" : since(messages[0].at, now);
-  const isAtLeast = isMore || unread !== null;
+  const isAtLeast = unread !== null;
   const none = isAtLeast ? "" : "none";
   const counted = count === 0 ? none : `${count}${isAtLeast ? "+" : ""}`;
   const summary = last === "" ? counted : `${counted} · last ${last}`;
@@ -147,18 +159,19 @@ export function AgentMessages({
             What this agent and others sent each other, and what Bazhen and you sent it. To talk to
             this agent, type in its terminal: that isn't listed.
           </p>
-          {isReading && <p>Reading those sent through Bazhen…</p>}
-          {unread !== null && (
-            <p>{`Couldn't read the latest messages sent through Bazhen: ${unread}`}</p>
-          )}
+          {isReading && <p>Reading them…</p>}
+          {unread !== null && <p>{`Couldn't read the latest messages: ${unread}`}</p>}
           {messages.length === 0 ? (
-            !isReading && unread === null && <p>{whyNone(count, isMore)}</p>
+            !isReading && unread === null && <p>None yet.</p>
           ) : (
             <ul>
               {messages.map((message) => (
                 <Message key={message.id} message={message} now={now} />
               ))}
             </ul>
+          )}
+          {older !== "none" && (
+            <Older shown={messages.length} count={count} older={older} onOlder={onOlder} />
           )}
         </div>
       )}

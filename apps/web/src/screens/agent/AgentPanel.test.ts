@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import type { AgentMessage } from "@bazhen/protocol/web";
 import { act, createElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { mounted } from "../needs-you/needs.fixture.ts";
@@ -9,9 +10,10 @@ import { fleetBody, tasksBody, wireAgent } from "../fleet/fleet.fixture.ts";
 import { readTask, taskBody } from "../tasks/tasks.fixture.ts";
 import {
   NOW,
-  ago,
   agentBody,
+  ago,
   listedLauncher,
+  messagesPage,
   wireCard,
   wireId,
   wireLive,
@@ -88,7 +90,7 @@ const respawn = () =>
 const starting = (lists: object[]) => (path: string) =>
   path === "/v1/launchers"
     ? { launchers: [listedLauncher({ name: "x" }), lists.shift()], problem: null }
-    : { messages: [] };
+    : messagesPage([]);
 
 const launcherReads = ({ fake }: ReturnType<typeof mount>) =>
   fake.sent.filter((s) => s.type === "get" && s.path === "/v1/launchers").length;
@@ -427,9 +429,7 @@ describe("AgentPanel", () => {
     act(() => fake.gone(1, "not_found"));
     press("Agent messages");
     const said = [...document.querySelectorAll(".agent-messages-body p")].map((p) => p.textContent);
-    expect(said.slice(1)).toEqual([
-      "Couldn't read the latest messages sent through Bazhen: it no longer exists",
-    ]);
+    expect(said.slice(1)).toEqual(["Couldn't read the latest messages: it no longer exists"]);
   });
 
   it("calls an agent with no name by its project, in its facts and as it asks to close it", () => {
@@ -497,8 +497,8 @@ describe("AgentPanel", () => {
     ]);
   });
 
-  it("lists what went through Bazhen among what its view has, under how many there are", async () => {
-    const message = {
+  it("lists what went through Bazhen among what SendMessage sent, under how many there are", async () => {
+    const message: AgentMessage = {
       id: wireId("msg", 1),
       sender: { kind: "agent", agentId: wireId("agent", 1) },
       to: wireId("agent", 2),
@@ -507,9 +507,9 @@ describe("AgentPanel", () => {
       sentAt: ago(45),
       settledAt: null,
     };
-    const page = mount(() => ({ messages: [message] }));
+    const page = mount(() => messagesPage([wireMessage(1), message]));
     drawn(page);
-    await act(async () => page.fake.view(1, agentBody({ messages: [wireMessage(1)] })));
+    await act(async () => page.fake.view(1, agentBody()));
     await act(async () =>
       page.fake.view(subOf(page, "agents"), fleetBody([wireAgent(2, { name: "lark-lead" })])),
     );

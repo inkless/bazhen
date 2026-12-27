@@ -84,7 +84,7 @@ describe("AgentMessages", () => {
     ).toEqual([
       "From agent @lark-lead10sWaiting",
       "From you20sNeeds you",
-      "From Bazhen1m",
+      "From Bazhen25s",
       "From agent @lark-lead30sSendMessage",
       "To agent @lark-rev10mSendMessageNot accepted",
       "To agent @lark-old (3f9a2c)1hNot delivered",
@@ -163,7 +163,7 @@ describe("AgentMessages", () => {
     press("Agent messages");
     expect([folded, box.querySelector("p:last-child")?.textContent]).toEqual([
       "Agent messages ",
-      "Reading those sent through Bazhen…",
+      "Reading them…",
     ]);
   });
 
@@ -173,24 +173,44 @@ describe("AgentMessages", () => {
     press("Agent messages");
     expect([folded, [...box.querySelectorAll("p")].slice(1).map((p) => p.textContent)]).toEqual([
       "Agent messages ",
-      ["Couldn't read the latest messages sent through Bazhen: no answer"],
+      ["Couldn't read the latest messages: no answer"],
     ]);
   });
 
-  it("says there are at least so many where there may be more, or some couldn't be read", () => {
-    const said = [{ count: 200, isMore: true }, { unread: "no answer" }].map(
-      (over) => draw(AgentMessages, { ...mailOf(MESSAGES, over), now: NOW }).box.textContent,
-    );
-    expect(said).toEqual(["Agent messages 200+ · last 30s", "Agent messages 2+ · last 30s"]);
+  it("says there are at least so many where the latest couldn't be read", () => {
+    const mail = mailOf(MESSAGES, { unread: "no answer" });
+    const { box } = draw(AgentMessages, { ...mail, now: NOW });
+    expect(box.textContent).toBe("Agent messages 2+ · last 30s");
   });
 
-  it("never says there are none where older ones may be", () => {
-    const { box } = draw(AgentMessages, { ...mailOf([], { isMore: true }), now: NOW });
-    const folded = box.textContent;
+  it("says how many it shows of all there are, and asks for older ones only when pressed", () => {
+    let asked = 0;
+    const onOlder = () => {
+      asked += 1;
+    };
+    const said = (["idle", "reading", { why: "no answer" }, "none"] as const).map((older) => {
+      clear();
+      const mail = mailOf(MESSAGES, { count: 14, older, onOlder });
+      const { box } = draw(AgentMessages, { ...mail, now: NOW });
+      press("Agent messages");
+      const end = box.querySelector(".agent-messages-older");
+      return [end?.querySelector("span")?.textContent, end?.querySelector("button")?.textContent];
+    });
+    const before = asked;
+    const mail = mailOf(MESSAGES, { count: 14, older: "idle", onOlder });
+    clear();
+    draw(AgentMessages, { ...mail, now: NOW });
     press("Agent messages");
-    expect([folded, box.querySelector("p:last-child")?.textContent]).toEqual([
-      "Agent messages ",
-      "None among its latest messages.",
+    press("Show more");
+    expect([said, before, asked]).toEqual([
+      [
+        ["The newest 2 of 14.", "Show more"],
+        ["The newest 2 of 14.", "Reading…"],
+        ["Couldn't read older ones: no answer.", "Show more"],
+        [undefined, undefined],
+      ],
+      0,
+      1,
     ]);
   });
 

@@ -21,7 +21,7 @@ use crate::snapshot::SnapshotView;
 /// other end as the store still has it. Each way is read newest first by its own index, so only
 /// the rows shown are read; one an agent sent itself is one it sent.
 pub(crate) const OBSERVED: &str = "SELECT m.id, m.from_agent_id, m.to_agent_id, m.summary,
-       m.accepted, e.ts, o.name, o.project, o.state
+       m.accepted, e.ts, o.name, o.project, o.state, m.created_event_id
      FROM (
        SELECT * FROM (
          SELECT id, from_agent_id, to_agent_id, summary, accepted, created_event_id,
@@ -33,6 +33,26 @@ pub(crate) const OBSERVED: &str = "SELECT m.id, m.from_agent_id, m.to_agent_id, 
          SELECT id, from_agent_id, to_agent_id, summary, accepted, created_event_id,
            from_agent_id AS other
          FROM observed_messages WHERE to_agent_id = ?1 AND from_agent_id != ?1
+         ORDER BY created_event_id DESC LIMIT ?2)) m
+     JOIN events e ON e.id = m.created_event_id
+     LEFT JOIN agent_sessions o ON o.id = m.other
+     ORDER BY m.created_event_id DESC LIMIT ?2";
+
+/// As `OBSERVED`, of the messages before the event `?3`.
+pub(crate) const OBSERVED_BEFORE: &str = "SELECT m.id, m.from_agent_id, m.to_agent_id, m.summary,
+       m.accepted, e.ts, o.name, o.project, o.state, m.created_event_id
+     FROM (
+       SELECT * FROM (
+         SELECT id, from_agent_id, to_agent_id, summary, accepted, created_event_id,
+           to_agent_id AS other
+         FROM observed_messages WHERE from_agent_id = ?1 AND created_event_id < ?3
+         ORDER BY created_event_id DESC LIMIT ?2)
+       UNION ALL
+       SELECT * FROM (
+         SELECT id, from_agent_id, to_agent_id, summary, accepted, created_event_id,
+           from_agent_id AS other
+         FROM observed_messages
+         WHERE to_agent_id = ?1 AND from_agent_id != ?1 AND created_event_id < ?3
          ORDER BY created_event_id DESC LIMIT ?2)) m
      JOIN events e ON e.id = m.created_event_id
      LEFT JOIN agent_sessions o ON o.id = m.other
@@ -99,7 +119,8 @@ impl Reads<'_> {
         }
         let attention_count = attention.len();
         attention.truncate(ATTENTION_SHOWN);
-        let observed = self.observed(id, args.observed)?;
+        let observed = self.observed(id, args.observed, None)?;
+        let observed = observed.into_iter().map(|(_, row)| row).collect();
         let observed_count: i64 = self.0.query_row(
             "SELECT (SELECT count(*) FROM observed_messages WHERE from_agent_id = ?1)
                + (SELECT count(*) FROM observed_messages
@@ -150,10 +171,23 @@ impl Reads<'_> {
         }
     }
 
-    fn observed(self, id: &str, shown: u32) -> Result<Vec<ObservedRow>, ViewError> {
-        let mut statement = self.0.prepare(OBSERVED)?;
-        let rows = statement
-            .query_map((id, shown), |row| {
+    /// The newest `shown` messages `id` sent or was sent through its harness's own channel, before
+    /// the event `before` or of all of them, newest first, each with the event that recorded it.
+    pub(crate) fn observed(
+        self,
+        id: &str,
+        shown: u32,
+        before: Option<i64>,
+    ) -> Result<Vec<(i64, ObservedRow)>, ViewError> {
+        let mut statement = self
+            .0
+            .prepare(before.map_or(OBSERVED, |_| OBSERVED_BEFORE))?;
+        let found = match before {
+            Some(before) => statement.query((id, shown, before))?,
+            None => statement.query((id, shown))?,
+        };
+        let rows = found
+            .mapped(|row| {
                 Ok((
                     row.get::<_, String>(0)?,
                     row.get::<_, String>(1)?,
@@ -166,11 +200,12 @@ impl Reads<'_> {
                         row.get::<_, Option<String>>(7)?,
                         row.get::<_, Option<String>>(8)?,
                     ),
+                    row.get::<_, i64>(9)?,
                 ))
-            })?
+            })
             .collect::<rusqlite::Result<Vec<_>>>()?;
         rows.into_iter()
-            .map(|(message, from, to, summary, accepted, at, other)| {
+            .map(|(message, from, to, summary, accepted, at, other, event)| {
                 let sent = from == id;
                 let other_id = if sent { to } else { from };
                 let other_label = match other {
@@ -179,7 +214,7 @@ impl Reads<'_> {
                     }
                     _ => short_id(&other_id).to_owned(),
                 };
-                Ok(ObservedRow {
+                let row = ObservedRow {
                     id: word(message)?,
                     direction: if sent {
                         ObservedDirection::Sent
@@ -191,7 +226,8 @@ impl Reads<'_> {
                     summary,
                     accepted,
                     at,
-                })
+                };
+                Ok((event, row))
             })
             .collect()
     }

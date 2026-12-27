@@ -18,16 +18,22 @@ type Kept = { current: ReadLists<string, Row> | null };
 const idOf = ({ id }: Row) => id;
 const NOWHERE: ReadonlyMap<string, string> = new Map();
 
-/** A list of `ids` that gives two at a time, and fails while `fails` says why. */
+/** A list of `ids` that gives two at a time, once `waits` is over, and fails while `fails` says why. */
 function listOf(...ids: string[]) {
-  const list = { ids, fails: null as string | null, asked: [] as (string | null)[] };
+  const list = {
+    ids,
+    fails: null as string | null,
+    waits: null as Promise<void> | null,
+    asked: [] as (string | null)[],
+  };
   const read = (_: unknown, after: string | null): Promise<Page<Row>> => {
     list.asked.push(after);
     if (list.fails !== null) return Promise.reject(new Error(list.fails));
     const from = after === null ? 0 : list.ids.indexOf(after) + 1;
     const rows = list.ids.slice(from, from + 2);
     const next = from + 2 < list.ids.length ? (rows.at(-1) ?? null) : null;
-    return Promise.resolve({ rows: rows.map((id) => ({ id })), count: list.ids.length, next });
+    const page = { rows: rows.map((id) => ({ id })), count: list.ids.length, next };
+    return list.waits === null ? Promise.resolve(page) : list.waits.then(() => page);
   };
   return { list, listed: { read } satisfies Listed<Row> };
 }
@@ -118,6 +124,36 @@ describe("usePagedLists", () => {
       ["0", "1", "2", "3", "4"],
       ["0", "1", "2", "3", "4", "5"],
     ]);
+  });
+
+  it("begins anew where more came than a page holds, as what lies between isn't known", async () => {
+    const { list, listed } = listOf("1", "2", "3", "4", "5");
+    const { draw, drawn, more, fake } = screen();
+    await draw({ asked: "k", lists: new Map([["a", listed]]) });
+    await more();
+    list.ids.unshift("-2", "-1", "0");
+    await act(async () => fake.up());
+    const renewed = drawn();
+    await more();
+    expect([renewed, drawn()]).toEqual([
+      ["-2", "-1"],
+      ["-2", "-1", "0", "1"],
+    ]);
+  });
+
+  it("drops a page that lands once its list has begun anew", async () => {
+    const { list, listed } = listOf("1", "2", "3", "4", "5");
+    const { draw, drawn, more, fake } = screen();
+    await draw({ asked: "k", lists: new Map([["a", listed]]) });
+    const late = Promise.withResolvers<void>();
+    list.waits = late.promise;
+    await more();
+    list.waits = null;
+    list.ids.unshift("-2", "-1", "0");
+    await act(async () => fake.up());
+    await act(async () => late.resolve());
+    await more();
+    expect(drawn()).toEqual(["-2", "-1", "0", "1"]);
   });
 
   it("drops the rows known to be in another list now, once it has read again", async () => {

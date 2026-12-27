@@ -3,13 +3,15 @@
 
 use bazhen_protocol::agents::{Activity, ActivitySource};
 use bazhen_protocol::ids::{AgentId, AttentionId, MessageId, ObservedId};
-use bazhen_protocol::mail::{AgentMessage, MailboxState, MessageSender};
+use bazhen_protocol::mail::{
+    AgentMessage, AgentMessagesResponse, ListedMessage, MailboxState, MessageSender,
+};
 use bazhen_protocol::mail_events::{MailQueued, MailRequeued, MessageObserved, RequeueReason};
 use rusqlite::OptionalExtension;
 use rusqlite::types::Type;
 
 use crate::events::{AppendError, NewEvent, int, unsigned_or_null};
-use crate::{MailChange, Reads, Writer};
+use crate::{MailChange, Reads, ViewError, Writer};
 
 /// One message in an agent's mailbox, as its row records it. Its `Debug` shows the body and the
 /// words by their length alone.
@@ -71,6 +73,22 @@ impl std::fmt::Debug for NewMail<'_> {
             .field("answers", &self.answers)
             .finish()
     }
+}
+
+/// The message in the first nine columns of `row`, as the reads of an agent's mail select them.
+fn mailed_as(row: &rusqlite::Row<'_>) -> rusqlite::Result<AgentMessage> {
+    let id: String = row.get(0)?;
+    let to: String = row.get(1)?;
+    Ok(AgentMessage {
+        id: MessageId::parse(&id).ok_or_else(|| unreadable_id(0))?,
+        to: AgentId::parse(&to).ok_or_else(|| unreadable_id(1))?,
+        sender: sender_of(row.get(2)?, row.get(3)?, 2)?,
+        text: row.get(4)?,
+        state: state_at(5, row.get(5)?)?,
+        sent_at: row.get(6)?,
+        settled_at: row.get(7)?,
+        answers: answers_of(row.get(8)?, 8)?,
+    })
 }
 
 /// Who sent a row: the agent `from` names, else Bazhen for composed mail and the human for the
@@ -270,19 +288,81 @@ impl Reads<'_> {
                ORDER BY m.created_event_id DESC LIMIT ?2
              ) ORDER BY created_event_id",
         )?;
-        let rows = statement.query_map((agent, limit), |row| {
-            let id: String = row.get(0)?;
-            let to: String = row.get(1)?;
-            Ok(AgentMessage {
-                id: MessageId::parse(&id).ok_or_else(|| unreadable_id(0))?,
-                to: AgentId::parse(&to).ok_or_else(|| unreadable_id(1))?,
-                sender: sender_of(row.get(2)?, row.get(3)?, 2)?,
-                text: row.get(4)?,
-                state: state_at(5, row.get(5)?)?,
-                sent_at: row.get(6)?,
-                settled_at: row.get(7)?,
-                answers: answers_of(row.get(8)?, 8)?,
-            })
+        let rows = statement.query_map((agent, limit), mailed_as)?;
+        rows.collect()
+    }
+
+    /// The newest `limit` messages `agent` sent or was sent before the event `before`, or of all of
+    /// them, whichever way each went, newest first, with how many there are and what `before` takes
+    /// for those after them. Mail nobody knows the sender of is neither listed nor counted, nor is a
+    /// message whose event the log no longer has.
+    ///
+    /// # Errors
+    ///
+    /// `SQLite`'s, or a stored row that doesn't read as the protocol's.
+    pub fn message_page(
+        self,
+        agent: &str,
+        before: Option<u64>,
+        limit: u32,
+    ) -> Result<AgentMessagesResponse, ViewError> {
+        let before = before.map(|event| i64::try_from(event).unwrap_or(i64::MAX));
+        // One more than is shown says whether there is a page after it.
+        let read = limit.saturating_add(1);
+        let mailed = self
+            .mailed(agent, read, before.unwrap_or(i64::MAX))?
+            .into_iter();
+        let observed = self.observed(agent, read, before)?.into_iter();
+        let mut listed: Vec<(i64, ListedMessage)> = mailed
+            .map(|(event, message)| (event, ListedMessage::Mailed(message)))
+            .chain(observed.map(|(event, row)| (event, ListedMessage::Observed(row))))
+            .collect();
+        listed.sort_unstable_by_key(|(event, _)| std::cmp::Reverse(*event));
+        let shown = usize::try_from(limit).unwrap_or(usize::MAX);
+        let is_more = listed.len() > shown;
+        listed.truncate(shown);
+        let last = listed
+            .last()
+            .and_then(|(event, _)| u64::try_from(*event).ok());
+        let count: i64 = self.0.query_row(
+            "SELECT (SELECT count(*) FROM mailbox m JOIN events e ON e.id = m.created_event_id
+                     WHERE (m.agent_session_id = ?1 OR m.from_agent_id = ?1)
+                       AND (m.from_agent_id IS NOT NULL OR m.composed IS NOT NULL))
+                  + (SELECT count(*) FROM observed_messages o JOIN events e
+                       ON e.id = o.created_event_id
+                     WHERE o.from_agent_id = ?1 OR o.to_agent_id = ?1)",
+            [agent],
+            |row| row.get(0),
+        )?;
+        Ok(AgentMessagesResponse {
+            messages: listed.into_iter().map(|(_, message)| message).collect(),
+            count: u64::try_from(count).unwrap_or(0),
+            next: last.filter(|_| is_more),
+        })
+    }
+
+    /// The newest `limit` messages of the mailbox to or from `agent`, queued before the event
+    /// `before`, newest first, each with that event, what its sender wrote, when it was queued, and
+    /// when it was first seen, delivered or given up, unless it went back to the queue since.
+    fn mailed(
+        self,
+        agent: &str,
+        limit: u32,
+        before: i64,
+    ) -> rusqlite::Result<Vec<(i64, AgentMessage)>> {
+        let mut statement = self.0.prepare(
+            "SELECT m.id, m.agent_session_id, m.from_agent_id, m.composed,
+                    coalesce(m.words, m.body), m.state, c.ts,
+                    CASE WHEN m.state IN ('seen', 'delivered', 'undeliverable') THEN s.ts END,
+                    m.answers, m.created_event_id
+             FROM mailbox m JOIN events c ON c.id = m.created_event_id
+             LEFT JOIN events s ON s.id = m.settled_event_id
+             WHERE (m.agent_session_id = ?1 OR m.from_agent_id = ?1) AND m.created_event_id < ?3
+               AND (m.from_agent_id IS NOT NULL OR m.composed IS NOT NULL)
+             ORDER BY m.created_event_id DESC LIMIT ?2",
+        )?;
+        let rows = statement.query_map((agent, limit, before), |row| {
+            Ok((row.get(9)?, mailed_as(row)?))
         })?;
         rows.collect()
     }
@@ -657,7 +737,7 @@ impl Writer<'_> {
 mod tests {
     use crate::redaction::hides_the_secret;
     use bazhen_protocol::ids::{AgentId, AttentionId, MessageId};
-    use bazhen_protocol::mail::{MailboxState, MessageSender};
+    use bazhen_protocol::mail::{ListedMessage, MailboxState, MessageSender};
     use bazhen_protocol::mail_events::{
         MailAccepted, MailOffered, MailRequeued, MailSeen, MailUndeliverable, RequeueReason,
         UndeliverableReason,
@@ -1508,6 +1588,64 @@ mod tests {
             (vec![oldest, sent.clone(), got.clone()], vec![sent, got]),
             "mail to it and mail it sent, not {elsewhere}, and only the newest past the limit"
         );
+    }
+
+    /// The page of `AGENT`'s messages before `before`, two of them: what each says, how many there
+    /// are, and what the page after it starts before.
+    fn page(store: &Store, before: Option<u64>) -> (Vec<String>, u64, Option<u64>) {
+        let page = store.reads().message_page(AGENT, before, 2).unwrap();
+        let said = page.messages.into_iter().map(|listed| match listed {
+            ListedMessage::Mailed(message) => message.text,
+            ListedMessage::Observed(row) => row.summary,
+        });
+        (said.collect(), page.count, page.next)
+    }
+
+    #[test]
+    fn lists_an_agents_messages_a_page_at_a_time_newest_first_whichever_way_each_went() {
+        let dir = TempDir::new("agent-messages-pages");
+        let mut store = store(&dir);
+        agent(&store, BOB, "claude-code", "bob", "running");
+        let from_peer = MessageSender::Agent { agent_id: id(PEER) };
+        let from_agent = MessageSender::Agent {
+            agent_id: id(AGENT),
+        };
+        sent_as(&mut store, AGENT, "1", MessageSender::Human, None);
+        sent_as(&mut store, PEER, "2", from_agent, None);
+        observed(&mut store, AGENT, "bob", "toolu_1");
+        sent_as(&mut store, PEER, "not its", MessageSender::Human, None);
+        sent_as(&mut store, AGENT, "3", from_peer, None);
+        let first = page(&store, None);
+        let second = page(&store, first.2);
+        sent_as(&mut store, AGENT, "4", MessageSender::Bazhen, None);
+        assert_eq!(
+            [(first.0, first.1), (second.0.clone(), second.1)],
+            [
+                (vec!["3".to_owned(), "lunch?".to_owned()], 4),
+                (vec!["2".to_owned(), "1".to_owned()], 4),
+            ]
+        );
+        assert_eq!(
+            (first.2.is_some(), second.2, page(&store, first.2).0),
+            (true, None, second.0),
+            "a page after this one, none past the last, and the same one once more came on top"
+        );
+    }
+
+    #[test]
+    fn neither_lists_nor_counts_mail_nobody_knows_the_sender_of() {
+        let dir = TempDir::new("agent-messages-unknown");
+        let mut store = store(&dir);
+        sent_as(&mut store, AGENT, "known", MessageSender::Human, None);
+        let old = sent_as(&mut store, AGENT, "from before", MessageSender::Human, None);
+        store
+            .db
+            .execute(
+                "UPDATE mailbox SET composed = NULL WHERE id = ?",
+                [old.as_str()],
+            )
+            .unwrap();
+        assert_eq!(page(&store, None), (vec!["known".to_owned()], 1, None));
     }
 
     #[test]

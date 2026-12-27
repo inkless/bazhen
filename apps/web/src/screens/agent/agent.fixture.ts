@@ -1,5 +1,5 @@
-import type { ListedLauncher, ViewBody } from "@bazhen/protocol/web";
-import type { AgentCard, AgentLive, ObservedRow, ShellRow } from "../../subjects/agent.ts";
+import type { AgentMessage, ListedLauncher, ObservedRow, ViewBody } from "@bazhen/protocol/web";
+import type { AgentCard, AgentLive, ShellRow } from "../../subjects/agent.ts";
 import type { AgentSummary } from "./agent.ts";
 import type { ContextUse } from "./context.ts";
 import type { AgentDetailsProps } from "./AgentDetails.tsx";
@@ -111,7 +111,8 @@ export const mailOf = (
 ): AgentDetailsProps["mail"] => ({
   messages,
   count: messages.length,
-  isMore: false,
+  older: "none",
+  onOlder: nothing,
   isReading: false,
   unread: null,
   ...over,
@@ -178,7 +179,7 @@ export const EVERY_MESSAGE: AgentDetailsProps["mail"]["messages"] = [
     otherLabel: "Bazhen",
     summary: 'You were given the task "Resume a stream from its cursor".',
     text: 'You were given the task "Resume a stream from its cursor".',
-    at: ago(90),
+    at: ago(25),
     via: null,
     trouble: null,
   },
@@ -305,25 +306,35 @@ export const wireMessage = (n: number): ObservedRow => ({
   at: ago(30 * n),
 });
 
+/** A page of `messages`, the newest first, as the daemon answers with it. */
+export const messagesPage = (
+  messages: readonly (AgentMessage | ObservedRow)[],
+  { count = messages.length, next = null as number | null } = {},
+) => ({
+  messages: messages.map((message) => ({ went: "to" in message ? "mailed" : "observed", message })),
+  count,
+  next,
+});
+
 /** The body of the agent's view. */
 export const agentBody = ({
   card = wireCard(),
   live = wireLive(),
   shells = [],
-  messages = [],
+  observedCount = 0,
   fields = {},
 }: {
   card?: AgentCard;
   live?: AgentLive;
   shells?: ShellRow[];
-  messages?: ObservedRow[];
+  observedCount?: number;
   fields?: ViewBody["fields"];
 } = {}): ViewBody => ({
   fields: {
-    observedCount: messages.length,
+    observedCount,
     attentionCount: 0,
     shellCount: shells.length,
     ...fields,
   },
-  lists: { agent: [card], live: [live], shells, attention: [], observed: messages },
+  lists: { agent: [card], live: [live], shells, attention: [], observed: [] },
 });

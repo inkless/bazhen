@@ -10,7 +10,8 @@ use bazhen_protocol::agents::{
     ActivityValue, Agent, AgentState, ExternalRef, ExternalRefKind, LaunchAgentResponse,
 };
 use bazhen_protocol::mail::{
-    AnswerAttentionResponse, Attention, AttentionState, MailboxState, SendMessageResponse,
+    AgentMessage, AgentMessagesResponse, AnswerAttentionResponse, Attention, AttentionState,
+    ListedMessage, MailboxState, SendMessageResponse,
 };
 use bazhen_protocol::stream::AttachmentMode;
 use bazhen_protocol::tasks::{CreateTaskResponse, TaskDetail};
@@ -275,6 +276,24 @@ impl Daemon {
             Some(&serde_json::json!({ "idempotencyKey": key, "body": body })),
         )?;
         Ok(reply.json::<SendMessageResponse>()?.message_id.to_string())
+    }
+
+    /// Every message `agent` sent or was sent through Bazhen, the oldest first.
+    pub(crate) fn mailed(&self, agent: &str) -> Res<Vec<AgentMessage>> {
+        let mut found = Vec::new();
+        let mut query = String::new();
+        loop {
+            let path = format!("/v1/agents/{agent}/messages{query}");
+            let page: AgentMessagesResponse = self.call("GET", &path, None::<&()>)?.json()?;
+            found.extend(page.messages.into_iter().filter_map(|listed| match listed {
+                ListedMessage::Mailed(message) => Some(message),
+                ListedMessage::Observed(_) => None,
+            }));
+            let Some(next) = page.next else { break };
+            query = format!("?before={next}");
+        }
+        found.reverse();
+        Ok(found)
     }
 
     /// Waits within `within` until the message is in `state`.
