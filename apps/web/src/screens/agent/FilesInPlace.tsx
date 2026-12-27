@@ -3,6 +3,7 @@ import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { LinksTaken, RouteLink } from "../../shell/router.tsx";
 import type { Route } from "../../shell/routes.ts";
 import { scrollPaneIn } from "../../shell/ScrollPane.tsx";
+import { WayBack } from "../../shell/WayBack.tsx";
 import { type Folder, type FolderFiles, type Read, placeOf } from "../../subjects/task-files.ts";
 import { FileOf, type MissingFile, OpenFile } from "../task-files/FileOf.tsx";
 import { fileRoute, ownerRoute } from "../task-files/folder.ts";
@@ -40,11 +41,7 @@ export function FilesInPlace({ folders, now, children }: FilesInPlaceProps) {
                   {...found}
                   name={shown.name}
                   now={now}
-                  back={
-                    <RouteLink to={ownerRoute(shown.folder)} className="reader-back">
-                      Back
-                    </RouteLink>
-                  }
+                  back={<WayBack to={ownerRoute(shown.folder)}>Back</WayBack>}
                   aside={
                     <LinksTaken value={NONE_TAKEN}>
                       <RouteLink to={fileRoute(found.file)} className="task-link">

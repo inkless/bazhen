@@ -17,6 +17,33 @@
   text-decoration: none;
 }
 
+/* The way back, first in a page's head and no louder than its title. */
+.bz-way-back {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-4);
+  max-inline-size: 100%;
+  min-block-size: var(--size-hit-min);
+  margin-inline-start: calc(-1 * var(--space-4));
+  border-radius: var(--radius-s);
+  color: var(--color-text-secondary);
+  font: var(--typography-label);
+  letter-spacing: var(--typography-label-letter-spacing);
+  text-decoration: none;
+}
+
+.bz-way-back:hover {
+  color: var(--color-text);
+}
+
+/* A name in it is as long as it comes. */
+.bz-way-back > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
 .bz-shell-icon-link {
   position: relative;
   flex: none;

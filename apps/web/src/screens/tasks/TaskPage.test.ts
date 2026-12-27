@@ -289,7 +289,7 @@ describe("TaskPage", () => {
     draw();
     expect(document.activeElement?.getAttribute("aria-label")).toBe("The task");
     draw(COMMANDS);
-    focus(".task-page-back");
+    focus(".bz-way-back");
     draw();
     expect(document.activeElement?.textContent).toBe("Tasks");
   });

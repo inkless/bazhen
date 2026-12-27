@@ -1,8 +1,8 @@
 import { Button } from "@bazhen/web-ui/Button.tsx";
-import { SegmentedControl } from "@bazhen/web-ui/SegmentedControl.tsx";
 import type { Tone } from "@bazhen/web-ui/tone.ts";
 import { type ReactNode, useId, useMemo } from "react";
-import { ScrollPane } from "../../shell/ScrollPane.tsx";
+import { ListPage, ListSection } from "../list/ListPage.tsx";
+import { ALL, ProjectSwitch } from "../list/ProjectSwitch.tsx";
 import { stepRows } from "../row-keys.ts";
 import { taskName } from "../../subjects/tasks.ts";
 import { useBoardChoices } from "./choices.tsx";
@@ -57,8 +57,6 @@ const HEADINGS: Readonly<Record<Exclude<SectionId, "backlog">, Heading>> = {
   },
 };
 
-/** The segment of every project, which is no project's id. */
-const ALL = "all";
 const NO_PROJECTS: readonly BoardProject[] = [];
 
 const TITLE = "a.task-row-title";
@@ -98,7 +96,6 @@ export function TaskBoard({
   now,
   children,
 }: TaskBoardProps) {
-  const id = useId();
   const focus = useFocusKept(sameTask);
   const { picked, pick, isUnfolded, unfold } = useBoardChoices();
   const sections = useMemo(
@@ -115,48 +112,37 @@ export function TaskBoard({
   const shown = project === undefined ? sections : scopedTo(sections, every, project.id);
   const backlog = shown.find((section) => section.id === "backlog");
   return (
-    <section
-      className="task-board"
-      aria-labelledby={id}
+    <ListPage
+      title="Tasks"
+      sections="Tasks by where they stand"
+      choice={
+        <ProjectSwitch
+          title="Show tasks of"
+          projects={projects}
+          selected={project?.id ?? ALL}
+          onSelect={pick}
+        />
+      }
       {...focus}
       onKeyDown={(event) => stepRows(event, TITLE)}
     >
-      <header className="task-board-head">
-        <h1 id={id}>Tasks</h1>
-        {switched && (
-          <SegmentedControl
-            mode="radio"
-            label="Project"
-            items={[
-              ...projects.map(({ id: of, name }) => ({ id: of, label: name })),
-              { id: ALL, label: "All projects" },
-            ]}
-            selected={project?.id ?? ALL}
-            onSelect={pick}
+      {children}
+      {shown.map(({ id: which, ...section }) =>
+        which === "backlog" ? null : (
+          <Section
+            key={which}
+            heading={HEADINGS[which]}
+            section={section}
+            backlog={which === "available" ? backlog : undefined}
+            isUnfolded={isUnfolded}
+            onUnfold={unfold}
+            now={now}
+            scoped={project !== undefined}
+            named={switched && project === undefined ? every : undefined}
           />
-        )}
-      </header>
-      <ScrollPane label="Tasks by where they stand">
-        <div className="task-board-body">
-          {children}
-          {shown.map(({ id: which, ...section }) =>
-            which === "backlog" ? null : (
-              <Section
-                key={which}
-                heading={HEADINGS[which]}
-                section={section}
-                backlog={which === "available" ? backlog : undefined}
-                isUnfolded={isUnfolded}
-                onUnfold={unfold}
-                now={now}
-                scoped={project !== undefined}
-                named={switched && project === undefined ? every : undefined}
-              />
-            ),
-          )}
-        </div>
-      </ScrollPane>
-    </section>
+        ),
+      )}
+    </ListPage>
   );
 }
 
@@ -213,14 +199,18 @@ function Section({
   const more = backlog?.rows.length ?? 0;
   const hasBacklog = more > 0 || (backlog !== undefined && backlog.cut !== null);
   return (
-    <section className="task-section" aria-labelledby={id}>
-      <header className="task-section-head">
-        <h2 id={id}>{title}</h2>
-        <span className="task-section-count" data-tone={rows.length === 0 ? "neutral" : tone}>
-          {`${rows.length}${isWhole ? "" : "+"}`}
-        </span>
-        {hint !== null && <span>{hint}</span>}
-      </header>
+    <ListSection
+      id={id}
+      title={title}
+      aside={
+        <>
+          <span className="list-section-count" data-tone={rows.length === 0 ? "neutral" : tone}>
+            {`${rows.length}${isWhole ? "" : "+"}`}
+          </span>
+          {hint !== null && <span>{hint}</span>}
+        </>
+      }
+    >
       {rows.length > 0 && (
         <ul className="task-rows" aria-labelledby={id}>
           <Groups groups={groupsOf(rows)} now={now} named={named} />
@@ -242,6 +232,6 @@ function Section({
           </Button>
         </p>
       )}
-    </section>
+    </ListSection>
   );
 }

@@ -42,6 +42,25 @@ async function taskWith(page: Page, files: Files) {
   return { taskId: String(taskId), agentId, shortId: String(shortId), title, folder, finish };
 }
 
+/** Writes a file in two projects of the notebook `folder` is a task's in, to have a choice of project. */
+function writeInTwoProjects(folder: string) {
+  const notebook = folder.replace(/(\/projects\/[^/]+)?\/tasks\/[^/]+$/, "");
+  for (const project of [uniqueName("one"), uniqueName("two")]) {
+    write(join(notebook, "projects", project), { "plan.md": "# The plan\n" });
+  }
+}
+
+/** Picks every project on the notebook's page. */
+async function showAllProjects(page: Page) {
+  await page
+    .getByRole("region", { name: "Notebook" })
+    .getByRole("button", { name: /^Project: / })
+    .click();
+  const choices = page.getByRole("dialog", { name: "Show files of" });
+  await choices.getByRole("button", { name: "All projects" }).click();
+  await expect(choices).toHaveCount(0);
+}
+
 /** The address of the file at `path` of the task's folder, wherever in the notebook that is. */
 const pageOf = (shortId: string, path: string) =>
   new RegExp(`/notebook/(.+/)?${shortId}/${path.replaceAll(".", "\\.")}$`);
@@ -123,17 +142,22 @@ test("reads what an agent was asked for, and a file of its task, beside its term
 
 test("finds a task's file in the notebook, and comes back to what was typed", async ({ page }) => {
   const name = `${uniqueName("found")}.md`;
-  const { shortId, title, finish } = await taskWith(page, {
+  const {
+    shortId,
+    title,
+    folder: written,
+    finish,
+  } = await taskWith(page, {
     [name]: "# What was found\n",
     "a.md": "a",
     "b.md": "b",
     "c.md": "c",
   });
+  writeInTwoProjects(written);
   await page.getByRole("banner").getByRole("link", { name: "Notebook" }).click();
   await expect(page).toHaveURL(/\/notebook$/);
   const notebook = page.getByRole("region", { name: "Notebook" });
-  await notebook.getByRole("button", { name: /^Folders of: / }).click();
-  await page.getByRole("menuitemradio", { name: "All projects" }).click();
+  await showAllProjects(page);
   const folder = notebook.getByRole("region", { name: title });
   await expect(folder.getByRole("listitem")).toHaveText([/c\.md/, /b\.md/, /a\.md/]);
   await expect(folder.getByRole("link", { name: /^All 4 files/ })).toBeVisible();
@@ -145,7 +169,7 @@ test("finds a task's file in the notebook, and comes back to what was typed", as
   await expect(page).toHaveURL(pageOf(shortId, name));
   await page.goBack();
   await expect(notebook.getByRole("listitem")).toHaveCount(1);
-  await folder.getByRole("link", { name: /^Go to the task/ }).click();
+  await folder.getByRole("link", { name: title, exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/tasks/${shortId}$`));
   await finish();
 });
@@ -155,7 +179,7 @@ test("lists all of a folder's files over its newest in a narrow window, from the
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const texts = { "a.md": "a", "b.md": "b", "c.md": "c", "d.md": "# The newest\n" };
-  const { agentId, shortId, title, finish } = await taskWith(page, texts);
+  const { agentId, shortId, title, folder, finish } = await taskWith(page, texts);
   const list = page.getByRole("dialog", { name: "All 4 files" });
   const name = page.getByRole("button", { name: "d.md, choose another file" });
   const listed = async () => {
@@ -163,10 +187,10 @@ test("lists all of a folder's files over its newest in a narrow window, from the
     await toRest(list, 844);
     await expect(list.getByRole("listitem")).toHaveCount(4);
   };
+  writeInTwoProjects(folder);
   await page.goto(appPage("/notebook"));
   const notebook = page.getByRole("region", { name: "Notebook" });
-  await notebook.getByRole("button", { name: /^Folders of: / }).click();
-  await page.getByRole("menuitemradio", { name: "All projects" }).click();
+  await showAllProjects(page);
   const all = notebook.getByRole("region", { name: title }).getByRole("link", { name: /^All 4/ });
   await all.click();
   await listed();

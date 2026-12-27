@@ -6,8 +6,9 @@ import { type Groups, type Listed, projectsBody, rowsBody } from "../../shell/pr
 import { FOLDERS, folderOf, NOW, THIRTY } from "../../subjects/notebook.fixture.ts";
 import type { Notebook, NotebookFolder } from "../../subjects/task-files.ts";
 import { mounted } from "../needs-you/needs.fixture.ts";
-import { button, press, settle } from "../tasks/forms.fixture.ts";
+import { settle } from "../tasks/forms.fixture.ts";
 import { NotebookChoicesProvider } from "./choices.tsx";
+import { switchTo, switchedTo } from "../list/project-switch.fixture.ts";
 import { NotebookScreen } from "./NotebookScreen.tsx";
 
 const { mount, unmount } = mounted();
@@ -65,7 +66,7 @@ async function open({
   const texts = (selector: string) =>
     [...page.element.querySelectorAll(selector)].map((e) => e.textContent);
   const card = (name: string) => {
-    const found = [...page.element.querySelectorAll(".notebook-folder")].find((e) =>
+    const found = [...page.element.querySelectorAll(".list-section")].find((e) =>
       e.querySelector("h2")?.textContent.includes(name),
     );
     if (found === undefined) throw new Error(`no folder "${name}"`);
@@ -77,9 +78,9 @@ async function open({
     names: () => texts("h2"),
     /** The words of each file of the folder `name`, without its age. */
     files: (name: string) =>
-      [...card(name).querySelectorAll(".notebook-file")].map((e) => e.textContent),
+      [...card(name).querySelectorAll(".task-row-title")].map((e) => e.textContent),
     links: (name: string) =>
-      [...card(name).querySelectorAll(".notebook-link")].map((e) => [
+      [...card(name).querySelectorAll(".list-section-head a")].map((e) => [
         e.textContent,
         e.getAttribute("href"),
       ]),
@@ -89,22 +90,19 @@ async function open({
 /** Types `text` in the page's box. */
 function type(text: string) {
   act(() => {
-    const field = document.querySelector<HTMLInputElement>("input");
+    const field = document.querySelector<HTMLInputElement>("[type=search]");
     const own = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
     own?.set?.call(field, text);
     field?.dispatchEvent(new Event("input", { bubbles: true }));
   });
 }
 
-/** Picks `to` in the menu of projects, which says `from` now. */
+/** Picks `to` in the switch of projects, which is at `from` now. */
 async function pick(from: string, to: string) {
-  await press(`Folders of: ${from}`);
-  const items = [...document.querySelectorAll<HTMLElement>("[role^=menuitem]")];
-  const found = items.find((item) => item.textContent === to);
-  if (found === undefined) throw new Error(`no project "${to}" to pick`);
-  act(() => found.click());
+  expect(switchedTo()).toBe(from);
+  const offered = switchTo(to);
   await settle();
-  return items.map((item) => item.textContent);
+  return offered;
 }
 
 describe("NotebookScreen", () => {
@@ -118,7 +116,9 @@ describe("NotebookScreen", () => {
       "LK-207 Say which device a kept paragraph came from",
       "LK-198 Move old notes to the new table",
     ]);
-    expect(texts("header p")).toEqual(["its own folder, read by every agent in it"]);
+    expect(texts(".list-section-head > span")).toEqual([
+      "its own folder, read by every agent in it",
+    ]);
   });
 
   it("opens on the tasks in no project where the person is in none", async () => {
@@ -138,7 +138,7 @@ describe("NotebookScreen", () => {
     const { files, links } = await open();
     expect(files("LK-214")).toEqual(["handoff.md", "timings.html", "merge-rules.md"]);
     expect(links("LK-214")).toEqual([
-      ["Go to the task", "/tasks/LK-214"],
+      ["LK-214", "/tasks/LK-214"],
       ["All 20 files", "/notebook/projects/larkspur/tasks/LK-214/handoff.md"],
     ]);
   });
@@ -157,15 +157,20 @@ describe("NotebookScreen", () => {
   });
 
   it("offers every project and names each folder's in the list of all", async () => {
-    const { names } = await open();
+    const { names, texts } = await open();
     const offered = await pick("larkspur", "All projects");
-    expect(offered).toEqual(["All projects", "larkspur", "quince", "field-notes", "No project"]);
+    expect(offered).toEqual(["All projects", "larkspur", "quince", "No project", "field-notes"]);
     expect(names().slice(0, 3)).toEqual([
-      "larkspur · releases/notes-0-9",
-      "larkspur · LK-214 Keep both when the same paragraph changed on two devices",
-      "field-notes · FN-31 Draw the map without the network",
+      "releases/notes-0-9",
+      "LK-214 Keep both when the same paragraph changed on two devices",
+      "FN-31 Draw the map without the network",
     ]);
-    expect(names()).toContain("No project · Try the new model");
+    expect(texts(".list-section-head > span").slice(0, 4)).toEqual([
+      "larkspur",
+      "larkspur",
+      "field-notes",
+      "No project",
+    ]);
     expect(names()).toContain("quince");
   });
 
@@ -182,8 +187,8 @@ describe("NotebookScreen", () => {
   it("says when more files were found than it shows", async () => {
     const { texts } = await open({ folders: THIRTY });
     type("part");
-    expect(texts(".notebook-file").length).toBe(100);
-    expect(texts(".notebook-folders > p")).toEqual([
+    expect(texts(".task-row-title").length).toBe(100);
+    expect(texts(".list-page-body > p")).toEqual([
       "Only the first 100 files found are shown. Type more of the name.",
     ]);
   });
@@ -199,7 +204,7 @@ describe("NotebookScreen", () => {
 
   it("says when the notebook was too large to list whole", async () => {
     const { texts } = await open({ more: true });
-    expect(texts(".notebook-folders > p")).toEqual([
+    expect(texts(".list-page-body > p")).toEqual([
       "The notebook is too large to list whole, so some files are missing here. Each still opens at its address.",
     ]);
   });
@@ -223,7 +228,7 @@ describe("NotebookScreen", () => {
     show(true);
     await settle();
     expect(names()).toEqual(["FN-31 Draw the map without the network"]);
-    expect(document.querySelector("input")?.value).toBe("map");
-    expect(button("Folders of: field-notes")).toBeDefined();
+    expect(document.querySelector<HTMLInputElement>("[type=search]")?.value).toBe("map");
+    expect(switchedTo()).toBe("field-notes");
   });
 });

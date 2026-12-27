@@ -62,11 +62,8 @@ export function FileRow({ file, now }: FileRowProps) {
 }
 
 /** What kind of file it is, for the eye: its name says the same. */
-export function FileKind({ path }: { path: string }) {
-  const { tag, shown } = kindOf(path);
-  return (
-    <span className="file-kind" data-tone={shown === "text" ? "neutral" : "accent"} aria-hidden>
-      {tag}
-    </span>
-  );
-}
+export const FileKind = ({ path }: { path: string }) => (
+  <span className="file-kind" aria-hidden>
+    {kindOf(path).tag}
+  </span>
+);

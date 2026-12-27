@@ -14,6 +14,12 @@
   container-name: none;
 }
 
+/* As large as the task's title there. */
+.agent-file .reader-title h1 {
+  font: var(--typography-title);
+  letter-spacing: var(--typography-title-letter-spacing);
+}
+
 /* Over the file list's button, whose click area is the whole title. */
 .agent-file .reader-title > p > .task-link {
   position: relative;

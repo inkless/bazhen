@@ -1,0 +1,75 @@
+// @vitest-environment happy-dom
+import { act, createElement, useState } from "react";
+import { createRoot } from "react-dom/client";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { openSwitch, switchTo, switchedTo } from "./project-switch.fixture.ts";
+import { ALL, ProjectSwitch } from "./ProjectSwitch.tsx";
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+let unmount = () => {};
+afterEach(() => {
+  unmount();
+  vi.unstubAllGlobals();
+});
+
+const LARK = { id: "1", name: "lark" };
+const FERN = { id: "2", name: "fern" };
+const NONE = { id: "3", name: "No project" };
+
+/** The switch at `first`, and every id picked in it. */
+function draw(projects: readonly (typeof LARK)[], first: string) {
+  const element = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(element);
+  const picked: string[] = [];
+  function Switch() {
+    const [selected, select] = useState(first);
+    const onSelect = (id: string) => {
+      picked.push(id);
+      select(id);
+    };
+    return createElement(ProjectSwitch, { title: "Show tasks of", projects, selected, onSelect });
+  }
+  act(() => root.render(createElement(Switch)));
+  unmount = () => {
+    act(() => root.unmount());
+    element.remove();
+  };
+  return { element, picked };
+}
+
+const dialog = () => document.querySelector("[role=dialog]");
+
+/** Lets a dialog that opens or closes move focus, which it does a frame later. */
+const frame = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+
+describe("ProjectSwitch", () => {
+  it("offers every project first, then the others in their order, marking the one picked", () => {
+    draw([LARK, NONE, FERN], "2");
+    expect(switchedTo()).toBe("fern");
+    expect(openSwitch()).toEqual(["All projects", "lark", "No project", "fern"]);
+    expect(dialog()?.querySelector("h2")?.textContent).toBe("Show tasks of");
+    expect(dialog()?.querySelector("[aria-current]")?.textContent).toBe("fern");
+  });
+
+  it("picks one, closes, and gives focus back to its button", () => {
+    const { element, picked } = draw([LARK, FERN], ALL);
+    expect(switchedTo()).toBe("All projects");
+    switchTo("fern");
+    switchTo("All projects");
+    expect([picked, switchedTo(), dialog()]).toEqual([["2", ALL], "All projects", null]);
+    expect(document.activeElement).toBe(element.querySelector("button"));
+  });
+
+  it("leaves the filter alone where the keyboard would cover the list", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(pointer: coarse)" }));
+    draw([LARK, FERN], ALL);
+    openSwitch();
+    await frame();
+    expect(document.activeElement).toBe(dialog());
+  });
+
+  it("is not there where there is one project", () => {
+    expect(draw([LARK], ALL).element.textContent).toBe("");
+  });
+});

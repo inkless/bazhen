@@ -24,7 +24,7 @@ export function NotebookScreen({ now }: { now?: number }) {
   const isWaiting = fleet.status === "loading" || (fleet.data !== undefined && !isRead);
   const startsIn: Picked =
     !isRead || current === undefined ? "all" : current.isNone ? "none" : { project: current.name };
-  const known = projects.flatMap(({ name, isNone }) => (isNone ? [] : [name]));
+  const known = projects.map(({ name, isNone }) => (isNone ? null : name));
   const page = { ...choices, known, picked: choices.picked ?? startsIn, now: clock };
   if (read.status === "reading" || isWaiting) {
     return (
