@@ -20,14 +20,13 @@
   mask-image: linear-gradient(var(--color-text) calc(100% - 72px), transparent);
 }
 
-/* Pressed too, when a link button would shrink from under the finger. */
-.task-fold + .button.button-link {
+.task-fold + .button-link {
   min-block-size: var(--size-hit-min);
   font: var(--typography-label);
   letter-spacing: var(--typography-label-letter-spacing);
   text-decoration: none;
 }
 
-.task-fold + .button.button-link[data-hovered] {
+.task-fold + .button-link[data-hovered] {
   text-decoration: underline;
 }

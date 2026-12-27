@@ -8,7 +8,7 @@ export type Chip = { tone: Tone; label: string };
 export const STANDS: Readonly<Record<TaskStands, Chip>> = {
   held: { tone: "accent", label: "In progress" },
   available: { tone: "neutral", label: "Available" },
-  put_off: { tone: "neutral", label: "Backlog" },
+  put_off: { tone: "neutral", label: "Put off" },
 };
 
 const ENDS: Readonly<Record<Exclude<SubtaskRow["state"], "open">, Chip>> = {

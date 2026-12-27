@@ -1,33 +1,38 @@
 // @vitest-environment happy-dom
+import type { ViewBody } from "@bazhen/protocol/web";
 import { act, createElement, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeHost } from "../../host/host.fixture.ts";
 import { HostContext } from "../../host/hooks.ts";
+import type { ListedTask } from "../../subjects/task-list.ts";
 import { fakeSubjects, wireId } from "../../subjects/subjects.fixture.ts";
 import { ProjectsProvider } from "../../shell/project.tsx";
 import { rowsBody } from "../../shell/projects.fixture.ts";
 import { NOW, ago } from "../fleet/fleet.fixture.ts";
+import { fakeSight } from "../list/list-end.fixture.ts";
+import { answersTasks, listedTasks, type Stood } from "./board.fixture.ts";
 import { BoardChoicesProvider } from "./choices.tsx";
 import { switchTo, switchedTo } from "../list/project-switch.fixture.ts";
 import { TasksScreen } from "./TasksScreen.tsx";
-import { availableTask, heldTask, pageAgent } from "./tasks.fixture.ts";
+import { availableTask, finishedTask, heldTask, pageAgent } from "./tasks.fixture.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
+let sight: ReturnType<typeof fakeSight>;
+beforeEach(() => {
+  sight = fakeSight();
+});
 let unmount = () => {};
-afterEach(() => unmount());
+afterEach(() => {
+  unmount();
+  vi.unstubAllGlobals();
+});
 
 const LARK = wireId("agent", 1);
-const TASKS = {
-  fields: { heldCount: 1, availableCount: 1, putOffCount: 0, finishedCount: 0 },
-  lists: {
-    held: [{ ...heldTask(wireId("task", 1), [LARK]), title: "Sync" }],
-    available: [{ ...availableTask(wireId("task", 2)), title: "Import", project: "lark" }],
-    putOff: [],
-    finished: [],
-  },
-};
+const SYNC = { ...heldTask(wireId("task", 1), [LARK]), title: "Sync" };
+const IMPORT = { ...availableTask(wireId("task", 2)), title: "Import", project: "lark" };
+const STOOD: Stood = { held: [SYNC], available: [IMPORT] };
 const AGENT = {
   ...pageAgent(LARK, { label: "@lark-1", needsYou: true }),
   name: "lark-1",
@@ -49,14 +54,45 @@ const FLEET = {
 
 const TOO_LARGE = "this view is too large for the daemon to send";
 const FLEET_FAILED = `Couldn't read the fleet: ${TOO_LARGE}`;
-const TASKS_FAILED =
-  "Couldn't read the tasks: this daemon has no such view; it may be another build";
 
 const SCREEN = createElement(TasksScreen, { now: NOW });
 
-/** The screen over a fake client; `subOf` is the subscription it reads a view by. */
-function screen() {
-  const fake = fakeSubjects();
+/** What the live view says of `stood`: the tasks that go on now, and those finished lately. */
+const viewOf = ({ held = [], available = [], putOff = [], finished = [] }: Stood) => ({
+  fields: {
+    heldCount: held.length,
+    availableCount: available.length,
+    putOffCount: putOff.length,
+    finishedCount: finished.length,
+  },
+  lists: {
+    held: [...held],
+    available: [...available],
+    putOff: [...putOff],
+    finished: [...finished],
+  },
+});
+
+/** Presses the button, or picks the choice, that ends with `says`. */
+const press = (says: string) =>
+  act(async () => {
+    const buttons = [...document.querySelectorAll<HTMLElement>("button, [role^=menuitem]")];
+    const button = buttons.find((e) => e.textContent?.endsWith(says));
+    if (button === undefined) throw new Error(`nothing says "${says}"`);
+    button.click();
+  });
+
+/** The screen over a daemon that has `tasks`, two to a page. */
+async function screen(stood: Stood = STOOD) {
+  const daemon: { tasks: readonly ListedTask[]; fails: string | null } = {
+    tasks: listedTasks(stood),
+    fails: null,
+  };
+  const fake = fakeSubjects((path) => {
+    if (!path.startsWith("/v1/tasks?")) return { eventIds: [] };
+    if (daemon.fails !== null) throw new Error(daemon.fails);
+    return answersTasks(daemon.tasks, 2)(path);
+  });
   const element = document.createElement("div");
   document.body.append(element);
   const root = createRoot(element);
@@ -66,9 +102,9 @@ function screen() {
     const kept = createElement(BoardChoicesProvider, null, centre);
     const projects = createElement(ProjectsProvider, null, kept);
     const page = createElement(HostContext, { value: host }, projects);
-    act(() => root.render(createElement(fake.Provide, null, page)));
+    return act(async () => root.render(createElement(fake.Provide, null, page)));
   };
-  draw(SCREEN);
+  await draw(SCREEN);
   const projects = rowsBody([
     [1, "lark"],
     [2, "fern"],
@@ -80,116 +116,228 @@ function screen() {
     act(() => root.unmount());
     element.remove();
   };
-  const subOf = (view: string) => {
-    const open = fake.sent.findLast((sent) => sent.type === "open" && sent.view === view);
-    if (open?.type !== "open") throw new Error(`${view} wasn't opened`);
-    return open.sub;
-  };
-  /** Each section drawn, by its heading, with its tasks' titles. */
+  /** Sends the live view of the tasks. */
+  const tell = (now: Stood = stood, at = 1) =>
+    act(async () => fake.view(fake.subOf("work.tasks"), viewOf(now), at));
+  const fleet = (body: ViewBody = FLEET) => act(async () => fake.view(fake.subOf("agents"), body));
+  /** Each part drawn, by its heading, with its tasks' titles. */
   const drawn = () =>
     [...element.querySelectorAll(".list-section")].map((section) => [
       section.querySelector("h2")?.textContent,
       ...[...section.querySelectorAll(".task-row-title")].map((e) => e.textContent),
     ]);
-  const errors = () => [...element.querySelectorAll("[role=alert]")].map((e) => e.textContent);
+  const errors = () =>
+    [...element.querySelectorAll(".error-state-message")].map((e) => e.textContent);
   const who = () => [...element.querySelectorAll(".task-row-who")].map((e) => e.textContent);
-  return { element, fake, draw, subOf, drawn, errors, who };
+  /** The queries the tasks were asked for with since the last time this was read. */
+  let read = 0;
+  const asked = () => {
+    const paths = fake.sent.flatMap((s) => (s.type === "get" ? [s.path] : []));
+    const now = paths.filter((path) => path.startsWith("/v1/tasks?")).slice(read);
+    read += now.length;
+    return now.map((path) => path.slice("/v1/tasks?".length));
+  };
+  const pane = () => element.querySelector<HTMLElement>(".bz-scroll-pane");
+  const top = () => pane()?.scrollTop;
+  const scrollTo = (to: number) =>
+    act(() => {
+      pane()?.scrollTo(0, to);
+      pane()?.dispatchEvent(new Event("scroll"));
+    });
+  return { element, fake, daemon, draw, tell, fleet, drawn, errors, who, asked, scrollTo, top };
 }
 
 /** The titles the screen opens with while its one agent, and so the rail, is in `project`. */
-const startIn = (project: string) => {
-  const { fake, subOf, drawn } = screen();
+const startIn = async (project: string) => {
   const fern = { ...availableTask(wireId("task", 2)), title: "Import", project: "fern" };
   const none = { ...availableTask(wireId("task", 4)), title: "Tidy up" };
+  const { tell, fleet, drawn } = await screen({ held: [SYNC], available: [fern, none] });
   const groups = [{ id: "one", environmentId: wireId("env", 1), project, agentIds: [LARK] }];
-  act(() =>
-    fake.view(subOf("work.tasks"), {
-      ...TASKS,
-      lists: { ...TASKS.lists, available: [fern, none] },
-    }),
-  );
-  act(() => fake.view(subOf("agents"), { ...FLEET, lists: { ...FLEET.lists, groups } }));
+  await tell();
+  await fleet({ ...FLEET, lists: { ...FLEET.lists, groups } });
   const titles = drawn().flatMap(([, ...tasks]) => tasks);
   unmount();
   return titles;
 };
 
+const DONE = Array.from({ length: 5 }, (_, n) =>
+  finishedTask(wireId("task", 10 + n), { title: `Done ${n}`, project: "lark" }),
+);
+
 describe("TasksScreen", () => {
-  it("draws no task until it can name the agents on it, then each where it stands", () => {
-    const { fake, subOf, drawn, errors, who } = screen();
-    act(() => fake.view(subOf("work.tasks"), TASKS));
+  it("draws no task until it can name the agents on it, then each where it stands", async () => {
+    const { tell, fleet, drawn, errors, who } = await screen();
+    await tell();
     expect(drawn()).toEqual([]);
-    act(() => fake.view(subOf("agents"), FLEET));
+    await fleet();
     expect([drawn(), who(), errors()]).toEqual([
-      [["In progress", "Sync"], ["Available", "Import"], ["Done, last 24 hours"]],
+      [
+        ["In progress", "Sync"],
+        ["Available", "Import"],
+      ],
       ["@lark-1"],
       [],
     ]);
   });
 
-  it("starts in the rail's project, which can be No project", () => {
-    expect([startIn("lark"), startIn("fern"), startIn("")]).toEqual([
+  it("asks for what goes on now, the five done last, and how many there are", async () => {
+    const { tell, fleet, asked } = await screen();
+    await tell();
+    await fleet();
+    expect(asked()).toEqual([
+      "list=held&project=lark",
+      "list=available&project=lark",
+      "list=done&project=lark&limit=5",
+      "project=lark&limit=1",
+    ]);
+  });
+
+  it("starts in the rail's project, which can be No project", async () => {
+    expect([await startIn("lark"), await startIn("fern"), await startIn("")]).toEqual([
       ["Sync"],
       ["Import"],
       ["Tidy up"],
     ]);
   });
 
-  it("keeps the project picked and the backlog shown while a task's page takes its place", () => {
-    const { element, fake, draw, subOf } = screen();
-    const later = availableTask(wireId("task", 3), { title: "Later", project: "fern" });
-    const send = () =>
-      act(() => {
-        fake.view(subOf("work.tasks"), {
-          fields: { ...TASKS.fields, putOffCount: 1 },
-          lists: { ...TASKS.lists, putOff: [later] },
-        });
-        fake.view(subOf("agents"), FLEET);
-      });
-    const backlog = () => element.querySelector<HTMLElement>(".list-section button");
-    const seen = () => [switchedTo(), backlog()?.textContent];
-    send();
-    switchTo("fern");
-    act(() => backlog()?.click());
-    expect(seen()).toEqual(["fern", "Hide the backlog"]);
-    draw(null);
-    expect(element.querySelector(".list-page")).toBeNull();
-    draw(SCREEN);
-    send();
-    expect(seen()).toEqual(["fern", "Hide the backlog"]);
-  });
-
-  it("still draws the tasks when the fleet can't be had, and says so", () => {
-    const { fake, subOf, drawn, errors } = screen();
-    act(() => fake.view(subOf("work.tasks"), TASKS));
-    act(() => fake.gone(subOf("agents"), "too_large"));
-    expect(drawn()).toEqual([
-      ["In progress", "Sync"],
-      ["Available", "Import"],
-      ["Done, last 24 hours"],
+  it("draws every task there is once asked, a page more each time an end comes near", async () => {
+    const { tell, fleet, drawn } = await screen({ ...STOOD, finished: DONE });
+    await tell({ ...STOOD });
+    await fleet();
+    await press("All 7 tasks");
+    const seen = [drawn().at(-1)];
+    await sight.reachEnds();
+    seen.push(drawn().at(-1));
+    await sight.reachEnds();
+    seen.push(drawn().at(-1));
+    expect(seen.map((part) => part?.join())).toEqual([
+      "Done,Done 0,Done 1",
+      "Done,Done 0,Done 1,Done 2,Done 3",
+      "Done,Done 0,Done 1,Done 2,Done 3,Done 4",
     ]);
-    expect(errors()).toEqual([FLEET_FAILED]);
   });
 
-  it("says why there are no tasks when they can't be had, and claims nothing of any section", () => {
-    const { fake, subOf, drawn, errors } = screen();
-    act(() => fake.view(subOf("agents"), FLEET));
-    act(() => fake.gone(subOf("work.tasks"), "unknown_view"));
-    expect([drawn(), errors()]).toEqual([[], [TASKS_FAILED]]);
+  it("goes back from every task to what it opened with", async () => {
+    const { tell, fleet, drawn } = await screen({ ...STOOD, finished: DONE });
+    await tell({ ...STOOD });
+    await fleet();
+    const first = drawn();
+    await press("All 7 tasks");
+    const all = drawn();
+    await press("In progress and lately done");
+    expect([first.at(-1)?.[0], all.at(-1)?.[0], drawn()]).toEqual(["Done lately", "Done", first]);
+    await press("All 7 tasks");
   });
 
-  it("says of each that failed which it is, when neither can be had", () => {
-    const { fake, subOf, errors } = screen();
-    act(() => fake.gone(subOf("work.tasks"), "too_large"));
-    act(() => fake.gone(subOf("agents"), "too_large"));
-    expect(errors()).toEqual([`Couldn't read the tasks: ${TOO_LARGE}`, FLEET_FAILED]);
+  it("moves a task to its new part as the live view says it changed", async () => {
+    const { daemon, tell, fleet, drawn } = await screen();
+    await tell();
+    await fleet();
+    const now: Stood = {
+      available: [IMPORT],
+      finished: [{ ...DONE[0]!, id: SYNC.id, title: "Sync" }],
+    };
+    daemon.tasks = listedTasks(now);
+    await tell(now, 2);
+    expect(drawn()).toEqual([
+      ["Available", "Import"],
+      ["Done lately", "Sync"],
+    ]);
   });
 
-  it("keeps the names of the agents once the fleet it had read fails, and says so", () => {
-    const { fake, subOf, who, errors } = screen();
-    act(() => fake.view(subOf("work.tasks"), TASKS));
-    act(() => fake.view(subOf("agents"), FLEET));
-    act(() => fake.gone(subOf("agents"), "too_large"));
+  it("asks for one state's tasks, or those of a time in every state, once chosen", async () => {
+    const { tell, fleet, asked, drawn } = await screen({ ...STOOD, finished: DONE });
+    await tell({ ...STOOD });
+    await fleet();
+    asked();
+    await press("Any state");
+    await press("Done");
+    const state = [asked(), drawn()];
+    await press("State: Done");
+    await press("Any state");
+    asked();
+    await press("Any time");
+    await press("Last 7 days");
+    const times = asked().map((query) => new URLSearchParams(query));
+    expect([state, times.map((query) => [query.get("list"), query.has("since")])]).toEqual([
+      [["list=done&project=lark"], [["Done", "Done 0", "Done 1"]]],
+      ["held", "available", "done", "putOff", "cancelled"].map((list) => [list, true]),
+    ]);
+  });
+
+  it("is as it was left once a task's page has given its place back", async () => {
+    const { draw, tell, fleet, scrollTo, top, element, drawn } = await screen({
+      ...STOOD,
+      finished: DONE,
+    });
+    await tell({ ...STOOD });
+    await fleet();
+    switchTo("All projects");
+    await act(async () => {});
+    await press("All 7 tasks");
+    await sight.reachEnds();
+    scrollTo(640);
+    const left = drawn();
+    await draw(null);
+    expect(element.querySelector(".list-page")).toBeNull();
+    await draw(SCREEN);
+    expect([switchedTo(), drawn(), top()]).toEqual(["All projects", left, 640]);
+    expect(left.at(-1)).toHaveLength(5);
+  });
+
+  it("starts at its top once it is narrowed another way", async () => {
+    const { tell, fleet, scrollTo, top } = await screen();
+    await tell();
+    await fleet();
+    scrollTo(640);
+    await press("Any state");
+    await press("Available");
+    expect(top()).toBe(0);
+  });
+
+  it("still draws the tasks when the fleet can't be had, and says so", async () => {
+    const { fake, tell, drawn, errors } = await screen();
+    await tell();
+    await act(async () => fake.gone(fake.subOf("agents"), "too_large"));
+    expect([drawn(), errors()]).toEqual([
+      [
+        ["In progress", "Sync"],
+        ["Available", "Import"],
+      ],
+      [FLEET_FAILED],
+    ]);
+  });
+
+  it("says why there are no tasks when they can't be read, and reads them once asked again", async () => {
+    const { daemon, tell, fleet, drawn, errors } = await screen();
+    daemon.fails = "couldn't reach the daemon";
+    await tell();
+    await fleet();
+    const failed = [drawn(), errors()];
+    daemon.fails = null;
+    await press("Retry");
+    expect([failed, drawn().length, errors()]).toEqual([
+      [[], ["Couldn't read the tasks: couldn't reach the daemon"]],
+      2,
+      [],
+    ]);
+  });
+
+  it("says that the tasks aren't kept up to date where the live view can't be had", async () => {
+    const { fake, fleet, drawn, errors } = await screen();
+    await fleet();
+    await act(async () => fake.gone(fake.subOf("work.tasks"), "too_large"));
+    expect([drawn().length, errors()]).toEqual([
+      2,
+      [`Couldn't keep the tasks up to date: ${TOO_LARGE}`],
+    ]);
+  });
+
+  it("keeps the names of the agents once the fleet it had read fails, and says so", async () => {
+    const { fake, tell, fleet, who, errors } = await screen();
+    await tell();
+    await fleet();
+    await act(async () => fake.gone(fake.subOf("agents"), "too_large"));
     expect([who(), errors()]).toEqual([["@lark-1"], [FLEET_FAILED]]);
   });
 });

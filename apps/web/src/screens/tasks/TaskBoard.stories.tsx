@@ -1,9 +1,12 @@
 import { ErrorState } from "@bazhen/web-ui/ErrorState.tsx";
 import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
-import { Pressed, type StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
+import type { StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
+import { useMemo } from "react";
 import { NOW, ago } from "../fleet/fleet.fixture.ts";
 import { aProject, noProject } from "../../shell/projects.fixture.ts";
-import type { TaskAgent, TaskLists } from "./sections.ts";
+import { readLists, type Stood } from "./board.fixture.ts";
+import { type Narrowed, useBoardChoices } from "./choices.tsx";
+import type { TaskAgent } from "./sections.ts";
 import { TaskBoard, type TaskBoardProps } from "./TaskBoard.tsx";
 import {
   availableTask,
@@ -12,7 +15,6 @@ import {
   linked,
   pullChip,
   taskAgent,
-  taskLists,
 } from "./tasks.fixture.ts";
 
 export default { title: "Tasks", component: TaskBoard } satisfies StoryMeta;
@@ -34,7 +36,7 @@ const AGENTS: readonly TaskAgent[] = [
   taskAgent("FN-204"),
 ];
 
-const TASKS = taskLists({
+const TASKS: Stood = {
   held: [
     titled("Move the sync tables to the new schema", heldTask("1", ["LK-201"])),
     titled("Sync conflicts resolve without a reload", heldTask("2", ["LK-202"])),
@@ -93,32 +95,122 @@ const TASKS = taskLists({
       finishedTask("9", { outcome: "cancelled", project: "fern" }),
     ),
   ],
-});
+};
 
 const LONG_PROJECT = "a-project-in-a-folder-with-a-very-long-name-and-nowhere-to-break-it";
 const PROJECTS = [aProject("lark"), aProject("fern"), aProject(LONG_PROJECT), noProject()];
 
-const Board = (props: Omit<TaskBoardProps, "now" | "projects">) => (
-  <TaskBoard {...props} projects={PROJECTS} now={NOW} />
-);
+const WAYS = [
+  "The rail keeps its width",
+  "Import: drop a whole folder",
+  "Export one page as text",
+  "Search finds a word in a heading",
+  "The clock follows the time zone",
+  "Sync tells two edits of one line apart, whichever window made them first",
+];
 
-/** A task in every section, of two projects, one held by an agent the fleet doesn't list. */
+/** As many tasks as a project has after a year: `done` finished, and a tenth as many put off. */
+const many = (done: number): Stood => ({
+  ...TASKS,
+  putOff: Array.from({ length: done / 10 }, (_, n) =>
+    titled(
+      WAYS[n % WAYS.length] ?? "",
+      availableTask(String(3000 + n), { project: "lark", createdAt: ago(86_400 * (n + 9)) }),
+    ),
+  ),
+  finished: Array.from({ length: done }, (_, n) =>
+    titled(
+      WAYS[(n * 5) % WAYS.length] ?? "",
+      finishedTask(String(done - n), {
+        project: n % 3 === 0 ? "fern" : "lark",
+        outcome: n % 13 === 12 ? "cancelled" : "done",
+        finishedAt: ago(7200 * (n + 1)),
+      }),
+    ),
+  ),
+});
+
+type BoardProps = Pick<TaskBoardProps, "agents" | "project" | "children"> & {
+  tasks?: Stood;
+  /** Every task is drawn, not what goes on now. */
+  isAll?: boolean;
+  narrowed?: Partial<Narrowed>;
+  projects?: TaskBoardProps["projects"];
+};
+
+const noMore = () => undefined;
+
+function Board({ tasks, isAll = false, narrowed, projects = PROJECTS, ...props }: BoardProps) {
+  const choices = { ...useBoardChoices(), isAll, ...narrowed };
+  const read = useMemo(() => tasks && readLists(tasks, isAll), [tasks, isAll]);
+  return (
+    <TaskBoard
+      {...props}
+      choices={choices}
+      lists={read && { read, readMore: noMore }}
+      projects={projects}
+      now={NOW}
+    />
+  );
+}
+
+/** What goes on now of two projects, one task held by an agent the fleet doesn't list. */
 export const Full = () => <Board tasks={TASKS} agents={AGENTS} />;
 
-/** Started in the project the rail is at. */
-export const StartsInProject = () => <Board tasks={TASKS} agents={AGENTS} startsIn="proj-lark" />;
-
-/** The backlog, drawn after the tasks that are ready and those that wait. */
-export const Backlog = () => (
-  <Pressed names={["Show 2 more in the backlog"]}>
-    <Board tasks={TASKS} agents={AGENTS} />
-  </Pressed>
+/** One project's tasks alone. */
+export const InProject = () => (
+  <Board
+    tasks={{ available: TASKS.available?.slice(2) ?? [], held: TASKS.held?.slice(0, 3) ?? [] }}
+    agents={AGENTS}
+    project="proj-lark"
+  />
 );
+
+const YEAR = many(1200);
+
+/** What a project of many tasks opens with: the five done last, and the way to the rest. */
+export const Many = () => <Board tasks={YEAR} agents={AGENTS} />;
+
+/** Every task of many, the first hundred of each state. */
+export const ManyAll = () => <Board tasks={YEAR} isAll agents={AGENTS} />;
+
+/** Ten times as many. */
+const TEN_YEARS = many(12_000);
+export const ManyMoreAll = () => <Board tasks={TEN_YEARS} isAll agents={AGENTS} />;
+
+/** Narrowed to one state and a time. */
+export const Narrow = () => (
+  <Board
+    tasks={{ putOff: TASKS.putOff ?? [] }}
+    isAll
+    narrowed={{ state: "putOff", when: "month" }}
+    agents={AGENTS}
+  />
+);
+
+/** The page after those drawn couldn't be read. */
+export const RestFailed = () => {
+  const { key, lists } = readLists({ finished: TASKS.finished?.slice(0, 1) ?? [] }, true);
+  const done = lists.get("done");
+  const more = { why: "couldn't reach the daemon" };
+  const cut = done && { ...done, count: 1200, next: "1", more };
+  return (
+    <TaskBoard
+      choices={useBoardChoices()}
+      lists={{
+        read: { key, lists: cut === undefined ? lists : new Map(lists).set("done", cut) },
+        readMore: noMore,
+      }}
+      projects={PROJECTS}
+      now={NOW}
+    />
+  );
+};
 
 /** Tasks with links: more than a row shows, a long label, and one shown by its address. */
 export const Links = () => (
   <Board
-    tasks={taskLists({
+    tasks={{
       held: [
         linked(
           titled("Move the sync tables to the new schema", heldTask("1", ["lark-3"])),
@@ -146,18 +238,18 @@ export const Links = () => (
           pullChip(419, "merged", "positive"),
         ]),
       ],
-    })}
+    }}
     agents={AGENTS}
   />
 );
 
-/** No task in any section. */
-export const Empty = () => <Board tasks={taskLists()} agents={[]} />;
+/** No task at all. */
+export const Empty = () => <Board tasks={{}} agents={[]} />;
 
 /** Subtasks under their parent. */
 export const Subtasks = () => (
   <Board
-    tasks={taskLists({
+    tasks={{
       held: [
         titled("The rail keeps its width", heldTask("1", ["lark-rev"])),
         titled("Sync works offline", heldTask("2", ["LK-202"])),
@@ -168,27 +260,21 @@ export const Subtasks = () => (
         titled("Move the sync tables", { ...heldTask("4", ["LK-201"]), parentTaskId: "2" }),
         titled("Try it on a copy of staging", { ...heldTask("5", ["LK-201"]), parentTaskId: "4" }),
       ],
-    })}
-    agents={AGENTS}
-  />
-);
-
-/** Every task in one project: no switch, and no project on the rows. */
-export const OneProject = () => (
-  <Board
-    tasks={{
-      ...TASKS,
-      held: TASKS.held.slice(0, 3),
-      heldCount: 3,
-      available: [],
-      putOff: [],
-      finished: [],
     }}
     agents={AGENTS}
   />
 );
 
-const LONG: TaskLists = taskLists({
+/** One project: no switch, and no project on the rows. */
+export const OneProject = () => (
+  <Board
+    tasks={{ held: TASKS.held?.slice(0, 3) ?? [] }}
+    projects={PROJECTS.slice(0, 1)}
+    agents={AGENTS}
+  />
+);
+
+const LONG: Stood = {
   held: [
     titled(
       "Reconnect after the daemon restarts without losing the scrollback of a terminal that nobody is looking at",
@@ -196,7 +282,7 @@ const LONG: TaskLists = taskLists({
     ),
   ],
   available: [titled("x".repeat(200), availableTask("2", { project: "lark" }))],
-});
+};
 
 /** Titles, a name and a project longer than their row. */
 export const LongWords = () => (
@@ -211,14 +297,6 @@ export const LongWords = () => (
   />
 );
 
-/** Lists the view cut short. */
-export const CutShort = () => (
-  <Board
-    tasks={{ ...TASKS, heldCount: 140, availableCount: 212, putOffCount: 70, finishedCount: 75 }}
-    agents={AGENTS}
-  />
-);
-
 /** Before the tasks and the fleet are read. */
 export const Loading = () => (
   <Board>
@@ -228,7 +306,7 @@ export const Loading = () => (
 
 /** The tasks read, the fleet not: no agent has a name, under what went wrong. */
 export const FleetFailed = () => (
-  <TaskBoard tasks={TASKS} projects={[]} now={NOW}>
+  <Board tasks={TASKS} projects={[]}>
     <ErrorState message="Couldn't read the fleet: this view is too large for the daemon to send" />
-  </TaskBoard>
+  </Board>
 );

@@ -16,7 +16,7 @@ import type {
   TaskWait,
 } from "../../subjects/task.ts";
 import { ago } from "../fleet/fleet.fixture.ts";
-import type { TaskAgent, TaskLists } from "./sections.ts";
+import type { TaskAgent } from "./sections.ts";
 import type { ReadTask, TaskPageAgent } from "./TaskPage.tsx";
 
 /** An agent that has its id for a name, or what `over` makes of it. */
@@ -93,22 +93,6 @@ export const pullChip = (number: number, text: string, tone: Tone): LinkChip => 
   name: pullName(number),
   label: { text, tone },
 });
-
-/** The view's lists, each counted as it is long, or what `over` makes of them. */
-export function taskLists(over: Partial<TaskLists> = {}): TaskLists {
-  const { held = [], available = [], putOff = [], finished = [] } = over;
-  return {
-    held,
-    available,
-    putOff,
-    finished,
-    heldCount: held.length,
-    availableCount: available.length,
-    putOffCount: putOff.length,
-    finishedCount: finished.length,
-    ...over,
-  };
-}
 
 /** An open task that is available, with a brief of two lines, or what `over` makes of it. */
 export function readTask(
