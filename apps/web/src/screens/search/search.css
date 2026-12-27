@@ -33,10 +33,10 @@
   text-decoration: none;
 }
 
-/* Under the name, beside the number. */
+/* Under the name, beside the number's column. */
 @media (width >= 600px) {
-  .search-result[data-numbered="true"] > .search-place {
-    padding-inline-start: calc(68px + 2 * var(--space-12));
+  .search-place {
+    padding-inline-start: var(--task-title-start);
   }
 }
 

@@ -23,7 +23,7 @@ export function ResultRow({ result, find, now, isNamed }: ResultRowProps) {
   const facts = factsOf(result, isNamed);
   const title = <Marked text={task?.title ?? folderName(result)} find={find} />;
   return (
-    <div className="search-result" data-numbered={task !== null && task.shortId !== null}>
+    <div className="search-result">
       <div className="task-row">
         {task?.shortId && <span className="task-row-id">{task.shortId}</span>}
         {page === undefined ? (
