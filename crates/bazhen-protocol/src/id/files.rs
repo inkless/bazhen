@@ -1311,6 +1311,42 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/RuntimeReportState.json"),
     ),
     (
+        "Search.json",
+        include_str!("../../../../packages/protocol/schema/Search.json"),
+    ),
+    (
+        "SearchCounts.json",
+        include_str!("../../../../packages/protocol/schema/SearchCounts.json"),
+    ),
+    (
+        "SearchElsewhere.json",
+        include_str!("../../../../packages/protocol/schema/SearchElsewhere.json"),
+    ),
+    (
+        "SearchFile.json",
+        include_str!("../../../../packages/protocol/schema/SearchFile.json"),
+    ),
+    (
+        "SearchHit.json",
+        include_str!("../../../../packages/protocol/schema/SearchHit.json"),
+    ),
+    (
+        "SearchPart.json",
+        include_str!("../../../../packages/protocol/schema/SearchPart.json"),
+    ),
+    (
+        "SearchResult.json",
+        include_str!("../../../../packages/protocol/schema/SearchResult.json"),
+    ),
+    (
+        "SearchStands.json",
+        include_str!("../../../../packages/protocol/schema/SearchStands.json"),
+    ),
+    (
+        "SearchTask.json",
+        include_str!("../../../../packages/protocol/schema/SearchTask.json"),
+    ),
+    (
         "SendMessageRequest.json",
         include_str!("../../../../packages/protocol/schema/SendMessageRequest.json"),
     ),

@@ -72,6 +72,10 @@ pub(crate) fn routes(core: RouteCore) -> Routes {
             "/notebook/{*path}",
             get(crate::notebook_file::file).with_state(core.clone()),
         )
+        .both(
+            "/search",
+            get(crate::search::search).with_state(core.clone()),
+        )
         .both("/escalations", post(escalate).with_state(core.clone()))
         .both(
             "/escalations/{id}/withdraw",

@@ -1,0 +1,1028 @@
+[
+  {
+    "name": "what some words find, in each part",
+    "parsed": {
+      "counts": {
+        "apart": 1,
+        "fileName": 1,
+        "heading": 1,
+        "name": 1,
+        "number": 1,
+        "text": 1
+      },
+      "elsewhere": [
+        {
+          "count": 3,
+          "project": "gorse"
+        },
+        {
+          "count": 1,
+          "project": null
+        }
+      ],
+      "leftOut": 12,
+      "more": true,
+      "next": "[\"fileName\",false,\"\",\"task_01900000000070008000000000000001\"]",
+      "outOfTime": true,
+      "results": [
+        {
+          "at": "2026-12-25T10:00:00.000Z",
+          "below": "tasks/LK-214",
+          "fileCount": 2,
+          "files": [],
+          "hit": null,
+          "pages": 0,
+          "part": "number",
+          "places": 0,
+          "project": "larkspur",
+          "task": {
+            "id": "task_01900000000070008000000000000001",
+            "shortId": "LK-214",
+            "stands": "held",
+            "title": "Let people sort the list"
+          }
+        },
+        {
+          "at": "2026-12-25T10:00:00.000Z",
+          "below": "tasks/LK-214",
+          "fileCount": 1,
+          "files": [],
+          "hit": {
+            "file": null,
+            "line": "Sort the list by what was changed last.",
+            "under": null
+          },
+          "pages": 0,
+          "part": "name",
+          "places": 1,
+          "project": "larkspur",
+          "task": {
+            "id": "task_01900000000070008000000000000001",
+            "shortId": "LK-214",
+            "stands": "available",
+            "title": "Let people sort the list"
+          }
+        },
+        {
+          "at": "2026-12-25T10:00:00.000Z",
+          "below": "tasks/LK-214",
+          "fileCount": 4,
+          "files": [],
+          "hit": {
+            "file": {
+              "address": "projects/larkspur/tasks/LK-214/plan.md",
+              "kept": false,
+              "modifiedAt": "2026-12-25T10:00:00.000Z",
+              "path": "plan.md",
+              "says": null
+            },
+            "line": "How the list is sorted",
+            "under": null
+          },
+          "pages": 2,
+          "part": "heading",
+          "places": 3,
+          "project": "larkspur",
+          "task": {
+            "id": "task_01900000000070008000000000000001",
+            "shortId": "LK-214",
+            "stands": "put_off",
+            "title": "Let people sort the list"
+          }
+        },
+        {
+          "at": "2026-12-25T10:00:00.000Z",
+          "below": "notes/ada",
+          "fileCount": 1,
+          "files": [],
+          "hit": {
+            "file": {
+              "address": "projects/larkspur/tasks/LK-214/order.html",
+              "kept": false,
+              "modifiedAt": "2026-12-25T10:00:00.000Z",
+              "path": "order.html",
+              "says": "How the order is kept"
+            },
+            "line": "The list is sorted by its names.",
+            "under": "The order"
+          },
+          "pages": 1,
+          "part": "text",
+          "places": 1,
+          "project": null,
+          "task": null
+        },
+        {
+          "at": "2026-12-25T10:00:00.000Z",
+          "below": "tasks/LK-214",
+          "fileCount": 1,
+          "files": [],
+          "hit": {
+            "file": {
+              "address": "projects/larkspur/tasks/LK-214/plan.md",
+              "kept": false,
+              "modifiedAt": "2026-12-25T10:00:00.000Z",
+              "path": "plan.md",
+              "says": null
+            },
+            "line": "The list is long.",
+            "under": null
+          },
+          "pages": 1,
+          "part": "apart",
+          "places": 0,
+          "project": "larkspur",
+          "task": {
+            "id": "task_01900000000070008000000000000001",
+            "shortId": "LK-214",
+            "stands": "done",
+            "title": "Let people sort the list"
+          }
+        },
+        {
+          "at": null,
+          "below": "",
+          "fileCount": 1,
+          "files": [],
+          "hit": {
+            "file": {
+              "address": "projects/larkspur/tasks/LK-214/sorted-list.png",
+              "kept": false,
+              "modifiedAt": "2026-12-25T10:00:00.000Z",
+              "path": "sorted-list.png",
+              "says": null
+            },
+            "line": null,
+            "under": null
+          },
+          "pages": 0,
+          "part": "fileName",
+          "places": 0,
+          "project": null,
+          "task": {
+            "id": "task_01900000000070008000000000000001",
+            "shortId": null,
+            "stands": "cancelled",
+            "title": "Let people sort the list"
+          }
+        }
+      ]
+    },
+    "wire": {
+      "counts": {
+        "apart": 1,
+        "fileName": 1,
+        "heading": 1,
+        "name": 1,
+        "number": 1,
+        "text": 1
+      },
+      "elsewhere": [
+        {
+          "count": 3,
+          "project": "gorse"
+        },
+        {
+          "count": 1,
+          "project": null
+        }
+      ],
+      "leftOut": 12,
+      "more": true,
+      "next": "[\"fileName\",false,\"\",\"task_01900000000070008000000000000001\"]",
+      "outOfTime": true,
+      "results": [
+        {
+          "at": "2026-12-25T10:00:00.000Z",
+          "below": "tasks/LK-214",
+          "fileCount": 2,
+          "files": [],
+          "hit": null,
+          "pages": 0,
+          "part": "number",
+          "places": 0,
+          "project": "larkspur",
+          "task": {
+            "id": "task_01900000000070008000000000000001",
+            "shortId": "LK-214",
+            "stands": "held",
+            "title": "Let people sort the list"
+          }
+        },
+        {
+          "at": "2026-12-25T10:00:00.000Z",
+          "below": "tasks/LK-214",
+          "fileCount": 1,
+          "files": [],
+          "hit": {
+            "file": null,
+            "line": "Sort the list by what was changed last.",
+            "under": null
+          },
+          "pages": 0,
+          "part": "name",
+          "places": 1,
+          "project": "larkspur",
+          "task": {
+            "id": "task_01900000000070008000000000000001",
+            "shortId": "LK-214",
+            "stands": "available",
+            "title": "Let people sort the list"
+          }
+        },
+        {
+          "at": "2026-12-25T10:00:00.000Z",
+          "below": "tasks/LK-214",
+          "fileCount": 4,
+          "files": [],
+          "hit": {
+            "file": {
+              "address": "projects/larkspur/tasks/LK-214/plan.md",
+              "kept": false,
+              "modifiedAt": "2026-12-25T10:00:00.000Z",
+              "path": "plan.md",
+              "says": null
+            },
+            "line": "How the list is sorted",
+            "under": null
+          },
+          "pages": 2,
+          "part": "heading",
+          "places": 3,
+          "project": "larkspur",
+          "task": {
+            "id": "task_01900000000070008000000000000001",
+            "shortId": "LK-214",
+            "stands": "put_off",
+            "title": "Let people sort the list"
+          }
+        },
+        {
+          "at": "2026-12-25T10:00:00.000Z",
+          "below": "notes/ada",
+          "fileCount": 1,
+          "files": [],
+          "hit": {
+            "file": {
+              "address": "projects/larkspur/tasks/LK-214/order.html",
+              "kept": false,
+              "modifiedAt": "2026-12-25T10:00:00.000Z",
+              "path": "order.html",
+              "says": "How the order is kept"
+            },
+            "line": "The list is sorted by its names.",
+            "under": "The order"
+          },
+          "pages": 1,
+          "part": "text",
+          "places": 1,
+          "project": null,
+          "task": null
+        },
+        {
+          "at": "2026-12-25T10:00:00.000Z",
+          "below": "tasks/LK-214",
+          "fileCount": 1,
+          "files": [],
+          "hit": {
+            "file": {
+              "address": "projects/larkspur/tasks/LK-214/plan.md",
+              "kept": false,
+              "modifiedAt": "2026-12-25T10:00:00.000Z",
+              "path": "plan.md",
+              "says": null
+            },
+            "line": "The list is long.",
+            "under": null
+          },
+          "pages": 1,
+          "part": "apart",
+          "places": 0,
+          "project": "larkspur",
+          "task": {
+            "id": "task_01900000000070008000000000000001",
+            "shortId": "LK-214",
+            "stands": "done",
+            "title": "Let people sort the list"
+          }
+        },
+        {
+          "at": null,
+          "below": "",
+          "fileCount": 1,
+          "files": [],
+          "hit": {
+            "file": {
+              "address": "projects/larkspur/tasks/LK-214/sorted-list.png",
+              "kept": false,
+              "modifiedAt": "2026-12-25T10:00:00.000Z",
+              "path": "sorted-list.png",
+              "says": null
+            },
+            "line": null,
+            "under": null
+          },
+          "pages": 0,
+          "part": "fileName",
+          "places": 0,
+          "project": null,
+          "task": {
+            "id": "task_01900000000070008000000000000001",
+            "shortId": null,
+            "stands": "cancelled",
+            "title": "Let people sort the list"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "what was written last, no words asked for",
+    "parsed": {
+      "counts": {
+        "apart": 0,
+        "fileName": 0,
+        "heading": 0,
+        "name": 0,
+        "number": 0,
+        "text": 1
+      },
+      "elsewhere": [],
+      "leftOut": 0,
+      "more": false,
+      "next": null,
+      "outOfTime": false,
+      "results": [
+        {
+          "at": "2026-12-25T10:00:00.000Z",
+          "below": "tasks/LK-214",
+          "fileCount": 2,
+          "files": [
+            {
+              "address": "projects/larkspur/tasks/LK-214/plan.md",
+              "kept": false,
+              "modifiedAt": "2026-12-25T10:00:00.000Z",
+              "path": "plan.md",
+              "says": null
+            },
+            {
+              "address": "projects/larkspur/tasks/LK-214/files/order.html",
+              "kept": false,
+              "modifiedAt": "2026-12-25T10:00:00.000Z",
+              "path": "files/order.html",
+              "says": "How the order is kept"
+            }
+          ],
+          "hit": null,
+          "pages": 0,
+          "part": "text",
+          "places": 0,
+          "project": "larkspur",
+          "task": {
+            "id": "task_01900000000070008000000000000001",
+            "shortId": "LK-214",
+            "stands": "held",
+            "title": "Let people sort the list"
+          }
+        }
+      ]
+    },
+    "wire": {
+      "counts": {
+        "apart": 0,
+        "fileName": 0,
+        "heading": 0,
+        "name": 0,
+        "number": 0,
+        "text": 1
+      },
+      "elsewhere": [],
+      "leftOut": 0,
+      "more": false,
+      "next": null,
+      "outOfTime": false,
+      "results": [
+        {
+          "at": "2026-12-25T10:00:00.000Z",
+          "below": "tasks/LK-214",
+          "fileCount": 2,
+          "files": [
+            {
+              "address": "projects/larkspur/tasks/LK-214/plan.md",
+              "kept": false,
+              "modifiedAt": "2026-12-25T10:00:00.000Z",
+              "path": "plan.md",
+              "says": null
+            },
+            {
+              "address": "projects/larkspur/tasks/LK-214/files/order.html",
+              "kept": false,
+              "modifiedAt": "2026-12-25T10:00:00.000Z",
+              "path": "files/order.html",
+              "says": "How the order is kept"
+            }
+          ],
+          "hit": null,
+          "pages": 0,
+          "part": "text",
+          "places": 0,
+          "project": "larkspur",
+          "task": {
+            "id": "task_01900000000070008000000000000001",
+            "shortId": "LK-214",
+            "stands": "held",
+            "title": "Let people sort the list"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "what some words find, with a field no version defines in each of its objects",
+    "parsed": {
+      "counts": {
+        "apart": 1,
+        "fileName": 1,
+        "heading": 1,
+        "name": 1,
+        "number": 1,
+        "text": 1
+      },
+      "elsewhere": [
+        {
+          "count": 3,
+          "project": "gorse"
+        },
+        {
+          "count": 1,
+          "project": null
+        }
+      ],
+      "leftOut": 12,
+      "more": true,
+      "next": "[\"fileName\",false,\"\",\"task_01900000000070008000000000000001\"]",
+      "outOfTime": true,
+      "results": [
+        {
+          "at": "2026-12-25T10:00:00.000Z",
+          "below": "tasks/LK-214",
+          "fileCount": 2,
+          "files": [],
+          "hit": null,
+          "pages": 0,
+          "part": "number",
+          "places": 0,
+          "project": "larkspur",
+          "task": {
+            "id": "task_01900000000070008000000000000001",
+            "shortId": "LK-214",
+            "stands": "held",
+            "title": "Let people sort the list"
+          }
+        },
+        {
+          "at": "2026-12-25T10:00:00.000Z",
+          "below": "tasks/LK-214",
+          "fileCount": 1,
+          "files": [],
+          "hit": {
+            "file": null,
+            "line": "Sort the list by what was changed last.",
+            "under": null
+          },
+          "pages": 0,
+          "part": "name",
+          "places": 1,
+          "project": "larkspur",
+          "task": {
+            "id": "task_01900000000070008000000000000001",
+            "shortId": "LK-214",
+            "stands": "available",
+            "title": "Let people sort the list"
+          }
+        },
+        {
+          "at": "2026-12-25T10:00:00.000Z",
+          "below": "tasks/LK-214",
+          "fileCount": 4,
+          "files": [],
+          "hit": {
+            "file": {
+              "address": "projects/larkspur/tasks/LK-214/plan.md",
+              "kept": false,
+              "modifiedAt": "2026-12-25T10:00:00.000Z",
+              "path": "plan.md",
+              "says": null
+            },
+            "line": "How the list is sorted",
+            "under": null
+          },
+          "pages": 2,
+          "part": "heading",
+          "places": 3,
+          "project": "larkspur",
+          "task": {
+            "id": "task_01900000000070008000000000000001",
+            "shortId": "LK-214",
+            "stands": "put_off",
+            "title": "Let people sort the list"
+          }
+        },
+        {
+          "at": "2026-12-25T10:00:00.000Z",
+          "below": "notes/ada",
+          "fileCount": 1,
+          "files": [],
+          "hit": {
+            "file": {
+              "address": "projects/larkspur/tasks/LK-214/order.html",
+              "kept": false,
+              "modifiedAt": "2026-12-25T10:00:00.000Z",
+              "path": "order.html",
+              "says": "How the order is kept"
+            },
+            "line": "The list is sorted by its names.",
+            "under": "The order"
+          },
+          "pages": 1,
+          "part": "text",
+          "places": 1,
+          "project": null,
+          "task": null
+        },
+        {
+          "at": "2026-12-25T10:00:00.000Z",
+          "below": "tasks/LK-214",
+          "fileCount": 1,
+          "files": [],
+          "hit": {
+            "file": {
+              "address": "projects/larkspur/tasks/LK-214/plan.md",
+              "kept": false,
+              "modifiedAt": "2026-12-25T10:00:00.000Z",
+              "path": "plan.md",
+              "says": null
+            },
+            "line": "The list is long.",
+            "under": null
+          },
+          "pages": 1,
+          "part": "apart",
+          "places": 0,
+          "project": "larkspur",
+          "task": {
+            "id": "task_01900000000070008000000000000001",
+            "shortId": "LK-214",
+            "stands": "done",
+            "title": "Let people sort the list"
+          }
+        },
+        {
+          "at": null,
+          "below": "",
+          "fileCount": 1,
+          "files": [],
+          "hit": {
+            "file": {
+              "address": "projects/larkspur/tasks/LK-214/sorted-list.png",
+              "kept": false,
+              "modifiedAt": "2026-12-25T10:00:00.000Z",
+              "path": "sorted-list.png",
+              "says": null
+            },
+            "line": null,
+            "under": null
+          },
+          "pages": 0,
+          "part": "fileName",
+          "places": 0,
+          "project": null,
+          "task": {
+            "id": "task_01900000000070008000000000000001",
+            "shortId": null,
+            "stands": "cancelled",
+            "title": "Let people sort the list"
+          }
+        }
+      ]
+    },
+    "wire": {
+      "counts": {
+        "apart": 1,
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        },
+        "fileName": 1,
+        "heading": 1,
+        "name": 1,
+        "number": 1,
+        "text": 1
+      },
+      "elsewhere": [
+        {
+          "count": 3,
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          },
+          "project": "gorse"
+        },
+        {
+          "count": 1,
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          },
+          "project": null
+        }
+      ],
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      },
+      "leftOut": 12,
+      "more": true,
+      "next": "[\"fileName\",false,\"\",\"task_01900000000070008000000000000001\"]",
+      "outOfTime": true,
+      "results": [
+        {
+          "at": "2026-12-25T10:00:00.000Z",
+          "below": "tasks/LK-214",
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          },
+          "fileCount": 2,
+          "files": [],
+          "hit": null,
+          "pages": 0,
+          "part": "number",
+          "places": 0,
+          "project": "larkspur",
+          "task": {
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            },
+            "id": "task_01900000000070008000000000000001",
+            "shortId": "LK-214",
+            "stands": "held",
+            "title": "Let people sort the list"
+          }
+        },
+        {
+          "at": "2026-12-25T10:00:00.000Z",
+          "below": "tasks/LK-214",
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          },
+          "fileCount": 1,
+          "files": [],
+          "hit": {
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            },
+            "file": null,
+            "line": "Sort the list by what was changed last.",
+            "under": null
+          },
+          "pages": 0,
+          "part": "name",
+          "places": 1,
+          "project": "larkspur",
+          "task": {
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            },
+            "id": "task_01900000000070008000000000000001",
+            "shortId": "LK-214",
+            "stands": "available",
+            "title": "Let people sort the list"
+          }
+        },
+        {
+          "at": "2026-12-25T10:00:00.000Z",
+          "below": "tasks/LK-214",
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          },
+          "fileCount": 4,
+          "files": [],
+          "hit": {
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            },
+            "file": {
+              "address": "projects/larkspur/tasks/LK-214/plan.md",
+              "fieldFromANewerDaemon": {
+                "any": [
+                  1
+                ]
+              },
+              "kept": false,
+              "modifiedAt": "2026-12-25T10:00:00.000Z",
+              "path": "plan.md",
+              "says": null
+            },
+            "line": "How the list is sorted",
+            "under": null
+          },
+          "pages": 2,
+          "part": "heading",
+          "places": 3,
+          "project": "larkspur",
+          "task": {
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            },
+            "id": "task_01900000000070008000000000000001",
+            "shortId": "LK-214",
+            "stands": "put_off",
+            "title": "Let people sort the list"
+          }
+        },
+        {
+          "at": "2026-12-25T10:00:00.000Z",
+          "below": "notes/ada",
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          },
+          "fileCount": 1,
+          "files": [],
+          "hit": {
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            },
+            "file": {
+              "address": "projects/larkspur/tasks/LK-214/order.html",
+              "fieldFromANewerDaemon": {
+                "any": [
+                  1
+                ]
+              },
+              "kept": false,
+              "modifiedAt": "2026-12-25T10:00:00.000Z",
+              "path": "order.html",
+              "says": "How the order is kept"
+            },
+            "line": "The list is sorted by its names.",
+            "under": "The order"
+          },
+          "pages": 1,
+          "part": "text",
+          "places": 1,
+          "project": null,
+          "task": null
+        },
+        {
+          "at": "2026-12-25T10:00:00.000Z",
+          "below": "tasks/LK-214",
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          },
+          "fileCount": 1,
+          "files": [],
+          "hit": {
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            },
+            "file": {
+              "address": "projects/larkspur/tasks/LK-214/plan.md",
+              "fieldFromANewerDaemon": {
+                "any": [
+                  1
+                ]
+              },
+              "kept": false,
+              "modifiedAt": "2026-12-25T10:00:00.000Z",
+              "path": "plan.md",
+              "says": null
+            },
+            "line": "The list is long.",
+            "under": null
+          },
+          "pages": 1,
+          "part": "apart",
+          "places": 0,
+          "project": "larkspur",
+          "task": {
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            },
+            "id": "task_01900000000070008000000000000001",
+            "shortId": "LK-214",
+            "stands": "done",
+            "title": "Let people sort the list"
+          }
+        },
+        {
+          "at": null,
+          "below": "",
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          },
+          "fileCount": 1,
+          "files": [],
+          "hit": {
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            },
+            "file": {
+              "address": "projects/larkspur/tasks/LK-214/sorted-list.png",
+              "fieldFromANewerDaemon": {
+                "any": [
+                  1
+                ]
+              },
+              "kept": false,
+              "modifiedAt": "2026-12-25T10:00:00.000Z",
+              "path": "sorted-list.png",
+              "says": null
+            },
+            "line": null,
+            "under": null
+          },
+          "pages": 0,
+          "part": "fileName",
+          "places": 0,
+          "project": null,
+          "task": {
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            },
+            "id": "task_01900000000070008000000000000001",
+            "shortId": null,
+            "stands": "cancelled",
+            "title": "Let people sort the list"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "what was written last, with a field no version defines in each of its objects",
+    "parsed": {
+      "counts": {
+        "apart": 0,
+        "fileName": 0,
+        "heading": 0,
+        "name": 0,
+        "number": 0,
+        "text": 1
+      },
+      "elsewhere": [],
+      "leftOut": 0,
+      "more": false,
+      "next": null,
+      "outOfTime": false,
+      "results": [
+        {
+          "at": "2026-12-25T10:00:00.000Z",
+          "below": "tasks/LK-214",
+          "fileCount": 2,
+          "files": [
+            {
+              "address": "projects/larkspur/tasks/LK-214/plan.md",
+              "kept": false,
+              "modifiedAt": "2026-12-25T10:00:00.000Z",
+              "path": "plan.md",
+              "says": null
+            },
+            {
+              "address": "projects/larkspur/tasks/LK-214/files/order.html",
+              "kept": false,
+              "modifiedAt": "2026-12-25T10:00:00.000Z",
+              "path": "files/order.html",
+              "says": "How the order is kept"
+            }
+          ],
+          "hit": null,
+          "pages": 0,
+          "part": "text",
+          "places": 0,
+          "project": "larkspur",
+          "task": {
+            "id": "task_01900000000070008000000000000001",
+            "shortId": "LK-214",
+            "stands": "held",
+            "title": "Let people sort the list"
+          }
+        }
+      ]
+    },
+    "wire": {
+      "counts": {
+        "apart": 0,
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        },
+        "fileName": 0,
+        "heading": 0,
+        "name": 0,
+        "number": 0,
+        "text": 1
+      },
+      "elsewhere": [],
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      },
+      "leftOut": 0,
+      "more": false,
+      "next": null,
+      "outOfTime": false,
+      "results": [
+        {
+          "at": "2026-12-25T10:00:00.000Z",
+          "below": "tasks/LK-214",
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          },
+          "fileCount": 2,
+          "files": [
+            {
+              "address": "projects/larkspur/tasks/LK-214/plan.md",
+              "fieldFromANewerDaemon": {
+                "any": [
+                  1
+                ]
+              },
+              "kept": false,
+              "modifiedAt": "2026-12-25T10:00:00.000Z",
+              "path": "plan.md",
+              "says": null
+            },
+            {
+              "address": "projects/larkspur/tasks/LK-214/files/order.html",
+              "fieldFromANewerDaemon": {
+                "any": [
+                  1
+                ]
+              },
+              "kept": false,
+              "modifiedAt": "2026-12-25T10:00:00.000Z",
+              "path": "files/order.html",
+              "says": "How the order is kept"
+            }
+          ],
+          "hit": null,
+          "pages": 0,
+          "part": "text",
+          "places": 0,
+          "project": "larkspur",
+          "task": {
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            },
+            "id": "task_01900000000070008000000000000001",
+            "shortId": "LK-214",
+            "stands": "held",
+            "title": "Let people sort the list"
+          }
+        }
+      ]
+    }
+  }
+]

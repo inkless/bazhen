@@ -23,6 +23,7 @@ mod notebook_file;
 mod projects;
 mod reopen;
 mod routes;
+mod search;
 mod set;
 mod short_ids;
 mod start;

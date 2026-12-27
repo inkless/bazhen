@@ -8,7 +8,7 @@ use super::set::set_as;
 use super::*;
 use crate::views::{FIND_MAX_CHARS, TASKS_PAGE};
 
-fn encoded(text: &str) -> String {
+pub(super) fn encoded(text: &str) -> String {
     text.bytes().fold(String::new(), |mut all, byte| {
         write!(all, "%{byte:02X}").unwrap();
         all

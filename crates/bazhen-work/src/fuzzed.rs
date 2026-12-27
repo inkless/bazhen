@@ -83,6 +83,21 @@ fn words(name: Option<String>, labels: Option<Vec<GivenLabel>>) -> Vec<String> {
     name.into_iter().chain(labels).collect()
 }
 
+/// A file's page as a search reads it: its lines, which of them are its headings, and what it calls
+/// itself.
+#[derive(Debug)]
+pub struct Page {
+    pub lines: Vec<String>,
+    pub headings: Vec<usize>,
+    pub title: Option<String>,
+}
+
+/// What a file named `name` that holds `text` says to a search, and the line that search shows of it
+/// for `find`, should it have the words.
+pub fn searched(name: &str, text: &str, find: &str) -> (Page, Option<String>) {
+    crate::search::searched(name, text, find)
+}
+
 /// What a body asks of the projects: its idempotency key and, for one that makes a project, the
 /// project's name.
 #[derive(Debug)]

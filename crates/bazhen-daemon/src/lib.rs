@@ -53,6 +53,7 @@ mod probe;
 mod program_routes;
 mod programs;
 mod readiness;
+mod reading;
 #[cfg(test)]
 mod redaction;
 mod reminders;

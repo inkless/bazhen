@@ -22,6 +22,7 @@ mod notebook_file;
 mod presets;
 mod projects;
 mod reminders;
+mod search;
 mod starts_in;
 mod state;
 mod store;
@@ -43,6 +44,11 @@ pub use projects::{
     ChangeProjectFolderRequest, ChooseProjectPrefixRequest, CreateProjectRequest,
     ForgetProjectRequest, MoveProjectRequest, PROJECT_FOLDER_MAX_BYTES, PROJECT_NAME_MAX_CHARS,
     Project, ProjectCommandResponse, ProjectId, SetProjectRequest, SetProjectWorktreesRequest,
+};
+pub use search::{
+    FileKind, SEARCH_FILES_SHOWN, SEARCH_FIND_MAX_CHARS, SEARCH_LINE_MAX_CHARS, SEARCH_PAGE,
+    Search, SearchCounts, SearchElsewhere, SearchFile, SearchHit, SearchPart, SearchResult,
+    SearchStands, SearchTask,
 };
 pub use task_verbs::link::{
     LINK_ADDRESS_MAX_CHARS, LINK_LABELS_MAX, LINK_WORDS_MAX_CHARS, LINKS_MAX, LinkTaskRequest,

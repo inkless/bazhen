@@ -728,6 +728,11 @@ lives in `$XDG_RUNTIME_DIR/bazhen` on Linux and `$TMPDIR/bazhen` on macOS, mode 
 plan and notes: `projects/<name>/tasks/<ID>/`, as `tasks/LK-214/`, or `tasks/<ID>/` in the notebook
 for a task in no project, whose folder moves to a project's once an agent of that project takes the
 task. `bazhen tasks show <task>` prints its path.
+`GET /v1/search?find=<words>`, for you and no agent, finds the tasks and folders that have every word in
+their name or in one of their files. It looks inside notes (`.md`), web pages and `.txt` files, and knows
+every other file by its name alone. It keeps no index: each search reads the files, for 3 seconds at
+most, and one that ran out of time answers what it found by then with `outOfTime` true and in `leftOut`
+how many files it didn't look in.
 `BAZHEN_PORT` overrides the daemon's port.
 `BAZHEN_WEB_PORT` names the web dev server's port, whose pages may act: the daemon admits their
 loopback origins (`http://127.0.0.1:<port>`, `http://localhost:<port>`) only when it is set, and

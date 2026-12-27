@@ -463,7 +463,7 @@ mod tests {
 
     use axum::Extension;
     use axum::body::Bytes;
-    use axum::extract::WebSocketUpgrade;
+    use axum::extract::{State, WebSocketUpgrade};
     use axum::routing::{get, post};
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::{TcpListener, TcpStream};
@@ -616,6 +616,40 @@ mod tests {
             tokio::time::timeout(Duration::from_secs(5), tracker.wait())
                 .await
                 .unwrap();
+        });
+    }
+
+    /// Never answers, and says on the channel once no one waits for the answer.
+    async fn unanswered(State(left): State<tokio::sync::mpsc::Sender<&'static str>>) {
+        let _left = Left(left.clone());
+        left.send("asked").await.unwrap();
+        std::future::pending::<()>().await;
+    }
+
+    struct Left(tokio::sync::mpsc::Sender<&'static str>);
+
+    impl Drop for Left {
+        fn drop(&mut self) {
+            let _ = self.0.try_send("left");
+        }
+    }
+
+    #[test]
+    fn drops_a_request_once_its_client_is_gone() {
+        runtime().block_on(async {
+            let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let address = listener.local_addr().unwrap();
+            let (left, mut told) = tokio::sync::mpsc::channel(2);
+            let router = Router::new().route("/", get(unanswered)).with_state(left);
+            let (stop, tracker) = (CancellationToken::new(), TaskTracker::new());
+            let serving = serve_on(listener, router, HTTP, stop, tracker.clone(), || {});
+            tracker.spawn(serving);
+            let mut client = TcpStream::connect(address).await.unwrap();
+            client.write_all(GET).await.unwrap();
+            assert_eq!(told.recv().await, Some("asked"));
+            drop(client);
+            let left = tokio::time::timeout(Duration::from_secs(5), told.recv()).await;
+            assert_eq!(left, Ok(Some("left")));
         });
     }
 

@@ -65,10 +65,11 @@ pub use crate::devices::whole;
 pub use crate::keep::When;
 use crate::keep::{Rule, copied_from};
 use crate::listing;
-pub use crate::listing::{Everything, Reach};
+pub use crate::listing::{Everything, Most, Reach};
 pub use crate::mail::{CLOSED_CALLER, GONE, MAIL_LIMIT, length};
 use crate::mail::{Queued, Sending};
 use crate::programs::{ProgramError, Programs};
+pub use crate::reading::{FileReader, Words};
 pub use crate::routes::path_id::PathId;
 use crate::routes::{Gate, Shared, Stop, http_router_with, socket_router_with};
 pub use crate::routes::{fail, fail_fields, internal};
@@ -687,11 +688,37 @@ impl Folders {
         whole: impl Fn(&Path) -> bool,
         first: &[&str],
     ) -> std::io::Result<Everything> {
+        self.everything_within(listing::EVERYTHING, whole, first, || true)
+    }
+
+    /// As [`Folders::everything`], but as much as `most` allows, and no further once `goes_on`, asked
+    /// before each folder, says no.
+    ///
+    /// # Errors
+    ///
+    /// As [`Folders::everything`]'s.
+    pub fn everything_within(
+        &self,
+        most: Most,
+        whole: impl Fn(&Path) -> bool,
+        first: &[&str],
+        goes_on: impl Fn() -> bool,
+    ) -> std::io::Result<Everything> {
         let Some((served, rules)) = self.served()? else {
             return Ok(Everything::default());
         };
         let now = std::time::SystemTime::now();
-        listing::everything(&served, whole, first, &rules, now)
+        listing::everything(most, &served, whole, first, &rules, now, goes_on)
+    }
+
+    /// What reads the files of the folder served; none where it isn't there, or no layer gives agents
+    /// a folder in it.
+    ///
+    /// # Errors
+    ///
+    /// The disk's own error.
+    pub fn reader(&self) -> std::io::Result<Option<FileReader>> {
+        Ok(self.served()?.map(|(served, _)| FileReader::of(served)))
     }
 
     /// The folder served, by its canonical path, and the rules old versions are kept by; none where
