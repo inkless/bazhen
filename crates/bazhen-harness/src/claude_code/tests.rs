@@ -492,7 +492,7 @@ fn takes_mail_and_turns_only_from_the_agents_own_session_and_activity_from_any_o
         (
             "Stop",
             r#"{"prompt_id":"p"}"#,
-            (vec![Owner, Owner, InSession, Any], Any),
+            (vec![Owner, Owner, InSession, InSession, Any], Any),
         ),
         (
             "UserPromptSubmit",
@@ -563,6 +563,10 @@ fn settles_a_turns_end_before_recording_the_idle_it_reports_and_holds_the_waiter
             Observed::TurnEnded {
                 prompt_id: Some("p-1".to_owned())
             },
+            Observed::SubagentsLeft {
+                running: Vec::new(),
+                others: true
+            },
             doing(ActivityValue::Idle),
             Observed::TurnOver,
         ]
@@ -572,7 +576,7 @@ fn settles_a_turns_end_before_recording_the_idle_it_reports_and_holds_the_waiter
             "StopFailure",
             r#"{"prompt_id":"p","error":"server_error"}"#
         ))
-        .get(2),
+        .get(3),
         Some(&Observed::Activity(HarnessActivity {
             value: ActivityValue::Failed,
             detail: Some("server_error".to_owned()),
@@ -1108,6 +1112,60 @@ fn reads_which_session_ran_a_hook_whether_a_subagent_did_and_an_absolute_transcr
             subagent: None
         })
     );
+}
+
+#[test]
+fn reads_which_subagents_a_turns_end_leaves_at_work_and_whether_more_may_be() {
+    let left = |event: &str, tasks: &str| {
+        let payload = format!(r#"{{"prompt_id":"p"{tasks}}}"#);
+        facts(&ingest(event, &payload))
+            .into_iter()
+            .find_map(|fact| match fact {
+                Observed::SubagentsLeft { running, others } => Some((running, others)),
+                _ => None,
+            })
+    };
+    let task = |kind: &str, id: &str| format!(r#"{{"id":"{id}","type":"{kind}"}}"#);
+    let listed = |tasks: &[String]| format!(r#","background_tasks":[{}]"#, tasks.join(","));
+    let stop = |tasks: &[String]| left("Stop", &listed(tasks));
+    let named =
+        |ids: &[&str], others| Some((ids.iter().map(|id| (*id).to_owned()).collect(), others));
+    let quiet = ["shell", "monitor", "MCP task", "cloud session"].map(|kind| task(kind, "t-1"));
+    assert_eq!(
+        [
+            stop(&[]),
+            stop(&quiet),
+            // A subagent may have started others, which the list needn't name.
+            stop(&[task("subagent", "a-1"), task("shell", "t-1")]),
+            // Neither names the agents it runs, and what a kind to come runs isn't known.
+            stop(&[task("workflow", "w-1")]),
+            stop(&[task("teammate", "m-1")]),
+            stop(&[task("something new", "n-1")]),
+            stop(&[task("subagent", ""), "7".to_owned()]),
+            left("Stop", ""),
+            left("Stop", r#","background_tasks":{}"#),
+            left("StopFailure", ""),
+        ],
+        [
+            named(&[], false),
+            named(&[], false),
+            named(&["a-1"], true),
+            named(&[], true),
+            named(&[], true),
+            named(&[], true),
+            named(&[], true),
+            named(&[], true),
+            named(&[], true),
+            named(&[], true),
+        ]
+    );
+    // A waiter says its turn's end again after a daemon restart, when its list is long out of date.
+    let waited = left(
+        "wait",
+        &format!(r#","hook_event_name":"Stop"{}"#, listed(&[])),
+    );
+    let of_a_subagent = left("Stop", &format!(r#","agent_id":"a-1"{}"#, listed(&[])));
+    assert_eq!((waited, of_a_subagent), (None, None));
 }
 
 #[test]

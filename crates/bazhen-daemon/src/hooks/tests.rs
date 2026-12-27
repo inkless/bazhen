@@ -2012,3 +2012,187 @@ mod limits;
 mod readiness;
 mod respawn;
 mod usage;
+
+/// A hook of `event` from the agent's session, from its subagent `subagent` or, with none, its own.
+fn session_hook(event: &str, subagent: Option<&str>) -> (String, Value) {
+    let mut payload = json!({
+        "hook_event_name": event, "session_id": "session-1", "prompt": "go", "prompt_id": "p-1",
+        "tool_name": "WebFetch", "tool_input": {}, "tool_use_id": "t-1",
+    });
+    if let Some(id) = subagent {
+        payload["agent_id"] = json!(id);
+    }
+    (event.to_owned(), payload)
+}
+
+/// The end of a turn that leaves the background tasks `left`, each a type and an id, running.
+fn stop_leaving(left: &[(&str, &str)]) -> (String, Value) {
+    let (event, mut payload) = session_hook("Stop", None);
+    let tasks = left
+        .iter()
+        .map(|(kind, id)| json!({ "id": id, "type": kind }));
+    payload["background_tasks"] = tasks.collect();
+    (event, payload)
+}
+
+/// What the agent is doing after `hooks`, by its value and detail.
+fn doing_after(hooks: &[(String, Value)]) -> (Value, Value) {
+    let f = fixture();
+    for (event, payload) in hooks {
+        f.hook(event, payload, its_tui());
+    }
+    let last = f.doing().pop().unwrap();
+    (last[0].clone(), last[3].clone())
+}
+
+fn idle() -> (Value, Value) {
+    (json!("idle"), Value::Null)
+}
+
+fn subagent_running() -> (Value, Value) {
+    (json!("working"), json!("subagent running"))
+}
+
+/// A turn in which a subagent whose start and end no hook tells reads a page, as Claude Code's own
+/// does, up to the turn's end.
+fn page_read() -> Vec<(String, Value)> {
+    vec![
+        session_hook("UserPromptSubmit", None),
+        session_hook("PreToolUse", None),
+        session_hook("PreToolUse", Some("reader")),
+        session_hook("PostToolUse", Some("reader")),
+        session_hook("PostToolUse", None),
+    ]
+}
+
+#[test]
+fn reads_an_agent_idle_once_the_turn_ends_in_which_a_subagent_that_tells_no_end_worked() {
+    let after = |last: &[(String, Value)]| doing_after(&[page_read(), last.to_vec()].concat());
+    assert_eq!(
+        [
+            after(&[stop_leaving(&[])]),
+            after(&[stop_leaving(&[("shell", "sh-1")])]),
+            // As from a Claude Code whose turn's end lists nothing.
+            after(&[session_hook("Stop", None)]),
+        ],
+        [idle(), idle(), idle()]
+    );
+}
+
+#[test]
+fn reads_an_agent_failed_whose_turn_fails_after_a_subagent_that_tells_no_end_worked() {
+    let (event, mut failed) = session_hook("StopFailure", None);
+    failed["error"] = json!("server_error");
+    let hooks = [page_read(), vec![(event, failed)]].concat();
+    assert_eq!(
+        doing_after(&hooks),
+        (json!("failed"), json!("server_error"))
+    );
+}
+
+#[test]
+fn opens_no_subagent_that_is_over_for_a_tool_hook_of_its_own_that_comes_late() {
+    let late = |event: &str| session_hook(event, Some("reader"));
+    let after = |last: &[(String, Value)]| doing_after(&[page_read(), last.to_vec()].concat());
+    let ended = session_hook("SubagentStop", Some("reader"));
+    assert_eq!(
+        [
+            after(&[stop_leaving(&[]), late("PostToolUse")]),
+            after(&[stop_leaving(&[]), late("PostToolUseFailure")]),
+            after(&[stop_leaving(&[]), ended, late("PostToolUseFailure")]),
+        ],
+        [idle(), idle(), idle()]
+    );
+}
+
+#[test]
+fn reads_an_agent_idle_after_a_turns_end_that_lists_a_subagent_whose_end_overtook_it() {
+    let hooks = [
+        session_hook("UserPromptSubmit", None),
+        session_hook("SubagentStart", Some("s-1")),
+        session_hook("SubagentStop", Some("s-1")),
+        stop_leaving(&[("subagent", "s-1")]),
+    ];
+    assert_eq!(doing_after(&hooks), idle());
+}
+
+#[test]
+fn reads_an_agent_idle_after_a_turn_that_leaves_nothing_of_a_subagent_stopped_by_hand() {
+    let hooks = [
+        session_hook("UserPromptSubmit", None),
+        session_hook("SubagentStart", Some("s-1")),
+        stop_leaving(&[("subagent", "s-1")]),
+        session_hook("UserPromptSubmit", None),
+        stop_leaving(&[]),
+    ];
+    assert_eq!(doing_after(&hooks), idle());
+}
+
+#[test]
+fn reads_an_agent_working_while_a_subagent_its_turn_left_works_though_no_hook_told_its_start() {
+    let listed = stop_leaving(&[("subagent", "reader")]);
+    let after =
+        |last: &[(String, Value)]| doing_after(&[std::slice::from_ref(&listed), last].concat());
+    let again = session_hook("PreToolUse", Some("reader"));
+    let next_turn = [session_hook("UserPromptSubmit", None), stop_leaving(&[])];
+    assert_eq!(
+        [after(&[]), after(&[again]), after(&next_turn)],
+        [subagent_running(), subagent_running(), idle()]
+    );
+}
+
+#[test]
+fn reads_an_agent_working_while_subagents_the_turns_end_does_not_name_work() {
+    let after = |stop: (String, Value)| {
+        let started = session_hook("SubagentStart", Some("inner"));
+        let ended = session_hook("SubagentStop", Some("inner"));
+        let turn = [session_hook("UserPromptSubmit", None), started, stop];
+        (
+            doing_after(&turn),
+            doing_after(&[&turn[..], &[ended]].concat()),
+        )
+    };
+    assert_eq!(
+        [
+            after(stop_leaving(&[("workflow", "w-1")])),
+            after(session_hook("Stop", None)),
+        ],
+        [(subagent_running(), idle()), (subagent_running(), idle())]
+    );
+}
+
+#[test]
+fn reads_an_agent_working_again_whose_subagent_that_was_over_starts_again() {
+    let hooks = [
+        session_hook("SubagentStart", Some("s-1")),
+        session_hook("SubagentStop", Some("s-1")),
+        stop_leaving(&[]),
+        session_hook("SubagentStart", Some("s-1")),
+        session_hook("PreToolUse", Some("s-1")),
+    ];
+    assert_eq!(doing_after(&hooks), subagent_running());
+}
+
+#[test]
+fn asks_for_a_subagent_that_was_over_and_asks_again() {
+    let ask = session_hook("PermissionRequest", Some("reader"));
+    let hooks = [page_read(), vec![stop_leaving(&[]), ask]].concat();
+    let f = fixture();
+    let (last, before) = hooks.split_last().unwrap();
+    for (event, payload) in before {
+        f.hook(event, payload, its_tui());
+    }
+    let hook = f.request(HOOK_PROTOCOL_VERSION, &last.0, &last.1);
+    let gone = || true;
+    runtime()
+        .block_on(f.shared.hooks.ingest_since(
+            &f.shared,
+            &f.agent,
+            &hook,
+            None,
+            Instant::now(),
+            &gone,
+        ))
+        .unwrap();
+    assert_eq!(f.doing().pop().unwrap()[0], json!("needs_approval"));
+}

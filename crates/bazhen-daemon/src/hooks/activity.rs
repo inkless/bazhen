@@ -30,11 +30,73 @@ pub(crate) enum Doing {
     Kept(ActivityValue),
 }
 
-/// What each agent's own session last said it was doing, and each of its open subagents.
+/// A subagent at work.
+#[derive(Debug)]
+struct Open {
+    doing: HarnessActivity,
+    /// Whether a hook told of its start, so that one tells of its end too. Claude Code tells of
+    /// neither for the subagent it reads web pages with, only of its tool calls.
+    started: bool,
+}
+
+/// An agent's subagents.
+#[derive(Debug, Default)]
+struct Subagents {
+    open: BTreeMap<String, Open>,
+    /// Those over since the turn before the agent's last ended, each with whether its own end told
+    /// of it since that last one. A hook of its tool call may come after that.
+    over: BTreeMap<String, bool>,
+}
+
+impl Subagents {
+    fn start(&mut self, id: String) {
+        self.over.remove(&id);
+        let doing = doing(ActivityValue::Working, None);
+        let started = true;
+        self.open.insert(id, Open { doing, started });
+    }
+
+    fn stop(&mut self, id: String) {
+        self.open.remove(&id);
+        self.over.insert(id, true);
+    }
+
+    /// Takes what a hook of `id`'s own says it does: one that is over is at work again only when it
+    /// asks for something, not for a tool call whose hook came late.
+    fn does(&mut self, id: &str, doing: HarnessActivity) {
+        if doing.value == ActivityValue::Working && self.over.contains_key(id) {
+            return;
+        }
+        self.over.remove(id);
+        let started = self.open.get(id).is_some_and(|open| open.started);
+        self.open.insert(id.to_owned(), Open { doing, started });
+    }
+
+    /// Takes the end of a turn that leaves `running` at work. One it doesn't name is over, but
+    /// where `others` may be at work too, for one whose end a hook will tell. One it names whose end
+    /// has overtaken it stays over.
+    fn turn_over(&mut self, running: &[String], others: bool) {
+        self.over.retain(|_, stopped| *stopped);
+        let left =
+            |id: &String, open: &mut Open| !(running.contains(id) || (others && open.started));
+        let closed: Vec<String> = self.open.extract_if(.., left).map(|(id, _)| id).collect();
+        for id in running {
+            if !self.open.contains_key(id) && !self.over.contains_key(id) {
+                let doing = doing(ActivityValue::Working, None);
+                let started = false;
+                self.open.insert(id.clone(), Open { doing, started });
+            }
+        }
+        self.over.values_mut().for_each(|stopped| *stopped = false);
+        self.over.extend(closed.into_iter().map(|id| (id, false)));
+    }
+}
+
+/// What each agent's own session last said it was doing, and its subagents.
 #[derive(Debug, Default)]
 pub(crate) struct Tracker {
     main: HashMap<AgentId, HarnessActivity>,
-    subagents: HashMap<AgentId, BTreeMap<String, HarnessActivity>>,
+    subagents: HashMap<AgentId, Subagents>,
     /// Agents the daemon started under, each with what it was marked doing then, which a waiter
     /// can't vouch for: a waiter outlives the restart by reporting again what it first did, a
     /// session's start or a turn's end from before it, which says nothing of now. Until another
@@ -63,22 +125,24 @@ impl Tracker {
                 self.kept.remove(agent);
             }
         }
-        let open = self.subagents.entry(agent.clone()).or_default();
+        let subagents = self.subagents.entry(agent.clone()).or_default();
         match (change, subagent) {
-            (Change::SubagentStarted(id), _) => {
-                open.insert(id, doing(ActivityValue::Working, None));
-            }
-            (Change::SubagentStopped(id), _) => {
-                open.remove(&id);
-            }
-            (Change::Doing(doing), Some(subagent)) => {
-                open.insert(subagent.to_owned(), doing);
-            }
+            (Change::SubagentStarted(id), _) => subagents.start(id),
+            (Change::SubagentStopped(id), _) => subagents.stop(id),
+            (Change::Doing(doing), Some(subagent)) => subagents.does(subagent, doing),
             (Change::Doing(doing), None) => {
                 self.main.insert(agent.clone(), doing);
             }
         }
         self.effective(agent)
+    }
+
+    /// A turn of the agent's own ended while its subagents `running` still work, and maybe `others`:
+    /// what its harness says of them then stands over what their own hooks told, which may leave
+    /// out an end.
+    pub(crate) fn turn_over(&mut self, agent: &AgentId, running: &[String], others: bool) {
+        let subagents = self.subagents.entry(agent.clone()).or_default();
+        subagents.turn_over(running, others);
     }
 
     /// The agent's session started over: the subagents of the one before are gone with it.
@@ -106,9 +170,10 @@ impl Tracker {
     /// subagent working, else what its own session last said, else what a restart marked it.
     fn effective(&self, agent: &AgentId) -> Option<Doing> {
         let main = self.main.get(agent);
-        let open = self.subagents.get(agent);
+        let open = self.subagents.get(agent).map(|subagents| &subagents.open);
         let asks = |d: &HarnessActivity| d.value == ActivityValue::NeedsApproval;
-        if main.is_some_and(asks) || open.is_some_and(|open| open.values().any(asks)) {
+        if main.is_some_and(asks) || open.is_some_and(|open| open.values().any(|o| asks(&o.doing)))
+        {
             return Some(Doing::Said(doing(ActivityValue::NeedsApproval, None)));
         }
         if let Some(main) = main.filter(|d| d.value == ActivityValue::Working) {

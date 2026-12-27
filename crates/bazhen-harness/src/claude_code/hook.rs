@@ -52,10 +52,12 @@ pub(super) enum Hook {
     },
     TurnEnded {
         prompt_id: Option<String>,
+        left: Option<Left>,
     },
     TurnFailed {
         prompt_id: Option<String>,
         error: Option<String>,
+        left: Option<Left>,
     },
     ToolSettled {
         use_id: String,
@@ -121,14 +123,20 @@ impl std::fmt::Debug for Hook {
                 .field("prompt", &prompt.len())
                 .field("prompt_id", prompt_id)
                 .finish(),
-            Self::TurnEnded { prompt_id } => f
+            Self::TurnEnded { prompt_id, left } => f
                 .debug_struct("TurnEnded")
                 .field("prompt_id", prompt_id)
+                .field("left", left)
                 .finish(),
-            Self::TurnFailed { prompt_id, error } => f
+            Self::TurnFailed {
+                prompt_id,
+                error,
+                left,
+            } => f
                 .debug_struct("TurnFailed")
                 .field("prompt_id", prompt_id)
                 .field("error", error)
+                .field("left", left)
                 .finish(),
             Self::ToolSettled { use_id, fold } => f
                 .debug_struct("ToolSettled")
@@ -161,6 +169,20 @@ pub(super) struct TurnEnd {
     prompt_id: Option<String>,
     failed: bool,
     error: Option<String>,
+}
+
+/// The subagents still at work as a turn of the agent's own ended, as
+/// [`Observed::SubagentsLeft`] has them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Left {
+    running: Vec<String>,
+    others: bool,
+}
+
+impl From<Left> for Observed {
+    fn from(Left { running, others }: Left) -> Self {
+        Self::SubagentsLeft { running, others }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -240,6 +262,18 @@ fn waited(session_started: bool, compacted: bool, turn_end: Option<TurnEnd>) -> 
     facts
 }
 
+/// What the end of a turn says besides the activity it leaves: how the turn `ended`, and the
+/// subagents still at work.
+fn turn_end(ended: Observed, left: Option<Left>) -> impl Iterator<Item = (Gate, Observed)> {
+    let ready = Observed::Ready {
+        sign: ReadySign::ClaudeHook,
+    };
+    let left = left.map(|left| (Gate::InSession, left.into()));
+    [(Gate::Owner, ready), (Gate::Owner, ended)]
+        .into_iter()
+        .chain(left)
+}
+
 fn facts_of(hook: Hook, offered: &[String]) -> Said {
     let (none, in_session, owner) = (Gate::None, Gate::InSession, Gate::Owner);
     let mut facts: Vec<(Gate, Observed)> = Vec::new();
@@ -294,13 +328,14 @@ fn facts_of(hook: Hook, offered: &[String]) -> Said {
                 (owner, Observed::TurnStarted),
             ]);
         }
-        Hook::TurnEnded { prompt_id } => {
-            facts.extend([(owner, ready), (owner, Observed::TurnEnded { prompt_id })]);
+        Hook::TurnEnded { prompt_id, left } => {
+            facts.extend(turn_end(Observed::TurnEnded { prompt_id }, left));
         }
-        Hook::TurnFailed { prompt_id, error } => {
-            let fact = Observed::TurnFailed { prompt_id, error };
-            facts.extend([(owner, ready), (owner, fact)]);
-        }
+        Hook::TurnFailed {
+            prompt_id,
+            error,
+            left,
+        } => facts.extend(turn_end(Observed::TurnFailed { prompt_id, error }, left)),
         Hook::ToolStarted { tool, use_id } => {
             facts.push((none, Observed::ToolStarted { key: tool, use_id }));
         }
@@ -402,10 +437,12 @@ pub(super) fn read_hook(event: &str, payload: &Js) -> Hook {
         },
         "Stop" => Hook::TurnEnded {
             prompt_id: prompt_id_of(payload),
+            left: left_of(payload),
         },
         "StopFailure" => Hook::TurnFailed {
             prompt_id: prompt_id_of(payload),
             error: error_of(payload),
+            left: left_of(payload),
         },
         "PostToolUse" | "PostToolUseFailure" => match str_field(payload, "tool_use_id") {
             None => Hook::Ignored,
@@ -478,6 +515,37 @@ fn turn_end_of(payload: &Js) -> Option<TurnEnd> {
         prompt_id: prompt_id_of(payload),
         failed: event == Some("StopFailure"),
         error: error_of(payload),
+    })
+}
+
+/// The kinds of background task that run no subagent, as Claude Code names them.
+const RUNS_NO_SUBAGENT: [&str; 4] = ["shell", "monitor", "MCP task", "cloud session"];
+
+/// The subagents a turn's end leaves at work, by its list of the session's background tasks; none
+/// for a turn a subagent ended. The list names neither the agents a workflow runs nor, always,
+/// those a subagent started, and a `StopFailure` has no list.
+fn left_of(payload: &Js) -> Option<Left> {
+    if payload.field("agent_id").is_some() {
+        return None;
+    }
+    let Some(Js::Array(tasks)) = payload.field("background_tasks") else {
+        return Some(Left {
+            running: Vec::new(),
+            others: true,
+        });
+    };
+    let kind = |task| str_field(task, "type");
+    Some(Left {
+        running: tasks
+            .iter()
+            .filter(|task| kind(task) == Some("subagent"))
+            .filter_map(|task| str_field(task, "id"))
+            .filter(|id| !id.is_empty())
+            .map(str::to_owned)
+            .collect(),
+        others: tasks
+            .iter()
+            .any(|task| !kind(task).is_some_and(|kind| RUNS_NO_SUBAGENT.contains(&kind))),
     })
 }
 

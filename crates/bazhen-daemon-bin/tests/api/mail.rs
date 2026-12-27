@@ -41,6 +41,13 @@ const A_MINUTE_ON: Duration = Duration::from_secs(65);
 /// before it fails.
 const CLIENT_GONE: Duration = Duration::from_secs(8);
 
+/// Ctrl+X Ctrl+K, which twice in a row stops Claude Code's background subagents.
+const STOPS_SUBAGENTS: &str = "\u{18}\u{b}";
+
+/// Past the end of a turn whose answer the fake model has been asked for. falsify ends a quick test
+/// after 10 seconds, so a longer wait would end it before it fails.
+const ANSWERED: Duration = Duration::from_secs(4);
+
 /// How long after a read that found nothing to type the second one comes.
 const AGAIN: Duration = Duration::from_millis(500);
 
@@ -274,6 +281,40 @@ fn past_a_subagent(
         .iter()
         .any(|r| r.contains("A background task."));
     Ok((detail, later, ran))
+}
+
+/// Claude Code tells no end of a subagent the person stops: only its next turn's end, which leaves
+/// nothing running, says so.
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn reads_an_agent_idle_once_the_person_stops_the_subagent_its_turn_left() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeAnthropic::start().unwrap();
+    let daemon = daemon(&model).unwrap();
+    let run = || -> Res<_> {
+        let launched = agent(&daemon)?;
+        let agent = launched.agent_id.as_str();
+        daemon.mail(agent, "subagent", "[[fake:agent]] Start a helper.")?;
+        wait_within("the turn to leave its subagent", TURN, || {
+            let activity = daemon.shown_agent(agent)?.activity;
+            Ok(activity.is_some_and(|a| a.detail.as_deref() == Some("subagent running")))
+        })?;
+        let view = daemon.view(&terminal(&launched)?, AttachmentMode::Interactive)?;
+        view.drive()?;
+        view.type_text(STOPS_SUBAGENTS)?;
+        daemon.agent_shows(&launched, "again to stop background agents")?;
+        view.type_text(STOPS_SUBAGENTS)?;
+        daemon.agent_shows(&launched, "was stopped by the user")?;
+        // The turn that tells the agent so is its last.
+        wait_within("the agent to be told", UP, || {
+            let told = |r: &String| r.contains("was stopped by the user");
+            Ok(model.requests().iter().any(told))
+        })?;
+        daemon.doing_becomes(agent, ActivityValue::Idle, ANSWERED)?;
+        view.close();
+        Ok(())
+    };
+    daemon.explained(run()).unwrap();
 }
 
 #[test]

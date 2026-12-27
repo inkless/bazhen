@@ -95,6 +95,7 @@ fuzz_target!(|input: (&str, &[u8])| {
                 | Observed::Usage { .. }
                 | Observed::SubagentStarted { .. }
                 | Observed::SubagentStopped { .. }
+                | Observed::SubagentsLeft { .. }
         );
         assert!(!in_session || k.gate != Gate::None, "{k:?}");
         let anyones = matches!(k.fact, Observed::TurnOver | Observed::SubagentOver { .. });
