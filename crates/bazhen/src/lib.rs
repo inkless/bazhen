@@ -102,7 +102,10 @@ unless given) runs out. send --reply, from inside an agent, waits instead for th
 and prints who replied and the reply's id; the reply arrives as mail. An agent may send to itself,
 as a note for later, but not with --wait or --reply. To be woken at a later time, it leaves
 sleep 7200; bazhen agents send <its id> \"check the build\" running in the background and ends its turn.
-A message sent with a tool of the harness's own, not with send, is one no wait here sees.
+Between two claude-code agents, their own SendMessage comes first, by name, and send is for when that
+doesn't reach the agent, for --wait and --reply, and to answer what came by send. No wait here sees a
+message sent with SendMessage, so wait idle may exit before the agent has begun on it; SendMessage's
+own notify_when_idle tells when the agent is done with it.
 <launcher> is a name config.toml gives a command of yours that starts a harness; every start of
 the agent goes through it.
 launch starts in --dir, else where it runs, in the project --project names, else in the one whose
@@ -184,8 +187,8 @@ pub(crate) const INBOX_USAGE: &str = "usage:
   bazhen inbox escalate <question>
   bazhen inbox withdraw <question's id>
 escalate asks the human, in at most 500 characters; the answer reaches you as a message. To ask
-another agent, send it a message: bazhen agents send. withdraw takes back a question of yours that
-is still open, by the id escalate printed.";
+another agent, send it a message, as bazhen agents send --help says. withdraw takes back a question
+of yours that is still open, by the id escalate printed.";
 
 pub(crate) const PRESETS_USAGE: &str = "usage:
   bazhen presets [list]";
