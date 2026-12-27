@@ -54,10 +54,20 @@ const newPage = async (
 /** The address of an agent just started: its page has Details, which one of no agent hasn't. */
 const agentPath = async (page: Page) => `/agents/${await startAgent(page, uniqueName("edges"))}`;
 
+/**
+ * Opens the page at `path` and waits for what its centre shows. A page has none of it until it has
+ * its pass and its first answers, and rows put into it before then would stand beside a terminal.
+ */
+async function goThere(page: Page, path: string) {
+  await page.goto(appPage(path));
+  const main = page.getByRole("main");
+  await expect(main).toBeVisible();
+  if (path !== "/needs-you") await expect(main.locator("[data-terminal]").first()).toBeVisible();
+}
+
 /** Every region of the page at `path` that the window can show, brought into view in turn. */
 async function eachRegion(page: Page, path: string, look: (region: string) => Promise<void>) {
-  await page.goto(appPage(path));
-  await expect(page.getByRole("main")).toBeVisible();
+  await goThere(page, path);
   await look("the screen");
   const tab = page.getByRole("tab", { name: "Fleet" });
   if ((await tab.count()) > 0) {
@@ -65,7 +75,7 @@ async function eachRegion(page: Page, path: string, look: (region: string) => Pr
     await expect(page.getByRole("navigation", { name: "Rail" })).toBeVisible();
     await look("the fleet");
     if ((await page.getByRole("tab", { name: /^(Agent|Shell)$/ }).count()) > 0) {
-      await page.goto(appPage(path));
+      await goThere(page, path);
       // A tab of an agent's, and a button on a shell's line.
       const details = page.getByRole("tab", { name: "Details", exact: true });
       await details.or(page.getByRole("button", { name: "Details", exact: true })).click();
@@ -109,8 +119,7 @@ for (const { region, at, on, edges } of PADDED_ONCE) {
     browser,
   }) => {
     const page = await newPage(browser, on.options, NO_INSETS);
-    await page.goto(appPage(region === "the centre" ? "/needs-you" : await agentPath(page)));
-    await expect(page.getByRole("main")).toBeVisible();
+    await goThere(page, region === "the centre" ? "/needs-you" : await agentPath(page));
     if (region === "a sheet") {
       await goTo(page, "keyboard shortcuts");
       await expect(page.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeVisible();
@@ -383,7 +392,7 @@ test("the fleet's drawer, and Details in the terminal's place, keep clear of the
 }) => {
   const insets = { top: 24, right: 40, bottom: 20, left: 40 };
   const page = await newPage(browser, touch(700, 900), insets);
-  await page.goto(appPage(await agentPath(page)));
+  await goThere(page, await agentPath(page));
   await page.getByRole("banner").getByRole("button", { name: "Fleet" }).click();
   const drawer = page.getByRole("dialog", { name: "Fleet" });
   await expect(page.getByRole("dialog", { name: "Fleet" })).toBeVisible();
