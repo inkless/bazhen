@@ -75,6 +75,7 @@ use bazhen_protocol::text::{
     TASK_NOTE_MAX_BYTES, is_origin, is_plain_remote, quote_note, task_note_text,
 };
 use bazhen_protocol::time::timestamp_ms;
+use bazhen_protocol::told::AgentToldResponse;
 use bazhen_protocol::views::{
     AgentArgs, AgentListArgs, AgentListView, AgentPage, ConfigArgs, ConfigView, KeysArgs, KeysView,
     NeedsYouArgs, NeedsYouView, ProgramsArgs, ProgramsView, RecentFoldersArgs, RecentFoldersView,
@@ -210,6 +211,7 @@ const MESSAGES: &[Message] = &[
     message("TaskDetail", read::<TaskDetail>),
     message("FolderFiles", read::<FolderFiles>),
     message("AgentChangesResponse", read::<AgentChangesResponse>),
+    message("AgentToldResponse", read::<AgentToldResponse>),
     message("WorktreesResponse", read::<WorktreesResponse>),
     message("WorktreesRoot", read::<WorktreesRoot>),
     message("RemoveWorktreeRequest", at_edge::<RemoveWorktreeRequest>),

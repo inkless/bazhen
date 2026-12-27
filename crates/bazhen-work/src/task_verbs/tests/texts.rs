@@ -39,7 +39,7 @@ fn kept(f: &Fixture, agent: &str) -> (String, String) {
     })
 }
 
-fn write(at: &Path, text: &str) {
+pub(super) fn write(at: &Path, text: &str) {
     std::fs::create_dir_all(at.parent().unwrap()).unwrap();
     std::fs::write(at, text).unwrap();
 }
@@ -49,9 +49,11 @@ fn write(at: &Path, text: &str) {
 fn shows_what_each_launch_gives(f: &Fixture, called: &str) {
     let shown = texts(f);
     let folder = notebook(f).join("projects/repo").display().to_string();
-    let told = crate::presets::told(&f.config()).now(&std::collections::BTreeMap::new());
+    let told = crate::presets::told(&f.config())
+        .now(&std::collections::BTreeMap::new())
+        .prompt;
     let shared = filled(&shown.shared, |with| with.placeholder().to_owned());
-    assert_eq!(shared, told, "{called}");
+    assert_eq!(shared, told.text(), "{called}");
     assert!(shown.presets.len() > 3, "{called}: {:?}", shown.presets);
     for preset in &shown.presets {
         let ask = json!({

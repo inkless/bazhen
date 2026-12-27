@@ -6,6 +6,7 @@ pub(crate) mod lifecycle;
 pub(crate) mod prompts;
 pub(crate) mod reconcile;
 pub(crate) mod restart;
+pub(crate) mod told;
 pub(crate) mod transcript;
 pub(crate) mod view;
 pub(crate) mod watch;
@@ -34,7 +35,7 @@ use bazhen_protocol::names::{
 use bazhen_protocol::record::Record;
 use bazhen_protocol::shells::TuiTheme;
 use bazhen_store::{
-    AgentChange, AppendError, LabelRefused, NewEvent, OnceError, Writer as StoreWriter,
+    AgentChange, AppendError, LabelRefused, NewEvent, OnceError, Prompt, Writer as StoreWriter,
 };
 use serde::{Deserialize, Serialize};
 use tokio::time::Instant;
@@ -50,7 +51,7 @@ use crate::failure::failure_detail;
 use crate::hooks::limits;
 use crate::in_force::{InForce, Live};
 use crate::launchers::Found;
-use crate::layer::{Naming, PlaceAsked, Worktree};
+use crate::layer::{Naming, PlaceAsked, ToldNow, Worktree};
 use crate::pairing::random_bytes;
 use crate::shells::{RUNTIME, ShellError, resolve_directory};
 use crate::terminals::{Kind, NewTerminal, TerminalError, Terminals};
@@ -169,6 +170,10 @@ pub(crate) const NO_CHANNEL: &str =
 /// How long a harness may take to list its models, every question it asks for them included.
 const MODELS_WITHIN: std::time::Duration = std::time::Duration::from_secs(10);
 
+/// The word the part of a prompt that says what there is to say of the agent's worktree is kept
+/// under.
+const WORKTREE: &str = "worktree";
+
 /// Why no agent can be launched while no hook client is built: agents report through it.
 pub(crate) const NO_HOOK: &str = "this daemon can't launch agents: bazhen-hook, which they report through, isn't built. Build it with make build-hook, then start the daemon again";
 
@@ -207,7 +212,7 @@ struct Asked {
 /// records the agent with.
 #[derive(Clone)]
 pub(crate) struct Given {
-    pub(crate) prompt: String,
+    pub(crate) prompt: Prompt,
     pub(crate) labels: BTreeMap<LabelWord, LabelWord>,
     /// Whether a person's call asks for it.
     pub(crate) by_person: bool,
@@ -223,7 +228,7 @@ impl Asked {
             name: req.name.as_ref().map(|name| name.as_str().to_owned()),
             model: req.model.as_ref().map(|model| model.as_str().to_owned()),
             permission_mode: req.permission_mode,
-            given_hash: given.map(|given| Composed::given(&given.prompt).hash),
+            given_hash: given.map(|given| crate::tokens::hash_of(given.prompt.text())),
             labels: given.map_or_else(BTreeMap::new, |given| given.labels.clone()),
             session: req.session.as_ref().map(|s| s.as_str().to_owned()),
             instructions: req.instructions,
@@ -727,7 +732,7 @@ impl Agents {
     pub(crate) async fn told(
         &self,
         labels: BTreeMap<LabelWord, LabelWord>,
-    ) -> Result<String, AgentError> {
+    ) -> Result<ToldNow, AgentError> {
         let told = self.deps.told.clone();
         self.deps
             .tracker
@@ -774,6 +779,18 @@ impl Agents {
         self.deps
             .tracker
             .spawn_blocking(move || folders.of(&project))
+            .await
+            .map_err(|err| {
+                AgentError::Internal(format!("an agent's folder {}", crate::joined::ended(&err)))
+            })
+    }
+
+    /// That folder, if it is there.
+    async fn folder_there(&self, project: &str) -> Result<Option<String>, AgentError> {
+        let (folders, project) = (self.deps.folders.clone(), project.to_owned());
+        self.deps
+            .tracker
+            .spawn_blocking(move || folders.there(&project, Path::new("")))
             .await
             .map_err(|err| {
                 AgentError::Internal(format!("an agent's folder {}", crate::joined::ended(&err)))
@@ -1154,7 +1171,9 @@ impl Agents {
         let prompt = match (&given, req.instructions) {
             (Some(given), _) => Composed::naming(&given.prompt, folder.as_deref()),
             (None, Some(LaunchInstructions::None)) => Composed::given(""),
-            (None, None) => Composed::naming(&self.told(BTreeMap::new()).await?, folder.as_deref()),
+            (None, None) => {
+                Composed::naming(&self.told(BTreeMap::new()).await?.prompt, folder.as_deref())
+            }
         };
         // Taken before the agent is recorded, so nothing else settles it while it starts.
         let _turn = self.deps.turns.take(agent.as_str()).await;
@@ -1378,11 +1397,12 @@ impl Agents {
         let said = self.deps.worktrees.take(step).await;
         self.note_preparing(&agent, Preparing::ThereSince(Instant::now()));
         let said = said.map_err(StartFailed::Refused)?;
-        let prompt = format!("{}\n\n{said}", launching.prompt.text);
-        let prompt = Composed::given(prompt.trim_start());
+        let prompt = launching.prompt.prompt.clone();
+        let prompt = prompt.with(WORKTREE, &format!("\n\n{said}"));
+        let prompt = Composed::given(prompt.trimmed_start());
         let (id, given) = (agent.clone(), prompt.clone());
         let kept = self
-            .write(move |w| Ok(w.replace_prompt(id.as_str(), &given.text, &given.hash)?))
+            .write(move |w| Ok(w.replace_prompt(id.as_str(), &given.prompt, &given.hash)?))
             .await;
         launching.prompt_file = kept
             .and_then(|()| self.file_prompt(&agent, &prompt))
@@ -1487,7 +1507,7 @@ impl Agents {
                         Ok(recorded) => recorded,
                         Err(prior) => return Ok(Err(prior)),
                     };
-                w.give_prompt(agent.as_str(), &recorded.prompt.text)
+                w.give_prompt(agent.as_str(), recorded.prompt.prompt.clone())
                     .map_err(AgentError::from)?;
                 if untold {
                     w.told_nothing(agent.as_str()).map_err(AgentError::from)?;
@@ -1524,7 +1544,7 @@ struct Recorded {
 
 /// Writes `agent`'s prompt to its file among `prompts`: the file's path.
 fn filed(prompts: &Prompts, agent: &AgentId, prompt: &Composed) -> Result<String, AgentError> {
-    let file = prompts.write(agent, &prompt.text).map_err(|err| {
+    let file = prompts.write(agent, prompt.prompt.text()).map_err(|err| {
         AgentError::Internal(format!("agent {agent}'s prompt can't be written: {err}"))
     })?;
     Ok(file.to_string_lossy().into_owned())
@@ -2112,7 +2132,7 @@ pub(crate) mod tests {
         req: &LaunchAgentRequest,
     ) -> Result<LaunchAgentResponse, AgentError> {
         let given = Given {
-            prompt: "Keep the notes short.".to_owned(),
+            prompt: "Keep the notes short.".into(),
             labels: BTreeMap::new(),
             by_person: true,
             worktree: Worktree::Own { from: None },
@@ -3514,7 +3534,7 @@ pub(crate) mod tests {
         };
         runtime().block_on(f.launch(asked("k-1"))).unwrap();
         let given = Given {
-            prompt: "Write in {{folder}}, only {{folder}}.".to_owned(),
+            prompt: "Write in {{folder}}, only {{folder}}.".into(),
             labels: BTreeMap::new(),
             by_person: true,
             worktree: Worktree::Folder,
@@ -3552,7 +3572,7 @@ pub(crate) mod tests {
             ("k-3", None, Some("T-1")),
         ] {
             let given = Given {
-                prompt: "You are {{name}}.".to_owned(),
+                prompt: "You are {{name}}.".into(),
                 labels: BTreeMap::new(),
                 by_person: true,
                 worktree: Worktree::Folder,

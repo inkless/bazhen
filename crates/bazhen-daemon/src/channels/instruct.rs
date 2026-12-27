@@ -63,11 +63,11 @@ async fn given(
         .prompt_of(agent, &launch)
         .await
         .map_err(|_| "its prompt couldn't be read")?;
-    if prompt.text.is_empty() {
+    if prompt.prompt.text().is_empty() {
         return Ok(());
     }
     let mut request = bound.launch;
-    request.instructions = Some(prompt.text);
+    request.instructions = Some(prompt.prompt.text().to_owned());
     harness
         .instruct(&request, session, on)
         .await

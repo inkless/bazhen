@@ -696,6 +696,12 @@ export type TerminalState = z.infer<typeof TerminalState>;
 export const Timestamp = z.string().regex(new RegExp("^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"));
 export type Timestamp = z.infer<typeof Timestamp>;
 
+export const TodaysText = z.enum(["same", "different", "unknown", "gone", "noFolder"]);
+export type TodaysText = z.infer<typeof TodaysText>;
+
+export const ToldOf = z.enum(["whole", "shared", "preset", "folder", "worktree"]);
+export type ToldOf = z.infer<typeof ToldOf>;
+
 export const Tone = z.enum(["neutral", "accent", "positive", "caution", "attention", "danger"]);
 export type Tone = z.infer<typeof Tone>;
 
@@ -1077,6 +1083,9 @@ export type Terminals = z.infer<typeof Terminals>;
 export const TextPiece = z.discriminatedUnion("kind", [z.object({ kind: z.literal("words"), text: z.string() }), z.object({ kind: z.literal("filled"), with: FilledIn })]);
 export type TextPiece = z.infer<typeof TextPiece>;
 
+export const ToldPart = z.object({ of: ToldOf, text: z.string() });
+export type ToldPart = z.infer<typeof ToldPart>;
+
 export const UnlinkShellRequest = z.object({ generation: z.number().int().min(0).max(9007199254740991), idempotencyKey: IdempotencyKey });
 export type UnlinkShellRequest = z.infer<typeof UnlinkShellRequest>;
 
@@ -1106,6 +1115,9 @@ export type AgentListRow = z.infer<typeof AgentListRow>;
 
 export const AgentMessagesResponse = z.object({ messages: z.array(AgentMessage) });
 export type AgentMessagesResponse = z.infer<typeof AgentMessagesResponse>;
+
+export const AgentToldResponse = z.discriminatedUnion("kind", [z.object({ kind: z.literal("told"), parts: z.array(ToldPart), today: TodaysText }), z.object({ kind: z.literal("nothing"), worktree: z.string().optional() }), z.object({ kind: z.literal("unkept") })]);
+export type AgentToldResponse = z.infer<typeof AgentToldResponse>;
 
 export const AssignmentsView = z.object({ fields: AssignmentsFields, lists: AssignmentsLists });
 export type AssignmentsView = z.infer<typeof AssignmentsView>;

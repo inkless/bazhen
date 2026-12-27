@@ -331,7 +331,7 @@ fn rename(f: &Fixture, agent: &str, name: &str) {
 }
 
 /// An agent the human launched as `name` from `preset`, in `project` or in none.
-fn launched_as(f: &Fixture, name: &str, preset: &str, project: Option<&str>) -> String {
+pub(super) fn launched_as(f: &Fixture, name: &str, preset: &str, project: Option<&str>) -> String {
     let body = json!({
         "idempotencyKey": format!("l-{name}"), "harness": "claude-code", "cwd": "~/repo",
         "name": name, "project": project.map_or(json!({ "none": true }), |name| json!(name)),

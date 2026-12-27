@@ -30,6 +30,7 @@ mod starts_in;
 mod state;
 mod subtasks;
 mod texts;
+mod told;
 mod views;
 mod wait;
 mod whole_notebook;
@@ -128,7 +129,7 @@ impl Fixture {
             session: None,
             launcher: None,
             launcher_digest: None,
-            prompt: String::new(),
+            prompt: "".into(),
             labels: crate::presets::preset_labels(&Preset::parse(preset).unwrap()).unwrap(),
             by: None,
             worktree: Worktree::Folder,

@@ -127,6 +127,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/AgentState.json"),
     ),
     (
+        "AgentToldResponse.json",
+        include_str!("../../../../packages/protocol/schema/AgentToldResponse.json"),
+    ),
+    (
         "AgentsSettings.json",
         include_str!("../../../../packages/protocol/schema/AgentsSettings.json"),
     ),
@@ -1625,6 +1629,18 @@ pub(super) const FILES: &[(&str, &str)] = &[
     (
         "Timestamp.json",
         include_str!("../../../../packages/protocol/schema/Timestamp.json"),
+    ),
+    (
+        "TodaysText.json",
+        include_str!("../../../../packages/protocol/schema/TodaysText.json"),
+    ),
+    (
+        "ToldOf.json",
+        include_str!("../../../../packages/protocol/schema/ToldOf.json"),
+    ),
+    (
+        "ToldPart.json",
+        include_str!("../../../../packages/protocol/schema/ToldPart.json"),
     ),
     (
         "Tone.json",

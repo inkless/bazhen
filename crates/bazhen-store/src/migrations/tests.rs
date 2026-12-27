@@ -894,3 +894,45 @@ fn takes_an_agent_whose_kept_prompt_is_empty_as_told_nothing() {
         [false, true, true]
     );
 }
+
+#[test]
+fn keeps_a_prompt_from_before_parts_were_kept_whole() {
+    let upgrade = "2026-12-26-agent-prompts-parts";
+    crate::fixture::upgrades_through("2026-12-26-agent-prompts-parts");
+    let dir = crate::testing::TempDir::new("agent-prompts-parts");
+    let path = dir.db("bazhen.db");
+    let before = MIGRATIONS.iter().position(|m| m.name == upgrade).unwrap();
+    drop(crate::Store::open_with(&path, MIGRATIONS.get(..before).unwrap()).unwrap());
+    let db = Connection::open(&path).unwrap();
+    db.execute_batch(
+        "INSERT INTO events (id, host_id, ts, type, entity_type, entity_id, actor, payload)
+           SELECT 1, id, '2026-11-01T00:00:00.000Z', 'x', 'x', 'x', 'system', '{}' FROM host;
+         INSERT INTO environments (id, kind, created_event_id) VALUES ('env_1', 'local', 1);
+         INSERT INTO agent_sessions
+           (id, environment_id, harness, project, cwd, state, created_event_id, updated_event_id)
+         VALUES ('agent_1', 'env_1', 'codex', 'p', '/', 'running', 1, 1),
+                ('agent_2', 'env_1', 'codex', 'p', '/', 'running', 1, 1);
+         INSERT INTO agent_prompts (agent_id, text) VALUES ('agent_1', 'words');",
+    )
+    .unwrap();
+    drop(db);
+    let mut store = crate::Store::open(&path).unwrap();
+    let parted = crate::Prompt::default()
+        .with("shared", "a")
+        .with("own", "b");
+    store
+        .write(|w| w.give_prompt("agent_2", parted.clone()))
+        .unwrap();
+    let kept = |store: &crate::Store, agent| store.reads().kept_prompt(agent).unwrap();
+    assert_eq!(
+        ["agent_1", "agent_2", "agent_3"].map(|agent| kept(&store, agent)),
+        [Some("words".into()), Some(parted), None]
+    );
+    let after = crate::Prompt::default()
+        .with("own", "c")
+        .with("worktree", "d");
+    store
+        .write(|w| w.replace_prompt("agent_2", &after, "hash"))
+        .unwrap();
+    assert_eq!(kept(&store, "agent_2"), Some(after));
+}

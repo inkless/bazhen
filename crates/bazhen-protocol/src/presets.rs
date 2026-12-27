@@ -258,6 +258,18 @@ pub enum PartOf {
     Folder,
 }
 
+impl PartOf {
+    /// The word it is on the wire, which the part of an agent's own prompt is kept under too.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Shared => "shared",
+            Self::Preset => "preset",
+            Self::Folder => "folder",
+        }
+    }
+}
+
 /// A part of the text an agent of a preset starts with. The parts one after another, each piece
 /// filled in, are that text, so a part has the blank lines around it too.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -354,6 +366,15 @@ mod tests {
         }
         for color in AgentColor::ALL {
             assert_eq!(serde_json::to_value(color).unwrap(), color.name());
+        }
+    }
+
+    #[test]
+    fn a_part_is_named_as_it_is_on_the_wire_and_as_a_part_of_an_agent_s_own_prompt() {
+        for of in [PartOf::Shared, PartOf::Preset, PartOf::Folder] {
+            assert_eq!(serde_json::to_value(of).unwrap(), of.name());
+            let told: crate::told::ToldOf = serde_json::from_value(of.name().into()).unwrap();
+            assert_eq!(serde_json::to_value(told).unwrap(), of.name());
         }
     }
 

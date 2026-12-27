@@ -648,7 +648,7 @@ fn launches_the_humans_agent_anywhere_recorded_as_asked() {
             session: None,
             launcher: None,
             launcher_digest: None,
-            prompt: String::new(),
+            prompt: "".into(),
             labels: std::collections::BTreeMap::new(),
             by: None,
             worktree: Worktree::Folder,

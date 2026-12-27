@@ -46,7 +46,7 @@ use bazhen_protocol::views::ViewName;
 use bazhen_protocol::waits::{CORE_WAITS, is_wait_kind};
 pub use bazhen_store::{
     AppendError, AttentionItem, AttentionKindSpec, EarlierNote, EventKind, LayerActor, LayerEvent,
-    OnceError, Recorded, ViewError,
+    OnceError, Prompt, Recorded, ViewError,
 };
 use bazhen_store::{Gated, LabelRefused, Migration, Owner, Reader, Segment};
 pub use bazhen_worktrees::told_of_new;
@@ -600,6 +600,8 @@ impl Folders {
     pub fn there(&self, project: &str, below: &Path) -> Option<String> {
         let FoldersOf { of, served, .. } = self.0.as_ref()?;
         let folder = of(&served.canonicalize().ok()?, project).join(below);
+        // An empty `below` would leave a slash at the end.
+        let folder: PathBuf = folder.components().collect();
         let same = folder.is_dir() && folder.canonicalize().ok()? == folder;
         folder.into_os_string().into_string().ok().filter(|_| same)
     }
@@ -767,13 +769,31 @@ fn made(of: FolderOf, served: &Path, project: &str, below: &Path) -> std::io::Re
 pub struct Told(Arc<ToldWords>);
 
 /// The words, given an agent's labels.
-type ToldWords = dyn Fn(&BTreeMap<LabelWord, LabelWord>) -> String + Send + Sync;
+type ToldWords = dyn Fn(&BTreeMap<LabelWord, LabelWord>) -> ToldNow + Send + Sync;
+
+/// What an agent with some labels is told now.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ToldNow {
+    pub prompt: Prompt,
+    /// Whether what its labels name is defined no more, so the prompt is what an agent without them
+    /// is told.
+    pub gone: bool,
+}
+
+impl<P: Into<Prompt>> From<P> for ToldNow {
+    fn from(prompt: P) -> Self {
+        Self {
+            prompt: prompt.into(),
+            gone: false,
+        }
+    }
+}
 
 impl Told {
-    pub fn new(
-        now: impl Fn(&BTreeMap<LabelWord, LabelWord>) -> String + Send + Sync + 'static,
+    pub fn new<N: Into<ToldNow>>(
+        now: impl Fn(&BTreeMap<LabelWord, LabelWord>) -> N + Send + Sync + 'static,
     ) -> Self {
-        Self(Arc::new(now))
+        Self(Arc::new(move |labels| now(labels).into()))
     }
 
     /// Nothing, for a daemon no layer words it for.
@@ -783,7 +803,7 @@ impl Told {
 
     /// The words in force now, for an agent labelled `labels`.
     #[must_use]
-    pub fn now(&self, labels: &BTreeMap<LabelWord, LabelWord>) -> String {
+    pub fn now(&self, labels: &BTreeMap<LabelWord, LabelWord>) -> ToldNow {
         (self.0)(labels)
     }
 }
@@ -977,7 +997,7 @@ pub struct Launch {
     /// The launcher's digest as the person launching was shown it, as the human's launch takes it;
     /// nothing is read from an agent's.
     pub launcher_digest: Option<String>,
-    pub prompt: String,
+    pub prompt: Prompt,
     /// What the agent is labelled with, each label's value by its key, which the snapshot serves
     /// on it so the layer can find its own agents again. Every agent reads every agent's labels,
     /// so a label holds an id or a configuration's name, a task's id or a preset's name, and never
@@ -1066,7 +1086,7 @@ impl fmt::Debug for Launch {
             .field("session", &self.session)
             .field("launcher", &self.launcher)
             .field("launcher_digest", &self.launcher_digest)
-            .field("prompt_len", &self.prompt.len())
+            .field("prompt_len", &self.prompt.text().len())
             .field("label_keys", &self.labels.keys().collect::<Vec<_>>())
             .field("by", &self.by)
             .field("worktree", &self.worktree)
@@ -3313,7 +3333,7 @@ mod tests {
             ],
             [
                 Ok(None),
-                Ok(Some("/config".to_owned())),
+                Ok(Some("/config".into())),
                 Err(
                     "layers a and c both give what an agent is told, which one layer gives"
                         .to_owned()
@@ -4398,7 +4418,7 @@ mod tests {
             session: None,
             launcher: None,
             launcher_digest: None,
-            prompt: "Keep the notes short.".to_owned(),
+            prompt: "Keep the notes short.".into(),
             labels: BTreeMap::new(),
             by: None,
             worktree: Worktree::Folder,
@@ -5789,7 +5809,7 @@ mod tests {
         let stub = StubHarness::new(pull());
         let (f, core) = launching(&stub);
         let other = Launch {
-            prompt: "Keep the notes long.".to_owned(),
+            prompt: "Keep the notes long.".into(),
             ..launch("k-1")
         };
         let [first, changed, same] = [launch("k-1"), other, launch("k-1")].map(|asked| {

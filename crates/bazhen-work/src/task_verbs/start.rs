@@ -441,7 +441,7 @@ impl Starting {
             session: None,
             launcher: self.launch.launcher.clone(),
             launcher_digest: self.launch.launcher_digest.clone(),
-            prompt: presets.launch_prompt(preset),
+            prompt: crate::presets::prompt_of(presets, preset),
             labels: preset
                 .map(preset_labels)
                 .transpose()

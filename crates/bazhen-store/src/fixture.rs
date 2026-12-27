@@ -146,6 +146,10 @@ const PAST_THE_GOLDEN: &[(&str, &str)] = &[
         "2026-12-26-agent-prompts-told",
         "takes_an_agent_whose_kept_prompt_is_empty_as_told_nothing",
     ),
+    (
+        "2026-12-26-agent-prompts-parts",
+        "keeps_a_prompt_from_before_parts_were_kept_whole",
+    ),
 ];
 
 const MIGRATION_TESTS: &str = include_str!("migrations/tests.rs");

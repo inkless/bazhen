@@ -180,6 +180,7 @@ const BUILDS_ON: &[(&str, &str)] = &[
         "2026-12-24-program-confirmations",
     ),
     ("2026-12-26-agent-prompts-told", "2026-12-14-agent-prompts"),
+    ("2026-12-26-agent-prompts-parts", "2026-12-14-agent-prompts"),
 ];
 
 /// The shape of a database that ran `migrations`, with `last`, if given, run after all the others

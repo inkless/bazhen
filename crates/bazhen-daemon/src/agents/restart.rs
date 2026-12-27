@@ -591,13 +591,14 @@ impl Agents {
                 ))
             })??;
         if let Some(text) = given {
-            return Ok(Composed::given(&text));
+            return Ok(Composed::given(text));
         }
         // An agent launched before its prompt was kept is told what one launched now with
         // its labels is: the words it was launched with, if a layer's haven't changed since.
         let folder = self.folder_beyond(&launch.project).await?;
         let told = self.told(launch.labels.clone()).await?;
-        Ok(Composed::naming(&told, folder.as_deref()).named(name.as_deref().unwrap_or_default()))
+        Ok(Composed::naming(&told.prompt, folder.as_deref())
+            .named(name.as_deref().unwrap_or_default()))
     }
 
     /// Whether a session of the agent's harness is one agent's at a time.
@@ -2262,7 +2263,7 @@ pub(crate) mod tests {
             .block_on(f.agents.launch_given(
                 &request("k-1"),
                 crate::agents::Given {
-                    prompt: given.clone(),
+                    prompt: given.clone().into(),
                     labels: std::collections::BTreeMap::new(),
                     by_person: true,
                     worktree: crate::layer::Worktree::Folder,
@@ -2425,13 +2426,13 @@ pub(crate) mod tests {
         });
         let word = |text: &str| bazhen_protocol::names::LabelWord::parse(text).unwrap();
         let labels = BTreeMap::from([(word("role"), word("worker"))]);
-        let words = crate::testing::told().now(&labels);
+        let words = crate::testing::told().now(&labels).prompt.text().to_owned();
         let nothing = |_: &bazhen_store::Writer<'_>, _: &AgentId| Ok::<(), Infallible>(());
         let agent = runtime()
             .block_on(f.agents.launch_given(
                 &request("k-1"),
                 crate::agents::Given {
-                    prompt: words.clone(),
+                    prompt: words.clone().into(),
                     labels,
                     by_person: true,
                     worktree: crate::layer::Worktree::Folder,

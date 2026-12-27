@@ -12,8 +12,8 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use bazhen_daemon::layer::{
-    Caller, LabelWord, Launch, LaunchError, LayerTx, PathId, RouteCore, Told, Worktree, fail,
-    internal, names_preset, told_of_new,
+    Caller, LabelWord, Launch, LaunchError, LayerTx, PathId, Prompt, RouteCore, Told, ToldNow,
+    Worktree, fail, internal, names_preset, told_of_new,
 };
 use bazhen_protocol::agents::LaunchAgentRequest;
 use bazhen_protocol::daemon::ErrorCode;
@@ -56,10 +56,25 @@ pub(crate) fn undefined(preset: &str, now: Option<&Preset>) -> String {
 
 /// What an agent launched with no prompt of its own is told, from the config folder `config`:
 /// the fleet's words, then its preset's, if its labels name one, read again as its files change.
-/// Only an agent launched from a preset before the core kept what it was told names one here.
+/// An agent launched from a preset names one here only to be held to what it was told, or to be
+/// started again if that was before the core kept it.
 pub(crate) fn told(config: &Path) -> Told {
     let config = crate::config::at(config);
-    Told::new(move |labels| config.current().launch_prompt(preset_of(labels).as_ref()))
+    Told::new(move |labels| {
+        let (now, preset) = (config.current(), preset_of(labels));
+        ToldNow {
+            prompt: prompt_of(&now, preset.as_ref()),
+            gone: preset.is_some_and(|preset| now.book().held(&preset).is_none()),
+        }
+    })
+}
+
+/// The prompt an agent launched from `preset` starts with, in its parts.
+pub(crate) fn prompt_of(now: &Snapshot, preset: Option<&Preset>) -> Prompt {
+    let parts = now.launch_parts(preset).into_iter();
+    parts.fold(Prompt::default(), |prompt, (of, text)| {
+        prompt.with(of.name(), &text)
+    })
 }
 
 /// `GET /v1/presets`: the presets in force, each user file read again if it changed since the last
@@ -156,7 +171,7 @@ pub(crate) async fn launch(
         Ok(labels) => labels,
         Err(err) => return internal(&err),
     };
-    let launch = launch_of(req, now.launch_prompt(Some(&preset)), labels);
+    let launch = launch_of(req, prompt_of(&now, Some(&preset)), labels);
     let alone = |_: &LayerTx<'_>, _: &AgentId| Ok::<_, Granting>(());
     match core.acting_for(&caller).launch(launch, alone).await {
         Ok((response, _)) => axum::Json(response).into_response(),
@@ -173,7 +188,7 @@ pub(crate) async fn launch(
 /// The launch `req` asks for, from the preset whose `prompt` and `labels` these are.
 fn launch_of(
     req: LaunchAgentRequest,
-    prompt: String,
+    prompt: Prompt,
     labels: BTreeMap<LabelWord, LabelWord>,
 ) -> Launch {
     Launch {
@@ -213,6 +228,10 @@ mod tests {
         }
     }
 
+    fn words(told: &ToldNow) -> String {
+        told.prompt.text().to_owned()
+    }
+
     #[test]
     fn tells_an_agent_the_fleets_words_then_its_launch_roles_from_the_config_folder() {
         let folder =
@@ -229,8 +248,8 @@ mod tests {
         let told = told(config);
         assert_eq!(
             [
-                told.now(&BTreeMap::new()),
-                told.now(&preset_labels(&Preset::parse("tester").unwrap()).unwrap())
+                words(&told.now(&BTreeMap::new())),
+                words(&told.now(&preset_labels(&Preset::parse("tester").unwrap()).unwrap()))
             ],
             [
                 "Our own fleet.".to_owned(),
@@ -253,10 +272,10 @@ mod tests {
         }
         let told = told(config);
         let labels = preset_labels(&Preset::parse("tester").unwrap()).unwrap();
-        let before = told.now(&labels);
+        let before = words(&told.now(&labels));
         std::fs::rename(config.join("roles"), config.join("presets")).unwrap();
         assert_eq!(
-            [before, told.now(&labels)],
+            [before, words(&told.now(&labels))],
             [
                 "Our own fleet.".to_owned(),
                 "Our own fleet.\n\n## You were started as: Tester\n\nTest it.".to_owned()
@@ -271,7 +290,7 @@ mod tests {
             "launcher": "gateway", "launcherDigest": "a".repeat(64),
         }))
         .unwrap();
-        let launch = launch_of(req, String::new(), BTreeMap::new());
+        let launch = launch_of(req, "".into(), BTreeMap::new());
         assert_eq!(
             (launch.launcher.unwrap().as_str(), launch.launcher_digest),
             ("gateway", Some("a".repeat(64)))

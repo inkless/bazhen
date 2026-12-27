@@ -51,6 +51,7 @@ use crate::tasks::{
 };
 use crate::terminals::TerminalScreen;
 use crate::time::TIMESTAMP_PATTERN;
+use crate::told::AgentToldResponse;
 use crate::views::{
     AgentArgs, AgentListArgs, AgentListView, AgentPage, ConfigArgs, ConfigView, KeysArgs, KeysView,
     NeedsYouArgs, NeedsYouView, ProgramsArgs, ProgramsView, RecentFoldersArgs, RecentFoldersView,
@@ -196,6 +197,7 @@ pub fn add_messages(generator: &mut SchemaGenerator) -> Result<Vec<String>, Stri
         generator.subschema_for::<TaskDetail>(),
         generator.subschema_for::<FolderFiles>(),
         generator.subschema_for::<AgentChangesResponse>(),
+        generator.subschema_for::<AgentToldResponse>(),
         generator.subschema_for::<WorktreesResponse>(),
         generator.subschema_for::<WorktreesRoot>(),
         generator.subschema_for::<RemoveWorktreeRequest>(),

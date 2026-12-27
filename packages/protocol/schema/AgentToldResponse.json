@@ -1,0 +1,95 @@
+{
+  "$id": "AgentToldResponse",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "oneOf": [
+    {
+      "properties": {
+        "kind": {
+          "const": "told",
+          "type": "string"
+        },
+        "parts": {
+          "items": {
+            "properties": {
+              "of": {
+                "enum": [
+                  "whole",
+                  "shared",
+                  "preset",
+                  "folder",
+                  "worktree"
+                ],
+                "type": "string"
+              },
+              "text": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "of",
+              "text"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "today": {
+          "oneOf": [
+            {
+              "enum": [
+                "same",
+                "different"
+              ],
+              "type": "string"
+            },
+            {
+              "const": "unknown",
+              "type": "string"
+            },
+            {
+              "const": "gone",
+              "type": "string"
+            },
+            {
+              "const": "noFolder",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "parts",
+        "today"
+      ],
+      "type": "object"
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "nothing",
+          "type": "string"
+        },
+        "worktree": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "type": "object"
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "unkept",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "type": "object"
+    }
+  ]
+}
