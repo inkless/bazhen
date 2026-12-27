@@ -212,6 +212,13 @@ export const Launcher = () => (
   </Pressed>
 );
 
+/** With opencode picked, whose Default is the person's own settings, and which has no past to go on from. */
+export const Opencode = () => (
+  <Pressed selectors='.start-agent-more > button, [value="opencode"]'>
+    <Opened />
+  </Pressed>
+);
+
 /** With permissions picked that the harness chosen since lacks. */
 export const Dropped = () => (
   <Pressed selectors='.start-agent-more > button, [value="plan"], [value="codex"]'>

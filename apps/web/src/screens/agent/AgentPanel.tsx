@@ -18,7 +18,7 @@ import { AgentDetails } from "./AgentDetails.tsx";
 import { AgentTask } from "./AgentTask.tsx";
 import { FilesInPlace } from "./FilesInPlace.tsx";
 import { OwnFiles } from "./LatestFiles.tsx";
-import { type ReadAgent, isMissing } from "./agent.ts";
+import { type ReadAgent, isMissing, waitsOn } from "./agent.ts";
 import type { LinkedShell } from "./CloseAgent.tsx";
 import { useAgentCommands } from "./commands.ts";
 import { usePinAgent } from "../../shell/pin-agent.ts";
@@ -106,6 +106,7 @@ function Panel({ agent, tasks: { held, last }, now, gone }: PanelProps) {
           launchedBy === null
             ? null
             : { id: launchedBy, label: launchedByLabel ?? "Another agent" },
+        waitsOn: waitsOn(live?.activity),
         tasks: held.filter((task) => task !== newest),
         project: projectNameOf(card.project),
         context: contextOf(card, live?.usage),

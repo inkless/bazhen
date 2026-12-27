@@ -25,7 +25,7 @@ const alone = (harness: HarnessId): StartWith => ({
 /** What a form starts with until the person picks another. */
 export const CLAUDE_CODE = alone("claude-code");
 
-export const HARNESSES: readonly StartWith[] = [CLAUDE_CODE, alone("codex")];
+export const HARNESSES: readonly StartWith[] = [CLAUDE_CODE, alone("codex"), alone("opencode")];
 
 /** The harnesses, then each launcher read, those that can't be used among them. */
 export function startsWith(read: ReadLaunchers): readonly StartWith[] {
