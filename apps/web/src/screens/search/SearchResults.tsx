@@ -23,11 +23,11 @@ export type SearchResultsProps = {
   searching: Searching;
   /** What has one word fewer; null until it is known, and where something was found. */
   fewer: readonly Fewer[] | null;
-  /** How many there are of any kind and time; null where none were left out, or until it is known. */
+  /** How many there are of any state, kind and time; null where none were left out, or until it is known. */
   wider?: number | null;
   /** The clock the results' ages are counted to. */
   now: number;
-  /** Seeks `find` in place of what is typed, or the same in every project, or of any kind and time. */
+  /** Seeks `find` in place of what is typed, or the same in every project, or of any state, kind and time. */
   onSeek: (next: { find?: string; isEverywhere?: boolean; isOfAny?: boolean }) => void;
 };
 
@@ -82,7 +82,7 @@ export function SearchResults({ searching, fewer, wider = null, now, onSeek }: S
   const isSlow = useLate(isSearching, SLOW_MS);
   if (held === null) {
     if (failure === null) return <Skeleton label="Searching" />;
-    return <ErrorState message={`Couldn't search the notebook: ${failure}`} onRetry={again} />;
+    return <ErrorState message={`Couldn't search: ${failure}`} onRetry={again} />;
   }
   const { found, sought } = held;
   const said = isSlow ? "Searching…" : summaryOf(found, sought);
@@ -90,9 +90,7 @@ export function SearchResults({ searching, fewer, wider = null, now, onSeek }: S
   const isNone = countOf(found) === 0;
   return (
     <div className="search-results">
-      {failure !== null && (
-        <ErrorState message={`Couldn't search the notebook: ${failure}`} onRetry={again} />
-      )}
+      {failure !== null && <ErrorState message={`Couldn't search: ${failure}`} onRetry={again} />}
       <LiveStatus text={isSearching && !isSlow ? "" : said} />
       <p>
         {said}
@@ -108,7 +106,7 @@ export function SearchResults({ searching, fewer, wider = null, now, onSeek }: S
           <>
             {" "}
             <Button variant="link" onPress={() => onSeek({ isOfAny: true })}>
-              {`${wider.toLocaleString("en")} of any kind and time`}
+              {`${wider.toLocaleString("en")} of any ${sought.of === "tasks" ? "state" : "kind"} and time`}
             </Button>
           </>
         )}
@@ -124,11 +122,14 @@ export function SearchResults({ searching, fewer, wider = null, now, onSeek }: S
 }
 
 /** How many were found, or that nothing was, and where. */
-export function summaryOf(found: Search, { find, project, kind, since, before }: Sought): string {
+export function summaryOf(found: Search, sought: Sought): string {
+  const { find, project, of, state, kind, since, before } = sought;
+  const isOfTasks = of === "tasks";
   const count = countOf(found);
   const isCut = found.outOfTime;
   if (count > 0) {
-    const results = count === 1 ? "1 result" : `${count.toLocaleString("en")} results`;
+    const one = isOfTasks ? "task" : "result";
+    const results = count === 1 ? `1 ${one}` : `${count.toLocaleString("en")} ${one}s`;
     return `${results}${isCut ? " so far" : ""}${count === 1 ? "" : ", the best first"}.`;
   }
   const words = `“${find.trim()}”`;
@@ -139,7 +140,12 @@ export function summaryOf(found: Search, { find, project, kind, since, before }:
   }
   if (isCut) return "The search ran out of time before it found anything.";
   const isTimed = since !== undefined || before !== undefined;
-  const nothing = ["Nothing", kind !== undefined && "of that kind", isTimed && "from that time"]
+  const nothing = [
+    isOfTasks ? "No task" : "Nothing",
+    state !== undefined && "in that state",
+    kind !== undefined && "of that kind",
+    isTimed && "from that time",
+  ]
     .filter(Boolean)
     .join(" ");
   if (project === undefined) return `${nothing} in any project has ${words}.`;

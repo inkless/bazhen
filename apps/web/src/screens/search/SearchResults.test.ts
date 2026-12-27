@@ -22,6 +22,7 @@ const saidIn = (found: Search, sought: Sought) => open(found, { sought }).said()
 type Given = Partial<Searching> & {
   sought?: Sought;
   fewer?: readonly Fewer[];
+  wider?: number;
   unfolded?: readonly SearchPart[];
 };
 
@@ -29,7 +30,7 @@ const IN_LARKSPUR: Sought = { find: "reload button", project: "larkspur" };
 
 function open(
   found: Search,
-  { sought = IN_LARKSPUR, fewer, unfolded = [], ...searching }: Given = {},
+  { sought = IN_LARKSPUR, fewer, wider, unfolded = [], ...searching }: Given = {},
 ) {
   const onSeek = vi.fn<SearchResultsProps["onSeek"]>();
   const element = document.createElement("div");
@@ -47,7 +48,13 @@ function open(
   };
   act(() =>
     root.render(
-      createElement(SearchResults, { searching: drawn, fewer: fewer ?? null, now: NOW, onSeek }),
+      createElement(SearchResults, {
+        searching: drawn,
+        fewer: fewer ?? null,
+        wider: wider ?? null,
+        now: NOW,
+        onSeek,
+      }),
     ),
   );
   const texts = (selector: string) =>
@@ -192,6 +199,19 @@ describe("SearchResults", () => {
     ]);
   });
 
+  it("speaks of tasks where they alone are searched, and of those left out by their state", async () => {
+    const tasks: Sought = { find: "a", project: "larkspur", of: "tasks" };
+    expect(open(sizes(1_200), { sought: tasks }).said()).toEqual(["1,200 tasks, the best first."]);
+    expect(open(sizes(1), { sought: tasks }).said()).toEqual(["1 task."]);
+    const picky: Sought = { ...tasks, state: "done", since: "2026-12-26" };
+    const { said, onSeek } = open(answerOf([]), { sought: picky, wider: 12 });
+    expect(said()).toEqual([
+      "No task in that state from that time has “a”, in larkspur or any other project. 12 of any state and time",
+    ]);
+    await press("12 of any state and time");
+    expect(onSeek).toHaveBeenCalledWith({ isOfAny: true });
+  });
+
   it("says that only files' names have it, over those files", () => {
     const named = RELOAD.slice(6);
     expect(saidIn(answerOf(named), { find: "reload" })).toEqual([
@@ -255,13 +275,11 @@ describe("SearchResults", () => {
   it("says that a search failed over what was found before, and tries again", async () => {
     const again = vi.fn<() => void>();
     const { texts } = open(answerOf(RELOAD), { failure: "no answer", again });
-    expect(texts(".error-state-message")).toEqual(["Couldn't search the notebook: no answer"]);
+    expect(texts(".error-state-message")).toEqual(["Couldn't search: no answer"]);
     expect(texts(".task-row-title").length).toBe(5);
     await press("Retry");
     expect(again).toHaveBeenCalledOnce();
     const first = open(answerOf([]), { held: null, failure: "no answer" });
-    expect(first.texts(".error-state-message")).toEqual([
-      "Couldn't search the notebook: no answer",
-    ]);
+    expect(first.texts(".error-state-message")).toEqual(["Couldn't search: no answer"]);
   });
 });

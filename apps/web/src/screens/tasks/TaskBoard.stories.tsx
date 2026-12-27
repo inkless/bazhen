@@ -4,6 +4,10 @@ import type { StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
 import { useMemo } from "react";
 import { NOW, ago } from "../fleet/fleet.fixture.ts";
 import { aProject, noProject } from "../../shell/projects.fixture.ts";
+import { NOW as SEARCH_NOW } from "../../subjects/notebook.fixture.ts";
+import { answerOf, RELOAD } from "../../subjects/search.fixture.ts";
+import type { Narrowed as Narrowing, Search } from "../../subjects/search.ts";
+import { SearchResults, type SearchResultsProps } from "../search/SearchResults.tsx";
 import { readLists, type Stood } from "./board.fixture.ts";
 import { type Narrowed, useBoardChoices } from "./choices.tsx";
 import type { TaskAgent } from "./sections.ts";
@@ -130,18 +134,29 @@ const many = (done: number): Stood => ({
   ),
 });
 
-type BoardProps = Pick<TaskBoardProps, "agents" | "project" | "children"> & {
+type BoardProps = Pick<TaskBoardProps, "agents" | "project" | "isWaiting" | "children"> & {
   tasks?: Stood;
   /** Every task is drawn, not what goes on now. */
   isAll?: boolean;
   narrowed?: Partial<Narrowed>;
   projects?: TaskBoardProps["projects"];
+  /** What is typed in its box, and what was found for it. */
+  query?: string;
+  found?: Pick<SearchResultsProps, "fewer" | "wider"> & { sought: Narrowing; search: Search };
 };
 
 const noMore = () => undefined;
 
-function Board({ tasks, isAll = false, narrowed, projects = PROJECTS, ...props }: BoardProps) {
-  const choices = { ...useBoardChoices(), isAll, ...narrowed };
+function Board({
+  tasks,
+  isAll = false,
+  narrowed,
+  projects = PROJECTS,
+  query = "",
+  found,
+  ...props
+}: BoardProps) {
+  const choices = { ...useBoardChoices(), isAll, query, ...narrowed };
   const read = useMemo(() => tasks && readLists(tasks, isAll), [tasks, isAll]);
   return (
     <TaskBoard
@@ -150,6 +165,31 @@ function Board({ tasks, isAll = false, narrowed, projects = PROJECTS, ...props }
       lists={read && { read, readMore: noMore }}
       projects={projects}
       now={NOW}
+      results={
+        found && (
+          <SearchResults
+            searching={{
+              held: {
+                sought: { find: query, of: "tasks", ...found.sought },
+                found: found.search,
+                at: NOW,
+                turn: 0,
+                unfolded: [],
+                isReadOn: false,
+              },
+              isSearching: false,
+              failure: null,
+              again: noMore,
+              readMore: undefined,
+              unfold: noMore,
+            }}
+            fewer={found.fewer}
+            wider={found.wider ?? null}
+            now={SEARCH_NOW}
+            onSeek={noMore}
+          />
+        )
+      }
     />
   );
 }
@@ -297,9 +337,42 @@ export const LongWords = () => (
   />
 );
 
+/** What a search found, in place of the parts. */
+export const Found = () => (
+  <Board
+    query="reload button"
+    project="proj-lark"
+    agents={AGENTS}
+    found={{
+      sought: { project: "lark" },
+      search: answerOf(
+        RELOAD.filter(({ task }) => task !== null),
+        { elsewhere: [{ project: "fern", count: 2 }] },
+      ),
+      fewer: null,
+    }}
+  />
+);
+
+/** No task of the state and time chosen has the words, and some of any have. */
+export const FoundNoneOfThat = () => (
+  <Board
+    query="reload button"
+    project="proj-lark"
+    narrowed={{ state: "putOff", when: "month" }}
+    agents={AGENTS}
+    found={{
+      sought: { project: "lark", state: "put_off", since: "2026-11-26" },
+      search: answerOf([]),
+      fewer: [],
+      wider: 12,
+    }}
+  />
+);
+
 /** Before the tasks and the fleet are read. */
 export const Loading = () => (
-  <Board>
+  <Board isWaiting>
     <Skeleton label="Loading the tasks" delay={0} />
   </Board>
 );

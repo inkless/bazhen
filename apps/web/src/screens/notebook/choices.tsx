@@ -1,9 +1,7 @@
 import {
   createContext,
-  type Dispatch,
   type ReactNode,
   type RefObject,
-  type SetStateAction,
   use,
   useCallback,
   useMemo,
@@ -11,7 +9,7 @@ import {
   useState,
 } from "react";
 import type { ReadLists } from "../../subjects/paged.ts";
-import type { FileKind, HeldSearch } from "../../subjects/search.ts";
+import { type FileKind, type SearchBox, useSearchBox } from "../../subjects/search.ts";
 import type { Written } from "../../subjects/written.ts";
 import type { When } from "../list/when.ts";
 import type { Picked } from "./folders.ts";
@@ -23,7 +21,7 @@ export interface Narrowed {
 }
 
 /** What the person chose on the notebook's first page, or asked of a folder. */
-export interface NotebookChoices extends Narrowed {
+export interface NotebookChoices extends Narrowed, SearchBox {
   /** The project picked in its menu; null until one is. */
   readonly picked: Picked | null;
   readonly pick: (picked: Picked) => void;
@@ -39,12 +37,6 @@ export interface NotebookChoices extends Narrowed {
   /** How far it was scrolled when it last showed what `of` says; its top if that wasn't last. */
   readonly topOf: (of: string) => number;
   readonly scrolled: (of: string, top: number) => void;
-  /** What is typed in its box. */
-  readonly query: string;
-  readonly find: (query: string) => void;
-  /** What was found last for what is typed there. */
-  readonly searched: HeldSearch | null;
-  readonly keepSearched: Dispatch<SetStateAction<HeldSearch | null>>;
   /** The file, by its place, that a folder is to open at with all its files listed; null once it did. */
   readonly listing: string | null;
   readonly list: (place: string | null) => void;
@@ -67,22 +59,14 @@ function useOwnChoices(): NotebookChoices {
       return all.length === last.length ? last : all;
     });
   }, []);
-  const [query, setQuery] = useState("");
-  const [searched, keepSearched] = useState<HeldSearch | null>(null);
-  const find = useCallback((typed: string) => {
-    setQuery(typed);
-    if (typed.trim() === "") keepSearched(null);
-  }, []);
+  const box = useSearchBox();
   const [listing, list] = useState<string | null>(null);
   return useMemo(
     () => ({
       ...chosen,
       seen,
       see,
-      query,
-      find,
-      searched,
-      keepSearched,
+      ...box,
       listing,
       list,
       kept,
@@ -94,7 +78,7 @@ function useOwnChoices(): NotebookChoices {
       narrow: (to) => choose((last) => ({ ...last, ...to, isAll: false })),
       showAll: (isAll) => choose((last) => ({ ...last, isAll })),
     }),
-    [chosen, seen, see, query, find, searched, listing],
+    [chosen, seen, see, box, listing],
   );
 }
 

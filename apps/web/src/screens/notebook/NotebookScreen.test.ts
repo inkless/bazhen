@@ -9,6 +9,7 @@ import type { Search } from "../../subjects/search.ts";
 import { listing, on, type WrittenAt } from "../../subjects/written.fixture.ts";
 import { fakeSight } from "../list/list-end.fixture.ts";
 import { mounted } from "../needs-you/needs.fixture.ts";
+import { pressKey, searching, typedNow, typeIn } from "../search/search-box.fixture.ts";
 import { press, settle } from "../tasks/forms.fixture.ts";
 import { NotebookChoicesProvider } from "./choices.tsx";
 import { switchTo, switchedTo } from "../list/project-switch.fixture.ts";
@@ -96,17 +97,6 @@ async function open({
   const texts = (selector: string) =>
     [...page.element.querySelectorAll(selector)].map((e) => e.textContent);
   return { texts, show, names: () => texts("h2"), numbers: () => texts(".task-row-id") };
-}
-
-/** Types `text` in the page's box, and lets it be searched for. */
-async function type(text: string) {
-  act(() => {
-    const field = document.querySelector<HTMLInputElement>("[type=search]");
-    const own = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
-    own?.set?.call(field, text);
-    field?.dispatchEvent(new Event("input", { bubbles: true }));
-  });
-  await act(() => new Promise((resolve) => setTimeout(resolve, 250)));
 }
 
 /** Picks `to` in the switch of projects, which is at `from` now. */
@@ -197,7 +187,7 @@ describe("NotebookScreen", () => {
     const narrowed = { project: "larkspur", kind: "picture", since: on(25), before: on(26) };
     expect(asked.at(-1)).toEqual({ ...narrowed, find: "" });
     expect(texts(".empty-state-title")).toEqual(["Nothing written fits that."]);
-    await type("map");
+    await typeIn("map");
     expect(asked).toContainEqual({ ...narrowed, find: "map" });
   });
 
@@ -208,13 +198,13 @@ describe("NotebookScreen", () => {
     });
     await choose("Kind: Everything", "Pictures");
     await choose("Time: Any time", "Today");
-    await type("found");
+    await typeIn("found");
     await settle();
     expect(texts(".search-results > p:not([aria-live])")).toEqual([
       "Nothing of that kind from that time has “found”, in larkspur or any other project. 1 of any kind and time",
     ]);
     await press("1 of any kind and time");
-    await act(() => new Promise((resolve) => setTimeout(resolve, 250)));
+    await searching();
     expect(texts(".task-row-title")).toEqual(["Found"]);
     expect(texts(".list-page-choices button")).toEqual(["Kind: Everything", "Time: Any time"]);
   });
@@ -249,13 +239,13 @@ describe("NotebookScreen", () => {
       searched: ({ find, project }) =>
         answerOf([foundTask(1, `${find} in ${project}`, "text", lineIn(1, "plan.md", "The plan"))]),
     });
-    await type("plan");
+    await typeIn("plan");
     expect(names()).toEqual(["In the text"]);
     expect(texts(".task-row-title")).toEqual(["plan in larkspur"]);
     await pick("larkspur", "No project");
-    await type("plan ");
+    await typeIn("plan ");
     expect(texts(".task-row-title")).toEqual(["plan in "]);
-    await type("");
+    await typeIn("");
     expect(names()).toEqual(["Written today", "Written yesterday"]);
   });
 
@@ -264,7 +254,7 @@ describe("NotebookScreen", () => {
       answer: () => Promise.reject(new Error("the daemon doesn't answer")),
       searched: () => answerOf([foundTask(1, "Found", "name")]),
     });
-    await type("found");
+    await typeIn("found");
     expect(texts(".task-row-title")).toEqual(["Found"]);
     expect(texts(".error-state-message")).toEqual([]);
   });
@@ -273,18 +263,18 @@ describe("NotebookScreen", () => {
     const { texts } = await open({
       searched: sized,
     });
-    await type("wiindow size");
+    await typeIn("wiindow size");
     await settle();
     expect(texts("h2")).toEqual(["Without “wiindow”"]);
     await press("1 in other projects");
-    await act(() => new Promise((resolve) => setTimeout(resolve, 250)));
+    await searching();
     expect([switchedTo(), texts(".task-row-title")]).toEqual(["All projects", ["Elsewhere"]]);
     await pick("All projects", "larkspur");
-    await type("wiindow size ");
+    await typeIn("wiindow size ");
     await settle();
     await press("All 6 for “size”");
-    await act(() => new Promise((resolve) => setTimeout(resolve, 250)));
-    expect(document.querySelector<HTMLInputElement>("[type=search]")?.value).toBe("size");
+    await searching();
+    expect(typedNow()).toBe("size");
     expect(texts(".task-row-title").length).toBe(6);
   });
 
@@ -328,13 +318,26 @@ describe("NotebookScreen", () => {
       searched: ({ project }) => answerOf([foundTask(1, `${project} ${(asked += 1)}`, "name")]),
     });
     await pick("larkspur", "quince");
-    await type("map");
+    await typeIn("map");
     show(false);
     expect(texts(".task-row-title")).toEqual([]);
     show(true);
     expect(texts(".task-row-title")).toEqual(["quince 1"]);
     await settle();
-    expect(document.querySelector<HTMLInputElement>("[type=search]")?.value).toBe("map");
+    expect(typedNow()).toBe("map");
     expect(switchedTo()).toBe("quince");
+  });
+
+  it("leads by the arrows from its box to what was found, and back", async () => {
+    await open({
+      searched: () => answerOf([foundTask(1, "One", "name"), foundTask(2, "Two", "name")]),
+    });
+    await typeIn("map");
+    expect([pressKey("ArrowDown", true), pressKey("ArrowDown"), pressKey("ArrowUp")]).toEqual([
+      "One",
+      "Two",
+      "One",
+    ]);
+    expect(pressKey("ArrowUp")).toBe("the box");
   });
 });

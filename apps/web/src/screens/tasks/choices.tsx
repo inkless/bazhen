@@ -9,6 +9,7 @@ import {
 } from "react";
 import type { ReadLists } from "../../subjects/paged.ts";
 import type { ListedTask, StateList } from "../../subjects/task-list.ts";
+import { type SearchBox, useSearchBox } from "../../subjects/search.ts";
 import type { When } from "../list/when.ts";
 
 /** What the board is narrowed to by its head. */
@@ -21,7 +22,7 @@ export interface Narrowed {
 export type BoardList = StateList | "every";
 
 /** What the person chose on the board, and where they left it. */
-export interface BoardChoices extends Narrowed {
+export interface BoardChoices extends Narrowed, SearchBox {
   /** The id picked in its switch; null until one is. */
   readonly picked: string | null;
   readonly pick: (id: string) => void;
@@ -46,9 +47,11 @@ function useOwnChoices(): BoardChoices {
   const [chosen, choose] = useState<Chosen>(FIRST);
   const kept = useRef<ReadLists<BoardList, ListedTask> | null>(null);
   const place = useRef({ of: "", top: 0 });
+  const box = useSearchBox();
   return useMemo(
     () => ({
       ...chosen,
+      ...box,
       kept,
       topOf: (of) => (place.current.of === of ? place.current.top : 0),
       scrolled: (of, top) => {
@@ -58,7 +61,7 @@ function useOwnChoices(): BoardChoices {
       narrow: (to) => choose((last) => ({ ...last, ...to, isAll: false })),
       showAll: (isAll) => choose((last) => ({ ...last, isAll })),
     }),
-    [chosen],
+    [chosen, box],
   );
 }
 

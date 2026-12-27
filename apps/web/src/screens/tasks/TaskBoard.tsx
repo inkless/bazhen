@@ -74,13 +74,18 @@ export type TaskBoardProps = {
   project?: string | undefined;
   /** The clock the rows' ages are counted to. */
   now: number;
+  /** Whether it isn't known yet which project is picked, so nothing can be searched for. */
+  isWaiting?: boolean;
+  /** What a search found, in place of the parts; undefined where nothing is typed. */
+  results?: ReactNode;
   /** Drawn above the parts: what is loading, or what went wrong. */
   children?: ReactNode;
 };
 
 /**
- * The Tasks screen: what goes on now and what was done last, or every task there is by its state,
- * of all projects or of one. J, K and the arrows move among the tasks.
+ * The Tasks screen: a box that searches the tasks and their files, and under it what goes on now and
+ * what was done last, or every task there is by its state, of all projects or of one. J, K and the
+ * arrows move among the tasks.
  */
 export function TaskBoard({
   choices,
@@ -89,13 +94,17 @@ export function TaskBoard({
   projects = NO_PROJECTS,
   project,
   now,
+  isWaiting = false,
+  results,
   children,
 }: TaskBoardProps) {
   const focus = useFocusKept(sameTask);
-  const { state, when, narrow, pick, isAll, showAll, topOf, scrolled } = choices;
+  const { query, find, state, when, narrow, pick, isAll, showAll, topOf, scrolled } = choices;
   const read = lists?.read?.lists;
-  const of = JSON.stringify([project, state, when]);
-  const isDrawn = read !== undefined;
+  const isSearch = results !== undefined;
+  const of = JSON.stringify([project, state, when, isSearch && query.trim()]);
+  const isRead = read !== undefined;
+  const isDrawn = isSearch || isRead;
   useLayoutEffect(() => {
     const pane = focus.ref.current && scrollPaneIn(focus.ref.current);
     if (isDrawn) pane?.scrollTo(0, topOf(of));
@@ -110,7 +119,8 @@ export function TaskBoard({
   return (
     <ListPage
       title="Tasks"
-      sections="Tasks by where they stand"
+      sections={isSearch ? "Tasks found" : "Tasks by where they stand"}
+      data-search="wide"
       choice={
         <>
           <ProjectSwitch
@@ -135,6 +145,11 @@ export function TaskBoard({
           </div>
         </>
       }
+      search={
+        isWaiting
+          ? "later"
+          : { label: "Search tasks and their pages", value: query, onChange: find }
+      }
       {...focus}
       onKeyDown={(event) => stepRows(event, TITLE)}
       onScrollCapture={({ target, currentTarget }: UIEvent) => {
@@ -142,36 +157,40 @@ export function TaskBoard({
         if (pane !== null && target === pane) scrolled(of, pane.scrollTop);
       }}
     >
-      {children}
-      {isAll && isDrawn && every === undefined && (
-        <p>
-          <Button variant="link" onPress={() => showAll(false)}>
-            In progress and lately done
-          </Button>
-        </p>
-      )}
-      {lists !== undefined &&
-        drawn.map(({ list, title, tone, tasks }) => (
-          <Part
-            key={list}
-            list={list}
-            title={every !== undefined && list === "done" ? "Done lately" : title}
-            tone={tone}
-            tasks={tasks}
-            isCut={every !== undefined && list === "done"}
-            agents={list === "held" ? agents : undefined}
-            now={now}
-            named={named}
-            onMore={lists.readMore}
-          />
-        ))}
-      {isDrawn && drawn.length === 0 && (every?.count ?? 0) === 0 && <p>No task fits that.</p>}
-      {every !== undefined && every.count > shown && (
-        <p>
-          <Button variant="link" onPress={() => showAll(true)}>
-            {`All ${every.count.toLocaleString("en")} ${every.count === 1 ? "task" : "tasks"}`}
-          </Button>
-        </p>
+      {results ?? (
+        <>
+          {children}
+          {isAll && isRead && every === undefined && (
+            <p>
+              <Button variant="link" onPress={() => showAll(false)}>
+                In progress and lately done
+              </Button>
+            </p>
+          )}
+          {lists !== undefined &&
+            drawn.map(({ list, title, tone, tasks }) => (
+              <Part
+                key={list}
+                list={list}
+                title={every !== undefined && list === "done" ? "Done lately" : title}
+                tone={tone}
+                tasks={tasks}
+                isCut={every !== undefined && list === "done"}
+                agents={list === "held" ? agents : undefined}
+                now={now}
+                named={named}
+                onMore={lists.readMore}
+              />
+            ))}
+          {isRead && drawn.length === 0 && (every?.count ?? 0) === 0 && <p>No task fits that.</p>}
+          {every !== undefined && every.count > shown && (
+            <p>
+              <Button variant="link" onPress={() => showAll(true)}>
+                {`All ${every.count.toLocaleString("en")} ${every.count === 1 ? "task" : "tasks"}`}
+              </Button>
+            </p>
+          )}
+        </>
       )}
     </ListPage>
   );

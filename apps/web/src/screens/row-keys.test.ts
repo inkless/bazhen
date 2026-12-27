@@ -21,8 +21,11 @@ const row = (id: string) =>
     createElement("textarea", { id: `${id}-field` }),
   );
 
-/** A screen of two rows, each with a button and a field, and an overlay drawn outside it. */
-function screen() {
+/**
+ * A screen of two rows, each with a button and a field, and an overlay drawn outside it; under a
+ * search box where it has one.
+ */
+function screen(hasBox = false) {
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   roots.push(root);
   const overlay = createPortal(createElement("button", { id: "overlay" }), document.body);
@@ -31,6 +34,7 @@ function screen() {
       createElement(
         "section",
         { id: "pane", tabIndex: 0, onKeyDown: (event) => stepRows(event, ".row") },
+        hasBox && createElement("input", { id: "box", type: "search" }),
         row("a"),
         row("b"),
         overlay,
@@ -64,6 +68,25 @@ describe("stepRows", () => {
       ["a", true],
       ["b", true],
       ["b", true],
+    ]);
+  });
+
+  it("leads by the arrows alone from the search box to the first row, and back", () => {
+    screen(true);
+    expect([
+      press("box", "ArrowDown"),
+      press("a-button", "ArrowUp"),
+      press("b", "ArrowUp"),
+      press("a", "k"),
+      press("box", "j"),
+      press("box", "ArrowUp"),
+    ]).toEqual([
+      ["a", true],
+      ["box", true],
+      ["a", true],
+      ["b", true],
+      ["box", false],
+      ["box", false],
     ]);
   });
 

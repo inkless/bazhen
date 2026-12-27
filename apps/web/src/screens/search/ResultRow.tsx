@@ -36,7 +36,11 @@ export function ResultRow({ result, find, now, isNamed }: ResultRowProps) {
         {at !== null && <span className="task-row-age">{since(at, now)}</span>}
       </div>
       {hit === null ? (
-        facts !== "" && <p className="search-place">{facts}</p>
+        facts !== "" && (
+          <p className="search-place">
+            <span className="search-where">{facts}</span>
+          </p>
+        )
       ) : (
         <Place hit={hit} facts={facts} find={find} brief={page} />
       )}
