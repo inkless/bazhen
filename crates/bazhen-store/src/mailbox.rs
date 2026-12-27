@@ -2,7 +2,7 @@
 //! towards delivery, and who sent it.
 
 use bazhen_protocol::agents::{Activity, ActivitySource};
-use bazhen_protocol::ids::{AgentId, MessageId, ObservedId};
+use bazhen_protocol::ids::{AgentId, AttentionId, MessageId, ObservedId};
 use bazhen_protocol::mail::{AgentMessage, MailboxState, MessageSender};
 use bazhen_protocol::mail_events::{MailQueued, MailRequeued, MessageObserved, RequeueReason};
 use rusqlite::OptionalExtension;
@@ -21,6 +21,8 @@ pub struct Message {
     pub sender: MessageSender,
     /// What the sender wrote, when the body frames it.
     pub words: Option<String>,
+    /// The item the human answered with it.
+    pub answers: Option<AttentionId>,
 }
 
 impl std::fmt::Debug for Message {
@@ -31,6 +33,7 @@ impl std::fmt::Debug for Message {
             .field("state", &self.state)
             .field("sender", &self.sender)
             .field("words", &self.words.as_ref().map(String::len))
+            .field("answers", &self.answers)
             .finish()
     }
 }
@@ -42,6 +45,8 @@ pub struct NewMail<'a> {
     pub body: &'a str,
     pub sender: MessageSender,
     pub words: Option<&'a str>,
+    /// The item the human answers with it.
+    pub answers: Option<AttentionId>,
 }
 
 impl<'a> NewMail<'a> {
@@ -52,6 +57,7 @@ impl<'a> NewMail<'a> {
             body,
             sender: MessageSender::Human,
             words: None,
+            answers: None,
         }
     }
 }
@@ -62,6 +68,7 @@ impl std::fmt::Debug for NewMail<'_> {
             .field("body", &self.body.len())
             .field("sender", &self.sender)
             .field("words", &self.words.map(str::len))
+            .field("answers", &self.answers)
             .finish()
     }
 }
@@ -81,6 +88,12 @@ fn sender_of(
         (None, Some(false)) => Ok(MessageSender::Human),
         (None, None) => Ok(MessageSender::Unknown),
     }
+}
+
+/// The item a row answers; none where it answers none.
+fn answers_of(item: Option<String>, at: usize) -> rusqlite::Result<Option<AttentionId>> {
+    item.map(|item| AttentionId::parse(&item).ok_or_else(|| unreadable_id(at)))
+        .transpose()
 }
 
 fn unreadable_id(at: usize) -> rusqlite::Error {
@@ -133,6 +146,8 @@ fn state_at(at: usize, state: String) -> rusqlite::Result<MailboxState> {
 pub struct ObservedSend<'a> {
     pub summary: &'a str,
     pub text: &'a str,
+    /// Whether `text` is only the start of what was sent.
+    pub cut: bool,
     /// Whether the harness said it was sent.
     pub accepted: bool,
     /// The tool call that sent it.
@@ -145,8 +160,27 @@ impl std::fmt::Debug for ObservedSend<'_> {
         f.debug_struct("ObservedSend")
             .field("summary", &self.summary.len())
             .field("text", &self.text.len())
+            .field("cut", &self.cut)
             .field("accepted", &self.accepted)
             .field("tool_use_id", &self.tool_use_id)
+            .finish()
+    }
+}
+
+/// The text of an observed send, as the event log keeps it.
+#[derive(Clone, PartialEq, Eq)]
+pub struct ObservedText {
+    pub text: String,
+    /// Whether it is only the start of what was sent; `None` for one recorded before that was.
+    pub cut: Option<bool>,
+}
+
+/// What an agent sent is mail: it shows only how long it is.
+impl std::fmt::Debug for ObservedText {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ObservedText")
+            .field("text", &self.text.len())
+            .field("cut", &self.cut)
             .finish()
     }
 }
@@ -195,7 +229,7 @@ impl Reads<'_> {
     pub fn message(self, id: &str) -> rusqlite::Result<Option<Message>> {
         self.0
             .query_row(
-                "SELECT agent_session_id, body, state, from_agent_id, composed, words
+                "SELECT agent_session_id, body, state, from_agent_id, composed, words, answers
                  FROM mailbox WHERE id = ?",
                 [id],
                 |row| {
@@ -205,6 +239,7 @@ impl Reads<'_> {
                         state: state_at(2, row.get(2)?)?,
                         sender: sender_of(row.get(3)?, row.get(4)?, 3)?,
                         words: row.get(5)?,
+                        answers: answers_of(row.get(6)?, 6)?,
                     })
                 },
             )
@@ -221,13 +256,14 @@ impl Reads<'_> {
     /// column.
     pub fn agent_messages(self, agent: &str, limit: u32) -> rusqlite::Result<Vec<AgentMessage>> {
         let mut statement = self.0.prepare(
-            "SELECT id, agent_session_id, from_agent_id, composed, text, state, sent_at, settled_at
+            "SELECT id, agent_session_id, from_agent_id, composed, text, state, sent_at, settled_at,
+                    answers
              FROM (
                SELECT m.id, m.agent_session_id, m.from_agent_id, m.composed,
                       coalesce(m.words, m.body) AS text, m.state, c.ts AS sent_at,
                       CASE WHEN m.state IN ('seen', 'delivered', 'undeliverable') THEN s.ts END
                         AS settled_at,
-                      m.created_event_id
+                      m.answers, m.created_event_id
                FROM mailbox m JOIN events c ON c.id = m.created_event_id
                LEFT JOIN events s ON s.id = m.settled_event_id
                WHERE m.agent_session_id = ?1 OR m.from_agent_id = ?1
@@ -245,9 +281,32 @@ impl Reads<'_> {
                 state: state_at(5, row.get(5)?)?,
                 sent_at: row.get(6)?,
                 settled_at: row.get(7)?,
+                answers: answers_of(row.get(8)?, 8)?,
             })
         })?;
         rows.collect()
+    }
+
+    /// What the observed message `id` said; `None` for one the store doesn't know.
+    ///
+    /// # Errors
+    ///
+    /// `SQLite`'s.
+    pub fn observed_text(self, id: &str) -> rusqlite::Result<Option<ObservedText>> {
+        self.0
+            .query_row(
+                "SELECT e.payload ->> 'text', e.payload ->> 'cut'
+                 FROM observed_messages o JOIN events e ON e.id = o.created_event_id
+                 WHERE o.id = ?",
+                [id],
+                |row| {
+                    Ok(ObservedText {
+                        text: row.get(0)?,
+                        cut: row.get(1)?,
+                    })
+                },
+            )
+            .optional()
     }
 
     /// Where each of the messages `ids` the store knows stands, in no order, its body unread:
@@ -481,6 +540,7 @@ impl Writer<'_> {
                 from,
                 words: mail.words.map(str::to_owned),
                 composed,
+                answers: mail.answers,
             }),
         })?;
         Ok((message, id))
@@ -544,6 +604,7 @@ impl Writer<'_> {
                 to: recipient,
                 summary: sent.summary.to_owned(),
                 text: sent.text.to_owned(),
+                cut: Some(sent.cut),
                 accepted: sent.accepted,
                 tool_use_id: sent.tool_use_id.to_owned(),
             },
@@ -595,7 +656,7 @@ impl Writer<'_> {
 #[cfg(test)]
 mod tests {
     use crate::redaction::hides_the_secret;
-    use bazhen_protocol::ids::{AgentId, MessageId};
+    use bazhen_protocol::ids::{AgentId, AttentionId, MessageId};
     use bazhen_protocol::mail::{MailboxState, MessageSender};
     use bazhen_protocol::mail_events::{
         MailAccepted, MailOffered, MailRequeued, MailSeen, MailUndeliverable, RequeueReason,
@@ -607,7 +668,8 @@ mod tests {
     use bazhen_protocol::agents::{Activity, ActivitySource, ActivityValue};
 
     use super::{
-        IDS_A_READ, Mail, Message, MessageState, ObservedSend, Sender, Sent, TurnAfterMail,
+        IDS_A_READ, Mail, Message, MessageState, ObservedSend, ObservedText, Sender, Sent,
+        TurnAfterMail,
     };
     use crate::testing::TempDir;
     use crate::{MailChange, Store};
@@ -648,6 +710,7 @@ mod tests {
                 agent_id: agent_id.clone(),
             }),
             words: None,
+            answers: None,
         }
     }
 
@@ -687,6 +750,7 @@ mod tests {
                     state: MailboxState::Queued,
                     sender: MessageSender::Human,
                     words: None,
+                    answers: None,
                 }),
                 vec![
                     (
@@ -1133,6 +1197,7 @@ mod tests {
         let sent = ObservedSend {
             summary: "lunch?",
             text: "lunch?\nat noon",
+            cut: false,
             accepted: true,
             tool_use_id: use_id,
         };
@@ -1208,9 +1273,46 @@ mod tests {
                     "toolu_1".to_owned()
                 )],
                 Some(format!(
-                    r#"{{"from":"{AGENT}","to":"{BOB}","summary":"lunch?","text":"lunch?\nat noon","accepted":true,"toolUseId":"toolu_1"}}"#
+                    r#"{{"from":"{AGENT}","to":"{BOB}","summary":"lunch?","text":"lunch?\nat noon","cut":false,"accepted":true,"toolUseId":"toolu_1"}}"#
                 )),
             )
+        );
+    }
+
+    #[test]
+    fn reads_an_observed_messages_text_by_its_id_and_whether_it_was_cut_where_that_was_kept() {
+        let dir = TempDir::new("observed-text");
+        let mut store = store(&dir);
+        agent(&store, BOB, "claude-code", "bob", "running");
+        observed(&mut store, AGENT, "bob", "toolu_1");
+        let id: String = store
+            .db
+            .query_row("SELECT id FROM observed_messages", (), |row| row.get(0))
+            .unwrap();
+        let read = |id: &str| store.reads().observed_text(id).unwrap();
+        let kept = read(&id);
+        // As one recorded before a cut was.
+        store
+            .db
+            .execute(
+                "UPDATE events SET payload = json_remove(payload, '$.cut')
+                 WHERE type = 'message.observed'",
+                (),
+            )
+            .unwrap();
+        let said = |cut| {
+            Some(ObservedText {
+                text: "lunch?\nat noon".to_owned(),
+                cut,
+            })
+        };
+        assert_eq!(
+            [
+                kept,
+                read(&id),
+                read("obs_01900000000070008000000000000099")
+            ],
+            [said(Some(false)), said(None), None]
         );
     }
 
@@ -1246,6 +1348,7 @@ mod tests {
             body,
             sender,
             words,
+            answers: None,
         };
         store.write(|w| w.queue_mail(&id(to), mail)).unwrap().0
     }
@@ -1314,6 +1417,32 @@ mod tests {
                 format!(r#"{{"agentId":"{AGENT}","body":"You were assigned","composed":true}}"#),
             ],
             "the words and Bazhen's mark kept in each event, and neither when they say nothing"
+        );
+    }
+
+    #[test]
+    fn reads_which_item_the_human_answered_with_a_message_and_none_for_other_mail() {
+        let dir = TempDir::new("answers");
+        let mut store = store(&dir);
+        let item = AttentionId::parse("attn_01900000000070008000000000000001").unwrap();
+        let answer = crate::NewMail {
+            words: Some("ok"),
+            answers: Some(item.clone()),
+            ..crate::NewMail::human("The human answered: ok")
+        };
+        let (message, _) = store.write(|w| w.queue_mail(&id(AGENT), answer)).unwrap();
+        queued(&mut store, None);
+        let listed: Vec<_> = store
+            .reads()
+            .agent_messages(AGENT, 10)
+            .unwrap()
+            .into_iter()
+            .map(|m| m.answers)
+            .collect();
+        let read = store.reads().message(message.as_str()).unwrap().unwrap();
+        assert_eq!(
+            (listed, read.answers),
+            (vec![Some(item.clone()), None], Some(item))
         );
     }
 
@@ -1389,12 +1518,14 @@ mod tests {
             state: MailboxState::Queued,
             sender: MessageSender::Human,
             words: Some("export TOKEN=s3cret".to_owned()),
+            answers: None,
         };
         hides_the_secret(&message, &["body: 30", "Queued", "Some(19)"]);
         let new = crate::NewMail {
             body: "export TOKEN=s3cret",
             sender: MessageSender::Human,
             words: Some("export TOKEN=s3cret"),
+            answers: None,
         };
         hides_the_secret(&new, &["body: 19", "Some(19)", "Human"]);
         let mail = Mail {
@@ -1412,9 +1543,19 @@ mod tests {
         let sent = ObservedSend {
             summary: "export TOKEN=s3cret",
             text: "export TOKEN=s3cret",
+            cut: false,
             accepted: true,
             tool_use_id: "toolu_01",
         };
         hides_the_secret(&sent, &["summary: 19", "text: 19", "\"toolu_01\""]);
+    }
+
+    #[test]
+    fn an_observed_text_shows_how_long_it_is_but_never_the_text() {
+        let read = ObservedText {
+            text: "export TOKEN=s3cret".to_owned(),
+            cut: Some(false),
+        };
+        hides_the_secret(&read, &["text: 19", "Some(false)"]);
     }
 }

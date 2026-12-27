@@ -102,7 +102,7 @@ fn finds_a_layer_table_copying_a_core_table_s_columns_not_commuting() {
     });
     let last_added_to = MIGRATIONS
         .iter()
-        .position(|m| m.name == "2026-12-13-mailbox-words")
+        .position(|m| m.name == "2026-12-27-mailbox-answers")
         .unwrap();
     assert_eq!(found, (0..=last_added_to).collect::<Vec<_>>());
 }

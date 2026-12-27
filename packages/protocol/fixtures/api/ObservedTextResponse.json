@@ -1,0 +1,56 @@
+[
+  {
+    "name": "a message kept whole",
+    "wire": {
+      "text": "Rebased and green.\n\nTwo things are left:\n- the docs\n- your review",
+      "cut": false
+    },
+    "parsed": {
+      "text": "Rebased and green.\n\nTwo things are left:\n- the docs\n- your review",
+      "cut": false
+    }
+  },
+  {
+    "name": "one longer than is kept",
+    "wire": {
+      "text": "The log of the failing run:",
+      "cut": true
+    },
+    "parsed": {
+      "text": "The log of the failing run:",
+      "cut": true
+    }
+  },
+  {
+    "name": "a message kept whole, with a field no version defines in each of its objects",
+    "wire": {
+      "text": "Rebased and green.\n\nTwo things are left:\n- the docs\n- your review",
+      "cut": false,
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "text": "Rebased and green.\n\nTwo things are left:\n- the docs\n- your review",
+      "cut": false
+    }
+  },
+  {
+    "name": "one longer than is kept, with a field no version defines in each of its objects",
+    "wire": {
+      "text": "The log of the failing run:",
+      "cut": true,
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "text": "The log of the failing run:",
+      "cut": true
+    }
+  }
+]

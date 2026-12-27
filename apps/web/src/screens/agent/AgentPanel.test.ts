@@ -515,7 +515,7 @@ describe("AgentPanel", () => {
     );
     press("Agent messages 2 · last 30s");
     expect([...document.querySelectorAll(".agent-message-head")].map((h) => h.textContent)).toEqual(
-      ["From agent @lark-lead30s", "To agent @lark-lead45sWaiting"],
+      ["From agent @lark-lead30sSendMessage", "To agent @lark-lead45sWaiting"],
     );
   });
 

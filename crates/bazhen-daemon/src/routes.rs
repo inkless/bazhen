@@ -794,6 +794,7 @@ fn core_routes(on: On) -> Listed {
             "/agents/{id}/messages",
             get(crate::mail::messages).post(crate::mail::send),
         )
+        .both("/observed-messages/{id}", get(crate::hooks::observed::text))
         .both("/messages/wait", post(crate::waits::messages))
         .both("/waits", post(crate::waits::condition::wait))
         .both("/attention/{id}/answer", post(crate::attention::answer))

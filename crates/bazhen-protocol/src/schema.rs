@@ -27,8 +27,9 @@ use crate::keys::KeysResponse;
 use crate::mail::{
     AgentMessagesResponse, AnswerAttentionRequest, AnswerAttentionResponse,
     DismissAttentionRequest, DismissAttentionResponse, HookAck, HookReply, HookRequest,
-    ReplyAttentionRequest, ReplyAttentionResponse, ResendAttentionRequest, ResendAttentionResponse,
-    SendMessageRequest, SendMessageResponse, WaitMessagesRequest, WaitMessagesResponse,
+    ObservedTextResponse, ReplyAttentionRequest, ReplyAttentionResponse, ResendAttentionRequest,
+    ResendAttentionResponse, SendMessageRequest, SendMessageResponse, WaitMessagesRequest,
+    WaitMessagesResponse,
 };
 use crate::notices::{
     DevicesResponse, DismissNoticeRequest, DismissNoticeResponse, PairRequest, PairResponse,
@@ -118,6 +119,7 @@ pub fn add_messages(generator: &mut SchemaGenerator) -> Result<Vec<String>, Stri
     let messages = [
         generator.subschema_for::<AgentCommandResponse>(),
         generator.subschema_for::<AgentMessagesResponse>(),
+        generator.subschema_for::<ObservedTextResponse>(),
         generator.subschema_for::<CallerResponse>(),
         generator.subschema_for::<CloseAgentRequest>(),
         generator.subschema_for::<CloseShellRequest>(),

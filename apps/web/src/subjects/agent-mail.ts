@@ -1,5 +1,11 @@
-import { type AgentMessage, AgentMessagesResponse, type MailboxState } from "@bazhen/protocol/web";
+import {
+  type AgentMessage,
+  AgentMessagesResponse,
+  type MailboxState,
+  ObservedTextResponse,
+} from "@bazhen/protocol/web";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useAnswer } from "../store/answer.ts";
 import { useStores } from "../store/hooks.ts";
 import { agentLabel, shortId } from "./agent-name.tsx";
 import type { AgentCard, AgentDetail } from "./agent.ts";
@@ -18,7 +24,11 @@ export interface AgentMail {
   readonly otherLabel: string;
   /** Its first line, cut: someone else's words, so drawn as text and never as markup. */
   readonly summary: string;
+  /** All of it, or null for one of SendMessage's, whose text `useObservedText` asks for. */
+  readonly text: string | null;
   readonly at: string;
+  /** Where it was sent, or null for one sent with Bazhen's own command, as most are. */
+  readonly via: "SendMessage" | "Needs you" | null;
   readonly trouble: MailTrouble | null;
 }
 
@@ -72,7 +82,9 @@ function firstLine(text: string): string {
   const whole = text.trim();
   const [line = ""] = whole.split("\n", 1);
   const kept = Array.from(line.trimEnd()).slice(0, MOST_SUMMARY).join("");
-  return kept === whole ? whole : `${kept}…`;
+  if (kept === whole) return whole;
+  // Apart from the line's own full stop, or the two read as four dots.
+  return kept.endsWith(".") ? `${kept} …` : `${kept}…`;
 }
 
 type Mailbox = {
@@ -190,6 +202,10 @@ function useAgentLabels(ids: readonly string[]): (id: string) => string {
   return (id) => live.get(id) ?? read.get(id) ?? shortId(id);
 }
 
+/** All of what the message `id`, one of SendMessage's, said, and whether its end wasn't kept. */
+export const useObservedText = (id: string, onShown: Sight["onShown"]) =>
+  useAnswer(`/v1/observed-messages/${encodeURIComponent(id)}`, ObservedTextResponse, onShown).read;
+
 /** Whether it is known who sent `message`: of one kept from before that was recorded, it isn't. */
 const isShown = ({ sender }: AgentMessage) => sender.kind !== "unknown";
 
@@ -232,7 +248,16 @@ export function useAgentMail(
       if ("row" in one) {
         const { direction, otherLabel, summary, at, accepted } = one.row;
         const trouble = accepted ? null : "refused";
-        return { id: one.row.id, direction, otherLabel, summary, at, trouble };
+        return {
+          id: one.row.id,
+          direction,
+          otherLabel,
+          summary,
+          text: null,
+          at,
+          via: "SendMessage",
+          trouble,
+        };
       }
       const { message, at } = one;
       const other = otherOf(message, id);
@@ -243,7 +268,9 @@ export function useAgentMail(
         direction: other === id ? "to-itself" : isOwn ? "sent" : "received",
         otherLabel: other === null ? noAgent : labelOf(other),
         summary: firstLine(message.text),
+        text: message.text,
         at,
+        via: message.answers === undefined ? null : "Needs you",
         trouble: TROUBLE[message.state],
       };
     }),

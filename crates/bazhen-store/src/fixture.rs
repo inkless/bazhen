@@ -158,6 +158,10 @@ const PAST_THE_GOLDEN: &[(&str, &str)] = &[
         "2026-12-27-agent-effort",
         "reads_agents_from_before_efforts_as_launched_with_none",
     ),
+    (
+        "2026-12-27-mailbox-answers",
+        "marks_the_answers_from_before_whose_body_names_their_item_and_no_other_mail",
+    ),
 ];
 
 const MIGRATION_TESTS: &str = include_str!("migrations/tests.rs");

@@ -4,7 +4,7 @@
 use std::fs;
 use std::time::Duration;
 
-use bazhen_protocol::mail::MailboxState;
+use bazhen_protocol::mail::{MailboxState, ObservedTextResponse};
 use bazhen_testkit::fake_anthropic::FakeAnthropic;
 use serde_json::Value;
 
@@ -68,21 +68,37 @@ fn records_claude_codes_own_send_message_as_sent_to_the_agent_its_name_reaches()
         // Recorded whole by the sender's PostToolUse hook, which Claude Code waits on before the
         // turn can end.
         daemon.message_becomes(&message, MailboxState::Delivered, UP)?;
-        let observed = daemon
-            .state()?
-            .observed
+        let kept = daemon.state()?.observed;
+        let texts = kept
+            .iter()
+            .map(|o| {
+                let path = format!("/v1/observed-messages/{}", o.id);
+                daemon
+                    .call("GET", &path, None::<&()>)?
+                    .json::<ObservedTextResponse>()
+            })
+            .collect::<Res<Vec<_>>>()?;
+        let observed = kept
             .into_iter()
             .map(|o| (o.from.to_string(), o.to.to_string(), o.summary, o.accepted))
             .collect::<Vec<_>>();
-        Ok((observed, sender, peer))
+        Ok((observed, texts, sender, peer))
     };
-    let (observed, sender, peer) = daemon.explained(run()).unwrap();
+    let (observed, texts, sender, peer) = daemon.explained(run()).unwrap();
     assert_eq!(
         observed,
         [(sender, peer, "A test message".to_owned(), true)],
         "Claude Code answered the SendMessage with {}\n{}",
         send_result(&model),
         daemon.explanation()
+    );
+    assert_eq!(
+        texts,
+        [ObservedTextResponse {
+            text: "Rebased and green.".to_owned(),
+            cut: false
+        }],
+        "its whole text, asked for by its id"
     );
 }
 

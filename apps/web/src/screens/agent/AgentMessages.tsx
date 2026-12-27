@@ -1,8 +1,10 @@
 import { Icon } from "@bazhen/web-ui/Icon.tsx";
 import { useId, useState } from "react";
-import type { AgentMail, MailTrouble } from "../../subjects/agent-mail.ts";
+import { useHost } from "../../host/hooks.ts";
+import { type AgentMail, type MailTrouble, useObservedText } from "../../subjects/agent-mail.ts";
 import { AgentLabel } from "../../subjects/agent-name.tsx";
 import { since } from "../fleet/line.ts";
+import { failureOf } from "../needs-you/NeedRowView.tsx";
 
 export type AgentMessagesProps = {
   /** The latest, newest first. */
@@ -31,6 +33,76 @@ const who = ({ direction, otherLabel }: AgentMail) => {
     </>
   );
 };
+
+/** Someone else's words as they wrote them, line by line: as text, never as markup. */
+const Words = ({ text }: { text: string }) => <p className="agent-message-words">{text.trim()}</p>;
+
+/** All of a message of SendMessage's, under what its sender summed it up as if that says more. */
+function Observed({ id, summary }: { id: string; summary: string }) {
+  const read = useObservedText(id, useHost().onShown);
+  if (read.status !== "ready") {
+    return (
+      <>
+        <Words text={summary} />
+        <p className="agent-note">
+          {read.status === "reading"
+            ? "Reading all of it…"
+            : `Couldn't read all of it: ${failureOf(read.error)}`}
+        </p>
+      </>
+    );
+  }
+  const { text, cut } = read.answer;
+  return (
+    <>
+      {!text.trim().startsWith(summary) && <p className="agent-message-summary">{summary}</p>}
+      <Words text={text} />
+      {cut && <p className="agent-note">The end is missing: it was longer than Bazhen keeps.</p>}
+    </>
+  );
+}
+
+/** One message on a line, which opens in place to all it says. */
+function Message({ message, now }: { message: AgentMail; now: number }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  const { summary, text, via, trouble } = message;
+  const passed = since(message.at, now);
+  return (
+    <li>
+      <button
+        type="button"
+        className="agent-message-toggle"
+        aria-expanded={open}
+        aria-controls={open ? id : undefined}
+        onClick={() => setOpen(!open)}
+      >
+        <Icon name={open ? "chevron-down" : "chevron-right"} size="sm" />
+        <span className="agent-message-line">
+          <span className="agent-message-head">
+            <span className="agent-message-who">{who(message)}</span>
+            {passed !== "" && <span>{passed}</span>}
+            {via !== null && <span className="agent-message-via">{via}</span>}
+            {trouble !== null && (
+              <span
+                className="agent-message-trouble"
+                data-tone={trouble === "waiting" ? undefined : "caution"}
+              >
+                {TROUBLE[trouble]}
+              </span>
+            )}
+          </span>{" "}
+          {!open && <span className="agent-message-text">{summary}</span>}
+        </span>
+      </button>
+      {open && (
+        <div id={id} className="agent-message-whole">
+          {text === null ? <Observed id={message.id} summary={summary} /> : <Words text={text} />}
+        </div>
+      )}
+    </li>
+  );
+}
 
 /** Why no message is listed, once all that can be read were. */
 const whyNone = (count: number, isMore: boolean) => {
@@ -83,26 +155,9 @@ export function AgentMessages({
             !isReading && unread === null && <p>{whyNone(count, isMore)}</p>
           ) : (
             <ul>
-              {messages.map((message) => {
-                const passed = since(message.at, now);
-                return (
-                  <li key={message.id}>
-                    <span className="agent-message-head">
-                      <span className="agent-message-who">{who(message)}</span>
-                      {passed !== "" && <span>{passed}</span>}
-                      {message.trouble !== null && (
-                        <span
-                          className="agent-message-trouble"
-                          data-tone={message.trouble === "waiting" ? undefined : "caution"}
-                        >
-                          {TROUBLE[message.trouble]}
-                        </span>
-                      )}
-                    </span>
-                    <span className="agent-message-text">{message.summary}</span>
-                  </li>
-                );
-              })}
+              {messages.map((message) => (
+                <Message key={message.id} message={message} now={now} />
+              ))}
             </ul>
           )}
         </div>

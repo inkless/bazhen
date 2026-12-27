@@ -740,6 +740,7 @@ mod tests {
                             from: None,
                             words: None,
                             composed: Some(false),
+                            answers: None,
                         }),
                     })
                 })

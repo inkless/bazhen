@@ -1821,8 +1821,29 @@ fn records_the_agents_send_once_to_the_agent_its_harness_started_as_the_name_it_
         f.of("message.observed"),
         [json!({
             "from": f.agent.as_str(), "to": bob.as_str(), "summary": "lunch?",
-            "text": "lunch?\nat noon", "accepted": true, "toolUseId": "toolu_1",
+            "text": "lunch?\nat noon", "cut": false, "accepted": true, "toolUseId": "toolu_1",
         })]
+    );
+}
+
+#[test]
+fn records_that_a_sends_text_was_cut_only_where_it_is_longer_than_is_kept() {
+    let f = fixture();
+    with_bob(&f);
+    let most = crate::mail::MAIL_LIMIT;
+    for (use_id, length) in [("toolu_1", most), ("toolu_2", most + 1)] {
+        let mut sent = sent_to("bob", use_id);
+        sent["tool_input"]["message"] = json!("x".repeat(length));
+        f.hook("PostToolUse", &sent, its_tui());
+    }
+    let kept: Vec<_> = f
+        .of("message.observed")
+        .iter()
+        .map(|e| (e["text"].as_str().map(str::len), e["cut"].clone()))
+        .collect();
+    assert_eq!(
+        kept,
+        [(Some(most), json!(false)), (Some(most), json!(true))]
     );
 }
 
@@ -1843,6 +1864,36 @@ fn records_no_send_by_a_tool_call_id_too_long_to_keep() {
         .map(|e| e["toolUseId"].clone())
         .collect();
     assert_eq!(ids, [json!(longest)]);
+}
+
+#[test]
+fn answers_what_an_observed_message_said_by_its_id_and_knows_no_other() {
+    let f = fixture();
+    with_bob(&f);
+    f.hook("PostToolUse", &sent_to("bob", "toolu_1"), its_tui());
+    let id: String = rusqlite::Connection::open(f.dir.path().join("bazhen.db"))
+        .unwrap()
+        .query_row("SELECT id FROM observed_messages", (), |row| row.get(0))
+        .unwrap();
+    let ask = |id: &str| {
+        let (shared, id) = (f.shared.clone(), crate::routes::PathId(id.to_owned()));
+        runtime().block_on(async {
+            let response = super::observed::text(axum::extract::State(shared), id).await;
+            let status = response.status().as_u16();
+            let bytes = axum::body::to_bytes(response.into_body(), 1 << 20)
+                .await
+                .unwrap();
+            (status, serde_json::from_slice::<Value>(&bytes).unwrap())
+        })
+    };
+    let unknown = ask("obs_9");
+    assert_eq!(
+        (ask(&id), (unknown.0, unknown.1["message"].clone())),
+        (
+            (200, json!({ "text": "lunch?\nat noon", "cut": false })),
+            (404, json!("no message obs_9"))
+        )
+    );
 }
 
 fn failure(session: &str, error: &str) -> Value {

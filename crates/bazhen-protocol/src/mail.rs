@@ -339,6 +339,10 @@ pub struct AgentMessage {
         schemars(with = "crate::schema::Required<crate::schema::Timestamp>")
     )]
     pub settled_at: Option<String>,
+    /// The item for the human that the human answered with it; absent when it answers none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(with = "AttentionId"))]
+    pub answers: Option<AttentionId>,
 }
 
 impl fmt::Debug for AgentMessage {
@@ -351,6 +355,7 @@ impl fmt::Debug for AgentMessage {
             state,
             sent_at,
             settled_at,
+            answers,
         } = self;
         f.debug_struct("AgentMessage")
             .field("id", id)
@@ -360,6 +365,7 @@ impl fmt::Debug for AgentMessage {
             .field("state", state)
             .field("sent_at", sent_at)
             .field("settled_at", settled_at)
+            .field("answers", answers)
             .finish()
     }
 }
@@ -396,6 +402,27 @@ impl std::fmt::Debug for ObservedMessage {
             .field("summary", &self.summary.len())
             .field("accepted", &self.accepted)
             .field("at", &self.at)
+            .finish()
+    }
+}
+
+/// `GET /v1/observed-messages/{id}`: what one agent sent another through its harness's own channel,
+/// whole, for the human alone.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "ObservedTextResponse")]
+pub struct ObservedTextResponse {
+    pub text: String,
+    /// Whether it was longer than is kept, so its end is missing.
+    pub cut: bool,
+}
+
+/// What an agent sent is mail: it shows only how long it is.
+impl std::fmt::Debug for ObservedTextResponse {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ObservedTextResponse")
+            .field("text", &self.text.len())
+            .field("cut", &self.cut)
             .finish()
     }
 }
@@ -861,6 +888,7 @@ crate::object::objects!(
     AgentMessage,
     AgentMessagesResponse,
     ObservedMessage,
+    ObservedTextResponse,
     ApprovalDetail,
     ApprovalFiles,
     Attention,
@@ -906,6 +934,7 @@ mod tests {
             state: MailboxState::Queued,
             sent_at: "2026-12-13T12:00:00.000Z".to_owned(),
             settled_at: None,
+            answers: None,
         };
         let queued = crate::mail_events::MailQueued {
             agent_id: agent,
@@ -913,6 +942,7 @@ mod tests {
             from: None,
             words: Some("token s3cret".to_owned()),
             composed: Some(false),
+            answers: None,
         };
         let shown = format!("{message:?} {queued:?}");
         assert!(!shown.contains("s3cret"), "{shown}");
@@ -991,6 +1021,15 @@ mod tests {
         )
         .unwrap();
         hides_the_secret(&value, &["summary: 19", "accepted: true"]);
+    }
+
+    #[test]
+    fn an_observed_messages_text_shows_how_long_it_is_but_never_the_text() {
+        let value = ObservedTextResponse {
+            text: "export TOKEN=s3cret".to_owned(),
+            cut: false,
+        };
+        hides_the_secret(&value, &["text: 19", "cut: false"]);
     }
 
     #[test]

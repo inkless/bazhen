@@ -1,0 +1,17 @@
+{
+  "$id": "ObservedTextResponse",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "cut": {
+      "type": "boolean"
+    },
+    "text": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "text",
+    "cut"
+  ],
+  "type": "object"
+}

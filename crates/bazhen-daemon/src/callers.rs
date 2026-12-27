@@ -496,6 +496,10 @@ pub(crate) const HUMANS_ONLY: &[(&str, &str)] = &[
         "/v1/agents/:id/told",
         "read the text an agent was given at its launch",
     ),
+    (
+        "/v1/observed-messages/:id",
+        "read what agents send each other",
+    ),
     ("/v1/shells", "open a shell"),
     ("/v1/theme", "change the theme"),
     ("/v1/theme/look", "change what terminals look like"),

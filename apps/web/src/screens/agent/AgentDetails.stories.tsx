@@ -13,6 +13,12 @@ import { TOLD } from "../presets/agent-text.fixture.ts";
 
 export default { title: "Agent details", component: AgentDetails } satisfies StoryMeta;
 
+const LONG = `The plan is signed off, so take the cursor bug.
+
+Start from the failing test in replay.test.ts. Two things to know:
+1. The snapshot holds the cursor since yesterday.
+2. https://example.com/a-very-long-address/that-has-no-space-in-it/to-break-a-line-at/anywhere`;
+
 /** Details at its panel's width, or the window's where that is less. */
 function Panel(props: AgentDetailsProps) {
   return (
@@ -151,6 +157,22 @@ export const MessagesUnread = () => (
   <Pressed names={["Agent messages 2+ · last 30s"]}>
     <Panel {...agentDetails({ mail: mailOf(MESSAGES, { unread: "the daemon is busy" }) })} />
   </Pressed>
+);
+
+/** Two messages open: one sent through Bazhen, and one of SendMessage's whose end wasn't kept. */
+export const MessagesWhole = () => (
+  <FakeApp answer={() => ({ text: LONG, cut: true })}>
+    <Pressed
+      names={[
+        "Agent messages 7 · last 10s",
+        `From agent @lark-lead10sWaiting ${EVERY_MESSAGE[0]?.summary}`,
+        `From agent @lark-lead30sSendMessage ${MESSAGES[0]?.summary}`,
+      ]}
+      until=".agent-message-summary"
+    >
+      <Panel {...agentDetails({ mail: mailOf(EVERY_MESSAGE) })} />
+    </Pressed>
+  </FakeApp>
 );
 
 /** The messages open with none sent. */

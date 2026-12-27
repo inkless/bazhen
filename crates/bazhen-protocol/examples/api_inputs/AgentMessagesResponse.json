@@ -265,5 +265,52 @@
     "wire": {
       "messages": []
     }
+  },
+  {
+    "name": "the human's answer to an item",
+    "wire": {
+      "messages": [
+        {
+          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c73",
+          "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "sender": {
+            "kind": "human"
+          },
+          "text": "ok",
+          "state": "delivered",
+          "sentAt": "2026-12-13T12:00:00.000Z",
+          "settledAt": "2026-12-13T12:00:05.000Z",
+          "answers": "attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
+        }
+      ]
+    }
+  },
+  {
+    "name": "the human's answer to an item, with a field no version defines in each of its objects",
+    "wire": {
+      "messages": [
+        {
+          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c73",
+          "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "sender": {
+            "kind": "human",
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          },
+          "text": "ok",
+          "state": "delivered",
+          "sentAt": "2026-12-13T12:00:00.000Z",
+          "settledAt": "2026-12-13T12:00:05.000Z",
+          "answers": "attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        }
+      ],
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
   }
 ]
