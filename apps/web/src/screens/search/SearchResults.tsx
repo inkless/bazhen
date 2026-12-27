@@ -23,10 +23,12 @@ export type SearchResultsProps = {
   searching: Searching;
   /** What has one word fewer; null until it is known, and where something was found. */
   fewer: readonly Fewer[] | null;
+  /** How many there are of any kind and time; null where none were left out, or until it is known. */
+  wider?: number | null;
   /** The clock the results' ages are counted to. */
   now: number;
-  /** Seeks `find` in place of what is typed, or the same in every project. */
-  onSeek: (next: { find?: string; isEverywhere?: boolean }) => void;
+  /** Seeks `find` in place of what is typed, or the same in every project, or of any kind and time. */
+  onSeek: (next: { find?: string; isEverywhere?: boolean; isOfAny?: boolean }) => void;
 };
 
 type Section = {
@@ -75,7 +77,7 @@ function useLate(isOn: boolean, ms: number): boolean {
 }
 
 /** What a search found, the best places first; and where it found nothing, what comes near. */
-export function SearchResults({ searching, fewer, now, onSeek }: SearchResultsProps) {
+export function SearchResults({ searching, fewer, wider = null, now, onSeek }: SearchResultsProps) {
   const { held, failure, isSearching, again } = searching;
   const isSlow = useLate(isSearching, SLOW_MS);
   if (held === null) {
@@ -102,6 +104,14 @@ export function SearchResults({ searching, fewer, now, onSeek }: SearchResultsPr
             </Button>
           </>
         )}
+        {isNone && wider !== null && wider > 0 && !isSlow && (
+          <>
+            {" "}
+            <Button variant="link" onPress={() => onSeek({ isOfAny: true })}>
+              {`${wider.toLocaleString("en")} of any kind and time`}
+            </Button>
+          </>
+        )}
       </p>
       {!isSlow && <LeftOut found={found} again={again} />}
       {isNone &&
@@ -114,7 +124,7 @@ export function SearchResults({ searching, fewer, now, onSeek }: SearchResultsPr
 }
 
 /** How many were found, or that nothing was, and where. */
-export function summaryOf(found: Search, { find, project }: Sought): string {
+export function summaryOf(found: Search, { find, project, kind, since, before }: Sought): string {
   const count = countOf(found);
   const isCut = found.outOfTime;
   if (count > 0) {
@@ -128,11 +138,15 @@ export function summaryOf(found: Search, { find, project }: Sought): string {
       : `Only files' names have ${words}, and nothing that is written.`;
   }
   if (isCut) return "The search ran out of time before it found anything.";
-  if (project === undefined) return `Nothing in any project has ${words}.`;
+  const isTimed = since !== undefined || before !== undefined;
+  const nothing = ["Nothing", kind !== undefined && "of that kind", isTimed && "from that time"]
+    .filter(Boolean)
+    .join(" ");
+  if (project === undefined) return `${nothing} in any project has ${words}.`;
   if (found.elsewhere.length > 0) {
-    return `Nothing ${project === null ? "outside a project" : `in ${project}`} has ${words}.`;
+    return `${nothing} ${project === null ? "outside a project" : `in ${project}`} has ${words}.`;
   }
-  return `Nothing has ${words}, ${project === null ? "in a project or outside one" : `in ${project} or any other project`}.`;
+  return `${nothing} has ${words}, ${project === null ? "in a project or outside one" : `in ${project} or any other project`}.`;
 }
 
 /** What the search didn't look in, and why. */

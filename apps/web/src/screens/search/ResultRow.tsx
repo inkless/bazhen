@@ -82,7 +82,7 @@ const Marked = ({ text, find }: { text: string; find: string }) =>
   );
 
 /** What a folder of no task is called. */
-const folderName = ({ below, project }: SearchResult) =>
+export const folderName = ({ below, project }: SearchResult) =>
   below || (project === null ? "Notebook" : `${project}, its own files`);
 
 function factsOf({ task, project, hit, places, pages }: SearchResult, isNamed: boolean): string {

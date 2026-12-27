@@ -10,6 +10,7 @@ import {
   searchPath,
   useFewer,
   useSearch,
+  useWider,
   withoutOne,
 } from "./search.ts";
 import { fakeSubjects } from "./subjects.fixture.ts";
@@ -281,5 +282,33 @@ describe("useFewer", () => {
     await draw({ find: "a b" });
     await pass(0);
     expect(last()).toEqual([]);
+  });
+});
+
+describe("useWider", () => {
+  it("counts what the words find of any kind and time, where some were left out", async () => {
+    const { draw, last, asked } = drawn(
+      (sought) => useWider(sought),
+      () => named("a"),
+    );
+    await draw({ find: "one", project: "p" });
+    expect([last(), asked()]).toEqual([null, []]);
+    await draw({ find: "one", project: "p", kind: "picture", before: "2026-12-26" });
+    await pass(0);
+    expect(last()).toBe(1);
+    expect(asked().map(query)).toEqual([{ find: "one", project: "p" }]);
+  });
+
+  it("offers nothing it can't read, nor what was counted for other words", async () => {
+    const { draw, last } = drawn(
+      (sought) => useWider(sought),
+      byWords({ two: NO_ANSWER }, named("a")),
+    );
+    await draw({ find: "one", kind: "web" });
+    await pass(0);
+    expect(last()).toBe(1);
+    await draw({ find: "two", kind: "web" });
+    await pass(0);
+    expect(last()).toBeNull();
   });
 });

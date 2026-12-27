@@ -50,6 +50,12 @@ function writeInTwoProjects(folder: string) {
   }
 }
 
+/** What was written in the task called `title`, on the notebook's page. */
+const writtenIn = (notebook: Locator, title: string) =>
+  notebook
+    .getByRole("listitem")
+    .filter({ has: notebook.page().getByRole("link", { name: title, exact: true }) });
+
 /** Picks every project on the notebook's page. */
 async function showAllProjects(page: Page) {
   await page
@@ -147,25 +153,20 @@ test("reads what an agent was asked for, and a file of its task, beside its term
 
 test("finds a task by what its file says, and comes back to what was found", async ({ page }) => {
   const word = uniqueName("found");
-  const {
-    shortId,
-    title,
-    folder: written,
-    finish,
-  } = await taskWith(page, {
+  const { shortId, title, folder, finish } = await taskWith(page, {
     "said.md": `# What was found\n\nThe word for it is ${word}.\n`,
     "a.md": "a",
     "b.md": "b",
     "c.md": "c",
   });
-  writeInTwoProjects(written);
+  writeInTwoProjects(folder);
   await page.getByRole("banner").getByRole("link", { name: "Notebook" }).click();
   await expect(page).toHaveURL(/\/notebook$/);
   const notebook = page.getByRole("region", { name: "Notebook" });
   await showAllProjects(page);
-  const folder = notebook.getByRole("region", { name: title });
-  await expect(folder.getByRole("listitem")).toHaveText([/c\.md/, /b\.md/, /a\.md/]);
-  await expect(folder.getByRole("link", { name: /^All 4 files/ })).toBeVisible();
+  const written = writtenIn(notebook, title);
+  await expect(written).toContainText("c.md · b.md · a.md");
+  await expect(written.getByRole("link", { name: "What was found" })).toBeVisible();
 
   await notebook
     .getByRole("searchbox", { name: "Search everything written" })
@@ -182,7 +183,7 @@ test("finds a task by what its file says, and comes back to what was found", asy
   await finish();
 });
 
-test("lists all of a folder's files over its newest in a narrow window, from the notebook and from Details", async ({
+test("lists a folder's files over one of them in a narrow window, from the notebook and from Details", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -199,8 +200,9 @@ test("lists all of a folder's files over its newest in a narrow window, from the
   await page.goto(appPage("/notebook"));
   const notebook = page.getByRole("region", { name: "Notebook" });
   await showAllProjects(page);
-  const all = notebook.getByRole("region", { name: title }).getByRole("link", { name: /^All 4/ });
-  await all.click();
+  const newest = writtenIn(notebook, title).getByRole("link", { name: "The newest" });
+  await newest.click();
+  await name.click();
   await listed();
   await page.keyboard.press("Escape");
   await expect(list).toHaveCount(0);
@@ -210,7 +212,8 @@ test("lists all of a folder's files over its newest in a narrow window, from the
   await expect(page).toHaveURL(/\/notebook$/);
 
   // Back with the list still open leaves both.
-  await all.click();
+  await newest.click();
+  await name.click();
   await listed();
   await page.goBack();
   await expect(page).toHaveURL(/\/notebook$/);
