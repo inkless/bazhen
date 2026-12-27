@@ -74,6 +74,7 @@ export const APP_KEY_TABLE: readonly AppKeyRow[] = [
     label: "Go to",
     group: "Go",
     chords: ["mod+k"],
+    offAppleDesktopChords: ["alt+k"],
     caveats: [
       { chord: "mod+k", apple: false, reason: "Firefox opens its web console on Ctrl+Shift+K." },
       { chord: "mod+k", apple: true, reason: "Firefox puts focus in its search bar on ⌘K." },

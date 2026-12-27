@@ -77,6 +77,15 @@ it("draws the chords config.toml binds in terminals, for the platform shown", ()
   expect(text(".shortcut-row").join("")).not.toContain("s3cret");
 });
 
+it("draws Alt+K before Go to's other key in the desktop window off Apple, and not in a tab", () => {
+  const tab = drawn(NOTHING_SERVED)(".shortcut-row")[0];
+  for (const root of roots.splice(0)) act(() => root.unmount());
+  expect([tab, drawn(NOTHING_SERVED, true)(".shortcut-row")[0]]).toEqual([
+    expect.stringMatching(/^Go toCtrl\+Shift\+KControl Shift K/),
+    "Go toAlt+KAlt KCtrl+Shift+KControl Shift K",
+  ]);
+});
+
 it("draws the projects' keys as a range, read out as one", () => {
   const row = drawn(NOTHING_SERVED)(".shortcut-row").find((text) => text.startsWith("Switch to"));
   expect(row).toBe(

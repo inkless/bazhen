@@ -133,11 +133,11 @@ describe("listenForAppKeys", () => {
 });
 
 describe("listenForAppKeys in the desktop window on Linux", () => {
-  it("takes Alt with a digit, and Mod with the comma, from a terminal", () => {
+  it("takes Alt with a digit or K, and Mod with the comma, from a terminal", () => {
     const window = new EventTarget();
     const done: string[] = [];
     const handlers = appKeyHandlers(() => {});
-    for (const action of ["project.2", "settings"]) {
+    for (const action of ["project.2", "goto", "settings"]) {
       handlers.register(action, () => done.push(action));
     }
     listenForAppKeys(
@@ -148,11 +148,13 @@ describe("listenForAppKeys in the desktop window on Linux", () => {
     );
     const presses = [
       Object.assign(keydown("2", "Digit2"), { altKey: true }),
+      Object.assign(keydown("k", "KeyK"), { altKey: true }),
       keydown("<", "Comma", { ctrl: true, shift: true }),
     ];
     for (const event of presses) window.dispatchEvent(event);
-    expect(done).toEqual(["project.2", "settings"]);
+    expect(done).toEqual(["project.2", "goto", "settings"]);
     expect(presses.map((e) => [e.defaultPrevented, e.cancelBubble])).toEqual([
+      [true, true],
       [true, true],
       [true, true],
     ]);

@@ -63,6 +63,15 @@ describe("the app keys table", () => {
     ]).toEqual([PROJECT_PLACES.map((place) => [`alt+${place}`, `mod+${place}`]), old, old, old]);
   });
 
+  it("opens Go to on Alt+K in the desktop window off Apple alone, first, so its button shows it", () => {
+    const keys = [false, true].flatMap((apple) =>
+      [true, false].map(
+        (desktop) => defaultBindings(apple, desktop).find((b) => b.action === "goto")?.chords,
+      ),
+    );
+    expect(keys).toEqual([["alt+k", "mod+k"], ["mod+k"], ["mod+k"], ["mod+k"]]);
+  });
+
   it("opens Settings on Mod and the comma, in a tab and the desktop window", () => {
     const keys = [true, false].flatMap((apple) =>
       [true, false].map((desktop) => chordFor("settings", defaultBindings(apple, desktop))),
