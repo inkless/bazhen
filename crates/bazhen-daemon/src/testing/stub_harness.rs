@@ -13,6 +13,7 @@ use bazhen_harness::{
 };
 use bazhen_protocol::agents::{ExternalRef, ExternalRefKind, HarnessId};
 use bazhen_protocol::shells::TuiTheme;
+use bazhen_protocol::tools::UnaskedVerb;
 
 /// What the stub's TUI starts with, which only it could give.
 pub(crate) const STUB_ARGV: [&str; 2] = ["stub-tui", "--fresh"];
@@ -290,6 +291,17 @@ impl Harness for StubHarness {
 
     fn themes(&self) -> &'static [TuiTheme] {
         &THEMES
+    }
+
+    fn verbs(&self) -> Vec<UnaskedVerb> {
+        vec![UnaskedVerb {
+            verb: "stub go".to_owned(),
+            read_only: false,
+        }]
+    }
+
+    fn opening(&self) -> Option<String> {
+        Some("The stub says so.".to_owned())
     }
 
     fn launch<'a>(

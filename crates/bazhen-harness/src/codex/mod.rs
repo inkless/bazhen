@@ -35,6 +35,7 @@ use bazhen_protocol::agents::{ActivityValue, ExternalRef};
 use bazhen_protocol::mail::ApprovalFiles;
 use bazhen_protocol::names::LauncherName;
 use bazhen_protocol::shells::TuiTheme;
+use bazhen_protocol::tools::{AGENT_TOOLS, AgentTool, UnaskedVerb};
 use session::{CodexSession, Home, Move};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::fmt;
@@ -492,6 +493,18 @@ fn connected(channel: Option<&dyn ChannelPort>) -> Result<&dyn ChannelPort, Laun
 }
 
 impl Harness for Codex {
+    fn verbs(&self) -> Vec<UnaskedVerb> {
+        let verb = |tool: AgentTool| UnaskedVerb {
+            verb: tool.verb.to_owned(),
+            read_only: tool.read_only,
+        };
+        AGENT_TOOLS.map(verb).to_vec()
+    }
+
+    fn opening(&self) -> Option<String> {
+        Some(launch::opening())
+    }
+
     fn capabilities(&self) -> Capabilities {
         Capabilities {
             delivery: Delivery::Push,

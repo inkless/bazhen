@@ -155,6 +155,15 @@ impl Wanted {
     }
 }
 
+/// What the agent in the worktree `cwd`, just made of the repository at `main` on the new branch
+/// `branch`, is told of it, with what it `starts` from, which ends the sentence.
+#[must_use]
+pub fn told_of_new(cwd: &str, main: &str, branch: &str, starts: &str) -> String {
+    format!(
+        "The folder {cwd} is a git worktree of {main}, on the new branch {branch}, from {starts}"
+    )
+}
+
 /// `root` by the path git lists what is in it under, though it needn't be there yet.
 #[must_use]
 pub fn real(root: &str) -> String {
@@ -511,10 +520,7 @@ impl Git {
             }
         }
         self.branch_off(wanted, &base.commit, claim).await?;
-        Ok(vec![format!(
-            "The folder {cwd} is a git worktree of {main}, on the new branch {name}, from {}",
-            base.said
-        )])
+        Ok(vec![told_of_new(&cwd, main, name, &base.said)])
     }
 
     /// Whether the commit `all` has everything `part` has.

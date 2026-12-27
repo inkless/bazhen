@@ -1,5 +1,6 @@
 //! The presets in force and the words agents are told, read from the config folder by
-//! bazhen-work-config: served on `GET /v1/presets`, given the core as what an agent launched with no
+//! bazhen-work-config: served on `GET /v1/presets` and, word for word as an agent starts with them, on
+//! `GET /v1/presets/texts`, given the core as what an agent launched with no
 //! prompt of its own is told, and composed for a launch from a preset, which is the work layer's.
 
 use std::collections::BTreeMap;
@@ -12,14 +13,17 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use bazhen_daemon::layer::{
     Caller, LabelWord, Launch, LaunchError, LayerTx, PathId, RouteCore, Told, Worktree, fail,
-    internal, names_preset,
+    internal, names_preset, told_of_new,
 };
 use bazhen_protocol::agents::LaunchAgentRequest;
 use bazhen_protocol::daemon::ErrorCode;
 use bazhen_protocol::edge::edge;
 use bazhen_protocol::ids::AgentId;
 use bazhen_protocol::names::Preset;
-use bazhen_protocol::presets::PresetsResponse;
+use bazhen_protocol::presets::{
+    FilledIn, PresetsResponse, StartText, StartTextsResponse, TextPart, TextPiece, pieces,
+};
+use bazhen_work_config::Snapshot;
 
 use crate::task_verbs::{Granting, granting};
 
@@ -71,6 +75,49 @@ pub(crate) async fn presets(State(core): State<RouteCore>) -> Response {
         .into_response(),
         Err(err) => internal(&err),
     }
+}
+
+/// `GET /v1/presets/texts`: what an agent started now would be told, read as a launch reads it.
+pub(crate) async fn texts(State(core): State<RouteCore>) -> Response {
+    let config = crate::config::at(core.config());
+    let folder = core.config().to_owned();
+    let read = move || (config.current(), crate::reminders::texts(&folder));
+    match core.blocking(read).await {
+        Ok((now, reminders)) => axum::Json(StartTextsResponse {
+            shared: pieces(&now.launch_prompt(None), &FilledIn::AT_LAUNCH),
+            presets: now
+                .book()
+                .presets()
+                .iter()
+                .map(|preset| text_of(&now, &preset.key))
+                .collect(),
+            worktree: worktree(),
+            reminders,
+            tools: core.verbs(),
+        })
+        .into_response(),
+        Err(err) => internal(&err),
+    }
+}
+
+fn text_of(now: &Snapshot, preset: &Preset) -> StartText {
+    let parts = now.launch_parts(Some(preset)).into_iter();
+    StartText {
+        key: preset.clone(),
+        parts: parts
+            .map(|(of, text)| TextPart {
+                of,
+                pieces: pieces(&text, &FilledIn::AT_LAUNCH),
+            })
+            .collect(),
+    }
+}
+
+/// What an agent in a worktree made for it is told of it.
+fn worktree() -> Vec<TextPiece> {
+    let marks = FilledIn::OF_A_WORKTREE;
+    let [cwd, main, branch, starts] = marks.map(FilledIn::placeholder);
+    pieces(&told_of_new(cwd, main, branch, starts), &marks)
 }
 
 /// `POST /v1/presets/:preset/agents`: an agent launched from the preset, told the fleet's words and the

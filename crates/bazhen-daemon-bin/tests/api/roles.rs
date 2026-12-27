@@ -1,5 +1,6 @@
-//! An agent launched from a preset.
+//! An agent launched from a preset, and what the human is shown of what it is told.
 
+use bazhen_protocol::presets::{FilledIn, StartTextsResponse, TextPiece};
 use bazhen_testkit::fake_anthropic::FakeAnthropic;
 use serde_json::json;
 
@@ -52,5 +53,30 @@ fn leads_in_its_folders_project_or_in_none_when_asked_for_none() -> Res<()> {
         ],
         [(lead.clone(), "lark".to_owned()), (lead, String::new())]
     );
+    Ok(())
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn shows_the_human_alone_what_an_agent_of_each_preset_starts_with() -> Res<()> {
+    bazhen_test_signal::require_sandbox()?;
+    let daemon = Daemon::start()?;
+    let path = "/v1/presets/texts";
+    let shown = daemon.call("GET", path, None::<&()>)?;
+    let texts: StartTextsResponse = shown.json()?;
+    let keys: Vec<_> = texts.presets.iter().map(|p| p.key.as_str()).collect();
+    assert_eq!(
+        (shown.status, keys),
+        (200, vec!["lead", "worker", "reviewer"])
+    );
+    let folder = TextPiece::Filled {
+        with: FilledIn::Folder,
+    };
+    assert!(texts.shared.contains(&folder), "{:?}", texts.shared);
+    let launched = daemon.launch_agent("asks")?;
+    let token = daemon.token_of(&launched.agent_id.to_string())?;
+    let as_agent = [("bazhen-agent-token", token.as_str())];
+    let refused = daemon.call_with("GET", path, &as_agent, None::<&()>)?;
+    assert_eq!(refused.status, 403, "{}", refused.text());
     Ok(())
 }

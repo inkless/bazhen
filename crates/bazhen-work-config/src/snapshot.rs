@@ -3,14 +3,10 @@
 
 use bazhen_core::presets::PresetBook;
 use bazhen_protocol::names::{AgentName, Preset};
-use bazhen_protocol::presets::PresetProblem;
+use bazhen_protocol::presets::{FOLDER, NAME, PartOf, PresetProblem};
 use bazhen_protocol::text::{literal, quote_note};
 
-use crate::preset_file::NAME;
 use crate::template::Template;
-
-/// What a launch's text holds where its agent's folder goes, for the daemon to put it there.
-const FOLDER: &str = "{{folder}}";
 
 pub struct Snapshot {
     pub(crate) book: PresetBook,
@@ -58,28 +54,46 @@ impl Snapshot {
     /// The prompt an agent launched from `preset` starts with: the fleet's alone for none, or for a
     /// preset no file defines now and that wasn't renamed. It holds [`FOLDER`] where the agent's folder
     /// goes and [`NAME`] where its name does, which only its launch knows.
+    #[must_use]
+    pub fn launch_prompt(&self, preset: Option<&Preset>) -> String {
+        let parts = self.launch_parts(preset);
+        parts.into_iter().map(|(_, text)| text).collect()
+    }
+
+    /// The parts that make that prompt one after another, and whose words each is.
     ///
     /// The folder its preset has it keep notes in is said after the user's templates, so that no
     /// template of theirs leaves it out; a blank one still tells the agent nothing.
     #[must_use]
-    pub fn launch_prompt(&self, preset: Option<&Preset>) -> String {
+    pub fn launch_parts(&self, preset: Option<&Preset>) -> Vec<(PartOf, String)> {
         let fleet = self.fleet.render(&[("folder", FOLDER)]);
-        match preset.and_then(|preset| self.book.held(preset)) {
-            None => fleet,
-            Some(definition) => {
-                let told = self.preset.render(&[
-                    ("fleet", &fleet),
-                    ("title", &definition.title),
-                    ("prompt", &definition.prompt),
-                ]);
-                match &definition.notes_folder {
-                    Some(below) if !told.is_empty() => {
-                        format!("{told}\n\nYour own folder: {FOLDER}/{below}")
-                    }
-                    _ => told,
-                }
+        let Some(definition) = preset.and_then(|preset| self.book.held(preset)) else {
+            return vec![(PartOf::Shared, fleet)];
+        };
+        let values = [
+            ("fleet", fleet.as_str()),
+            ("title", &definition.title),
+            ("prompt", &definition.prompt),
+        ];
+        let mut parts: Vec<(PartOf, String)> = Vec::new();
+        for (name, text) in self.preset.rendered(&values) {
+            let of = match name {
+                Some("fleet") => PartOf::Shared,
+                _ => PartOf::Preset,
+            };
+            match parts.last_mut() {
+                _ if text.is_empty() => {}
+                Some((last, said)) if *last == of => said.push_str(text),
+                _ => parts.push((of, text.to_owned())),
             }
         }
+        if let Some(below) = &definition.notes_folder
+            && !parts.is_empty()
+        {
+            let told = format!("\n\nYour own folder: {FOLDER}/{below}");
+            parts.push((PartOf::Folder, told));
+        }
+        parts
     }
 
     /// Where an agent launched from `preset` as `name` keeps notes of its own, below the folder of

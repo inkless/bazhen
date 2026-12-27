@@ -55,7 +55,7 @@ use bazhen_protocol::notices::{
     PAIRING_ALPHABET, PAIRING_CODE_LENGTH, PairRequest, PairResponse, PairingCodeResponse,
     RevokeDeviceResponse,
 };
-use bazhen_protocol::presets::PresetsResponse;
+use bazhen_protocol::presets::{PresetsResponse, StartTextsResponse};
 use bazhen_protocol::programs::{
     ConfirmProgramRequest, ProgramOffer, SwitchApproverRequest, SwitchApproverResponse,
     TryProgramResponse,
@@ -192,6 +192,7 @@ const MESSAGES: &[Message] = &[
     message("RestartShellRequest", at_edge::<RestartShellRequest>),
     message("RevokeDeviceResponse", read::<RevokeDeviceResponse>),
     message("PresetsResponse", read::<PresetsResponse>),
+    message("StartTextsResponse", read::<StartTextsResponse>),
     message("SendMessageRequest", read::<SendMessageRequest>),
     message("SendMessageResponse", read::<SendMessageResponse>),
     message("ShellCommandResponse", read::<ShellCommandResponse>),

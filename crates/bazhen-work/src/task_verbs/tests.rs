@@ -28,6 +28,7 @@ mod start;
 mod starts_in;
 mod state;
 mod subtasks;
+mod texts;
 mod views;
 mod wait;
 mod worktrees;

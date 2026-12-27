@@ -6,6 +6,7 @@ use std::path::Path;
 
 use bazhen_client::{Unread, errno_name, read_regular};
 use bazhen_daemon::layer::{MemoryMoment, Reminder, Reminds};
+use bazhen_protocol::presets::{ReminderText, Reminders};
 use bazhen_work_config::reminders;
 
 use crate::presets::preset_of;
@@ -25,11 +26,8 @@ pub(crate) fn reminds(config: &Path) -> Reminds {
     let config = config.to_owned();
     Reminds::new(move |labels, moment| {
         preset_of(labels)?;
-        let (name, shipped) = match moment {
-            MemoryMoment::NearlyFull => (NEARLY_FULL, reminders::NEARLY_FULL),
-            MemoryMoment::Shortened => (SHORTENED, reminders::SHORTENED),
-        };
-        match read(&config.join(name), shipped) {
+        let (name, text) = at(&config, moment);
+        match text {
             Ok(text) => text.map(|text| Reminder { text, name }),
             Err(why) => {
                 tracing::warn!("bazhen: {name} is sent to no agent: {why}");
@@ -37,6 +35,28 @@ pub(crate) fn reminds(config: &Path) -> Reminds {
             }
         }
     })
+}
+
+/// The file that words the reminder at `moment`, and its text now, as [`read`] gives it.
+fn at(config: &Path, moment: MemoryMoment) -> (&'static str, Result<Option<String>, String>) {
+    let (name, shipped) = match moment {
+        MemoryMoment::NearlyFull => (NEARLY_FULL, reminders::NEARLY_FULL),
+        MemoryMoment::Shortened => (SHORTENED, reminders::SHORTENED),
+    };
+    (name, read(&config.join(name), shipped))
+}
+
+/// What an agent launched from a preset would be sent now at each moment.
+pub(crate) fn texts(config: &Path) -> Reminders {
+    let text = |moment| match at(config, moment).1 {
+        Ok(Some(text)) => ReminderText::Sent { text },
+        Ok(None) => ReminderText::Off,
+        Err(why) => ReminderText::Unusable { why },
+    };
+    Reminders {
+        nearly_full: text(MemoryMoment::NearlyFull),
+        shortened: text(MemoryMoment::Shortened),
+    }
 }
 
 /// The text of the file at `path`, `shipped` where there is no file, and none where it is blank; or

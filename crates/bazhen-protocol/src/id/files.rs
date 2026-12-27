@@ -471,6 +471,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/FileChange.json"),
     ),
     (
+        "FilledIn.json",
+        include_str!("../../../../packages/protocol/schema/FilledIn.json"),
+    ),
+    (
         "FinishNoteText.json",
         include_str!("../../../../packages/protocol/schema/FinishNoteText.json"),
     ),
@@ -541,6 +545,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
     (
         "HarnessModelsResponse.json",
         include_str!("../../../../packages/protocol/schema/HarnessModelsResponse.json"),
+    ),
+    (
+        "HarnessVerbs.json",
+        include_str!("../../../../packages/protocol/schema/HarnessVerbs.json"),
     ),
     (
         "Headline.json",
@@ -991,6 +999,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/PairingMode.json"),
     ),
     (
+        "PartOf.json",
+        include_str!("../../../../packages/protocol/schema/PartOf.json"),
+    ),
+    (
         "PastSession.json",
         include_str!("../../../../packages/protocol/schema/PastSession.json"),
     ),
@@ -1165,6 +1177,14 @@ pub(super) const FILES: &[(&str, &str)] = &[
     (
         "ReloadConfigResponse.json",
         include_str!("../../../../packages/protocol/schema/ReloadConfigResponse.json"),
+    ),
+    (
+        "ReminderText.json",
+        include_str!("../../../../packages/protocol/schema/ReminderText.json"),
+    ),
+    (
+        "Reminders.json",
+        include_str!("../../../../packages/protocol/schema/Reminders.json"),
     ),
     (
         "RemoveWorktreeRequest.json",
@@ -1403,6 +1423,14 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/StartTaskRequest.json"),
     ),
     (
+        "StartText.json",
+        include_str!("../../../../packages/protocol/schema/StartText.json"),
+    ),
+    (
+        "StartTextsResponse.json",
+        include_str!("../../../../packages/protocol/schema/StartTextsResponse.json"),
+    ),
+    (
         "StateSnapshot.json",
         include_str!("../../../../packages/protocol/schema/StateSnapshot.json"),
     ),
@@ -1571,6 +1599,14 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/Terminals.json"),
     ),
     (
+        "TextPart.json",
+        include_str!("../../../../packages/protocol/schema/TextPart.json"),
+    ),
+    (
+        "TextPiece.json",
+        include_str!("../../../../packages/protocol/schema/TextPiece.json"),
+    ),
+    (
         "Timestamp.json",
         include_str!("../../../../packages/protocol/schema/Timestamp.json"),
     ),
@@ -1589,6 +1625,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
     (
         "TuiTheme.json",
         include_str!("../../../../packages/protocol/schema/TuiTheme.json"),
+    ),
+    (
+        "UnaskedVerb.json",
+        include_str!("../../../../packages/protocol/schema/UnaskedVerb.json"),
     ),
     (
         "UndeliverableReason.json",

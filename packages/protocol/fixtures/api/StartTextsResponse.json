@@ -1,0 +1,2122 @@
+[
+  {
+    "name": "example 1",
+    "wire": {
+      "shared": [
+        {
+          "kind": "words",
+          "text": "Your project's folder: "
+        },
+        {
+          "kind": "filled",
+          "with": "folder"
+        }
+      ],
+      "presets": [
+        {
+          "key": "lead",
+          "parts": [
+            {
+              "of": "shared",
+              "pieces": [
+                {
+                  "kind": "words",
+                  "text": "Your project's folder: "
+                },
+                {
+                  "kind": "filled",
+                  "with": "folder"
+                }
+              ]
+            },
+            {
+              "of": "preset",
+              "pieces": [
+                {
+                  "kind": "words",
+                  "text": "\n\n## You were started as: Lead\n\nYou lead."
+                }
+              ]
+            },
+            {
+              "of": "folder",
+              "pieces": [
+                {
+                  "kind": "words",
+                  "text": "\n\nYour own folder: "
+                },
+                {
+                  "kind": "filled",
+                  "with": "folder"
+                },
+                {
+                  "kind": "words",
+                  "text": "/leads/"
+                },
+                {
+                  "kind": "filled",
+                  "with": "name"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "key": "tester",
+          "parts": []
+        }
+      ],
+      "worktree": [
+        {
+          "kind": "words",
+          "text": "The folder "
+        },
+        {
+          "kind": "filled",
+          "with": "worktree"
+        },
+        {
+          "kind": "words",
+          "text": " is a git worktree of "
+        },
+        {
+          "kind": "filled",
+          "with": "repository"
+        },
+        {
+          "kind": "words",
+          "text": ", on the new branch "
+        },
+        {
+          "kind": "filled",
+          "with": "branch"
+        },
+        {
+          "kind": "words",
+          "text": ", from "
+        },
+        {
+          "kind": "filled",
+          "with": "start"
+        }
+      ],
+      "reminders": {
+        "nearlyFull": {
+          "kind": "sent",
+          "text": "Write it down.\n"
+        },
+        "shortened": {
+          "kind": "off"
+        }
+      },
+      "tools": [
+        {
+          "harness": "claude-code",
+          "opening": null,
+          "verbs": [
+            {
+              "verb": "agents list",
+              "readOnly": true
+            },
+            {
+              "verb": "tasks",
+              "readOnly": true
+            }
+          ]
+        },
+        {
+          "harness": "codex",
+          "opening": "This thread belongs to an agent that Bazhen runs.",
+          "verbs": [
+            {
+              "verb": "agents list",
+              "readOnly": true
+            },
+            {
+              "verb": "tasks create",
+              "readOnly": false
+            }
+          ]
+        }
+      ]
+    },
+    "parsed": {
+      "shared": [
+        {
+          "kind": "words",
+          "text": "Your project's folder: "
+        },
+        {
+          "kind": "filled",
+          "with": "folder"
+        }
+      ],
+      "presets": [
+        {
+          "key": "lead",
+          "parts": [
+            {
+              "of": "shared",
+              "pieces": [
+                {
+                  "kind": "words",
+                  "text": "Your project's folder: "
+                },
+                {
+                  "kind": "filled",
+                  "with": "folder"
+                }
+              ]
+            },
+            {
+              "of": "preset",
+              "pieces": [
+                {
+                  "kind": "words",
+                  "text": "\n\n## You were started as: Lead\n\nYou lead."
+                }
+              ]
+            },
+            {
+              "of": "folder",
+              "pieces": [
+                {
+                  "kind": "words",
+                  "text": "\n\nYour own folder: "
+                },
+                {
+                  "kind": "filled",
+                  "with": "folder"
+                },
+                {
+                  "kind": "words",
+                  "text": "/leads/"
+                },
+                {
+                  "kind": "filled",
+                  "with": "name"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "key": "tester",
+          "parts": []
+        }
+      ],
+      "worktree": [
+        {
+          "kind": "words",
+          "text": "The folder "
+        },
+        {
+          "kind": "filled",
+          "with": "worktree"
+        },
+        {
+          "kind": "words",
+          "text": " is a git worktree of "
+        },
+        {
+          "kind": "filled",
+          "with": "repository"
+        },
+        {
+          "kind": "words",
+          "text": ", on the new branch "
+        },
+        {
+          "kind": "filled",
+          "with": "branch"
+        },
+        {
+          "kind": "words",
+          "text": ", from "
+        },
+        {
+          "kind": "filled",
+          "with": "start"
+        }
+      ],
+      "reminders": {
+        "nearlyFull": {
+          "kind": "sent",
+          "text": "Write it down.\n"
+        },
+        "shortened": {
+          "kind": "off"
+        }
+      },
+      "tools": [
+        {
+          "harness": "claude-code",
+          "opening": null,
+          "verbs": [
+            {
+              "verb": "agents list",
+              "readOnly": true
+            },
+            {
+              "verb": "tasks",
+              "readOnly": true
+            }
+          ]
+        },
+        {
+          "harness": "codex",
+          "opening": "This thread belongs to an agent that Bazhen runs.",
+          "verbs": [
+            {
+              "verb": "agents list",
+              "readOnly": true
+            },
+            {
+              "verb": "tasks create",
+              "readOnly": false
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "a reminder that can't be sent",
+    "wire": {
+      "shared": [
+        {
+          "kind": "words",
+          "text": "Your project's folder: "
+        },
+        {
+          "kind": "filled",
+          "with": "folder"
+        }
+      ],
+      "presets": [
+        {
+          "key": "lead",
+          "parts": [
+            {
+              "of": "shared",
+              "pieces": [
+                {
+                  "kind": "words",
+                  "text": "Your project's folder: "
+                },
+                {
+                  "kind": "filled",
+                  "with": "folder"
+                }
+              ]
+            },
+            {
+              "of": "preset",
+              "pieces": [
+                {
+                  "kind": "words",
+                  "text": "\n\n## You were started as: Lead\n\nYou lead."
+                }
+              ]
+            },
+            {
+              "of": "folder",
+              "pieces": [
+                {
+                  "kind": "words",
+                  "text": "\n\nYour own folder: "
+                },
+                {
+                  "kind": "filled",
+                  "with": "folder"
+                },
+                {
+                  "kind": "words",
+                  "text": "/leads/"
+                },
+                {
+                  "kind": "filled",
+                  "with": "name"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "key": "tester",
+          "parts": []
+        }
+      ],
+      "worktree": [
+        {
+          "kind": "words",
+          "text": "The folder "
+        },
+        {
+          "kind": "filled",
+          "with": "worktree"
+        },
+        {
+          "kind": "words",
+          "text": " is a git worktree of "
+        },
+        {
+          "kind": "filled",
+          "with": "repository"
+        },
+        {
+          "kind": "words",
+          "text": ", on the new branch "
+        },
+        {
+          "kind": "filled",
+          "with": "branch"
+        },
+        {
+          "kind": "words",
+          "text": ", from "
+        },
+        {
+          "kind": "filled",
+          "with": "start"
+        }
+      ],
+      "reminders": {
+        "nearlyFull": {
+          "kind": "unusable",
+          "why": "it is not UTF-8 text"
+        },
+        "shortened": {
+          "kind": "sent",
+          "text": "Read it again.\n"
+        }
+      },
+      "tools": [
+        {
+          "harness": "claude-code",
+          "opening": null,
+          "verbs": [
+            {
+              "verb": "agents list",
+              "readOnly": true
+            },
+            {
+              "verb": "tasks",
+              "readOnly": true
+            }
+          ]
+        },
+        {
+          "harness": "codex",
+          "opening": "This thread belongs to an agent that Bazhen runs.",
+          "verbs": [
+            {
+              "verb": "agents list",
+              "readOnly": true
+            },
+            {
+              "verb": "tasks create",
+              "readOnly": false
+            }
+          ]
+        }
+      ]
+    },
+    "parsed": {
+      "shared": [
+        {
+          "kind": "words",
+          "text": "Your project's folder: "
+        },
+        {
+          "kind": "filled",
+          "with": "folder"
+        }
+      ],
+      "presets": [
+        {
+          "key": "lead",
+          "parts": [
+            {
+              "of": "shared",
+              "pieces": [
+                {
+                  "kind": "words",
+                  "text": "Your project's folder: "
+                },
+                {
+                  "kind": "filled",
+                  "with": "folder"
+                }
+              ]
+            },
+            {
+              "of": "preset",
+              "pieces": [
+                {
+                  "kind": "words",
+                  "text": "\n\n## You were started as: Lead\n\nYou lead."
+                }
+              ]
+            },
+            {
+              "of": "folder",
+              "pieces": [
+                {
+                  "kind": "words",
+                  "text": "\n\nYour own folder: "
+                },
+                {
+                  "kind": "filled",
+                  "with": "folder"
+                },
+                {
+                  "kind": "words",
+                  "text": "/leads/"
+                },
+                {
+                  "kind": "filled",
+                  "with": "name"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "key": "tester",
+          "parts": []
+        }
+      ],
+      "worktree": [
+        {
+          "kind": "words",
+          "text": "The folder "
+        },
+        {
+          "kind": "filled",
+          "with": "worktree"
+        },
+        {
+          "kind": "words",
+          "text": " is a git worktree of "
+        },
+        {
+          "kind": "filled",
+          "with": "repository"
+        },
+        {
+          "kind": "words",
+          "text": ", on the new branch "
+        },
+        {
+          "kind": "filled",
+          "with": "branch"
+        },
+        {
+          "kind": "words",
+          "text": ", from "
+        },
+        {
+          "kind": "filled",
+          "with": "start"
+        }
+      ],
+      "reminders": {
+        "nearlyFull": {
+          "kind": "unusable",
+          "why": "it is not UTF-8 text"
+        },
+        "shortened": {
+          "kind": "sent",
+          "text": "Read it again.\n"
+        }
+      },
+      "tools": [
+        {
+          "harness": "claude-code",
+          "opening": null,
+          "verbs": [
+            {
+              "verb": "agents list",
+              "readOnly": true
+            },
+            {
+              "verb": "tasks",
+              "readOnly": true
+            }
+          ]
+        },
+        {
+          "harness": "codex",
+          "opening": "This thread belongs to an agent that Bazhen runs.",
+          "verbs": [
+            {
+              "verb": "agents list",
+              "readOnly": true
+            },
+            {
+              "verb": "tasks create",
+              "readOnly": false
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "each thing filled in, in each place",
+    "wire": {
+      "shared": [
+        {
+          "kind": "filled",
+          "with": "folder"
+        },
+        {
+          "kind": "filled",
+          "with": "name"
+        },
+        {
+          "kind": "filled",
+          "with": "worktree"
+        },
+        {
+          "kind": "filled",
+          "with": "repository"
+        },
+        {
+          "kind": "filled",
+          "with": "branch"
+        },
+        {
+          "kind": "filled",
+          "with": "start"
+        }
+      ],
+      "presets": [
+        {
+          "key": "lead",
+          "parts": [
+            {
+              "of": "preset",
+              "pieces": [
+                {
+                  "kind": "filled",
+                  "with": "folder"
+                },
+                {
+                  "kind": "filled",
+                  "with": "name"
+                },
+                {
+                  "kind": "filled",
+                  "with": "worktree"
+                },
+                {
+                  "kind": "filled",
+                  "with": "repository"
+                },
+                {
+                  "kind": "filled",
+                  "with": "branch"
+                },
+                {
+                  "kind": "filled",
+                  "with": "start"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "worktree": [
+        {
+          "kind": "filled",
+          "with": "folder"
+        },
+        {
+          "kind": "filled",
+          "with": "name"
+        },
+        {
+          "kind": "filled",
+          "with": "worktree"
+        },
+        {
+          "kind": "filled",
+          "with": "repository"
+        },
+        {
+          "kind": "filled",
+          "with": "branch"
+        },
+        {
+          "kind": "filled",
+          "with": "start"
+        }
+      ],
+      "reminders": {
+        "nearlyFull": {
+          "kind": "off"
+        },
+        "shortened": {
+          "kind": "unusable",
+          "why": "it is not a regular file"
+        }
+      },
+      "tools": [
+        {
+          "harness": "claude-code",
+          "opening": null,
+          "verbs": [
+            {
+              "verb": "agents list",
+              "readOnly": true
+            },
+            {
+              "verb": "tasks",
+              "readOnly": true
+            }
+          ]
+        },
+        {
+          "harness": "codex",
+          "opening": "This thread belongs to an agent that Bazhen runs.",
+          "verbs": [
+            {
+              "verb": "agents list",
+              "readOnly": true
+            },
+            {
+              "verb": "tasks create",
+              "readOnly": false
+            }
+          ]
+        }
+      ]
+    },
+    "parsed": {
+      "shared": [
+        {
+          "kind": "filled",
+          "with": "folder"
+        },
+        {
+          "kind": "filled",
+          "with": "name"
+        },
+        {
+          "kind": "filled",
+          "with": "worktree"
+        },
+        {
+          "kind": "filled",
+          "with": "repository"
+        },
+        {
+          "kind": "filled",
+          "with": "branch"
+        },
+        {
+          "kind": "filled",
+          "with": "start"
+        }
+      ],
+      "presets": [
+        {
+          "key": "lead",
+          "parts": [
+            {
+              "of": "preset",
+              "pieces": [
+                {
+                  "kind": "filled",
+                  "with": "folder"
+                },
+                {
+                  "kind": "filled",
+                  "with": "name"
+                },
+                {
+                  "kind": "filled",
+                  "with": "worktree"
+                },
+                {
+                  "kind": "filled",
+                  "with": "repository"
+                },
+                {
+                  "kind": "filled",
+                  "with": "branch"
+                },
+                {
+                  "kind": "filled",
+                  "with": "start"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "worktree": [
+        {
+          "kind": "filled",
+          "with": "folder"
+        },
+        {
+          "kind": "filled",
+          "with": "name"
+        },
+        {
+          "kind": "filled",
+          "with": "worktree"
+        },
+        {
+          "kind": "filled",
+          "with": "repository"
+        },
+        {
+          "kind": "filled",
+          "with": "branch"
+        },
+        {
+          "kind": "filled",
+          "with": "start"
+        }
+      ],
+      "reminders": {
+        "nearlyFull": {
+          "kind": "off"
+        },
+        "shortened": {
+          "kind": "unusable",
+          "why": "it is not a regular file"
+        }
+      },
+      "tools": [
+        {
+          "harness": "claude-code",
+          "opening": null,
+          "verbs": [
+            {
+              "verb": "agents list",
+              "readOnly": true
+            },
+            {
+              "verb": "tasks",
+              "readOnly": true
+            }
+          ]
+        },
+        {
+          "harness": "codex",
+          "opening": "This thread belongs to an agent that Bazhen runs.",
+          "verbs": [
+            {
+              "verb": "agents list",
+              "readOnly": true
+            },
+            {
+              "verb": "tasks create",
+              "readOnly": false
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "wire": {
+      "shared": [
+        {
+          "kind": "words",
+          "text": "Your project's folder: ",
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
+        },
+        {
+          "kind": "filled",
+          "with": "folder",
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
+        }
+      ],
+      "presets": [
+        {
+          "key": "lead",
+          "parts": [
+            {
+              "of": "shared",
+              "pieces": [
+                {
+                  "kind": "words",
+                  "text": "Your project's folder: ",
+                  "fieldFromANewerDaemon": {
+                    "any": [
+                      1
+                    ]
+                  }
+                },
+                {
+                  "kind": "filled",
+                  "with": "folder",
+                  "fieldFromANewerDaemon": {
+                    "any": [
+                      1
+                    ]
+                  }
+                }
+              ],
+              "fieldFromANewerDaemon": {
+                "any": [
+                  1
+                ]
+              }
+            },
+            {
+              "of": "preset",
+              "pieces": [
+                {
+                  "kind": "words",
+                  "text": "\n\n## You were started as: Lead\n\nYou lead.",
+                  "fieldFromANewerDaemon": {
+                    "any": [
+                      1
+                    ]
+                  }
+                }
+              ],
+              "fieldFromANewerDaemon": {
+                "any": [
+                  1
+                ]
+              }
+            },
+            {
+              "of": "folder",
+              "pieces": [
+                {
+                  "kind": "words",
+                  "text": "\n\nYour own folder: ",
+                  "fieldFromANewerDaemon": {
+                    "any": [
+                      1
+                    ]
+                  }
+                },
+                {
+                  "kind": "filled",
+                  "with": "folder",
+                  "fieldFromANewerDaemon": {
+                    "any": [
+                      1
+                    ]
+                  }
+                },
+                {
+                  "kind": "words",
+                  "text": "/leads/",
+                  "fieldFromANewerDaemon": {
+                    "any": [
+                      1
+                    ]
+                  }
+                },
+                {
+                  "kind": "filled",
+                  "with": "name",
+                  "fieldFromANewerDaemon": {
+                    "any": [
+                      1
+                    ]
+                  }
+                }
+              ],
+              "fieldFromANewerDaemon": {
+                "any": [
+                  1
+                ]
+              }
+            }
+          ],
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
+        },
+        {
+          "key": "tester",
+          "parts": [],
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
+        }
+      ],
+      "worktree": [
+        {
+          "kind": "words",
+          "text": "The folder ",
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
+        },
+        {
+          "kind": "filled",
+          "with": "worktree",
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
+        },
+        {
+          "kind": "words",
+          "text": " is a git worktree of ",
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
+        },
+        {
+          "kind": "filled",
+          "with": "repository",
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
+        },
+        {
+          "kind": "words",
+          "text": ", on the new branch ",
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
+        },
+        {
+          "kind": "filled",
+          "with": "branch",
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
+        },
+        {
+          "kind": "words",
+          "text": ", from ",
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
+        },
+        {
+          "kind": "filled",
+          "with": "start",
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
+        }
+      ],
+      "reminders": {
+        "nearlyFull": {
+          "kind": "sent",
+          "text": "Write it down.\n",
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
+        },
+        "shortened": {
+          "kind": "off",
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
+        },
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "tools": [
+        {
+          "harness": "claude-code",
+          "opening": null,
+          "verbs": [
+            {
+              "verb": "agents list",
+              "readOnly": true,
+              "fieldFromANewerDaemon": {
+                "any": [
+                  1
+                ]
+              }
+            },
+            {
+              "verb": "tasks",
+              "readOnly": true,
+              "fieldFromANewerDaemon": {
+                "any": [
+                  1
+                ]
+              }
+            }
+          ],
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
+        },
+        {
+          "harness": "codex",
+          "opening": "This thread belongs to an agent that Bazhen runs.",
+          "verbs": [
+            {
+              "verb": "agents list",
+              "readOnly": true,
+              "fieldFromANewerDaemon": {
+                "any": [
+                  1
+                ]
+              }
+            },
+            {
+              "verb": "tasks create",
+              "readOnly": false,
+              "fieldFromANewerDaemon": {
+                "any": [
+                  1
+                ]
+              }
+            }
+          ],
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
+        }
+      ],
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "shared": [
+        {
+          "kind": "words",
+          "text": "Your project's folder: "
+        },
+        {
+          "kind": "filled",
+          "with": "folder"
+        }
+      ],
+      "presets": [
+        {
+          "key": "lead",
+          "parts": [
+            {
+              "of": "shared",
+              "pieces": [
+                {
+                  "kind": "words",
+                  "text": "Your project's folder: "
+                },
+                {
+                  "kind": "filled",
+                  "with": "folder"
+                }
+              ]
+            },
+            {
+              "of": "preset",
+              "pieces": [
+                {
+                  "kind": "words",
+                  "text": "\n\n## You were started as: Lead\n\nYou lead."
+                }
+              ]
+            },
+            {
+              "of": "folder",
+              "pieces": [
+                {
+                  "kind": "words",
+                  "text": "\n\nYour own folder: "
+                },
+                {
+                  "kind": "filled",
+                  "with": "folder"
+                },
+                {
+                  "kind": "words",
+                  "text": "/leads/"
+                },
+                {
+                  "kind": "filled",
+                  "with": "name"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "key": "tester",
+          "parts": []
+        }
+      ],
+      "worktree": [
+        {
+          "kind": "words",
+          "text": "The folder "
+        },
+        {
+          "kind": "filled",
+          "with": "worktree"
+        },
+        {
+          "kind": "words",
+          "text": " is a git worktree of "
+        },
+        {
+          "kind": "filled",
+          "with": "repository"
+        },
+        {
+          "kind": "words",
+          "text": ", on the new branch "
+        },
+        {
+          "kind": "filled",
+          "with": "branch"
+        },
+        {
+          "kind": "words",
+          "text": ", from "
+        },
+        {
+          "kind": "filled",
+          "with": "start"
+        }
+      ],
+      "reminders": {
+        "nearlyFull": {
+          "kind": "sent",
+          "text": "Write it down.\n"
+        },
+        "shortened": {
+          "kind": "off"
+        }
+      },
+      "tools": [
+        {
+          "harness": "claude-code",
+          "opening": null,
+          "verbs": [
+            {
+              "verb": "agents list",
+              "readOnly": true
+            },
+            {
+              "verb": "tasks",
+              "readOnly": true
+            }
+          ]
+        },
+        {
+          "harness": "codex",
+          "opening": "This thread belongs to an agent that Bazhen runs.",
+          "verbs": [
+            {
+              "verb": "agents list",
+              "readOnly": true
+            },
+            {
+              "verb": "tasks create",
+              "readOnly": false
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "a reminder that can't be sent, with a field no version defines in each of its objects",
+    "wire": {
+      "shared": [
+        {
+          "kind": "words",
+          "text": "Your project's folder: ",
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
+        },
+        {
+          "kind": "filled",
+          "with": "folder",
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
+        }
+      ],
+      "presets": [
+        {
+          "key": "lead",
+          "parts": [
+            {
+              "of": "shared",
+              "pieces": [
+                {
+                  "kind": "words",
+                  "text": "Your project's folder: ",
+                  "fieldFromANewerDaemon": {
+                    "any": [
+                      1
+                    ]
+                  }
+                },
+                {
+                  "kind": "filled",
+                  "with": "folder",
+                  "fieldFromANewerDaemon": {
+                    "any": [
+                      1
+                    ]
+                  }
+                }
+              ],
+              "fieldFromANewerDaemon": {
+                "any": [
+                  1
+                ]
+              }
+            },
+            {
+              "of": "preset",
+              "pieces": [
+                {
+                  "kind": "words",
+                  "text": "\n\n## You were started as: Lead\n\nYou lead.",
+                  "fieldFromANewerDaemon": {
+                    "any": [
+                      1
+                    ]
+                  }
+                }
+              ],
+              "fieldFromANewerDaemon": {
+                "any": [
+                  1
+                ]
+              }
+            },
+            {
+              "of": "folder",
+              "pieces": [
+                {
+                  "kind": "words",
+                  "text": "\n\nYour own folder: ",
+                  "fieldFromANewerDaemon": {
+                    "any": [
+                      1
+                    ]
+                  }
+                },
+                {
+                  "kind": "filled",
+                  "with": "folder",
+                  "fieldFromANewerDaemon": {
+                    "any": [
+                      1
+                    ]
+                  }
+                },
+                {
+                  "kind": "words",
+                  "text": "/leads/",
+                  "fieldFromANewerDaemon": {
+                    "any": [
+                      1
+                    ]
+                  }
+                },
+                {
+                  "kind": "filled",
+                  "with": "name",
+                  "fieldFromANewerDaemon": {
+                    "any": [
+                      1
+                    ]
+                  }
+                }
+              ],
+              "fieldFromANewerDaemon": {
+                "any": [
+                  1
+                ]
+              }
+            }
+          ],
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
+        },
+        {
+          "key": "tester",
+          "parts": [],
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
+        }
+      ],
+      "worktree": [
+        {
+          "kind": "words",
+          "text": "The folder ",
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
+        },
+        {
+          "kind": "filled",
+          "with": "worktree",
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
+        },
+        {
+          "kind": "words",
+          "text": " is a git worktree of ",
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
+        },
+        {
+          "kind": "filled",
+          "with": "repository",
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
+        },
+        {
+          "kind": "words",
+          "text": ", on the new branch ",
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
+        },
+        {
+          "kind": "filled",
+          "with": "branch",
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
+        },
+        {
+          "kind": "words",
+          "text": ", from ",
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
+        },
+        {
+          "kind": "filled",
+          "with": "start",
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
+        }
+      ],
+      "reminders": {
+        "nearlyFull": {
+          "kind": "unusable",
+          "why": "it is not UTF-8 text",
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
+        },
+        "shortened": {
+          "kind": "sent",
+          "text": "Read it again.\n",
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
+        },
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "tools": [
+        {
+          "harness": "claude-code",
+          "opening": null,
+          "verbs": [
+            {
+              "verb": "agents list",
+              "readOnly": true,
+              "fieldFromANewerDaemon": {
+                "any": [
+                  1
+                ]
+              }
+            },
+            {
+              "verb": "tasks",
+              "readOnly": true,
+              "fieldFromANewerDaemon": {
+                "any": [
+                  1
+                ]
+              }
+            }
+          ],
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
+        },
+        {
+          "harness": "codex",
+          "opening": "This thread belongs to an agent that Bazhen runs.",
+          "verbs": [
+            {
+              "verb": "agents list",
+              "readOnly": true,
+              "fieldFromANewerDaemon": {
+                "any": [
+                  1
+                ]
+              }
+            },
+            {
+              "verb": "tasks create",
+              "readOnly": false,
+              "fieldFromANewerDaemon": {
+                "any": [
+                  1
+                ]
+              }
+            }
+          ],
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
+        }
+      ],
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "shared": [
+        {
+          "kind": "words",
+          "text": "Your project's folder: "
+        },
+        {
+          "kind": "filled",
+          "with": "folder"
+        }
+      ],
+      "presets": [
+        {
+          "key": "lead",
+          "parts": [
+            {
+              "of": "shared",
+              "pieces": [
+                {
+                  "kind": "words",
+                  "text": "Your project's folder: "
+                },
+                {
+                  "kind": "filled",
+                  "with": "folder"
+                }
+              ]
+            },
+            {
+              "of": "preset",
+              "pieces": [
+                {
+                  "kind": "words",
+                  "text": "\n\n## You were started as: Lead\n\nYou lead."
+                }
+              ]
+            },
+            {
+              "of": "folder",
+              "pieces": [
+                {
+                  "kind": "words",
+                  "text": "\n\nYour own folder: "
+                },
+                {
+                  "kind": "filled",
+                  "with": "folder"
+                },
+                {
+                  "kind": "words",
+                  "text": "/leads/"
+                },
+                {
+                  "kind": "filled",
+                  "with": "name"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "key": "tester",
+          "parts": []
+        }
+      ],
+      "worktree": [
+        {
+          "kind": "words",
+          "text": "The folder "
+        },
+        {
+          "kind": "filled",
+          "with": "worktree"
+        },
+        {
+          "kind": "words",
+          "text": " is a git worktree of "
+        },
+        {
+          "kind": "filled",
+          "with": "repository"
+        },
+        {
+          "kind": "words",
+          "text": ", on the new branch "
+        },
+        {
+          "kind": "filled",
+          "with": "branch"
+        },
+        {
+          "kind": "words",
+          "text": ", from "
+        },
+        {
+          "kind": "filled",
+          "with": "start"
+        }
+      ],
+      "reminders": {
+        "nearlyFull": {
+          "kind": "unusable",
+          "why": "it is not UTF-8 text"
+        },
+        "shortened": {
+          "kind": "sent",
+          "text": "Read it again.\n"
+        }
+      },
+      "tools": [
+        {
+          "harness": "claude-code",
+          "opening": null,
+          "verbs": [
+            {
+              "verb": "agents list",
+              "readOnly": true
+            },
+            {
+              "verb": "tasks",
+              "readOnly": true
+            }
+          ]
+        },
+        {
+          "harness": "codex",
+          "opening": "This thread belongs to an agent that Bazhen runs.",
+          "verbs": [
+            {
+              "verb": "agents list",
+              "readOnly": true
+            },
+            {
+              "verb": "tasks create",
+              "readOnly": false
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "each thing filled in, in each place, with a field no version defines in each of its objects",
+    "wire": {
+      "shared": [
+        {
+          "kind": "filled",
+          "with": "folder",
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
+        },
+        {
+          "kind": "filled",
+          "with": "name",
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
+        },
+        {
+          "kind": "filled",
+          "with": "worktree",
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
+        },
+        {
+          "kind": "filled",
+          "with": "repository",
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
+        },
+        {
+          "kind": "filled",
+          "with": "branch",
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
+        },
+        {
+          "kind": "filled",
+          "with": "start",
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
+        }
+      ],
+      "presets": [
+        {
+          "key": "lead",
+          "parts": [
+            {
+              "of": "preset",
+              "pieces": [
+                {
+                  "kind": "filled",
+                  "with": "folder",
+                  "fieldFromANewerDaemon": {
+                    "any": [
+                      1
+                    ]
+                  }
+                },
+                {
+                  "kind": "filled",
+                  "with": "name",
+                  "fieldFromANewerDaemon": {
+                    "any": [
+                      1
+                    ]
+                  }
+                },
+                {
+                  "kind": "filled",
+                  "with": "worktree",
+                  "fieldFromANewerDaemon": {
+                    "any": [
+                      1
+                    ]
+                  }
+                },
+                {
+                  "kind": "filled",
+                  "with": "repository",
+                  "fieldFromANewerDaemon": {
+                    "any": [
+                      1
+                    ]
+                  }
+                },
+                {
+                  "kind": "filled",
+                  "with": "branch",
+                  "fieldFromANewerDaemon": {
+                    "any": [
+                      1
+                    ]
+                  }
+                },
+                {
+                  "kind": "filled",
+                  "with": "start",
+                  "fieldFromANewerDaemon": {
+                    "any": [
+                      1
+                    ]
+                  }
+                }
+              ],
+              "fieldFromANewerDaemon": {
+                "any": [
+                  1
+                ]
+              }
+            }
+          ],
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
+        }
+      ],
+      "worktree": [
+        {
+          "kind": "filled",
+          "with": "folder",
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
+        },
+        {
+          "kind": "filled",
+          "with": "name",
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
+        },
+        {
+          "kind": "filled",
+          "with": "worktree",
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
+        },
+        {
+          "kind": "filled",
+          "with": "repository",
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
+        },
+        {
+          "kind": "filled",
+          "with": "branch",
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
+        },
+        {
+          "kind": "filled",
+          "with": "start",
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
+        }
+      ],
+      "reminders": {
+        "nearlyFull": {
+          "kind": "off",
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
+        },
+        "shortened": {
+          "kind": "unusable",
+          "why": "it is not a regular file",
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
+        },
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "tools": [
+        {
+          "harness": "claude-code",
+          "opening": null,
+          "verbs": [
+            {
+              "verb": "agents list",
+              "readOnly": true,
+              "fieldFromANewerDaemon": {
+                "any": [
+                  1
+                ]
+              }
+            },
+            {
+              "verb": "tasks",
+              "readOnly": true,
+              "fieldFromANewerDaemon": {
+                "any": [
+                  1
+                ]
+              }
+            }
+          ],
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
+        },
+        {
+          "harness": "codex",
+          "opening": "This thread belongs to an agent that Bazhen runs.",
+          "verbs": [
+            {
+              "verb": "agents list",
+              "readOnly": true,
+              "fieldFromANewerDaemon": {
+                "any": [
+                  1
+                ]
+              }
+            },
+            {
+              "verb": "tasks create",
+              "readOnly": false,
+              "fieldFromANewerDaemon": {
+                "any": [
+                  1
+                ]
+              }
+            }
+          ],
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
+        }
+      ],
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "shared": [
+        {
+          "kind": "filled",
+          "with": "folder"
+        },
+        {
+          "kind": "filled",
+          "with": "name"
+        },
+        {
+          "kind": "filled",
+          "with": "worktree"
+        },
+        {
+          "kind": "filled",
+          "with": "repository"
+        },
+        {
+          "kind": "filled",
+          "with": "branch"
+        },
+        {
+          "kind": "filled",
+          "with": "start"
+        }
+      ],
+      "presets": [
+        {
+          "key": "lead",
+          "parts": [
+            {
+              "of": "preset",
+              "pieces": [
+                {
+                  "kind": "filled",
+                  "with": "folder"
+                },
+                {
+                  "kind": "filled",
+                  "with": "name"
+                },
+                {
+                  "kind": "filled",
+                  "with": "worktree"
+                },
+                {
+                  "kind": "filled",
+                  "with": "repository"
+                },
+                {
+                  "kind": "filled",
+                  "with": "branch"
+                },
+                {
+                  "kind": "filled",
+                  "with": "start"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "worktree": [
+        {
+          "kind": "filled",
+          "with": "folder"
+        },
+        {
+          "kind": "filled",
+          "with": "name"
+        },
+        {
+          "kind": "filled",
+          "with": "worktree"
+        },
+        {
+          "kind": "filled",
+          "with": "repository"
+        },
+        {
+          "kind": "filled",
+          "with": "branch"
+        },
+        {
+          "kind": "filled",
+          "with": "start"
+        }
+      ],
+      "reminders": {
+        "nearlyFull": {
+          "kind": "off"
+        },
+        "shortened": {
+          "kind": "unusable",
+          "why": "it is not a regular file"
+        }
+      },
+      "tools": [
+        {
+          "harness": "claude-code",
+          "opening": null,
+          "verbs": [
+            {
+              "verb": "agents list",
+              "readOnly": true
+            },
+            {
+              "verb": "tasks",
+              "readOnly": true
+            }
+          ]
+        },
+        {
+          "harness": "codex",
+          "opening": "This thread belongs to an agent that Bazhen runs.",
+          "verbs": [
+            {
+              "verb": "agents list",
+              "readOnly": true
+            },
+            {
+              "verb": "tasks create",
+              "readOnly": false
+            }
+          ]
+        }
+      ]
+    }
+  }
+]

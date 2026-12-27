@@ -34,7 +34,7 @@ use crate::notices::{
     DevicesResponse, DismissNoticeRequest, DismissNoticeResponse, PairRequest, PairResponse,
     PairingCodeResponse, RevokeDeviceResponse,
 };
-use crate::presets::{AgentColor, AgentIcon, PresetsResponse};
+use crate::presets::{AgentColor, AgentIcon, PresetsResponse, StartTextsResponse};
 use crate::programs::{
     ConfirmProgramRequest, ProgramOffer, SwitchApproverRequest, SwitchApproverResponse,
     TryProgramResponse,
@@ -177,6 +177,7 @@ pub fn add_messages(generator: &mut SchemaGenerator) -> Result<Vec<String>, Stri
         generator.subschema_for::<RespawnAgentRequest>(),
         generator.subschema_for::<RevokeDeviceResponse>(),
         generator.subschema_for::<PresetsResponse>(),
+        generator.subschema_for::<StartTextsResponse>(),
         generator.subschema_for::<SendMessageRequest>(),
         generator.subschema_for::<SendMessageResponse>(),
         generator.subschema_for::<ShellCommandResponse>(),

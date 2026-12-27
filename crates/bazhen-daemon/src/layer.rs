@@ -35,7 +35,12 @@ pub use bazhen_protocol::mail::{AttentionAction, SendMessageResponse};
 pub use bazhen_protocol::names::{
     AgentName, LabelWord, LauncherName, ModelName, NameOrNone, PastSessionId,
 };
+/// Where a prompt a layer gives names the folder its agent may use beyond its own, and where it says
+/// its agent's name. The core puts the folder's path there as it files the prompt, since only the
+/// launch knows the agent's project, and the name as it records the launch, which settles it.
+pub use bazhen_protocol::presets::{FOLDER, NAME};
 pub use bazhen_protocol::shells::TuiTheme;
+pub use bazhen_protocol::tools::HarnessVerbs;
 pub use bazhen_protocol::views::JsonObject;
 use bazhen_protocol::views::ViewName;
 use bazhen_protocol::waits::{CORE_WAITS, is_wait_kind};
@@ -44,6 +49,7 @@ pub use bazhen_store::{
     OnceError, Recorded, ViewError,
 };
 use bazhen_store::{Gated, LabelRefused, Migration, Owner, Reader, Segment};
+pub use bazhen_worktrees::told_of_new;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use tokio::sync::watch;
@@ -632,14 +638,6 @@ fn made(of: FolderOf, served: &Path, project: &str, below: &Path) -> std::io::Re
         .into_string()
         .map_err(|_| Error::other("its path isn't UTF-8"))
 }
-
-/// Where a prompt a layer gives names the folder its agent may use beyond its own: the core puts the
-/// folder's path here as it files the prompt, since only the launch knows the agent's project.
-pub const FOLDER: &str = "{{folder}}";
-
-/// Where a prompt a layer gives says its agent's name: the core puts it here as it records the
-/// launch, which settles the name.
-pub const NAME: &str = "{{name}}";
 
 /// What gives the words an agent is told at a launch that gives it no prompt of its own, in force
 /// now. What an agent is told is the core's, as it files and replays it; only its words come from
@@ -1308,6 +1306,23 @@ impl RouteCore {
     pub fn folders(&self) -> Folders {
         let agents = self.handle.agents.get();
         agents.map_or_else(Folders::default, |agents| agents.folders().clone())
+    }
+
+    /// What agents on each harness run without asking, as its adapter gives it; none on a daemon that
+    /// runs no agents.
+    #[must_use]
+    pub fn verbs(&self) -> Vec<HarnessVerbs> {
+        let agents = self.handle.agents.get();
+        let harnesses = agents.map(|agents| agents.harnesses());
+        let on = |harness| {
+            let adapter = harnesses?.get(harness)?;
+            Some(HarnessVerbs {
+                harness,
+                opening: adapter.opening(),
+                verbs: adapter.verbs(),
+            })
+        };
+        HarnessId::ALL.into_iter().filter_map(on).collect()
     }
 
     /// A handle writing for `caller`, the request's as the caller guard found it: the human, or an

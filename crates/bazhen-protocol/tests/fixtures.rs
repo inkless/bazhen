@@ -47,7 +47,7 @@ use bazhen_protocol::notices::{
     PAIRING_ALPHABET, PAIRING_CODE_LENGTH, PairRequest, PairResponse, PairingCodeResponse,
     RevokeDeviceResponse,
 };
-use bazhen_protocol::presets::PresetsResponse;
+use bazhen_protocol::presets::{PresetsResponse, StartTextsResponse};
 use bazhen_protocol::programs::{
     ConfirmProgramRequest, ProgramOffer, SwitchApproverRequest, SwitchApproverResponse,
     TryProgramResponse,
@@ -491,6 +491,7 @@ const MESSAGES: &[(&str, RoundTrip)] = &[
     ("RevokeDeviceResponse", round_trips::<RevokeDeviceResponse>),
     ("KeysResponse", round_trips::<KeysResponse>),
     ("PresetsResponse", round_trips::<PresetsResponse>),
+    ("StartTextsResponse", round_trips::<StartTextsResponse>),
     ("SendMessageRequest", round_trips::<SendMessageRequest>),
     ("SendMessageResponse", round_trips::<SendMessageResponse>),
     ("ShellCommandResponse", round_trips::<ShellCommandResponse>),

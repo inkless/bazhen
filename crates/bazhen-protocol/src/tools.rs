@@ -3,7 +3,9 @@
 //! how a Codex agent reaches its daemon unasked. The server, the thread config that lets Codex
 //! call them without asking, and their tests all read this one table.
 
-use crate::agents::PermissionMode;
+use serde::{Deserialize, Serialize};
+
+use crate::agents::{HarnessId, PermissionMode};
 use crate::mail::MESSAGE_WAIT_MAX_MS;
 
 /// One tool: its name, the CLI verb it runs, and whether a thread that may only read is offered
@@ -48,6 +50,32 @@ pub const AGENT_TOOLS: [AgentTool; 21] = [
     tool("presets_list", "presets list", true),
     tool("terminals_screen", "terminals screen", true),
 ];
+
+/// A command of the CLI that agents on a harness run without asking.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "UnaskedVerb", rename_all = "camelCase")]
+pub struct UnaskedVerb {
+    /// The command, less `bazhen`, or the first word of several, all of which they may run.
+    pub verb: String,
+    /// Whether an agent in a mode that only reads has it too.
+    pub read_only: bool,
+}
+
+/// What Bazhen gives agents on one harness beside their text.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "HarnessVerbs", rename_all = "camelCase")]
+pub struct HarnessVerbs {
+    pub harness: HarnessId,
+    /// What an agent is told before its text; null for nothing.
+    #[serde(deserialize_with = "Option::deserialize")]
+    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
+    pub opening: Option<String>,
+    pub verbs: Vec<UnaskedVerb>,
+}
+
+crate::object::objects!(UnaskedVerb, HarnessVerbs);
 
 /// The tools a thread in `mode` is offered. A mode that lets the agent act (ask, auto,
 /// acceptEdits) gets every one. So does a launch that names no mode, even where the user's own

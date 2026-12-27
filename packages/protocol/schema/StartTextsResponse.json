@@ -1,0 +1,340 @@
+{
+  "$id": "StartTextsResponse",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "presets": {
+      "items": {
+        "properties": {
+          "key": {
+            "pattern": "^[a-z][a-z0-9-]{0,31}$",
+            "type": "string"
+          },
+          "parts": {
+            "items": {
+              "properties": {
+                "of": {
+                  "enum": [
+                    "shared",
+                    "preset",
+                    "folder"
+                  ],
+                  "type": "string"
+                },
+                "pieces": {
+                  "items": {
+                    "oneOf": [
+                      {
+                        "properties": {
+                          "kind": {
+                            "const": "words",
+                            "type": "string"
+                          },
+                          "text": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "text"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "properties": {
+                          "kind": {
+                            "const": "filled",
+                            "type": "string"
+                          },
+                          "with": {
+                            "enum": [
+                              "folder",
+                              "name",
+                              "worktree",
+                              "repository",
+                              "branch",
+                              "start"
+                            ],
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "with"
+                        ],
+                        "type": "object"
+                      }
+                    ]
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "of",
+                "pieces"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "key",
+          "parts"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "reminders": {
+      "properties": {
+        "nearlyFull": {
+          "oneOf": [
+            {
+              "properties": {
+                "kind": {
+                  "const": "sent",
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "text"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "kind": {
+                  "const": "off",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "kind": {
+                  "const": "unusable",
+                  "type": "string"
+                },
+                "why": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "why"
+              ],
+              "type": "object"
+            }
+          ]
+        },
+        "shortened": {
+          "oneOf": [
+            {
+              "properties": {
+                "kind": {
+                  "const": "sent",
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "text"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "kind": {
+                  "const": "off",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "kind": {
+                  "const": "unusable",
+                  "type": "string"
+                },
+                "why": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "why"
+              ],
+              "type": "object"
+            }
+          ]
+        }
+      },
+      "required": [
+        "nearlyFull",
+        "shortened"
+      ],
+      "type": "object"
+    },
+    "shared": {
+      "items": {
+        "oneOf": [
+          {
+            "properties": {
+              "kind": {
+                "const": "words",
+                "type": "string"
+              },
+              "text": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "text"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "kind": {
+                "const": "filled",
+                "type": "string"
+              },
+              "with": {
+                "enum": [
+                  "folder",
+                  "name",
+                  "worktree",
+                  "repository",
+                  "branch",
+                  "start"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "with"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "type": "array"
+    },
+    "tools": {
+      "items": {
+        "properties": {
+          "harness": {
+            "enum": [
+              "claude-code",
+              "codex"
+            ],
+            "type": "string"
+          },
+          "opening": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "verbs": {
+            "items": {
+              "properties": {
+                "readOnly": {
+                  "type": "boolean"
+                },
+                "verb": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "verb",
+                "readOnly"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "harness",
+          "opening",
+          "verbs"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "worktree": {
+      "items": {
+        "oneOf": [
+          {
+            "properties": {
+              "kind": {
+                "const": "words",
+                "type": "string"
+              },
+              "text": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "text"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "kind": {
+                "const": "filled",
+                "type": "string"
+              },
+              "with": {
+                "enum": [
+                  "folder",
+                  "name",
+                  "worktree",
+                  "repository",
+                  "branch",
+                  "start"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "with"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "shared",
+    "presets",
+    "worktree",
+    "reminders",
+    "tools"
+  ],
+  "type": "object"
+}
