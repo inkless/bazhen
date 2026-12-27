@@ -224,12 +224,14 @@ test("beside its shells, an agent opened takes focus, and a shell's tab, key and
 test("a new shell takes focus, and closing one gives it to the next, then to the agent", async ({
   page,
 }) => {
-  const { tabs, first } = await docked(page);
+  const { tabs, first, second } = await docked(page);
   await dock(page).getByRole("button", { name: "+ Shell here" }).click();
   await expect(tabs).toHaveCount(3);
-  const made = await dock(page).getByRole("tab", { selected: true }).getAttribute("data-key");
-  closeLater(made ?? "");
-  await expect(inputOf(page, made ?? "")).toBeFocused();
+  // Its tab can be there before it is the one selected.
+  const ids = await tabs.evaluateAll((all) => all.map((tab) => tab.getAttribute("data-key") ?? ""));
+  const made = ids.find((id) => id !== first && id !== second) ?? "";
+  closeLater(made);
+  await expect(inputOf(page, made)).toBeFocused();
 
   // By the keyboard, from the shell's tab.
   await dock(page).getByRole("tab", { selected: true }).focus();
