@@ -427,10 +427,13 @@ whatever its name, and is drawn from a blob of that type (`Picture.tsx`), if it 
 million pixels and, where less motion is asked for, at its first frame alone. Markdown is read by
 `marked`'s lexer alone and drawn as the app's own elements (`Markdown.tsx`): HTML in it shows as it
 is written, and only an http(s) address, a file of the notebook or a heading of the page is a
-link. HTML is drawn in a frame with
-an empty `sandbox`, from its text (`framed.ts`): what could load or open an address is taken out of
-it first, and a policy of ours in front lets only its own styles and written-in pictures show, so a
-link out of it is plain words. One to a place in the page goes there, and opened in a tab of its own
+link. HTML is drawn in a sandboxed frame that runs no script, from its text (`framed.ts`): what could
+load or open an address is taken out of it first, and a policy of ours in front lets only its own
+styles and written-in pictures show, so a link out of it is plain words unless the app gives it an
+address. A link to a site has the browser open a tab of its own, the one thing the frame's sandbox
+allows, with no hold on the app's page and no word of it; the desktop app gives it to the person's
+browser. One to the app's own origin is no site and stays plain words, as the desktop app would open
+it in its window. One to a place in the page goes there, and opened in a tab of its own
 shows nothing of the file. A button shows the file as its text. `index.html`'s own
 `frame-src 'none'` holds a frame to what the app writes in it, and is also how a link to another file
 of the notebook opens, as a frame with no script can't tell of a click: the app gives the link that
@@ -444,10 +447,11 @@ own address of the file. The answer there is sandboxed with no scripts, and show
 styles and written-in pictures, so those it takes from other files are missing.
 A page of either kind shows the pictures its text names that are files of the notebook, and loads no
 other (`pictures.ts`). One of another folder is found as a link to it is, in that folder's own list,
-which the app asks for by the file's path, for 10 folders a page at most (`useFilesElsewhere`). The app reads each as it does one opened by itself, in the page's
-order, until the page has 50, or 20 MiB or 100 million pixels of them. An HTML page has them written
-in as data before it is drawn, so its frame still loads nothing. In Markdown one that can't be shown
-is a link to it that says why; above an HTML page a line says how many it is without.
+which the app asks for by the file's path, for 10 folders a page at most (`useFilesElsewhere`). The
+app reads each as it does one opened by itself, in the page's order, until the page has 50, or 20 MiB
+or 100 million pixels of them. An HTML page has them written in as data before it is drawn, so its
+frame still loads nothing. In Markdown one that can't be shown is a link to it that says why; above
+an HTML page a line says how many it is without.
 
 The task page draws what was asked for, the notes and the finish note the same way, as files at the
 top of the folder (`screens/tasks/Texts.tsx`), all within one page's limits for pictures. Each line

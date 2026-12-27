@@ -590,6 +590,14 @@ test("shows the pictures of another task's folder in a page of either kind", asy
 
 const TALL = '<div style="height: 3000px"></div>';
 
+/** How a link is clicked to go there, or to open it elsewhere. */
+const WAYS_TO_CLICK: readonly NonNullable<Parameters<Locator["click"]>[0]>[] = [
+  {},
+  { modifiers: ["ControlOrMeta"] },
+  { modifiers: ["Shift"] },
+  { button: "middle" },
+];
+
 /** Pages that would load, run or open something of `url`, each with a `#go` to click. */
 const hostile = (url: string): Readonly<Record<string, string>> => ({
   "loads.html":
@@ -642,15 +650,10 @@ test("draws an HTML file that can run nothing, load nothing and take no one anyw
     await expect(page).toHaveURL(pageOf(shortId, path));
     const address = page.url();
     await expect(drawn.locator("script, link, iframe, object, embed")).toHaveCount(0);
-    const go = drawn.locator("#go");
-    for (const how of [
-      {},
-      { modifiers: ["ControlOrMeta"] },
-      { modifiers: ["Shift"] },
-      { modifiers: ["Alt"] },
-      { button: "middle" },
-    ] satisfies Parameters<typeof go.click>[0][]) {
-      await go.click({ ...how, force: true });
+    for (const go of await drawn.locator("#go:not(a[href], a[href] *)").all()) {
+      for (const how of [...WAYS_TO_CLICK, { modifiers: ["Alt" as const] }]) {
+        await go.click({ ...how, force: true });
+      }
     }
     // Long enough for a load or a new page to start; there is nothing to wait for if none does.
     await page.waitForTimeout(1000);
@@ -665,6 +668,45 @@ test("draws an HTML file that can run nothing, load nothing and take no one anyw
   // It would have heard: the same server answers one that does ask.
   await page.request.get(`${server.url}/heard`);
   expect(server.asked().asked).toEqual(["/heard"]);
+  server.close();
+  await finish();
+});
+
+test("opens a site an HTML file links to in a tab of its own, which has no hold on the page", async ({
+  page,
+  context,
+}) => {
+  test.slow();
+  const server = await outside();
+  const files = {
+    ...hostile(server.url),
+    "tells.html":
+      `<a id="go" href="${server.url}/tells" rel="opener" target="_parent" ` +
+      `ping="${server.url}/ping" referrerpolicy="unsafe-url" download>Drawn</a>`,
+  };
+  const leads = { "links.html": "/link", "drawing.html": "/a", "twice.html": "/link" };
+  const { shortId, finish } = await taskWith(page, files);
+  for (const [path, to] of Object.entries({ ...leads, "tells.html": "/tells" })) {
+    await page.goto(appPage(`/tasks/${shortId}/files/${path}`));
+    const drawn = page.frameLocator("iframe");
+    for (const how of WAYS_TO_CLICK) {
+      const opening = context.waitForEvent("page");
+      await drawn.locator("#go").click({ ...how, force: true });
+      const opened = await opening;
+      await expect(opened.getByRole("heading", { name: "Outside" })).toBeVisible();
+      const told = await opened.evaluate("[window.opener, document.referrer, self.origin]");
+      expect([path, opened.url(), told]).toEqual([
+        path,
+        `${server.url}${to}`,
+        [null, "", server.url],
+      ]);
+      await opened.close();
+    }
+    await expect(drawn.locator("body")).toContainText("Drawn");
+    await expect(page).toHaveURL(pageOf(shortId, path));
+  }
+  const each = [...Object.values(leads), "/tells"].flatMap((to) => WAYS_TO_CLICK.map(() => to));
+  expect(server.asked().asked.filter((to) => to !== "/favicon.ico")).toEqual(each);
   server.close();
   await finish();
 });

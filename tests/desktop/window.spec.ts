@@ -110,6 +110,35 @@ test("opens another site in the browser and stays where it is", async ({ desktop
   expect([page.url(), other.asked, running.app.windows().length]).toEqual([`${origin}/`, [], 1]);
 });
 
+test("opens a site linked to in a closed frame in the browser, however it is clicked", async ({
+  desktop,
+}) => {
+  const other = await serve();
+  const { origin } = await serve();
+  const running = await desktop.launch(origin);
+  const { page } = running;
+  // As the web app draws an HTML file of the notebook, in apps/web's Frame.tsx and framed.ts.
+  await page.evaluate((url) => {
+    const frame = document.createElement("iframe");
+    frame.title = "A page";
+    frame.setAttribute("sandbox", "allow-popups allow-popups-to-escape-sandbox");
+    frame.srcdoc =
+      `<base href="about:srcdoc" target="_self">` +
+      `<a href="${url}/site" target="_blank" rel="noopener noreferrer">A site</a>`;
+    document.body.prepend(frame);
+  }, other.origin);
+  const link = page.frameLocator('[title="A page"]').getByRole("link", { name: "A site" });
+  await link.click();
+  await link.click({ modifiers: ["Control"] });
+  await link.click({ modifiers: ["Shift"] });
+  await link.click({ button: "middle" });
+  await expect
+    .poll(running.opened)
+    .toEqual(Array.from({ length: 4 }, () => `${other.origin}/site`));
+  await expect(link).toBeVisible();
+  expect([page.url(), other.asked, running.app.windows().length]).toEqual([`${origin}/`, [], 1]);
+});
+
 test("opens a file of the notebook in the browser and stays where it is", async ({ desktop }) => {
   const { origin } = await serve();
   const running = await desktop.launch(origin);

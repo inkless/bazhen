@@ -436,7 +436,7 @@ describe("NotebookFileScreen", () => {
     const answer = shelving([fileAt("page.html")], { "page.html": "<b>x</b><script>y</script>" });
     const { element, texts } = await reader("page.html", answer);
     const frame = () => element.querySelector("iframe");
-    expect(frame()?.getAttribute("sandbox")).toBe("");
+    expect(frame()?.getAttribute("sandbox")).toBe("allow-popups allow-popups-to-escape-sandbox");
     expect(frame()?.getAttribute("srcdoc")).toContain("<b>x</b>");
     expect(frame()?.getAttribute("srcdoc")).not.toContain("script>");
     expect([element.querySelector("b"), texts(".reader-text")]).toEqual([null, []]);

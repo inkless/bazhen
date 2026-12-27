@@ -246,4 +246,23 @@ describe("a page for a frame", () => {
     expect(html).toContain("<p>data:image/1-2-3-4.0.</p>");
     expect(srcs(html)).toEqual([["data:image/png;base64,AA==", null]]);
   });
+
+  it("has links to sites, but none to the app itself, which isn't one", () => {
+    const { origin } = window.location;
+    const hrefs = [
+      "https://a.example/b c",
+      `${origin}/settings`,
+      `${origin.toUpperCase()}/v1/tasks`,
+      "//a.example",
+      "ftp://a.example",
+      `https://a.example/${"x".repeat(2048)}`,
+    ];
+    const text = hrefs.map((href) => `<a href="${href}">x</a>`).join("");
+    const page = made(marked(text, "x.html", has));
+    const links = new DOMParser().parseFromString(page.html, "text/html").querySelectorAll("a");
+    expect([...links].map((link) => link.getAttribute("href"))).toEqual([
+      "https://a.example/b%20c",
+      ...hrefs.slice(1).map(() => null),
+    ]);
+  });
 });
