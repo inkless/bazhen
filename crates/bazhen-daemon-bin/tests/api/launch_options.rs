@@ -1,4 +1,4 @@
-//! What a launch names, on a real Claude Code: the model, the permission mode and whether it is told
+//! What a launch names, on a real Claude Code: the model, its effort, the permission mode and whether it is told
 //! Bazhen's instructions reach the model's requests, and an agent started on a past session carries
 //! on its conversation from a copy, leaving the original as it was.
 
@@ -97,6 +97,69 @@ fn claude_code_asks_for_the_model_its_launch_named_in_each_mode_it_takes() {
         "each agent started in its mode, `ask` as Claude Code's `default`, shows its model and \
          mode, and sends its turn on that model: {seen:?}"
     );
+}
+
+/// The effort a Messages request asks the model for.
+fn effort_of(request: &str) -> Option<String> {
+    let request: Value = serde_json::from_str(request).ok()?;
+    let effort = request.pointer("/output_config/effort")?.as_str()?;
+    Some(effort.to_owned())
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn claude_code_thinks_as_hard_as_its_launch_named_also_once_respawned_and_takes_no_other_word() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeAnthropic::start().unwrap();
+    let daemon = daemon(&model).unwrap();
+    let run = || -> Res<_> {
+        let refused = daemon.call(
+            "POST",
+            "/v1/agents",
+            Some(&json!({
+                "idempotencyKey": "wrong",
+                "harness": "claude-code",
+                "cwd": daemon.work(),
+                "effort": "bogus",
+            })),
+        )?;
+        let refused = (refused.status, refused.text());
+        let launched = daemon.launch_agent_with(json!({
+            "idempotencyKey": "low",
+            "model": "opus",
+            "effort": "low",
+        }))?;
+        let agent = launched.agent_id.to_string();
+        daemon.agent_running(&agent)?;
+        let first = turn(&daemon, &model, &launched, "Say one.")?;
+        daemon.doing_becomes(&agent, ActivityValue::Idle, UP)?;
+        daemon.signal_agent(&agent, Signal::Sigkill)?;
+        daemon.agent_becomes(&agent, AgentState::Exited)?;
+        let respawned =
+            daemon.agent_verb(&agent, "respawn", "again", json!({ "generation": 0 }))?;
+        daemon.agent_running(&agent)?;
+        let second = turn(&daemon, &model, &launched, "Say two.")?;
+        let shown = daemon.shown_agent(&agent)?.effort;
+        let efforts =
+            [first, second].map(|asked| asked.last().and_then(|request| effort_of(request)));
+        Ok((
+            refused,
+            respawned,
+            shown.map(|e| e.as_str().to_owned()),
+            efforts,
+        ))
+    };
+    let (refused, respawned, shown, efforts) = daemon.explained(run()).unwrap();
+    assert_eq!(refused.0, 400, "{}", refused.1);
+    assert!(
+        refused
+            .1
+            .contains("claude-code has no effort bogus: it takes low, "),
+        "{}",
+        refused.1
+    );
+    let low = || Some("low".to_owned());
+    assert_eq!((respawned, shown, efforts), (200, low(), [low(), low()]));
 }
 
 #[test]

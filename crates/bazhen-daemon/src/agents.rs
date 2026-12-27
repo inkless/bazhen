@@ -30,7 +30,7 @@ use bazhen_protocol::agents::{
 use bazhen_protocol::events::RuntimeRefPayload;
 use bazhen_protocol::ids::{AgentId, EnvironmentId, TerminalId};
 use bazhen_protocol::names::{
-    LabelWord, LauncherName, ModelName, NameOrNone, PastSessionId, folder_name,
+    Effort, LabelWord, LauncherName, ModelName, NameOrNone, PastSessionId, folder_name,
 };
 use bazhen_protocol::record::Record;
 use bazhen_protocol::shells::TuiTheme;
@@ -192,6 +192,8 @@ struct Asked {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     model: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    effort: Option<Effort>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     permission_mode: Option<PermissionMode>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     given_hash: Option<String>,
@@ -227,6 +229,7 @@ impl Asked {
             project: asked_for(req.project.as_ref(), &req.cwd),
             name: req.name.as_ref().map(|name| name.as_str().to_owned()),
             model: req.model.as_ref().map(|model| model.as_str().to_owned()),
+            effort: req.effort.clone(),
             permission_mode: req.permission_mode,
             given_hash: given.map(|given| crate::tokens::hash_of(given.prompt.text())),
             labels: given.map_or_else(BTreeMap::new, |given| given.labels.clone()),
@@ -407,6 +410,8 @@ pub(crate) struct AgentsDeps {
     /// The project each agent starts in.
     pub(crate) places: crate::layer::Places,
     pub(crate) harnesses: Arc<Harnesses>,
+    /// What runs a harness's own program to ask it what it takes.
+    pub(crate) run: Arc<crate::commands::Commands>,
     pub(crate) worktrees: Worktrees,
     /// The launchers, and the size a launch that names none has its harness compact at.
     pub(crate) live: Live,
@@ -426,6 +431,40 @@ pub(crate) struct AgentsDeps {
     pub(crate) handing: crate::mail::Handing,
     /// What the layers do in the write that records an agent closed.
     pub(crate) on_close: crate::layer::OnCloses,
+}
+
+/// Whether `effort` is one that `models`, which are `harness`'s, list for `model`, or for any where
+/// it is none of them, or why it isn't, for a person.
+fn effort_fits(
+    harness: HarnessId,
+    model: Option<&ModelName>,
+    effort: &Effort,
+    models: &[HarnessModel],
+) -> Result<(), String> {
+    let of = models.iter().find(|m| Some(&m.id) == model);
+    let mut taken: Vec<&str> = Vec::new();
+    for one in of.map_or(models, std::slice::from_ref) {
+        for word in one.efforts.iter().map(Effort::as_str) {
+            if !taken.contains(&word) {
+                taken.push(word);
+            }
+        }
+    }
+    if taken.contains(&effort.as_str()) {
+        return Ok(());
+    }
+    let who = of.map_or_else(
+        || harness.as_str().to_owned(),
+        |of| format!("{}'s {}", harness.as_str(), of.id),
+    );
+    Err(if taken.is_empty() {
+        format!("{who} takes no effort")
+    } else {
+        format!(
+            "{who} has no effort {effort}: it takes {}",
+            taken.join(", ")
+        )
+    })
 }
 
 /// The launcher `name` of the settings `now`, to start an agent on `tool` through, or why none can
@@ -553,6 +592,7 @@ struct Recording {
     prompt: Composed,
     compact_window_tokens: Option<u32>,
     model: Option<ModelName>,
+    effort: Option<Effort>,
     permission_mode: Option<PermissionMode>,
     launcher: Option<Through>,
     /// Whether a person asked for it, not an agent nor the daemon itself.
@@ -584,6 +624,7 @@ struct Launching<'a> {
     rows: Option<u16>,
     compact_window_tokens: Option<u32>,
     model: Option<ModelName>,
+    effort: Option<Effort>,
     permission_mode: Option<PermissionMode>,
     launcher: Option<Launcher>,
     /// The folder it may use beyond `cwd`.
@@ -879,6 +920,7 @@ impl Agents {
             folders: deps.folders.clone(),
             places: deps.places,
             harnesses: Arc::clone(&deps.harnesses),
+            run: Arc::clone(&deps.run),
             worktrees: deps.worktrees.clone(),
             live,
             hook_built,
@@ -1161,9 +1203,7 @@ impl Agents {
         if let Some(prior) = self.write(move |w| replayed(w, &k, &a)).await? {
             return Ok(prior.into());
         }
-        if !self.deps.hook_built {
-            return Err(AgentError::Unavailable(NO_HOOK.to_owned()).into());
-        }
+        self.can_report()?;
         let now = self.in_force();
         let found = launcher_of(&now, req.launcher.as_ref(), req.harness);
         let found = found.map_err(AgentError::Invalid)?;
@@ -1172,6 +1212,7 @@ impl Agents {
         check_past(harness, &server, req.session.as_ref())?;
         let channel = self.channel(&server)?;
         let cwd = self.launch_folder(req, &asked.worktree).await?;
+        self.takes_effort(req, harness).await?;
         let worktree = self.deps.worktrees.found(&asked.worktree, &cwd).await;
         let project = self.project(req.project.clone(), by, &cwd).await?;
         let agent: AgentId = minted()?;
@@ -1201,6 +1242,7 @@ impl Agents {
             prompt,
             compact_window_tokens,
             model: req.model.clone(),
+            effort: req.effort.clone(),
             permission_mode: req.permission_mode,
             launcher: found
                 .as_ref()
@@ -1240,6 +1282,7 @@ impl Agents {
             rows: req.rows,
             compact_window_tokens,
             model: req.model.clone(),
+            effort: req.effort.clone(),
             permission_mode: req.permission_mode,
             launcher: found.map(|found| found.launcher),
             folder,
@@ -1394,8 +1437,44 @@ impl Agents {
                 id: m.id,
                 name: m.name,
                 description: m.description,
+                efforts: m.efforts,
             })
             .collect())
+    }
+
+    /// Refuses a launch while there is no hook client for its agent to report through.
+    fn can_report(&self) -> Result<(), AgentError> {
+        if self.deps.hook_built {
+            return Ok(());
+        }
+        Err(AgentError::Unavailable(NO_HOOK.to_owned()))
+    }
+
+    /// Refuses an effort that `harness` doesn't list for the model `req` names, or for any where it
+    /// names none or one the harness doesn't list, such as another name of one it does. Harnesses
+    /// take a wrong word without one of their own, and go on as if none were given.
+    ///
+    /// A launcher's models aren't the harness's own, and asking for them would run the user's
+    /// command, which may want a sign-in, so its effort goes to the harness as it is.
+    async fn takes_effort(
+        &self,
+        req: &LaunchAgentRequest,
+        harness: &dyn Harness,
+    ) -> Result<(), AgentError> {
+        let (Some(effort), None) = (&req.effort, &req.launcher) else {
+            return Ok(());
+        };
+        if req.model.is_none() {
+            harness.lone_effort().map_err(AgentError::Invalid)?;
+        }
+        let models = self.models(req.harness, self.deps.run.as_ref()).await;
+        let models = models.map_err(|err| match err {
+            AgentError::Unavailable(why) => AgentError::Unavailable(format!(
+                "no agent was started, as its effort can't be checked: {why}"
+            )),
+            other => other,
+        })?;
+        effort_fits(req.harness, req.model.as_ref(), effort, &models).map_err(AgentError::Invalid)
     }
 
     /// Has the folder `launching` starts in there, as `step` says, and tells the agent what there is
@@ -1702,6 +1781,7 @@ fn record<A, E>(
                 prompt_hash: Some(prompt.hash.clone()),
                 compact_window_tokens: launch.compact_window_tokens,
                 model: launch.model,
+                effort: launch.effort,
                 permission_mode: launch.permission_mode,
                 launcher,
                 launcher_digest: launcher_digest.filter(|_| launch.by_person),
@@ -1757,6 +1837,7 @@ impl Agents {
             rows,
             compact_window_tokens,
             model,
+            effort,
             permission_mode,
             launcher,
             folder,
@@ -1781,6 +1862,7 @@ impl Agents {
             name: (!name.is_empty()).then_some(name),
             compact_window_tokens: compact_window_tokens.map(u64::from),
             model,
+            effort,
             permission_mode,
             agent: Some(agent.clone()),
             launcher,
@@ -2011,7 +2093,7 @@ pub(crate) mod tests {
     use crate::terminals::fake::Fake;
     use crate::testing::stub_harness::{
         STUB_ARGV, STUB_FORKED, STUB_SESSION, StubHarness, codex_through_for_test,
-        production_for_test, pull,
+        production_for_test, pull, stub_models,
     };
     use crate::testing::{TempDir, runtime};
 
@@ -2109,6 +2191,7 @@ pub(crate) mod tests {
             folders: setup.folders,
             places: crate::layer::Places::of(&store, setup.placing).unwrap(),
             harnesses: Arc::new(setup.harnesses),
+            run: Arc::new(crate::commands::Commands::new(crate::env::Env::default())),
             worktrees: setup
                 .worktrees
                 .unwrap_or_else(|| Worktrees::for_test(&home)),
@@ -2197,6 +2280,7 @@ pub(crate) mod tests {
             name: None,
             compact_window_tokens: None,
             model: None,
+            effort: None,
             permission_mode: None,
             session: None,
             instructions: None,
@@ -2906,6 +2990,113 @@ pub(crate) mod tests {
         assert_eq!(
             (launched.get("model"), launched.get("permissionMode")),
             (None, None)
+        );
+    }
+
+    /// A stub whose `opus` takes low and high, and whose `haiku` takes no effort.
+    fn thinking() -> StubHarness {
+        StubHarness::new(pull()).offering(Ok(stub_models(&[
+            ("opus", &["low", "high"]),
+            ("haiku", &[]),
+        ])))
+    }
+
+    fn at_effort(key: &str, model: Option<&str>, effort: &str) -> LaunchAgentRequest {
+        LaunchAgentRequest {
+            model: model.and_then(ModelName::parse),
+            effort: Effort::parse(effort),
+            ..request(key)
+        }
+    }
+
+    #[test]
+    fn starts_the_agent_at_the_effort_the_request_names_and_records_it() {
+        let stub = thinking();
+        let f = stubbed(&stub);
+        let mut recorded = Vec::new();
+        for (key, model) in [("k-1", Some("opus")), ("k-2", None), ("k-3", Some("other"))] {
+            runtime()
+                .block_on(f.launch(at_effort(key, model, "high")))
+                .unwrap();
+            recorded.push(f.last("agent.launched")["effort"].clone());
+        }
+        runtime().block_on(f.launch(request("k-4"))).unwrap();
+        recorded.push(f.last("agent.launched")["effort"].clone());
+        let asked: Vec<_> = stub
+            .launches
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|asked| asked.effort.clone())
+            .collect();
+        let high = Effort::parse("high");
+        assert_eq!(asked, [high.clone(), high.clone(), high, None]);
+        let null = serde_json::Value::Null;
+        assert_eq!(
+            recorded,
+            ["high".into(), "high".into(), "high".into(), null],
+            "for a model it lists, for none and for a name it doesn't list"
+        );
+    }
+
+    #[test]
+    fn refuses_an_effort_the_model_doesnt_take_or_that_cant_be_checked_recording_no_agent() {
+        let refused = |stub: &StubHarness, model: Option<&str>, effort: &str| {
+            let f = stubbed(stub);
+            let launched = runtime().block_on(f.launch(at_effort("k-1", model, effort)));
+            assert_eq!(f.last_of("agent.launched"), None, "{model:?} {effort}");
+            launched.unwrap_err()
+        };
+        let invalid = |why: &str| AgentError::Invalid(why.to_owned());
+        let takes = "it takes low, high";
+        assert_eq!(
+            [
+                refused(&thinking(), Some("opus"), "max"),
+                refused(&thinking(), Some("haiku"), "high"),
+                refused(&thinking(), None, "max"),
+                refused(&thinking(), Some("other"), "max"),
+                refused(
+                    &StubHarness::new(pull()).offering(Ok(Vec::new())),
+                    None,
+                    "high"
+                ),
+            ],
+            [
+                invalid(&format!("claude-code's opus has no effort max: {takes}")),
+                invalid("claude-code's haiku takes no effort"),
+                invalid(&format!("claude-code has no effort max: {takes}")),
+                invalid(&format!("claude-code has no effort max: {takes}")),
+                invalid("claude-code takes no effort"),
+            ]
+        );
+        let why = bazhen_harness::LaunchError::Unavailable("it is signed out".to_owned());
+        let mute = StubHarness::new(pull()).offering(Err(why));
+        assert_eq!(
+            refused(&mute, Some("opus"), "high"),
+            AgentError::Unavailable(
+                "no agent was started, as its effort can't be checked: it is signed out".to_owned()
+            )
+        );
+        let paired = thinking().pairing_efforts("name the model too");
+        assert_eq!(
+            refused(&paired, None, "high"),
+            invalid("name the model too")
+        );
+    }
+
+    #[test]
+    fn hands_a_launcher_an_effort_as_it_is_without_asking_for_its_models() {
+        let stub = StubHarness::new(pull()).silent_of_models();
+        let f = behind_gateway(&stub);
+        let launch = LaunchAgentRequest {
+            effort: Effort::parse("max"),
+            ..through_gateway("k-1")
+        };
+        runtime().block_on(f.launch(launch)).unwrap();
+        let asked = stub.launches.lock().unwrap();
+        assert_eq!(
+            asked.first().map(|asked| asked.effort.clone()),
+            Some(Effort::parse("max"))
         );
     }
 

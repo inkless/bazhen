@@ -23,6 +23,9 @@ pub struct Plan {
     pub rules: Option<Vec<Rule>>,
     /// The model a new session is on; none, and the person's own setting stands.
     pub model: Option<Model>,
+    /// How hard that model thinks, by one of the names opencode has for it, its variants; none, and
+    /// the person's own setting stands.
+    pub effort: Option<String>,
     /// Which of opencode's own agents a new session is on; none, and the person's own setting
     /// stands.
     pub agent: Option<String>,
@@ -84,6 +87,7 @@ impl fmt::Debug for Plan {
             .field("title", &self.title.len())
             .field("rules", &self.rules)
             .field("model", &self.model)
+            .field("effort", &self.effort)
             .field("agent", &self.agent)
             .field("instructions", &self.instructions.as_ref().map(String::len))
             .field("hook", &self.hook)

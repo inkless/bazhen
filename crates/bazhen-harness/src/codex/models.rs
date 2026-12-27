@@ -47,6 +47,13 @@ fn offered(page: &Js) -> impl Iterator<Item = Offered<'_>> {
                 id: string(model, "model")?,
                 name: string(model, "displayName"),
                 description: string(model, "description"),
+                efforts: match field(model, "supportedReasoningEfforts") {
+                    Some(Js::Array(efforts)) => efforts
+                        .iter()
+                        .filter_map(|effort| string(effort, "reasoningEffort"))
+                        .collect(),
+                    _ => Vec::new(),
+                },
             })
         })
 }

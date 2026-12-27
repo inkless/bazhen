@@ -30,8 +30,11 @@ pub(crate) fn open(api: &Api, plan: &Plan) -> Result<(), StartError> {
             fields.insert("permissions".to_owned(), json!(rules));
         }
         if let (Some(model), Some(fields)) = (&plan.model, session.as_object_mut()) {
-            let model = json!({ "providerID": model.provider, "id": model.id });
-            fields.insert("model".to_owned(), model);
+            let mut on = json!({ "providerID": model.provider, "id": model.id });
+            if let (Some(effort), Some(on)) = (&plan.effort, on.as_object_mut()) {
+                on.insert("variant".to_owned(), json!(effort));
+            }
+            fields.insert("model".to_owned(), on);
         }
         if let (Some(agent), Some(fields)) = (&plan.agent, session.as_object_mut()) {
             fields.insert("agent".to_owned(), json!(agent));

@@ -1027,6 +1027,7 @@ impl Agents {
             name: again.launch.name.clone().filter(|name| !name.is_empty()),
             compact_window_tokens: again.launch.compact_window_tokens.map(u64::from),
             model: again.launch.model.clone(),
+            effort: again.launch.effort.clone(),
             permission_mode: again.launch.permission_mode,
             agent: Some(agent.clone()),
             launcher: again.launcher,
@@ -1128,7 +1129,7 @@ pub(crate) mod tests {
     use bazhen_protocol::agents::{
         Activity, ActivitySource, ExitStatus, LaunchAgentRequest, PermissionMode,
     };
-    use bazhen_protocol::names::ModelName;
+    use bazhen_protocol::names::{Effort, ModelName};
     use bazhen_store::NewEvent;
 
     use super::*;
@@ -2145,6 +2146,36 @@ pub(crate) mod tests {
             asked,
             [(ModelName::parse("opus"), Some(PermissionMode::AcceptEdits))]
         );
+    }
+
+    #[test]
+    fn relaunches_an_agent_at_the_effort_it_was_launched_with_without_checking_it_again() {
+        let stub = StubHarness::new(pull()).resuming();
+        let f = behind_gateway(&stub);
+        let launch = LaunchAgentRequest {
+            effort: Effort::parse("high"),
+            ..through_gateway("k-1")
+        };
+        let agent = runtime().block_on(f.launch(launch)).unwrap().agent_id;
+        f.fake().gone(&f.terminal_of(agent.as_str()));
+        let (f, agent, generation) = ended(f, agent, AgentChange::Lost);
+        let calls = Calls::default();
+        runtime()
+            .block_on(f.agents.relaunch(
+                agent.as_str(),
+                &relaunching("r-1", generation, None),
+                None,
+                recording(&f, &calls),
+            ))
+            .unwrap();
+        let asked: Vec<_> = stub
+            .resumes_asked
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|(request, _)| request.effort.clone())
+            .collect();
+        assert_eq!(asked, [Effort::parse("high")]);
     }
 
     /// An agent a person launched through `gateway`, lost since.

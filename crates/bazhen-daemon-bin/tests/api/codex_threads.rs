@@ -36,6 +36,52 @@ fn respawn(daemon: &Daemon, launched: &LaunchAgentResponse, key: &str) -> Res<(u
     Ok((reply.status, body))
 }
 
+/// Prompts `launched` with `text`, and waits for the turn's request: the effort it asks for.
+fn effort_of_a_turn(
+    daemon: &Daemon,
+    model: &FakeResponses,
+    launched: &LaunchAgentResponse,
+    text: &str,
+) -> Res<Option<String>> {
+    daemon.prompt(launched, text)?;
+    let mut asked = None;
+    wait_within(&format!("the request sending {text:?}"), UP, || {
+        asked = model.requests().into_iter().find(|r| r.contains(text));
+        Ok(asked.is_some())
+    })?;
+    let asked: Value = serde_json::from_str(&asked.unwrap_or_default())?;
+    let effort = asked.pointer("/reasoning/effort").and_then(Value::as_str);
+    Ok(effort.map(str::to_owned))
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn thinks_as_hard_as_its_launch_named_on_a_home_with_no_server_yet_and_once_respawned() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeResponses::start().unwrap();
+    let daemon = Daemon::codex_on_new_home(&model, "").unwrap();
+    let run = || -> Res<_> {
+        let launched = daemon.launch_agent_with(json!({
+            "idempotencyKey": "high",
+            "harness": "codex",
+            "effort": "high",
+        }))?;
+        let agent = launched.agent_id.as_str();
+        daemon.agent_shows(&launched, CODEX_BANNER)?;
+        let first = effort_of_a_turn(&daemon, &model, &launched, "Say one.")?;
+        daemon.doing_becomes(agent, ActivityValue::Idle, UP)?;
+        daemon.signal_agent(agent, Signal::Sigkill)?;
+        daemon.agent_becomes(agent, AgentState::Exited)?;
+        let (respawned, _) = respawn(&daemon, &launched, "again")?;
+        daemon.agent_running(agent)?;
+        daemon.agent_shows(&launched, CODEX_BANNER)?;
+        let second = effort_of_a_turn(&daemon, &model, &launched, "Say two.")?;
+        Ok((respawned, [first, second]))
+    };
+    let high = || Some("high".to_owned());
+    assert_eq!(daemon.explained(run()).unwrap(), (200, [high(), high()]));
+}
+
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn resumes_its_thread_itself_after_a_kill_with_no_tui_and_respawns_on_it_with_the_tui_back() {

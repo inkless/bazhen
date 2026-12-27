@@ -643,6 +643,7 @@ fn launches_the_humans_agent_anywhere_recorded_as_asked() {
             rows: None,
             compact_window_tokens: None,
             model: None,
+            effort: None,
             permission_mode: None,
             session: None,
             launcher: None,
@@ -662,6 +663,32 @@ fn launches_the_humans_agent_anywhere_recorded_as_asked() {
         recorded,
         ["/".to_owned(), format!("{}/linked-repo", home.display())]
     );
+}
+
+#[test]
+fn launches_a_tasks_agent_at_the_effort_that_its_start_or_its_create_names() {
+    let f = fixture();
+    led(&f, "p", &f.to);
+    let mut start = json!({ "cwd": "~/repo", "model": "opus", "effort": "high" });
+    let started = start_as(&f, None, &made(&f, "c1", "b"), "s1", &start);
+    let mut create = launching("d", "worker", None);
+    create["launch"]["effort"] = json!("low");
+    let created = create_as(&f, Some(&f.to), &create);
+    start["effort"] = json!("max");
+    let task = made(&f, "c2", "b");
+    let refused = start_as(&f, None, &task, "s2", &start);
+    let efforts = [&started, &created].map(|answer| {
+        let id = assignee(&f, answer).as_str().to_owned();
+        sql(&f, move |db| {
+            db.query_row(
+                "SELECT effort FROM agent_sessions WHERE id = ?",
+                [id],
+                |row| row.get::<_, Option<String>>(0),
+            )
+        })
+    });
+    assert_eq!(efforts, [Some("high".to_owned()), Some("low".to_owned())]);
+    assert_eq!(refused.0, 400, "{refused:?}");
 }
 
 #[test]

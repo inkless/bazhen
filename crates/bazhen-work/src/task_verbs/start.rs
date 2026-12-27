@@ -18,7 +18,7 @@ use bazhen_daemon::layer::{
 use bazhen_protocol::agents::{AgentState, HarnessId};
 use bazhen_protocol::edge::{EdgeCheck, KEY_RULE, Refused, edge, is_key, task_launch};
 use bazhen_protocol::ids::{AgentId, TaskId, kind};
-use bazhen_protocol::names::{AgentName, LauncherName, ModelName, NameOrNone, Preset};
+use bazhen_protocol::names::{AgentName, Effort, LauncherName, ModelName, NameOrNone, Preset};
 use bazhen_protocol::short_ids::{Named, ShortId};
 use bazhen_protocol::tasks::{CreateTaskResponse, Launch as Launching, TaskState};
 use bazhen_store::Gated;
@@ -103,6 +103,14 @@ pub struct StartTaskRequest {
     )]
     #[cfg_attr(feature = "schema", schemars(with = "String"))]
     pub model: Option<ModelName>,
+    /// The effort every start of the agent is given.
+    #[serde(
+        default,
+        deserialize_with = "bazhen_protocol::nullable::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "String"))]
+    pub effort: Option<Effort>,
     /// Whether it starts in a git worktree of its task's own, made for it where there is none yet.
     /// Without this, as the task's project says.
     #[serde(
@@ -141,6 +149,7 @@ impl StartTaskRequest {
             launcher: self.launcher.clone(),
             launcher_digest: self.launcher_digest.clone(),
             model: self.model.clone(),
+            effort: self.effort.clone(),
             worktree: self.worktree,
             worktree_of: self.worktree_of.clone(),
             worktree_from: self.worktree_from.clone(),
@@ -449,6 +458,7 @@ impl Starting {
             rows: None,
             compact_window_tokens: None,
             model: self.launch.model.clone(),
+            effort: self.launch.effort.clone(),
             permission_mode: None,
             session: None,
             launcher: self.launch.launcher.clone(),

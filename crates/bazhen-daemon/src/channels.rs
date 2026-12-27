@@ -152,6 +152,7 @@ fn bound_of(reads: Reads<'_>, id: &str) -> rusqlite::Result<Option<Bound>> {
             name: launch.name.filter(|name| !name.is_empty()),
             compact_window_tokens: launch.compact_window_tokens.map(u64::from),
             model: launch.model,
+            effort: launch.effort,
             permission_mode: launch.permission_mode,
             agent: Some(agent.clone()),
             launcher: None,

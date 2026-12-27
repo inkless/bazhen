@@ -619,6 +619,49 @@ fn lists_the_models_of_its_own_settings_starts_on_one_and_says_which_is_not_ther
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn thinks_as_hard_as_its_launch_named_also_once_it_is_back_and_takes_no_other_word() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeChat::start().unwrap();
+    let daemon = daemon(&model).unwrap();
+    let run = || -> Res<_> {
+        let refused = daemon.call_within(
+            "POST",
+            "/v1/agents",
+            Some(&json!({
+                "idempotencyKey": "wrong",
+                "harness": "opencode",
+                "cwd": daemon.work(),
+                "model": "fake/one",
+                "effort": "bogus",
+            })),
+            LISTED,
+        )?;
+        let refused = (refused.status, refused.text());
+        let fields = json!({ "model": "fake/one", "effort": "high" });
+        let it = launch(&daemon, "high", fields)?;
+        let effort = |text: &str| -> Res<Option<String>> {
+            say(&daemon, &model, &it, text)?;
+            let request = asked(&model, &[text]).pop().unwrap_or_default();
+            let request: Value = serde_json::from_str(&request)?;
+            let effort = request.get("reasoning_effort").and_then(Value::as_str);
+            Ok(effort.map(str::to_owned))
+        };
+        let first = effort("Say one.")?;
+        daemon.doing_becomes(it.agent_id.as_str(), ActivityValue::Idle, UP)?;
+        respawn(&daemon, &it, 0)?;
+        Ok((refused, [first, effort("Say two.")?]))
+    };
+    let ((status, why), efforts) = shown(&daemon, run()).unwrap();
+    assert_eq!(status, 400, "{why}");
+    assert!(
+        why.contains("opencode's fake/one has no effort bogus: it takes "),
+        "{why}"
+    );
+    assert_eq!(efforts, [(); 2].map(|()| Some("high".to_owned())));
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn reads_a_message_from_the_app_and_from_another_agent_once_idle_or_at_work() {
     bazhen_test_signal::require_sandbox().unwrap();
     let model = FakeChat::start().unwrap();

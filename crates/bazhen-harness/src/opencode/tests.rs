@@ -9,7 +9,7 @@ use bazhen_protocol::mail::{
     ApprovalDetail, ApprovalDetailField, ApprovalFiles, HOOK_REPLY_MAX_BYTES,
 };
 use bazhen_protocol::mail_events::ApprovalDecision;
-use bazhen_protocol::names::ModelName;
+use bazhen_protocol::names::{Effort, ModelName};
 use serde_json::{Value, json};
 
 use super::*;
@@ -49,6 +49,7 @@ fn asked() -> LaunchRequest {
         name: None,
         compact_window_tokens: None,
         model: None,
+        effort: None,
         permission_mode: None,
         agent: None,
         launcher: None,
@@ -95,10 +96,29 @@ fn starts_the_starter_on_a_new_session_with_what_the_launch_asked() {
             title: "lead".to_owned(),
             rules: Some(rules::of(None, None)),
             model: bazhen_opencode::Model::parse("fake/two/large"),
+            effort: None,
             agent: None,
             instructions: Some(format!("be kind\n\n{ON_OPENCODE}")),
             hook: Some("'/run/bazhen hook'".to_owned()),
         }
+    );
+}
+
+#[test]
+fn gives_the_starter_an_effort_with_its_model_and_refuses_one_alone() {
+    let at_high = |model: Option<&str>| LaunchRequest {
+        model: model.and_then(ModelName::parse),
+        effort: Effort::parse("high"),
+        ..asked()
+    };
+    let harness = harness();
+    let (plan, _) = plan_of(ready(harness.launch(&at_high(Some("fake/one")), None)).unwrap());
+    assert_eq!(plan.effort.as_deref(), Some("high"));
+    let why = "opencode takes an effort only with a model: name the model too".to_owned();
+    assert_eq!(harness.lone_effort(), Err(why.clone()));
+    assert_eq!(
+        ready(harness.launch(&at_high(None), None)),
+        Err(LaunchError::Refused(why))
     );
 }
 
@@ -780,6 +800,32 @@ impl RunPort for Answers {
         self.asked.lock().unwrap().push((argv.to_vec(), timeout));
         Box::pin(std::future::ready(self.answer.clone()))
     }
+}
+
+#[test]
+fn lists_with_each_model_the_efforts_the_starter_prints_after_it() {
+    let prints = Answers {
+        answer: Ok(Output {
+            code: Some(0),
+            stdout: "fake/one\tlow\thigh\nfake/two\n\tlow\n".to_owned(),
+            stderr: String::new(),
+        }),
+        asked: Mutex::default(),
+    };
+    let listed = ready(harness().models(None, &prints)).unwrap();
+    let efforts: Vec<(&str, Vec<&str>)> = listed
+        .iter()
+        .map(|m| {
+            (
+                m.id.as_str(),
+                m.efforts.iter().map(Effort::as_str).collect(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        efforts,
+        [("fake/one", vec!["low", "high"]), ("fake/two", Vec::new())]
+    );
 }
 
 #[test]

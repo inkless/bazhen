@@ -50,7 +50,7 @@ pub(crate) fn start(p: &Parsed, out: &mut Out) -> Exit {
     }
 }
 
-/// Prints the models that opencode offers.
+/// Prints the models that opencode offers, one a line, each effort it takes after a tab.
 fn models(p: &Parsed, out: &mut Out) -> Exit {
     let (Some(program), Some(lock)) = (p.word(2), p.word(3)) else {
         out.err(&format!(
@@ -61,7 +61,8 @@ fn models(p: &Parsed, out: &mut Out) -> Exit {
     match bazhen_opencode::models(program, lock) {
         Ok(models) => {
             for model in models {
-                out.line(&model);
+                let words = std::iter::once(model.name).chain(model.efforts);
+                out.line(&words.collect::<Vec<_>>().join("\t"));
             }
             Exit::Done
         }

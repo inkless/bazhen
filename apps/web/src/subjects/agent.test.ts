@@ -40,6 +40,7 @@ const CARD = {
   headline: null,
   needsRestart: null,
   model: null,
+  effort: null,
   compactWindowTokens: null,
   permissionMode: null,
   launcher: null,

@@ -73,6 +73,10 @@ fn read(printed: &str) -> Option<Vec<Model>> {
                 id,
                 name: model.field("displayName").and_then(Js::as_str),
                 description: model.field("description").and_then(Js::as_str),
+                efforts: match model.field("supportedEffortLevels") {
+                    Some(Js::Array(levels)) => levels.iter().filter_map(Js::as_str).collect(),
+                    _ => Vec::new(),
+                },
             })
         })))
     })

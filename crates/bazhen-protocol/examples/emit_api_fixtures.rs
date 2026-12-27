@@ -48,7 +48,7 @@ use bazhen_protocol::mail::{
     WaitMessagesRequest, WaitMessagesResponse,
 };
 use bazhen_protocol::names::{
-    AGENT_NAME_MAX, AgentName, AgentRef, ModelName, PastSessionId, Preset,
+    AGENT_NAME_MAX, AgentName, AgentRef, Effort, ModelName, PastSessionId, Preset,
 };
 use bazhen_protocol::notices::{
     DEVICE_NAME_MAX, DevicesResponse, DismissNoticeRequest, DismissNoticeResponse,
@@ -608,6 +608,11 @@ const CHECKS: &[(&str, Check)] = &[
     ("modelName", |input| {
         json(&taken(input, ModelName::parse(input), |m| {
             m.as_str().to_owned()
+        }))
+    }),
+    ("effort", |input| {
+        json(&taken(input, Effort::parse(input), |e| {
+            e.as_str().to_owned()
         }))
     }),
     ("pastSessionId", |input| {

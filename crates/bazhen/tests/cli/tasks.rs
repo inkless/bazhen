@@ -293,6 +293,45 @@ fn start_asks_for_no_preset_unless_told_in_the_directory_of_whoever_asks() -> Re
 }
 
 #[test]
+fn each_start_of_an_agent_sends_the_effort_it_is_given_and_refuses_what_is_none() -> Res<()> {
+    let s = Scene::new()?;
+    let answer = starts(&s, Some(AGENT))?;
+    s.daemon
+        .answer::<tasks::CreateTaskResponse>(&start_route(), answer.clone())?
+        .answer::<tasks::CreateTaskResponse>("POST /v1/tasks", answer)?
+        .answer::<agents::LaunchAgentResponse>(
+            "POST /v1/agents",
+            json!({ "agentId": AGENT, "terminalId": null, "eventIds": [1] }),
+        )?;
+    let start = ["tasks", "start", TASK, "--launch", "codex"];
+    let create = ["tasks", "create", "--title", "t", "--brief", "b"];
+    let at = |given: &[&'static str], effort| [given, &["--effort", effort]].concat();
+    for argv in [
+        at(&start, "xhigh"),
+        at(&[&create[..], &["--launch", "codex"]].concat(), "low"),
+        at(&["agents", "launch", "codex"], "high"),
+    ] {
+        let ran = s.bazhen_with(&argv, AS_AGENT)?;
+        assert_eq!((ran.code, ran.stderr), (0, String::new()), "{argv:?}");
+    }
+    assert_eq!(
+        [
+            s.daemon.body(&start_route(), 0)?["effort"].clone(),
+            s.daemon.body("POST /v1/tasks", 0)?["launch"]["effort"].clone(),
+            s.daemon.body("POST /v1/agents", 0)?["effort"].clone(),
+        ],
+        ["xhigh", "low", "high"]
+    );
+    let not_one = "--effort: an effort is 1 to 40 letters";
+    refused_as_usage(vec![
+        (at(&start, "x high"), not_one),
+        (at(&["agents", "launch", "codex"], ".5"), not_one),
+        (at(&create, "low"), "--effort is for the agent"),
+        (at(&["tasks", "done"], "low"), "--effort is for "),
+    ])
+}
+
+#[test]
 fn start_and_create_send_the_model_they_are_given_and_refuse_what_names_none() -> Res<()> {
     let s = Scene::new()?;
     let answer = starts(&s, Some(AGENT))?;

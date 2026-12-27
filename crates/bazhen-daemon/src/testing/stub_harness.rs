@@ -12,6 +12,7 @@ use bazhen_harness::{
     RunPort, Session, SessionRef,
 };
 use bazhen_protocol::agents::{ExternalRef, ExternalRefKind, HarnessId};
+use bazhen_protocol::names::{Effort, ModelName};
 use bazhen_protocol::shells::TuiTheme;
 use bazhen_protocol::tools::UnaskedVerb;
 
@@ -47,8 +48,11 @@ pub struct StubHarness {
     past: Vec<PastSession>,
     /// Each folder its past sessions were asked for, in order.
     pub(crate) pasts_asked: Arc<Mutex<Vec<String>>>,
-    /// What it answers when asked for its models, if it ever does.
+    /// What it answers when asked for its models, if it ever does: `opus`, which takes low and high,
+    /// where a test says nothing.
     offers: Option<Result<Vec<Model>, LaunchError>>,
+    /// Why it takes no effort without a model, if it takes none.
+    lone_effort: Option<String>,
     /// What each launch is refused with, if it is.
     refusal: Option<LaunchError>,
     /// What each resume is refused with, if it is.
@@ -90,6 +94,19 @@ impl std::fmt::Debug for StubPush {
     }
 }
 
+/// The models a stub offers: each by its id, with the efforts it takes.
+pub(crate) fn stub_models(offered: &[(&str, &[&str])]) -> Vec<Model> {
+    let model = |(id, efforts): &(&str, &[&str])| {
+        Some(Model {
+            id: ModelName::parse(id)?,
+            name: (*id).to_owned(),
+            description: None,
+            efforts: efforts.iter().filter_map(|e| Effort::parse(e)).collect(),
+        })
+    };
+    offered.iter().filter_map(model).collect()
+}
+
 impl StubHarness {
     /// A stub that can do what `caps` says, launching each agent at once.
     pub fn new(caps: Capabilities) -> Self {
@@ -100,7 +117,8 @@ impl StubHarness {
             resumes_asked: Arc::default(),
             forks: Arc::default(),
             past: Vec::new(),
-            offers: Some(Ok(Vec::new())),
+            offers: Some(Ok(stub_models(&[("opus", &["low", "high"])]))),
+            lone_effort: None,
             pasts_asked: Arc::default(),
             refusal: None,
             resume_refusal: None,
@@ -126,6 +144,15 @@ impl StubHarness {
     pub(crate) fn offering(self, offers: Result<Vec<Model>, LaunchError>) -> Self {
         Self {
             offers: Some(offers),
+            ..self
+        }
+    }
+
+    /// The same, taking an effort only with a model, for the reason `why`.
+    #[cfg(test)]
+    pub(crate) fn pairing_efforts(self, why: &str) -> Self {
+        Self {
+            lone_effort: Some(why.to_owned()),
             ..self
         }
     }
@@ -360,6 +387,10 @@ impl Harness for StubHarness {
             Some(offers) => ready(offers.clone()),
             None => Box::pin(std::future::pending()),
         }
+    }
+
+    fn lone_effort(&self) -> Result<(), String> {
+        self.lone_effort.clone().map_or(Ok(()), Err)
     }
 
     /// Copies the past session it is given into [`STUB_FORKED`], on the TUI's own flag.

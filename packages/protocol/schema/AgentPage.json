@@ -69,6 +69,19 @@
               "cwd": {
                 "type": "string"
               },
+              "effort": {
+                "anyOf": [
+                  {
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9\\._-]{0,39}$",
+                    "type": "string",
+                    "x-bazhen-message": "an effort is 1 to 40 letters, digits, '.', '_' or '-', and starts with a letter or digit"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
               "environmentId": {
                 "pattern": "^env_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
                 "type": "string"

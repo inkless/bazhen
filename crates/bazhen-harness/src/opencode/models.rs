@@ -33,17 +33,17 @@ pub(super) async fn list(
     }
 }
 
-/// The models `printed` names, one `<provider>/<id>` a line.
+/// The models `printed` names, one `<provider>/<id>` a line, each effort it takes after a tab.
 fn read(printed: &str) -> Vec<Model> {
-    listed(
-        printed
-            .lines()
-            .map(str::trim)
-            .filter(|line| bazhen_opencode::Model::parse(line).is_some())
-            .map(|id| Offered {
-                id,
-                name: None,
-                description: None,
-            }),
-    )
+    listed(printed.lines().filter_map(|line| {
+        let mut words = line.trim().split('\t');
+        let id = words.next()?;
+        bazhen_opencode::Model::parse(id)?;
+        Some(Offered {
+            id,
+            name: None,
+            description: None,
+            efforts: words.collect(),
+        })
+    }))
 }

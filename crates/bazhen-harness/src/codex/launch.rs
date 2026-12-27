@@ -168,13 +168,17 @@ fn config(
     config
 }
 
-/// The model and permissions the launch named, as Codex's own settings; nothing for those it left
+/// The model, effort and permissions the launch named, as Codex's own settings; nothing for those it left
 /// to the user's.
 fn launch_config(request: &LaunchRequest) -> Vec<(&'static str, Setting)> {
     let model = request
         .model
         .as_ref()
         .map(|model| ("model", Setting::Text(model.as_str().to_owned())));
+    let effort = request.effort.as_ref().map(|effort| {
+        let effort = Setting::Text(effort.as_str().to_owned());
+        ("model_reasoning_effort", effort)
+    });
     let mode = request.permission_mode.and_then(codex_mode).into_iter();
     let mode = mode.flat_map(|(approval, sandbox)| {
         [
@@ -182,7 +186,7 @@ fn launch_config(request: &LaunchRequest) -> Vec<(&'static str, Setting)> {
             ("sandbox_mode", Setting::Text(sandbox.to_owned())),
         ]
     });
-    model.into_iter().chain(mode).collect()
+    model.into_iter().chain(effort).chain(mode).collect()
 }
 
 /// What a Codex takes for the settings a permission mode sets, as its `--help` lists them.

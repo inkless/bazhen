@@ -772,6 +772,8 @@ struct Starting {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     model: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    effort: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     worktree: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     worktree_of: Option<String>,

@@ -154,6 +154,10 @@ const PAST_THE_GOLDEN: &[(&str, &str)] = &[
         "2026-12-26-theme",
         "leaves_each_device_its_own_look_in_a_database_from_before_the_one_theme",
     ),
+    (
+        "2026-12-27-agent-effort",
+        "reads_agents_from_before_efforts_as_launched_with_none",
+    ),
 ];
 
 const MIGRATION_TESTS: &str = include_str!("migrations/tests.rs");

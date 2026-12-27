@@ -1,0 +1,7 @@
+{
+  "$id": "Effort",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "pattern": "^[A-Za-z0-9][A-Za-z0-9\\._-]{0,39}$",
+  "type": "string",
+  "x-bazhen-message": "an effort is 1 to 40 letters, digits, '.', '_' or '-', and starts with a letter or digit"
+}

@@ -8,6 +8,14 @@
         "null"
       ]
     },
+    "efforts": {
+      "items": {
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9\\._-]{0,39}$",
+        "type": "string",
+        "x-bazhen-message": "an effort is 1 to 40 letters, digits, '.', '_' or '-', and starts with a letter or digit"
+      },
+      "type": "array"
+    },
     "id": {
       "pattern": "^[A-Za-z0-9][A-Za-z0-9\\._:/\\[\\]-]{0,99}$",
       "type": "string",

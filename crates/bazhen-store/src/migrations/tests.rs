@@ -946,3 +946,29 @@ fn leaves_each_device_its_own_look_in_a_database_from_before_the_one_theme() {
     };
     assert_eq!(upgraded.reads().themed().unwrap(), expected);
 }
+
+#[test]
+fn reads_agents_from_before_efforts_as_launched_with_none() {
+    crate::fixture::upgrades_through("2026-12-27-agent-effort");
+    let dir = crate::testing::TempDir::new("agent-effort");
+    let path = dir.db("bazhen.db");
+    let before = MIGRATIONS
+        .iter()
+        .position(|m| m.name == "2026-12-27-agent-effort")
+        .unwrap();
+    drop(crate::Store::open_with(&path, MIGRATIONS.get(..before).unwrap()).unwrap());
+    let db = Connection::open(&path).unwrap();
+    db.execute_batch(
+        "INSERT INTO events (id, host_id, ts, type, entity_type, entity_id, actor, payload)
+           SELECT 1, id, '2026-11-01T00:00:00.000Z', 'x', 'x', 'x', 'system', '{}' FROM host;
+         INSERT INTO environments (id, kind, created_event_id) VALUES ('env_1', 'local', 1);
+         INSERT INTO agent_sessions
+           (id, environment_id, harness, project, cwd, state, created_event_id, updated_event_id)
+         VALUES ('agent_1', 'env_1', 'codex', 'p', '/', 'running', 1, 1);",
+    )
+    .unwrap();
+    drop(db);
+    let store = crate::Store::open(&path).unwrap();
+    let launch = store.reads().agent_launch("agent_1").unwrap().unwrap();
+    assert_eq!(launch.effort, None);
+}

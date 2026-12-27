@@ -61,6 +61,9 @@ impl std::fmt::Debug for Opencode {
     }
 }
 
+/// Why an effort alone is refused: a session keeps it only as part of its model.
+const NO_MODEL: &str = "opencode takes an effort only with a model: name the model too";
+
 impl Opencode {
     pub(crate) fn new(
         deps: &HarnessDeps,
@@ -107,6 +110,9 @@ impl Opencode {
                 })
             })
             .transpose()?;
+        if request.effort.is_some() && model.is_none() {
+            return Err(refused(NO_MODEL.to_owned()));
+        }
         let plan = Plan {
             program: own_program(HarnessId::Opencode).program.to_owned(),
             lock: self.lock.clone(),
@@ -118,6 +124,7 @@ impl Opencode {
                 request.folder.as_deref(),
             )),
             model,
+            effort: request.effort.as_ref().map(|e| e.as_str().to_owned()),
             agent: rules::agent(request.permission_mode),
             instructions: request
                 .instructions
@@ -245,6 +252,10 @@ impl Harness for Opencode {
     }
 
     /// A second past what the list itself may take, so its own failure is the one told.
+    fn lone_effort(&self) -> Result<(), String> {
+        Err(NO_MODEL.to_owned())
+    }
+
     fn models_within(&self) -> Duration {
         models::ASKED_WITHIN + Duration::from_secs(1)
     }

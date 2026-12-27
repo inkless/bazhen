@@ -30,6 +30,13 @@ pub const LAUNCHER_NAME_RULE: &str =
 /// Why a model's name isn't one, as the protocol words it.
 pub const MODEL_NAME_RULE: &str = "a model is 1 to 100 letters, digits, '.', '_', ':', '/', '-', '[' or ']', and starts with a letter or digit";
 
+/// The most characters an effort has.
+pub const EFFORT_MAX: usize = 40;
+
+/// Why an effort isn't one, as the protocol words it.
+pub const EFFORT_RULE: &str =
+    "an effort is 1 to 40 letters, digits, '.', '_' or '-', and starts with a letter or digit";
+
 /// The most bytes a label's key or value has.
 pub const LABEL_WORD_MAX: usize = 64;
 
@@ -102,6 +109,26 @@ fn is_agent_name(text: &str) -> bool {
         && text.len() <= AGENT_NAME_MAX
         && bytes.all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
         && !ID_PREFIXES.iter().any(|prefix| is_id(prefix, text))
+}
+
+/// How hard a harness has its model think, by the harness's own word for it: 1 to 40 ASCII letters,
+/// digits, `.`, `_` or `-`, starting with a letter or digit, so it is never read as an option. Which
+/// words there are is the harness's to say, for each of its models.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct Effort(String);
+
+impl Effort {
+    pub fn parse(text: &str) -> Option<Self> {
+        let mut bytes = text.bytes();
+        let starts = bytes.next().is_some_and(|b| b.is_ascii_alphanumeric());
+        let rest = bytes.all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'));
+        (starts && rest && text.len() <= EFFORT_MAX).then(|| Self(text.to_owned()))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
 }
 
 /// A model a harness is started on, by its name or alias: 1 to 100 ASCII letters, digits, `.`,
@@ -279,6 +306,21 @@ impl schemars::JsonSchema for AgentName {
 }
 
 #[cfg(feature = "schema")]
+impl schemars::JsonSchema for Effort {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "Effort".into()
+    }
+
+    fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        schemars::json_schema!({
+            "type": "string",
+            "pattern": format!(r"^[A-Za-z0-9][A-Za-z0-9\._-]{{0,{}}}$", EFFORT_MAX - 1),
+            "x-bazhen-message": EFFORT_RULE,
+        })
+    }
+}
+
+#[cfg(feature = "schema")]
 impl schemars::JsonSchema for ModelName {
     fn schema_name() -> std::borrow::Cow<'static, str> {
         "ModelName".into()
@@ -369,6 +411,16 @@ impl TryFrom<String> for AgentRef {
     }
 }
 
+impl TryFrom<String> for Effort {
+    type Error = Refused;
+    fn try_from(value: String) -> Result<Self, Refused> {
+        Self::parse(&value).ok_or(Refused {
+            what: "an effort",
+            value,
+        })
+    }
+}
+
 impl TryFrom<String> for ModelName {
     type Error = Refused;
     fn try_from(value: String) -> Result<Self, Refused> {
@@ -431,6 +483,12 @@ impl From<AgentRef> for String {
     }
 }
 
+impl From<Effort> for String {
+    fn from(effort: Effort) -> Self {
+        effort.0
+    }
+}
+
 impl From<ModelName> for String {
     fn from(model: ModelName) -> Self {
         model.0
@@ -468,6 +526,12 @@ impl fmt::Display for AgentName {
 }
 
 impl fmt::Display for AgentRef {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl fmt::Display for Effort {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.0)
     }
@@ -807,6 +871,41 @@ mod past_session_id_tests {
             "../4b8a3c21-6f0e-4d2a-9c7b-1e5f0a2d3c",
         ] {
             assert_eq!(PastSessionId::parse(text), None, "{text:?}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod effort_tests {
+    use super::{EFFORT_MAX, Effort};
+
+    #[test]
+    fn takes_a_harnesss_word_for_an_effort_and_no_option_or_other_text() {
+        let longest = "e".repeat(EFFORT_MAX);
+        let longer = "e".repeat(EFFORT_MAX + 1);
+        for word in [
+            "low",
+            "xhigh",
+            "extra-high",
+            "v1.5_b",
+            "1",
+            longest.as_str(),
+        ] {
+            let read = Effort::parse(word).map(String::from);
+            assert_eq!(read.as_deref(), Some(word));
+        }
+        for text in [
+            "",
+            "-e",
+            "--max",
+            ".5",
+            "x high",
+            "high\n",
+            "hö",
+            "a/b",
+            longer.as_str(),
+        ] {
+            assert_eq!(Effort::parse(text), None, "{text:?}");
         }
     }
 }
