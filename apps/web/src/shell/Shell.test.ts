@@ -441,6 +441,12 @@ const needsInBar = () => {
   return [link?.className, words.map((node) => node.textContent).join("")];
 };
 
+/** What the top bar in `container` draws, in order, each by its name or else its class. */
+const drawnInBar = (container: HTMLElement) =>
+  [...container.querySelectorAll(".bz-shell-top > :not([hidden])")].map(
+    (e) => e.getAttribute("aria-label") ?? e.className,
+  );
+
 /** A list that draws what the shell gives its head, as the agents' does. */
 const Headed = () => createElement("header", null, createElement(RailHead));
 /** A list with no agents, as the current project's is then. */
@@ -469,6 +475,18 @@ describe("the shell's top bar", () => {
     });
     const all = ["Fleet", "Needs you", "Tasks", "Notebook", "Go to", "Keys", "Settings"];
     expect(found).toEqual([all, all, all, []]);
+  });
+
+  it("begins with Fleet, then the project, and with the project on a screen without the fleet", () => {
+    const first = (screens?: typeof RAIL_LESS) => {
+      const { fake, container } = openShell("/settings", screens);
+      listOneAgent(fake);
+      return drawnInBar(container).slice(0, 2);
+    };
+    expect([first(), first(RAIL_LESS)]).toEqual([
+      ["Fleet", "project-switcher"],
+      ["project-switcher", expect.stringContaining("bz-shell-top-link")],
+    ]);
   });
 
   it("fills its way to Needs you, with how many are open, only while anything is", () => {

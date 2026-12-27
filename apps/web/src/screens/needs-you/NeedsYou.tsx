@@ -6,6 +6,7 @@ import { useState } from "react";
 import { useHost } from "../../host/hooks.ts";
 import type { NotifyPermission } from "../../host/host.ts";
 import { useBeginning } from "../../shell/beginning.ts";
+import { Mark } from "../../shell/Mark.tsx";
 import { ScrollPane } from "../../shell/ScrollPane.tsx";
 import { useAgentTasks } from "../../subjects/fleet.ts";
 import { CLOSED_STEP, type NeedsYou, useNeedsYou } from "../../subjects/needs-you.ts";
@@ -54,7 +55,8 @@ function NotifyControl() {
  * are than it shows, and the latest closed on request. J, K and the arrows move among the open ones.
  * One that closes under words the person hasn't sent stays among them until they are done with it.
  * The one an alert's link names has focus, or the screen says it isn't there.
- * Where nothing is open and Bazhen has nothing in it, it welcomes the person in place of its head.
+ * Where nothing is open and Bazhen has nothing in it, it welcomes the person in place of its head;
+ * where nothing is open and no closed ones are asked for, it shows the mark.
  * `now` pins the clock its waits are counted from, and `link` the row a link names.
  */
 export function NeedsYouScreen({ now, link }: { now?: number; link?: string }) {
@@ -69,6 +71,7 @@ export function NeedsYouScreen({ now, link }: { now?: number; link?: string }) {
   const { isEmpty } = useBeginning();
   const isClear = shown?.openCount === 0 && drawn?.length === 0;
   const isWelcome = isClear && isEmpty === true;
+  const isMarked = isClear && !isWelcome && closed === 0;
   const isKnown = !isClear || isEmpty !== undefined;
 
   return (
@@ -106,24 +109,28 @@ export function NeedsYouScreen({ now, link }: { now?: number; link?: string }) {
                 </p>
               )}
               {isWelcome && <Welcome headingId={HEADING} />}
-              {isClear ? (
-                !isWelcome && <EmptyState title="Nothing needs you." />
-              ) : (
-                <ul className="needs-list" aria-label="Open">
-                  {drawn.map(({ row, ended }) => (
-                    <NeedRowView
-                      key={row.id}
-                      row={row}
-                      ended={ended}
-                      task={row.agentId === null ? undefined : tasks.get(row.agentId)}
-                      now={clock}
-                      early={kept.early}
-                    />
-                  ))}
-                </ul>
-              )}
-              <More count={shown.openCount - shown.open.length} />
-              <Closed needs={shown} asked={closed} ask={setClosed} now={clock} />
+              {/* One element for both, so the button that shows the closed ones keeps focus. */}
+              <div className={isMarked ? "mark-page needs-you-clear" : "needs-you-rows"}>
+                {isMarked && <Mark />}
+                {isMarked && <p className="mark-page-title">Nothing needs you.</p>}
+                {isClear && !isWelcome && !isMarked && <EmptyState title="Nothing needs you." />}
+                {!isClear && (
+                  <ul className="needs-list" aria-label="Open">
+                    {drawn.map(({ row, ended }) => (
+                      <NeedRowView
+                        key={row.id}
+                        row={row}
+                        ended={ended}
+                        task={row.agentId === null ? undefined : tasks.get(row.agentId)}
+                        now={clock}
+                        early={kept.early}
+                      />
+                    ))}
+                  </ul>
+                )}
+                <More count={shown.openCount - shown.open.length} />
+                <Closed needs={shown} asked={closed} ask={setClosed} now={clock} />
+              </div>
             </>
           )}
         </div>

@@ -109,11 +109,6 @@ body {
   padding-inline: calc(var(--space-8) + var(--spare));
 }
 
-.bz-shell-name {
-  font: var(--typography-heading);
-  letter-spacing: var(--typography-heading-letter-spacing);
-}
-
 /* The links and buttons are at the bar's end, so a count that grows moves none after it. */
 .bz-shell-top > a:first-of-type {
   margin-inline-start: auto;
@@ -123,7 +118,7 @@ body {
    read out, and in the shortcut list. */
 .bz-shell[data-size="medium"]
   .bz-shell-top
-  :is(.bz-shell-mark, .bz-shell-name, .button-kbd, .bz-shell-top-key, .bz-shell-top-mark) {
+  :is(.button-kbd, .bz-shell-top-key, .bz-shell-top-mark) {
   display: none;
 }
 
@@ -136,11 +131,10 @@ body {
   clip-path: inset(50%);
 }
 
-/* An expanded window at its narrowest has room for the first link's hint, but not for the others'
-   or the name. */
+/* An expanded window at its narrowest has room for the first link's hint, but not for the others'. */
 .bz-shell[data-size="expanded"]
   .bz-shell-top
-  :is(.bz-shell-name, .button-kbd, a:not(:first-of-type) > .bz-shell-top-key) {
+  :is(.button-kbd, a:not(:first-of-type) > .bz-shell-top-key) {
   display: none;
 }
 

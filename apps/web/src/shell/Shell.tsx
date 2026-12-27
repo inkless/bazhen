@@ -44,7 +44,6 @@ import { PageKeys } from "./keys/PageKeys.tsx";
 import { ProjectKeys } from "./keys/ProjectKeys.tsx";
 import { ShortcutList } from "./keys/ShortcutList.tsx";
 import type { AppAction } from "./keys/table.ts";
-import { Mark } from "./Mark.tsx";
 import { NewProjectContext } from "./new-project.ts";
 import { type Project, ProjectsProvider, useProjects } from "./project.tsx";
 import { firstWayIn, PageLink, PageMessage } from "./PageMessage.tsx";
@@ -247,8 +246,6 @@ function TopBar({ goTo, keys, openGoTo, openKeys, onNewProject, switching, fleet
   return (
     <Landmark as="header" role="banner" className="bz-shell-top">
       {fleet}
-      <Mark />
-      <span className="bz-shell-name">bazhen</span>
       <ProjectSwitcher isCompact={false} {...switching} onNew={onNewProject} />
       <NeedsYouLink />
       <TopLink to={{ name: "tasks" }} action="tasks" isWithin={at === "task"}>
