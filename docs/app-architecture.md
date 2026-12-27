@@ -379,7 +379,8 @@ the packaged build on a stock machine.
 
 **Routes.** One typed table, `shell/routes.ts`, each route with a parser, a builder and typed search
 params _(planned)_, read through one hook, `useRoute()`, on path URLs (`/` goes to `/needs-you`):
-`/needs-you`, `/agents/:id`, `/shells/:id`, `/tasks`, `/tasks/:id`, `/tasks/:id/files` (the same page,
+`/needs-you`, `/agents/:id`, `/agents/:id/files/*path` (the same page, with that file of the notebook
+open in its Details), `/shells/:id`, `/tasks`, `/tasks/:id`, `/tasks/:id/files` (the same page,
 opened at its files), each by the task's short id (`/tasks/LK-214`), which one opened by its long id
 turns into, `/notebook/*path`, `/settings`, and `/presets`, what agents start with, with a page for
 each part: `/presets/:key`, `/presets/all/text`, `/presets/all/reminders` and
@@ -450,7 +451,16 @@ of them stays a line, as many are written with no thought of Markdown.
 (`notesFolder`). Its Details list them
 (`screens/agent/LatestFiles.tsx`) over its own facts, and under its task where it has one, whose files
 are listed apart. They open in the same reader, in Details' own place, which leads to the page each has in
-the notebook.
+the notebook, and Back there to the agent with the file still open.
+
+**A file open beside a terminal.** The address names the file, by its whole path in the notebook as an
+agent's task and the agent each have a folder, so a reload, a link and the browser's Back show the same
+(`screens/agent/FilesInPlace.tsx`). It says what is seen: coming to it opens Details, and hiding them, or
+showing another panel in their place, goes to the agent's own address and closes the file. Details that
+only give way to a narrower window keep it. To the shell it is the same place as the agent
+(`useMove`), so opening a file or going back from it leaves Details at full size, and puts away nothing
+that is open over the page; `navigateWithin` makes such a move. Going to the agent itself, from the fleet
+say, brings its terminal in view.
 
 **An agent's task.** An agent's Details have the task it is on over its own facts
 (`screens/agent/AgentTask.tsx`), or the one whose work it finished last where it is on none. They

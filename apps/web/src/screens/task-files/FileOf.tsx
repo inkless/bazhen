@@ -34,13 +34,16 @@ export type FileOfProps = {
   children: (found: Found) => ReactNode;
 };
 
+/** Why the files of the folder couldn't be listed, or not again, if they couldn't. */
+export const unlisted = ({ of }: Folder, files: Read<FolderFiles>): string | null =>
+  files.status === "failed" ? `Couldn't list the ${of}'s files: ${files.message}` : null;
+
 /** What `children` draws of the file at `path` of the folder, once the folder's own list names it. */
 export function FileOf({ folder, files, path, Missing, children }: FileOfProps) {
   if (files.status === "reading") return <Skeleton label="Loading the file" />;
   const { of } = folder;
   const list = files.data;
-  const problem =
-    files.status === "failed" ? `Couldn't list the ${of}'s files: ${files.message}` : null;
+  const problem = unlisted(folder, files);
   if (list === undefined) return <ErrorState message={problem ?? ""} />;
   const file = list.files.find((one) => one.path === path);
   if (file === undefined) {

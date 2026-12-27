@@ -20,6 +20,12 @@
   padding-inline: var(--space-16);
 }
 
+.agent-file .empty-state-next {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8) var(--space-16);
+}
+
 /* As large as the task's title there. */
 .agent-file .reader-title h1 {
   font: var(--typography-title);

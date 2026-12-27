@@ -4,7 +4,8 @@
  */
 export type Route =
   | { readonly name: "needs-you" }
-  | { readonly name: "agent"; readonly id: string }
+  /** The agent's page, with a file open in its Details where one is named, by its whole path in the notebook. */
+  | { readonly name: "agent"; readonly id: string; readonly file?: string }
   | { readonly name: "shell"; readonly id: string }
   | { readonly name: "tasks" }
   /** The task's page, or that page `at` its files. */
@@ -38,6 +39,10 @@ export const taskRoute = (id: string, shortId: string | null): Route => ({
   name: "task",
   id: shortId ?? id,
 });
+
+/** `route`, less the file open there: what is shown beside a terminal is no place of its own. */
+export const withoutFile = (route: Route): Route =>
+  route.name === "agent" ? { name: "agent", id: route.id } : route;
 
 /** Where `/` goes: the first screen, and the one notifications open. */
 export const HOME: Route = { name: "needs-you" };
@@ -94,6 +99,13 @@ export function parseRoute(path: string): Route | undefined {
     const id = decoded(second);
     if (id === undefined || NOT_IDS.has(id)) return undefined;
     return { name: "presets", show: { of: "agent", id } };
+  }
+  if (first === "agents" && second !== undefined && rest[0] === "files" && rest.length > 1) {
+    const id = decoded(second);
+    const file = pathBelow(rest.slice(1));
+    return id === undefined || NOT_IDS.has(id) || file === undefined
+      ? undefined
+      : { name: "agent", id, file };
   }
   if (first === "presets" && second !== undefined && rest.length > 0) {
     return startsPage(second, rest);
@@ -167,6 +179,9 @@ export function pathOf(route: Route): string {
   if (!("id" in route)) return BASE[route.name];
   const own = `${BASE[route.name]}/${encodeURIComponent(route.id)}`;
   if (route.name === "task" && route.at !== undefined) return `${own}/${route.at}`;
+  if (route.name === "agent" && route.file !== undefined) {
+    return `${own}/files/${escaped(route.file)}`;
+  }
   if (route.name !== "task-file") return own;
   return `${own}/files/${escaped(route.path)}`;
 }

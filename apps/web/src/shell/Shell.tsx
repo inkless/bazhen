@@ -29,7 +29,7 @@ import {
 import { flushSync } from "react-dom";
 import { useKeys } from "../subjects/keys.ts";
 import { useOpenCount } from "../subjects/needs-you.ts";
-import { usePanels } from "../subjects/panels.ts";
+import { standing, usePanels } from "../subjects/panels.ts";
 import type { ProjectRow } from "../subjects/projects.ts";
 import { useAppViewport } from "./app-viewport.ts";
 import { type Beginning, BeginningContext, useIsEmpty } from "./beginning.ts";
@@ -56,7 +56,7 @@ import { PanelRoom } from "./PanelRoom.tsx";
 import { ProjectSwitcher } from "./ProjectSwitcher.tsx";
 import { RailLists } from "./RailLists.tsx";
 import { PanelEdge, useRightPanel, useRoom } from "./right-panel.tsx";
-import { navigate, RouteLink, useMove, usePath, useRoute } from "./router.tsx";
+import { navigate, navigateWithin, RouteLink, useMove, usePath, useRoute } from "./router.tsx";
 import { HOME, parseRoute, pathOf, type Route, type RouteName } from "./routes.ts";
 import { scrollPaneIn } from "./ScrollPane.tsx";
 import { useSizeClass } from "./size.ts";
@@ -469,6 +469,36 @@ function closeByKey(close: () => void, back: Back) {
   back.current?.focus();
 }
 
+interface FileInAddress {
+  readonly route: Route | undefined;
+  /** Where Details stand: in place of the screen, beside it or over it; null until that is known. */
+  readonly place: "alone" | "beside" | "over" | null;
+  /** Whether the person has Details open. */
+  readonly isShown: boolean;
+  /** Opens Details, if they aren't, once what a move hides is hidden. */
+  readonly show: () => void;
+}
+
+/**
+ * Has the address of a file in an agent's Details say what is seen: coming to it opens Details, and
+ * hiding them leaves it for the agent's own, so that a reload shows the same. Details that only give
+ * way to a narrower room keep it, as they come back with it.
+ */
+function useFileInAddress({ route, place, isShown, show }: FileInAddress) {
+  const path = route && pathOf(route);
+  const seen = useRef<{ path?: string | undefined; place?: string; isShown?: boolean }>({});
+  useLayoutEffect(() => {
+    if (place === null) return;
+    const was = seen.current;
+    seen.current = { path, place, isShown };
+    if (route?.name !== "agent" || route.file === undefined) return;
+    if (was.path !== path || (was.place === "alone") !== (place === "alone")) show();
+    else if (was.place === place && was.isShown === true && !isShown) {
+      navigateWithin({ name: "agent", id: route.id });
+    }
+  });
+}
+
 function Frame({
   screens,
   rail,
@@ -497,7 +527,7 @@ function Frame({
   const [startOpen, setStartOpen] = useState(false);
   /** The path the start form was left at to read what presets say, while the person reads. */
   const [readingFrom, setReadingFrom] = useState<string | undefined>();
-  const { uncover } = usePanels();
+  const { current: panelsNow, uncover } = usePanels();
   const move = useMove();
   const uncoveredAt = useRef(move);
   useLayoutEffect(() => {
@@ -515,6 +545,14 @@ function Frame({
       setReadingFrom(undefined);
       if (path !== readingFrom) setStartOpen(false);
     }
+  }
+  /** The file open in the agent's Details, which the address names. */
+  const file = route?.name === "agent" ? route.file : undefined;
+  // A compact window's Details stay as the person goes back from a file in them.
+  const [drawnAt, setDrawnAt] = useState<string>();
+  if (drawnAt !== path) {
+    setDrawnAt(path);
+    setInDetails((was) => file !== undefined || (size === "compact" && was));
   }
   /** The agent or shell opened last, which a compact window keeps a tab for. */
   const [last, setLast] = useState<Route | undefined>();
@@ -604,6 +642,17 @@ function Frame({
   const room = useRoom(filled);
   const inRight = useRightPanel("details", room, size === "large");
   const detailsShown = hasDetails && inRight.isShown;
+  const beside = inRight.hasRoom ? "beside" : "over";
+  useFileInAddress({
+    route,
+    place: compact ? "alone" : filled && beside,
+    isShown: compact ? inDetails : inRight.isShown,
+    show: () => {
+      const { hasRoom } = inRight;
+      const now = standing(panelsNow(), "details", { hasRoom, isUsual: size === "large" });
+      if (!compact && !now.isShown) inRight.open();
+    },
+  });
   // Open only where the window draws it as a drawer: one kept open at another size isn't drawn, so
   // its key mustn't answer under another modal.
   const railOpen = railInDrawer && railAsked;
