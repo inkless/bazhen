@@ -62,8 +62,7 @@ use bazhen_protocol::programs::{
 };
 use bazhen_protocol::shells::{
     CloseShellRequest, OpenShellRequest, RenameShellRequest, RestartShellRequest,
-    ShellCommandResponse, ShellDecline, ShellPrompt, ShellReport, ShellsThemeRequest,
-    ShellsThemeResponse, UnlinkShellRequest,
+    ShellCommandResponse, ShellDecline, ShellPrompt, ShellReport, UnlinkShellRequest,
 };
 use bazhen_protocol::stream::{STREAM_FRAME_MAX_BYTES, StreamClientFrame, StreamServerFrame};
 use bazhen_protocol::tasks::{
@@ -74,13 +73,14 @@ use bazhen_protocol::terminals::TerminalScreen;
 use bazhen_protocol::text::{
     TASK_NOTE_MAX_BYTES, is_origin, is_plain_remote, quote_note, task_note_text,
 };
+use bazhen_protocol::theme::{ChooseThemeRequest, PageLookRequest, ThemeResponse};
 use bazhen_protocol::time::timestamp_ms;
 use bazhen_protocol::told::AgentToldResponse;
 use bazhen_protocol::views::{
     AgentArgs, AgentListArgs, AgentListView, AgentPage, ConfigArgs, ConfigView, KeysArgs, KeysView,
     NeedsYouArgs, NeedsYouView, ProgramsArgs, ProgramsView, RecentFoldersArgs, RecentFoldersView,
     ReopenNeedRequest, ReopenNeedResponse, ShellArgs, ShellListArgs, ShellListView, ShellPage,
-    ViewClientFrame, ViewResponse, ViewServerFrame,
+    ThemeArgs, ThemeView, ViewClientFrame, ViewResponse, ViewServerFrame,
 };
 use bazhen_protocol::waits::{AgentCondition, ShellCondition, WaitRequest, WaitResponse};
 use bazhen_protocol::wire;
@@ -218,8 +218,9 @@ const MESSAGES: &[Message] = &[
     message("RemoveWorktreeRequest", at_edge::<RemoveWorktreeRequest>),
     message("RemoveWorktreeResponse", read::<RemoveWorktreeResponse>),
     message("TerminalScreen", read::<TerminalScreen>),
-    message("ShellsThemeRequest", at_edge::<ShellsThemeRequest>),
-    message("ShellsThemeResponse", read::<ShellsThemeResponse>),
+    message("ChooseThemeRequest", at_edge::<ChooseThemeRequest>),
+    message("PageLookRequest", at_edge::<PageLookRequest>),
+    message("ThemeResponse", read::<ThemeResponse>),
     message("UnlinkShellRequest", at_edge::<UnlinkShellRequest>),
     message("AgentArgs", read::<AgentArgs>),
     message("AgentPage", read::<AgentPage>),
@@ -227,6 +228,8 @@ const MESSAGES: &[Message] = &[
     message("AgentListView", read::<AgentListView>),
     message("KeysArgs", read::<KeysArgs>),
     message("KeysView", read::<KeysView>),
+    message("ThemeArgs", read::<ThemeArgs>),
+    message("ThemeView", read::<ThemeView>),
     message("ConfigArgs", read::<ConfigArgs>),
     message("ConfigView", read::<ConfigView>),
     message("ProgramsArgs", read::<ProgramsArgs>),

@@ -29,13 +29,12 @@ afterEach(() => {
 
 const AGENT = wireId("agent", 1);
 const CARD = wireCard({ state: "starting", terminalId: null });
-const LIGHT = { ...CARD, theme: "light" as const };
 /** The shell every open and restart answers. */
 const NEW = 9;
 const opened = () => ({ eventIds: [], terminalId: wireId("term", 10 + NEW) });
 
-/** The theme a shell was asked for in. */
-const themeOf = ({ body }: { body?: unknown }): unknown => Reflect.get(Object(body), "theme");
+/** The columns a shell was asked for with. */
+const colsOf = ({ body }: { body?: unknown }): unknown => Reflect.get(Object(body), "cols");
 
 /** A shell named "shell n", with no terminal to draw. */
 const shell = (n: number, over: Partial<ShellRow> = {}) =>
@@ -136,14 +135,14 @@ const layout = () => {
 };
 
 describe("AgentRoom", () => {
-  it("opens one shell however often it is asked, in the agent's theme", async () => {
+  it("opens one shell however often it is asked", async () => {
     const { promise, resolve } = Promise.withResolvers<unknown>();
     const { posts } = room([], { answer: () => promise });
     await press("+ Shell here");
     await chord("Backslash");
     const sent = posts().map(({ path, body }) => [path, body]);
     await act(async () => resolve(opened()));
-    expect(sent).toEqual([["/v1/shells", { linkedAgentId: AGENT, theme: "dark" }]]);
+    expect(sent).toEqual([["/v1/shells", { linkedAgentId: AGENT }]]);
   });
 
   it("opens a shell at the room the page last gave a terminal", async () => {
@@ -151,7 +150,7 @@ describe("AgentRoom", () => {
     keepLastRoom(streams, { cols: 132, rows: 43 });
     await press("+ Shell here");
     expect(posts().map(({ body }) => body)).toEqual([
-      { linkedAgentId: AGENT, theme: "dark", cols: 132, rows: 43 },
+      { linkedAgentId: AGENT, cols: 132, rows: 43 },
     ]);
   });
 
@@ -200,29 +199,31 @@ describe("AgentRoom", () => {
 
   it("asks again just as it did for a shell whose answer was lost, and afresh next", async () => {
     const replies = [() => Promise.reject(new Error("away")), opened, opened];
-    const { list, posts } = room([], { answer: () => replies.shift()?.() });
+    const { posts, streams } = room([], { answer: () => replies.shift()?.() });
+    keepLastRoom(streams, { cols: 80, rows: 24 });
     await press("+ Shell here");
-    list([], 0, LIGHT);
+    keepLastRoom(streams, { cols: 132, rows: 43 });
     await press("+ Shell here");
     await press("+ Shell here");
     const keys = posts().map(({ key }) => key);
-    expect([posts().map(themeOf), keys[0] === keys[1], keys[1] === keys[2]]).toEqual([
-      ["dark", "dark", "light"],
+    expect([posts().map(colsOf), keys[0] === keys[1], keys[1] === keys[2]]).toEqual([
+      [80, 80, 132],
       true,
       false,
     ]);
   });
 
-  it("asks afresh, in the agent's theme by then, for a shell the daemon refused", async () => {
+  it("asks afresh, at the room there is by then, for a shell the daemon refused", async () => {
     const problem = { code: "terminal_limit", message: "too many are open" };
     const refuse = () => Promise.reject(Object.assign(new Error("full"), { problem }));
     const replies = [refuse, opened];
-    const { list, posts } = room([], { answer: () => replies.shift()?.() });
+    const { posts, streams } = room([], { answer: () => replies.shift()?.() });
+    keepLastRoom(streams, { cols: 80, rows: 24 });
     await press("+ Shell here");
-    list([], 0, LIGHT);
+    keepLastRoom(streams, { cols: 132, rows: 43 });
     await press("+ Shell here");
     const [first, second] = posts().map(({ key }) => key);
-    expect([posts().map(themeOf), first === second]).toEqual([["dark", "light"], false]);
+    expect([posts().map(colsOf), first === second]).toEqual([[80, 132], false]);
   });
 
   it("says a shell couldn't be opened for an agent with no name by its project", async () => {

@@ -936,3 +936,13 @@ fn keeps_a_prompt_from_before_parts_were_kept_whole() {
         .unwrap();
     assert_eq!(kept(&store, "agent_2"), Some(after));
 }
+
+#[test]
+fn leaves_each_device_its_own_look_in_a_database_from_before_the_one_theme() {
+    let upgraded = crate::fixture::upgrades_through("2026-12-26-theme").store;
+    let expected = crate::Themed {
+        chosen: bazhen_protocol::theme::Theme::System,
+        look: bazhen_protocol::shells::TuiTheme::Dark,
+    };
+    assert_eq!(upgraded.reads().themed().unwrap(), expected);
+}

@@ -13,7 +13,6 @@ import type { Async } from "../store/async.ts";
 import { useKeptView, useStores, useView } from "../store/hooks.ts";
 import { viewRef } from "../store/views.ts";
 import { fieldsReader, rowReader } from "./rows.ts";
-import { inTheme } from "./start-theme.ts";
 
 export type { AgentCard, AgentLive, ObservedRow, ShellRow };
 
@@ -105,7 +104,7 @@ export interface AgentActions {
 const asSeen = (seen: SeenLauncher) => (seen === null ? {} : { launcherDigest: seen });
 
 export function useAgentActions(): AgentActions {
-  const { client, startTheme } = useStores();
+  const { client } = useStores();
   return useMemo(() => {
     const post = async (id: string, verb: string, body: object, key: string) => {
       const path = `/v1/agents/${encodeURIComponent(id)}/${verb}`;
@@ -116,16 +115,16 @@ export function useAgentActions(): AgentActions {
       rename: (id, name, key) => post(id, "rename", { name }, key),
       pin: (id, pinned, key) => post(id, "pin", { pinned }, key),
       respawn: ({ id, generation }, seen, key) =>
-        post(id, "respawn", { generation, ...asSeen(seen), ...inTheme(startTheme) }, key),
+        post(id, "respawn", { generation, ...asSeen(seen) }, key),
       restart: ({ id, generation }, seen, confirmed, key) => {
         const busy = confirmed ? { confirmBusy: true } : {};
-        const body = { generation, ...busy, ...asSeen(seen), ...inTheme(startTheme) };
+        const body = { generation, ...busy, ...asSeen(seen) };
         return post(id, "restart", body, key);
       },
       relaunch: ({ id, generation }, seen, fresh, key) =>
-        post(id, "relaunch", { generation, fresh, ...asSeen(seen), ...inTheme(startTheme) }, key),
+        post(id, "relaunch", { generation, fresh, ...asSeen(seen) }, key),
       close: ({ id, generation }, shells, key) => post(id, "close", { generation, ...shells }, key),
       forceClose: ({ id, generation }, key) => post(id, "close", { generation, force: true }, key),
     };
-  }, [client, startTheme]);
+  }, [client]);
 }

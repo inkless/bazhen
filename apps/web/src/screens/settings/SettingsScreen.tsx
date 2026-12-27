@@ -2,6 +2,7 @@ import "./settings.css";
 import { Button, IconButton } from "@bazhen/web-ui/Button.tsx";
 import { isApple } from "@bazhen/web-ui/keys.ts";
 import { SegmentedControl, type Segment } from "@bazhen/web-ui/SegmentedControl.tsx";
+import { ThemeSwitch } from "@bazhen/web-ui/ThemeSwitch.tsx";
 import { type ChangeEvent, type ReactNode, type SubmitEvent, useId, useRef, useState } from "react";
 import {
   type DeviceStore,
@@ -15,27 +16,16 @@ import type { SizeClass } from "../../shell/Shell.tsx";
 import { defaultFontSize } from "../../terminal/font-size.ts";
 import { FONT_SIZES } from "../../terminal/settings.ts";
 import { useKeys } from "../../subjects/keys.ts";
+import { type ThemeOutcome, useThemeChoice } from "../../subjects/theme.ts";
+import { failureOf } from "../needs-you/NeedRowView.tsx";
 import { ConfigFile } from "./ConfigFile.tsx";
 import { Devices } from "./Devices.tsx";
 import { Programs } from "./Programs.tsx";
 import { PresetList } from "./PresetList.tsx";
 import { ProjectOrder } from "./ProjectOrder.tsx";
-import { useShellsTheme } from "./shells-theme.ts";
 
 /** The choice that stores nothing, and so leaves the default. */
 const UNSET = "unset";
-
-const THEMES = [
-  { id: UNSET, label: "System" },
-  { id: "light", label: "Light" },
-  { id: "dark", label: "Dark" },
-] as const;
-
-const TERMINAL_THEMES = [
-  { id: UNSET, label: "Default" },
-  { id: "light", label: "Light" },
-  { id: "dark", label: "Dark" },
-] as const;
 
 const OPTION_KEY = [
   { id: UNSET, label: "Types characters" },
@@ -65,6 +55,7 @@ export function SettingsScreen({ size }: { readonly size: SizeClass }) {
       <ScrollPane label="Settings">
         <div className="settings-body">
           <ConfigFile />
+          <ThemeSetting />
           <ProjectOrder />
           <PresetList />
           <Programs />
@@ -76,8 +67,6 @@ export function SettingsScreen({ size }: { readonly size: SizeClass }) {
               reloads. Allow this site to store data to keep them.
             </p>
           )}
-          <Choice device={device} name="theme" label="Page theme" items={THEMES} />
-          <TerminalTheme device={device} />
           <TextField
             device={device}
             name="fontFamily"
@@ -120,38 +109,38 @@ export function SettingsScreen({ size }: { readonly size: SizeClass }) {
   );
 }
 
-const asTheme = (id: string | null) => (id === "light" || id === "dark" ? id : null);
+/** What to say of `outcome`, or null where nothing is left to do. */
+function themeProblem(outcome: ThemeOutcome | null): string | null {
+  if (outcome === null) return null;
+  if ("error" in outcome) return `The theme wasn't changed. ${failureOf(outcome.error)}`;
+  if (outcome.kept === 0) return null;
+  return outcome.kept === 1
+    ? "1 shell kept its old colors."
+    : `${outcome.kept} shells kept their old colors.`;
+}
 
-/** The theme of what this device starts, which the shells already running take too. */
-function TerminalTheme({ device }: { readonly device: DeviceStore }) {
-  const { problem, choose } = useShellsTheme();
-  const { text } = useDeviceState(device).stored.terminalTheme;
-  const chosen = asTheme(text);
+/** The one theme, for the page on every device, the shells, and what starts from now on. */
+function ThemeSetting() {
+  const id = useId();
+  const { choice, outcome } = useThemeChoice();
+  const problem = themeProblem(outcome);
   return (
-    <Choice
-      device={device}
-      name="terminalTheme"
-      label="Terminal theme"
-      items={TERMINAL_THEMES}
-      onPick={(id) => choose(asTheme(id))}
-      after={
-        <>
-          <div role="status">
-            {problem !== null && <p className="settings-problem">{problem}</p>}
-          </div>
-          {/* Picking what is already picked does nothing, and another device may have chosen since. */}
-          {chosen !== null && (
-            <div className="settings-actions">
-              <Button onPress={() => choose(chosen)}>Apply to running shells</Button>
-            </div>
-          )}
-        </>
-      }
-    >
-      For the agents and shells you start, respawn or relaunch from this device. Light and Dark also
-      change every shell that is running, on all your devices. A running agent keeps its theme until
-      it is relaunched. By default a new one is dark.
-    </Choice>
+    <section className="settings-item">
+      <h2>Theme</h2>
+      <ThemeSwitch store={choice} describedBy={`${id}-help`} />
+      <p id={`${id}-help`}>
+        For Bazhen and its shells, on all your devices. With System, each device follows its own
+        setting, and shells follow the device you are using. An agent that is running keeps its
+        theme until you restart it.
+      </p>
+      <div role="status">{problem !== null && <p className="settings-problem">{problem}</p>}</div>
+      {/* Picking what is already picked does nothing. */}
+      {outcome !== null && "kept" in outcome && outcome.kept > 0 && (
+        <div className="settings-actions">
+          <Button onPress={() => choice.choose(choice.theme())}>Try again</Button>
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -162,17 +151,13 @@ interface ChoiceProps {
   readonly items: readonly Segment<string>[];
   /** What the choice changes, where its label doesn't say it all. */
   readonly children?: ReactNode;
-  /** Told of each choice once it is stored. */
-  readonly onPick?: (value: string) => void;
-  /** What came of the choice, under the rest. */
-  readonly after?: ReactNode;
 }
 
 /** A setting of a few values, applied as one is picked; a stored one it can't use picks none. */
-function Choice({ device, name, label, items, children, onPick, after }: ChoiceProps) {
+function Choice({ device, name, label, items, children }: ChoiceProps) {
   const id = useId();
   const { text, why } = useDeviceState(device).stored[name];
-  // "false" and "system" are what storing nothing means too.
+  // "false" is what storing nothing means too.
   const picked = items.some((item) => item.id === text) ? text : UNSET;
   return (
     <section className="settings-item">
@@ -186,7 +171,6 @@ function Choice({ device, name, label, items, children, onPick, after }: ChoiceP
         onSelect={(value) => {
           if (value === UNSET) device.forget(name);
           else device.save(name, value);
-          onPick?.(value);
         }}
       />
       {children !== undefined && <p id={`${id}-help`}>{children}</p>}
@@ -195,7 +179,6 @@ function Choice({ device, name, label, items, children, onPick, after }: ChoiceP
           {unusable(why)} Pick one to replace it.
         </p>
       )}
-      {after}
     </section>
   );
 }

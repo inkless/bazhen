@@ -955,7 +955,6 @@ mod tests {
         let req = RelaunchAgentRequest {
             idempotency_key: "r-1".to_owned(),
             generation,
-            theme: None,
             fresh,
             launcher_digest: None,
         };
@@ -970,7 +969,6 @@ mod tests {
         let req = RespawnAgentRequest {
             idempotency_key: "s-1".to_owned(),
             generation,
-            theme: None,
             launcher_digest: None,
         };
         stopped_at(f, "agent.respawn_requested", async move {
@@ -1248,7 +1246,6 @@ mod tests {
         let req = RespawnAgentRequest {
             idempotency_key: "s-1".to_owned(),
             generation,
-            theme: None,
             launcher_digest: None,
         };
         let id = agent.as_str();
@@ -1302,7 +1299,6 @@ mod tests {
         let req = RespawnAgentRequest {
             idempotency_key: "s-1".to_owned(),
             generation,
-            theme: None,
             launcher_digest: None,
         };
         let answer = runtime().block_on(f.agents.respawn(agent.as_str(), &req, None, replaced_now));
@@ -1352,7 +1348,6 @@ mod tests {
         let req = RelaunchAgentRequest {
             idempotency_key: "r-1".to_owned(),
             generation,
-            theme: None,
             fresh: None,
             launcher_digest: None,
         };
@@ -1502,7 +1497,6 @@ mod tests {
         let req = RespawnAgentRequest {
             idempotency_key: "s-1".to_owned(),
             generation,
-            theme: None,
             launcher_digest: None,
         };
         let id = agent.as_str();
@@ -1988,7 +1982,6 @@ mod tests {
                     &RelaunchAgentRequest {
                         idempotency_key: "r-1".to_owned(),
                         generation,
-                        theme: None,
                         fresh: None,
                         launcher_digest: None,
                     },

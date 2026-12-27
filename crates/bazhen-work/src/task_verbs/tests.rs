@@ -121,7 +121,6 @@ impl Fixture {
             cwd: cwd.to_owned(),
             project,
             name: None,
-            theme: None,
             cols: None,
             rows: None,
             compact_window_tokens: None,

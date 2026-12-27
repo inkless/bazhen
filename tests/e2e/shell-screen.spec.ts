@@ -2,6 +2,7 @@ import type { Browser, Page } from "@playwright/test";
 import {
   appPage,
   atBottom,
+  chooseTheme,
   expect,
   foregrounds,
   onAlternateScreen,
@@ -168,40 +169,56 @@ test("draws an open terminal larger once Settings says so in another tab, at the
   expect((await grid()).rows).toBeLessThan(before.rows);
 });
 
-test("starts a new shell in the terminal theme the device chose, whatever the page's", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await page.emulateMedia({ colorScheme: "dark" });
-  await page.addInitScript({ content: `localStorage.setItem("bazhen.terminalTheme", "light");` });
-  await page.goto(appPage());
+const pressNewShell = async (page: Page) => {
   await page
     .getByRole("navigation", { name: "Rail" })
     .getByRole("button", { name: "New shell" })
     .click();
   await expect(page).toHaveURL(/\/shells\/term_/);
   closeLater(new URL(page.url()).pathname.replace("/shells/", ""));
-  await expect(page.locator("section.terminal")).toHaveAttribute("data-terminal", "light");
-});
+};
 
-test("draws an open shell in the terminal theme chosen in Settings at once, on a page that has it open", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto(appPage());
-  await page
-    .getByRole("navigation", { name: "Rail" })
-    .getByRole("button", { name: "New shell" })
-    .click();
-  await expect(page).toHaveURL(/\/shells\/term_/);
-  closeLater(new URL(page.url()).pathname.replace("/shells/", ""));
-  const terminal = page.locator("section.terminal");
-  await expect(terminal).toHaveAttribute("data-terminal", "dark");
-  const settings = await page.context().newPage();
-  await settings.goto(appPage("/settings"));
-  await settings.getByRole("radiogroup", { name: "Terminal theme" }).getByText("Light").click();
-  await expect(terminal).toHaveAttribute("data-terminal", "light");
-  await expect(settings.locator(".settings-problem")).toHaveCount(0);
+test.describe("the one theme", () => {
+  test.afterEach(() => chooseTheme("system"));
+
+  test("chosen in Settings draws another page and its open shell in it at once, and a new shell", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.goto(appPage());
+    await pressNewShell(page);
+    const terminal = page.locator("section.terminal");
+    await expect(terminal).toHaveAttribute("data-terminal", "light");
+    const settings = await page.context().newPage();
+    await settings.goto(appPage("/settings"));
+    await settings.getByRole("radiogroup", { name: "Theme" }).getByText("Dark").click();
+    await expect(terminal).toHaveAttribute("data-terminal", "dark");
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    await expect(settings.locator(".settings-problem")).toHaveCount(0);
+    const before = page.url();
+    await pressNewShell(page);
+    await expect(page).not.toHaveURL(before);
+    await expect(terminal).toHaveAttribute("data-terminal", "dark");
+  });
+
+  test("left to the system has shells look as the page in use does", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.goto(appPage());
+    await pressNewShell(page);
+    const terminal = page.locator("section.terminal");
+    await expect(terminal).toHaveAttribute("data-terminal", "light");
+    const other = await page.context().newPage();
+    await other.emulateMedia({ colorScheme: "dark" });
+    await other.goto(appPage("/settings"));
+    await expect(terminal).toHaveAttribute("data-terminal", "dark");
+    await expect(page.locator("html")).not.toHaveAttribute("data-theme", /./);
+    await terminal.click();
+    await expect(terminal).toHaveAttribute("data-terminal", "light");
+    await page.emulateMedia({ colorScheme: "dark" });
+    await expect(terminal).toHaveAttribute("data-terminal", "dark");
+  });
 });
 
 test("the new app's keys work from a shell's terminal, and a chord the app doesn't bind reaches its program", async ({

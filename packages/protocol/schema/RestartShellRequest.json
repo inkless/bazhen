@@ -18,13 +18,6 @@
     "retype": {
       "const": true,
       "type": "boolean"
-    },
-    "theme": {
-      "enum": [
-        "light",
-        "dark"
-      ],
-      "type": "string"
     }
   },
   "required": [

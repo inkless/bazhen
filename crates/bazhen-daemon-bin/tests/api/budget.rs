@@ -16,7 +16,6 @@ fn open(daemon: &Daemon, key: &str) -> Res<Reply> {
         idempotency_key: key.to_owned(),
         linked_agent_id: None,
         cwd: Some(daemon.work()),
-        theme: None,
         cols: None,
         rows: None,
     };

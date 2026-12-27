@@ -39,6 +39,7 @@ pub use agent_list::{
 };
 mod config;
 mod keys;
+mod theme;
 
 pub use config::{
     CONFIG, CONFIG_SHOWN, ConfigArgs, ConfigFields, ConfigLists, ConfigMistake, ConfigView,
@@ -61,6 +62,7 @@ pub use shell_list::{
     SHELL_LIST, SHELLS_LISTED, ShellFolder, ShellListArgs, ShellListFields, ShellListLists,
     ShellListRow, ShellListView,
 };
+pub use theme::{THEME, ThemeArgs, ThemeFields, ThemeLists, ThemeView};
 
 /// The largest frame an app sends on `/v1/views`.
 pub const VIEW_CLIENT_FRAME_MAX_BYTES: usize = 1024;

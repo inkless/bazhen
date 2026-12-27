@@ -24,7 +24,7 @@ interface OverProps {
 
 /**
  * The screen over a device of the story's own, so it never changes this one's settings; `kept`
- * shells don't answer a change of the terminal theme.
+ * shells don't answer a change of the theme.
  */
 function Over({ stored, kept = 0, serve = () => undefined }: OverProps) {
   const [{ store }] = useState(() => fakeDevice(stored));
@@ -49,7 +49,7 @@ export const LargestText = () => <Over stored={{ "bazhen.fontSize": "20" }} />;
 
 /** Light chosen while two of the running shells don't answer. */
 export const ShellsKept = () => (
-  <Chosen label="Terminal theme" choice="Light">
+  <Chosen label="Theme" choice="Light">
     <Over kept={2} />
   </Chosen>
 );
@@ -78,7 +78,6 @@ function Chosen(props: {
 export const Unusable = () => (
   <Over
     stored={{
-      "bazhen.terminalTheme": "auto",
       "bazhen.fontFamily": "Iosevka,,Menlo",
       "bazhen.fontSize": "huge",
       "bazhen.keyMap": '{\n  "ctrl+j": "one"\n  "ctrl+k": "two"\n}',

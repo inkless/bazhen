@@ -265,6 +265,10 @@ export async function withConfig(toml: string, run: () => Promise<void>): Promis
   }
 }
 
+/** Chooses the theme of the page, the shells and what starts, as Settings does. */
+export const chooseTheme = (theme: "system" | "light" | "dark") =>
+  socketCall(daemonHome(), "POST", "/v1/theme", { idempotencyKey: crypto.randomUUID(), theme });
+
 /**
  * Gives an agent's Claude Code session a conversation to resume, as its hooks would report it.
  * Its own TUI names a transcript it hasn't written, so only once that TUI has exited.

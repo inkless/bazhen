@@ -1497,7 +1497,6 @@ mod tests {
                 idempotency_key: key.to_owned(),
                 linked_agent_id: None,
                 cwd: None,
-                theme: None,
                 cols: None,
                 rows: None,
             }
@@ -2361,7 +2360,6 @@ mod tests {
                     let req = RestartShellRequest {
                         idempotency_key: format!("retype-{id}"),
                         generation: 0,
-                        theme: None,
                         retype: Some(true),
                     };
                     let restarted = self.shells.restart(id, &req, None).await.unwrap();

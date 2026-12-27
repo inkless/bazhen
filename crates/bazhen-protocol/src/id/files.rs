@@ -263,6 +263,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/ChooseProjectPrefixRequest.json"),
     ),
     (
+        "ChooseThemeRequest.json",
+        include_str!("../../../../packages/protocol/schema/ChooseThemeRequest.json"),
+    ),
+    (
         "ClientEventFrame.json",
         include_str!("../../../../packages/protocol/schema/ClientEventFrame.json"),
     ),
@@ -1003,6 +1007,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/OriginsFrom.json"),
     ),
     (
+        "PageLookRequest.json",
+        include_str!("../../../../packages/protocol/schema/PageLookRequest.json"),
+    ),
+    (
         "PairRequest.json",
         include_str!("../../../../packages/protocol/schema/PairRequest.json"),
     ),
@@ -1419,14 +1427,6 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/ShellRow.json"),
     ),
     (
-        "ShellsThemeRequest.json",
-        include_str!("../../../../packages/protocol/schema/ShellsThemeRequest.json"),
-    ),
-    (
-        "ShellsThemeResponse.json",
-        include_str!("../../../../packages/protocol/schema/ShellsThemeResponse.json"),
-    ),
-    (
         "Signal.json",
         include_str!("../../../../packages/protocol/schema/Signal.json"),
     ),
@@ -1637,6 +1637,30 @@ pub(super) const FILES: &[(&str, &str)] = &[
     (
         "TextPiece.json",
         include_str!("../../../../packages/protocol/schema/TextPiece.json"),
+    ),
+    (
+        "Theme.json",
+        include_str!("../../../../packages/protocol/schema/Theme.json"),
+    ),
+    (
+        "ThemeArgs.json",
+        include_str!("../../../../packages/protocol/schema/ThemeArgs.json"),
+    ),
+    (
+        "ThemeFields.json",
+        include_str!("../../../../packages/protocol/schema/ThemeFields.json"),
+    ),
+    (
+        "ThemeLists.json",
+        include_str!("../../../../packages/protocol/schema/ThemeLists.json"),
+    ),
+    (
+        "ThemeResponse.json",
+        include_str!("../../../../packages/protocol/schema/ThemeResponse.json"),
+    ),
+    (
+        "ThemeView.json",
+        include_str!("../../../../packages/protocol/schema/ThemeView.json"),
     ),
     (
         "Timestamp.json",

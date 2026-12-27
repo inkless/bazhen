@@ -197,7 +197,6 @@ fn launch_of(
         cwd: req.cwd,
         project: req.project,
         name: req.name,
-        theme: req.theme,
         cols: req.cols,
         rows: req.rows,
         compact_window_tokens: req.compact_window_tokens,

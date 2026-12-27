@@ -296,13 +296,6 @@ pub struct OpenShellRequest {
     )]
     #[cfg_attr(feature = "schema", schemars(with = "String", length(min = 1)))]
     pub cwd: Option<String>,
-    #[serde(
-        default,
-        deserialize_with = "crate::nullable::optional",
-        skip_serializing_if = "Option::is_none"
-    )]
-    #[cfg_attr(feature = "schema", schemars(with = "TuiTheme"))]
-    pub theme: Option<TuiTheme>,
     /// The columns its terminal starts with, 120 when absent: the first view to open it still sizes it.
     #[serde(
         default,
@@ -387,13 +380,6 @@ pub struct RestartShellRequest {
     pub idempotency_key: String,
     #[serde(deserialize_with = "crate::js_number::whole")]
     pub generation: u64,
-    #[serde(
-        default,
-        deserialize_with = "crate::nullable::optional",
-        skip_serializing_if = "Option::is_none"
-    )]
-    #[cfg_attr(feature = "schema", schemars(with = "TuiTheme"))]
-    pub theme: Option<TuiTheme>,
     /// Type the lost shell's last line at the new shell's first prompt; only ever `true`.
     #[serde(
         default,
@@ -419,24 +405,6 @@ pub struct RenameShellRequest {
         schemars(with = "crate::schema::Required<crate::schema::ShellName>")
     )]
     pub name: Option<String>,
-}
-
-/// `POST /v1/shells/theme`: the theme every running shell is drawn in from now on.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(remote = "ShellsThemeRequest", rename_all = "camelCase")]
-pub struct ShellsThemeRequest {
-    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::IdempotencyKey"))]
-    pub idempotency_key: String,
-    pub theme: TuiTheme,
-}
-
-/// The shells that kept their old theme, as what runs them didn't take the one chosen.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(remote = "ShellsThemeResponse", rename_all = "camelCase")]
-pub struct ShellsThemeResponse {
-    pub kept: Vec<TerminalId>,
 }
 
 /// `POST /v1/shells/:id/unlink`: makes a linked shell standalone, so its agent's close no longer
@@ -603,8 +571,6 @@ crate::object::objects!(
     ShellCommandResponse,
     RestartShellRequest,
     RenameShellRequest,
-    ShellsThemeRequest,
-    ShellsThemeResponse,
     UnlinkShellRequest,
     ShellReport,
     ShellPrompt,

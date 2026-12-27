@@ -1,4 +1,4 @@
-//! A Codex agent as it starts: in the theme its launch names, bound to a thread, with plugins off,
+//! A Codex agent as it starts: in the theme chosen, bound to a thread, with plugins off,
 //! and known to doctor. Linux only, as it reads the agent's command line from `/proc`.
 
 use std::time::Duration;
@@ -37,25 +37,25 @@ fn tinted(styled: &str, rgb: &str) -> bool {
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn starts_bound_to_its_thread_in_the_theme_its_launch_names_with_plugins_off_known_to_doctor() {
+fn starts_bound_to_its_thread_in_the_theme_chosen_with_plugins_off_known_to_doctor() {
     bazhen_test_signal::require_sandbox().unwrap();
     let model = FakeResponses::start().unwrap();
     let daemon = Daemon::codex_on_new_home(&model, "").unwrap();
     let run = || -> Res<_> {
         let dark = daemon.launch_codex("codex", None)?;
+        daemon.choose_theme("light")?;
         let light = daemon.launch_agent_with(json!({
             "idempotencyKey": "codex-light",
             "harness": "codex",
             "cwd": daemon.work(),
-            "theme": "light",
         }))?;
         daemon.agent_shows(&light, CODEX_BANNER)?;
         let agent = light.agent_id.as_str();
         let told = daemon
             .agent_command(agent)?
             .contains(&r#"tui.theme="one-half-light""#.to_owned());
-        // Codex tints its prompt from the background it was told: darker on light. An agent
-        // launched without a theme is told dark, and draws it lighter.
+        // Codex tints its prompt from the background it was told: darker on light. The one
+        // launched before the choice was told dark, and draws it lighter.
         let (light_terminal, dark_terminal) = (terminal(&light)?, terminal(&dark)?);
         let mut dark_tint = false;
         wait_within("Codex's prompts tinted", Duration::from_secs(15), || {
@@ -91,7 +91,7 @@ fn starts_bound_to_its_thread_in_the_theme_its_launch_names_with_plugins_off_kno
             Some(json!("marked")),
             true
         ),
-        "told and drawn light when launched light, dark otherwise; bound to a Codex thread; no \
+        "told and drawn light once light is chosen, dark before; bound to a Codex thread; no \
          curated plugins synced; doctor knowing Codex's app-server, which \
          Codex installed on the new home"
     );

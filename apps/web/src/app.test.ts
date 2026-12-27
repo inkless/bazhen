@@ -9,7 +9,6 @@ import { type Host, browserHost } from "./host/host.ts";
 import { DeviceContext } from "./shell/device-settings.ts";
 import { navigate } from "./shell/router.tsx";
 import type { Route } from "./shell/routes.ts";
-import { useStores } from "./store/hooks.ts";
 import { fakeStores } from "./store/stores.fixture.ts";
 import { useNeedsYou } from "./subjects/needs-you.ts";
 import { CopyContext, DeviceKeysContext, SettingsContext } from "./terminal/streams.ts";
@@ -68,22 +67,18 @@ describe("createApp", () => {
 
   it("hands its screens the settings this device stored", () => {
     const { host, stored } = fakeHost();
-    stored.set("bazhen.fontFamily", "Iosevka").set("bazhen.terminalTheme", "light");
+    stored.set("bazhen.fontFamily", "Iosevka");
     stored.set("bazhen.keyMap", '{"ctrl+j":"x"}');
     const app = createApp(fakeStores().client, host, STREAMS);
     const seen: unknown[] = [];
     const Reader = () => {
-      seen.push([
-        use(SettingsContext).fontFamily,
-        useStores().startTheme,
-        [...use(DeviceKeysContext)],
-      ]);
+      seen.push([use(SettingsContext).fontFamily, [...use(DeviceKeysContext)]]);
       return null;
     };
     const root = createRoot(document.createElement("div"));
     roots.push(root);
     act(() => root.render(createElement(app.Root, null, createElement(Reader))));
-    expect(seen).toEqual([['"Iosevka"', "light", [["ctrl+j", "x"]]]]);
+    expect(seen).toEqual([['"Iosevka"', [["ctrl+j", "x"]]]]);
   });
 
   it("hands its terminals the host's clipboard, and none where the page has none", async () => {
@@ -194,33 +189,26 @@ describe("the page", () => {
     ]);
   });
 
-  it("applies a setting to the page and its next programs as it is chosen", () => {
+  it("applies a setting as it is chosen", () => {
     const { host, stored } = fakeHost();
     const app = createApp(fakeStores().client, host, STREAMS);
     const seen: unknown[] = [];
     const Reader = () => {
-      seen.push([useStores().startTheme, [...use(DeviceKeysContext)]]);
+      seen.push([...use(DeviceKeysContext)]);
       const device = use(DeviceContext);
       return createElement("button", {
-        id: "light",
-        onClick: () => {
-          device?.save("theme", "light");
-          device?.save("terminalTheme", "light");
-          device?.save("keyMap", '{"ctrl+j":"x"}');
-        },
+        id: "save",
+        onClick: () => device?.save("keyMap", '{"ctrl+j":"x"}'),
       });
     };
     const root = createRoot(document.body.appendChild(document.createElement("div")));
     roots.push(root);
     act(() => root.render(createElement(app.Root, null, createElement(Reader))));
-    act(() => document.getElementById("light")?.click());
-    const { theme } = document.documentElement.dataset;
-    delete document.documentElement.dataset["theme"];
-    expect([seen.at(0), seen.at(-1), theme, stored.get("bazhen.theme")]).toEqual([
-      [null, []],
-      ["light", [["ctrl+j", "x"]]],
-      "light",
-      "light",
+    act(() => document.getElementById("save")?.click());
+    expect([seen.at(0), seen.at(-1), stored.get("bazhen.keyMap")]).toEqual([
+      [],
+      [["ctrl+j", "x"]],
+      '{"ctrl+j":"x"}',
     ]);
   });
 

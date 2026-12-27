@@ -1,0 +1,26 @@
+{
+  "$id": "ThemeFields",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "look": {
+      "enum": [
+        "light",
+        "dark"
+      ],
+      "type": "string"
+    },
+    "theme": {
+      "enum": [
+        "system",
+        "light",
+        "dark"
+      ],
+      "type": "string"
+    }
+  },
+  "required": [
+    "theme",
+    "look"
+  ],
+  "type": "object"
+}

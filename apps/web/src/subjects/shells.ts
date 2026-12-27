@@ -4,8 +4,6 @@ import {
   ShellListFields,
   ShellListRow,
   ShellRow,
-  ShellsThemeResponse,
-  type TuiTheme,
   type ViewBody,
   ViewResponse,
 } from "@bazhen/protocol/web";
@@ -15,7 +13,6 @@ import { useStores, useView } from "../store/hooks.ts";
 import { viewRef } from "../store/views.ts";
 import { ANOTHER_BUILD_STEPS } from "./connection.ts";
 import { fieldsReader, rowReader } from "./rows.ts";
-import { inTheme } from "./start-theme.ts";
 
 export type { ShellFolder, ShellListRow, ShellRow };
 
@@ -100,8 +97,6 @@ export interface HowOpened {
   readonly cwd?: string;
   /** The agent it opens beside, in that agent's folder, and closes with. */
   readonly linkedAgentId?: string;
-  /** The terminal set it starts in; without it, the one this device chose, if any. */
-  readonly theme?: TuiTheme;
   /** The size it starts at, until the first view of it gives its own. */
   readonly cols?: number;
   readonly rows?: number;
@@ -154,14 +149,12 @@ export interface ShellActions {
   close(shell: SeenShell, key: string, how?: HowClosed): Promise<void>;
   /** Names a shell, or takes its name away for null. */
   rename(shell: SeenShell, key: string, name: string | null): Promise<void>;
-  /** Draws every running shell in `theme`, and gives how many kept their old colors instead. */
-  drawIn(theme: TuiTheme, key: string): Promise<number>;
   /** Puts a new shell in a lost one's place, and gives the new one's id. */
   restart(shell: SeenShell, key: string, retype?: boolean): Promise<string>;
 }
 
 export function useShellActions(): ShellActions {
-  const { client, startTheme } = useStores();
+  const { client } = useStores();
   return useMemo(() => {
     const post = async (path: string, body: object, key: string) => {
       const done = await client.act(path, body, key, ShellCommandResponse);
@@ -172,7 +165,7 @@ export function useShellActions(): ShellActions {
     return {
       newKey: () => client.newKey(),
       read: (id) => client.get(`/v1/views/shell?id=${encodeURIComponent(id)}`, shellRead),
-      open: (key, how = {}) => post("/v1/shells", { ...inTheme(startTheme), ...how }, key),
+      open: (key, how = {}) => post("/v1/shells", how, key),
       close: async (shell, key, { force = false, confirmed = null } = {}) => {
         const body = {
           generation: shell.generation,
@@ -184,15 +177,11 @@ export function useShellActions(): ShellActions {
       rename: async (shell, key, name) => {
         await post(command(shell, "rename"), { name }, key);
       },
-      drawIn: async (theme, key) => {
-        const done = await client.act("/v1/shells/theme", { theme }, key, ShellsThemeResponse);
-        return done.kept.length;
-      },
       restart: (shell, key, retype = false) => {
         const { generation } = shell;
         const body = retype ? { generation, retype } : { generation };
         return post(command(shell, "restart"), body, key);
       },
     };
-  }, [client, startTheme]);
+  }, [client]);
 }

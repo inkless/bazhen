@@ -95,7 +95,7 @@ function useNewShell({ card }: ReadAgent, opens: Opening) {
     const post = async () => {
       asked.current ??= {
         key: actions.newKey(),
-        how: { linkedAgentId: card.id, theme: card.theme, ...lastRoom() },
+        how: { linkedAgentId: card.id, ...lastRoom() },
       };
       const { key, how } = asked.current;
       const id = await actions.open(key, how).catch((error: unknown) => {

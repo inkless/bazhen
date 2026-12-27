@@ -41,8 +41,7 @@ use crate::programs::{
 };
 use crate::shells::{
     CloseShellRequest, OpenShellRequest, RenameShellRequest, RestartShellRequest,
-    ShellCommandResponse, ShellDecline, ShellPrompt, ShellReport, ShellsThemeRequest,
-    ShellsThemeResponse, UnlinkShellRequest,
+    ShellCommandResponse, ShellDecline, ShellPrompt, ShellReport, UnlinkShellRequest,
 };
 use crate::stream::{StreamClientFrame, StreamServerFrame};
 use crate::tasks::{
@@ -50,13 +49,14 @@ use crate::tasks::{
     FinishTaskRequest, TaskCommandResponse, TaskDetail,
 };
 use crate::terminals::TerminalScreen;
+use crate::theme::{ChooseThemeRequest, PageLookRequest, ThemeResponse};
 use crate::time::TIMESTAMP_PATTERN;
 use crate::told::AgentToldResponse;
 use crate::views::{
     AgentArgs, AgentListArgs, AgentListView, AgentPage, ConfigArgs, ConfigView, KeysArgs, KeysView,
     NeedsYouArgs, NeedsYouView, ProgramsArgs, ProgramsView, RecentFoldersArgs, RecentFoldersView,
     ReopenNeedRequest, ReopenNeedResponse, ShellArgs, ShellListArgs, ShellListView, ShellPage,
-    ViewClientFrame, ViewResponse, ViewServerFrame,
+    ThemeArgs, ThemeView, ViewClientFrame, ViewResponse, ViewServerFrame,
 };
 use crate::waits::{WaitRequest, WaitResponse};
 use crate::worktrees::{
@@ -115,14 +115,11 @@ impl Transform for IntegerRanges {
 /// A message whose schema is written in place rather than named, so it has no name to give.
 pub fn add_messages(generator: &mut SchemaGenerator) -> Result<Vec<String>, String> {
     let messages = [
-        generator.subschema_for::<AddTaskNoteRequest>(),
         generator.subschema_for::<AgentCommandResponse>(),
         generator.subschema_for::<AgentMessagesResponse>(),
         generator.subschema_for::<CallerResponse>(),
         generator.subschema_for::<CloseAgentRequest>(),
         generator.subschema_for::<CloseShellRequest>(),
-        generator.subschema_for::<CreateTaskRequest>(),
-        generator.subschema_for::<CreateTaskResponse>(),
         generator.subschema_for::<AnswerAttentionRequest>(),
         generator.subschema_for::<AnswerAttentionResponse>(),
         generator.subschema_for::<DismissAttentionRequest>(),
@@ -148,7 +145,6 @@ pub fn add_messages(generator: &mut SchemaGenerator) -> Result<Vec<String>, Stri
         generator.subschema_for::<EventStreamQuery>(),
         generator.subschema_for::<TypedEventFrame>(),
         generator.subschema_for::<TypedRecordedEvent>(),
-        generator.subschema_for::<FinishTaskRequest>(),
         generator.subschema_for::<FleetAgent>(),
         generator.subschema_for::<HealthResponse>(),
         generator.subschema_for::<HookAck>(),
@@ -194,8 +190,6 @@ pub fn add_messages(generator: &mut SchemaGenerator) -> Result<Vec<String>, Stri
         generator.subschema_for::<StopResponse>(),
         generator.subschema_for::<StreamClientFrame>(),
         generator.subschema_for::<StreamServerFrame>(),
-        generator.subschema_for::<TaskCommandResponse>(),
-        generator.subschema_for::<TaskDetail>(),
         generator.subschema_for::<FolderFiles>(),
         generator.subschema_for::<AgentChangesResponse>(),
         generator.subschema_for::<AgentToldResponse>(),
@@ -204,20 +198,34 @@ pub fn add_messages(generator: &mut SchemaGenerator) -> Result<Vec<String>, Stri
         generator.subschema_for::<RemoveWorktreeRequest>(),
         generator.subschema_for::<RemoveWorktreeResponse>(),
         generator.subschema_for::<UnlinkShellRequest>(),
-        generator.subschema_for::<ShellsThemeRequest>(),
-        generator.subschema_for::<ShellsThemeResponse>(),
+        generator.subschema_for::<ChooseThemeRequest>(),
+        generator.subschema_for::<PageLookRequest>(),
+        generator.subschema_for::<ThemeResponse>(),
         generator.subschema_for::<WaitMessagesRequest>(),
         generator.subschema_for::<WaitMessagesResponse>(),
         generator.subschema_for::<WaitRequest>(),
         generator.subschema_for::<WaitResponse>(),
     ];
+    let tasks = task_messages(generator);
     let views = view_messages(generator);
     add_definitions(generator);
-    names(&[messages.as_slice(), views.as_slice()].concat())
+    names(&[messages.as_slice(), tasks.as_slice(), views.as_slice()].concat())
+}
+
+/// Adds the tasks' messages.
+fn task_messages(generator: &mut SchemaGenerator) -> [Schema; 6] {
+    [
+        generator.subschema_for::<AddTaskNoteRequest>(),
+        generator.subschema_for::<CreateTaskRequest>(),
+        generator.subschema_for::<CreateTaskResponse>(),
+        generator.subschema_for::<FinishTaskRequest>(),
+        generator.subschema_for::<TaskCommandResponse>(),
+        generator.subschema_for::<TaskDetail>(),
+    ]
 }
 
 /// Adds the views' messages: each view's args and body, and the frames that carry them.
-fn view_messages(generator: &mut SchemaGenerator) -> [Schema; 21] {
+fn view_messages(generator: &mut SchemaGenerator) -> [Schema; 23] {
     [
         generator.subschema_for::<AgentArgs>(),
         generator.subschema_for::<AgentPage>(),
@@ -233,6 +241,8 @@ fn view_messages(generator: &mut SchemaGenerator) -> [Schema; 21] {
         generator.subschema_for::<RecentFoldersView>(),
         generator.subschema_for::<ShellArgs>(),
         generator.subschema_for::<ShellPage>(),
+        generator.subschema_for::<ThemeArgs>(),
+        generator.subschema_for::<ThemeView>(),
         generator.subschema_for::<ShellListArgs>(),
         generator.subschema_for::<ShellListView>(),
         generator.subschema_for::<NeedsYouArgs>(),
@@ -755,7 +765,8 @@ pub fn verdict(name: &str, body: &[u8]) -> Option<Result<serde_json::Value, Stri
         "ShellPrompt" => given(edge::<ShellPrompt>(body)),
         "ShellReport" => given(edge::<ShellReport>(body)),
         "SignalAgentRequest" => given(edge::<SignalAgentRequest>(body)),
-        "ShellsThemeRequest" => given(edge::<ShellsThemeRequest>(body)),
+        "ChooseThemeRequest" => given(edge::<ChooseThemeRequest>(body)),
+        "PageLookRequest" => given(edge::<PageLookRequest>(body)),
         "UnlinkShellRequest" => given(edge::<UnlinkShellRequest>(body)),
         "WaitMessagesRequest" => given(edge::<WaitMessagesRequest>(body)),
         "WaitRequest" => given(edge::<WaitRequest>(body)),

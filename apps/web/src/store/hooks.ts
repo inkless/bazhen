@@ -1,4 +1,4 @@
-import type { TuiTheme, ViewBody } from "@bazhen/protocol/web";
+import type { ViewBody } from "@bazhen/protocol/web";
 import {
   createContext,
   use,
@@ -18,13 +18,14 @@ import type { DockStore } from "./dock.ts";
 import type { Drafts } from "./drafts.ts";
 import type { PresetsStore } from "./presets.ts";
 import type { ShellTries } from "./shell-tries.ts";
+import type { ThemeChoice } from "./theme.ts";
 import { type Row, type Topic, type ViewRef, type ViewStores, topics } from "./views.ts";
 
 /**
  * What the subjects reach: the client, for actions, the views, for what they show, the connection,
  * for how the page stands with the daemon, the presets it has, when it sent each close, the actions
  * on shells, where the shells dock sits, what agents changed in the code, the comments on that, the
- * words half typed to agents, the terminal set this device starts programs in, and the log, for what they can't read.
+ * words half typed to agents, the theme, and the log, for what they can't read.
  */
 export interface Stores {
   readonly client: Client;
@@ -37,8 +38,7 @@ export interface Stores {
   readonly changes: ChangesStore;
   readonly comments: CommentsStore;
   readonly drafts: Drafts;
-  /** Null leaves it to the daemon. */
-  readonly startTheme: TuiTheme | null;
+  readonly theme: ThemeChoice;
   readonly log: (message: string, detail?: unknown) => void;
 }
 

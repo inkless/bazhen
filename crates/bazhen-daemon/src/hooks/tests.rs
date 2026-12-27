@@ -120,7 +120,6 @@ fn launch() -> LaunchAgentRequest {
         harness: HarnessId::ClaudeCode,
         cwd: "~/repo".to_owned(),
         project: None,
-        theme: None,
         cols: None,
         rows: None,
         name: None,
@@ -1475,7 +1474,6 @@ fn asks_the_waiter_of_a_fresh_relaunch_again_until_it_is_recorded() {
             let req = RelaunchAgentRequest {
                 idempotency_key: "r-1".to_owned(),
                 generation: 0,
-                theme: None,
                 fresh: Some(true),
                 launcher_digest: None,
             };
@@ -1716,7 +1714,6 @@ fn with_bob(f: &Fixture) -> AgentId {
             harness: HarnessId::ClaudeCode,
             cwd: "~/repo".to_owned(),
             project: None,
-            theme: None,
             cols: None,
             rows: None,
             name: Some(bazhen_protocol::names::AgentName::parse("Bob").unwrap()),

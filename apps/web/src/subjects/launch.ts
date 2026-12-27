@@ -9,7 +9,6 @@ import {
 import { useEffect, useMemo, useState } from "react";
 import { useStores } from "../store/hooks.ts";
 import { refusalOf } from "./refusal.ts";
-import { inTheme } from "./start-theme.ts";
 
 /** What the person chose for a new agent; what is left out is the daemon's to choose. */
 export type AgentLaunch = Pick<
@@ -46,18 +45,13 @@ export interface LaunchActions {
 }
 
 export function useLaunchActions(): LaunchActions {
-  const { client, startTheme } = useStores();
+  const { client } = useStores();
   return useMemo(() => {
     return {
       newKey: () => client.newKey(),
       launch: async ({ preset, ...asked }, key) => {
         const path = preset === undefined ? "/v1/agents" : `/v1/presets/${preset}/agents`;
-        const done = await client.act(
-          path,
-          { ...inTheme(startTheme), ...asked },
-          key,
-          LaunchAgentResponse,
-        );
+        const done = await client.act(path, asked, key, LaunchAgentResponse);
         return done.agentId;
       },
       nameOf: async (id) => {
@@ -65,7 +59,7 @@ export function useLaunchActions(): LaunchActions {
         return (await client.get(path, cardRead, { once: true })).name;
       },
     };
-  }, [client, startTheme]);
+  }, [client]);
 }
 
 /**

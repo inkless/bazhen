@@ -91,7 +91,8 @@ fn relaunches_a_lost_agent_on_a_new_terminal_on_its_session_with_mail_sent_while
         let lost = lost(&daemon, &launched)?;
         let mail = daemon.mail(&agent, "while-lost", "hello again")?;
         let asked = format!("{:.3}", jiff::Timestamp::now());
-        let status = relaunch(&daemon, &lost, "relaunch", json!({ "theme": "light" }))?;
+        daemon.choose_theme("light")?;
+        let status = relaunch(&daemon, &lost, "relaunch", json!({}))?;
         daemon.agent_running(&agent)?;
         let relaunched = daemon.shown_agent(&agent)?;
         // The resumed session shows the conversation it had before its terminal ended.

@@ -101,7 +101,6 @@ fn open(p: &Parsed, daemon: &Daemon) -> Step<String> {
             idempotency_key: key()?,
             linked_agent_id: linked.as_ref().map(|(id, _)| id.clone()),
             cwd,
-            theme: None,
             cols: None,
             rows: None,
         },

@@ -193,7 +193,6 @@ impl Daemon {
                 harness,
                 cwd: "~/repo".to_owned(),
                 project: None,
-                theme: None,
                 cols: None,
                 rows: None,
                 name: None,

@@ -30,7 +30,6 @@ fn starts(
         cwd: cwd.to_owned(),
         project: asked,
         name: None,
-        theme: None,
         cols: None,
         rows: None,
         compact_window_tokens: None,

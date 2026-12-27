@@ -712,6 +712,12 @@ impl Agents {
         self.deps.store.run(move |store| store.write(job)).await?
     }
 
+    /// The look terminals start in.
+    async fn look(&self) -> Result<TuiTheme, AgentError> {
+        let themed = self.deps.store.run(|store| store.reads().themed());
+        Ok(themed.await??.look)
+    }
+
     /// Waits until what `agent`'s ended program left running in its harness's server was ended, or
     /// the server took too long. One bound to no server has nothing there.
     async fn stopped(&self, agent: &AgentId) -> Result<(), AgentError> {
@@ -1212,6 +1218,7 @@ impl Agents {
                 return Err(err);
             }
         };
+        let look = self.look().await?;
         let launching = Launching {
             server,
             harness,
@@ -1223,7 +1230,7 @@ impl Agents {
             name: recorded.name,
             prompt: recorded.prompt,
             prompt_file: recorded.prompt_file,
-            theme: req.theme,
+            theme: Some(look),
             cols: req.cols,
             rows: req.rows,
             compact_window_tokens,
@@ -2179,7 +2186,6 @@ pub(crate) mod tests {
             harness: HarnessId::ClaudeCode,
             cwd: "~/repo".to_owned(),
             project: None,
-            theme: None,
             cols: None,
             rows: None,
             name: None,
@@ -2224,6 +2230,14 @@ pub(crate) mod tests {
                 .find(|file| file.starts_with(agent.as_str()))
                 .unwrap();
             std::fs::read_to_string(self.run.join("agents").join(file)).unwrap()
+        }
+
+        /// Has what starts from now on look as `look`.
+        pub(crate) fn looks(&self, look: TuiTheme) {
+            let looks = self
+                .store
+                .run(move |store| store.write(|w| Ok::<_, AppendError>(w.use_page_look(look)?)));
+            runtime().block_on(looks).unwrap().unwrap();
         }
 
         /// The agent's current terminal.
@@ -2740,24 +2754,17 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn hands_the_harness_the_theme_asked_for_and_records_the_one_its_tui_started_in() {
+    fn hands_the_harness_the_look_of_terminals_and_records_the_one_its_tui_started_in() {
         let stub = StubHarness::new(pull());
         let f = stubbed(&stub);
-        let answer = runtime()
-            .block_on(f.launch(LaunchAgentRequest {
-                theme: Some(TuiTheme::Light),
-                ..request("k-1")
-            }))
-            .unwrap();
+        f.looks(TuiTheme::Light);
+        let answer = runtime().block_on(f.launch(request("k-1"))).unwrap();
         assert_eq!(
             stub.launches.lock().unwrap()[0].theme,
             Some(TuiTheme::Light)
         );
         assert_eq!(f.last("agent.running")["theme"], "dark");
         assert_eq!(f.spec(&answer).theme, Some(TuiTheme::Dark));
-        // None asked, none recorded.
-        runtime().block_on(f.launch(request("k-2"))).unwrap();
-        assert_eq!(f.last("agent.running").get("theme"), None);
     }
 
     #[test]

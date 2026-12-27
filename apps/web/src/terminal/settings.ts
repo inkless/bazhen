@@ -1,4 +1,4 @@
-import { TuiTheme, parseJson } from "@bazhen/protocol/web";
+import { parseJson } from "@bazhen/protocol/web";
 import { misplaced } from "./key-json.ts";
 import { type KeyChanges, NO_CHANGES, brief, parseKeyChanges } from "./keymap.ts";
 
@@ -12,8 +12,6 @@ export const SETTINGS_KEYS = {
   fontFamily: "bazhen.fontFamily",
   /** The size of a terminal's text in px, a whole number. */
   fontSize: "bazhen.fontSize",
-  /** `"dark"` or `"light"`: the terminal set new agents and shells start in, apart from the page's. */
-  terminalTheme: "bazhen.terminalTheme",
 } as const;
 
 const FONT_FAMILY_MAX = 200;
@@ -43,8 +41,6 @@ export const BUILT_IN: TerminalSettings = {
 export interface DeviceSettings {
   readonly keys: KeyChanges;
   readonly terminal: TerminalSettings;
-  /** The terminal set to start programs in; null leaves it to the daemon. */
-  readonly startTheme: TuiTheme | null;
   /** Each stored value that can't be used, by its key, and why. */
   readonly problems: readonly string[];
 }
@@ -126,18 +122,10 @@ function readKeys(stored: string): Read<KeyChanges> {
   return parsed.ok ? { value: parsed.changes } : { why: parsed.error };
 }
 
-function readStartTheme(stored: string): Read<TuiTheme> {
-  const parsed = TuiTheme.safeParse(stored);
-  return parsed.success
-    ? { value: parsed.data }
-    : { why: `${JSON.stringify(brief(stored))} is not light or dark` };
-}
-
 const READERS = {
   keyMap: readKeys,
   fontFamily: readFontFamily,
   fontSize: readFontSize,
-  terminalTheme: readStartTheme,
 };
 
 /** Why `stored` can't be used for the setting `name`, or null where it can. */
@@ -164,7 +152,6 @@ export function loadSettings(storage: { read(key: string): string | null }): Dev
       fontFamily: read(SETTINGS_KEYS.fontFamily, readFontFamily, null),
       fontSize: read(SETTINGS_KEYS.fontSize, readFontSize, null),
     },
-    startTheme: read(SETTINGS_KEYS.terminalTheme, readStartTheme, null),
     problems,
   };
 }

@@ -54,8 +54,7 @@ use bazhen_protocol::programs::{
 };
 use bazhen_protocol::shells::{
     CloseShellRequest, OpenShellRequest, RenameShellRequest, RestartShellRequest,
-    ShellCommandResponse, ShellDecline, ShellPrompt, ShellReport, ShellsThemeRequest,
-    ShellsThemeResponse, UnlinkShellRequest,
+    ShellCommandResponse, ShellDecline, ShellPrompt, ShellReport, UnlinkShellRequest,
 };
 use bazhen_protocol::stream::{STREAM_FRAME_MAX_BYTES, StreamClientFrame, StreamServerFrame};
 use bazhen_protocol::tasks::{
@@ -66,13 +65,14 @@ use bazhen_protocol::terminals::TerminalScreen;
 use bazhen_protocol::text::{
     TASK_NOTE_MAX_BYTES, is_origin, is_plain_remote, quote_note, task_note_text,
 };
+use bazhen_protocol::theme::{ChooseThemeRequest, PageLookRequest, ThemeResponse};
 use bazhen_protocol::time::timestamp_ms;
 use bazhen_protocol::told::AgentToldResponse;
 use bazhen_protocol::views::{
     AgentArgs, AgentListArgs, AgentListView, AgentPage, ConfigArgs, ConfigView, KeysArgs, KeysView,
     NeedsYouArgs, NeedsYouView, ProgramsArgs, ProgramsView, RecentFoldersArgs, RecentFoldersView,
     ReopenNeedRequest, ReopenNeedResponse, ShellArgs, ShellListArgs, ShellListView, ShellPage,
-    ViewClientFrame, ViewResponse, ViewServerFrame,
+    ThemeArgs, ThemeView, ViewClientFrame, ViewResponse, ViewServerFrame,
 };
 use bazhen_protocol::waits::{AgentCondition, ShellCondition, WaitRequest, WaitResponse};
 use bazhen_protocol::wire;
@@ -501,10 +501,11 @@ const MESSAGES: &[(&str, RoundTrip)] = &[
     ("SendMessageResponse", round_trips::<SendMessageResponse>),
     ("ShellCommandResponse", round_trips::<ShellCommandResponse>),
     (
-        "ShellsThemeRequest",
-        round_trips_at_edge::<ShellsThemeRequest>,
+        "ChooseThemeRequest",
+        round_trips_at_edge::<ChooseThemeRequest>,
     ),
-    ("ShellsThemeResponse", round_trips::<ShellsThemeResponse>),
+    ("PageLookRequest", round_trips_at_edge::<PageLookRequest>),
+    ("ThemeResponse", round_trips::<ThemeResponse>),
     ("ShellDecline", round_trips_at_edge::<ShellDecline>),
     ("ShellPrompt", round_trips_at_edge::<ShellPrompt>),
     ("ShellReport", round_trips_at_edge::<ShellReport>),
@@ -541,6 +542,8 @@ const MESSAGES: &[(&str, RoundTrip)] = &[
     ("AgentListView", round_trips::<AgentListView>),
     ("KeysArgs", round_trips::<KeysArgs>),
     ("KeysView", round_trips::<KeysView>),
+    ("ThemeArgs", round_trips::<ThemeArgs>),
+    ("ThemeView", round_trips::<ThemeView>),
     ("ConfigArgs", round_trips::<ConfigArgs>),
     ("ConfigView", round_trips::<ConfigView>),
     ("ProgramsArgs", round_trips::<ProgramsArgs>),

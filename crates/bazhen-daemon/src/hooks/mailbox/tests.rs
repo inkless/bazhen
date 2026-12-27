@@ -113,7 +113,6 @@ fn fixture_on(deadlines: Deadlines, runtime: tokio::runtime::Runtime) -> Fixture
             harness: HarnessId::ClaudeCode,
             cwd: "~/repo".to_owned(),
             project: None,
-            theme: None,
             cols: None,
             rows: None,
             name: None,

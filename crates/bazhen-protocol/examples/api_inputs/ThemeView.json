@@ -1,0 +1,80 @@
+[
+  {
+    "name": "example 1",
+    "wire": {
+      "fields": {
+        "theme": "system",
+        "look": "light"
+      },
+      "lists": {}
+    }
+  },
+  {
+    "name": "example 2",
+    "wire": {
+      "fields": {
+        "theme": "light",
+        "look": "light"
+      },
+      "lists": {}
+    }
+  },
+  {
+    "name": "example 3",
+    "wire": {
+      "fields": {
+        "theme": "dark",
+        "look": "dark"
+      },
+      "lists": {}
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "wire": {
+      "fields": {
+        "theme": "system",
+        "look": "light",
+        "fieldFromANewerDaemon": {
+          "any": [1]
+        }
+      },
+      "lists": {},
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "example 2, with a field no version defines in each of its objects",
+    "wire": {
+      "fields": {
+        "theme": "light",
+        "look": "light",
+        "fieldFromANewerDaemon": {
+          "any": [1]
+        }
+      },
+      "lists": {},
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "example 3, with a field no version defines in each of its objects",
+    "wire": {
+      "fields": {
+        "theme": "dark",
+        "look": "dark",
+        "fieldFromANewerDaemon": {
+          "any": [1]
+        }
+      },
+      "lists": {},
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  }
+]
