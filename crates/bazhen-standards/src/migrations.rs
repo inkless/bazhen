@@ -5,7 +5,8 @@
 //! migration, its SQL and the code it runs are held to what they were at the branch's merge base
 //! with main, and the migrations file may hold nothing that could have Rust compile it other than
 //! as this rule reads it. Their tests are held as append-only: each store migration past the store
-//! golden, and each layer migration, adds its upgrade test there, and a shipped test never changes.
+//! golden, and each layer migration, adds its upgrade test there, and a shipped test never changes,
+//! but for the body of one in `REOPENED`, until the migration that made it impossible ships.
 //! A layer's file is narrower than the store's: it takes `Migration` from `bazhen_store`, defines
 //! `MIGRATIONS` alone, and writes each entry out whole, with no code to run. No product code but
 //! the store's and those files builds or renames a `Migration`, so a migration can't ship from a
@@ -31,7 +32,40 @@ struct Home {
     /// The crate's directory.
     krate: &'static str,
     kind: Kind,
+    /// Its shipped tests whose body may differ from main's.
+    reopened: &'static [Reopened],
 }
+
+/// A shipped test a later migration made impossible as it was written, as one that opens a store
+/// through every migration to look at what an early one left. Until that migration is on main the
+/// branch may change the test's body, to open the store through the migration the test is about;
+/// then main's test is the changed one, held token for token as any other, so an entry left here
+/// lets nothing through.
+#[derive(Debug, Clone, Copy)]
+struct Reopened {
+    test: &'static str,
+    /// The migration that made it impossible.
+    by: &'static str,
+    /// What of the test that migration broke.
+    why: &'static str,
+}
+
+/// Where a line of `REOPENED` is written.
+const REOPENED_FILE: &str = "crates/bazhen-standards/src/migrations.rs";
+
+/// The store's shipped tests whose body may differ from main's. A line here goes to the reviewer.
+const REOPENED: &[Reopened] = &[
+    Reopened {
+        test: "keeps_who_confirmed_a_program_as_the_device_was_named_then",
+        by: "2026-12-27-device-keys",
+        why: "it writes a device's token_hash and secure, columns that migration drops",
+    },
+    Reopened {
+        test: "keeps_where_each_device_paired_from_and_no_notice_of_a_pairing",
+        by: "2026-12-27-device-keys",
+        why: "it expects devices paired by a cookie not to be revoked, as that migration does",
+    },
+];
 
 /// Where a home's `Migration` is defined, and so what its migrations file may hold.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -48,6 +82,7 @@ enum Kind {
 const STORE: Home = Home {
     krate: "crates/bazhen-store",
     kind: Kind::Store,
+    reopened: REOPENED,
 };
 
 /// Every home of migrations this rule holds: the store's, then each layer's. A layer joins with a
@@ -60,6 +95,7 @@ impl Home {
         Self {
             krate,
             kind: Kind::Layer,
+            reopened: &[],
         }
     }
 
@@ -1431,11 +1467,61 @@ fn appended_names(item: &syn::Item) -> Option<Vec<String>> {
         .then_some(names)
 }
 
+/// All of a `fn` but its body, or `None` for another item.
+fn test_head(item: &syn::Item) -> Option<TokenStream> {
+    let syn::Item::Fn(test) = item else {
+        return None;
+    };
+    let mut head = TokenStream::new();
+    for attr in &test.attrs {
+        attr.to_tokens(&mut head);
+    }
+    test.vis.to_tokens(&mut head);
+    test.sig.to_tokens(&mut head);
+    Some(head)
+}
+
+fn is_reopened(item: &syn::Item, reopened: &[&Reopened]) -> bool {
+    matches!(item, syn::Item::Fn(test) if reopened.iter().any(|r| is(&test.sig.ident, r.test)))
+}
+
+/// Each line of `home`'s `reopened` that names no test main has, or a migration `names`, the
+/// branch's list, hasn't.
+fn reopened_failures(home: Home, base: &dyn Tree, names: &[String]) -> Vec<Finding> {
+    if home.reopened.is_empty() {
+        return Vec::new();
+    }
+    let shipped = tests_in(home, base).map_or_else(|_| Vec::new(), |file| file.items);
+    let mut out = Vec::new();
+    for line in home.reopened {
+        let mut refuse = |why: &str| {
+            out.push(Finding::new(
+                "migrations.reopened",
+                REOPENED_FILE,
+                format!("reopens {}, as {}, but {why}.", line.test, line.why),
+            ));
+        };
+        if !shipped.iter().any(|item| is_reopened(item, &[line])) {
+            refuse("main has no such test");
+        }
+        if !names.iter().any(|name| name == line.by) {
+            refuse(&format!("{} isn't listed", line.by));
+        }
+    }
+    out
+}
+
 /// Whether the branch's tests of `home`'s migrations keep main's: main's inner attributes, and
 /// main's items as its first, in order, each compared compacted, so a reflow or a comment passes.
-/// An item after them is one of `APPENDED`, binding no name main's items use, as one could change
+/// Of a test in `reopened` the body may differ, and nothing else of it. An item after them is one
+/// of `APPENDED`, binding no name main's items use, or those tests' new bodies, as one could change
 /// what a shipped test resolves that name to.
-fn shipped_test_failures(home: Home, base: &dyn Tree, now: &dyn Tree) -> Vec<Finding> {
+fn shipped_test_failures(
+    home: Home,
+    base: &dyn Tree,
+    now: &dyn Tree,
+    reopened: &[&Reopened],
+) -> Vec<Finding> {
     let tests = home.tests();
     let finding = |message: String| Finding::new("migrations.shipped-test", &tests, message);
     let before = match tests_in(home, base) {
@@ -1469,11 +1555,11 @@ fn shipped_test_failures(home: Home, base: &dyn Tree, now: &dyn Tree) -> Vec<Fin
         ));
     }
     let shipped = before.items.len();
-    let changed = before
-        .items
-        .iter()
-        .zip(&now.items)
-        .position(|(b, n)| compacted(b.to_token_stream()) != compacted(n.to_token_stream()));
+    let changed = before.items.iter().zip(&now.items).position(|(b, n)| {
+        compacted(b.to_token_stream()) != compacted(n.to_token_stream())
+            && !(is_reopened(b, reopened)
+                && test_head(b).map(compacted) == test_head(n).map(compacted))
+    });
     if let Some(at) = changed.or((now.items.len() < shipped).then_some(now.items.len())) {
         let what = match before.items.get(at) {
             Some(syn::Item::Fn(test)) => test.sig.ident.to_string(),
@@ -1488,6 +1574,7 @@ fn shipped_test_failures(home: Home, base: &dyn Tree, now: &dyn Tree) -> Vec<Fin
     let used: BTreeSet<String> = before
         .items
         .iter()
+        .chain(now.items.iter().take(shipped))
         .flat_map(|item| {
             let toks = flatten(item.to_token_stream());
             let mut names = identifiers(&toks);
@@ -1574,6 +1661,40 @@ fn numbered_history_failures(
     Vec::new()
 }
 
+/// Each file main has in `home`'s migrations directory that the branch edited or removed, its tests
+/// as `shipped_test_failures` holds them, with `before` the migrations main lists.
+fn file_history_failures(
+    home: Home,
+    base: &dyn Tree,
+    now: &dyn Tree,
+    before: &[String],
+) -> Vec<Finding> {
+    let mut out = Vec::new();
+    let reopened: Vec<&Reopened> = home
+        .reopened
+        .iter()
+        .filter(|line| !before.iter().any(|name| name == line.by))
+        .collect();
+    let (dir, tests) = (format!("{}/", home.dir()), home.tests());
+    for (path, change) in changes(base, now, |path| path.starts_with(&dir)) {
+        let what = match change {
+            Change::Added => continue,
+            Change::Edited if path == tests => {
+                out.extend(shipped_test_failures(home, base, now, &reopened));
+                continue;
+            }
+            Change::Removed => "removed",
+            Change::Edited => "edited",
+        };
+        out.push(Finding::new(
+            "migrations.history",
+            path,
+            format!("{what} after it was on main. {SHIPPED}"),
+        ));
+    }
+    out
+}
+
 /// Whether the branch changed what main shipped of `home`, held against `base`, the tree at the
 /// merge base: a migration's file, its place in `MIGRATIONS`, its entry, the code it runs, or the
 /// store's `NUMBERED_MIGRATIONS`. Any file in its migrations directory the base has is held byte
@@ -1630,23 +1751,8 @@ fn history_failures(
             shipped,
         ));
     }
-    let (dir, tests) = (format!("{}/", home.dir()), home.tests());
-    for (path, change) in changes(base, now, |path| path.starts_with(&dir)) {
-        let what = match change {
-            Change::Added => continue,
-            Change::Edited if path == tests => {
-                out.extend(shipped_test_failures(home, base, now));
-                continue;
-            }
-            Change::Removed => "removed",
-            Change::Edited => "edited",
-        };
-        out.push(Finding::new(
-            "migrations.history",
-            path,
-            format!("{what} after it was on main. {SHIPPED}"),
-        ));
-    }
+    out.extend(reopened_failures(home, base, &listed.names()));
+    out.extend(file_history_failures(home, base, now, &before));
     let names = listed.names();
     let gone: Vec<&str> = before
         .iter()

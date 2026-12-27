@@ -655,11 +655,15 @@ fn keeps_who_confirmed_a_program_as_the_device_was_named_then() {
     crate::fixture::upgrades_through("2026-12-24-program-confirmations");
     let dir = crate::testing::TempDir::new("program-confirmations");
     let path = dir.db("bazhen.db");
-    drop(crate::Store::open(&path).unwrap());
+    let at = MIGRATIONS
+        .iter()
+        .position(|m| m.name == "2026-12-24-program-confirmations")
+        .unwrap();
+    drop(crate::Store::open_with(&path, MIGRATIONS.get(..=at).unwrap()).unwrap());
     let db = Connection::open(&path).unwrap();
     db.execute_batch(
-        "INSERT INTO devices (id, name, kind, here, paired_at, last_seen_at)
-           VALUES ('dev_1', 'Phone', 'browser', 0, 't1', 't1');
+        "INSERT INTO devices (id, name, token_hash, paired_at, last_seen_at, secure)
+           VALUES ('dev_1', 'Phone', 'h', 't1', 't1', 1);
          INSERT INTO program_confirmations (name, file, time_limit_seconds, sha256, text, at,
            device_id, device_name, device_paired_at)
            VALUES ('notify', '/f', 10, 's', 'x', 't2', 'dev_1', 'Phone', 't1');
