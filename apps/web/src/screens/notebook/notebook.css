@@ -4,6 +4,10 @@
   text-decoration: none;
 }
 
+.notebook-task-title {
+  color: var(--color-text);
+}
+
 .notebook-task:hover {
   text-decoration: underline;
 }

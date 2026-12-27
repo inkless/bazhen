@@ -139,7 +139,7 @@ describe("NotebookScreen", () => {
     const { files, links } = await open();
     expect(files("LK-214")).toEqual(["handoff.md", "timings.html", "merge-rules.md"]);
     expect(links("LK-214")).toEqual([
-      ["LK-214", "/tasks/LK-214"],
+      ["LK-214 Keep both when the same paragraph changed on two devices", "/tasks/LK-214"],
       ["All 20 files", "/notebook/projects/larkspur/tasks/LK-214/handoff.md"],
     ]);
   });

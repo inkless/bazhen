@@ -152,7 +152,7 @@ describe("TasksScreen", () => {
     act(() => backlog()?.click());
     expect(seen()).toEqual(["fern", "Hide the backlog"]);
     draw(null);
-    expect(element.querySelector(".task-board")).toBeNull();
+    expect(element.querySelector(".list-page")).toBeNull();
     draw(SCREEN);
     send();
     expect(seen()).toEqual(["fern", "Hide the backlog"]);

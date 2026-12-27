@@ -140,12 +140,15 @@ function FolderCard({ folder, picked, now, found: hits }: FolderCardProps) {
           {task === null ? (
             name
           ) : (
-            <>
-              <RouteLink to={taskRoute(task.id, task.shortId ?? null)} className="notebook-task">
-                {id ?? name}
-              </RouteLink>
-              {id !== null && ` ${name}`}
-            </>
+            <RouteLink to={taskRoute(task.id, task.shortId ?? null)} className="notebook-task">
+              {id === null ? (
+                name
+              ) : (
+                <>
+                  {id} <span className="notebook-task-title">{name}</span>
+                </>
+              )}
+            </RouteLink>
           )}
         </>
       }
