@@ -8,7 +8,7 @@ use std::time::{Duration, SystemTime};
 
 use bazhen_protocol::folders::FolderFiles;
 use bazhen_protocol::tasks::TaskDetail;
-use bazhen_work::{Notebook, NotebookFile};
+use bazhen_work::{Notebook, NotebookFile, Search, SearchPart};
 
 use crate::support::{Daemon, Reply, Res, UP, wait_within};
 
@@ -314,6 +314,46 @@ fn lists_the_whole_notebook_to_the_human_alone_at_addresses_that_open_those_very
         ]
     );
     assert_eq!((listed.more, refused.status), (false, 403));
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn finds_a_folder_by_what_its_file_says_for_the_human_alone_at_an_address_that_opens_it() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let (daemon, root) = serving(0o755).unwrap();
+    let page = "<h2>The bar</h2><p>Its <b>reload</b> button.</p>";
+    fs::write(root.join("notes/bar.html"), page).unwrap();
+    let run = || -> Res<_> {
+        let path = "/v1/search?find=reload%20button";
+        let found: Search = get(&daemon, path)?.json()?;
+        let result = found.results.first().ok_or("nothing found")?;
+        let hit = result.hit.as_ref().ok_or("no place")?;
+        let file = hit.file.as_ref().ok_or("no file")?;
+        let opened = get(&daemon, &format!("/v1/files/{}", file.address))?;
+        let agent = daemon.started("task", "claude-code", "worker")?;
+        let token = daemon.token_of(agent.id())?;
+        let as_agent = [("bazhen-agent-token", token.as_str())];
+        let refused = daemon.call_with("GET", path, &as_agent, None::<&()>)?;
+        Ok((
+            (result.part, hit.under.clone(), hit.line.clone()),
+            (found.results.len(), found.left_out, found.out_of_time),
+            opened.text(),
+            refused.status,
+        ))
+    };
+    assert_eq!(
+        daemon.explained(run()).unwrap(),
+        (
+            (
+                SearchPart::Text,
+                Some("The bar".to_owned()),
+                Some("Its reload button.".to_owned())
+            ),
+            (1, 0, false),
+            page.to_owned(),
+            403,
+        )
+    );
 }
 
 /// The folders beside `notes/`'s files that hold a copy with `text` in it.

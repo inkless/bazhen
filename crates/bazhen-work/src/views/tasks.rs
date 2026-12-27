@@ -300,9 +300,14 @@ fn outcome_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
 
 /// When `id` was minted, which is when what it names was made: the milliseconds a `UUIDv7` starts
 /// with. None for one past what a timestamp holds.
-pub(super) fn minted_at<K: Kind>(id: &Id<K>) -> Option<String> {
+pub(crate) fn minted_at<K: Kind>(id: &Id<K>) -> Option<String> {
     let (_, body) = id.as_str().split_once('_')?;
-    let ms = i64::from_str_radix(body.get(..12)?, 16).ok()?;
+    in_millis(body.get(..12)?)
+}
+
+/// The time `hex` milliseconds are. None past what a timestamp holds.
+pub(crate) fn in_millis(hex: &str) -> Option<String> {
+    let ms = i64::from_str_radix(hex, 16).ok()?;
     let at = jiff::Timestamp::from_millisecond(ms).ok()?;
     Some(format!("{at:.3}"))
 }

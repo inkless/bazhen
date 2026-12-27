@@ -1,0 +1,317 @@
+{
+  "$id": "Search",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "counts": {
+      "properties": {
+        "apart": {
+          "format": "uint64",
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "fileName": {
+          "format": "uint64",
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "heading": {
+          "format": "uint64",
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "name": {
+          "format": "uint64",
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "number": {
+          "format": "uint64",
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "text": {
+          "format": "uint64",
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "number",
+        "name",
+        "heading",
+        "text",
+        "apart",
+        "fileName"
+      ],
+      "type": "object"
+    },
+    "elsewhere": {
+      "items": {
+        "properties": {
+          "count": {
+            "format": "uint64",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "project": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "project",
+          "count"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "leftOut": {
+      "format": "uint64",
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "more": {
+      "type": "boolean"
+    },
+    "next": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "outOfTime": {
+      "type": "boolean"
+    },
+    "results": {
+      "items": {
+        "properties": {
+          "at": {
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "below": {
+            "type": "string"
+          },
+          "fileCount": {
+            "format": "uint64",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "files": {
+            "items": {
+              "properties": {
+                "address": {
+                  "type": "string"
+                },
+                "kept": {
+                  "type": "boolean"
+                },
+                "modifiedAt": {
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                  "type": "string"
+                },
+                "path": {
+                  "type": "string"
+                },
+                "says": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "path",
+                "address",
+                "modifiedAt",
+                "kept",
+                "says"
+              ],
+              "type": "object"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "hit": {
+            "anyOf": [
+              {
+                "properties": {
+                  "file": {
+                    "anyOf": [
+                      {
+                        "properties": {
+                          "address": {
+                            "type": "string"
+                          },
+                          "kept": {
+                            "type": "boolean"
+                          },
+                          "modifiedAt": {
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                            "type": "string"
+                          },
+                          "path": {
+                            "type": "string"
+                          },
+                          "says": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "address",
+                          "modifiedAt",
+                          "kept",
+                          "says"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "line": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "under": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "file",
+                  "under",
+                  "line"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pages": {
+            "format": "uint64",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "part": {
+            "enum": [
+              "number",
+              "name",
+              "heading",
+              "text",
+              "apart",
+              "fileName"
+            ],
+            "type": "string"
+          },
+          "places": {
+            "format": "uint64",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "project": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "task": {
+            "anyOf": [
+              {
+                "properties": {
+                  "id": {
+                    "pattern": "^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
+                    "type": "string"
+                  },
+                  "shortId": {
+                    "pattern": "^[A-Z]{1,4}-[1-9][0-9]{0,8}$",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "stands": {
+                    "enum": [
+                      "held",
+                      "available",
+                      "put_off",
+                      "done",
+                      "cancelled"
+                    ],
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "shortId",
+                  "title",
+                  "stands"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "task",
+          "project",
+          "below",
+          "at",
+          "part",
+          "hit",
+          "places",
+          "pages",
+          "files",
+          "fileCount"
+        ],
+        "type": "object"
+      },
+      "maxItems": 100,
+      "type": "array"
+    }
+  },
+  "required": [
+    "results",
+    "counts",
+    "elsewhere",
+    "leftOut",
+    "more",
+    "outOfTime",
+    "next"
+  ],
+  "type": "object"
+}

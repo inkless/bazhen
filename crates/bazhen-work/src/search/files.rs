@@ -1,0 +1,676 @@
+//! The search itself: the folders there are, each file of them read once, and what they have put in
+//! order.
+
+use std::collections::{BTreeMap, HashMap};
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use bazhen_daemon::layer::{FileReader, Folders, Words};
+use bazhen_protocol::folders::FolderFile;
+use bazhen_protocol::ids::kind;
+use bazhen_protocol::short_ids::Named;
+use bazhen_work_config::Snapshot;
+
+use super::page::Form;
+use super::rank::{Place, Seen, seen};
+use super::store::{Known, Task};
+use super::words::{folded, shortened, start};
+use super::{
+    Bounds, FileKind, SEARCH_FILES_SHOWN, SEARCH_LINE_MAX_CHARS, SEARCH_PAGE, Search, SearchCounts,
+    SearchElsewhere, SearchFile, SearchHit, SearchPart, SearchResult, SearchTask, Wanted,
+};
+use crate::notebook::{TOLD, below_project, in_task, whole};
+
+/// A task or a folder, with the files of it that are looked in.
+struct Thing {
+    task: Option<Task>,
+    project: Option<String>,
+    below: String,
+    /// The path of its folder in the notebook; empty for a task with none.
+    dir: PathBuf,
+    files: Vec<Listed>,
+}
+
+struct Listed {
+    file: FolderFile,
+    /// Its path in the notebook.
+    at: PathBuf,
+    form: Form,
+}
+
+/// What is read for the words: a task's brief, or a file, each by its place in the lists.
+#[derive(Clone, Copy)]
+enum Job {
+    Brief(usize),
+    File(usize, usize),
+}
+
+/// What of a thing has the words: its task's brief, or a file by its place in the list.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Spot {
+    Brief,
+    File(usize),
+}
+
+/// Where the words were seen, in which thing and what of it.
+struct Sight {
+    thing: usize,
+    spot: Spot,
+    seen: Seen,
+}
+
+/// A thing found.
+struct Found {
+    place: Place,
+    thing: usize,
+    hit: Option<(Spot, Option<Seen>)>,
+    places: u64,
+    pages: u64,
+}
+
+impl FileKind {
+    fn has(self, form: Form) -> bool {
+        self == match form {
+            Form::Web => Self::Web,
+            Form::Picture => Self::Picture,
+            Form::Notes | Form::Plain | Form::Other => Self::Text,
+        }
+    }
+}
+
+/// What is `wanted` of the notebook and of the tasks `known`, read within `bounds` for as long as
+/// `goes_on` says so.
+///
+/// # Errors
+///
+/// The disk's own, but for one file's: that one is left out.
+pub(super) fn found(
+    folders: &Folders,
+    now: &Snapshot,
+    known: Known,
+    wanted: &Wanted,
+    bounds: Bounds,
+    goes_on: &(dyn Fn() -> bool + Sync),
+) -> std::io::Result<Search> {
+    let listed = folders.everything_within(bounds.listed, |dir| whole(now, dir), &TOLD, goes_on)?;
+    let mut out_of_time = listed.more && !goes_on();
+    let more = listed.more || listed.folders.iter().any(|(_, files)| files.more);
+    let mut things = things(listed.folders, known);
+    things.retain_mut(|thing| thing.narrow(wanted));
+    let reader = folders.reader()?;
+    let (mut found, left_out) = if wanted.words.words.is_empty() {
+        things.retain(|thing| thing.is_in(wanted));
+        (all(&things, wanted), 0)
+    } else {
+        let looked = sights(&things, wanted, reader.as_ref(), bounds, goes_on);
+        out_of_time |= looked.unread > 0;
+        let left_out = looked.unread + looked.closed;
+        (ranked(&things, wanted, looked.sights), left_out)
+    };
+    found.sort_unstable_by(|a, b| a.place.cmp(&b.place));
+    let elsewhere = elsewhere(&things, wanted, &found);
+    found.retain(|found| {
+        things
+            .get(found.thing)
+            .is_some_and(|thing| thing.is_in(wanted))
+    });
+    let mut counts = SearchCounts::default();
+    for found in &found {
+        *counts.of(found.place.part) += 1;
+    }
+    if let Some(after) = &wanted.after {
+        found.retain(|found| found.place > *after);
+    }
+    let next = (found.len() > SEARCH_PAGE)
+        .then(|| found.get(SEARCH_PAGE - 1))
+        .flatten()
+        .map(|last| serde_json::to_string(&last.place))
+        .transpose()?;
+    found.truncate(SEARCH_PAGE);
+    let titles = titles(&things, wanted, &found, reader.as_ref(), bounds, goes_on);
+    let results = (found.into_iter())
+        .filter_map(|found| Some(shown(things.get(found.thing)?, found, wanted, &titles)))
+        .collect();
+    Ok(Search {
+        results,
+        counts,
+        elsewhere,
+        left_out,
+        more,
+        out_of_time,
+        next,
+    })
+}
+
+impl SearchCounts {
+    const fn of(&mut self, part: SearchPart) -> &mut u64 {
+        match part {
+            SearchPart::Number => &mut self.number,
+            SearchPart::Name => &mut self.name,
+            SearchPart::Heading => &mut self.heading,
+            SearchPart::Text => &mut self.text,
+            SearchPart::Apart => &mut self.apart,
+            SearchPart::FileName => &mut self.file_name,
+        }
+    }
+}
+
+/// Each task and each folder of none, those with files first, in the order the folders were listed.
+fn things(
+    folders: Vec<(PathBuf, bazhen_protocol::folders::FolderFiles)>,
+    known: Known,
+) -> Vec<Thing> {
+    let Known { tasks, projects } = known;
+    let mut by_name: HashMap<String, usize> = HashMap::new();
+    for (at, task) in tasks.iter().enumerate() {
+        by_name.insert(Named::<kind::Task>::Long(task.id.clone()).to_string(), at);
+        if let Some(short) = &task.short_id {
+            by_name.insert(short.to_string(), at);
+        }
+    }
+    let mut tasks: Vec<Option<Task>> = tasks.into_iter().map(Some).collect();
+    let mut things: Vec<Thing> = Vec::new();
+    // Where a task's thing is, should it have a second folder.
+    let mut placed: HashMap<usize, usize> = HashMap::new();
+    for (dir, files) in folders {
+        let files = files.files.into_iter().map(|file| Listed {
+            at: dir.join(&file.path),
+            form: Form::of(&file.path),
+            file,
+        });
+        let of = in_task(&dir)
+            .filter(|(_, within)| within.as_os_str().is_empty())
+            .and_then(|(named, _)| by_name.get(&named.to_string()).copied());
+        let first = of.and_then(|of| things.get_mut(*placed.get(&of)?));
+        if let Some(thing) = first {
+            thing.files.extend(files);
+            continue;
+        }
+        let task = of.and_then(|of| {
+            placed.insert(of, things.len());
+            tasks.get_mut(of)?.take()
+        });
+        let (project, below) = below_project(&dir);
+        let project = project.map(|folder| projects.get(&folder).cloned().unwrap_or(folder));
+        things.push(Thing {
+            project: task.as_ref().map_or(project, |task| task.project.clone()),
+            task,
+            below: below.to_string_lossy().into_owned(),
+            files: files.collect(),
+            dir,
+        });
+    }
+    things.extend(tasks.into_iter().flatten().map(|task| Thing {
+        project: task.project.clone(),
+        task: Some(task),
+        below: String::new(),
+        dir: PathBuf::new(),
+        files: Vec::new(),
+    }));
+    things
+}
+
+impl Thing {
+    /// Leaves the files of it that are wanted, and answers whether it is.
+    fn narrow(&mut self, wanted: &Wanted) -> bool {
+        if (wanted.tasks || wanted.state.is_some()) && self.task.is_none() {
+            return false;
+        }
+        let task = self.task.as_ref();
+        if wanted
+            .state
+            .is_some_and(|state| task.is_none_or(|task| task.stands != state))
+        {
+            return false;
+        }
+        if wanted.tasks && !wanted.in_time(task.and_then(|task| task.at.as_deref())) {
+            return false;
+        }
+        let narrows = wanted.kind.is_some() || (!wanted.tasks && wanted.is_timed());
+        self.files.retain(|listed| {
+            wanted.kind.is_none_or(|kind| kind.has(listed.form))
+                && (wanted.tasks || wanted.in_time(Some(&listed.file.modified_at)))
+        });
+        !self.files.is_empty() || (self.task.is_some() && !narrows)
+    }
+
+    /// Whether it is in the project wanted.
+    fn is_in(&self, wanted: &Wanted) -> bool {
+        wanted.project.as_deref().is_none_or(|wanted| {
+            let own = self.project.as_deref().unwrap_or_default();
+            crate::store::projects::name_key(own) == crate::store::projects::name_key(wanted)
+        })
+    }
+
+    /// What it is called, for the words to be found in: the task's number and title, or the folder's
+    /// path in its project, whose own folder goes by the project's name.
+    fn name(&self) -> String {
+        if let Some(task) = &self.task {
+            let short = task.short_id.as_ref().map(ToString::to_string);
+            return folded(&format!("{} {}", short.unwrap_or_default(), task.title));
+        }
+        let project = || self.project.as_deref().unwrap_or_default();
+        folded(if self.below.is_empty() {
+            project()
+        } else {
+            &self.below
+        })
+    }
+
+    /// Whether `find`, folded, is its task's number or id.
+    fn is_numbered(&self, find: &str) -> bool {
+        self.task.as_ref().is_some_and(|task| {
+            let short = task.short_id.as_ref();
+            task.id.as_str() == find
+                || short.is_some_and(|short| {
+                    folded(&short.to_string()) == find || short.number().to_string() == find
+                })
+        })
+    }
+
+    fn key(&self) -> String {
+        let task = self.task.as_ref().map(|task| task.id.as_str().to_owned());
+        task.unwrap_or_else(|| self.dir.to_string_lossy().into_owned())
+    }
+
+    /// When what is at `spot` is from: when the file was written, or the brief's task made, or for no
+    /// spot the newest of its files, or its task's own time. Where only tasks are wanted, always the
+    /// task's.
+    fn at(&self, wanted: &Wanted, spot: Option<Spot>) -> String {
+        let task = self.task.as_ref();
+        let own = || task.and_then(|task| task.at.clone());
+        let at = match spot {
+            _ if wanted.tasks => own(),
+            Some(Spot::File(file)) => self
+                .files
+                .get(file)
+                .map(|listed| listed.file.modified_at.clone()),
+            Some(Spot::Brief) => task.and_then(|task| task.made_at.clone()),
+            None => {
+                let times = self.files.iter().map(|listed| &listed.file.modified_at);
+                times.max().cloned().or_else(own)
+            }
+        };
+        at.unwrap_or_default()
+    }
+}
+
+/// Every thing that was written in, or every task where only they are wanted, the newest first.
+fn all(things: &[Thing], wanted: &Wanted) -> Vec<Found> {
+    let things = things.iter().enumerate();
+    things
+        .filter(|(_, thing)| wanted.tasks || !thing.files.is_empty())
+        .map(|(at, thing)| Found {
+            place: Place {
+                part: SearchPart::Text,
+                together: false,
+                at: thing.at(wanted, None),
+                key: thing.key(),
+            },
+            thing: at,
+            hit: None,
+            places: 0,
+            pages: 0,
+        })
+        .collect()
+}
+
+/// What came of looking for the words.
+struct Looked {
+    sights: Vec<Sight>,
+    /// How many briefs and files weren't come to in time.
+    unread: u64,
+    /// How many files were too large, or closed to the daemon.
+    closed: u64,
+}
+
+/// Every place that has the words.
+fn sights(
+    things: &[Thing],
+    wanted: &Wanted,
+    reader: Option<&FileReader>,
+    bounds: Bounds,
+    goes_on: &(dyn Fn() -> bool + Sync),
+) -> Looked {
+    let narrows = wanted.kind.is_some() || (!wanted.tasks && wanted.is_timed());
+    let briefs = (0..things.len()).filter(|_| !narrows).map(Job::Brief);
+    let files = things.iter().enumerate().flat_map(|(thing, of)| {
+        let files = of.files.iter().enumerate();
+        files
+            .filter(|(_, listed)| listed.form.is_read())
+            .map(move |(file, _)| Job::File(thing, file))
+    });
+    let jobs: Vec<Job> = briefs.chain(files).collect();
+    let look = |job: &Job| match *job {
+        Job::Brief(thing) => {
+            let brief = &things.get(thing)?.task.as_ref()?.brief;
+            let seen = seen(&Form::Notes.page(brief), &wanted.words)?;
+            Some(Ok(Sight {
+                thing,
+                spot: Spot::Brief,
+                seen,
+            }))
+        }
+        Job::File(thing, file) => {
+            let listed = things.get(thing)?.files.get(file)?;
+            let text = match reader?.words(&listed.at, bounds.file) {
+                Ok(Words::Text(text)) => text,
+                Ok(Words::Other) => return None,
+                Err(err) if err.kind() == std::io::ErrorKind::NotFound => return None,
+                Ok(Words::TooLarge) | Err(_) => return Some(Err(())),
+            };
+            if !listed.form.may_have(&text, &wanted.words) {
+                return None;
+            }
+            let seen = seen(&listed.form.page(&text), &wanted.words)?;
+            Some(Ok(Sight {
+                thing,
+                spot: Spot::File(file),
+                seen,
+            }))
+        }
+    };
+    let (looked, unread) = each(&jobs, bounds.readers, goes_on, look);
+    let (mut sights, mut closed) = (Vec::new(), 0);
+    for look in looked {
+        match look {
+            Ok(sight) => sights.push(sight),
+            Err(()) => closed += 1,
+        }
+    }
+    Looked {
+        sights,
+        unread,
+        closed,
+    }
+}
+
+/// What `look` answers for each of `jobs`, in no order, `readers` of them looked at at once, and how
+/// many weren't come to while `goes_on`.
+fn each<J: Sync, T: Send>(
+    jobs: &[J],
+    readers: usize,
+    goes_on: &(dyn Fn() -> bool + Sync),
+    look: impl Fn(&J) -> Option<T> + Sync,
+) -> (Vec<T>, u64) {
+    let (next, done) = (AtomicUsize::new(0), AtomicUsize::new(0));
+    let looked = Mutex::new(Vec::new());
+    let read = || {
+        let mut own = Vec::new();
+        while goes_on() {
+            let Some(job) = jobs.get(next.fetch_add(1, Ordering::Relaxed)) else {
+                break;
+            };
+            own.extend(look(job));
+            done.fetch_add(1, Ordering::Relaxed);
+        }
+        if let Ok(mut looked) = looked.lock() {
+            looked.append(&mut own);
+        }
+    };
+    std::thread::scope(|scope| {
+        // Where the system gives no more threads, this one reads alone.
+        for _ in 1..readers {
+            if std::thread::Builder::new()
+                .name("search".to_owned())
+                .spawn_scoped(scope, read)
+                .is_err()
+            {
+                break;
+            }
+        }
+        read();
+    });
+    let unread = jobs.len().saturating_sub(done.into_inner());
+    (
+        looked.into_inner().unwrap_or_default(),
+        u64::try_from(unread).unwrap_or(u64::MAX),
+    )
+}
+
+/// Each thing that has the words, by the best place it has them in.
+fn ranked(things: &[Thing], wanted: &Wanted, sights: Vec<Sight>) -> Vec<Found> {
+    let mut of: Vec<Vec<Sight>> = things.iter().map(|_| Vec::new()).collect();
+    for sight in sights {
+        if let Some(of) = of.get_mut(sight.thing) {
+            of.push(sight);
+        }
+    }
+    let things = things.iter().enumerate().zip(of);
+    things
+        .filter_map(|((at, thing), sights)| ranked_one(at, thing, wanted, sights))
+        .collect()
+}
+
+fn ranked_one(at: usize, thing: &Thing, wanted: &Wanted, sights: Vec<Sight>) -> Option<Found> {
+    let words = &wanted.words;
+    let name = thing.name();
+    let missing = words.missing(&name);
+    let key = thing.key();
+    let place = |part, together, spot| Place {
+        part,
+        together,
+        at: thing.at(wanted, spot),
+        key: key.clone(),
+    };
+    // The newest file whose name has all of `words`.
+    let named = |words: &[&str]| {
+        let files = thing.files.iter().enumerate();
+        files
+            .filter(|(_, listed)| {
+                let path = folded(&listed.file.path);
+                words.iter().all(|word| start(&path, word).is_some())
+            })
+            .max_by(|(_, a), (_, b)| a.file.modified_at.cmp(&b.file.modified_at))
+            .map(|(file, _)| Spot::File(file))
+    };
+    let places = sights.iter().map(|sight| sight.seen.places).sum();
+    let pages = sights
+        .iter()
+        .filter(|sight| sight.spot != Spot::Brief)
+        .count();
+    let best = sights
+        .into_iter()
+        .map(|sight| {
+            let place = place(sight.seen.part, sight.seen.together, Some(sight.spot));
+            (place, sight.spot, sight.seen)
+        })
+        .min_by(|(a, spot, _), (b, other, _)| a.cmp(b).then(spot.cmp(other)));
+    let by_name = if thing.is_numbered(&words.together) {
+        Some((place(SearchPart::Number, true, None), None))
+    } else if missing.is_empty() {
+        let together = words.together_in(&name);
+        Some((place(SearchPart::Name, together, None), None))
+    } else if missing.len() < words.words.len() {
+        named(&missing).map(|spot| (place(SearchPart::Name, false, Some(spot)), Some(spot)))
+    } else {
+        None
+    };
+    let seen = |(spot, seen)| (spot, Some(seen));
+    let (place, hit) = match (by_name, best) {
+        (Some((place, spot)), best) => {
+            let best = best.map(|(_, spot, line)| (spot, line));
+            (place, best.map(seen).or(spot.map(|spot| (spot, None))))
+        }
+        (None, Some((place, spot, line))) => (place, Some(seen((spot, line)))),
+        (None, None) => {
+            let all: Vec<&str> = words.words.iter().map(String::as_str).collect();
+            let spot = named(&all)?;
+            (
+                place(SearchPart::FileName, false, Some(spot)),
+                Some((spot, None)),
+            )
+        }
+    };
+    Some(Found {
+        place,
+        thing: at,
+        hit,
+        places,
+        pages: u64::try_from(pages).unwrap_or(u64::MAX),
+    })
+}
+
+/// What each project but the one wanted has of what was found.
+fn elsewhere(things: &[Thing], wanted: &Wanted, found: &[Found]) -> Vec<SearchElsewhere> {
+    let mut counts: BTreeMap<Option<&str>, u64> = BTreeMap::new();
+    for found in found
+        .iter()
+        .filter(|it| it.place.part != SearchPart::FileName)
+    {
+        let thing = things.get(found.thing).filter(|thing| !thing.is_in(wanted));
+        if let Some(thing) = thing {
+            *counts.entry(thing.project.as_deref()).or_default() += 1;
+        }
+    }
+    let mut elsewhere: Vec<SearchElsewhere> = counts
+        .into_iter()
+        .map(|(project, count)| SearchElsewhere {
+            project: project.map(str::to_owned),
+            count,
+        })
+        .collect();
+    elsewhere.sort_by_key(|project| std::cmp::Reverse(project.count));
+    elsewhere
+}
+
+/// The files of `thing` that its result names, the newest first.
+fn newest(thing: &Thing) -> Vec<usize> {
+    let mut files: Vec<usize> = (0..thing.files.len()).collect();
+    files.sort_by_key(|file| {
+        std::cmp::Reverse(thing.files.get(*file).map(|it| &it.file.modified_at))
+    });
+    files.truncate(SEARCH_FILES_SHOWN);
+    files
+}
+
+/// The files a result names that wasn't found in one: its newest where no words are asked for, and the
+/// one a folder of no task opens at.
+fn named(thing: &Thing, wanted: &Wanted) -> Vec<usize> {
+    let mut files = newest(thing);
+    if !wanted.words.words.is_empty() {
+        files.truncate(usize::from(thing.task.is_none()));
+    }
+    files
+}
+
+/// What each file the results name calls itself, by its place in the lists.
+type Titles = HashMap<(usize, usize), String>;
+
+/// What the files that `found` names call themselves, where that is new to who reads its name and its
+/// thing's.
+fn titles(
+    things: &[Thing],
+    wanted: &Wanted,
+    found: &[Found],
+    reader: Option<&FileReader>,
+    bounds: Bounds,
+    goes_on: &(dyn Fn() -> bool + Sync),
+) -> Titles {
+    let files = found.iter().flat_map(|found| {
+        let named = match (&found.hit, things.get(found.thing)) {
+            (Some((Spot::File(file), _)), _) => vec![*file],
+            (None, Some(thing)) => named(thing, wanted),
+            _ => Vec::new(),
+        };
+        named.into_iter().map(|file| (found.thing, file))
+    });
+    let files: Vec<(usize, usize)> = files.collect();
+    let (titles, _) = each(&files, bounds.readers, goes_on, |&(thing, file)| {
+        let of = things.get(thing)?;
+        let listed = of.files.get(file)?;
+        if !matches!(listed.form, Form::Web | Form::Notes) {
+            return None;
+        }
+        let Ok(Words::Text(text)) = reader?.words(&listed.at, bounds.file) else {
+            return None;
+        };
+        let title = listed.form.page(&text).title?;
+        Some(((thing, file), says(of, &listed.file.path, &title)?))
+    });
+    titles.into_iter().collect()
+}
+
+/// `title`, a page's, without its task's number, where it says more than the names around it do.
+fn says(thing: &Thing, path: &str, title: &str) -> Option<String> {
+    let plain = |text: &str| -> Vec<String> {
+        folded(text)
+            .split(|c: char| !c.is_alphanumeric())
+            .filter(|word| !word.is_empty())
+            .map(str::to_owned)
+            .collect()
+    };
+    let short = thing.task.as_ref().and_then(|task| task.short_id.as_ref());
+    let own = short
+        .and_then(|short| title.trim_start().strip_prefix(&short.to_string()))
+        .map_or(title, |rest| {
+            rest.trim_start_matches(|c: char| !c.is_alphanumeric())
+        });
+    let name = Path::new(path)
+        .file_stem()
+        .unwrap_or_default()
+        .to_string_lossy();
+    let around = [
+        plain(&name),
+        plain(&thing.name()),
+        plain(thing.project.as_deref().unwrap_or_default()),
+        vec!["the".to_owned()],
+    ]
+    .concat();
+    let is_new = plain(own).iter().any(|word| !around.contains(word));
+    is_new.then(|| {
+        shortened(
+            own.trim(),
+            &super::words::Asked::of(""),
+            SEARCH_LINE_MAX_CHARS,
+        )
+    })
+}
+
+fn shown(thing: &Thing, found: Found, wanted: &Wanted, titles: &Titles) -> SearchResult {
+    let file = |file: usize| {
+        let listed = &thing.files.get(file)?.file;
+        Some(SearchFile {
+            path: listed.path.clone(),
+            address: listed.address.clone(),
+            modified_at: listed.modified_at.clone(),
+            kept: listed.kept,
+            says: titles.get(&(found.thing, file)).cloned(),
+        })
+    };
+    let files = if found.hit.is_none() {
+        named(thing, wanted).into_iter().filter_map(file).collect()
+    } else {
+        Vec::new()
+    };
+    let hit = found.hit.map(|(spot, seen)| {
+        let (under, line) = seen.map_or((None, None), |seen| (seen.under, Some(seen.line)));
+        let short = |text: String| shortened(&text, &wanted.words, SEARCH_LINE_MAX_CHARS);
+        SearchHit {
+            file: match spot {
+                Spot::Brief => None,
+                Spot::File(at) => file(at),
+            },
+            under: under.map(short),
+            line: line.map(short),
+        }
+    });
+    SearchResult {
+        task: thing.task.as_ref().map(|task| SearchTask {
+            id: task.id.clone(),
+            short_id: task.short_id.clone(),
+            title: task.title.clone(),
+            stands: task.stands,
+        }),
+        project: thing.project.clone(),
+        below: thing.below.clone(),
+        at: Some(found.place.at).filter(|at| !at.is_empty()),
+        part: found.place.part,
+        hit,
+        places: found.places,
+        pages: found.pages,
+        files,
+        file_count: u64::try_from(thing.files.len()).unwrap_or(u64::MAX),
+    }
+}

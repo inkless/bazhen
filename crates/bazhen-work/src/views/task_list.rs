@@ -102,7 +102,7 @@ impl List {
 
 /// When a task was first given to an agent that holds it now, as its assignment's id starts: the
 /// milliseconds, in hex.
-const TAKEN: &str = "(SELECT substr(a.id, instr(a.id, '_') + 1, 12) FROM assignments a
+pub(crate) const TAKEN: &str = "(SELECT substr(a.id, instr(a.id, '_') + 1, 12) FROM assignments a
       WHERE a.task_id = t.id AND a.state = 'active' ORDER BY a.created_event_id, a.id LIMIT 1)";
 
 /// Where a task is in the order, by which the next page goes on, so one finished or opened again

@@ -24,14 +24,14 @@ pub use task::{
     TASK_ROWS_SHOWN, TASK_TITLE_MAX_BYTES, TaskArgs, TaskCard, TaskHolderRow, TaskNoteRow,
     TaskPage, TaskPageFields, TaskPageLists, TaskPastRow,
 };
-pub(crate) use task_list::list;
 pub use task_list::{FIND_MAX_CHARS, ListedTask, TASKS_PAGE, TaskList};
-pub(crate) use tasks::finished_since;
+pub(crate) use task_list::{TAKEN, list};
 pub use tasks::{
     AVAILABLE_SHOWN, AvailableTaskRow, FINISHED_SHOWN, FinishedTaskRow, HELD_SHOWN, HOLDERS_SHOWN,
     HeldTaskRow, PUT_OFF_SHOWN, TASKS, TaskHolder, TaskStands, TaskWait, TasksArgs, TasksFields,
     TasksLists, TasksView, WAITS_SHOWN,
 };
+pub(crate) use tasks::{finished_since, in_millis, minted_at};
 
 /// The view of the assignments in force: who holds which task, in what preset.
 pub const ASSIGNMENTS: &str = "work.assignments";
@@ -143,7 +143,7 @@ fn nullable_string_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema
 }
 
 /// The short id in columns `at` and `at + 1` of `row`, its prefix and its number; none for a null.
-fn short_id_at(row: &rusqlite::Row<'_>, at: usize) -> rusqlite::Result<Option<ShortId>> {
+pub(crate) fn short_id_at(row: &rusqlite::Row<'_>, at: usize) -> rusqlite::Result<Option<ShortId>> {
     let prefix: Option<String> = row.get(at)?;
     let number: Option<u32> = row.get(at + 1)?;
     Ok(prefix
@@ -198,7 +198,7 @@ fn fitting<T: Serialize>(mut rows: Vec<T>, most: usize) -> serde_json::Result<Ve
 }
 
 /// The id in column `at` of `row`, or a conversion error if what is stored there isn't one.
-fn id_at<K: Kind>(row: &rusqlite::Row<'_>, at: usize) -> rusqlite::Result<Id<K>> {
+pub(crate) fn id_at<K: Kind>(row: &rusqlite::Row<'_>, at: usize) -> rusqlite::Result<Id<K>> {
     let text: String = row.get(at)?;
     Id::parse(&text).ok_or_else(|| {
         rusqlite::Error::FromSqlConversionFailure(

@@ -29,7 +29,7 @@ const FOLDER: Most = Most {
     looked: 5_000,
 };
 /// The most of a whole list: some 500 folders of 20 files.
-const EVERYTHING: Most = Most {
+pub(crate) const EVERYTHING: Most = Most {
     files: 10_000,
     looked: 50_000,
 };
@@ -44,11 +44,11 @@ const AHEAD: Duration = Duration::from_mins(5);
 
 /// How much is read before a list is cut short.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Most {
+pub struct Most {
     /// Files listed.
-    files: usize,
+    pub files: usize,
     /// Entries looked at, whatever they are.
-    looked: usize,
+    pub looked: usize,
 }
 
 /// Every folder below the one served that holds a file, each by its path there.
@@ -105,35 +105,30 @@ pub(crate) fn list(
 }
 
 /// Every file below `root`, by folder: `whole` says of a folder whether all below it is one, and one
-/// that isn't has only its own files. Each is read as [`list`] reads it, until `EVERYTHING` is
-/// reached: those that aren't whole first, then the others, the one changed last first, so what is
-/// left out is what has lain still the longest. A folder dated after `now` is read last of all, or
-/// it would keep its place at the top for years.
+/// that isn't has only its own files. Each is read as [`list`] reads it, until `left` is reached or
+/// `goes_on` says no more: those that aren't whole first, then the others, the one changed last first,
+/// so what is left out is what has lain still the longest. A folder dated after `now` is read last of
+/// all, or it would keep its place at the top for years.
 ///
 /// # Errors
 ///
 /// As [`list`]'s.
 pub(crate) fn everything(
-    root: &Path,
-    whole: impl Fn(&Path) -> bool,
-    first: &[&str],
-    rules: &[Rule],
-    now: SystemTime,
-) -> io::Result<Everything> {
-    everything_within(EVERYTHING, root, whole, first, rules, now)
-}
-
-fn everything_within(
     mut left: Most,
     root: &Path,
     whole: impl Fn(&Path) -> bool,
     first: &[&str],
     rules: &[Rule],
     now: SystemTime,
+    goes_on: impl Fn() -> bool,
 ) -> io::Result<Everything> {
     let mut all = Everything::default();
     let (mut above, mut wholes) = (VecDeque::from([PathBuf::new()]), Vec::new());
     while let Some(at) = above.pop_front() {
+        if !goes_on() {
+            all.more = true;
+            return Ok(all);
+        }
         let mut listing = Listing::of(&at, Reach::Own, first, rules);
         // It may hold a folder for each piece of work, so more are looked at than in a whole one.
         listing.most = Most {
@@ -156,7 +151,7 @@ fn everything_within(
     }
     wholes.sort_unstable_by(|(a, at), (b, other)| b.cmp(a).then_with(|| at.cmp(other)));
     for (_, at) in wholes {
-        if left.files == 0 || left.looked == 0 {
+        if left.files == 0 || left.looked == 0 || !goes_on() {
             all.more = true;
             break;
         }
@@ -774,7 +769,16 @@ mod tests {
     /// Each folder listed with its files, and whether there may be more folders.
     fn all_of(served: &Served, most: Most, now: SystemTime) -> (Vec<(String, Vec<String>)>, bool) {
         let rule = Rule::new("**/plan.md", "old/{date}.md", crate::keep::When::Daily).unwrap();
-        let all = everything_within(most, &served.root, whole, &["plan.md"], &[rule], now).unwrap();
+        let all = everything(
+            most,
+            &served.root,
+            whole,
+            &["plan.md"],
+            &[rule],
+            now,
+            || true,
+        )
+        .unwrap();
         let folders = all.folders.into_iter().map(|(at, listed)| {
             let paths = listed.files.into_iter().map(|file| file.path).collect();
             (at.to_str().unwrap().to_owned(), paths)
@@ -846,6 +850,29 @@ mod tests {
     }
 
     #[test]
+    fn goes_no_further_once_told_and_says_there_may_be_more() {
+        let served = notebook(&["a", "p/new/a", "p/still/a"]);
+        let now = SystemTime::now();
+        dated(&served, "p/still", now - Duration::from_hours(1));
+        let after = |folders: usize| {
+            let left = std::cell::Cell::new(folders);
+            let goes_on = || left.replace(left.get().saturating_sub(1)) > 0;
+            let all = everything(EVERYTHING, &served.root, whole, &[], &[], now, goes_on).unwrap();
+            let listed = all.folders.into_iter().map(|(at, _)| at);
+            (listed.collect::<Vec<_>>(), all.more)
+        };
+        // The top, `p`, `p/tasks` and `q` aren't whole, so they come first.
+        let above = fs::read_dir(&served.root).unwrap().count();
+        assert_eq!(after(0), (vec![], true));
+        assert_eq!(after(1), (vec![PathBuf::new()], true));
+        assert_eq!(
+            after(above + 1),
+            (vec![PathBuf::new(), "p/new".into()], true)
+        );
+        assert!(!after(100).1);
+    }
+
+    #[test]
     fn says_which_folder_a_whole_list_stopped_in() {
         let served = notebook(&["p/new/a", "p/new/b"]);
         let most = Most {
@@ -853,7 +880,7 @@ mod tests {
             looked: 100,
         };
         let now = SystemTime::now();
-        let all = everything_within(most, &served.root, whole, &[], &[], now).unwrap();
+        let all = everything(most, &served.root, whole, &[], &[], now, || true).unwrap();
         let listed = all.folders.first().unwrap();
         assert_eq!((listed.1.files.len(), listed.1.more), (1, true));
     }
@@ -868,7 +895,7 @@ mod tests {
         }
         let now = SystemTime::now();
         dated(&served, "p/still", now - Duration::from_hours(1));
-        let all = everything(&served.root, whole, &[], &[], now).unwrap();
+        let all = everything(EVERYTHING, &served.root, whole, &[], &[], now, || true).unwrap();
         let folders = all.folders.iter();
         let counts: Vec<_> = folders
             .map(|(at, listed)| (at.to_str().unwrap(), listed.files.len(), listed.more))

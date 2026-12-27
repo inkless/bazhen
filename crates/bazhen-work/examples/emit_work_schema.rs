@@ -11,8 +11,8 @@ use bazhen_work::{
     CreateProjectRequest, ForgetProjectRequest, LinkTaskRequest, LinksScriptAnswer,
     MoveProjectRequest, Notebook, NotebookFile, NotebookFolder, PrefixArgs, PrefixView,
     ProjectCommandResponse, ProjectsArgs, ProjectsView, ReopenTaskRequest, ReopenTaskResponse,
-    SetProjectRequest, SetProjectWorktreesRequest, SetTaskRequest, StartTaskRequest, TaskArgs,
-    TaskList, TaskPage, TasksArgs, TasksView,
+    Search, SetProjectRequest, SetProjectWorktreesRequest, SetTaskRequest, StartTaskRequest,
+    TaskArgs, TaskList, TaskPage, TasksArgs, TasksView,
 };
 use serde_json::{Value, json};
 
@@ -47,6 +47,7 @@ fn schema() -> Result<Value, String> {
         generator.subschema_for::<Notebook>(),
         generator.subschema_for::<NotebookFile>(),
         generator.subschema_for::<NotebookFolder>(),
+        generator.subschema_for::<Search>(),
     ]
     .iter()
     .map(|schema| {
