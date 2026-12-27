@@ -7,8 +7,10 @@ import { PICTURE, fileAt, holding } from "../task-files/task-files.fixture.ts";
 import { taken } from "./forms.fixture.ts";
 import { TaskScreen } from "./TaskScreen.tsx";
 import {
+  endedAgent,
   holderRow,
   linkRow,
+  namesBody,
   noteRow,
   pastRow,
   pullName,
@@ -25,6 +27,9 @@ const FLEET = fleetBody([
   wireAgent(2, { name: "LK-214", needsYou: true, activity: "needs_approval" }),
 ]);
 
+/** Agents that have ended; Bazhen has no agent for any other the fleet doesn't list. */
+const NAMES = namesBody(endedAgent(7), { ...endedAgent(8), label: "@LK-198 (000008)" });
+
 /** The screen as the window's size has it, with the task's view answered by `task`, and the fleet's by `fleet`. */
 const Shown = ({
   task,
@@ -38,7 +43,12 @@ const Shown = ({
   fleet?: ReturnType<Serve>;
   answer?: (path: string) => unknown;
 }) => (
-  <FakeApp answer={answer} serve={({ view }) => (view === "agents" ? fleet : task)}>
+  <FakeApp
+    answer={answer}
+    serve={({ view }) =>
+      view === "agents" ? fleet : view === "agent_names" ? { body: NAMES } : task
+    }
+  >
     <TaskScreen id={id} size={useSizeClass()} now={NOW} />
   </FakeApp>
 );
@@ -199,6 +209,37 @@ export const Finished = () => (
     }}
     id="LK-198"
     answer={holding(FILES.slice(0, 2), {})}
+  />
+);
+
+/** Done by agents that have closed since, with a note whose author nobody recorded. */
+export const ByClosedAgents = () => (
+  <Shown
+    task={{
+      body: taskBody(
+        readTask({
+          card: {
+            shortId: "LK-198",
+            state: "done",
+            stands: null,
+            finishedAt: ago(7200),
+            finishedBy: { agentId: wireId("agent", 8) },
+            note: "Merged; both windows keep up.",
+          },
+          past: [pastRow(8, "task_finished"), pastRow(7, "agent_closed")],
+          notes: [
+            noteRow(1, {
+              agentId: wireId("agent", 8),
+              preset: "worker",
+              text: "The reload test passes.",
+            }),
+            noteRow(2, { agentId: wireId("agent", 9), text: "Started from the old save queue." }),
+            noteRow(3, { text: "Keep the last writer's cursor where it was." }),
+          ],
+        }),
+      ),
+    }}
+    id="LK-198"
   />
 );
 

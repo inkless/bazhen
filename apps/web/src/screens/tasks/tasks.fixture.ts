@@ -6,6 +6,7 @@ import type {
   ViewBody,
 } from "@bazhen/protocol/web";
 import type { Tone } from "@bazhen/web-ui/tone.ts";
+import type { AgentNameRow, AgentNames } from "../../subjects/agent-names.ts";
 import { wireId } from "../../subjects/subjects.fixture.ts";
 import type {
   SubtaskRow,
@@ -36,6 +37,25 @@ export const pageAgent = (id: string, over: Partial<TaskPageAgent> = {}): TaskPa
   startPhase: null,
   labels: {},
   ...over,
+});
+
+/** Agent `n`, which ended as `state` says, by the name an ended agent has. */
+export const endedAgent = (n: number, state: AgentNameRow["state"] = "closed"): AgentNameRow => {
+  const id = wireId("agent", n);
+  return { id, label: `@LK-${n} (${id.slice(-6)})`, state };
+};
+
+/** The names of `agents`, and that Bazhen has no agent for each of `unknown`. */
+export const namesOf = (agents: readonly AgentNameRow[], ...unknown: number[]): AgentNames =>
+  new Map([
+    ...agents.map((agent) => [agent.id, agent] as const),
+    ...unknown.map((n) => [wireId("agent", n), null] as const),
+  ]);
+
+/** The body of the names' view. */
+export const namesBody = (...agents: AgentNameRow[]): ViewBody => ({
+  fields: {},
+  lists: { agents },
 });
 
 /** An open task held by `agents`, of `more` besides that the row doesn't name. */

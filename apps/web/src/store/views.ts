@@ -94,9 +94,9 @@ export const FIRST_REOPEN_MS = 500;
 export const LAST_REOPEN_MS = 30_000;
 /**
  * How many views stay open once their readers left: those of more agents than a person goes round,
- * each with its own, its tasks' and its task's.
+ * each with its own, its tasks', its task's and the names on that.
  */
-export const VIEWS_KEPT = 30;
+export const VIEWS_KEPT = 40;
 /** How long one does, as long as a hidden terminal keeps its stream. */
 export const KEPT_FOR_MS = 5 * 60_000;
 

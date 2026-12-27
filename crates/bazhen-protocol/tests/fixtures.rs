@@ -69,10 +69,11 @@ use bazhen_protocol::theme::{ChooseThemeRequest, PageLookRequest, ThemeResponse}
 use bazhen_protocol::time::timestamp_ms;
 use bazhen_protocol::told::AgentToldResponse;
 use bazhen_protocol::views::{
-    AgentArgs, AgentListArgs, AgentListView, AgentPage, ConfigArgs, ConfigView, KeysArgs, KeysView,
-    NeedsYouArgs, NeedsYouView, ProgramsArgs, ProgramsView, RecentFoldersArgs, RecentFoldersView,
-    ReopenNeedRequest, ReopenNeedResponse, ShellArgs, ShellListArgs, ShellListView, ShellPage,
-    ThemeArgs, ThemeView, ViewClientFrame, ViewResponse, ViewServerFrame,
+    AgentArgs, AgentListArgs, AgentListView, AgentNamesArgs, AgentNamesView, AgentPage, ConfigArgs,
+    ConfigView, KeysArgs, KeysView, NeedsYouArgs, NeedsYouView, ProgramsArgs, ProgramsView,
+    RecentFoldersArgs, RecentFoldersView, ReopenNeedRequest, ReopenNeedResponse, ShellArgs,
+    ShellListArgs, ShellListView, ShellPage, ThemeArgs, ThemeView, ViewClientFrame, ViewResponse,
+    ViewServerFrame,
 };
 use bazhen_protocol::waits::{AgentCondition, ShellCondition, WaitRequest, WaitResponse};
 use bazhen_protocol::wire;
@@ -540,6 +541,8 @@ const MESSAGES: &[(&str, RoundTrip)] = &[
     ("AgentPage", round_trips::<AgentPage>),
     ("AgentListArgs", round_trips::<AgentListArgs>),
     ("AgentListView", round_trips::<AgentListView>),
+    ("AgentNamesArgs", round_trips::<AgentNamesArgs>),
+    ("AgentNamesView", round_trips::<AgentNamesView>),
     ("KeysArgs", round_trips::<KeysArgs>),
     ("KeysView", round_trips::<KeysView>),
     ("ThemeArgs", round_trips::<ThemeArgs>),

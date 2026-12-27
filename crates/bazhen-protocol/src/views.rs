@@ -23,6 +23,7 @@ use crate::mail::{ApprovalDetail, AttentionAction};
 
 mod agent;
 mod agent_list;
+mod agent_names;
 mod programs;
 mod recent_folders;
 mod shell;
@@ -36,6 +37,10 @@ pub use agent::{
 pub use agent_list::{
     AGENT_LIST, AgentListArgs, AgentListFields, AgentListGroup, AgentListHeadline, AgentListLists,
     AgentListRow, AgentListView, LIVE_SHOWN, ROW_MODEL_MAX_BYTES, ROW_TEXT_MAX_BYTES, ShellCount,
+};
+pub use agent_names::{
+    AGENT_NAMES, AGENT_NAMES_MAX, AgentNameRow, AgentNamesArgs, AgentNamesFields, AgentNamesLists,
+    AgentNamesView,
 };
 mod config;
 mod keys;
@@ -64,8 +69,9 @@ pub use shell_list::{
 };
 pub use theme::{THEME, ThemeArgs, ThemeFields, ThemeLists, ThemeView};
 
-/// The largest frame an app sends on `/v1/views`.
-pub const VIEW_CLIENT_FRAME_MAX_BYTES: usize = 1024;
+/// The largest frame an app sends on `/v1/views`: an open of [`AGENT_NAMES`] with as many agents as
+/// it takes.
+pub const VIEW_CLIENT_FRAME_MAX_BYTES: usize = 4096;
 
 /// The most views an app may have open on one `/v1/views` socket: an open past them closes the
 /// socket.

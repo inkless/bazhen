@@ -4,6 +4,7 @@ import { StatusChip } from "@bazhen/web-ui/StatusChip.tsx";
 import { type ReactNode, useId } from "react";
 import { RouteLink } from "../../shell/router.tsx";
 import type { Route, RouteOf } from "../../shell/routes.ts";
+import { useAgentNames } from "../../subjects/agent-names.ts";
 import { type HeldTask, useFleet } from "../../subjects/fleet.ts";
 import { useTask } from "../../subjects/task.ts";
 import { type FolderFiles, type Read, useFolderFiles } from "../../subjects/task-files.ts";
@@ -13,7 +14,6 @@ import type { ReadTask } from "../tasks/TaskPage.tsx";
 import {
   AgentLink,
   Brief,
-  type ById,
   Note,
   NoteText,
   OutsideLink,
@@ -21,6 +21,7 @@ import {
   ResultText,
   Subtask,
 } from "../tasks/TaskSections.tsx";
+import { type Known, agentOf, agentsIn } from "../tasks/known.ts";
 import { chipOf } from "../tasks/stands.tsx";
 import { Texts } from "../tasks/Texts.tsx";
 import { FilesInPlace, type ShownFolder } from "./FilesInPlace.tsx";
@@ -61,7 +62,7 @@ export function AgentTask({ agentId, held, isOn, now, own, children }: AgentTask
   const problem = live.status === "error" ? live.error : null;
   const data = live.status === "loading" ? undefined : live.data;
   const task = data?.card ? { ...data, card: data.card } : undefined;
-  const agents =
+  const listed =
     fleet.status === "loading"
       ? undefined
       : fleet.data && new Map(fleet.data.agents.map((agent) => [agent.id, agent]));
@@ -77,7 +78,7 @@ export function AgentTask({ agentId, held, isOn, now, own, children }: AgentTask
         to={{ name: "task", id }}
         task={task}
         files={files}
-        agents={agents}
+        fleet={listed}
         isOn={isOn}
         now={now}
       >
@@ -100,14 +101,16 @@ type InShortProps = {
   /** Left out while it can't be read. */
   task: ReadTask | undefined;
   files: Read<FolderFiles>;
-  agents: ById;
+  fleet: Known["fleet"];
   isOn: boolean;
   now: number;
   /** Drawn under the title: what goes on, or went wrong, as it is read. */
   children: ReactNode;
 };
 
-function TaskInShort({ held, to, task, files, agents, isOn, now, children }: InShortProps) {
+type PartsProps = Omit<InShortProps, "held" | "task"> & { task: ReadTask };
+
+function TaskInShort({ held, to, task, files, fleet, isOn, now, children }: InShortProps) {
   const id = useId();
   const { shortId, title } = task?.card ?? held;
   const chip = task && chipOf(task.card);
@@ -138,25 +141,36 @@ function TaskInShort({ held, to, task, files, agents, isOn, now, children }: InS
           {children}
         </>
       ) : (
-        <Texts task={task} files={files} under={4}>
-          <Links task={task} to={to} now={now} />
+        <Parts task={task} to={to} files={files} fleet={fleet} isOn={isOn} now={now}>
           {header}
           {children}
-          {task.card.state !== "open" && <Ended task={task} to={to} agents={agents} now={now} />}
-          {task.card.state === "open" && !isOn && <PartDone task={task} agents={agents} />}
-          <Asked task={task} to={to} />
-          <Subtasks task={task} to={to} />
-          <LatestFiles
-            title="Files"
-            level={4}
-            folder={{ of: "task", id: to.id }}
-            read={files}
-            now={now}
-          />
-          <Notes task={task} to={to} agents={agents} now={now} />
-        </Texts>
+        </Parts>
       )}
     </section>
+  );
+}
+
+/** What the task has, once it is read, around `children`. */
+function Parts({ task, to, files, fleet, isOn, now, children }: PartsProps) {
+  const live = useAgentNames(agentsIn(task));
+  const agents = { fleet, names: live.status === "loading" ? undefined : live.data };
+  return (
+    <Texts task={task} files={files} under={4}>
+      <Links task={task} to={to} now={now} />
+      {children}
+      {task.card.state !== "open" && <Ended task={task} to={to} agents={agents} now={now} />}
+      {task.card.state === "open" && !isOn && <PartDone task={task} agents={agents} />}
+      <Asked task={task} to={to} />
+      <Subtasks task={task} to={to} />
+      <LatestFiles
+        title="Files"
+        level={4}
+        folder={{ of: "task", id: to.id }}
+        read={files}
+        now={now}
+      />
+      <Notes task={task} to={to} agents={agents} now={now} />
+    </Texts>
   );
 }
 
@@ -167,7 +181,7 @@ const More = ({ to, children }: { to: Route; children: string }) => (
 );
 
 /** Said where the task goes on without the agent: who is on it now. */
-function PartDone({ task, agents }: { task: ReadTask; agents: ById }) {
+function PartDone({ task, agents }: { task: ReadTask; agents: Known }) {
   const [first] = task.holders;
   const others = (task.holderCount ?? task.holders.length) - 1;
   return (
@@ -178,7 +192,7 @@ function PartDone({ task, agents }: { task: ReadTask; agents: ById }) {
           "No one is on it now."
         ) : (
           <>
-            {agents?.has(first.agentId) ? (
+            {agentOf(first.agentId, agents) ? (
               <AgentLink id={first.agentId} agents={agents} />
             ) : (
               "Another agent"
@@ -193,7 +207,7 @@ function PartDone({ task, agents }: { task: ReadTask; agents: ById }) {
 
 type PartProps = { task: ReadTask; to: AtTask };
 
-function Ended({ task, to, agents, now }: PartProps & { agents: ById; now: number }) {
+function Ended({ task, to, agents, now }: PartProps & { agents: Known; now: number }) {
   const { isCut, onCut } = useCuts();
   const text = task.card.note !== null && (
     <>
@@ -260,7 +274,7 @@ function Subtasks({ task: { subtasks, subtaskCount }, to }: PartProps) {
 }
 
 /** The newest. */
-function Notes({ task, to, agents, now }: PartProps & { agents: ById; now: number }) {
+function Notes({ task, to, agents, now }: PartProps & { agents: Known; now: number }) {
   const { isCut, onCut } = useCuts();
   const { notes, noteCount } = task;
   if (notes.length === 0) return null;

@@ -8,8 +8,10 @@ import { fileAt } from "../task-files/task-files.fixture.ts";
 import { press } from "./forms.fixture.ts";
 import { TaskPage, type TaskPageProps } from "./TaskPage.tsx";
 import {
+  endedAgent,
   holderRow,
   linkRow,
+  namesOf,
   noteRow,
   pageAgent,
   pastRow,
@@ -28,12 +30,12 @@ afterEach(() => {
 
 const LARK = pageAgent(wireId("agent", 1), { label: "@lark-1", needsYou: true });
 
-type Around = Partial<Pick<TaskPageProps, "agents" | "files" | "size">>;
+type Around = Partial<Pick<TaskPageProps, "agents" | "names" | "files" | "size">>;
 
-function page(
-  task: TaskPageProps["task"],
-  { size = "large", ...around }: Around = { agents: [LARK] },
-) {
+/** The first agent in the fleet, and the second one Bazhen has no agent for. */
+const AROUND: Around = { agents: [LARK], names: namesOf([], 2, 3) };
+
+function page(task: TaskPageProps["task"], { size = "large", ...around }: Around = AROUND) {
   const { element, render, host, fake } = mount();
   render(createElement(TaskPage, { task, size, ...around, now: NOW }));
   const texts = (selector: string) =>
@@ -397,7 +399,7 @@ describe("TaskPage", () => {
       }),
     );
     expect([texts(".task-result p"), section("Agents").says, texts("h2")]).toEqual([
-      ["Finished by agent @lark-1, 2m ago", "Merged."],
+      ["Finished 2m ago by agent @lark-1", "Merged."],
       ["Only the latest 2 of 4 earlier agents are shown."],
       ["What was asked for", "Agents"],
     ]);
@@ -424,8 +426,8 @@ describe("TaskPage", () => {
       return result;
     });
     expect(said).toEqual([
-      ["Finished by you, 2m ago"],
-      ["Cancelled by agent @lark-1, just now"],
+      ["Finished 2m ago by you"],
+      ["Cancelled just now by agent @lark-1"],
       ["Cancelled by you"],
       ["Finished 2m ago"],
     ]);
@@ -448,6 +450,54 @@ describe("TaskPage", () => {
     expect(section("Agents").links).toEqual([
       ["agent lark-1, worker, needs you", agentPath(1)],
       ["An agent that isn't listed, reviewer", agentPath(2)],
+    ]);
+  });
+
+  it("names an agent that has ended wherever it is said, and says how it ended", () => {
+    const by = { agentId: wireId("agent", 2) };
+    const { section, texts } = page(
+      readTask({
+        card: { state: "done", finishedAt: ago(120), finishedBy: by },
+        past: [
+          pastRow(2, "task_finished"),
+          pastRow(3, "agent_closed"),
+          pastRow(4, "agent_closed"),
+          { ...pastRow(3, null), id: "asgn_9", preset: null },
+        ],
+        notes: [noteRow(1, { ...by, preset: "worker" }), noteRow(2, by)],
+      }),
+      { agents: [LARK], names: namesOf([endedAgent(2), endedAgent(3), endedAgent(4, "failed")]) },
+    );
+    expect([texts(".task-result p"), texts(".task-note-who"), texts(".task-line-says")]).toEqual([
+      ["Finished 2m ago by agent @LK-2 (000002), closed"],
+      ["agent @LK-2 (000002) worker, closed", "agent @LK-2 (000002) closed"],
+      ["worker, on it to the end, closed", "worker, closed", "worker, failed to start", "closed"],
+    ]);
+    expect(section("Agents").links[0]).toEqual([
+      "agent LK-2 (000002), worker, on it to the end, closed",
+      agentPath(2),
+    ]);
+  });
+
+  it("leaves the project a nameless agent is called by as it is written", () => {
+    const nameless = { ...endedAgent(2), label: "atlas (000002)" };
+    const around = { agents: [LARK], names: namesOf([nameless]) };
+    const { section } = page(readTask({ past: [pastRow(2, "completed")] }), around);
+    expect(section("Agents").links[0]?.[0]).toBe(
+      "atlas (000002), worker, finished its part, closed",
+    );
+  });
+
+  it("says a note's author isn't recorded where Bazhen has no agent for it, and leads nowhere", () => {
+    const { section, texts } = page(
+      readTask({ notes: [2, 1, 9].map((n) => noteRow(n, { agentId: wireId("agent", n) })) }),
+    );
+    expect([texts(".task-note-who"), section("Notes").links]).toEqual([
+      ["Author not recorded", "agent @lark-1", "an agent"],
+      [
+        ["agent @lark-1", agentPath(1)],
+        ["an agent", agentPath(9)],
+      ],
     ]);
   });
 

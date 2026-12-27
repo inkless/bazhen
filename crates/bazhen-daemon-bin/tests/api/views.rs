@@ -1,6 +1,6 @@
 //! The human's views on `/v1/views`, as an app opens them, and `GET /v1/views/{name}`.
 
-use bazhen_protocol::views::{ViewBody, ViewResponse, ViewServerFrame, apply};
+use bazhen_protocol::views::{AGENT_NAMES_MAX, ViewBody, ViewResponse, ViewServerFrame, apply};
 use serde_json::json;
 
 use crate::support::{Daemon, Res, ViewSocket};
@@ -199,5 +199,39 @@ fn serves_the_human_the_folders_they_used_the_latest_first() -> Res<()> {
         .map(|row| row.get("folder").cloned())
         .collect();
     assert_eq!(shown, [a, b, work].map(|folder| Some(json!(folder))));
+    Ok(())
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn names_a_closed_agent_among_as_many_as_a_page_may_ask_for() -> Res<()> {
+    bazhen_test_signal::require_sandbox()?;
+    let daemon = Daemon::start()?;
+    let (agent, _terminal) = daemon.program(&["sh", "-c", "exec sleep 600"])?;
+    let closed = daemon.call(
+        "POST",
+        &format!("/v1/agents/{agent}/close"),
+        Some(&json!({ "idempotencyKey": "close", "generation": 0, "keepShells": [] })),
+    )?;
+    assert_eq!(closed.status, 200, "{}", closed.text());
+    let mut ids: Vec<String> = (1..AGENT_NAMES_MAX)
+        .map(|n| format!("agent_0190000000007000800000000000{n:04}"))
+        .collect();
+    ids.push(agent.clone());
+    let mut views = ViewSocket::open(&daemon.local())?;
+    views.send(&json!({
+        "type": "open", "sub": 1, "gen": 1, "view": "agent_names", "args": { "ids": ids },
+    }))?;
+    let ViewServerFrame::View { body, .. } = views.next()? else {
+        return Err("the open wasn't answered with its view".into());
+    };
+    let named: Vec<_> = body
+        .lists()
+        .get("agents")
+        .into_iter()
+        .flatten()
+        .map(|row| (row.get("id").cloned(), row.get("state").cloned()))
+        .collect();
+    assert_eq!(named, [(Some(json!(agent)), Some(json!("closed")))]);
     Ok(())
 }
