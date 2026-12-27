@@ -12,6 +12,7 @@ license.workspace = true
 testing = ["tokio/test-util"]
 
 [dependencies]
+graviola = { workspace = true }
 axum = { workspace = true }
 bazhen-client = { workspace = true }
 bazhen-core = { workspace = true }
