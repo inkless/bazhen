@@ -34,7 +34,7 @@ pub(crate) struct State {
     /// The permission requests of those that wait, as opencode gives them.
     pub(crate) permissions: Vec<Value>,
     /// The questions of those that wait, as opencode gives them.
-    forms: Vec<Value>,
+    pub(crate) forms: Vec<Value>,
 }
 
 impl State {

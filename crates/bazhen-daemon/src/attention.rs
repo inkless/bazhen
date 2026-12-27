@@ -476,7 +476,7 @@ impl Deciding {
         match &entry.responder {
             // Only a hook whose reply was built before the claim is answered, and only while its
             // agent runs to read it.
-            Some(Responder::Hook(hook))
+            Some(Responder::Hook { to: hook, .. })
                 if self.reply.is_some() && !hook.is_closed() && !ended(item.agent_state) =>
             {
                 Ok(record(true)?)
@@ -565,7 +565,7 @@ fn ended(state: Option<AgentState>) -> bool {
 fn answer_held(entry: Entry, reply: Option<HookReply>, result: Option<serde_json::Value>) {
     match (entry.responder, reply, result) {
         // Its client may have gone already, as the human answered in the TUI.
-        (Some(Responder::Hook(hook)), Some(reply), _) => drop(hook.send(reply)),
+        (Some(Responder::Hook { to: hook, .. }), Some(reply), _) => drop(hook.send(reply)),
         (Some(Responder::Server(hold)), _, Some(result)) => hold.on.respond(hold.id, result),
         _ => {}
     }
@@ -595,9 +595,9 @@ fn rpc_result(text: &str) -> Option<serde_json::Value> {
     bazhen_json::from_slice(text.as_bytes()).ok()
 }
 
-/// The reply the hook held for the item `id` gives for the decision `with`, from its agent's harness; none
-/// when no hook holds it, as for an item answered, settled, never held, or held by a server, whose
-/// result is built once the item is claimed.
+/// The reply the hook held for the item `id` gives for the answer `with`, from its agent's harness;
+/// none when no hook holds it, as for an item answered, settled, never held, or held by a server,
+/// whose result is built once the item is claimed.
 async fn built(
     shared: &Shared,
     approvals: &Approvals,
@@ -635,7 +635,7 @@ async fn built(
 }
 
 /// `POST /v1/attention/:id/reply`: mail to the item's agent, which closes it; for a question its
-/// harness's server holds, that request's answer, the human's text, and no mail.
+/// harness holds, that request's answer, the human's text, and no mail.
 pub(crate) async fn reply(
     State(shared): State<Shared>,
     PathId(id): PathId,
@@ -650,6 +650,11 @@ pub(crate) async fn reply(
         let agents = shared.agents.clone().ok_or(Refusal::Unavailable)?;
         let approvals = Arc::clone(&shared.hooks.approvals);
         let kinds = shared.store.kinds();
+        let text = Resolution::Text(&req.body);
+        let mut reply = match AttentionId::parse(&id) {
+            Some(item) => built(&shared, &approvals, &item, text).await?,
+            None => None,
+        };
         shared
             .store
             .run(move |store| {
@@ -665,18 +670,24 @@ pub(crate) async fn reply(
                         };
                         let entry = approvals.claim(&item.id).ok_or_else(refused)?;
                         let entry = claimed.insert((item.id.clone(), entry));
-                        let Some(Responder::Server(hold)) = &entry.1.responder else {
-                            return Err(refused());
+                        let reachable = match &entry.1.responder {
+                            Some(Responder::Hook { to: hook, .. }) => {
+                                reply.is_some() && !hook.is_closed() && !ended(item.agent_state)
+                            }
+                            Some(Responder::Server(hold)) => hold.on.open(),
+                            None => false,
                         };
-                        if !hold.on.open() {
+                        if !reachable {
                             return Err(refused());
                         }
                         let replied = AttentionClosedReason::Replied;
                         let event = w.close_attention(&item.id, replied, actor)?;
-                        // Last, as the harness forgets the question once it answers it.
-                        let with = Resolution::Text(&req.body);
-                        result =
-                            Some(server_result(&agents, &entry.1, hold, with).ok_or_else(refused)?);
+                        if let Some(Responder::Server(hold)) = &entry.1.responder {
+                            // Last, as the harness forgets the question once it answers it.
+                            let with = Resolution::Text(&req.body);
+                            let answer = server_result(&agents, &entry.1, hold, with);
+                            result = Some(answer.ok_or_else(refused)?);
+                        }
                         return Ok(ReplyAttentionResponse {
                             message_id: None,
                             event_ids: vec![event],
@@ -704,7 +715,7 @@ pub(crate) async fn reply(
                     })
                 });
                 match (claimed, &response) {
-                    (Some((_, entry)), Ok(_)) => answer_held(entry, None, result),
+                    (Some((_, entry)), Ok(_)) => answer_held(entry, reply.take(), result),
                     (Some((item, entry)), Err(_)) => approvals.put_back(item, entry),
                     (None, _) => {}
                 }

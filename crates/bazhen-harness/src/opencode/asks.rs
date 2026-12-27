@@ -38,6 +38,61 @@ pub(super) fn permission(payload: &Js, session: &str) -> Option<(ToolKey, Observ
     Some((key, fact))
 }
 
+/// The questions of the form in `payload`. One that takes any text can be answered in the inbox,
+/// and any other form on opencode's screen.
+pub(super) fn question(payload: &Js, session: &str) -> Option<(ToolKey, Observed)> {
+    let form = payload.field("form")?;
+    let id = form.field("id").and_then(Js::as_str)?;
+    let asker = form.field("sessionID").and_then(Js::as_str);
+    let Js::Array(fields) = form.field("fields")? else {
+        return None;
+    };
+    let key = ToolKey {
+        key: id.to_owned(),
+        caller: asker.filter(|id| *id != session).map(str::to_owned),
+        prompt_id: None,
+    };
+    let questions: Vec<_> = fields.iter().filter_map(asked).collect();
+    let summary = if questions.is_empty() {
+        "The agent asks you a question".to_owned()
+    } else {
+        whole(&questions.join(" / "), SUMMARY_MAX).to_owned()
+    };
+    let takes_text = |field: &Js| {
+        field.field("type").and_then(Js::as_str) == Some("string")
+            && matches!(field.field("custom"), Some(Js::Bool(true)))
+    };
+    let fact = match fields.as_slice() {
+        [only] if takes_text(only) => Observed::ApprovalAsked {
+            key: key.clone(),
+            summary,
+            question: true,
+            detail: None,
+            input: None,
+        },
+        _ => Observed::QuestionAsked {
+            key: key.clone(),
+            summary,
+        },
+    };
+    Some((key, fact))
+}
+
+/// A field's question, and the answers it offers.
+fn asked(field: &Js) -> Option<String> {
+    let text = |of: &Js, name| of.field(name).and_then(Js::as_str).map(str::to_owned);
+    let question = text(field, "description").or_else(|| text(field, "title"))?;
+    let offered: Vec<_> = match field.field("options") {
+        Some(Js::Array(options)) => options.iter().filter_map(|o| text(o, "label")).collect(),
+        _ => Vec::new(),
+    };
+    Some(if offered.is_empty() {
+        question
+    } else {
+        format!("{question} ({})", offered.join(", "))
+    })
+}
+
 struct Request<'a> {
     asked: &'a Js,
     id: &'a str,
@@ -172,6 +227,14 @@ pub(super) fn decided(decision: ApprovalDecision, reason: Option<&str>) -> HookO
     };
     HookOutput {
         stdout: reply.to_string(),
+        ..HookOutput::quiet()
+    }
+}
+
+/// The human's answer to a question, which the starter gives to the form's one field.
+pub(super) fn answered(text: &str) -> HookOutput {
+    HookOutput {
+        stdout: json!({ "text": text }).to_string(),
         ..HookOutput::quiet()
     }
 }

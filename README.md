@@ -242,8 +242,9 @@ alternate_screen = "never"
 opencode agents run the `opencode` on your `PATH`, version 2.6 or a later 2, on your own settings
 and sign-in: `bazhen agents launch opencode`. Bazhen starts them, starts them again on their
 conversation, says what they are doing, and sends them messages and tasks, which one at work reads
-before its turn ends. Its permission requests are in Needs you, where you or the approver can answer
-them, and on its own screen; its questions are on its own screen only. A yes is for that one
+before its turn ends. What it asks is on its own screen and in Needs you, where you or the approver
+can answer its permission requests, and you a single question, in your own words. Several questions
+at once, or one with several answers, are answered on its screen only. A yes is for that one
 request: Bazhen never has opencode always allow anything. With no `--permission-mode` your opencode
 settings decide what it does unasked; with one, what you chose to always allow in opencode still
 holds. Bazhen's own commands don't ask, except one with a `>` in it, as when its output goes to a
@@ -515,12 +516,13 @@ done about it now:
   may not have got it, the request is denied all the same, and the item says so and keeps your
   words. That nobody answered reaches Codex the same way, but the item doesn't say if the agent may
   not have got it.
-- **Questions**: a Claude Code `AskUserQuestion` is answered in the terminal; the inbox links to
-  it. A Codex question (`request_user_input`) can be answered from the inbox when it is a single
-  question and not a secret. Codex 0.166 lets an agent ask one only in **Plan mode** (switched
-  in its TUI), or with `[features] default_mode_request_user_input = true` in your Codex config,
-  an under-development setting; otherwise Codex refuses the question before it reaches Bazhen.
-  MCP servers' elicitations and permission requests are answered in the terminal.
+- **Questions**: a Claude Code `AskUserQuestion` is answered in the terminal; the inbox links to it.
+  A Codex question (`request_user_input`) can be answered from the inbox when it is a single
+  question and not a secret. So can a single opencode question that takes any text. Codex 0.166 lets
+  an agent ask one only in **Plan mode** (switched in its TUI), or with `[features]
+  default_mode_request_user_input = true` in your Codex config, an under-development setting;
+  otherwise Codex refuses the question before it reaches Bazhen. MCP servers' elicitations and
+  permission requests are answered in the terminal.
 - **Failed turns**, **mail that couldn't be delivered**, and what an agent raises: Reply (sent to
   the agent as a message, which says that you answered and what), Send the message again, or
   Dismiss. What you replied is also listed under Agent messages in the agent's Details.

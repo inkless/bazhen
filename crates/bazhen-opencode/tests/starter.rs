@@ -557,8 +557,8 @@ fn puts_the_rules_it_is_given_on_a_session_it_goes_on_with() -> Res<()> {
 
 /// The hook client's stand-in: it keeps each report as a line of `told` and answers it, but keeps
 /// and answers nothing while there is a file `away`, as when the daemon is gone. A wait is held
-/// until there is a file `mail`, which answers it, or `restarted`, and takes it away. A permission
-/// request is held until there is a file of its id, which answers it, or nobody reads the answer,
+/// until there is a file `mail`, which answers it, or `restarted`, and takes it away. A request
+/// is held until there is a file of its id, which answers it, or nobody reads the answer,
 /// when it leaves a file of its id that ends in `.gone`.
 const HOOK: &str = r#"f() {
   cd 'DIR'; said=$(cat); [ -e away ] && return; echo "$* $said" >>told
@@ -571,7 +571,7 @@ const HOOK: &str = r#"f() {
     rm restarted ;;
   PermissionRequest)
     trap '' PIPE
-    id=$(echo "$said" | sed 's/.*"id":"\(per_[a-z]*\)".*/\1/')
+    id=$(echo "$said" | sed 's/.*"id":"\([a-z]*_[a-z]*\)".*/\1/')
     until [ -e "$id" ]; do
       echo 2>/dev/null || { touch "$id.gone"; return; }
       sleep 0.02
@@ -1043,6 +1043,53 @@ fn lets_go_of_a_permission_request_once_opencode_has_its_answer() -> Res<()> {
         wait_for("the end of the hook", || scene.wrote("per_a.gone"))?;
         let path = "/api/session/ses_one/permission/per_a/reply";
         assert_eq!(scene.sessions().get(path), None);
+        Ok(())
+    })
+}
+
+/// Makes `ses_one` run and wait on these forms.
+fn asks_in_forms(scene: &Scene, forms: &Value) {
+    scene.now(&["ses_one"], &[], &[]);
+    let mut held = scene
+        .sessions
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    held.insert("ses_one/form".to_owned(), forms.clone());
+    drop(held);
+    scene.event("form.created", "ses_one");
+}
+
+#[test]
+fn asks_a_question_once_and_gives_its_form_the_answer_under_the_key_it_asks_for() -> Res<()> {
+    let scene = Scene::new("forms", AS_ASKED)?;
+    let form = |id: &str| {
+        let fields = json!([{ "key": "q7", "type": "string", "custom": true }]);
+        json!({ "id": id, "sessionID": "ses_one", "fields": fields })
+    };
+    let (answered, left) = (form("frm_a"), form("frm_b"));
+    while_it_runs(&scene, reporting(&scene, "ses_one"), || {
+        told(&scene, "State", 1)?;
+        asks_in_forms(&scene, &json!([answered]));
+        told(&scene, "PermissionRequest", 1)?;
+        asks_in_forms(&scene, &json!([answered, left]));
+        let asked = told(&scene, "PermissionRequest", 2)?;
+        let said = |form: &Value| json!({ "session_id": "ses_one", "form": form });
+        assert_eq!(asked, [said(&answered), said(&left)]);
+
+        fs::write(
+            scene.dir.join("coming"),
+            json!({ "text": "my words" }).to_string(),
+        )?;
+        fs::rename(scene.dir.join("coming"), scene.dir.join("frm_a"))?;
+        let path = |id: &str| format!("/api/session/ses_one/form/{id}/reply");
+        let given = wait_for("the reply", || {
+            scene.sessions().get(&path("frm_a")).cloned()
+        })?;
+        assert_eq!(given, json!({ "answer": { "q7": "my words" } }));
+
+        asks_in_forms(&scene, &json!([]));
+        wait_for("the end of the hook", || scene.wrote("frm_b.gone"))?;
+        assert_eq!(scene.sessions().get(&path("frm_b")), None);
         Ok(())
     })
 }

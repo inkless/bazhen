@@ -1,5 +1,5 @@
-//! The permission requests of the agent, each held open at the daemon until it is answered in
-//! Bazhen or on opencode's own screen, whichever is first.
+//! The permission requests and questions of the agent, each held open at the daemon until it is
+//! answered in Bazhen or on opencode's own screen, whichever is first.
 
 use std::collections::HashMap;
 use std::io;
@@ -20,14 +20,9 @@ use crate::state::State;
 pub(crate) fn pass_on(api: &Arc<Api>, hook: &Hook, states: &Receiver<State>) {
     let mut open: HashMap<String, Asked> = HashMap::new();
     for state in states {
-        let waits = |id: &String| {
-            state
-                .permissions
-                .iter()
-                .any(|one| text(one, "/id") == Some(id))
-        };
-        open.retain(|id, _| waits(id));
-        for request in &state.permissions {
+        let all = || state.permissions.iter().chain(&state.forms);
+        open.retain(|id, _| all().any(|one| text(one, "/id") == Some(id)));
+        for request in all() {
             let Some(id) = text(request, "/id").filter(|id| !open.contains_key(*id)) else {
                 continue;
             };
@@ -64,9 +59,12 @@ impl Drop for Asked {
     }
 }
 
-/// What the daemon is told of a request: itself, the tool call it is for, where that is found, and
-/// the folder of the session that asks.
+/// What the daemon is told of a request: a question's form, or a permission request, the tool call
+/// it is for, where that is found, and the folder of the session that asks.
 fn said(api: &Api, session: &str, request: &Value) -> Value {
+    if request.get("fields").is_some() {
+        return json!({ "session_id": session, "form": request });
+    }
     let asker = text(request, "/sessionID");
     let asker = asker.and_then(|id| api.get(&format!("/api/session/{id}")).ok());
     let cwd = asker
@@ -96,9 +94,15 @@ fn input(api: &Api, request: &Value) -> Option<Value> {
 /// opencode refuses one to a request that was answered meanwhile.
 fn reply(api: &Api, request: &Value, answer: &[u8]) {
     let ids = (text(request, "/sessionID"), text(request, "/id"));
-    if let ((Some(session), Some(id)), Ok(answer)) = (ids, bazhen_json::from_slice(answer)) {
+    let answer: Result<Value, _> = bazhen_json::from_slice(answer);
+    if let ((Some(session), Some(id)), Ok(answer)) = (ids, answer) {
+        let (kind, answer) = match (text(request, "/fields/0/key"), answer.get("text")) {
+            (Some(field), Some(said)) => ("form", json!({ "answer": { field: said } })),
+            (Some(_), None) => return,
+            (None, _) => ("permission", answer),
+        };
         let _ = api.post(
-            &format!("/api/session/{session}/permission/{id}/reply"),
+            &format!("/api/session/{session}/{kind}/{id}/reply"),
             &answer,
         );
     }

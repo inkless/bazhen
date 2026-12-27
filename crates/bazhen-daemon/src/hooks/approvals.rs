@@ -42,8 +42,12 @@ const TOOLS_KEPT: usize = 64;
 /// Who a held item's answer goes to.
 #[derive(Debug)]
 pub(crate) enum Responder {
-    /// The hook that asked, held until it is answered; the reply is built before the claim.
-    Hook(oneshot::Sender<HookReply>),
+    /// The hook that asked, held until it is answered; the reply is built before the claim. Where
+    /// only the TUI answers it, it `answers` nothing here and is held as long as it is open.
+    Hook {
+        to: oneshot::Sender<HookReply>,
+        answers: bool,
+    },
     /// A request of the harness's server, answered on the connection it came on.
     Server(ServerHold),
 }
@@ -52,7 +56,7 @@ impl Responder {
     /// Whether an answer can reach it now: a server's request only while its connection is open.
     fn reachable(&self) -> bool {
         match self {
-            Self::Hook(_) => true,
+            Self::Hook { answers, .. } => *answers,
             Self::Server(hold) => hold.on.open(),
         }
     }
@@ -67,7 +71,26 @@ pub(crate) enum Hold {
         wait: Option<Duration>,
         store: Writer,
         stop: CancellationToken,
+        /// Whether it takes an answer from the inbox.
+        answers: bool,
     },
+}
+
+impl Hold {
+    /// The same for a request only the TUI answers: a hook's, as a server keeps its own.
+    pub(crate) fn on_screen(self) -> Option<Self> {
+        match self {
+            Self::Server(_) => None,
+            Self::Hook {
+                wait, store, stop, ..
+            } => Some(Self::Hook {
+                wait,
+                store,
+                stop,
+                answers: false,
+            }),
+        }
+    }
 }
 
 /// A server's request, by the connection it came on and its id there.
@@ -278,7 +301,7 @@ impl Approvals {
         self.registry().open.values().any(|entry| {
             &entry.agent == agent
                 && entry.key.main_agent()
-                && matches!(entry.responder, Some(Responder::Hook(_)))
+                && matches!(entry.responder, Some(Responder::Hook { answers: true, .. }))
         })
     }
 
@@ -494,8 +517,13 @@ impl Approvals {
     ) -> (Responder, Option<Holding>) {
         match hold {
             Hold::Server(request) => (Responder::Server(request), None),
-            Hold::Hook { wait, store, stop } => {
-                let (answer, answered) = oneshot::channel();
+            Hold::Hook {
+                wait,
+                store,
+                stop,
+                answers,
+            } => {
+                let (to, answered) = oneshot::channel();
                 let holding = Holding {
                     answered,
                     wait,
@@ -506,7 +534,7 @@ impl Approvals {
                         stop,
                     },
                 };
-                (Responder::Hook(answer), Some(holding))
+                (Responder::Hook { to, answers }, Some(holding))
             }
         }
     }
