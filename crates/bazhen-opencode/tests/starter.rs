@@ -189,7 +189,9 @@ fn answer(stream: &TcpStream, sessions: &Sessions, says: &Says) -> Res<()> {
                 first.split(' ').next(),
             ) {
                 (None, _) => ("404 Not Found", json!({})),
-                (Some(session), _) if session.contains_key("busy") => {
+                (Some(session), _) if session.contains_key("refused") => {
+                    let count = session["refused"].as_u64().unwrap_or_default() + 1;
+                    session.insert("refused".to_owned(), json!(count));
                     ("503 Service Unavailable", json!({}))
                 }
                 (Some(session), Some("PATCH")) => {
@@ -595,17 +597,28 @@ fn gives_the_other_sessions_theirs_while_the_server_fails_on_one_and_that_one_la
         held.unwrap_or_else(PoisonError::into_inner)
             .insert(id.to_owned(), value);
     };
-    put("ses_a", json!({ "busy": true }));
+    put("ses_a", json!({ "refused": 0 }));
     put("ses_b", json!({}));
-    put("ses_c", json!({ "busy": true }));
+    put("ses_c", json!({ "refused": 0 }));
     put("active", json!({ "ses_a": {}, "ses_b": {}, "ses_c": {} }));
     let plan = scene.plan("ses_one");
+    let mut meanwhile = Value::Null;
     while_it_runs(&scene, plan.clone(), || {
-        is_given(&scene, "ses_b", &plan)?;
+        // Asked for again only once all three were tried.
+        let started = Instant::now();
+        while scene.sessions()["ses_a"]["refused"].as_u64() < Some(2) {
+            if started.elapsed() > Duration::from_secs(30) {
+                return Err("ses_a was not tried again".into());
+            }
+            thread::sleep(Duration::from_millis(10));
+        }
+        meanwhile = scene.sessions()["ses_b"]["permissions"].clone();
         put("active", json!({}));
         put("ses_a", json!({}));
         put("ses_c", json!({}));
         is_given(&scene, "ses_a", &plan)?;
         is_given(&scene, "ses_c", &plan)
-    })
+    })?;
+    assert_eq!(meanwhile, json!(plan.rules));
+    Ok(())
 }
