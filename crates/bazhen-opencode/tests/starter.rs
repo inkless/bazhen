@@ -303,8 +303,8 @@ fn shows_no_session_that_has_rules_where_none_were_asked_for() -> Res<()> {
         rules: None,
         ..scene.plan("ses_one")
     };
-    let refused = run(&unruled).err().ok_or("it started")?;
-    assert!(matches!(refused, StartError::Unasked), "{refused}");
+    let refused = run(&unruled);
+    assert!(matches!(refused, Err(StartError::Unasked)), "{refused:?}");
     assert_eq!(scene.wrote("shown"), shown);
     Ok(())
 }
