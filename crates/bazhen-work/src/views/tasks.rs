@@ -249,8 +249,12 @@ pub struct FinishedTaskRow {
     pub title: String,
     #[cfg_attr(feature = "schema", schemars(schema_with = "outcome_schema"))]
     pub outcome: TaskOutcome,
-    #[cfg_attr(feature = "schema", schemars(schema_with = "timestamp_schema"))]
-    pub finished_at: String,
+    /// Null for one finished before the daemon kept when, which `work.tasks` never lists.
+    #[cfg_attr(
+        feature = "schema",
+        schemars(schema_with = "super::task::finished_at_schema")
+    )]
+    pub finished_at: Option<String>,
     /// The project it is part of, its name cut as a title is; none for one in no project.
     #[cfg_attr(feature = "schema", schemars(schema_with = "project_schema"))]
     pub project: Option<String>,
@@ -313,7 +317,7 @@ pub(super) fn limit(shown: usize) -> i64 {
 }
 
 /// How many tasks `which` picks, its placeholders bound to `with`.
-fn count(
+pub(super) fn count(
     gated: ViewReads<'_, '_>,
     which: &str,
     with: impl rusqlite::Params,
@@ -332,7 +336,7 @@ pub(super) const HELD: &str = "t.state = 'open'
 const AVAILABLE: &str = "t.state = 'open' AND t.put_off = 0
     AND NOT EXISTS (SELECT 1 FROM assignments h WHERE h.task_id = t.id AND h.state = 'active')";
 
-const PUT_OFF: &str = "t.state = 'open' AND t.put_off = 1
+pub(super) const PUT_OFF: &str = "t.state = 'open' AND t.put_off = 1
     AND NOT EXISTS (SELECT 1 FROM assignments h WHERE h.task_id = t.id AND h.state = 'active')";
 
 /// The available tasks' order: those that wait for no open task first, each the oldest first.
@@ -340,7 +344,7 @@ const READY_FIRST: &str = "EXISTS (SELECT 1 FROM task_waits w JOIN tasks o ON o.
       WHERE w.task_id = t.id AND o.state = 'open'),
     t.created_event_id, t.id";
 
-const OLDEST_FIRST: &str = "t.created_event_id, t.id";
+pub(super) const OLDEST_FIRST: &str = "t.created_event_id, t.id";
 
 /// The tasks finished after the time it is bound to.
 const FINISHED: &str = "t.state IN ('done', 'cancelled') AND t.finished_at > ?";
@@ -360,19 +364,23 @@ fn picked(which: &str, order: &str) -> String {
     format!("SELECT t.id FROM tasks t WHERE {which} ORDER BY {order} LIMIT ?")
 }
 
-/// The held tasks shown, read as one row an assignment.
-fn held(gated: ViewReads<'_, '_>) -> rusqlite::Result<Vec<HeldTaskRow>> {
+/// The held tasks among those whose ids `picked` gives, read as one row an assignment, the oldest
+/// first. `picked` is SQL, its placeholders bound to what `with` makes, as in the two below.
+pub(super) fn held<P: rusqlite::Params>(
+    gated: ViewReads<'_, '_>,
+    picked: &str,
+    with: impl Fn() -> P,
+) -> rusqlite::Result<Vec<HeldTaskRow>> {
     let assignments = gated.query_map(
         &format!(
             "SELECT t.id, t.title, a.agent_session_id, a.role, t.parent_task_id, t.project,
                     t.short_prefix, t.short_number, p.short_prefix, p.short_number, a.id
                FROM tasks t JOIN assignments a ON a.task_id = t.id AND a.state = 'active'
                LEFT JOIN tasks p ON p.id = t.parent_task_id
-              WHERE t.id IN ({})
-              ORDER BY t.created_event_id, t.id, a.created_event_id, a.id",
-            picked(HELD, OLDEST_FIRST)
+              WHERE t.id IN ({picked})
+              ORDER BY t.created_event_id, t.id, a.created_event_id, a.id"
         ),
-        [limit(HELD_SHOWN)],
+        with(),
         |row| {
             let id: TaskId = id_at(row, 0)?;
             let holder = TaskHolder {
@@ -392,7 +400,7 @@ fn held(gated: ViewReads<'_, '_>) -> rusqlite::Result<Vec<HeldTaskRow>> {
             ))
         },
     )?;
-    let mut links = links_of(gated, &picked(HELD, OLDEST_FIRST), [limit(HELD_SHOWN)])?;
+    let mut links = links_of(gated, picked, with())?;
     let mut rows: Vec<HeldTaskRow> = Vec::new();
     for (id, title, (holder, held_since), (parent_task_id, project), (short_id, parent_short_id)) in
         assignments
@@ -428,21 +436,22 @@ pub(super) fn project_at(row: &rusqlite::Row<'_>, at: usize) -> rusqlite::Result
     Ok(name.map(|name| row_text(&name, TITLE_MAX_BYTES)))
 }
 
-/// The first `shown` tasks `which` picks, in `order`, none of them held.
-fn unheld(
+/// The open tasks nobody holds among those `picked` gives, in `order`.
+pub(super) fn unheld<P: rusqlite::Params>(
     gated: ViewReads<'_, '_>,
-    which: &str,
+    picked: &str,
     order: &str,
-    shown: usize,
+    with: impl Fn() -> P,
 ) -> rusqlite::Result<Vec<AvailableTaskRow>> {
-    let mut waits = waits_of(gated, &picked(which, order), [limit(shown)])?;
-    let mut links = links_of(gated, &picked(which, order), [limit(shown)])?;
+    let mut waits = waits_of(gated, picked, with())?;
+    let mut links = links_of(gated, picked, with())?;
     gated.query_map(
         &format!(
             "SELECT t.id, t.title, nullif(t.created_by, 'human'), t.project, t.short_prefix, t.short_number
-               FROM tasks t WHERE {which} ORDER BY {order} LIMIT ?"
+               FROM tasks t WHERE t.id IN ({picked}) AND t.state = 'open' AND NOT ({HELD})
+              ORDER BY {order}"
         ),
-        [limit(shown)],
+        with(),
         |row| {
             let id: TaskId = id_at(row, 0)?;
             let maker: Option<String> = row.get(2)?;
@@ -502,18 +511,20 @@ pub(super) fn waits_of(
     Ok(waits)
 }
 
-fn finished(gated: ViewReads<'_, '_>, after: &str) -> rusqlite::Result<Vec<FinishedTaskRow>> {
-    let mut links = links_of(
-        gated,
-        &picked(FINISHED, NEWEST_FINISHED),
-        (after, limit(FINISHED_SHOWN)),
-    )?;
+/// The finished tasks among those `picked` gives, the newest first.
+pub(super) fn finished<P: rusqlite::Params>(
+    gated: ViewReads<'_, '_>,
+    picked: &str,
+    with: impl Fn() -> P,
+) -> rusqlite::Result<Vec<FinishedTaskRow>> {
+    let mut links = links_of(gated, picked, with())?;
     gated.query_map(
         &format!(
             "SELECT t.id, t.title, t.state, t.finished_at, t.project, t.short_prefix, t.short_number
-               FROM tasks t WHERE {FINISHED} ORDER BY {NEWEST_FINISHED} LIMIT ?"
+               FROM tasks t WHERE t.id IN ({picked}) AND t.state <> 'open'
+              ORDER BY {NEWEST_FINISHED}"
         ),
-        (after, limit(FINISHED_SHOWN)),
+        with(),
         |row| {
             let state: String = row.get(2)?;
             let id: TaskId = id_at(row, 0)?;
@@ -540,6 +551,9 @@ fn tasks(gated: ViewReads<'_, '_>, _: &JsonObject) -> Result<Option<serde_json::
     // Read once, so a task at the edge is both counted and listed, or neither. Written as the store
     // writes a time, so the two compare as text.
     let after = finished_since();
+    let free = |which: &str, order: &str, shown: usize| {
+        unheld(gated, &picked(which, order), order, || [limit(shown)])
+    };
     let view = TasksView {
         fields: TasksFields {
             held_count: count(gated, HELD, ())?,
@@ -548,16 +562,24 @@ fn tasks(gated: ViewReads<'_, '_>, _: &JsonObject) -> Result<Option<serde_json::
             finished_count: count(gated, FINISHED, [&after])?,
         },
         lists: TasksLists {
-            held: fitting(held(gated)?, HELD_MAX_BYTES)?,
+            held: fitting(
+                held(gated, &picked(HELD, OLDEST_FIRST), || [limit(HELD_SHOWN)])?,
+                HELD_MAX_BYTES,
+            )?,
             available: fitting(
-                unheld(gated, AVAILABLE, READY_FIRST, AVAILABLE_SHOWN)?,
+                free(AVAILABLE, READY_FIRST, AVAILABLE_SHOWN)?,
                 AVAILABLE_MAX_BYTES,
             )?,
             put_off: fitting(
-                unheld(gated, PUT_OFF, OLDEST_FIRST, PUT_OFF_SHOWN)?,
+                free(PUT_OFF, OLDEST_FIRST, PUT_OFF_SHOWN)?,
                 PUT_OFF_MAX_BYTES,
             )?,
-            finished: fitting(finished(gated, &after)?, FINISHED_MAX_BYTES)?,
+            finished: fitting(
+                finished(gated, &picked(FINISHED, NEWEST_FINISHED), || {
+                    (&after, limit(FINISHED_SHOWN))
+                })?,
+                FINISHED_MAX_BYTES,
+            )?,
         },
     };
     Ok(Some(serde_json::to_value(view)?))

@@ -85,7 +85,7 @@ fn refuses_a_verb_a_namespace_hasnt_and_a_word_after_a_verb_that_takes_none_send
             &[
                 "tasks has no verb frobnicate",
                 "usage:",
-                "  bazhen tasks [list] [--all]",
+                "  bazhen tasks [list] [--all | --find <words>]",
             ],
         ),
         (

@@ -11,6 +11,7 @@ mod links;
 mod prefix;
 mod projects;
 mod task;
+mod task_list;
 mod tasks;
 
 pub use links::{LINKS_SHOWN, LinkChip, TaskLinkRow};
@@ -23,6 +24,8 @@ pub use task::{
     TASK_ROWS_SHOWN, TASK_TITLE_MAX_BYTES, TaskArgs, TaskCard, TaskHolderRow, TaskNoteRow,
     TaskPage, TaskPageFields, TaskPageLists, TaskPastRow,
 };
+pub(crate) use task_list::list;
+pub use task_list::{FIND_MAX_CHARS, ListedTask, TASKS_PAGE, TaskList};
 pub(crate) use tasks::finished_since;
 pub use tasks::{
     AVAILABLE_SHOWN, AvailableTaskRow, FINISHED_SHOWN, FinishedTaskRow, HELD_SHOWN, HOLDERS_SHOWN,

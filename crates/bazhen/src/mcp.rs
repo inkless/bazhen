@@ -254,8 +254,17 @@ const SPECS: [(&str, &str, &[Param], &[&str]); 21] = [
     ),
     (
         "tasks_list",
-        "List your tasks, or with all, every task.",
-        &[option("all", Flag, false, "list every task")],
+        "List your open tasks, or with all, every open task. With find, list the tasks of anyone, \
+             finished ones too, that have those words.",
+        &[
+            option("all", Flag, false, "list every open task"),
+            option(
+                "find",
+                Text,
+                false,
+                "words the task's title or id has, in any order",
+            ),
+        ],
         &[],
     ),
     (

@@ -12,7 +12,7 @@ use bazhen_work::{
     MoveProjectRequest, Notebook, NotebookFile, NotebookFolder, PrefixArgs, PrefixView,
     ProjectCommandResponse, ProjectsArgs, ProjectsView, ReopenTaskRequest, ReopenTaskResponse,
     SetProjectRequest, SetProjectWorktreesRequest, SetTaskRequest, StartTaskRequest, TaskArgs,
-    TaskPage, TasksArgs, TasksView,
+    TaskList, TaskPage, TasksArgs, TasksView,
 };
 use serde_json::{Value, json};
 
@@ -22,6 +22,7 @@ fn schema() -> Result<Value, String> {
         generator.subschema_for::<AssignmentsArgs>(),
         generator.subschema_for::<AssignmentsView>(),
         generator.subschema_for::<TaskArgs>(),
+        generator.subschema_for::<TaskList>(),
         generator.subschema_for::<TaskPage>(),
         generator.subschema_for::<TasksArgs>(),
         generator.subschema_for::<TasksView>(),

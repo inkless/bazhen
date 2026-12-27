@@ -904,6 +904,7 @@ never given another task: send it a message, or start a new agent on the new wor
 | Command                                                                          | Does                                                                                             |
 | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
 | `bazhen tasks list [--all]`                                                      | Open tasks; inside an agent, its own                                                             |
+| `bazhen tasks list --find <words>`                                               | Every task, finished ones too, that has the words in its title or id; the first 100              |
 | `bazhen tasks show <task>`                                                       | One task in full: brief, assignments, subtasks, note                                             |
 | `bazhen tasks create --title … --brief …\|--brief-file … [--parent <task>]`      | A new task, or a part of `<task>`; with `--launch` as below, started at once                     |
 | `bazhen tasks start <task> --launch <harness> [--launcher …] [--dir …] [--as …]` | Start a new agent on a task nobody has, in a git worktree of its own (see below)                 |

@@ -13,14 +13,14 @@ use bazhen_protocol::agents::{
     AgentCommandResponse, CallerResponse, HarnessId, RenameAgentRequest, StateSnapshot,
 };
 use bazhen_protocol::ids::AssignmentId;
-use bazhen_protocol::ids::{AgentId, MessageId, is_id, kind};
+use bazhen_protocol::ids::{AgentId, MessageId, TaskId, is_id, kind};
 use bazhen_protocol::mail::{
     DismissAttentionRequest, DismissAttentionResponse, MESSAGE_WAIT_MAX_MS, MailboxState,
     SendMessageRequest, SendMessageResponse, WaitMessagesRequest, WaitMessagesResponse,
 };
 use bazhen_protocol::names::{AgentName, AgentRef, LAUNCHER_NAME_RULE, LauncherName, Preset};
 use bazhen_protocol::presets::PresetsResponse;
-use bazhen_protocol::short_ids::{Named, called};
+use bazhen_protocol::short_ids::{Named, ShortId, called};
 use bazhen_protocol::tasks::{
     AddTaskNoteRequest, CreateTaskRequest, CreateTaskResponse, EscalateRequest, EscalateResponse,
     FinishTaskRequest, Launch, LinkLabel, TaskCommandResponse, TaskDetail, TaskOutcome,
@@ -36,7 +36,8 @@ use crate::fmt::{encode_uri_component, printable, uuid};
 use crate::lifecycle;
 use crate::out::Out;
 use crate::printers::{
-    active_for, fleet, list_agents, list_presets, list_tasks, show_task, task_shown, whoami,
+    active_for, fleet, found_tasks, list_agents, list_presets, list_tasks, show_task, task_shown,
+    whoami,
 };
 use crate::target::without_at;
 use crate::waits;
@@ -161,6 +162,53 @@ struct Reopened {
     /// None when the task is open with nobody on it.
     assignment_id: Option<AssignmentId>,
     preset: Option<Preset>,
+}
+
+/// A page of the tasks some words find, the work layer's message as [`Reopen`] is.
+#[derive(Deserialize)]
+pub(crate) struct Found {
+    pub(crate) tasks: Vec<FoundTask>,
+    pub(crate) count: u64,
+}
+
+/// A task found, by where it stands.
+#[derive(Deserialize)]
+#[serde(
+    tag = "stands",
+    content = "task",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase"
+)]
+pub(crate) enum FoundTask {
+    Held {
+        #[serde(flatten)]
+        named: FoundName,
+        holders: Vec<Holder>,
+        holder_count: u64,
+    },
+    Available(FoundName),
+    PutOff(FoundName),
+    Finished {
+        #[serde(flatten)]
+        named: FoundName,
+        outcome: TaskOutcome,
+        finished_at: Option<String>,
+    },
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct FoundName {
+    pub(crate) id: TaskId,
+    pub(crate) short_id: Option<ShortId>,
+    pub(crate) title: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Holder {
+    pub(crate) agent_id: AgentId,
+    pub(crate) preset: Option<Preset>,
 }
 
 /// Runs the verb the command line names, and says how it went, with `usage_text` under a usage
@@ -874,12 +922,27 @@ impl Verb<'_> {
             Some("set") => self.set(),
             Some("link") => self.link(),
             Some("note") => self.note(),
+            _ if self.value("find").is_some() => self.find(),
             _ => {
                 let me = if self.has("all") { None } else { self.me()? };
                 let s = self.state()?;
                 Ok(list_tasks(&s, me.as_deref()).into())
             }
         }
+    }
+
+    fn find(&self) -> Step<Answer> {
+        let words = need(self.value("find"), "the words to find")?;
+        let found: Found = self.daemon.get(
+            &format!("/v1/tasks?find={}", encode_uri_component(words)),
+            CALL,
+        )?;
+        let held = found
+            .tasks
+            .iter()
+            .any(|t| matches!(t, FoundTask::Held { .. }));
+        let state = held.then(|| self.state()).transpose()?;
+        Ok(found_tasks(&found, state.as_ref()).into())
     }
 
     fn create(&self, out: &mut Out) -> Step<Answer> {

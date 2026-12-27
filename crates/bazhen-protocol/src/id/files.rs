@@ -847,6 +847,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/ListedLauncher.json"),
     ),
     (
+        "ListedTask.json",
+        include_str!("../../../../packages/protocol/schema/ListedTask.json"),
+    ),
+    (
         "ListedWorktree.json",
         include_str!("../../../../packages/protocol/schema/ListedWorktree.json"),
     ),
@@ -1529,6 +1533,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
     (
         "TaskLinkRow.json",
         include_str!("../../../../packages/protocol/schema/TaskLinkRow.json"),
+    ),
+    (
+        "TaskList.json",
+        include_str!("../../../../packages/protocol/schema/TaskList.json"),
     ),
     (
         "TaskNote.json",

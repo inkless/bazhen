@@ -1251,3 +1251,59 @@ fn a_command_in_the_words_from_before_presets_is_told_the_ones_there_are_now() -
         ),
     ])
 }
+
+#[test]
+fn list_find_shows_each_task_found_with_who_has_it_or_how_it_ended_and_says_when_there_are_more()
+-> Res<()> {
+    let s = Scene::new()?;
+    let route = "GET /v1/tasks?find=caf%C3%A9%20%26%20100%25";
+    let row = |stands: &str, short: Option<&str>, title: &str, over: Value| {
+        let mut row = json!({ "id": TASK, "shortId": short, "title": title, "links": [] });
+        for (key, value) in over.as_object().into_iter().flatten() {
+            row[key] = value.clone();
+        }
+        json!({ "stands": stands, "task": row })
+    };
+    let holders = json!({
+        "holders": [
+            { "agentId": AGENT, "preset": "worker" },
+            { "agentId": OTHER, "preset": null },
+        ],
+        "holderCount": 3,
+    });
+    let finished =
+        |outcome: &str, at: Option<&str>| json!({ "outcome": outcome, "finishedAt": at });
+    let mut page = json!({
+        "tasks": [
+            row("held", Some("LK-1"), "Sort it", holders),
+            row("available", None, "Sort \"that\"", json!({})),
+            row("put_off", Some("LK-2"), "Sort these", json!({})),
+            row("finished", Some("LK-3"), "Sort those", finished("done", Some("2026-10-22T12:00:00.000Z"))),
+            row("finished", Some("LK-4"), "Sort none", finished("cancelled", None)),
+        ],
+        "count": 209,
+        "next": "[3]",
+    });
+    s.daemon
+        .raw(route, 200, &page.to_string())
+        .answer::<agents::StateSnapshot>("GET /v1/state", listed_state())?;
+    let find = || s.bazhen(&["tasks", "list", "--find", "café & 100%"]);
+    let lines = format!(
+        "LK-1  \"Sort it\"  [worker dev-27, {OTHER} and 1 more]\n\
+         {TASK}  \"Sort \\\"that\\\"\"  [unassigned]\n\
+         LK-2  \"Sort these\"  [put off]\n\
+         LK-3  \"Sort those\"  [done 2026-10-22]\n\
+         LK-4  \"Sort none\"  [cancelled]\n"
+    );
+    assert_eq!(
+        find()?.stdout,
+        format!("{lines}the first 5 of 209: more words find fewer\n")
+    );
+    page["count"] = json!(5);
+    s.daemon.raw(route, 200, &page.to_string());
+    assert_eq!(find()?.stdout, lines);
+    let none = json!({ "tasks": [], "count": 0, "next": null });
+    s.daemon.raw(route, 200, &none.to_string());
+    assert_eq!(find()?.stdout, "no task has those words\n");
+    Ok(())
+}

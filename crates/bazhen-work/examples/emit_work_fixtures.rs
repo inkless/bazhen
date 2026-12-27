@@ -19,7 +19,7 @@ use bazhen_work::{
     MoveProjectRequest, Notebook, NotebookFile, NotebookFolder, PrefixArgs, PrefixView,
     ProjectCommandResponse, ProjectsArgs, ProjectsView, ReopenTaskRequest, ReopenTaskResponse,
     SetProjectRequest, SetProjectWorktreesRequest, SetTaskRequest, StartTaskRequest, TaskArgs,
-    TaskPage, TasksArgs, TasksView,
+    TaskList, TaskPage, TasksArgs, TasksView,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -43,6 +43,10 @@ const MESSAGES: &[Message] = &[
     Message {
         name: "TaskArgs",
         read: read::<TaskArgs>,
+    },
+    Message {
+        name: "TaskList",
+        read: read::<TaskList>,
     },
     Message {
         name: "TaskPage",
