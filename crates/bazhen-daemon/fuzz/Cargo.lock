@@ -202,6 +202,7 @@ name = "bazhen-harness"
 version = "0.1.0"
 dependencies = [
  "bazhen-core",
+ "bazhen-opencode",
  "bazhen-protocol",
  "jiff",
  "serde",
@@ -275,6 +276,17 @@ name = "bazhen-malloc"
 version = "0.1.0"
 dependencies = [
  "libc",
+]
+
+[[package]]
+name = "bazhen-opencode"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "bazhen-client",
+ "bazhen-json",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
