@@ -43,3 +43,29 @@ export const Closable = () => {
     </div>
   );
 };
+
+/** Tabs that pan, but for the last, which stays at the end after the controls. */
+export const LastApart = () => {
+  const [selected, setSelected] = useState("tests");
+  const names = ["agent", "changes", "tests", "pnpm dev", "cargo test"];
+  return (
+    <div style={{ maxWidth: 360 }}>
+      <Tabs
+        label="Views"
+        items={[
+          ...names.map((name) => ({ id: name, label: name })),
+          { id: "details", label: "Details", isApart: true },
+        ]}
+        selected={selected}
+        onSelect={setSelected}
+        actions={
+          <Button size="sm" variant="quiet" aria-label="New shell">
+            +
+          </Button>
+        }
+      >
+        <p>{selected}</p>
+      </Tabs>
+    </div>
+  );
+};

@@ -2,8 +2,8 @@ import type { TuiTheme } from "@bazhen/protocol/web";
 import { Button } from "@bazhen/web-ui/Button.tsx";
 import { Lamp } from "@bazhen/web-ui/Lamp.tsx";
 import { Tabs } from "@bazhen/web-ui/Tabs.tsx";
-import { type ReactNode, useRef } from "react";
-import { DetailsButton } from "../../shell/DetailsButton.tsx";
+import { type ReactNode, use, useRef } from "react";
+import { DetailsTabContext } from "../../shell/DetailsButton.tsx";
 import { AgentLabel } from "../../subjects/agent-name.tsx";
 import { lampOf } from "../fleet/line.ts";
 import { inTabs, useShellClosing } from "../shells/closing.tsx";
@@ -16,6 +16,7 @@ import "./dock.css";
 
 const AGENT = "agent";
 const CHANGES = "changes";
+const DETAILS = "details";
 
 export type AgentTabChanges = {
   label: string;
@@ -43,8 +44,8 @@ export type AgentTabsProps = Omit<AgentShellsProps, "onPick" | "onOpen"> & {
 };
 
 /**
- * In a compact window: the agent, what it changed and its shells as tabs, the picked one filling the
- * screen. They are its only line, so they say all, and open Details.
+ * In a compact window: the agent, what it changed, its shells and its Details as tabs, the picked one
+ * filling the screen. They are its only line, so they say all.
  */
 export function AgentTabs({
   agent,
@@ -70,7 +71,9 @@ export function AgentTabs({
     shells.map(({ id, label, foreground }) => ({ id, label: foreground?.command ?? label })),
   );
   const isChanges = changes?.isPicked === true;
-  const shown = isChanges ? undefined : shells.find(({ id }) => id === picked);
+  const details = use(DetailsTabContext);
+  const isDetails = details?.isPicked === true;
+  const shown = isChanges || isDetails ? undefined : shells.find(({ id }) => id === picked);
   const tabs = useRef<HTMLDivElement>(null);
   const { ask, forget } = useShellClosing({
     shells,
@@ -121,15 +124,17 @@ export function AgentTabs({
               />
             ),
           })),
+          ...(details === null ? [] : [{ id: DETAILS, label: "Details", isApart: true }]),
         ]}
-        selected={isChanges ? CHANGES : (shown?.id ?? AGENT)}
+        selected={isDetails ? DETAILS : isChanges ? CHANGES : (shown?.id ?? AGENT)}
         onSelect={(id) => {
           forget();
           if (id === CHANGES) changes?.onPick();
+          else if (id === DETAILS) details?.onPick();
           else onPick(id === AGENT ? null : id);
         }}
         onOpen={(id) => {
-          if (id !== CHANGES) onOpen(id === AGENT ? null : id);
+          if (id !== CHANGES && id !== DETAILS) onOpen(id === AGENT ? null : id);
         }}
         actions={
           <>
@@ -145,11 +150,12 @@ export function AgentTabs({
                 {isAlone ? "+ Shell" : "+"}
               </Button>
             )}
-            <DetailsButton />
           </>
         }
       >
-        {isChanges ? (
+        {isDetails ? (
+          details.panel
+        ) : isChanges ? (
           changes.panel
         ) : shown === undefined ? (
           terminal

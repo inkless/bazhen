@@ -495,8 +495,8 @@ link back instead, to the page it was opened from, which `navigate` keeps with t
 home. The shell hands a screen with Details what shows and hides them, through `DetailsContext`, for
 it to draw on its terminal's line with `DetailsButton`. That line runs over the screen and Details
 both, so its buttons stay where they are as a panel opens: the shell has a place for it, which the
-screen fills with `ScreenLine`. In a compact window the line is the screen's own, and Details take
-the screen's place until their Close. Under the line the terminal and the panel at its right are one grid
+screen fills with `ScreenLine`. In a compact window an agent's screen draws its Details as the last
+of its tabs (`hasTabs`, `DetailsTabContext`), and its tabs are its line. Under the line the terminal and the panel at its right are one grid
 (`PanelRoom`), which an agent's screen puts its Changes and its Shells in too: one of the three is at the right, or Shells
 are under the terminal, and a move from one place to the other draws no terminal anew. `store/panels.ts` keeps which is
 open, for every agent, where Shells are, and their sizes. The shell hands each screen the class it
@@ -509,7 +509,7 @@ the screen, with Details beside it or in its place. A screen fills the rest (`fl
 pane of its own, so its head and the banner stay in view. The pane is the shell's `ScrollPane`, one
 per screen: a labelled region that takes focus, as Page Down and Space scroll only what holds focus
 or contains it. A screen that doesn't fill the centre, such as an empty state, scrolls with it. A
-compact window's tab fills the frame beside the tabs the same way, and so do Details there.
+compact window's tab fills the frame beside the tabs the same way.
 
 **Focus, keys and overlays.** `shell/` owns the app's key registry (`shell/keys/`), names the regions (top bar, rail,
 centre, Details, dock, toasts) as landmarks F6 moves between, and mounts one overlay root and the

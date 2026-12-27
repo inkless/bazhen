@@ -220,7 +220,7 @@ test("lists a folder's files over one of them in a narrow window, from the noteb
   await expect(list).toHaveCount(0);
 
   await page.goto(appPage(`/agents/${agentId}`));
-  await page.getByRole("button", { name: "Details" }).click();
+  await page.getByRole("tab", { name: "Details" }).click();
   await page.getByRole("link", { name: "All 4 files" }).click();
   await listed();
   await list.getByRole("link", { name: "a.md" }).click();
@@ -282,7 +282,7 @@ for (const { on, use } of [
       // A sheet that slides in can be scrolled off by the press that waits for it.
       await page.emulateMedia({ reducedMotion: "reduce" });
       await page.goto(appPage(`/agents/${agentId}`));
-      if (on === "a phone") await page.getByRole("button", { name: "Details", exact: true }).tap();
+      if (on === "a phone") await page.getByRole("tab", { name: "Details", exact: true }).tap();
       // Dragged as wide as they go, what is said of the file takes one line under its name.
       if (on === "a large touch screen") {
         const edge = await page.getByRole("separator", { name: "Width of Details" }).boundingBox();

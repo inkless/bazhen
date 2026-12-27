@@ -1,13 +1,13 @@
 // @vitest-environment happy-dom
 import { Button, type ButtonProps } from "@bazhen/web-ui/Button.tsx";
 import { Dialog } from "@bazhen/web-ui/Dialog.tsx";
-import { Fragment, type ReactNode, act, createElement, useReducer } from "react";
+import { Fragment, type ReactNode, act, createElement, use, useReducer } from "react";
 import { type Root, createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeHost } from "../host/host.fixture.ts";
 import { HostContext } from "../host/hooks.ts";
 import { useBeginning } from "./beginning.ts";
-import { DetailsButton } from "./DetailsButton.tsx";
+import { DetailsButton, DetailsTabContext } from "./DetailsButton.tsx";
 import { DeviceContext, createDeviceStore } from "./device-settings.ts";
 import { programRow, programsBody } from "../subjects/programs.fixture.ts";
 import { usePanels } from "../subjects/panels.ts";
@@ -51,6 +51,25 @@ const everywhere = (screen: Screen): Screens => ({
 const SCREENS = everywhere({
   centre: (route) => createElement(Fragment, null, named(route), createElement(DetailsButton)),
   details: named,
+});
+
+/** What a screen with tabs draws of them: Details, or what they are in place of. */
+function OwnTabs() {
+  const details = use(DetailsTabContext);
+  if (details === null) return null;
+  return createElement(
+    "section",
+    null,
+    createElement("button", { type: "button", onClick: details.onPick }, "Details"),
+    details.isPicked ? details.panel : createElement("b", { tabIndex: -1 }, "terminal"),
+  );
+}
+
+/** Screens that have tabs in a compact window. */
+const TABBED = everywhere({
+  centre: () => createElement(OwnTabs),
+  details: named,
+  hasTabs: true,
 });
 
 /** Screens with no Details of their own. */
@@ -1060,7 +1079,15 @@ describe("the shell's layout", () => {
     resize(390, 844);
     const { container, centre } = openShell("/tasks");
     expect([regions(container), centre()]).toEqual([
-      ["div:Regions", "div:Needs you", "div:Fleet", "div:Tasks", "div:Notebook", "main:"],
+      [
+        "div:Regions",
+        "div:Needs you",
+        "div:Fleet",
+        "div:Tasks",
+        "div:Notebook",
+        "main:",
+        "button:Details",
+      ],
       expect.stringContaining('{"name":"tasks"}'),
     ]);
   });
@@ -1134,20 +1161,22 @@ describe("the shell's layout", () => {
     ]);
   });
 
-  it("opens an agent's Details in place of its terminal when compact, and Close brings that back", () => {
+  it("opens Details over a compact window's screen, and their × brings that back", () => {
     resize(390, 844);
-    const { container } = openShell("/agents/a", SCREENS);
-    const seen = () => [
-      [...container.querySelectorAll("main, aside")].map((e) => e.tagName),
-      said(document.activeElement),
-    ];
-    act(() => press(container, "main button", "Details"));
+    const { container } = openShell("/shells/a", SCREENS);
+    const seen = () => {
+      const aside = container.querySelector("aside");
+      const button = container.querySelector(".bz-shell-screen button");
+      return [aside?.matches("[data-over][data-full]"), button?.getAttribute("aria-pressed")];
+    };
     const shown = [seen()];
-    act(() => press(container, "aside button", "Close"));
+    act(() => press(container, "main button", "Details"));
     shown.push(seen());
-    expect(shown).toEqual([
-      [["ASIDE"], "Close"],
-      [["MAIN"], "Details"],
+    act(() => press(container, "aside button", "Hide Details"));
+    expect([...shown, seen()]).toEqual([
+      [undefined, "false"],
+      [true, "true"],
+      [undefined, "false"],
     ]);
   });
 
@@ -1160,8 +1189,40 @@ describe("the shell's layout", () => {
     );
     act(() => press(container, "main button", "Details"));
     button = createElement("i");
-    act(() => press(container, "aside button", "Close"));
+    act(() => container.querySelector<HTMLElement>("aside button")?.focus());
+    act(() => press(container, "aside button", "Hide Details"));
     expect(document.activeElement?.tagName).toBe("MAIN");
+  });
+
+  it("hands a screen with tabs its Details to draw as one, without a head, in a compact window alone", () => {
+    resize(390, 844);
+    const { container } = openShell("/agents/a", TABBED);
+    const seen = () =>
+      ["b", "section aside", ".bz-shell-details-head", ".bz-shell-line"].map(
+        (at) => container.querySelector(at) !== null,
+      );
+    const shown = [seen()];
+    act(() => press(container, "section button", "Details"));
+    shown.push(seen());
+    act(() => navigate({ name: "agent", id: "b" }));
+    shown.push(seen());
+    act(() => resize(1280, 800));
+    expect([...shown, container.querySelector("section")]).toEqual([
+      [true, false, false, false],
+      [false, true, false, false],
+      [true, false, false, false],
+      null,
+    ]);
+  });
+
+  it("picks a compact window's Details tab by its key, with focus in it, and goes back by the same", () => {
+    resize(390, 844);
+    const { container } = openShell("/agents/a", TABBED);
+    act(() => container.querySelector<HTMLElement>("b")?.focus());
+    chord("KeyB", "B", { alt: true });
+    const seen = [document.activeElement?.tagName, container.querySelector("b")];
+    chord("KeyB", "B", { alt: true });
+    expect([...seen, container.querySelector("aside")]).toEqual(["ASIDE", null, null]);
   });
 
   it("offers a compact window's Details only from a screen that has them", () => {
@@ -1174,7 +1235,7 @@ describe("the shell's layout", () => {
     ).toEqual([1, 0]);
   });
 
-  it("draws a screen's line over the screen and Details, but in the screen when compact", () => {
+  it("draws a screen's line over the screen and Details, a compact window's too", () => {
     resize(1280, 800);
     const props = { theme: "dark" as const, children: "lark-3" };
     const line = createElement(ScreenLine, props);
@@ -1184,7 +1245,7 @@ describe("the shell's layout", () => {
       return document.querySelector("main [data-terminal]")?.parentElement?.className;
     });
     const over = "bz-shell-line";
-    expect(seen).toEqual([over, over, over, "bz-shell-centre"]);
+    expect(seen).toEqual([over, over, over, over]);
   });
 
   it("shows an agent's terminal again after its Details, a move away and a move back", () => {
@@ -1378,7 +1439,7 @@ describe("the shell's layout", () => {
     const at = "/agents/a1/files/x.md";
 
     it.each([
-      [390, "own"],
+      [390, "full"],
       [700, "full"],
       [1000, "full"],
       [1280, "own"],
@@ -1439,7 +1500,7 @@ describe("the shell's layout", () => {
     });
 
     it.each([
-      [390, "own"],
+      [390, "full"],
       [700, "full"],
       [1000, "full"],
       [1280, "own"],
@@ -1484,14 +1545,14 @@ describe("the shell's layout", () => {
 
     it("leaves its address as a phone's Details close, and stays in them on the way back from it", () => {
       resize(390, 844);
-      const { container } = openShell(at, SCREENS);
-      act(() => press(container, "aside button", "Close"));
+      openShell(at, SCREENS);
+      flipDetails();
       const closed = besideNow();
       byHistory(at);
       act(() => navigateWithin(AGENT));
       expect([closed, besideNow()]).toEqual([
         [null, "/agents/a1"],
-        ["own", "/agents/a1"],
+        ["full", "/agents/a1"],
       ]);
     });
 
@@ -1519,7 +1580,7 @@ describe("the shell's layout", () => {
       expect(shown).toEqual([
         [null, at],
         ["own", at],
-        ["own", at],
+        ["full", at],
       ]);
     });
   });
@@ -1532,7 +1593,7 @@ describe("the shell's layout", () => {
     seen.push(regions(container).length);
     act(() => resize(1280, 400));
     seen.push(regions(container).length);
-    expect(seen).toEqual([3, 6, 6]);
+    expect(seen).toEqual([3, 7, 7]);
   });
 });
 
@@ -1698,10 +1759,10 @@ describe("a whole-page message in the shell", () => {
       tasks: { ...SCREENS.tasks, details: () => createElement(Going) },
     });
     act(() => press(container, "main button", "Details"));
-    const seen = [regions(container).includes("main:")];
+    const seen = [container.querySelector("aside") !== null];
     act(() => press(container, ".bz-shell-details-body button", "Go"));
-    seen.push(regions(container).includes("main:"));
-    expect(seen).toEqual([false, true]);
+    seen.push(container.querySelector("aside") !== null);
+    expect(seen).toEqual([true, false]);
   });
 
   it("leads from an address of nothing to Needs you, or on a phone to Fleet", () => {
@@ -1898,7 +1959,7 @@ describe("the shell's keys", () => {
 
   it("drops from Go to an action the window stops being able to do while it is open", () => {
     resize(1280, 800);
-    openShell("/tasks");
+    openShell("/tasks", PLAIN);
     chord("KeyK", "K");
     const large = goTo();
     act(() => resize(390, 844));
@@ -1910,7 +1971,7 @@ describe("the shell's keys", () => {
 
   it("lists in Go to only the actions the window's size can do now", () => {
     resize(390, 844);
-    openShell("/tasks");
+    openShell("/tasks", PLAIN);
     chord("KeyK", "K");
     expect(goTo()).toEqual(["Needs you", "Tasks", "Keyboard shortcuts", "Settings"]);
   });

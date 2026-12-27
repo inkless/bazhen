@@ -1,4 +1,5 @@
 import type { Browser, BrowserContextOptions, Page } from "@playwright/test";
+import { workDir } from "./env.ts";
 import { appPage, expect, startAgent, test, uniqueName } from "./page.ts";
 import { launchProbe } from "./probe.ts";
 import { drawnOutside, fillPanes, gapsOf, type Insets, setInsets } from "./safe-area.ts";
@@ -57,9 +58,11 @@ async function eachRegion(page: Page, path: string, look: (region: string) => Pr
     await tab.click();
     await expect(page.getByRole("navigation", { name: "Rail" })).toBeVisible();
     await look("the fleet");
-    if ((await page.getByRole("tab", { name: "Agent", exact: true }).count()) > 0) {
+    if ((await page.getByRole("tab", { name: /^(Agent|Shell)$/ }).count()) > 0) {
       await page.goto(appPage(path));
-      await page.getByRole("button", { name: "Details", exact: true }).click();
+      // A tab of an agent's, and a button on a shell's line.
+      const details = page.getByRole("tab", { name: "Details", exact: true });
+      await details.or(page.getByRole("button", { name: "Details", exact: true })).click();
       await expect(page.getByRole("complementary", { name: "Details" })).toBeVisible();
       await look("Details");
     }
@@ -71,7 +74,8 @@ for (const { name, options, insets } of DEVICES) {
     browser,
   }) => {
     const page = await newPage(browser, options, insets);
-    for (const path of ["/needs-you", await agentPath(page)]) {
+    const shellId = await openShell(page, { cwd: workDir() });
+    for (const path of ["/needs-you", await agentPath(page), `/shells/${shellId}`]) {
       await eachRegion(page, path, async (region) => {
         await fillPanes(page);
         expect(await drawnOutside(page, insets), `${path}, ${region}`).toEqual([]);

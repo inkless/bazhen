@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
-import { act, createElement, createRef } from "react";
+import { act, createElement } from "react";
 import { type Root, createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
-import { DetailsContext } from "../../shell/DetailsButton.tsx";
+import { type DetailsTab, DetailsTabContext } from "../../shell/DetailsButton.tsx";
 import { NOW } from "../shells/shells.fixture.ts";
 import { agentSummary } from "./agent.fixture.ts";
 import { type AgentTabChanges, AgentTabs } from "./AgentTabs.tsx";
@@ -21,7 +21,7 @@ function tabs(
   picked: string | null,
   shells = [dockedShell("web", UNSERVED)],
   agent = agentSummary(),
-  over: { onNew?: () => void; changes?: AgentTabChanges } = {},
+  over: { onNew?: () => void; changes?: AgentTabChanges; details?: DetailsTab } = {},
 ) {
   const picks: (string | null)[] = [];
   const opens: (string | null)[] = [];
@@ -47,8 +47,15 @@ function tabs(
     opening: false,
     terminal: createElement("i", { id: "own" }),
   };
-  const value = { press: () => undefined, button: createRef<HTMLButtonElement>() };
-  act(() => root.render(createElement(DetailsContext, { value }, createElement(AgentTabs, props))));
+  act(() =>
+    root.render(
+      createElement(
+        DetailsTabContext,
+        { value: over.details ?? null },
+        createElement(AgentTabs, props),
+      ),
+    ),
+  );
   return { picks, opens, own: box.querySelector("#own") !== null };
 }
 
@@ -99,8 +106,34 @@ describe("AgentTabs", () => {
   it("says all on its one line, and less of it beside shells", () => {
     const shell = dockedShell("web", UNSERVED);
     expect([line([]), line([shell])]).toEqual([
-      ["agent-tabs-word", "+ Shell", "Details"],
-      ["visually-hidden", "New shell here", "Details"],
+      ["agent-tabs-word", "+ Shell"],
+      ["visually-hidden", "New shell here"],
+    ]);
+  });
+
+  it("has Details as its last tab, in place of what was picked before, and none without any", () => {
+    let asked = 0;
+    const panel = createElement("i", { id: "details" });
+    const details = { onPick: () => (asked += 1), panel };
+    const drawn = [false, true].map((isPicked) => {
+      const { picks, opens, own } = tabs("web", undefined, undefined, {
+        details: { ...details, isPicked },
+      });
+      const last = [...document.querySelectorAll<HTMLElement>("[role=tab]")].at(-1);
+      act(() => last?.click());
+      const seen = document.querySelector("#details") !== null;
+      document.body.replaceChildren();
+      return [last?.textContent, last?.getAttribute("aria-selected"), seen, own, picks, opens];
+    });
+    tabs("web");
+    const without = [...document.querySelectorAll("[role=tab]")].at(-1)?.textContent;
+    expect([drawn, asked, without?.includes("Details")]).toEqual([
+      [
+        ["Details", "false", false, false, [], []],
+        ["Details", "true", true, false, [], []],
+      ],
+      2,
+      false,
     ]);
   });
 

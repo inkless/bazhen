@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
-import { act, createElement, createRef } from "react";
+import { act, createElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
-import { DetailsContext } from "../../shell/DetailsButton.tsx";
+import { DetailsTabContext } from "../../shell/DetailsButton.tsx";
 import { mounted } from "../needs-you/needs.fixture.ts";
 import { AgentScreen } from "./AgentScreen.tsx";
 import { agentBody, wireCard, wireId } from "./agent.fixture.ts";
@@ -36,12 +36,12 @@ describe("AgentScreen", () => {
 
   it("offers no Details of an agent that has gone, which has none to show", () => {
     const page = mount();
-    const value = { press: () => undefined, button: createRef<HTMLButtonElement>() };
+    const value = { isPicked: false, onPick: () => undefined, panel: null };
     const agent = createElement(AgentScreen, { id: wireId("agent", 1), size: "compact" });
-    page.render(createElement(DetailsContext, { value }, agent));
+    page.render(createElement(DetailsTabContext, { value }, agent));
     const { gen } = page.fake.opened(1);
     act(() => page.fake.tell({ type: "gone", sub: 1, gen, reason: "not_found" }));
-    expect(page.element.querySelector(".empty-state button")).toBeNull();
+    expect(page.element.querySelector(".empty-state button, [role=tab]")).toBeNull();
   });
 
   it("says what an open item makes of the agent, and what it waits for", () => {

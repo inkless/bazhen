@@ -687,11 +687,12 @@ below the fold. So:
 - Under 600px wide, or 500px tall (the `compact` size class, `packages/web-ui/src/viewport.ts`), the
   app shows one thing at a time: Needs you, with the count of what waits on it, the fleet, the agent
   or shell opened last, or the tasks, each a tab. The tabs are first in the page and drawn at its
-  foot. An agent's terminal and its shells are tabs too.
+  foot. An agent's terminal, its Changes, its shells and its Details are tabs too.
 - A phone is designed for and checked upright only. On its side it gets the layout of a window that
   size: everything can be reached, but the space isn't tuned for it.
 - There, a terminal is what the space is for. Over it sits one line 48px tall: the agent and its
-  shells as tabs, or a shell's name, then the button that opens Details in the screen's place. Under
+  shells as tabs with Details as the last, or a shell's name and its Details button. The tabs pan
+  under "+" and Details, which stay at the line's end, and the picked one is always in view. Under
   it sit only its key bar and the app's tabs, which take at most 56px and the home indicator's
   height. No status row is drawn. Who else drives the terminal, Follow the
   cursor and Back to live float over its older lines, only when true: they resize nothing, and the
@@ -728,7 +729,8 @@ below the fold. So:
   448px at a touch screen's 12px) and it has its own least width: 320px for Details and Shells, 400px
   for Changes. Without it, one that is asked for has the whole room and no size button, and takes
   focus from the terminal it hides. So an upright iPad has Details beside the terminal and Changes in
-  its place. Shells under the terminal have room by the height above, and offer a move only to a
+  its place, and a shell's page on a phone has its Details in place of the terminal, under its line.
+  Shells under the terminal have room by the height above, and offer a move only to a
   place with room for them.
 - Beside the terminal each is as large as its edge was last dragged to, kept for each on the device:
   372px wide for Details, half of the room for Changes and 42% of it for Shells until then, and 38%

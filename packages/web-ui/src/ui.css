@@ -947,6 +947,17 @@ pre {
   white-space: nowrap;
 }
 
+/* The last tab stays at the row's end, past the controls, while the others pan. */
+.tab-list-apart {
+  display: contents;
+}
+
+.tab-bar .tab-list-apart > .tab {
+  flex: none;
+  order: 1;
+  min-inline-size: 0;
+}
+
 .tab-bar > .button {
   flex: none;
   white-space: nowrap;

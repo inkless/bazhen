@@ -217,14 +217,22 @@ test("a laptop window under 500px tall has every tab and the ways to the rest in
   expect([foot?.width, (foot?.y ?? 0) + (foot?.height ?? 0)]).toEqual([1280, 450]);
   expect(foot?.height).toBeLessThanOrEqual(57);
   for (const tab of await regions.all()) await expect(tab).toBeInViewport({ ratio: 1 });
-  await page.getByRole("button", { name: "Details", exact: true }).click();
-  const close = page.getByRole("button", { name: "Close", exact: true });
-  await expect(close).toBeInViewport({ ratio: 1 });
-  await close.click();
+  const details = page.getByRole("tab", { name: "Details", exact: true });
+  await expect(details).toBeInViewport({ ratio: 1 });
+  await details.click();
+  await expect(page.getByRole("complementary", { name: "Details" })).toBeInViewport({ ratio: 1 });
   await page.getByRole("tab", { name: "Fleet" }).click();
   const rail = page.getByRole("navigation", { name: "Rail" });
   await expect(rail.getByRole("link", { name: "Settings" })).toBeInViewport({ ratio: 1 });
   await regions.filter({ hasText: "Agent" }).click();
+  // The agent comes back with the tab that was picked.
+  await expect(details).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("complementary", { name: "Details" })).toBeInViewport({ ratio: 1 });
+  await page
+    .getByRole("tablist", { name: "The agent and its shells" })
+    .getByRole("tab")
+    .first()
+    .click();
   await expect(page.locator(".terminal-well .xterm-screen")).toBeInViewport({ ratio: 1 });
 });
 
@@ -257,10 +265,10 @@ test("a compact window's Details fills the screen's place over the tabs, and scr
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(appPage(`/agents/${await startAgent(page, uniqueName("details"))}`));
-  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await page.getByRole("tab", { name: "Details", exact: true }).click();
   const details = page.getByRole("complementary", { name: "Details" });
   await expect(details).toBeVisible();
-  await expect(page.getByRole("main")).toHaveCount(0);
+  await expect(page.locator(".terminal-host")).toHaveCount(0);
   // An agent's details are short, so the test makes them taller than the window.
   await page.evaluate(`(() => {
     const body = document.querySelector(".bz-shell-details-body");
@@ -271,7 +279,7 @@ test("a compact window's Details fills the screen's place over the tabs, and scr
     const doc = document.documentElement;
     return {
       below: Math.round(
-        document.querySelector('[role="tablist"]').getBoundingClientRect().top -
+        document.querySelector('[aria-label="Regions"]').getBoundingClientRect().top -
           body.getBoundingClientRect().bottom,
       ),
       scrolls: body.scrollHeight > body.clientHeight,

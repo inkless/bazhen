@@ -161,11 +161,10 @@ test("a phone says over its agent's terminal that another window drives it, clea
       return Number(words[1]) <= Number(line[0]) || Number(words[0]) >= Number(line[1]);
     })
     .toBe(true);
-  await watching.getByRole("button", { name: "Details", exact: true }).tap();
+  await watching.getByRole("tab", { name: "Details", exact: true }).tap();
   await expect(watching.getByRole("term").filter({ hasText: "Started as" })).toBeInViewport();
-  await expect(watching.getByRole("button", { name: "Close", exact: true })).toBeFocused();
-  await watching.getByRole("button", { name: "Close", exact: true }).tap();
-  await expect(watching.getByRole("button", { name: "Details", exact: true })).toBeFocused();
+  await watching.getByRole("tab", { name: agent }).tap();
+  await expect(input(watching)).toBeFocused();
   await watching.context().close();
 });
 
@@ -195,19 +194,28 @@ test("the words over a phone's terminal leave its top while the cursor's line is
 test("a phone's line keeps Details and the picked tab in view with many shells, and the rest pan", async ({
   browser,
 }) => {
-  const page = await newPage(browser, phone(360, 740));
+  const page = await newPage(browser, phone(320, 640));
   const agentId = await startAgent(page, uniqueName("many"));
   for (let n = 0; n < 4; n += 1) await openShell(page, { linkedAgentId: agentId });
   await page.goto(appPage(`/agents/${agentId}`));
   const tabs = page.getByRole("tablist", { name: "The agent and its shells" }).getByRole("tab");
-  // The agent, what it changed, and its four shells.
-  await expect(tabs).toHaveCount(6);
+  // The agent, what it changed, its four shells, and its Details.
+  await expect(tabs).toHaveCount(7);
+  const inView = async (picked: Locator) => {
+    await expect(picked).toHaveAttribute("aria-selected", "true");
+    await expect(picked).toBeInViewport({ ratio: 0.99 });
+    await expect(page.getByRole("button", { name: "New shell here" })).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole("tab", { name: "Details", exact: true })).toBeInViewport({
+      ratio: 1,
+    });
+  };
+  await tabs.nth(5).tap();
+  await inView(tabs.nth(5));
   await tabs.last().tap();
-  await expect(tabs.last()).toBeInViewport({ ratio: 0.99 });
-  await expect(page.getByRole("button", { name: "New shell here" })).toBeInViewport({ ratio: 1 });
-  await expect(page.getByRole("button", { name: "Details", exact: true })).toBeInViewport({
-    ratio: 1,
-  });
+  await inView(tabs.last());
+  // The agent's own, from the far end of the row that pans.
+  await page.keyboard.press("Home");
+  await inView(tabs.first());
   expect(await overflow(page)).toEqual({ down: 0, across: 0 });
   await page.context().close();
 });
@@ -358,10 +366,10 @@ test("a shell over its agent's terminal goes on taking what is typed as the wind
   await expect.poll(() => screen(page, shellId)).toContain("yz");
 
   await page.setViewportSize({ width: 590, height: 900 });
-  // The agent, what it changed, and its shell.
+  // The agent, what it changed, its shell, and its Details.
   await expect(
     page.getByRole("tablist", { name: "The agent and its shells" }).getByRole("tab"),
-  ).toHaveCount(3);
+  ).toHaveCount(4);
   await expect(well(page)).toHaveCount(1);
   await expect(input(page)).toBeFocused();
   await page.keyboard.type("vw");
