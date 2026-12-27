@@ -633,6 +633,44 @@ test("draws a web page of many megabytes in a narrow window, or says why not", a
   await finish();
 });
 
+test("opens a page it can't draw in the browser, which runs and loads nothing of it", async ({
+  page,
+}) => {
+  const server = await outside();
+  const { taskId, finish } = await taskWith(page, {
+    "look.png": PNG,
+    "deep.html":
+      `<!doctype html><title>Shots</title><style>h1 { color: rgb(1, 2, 3) }</style>` +
+      `<h1>Not run</h1><img alt="Written in" src="${heavyPicture(1)}">` +
+      `<img alt="Beside it" src="look.png"><img alt="Far away" src="${server.url}/img">` +
+      `<link rel="stylesheet" href="${server.url}/style">` +
+      `<meta http-equiv="refresh" content="0;url=${server.url}/refresh">` +
+      `<script>document.querySelector("h1").textContent = "Run"</script>` +
+      `<script src="${server.url}/script"></script>` +
+      "<div>".repeat(2000),
+  });
+  await page.goto(appPage(`/tasks/${taskId}/files/deep.html`));
+  const opening = page.waitForEvent("popup");
+  await page.getByRole("link", { name: "Open it in your browser" }).click();
+  const opened = await opening;
+  await expect(opened.getByRole("heading", { name: "Not run" })).toHaveCSS("color", "rgb(1, 2, 3)");
+  await expect(opened.getByAltText("Written in")).toHaveJSProperty("naturalWidth", 2);
+  // Long enough for a load to start; there is nothing to wait for if none does.
+  await opened.waitForTimeout(1000);
+  await expect(opened.getByRole("heading", { name: "Not run" })).toBeVisible();
+  await expect(opened.getByAltText("Beside it")).toHaveJSProperty("naturalWidth", 0);
+  expect([new URL(opened.url()).pathname.startsWith("/v1/files/"), server.asked()]).toEqual([
+    true,
+    { asked: [], connections: 0 },
+  ]);
+  // It would have heard: the same server answers one that does ask.
+  await page.request.get(`${server.url}/heard`);
+  expect(server.asked().asked).toEqual(["/heard"]);
+  server.close();
+  await opened.close();
+  await finish();
+});
+
 /** Small pages that would take the browser long to read, to draw or to write out again. */
 const HEAVY: Readonly<Record<string, string>> = {
   "deep.html": "<div>".repeat(2000),

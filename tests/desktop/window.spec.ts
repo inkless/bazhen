@@ -110,6 +110,16 @@ test("opens another site in the browser and stays where it is", async ({ desktop
   expect([page.url(), other.asked, running.app.windows().length]).toEqual([`${origin}/`, [], 1]);
 });
 
+test("opens a file of the notebook in the browser and stays where it is", async ({ desktop }) => {
+  const { origin } = await serve();
+  const running = await desktop.launch(origin);
+  const { page } = running;
+  const file = `${origin}/v1/files/tasks/LK-1/page.html`;
+  await page.evaluate((url) => window.open(url, "_blank", "noopener,noreferrer"), file);
+  await expect.poll(running.opened).toEqual([file]);
+  expect([page.url(), running.app.windows().length]).toEqual([`${origin}/`, 1]);
+});
+
 test("opens no file, no other program and no page the page made", async ({ desktop }) => {
   const { origin } = await serve();
   const running = await desktop.launch(origin);

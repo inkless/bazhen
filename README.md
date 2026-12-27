@@ -414,6 +414,10 @@ only. It never asks you for a pairing code: Bazhen lets it in over the local soc
 `bazhen devices pair`, so it isn't among your paired devices either. One desktop app at a time is let in so.
 Run the command again after an update; `make desktop-app-remove` takes the app away.
 
+A web page of the notebook that Bazhen can't show opens in your usual browser. If yours must pair and
+hasn't, it says so instead of showing the page: open Bazhen in it at the same address, pair it once,
+and open the page again.
+
 What a tab can't have:
 
 |                             | Linux                    | Mac                |

@@ -33,12 +33,13 @@ use bazhen_protocol::daemon::ErrorCode;
 
 use crate::routes::Shared;
 
-/// On every answer: an inert, opaque document, whatever the file holds, that loads nothing, can't
-/// be framed, and no page of another origin may load, and whose type is never sniffed.
+/// On every answer: an inert, opaque document, whatever the file holds, that shows its own styles
+/// and written-in pictures and loads nothing else, can't be framed, and no page of another origin
+/// may load, and whose type is never sniffed.
 const HEADERS: [(&str, &str); 5] = [
     (
         "content-security-policy",
-        "sandbox; default-src 'none'; frame-ancestors 'none'",
+        "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'none'",
     ),
     ("x-content-type-options", "nosniff"),
     ("referrer-policy", "no-referrer"),
@@ -359,7 +360,7 @@ mod tests {
     fn sandboxed(kind: &str) -> Vec<Option<String>> {
         [
             kind,
-            "sandbox; default-src 'none'; frame-ancestors 'none'",
+            "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'none'",
             "nosniff",
             "no-referrer",
             "no-cache",

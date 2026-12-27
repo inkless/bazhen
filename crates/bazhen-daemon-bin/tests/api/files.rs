@@ -12,7 +12,8 @@ use bazhen_work::{Notebook, NotebookFile};
 
 use crate::support::{Daemon, Reply, Res, UP, wait_within};
 
-const SANDBOX: &str = "sandbox; default-src 'none'; frame-ancestors 'none'";
+const SANDBOX: &str =
+    "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'none'";
 
 /// A daemon serving the folder `notebook` in its work directory, the folder first given `mode`:
 /// it holds `notes/plan.md`, and a secret sits beside it.

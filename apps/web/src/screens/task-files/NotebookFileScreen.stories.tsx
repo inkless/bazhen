@@ -14,6 +14,7 @@ const FILES = [
   fileAt("handoff.md", { bytes: 3_080 }),
   fileAt("files/compare.html", { bytes: 812 }),
   fileAt("files/shots.html", { bytes: 1_204 }),
+  fileAt("files/archive.html", { bytes: 14_680_064 }),
   fileAt("shots.md", { bytes: 402 }),
   fileAt("files/before.png", { bytes: PICTURE.size, modifiedAt: ago(7200) }),
   fileAt("files/after.png", { bytes: 40 }),
@@ -54,6 +55,9 @@ export const Markdown = () => <Shown path="plan.md" />;
 
 /** A page of HTML, in a frame that runs and loads nothing. */
 export const Html = () => <Shown path="files/compare.html" />;
+
+/** A web page too large to show, and the way to it in the browser. */
+export const HtmlTooLarge = () => <Shown path="files/archive.html" />;
 
 /** Markdown with a picture beside it, and one that is damaged. */
 export const MarkdownPictures = () => <Shown path="shots.md" />;
