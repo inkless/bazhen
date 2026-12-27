@@ -939,28 +939,28 @@ A task is a title and a brief. It is started on a new agent, launched for it fro
 names, or from none, which is mailed the brief and the commands to answer with. An agent that is already running is
 never given another task: send it a message, or start a new agent on the new work.
 
-| Command                                                                          | Does                                                                                             |
-| -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `bazhen tasks list [--all]`                                                      | Open tasks; inside an agent, its own                                                             |
-| `bazhen tasks list --find <words>`                                               | Every task, finished ones too, that has the words in its title or id; the first 100              |
-| `bazhen tasks show <task>`                                                       | One task in full: brief, assignments, subtasks, note                                             |
-| `bazhen tasks create --title … --brief …\|--brief-file … [--parent <task>]`      | A new task, in `--project <project>`, or a part of `<task>`; `--launch` starts an agent on it    |
-| `bazhen tasks start <task> --launch <harness> [--launcher …] [--dir …] [--as …]` | Start a new agent on a task nobody has, in a git worktree of its own (see below)                 |
-| `bazhen tasks done [<task>] [--note …] [--cascade]`                              | Finish it, for every agent on it. Its open subtasks stay open, unless `--cascade` cancels them   |
-| `bazhen tasks cancel <task> [--note …] [--cascade]`                              | Cancel it; its open subtasks likewise                                                            |
-| `bazhen tasks reopen <task> [--note …]`                                          | Open a finished task again, with what to change: back to the agent last on it, if it can take it |
-| `bazhen tasks set <task> [--waits-on <task>,…\|none] [--later\|--now]`           | Say what it waits for, or put it off; it can still be given out                                  |
-| `bazhen tasks link <task> <address> [--name …] [--labels …]`                     | Put a pull request or any address on it, with labels people see; `--remove` takes it off         |
-| `bazhen tasks wait <task> done`                                                  | Wait until the task is done                                                                      |
-| `bazhen agents list [--json]`                                                    | The agents running, by name and id                                                               |
-| `bazhen agents whoami`                                                           | Inside an agent: its name, id, tasks, and whom it reports to on each                             |
-| `bazhen presets`                                                                 | The presets defined, what each says of itself, and any preset file skipped                       |
-| `bazhen agents rename <agent> <name>`                                            | Rename an agent                                                                                  |
-| `bazhen agents wait <agent> idle\|ready\|ended\|<state>`                         | Wait until the agent is idle, running, closed or failed, or in a lifecycle state                 |
-| `bazhen agents send <agent> <text>\|--file …`                                    | Message an agent; inside an agent, also itself, as a note                                        |
-| `bazhen agents send <agent> <text> --reply`                                      | Inside an agent: send, then wait for that agent's reply                                          |
-| `bazhen inbox escalate <question>`                                               | Inside an agent: ask you a question                                                              |
-| `bazhen inbox withdraw <question's id>`                                          | Inside an agent: take back a question it asked that is still open                                |
+| Command                                                                                      | Does                                                                                             |
+| -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `bazhen tasks list [--all]`                                                                  | Open tasks; inside an agent, its own                                                             |
+| `bazhen tasks list --find <words>`                                                           | Every task, finished ones too, that has the words in its title or id; the first 100              |
+| `bazhen tasks show <task>`                                                                   | One task in full: brief, assignments, subtasks, note                                             |
+| `bazhen tasks create --title … --brief …\|--brief-file … [--parent <task>]`                  | A new task, in `--project <project>`, or a part of `<task>`; `--launch` starts an agent on it    |
+| `bazhen tasks start <task> --launch <harness> [--launcher …] [--model …] [--dir …] [--as …]` | Start a new agent on a task nobody has, in a git worktree of its own (see below)                 |
+| `bazhen tasks done [<task>] [--note …] [--cascade]`                                          | Finish it, for every agent on it. Its open subtasks stay open, unless `--cascade` cancels them   |
+| `bazhen tasks cancel <task> [--note …] [--cascade]`                                          | Cancel it; its open subtasks likewise                                                            |
+| `bazhen tasks reopen <task> [--note …]`                                                      | Open a finished task again, with what to change: back to the agent last on it, if it can take it |
+| `bazhen tasks set <task> [--waits-on <task>,…\|none] [--later\|--now]`                       | Say what it waits for, or put it off; it can still be given out                                  |
+| `bazhen tasks link <task> <address> [--name …] [--labels …]`                                 | Put a pull request or any address on it, with labels people see; `--remove` takes it off         |
+| `bazhen tasks wait <task> done`                                                              | Wait until the task is done                                                                      |
+| `bazhen agents list [--json]`                                                                | The agents running, by name and id                                                               |
+| `bazhen agents whoami`                                                                       | Inside an agent: its name, id, tasks, and whom it reports to on each                             |
+| `bazhen presets`                                                                             | The presets defined, what each says of itself, and any preset file skipped                       |
+| `bazhen agents rename <agent> <name>`                                                        | Rename an agent                                                                                  |
+| `bazhen agents wait <agent> idle\|ready\|ended\|<state>`                                     | Wait until the agent is idle, running, closed or failed, or in a lifecycle state                 |
+| `bazhen agents send <agent> <text>\|--file …`                                                | Message an agent; inside an agent, also itself, as a note                                        |
+| `bazhen agents send <agent> <text> --reply`                                                  | Inside an agent: send, then wait for that agent's reply                                          |
+| `bazhen inbox escalate <question>`                                                           | Inside an agent: ask you a question                                                              |
+| `bazhen inbox withdraw <question's id>`                                                      | Inside an agent: take back a question it asked that is still open                                |
 
 `<task>` is a task's short id, as `LK-214`, in capitals or not, or its long one. Each task gets one
 when it is made, however it is made, and keeps it: its project's letters, taken from the project's

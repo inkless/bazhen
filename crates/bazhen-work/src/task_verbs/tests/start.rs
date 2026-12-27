@@ -665,6 +665,39 @@ fn launches_the_humans_agent_anywhere_recorded_as_asked() {
 }
 
 #[test]
+fn launches_a_tasks_agent_on_the_model_that_its_start_or_its_create_names() {
+    let f = fixture();
+    led(&f, "p", &f.to);
+    let task = made(&f, "c1", "b");
+    let on = |model: Option<&str>| {
+        let mut body = json!({ "cwd": "~/repo" });
+        if let Some(model) = model {
+            body["model"] = json!(model);
+        }
+        body
+    };
+    let started = start_as(&f, None, &task, "s1", &on(Some("opus[1m]")));
+    let mut create = launching("d", "worker", None);
+    create["launch"]["model"] = json!("sonnet");
+    let created = create_as(&f, Some(&f.to), &create);
+    let unnamed = start_as(&f, None, &made(&f, "c2", "b"), "s2", &on(None));
+    let models = [&started, &created, &unnamed].map(|answer| {
+        let id = assignee(&f, answer).as_str().to_owned();
+        sql(&f, move |db| {
+            db.query_row(
+                "SELECT model FROM agent_sessions WHERE id = ?",
+                [id],
+                |row| row.get::<_, Option<String>>(0),
+            )
+        })
+    });
+    assert_eq!(
+        models,
+        [Some("opus[1m]".to_owned()), Some("sonnet".to_owned()), None]
+    );
+}
+
+#[test]
 fn refuses_a_launch_of_a_harness_not_run_here_launching_and_making_nothing() {
     let f = fixture();
     led(&f, "p", &f.to);

@@ -18,7 +18,9 @@ use bazhen_protocol::mail::{
     DismissAttentionRequest, DismissAttentionResponse, MESSAGE_WAIT_MAX_MS, MailboxState,
     SendMessageRequest, SendMessageResponse, WaitMessagesRequest, WaitMessagesResponse,
 };
-use bazhen_protocol::names::{AgentName, AgentRef, LAUNCHER_NAME_RULE, LauncherName, Preset};
+use bazhen_protocol::names::{
+    AgentName, AgentRef, LAUNCHER_NAME_RULE, LauncherName, MODEL_NAME_RULE, ModelName, Preset,
+};
 use bazhen_protocol::presets::PresetsResponse;
 use bazhen_protocol::short_ids::{Named, ShortId, called};
 use bazhen_protocol::tasks::{
@@ -109,7 +111,7 @@ fn starting_still(harness: HarnessId) -> String {
 const SEND_OPTIONS: [&str; 7] = ["file", "wait", "reply", "timeout", "json", "home", "port"];
 /// The options `tasks create` takes. `--name` is among them for [`Verb::launch`] to say why a task's
 /// agent has none.
-const CREATE_OPTIONS: [&str; 16] = [
+const CREATE_OPTIONS: [&str; 17] = [
     "title",
     "brief",
     "brief-file",
@@ -117,6 +119,7 @@ const CREATE_OPTIONS: [&str; 16] = [
     "parent",
     "launch",
     "launcher",
+    "model",
     "dir",
     "as",
     "worktree",
@@ -308,6 +311,19 @@ fn launcher(given: &str) -> Step<LauncherName> {
     )
 }
 
+/// The model `--model` names.
+pub(crate) fn model(given: &str) -> Step<ModelName> {
+    ModelName::parse(given).map_or_else(
+        || {
+            usage(format!(
+                "--model: {MODEL_NAME_RULE}, not {}",
+                printable(given)
+            ))
+        },
+        Ok,
+    )
+}
+
 /// An agent the command line names, by its name, with an `@` or not, or its id.
 pub(crate) fn agent_ref(value: Option<&str>, what: &str) -> Step<AgentRef> {
     let given = need(value, what)?;
@@ -486,6 +502,11 @@ impl Verb<'_> {
                 "launch",
                 name != "tasks" || matches!(sub, Some("create" | "start" | "note")),
                 "tasks create and tasks start",
+            ),
+            (
+                "model",
+                starts,
+                "agents launch, tasks create and tasks start",
             ),
             ("worktree", starts, "tasks create and tasks start"),
             ("no-worktree", starts, "tasks create and tasks start"),
@@ -779,6 +800,7 @@ impl Verb<'_> {
             let its = [
                 "dir",
                 "launcher",
+                "model",
                 "as",
                 "worktree",
                 "no-worktree",
@@ -811,6 +833,7 @@ impl Verb<'_> {
         let (worktree_of, worktree_from) = (self.other_task("in")?, self.other_task("from")?);
         let preset = self.preset()?;
         let through = self.value("launcher").map(launcher).transpose()?;
+        let model = self.value("model").map(model).transpose()?;
         // Another build's daemon could make the task and drop the launch, or its launcher.
         if !self.daemon.is_this_build()? {
             return Err(Stop::Refused(self.daemon.another_build.to_owned()));
@@ -834,6 +857,7 @@ impl Verb<'_> {
             cwd,
             launcher: through,
             launcher_digest: listed.and_then(|l| l.digest),
+            model,
             worktree: self
                 .has("worktree")
                 .then_some(true)

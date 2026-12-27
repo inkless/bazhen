@@ -23,6 +23,11 @@
       "pattern": "^[0-9a-f]{64}$",
       "type": "string"
     },
+    "model": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9\\._:/\\[\\]-]{0,99}$",
+      "type": "string",
+      "x-bazhen-message": "a model is 1 to 100 letters, digits, '.', '_', ':', '/', '-', '[' or ']', and starts with a letter or digit"
+    },
     "preset": {
       "pattern": "^[a-z][a-z0-9-]{0,31}$",
       "type": "string"
