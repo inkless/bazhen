@@ -1432,7 +1432,14 @@ impl Hooks {
                     },
                 }))
             })),
-            Reply::Now(_) | Reply::Quiet => Ok(Answering::Quiet),
+            // It hands over no mail, so there is none to record as offered.
+            Reply::Now(output) => Ok(Answering::Now(HookReply {
+                exit_code: output.exit_code,
+                stdout: output.stdout.clone(),
+                stderr: output.stderr.clone(),
+                offered: Vec::new(),
+            })),
+            Reply::Quiet => Ok(Answering::Quiet),
         }
     }
 
