@@ -11,20 +11,31 @@ export type TaskRowProps = {
   now: number;
   /** What it says of the task's project, if anything. */
   project?: string | null | undefined;
+  /** What the task it is a subtask of is called, if it is one. */
+  partOf: string | null;
+  /** Whether a line leads to it from that task's row; the row says it in words otherwise. */
+  isLined: boolean;
 };
 
-/** One task on the board: a link to it over the whole row, named by who holds it too. */
-export function TaskRow({ row, now, project }: TaskRowProps) {
+/**
+ * One task on the board: a link to it over the whole row, named by who holds it and what it is part
+ * of too.
+ */
+export function TaskRow({ row, now, project, partOf, isLined }: TaskRowProps) {
   const { who, says, ended, at } = row;
   const end = ended && [ended, at !== null && ago(at, now)].filter(Boolean).join(" ");
-  const under = [project, says, end].filter(Boolean);
+  const under = [partOf !== null && !isLined && `Part of ${partOf}`, project, says, end].filter(
+    Boolean,
+  );
   return (
     <div className="task-row" data-task={row.id}>
       {row.shortId !== null && <span className="task-row-id">{row.shortId}</span>}
       <RouteLink
         to={taskRoute(row.id, row.shortId)}
         className="task-row-title"
-        label={[taskName(row), who?.said ?? []].flat().join(", ")}
+        label={[taskName(row), who?.said ?? [], partOf === null ? [] : `part of ${partOf}`]
+          .flat()
+          .join(", ")}
       >
         {row.title}
       </RouteLink>

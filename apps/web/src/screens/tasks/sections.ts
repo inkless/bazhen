@@ -32,11 +32,21 @@ export type BoardRow = {
   links: readonly LinkChip[];
   linkCount: number;
   /** The task it is a subtask of, listed or not. */
-  parent?: string | undefined;
+  parent?: { id: string; shortId: string | null } | undefined;
 };
 
 /** A row, and those of its subtasks drawn under it. */
-export type RowGroup = { row: BoardRow; under: readonly RowGroup[] };
+export type RowGroup = {
+  row: BoardRow;
+  /** What the task it is a subtask of is called; null for a task that is no subtask. */
+  partOf: string | null;
+  /** Whether a line leads to it from that task's row, so that it needn't say so in words. */
+  isLined: boolean;
+  under: readonly RowGroup[];
+};
+
+/** How many levels of subtasks are set in, each with lines from its parent, as `tasks.css` draws them. */
+const LEVELS_LINED = 3;
 
 /** What holds a task when no listed agent does. The fleet may be unread, or lack the agent. */
 function unnamed(count: number, fleetRead: boolean): string {
@@ -50,8 +60,10 @@ function heldRow(
   fleetRead: boolean,
 ): BoardRow {
   const labels = task.holders.flatMap(({ agentId }) => agents.get(agentId)?.label ?? []);
-  const { id, shortId, title, project, holderCount, heldSince, parentTaskId: parent } = task;
-  const { links, linkCount } = task;
+  const { id, shortId, title, project, holderCount, heldSince } = task;
+  const { links, linkCount, parentTaskId, parentShortId } = task;
+  const parent =
+    parentTaskId === undefined ? undefined : { id: parentTaskId, shortId: parentShortId };
   const rest = holderCount - labels.length;
   const listed = (names: readonly string[]) =>
     names.length === 0
@@ -118,13 +130,20 @@ export function rowsOf(
 
 /** `rows` with each subtask under its parent, where that is among them, and by itself otherwise. */
 export function groupsOf(rows: readonly BoardRow[]): readonly RowGroup[] {
-  const listed = new Set(rows.map(({ id }) => id));
+  const listed = new Map(rows.map((row) => [row.id, row]));
   const byParent = Map.groupBy(rows, ({ parent }) =>
-    parent !== undefined && listed.has(parent) ? parent : null,
+    parent !== undefined && listed.has(parent.id) ? parent.id : null,
   );
-  const under = (parent: string | null): readonly RowGroup[] =>
-    (byParent.get(parent) ?? []).map((row) => ({ row, under: under(row.id) }));
-  return under(null);
+  const called = ({ id, shortId }: NonNullable<BoardRow["parent"]>) =>
+    shortId ?? listed.get(id)?.title ?? "another task";
+  const under = (parent: string | null, level: number): readonly RowGroup[] =>
+    (byParent.get(parent) ?? []).map((row) => ({
+      row,
+      partOf: row.parent === undefined ? null : called(row.parent),
+      isLined: level > 0 && level <= LEVELS_LINED,
+      under: under(row.id, level + 1),
+    }));
+  return under(null, 0);
 }
 
 /** What the board's switch says of a project. */

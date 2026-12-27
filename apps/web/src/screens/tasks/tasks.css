@@ -2,6 +2,10 @@
 .task-rows {
   --task-number: 68px;
   --task-title-start: calc(var(--task-number) + 2 * var(--space-12));
+  /* How far a subtask is set in, and where the line to it is in its parent's row: less far, as the
+     subtask's own ground would cover it. */
+  --task-step: var(--space-24);
+  --task-line: var(--space-20);
 
   margin: 0;
   padding: 0;
@@ -12,20 +16,60 @@
 }
 
 .task-rows li + li,
-.task-subrows {
+.task-subrows > li {
   border-top: var(--stroke-hairline) solid var(--color-border);
 }
 
-/* The first three levels are each set in by one step, on the row's own ground. */
 .task-subrows {
   margin: 0;
-  padding: 0 0 0 var(--space-24);
+  padding: 0;
   background: var(--color-surface-raised);
   list-style: none;
 }
 
-.task-subrows .task-subrows .task-subrows .task-subrows {
-  padding-left: 0;
+/* The first three levels are each set in by one step, on the row's own ground. A line from under the
+   parent's number bends to the middle of each subtask's row, as in a tree of files. */
+.task-subrows[data-lined="true"] {
+  padding-left: var(--task-step);
+}
+
+.task-subrows[data-lined="true"] > li {
+  position: relative;
+}
+
+.task-row:has(> .task-row-id):has(+ .task-subrows[data-lined="true"])::before,
+.task-subrows[data-lined="true"] > li > .task-row::after,
+.task-subrows[data-lined="true"] > li:not(:last-child)::before {
+  position: absolute;
+  box-sizing: border-box;
+  border: 0 solid var(--color-border-strong);
+  border-left-width: var(--stroke-hairline);
+  content: "";
+  pointer-events: none;
+}
+
+/* From under the number to the end of the parent's row. */
+.task-row:has(> .task-row-id):has(+ .task-subrows[data-lined="true"])::before {
+  top: calc(50% + var(--space-12));
+  bottom: 0;
+  left: var(--task-line);
+}
+
+/* From the end of the row above, over the rule between them, to the subtask. */
+.task-subrows[data-lined="true"] > li > .task-row::after {
+  top: calc(-1 * var(--stroke-hairline));
+  bottom: 50%;
+  left: calc(var(--task-line) - var(--task-step));
+  width: calc(var(--task-step) - var(--task-line) + var(--space-6));
+  border-bottom-width: var(--stroke-hairline);
+  border-bottom-left-radius: var(--radius-s);
+}
+
+/* On past the subtask, and those under it, to the next. */
+.task-subrows[data-lined="true"] > li:not(:last-child)::before {
+  top: calc(-1 * var(--stroke-hairline));
+  bottom: 0;
+  left: calc(var(--task-line) - var(--task-step));
 }
 
 /* The short id is beside both lines, then the title over the line that says more, then the age. Only
@@ -51,6 +95,8 @@
 @media (width < 600px) {
   .task-rows {
     --task-number: 62px;
+    --task-step: var(--space-20);
+    --task-line: var(--space-16);
   }
 }
 
