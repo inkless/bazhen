@@ -39,7 +39,7 @@ fn starts(
         session: None,
         launcher: None,
         launcher_digest: None,
-        prompt: String::new(),
+        prompt: "".into(),
         labels: BTreeMap::new(),
         by: None,
         worktree: Worktree::Folder,

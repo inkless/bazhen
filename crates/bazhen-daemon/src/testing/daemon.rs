@@ -146,6 +146,9 @@ impl Daemon {
         let places = crate::layer::Places::of(&store, layers).map_err(Failed::from)?;
         let on_items = crate::layer::OnItems::of(&store, layers).map_err(Failed::from)?;
         let waits = crate::layer::wait_kinds(&store, layers).map_err(Failed::from)?;
+        let told = crate::layer::told(layers, &dir.path().join("config"))
+            .map_err(Failed::from)?
+            .unwrap_or_else(super::told);
         let home = dir.path().join("home");
         std::fs::create_dir_all(home.join("repo"))?;
         let run = dir.path().join("run");
@@ -167,7 +170,7 @@ impl Daemon {
             home: home.to_string_lossy().into_owned(),
             socket: "/run/b.sock".to_owned(),
             tracker: tracker.clone(),
-            told: super::told(),
+            told: told.clone(),
             folders: crate::layer::folders(layers, &dir.path().join("notebook"), true)
                 .map_err(Failed::from)?,
             places,
@@ -213,7 +216,7 @@ impl Daemon {
             .with_agents(agents)
             .with_on_items(on_items)
             .with_layer_waits(waits);
-        shared.told = super::told();
+        shared.told = told;
         shared.mail = super::shipped::mail();
         shared.push = Some(PushTo(Arc::new(Port)));
         let daemon = Self {

@@ -7,7 +7,7 @@ use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::{Path, PathBuf};
 
 use bazhen_protocol::ids::AgentId;
-use bazhen_store::Reads;
+use bazhen_store::{Prompt, Reads};
 
 use crate::layer::{FOLDER, NAME};
 use crate::pairing::random_bytes;
@@ -20,7 +20,7 @@ const NO_FOLDER: &str = "none, it couldn't be given";
 /// The system prompt one start of an agent gives it, and its hash, which the start records.
 #[derive(Clone, PartialEq, Eq)]
 pub(crate) struct Composed {
-    pub(crate) text: String,
+    pub(crate) prompt: Prompt,
     pub(crate) hash: String,
 }
 
@@ -28,57 +28,53 @@ pub(crate) struct Composed {
 impl std::fmt::Debug for Composed {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Composed")
-            .field("text", &self.text.len())
+            .field("prompt", &self.prompt)
             .field("hash", &self.hash)
             .finish()
     }
 }
 
 impl Composed {
-    /// `text` as a layer worded it, with `folder` where it names its agent's. Without one, a path
+    /// `prompt` as a layer worded it, with `folder` where it names its agent's. Without one, a path
     /// below it is none either.
-    pub(crate) fn naming(text: &str, folder: Option<&str>) -> Self {
-        if let Some(folder) = folder {
-            return Self::given(&text.replace(FOLDER, folder));
-        }
-        let mut parts = text.split(FOLDER);
-        let mut said = parts.next().unwrap_or_default().to_owned();
-        for after in parts {
-            let below = if after.starts_with('/') {
-                after.find(char::is_whitespace).unwrap_or(after.len())
-            } else {
-                0
-            };
-            said.push_str(NO_FOLDER);
-            said.push_str(after.get(below..).unwrap_or_default());
-        }
-        Self::given(&said)
+    pub(crate) fn naming(prompt: &Prompt, folder: Option<&str>) -> Self {
+        Self::given(match folder {
+            Some(folder) => prompt.filled(FOLDER, folder, |_| 0),
+            None => prompt.filled(FOLDER, NO_FOLDER, |after| {
+                if after.starts_with('/') {
+                    after.find(char::is_whitespace).unwrap_or(after.len())
+                } else {
+                    0
+                }
+            }),
+        })
     }
 
     /// The same, with `name` where it says its agent's.
     pub(crate) fn named(self, name: &str) -> Self {
-        if self.text.contains(NAME) {
-            Self::given(&self.text.replace(NAME, name))
+        if self.prompt.text().contains(NAME) {
+            Self::given(self.prompt.filled(NAME, name, |_| 0))
         } else {
             self
         }
     }
 
-    /// `text` as it is, which the core files and hashes.
-    pub(crate) fn given(text: &str) -> Self {
+    /// `prompt` as it is, which the core files and hashes.
+    pub(crate) fn given(prompt: impl Into<Prompt>) -> Self {
+        let prompt = prompt.into();
         Self {
-            text: text.to_owned(),
-            hash: hash_of(text),
+            hash: hash_of(prompt.text()),
+            prompt,
         }
     }
 
     /// The text and the file at `file` holding it, as a start hands them to its harness: neither
     /// for an empty prompt, so the harness starts as it would with no prompt named.
     pub(crate) fn handed(self, file: String) -> (Option<String>, Option<String>) {
-        if self.text.is_empty() {
+        if self.prompt.text().is_empty() {
             (None, None)
         } else {
-            (Some(self.text), Some(file))
+            (Some(self.prompt.text().to_owned()), Some(file))
         }
     }
 }
@@ -276,7 +272,10 @@ mod tests {
     #[test]
     fn names_no_path_below_a_folder_that_couldn_t_be_given() {
         let text = "In {{folder}}.\nYours: {{folder}}/own/{{name}}\nEnd {{folder}}/a";
-        let said = |folder| Composed::naming(text, folder).named("ada").text;
+        let said = |folder| {
+            let composed = Composed::naming(&text.into(), folder).named("ada");
+            composed.prompt.text().to_owned()
+        };
         assert_eq!(said(Some("/n")), "In /n.\nYours: /n/own/ada\nEnd /n/a");
         assert_eq!(
             said(None),
@@ -288,7 +287,7 @@ mod tests {
     #[test]
     fn a_composed_prompt_shows_how_long_it_is_but_never_the_text() {
         let composed = Composed {
-            text: "export TOKEN=s3cret".to_owned(),
+            prompt: "export TOKEN=s3cret".into(),
             hash: "c0ffee".to_owned(),
         };
         hides_the_secret(&composed, &["text: 19", "\"c0ffee\""]);

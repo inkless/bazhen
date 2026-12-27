@@ -50,7 +50,7 @@ fn repository(at: &Path) {
 }
 
 /// A fixture whose `~/repo` is a git repository, and its home.
-fn in_a_repository() -> (Fixture, PathBuf) {
+pub(super) fn in_a_repository() -> (Fixture, PathBuf) {
     let f = fixture();
     let repo = PathBuf::from(real(&root_of(&f, &f.to)));
     repository(&repo);
@@ -59,7 +59,7 @@ fn in_a_repository() -> (Fixture, PathBuf) {
 }
 
 /// The start of `task` by the human in `~/repo`, with `extra`.
-fn start(f: &Fixture, task: &str, key: &str, extra: &Value) -> (u16, Value) {
+pub(super) fn start(f: &Fixture, task: &str, key: &str, extra: &Value) -> (u16, Value) {
     let mut body = json!({ "cwd": "~/repo" });
     body.as_object_mut()
         .unwrap()

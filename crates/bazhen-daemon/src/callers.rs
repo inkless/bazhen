@@ -492,6 +492,10 @@ pub(crate) const HUMANS_ONLY: &[(&str, &str)] = &[
         "open again what the human dismissed",
     ),
     ("/v1/agents/default-name", "preview an agent's default name"),
+    (
+        "/v1/agents/:id/told",
+        "read the text an agent was given at its launch",
+    ),
     ("/v1/shells", "open a shell"),
     ("/v1/shells/theme", "change the shells' theme"),
     ("/v1/shells/:id/close", "close a shell"),

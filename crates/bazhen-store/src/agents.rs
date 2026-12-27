@@ -21,6 +21,7 @@ use serde::Serialize;
 use crate::Store;
 use crate::agent_events::AgentChange;
 use crate::events::{AppendError, NewEvent, OnceError, Reads, Writer};
+use crate::prompts::Prompt;
 use crate::terminals::OPEN_STATES;
 
 /// The states an agent has ended in, which no rename changes.
@@ -67,6 +68,13 @@ impl AgentLaunch {
 /// A stored word, such as a state or an id, read as the protocol's type for it.
 pub(crate) fn word<T: serde::de::DeserializeOwned>(text: String) -> Result<T, serde_json::Error> {
     serde_json::from_value(serde_json::Value::String(text))
+}
+
+/// Where `prompt`'s parts begin, as its row keeps them.
+fn kept_starts(prompt: &Prompt) -> rusqlite::Result<Option<String>> {
+    prompt
+        .starts()
+        .map_err(|err| rusqlite::Error::ToSqlConversionFailure(Box::new(err)))
 }
 
 /// A terminal not yet ended that a runtime holds, as its row records it.
@@ -453,6 +461,26 @@ impl Reads<'_> {
         Ok(told.unwrap_or(true))
     }
 
+    /// The prompt `agent_id` was given at its launch, in its parts; `None` for an agent launched
+    /// before prompts were kept, or that the store doesn't know.
+    ///
+    /// # Errors
+    ///
+    /// `SQLite`'s.
+    pub fn kept_prompt(self, agent_id: &str) -> rusqlite::Result<Option<Prompt>> {
+        self.0
+            .query_row(
+                "SELECT text, parts FROM agent_prompts WHERE agent_id = ?",
+                [agent_id],
+                |row| {
+                    // Parts that aren't text are as unreadable as any other.
+                    let starts = row.get::<_, Option<String>>(1).ok().flatten();
+                    Ok(Prompt::kept(row.get(0)?, starts.as_deref()))
+                },
+            )
+            .optional()
+    }
+
     /// The prompt `agent_id` was given at its launch, when the core didn't compose it.
     ///
     /// # Errors
@@ -708,15 +736,17 @@ impl Writer<'_> {
         Ok(())
     }
 
-    /// Keeps `text` as the prompt `agent_id` was given at its launch, for its restarts.
+    /// Keeps `prompt` as the one `agent_id` was given at its launch, for its restarts.
     ///
     /// # Errors
     ///
     /// `SQLite`'s, a foreign key's for an agent not recorded among them.
-    pub fn give_prompt(&self, agent_id: &str, text: &str) -> rusqlite::Result<()> {
+    pub fn give_prompt(&self, agent_id: &str, prompt: impl Into<Prompt>) -> rusqlite::Result<()> {
+        let prompt = prompt.into();
+        let starts = kept_starts(&prompt)?;
         self.connection().execute(
-            "INSERT INTO agent_prompts (agent_id, text) VALUES (?, ?)",
-            (agent_id, text),
+            "INSERT INTO agent_prompts (agent_id, text, parts) VALUES (?, ?, ?)",
+            (agent_id, prompt.text(), starts),
         )?;
         Ok(())
     }
@@ -734,16 +764,22 @@ impl Writer<'_> {
         Ok(())
     }
 
-    /// Has `agent_id`, launched and not started yet, start on the prompt `text`, whose hash is `hash`,
+    /// Has `agent_id`, launched and not started yet, start on `prompt`, whose hash is `hash`,
     /// in place of the one its launch gave it.
     ///
     /// # Errors
     ///
     /// `SQLite`'s.
-    pub fn replace_prompt(&self, agent_id: &str, text: &str, hash: &str) -> rusqlite::Result<()> {
+    pub fn replace_prompt(
+        &self,
+        agent_id: &str,
+        prompt: &Prompt,
+        hash: &str,
+    ) -> rusqlite::Result<()> {
+        let starts = kept_starts(prompt)?;
         self.connection().execute(
-            "UPDATE agent_prompts SET text = ? WHERE agent_id = ?",
-            (text, agent_id),
+            "UPDATE agent_prompts SET text = ?, parts = ? WHERE agent_id = ?",
+            (prompt.text(), starts, agent_id),
         )?;
         self.connection().execute(
             "UPDATE agent_sessions SET prompt_hash = ? WHERE id = ?",

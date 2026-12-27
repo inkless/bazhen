@@ -1,0 +1,203 @@
+[
+  {
+    "name": "example 1",
+    "wire": {
+      "kind": "told",
+      "parts": [
+        {
+          "of": "shared",
+          "text": "You run in Bazhen.\n\n"
+        },
+        {
+          "of": "preset",
+          "text": "You do one task."
+        },
+        {
+          "of": "folder",
+          "text": "\n\nYour own folder: /home/me/notes/ada"
+        },
+        {
+          "of": "worktree",
+          "text": "\n\nThe folder /home/me/trees/LK-214 is a git worktree."
+        }
+      ],
+      "today": "different"
+    }
+  },
+  {
+    "name": "example 2",
+    "wire": {
+      "kind": "told",
+      "parts": [
+        {
+          "of": "whole",
+          "text": "Words."
+        }
+      ],
+      "today": "unknown"
+    }
+  },
+  {
+    "name": "example 3",
+    "wire": {
+      "kind": "told",
+      "parts": [],
+      "today": "same"
+    }
+  },
+  {
+    "name": "example 4",
+    "wire": {
+      "kind": "told",
+      "parts": [],
+      "today": "gone"
+    }
+  },
+  {
+    "name": "example 5",
+    "wire": {
+      "kind": "told",
+      "parts": [],
+      "today": "noFolder"
+    }
+  },
+  {
+    "name": "example 6",
+    "wire": {
+      "kind": "nothing",
+      "worktree": "The folder /home/me/trees/LK-214 is a git worktree."
+    }
+  },
+  {
+    "name": "example 7",
+    "wire": {
+      "kind": "unkept"
+    }
+  },
+  {
+    "name": "example 8",
+    "wire": {
+      "kind": "nothing"
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "wire": {
+      "kind": "told",
+      "parts": [
+        {
+          "of": "shared",
+          "text": "You run in Bazhen.\n\n",
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        },
+        {
+          "of": "preset",
+          "text": "You do one task.",
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        },
+        {
+          "of": "folder",
+          "text": "\n\nYour own folder: /home/me/notes/ada",
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        },
+        {
+          "of": "worktree",
+          "text": "\n\nThe folder /home/me/trees/LK-214 is a git worktree.",
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        }
+      ],
+      "today": "different",
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "example 2, with a field no version defines in each of its objects",
+    "wire": {
+      "kind": "told",
+      "parts": [
+        {
+          "of": "whole",
+          "text": "Words.",
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        }
+      ],
+      "today": "unknown",
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "example 3, with a field no version defines in each of its objects",
+    "wire": {
+      "kind": "told",
+      "parts": [],
+      "today": "same",
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "example 4, with a field no version defines in each of its objects",
+    "wire": {
+      "kind": "told",
+      "parts": [],
+      "today": "gone",
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "example 5, with a field no version defines in each of its objects",
+    "wire": {
+      "kind": "told",
+      "parts": [],
+      "today": "noFolder",
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "example 6, with a field no version defines in each of its objects",
+    "wire": {
+      "kind": "nothing",
+      "worktree": "The folder /home/me/trees/LK-214 is a git worktree.",
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "example 7, with a field no version defines in each of its objects",
+    "wire": {
+      "kind": "unkept",
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "example 8, with a field no version defines in each of its objects",
+    "wire": {
+      "kind": "nothing",
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  }
+]

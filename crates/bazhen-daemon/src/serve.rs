@@ -1583,7 +1583,7 @@ mod tests {
                     session: None,
                     launcher: None,
                     launcher_digest: None,
-                    prompt: "p".to_owned(),
+                    prompt: "p".into(),
                     labels: std::collections::BTreeMap::new(),
                     by: None,
                     worktree: crate::layer::Worktree::Folder,

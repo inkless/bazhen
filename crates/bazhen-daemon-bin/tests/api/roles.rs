@@ -1,6 +1,7 @@
 //! An agent launched from a preset, and what the human is shown of what it is told.
 
 use bazhen_protocol::presets::{FilledIn, StartTextsResponse, TextPiece};
+use bazhen_protocol::told::{AgentToldResponse, TodaysText, ToldOf};
 use bazhen_testkit::fake_anthropic::FakeAnthropic;
 use serde_json::json;
 
@@ -77,6 +78,29 @@ fn shows_the_human_alone_what_an_agent_of_each_preset_starts_with() -> Res<()> {
     let token = daemon.token_of(&launched.agent_id.to_string())?;
     let as_agent = [("bazhen-agent-token", token.as_str())];
     let refused = daemon.call_with("GET", path, &as_agent, None::<&()>)?;
+    assert_eq!(refused.status, 403, "{}", refused.text());
+    Ok(())
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn shows_the_human_alone_the_text_an_agent_was_given_at_its_launch() -> Res<()> {
+    bazhen_test_signal::require_sandbox()?;
+    let daemon = Daemon::start()?;
+    let agent = daemon.launch_agent("told")?.agent_id.to_string();
+    let path = format!("/v1/agents/{agent}/told");
+    let shown = daemon.call("GET", &path, None::<&()>)?;
+    let AgentToldResponse::Told { parts, today } = shown.json()? else {
+        return Err(shown.text().into());
+    };
+    let of: Vec<_> = parts.iter().map(|part| part.of).collect();
+    assert_eq!(
+        (shown.status, of, today),
+        (200, vec![ToldOf::Shared], TodaysText::Same)
+    );
+    let token = daemon.token_of(&agent)?;
+    let as_agent = [("bazhen-agent-token", token.as_str())];
+    let refused = daemon.call_with("GET", &path, &as_agent, None::<&()>)?;
     assert_eq!(refused.status, 403, "{}", refused.text());
     Ok(())
 }

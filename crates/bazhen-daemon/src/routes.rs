@@ -789,6 +789,7 @@ fn core_routes(on: On) -> Listed {
         .both("/agents/{id}/restart", post(agent_routes::restart))
         .both("/agents/{id}/relaunch", post(agent_routes::relaunch))
         .both("/agents/{id}/changes", get(crate::change_routes::changes))
+        .both("/agents/{id}/told", get(crate::agents::told::told))
         .both(
             "/agents/{id}/messages",
             get(crate::mail::messages).post(crate::mail::send),

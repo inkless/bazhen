@@ -238,7 +238,7 @@ mod tests {
             .block_on(f.agents.launch_given(
                 &request("k-1"),
                 crate::agents::Given {
-                    prompt: "Keep the notes short.".to_owned(),
+                    prompt: "Keep the notes short.".into(),
                     labels: std::collections::BTreeMap::new(),
                     by_person: true,
                     worktree: crate::layer::Worktree::Folder,
