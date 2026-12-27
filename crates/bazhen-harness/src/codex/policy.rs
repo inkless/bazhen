@@ -68,15 +68,19 @@ impl Admission {
     }
 }
 
-/// Codex's effective policy for a thread in `cwd`, or for one in no project.
-pub(super) async fn read(channel: &dyn ChannelPort, cwd: Option<&str>) -> Admission {
+/// Codex's effective policy for a thread in `cwd`, or for one in no project, and whether its config
+/// is known to set no `tui.theme`.
+pub(super) async fn read(channel: &dyn ChannelPort, cwd: Option<&str>) -> (Admission, bool) {
     let params = json!({ "cwd": cwd, "includeLayers": false });
     match channel
         .request_within("config/read", params, READ_TIMEOUT)
         .await
     {
-        Ok(answer) => admission(&answer),
-        Err(_) => Admission::Withheld(CommandSocket::Unread),
+        Ok(answer) => {
+            let theme = answer.pointer("/config/tui/theme");
+            (admission(&answer), theme.is_none_or(Value::is_null))
+        }
+        Err(_) => (Admission::Withheld(CommandSocket::Unread), false),
     }
 }
 

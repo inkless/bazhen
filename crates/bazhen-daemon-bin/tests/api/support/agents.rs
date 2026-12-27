@@ -431,6 +431,20 @@ impl Daemon {
         Ok(())
     }
 
+    /// Waits until the agent's TUI, its banner shown, takes typing: it draws `text`, which stays
+    /// unsent. Claude Code misses a change of theme in the moment after it first asks for the
+    /// terminal's colours, and it reads what it is sent in order, so by then that is behind it.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn takes_typing(&self, launched: &LaunchAgentResponse, text: &str) -> Res<()> {
+        let terminal = terminal(launched)?;
+        self.agent_shows(launched, BANNER)?;
+        let view = self.view(&terminal, AttachmentMode::Interactive)?;
+        view.drive()?;
+        self.typed(&view, &terminal, text)?;
+        view.close();
+        Ok(())
+    }
+
     /// Types `text` through `view` and waits until one more copy of it is on `terminal`'s
     /// cursor's row: how many were there before.
     fn typed(&self, view: &View, terminal: &str, text: &str) -> Res<usize> {

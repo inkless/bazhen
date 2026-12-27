@@ -111,11 +111,11 @@ function themeProblem(outcome: ThemeOutcome | null): string | null {
   if ("error" in outcome) return `The theme wasn't changed. ${failureOf(outcome.error)}`;
   if (outcome.kept === 0) return null;
   return outcome.kept === 1
-    ? "1 shell kept its old colors."
-    : `${outcome.kept} shells kept their old colors.`;
+    ? "1 terminal kept its old colors."
+    : `${outcome.kept} terminals kept their old colors.`;
 }
 
-/** The one theme, for the page on every device, the shells, and what starts from now on. */
+/** The one theme, for the page on every device, the shells and the agents. */
 function ThemeSetting() {
   const id = useId();
   const { choice, outcome } = useThemeChoice();
@@ -125,9 +125,8 @@ function ThemeSetting() {
       <h2>Theme</h2>
       <ThemeSwitch store={choice} describedBy={`${id}-help`} />
       <p id={`${id}-help`}>
-        For Bazhen and its shells, on all your devices. With System, each device follows its own
-        setting, and shells follow the device you are using. An agent that is running keeps its
-        theme until you restart it.
+        For Bazhen, its shells and agents, on all your devices. With System, each device follows its
+        own setting, and terminals follow the device you are using.
       </p>
       <div role="status">{problem !== null && <p className="settings-problem">{problem}</p>}</div>
       {/* Picking what is already picked does nothing. */}

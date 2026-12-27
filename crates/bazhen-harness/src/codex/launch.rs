@@ -18,7 +18,6 @@ use crate::{
 };
 use bazhen_protocol::agents::{ExternalRefKind, PermissionMode, StartPhase};
 use bazhen_protocol::ids::AgentId;
-use bazhen_protocol::shells::TuiTheme;
 use serde_json::{Map, Value, json};
 use std::time::Duration;
 
@@ -83,15 +82,15 @@ pub(super) fn resume_params(
 }
 
 /// What Codex's policy means for the socket a thread in `cwd` is given; nothing to read where it is
-/// given none.
+/// given none. Then whether its config is known to set no `tui.theme`.
 pub(super) async fn admission(
     socket: Option<&str>,
     cwd: &str,
     channel: &dyn ChannelPort,
-) -> Admission {
+) -> (Admission, bool) {
     match socket {
         Some(_) => policy::read(channel, Some(cwd)).await,
-        None => Admission::OPEN,
+        None => (Admission::OPEN, false),
     }
 }
 
@@ -146,15 +145,6 @@ fn superseding(instructions: Option<&str>) -> Value {
         );
     }
     developer(&text)
-}
-
-/// Codex has no light or dark of its own: `tui.theme` picks only its syntax highlighting, and its
-/// other colours follow the background the terminal reports, which the runtime sets.
-fn syntax_theme(theme: TuiTheme) -> &'static str {
-    match theme {
-        TuiTheme::Light => "one-half-light",
-        TuiTheme::Dark => "one-half-dark",
-    }
 }
 
 /// What one start of an agent gives the threads it loads: this daemon's socket, when there is
@@ -563,7 +553,7 @@ impl Starts {
         request: &LaunchRequest,
         channel: &dyn ChannelPort,
     ) -> Result<LaunchSpec, LaunchError> {
-        let admission = admission(self.socket.as_deref(), &request.cwd, channel).await;
+        let (admission, unthemed) = admission(self.socket.as_deref(), &request.cwd, channel).await;
         let config = config(self, request, &admission);
         let mut params = Map::new();
         params.insert("cwd".to_owned(), json!(request.cwd));
@@ -576,7 +566,7 @@ impl Starts {
         // The thread keeps the item, so the instructions outlive a resume, as a flag would not. A
         // compaction drops it, and the daemon then has it put back.
         self.bind(request, &thread, channel).await?;
-        self.tui(&thread, model_of(&started), request, &config)
+        self.tui(&thread, model_of(&started), request, &config, unthemed)
     }
 
     /// A copy of the past thread `session` for the agent, with the item that binds it, and the TUI
@@ -587,7 +577,7 @@ impl Starts {
         session: &str,
         channel: &dyn ChannelPort,
     ) -> Result<LaunchSpec, LaunchError> {
-        let admission = admission(self.socket.as_deref(), &request.cwd, channel).await;
+        let (admission, unthemed) = admission(self.socket.as_deref(), &request.cwd, channel).await;
         let config = config(self, request, &admission);
         let mut params = Map::new();
         params.insert("threadId".to_owned(), json!(session));
@@ -605,7 +595,7 @@ impl Starts {
             )));
         }
         self.bind(request, &thread, channel).await?;
-        self.tui(&thread, model_of(&forked), request, &config)
+        self.tui(&thread, model_of(&forked), request, &config, unthemed)
     }
 
     /// Puts the item that binds `thread`, just started, to its agent on it. One that can't be fails
@@ -662,7 +652,7 @@ impl Starts {
         session: &str,
         channel: &dyn ChannelPort,
     ) -> Result<LaunchSpec, LaunchError> {
-        let admission = admission(self.socket.as_deref(), &request.cwd, channel).await;
+        let (admission, unthemed) = admission(self.socket.as_deref(), &request.cwd, channel).await;
         let config = config(self, request, &admission);
         let params = resume_params(self, session, request, &admission);
         let resumed = channel
@@ -688,7 +678,7 @@ impl Starts {
             let items = [superseding(request.instructions.as_deref())];
             inject(&thread, &items, channel).await?;
         }
-        self.tui(&thread, model_of(&resumed), request, &config)
+        self.tui(&thread, model_of(&resumed), request, &config, unthemed)
     }
 
     fn tui(
@@ -697,6 +687,7 @@ impl Starts {
         model: Option<String>,
         request: &LaunchRequest,
         config: &[(&'static str, Setting)],
+        unthemed: bool,
     ) -> Result<LaunchSpec, LaunchError> {
         let remote = self.home.remote().map_err(LaunchError::Unavailable)?;
         let mut argv = [
@@ -719,9 +710,10 @@ impl Starts {
             // opens each thread `/new` starts in that server's folder unless told this one.
             argv.extend(["--cd".to_owned(), request.cwd.clone()]);
         }
-        if let Some(theme) = request.theme {
-            argv.push("-c".to_owned());
-            argv.push(format!("tui.theme={}", toml_string(syntax_theme(theme))));
+        // Only the colours of code, and the user's own choice of them stands: these are the
+        // terminal's, light or dark as it is. Codex takes its others from the terminal's background.
+        if unthemed {
+            argv.extend(["-c", r#"tui.theme="ansi""#].map(str::to_owned));
         }
         Ok(LaunchSpec {
             argv,

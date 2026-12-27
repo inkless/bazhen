@@ -10,7 +10,7 @@ use bazhen_protocol::daemon::ErrorCode;
 use serde_json::json;
 
 #[cfg(target_os = "linux")]
-use crate::support::{BANNER, terminal};
+use crate::support::{BANNER, terminal, wait_within};
 use crate::support::{Cursor, Daemon, Reply, Res, Upgrade};
 
 fn launch_in(daemon: &Daemon, key: &str, cwd: &str) -> Res<Reply> {
@@ -246,6 +246,55 @@ fn previews_the_name_the_next_launch_asking_for_none_takes_and_refuses_a_folder_
         (missing.status, missing.error().unwrap().error),
         (400, ErrorCode::InvalidRequest)
     );
+}
+
+/// How long a running TUI has to turn, which took a quarter of a second at most on a loaded
+/// machine: short enough that one that never turns fails on its colours before falsify's least
+/// limit, 10 s, ends the test.
+#[cfg(target_os = "linux")]
+const TURNS: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// The colours `styled` sets, each once.
+#[cfg(target_os = "linux")]
+fn colours(styled: &str) -> std::collections::BTreeSet<String> {
+    styled
+        .split("\x1b[")
+        .filter_map(|after| after.split_once('m'))
+        .map(|(sgr, _)| sgr)
+        .filter(|sgr| sgr.contains("8;2;") || sgr.contains("8;5;"))
+        .map(str::to_owned)
+        .collect()
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn a_running_claude_code_turns_to_the_theme_chosen_as_one_started_in_it() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let daemon = Daemon::start().unwrap();
+    let run = || -> Res<_> {
+        daemon.choose_theme("dark")?;
+        let turned = daemon.launch_agent("turned")?;
+        daemon.takes_typing(&turned, "x")?;
+        let dark = colours(&daemon.styled_screen(&terminal(&turned)?)?);
+        let kept = daemon.choose_theme("light")?.kept;
+        let started = daemon.launch_agent("started")?;
+        daemon.takes_typing(&started, "x")?;
+        let mut seen = Vec::new();
+        // A TUI that never turns fails the comparison below, which shows the colours of each.
+        let _ = wait_within("the same colours in both", TURNS, || {
+            seen = [&turned, &started]
+                .into_iter()
+                .map(|agent| Ok(colours(&daemon.styled_screen(&terminal(agent)?)?)))
+                .collect::<Res<Vec<_>>>()?;
+            Ok(seen[0] == seen[1] && seen[0] != dark)
+        });
+        let light = seen.pop().ok_or("no screen was read")?;
+        Ok((kept, dark, seen.pop(), light))
+    };
+    let (kept, dark, turned, light) = daemon.explained(run()).unwrap();
+    assert_eq!((kept, turned.as_ref()), (vec![], Some(&light)));
+    assert_ne!(light, dark, "the two themes look alike here");
 }
 
 #[test]

@@ -2768,6 +2768,62 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn draws_an_agent_still_starting_in_the_theme_chosen_meanwhile() {
+        let stub = StubHarness::new(pull());
+        let f = stubbed(&stub);
+        let shells = f.shells();
+        let held = crate::terminals::fake::Held::shut();
+        f.fake.set(|state| state.hold_creates = Some(held.clone()));
+        let light = bazhen_protocol::theme::ChooseThemeRequest {
+            idempotency_key: "t-1".to_owned(),
+            theme: bazhen_protocol::theme::Theme::Light,
+        };
+        runtime().block_on(async {
+            let (answer, chosen) = tokio::join!(f.launch(request("k-1")), async {
+                held.reached().await;
+                tokio::join!(shells.choose_theme(&light), async {
+                    let reader = f.store.reader().unwrap();
+                    while reader.reads().themed().unwrap().look != TuiTheme::Light {
+                        tokio::task::yield_now().await;
+                    }
+                    held.go.add_permits(1);
+                })
+                .0
+            });
+            let answer = answer.unwrap();
+            assert_eq!(chosen.unwrap().kept, vec![]);
+            let drawn = async {
+                while f.spec(&answer).theme != Some(TuiTheme::Light) {
+                    tokio::task::yield_now().await;
+                }
+            };
+            let _ = tokio::time::timeout(std::time::Duration::from_secs(5), drawn).await;
+            assert_eq!(f.spec(&answer).theme, Some(TuiTheme::Light));
+        });
+    }
+
+    #[test]
+    fn draws_a_running_agent_in_the_theme_chosen_before_the_choice_is_answered() {
+        let stub = StubHarness::new(pull());
+        let f = stubbed(&stub);
+        let light = bazhen_protocol::theme::ChooseThemeRequest {
+            idempotency_key: "t-1".to_owned(),
+            theme: bazhen_protocol::theme::Theme::Light,
+        };
+        runtime().block_on(async {
+            let answer = f.launch(request("k-1")).await.unwrap();
+            let before = f.spec(&answer).theme;
+            let chosen = f.shells().choose_theme(&light).await;
+            assert_eq!(chosen.unwrap().kept, vec![]);
+            assert_eq!(
+                (before, f.spec(&answer).theme),
+                (Some(TuiTheme::Dark), Some(TuiTheme::Light))
+            );
+            assert_eq!(f.last("terminal.theme_changed")["theme"], "light");
+        });
+    }
+
+    #[test]
     fn starts_the_agent_with_the_compaction_window_the_request_names_and_keeps_it_for_later_starts()
     {
         let stub = StubHarness::new(pull());

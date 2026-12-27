@@ -46,7 +46,14 @@ pub(crate) struct Tracker {
     /// `CSI 22 t`'s stack, oldest first. The engine undoes a push past its own limit, so it
     /// holds no more than that limit, of an OSC string each.
     titles: Vec<Option<String>>,
+    /// Whether the program asked to be told when the theme turns ([`THEME_UPDATES`]). No snapshot
+    /// has it: the terminal tells the program, and a viewer that did too would tell it twice.
+    pub(crate) theme_updates: bool,
 }
+
+/// The private mode a program sets to be told when the terminal turns dark or light, which
+/// alacritty doesn't know.
+pub(crate) const THEME_UPDATES: u16 = 2031;
 
 impl Tracker {
     pub(crate) fn new(cols: usize, rows: usize) -> Self {
@@ -64,6 +71,7 @@ impl Tracker {
             modify_other_keys: 0,
             title: None,
             titles: Vec::new(),
+            theme_updates: false,
         }
     }
 

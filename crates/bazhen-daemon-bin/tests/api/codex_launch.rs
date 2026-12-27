@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use bazhen_holder_proto::body::Theme;
-use bazhen_protocol::agents::{ExternalRefKind, HarnessId};
+use bazhen_protocol::agents::{ExternalRefKind, HarnessId, LaunchAgentResponse};
 use bazhen_protocol::shells::TuiTheme;
 use bazhen_testkit::fake_responses::FakeResponses;
 use serde_json::{Value, json};
@@ -53,9 +53,9 @@ fn starts_bound_to_its_thread_in_the_theme_chosen_with_plugins_off_known_to_doct
         let agent = light.agent_id.as_str();
         let told = daemon
             .agent_command(agent)?
-            .contains(&r#"tui.theme="one-half-light""#.to_owned());
+            .contains(&r#"tui.theme="ansi""#.to_owned());
         // Codex tints its prompt from the background it was told: darker on light. The one
-        // launched before the choice was told dark, and draws it lighter.
+        // launched before the choice was told dark, and keeps its lighter one.
         let (light_terminal, dark_terminal) = (terminal(&light)?, terminal(&dark)?);
         let mut dark_tint = false;
         wait_within("Codex's prompts tinted", Duration::from_secs(15), || {
@@ -99,7 +99,7 @@ fn starts_bound_to_its_thread_in_the_theme_chosen_with_plugins_off_known_to_doct
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn starts_full_screen_or_inline_as_the_users_codex_config_says() {
+fn starts_full_screen_or_inline_and_colours_code_as_the_users_codex_config_says() {
     bazhen_test_signal::require_sandbox().unwrap();
     let model = FakeResponses::start().unwrap();
     let daemon = Daemon::codex_on(&model, "").unwrap();
@@ -109,16 +109,23 @@ fn starts_full_screen_or_inline_as_the_users_codex_config_says() {
         let never = "alternate_screen = \"never\"\n";
         daemon.edit_codex_config(|config| format!("{config}\n[tui]\n{never}"))?;
         let inline = daemon.launch_codex("codex-never", None)?;
-        daemon.edit_codex_config(|config| config.replace(never, ""))?;
+        let theme = "theme = \"dracula\"\n";
+        daemon.edit_codex_config(|config| config.replace(never, theme))?;
         let by_default = daemon.launch_codex("codex-default", None)?;
+        let coloured = |launched: &LaunchAgentResponse| -> Res<bool> {
+            let command = daemon.agent_command(launched.agent_id.as_str())?;
+            Ok(command.iter().any(|arg| arg.starts_with("tui.theme=")))
+        };
         Ok((
+            [coloured(&inline)?, coloured(&by_default)?],
             daemon.on_alternate_screen(&terminal(&by_default)?)?,
             daemon.on_alternate_screen(&terminal(&inline)?)?,
         ))
     };
     assert_eq!(
         daemon.explained(run()).unwrap(),
-        (true, false),
-        "on the alternate screen by default, on the normal one where the config says never"
+        ([true, false], true, false),
+        "given the terminal's colours of code but where the config names a theme; on the \
+         alternate screen by default, on the normal one where the config says never"
     );
 }

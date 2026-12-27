@@ -387,8 +387,17 @@ impl Engine {
 
     /// The text and background a program that asks (OSC 10 and 11) is told, unless it set its
     /// own. With none, those queries go unanswered.
+    ///
+    /// Where that turns them from dark to light or back, a program that asked to be told (private
+    /// mode 2031) is, in the replies: after the colours change, as it asks for them again. No other
+    /// program is, as a shell takes the message for typing.
     pub fn set_colours(&mut self, colours: Option<Colours>) {
-        self.replies.set_colours(colours);
+        if let Some(dark) = self.replies.set_colours(colours)
+            && self.tracker.theme_updates
+        {
+            self.replies
+                .push(if dark { "\x1b[?997;1n" } else { "\x1b[?997;2n" });
+        }
     }
 
     /// Appends the history, oldest row first, as VT text: one line after another, each ended by

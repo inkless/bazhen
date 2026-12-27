@@ -502,6 +502,8 @@ pub(crate) mod fake {
         pub(crate) unlinks_refused: Option<TerminalError>,
         /// What a change of theme fails with, by the terminal it fails for.
         pub(crate) themes_refused: BTreeMap<String, TerminalError>,
+        /// Each change of theme taken, in order.
+        pub(crate) themes_set: Vec<(String, TuiTheme)>,
         pub(crate) fail_holders: bool,
         /// What the next title reads fail with, one read each, before any answers.
         pub(crate) titles_refused: std::collections::VecDeque<TerminalError>,
@@ -1335,6 +1337,7 @@ pub(crate) mod fake {
                 match state.running.get_mut(id) {
                     Some(running) => {
                         running.spec.theme = Some(theme);
+                        state.themes_set.push((id.to_owned(), theme));
                         Ok(())
                     }
                     None => Err(TerminalError::Gone(format!("{id} isn't running"))),
