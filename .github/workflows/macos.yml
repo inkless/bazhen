@@ -6,8 +6,8 @@ name: macOS
 # merges: `gh workflow run macos.yml --ref <branch>`.
 #
 # No concurrency group: in a workflow another calls, `github.workflow` names the caller, so a group
-# keyed on it would be CI's own and deadlock, and any other key would hold main's push runs, each of
-# which must run, behind one another. Runs started by hand run side by side.
+# keyed on it would be CI's own and deadlock. CI's group covers the runs it calls, and runs started
+# by hand run side by side.
 on:
   workflow_call:
   workflow_dispatch:
