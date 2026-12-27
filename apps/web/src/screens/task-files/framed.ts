@@ -19,8 +19,20 @@ const PICTURES: ReadonlySet<string> = new Set(["image", "feImage"]);
 /** The elements whose `href` is somewhere to go by a click. */
 const LINKS: ReadonlySet<string> = new Set(["a", "area"]);
 
-/** What has a link open elsewhere than in its frame, or tells another address of the click. */
-const ELSEWHERE = ["target", "ping", "download"];
+/** What a link of the page carries beside its address: each of these as given here, or not at all. */
+type Manner = Readonly<Record<string, string | null>>;
+
+/** What would tell another address of the click, or this one more than a click does. */
+const TELLS: Manner = { ping: null, attributionsrc: null, referrerpolicy: null, download: null };
+
+/** A link to an address of the app's has the frame go there. */
+const IN_PLACE: Manner = { ...TELLS, target: null };
+
+/**
+ * A link to a site opens a tab of its own. That one runs as any other and isn't held by the frame's
+ * sandbox, so nothing may give it a hold on the app's: Safari gives one with `target="_top"`.
+ */
+const IN_A_TAB: Manner = { ...TELLS, target: "_blank", rel: "noopener noreferrer" };
 
 /** How often a page is read again at most; what still isn't clean then isn't drawn. */
 const MOST_ROUNDS = 5;
@@ -94,29 +106,33 @@ function placed(page: Document, srcOf: (src: string) => string | undefined): boo
   return had;
 }
 
+/** The address a link is given by the one it has, if it is given one. */
+type HrefOf = (href: string) => string | undefined;
+
 /**
- * Gives each link of `page` the address `hrefOf` has for it, and takes off it what would open it
- * elsewhere or tell of it. Answers whether there was any of that to do; `given` are the addresses.
+ * Gives each link of `page` the address `hrefOf` or `siteOf` has for it, and has it open as such a one
+ * does. Answers whether there was any of that to do; `given` are the addresses.
  */
-function linked(
-  page: Document,
-  hrefOf: (href: string) => string | undefined,
-  given: Set<string>,
-): boolean {
+function linked(page: Document, hrefOf: HrefOf, siteOf: HrefOf, given: Map<string, Manner>) {
   let had = false;
+  const put = (link: Element, name: string, value: string | null) => {
+    if (link.getAttribute(name) === value) return;
+    if (value === null) link.removeAttribute(name);
+    else link.setAttribute(name, value);
+    had = true;
+  };
   for (const link of page.querySelectorAll("a[href], area[href]")) {
     const href = link.getAttribute("href") ?? "";
-    if (!given.has(href)) {
-      const to = hrefOf(href);
+    let manner = given.get(href);
+    if (manner === undefined) {
+      const inPlace = hrefOf(href);
+      const to = inPlace ?? siteOf(href);
       if (to === undefined) continue;
-      link.setAttribute("href", to);
-      given.add(to);
-      had = true;
+      manner = inPlace === undefined ? IN_A_TAB : IN_PLACE;
+      given.set(to, manner);
+      put(link, "href", to);
     }
-    for (const name of ELSEWHERE) {
-      had ||= link.hasAttribute(name);
-      link.removeAttribute(name);
-    }
+    for (const [name, value] of Object.entries(manner)) put(link, name, value);
   }
   return had;
 }
@@ -128,7 +144,7 @@ function linked(
 function closed(
   page: Document,
   ours: readonly (Element | null)[],
-  given: ReadonlySet<string>,
+  given: ReadonlyMap<string, Manner>,
 ): boolean {
   let had = false;
   for (const element of page.querySelectorAll(GONE)) {
@@ -154,7 +170,8 @@ function closed(
  * The page a sandboxed frame draws of `text`, an HTML file no one vouches for, or undefined if it
  * can't be made safe or would hold the app up. A link out of it is left as plain words, unless
  * `hrefOf` gives it an address of the app's, by the one it has: a click has the frame go there, which
- * the app's own policy blocks and tells the app of. One to a place in the page goes there; opened in
+ * the app's own policy blocks and tells the app of. Or `siteOf` gives it a site's, and a click opens
+ * that in a tab of its own. One to a place in the page goes there; opened in
  * a tab of its own, it shows nothing of the file.
  *
  * `srcOf` may give a picture another address, by the one it has.
@@ -165,10 +182,11 @@ function closed(
 export function framed(
   text: string,
   srcOf: (src: string) => string | undefined = () => undefined,
-  hrefOf: (href: string) => string | undefined = () => undefined,
+  hrefOf: HrefOf = () => undefined,
+  siteOf: HrefOf = () => undefined,
 ): string | undefined {
   const until = performance.now() + MOST_MS;
-  const given = new Set<string>();
+  const given = new Map<string, Manner>();
   let html = FRONT + text;
   for (let round = 0; round < MOST_ROUNDS; round += 1) {
     if (!isLight(html, until)) return undefined;
@@ -176,7 +194,7 @@ export function framed(
     // The first of each, as nothing of the file's can come before them.
     const ours = [page.querySelector("meta"), page.querySelector("base")];
     const hadPicture = placed(page, srcOf);
-    const hadLink = linked(page, hrefOf, given);
+    const hadLink = linked(page, hrefOf, siteOf, given);
     if (!closed(page, ours, given) && !hadPicture && !hadLink) return html;
     for (const element of ours) element?.remove();
     html = FRONT + page.documentElement.outerHTML;

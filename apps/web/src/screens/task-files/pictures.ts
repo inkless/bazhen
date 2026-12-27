@@ -10,7 +10,7 @@ import {
 } from "react";
 import { type FolderFile, useAskingAgain, useReadFile } from "../../subjects/task-files.ts";
 import { type Route, pathOf } from "../../shell/routes.ts";
-import { LONGEST_LINK, pathFrom } from "./files.ts";
+import { LONGEST_LINK, outsideLink, pathFrom } from "./files.ts";
 import { framed } from "./framed.ts";
 import { type Page, withCharacters } from "./page.ts";
 
@@ -123,10 +123,10 @@ const NONE: InPages = new Map();
 
 /**
  * The pictures at `wanted`, each by its path and how often it counts, in the page's order, and
- * whether all are read. One that isn't of `files` is elsewhere, and isn't read, once `areListed`: until
- * then more of `files` may come. They are shown until one of the page's limits is met, and none after. One
- * written to again is read again, and what was read stands meanwhile; one that can't be read is asked
- * for again every so often.
+ * whether all are read. One that isn't of `files` is elsewhere, and isn't read, once `areListed`:
+ * until then more of `files` may come. They are shown until one of the page's limits is met, and
+ * none after. One written to again is read again, and what was read stands meanwhile; one that can't
+ * be read is asked for again every so often.
  */
 export function usePictures(
   files: readonly FolderFile[],
@@ -247,9 +247,16 @@ export interface Marked {
   readonly links: ReadonlyMap<string, Route>;
 }
 
+/** The address of the site `href` leads to, if it leads to one: the app itself is none. */
+function siteOf(href: string): string | undefined {
+  const site = href.length > LONGEST_LINK ? undefined : outsideLink(href);
+  // The desktop app would open an address of its own origin in its window, in the app's place.
+  return site === undefined || new URL(site).origin === window.location.origin ? undefined : site;
+}
+
 /**
- * `framed` of `text`, the file at `path`, with a mark for each picture that `mayBe` a file, and with its
- * links to the files `routeTo` has a route for.
+ * `framed` of `text`, the file at `path`, with a mark for each picture that `mayBe` a file, and with
+ * its links to sites and to the files `routeTo` has a route for.
  */
 export function marked(
   text: string,
@@ -278,7 +285,7 @@ export function marked(
     links.set(address, route);
     return address;
   };
-  const html = framed(text, srcOf, hrefOf);
+  const html = framed(text, srcOf, hrefOf, siteOf);
   return html === undefined ? undefined : { html, mark, paths, wanted, links };
 }
 

@@ -71,7 +71,10 @@ describe("Frame", () => {
     expect(frame()?.getAttribute("srcdoc")).toContain(
       '<img src="data:image/png;base64,QQ=="><img src="data:image/png;base64,Qg==">',
     );
-    expect([element.textContent, frame()?.getAttribute("sandbox")]).toEqual(["", ""]);
+    expect([element.textContent, frame()?.getAttribute("sandbox")]).toEqual([
+      "",
+      "allow-popups allow-popups-to-escape-sandbox",
+    ]);
     await draw(page("<p>none</p>"), undefined, "y.html");
     expect(frame()?.getAttribute("srcdoc")).toContain("<p>none</p>");
   });

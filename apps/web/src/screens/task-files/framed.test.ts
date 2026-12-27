@@ -15,9 +15,12 @@ function drawn(text: string) {
 const given = "http://localhost/notebook/b.html";
 /** The address of the one file there is to link to. */
 const hrefOf = (href: string) => new Map([["b.html", given]]).get(href);
-/** What a frame draws of `text`, with a link to that file. */
+const site = "https://e.example/";
+/** The address of the one site there is to link to. */
+const siteOf = (href: string) => new Map([["//e.example", site]]).get(href);
+/** What a frame draws of `text`, with links to those. */
 const withLinks = (text: string) =>
-  new DOMParser().parseFromString(framed(text, undefined, hrefOf) ?? "", "text/html");
+  new DOMParser().parseFromString(framed(text, undefined, hrefOf, siteOf) ?? "", "text/html");
 
 const isDrawnWith = (length: number) =>
   framed(`<img src="data:image/png,${"x".repeat(length)}">`) !== undefined;
@@ -68,7 +71,7 @@ describe("a page to be framed", () => {
       `<a href="b.html" target="_top" ping="//e.example" download>b</a>` +
         `<map><area href="b.html" target="_blank"></map>` +
         `<svg><a href="b.html" xlink:href="//e.example" target="_top"><rect/></a></svg>` +
-        `<a href="c.html">c</a><a href="//e.example" target="_top">out</a><a href="#in">in</a>` +
+        `<a href="c.html">c</a><a href="//d.example" target="_top">out</a><a href="#in">in</a>` +
         `<math href="b.html"></math><svg><image href="b.html"/></svg>`,
     );
     const all = [...page.querySelectorAll("a, area, math, image")];
@@ -89,5 +92,19 @@ describe("a page to be framed", () => {
       `<a href="${given}">b</a>`,
       `<a href="${given}">b</a>`,
     ]);
+  });
+
+  it("has a link to a site open a tab of its own, which it can say nothing else about", () => {
+    const text =
+      `<a href="//e.example" target="_top" rel="opener" ping="/p" download>out</a>` +
+      `<a href="${site}" target="name" referrerpolicy="unsafe-url" attributionsrc="/s">out</a>` +
+      `<map><area href="//e.example"></map><svg><a href="//e.example" target="_parent"></a></svg>` +
+      `<a href="b.html" target="_blank">b</a><a href="javascript:x">js</a>`;
+    const page = withLinks(text);
+    const links = [...page.querySelectorAll("a, area")].map((one) =>
+      Object.fromEntries([...one.attributes].map(({ name, value }) => [name, value])),
+    );
+    const out = { href: site, target: "_blank", rel: "noopener noreferrer" };
+    expect(links).toEqual([out, out, out, out, { href: given }, {}]);
   });
 });

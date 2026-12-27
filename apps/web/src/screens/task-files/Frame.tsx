@@ -29,8 +29,9 @@ const watchLeaving = leavingBy(window.history);
 type Ready = { readonly path: string; readonly html: string; readonly without: string | null };
 
 /**
- * An HTML file in a frame closed off, its pictures that are files of the notebook written into it. It is drawn
- * once they are, so that it doesn't move under the reader, and what was drawn stands meanwhile.
+ * An HTML file in a frame closed off, its pictures that are files of the notebook written into it.
+ * It is drawn once they are, so that it doesn't move under the reader, and what was drawn stands
+ * meanwhile.
  */
 export function Frame({ page, path, pictures, isListed = ALL_LISTED }: FrameProps) {
   const [drawn, setDrawn] = useState<Ready | null>(null);
@@ -101,9 +102,16 @@ type ClosedProps = {
 };
 
 /**
- * A page in a frame that may do nothing. A click on one of its links has the frame go to an address
- * of the app's, which `index.html`'s `frame-src 'none'` blocks: the browser tells the app so, and
- * `onFollow` takes the person there. Only an address the app gave a link of this page counts.
+ * What the frame may do: open a site its page links to in a tab of its own, by a click, as nothing in
+ * it runs. That tab is a page like any other, or most sites wouldn't work in it.
+ */
+const SANDBOX = "allow-popups allow-popups-to-escape-sandbox";
+
+/**
+ * A page in a frame that may do nothing but open a site. A click on a link to a file has the frame go
+ * to an address of the app's, which `index.html`'s `frame-src 'none'` blocks: the browser tells the
+ * app so, and `onFollow` takes the person there. Only an address the app gave a link of this page
+ * counts.
  */
 function Closed({ html, title, links, onFollow }: ClosedProps) {
   const [leaving] = useState(watchLeaving);
@@ -124,7 +132,7 @@ function Closed({ html, title, links, onFollow }: ClosedProps) {
     <iframe
       className="reader-frame"
       title={title}
-      sandbox=""
+      sandbox={SANDBOX}
       srcDoc={html}
       onLoad={leaving.onLoad}
     />
@@ -132,8 +140,8 @@ function Closed({ html, title, links, onFollow }: ClosedProps) {
 }
 
 /**
- * What is said of the pictures a page is without, each by why; the reason only if it is all's, and where
- * to find them only if all are in the list beside the page.
+ * What is said of the pictures a page is without, each by why; the reason only if it is all's, and
+ * where to find them only if all are in the list beside the page.
  */
 function missing(why: readonly (InPage["is"] | undefined)[], areListed: boolean): string | null {
   if (why.length === 0) return null;
