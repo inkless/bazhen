@@ -55,12 +55,17 @@ impl Sessions {
 }
 
 fn give_if_root(api: &Api, plan: &Plan, session: &str) -> Result<(), ApiError> {
-    let held = api.get(&format!("/api/session/{session}"))?;
-    let parent = held.pointer("/data/parentID");
-    if parent.is_none_or(Value::is_null) {
+    if is_root(api, session)? {
         give(api, plan, session)?;
     }
     Ok(())
+}
+
+/// Whether no session started `session`.
+pub(crate) fn is_root(api: &Api, session: &str) -> Result<bool, ApiError> {
+    let session = api.get(&format!("/api/session/{session}"))?;
+    let parent = session.pointer("/data/parentID");
+    Ok(parent.is_none_or(Value::is_null))
 }
 
 /// The sessions at work on the agent's server.

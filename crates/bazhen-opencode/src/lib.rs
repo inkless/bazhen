@@ -13,6 +13,7 @@ mod report;
 mod screen;
 mod server;
 mod session;
+mod state;
 mod version;
 
 use std::fmt;
@@ -23,6 +24,7 @@ use std::sync::Arc;
 pub use api::{ApiError, answer};
 pub use events::session_in;
 pub use plan::{Effect, Model, Plan, Rule};
+use report::Hook;
 use server::Server;
 pub use server::{address_in, claim};
 pub use version::fits;
@@ -135,8 +137,11 @@ pub fn run(plan: &Plan, tell: &mut dyn FnMut(&str)) -> Result<ExitStatus, StartE
     version::check(&api)?;
     models::check(plan, &server)?;
     session::open(&api, plan)?;
-    report::opened(plan);
     screen::follow(&api, plan);
+    if let Some(hook) = plan.hook.as_deref().map(Hook::new) {
+        report::opened(hook.clone(), &plan.session);
+        state::follow(&api, &hook, &plan.session);
+    }
     server
         .with_password(Command::new(&plan.program))
         .args(["--server", server.address(), "--session", &plan.session])

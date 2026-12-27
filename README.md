@@ -241,7 +241,7 @@ alternate_screen = "never"
 
 opencode agents run the `opencode` on your `PATH`, version 2.6 or a later 2, on your own settings
 and sign-in. So far Bazhen starts them, and starts them again on their conversation: `bazhen agents
-launch opencode`. It can't send them messages or tasks yet, nor say what they are doing, and what
+launch opencode`, and says what they are doing. It can't send them messages or tasks yet, and what
 one asks is answered on its own screen. With no `--permission-mode` your opencode settings decide
 what it does unasked; with one, what you chose to always allow in opencode still holds. Bazhen's own
 commands don't ask, except one with a `>` in it, as when its output goes to a file. Each session on

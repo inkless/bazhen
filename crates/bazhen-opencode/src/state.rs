@@ -1,0 +1,133 @@
+//! What the agent is doing, read whole from its server each time an event says it may have changed,
+//! so an event missed costs little. One is read only for the session it says began a turn, which
+//! may be over before the state is read.
+
+use std::fmt;
+use std::sync::Arc;
+use std::sync::mpsc::channel;
+use std::thread;
+use std::time::Duration;
+
+use serde_json::{Value, json};
+
+use crate::api::{Api, ApiError};
+use crate::events::watch;
+use crate::report::{Hook, Teller};
+use crate::screen::is_root;
+
+/// The events after which another state may be read.
+const EVENTS: &str = "/api/event?types=session.execution.started\
+    &types=session.execution.succeeded&types=session.execution.failed\
+    &types=session.execution.interrupted&types=permission.asked&types=permission.replied\
+    &types=form.created&types=form.replied&types=form.cancelled";
+
+/// How long to wait before the events are asked for again.
+const AGAIN: Duration = Duration::from_secs(1);
+
+/// What runs and what waits on the agent's own server. Only this agent's sessions run there.
+#[derive(Clone, PartialEq)]
+pub(crate) struct State {
+    /// The session the agent is on.
+    pub(crate) session: String,
+    /// Every session at work, a subagent's too, and one that waits for an answer.
+    active: Vec<String>,
+    /// The permission requests of those that wait, as opencode gives them.
+    permissions: Vec<Value>,
+    /// The questions of those that wait, as opencode gives them.
+    forms: Vec<Value>,
+}
+
+impl State {
+    /// An agent on `session` that does nothing yet.
+    pub(crate) fn idle(session: &str) -> Self {
+        Self {
+            session: session.to_owned(),
+            active: Vec::new(),
+            permissions: Vec::new(),
+            forms: Vec::new(),
+        }
+    }
+
+    /// The state after this one, once the sessions `started` began a turn. The agent goes over to
+    /// another session with that, unless a session started it, as a subagent's is.
+    fn next(&self, api: &Api, started: &[String]) -> Result<Self, ApiError> {
+        let running = api.get("/api/session/active")?;
+        let mut next = Self::idle(&self.session);
+        let running = running.get("data").and_then(Value::as_object);
+        next.active = running
+            .into_iter()
+            .flat_map(|all| all.keys().cloned())
+            .collect();
+        // One whose start was missed is at work and wasn't before.
+        let missed = next.active.iter().filter(|id| !self.active.contains(id));
+        for id in missed.chain(started) {
+            if *id != next.session && is_root(api, id)? {
+                next.session.clone_from(id);
+            }
+        }
+        for id in &next.active {
+            let waiting = |what: &str| -> Result<Vec<Value>, ApiError> {
+                let mut all = api.get(&format!("/api/session/{id}/{what}"))?;
+                let all = all.get_mut("data").map(Value::take);
+                Ok(match all {
+                    Some(Value::Array(all)) => all,
+                    _ => Vec::new(),
+                })
+            };
+            next.permissions.extend(waiting("permission")?);
+            next.forms.extend(waiting("form")?);
+        }
+        Ok(next)
+    }
+}
+
+/// As the daemon is told it: which sessions, and which requests of theirs, by their ids.
+impl fmt::Display for State {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let ids = |all: &[Value]| -> Vec<Value> {
+            all.iter()
+                .filter_map(|one| one.get("id").cloned())
+                .collect()
+        };
+        let said = json!({
+            "session_id": self.session,
+            "active": self.active,
+            "permissions": ids(&self.permissions),
+            "forms": ids(&self.forms),
+        });
+        said.fmt(f)
+    }
+}
+
+/// Tells the daemon each state of the agent on `session`, from now until this program ends.
+pub(crate) fn follow(api: &Arc<Api>, hook: &Hook, session: &str) {
+    let mut state = State::idle(session);
+    let teller = Arc::new(Teller::new(hook.clone(), state.clone()));
+    let (to_tell, changes) = channel();
+    let (api, latest) = (Arc::clone(api), Arc::clone(&teller));
+    thread::spawn(move || {
+        loop {
+            // The server ends with this program, so one that is gone isn't asked for long.
+            let _ = watch(&api, EVENTS, &mut |started| {
+                let next = state.next(&api, &started)?;
+                if next != state {
+                    state = next;
+                    latest.set(state.clone());
+                    let _ = to_tell.send(());
+                }
+                Ok(())
+            });
+            thread::sleep(AGAIN);
+        }
+    });
+    let telling = Arc::clone(&teller);
+    thread::spawn(move || {
+        telling.tell();
+        while changes.recv().is_ok() {
+            // Those that came meanwhile are told as one.
+            while changes.try_recv().is_ok() {}
+            telling.tell();
+        }
+    });
+    thread::spawn(move || teller.hold());
+}

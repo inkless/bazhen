@@ -93,6 +93,25 @@ impl Scene {
         }
     }
 
+    /// Makes these sessions run, with these permission requests and questions, all of the first.
+    fn now(&self, active: &[&str], permissions: &[&str], forms: &[&str]) {
+        let mut held = self.sessions.lock().unwrap_or_else(PoisonError::into_inner);
+        let ids = |ids: &[&str]| -> Vec<Value> {
+            ids.iter()
+                .map(|id| json!({ "id": id, "more": 1 }))
+                .collect()
+        };
+        let running = active
+            .iter()
+            .map(|id| ((*id).to_owned(), json!({ "type": "running" })));
+        held.insert("active".to_owned(), Value::Object(running.collect()));
+        for (n, id) in active.iter().enumerate() {
+            let some = |all| if n == 0 { ids(all) } else { Vec::new() };
+            held.insert(format!("{id}/permission"), json!(some(permissions)));
+            held.insert(format!("{id}/form"), json!(some(forms)));
+        }
+    }
+
     /// Has the server hold `session` as one that `parent` started, or a person.
     fn holds(&self, session: &str, parent: Option<&str>) {
         let mut held = self.sessions.lock().unwrap_or_else(PoisonError::into_inner);
@@ -122,8 +141,8 @@ impl Scene {
     }
 }
 
-/// Sends each event of the test's, for as long as one is there to read them.
-fn events(mut to: &TcpStream, sessions: &Sessions) -> Res<()> {
+/// Sends each event of the test's that `path` asks for, for as long as one is there to read them.
+fn events(mut to: &TcpStream, path: &str, sessions: &Sessions) -> Res<()> {
     let mut count = 0;
     to.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\n")?;
     loop {
@@ -133,7 +152,10 @@ fn events(mut to: &TcpStream, sessions: &Sessions) -> Res<()> {
         drop(held);
         if let Some(event) = next {
             count += 1;
-            write!(to, "data: {event}\n\n")?;
+            let kind = event.get("type").and_then(Value::as_str);
+            if kind.is_some_and(|kind| path.split(['=', '&']).any(|asked| asked == kind)) {
+                write!(to, "data: {event}\n\n")?;
+            }
         }
         thread::sleep(Duration::from_millis(5));
     }
@@ -160,9 +182,9 @@ fn answer(stream: &TcpStream, sessions: &Sessions, says: &Says) -> Res<()> {
     from.read_exact(&mut body)?;
     let mut held = sessions.lock().unwrap_or_else(PoisonError::into_inner);
     let path = first.split(' ').nth(1).ok_or("no path")?;
-    if known && path.starts_with("/api/event?types=session.created&types=") {
+    if known && path.starts_with("/api/event?types=") {
         drop(held);
-        return events(stream, sessions);
+        return events(stream, path, sessions);
     }
     let (status, said) = match path {
         _ if !known => ("401 Unauthorized", json!({})),
@@ -180,6 +202,11 @@ fn answer(stream: &TcpStream, sessions: &Sessions, says: &Says) -> Res<()> {
             let active = held.get("active").cloned();
             let active = active.unwrap_or_else(|| json!({}));
             ("200 OK", json!({ "data": active }))
+        }
+        other if other.ends_with("/permission") || other.ends_with("/form") => {
+            let waits = held.get(other.trim_start_matches("/api/session/"));
+            let waits = waits.cloned().unwrap_or_else(|| json!([]));
+            ("200 OK", json!({ "data": waits }))
         }
         other => {
             let mut parts = other.split('/').skip_while(|part| *part != "session");
@@ -494,31 +521,58 @@ fn puts_the_rules_it_is_given_on_a_session_it_goes_on_with() -> Res<()> {
     Ok(())
 }
 
+/// The hook client's stand-in: it keeps each report as a line of `told` and answers it, but keeps
+/// and answers nothing while there is a file `away`, as when the daemon is gone. A wait is held
+/// until there is a file `restarted`, which it takes away.
+fn hook(scene: &Scene) -> String {
+    format!(
+        "f() {{ cd '{}'; said=$(cat); [ -e away ] && return; echo \"$* $said\" >>told; \
+         [ \"$1\" = wait ] || {{ echo taken; return; }}; \
+         until [ -e restarted ]; do sleep 0.02; done; rm restarted; }}; f",
+        scene.dir.display()
+    )
+}
+
+/// The reports of `event` that came, once there are `count` of them.
+fn told(scene: &Scene, event: &str, count: usize) -> Res<Vec<Value>> {
+    let started = Instant::now();
+    loop {
+        let all = scene.wrote("told").unwrap_or_default();
+        let of_event = all.lines().filter_map(|line| {
+            let said = line.strip_prefix(event)?.strip_prefix(' ')?;
+            serde_json::from_str(said).ok()
+        });
+        let of_event: Vec<Value> = of_event.collect();
+        if of_event.len() >= count {
+            return Ok(of_event);
+        }
+        if started.elapsed() > Duration::from_secs(30) {
+            return Err(format!("{count} of {event} never came: {all}").into());
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
+}
+
+/// A plan for `session`, reported through that stand-in.
+fn reporting(scene: &Scene, session: &str) -> Plan {
+    Plan {
+        hook: Some(hook(scene)),
+        ..scene.plan(session)
+    }
+}
+
 #[test]
 fn reports_the_session_through_the_hook_client_once_it_is_open() -> Res<()> {
     let scene = Scene::new("reports", AS_ASKED)?;
-    let hook = format!(
-        "f() {{ cat >'{0}/said'; echo \"$1\" >'{0}/event'; }}; f",
-        scene.dir.display()
-    );
-    let reporting = |session: &str, resume| Plan {
-        hook: Some(hook.clone()),
-        resume,
-        ..scene.plan(session)
+    let gone = Plan {
+        resume: true,
+        ..reporting(&scene, "ses_gone")
     };
-    assert!(run(&reporting("ses_gone", true)).is_err());
-    assert_eq!(scene.wrote("said"), None);
-    run(&reporting("ses_one", false))?;
-    let started = Instant::now();
-    while scene.wrote("event").is_none_or(|event| event.is_empty()) {
-        assert!(started.elapsed() < Duration::from_secs(30), "no report");
-        thread::sleep(Duration::from_millis(10));
-    }
-    assert_eq!(scene.wrote("event").as_deref(), Some("SessionStart\n"));
-    assert_eq!(
-        scene.wrote("said").as_deref(),
-        Some(r#"{"session_id":"ses_one"}"#)
-    );
+    assert!(run(&gone).is_err());
+    assert_eq!(scene.wrote("told"), None);
+    run(&reporting(&scene, "ses_one"))?;
+    let started = told(&scene, "SessionStart", 1)?;
+    assert_eq!(started, [json!({ "session_id": "ses_one" })]);
     Ok(())
 }
 
@@ -621,4 +675,109 @@ fn gives_the_other_sessions_theirs_while_the_server_fails_on_one_and_that_one_la
     })?;
     assert_eq!(meanwhile, json!(plan.rules));
     Ok(())
+}
+
+/// A state as it is told, of an agent on `session`.
+fn state(session: &str, active: &[&str], permissions: &[&str], forms: &[&str]) -> Value {
+    json!({ "session_id": session, "active": active, "permissions": permissions, "forms": forms })
+}
+
+#[test]
+fn tells_what_runs_and_what_waits_after_each_event() -> Res<()> {
+    let scene = Scene::new("states", AS_ASKED)?;
+    while_it_runs(&scene, reporting(&scene, "ses_one"), || {
+        assert_eq!(told(&scene, "State", 1)?, [state("ses_one", &[], &[], &[])]);
+        scene.now(&["ses_one"], &[], &[]);
+        scene.event("permission.asked", "ses_one");
+        let working = state("ses_one", &["ses_one"], &[], &[]);
+        assert_eq!(told(&scene, "State", 2)?[1], working);
+        // An event that comes before what it tells of can be read.
+        scene.event("permission.asked", "ses_one");
+        thread::sleep(Duration::from_millis(100));
+        scene.now(&["ses_one"], &["per_a"], &[]);
+        let asks = state("ses_one", &["ses_one"], &["per_a"], &[]);
+        assert_eq!(told(&scene, "State", 3)?[2], asks);
+        scene.now(&["ses_one"], &[], &["frm_a"]);
+        scene.event("permission.asked", "ses_one");
+        let questions = state("ses_one", &["ses_one"], &[], &["frm_a"]);
+        assert_eq!(told(&scene, "State", 4)?[3], questions);
+        // One that changes nothing is not told.
+        scene.event("permission.asked", "ses_one");
+        thread::sleep(Duration::from_millis(800));
+        assert_eq!(told(&scene, "State", 4)?.len(), 4);
+        Ok(())
+    })
+}
+
+#[test]
+fn goes_over_to_a_session_that_starts_a_turn_unless_a_session_started_it() -> Res<()> {
+    let scene = Scene::new("moves", AS_ASKED)?;
+    scene.holds("ses_child", Some("ses_one"));
+    scene.holds("ses_two", None);
+    scene.holds("ses_short", None);
+    while_it_runs(&scene, reporting(&scene, "ses_one"), || {
+        told(&scene, "State", 1)?;
+        scene.now(&["ses_child", "ses_one"], &[], &[]);
+        scene.event("permission.asked", "ses_one");
+        let both = state("ses_one", &["ses_child", "ses_one"], &[], &[]);
+        assert_eq!(told(&scene, "State", 2)?[1], both);
+        scene.now(&["ses_two"], &[], &[]);
+        scene.event("permission.asked", "ses_one");
+        let moved = state("ses_two", &["ses_two"], &[], &[]);
+        assert_eq!(told(&scene, "State", 3)?[2], moved);
+        // It goes back only as the first starts a turn again, and stays while the second runs on.
+        scene.now(&["ses_one", "ses_two"], &[], &[]);
+        scene.event("permission.asked", "ses_one");
+        let back = state("ses_one", &["ses_one", "ses_two"], &[], &[]);
+        assert_eq!(told(&scene, "State", 4)?[3], back);
+        scene.now(&["ses_one", "ses_two"], &["per_a"], &[]);
+        scene.event("permission.asked", "ses_one");
+        assert_eq!(told(&scene, "State", 5)?[4]["session_id"], "ses_one");
+        // A turn that is over before the state is read, and one of a session a session started.
+        scene.now(&[], &[], &[]);
+        scene.event("session.execution.started", "ses_child");
+        assert_eq!(
+            told(&scene, "State", 6)?[5],
+            state("ses_one", &[], &[], &[])
+        );
+        scene.event("session.execution.started", "ses_short");
+        assert_eq!(
+            told(&scene, "State", 7)?[6],
+            state("ses_short", &[], &[], &[])
+        );
+        Ok(())
+    })
+}
+
+#[test]
+fn tells_the_latest_state_again_until_it_is_answered_and_after_a_restart_of_the_daemon() -> Res<()>
+{
+    let scene = Scene::new("restarts", AS_ASKED)?;
+    while_it_runs(&scene, reporting(&scene, "ses_one"), || {
+        told(&scene, "State", 1)?;
+        let waits = told(&scene, "wait once", 1)?;
+        assert_eq!(waits, [json!({ "session_id": "ses_one" })]);
+        fs::write(scene.dir.join("away"), "")?;
+        scene.now(&["ses_one"], &[], &[]);
+        scene.event("permission.asked", "ses_one");
+        thread::sleep(Duration::from_millis(300));
+        // Still untold when the next one is read.
+        scene.now(&["ses_one"], &["per_a"], &[]);
+        scene.event("permission.asked", "ses_one");
+        thread::sleep(Duration::from_millis(300));
+        fs::remove_file(scene.dir.join("away"))?;
+        let asks = state("ses_one", &["ses_one"], &["per_a"], &[]);
+        assert_eq!(
+            told(&scene, "State", 2)?[1],
+            asks,
+            "the older is never told"
+        );
+        // It may have been told twice by now, once for each event.
+        let before = told(&scene, "State", 2)?.len() + 1;
+        fs::write(scene.dir.join("restarted"), "")?;
+        let again = told(&scene, "State", before)?;
+        assert!(again[1..].iter().all(|state| *state == asks));
+        told(&scene, "wait once", 2)?;
+        Ok(())
+    })
 }

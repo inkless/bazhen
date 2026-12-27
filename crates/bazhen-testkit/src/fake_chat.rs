@@ -116,7 +116,17 @@ fn reply_to(path: &str, body: &[u8], requests: &Mutex<Vec<String>>) -> Reply {
         .copied()
         .zip(offered(&["execute"]))
         .map(|(code, tool)| call(tool, &json!({ "code": code })));
-    let (delta, finish) = match shell.or(execute) {
+    let question = markers(&user, "question")
+        .last()
+        .copied()
+        .zip(offered(&["question"]))
+        .map(|(asks, tool)| {
+            let option = |label| json!({ "label": label, "description": label });
+            let options = [option("Yes"), option("No")];
+            let asked = json!({ "question": asks, "header": "Asked", "options": options });
+            call(tool, &json!({ "questions": [asked] }))
+        });
+    let (delta, finish) = match shell.or(execute).or(question) {
         Some(call) if is_asked => (call, "tool_calls"),
         Some(_) => (says("done"), "stop"),
         _ if user.starts_with(SUMMARIZE) => (says(SUMMARY), "stop"),

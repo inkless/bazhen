@@ -281,6 +281,7 @@ fn takes_the_starters_report_for_the_sign_that_the_agent_is_up_and_no_other() {
     assert_eq!(opened.observed, [Keyed::agent(&agent, Gate::Owner, ready)]);
     for (event, payload) in [
         ("Stop", json!({ "session_id": "ses_one" })),
+        ("State", json!({ "active": ["ses_one"] })),
         ("SessionStart", json!({ "session_id": "" })),
         ("SessionStart", json!({})),
     ] {
@@ -290,6 +291,80 @@ fn takes_the_starters_report_for_the_sign_that_the_agent_is_up_and_no_other() {
             "{event}"
         );
     }
+}
+
+#[test]
+fn says_what_the_agent_does_and_that_it_went_over_to_another_session() {
+    let agent = AgentId::parse(AGENT).unwrap();
+    let harness = harness();
+    let bound = SessionRef {
+        kind: ExternalRefKind::OpencodeSession,
+        id: "ses_one".to_owned(),
+    };
+    let read = |event: &str, payload: &Value| {
+        let payload = payload.to_string();
+        let report = Report::Hook {
+            event,
+            payload: payload.as_bytes(),
+        };
+        let context = IngestContext {
+            agent: Some(&agent),
+            offered: &[],
+            session: Some(&bound),
+        };
+        harness.ingest(report, &context)
+    };
+    let does = |value| {
+        let doing = Observed::Activity(HarnessActivity::of(value));
+        Keyed::agent(&agent, Gate::Owner, doing)
+    };
+    for (active, permissions, forms, value) in [
+        (json!([]), json!([]), json!([]), ActivityValue::Idle),
+        (
+            json!(["ses_sub"]),
+            json!([]),
+            json!([]),
+            ActivityValue::Working,
+        ),
+        (
+            json!(["ses_one"]),
+            json!([]),
+            json!(["frm_a"]),
+            ActivityValue::WaitingInput,
+        ),
+        (
+            json!(["ses_one"]),
+            json!(["per_a"]),
+            json!(["frm_a"]),
+            ActivityValue::NeedsApproval,
+        ),
+    ] {
+        let state = json!({
+            "session_id": "ses_one", "active": active, "permissions": permissions, "forms": forms,
+        });
+        let said = read("State", &state);
+        assert_eq!(said.observed, [does(value)]);
+        // An empty answer is one the starter takes for a daemon that is gone.
+        assert!(matches!(said.reply, Reply::Now(ref answer) if !answer.stdout.is_empty()));
+        assert_eq!(said.reply_gate, Gate::Owner);
+    }
+    let moved = read(
+        "State",
+        &json!({ "session_id": "ses_two", "active": ["ses_two"] }),
+    );
+    let started = Observed::SessionStarted { compacted: false };
+    assert_eq!(
+        moved.observed,
+        [
+            Keyed::agent(&agent, Gate::Owner, started),
+            does(ActivityValue::Working)
+        ]
+    );
+    let waits = read("wait", &json!({ "session_id": "ses_one" }));
+    assert_eq!(
+        (waits.observed, waits.reply, waits.reply_gate),
+        (Vec::new(), Reply::Hold(Held::Waiter), Gate::Owner)
+    );
 }
 
 /// A run port that holds what it was given, and prints `answer`.
