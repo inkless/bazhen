@@ -70,7 +70,22 @@ fn reads_a_busy_agent_unknown_and_an_idle_one_idle_runs_the_one_whose_terminal_o
         // The quiet agent's waiter retries each second: time to post its SessionStart again,
         // which must not pass for its own word.
         thread::sleep(Duration::from_secs(5));
+        let quiet_id = quiet.agent_id.to_string();
+        let subagent = serde_json::json!({
+            "session_id": daemon.session_of(&quiet_id)?, "agent_id": "subagent-1",
+        });
+        // As an idle compaction ends one whose start no hook told of.
+        daemon.post_hook(&quiet_id, "SubagentStop", &subagent)?;
         let quiet_after = activity(&daemon, &quiet)?;
+        daemon.post_hook(&quiet_id, "SubagentStart", &subagent)?;
+        daemon.post_hook(&quiet_id, "SubagentStop", &subagent)?;
+        let waited = daemon.as_agent(
+            &survivor.agent_id.to_string(),
+            &["agents", "wait", &quiet_id, "idle", "--timeout", "5"],
+        )?;
+        let quiet_waited = waited
+            .out()
+            .contains("is idle, as it was when the daemon restarted");
         daemon.message_becomes(&held, MailboxState::Delivered, UP)?;
         wait_within("the survivor idle", UP, || {
             Ok(activity_value(&daemon, &survivor)? == Some(ActivityValue::Idle))
@@ -101,14 +116,21 @@ fn reads_a_busy_agent_unknown_and_an_idle_one_idle_runs_the_one_whose_terminal_o
             "Still there?",
         )?;
         daemon.message_becomes(&new, MailboxState::Delivered, UP)?;
-        Ok((quiet_after, agents, redelivered))
+        Ok((quiet_after, quiet_waited, agents, redelivered))
     };
-    let (quiet_after, agents, redelivered) = daemon.explained(run()).unwrap();
+    let (quiet_after, quiet_waited, agents, redelivered) = daemon.explained(run()).unwrap();
     assert_eq!(
-        (after_restart, quiet_after, agents, redelivered),
+        (
+            after_restart,
+            quiet_after,
+            quiet_waited,
+            agents,
+            redelivered
+        ),
         (
             Some((ActivityValue::Unknown, Some("daemon restarted".to_owned()))),
             Some((ActivityValue::Idle, Some("daemon restarted".to_owned()))),
+            true,
             (
                 Some((AgentState::Running, survivor.terminal_id.clone())),
                 Some(AgentState::Lost)
@@ -116,7 +138,8 @@ fn reads_a_busy_agent_unknown_and_an_idle_one_idle_runs_the_one_whose_terminal_o
             true
         ),
         "the survivor read unknown at once, the quiet agent idle by the daemon's own mark past \
-         its waiter's retries, the survivor running on its terminal and the victim lost, and the held \
-         message labelled a possible re-delivery"
+         its waiter's retries and its subagents' ends, a wait for it to be idle met, the \
+         survivor running on its terminal and the victim lost, and the held message labelled a \
+         possible re-delivery"
     );
 }

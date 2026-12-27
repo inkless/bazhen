@@ -226,6 +226,60 @@ fn judges_an_agent_the_daemon_restarted_under_idle_on_what_its_harness_said_befo
 }
 
 #[test]
+fn judges_an_agent_a_restart_marked_idle_by_the_mark_past_a_subagents_word_unless_a_message_came() {
+    let id = AgentId::parse(AGENT).unwrap();
+    let activity = |value, source, detail: &str| Activity {
+        value,
+        source,
+        confidence: 1.0,
+        observed_at: "2026-11-16T12:00:00.000Z".to_owned(),
+        detail: Some(detail.to_owned()),
+        resets_at: None,
+    };
+    let judged = |marked, settled| {
+        let turn = TurnAfterMail {
+            activity: Some(activity(
+                marked,
+                ActivitySource::Heuristic,
+                crate::hooks::RESTARTED,
+            )),
+            activity_at: Some(20),
+            in_flight: 0,
+            last_settled: Some(settled),
+            last_native: Some((
+                activity(
+                    ActivityValue::Working,
+                    ActivitySource::Native,
+                    "subagent running",
+                ),
+                19,
+            )),
+        };
+        said(agent(&view(), &id, AgentCondition::Idle, true, Some(&turn)))
+    };
+    let was_working = format!(
+        "{ADA} is running: the daemon restarted while it was working; idle once it reports a turn ended"
+    );
+    let pending = Ok(ok(false, WaitVerdict::Pending, &was_working));
+    assert_eq!(
+        [
+            judged(ActivityValue::Idle, 7),
+            judged(ActivityValue::Idle, 21),
+            judged(ActivityValue::Unknown, 7),
+        ],
+        [
+            Ok(ok(
+                true,
+                WaitVerdict::Met,
+                &format!("{ADA} is idle, as it was when the daemon restarted")
+            )),
+            pending.clone(),
+            pending,
+        ]
+    );
+}
+
+#[test]
 fn judges_a_shell_by_its_state_and_one_gone_by_whether_it_was_ever_there() {
     use ShellCondition as C;
     use TerminalState as S;

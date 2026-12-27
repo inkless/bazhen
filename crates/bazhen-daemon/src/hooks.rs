@@ -28,8 +28,8 @@ use axum::http::{HeaderMap, header};
 use axum::response::{IntoResponse, Response};
 use bazhen_core::cost::Spent;
 use bazhen_harness::{
-    Gate, HarnessActivity, HarnessId, Harnesses, Held, IngestContext, Key, Observed, Origin, Reply,
-    Report, ServerId, SessionRef, Settled, ToolInput, ToolKey,
+    Gate, HarnessId, Harnesses, Held, IngestContext, Key, Observed, Origin, Reply, Report,
+    ServerId, SessionRef, Settled, ToolInput, ToolKey,
 };
 use bazhen_peer::Peer;
 use bazhen_protocol::agent_events::{CompactedHook, CompactedSign, ReadySign};
@@ -45,7 +45,7 @@ use bazhen_store::{AgentBinding, Store};
 use tokio_util::sync::CancellationToken;
 
 pub(crate) use self::activity::RESTARTED;
-use self::activity::{Change, Tracker};
+use self::activity::{Change, Doing, Tracker};
 use self::approvals::{Approvals, Entry, Hold, Holding};
 use self::limits::Limits;
 use self::lines::Lines;
@@ -1143,23 +1143,25 @@ impl Hooks {
         Ok(asked)
     }
 
-    /// Records what the agent is now doing, `limited` where its account's limit stopped it.
-    async fn doing(
-        &self,
-        shared: &Shared,
-        agent: &AgentId,
-        doing: HarnessActivity,
-    ) -> Result<(), String> {
+    /// Records what the agent is now doing: as its harness's word, `limited` where its account's
+    /// limit stopped it, or as the mark a restart left.
+    async fn doing(&self, shared: &Shared, agent: &AgentId, doing: Doing) -> Result<(), String> {
         let now = jiff::Timestamp::now();
-        let activity = Activity {
-            value: doing.value,
-            source: ActivitySource::Native,
-            confidence: 1.0,
-            observed_at: format!("{now:.3}"),
-            detail: doing.detail,
-            resets_at: None,
+        let (activity, limit) = match doing {
+            Doing::Said(said) => {
+                let activity = Activity {
+                    value: said.value,
+                    source: ActivitySource::Native,
+                    confidence: 1.0,
+                    observed_at: format!("{now:.3}"),
+                    detail: said.detail,
+                    resets_at: None,
+                };
+                (activity, said.limit)
+            }
+            Doing::Kept(value) => (marked_restarted(value, now), None),
         };
-        let (limits, agent, limit) = (Arc::clone(&self.limits), agent.clone(), doing.limit);
+        let (limits, agent) = (Arc::clone(&self.limits), agent.clone());
         write(&shared.store, move |w| {
             let latest = w.reads().latest_activity(agent.as_str())?;
             let activity = restated(latest.as_ref(), activity);
@@ -1515,17 +1517,7 @@ impl Hooks {
         let marks: Vec<(AgentId, Activity)> = live
             .into_iter()
             .filter(|(_, harness, _)| hooked(harness))
-            .map(|(agent, _, value)| {
-                let mark = Activity {
-                    value,
-                    source: ActivitySource::Heuristic,
-                    confidence: 1.0,
-                    observed_at: format!("{:.3}", jiff::Timestamp::now()),
-                    detail: Some(RESTARTED.to_owned()),
-                    resets_at: None,
-                };
-                (agent, mark)
-            })
+            .map(|(agent, _, value)| (agent, marked_restarted(value, jiff::Timestamp::now())))
             .collect();
         let marked = write(store, move |w| {
             for (agent, mark) in &marks {
@@ -1535,8 +1527,8 @@ impl Hooks {
         })
         .await?;
         let mut tracker = self.tracker();
-        for (agent, _) in &marked {
-            tracker.restarted(agent);
+        for (agent, mark) in &marked {
+            tracker.restarted(agent, mark.value);
         }
         Ok(())
     }
@@ -1850,6 +1842,18 @@ pub(crate) fn replaced(
 ) -> impl std::future::Future<Output = ()> + Send + 'static {
     let (shared, agent) = (shared.clone(), agent.clone());
     async move { shared.hooks.replaced(&shared, &agent).await }
+}
+
+/// What the daemon records of an agent it started under, which it reads as doing `value`.
+fn marked_restarted(value: ActivityValue, now: jiff::Timestamp) -> Activity {
+    Activity {
+        value,
+        source: ActivitySource::Heuristic,
+        confidence: 1.0,
+        observed_at: format!("{now:.3}"),
+        detail: Some(RESTARTED.to_owned()),
+        resets_at: None,
+    }
 }
 
 /// `activity` as recorded over `latest`. One that says the agent does what it already did, with no

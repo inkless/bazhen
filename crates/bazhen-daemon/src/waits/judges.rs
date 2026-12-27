@@ -119,7 +119,8 @@ fn stopped(activity: &Activity) -> Option<String> {
 /// that turn ended after the last message reached it, with how where it says more. A daemon
 /// restart puts a guess over what the harness last said, until its next hook; a parked agent
 /// sends none, so an idle it reported before the restart, after its last message, still counts,
-/// and the answer says so. Otherwise, why not: a turn that failed or was cut off by a limit
+/// and the answer says so; a guess of idle is itself that judgement, which stands whatever its
+/// subagents report after it. Otherwise, why not: a turn that failed or was cut off by a limit
 /// counts as one that ended does, only after its last message.
 fn idleness(turn: &TurnAfterMail) -> Result<&'static str, NotIdle> {
     let yet = |why: &str| Err(NotIdle::Yet(why.to_owned()));
@@ -132,10 +133,14 @@ fn idleness(turn: &TurnAfterMail) -> Result<&'static str, NotIdle> {
         turn.last_settled
             .is_none_or(|settled| at.unwrap_or(0) > settled)
     };
-    let restarted = turn.activity.as_ref().is_some_and(|a| {
+    let guess = turn.activity.as_ref().filter(|a| {
         a.source == ActivitySource::Heuristic && a.detail.as_deref() == Some(RESTARTED)
     });
-    if restarted {
+    if let Some(guess) = guess {
+        let kept = ", as it was when the daemon restarted";
+        if guess.value == ActivityValue::Idle && after_mail(turn.activity_at) {
+            return Ok(kept);
+        }
         let Some((before, at)) = &turn.last_native else {
             return yet(
                 "the daemon restarted while it was not reporting; idle once it reports a turn ended",
@@ -153,7 +158,7 @@ fn idleness(turn: &TurnAfterMail) -> Result<&'static str, NotIdle> {
         }
         return match stopped {
             Some(why) => Err(NotIdle::Stopped(why)),
-            None => Ok(", as it was when the daemon restarted"),
+            None => Ok(kept),
         };
     }
     let Some(activity) = turn
