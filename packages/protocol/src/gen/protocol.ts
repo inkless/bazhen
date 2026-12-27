@@ -42,6 +42,12 @@ export type AgentListGroup = z.infer<typeof AgentListGroup>;
 export const AgentName = z.string().regex(new RegExp("^(?!(?:host|env|agent|task|asgn|attn|ntc|msg|term|dev|att|lease|obs)_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$)[A-Za-z0-9][A-Za-z0-9_-]{0,39}$"), { message: "a name is 1 to 40 letters, digits, - or _, starts with a letter or digit, and isn't an id" });
 export type AgentName = z.infer<typeof AgentName>;
 
+export const AgentNamesArgs = z.object({ ids: z.array(z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$"))).max(64) });
+export type AgentNamesArgs = z.infer<typeof AgentNamesArgs>;
+
+export const AgentNamesFields = z.object({});
+export type AgentNamesFields = z.infer<typeof AgentNamesFields>;
+
 export const AgentPageFields = z.object({ attentionCount: z.number().int().min(0).max(9007199254740991), observedCount: z.number().int().min(0).max(9007199254740991), shellCount: z.number().int().min(0).max(9007199254740991) });
 export type AgentPageFields = z.infer<typeof AgentPageFields>;
 
@@ -783,6 +789,9 @@ export type AgentListHeadline = z.infer<typeof AgentListHeadline>;
 export const AgentMessage = z.object({ id: z.string().regex(new RegExp("^msg_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), sender: MessageSender, sentAt: Timestamp, settledAt: Timestamp.nullable(), state: MailboxState, text: z.string(), to: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")) });
 export type AgentMessage = z.infer<typeof AgentMessage>;
 
+export const AgentNameRow = z.object({ id: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), label: z.string(), state: AgentState });
+export type AgentNameRow = z.infer<typeof AgentNameRow>;
+
 export const AgentsSettings = z.object({ loginShell: z.string().nullable(), shell: AgentShell });
 export type AgentsSettings = z.infer<typeof AgentsSettings>;
 
@@ -1158,6 +1167,9 @@ export type AgentListRow = z.infer<typeof AgentListRow>;
 export const AgentMessagesResponse = z.object({ messages: z.array(AgentMessage) });
 export type AgentMessagesResponse = z.infer<typeof AgentMessagesResponse>;
 
+export const AgentNamesLists = z.object({ agents: z.array(AgentNameRow) });
+export type AgentNamesLists = z.infer<typeof AgentNamesLists>;
+
 export const AgentToldResponse = z.discriminatedUnion("kind", [z.object({ kind: z.literal("told"), parts: z.array(ToldPart), today: TodaysText }), z.object({ kind: z.literal("nothing"), worktree: z.string().optional() }), z.object({ kind: z.literal("unkept") })]);
 export type AgentToldResponse = z.infer<typeof AgentToldResponse>;
 
@@ -1286,6 +1298,9 @@ export type AgentListLists = z.infer<typeof AgentListLists>;
 
 export const AgentLive = z.object({ activity: Activity.nullable(), id: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), listening: z.boolean(), usage: Usage.nullable() });
 export type AgentLive = z.infer<typeof AgentLive>;
+
+export const AgentNamesView = z.object({ fields: AgentNamesFields, lists: AgentNamesLists });
+export type AgentNamesView = z.infer<typeof AgentNamesView>;
 
 export const DoctorResponse = z.object({ agentCli: AgentCli.optional(), agents: AgentsSettings, appVersion: z.string(), codex: Codex.optional(), config: ConfigFile, containment: Containment.optional(), env: CapturedEnv, holder: Holder.optional(), hookClient: HookClient, httpCallers: HttpCallers.optional(), launchers: LaunchersResponse.optional(), notifications: Notifications.optional(), peerReader: PeerReader.nullable().optional(), protocolId: z.string(), runtimes: z.array(RuntimeHealthReport), socket: SocketConnections.optional(), terminals: Terminals.optional(), web: Web.optional() });
 export type DoctorResponse = z.infer<typeof DoctorResponse>;

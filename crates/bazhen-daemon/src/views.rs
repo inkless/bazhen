@@ -20,10 +20,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bazhen_protocol::views::{
-    AGENT, AGENT_LIST, AgentArgs, AgentListArgs, BodyError, CONFIG, ConfigArgs, JsonObject, KEYS,
-    KeysArgs, NEEDS_YOU, NeedsYouArgs, PROGRAMS, ProgramsArgs, RECENT_FOLDERS, RecentFoldersArgs,
-    SHELL, SHELL_LIST, ShellArgs, ShellListArgs, THEME, ThemeArgs, ThemeFields, ThemeLists,
-    ThemeView, ViewBody,
+    AGENT, AGENT_LIST, AGENT_NAMES, AgentArgs, AgentListArgs, AgentNamesArgs, BodyError, CONFIG,
+    ConfigArgs, JsonObject, KEYS, KeysArgs, NEEDS_YOU, NeedsYouArgs, PROGRAMS, ProgramsArgs,
+    RECENT_FOLDERS, RecentFoldersArgs, SHELL, SHELL_LIST, ShellArgs, ShellListArgs, THEME,
+    ThemeArgs, ThemeFields, ThemeLists, ThemeView, ViewBody,
 };
 use bazhen_store::{AgentSources, AgentView, Kinds, Owner, Reader, Reads, ViewError, ViewerClass};
 use serde::Serialize;
@@ -132,6 +132,11 @@ const CORE: &[Spec] = &[
         name: AGENT_LIST,
         args: canonical::<AgentListArgs>,
         build: Build::Core(agent_list),
+    },
+    Spec {
+        name: AGENT_NAMES,
+        args: canonical::<AgentNamesArgs>,
+        build: Build::Core(agent_names),
     },
     Spec {
         name: AGENT,
@@ -388,6 +393,17 @@ fn agent(
         attention: &inputs.inbox,
     };
     body_of(&reads.agent(&args, sources)?.ok_or(BuildError::NotFound)?)
+}
+
+fn agent_names(
+    reads: Reads<'_>,
+    _: &Inputs,
+    args: &JsonObject,
+    _: ViewerClass,
+) -> Result<ViewBody, BuildError> {
+    let args = serde_json::from_value::<AgentNamesArgs>(Value::Object(args.clone()))
+        .map_err(|_| BuildError::Args)?;
+    body_of(&reads.agent_names(&args)?)
 }
 
 fn shell_list(

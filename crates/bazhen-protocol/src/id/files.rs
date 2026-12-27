@@ -107,6 +107,26 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/AgentName.json"),
     ),
     (
+        "AgentNameRow.json",
+        include_str!("../../../../packages/protocol/schema/AgentNameRow.json"),
+    ),
+    (
+        "AgentNamesArgs.json",
+        include_str!("../../../../packages/protocol/schema/AgentNamesArgs.json"),
+    ),
+    (
+        "AgentNamesFields.json",
+        include_str!("../../../../packages/protocol/schema/AgentNamesFields.json"),
+    ),
+    (
+        "AgentNamesLists.json",
+        include_str!("../../../../packages/protocol/schema/AgentNamesLists.json"),
+    ),
+    (
+        "AgentNamesView.json",
+        include_str!("../../../../packages/protocol/schema/AgentNamesView.json"),
+    ),
+    (
         "AgentPage.json",
         include_str!("../../../../packages/protocol/schema/AgentPage.json"),
     ),

@@ -18,15 +18,13 @@ import type {
 import { taskName } from "../../subjects/tasks.ts";
 import { ago, lampOf, since } from "../fleet/line.ts";
 import { Fold } from "./Fold.tsx";
+import { type Known, agentOf, endOf } from "./known.ts";
 import { PageSection, Rows } from "./PageSection.tsx";
 import { STANDS, Word, chipOf } from "./stands.tsx";
-import type { ReadTask, TaskPageAgent } from "./TaskPage.tsx";
+import type { ReadTask } from "./TaskPage.tsx";
 import { Text } from "./Texts.tsx";
 
-/** The fleet's agents by id, or undefined while they can't be read. */
-export type ById = ReadonlyMap<string, TaskPageAgent> | undefined;
-
-type Shown = { task: ReadTask; agents: ById; now: number };
+type Shown = { task: ReadTask; agents: Known; now: number };
 
 /** Why an agent is no longer on a task. */
 const LEFT: Readonly<Record<AssignmentEndReason, string>> = {
@@ -46,18 +44,17 @@ export function Result({
 }: Shown & { text?: ReactNode }) {
   const { finishedAt, finishedBy: by } = card;
   const ended = card.state === "cancelled" ? "Cancelled" : "Finished";
-  const when = finishedAt === null ? "" : ago(finishedAt, now);
+  const end = by?.agentId ? endOf(by.agentId, agents) : null;
+  const when = finishedAt === null ? "" : ` ${ago(finishedAt, now)}`.trimEnd();
   return (
     <section className="task-result" aria-label="How it ended">
       <p>
-        {by === null ? (
-          `${ended} ${when}`.trim()
-        ) : (
-          <>
-            {ended} by {by.agentId === null ? "you" : <AgentLink id={by.agentId} agents={agents} />}
-            {when !== "" && `, ${when}`}
-          </>
+        {ended}
+        {when}
+        {by !== null && (
+          <> by {by.agentId === null ? "you" : <AgentLink id={by.agentId} agents={agents} />}</>
         )}
+        {end !== null && `, ${end}`}
       </p>
       {text}
     </section>
@@ -226,8 +223,8 @@ export function Agents({ task, agents, now }: Shown) {
 }
 
 /** An agent on the task: the row opens it. */
-function Holder({ row, agents, now }: { row: TaskHolderRow; agents: ById; now: number }) {
-  const agent = agents?.get(row.agentId);
+function Holder({ row, agents, now }: { row: TaskHolderRow; agents: Known; now: number }) {
+  const agent = agents.fleet?.get(row.agentId);
   const label = nameOf(row.agentId, agents);
   const state = agent && lampOf(agent);
   return (
@@ -253,13 +250,15 @@ function Holder({ row, agents, now }: { row: TaskHolderRow; agents: ById; now: n
   );
 }
 
-/** An agent that was on the task, and why it no longer is: the row opens it. */
-function Earlier({ row, agents }: { row: TaskPastRow; agents: ById }) {
+/** An agent that was on the task, why it no longer is, and whether it has ended since: the row opens it. */
+function Earlier({ row, agents }: { row: TaskPastRow; agents: Known }) {
   const label = nameOf(row.agentId, agents);
   const left = row.endReason === null ? null : LEFT[row.endReason];
-  const says = [row.preset, left].filter(Boolean).join(", ");
+  const end = endOf(row.agentId, agents);
+  const isSaid = row.endReason === "agent_closed" && end !== null;
+  const says = [row.preset, isSaid ? null : left, end].filter(Boolean).join(", ");
   return (
-    <div className="task-row task-line">
+    <div className="task-row task-line task-earlier">
       <RouteLink
         to={{ name: "agent", id: row.agentId }}
         className="task-row-title"
@@ -273,8 +272,11 @@ function Earlier({ row, agents }: { row: TaskPastRow; agents: ById }) {
 }
 
 /** An agent by name at the start of its row, or what can be said of one that has none here. */
-const nameOf = (id: string, agents: ById) =>
-  agents?.get(id)?.label ?? (agents === undefined ? "An agent" : "An agent that isn't listed");
+function nameOf(id: string, agents: Known): string {
+  const agent = agentOf(id, agents);
+  if (agent === null) return "An agent that isn't listed";
+  return agent?.label ?? "An agent";
+}
 
 export function Subtasks({ task: { subtasks, subtaskCount } }: { task: ReadTask }) {
   const count = subtaskCount ?? subtasks.length;
@@ -333,20 +335,32 @@ export const NoteText = ({ row: { text, textCut } }: { row: TaskNoteRow }) => (
   </>
 );
 
-type NoteProps = { row: TaskNoteRow; agents: ById; now: number; children: ReactNode };
+type NoteProps = { row: TaskNoteRow; agents: Known; now: number; children: ReactNode };
 
 /** A note's age and who wrote it, over its text. */
 export function Note({ row, agents, now, children }: NoteProps) {
   const { agentId, preset, at } = row;
+  const end = agentId === null ? null : endOf(agentId, agents);
+  const says = [preset, end].filter(Boolean).join(", ");
   return (
     <div className="task-note">
       <span className="task-age">{since(at, now)}</span>
       <p className="task-note-who">
-        {agentId === null ? <b>You</b> : <AgentLink id={agentId} agents={agents} />}
-        {preset !== null && ` ${preset}`}
+        <Author id={agentId} agents={agents} />
+        {says !== "" && ` ${says}`}
       </p>
       {children}
     </div>
+  );
+}
+
+/** Who wrote a note: the person, an agent, or one Bazhen has no agent for, which nothing leads to. */
+function Author({ id, agents }: { id: string | null; agents: Known }) {
+  if (id === null) return <b>You</b>;
+  return agentOf(id, agents) === null ? (
+    "Author not recorded"
+  ) : (
+    <AgentLink id={id} agents={agents} />
   );
 }
 
@@ -357,7 +371,7 @@ const Cut = ({ what }: { what: "brief" | "note" }) => (
   </p>
 );
 
-export function AgentLink({ id, agents }: { id: string; agents: ById }) {
+export function AgentLink({ id, agents }: { id: string; agents: Known }) {
   return (
     <RouteLink to={{ name: "agent", id }} className="task-link">
       <AgentLabel label={labelOf(id, agents)} />
@@ -365,8 +379,9 @@ export function AgentLink({ id, agents }: { id: string; agents: ById }) {
   );
 }
 
-/** An agent by name, or what can be said of one the fleet doesn't list, or that isn't read. */
-function labelOf(id: string, agents: ById): string {
-  if (agents === undefined) return "an agent";
-  return agents.get(id)?.label ?? "an agent that isn't listed";
+/** An agent by name, or what can be said of one that Bazhen has no agent for, or that isn't read. */
+function labelOf(id: string, agents: Known): string {
+  const agent = agentOf(id, agents);
+  if (agent === null) return "an agent that isn't listed";
+  return agent?.label ?? "an agent";
 }

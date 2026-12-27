@@ -1,0 +1,46 @@
+[
+  {
+    "name": "example 1",
+    "wire": {
+      "ids": [
+        "agent_0190a1b2c3d47abc8def0123456789a1",
+        "agent_0190a1b2c3d47abc8def0123456789a2"
+      ]
+    },
+    "parsed": {
+      "ids": [
+        "agent_0190a1b2c3d47abc8def0123456789a1",
+        "agent_0190a1b2c3d47abc8def0123456789a2"
+      ]
+    }
+  },
+  {
+    "name": "example 2",
+    "wire": {
+      "ids": []
+    },
+    "parsed": {
+      "ids": []
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "wire": {
+      "ids": [
+        "agent_0190a1b2c3d47abc8def0123456789a1",
+        "agent_0190a1b2c3d47abc8def0123456789a2"
+      ],
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "ids": [
+        "agent_0190a1b2c3d47abc8def0123456789a1",
+        "agent_0190a1b2c3d47abc8def0123456789a2"
+      ]
+    }
+  }
+]

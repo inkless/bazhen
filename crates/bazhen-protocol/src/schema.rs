@@ -53,10 +53,11 @@ use crate::theme::{ChooseThemeRequest, PageLookRequest, ThemeResponse};
 use crate::time::TIMESTAMP_PATTERN;
 use crate::told::AgentToldResponse;
 use crate::views::{
-    AgentArgs, AgentListArgs, AgentListView, AgentPage, ConfigArgs, ConfigView, KeysArgs, KeysView,
-    NeedsYouArgs, NeedsYouView, ProgramsArgs, ProgramsView, RecentFoldersArgs, RecentFoldersView,
-    ReopenNeedRequest, ReopenNeedResponse, ShellArgs, ShellListArgs, ShellListView, ShellPage,
-    ThemeArgs, ThemeView, ViewClientFrame, ViewResponse, ViewServerFrame,
+    AgentArgs, AgentListArgs, AgentListView, AgentNamesArgs, AgentNamesView, AgentPage, ConfigArgs,
+    ConfigView, KeysArgs, KeysView, NeedsYouArgs, NeedsYouView, ProgramsArgs, ProgramsView,
+    RecentFoldersArgs, RecentFoldersView, ReopenNeedRequest, ReopenNeedResponse, ShellArgs,
+    ShellListArgs, ShellListView, ShellPage, ThemeArgs, ThemeView, ViewClientFrame, ViewResponse,
+    ViewServerFrame,
 };
 use crate::waits::{WaitRequest, WaitResponse};
 use crate::worktrees::{
@@ -225,12 +226,14 @@ fn task_messages(generator: &mut SchemaGenerator) -> [Schema; 6] {
 }
 
 /// Adds the views' messages: each view's args and body, and the frames that carry them.
-fn view_messages(generator: &mut SchemaGenerator) -> [Schema; 23] {
+fn view_messages(generator: &mut SchemaGenerator) -> [Schema; 25] {
     [
         generator.subschema_for::<AgentArgs>(),
         generator.subschema_for::<AgentPage>(),
         generator.subschema_for::<AgentListArgs>(),
         generator.subschema_for::<AgentListView>(),
+        generator.subschema_for::<AgentNamesArgs>(),
+        generator.subschema_for::<AgentNamesView>(),
         generator.subschema_for::<KeysArgs>(),
         generator.subschema_for::<KeysView>(),
         generator.subschema_for::<ConfigArgs>(),

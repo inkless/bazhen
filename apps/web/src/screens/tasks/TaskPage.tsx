@@ -9,6 +9,7 @@ import { ScrollPane } from "../../shell/ScrollPane.tsx";
 import type { SizeClass } from "../../shell/Shell.tsx";
 import { useToast } from "../../shell/toasts.tsx";
 import { WayBack } from "../../shell/WayBack.tsx";
+import type { AgentNames } from "../../subjects/agent-names.ts";
 import type { TaskInFull } from "../../subjects/task.ts";
 import type { FolderFiles, Read } from "../../subjects/task-files.ts";
 import { FilesSection } from "../task-files/FilesSection.tsx";
@@ -45,8 +46,10 @@ export type TaskPageProps = {
   at?: "files" | undefined;
   /** The window's: a large one has room for the facts beside the text. */
   size: SizeClass;
-  /** The fleet's agents, which name those on the task; left out while they can't be read. */
+  /** The fleet's agents, which say what those on the task do; left out while they can't be read. */
   agents?: readonly TaskPageAgent[] | undefined;
+  /** What the agents it names are called, those that have ended among them; left out while unread. */
+  names?: AgentNames | undefined;
   /** The files in its folder; left out where they aren't read. */
   files?: Read<FolderFiles>;
   /** The clock the page's ages are counted to. */
@@ -72,6 +75,7 @@ export function TaskPage({
   at,
   size,
   agents,
+  names,
   files,
   now,
   commands,
@@ -79,9 +83,9 @@ export function TaskPage({
 }: TaskPageProps) {
   const id = useId();
   const { card } = task;
-  const byId = agents && new Map(agents.map((agent) => [agent.id, agent]));
+  const fleet = agents && new Map(agents.map((agent) => [agent.id, agent]));
   const focus = useFocusKept(menuOf);
-  const shown = { task, agents: byId, now };
+  const shown = { task, agents: { fleet, names }, now };
   const title = <Title card={card} id={id} />;
   const result = card.state !== "open" && <Result {...shown} />;
   const links = <Links {...shown} />;

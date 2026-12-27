@@ -1,0 +1,90 @@
+[
+  {
+    "name": "example 1",
+    "wire": {
+      "fields": {},
+      "lists": {
+        "agents": [
+          {
+            "id": "agent_0190a1b2c3d47abc8def0123456789a1",
+            "label": "@LK-203 (6789a1)",
+            "state": "closed"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "example 2",
+    "wire": {
+      "fields": {},
+      "lists": {
+        "agents": [
+          {
+            "id": "agent_0190a1b2c3d47abc8def0123456789b0",
+            "label": "@LK-200",
+            "state": "starting"
+          },
+          {
+            "id": "agent_0190a1b2c3d47abc8def0123456789b1",
+            "label": "@LK-201",
+            "state": "running"
+          },
+          {
+            "id": "agent_0190a1b2c3d47abc8def0123456789b2",
+            "label": "@LK-202",
+            "state": "exited"
+          },
+          {
+            "id": "agent_0190a1b2c3d47abc8def0123456789b3",
+            "label": "@LK-203",
+            "state": "unknown"
+          },
+          {
+            "id": "agent_0190a1b2c3d47abc8def0123456789b4",
+            "label": "@LK-204",
+            "state": "lost"
+          },
+          {
+            "id": "agent_0190a1b2c3d47abc8def0123456789b5",
+            "label": "@LK-205",
+            "state": "closing"
+          },
+          {
+            "id": "agent_0190a1b2c3d47abc8def0123456789b6",
+            "label": "@LK-206 (6789b6)",
+            "state": "failed"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "wire": {
+      "fields": {
+        "fieldFromANewerDaemon": {
+          "any": [1]
+        }
+      },
+      "lists": {
+        "agents": [
+          {
+            "id": "agent_0190a1b2c3d47abc8def0123456789a1",
+            "label": "@LK-203 (6789a1)",
+            "state": "closed",
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          }
+        ],
+        "fieldFromANewerDaemon": {
+          "any": [1]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  }
+]

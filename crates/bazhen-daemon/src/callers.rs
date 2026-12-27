@@ -2729,6 +2729,7 @@ mod tests {
             let one = agent('1');
             let args = [
                 ("agent", format!("?id={}", one.as_str())),
+                ("agent_names", format!("?ids=%5B%22{}%22%5D", one.as_str())),
                 ("shell", format!("?id={shell}")),
             ];
             let human = (peer(500, &[1], None), vec![]);

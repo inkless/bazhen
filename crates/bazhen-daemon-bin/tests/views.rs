@@ -28,6 +28,7 @@ fn lets_an_agent_read_the_projects_and_no_other_view_of_the_core_or_the_layers_i
         .unwrap();
     let args = [
         ("agent", format!("?id={}", f.to.as_str())),
+        ("agent_names", format!("?ids=%5B%22{}%22%5D", f.to.as_str())),
         ("shell", format!("?id={shell}")),
         ("work.task", format!("?id={task}")),
         ("work.prefix", "?name=lark".to_owned()),

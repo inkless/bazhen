@@ -216,6 +216,12 @@
   letter-spacing: var(--typography-label-letter-spacing);
 }
 
+/* An agent's name stays whole beside why it left, which goes on to a second line instead. */
+.task-line.task-earlier > .task-row-title {
+  flex: none;
+  max-inline-size: 70%;
+}
+
 .task-line-id {
   flex: none;
   color: var(--color-text-muted);
@@ -231,6 +237,10 @@
   letter-spacing: var(--typography-caption-letter-spacing);
   overflow-wrap: anywhere;
   text-align: end;
+}
+
+.task-earlier > .task-line-says {
+  flex: 1;
 }
 
 .task-row.task-outside {

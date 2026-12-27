@@ -6,6 +6,7 @@ import { PLAN, fileAt, holding } from "../task-files/task-files.fixture.ts";
 import {
   holderRow,
   linkRow,
+  namesBody,
   noteRow,
   pastRow,
   pullName,
@@ -42,7 +43,10 @@ const Shown = ({
 }) => (
   <FakeApp
     answer={holding(files, { "plan.md": PLAN })}
-    serve={({ view }) => (view === "agents" ? { body: FLEET } : task)}
+    serve={({ view }) => {
+      if (view === "agent_names") return { body: namesBody() };
+      return view === "agents" ? { body: FLEET } : task;
+    }}
   >
     <div style={{ maxWidth: 372, height: 640, overflow: "auto" }}>
       <AgentTask

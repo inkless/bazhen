@@ -179,7 +179,9 @@ mod tests {
     use std::time::Duration;
 
     use axum::extract::ws::Message;
-    use bazhen_protocol::views::{AGENT, CONFIG, JsonObject, KEYS, SHELL, THEME, ViewBody};
+    use bazhen_protocol::views::{
+        AGENT, AGENT_NAMES, CONFIG, JsonObject, KEYS, SHELL, THEME, ViewBody,
+    };
     use bazhen_store::{Reads, Store, ViewerClass};
     use serde_json::json;
     use tokio::sync::watch;
@@ -595,17 +597,18 @@ mod tests {
     const ROWLESS: [&str; 3] = [KEYS, CONFIG, THEME];
 
     /// Each view `views` serves, opened by the owner as `peer` from sub 1 in the order
-    /// `Views::names` gives, `agent`'s page and the seeded shell's for the views that name one:
+    /// `Views::names` gives, `agent`'s or the seeded shell's for the views that name one:
     /// the names, each opened on the sub of its place.
     fn open_all(views: &Views, peer: &Peer, agent: &str) -> Vec<&'static str> {
         let names = views.names();
         for (sub, name) in (1..).zip(&names) {
-            let id = match *name {
-                AGENT => Some(agent),
-                SHELL => Some(SHELL_ID),
+            let arg = match *name {
+                AGENT => Some(("id", json!(agent))),
+                AGENT_NAMES => Some(("ids", json!([agent]))),
+                SHELL => Some(("id", json!(SHELL_ID))),
                 _ => None,
             };
-            let args = JsonObject::from_iter(id.map(|id| ("id".to_owned(), json!(id))));
+            let args = JsonObject::from_iter(arg.map(|(name, arg)| (name.to_owned(), arg)));
             views.open(peer, ViewerClass::Owner, (sub, 7), name, &args);
         }
         names

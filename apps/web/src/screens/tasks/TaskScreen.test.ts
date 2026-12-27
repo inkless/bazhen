@@ -6,7 +6,7 @@ import { NOW, fleetBody, wireAgent } from "../fleet/fleet.fixture.ts";
 import { mounted } from "../needs-you/needs.fixture.ts";
 import { acts, taken } from "./forms.fixture.ts";
 import { TaskScreen } from "./TaskScreen.tsx";
-import { holderRow, pastRow, taskBody, readTask } from "./tasks.fixture.ts";
+import { endedAgent, holderRow, namesBody, pastRow, readTask, taskBody } from "./tasks.fixture.ts";
 
 const { mount, unmount } = mounted();
 afterEach(() => {
@@ -30,6 +30,7 @@ function screen(id = ID, at?: "files") {
     [...page.element.querySelectorAll(selector)].map((e) => e.textContent);
   return {
     ...page,
+    subOf,
     task: subOf("work.task"),
     fleet: subOf("agents"),
     drawn: () => [texts("h1"), texts(".task-rows a"), texts("[role=alert]")],
@@ -46,6 +47,35 @@ describe("TaskScreen", () => {
     expect(drawn()).toEqual([[], [], []]);
     act(() => fake.view(fleet, FLEET));
     expect(drawn()).toEqual([["Sync"], ["@lark-1"], []]);
+  });
+
+  it("waits for the name of one on it before that has ended, and once drawn stays as more are asked", () => {
+    const { fake, task, fleet, drawn, subOf } = screen();
+    const past = [pastRow(2, "agent_closed")];
+    const body = (...rows: typeof past) =>
+      taskBody(readTask({ card: { title: "Sync" }, holders: [holderRow(1)], past: rows }));
+    act(() => fake.view(fleet, FLEET));
+    act(() => fake.view(task, body(...past)));
+    const before = drawn();
+    act(() => fake.view(subOf("agent_names"), namesBody(endedAgent(2))));
+    const named = drawn();
+    act(() => fake.view(task, body(...past, pastRow(3, "agent_closed"))));
+    expect([before, named, drawn()]).toEqual([
+      [[], [], []],
+      [["Sync"], ["@lark-1", "@LK-2 (000002)"], []],
+      [["Sync"], ["@lark-1", "@LK-2 (000002)", "An agent"], []],
+    ]);
+  });
+
+  it("still draws the task when an ended agent's name can't be had, and says so", () => {
+    const { fake, task, fleet, drawn, subOf } = screen();
+    act(() => fake.view(fleet, FLEET));
+    act(() => fake.view(task, taskBody(readTask({ past: [pastRow(2, "agent_closed")] }))));
+    act(() => fake.gone(subOf("agent_names"), "too_large"));
+    expect(drawn().slice(1)).toEqual([
+      ["An agent"],
+      [`Couldn't read the agents' names: ${TOO_LARGE}`],
+    ]);
   });
 
   it("goes from the long id in an old address to the short one, with no step back to it", () => {
@@ -89,10 +119,11 @@ describe("TaskScreen", () => {
   );
 
   it("still draws the task when the fleet can't be had, and says so", () => {
-    const { fake, task, fleet, drawn } = screen();
+    const { fake, task, fleet, drawn, subOf } = screen();
     act(() => fake.view(task, TASK));
     act(() => fake.gone(fleet, "too_large"));
-    expect(drawn()).toEqual([["Sync"], ["An agent"], [`Couldn't read the fleet: ${TOO_LARGE}`]]);
+    act(() => fake.view(subOf("agent_names"), namesBody({ ...endedAgent(1), label: "@lark-1" })));
+    expect(drawn()).toEqual([["Sync"], ["@lark-1"], [`Couldn't read the fleet: ${TOO_LARGE}`]]);
   });
 
   it("keeps the task it had read when a later read fails, and says so", () => {

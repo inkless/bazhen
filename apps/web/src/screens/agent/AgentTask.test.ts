@@ -12,8 +12,10 @@ import { fileAt, holding } from "../task-files/task-files.fixture.ts";
 import { settle } from "../tasks/forms.fixture.ts";
 import { sized } from "../tasks/sizes.fixture.ts";
 import {
+  endedAgent,
   holderRow,
   linkRow,
+  namesBody,
   noteRow,
   pastRow,
   readTask,
@@ -83,7 +85,7 @@ async function inShort(over: Over = {}, around: Around = {}) {
     act(() => found?.click());
     await settle();
   };
-  return { ...page, texted, links, link, follow, dropped: frame.dropped };
+  return { ...page, subOf, texted, links, link, follow, dropped: frame.dropped };
 }
 
 const hour = (path: string, hours: number) => fileAt(path, { modifiedAt: ago(3600 * hours) });
@@ -160,7 +162,7 @@ describe("AgentTask", () => {
       },
       { isOn: false },
     );
-    expect(texted(".task-result")).toEqual(["Finished by agent @lark-1, 2m agoMerged."]);
+    expect(texted(".task-result")).toEqual(["Finished 2m ago by agent @lark-1Merged."]);
   });
 
   it.each([
@@ -179,6 +181,13 @@ describe("AgentTask", () => {
       expect(texted(".task-result")).toEqual([`This agent's part is finished. ${said}`]);
     },
   );
+
+  it("names an agent that has closed since it wrote a note", async () => {
+    const note = noteRow(1, { agentId: wireId("agent", 7), preset: "worker" });
+    const { fake, subOf, texted } = await inShort({ notes: [note] });
+    act(() => fake.view(subOf("agent_names"), namesBody(endedAgent(7))));
+    expect(texted(".task-note-who")).toEqual(["agent @LK-7 (000007) worker, closed"]);
+  });
 
   it("says nothing of its part being finished while the agent is on it", async () => {
     const { texted } = await inShort({ holders: [holderRow(1)] });
