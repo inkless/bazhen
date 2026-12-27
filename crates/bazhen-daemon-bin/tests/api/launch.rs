@@ -10,7 +10,7 @@ use bazhen_protocol::daemon::ErrorCode;
 use serde_json::json;
 
 #[cfg(target_os = "linux")]
-use crate::support::{BANNER, UP, terminal, wait_within};
+use crate::support::{BANNER, terminal, wait_within};
 use crate::support::{Cursor, Daemon, Reply, Res, Upgrade};
 
 fn launch_in(daemon: &Daemon, key: &str, cwd: &str) -> Res<Reply> {
@@ -248,6 +248,11 @@ fn previews_the_name_the_next_launch_asking_for_none_takes_and_refuses_a_folder_
     );
 }
 
+/// How long a running TUI has to turn: over twice what the whole test takes, and short enough that
+/// one that never turns fails on its colours before falsify's least limit, 10 s, ends the test.
+#[cfg(target_os = "linux")]
+const TURNS: std::time::Duration = std::time::Duration::from_secs(5);
+
 /// The colours `styled` sets, each once.
 #[cfg(target_os = "linux")]
 fn colours(styled: &str) -> std::collections::BTreeSet<String> {
@@ -276,7 +281,7 @@ fn a_running_claude_code_turns_to_the_theme_chosen_as_one_started_in_it() {
         daemon.agent_shows(&started, BANNER)?;
         let mut seen = Vec::new();
         // A TUI that never turns fails the comparison below, which shows the colours of each.
-        let _ = wait_within("the same colours in both", UP, || {
+        let _ = wait_within("the same colours in both", TURNS, || {
             seen = [&turned, &started]
                 .into_iter()
                 .map(|agent| Ok(colours(&daemon.styled_screen(&terminal(agent)?)?)))
