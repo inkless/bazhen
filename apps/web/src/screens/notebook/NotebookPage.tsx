@@ -84,6 +84,7 @@ export function NotebookPage({
       title="Notebook"
       sections="What is written"
       data-search="wide"
+      data-page="notebook"
       choice={
         <>
           <ProjectSwitch

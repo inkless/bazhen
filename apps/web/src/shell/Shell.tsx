@@ -62,7 +62,7 @@ import { scrollPaneIn } from "./ScrollPane.tsx";
 import { useSizeClass } from "./size.ts";
 import { useSettingsProblemsToast } from "./settings-problems.ts";
 import { StartFormContext } from "./start-form.ts";
-import { focusOpened, terminalAt } from "./terminal-focus.ts";
+import { focusNotebookSearch, focusOpened, terminalAt } from "./terminal-focus.ts";
 import { ToastsProvider } from "./toasts.tsx";
 
 export type { SizeClass };
@@ -674,6 +674,10 @@ function Frame({
   };
   useAppKey("needs-you", () => navigate(HOME));
   useAppKey("tasks", () => navigate({ name: "tasks" }));
+  useAppKey("notebook", () => {
+    navigate({ name: "notebook" });
+    focusNotebookSearch();
+  });
   useAppKey("settings", () => navigate({ name: "settings" }));
   // The key that opened a drawer or a sheet closes it from inside, as Escape does.
   useAppKey(

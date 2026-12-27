@@ -4,6 +4,7 @@ import { useAppBindings, useAppKeyHandlers } from "../keys/AppKeys.tsx";
 import type { AppKeyHandlers } from "../keys/listen.ts";
 import { APP_KEY_TABLE } from "../keys/table.ts";
 import type { NamedFile } from "../../subjects/notebook.ts";
+import { isTouch } from "../../terminal/font-size.ts";
 import { navigate } from "../router.tsx";
 import {
   type GoToAgent,
@@ -68,6 +69,8 @@ export function GoTo(props: GoToProps) {
         if (target?.kind === "route") navigate(target.route);
         else if (target?.kind === "project") onProject(target.project.id);
         else if (target?.kind === "shell") onShell(target.agentId, target.id);
+        // By hand, as the cursor in its field would bring up a keyboard over the page.
+        else if (target?.action === "notebook" && isTouch()) navigate({ name: "notebook" });
         else if (target !== undefined) handlers?.handler(target.action)?.();
       }}
       {...(apple !== undefined && { apple })}

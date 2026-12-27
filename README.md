@@ -325,7 +325,8 @@ one press on any platform are both skipped, however each is written: off Apple, 
 `mod+/`.
 
 `[keys.app]` binds the web app's actions: `goto`, `needs-you`, `fleet.toggle`, `details.toggle`,
-`agent.previous`, `agent.next`, `shortcuts`, `"project.1"` to `"project.9"`, which switch to the
+`agent.previous`, `agent.next`, `shortcuts`, `notebook`, which opens the Notebook with the cursor in
+its search field, `"project.1"` to `"project.9"`, which switch to the
 project at that place in your order, `settings`, and two that have no key until you give them one:
 `agent.pin`, which pins or unpins the agent shown, and `changes.toggle`, which shows or hides what
 it changed in the code. An action it doesn't name keeps its default keys, but

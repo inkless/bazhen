@@ -556,7 +556,7 @@ testing", with its reason.
 
 A default must reach the page in a browser tab, so none is a chord Chrome or Firefox keeps for its
 tabs and windows (new, close or reopen a tab or window, the next tab, a private window, quit), on
-a Mac or elsewhere: `apps/web/src/shell/keys/browser.ts` lists them, with where each browser keeps
+a Mac or elsewhere, but for Ctrl+Shift+P, which Firefox alone keeps and a caveat says so: `apps/web/src/shell/keys/browser.ts` lists them, with where each browser keeps
 them, and the table's tests hold the defaults to it. The desktop window has no tabs to lose them
 to, so there an action may have such a key as well (`desktopChords`: a new agent, a new shell, close
 the shell you're in), and the list says neither that a browser keeps a key nor that it may take

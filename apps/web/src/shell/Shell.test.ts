@@ -1776,6 +1776,26 @@ describe("a whole-page message in the shell", () => {
   });
 });
 
+/** What the Notebook's key is called. */
+const FIND = "Find a file in the Notebook";
+
+/** Screens that each have a search field with the screen's name typed in it. */
+const SEARCHED = everywhere({
+  centre: ({ name }) =>
+    createElement(
+      "section",
+      { key: name, className: "list-page", "data-page": name },
+      createElement("input", { className: "search-input", defaultValue: name }),
+    ),
+});
+
+/** What is picked in the field that has the cursor; undefined where none has. */
+function pickedText(): string | undefined {
+  const field = document.activeElement;
+  if (!(field instanceof HTMLInputElement)) return undefined;
+  return field.value.slice(field.selectionStart ?? 0, field.selectionEnd ?? 0);
+}
+
 describe("the shell's keys", () => {
   it("goes to Needs you on Mod+I", () => {
     openShell("/tasks");
@@ -1795,6 +1815,29 @@ describe("the shell's keys", () => {
     openShell("/needs-you");
     chord("KeyO", "O");
     expect(window.location.pathname).toBe("/tasks");
+  });
+
+  it("opens the Notebook on Mod+P with the cursor in its search field, over what is typed there", async () => {
+    openShell("/tasks", SEARCHED);
+    chord("KeyP", "P");
+    await act(async () => {});
+    expect([window.location.pathname, pickedText()]).toEqual(["/notebook", "notebook"]);
+  });
+
+  it.each([
+    ["with a mouse, with the cursor in its field", "(pointer: fine)", "notebook"],
+    ["by hand, without it, which would bring up a keyboard", "(pointer: coarse)", undefined],
+  ])("opens the Notebook from Go to %s", async (_, pointer, picked) => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query === pointer,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    openShell("/tasks", SEARCHED);
+    chord("KeyK", "K");
+    pick(FIND);
+    await act(async () => {});
+    expect([window.location.pathname, pickedText()]).toEqual(["/notebook", picked]);
   });
 
   it("hides the rail on Mod+B where it is a panel, and shows it again", () => {
@@ -1965,7 +2008,7 @@ describe("the shell's keys", () => {
     act(() => resize(390, 844));
     expect([large?.includes("Show or hide the fleet"), goTo()]).toEqual([
       true,
-      ["Needs you", "Tasks", "Keyboard shortcuts", "Settings"],
+      ["Needs you", "Tasks", FIND, "Keyboard shortcuts", "Settings"],
     ]);
   });
 
@@ -1973,7 +2016,7 @@ describe("the shell's keys", () => {
     resize(390, 844);
     openShell("/tasks", PLAIN);
     chord("KeyK", "K");
-    expect(goTo()).toEqual(["Needs you", "Tasks", "Keyboard shortcuts", "Settings"]);
+    expect(goTo()).toEqual(["Needs you", "Tasks", FIND, "Keyboard shortcuts", "Settings"]);
   });
 
   it("leaves Details' action out of Go to on a screen without any", () => {
