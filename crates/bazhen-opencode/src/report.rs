@@ -31,7 +31,7 @@ impl Hook {
     }
 
     /// The same, its answer read from the first of `ends` and written to the second. Shutting the
-    /// first down lets go of the hook client before it answers.
+    /// first down and closing every other copy of it lets go of the hook client before it answers.
     pub(crate) fn ask(
         &self,
         event: &str,
@@ -50,6 +50,8 @@ impl Hook {
         }
         let mut answer = Vec::new();
         ours.read_to_end(&mut answer)?;
+        // On macOS a client that is let go of sees it only once no copy of this end is open.
+        drop(ours);
         child.wait()?;
         Ok(answer)
     }
