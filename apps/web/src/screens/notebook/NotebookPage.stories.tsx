@@ -3,6 +3,8 @@ import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
 import type { StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
 import { useState } from "react";
 import { FOLDERS, NOW, TEN, THIRTY, folderOf } from "../../subjects/notebook.fixture.ts";
+import { answerOf, RELOAD } from "../../subjects/search.fixture.ts";
+import { SearchResults } from "../search/SearchResults.tsx";
 import type { Picked } from "./folders.ts";
 import { NotebookPage, type NotebookPageProps } from "./NotebookPage.tsx";
 
@@ -37,14 +39,32 @@ export const AllProjects = () => <Shown />;
 /** The tasks in no project, by their titles. */
 export const NoProject = () => <Shown picked="none" />;
 
-/** A file found by a part of its name. */
-export const Finding = () => <Shown picked={{ project: "larkspur" }} typed="sync" />;
+const nothing = () => undefined;
 
-/** More files found than are shown. */
-export const FindingMany = () => <Shown picked="all" typed="part" notebook={LARGE} />;
+const RELOADING = {
+  held: {
+    sought: { find: "reload button", project: "larkspur" },
+    found: answerOf(RELOAD, { elsewhere: [{ project: "quince", count: 2 }] }),
+    at: NOW,
+    turn: 0,
+    unfolded: [],
+    isReadOn: false,
+  },
+  isSearching: false,
+  failure: null,
+  again: nothing,
+  readMore: undefined,
+  unfold: nothing,
+};
 
-/** Nothing found. */
-export const FindingNone = () => <Shown typed="invoice" />;
+/** What a search found, in place of the folders. */
+export const Found = () => (
+  <Shown
+    picked={{ project: "larkspur" }}
+    typed="reload button"
+    results={<SearchResults searching={RELOADING} fewer={null} now={NOW} onSeek={nothing} />}
+  />
+);
 
 /** Thirty tasks of twenty files, of a notebook too large to list whole. */
 export const Large = () => <Shown picked={{ project: "larkspur" }} notebook={LARGE} />;

@@ -3,10 +3,12 @@ import { act, createElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { ProjectsProvider } from "../../shell/project.tsx";
 import { type Groups, type Listed, projectsBody, rowsBody } from "../../shell/projects.fixture.ts";
-import { FOLDERS, folderOf, NOW, THIRTY } from "../../subjects/notebook.fixture.ts";
+import { FOLDERS, folderOf, NOW } from "../../subjects/notebook.fixture.ts";
+import { answerOf, foundTask, lineIn } from "../../subjects/search.fixture.ts";
+import type { Search } from "../../subjects/search.ts";
 import type { Notebook, NotebookFolder } from "../../subjects/task-files.ts";
 import { mounted } from "../needs-you/needs.fixture.ts";
-import { settle } from "../tasks/forms.fixture.ts";
+import { press, settle } from "../tasks/forms.fixture.ts";
 import { NotebookChoicesProvider } from "./choices.tsx";
 import { switchTo, switchedTo } from "../list/project-switch.fixture.ts";
 import { NotebookScreen } from "./NotebookScreen.tsx";
@@ -27,6 +29,8 @@ type Given = {
   folders?: readonly NotebookFolder[];
   more?: boolean;
   answer?: () => unknown;
+  /** What a search answers for what its address asks. */
+  searched?: (query: Readonly<Record<string, string>>) => Search | Error;
   /** The fleet's projects with their agents; null while they aren't read. */
   fleet?: Groups | null;
   /** The projects the person made; null while they aren't read. */
@@ -38,10 +42,16 @@ async function open({
   folders = FOLDERS,
   more = false,
   answer = (): Notebook => ({ folders: [...folders], more }),
+  searched = () => answerOf([]),
   fleet = FLEET,
   projects = PROJECTS,
 }: Given = {}) {
-  const page = mount(answer);
+  const page = mount((path) => {
+    const { pathname, searchParams } = new URL(path, "http://a");
+    if (pathname !== "/v1/search") return answer();
+    const found = searched(Object.fromEntries(searchParams));
+    return found instanceof Error ? Promise.reject(found) : found;
+  });
   /** Draws the page, or what is there while a file is read. */
   const show = (isShown: boolean) =>
     page.render(
@@ -87,14 +97,15 @@ async function open({
   };
 }
 
-/** Types `text` in the page's box. */
-function type(text: string) {
+/** Types `text` in the page's box, and lets it be searched for. */
+async function type(text: string) {
   act(() => {
     const field = document.querySelector<HTMLInputElement>("[type=search]");
     const own = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
     own?.set?.call(field, text);
     field?.dispatchEvent(new Event("input", { bubbles: true }));
   });
+  await act(() => new Promise((resolve) => setTimeout(resolve, 250)));
 }
 
 /** Picks `to` in the switch of projects, which is at `from` now. */
@@ -104,6 +115,18 @@ async function pick(from: string, to: string) {
   await settle();
   return offered;
 }
+
+const SIX = [1, 2, 3, 4, 5, 6].map((n) => foundTask(n, "A size", "name"));
+
+/** What "wiindow size" finds in larkspur and in every project, and what has one word fewer. */
+const SIZES: Readonly<Record<string, Search>> = {
+  "size in larkspur": answerOf(SIX),
+  "wiindow size in larkspur": answerOf([], { elsewhere: [{ project: "quince", count: 1 }] }),
+  "wiindow size in undefined": answerOf([foundTask(9, "Elsewhere", "name")]),
+};
+
+const sized: Given["searched"] = ({ find, project }) =>
+  SIZES[`${find} in ${project}`] ?? answerOf([]);
 
 describe("NotebookScreen", () => {
   it("opens in the project the person is in, its own folder first", async () => {
@@ -175,32 +198,53 @@ describe("NotebookScreen", () => {
     expect(names()).toContain("quince");
   });
 
-  it("finds files by a part of their names, in the project picked", async () => {
-    const { names, files } = await open();
-    type("PLAN");
-    expect(names()).toEqual([
-      "LK-207 Say which device a kept paragraph came from",
-      "LK-198 Move old notes to the new table",
-    ]);
-    expect(files("LK-207")).toEqual(["plan.md"]);
+  it("searches in the project picked, and shows the folders again once the box is empty", async () => {
+    const { names, texts } = await open({
+      searched: ({ find, project }) =>
+        answerOf([foundTask(1, `${find} in ${project}`, "text", lineIn(1, "plan.md", "The plan"))]),
+    });
+    await type("plan");
+    expect(names()).toEqual(["In the text"]);
+    expect(texts(".task-row-title")).toEqual(["plan in larkspur"]);
+    await pick("larkspur", "No project");
+    await type("plan ");
+    expect(texts(".task-row-title")).toEqual(["plan in "]);
+    await type("");
+    expect(names()).toEqual(["Try the new model", "Compare two laptops"]);
   });
 
-  it("says when more files were found than it shows", async () => {
-    const { texts } = await open({ folders: THIRTY });
-    type("part");
-    expect(texts(".task-row-title").length).toBe(100);
-    expect(texts(".list-page-body > p")).toEqual([
-      "Only the first 100 files found are shown. Type more of the name.",
-    ]);
+  it("searches though the notebook can't be listed", async () => {
+    const { texts } = await open({
+      answer: () => Promise.reject(new Error("the daemon doesn't answer")),
+      searched: () => answerOf([foundTask(1, "Found", "name")]),
+    });
+    await type("found");
+    expect(texts(".task-row-title")).toEqual(["Found"]);
+    expect(texts(".error-state-message")).toEqual([]);
   });
 
-  it("says when nothing is found, and when nothing is written", async () => {
-    const { texts } = await open();
-    type("invoice");
-    expect(texts(".empty-state-title")).toEqual(["No file here has that in its name."]);
-    unmount();
-    const none = await open({ folders: [] });
-    expect(none.texts(".mark-page")).toEqual(["Nothing is written in larkspur yet."]);
+  it("goes on to every project, and to what has one word fewer", async () => {
+    const { texts } = await open({
+      searched: sized,
+    });
+    await type("wiindow size");
+    await settle();
+    expect(texts("h2")).toEqual(["Without “wiindow”"]);
+    await press("1 in other projects");
+    await act(() => new Promise((resolve) => setTimeout(resolve, 250)));
+    expect([switchedTo(), texts(".task-row-title")]).toEqual(["All projects", ["Elsewhere"]]);
+    await pick("All projects", "larkspur");
+    await type("wiindow size ");
+    await settle();
+    await press("All 6 for “size”");
+    await act(() => new Promise((resolve) => setTimeout(resolve, 250)));
+    expect(document.querySelector<HTMLInputElement>("[type=search]")?.value).toBe("size");
+    expect(texts(".task-row-title").length).toBe(6);
+  });
+
+  it("says when nothing is written", async () => {
+    const { texts } = await open({ folders: [] });
+    expect(texts(".mark-page")).toEqual(["Nothing is written in larkspur yet."]);
   });
 
   it("says when the notebook was too large to list whole", async () => {
@@ -220,15 +264,18 @@ describe("NotebookScreen", () => {
     expect(texts(".empty-state-title")).toEqual([]);
   });
 
-  it("keeps the project picked and the words typed while a file is read", async () => {
-    const { show, names } = await open();
+  it("keeps the project picked, the words typed and what was found while a file is read", async () => {
+    let asked = 0;
+    const { show, texts } = await open({
+      searched: ({ project }) => answerOf([foundTask(1, `${project} ${(asked += 1)}`, "name")]),
+    });
     await pick("larkspur", "field-notes");
-    type("map");
+    await type("map");
     show(false);
-    expect(names()).toEqual([]);
+    expect(texts(".task-row-title")).toEqual([]);
     show(true);
+    expect(texts(".task-row-title")).toEqual(["field-notes 1"]);
     await settle();
-    expect(names()).toEqual(["FN-31 Draw the map without the network"]);
     expect(document.querySelector<HTMLInputElement>("[type=search]")?.value).toBe("map");
     expect(switchedTo()).toBe("field-notes");
   });
