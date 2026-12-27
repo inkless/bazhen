@@ -60,7 +60,10 @@ success-output = "final"
 filter = "binary_id(bazhen-daemon-bin::make_dev)"
 test-group = "make-dev"
 
+# Each test runs a daemon and real opencode servers: one test for each of 32 processors reached the
+# target's memory cap. This is a resource limit, and no test waits on another's result.
 [profile.opencode]
+test-threads = 8
 default-filter = "binary_id(bazhen::opencode) | (binary_id(bazhen-daemon-bin::api) & test(/^opencode::/))"
 
 # A passing run prints what the fleet cost.

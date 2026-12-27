@@ -145,6 +145,7 @@ success-output = "final"
 filter = "binary_id(bazhen-daemon-bin::make_dev)"
 test-group = "make-dev"
 [profile.opencode]
+test-threads = 8
 default-filter = "binary_id(bazhen::opencode) | (binary_id(bazhen-daemon-bin::api) & test(/^opencode::/))"
 [profile.fleet]
 default-filter = "binary_id(bazhen-daemon-bin::api) & test(/^fleet::/)"
