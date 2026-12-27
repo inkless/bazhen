@@ -1,18 +1,16 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { use, useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { DetailsButton } from "../../shell/DetailsButton.tsx";
 import { useAppKey } from "../../shell/keys/AppKeys.tsx";
-import { useHasRoom } from "../../shell/PanelRoom.tsx";
+import { PanelEdge, RoomContext, useRightPanel } from "../../shell/right-panel.tsx";
 import { useProjectName } from "../../shell/project.tsx";
 import { navigate } from "../../shell/router.tsx";
 import { ScreenLine } from "../../shell/ScreenLine.tsx";
 import type { SizeClass } from "../../shell/Shell.tsx";
-import { SIZE_CLASS_FROM } from "../../shell/size.ts";
 import { focusTerminal, inputOf, pressesNow } from "../../shell/terminal-focus.ts";
 import { AgentLabel, agentLabel } from "../../subjects/agent-name.tsx";
 import { useChanges } from "../../subjects/changes.ts";
 import { useAwaitShell, useDock } from "../../subjects/dock.ts";
-import { usePanel } from "../../subjects/panels.ts";
 import { refusalOf } from "../../subjects/refusal.ts";
 import { type HowOpened, useShellActions } from "../../subjects/shells.ts";
 import { inTerminal, terminalInput } from "../../terminal/focus.ts";
@@ -203,14 +201,10 @@ function SizedRoom({ agent, size, now }: AgentRoomProps) {
   });
   const tabbed = compact || room?.fit === "tabs";
   const hidden = layout.hidden ?? size === "medium";
-  // Changes and the terminal have half of the room each, or Changes all of it.
-  const hasRoom = useHasRoom(SIZE_CLASS_FROM.expanded);
-  const inRight = usePanel("changes", hasRoom);
-  const { uncover } = inRight;
+  const inRight = useRightPanel("changes", use(RoomContext));
+  const { hasRoom, isCovering: isCovered, uncover } = inRight;
   const changes = useChanges(card.id, agent.live?.activity?.value === "working", inRight.isShown);
   const panel = useRef<HTMLElement>(null);
-  const isFilled = inRight.isShown && (inRight.isFull || !hasRoom);
-  const isCovered = isFilled || inRight.isRoomFilled;
   const reveal = () => {
     if (isCovered) uncover();
     if (!tabbed && hidden) arrange({ hidden: false });
@@ -298,10 +292,11 @@ function SizedRoom({ agent, size, now }: AgentRoomProps) {
       data={changes.data}
       failure={changes.failure}
       isReading={changes.isReading}
-      isFull={isFilled}
+      isFull={inRight.isFull}
       hasRoom={hasRoom}
+      edge={inRight.isBeside && <PanelEdge panel="changes" />}
       onReload={changes.reload}
-      onResize={hasRoom ? inRight.resize : undefined}
+      onResize={inRight.resize}
       onHide={compact ? undefined : toggleChanges}
       ref={panel}
     />

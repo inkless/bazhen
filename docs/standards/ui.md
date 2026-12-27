@@ -714,7 +714,7 @@ below the fold. So:
   that move it, size it and hide it, in that order, each only where the panel does that. The × hides
   as the button does, and closes no shell. The fleet has no corner. The button
   stays where it is as the panel comes and goes, says by its grey that it is open, and leaves focus
-  where it was, at every size: a terminal goes on being typed in as Details open. Closing Details
+  where it was: a terminal goes on being typed in as Details open beside it. Closing Details
   gives focus only from inside them, to the terminal or, with none, to the button. An agent's shells
   are for typing in, so focus goes to the shell as they open and, by their button or their ×, back
   to the agent's terminal. Tab goes from the Details button into Details, which come before the
@@ -725,14 +725,19 @@ below the fold. So:
   for. The terminal it covers keeps its size, so its program isn't resized. One that is open and has
   lost its room beside the terminal steps aside until there is room again: a panel covers a terminal
   only when asked to.
-- What an agent changed in the code (`apps/web/src/screens/agent/changes/`) has half the room beside
-  its terminal where that is 840px wide or more, and all of it in a narrower one, until there is the
-  room. Asking for a shell shows the terminals again. In a compact window it is a tab, after the agent's
+- Each has room beside the terminal while that keeps 60 columns of its own text (520px at 14px, 448px
+  at a touch screen's 12px) and it has its own least width: 320px for Details, 400px for Changes.
+  Without it, one that is asked for has the whole room and no size button, and takes focus from the
+  terminal it hides. So an upright iPad has Details beside the terminal and Changes in its place.
+- Beside the terminal each is as wide as its edge was last dragged to, kept for each on the device:
+  372px for Details and half of the room for Changes until then, and again on a double click. Only
+  the edge's line moves on the way, so the terminal is resized once. A finger can't hover to find the
+  edge, so on a touch screen it has a grip, and takes a finger 14px to either side.
+- What an agent changed in the code (`apps/web/src/screens/agent/changes/`) gives way to a shell that is
+  asked for while it covers the terminals. In a compact window it is a tab, after the agent's
   own. Focus goes into it only when it covers the terminal being typed in. What draws its lines is
   loaded once it is first shown, with only the languages that
   `apps/web/src/screens/agent/changes/languages.ts` lists.
-- Between 600 and 1200px wide Details lie over the end of the screen, under the terminal's line. They
-  aren't modal: the terminal beside them takes typing, and Escape outside a terminal closes them.
 - When the pane that opens leaves focus nowhere, as on a control the fleet's list took with it,
   focus moves to the pane.
 - An agent's terminal has no head drawn over it in a compact window, as its tab shows the same lamp

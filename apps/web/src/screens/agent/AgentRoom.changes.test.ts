@@ -5,7 +5,7 @@ import { act, createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppKeysProvider } from "../../shell/keys/AppKeys.tsx";
 import { NOTHING_SERVED } from "../../shell/keys/bindings.ts";
-import { PanelRoom } from "../../shell/PanelRoom.tsx";
+import { InARoom } from "../../shell/panel-room.fixture.tsx";
 import { useAgent } from "../../subjects/agent.ts";
 import { StreamsContext } from "../../terminal/streams.ts";
 import { fakeStreams } from "../../terminal/terminal.fixture.ts";
@@ -17,7 +17,7 @@ import { UNSERVED } from "./dock.fixture.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
-/** What waits for the room under the agent's line to be given another width. */
+/** What waits for the room of the agent's page to be given another width. */
 const resized = new Set<() => void>();
 beforeEach(() =>
   vi.stubGlobal(
@@ -28,7 +28,7 @@ beforeEach(() =>
         this.#wake = wake;
       }
       observe(element: HTMLElement) {
-        if (element.matches(".bz-shell-under-line")) resized.add(this.#wake);
+        if (element.matches("[data-room]")) resized.add(this.#wake);
       }
       disconnect() {
         resized.delete(this.#wake);
@@ -56,7 +56,7 @@ function Live({ size }: Pick<AgentRoomProps, "size">) {
 /** Where the shell draws a screen: a compact window's is in tabs of tabs. */
 function placed(size: AgentRoomProps["size"]) {
   const live = createElement(Live, { size });
-  if (size !== "compact") return createElement(PanelRoom, { hasLine: true }, live);
+  if (size !== "compact") return createElement(InARoom, null, live);
   const of = {
     label: "Regions",
     items: [{ id: "screen", label: "Agent" }],
@@ -76,11 +76,11 @@ const answer = (path?: string) =>
 /** A key for the changes, which have none until one is given them. */
 const SERVED = { ...NOTHING_SERVED, app: [{ id: "changes.toggle", chords: ["mod+e"] }] };
 
-/** Gives the room under the agent's line `width`, as the fleet beside it or the window's edge does. */
+/** Gives the agent's page `width`, as the fleet beside it or the window's edge does. */
 function setWidth(width: number) {
-  const under = document.querySelector(".bz-shell-under-line");
-  if (under !== null) {
-    Object.defineProperty(under, "clientWidth", { configurable: true, get: () => width });
+  const own = document.querySelector("[data-room]");
+  if (own !== null) {
+    Object.defineProperty(own, "clientWidth", { configurable: true, get: () => width });
   }
   act(() => {
     for (const wake of resized) wake();
@@ -150,6 +150,19 @@ const tabs = () => [...document.querySelectorAll<HTMLElement>(".agent-room [role
 const picked = () => tabs().findIndex((tab) => tab.getAttribute("aria-selected") === "true");
 const pick = (n: number) => act(async () => tabs()[n]?.click());
 
+/** The edge of Changes, and how wide it says they are and can be. */
+const edge = () => document.querySelector<HTMLElement>(".changes [role=separator]");
+const widths = () =>
+  ["now", "min", "max"].map((name) => Number(edge()?.getAttribute(`aria-value${name}`)));
+
+/** Moves the edge a step with an arrow, and lets go of it. */
+const nudge = (key: string) =>
+  act(async () => {
+    for (const type of ["keydown", "keyup"]) {
+      edge()?.dispatchEvent(new KeyboardEvent(type, { key, bubbles: true }));
+    }
+  });
+
 describe("AgentRoom's changes", () => {
   it.each([
     [WIDE, "half"],
@@ -178,6 +191,33 @@ describe("AgentRoom's changes", () => {
     const full = shown();
     await press("Back to its size", ".changes-head");
     expect([full, shown()]).toEqual(["full", "half"]);
+  });
+
+  it("have half of the room until their edge is moved, and never the terminal's 60 columns", async () => {
+    room(WIDE);
+    await press("Changes");
+    const seen = [widths()];
+    await nudge("ArrowLeft");
+    seen.push(widths());
+    for (const width of [1000, WIDE]) {
+      setWidth(width);
+      seen.push(widths());
+    }
+    expect(seen).toEqual([
+      [600, 400, 680],
+      [616, 400, 680],
+      [480, 400, 480],
+      [616, 400, 680],
+    ]);
+  });
+
+  it("have no edge where they have all of the room", async () => {
+    room(WIDE);
+    await press("Changes");
+    const seen = [edge() !== null];
+    await press("Full size", ".changes-head");
+    seen.push(edge() !== null);
+    expect(seen).toEqual([true, false]);
   });
 
   it("go beside the terminal once there is the room they had not as they were shown", async () => {

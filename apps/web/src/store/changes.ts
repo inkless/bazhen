@@ -54,7 +54,7 @@ export function createChanges(client: Pick<Client, "get">): ChangesStore {
           land({ data: isSame ? before : data, failure: null });
         },
         (error: unknown) =>
-          land({ failure: error instanceof Error ? error.message : "It can't be read." }),
+          land({ failure: error instanceof Error ? error.message : "it gave no reason" }),
       );
     },
     watch(wake) {

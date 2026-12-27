@@ -3,7 +3,7 @@ import type { FolderFile } from "../../subjects/task-files.ts";
 import { useEffect, useState } from "react";
 import { StreamsContext } from "../../terminal/streams.ts";
 import { fakeStreams } from "../../terminal/terminal.fixture.ts";
-import { PanelRoom } from "../../shell/PanelRoom.tsx";
+import { InARoom } from "../../shell/panel-room.fixture.tsx";
 import { usePanels } from "../../subjects/panels.ts";
 import type { Serve } from "../../subjects/subjects.fixture.ts";
 import { FakeApp } from "../app.fixture.tsx";
@@ -63,7 +63,7 @@ function Shown({
               height: 420,
             }}
           >
-            {size === "compact" ? page : <PanelRoom hasLine>{page}</PanelRoom>}
+            {size === "compact" ? page : <InARoom>{page}</InARoom>}
           </div>
           <div style={{ flex: "0 1 372px" }}>
             <AgentPanel id={ID} now={NOW} />
@@ -154,11 +154,9 @@ export const BesideItsChanges = () => {
     >
       <StreamsContext value={streams}>
         <ShowChanges />
-        <div style={{ display: "flex", flexDirection: "column", height: 640 }}>
-          <PanelRoom hasLine>
-            <AgentScreen id={ID} size="large" now={NOW} />
-          </PanelRoom>
-        </div>
+        <InARoom style={{ blockSize: 640 }}>
+          <AgentScreen id={ID} size="large" now={NOW} />
+        </InARoom>
       </StreamsContext>
     </FakeApp>
   );

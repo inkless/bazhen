@@ -142,7 +142,7 @@ describe("ChangesPanel", () => {
     const failed = repositoryOf("lark-web", [], { failed: "it is gone" });
     const box = panel({ data: changesOf(LARK, failed), isFull: true });
     expect([box.querySelector("[role=alert]")?.textContent, files(box)]).toEqual([
-      "What changed in lark-web can't be read: it is gone",
+      "Couldn't read what changed in lark-web: it is gone",
       expect.objectContaining({ length: 3 }),
     ]);
   });
@@ -150,7 +150,7 @@ describe("ChangesPanel", () => {
   it("keeps what was read under why it can't be read again", () => {
     const box = panel({ failure: "The daemon can't be reached.", isFull: true });
     expect([box.querySelector("[role=alert]")?.textContent, files(box)]).toEqual([
-      "The daemon can't be reached.",
+      "Couldn't read what changed: The daemon can't be reached.",
       expect.objectContaining({ length: 3 }),
     ]);
   });

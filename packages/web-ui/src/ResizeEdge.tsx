@@ -63,7 +63,9 @@ export function ResizeEdge({ label, width, least, most, onResize, onReset }: Res
       onBlur={finish}
       onDoubleClick={onReset}
     >
-      <span className="resize-edge-line" style={{ translate: `${width - shown}px` }} />
+      <span className="resize-edge-line" style={{ translate: `${width - shown}px` }}>
+        <span className="resize-edge-grip" />
+      </span>
     </div>
   );
 }

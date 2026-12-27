@@ -1767,6 +1767,33 @@ pre {
   background: var(--color-border-strong);
 }
 
+/* A finger can't hover to find it, so it has a grip there. */
+.resize-edge-grip {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  .resize-edge {
+    inset-inline-start: -14px;
+    inline-size: 28px;
+  }
+
+  .resize-edge-line {
+    inset-inline-start: 13px;
+  }
+
+  .resize-edge-grip {
+    position: absolute;
+    inset-block-start: calc(50% - 20px);
+    inset-inline-start: -2px;
+    display: block;
+    inline-size: 5px;
+    block-size: 40px;
+    border-radius: 3px;
+    background: var(--color-border-strong);
+  }
+}
+
 /* It goes over a dark terminal and a light page alike. */
 .resize-edge[data-moving] > .resize-edge-line {
   background: var(--color-tone-accent-solid);
@@ -1775,5 +1802,9 @@ pre {
 @media (forced-colors: active) {
   .resize-edge:is(:hover, [data-moving]) > .resize-edge-line {
     background: Highlight;
+  }
+
+  .resize-edge-grip {
+    background: ButtonText;
   }
 }

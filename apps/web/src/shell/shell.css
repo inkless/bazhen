@@ -1,16 +1,13 @@
 /* The regions by size class (docs/app-architecture.md §7), at the mockup's widths: layout
    constants, not tokens. The fleet rail is 340px when large and 312px when expanded, and can be
    hidden; medium has it in a 344px drawer. A terminal's line is over the terminal and the panel at
-   its right. Details are beside it when large, 372px until resized, and else 420px over its end;
-   Changes have half of the room. Either can have all of it. Compact is one column of tabs. */
+   its right, Details or Changes (panel-room.css). Compact is one column of tabs. */
 /* The page is the part of the window the user sees, and the document never scrolls: a soft
    keyboard shortens it (`--app-top`, `--app-height`, from script) rather than covering it, and
    only a region whose content is longer than it scrolls, inside itself. */
 :root {
   --app-top: 0px;
   --app-height: 100dvh;
-  /* What the person made it, from script. */
-  --details-width: 372px;
 }
 
 html,
@@ -182,33 +179,11 @@ body {
 }
 
 .bz-shell-details {
-  position: relative;
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
   min-block-size: 0;
   padding: 0 var(--edge-right) var(--edge-bottom) var(--edge-left);
-}
-
-.bz-shell-details[data-over] {
-  position: absolute;
-  inset-block: 0;
-  inset-inline-end: 0;
-  inline-size: min(420px + var(--edge-right), 100%);
-  background: var(--elevation-0-surface);
-  box-shadow: var(--elevation-drawer-shadow-right);
-  animation: bz-shell-details-in var(--duration-normal) var(--easing-enter);
-}
-
-.bz-shell-details[data-over][data-full] {
-  inline-size: 100%;
-  box-shadow: none;
-}
-
-@keyframes bz-shell-details-in {
-  from {
-    transform: translateX(100%);
-  }
 }
 
 /* What the screen puts in Details, scrolling under its head. */

@@ -114,6 +114,7 @@ COUNTED_KILLS_TARGETS = ["test-falsify", "test-falsify-base", "test-mutants-hold
 "apps/web/src/shell/PageMessage.tsx" = "apps/web/src/shell/Shell.test.ts"
 "apps/web/src/shell/frame.ts" = "apps/web/src/shell/Shell.test.ts"
 "apps/web/src/shell/frame.fixture.ts" = "apps/web/src/screens/agent/AgentTask.test.ts"
+"apps/web/src/shell/panel-room.fixture.tsx" = "apps/web/src/screens/agent/AgentRoom.changes.test.ts"
 "apps/web/src/shell/beginning.ts" = "apps/web/src/shell/Shell.test.ts"
 "apps/web/src/shell/Mark.tsx" = "apps/web/src/screens/needs-you/NeedsYou.test.ts"
 "apps/web/src/shell/keys/AppKeys.tsx" = "apps/web/src/shell/Shell.test.ts"

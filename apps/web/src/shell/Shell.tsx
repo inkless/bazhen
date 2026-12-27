@@ -29,7 +29,7 @@ import {
 import { flushSync } from "react-dom";
 import { useKeys } from "../subjects/keys.ts";
 import { useOpenCount } from "../subjects/needs-you.ts";
-import { usePanel, usePanels } from "../subjects/panels.ts";
+import { usePanels } from "../subjects/panels.ts";
 import type { ProjectRow } from "../subjects/projects.ts";
 import { useAppViewport } from "./app-viewport.ts";
 import { type Beginning, BeginningContext, useIsEmpty } from "./beginning.ts";
@@ -55,11 +55,11 @@ import { PanelCorner } from "./PanelCorner.tsx";
 import { PanelRoom } from "./PanelRoom.tsx";
 import { ProjectSwitcher } from "./ProjectSwitcher.tsx";
 import { RailLists } from "./RailLists.tsx";
+import { PanelEdge, useRightPanel, useRoom } from "./right-panel.tsx";
 import { navigate, RouteLink, useMove, usePath, useRoute } from "./router.tsx";
 import { HOME, parseRoute, pathOf, type Route, type RouteName } from "./routes.ts";
 import { scrollPaneIn } from "./ScrollPane.tsx";
 import { useSizeClass } from "./size.ts";
-import { DetailsEdge, useDetailsWidth } from "./details-width.tsx";
 import { useSettingsProblemsToast } from "./settings-problems.ts";
 import { StartFormContext } from "./start-form.ts";
 import { terminalAt } from "./terminal-focus.ts";
@@ -287,10 +287,10 @@ function tabOf(route: Route | undefined): Tab {
 /**
  * The frame every screen shows in: the rail, the centre and Details, each a landmark of its own,
  * laid out by the window's size class (docs/app-architecture.md §7), and the app's keys for
- * everything in it. Large: all three side by side. Expanded: Details slide in over the screen.
- * Medium: the rail too is out of the way, in a drawer. At each of these a button in the top bar
- * shows and hides the rail, and one on the screen's line Details, which start under that line; where
- * Details are beside the screen, their edge resizes them. Compact: one region at a time, with tabs
+ * everything in it. Large and expanded: the rail beside the screen. Medium: the rail is out of the
+ * way, in a drawer. At each of these a button in the top bar shows and hides the rail, and one on the
+ * screen's line Details, which start under that line: beside the screen, where their edge resizes
+ * them, or in its place without the room for both (right-panel.tsx). Compact: one region at a time, with tabs
  * at the foot, each landmark beside the tabs, not in `main`; a terminal's own line opens its
  * screen's Details in the screen's place. A route whose screen has no Details shows none, and one
  * whose screen goes without the rail shows no rail or drawer. The centre shows
@@ -536,6 +536,7 @@ function Frame({
   const railRef = useRef<HTMLElement>(null);
   const fleetButton = useRef<HTMLButtonElement>(null);
   const detailsButton = useRef<HTMLButtonElement>(null);
+  const detailsRef = useRef<HTMLElement>(null);
   const keysButton = useRef<HTMLButtonElement>(null);
   const goToButton = useRef<HTMLButtonElement>(null);
   const startFirst = useRef<HTMLButtonElement>(null);
@@ -591,15 +592,17 @@ function Frame({
   }
   const hasRail = route === undefined || screens[route.name].noRail !== true;
   const railInDrawer = hasRail && size === "medium";
-  const detailsOver = size === "medium" || size === "expanded";
   const railShown = hasRail && !railInDrawer && !railHidden;
-  const detailsWidth = useDetailsWidth(railShown);
   const detailsOf = route === undefined ? undefined : screens[route.name].details;
   const detailsBody = route !== undefined && (
     <FrameContext value={ways}>{detailsOf?.(route)}</FrameContext>
   );
   const hasDetails = detailsOf !== undefined && bare === 0;
-  const inRight = usePanel("details", !detailsOver);
+  // What a terminal and its panels fill, but for a banner over them: here before they are.
+  const [filled, setFilled] = useState<HTMLElement | null>(null);
+  useLayoutEffect(() => setFilled(compact ? null : centreRef.current), [compact]);
+  const room = useRoom(filled);
+  const inRight = useRightPanel("details", room, size === "large");
   const detailsShown = hasDetails && inRight.isShown;
   // Open only where the window draws it as a drawer: one kept open at another size isn't drawn, so
   // its key mustn't answer under another modal.
@@ -612,10 +615,13 @@ function Frame({
     railInDrawer ? toggleDrawer() : toggle(() => setRailHidden(railShown), fleetButton);
   const toggleDetails = () => {
     const terminal = route && terminalAt(route);
+    const covers = !detailsShown && !inRight.hasRoom;
+    const isHidden = covers && document.activeElement?.closest(".bz-shell-screen") != null;
     toggle(
       detailsShown ? inRight.close : inRight.open,
-      terminal ? { current: terminal } : detailsButton,
+      covers ? detailsRef : terminal ? { current: terminal } : detailsButton,
     );
+    if (isHidden) detailsRef.current?.focus();
   };
   useAppKey("needs-you", () => navigate(HOME));
   useAppKey("tasks", () => navigate({ name: "tasks" }));
@@ -890,7 +896,6 @@ function Frame({
       className="bz-shell"
       data-size={size}
       data-rail={railShown ? undefined : "hidden"}
-      style={detailsWidth.style}
     >
       <TopBar
         goTo={goToButton}
@@ -924,6 +929,7 @@ function Frame({
           centre
         ) : (
           <PanelRoom
+            room={room}
             hasLine={hasDetails}
             details={
               detailsShown && (
@@ -934,15 +940,16 @@ function Frame({
                   tabIndex={-1}
                   className="bz-shell-details right-panel"
                   data-full={inRight.isFull || undefined}
-                  data-over={detailsOver || undefined}
+                  data-over={!inRight.hasRoom || undefined}
+                  ref={detailsRef}
                 >
-                  {!detailsOver && !inRight.isFull && <DetailsEdge {...detailsWidth} />}
+                  {inRight.isBeside && <PanelEdge panel="details" />}
                   <div className="bz-shell-details-head">
                     <h2 className="bz-shell-details-title">Details</h2>
                     <PanelCorner
                       panel="Details"
                       action="details.toggle"
-                      size={{ isFull: inRight.isFull, onToggle: inRight.resize }}
+                      size={inRight.resize && { isFull: inRight.isFull, onToggle: inRight.resize }}
                       onHide={toggleDetails}
                     />
                   </div>
