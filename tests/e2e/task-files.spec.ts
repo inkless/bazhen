@@ -131,9 +131,10 @@ test("reads what an agent was asked for, and a file of its task, beside its term
   await listed.getByRole("link", { name: "c.md" }).click();
   await expect(details.getByRole("article", { name: "c.md" })).toBeVisible();
   await expect(page.locator(".terminal-well .xterm-screen")).toBeVisible();
-  await expect(page).toHaveURL(new RegExp(`/agents/${agentId}$`));
+  await expect(page).toHaveURL(besideAgent(agentId, shortId, "c.md"));
   await details.getByRole("link", { name: "Back" }).click();
   await expect(listed.getByRole("link", { name: "c.md" })).toBeFocused();
+  await expect(page).toHaveURL(new RegExp(`/agents/${agentId}$`));
 
   await listed.getByRole("link", { name: "All 4 files" }).click();
   // The folder has no page of its own: it opens at its newest file, the rest beside it.
