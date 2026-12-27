@@ -1,5 +1,5 @@
-//! What an agent from a preset is reminded of as its memory fills up and once it was shortened, by the
-//! real harnesses.
+//! What an agent told Bazhen's words is reminded of as its memory fills up and once it was
+//! shortened, by the real harnesses.
 
 use std::fs;
 
@@ -55,22 +55,34 @@ const LOGGED: [&str; 2] = [
     "'s memory was shortened: sent it reminders/shortened.md",
 ];
 
+/// The bodies mailed to `agent`, oldest first.
+fn mailed(daemon: &Daemon, agent: &str) -> Res<Vec<String>> {
+    let mail: Vec<(String, String)> =
+        daemon.store_rows("SELECT agent_session_id, body FROM mailbox ORDER BY rowid")?;
+    let its = mail.into_iter().filter(|(to, _)| to == agent);
+    Ok(its.map(|(_, body)| body).collect())
+}
+
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn mails_a_claude_code_agent_in_a_role_each_reminder_and_a_plain_one_none() {
+fn mails_each_claude_code_agent_told_bazhens_words_each_reminder_and_one_told_none_neither() {
     bazhen_test_signal::require_sandbox().unwrap();
     let model = FakeAnthropic::start().unwrap();
     let daemon =
         Daemon::configured_with(&[("ANTHROPIC_BASE_URL", model.url())], REMIND_AT).unwrap();
     let run = || -> Res<_> {
         write_reminders(&daemon)?;
-        let plain = daemon.launch_agent("plain")?;
-        let worker =
-            daemon.launch_agent_with(json!({ "idempotencyKey": "worker", "preset": "worker" }))?;
-        for launched in [&plain, &worker] {
+        let launch = |fields: Value| daemon.launch_agent_with(fields);
+        let agents = [
+            launch(json!({ "idempotencyKey": "told-none", "instructions": "none" }))?,
+            launch(json!({ "idempotencyKey": "told-no-preset" }))?,
+            launch(json!({ "idempotencyKey": "told-worker", "preset": "worker" }))?,
+        ];
+        for (at, launched) in agents.iter().enumerate() {
             daemon.agent_shows(launched, BANNER)?;
             let agent = launched.agent_id.as_str();
-            for (prompt, filled) in [("hello there", false), (FILL, true)] {
+            let fill = format!("{FILL} agent {at}");
+            for (prompt, filled) in [("hello there", false), (fill.as_str(), true)] {
                 turn(&daemon, launched, prompt, || model.requests())?;
                 wait_within("its status line's size", UP, || {
                     let usage = daemon.shown_agent(agent)?.usage;
@@ -78,29 +90,43 @@ fn mails_a_claude_code_agent_in_a_role_each_reminder_and_a_plain_one_none() {
                     Ok(used.is_some_and(|percent| (percent > 0.0) == filled))
                 })?;
             }
+            // The first is told none, and is sent nothing to wait for.
+            let told = at > 0;
+            if told {
+                wait_within("the model sent the first reminder", UP, || {
+                    let requests = model.requests();
+                    Ok(requests
+                        .iter()
+                        .any(|r| r.contains(&fill) && r.contains(NEARLY_FULL)))
+                })?;
+                daemon.doing_becomes(agent, ActivityValue::Idle, UP)?;
+            }
+            daemon.prompt(launched, "/compact")?;
+            wait_within("its memory shortened", UP, || {
+                let transcript = daemon.transcript(agent)?;
+                let second = !told || mailed(&daemon, agent)?.len() == 2;
+                Ok(transcript.contains("compact_boundary") && second)
+            })?;
+            // A turn after it: the session's start on its shortened memory has been heard.
+            turn(&daemon, launched, &format!("go on, agent {at}"), || {
+                model.requests()
+            })?;
         }
-        let read = |text: &str| {
-            wait_within(&format!("the model sent {text:?}"), UP, || {
-                Ok(model.requests().iter().any(|r| r.contains(text)))
-            })
-        };
-        read(NEARLY_FULL)?;
-        daemon.doing_becomes(worker.agent_id.as_str(), ActivityValue::Idle, UP)?;
-        daemon.prompt(&worker, "/compact")?;
-        read(SHORTENED)?;
-        let mail: Vec<(String, String)> =
-            daemon.store_rows("SELECT agent_session_id, body FROM mailbox ORDER BY rowid")?;
-        Ok((mail, logged(&daemon, &worker), worker.agent_id.to_string()))
+        let ids = agents.each_ref().map(|a| a.agent_id.as_str());
+        let mail = [
+            mailed(&daemon, ids[0])?,
+            mailed(&daemon, ids[1])?,
+            mailed(&daemon, ids[2])?,
+        ];
+        let logs = agents.each_ref().map(|a| logged(&daemon, a));
+        Ok((mail, logs))
     };
-    let (mail, log, worker) = daemon.explained(run()).unwrap();
+    let (mail, logs) = daemon.explained(run()).unwrap();
+    let both = [NEARLY_FULL, SHORTENED].map(str::to_owned).to_vec();
+    let sent = LOGGED.map(str::to_owned).to_vec();
     assert_eq!(
-        (mail, log),
-        (
-            [NEARLY_FULL, SHORTENED]
-                .map(|text| (worker.clone(), text.to_owned()))
-                .to_vec(),
-            LOGGED.map(str::to_owned).to_vec()
-        )
+        (mail, logs),
+        ([vec![], both.clone(), both], [vec![], sent.clone(), sent])
     );
 }
 
