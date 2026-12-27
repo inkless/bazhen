@@ -348,7 +348,7 @@ pub struct UsageLimit {
     pub resets_at: Option<String>,
 }
 
-/// The model an agent runs, how full its context is and how near each usage limit its account
+/// The model an agent runs and its effort, how full its context is and how near each usage limit its account
 /// is, each part once its harness says it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -357,6 +357,10 @@ pub struct Usage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(with = "String", length(max = 200)))]
     pub model: Option<String>,
+    /// The effort that model runs at now, which may differ from the one its launch named.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(with = "Effort"))]
+    pub effort: Option<Effort>,
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",

@@ -739,6 +739,7 @@ mod tests {
         let mut store = store(&dir, Some(BOUND));
         let usage = |percent: f64| Usage {
             model: Some("opus".to_owned()),
+            effort: None,
             context_used_percent: Some(percent),
             context_used_tokens: None,
             context_window_tokens: None,

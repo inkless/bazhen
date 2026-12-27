@@ -1523,6 +1523,7 @@
         "correlationId": null,
         "payload": {
           "model": "claude-opus",
+          "effort": "xhigh",
           "contextUsedPercent": 42.5,
           "contextUsedTokens": 142000,
           "contextWindowTokens": 200000,
@@ -1618,6 +1619,7 @@
           "sign": "claude_hook",
           "before": {
             "model": "claude-opus",
+            "effort": "xhigh",
             "contextUsedPercent": 42.5,
             "contextUsedTokens": 142000,
             "contextWindowTokens": 200000,
@@ -1656,6 +1658,7 @@
             "contextUsedPercent": 42.5,
             "contextUsedTokens": 142000,
             "contextWindowTokens": 200000,
+            "effort": "xhigh",
             "limits": [
               {
                 "resetsAt": "2026-11-16T12:00:00.000Z",
@@ -10508,6 +10511,7 @@
         "correlationId": null,
         "payload": {
           "model": "claude-opus",
+          "effort": "xhigh",
           "contextUsedPercent": 42.5,
           "contextUsedTokens": 142000,
           "contextWindowTokens": 200000,
@@ -10634,6 +10638,7 @@
           "sign": "claude_hook",
           "before": {
             "model": "claude-opus",
+            "effort": "xhigh",
             "contextUsedPercent": 42.5,
             "contextUsedTokens": 142000,
             "contextWindowTokens": 200000,
@@ -10702,6 +10707,7 @@
             "contextUsedPercent": 42.5,
             "contextUsedTokens": 142000,
             "contextWindowTokens": 200000,
+            "effort": "xhigh",
             "limits": [
               {
                 "resetsAt": "2026-11-16T12:00:00.000Z",

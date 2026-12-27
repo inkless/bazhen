@@ -1,7 +1,7 @@
 //! What a harness reports, and the facts and reply an adapter reads from it.
 
 use crate::detail::ToolInput;
-use crate::launch::SessionRef;
+use crate::launch::{ModelInUse, SessionRef};
 use bazhen_core::cost::Spent;
 use bazhen_protocol::agent_events::{CompactedSign, ReadySign};
 use bazhen_protocol::agents::{ActivityValue, Usage, UsageLimit};
@@ -213,7 +213,7 @@ pub enum Observed {
         window: Option<u64>,
     },
     /// The model the session is on, from a harness that says it apart from its usage.
-    Model(String),
+    Model(ModelInUse),
     /// The account's usage limits, under [`Key::Account`].
     AccountLimits(Vec<UsageLimit>),
     /// The server unloaded the session, so its facts stop until [`crate::Session::reload`] picks

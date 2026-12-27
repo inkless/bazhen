@@ -11,7 +11,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bazhen_harness::{
-    BoxFuture, ChannelPort, LaunchError, LaunchRequest, LaunchSpec, Launcher, ServerId,
+    BoxFuture, ChannelPort, LaunchError, LaunchRequest, LaunchSpec, Launcher, ModelInUse, ServerId,
 };
 use bazhen_protocol::agent_events::{
     AgentRelaunchRejected, AgentRelaunchRequested, AgentRespawnRejected, AgentRestarted,
@@ -154,7 +154,7 @@ struct Resumed {
     locator: Record<String>,
     session: Option<ExternalRef>,
     theme: Option<TuiTheme>,
-    model: Option<String>,
+    model: Option<ModelInUse>,
 }
 
 /// What a relaunch refused for want of a session to resume says it can do instead.
@@ -206,7 +206,7 @@ struct Command {
     env: BTreeMap<String, String>,
     theme: Option<TuiTheme>,
     session: Option<ExternalRef>,
-    model: Option<String>,
+    model: Option<ModelInUse>,
     token: Minted,
 }
 

@@ -87,6 +87,11 @@
               "minimum": 1,
               "type": "integer"
             },
+            "effort": {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9\\._-]{0,39}$",
+              "type": "string",
+              "x-bazhen-message": "an effort is 1 to 40 letters, digits, '.', '_' or '-', and starts with a letter or digit"
+            },
             "limits": {
               "items": {
                 "properties": {
@@ -1026,6 +1031,11 @@
           "minimum": 1,
           "type": "integer"
         },
+        "effort": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9\\._-]{0,39}$",
+          "type": "string",
+          "x-bazhen-message": "an effort is 1 to 40 letters, digits, '.', '_' or '-', and starts with a letter or digit"
+        },
         "limits": {
           "items": {
             "properties": {
@@ -1061,7 +1071,7 @@
       "type": "object"
     },
     "streamed": {
-      "description": "The model an agent runs, how full its context is and how near each usage limit its account\nis, each part once its harness says it.",
+      "description": "The model an agent runs and its effort, how full its context is and how near each usage limit its account\nis, each part once its harness says it.",
       "properties": {
         "contextUsedPercent": {
           "format": "double",

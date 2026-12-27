@@ -17,6 +17,7 @@ use bazhen_protocol::agents::{
 };
 use bazhen_protocol::ids::AgentId;
 use bazhen_protocol::mail::ApprovalDetail;
+use bazhen_protocol::names::Effort;
 
 /// One of the hooks a launch installed, read.
 #[derive(Clone, PartialEq)]
@@ -607,7 +608,7 @@ fn sent_of(payload: &Js) -> Option<SentMessage> {
     })
 }
 
-/// The model and context use a status line's input gives, as far as it gives them.
+/// The model, its effort and the context use a status line's input gives, as far as it gives them.
 fn usage_of(payload: &Js) -> Usage {
     let model = payload
         .field("model")
@@ -615,11 +616,18 @@ fn usage_of(payload: &Js) -> Usage {
         .and_then(Js::as_str)
         .filter(|name| !name.is_empty())
         .map(|name| whole(name, 200).to_owned());
+    // Absent on a model that takes none.
+    let effort = payload
+        .field("effort")
+        .and_then(|e| e.field("level"))
+        .and_then(Js::as_str)
+        .and_then(Effort::parse);
     let window = payload.field("context_window");
     let number = |name| window.and_then(|w| w.field(name)).and_then(Js::as_number);
     let limits = limits_of(payload.field("rate_limits"));
     Usage {
         model,
+        effort,
         // Whole percent: a finer change isn't worth an event.
         context_used_percent: number("used_percentage")
             .filter(|used| (0.0..=100.0).contains(used))

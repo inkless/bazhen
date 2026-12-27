@@ -8,8 +8,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 use bazhen_harness::{
     AgentRef, Answer, BoxFuture, Capabilities, ChannelPort, Evidence, Harness, HarnessDoctor,
     Harnesses, IngestContext, Ingested, LaunchError, LaunchRequest, LaunchSpec, Listen,
-    MailRefusal, Model, Outgoing, PastSession, Pending, PushPort, Pushed, Report, Resolution,
-    RunPort, Session, SessionRef,
+    MailRefusal, Model, ModelInUse, Outgoing, PastSession, Pending, PushPort, Pushed, Report,
+    Resolution, RunPort, Session, SessionRef,
 };
 use bazhen_protocol::agents::{ExternalRef, ExternalRefKind, HarnessId};
 use bazhen_protocol::names::{Effort, ModelName};
@@ -62,7 +62,7 @@ pub struct StubHarness {
     /// What it says of whether a session is one agent's at a time.
     held_alone: bool,
     /// The model it says each session it starts is on, if it says one.
-    model: Option<String>,
+    model: Option<ModelInUse>,
     /// Why it takes no mail for any agent, if it takes none.
     mail_refusal: Option<String>,
     /// What each push answers, in turn; past the last, `NotNow`.
@@ -175,11 +175,14 @@ impl StubHarness {
         }
     }
 
-    /// The same, saying each session it starts is on `model`.
+    /// The same, saying each session it starts is on `model`, at the effort high.
     #[cfg(test)]
     pub(crate) fn on_model(self, model: &str) -> Self {
         Self {
-            model: Some(model.to_owned()),
+            model: Some(ModelInUse {
+                name: model.to_owned(),
+                effort: Effort::parse("high"),
+            }),
             ..self
         }
     }

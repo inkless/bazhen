@@ -2390,6 +2390,32 @@ fn shows_the_model_the_agents_thread_was_moved_to_beside_what_it_fills() {
     );
 }
 
+/// The effort the agent is shown to run at.
+fn shown_effort(f: &Fixture) -> Option<String> {
+    let reader = f.shared.store.reader().unwrap();
+    let usage = reader.reads().agent_usage(f.agent.as_str()).unwrap();
+    usage.and_then(|usage| usage.effort.map(|effort| effort.as_str().to_owned()))
+}
+
+#[test]
+fn shows_the_effort_the_agents_thread_was_changed_to_and_none_once_its_model_names_none() {
+    let f = fixture();
+    let shown = runtime().block_on(async {
+        let (mut server, _, _) = up_on_thread(&f).await;
+        let mut shown = Vec::new();
+        for effort in [json!("low"), json!("high"), Value::Null] {
+            let settings = json!({ "model": "gpt-5.5", "effort": effort });
+            let told = json!({ "threadId": THREAD, "threadSettings": settings });
+            say(&mut server, notification("thread/settings/updated", &told)).await;
+            applied_so_far(&f, &mut server).await;
+            shown.push(shown_effort(&f));
+        }
+        shown
+    });
+    let said = |effort: &str| Some(effort.to_owned());
+    assert_eq!(shown, [said("low"), said("high"), None]);
+}
+
 #[test]
 fn shows_an_agent_moved_to_another_thread_on_the_model_that_thread_resumed_on() {
     let f = fixture();

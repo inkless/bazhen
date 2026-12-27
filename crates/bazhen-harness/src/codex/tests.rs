@@ -1,7 +1,9 @@
 //! The Codex adapter, read against what the TypeScript daemon made of the same messages.
 
 use super::*;
-use crate::{ChannelError, ChannelErrorKind, Output, RunError, SessionRef, StillWaits, Waiting};
+use crate::{
+    ChannelError, ChannelErrorKind, ModelInUse, Output, RunError, SessionRef, StillWaits, Waiting,
+};
 use bazhen_core::cost::{Spend, Spent};
 use bazhen_protocol::agents::{ExternalRefKind, PermissionMode, UsageLimit};
 use bazhen_protocol::ids::{AgentId, EnvironmentId};
@@ -480,12 +482,54 @@ fn a_thread_moved_to_another_model_says_which() {
             told("thread/other", json!({ "model": "gpt-5.5" })),
         ],
         [
-            vec![on(THREAD, Observed::Model("third-model".to_owned()))],
+            vec![on(THREAD, Observed::Model(in_use("third-model", None)))],
             vec![],
             vec![],
             vec![],
             vec![],
         ]
+    );
+}
+
+/// The model `name` at `effort`, as an agent is said to be on it.
+fn in_use(name: &str, effort: Option<&str>) -> ModelInUse {
+    ModelInUse {
+        name: name.to_owned(),
+        effort: effort.map(|effort| Effort::parse(effort).unwrap()),
+    }
+}
+
+#[test]
+fn a_thread_says_the_effort_its_model_runs_at_once_started_and_once_it_is_changed() {
+    let codex = harness();
+    let moved = |effort: Value| {
+        let settings = json!({ "model": "gpt-5.5", "effort": effort });
+        let params = json!({ "threadId": THREAD, "threadSettings": settings });
+        notify(&codex, Some(&agent()), "thread/settings/updated", &params)
+    };
+    let server = Server::new(json!({
+        "thread/start": {
+            "thread": { "id": "new" },
+            "model": "gpt-5.5",
+            "reasoningEffort": "xhigh",
+        },
+        "thread/inject_items": {},
+    }));
+    let started = ready(codex.launch(&launch_request(&json!({})), Some(&server)));
+    let on_it = |effort| vec![on(THREAD, Observed::Model(in_use("gpt-5.5", effort)))];
+    assert_eq!(
+        (
+            started.unwrap().model,
+            [
+                moved(json!("low")),
+                moved(json!("not a word")),
+                moved(Value::Null)
+            ]
+        ),
+        (
+            Some(in_use("gpt-5.5", Some("xhigh"))),
+            [on_it(Some("low")), on_it(None), on_it(None)]
+        )
     );
 }
 
@@ -514,7 +558,7 @@ fn a_start_says_the_model_its_thread_is_on_however_it_starts() {
     .map(|spec| spec.unwrap().model);
     assert_eq!(
         models,
-        ["gpt-new", "gpt-copy", "gpt-own"].map(|model| Some(model.to_owned()))
+        ["gpt-new", "gpt-copy", "gpt-own"].map(|model| Some(in_use(model, None)))
     );
     let unsaid = Server::new(json!({
         "thread/start": { "thread": { "id": "new" } },

@@ -20,7 +20,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::{Mutex as StdMutex, MutexGuard, PoisonError};
 
-use bazhen_harness::LimitStop;
+use bazhen_harness::{LimitStop, ModelInUse};
 use bazhen_protocol::agents::{Activity, ActivityValue, USAGE_LIMITS_MAX, Usage, UsageLimit};
 use bazhen_protocol::ids::AgentId;
 use bazhen_store::AppendError;
@@ -218,10 +218,11 @@ impl Limits {
 pub(crate) fn runs_on(
     w: &bazhen_store::Writer<'_>,
     agent: &AgentId,
-    model: String,
+    model: ModelInUse,
 ) -> Result<(), AppendError> {
     let usage = Usage {
-        model: Some(model),
+        model: Some(model.name),
+        effort: model.effort,
         ..usage_held(w, agent)?
     };
     w.record_usage(agent, &usage).map(drop)
@@ -232,6 +233,7 @@ fn usage_held(w: &bazhen_store::Writer<'_>, agent: &AgentId) -> Result<Usage, Ap
     let held = w.reads().agent_usage(agent.as_str())?;
     Ok(held.unwrap_or(Usage {
         model: None,
+        effort: None,
         context_used_percent: None,
         context_used_tokens: None,
         context_window_tokens: None,

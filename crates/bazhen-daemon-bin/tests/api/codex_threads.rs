@@ -84,6 +84,28 @@ fn thinks_as_hard_as_its_launch_named_on_a_home_with_no_server_yet_and_once_resp
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn shows_the_effort_codex_says_its_thread_started_at() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeResponses::start().unwrap();
+    let daemon = Daemon::codex_on(&model, "").unwrap();
+    let run = || -> Res<_> {
+        let launched = daemon.launch_agent_with(json!({
+            "idempotencyKey": "high",
+            "harness": "codex",
+            "effort": "high",
+        }))?;
+        let agent = launched.agent_id.as_str();
+        daemon.agent_shows(&launched, CODEX_BANNER)?;
+        let usage = daemon.shown_agent(agent)?.usage;
+        let effort = usage.and_then(|usage| usage.effort);
+        Ok(effort.map(|effort| effort.as_str().to_owned()))
+    };
+    let effort = daemon.explained(run()).unwrap();
+    assert_eq!(effort.as_deref(), Some("high"));
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn resumes_its_thread_itself_after_a_kill_with_no_tui_and_respawns_on_it_with_the_tui_back() {
     bazhen_test_signal::require_sandbox().unwrap();
     let model = FakeResponses::start().unwrap();

@@ -7,8 +7,8 @@ use crate::codex::tests::{
 };
 use crate::codex::{Codex, launch};
 use crate::{
-    Answer, Harness, HarnessActivity, HarnessDoctor, IngestContext, Output, Pending, Report,
-    Resolution, RunError, RunPort, SessionRef,
+    Answer, Harness, HarnessActivity, HarnessDoctor, IngestContext, ModelInUse, Output, Pending,
+    Report, Resolution, RunError, RunPort, SessionRef,
 };
 use bazhen_protocol::agents::{PermissionMode, StartPhase};
 use bazhen_protocol::daemon::CommandSocket;
@@ -753,7 +753,13 @@ fn a_turn_a_server_restart_cut_off_is_auto_continued_or_interrupted() {
 
 /// The model the recorded resumes answer with, where they name one.
 fn on_model(thread: &str) -> Keyed {
-    on(thread, Observed::Model("gpt-5.5".to_owned()))
+    on(
+        thread,
+        Observed::Model(ModelInUse {
+            name: "gpt-5.5".to_owned(),
+            effort: None,
+        }),
+    )
 }
 
 #[test]
