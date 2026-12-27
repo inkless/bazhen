@@ -471,9 +471,12 @@ wide or 500 tall, `medium` under 840, `expanded` under 1200, `large` from there.
 web-ui's `sizeClass()` in `viewport.ts`, read only by `shell/`, through `useSizeClass()`, which
 decides which regions show and how. At every size but compact a top bar runs over them, with the
 project switcher, the button that shows and hides the fleet, the ways to Needs you, with how many are open, Tasks, Go to, the shortcut list and Settings; the fleet's drawer covers it, so it
-has a Keys button too, and compact's Fleet tab has the switcher, with a link to Settings beside it. Large sets the rail, the centre and Details side by side, and
-Details can be hidden there, take the whole room, and be resized by their edge, to one width for every screen: what is beside them, a terminal
-above all, is laid out again once, as the edge is let go, and keeps about 60 columns (`shell/details-width.tsx`); expanded slides Details in over the end of the screen, which stays in use beside them; medium puts the rail in a drawer too; compact shows one region at a time over
+has a Keys button too, and compact's Fleet tab has the switcher, with a link to Settings beside it. Large and expanded set the rail beside the centre, and medium puts it in a drawer. Details stand at the right of the
+screen, open at first in a large window alone. There they and an agent's Changes follow one rule (`shell/right-panel.tsx`), by the
+width of the centre and not the window's class: one stands beside the terminal while that keeps 60 columns of its own text and
+the panel its least width (320px for Details, 400px for Changes), and else has the whole room, if asked for, or steps aside.
+Its edge resizes it, to one width for every agent and shell, kept on the device for each panel; the terminal
+is laid out again once, as the edge is let go. Compact shows one region at a time over
 tabs at its foot: Needs you, Fleet, the agent or shell opened last, and Tasks, whose tab holds a
 task's page too and goes from it to the list. Settings takes the agent's tab while it is open.
 A screen can go without the rail (`noRail`), as Settings does: there no size with a top bar has the
@@ -485,13 +488,13 @@ both, so its buttons stay where they are as a panel opens: the shell has a place
 screen fills with `ScreenLine`. In a compact window the line is the screen's own, and Details take
 the screen's place until their Close. Under the line the terminal and the panel at its right are one grid
 (`PanelRoom`), which an agent's screen puts its Changes in, in Details' place: `store/panels.ts` keeps which of them is
-open, for every agent. The shell hands each screen the class it
+open, for every agent, and their widths. The shell hands each screen the class it
 is drawn in, as an agent's shells are tabs when compact; at any other size they sit in a dock, or are
 tabs, by the room the agent's screen is given (`docs/standards/ui.md`). Screens get the space
 they're given; a component still uses CSS media and container queries to draw itself at a size. The
 page is sized to what the window shows and never scrolls; each region scrolls inside itself. The
 centre is a column: the banner (§8), the terminal's line on a screen with Details, then
-the screen, with Details beside or over it. A screen fills the rest (`flex: 1; min-height: 0`) and scrolls its own content in a
+the screen, with Details beside it or in its place. A screen fills the rest (`flex: 1; min-height: 0`) and scrolls its own content in a
 pane of its own, so its head and the banner stay in view. The pane is the shell's `ScrollPane`, one
 per screen: a labelled region that takes focus, as Page Down and Space scroll only what holds focus
 or contains it. A screen that doesn't fill the centre, such as an empty state, scrolls with it. A

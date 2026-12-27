@@ -17,22 +17,25 @@
    (`data-over`) or with the whole room (`data-full`) is drawn over it: the terminal keeps the size it
    has, so its program isn't told of another. What is wrong with an agent is over its terminal. */
 .bz-shell-under-line {
+  /* From script (`shell/right-panel.tsx`): how wide the person made the panel, and the columns the
+     terminal keeps. */
+  --panel-width: 0px;
+  --least-terminal: 0px;
+
   position: relative;
   display: grid;
   flex: 1;
   grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
   isolation: isolate;
   min-block-size: 0;
-  /* Details slide in from past its end. */
   overflow: clip;
 }
 
-.bz-shell-under-line:has(> .right-panel:not([data-over])) {
-  grid-template-columns: minmax(0, 1fr) calc(var(--details-width) + var(--edge-right));
-}
-
-.bz-shell-under-line:has(> .bz-shell-screen > .right-panel:not([data-over])) {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+/* As wide as the person made the panel, or as much of it as leaves the terminal its columns. */
+.bz-shell-under-line:has(.right-panel:not([data-over])) {
+  grid-template-columns:
+    minmax(0, 1fr)
+    min(var(--panel-width) + var(--edge-right), 100% - var(--least-terminal));
 }
 
 /* A stack of its own, so that nothing in the screen is drawn over Details. */
@@ -59,6 +62,7 @@
 }
 
 .bz-shell-under-line .right-panel {
+  position: relative;
   z-index: 1;
   grid-row: 1 / -1;
   grid-column: -2 / -1;

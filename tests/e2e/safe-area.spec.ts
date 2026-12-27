@@ -357,7 +357,7 @@ for (const { name, options, insets } of DEVICES.slice(0, 2)) {
   });
 }
 
-test("the fleet's drawer, and Details over the screen, keep clear of the screen's edges", async ({
+test("the fleet's drawer, and Details in the terminal's place, keep clear of the screen's edges", async ({
   browser,
 }) => {
   const insets = { top: 24, right: 40, bottom: 20, left: 40 };

@@ -1,20 +1,4 @@
 .changes {
-  flex: 1 1 0;
-}
-
-.agent-body[data-changes="half"] > .agent-room {
-  --edge-right: 0px;
-
-  flex: 1 1 0;
-}
-
-.agent-body[data-changes="half"] > .changes {
-  --edge-left: 0px;
-
-  border-inline-start: var(--stroke-hairline) solid var(--color-border);
-}
-
-.changes {
   display: flex;
   flex: 1;
   flex-direction: column;

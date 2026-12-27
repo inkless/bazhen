@@ -3,12 +3,13 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { workDir } from "./env.ts";
-import { expect, test, twoFrames, uniqueName } from "./page.ts";
+import { dragEdge } from "./panel-edge.ts";
+import { expect, startAgent, test, twoFrames, uniqueName } from "./page.ts";
 import { launchProbeIn } from "./probe.ts";
 import { resizesSent } from "./soft-keyboard.ts";
 
 // What an agent changed in the code, beside its real terminal: read by the daemon from a real
-// repository, and drawn in half of the terminal's room.
+// repository, and drawn in half of the terminal's room until resized.
 
 // Wide enough for the fleet, and for the terminal with a panel beside it.
 test.use({ viewport: { width: 1440, height: 900 } });
@@ -87,6 +88,44 @@ test("changes take half of the terminal's room and give it back, each in one res
   expect([await columns(page), sent.length - since]).toEqual([whole, 2]);
 });
 
+test("a drag of Changes' edge resizes the terminal once, to 60 columns at the least, and Details keep their own width", async ({
+  page,
+}) => {
+  const sent = await opened(page);
+  const width = async () =>
+    Math.round((await page.locator(".right-panel").boundingBox())?.width ?? 0);
+  const details = await width();
+  await button(page, /^Changes/).click();
+  await expect(changes(page)).toContainText("export const count = 2;");
+  await settled(page);
+  const half = await width();
+  const since = sent.length;
+
+  const narrower = await dragEdge(page, "Changes", [60, 20, 100], 20);
+  await settled(page);
+  expect([await width(), sent.length - since]).toEqual([half, 0]);
+  await narrower.letGo();
+  await expect.poll(width).toBe(half - 100);
+  await settled(page);
+  expect(sent.length - since).toBe(1);
+
+  const wide = await dragEdge(page, "Changes", [-1200], 1);
+  await wide.letGo();
+  await settled(page);
+  const widest = await width();
+  expect(widest).toBeGreaterThan(half);
+  expect(await columns(page)).toBeGreaterThanOrEqual(60);
+  expect(await columns(page)).toBeLessThanOrEqual(63);
+  expect(await roomLeft(page)).toBeGreaterThanOrEqual(0);
+  expect(sent.length - since).toBe(2);
+
+  await button(page, /^Details/).click();
+  await expect.poll(width).toBe(details);
+  await page.reload();
+  await button(page, /^Changes/).click();
+  await expect.poll(width).toBe(widest);
+});
+
 test("Changes and Details take turns beside the terminal, each in one resize", async ({ page }) => {
   const sent = await opened(page);
   const details = page.getByRole("complementary", { name: "Details" });
@@ -104,6 +143,60 @@ test("Changes and Details take turns beside the terminal, each in one resize", a
     [1, 0, 1],
     [0, 1, 2],
   ]);
+});
+
+test("a saved and a half-typed comment outlast Details in the place of Changes, full size, a narrow window and another agent", async ({
+  page,
+}) => {
+  await opened(page);
+  const { pathname } = new URL(page.url());
+  const other = await startAgent(page, uniqueName("other"), changedRepository());
+  const inRail = (id: string) =>
+    page
+      .getByRole("navigation", { name: "Rail" })
+      .locator(`[data-agent="${id}"]`)
+      .getByRole("button")
+      .first();
+  const field = changes(page).getByRole("textbox", { name: /^Comment on/ });
+  const saved = changes(page).locator(".changes-note-text");
+  const number = (n: number) => changes(page).locator("[data-column-number]").nth(n);
+  const areBoth = async () => {
+    await expect(saved).toHaveText(["Why one?"]);
+    await expect(field).toHaveValue("Half a thou");
+  };
+  await button(page, /^Changes/).click();
+  await number(0).click();
+  await field.fill("Why one?");
+  await changes(page).getByRole("button", { name: "Add comment" }).click();
+  await number(1).click();
+  await field.pressSequentially("Half a thou");
+  await areBoth();
+
+  await button(page, /^Details/).click();
+  await expect(changes(page)).toHaveCount(0);
+  await button(page, /^Changes/).click();
+  await areBoth();
+
+  await changes(page).getByRole("button", { name: "Full size" }).click();
+  await expect(well(page)).toBeHidden();
+  await areBoth();
+  await changes(page).getByRole("button", { name: "Back to its size" }).click();
+  await expect(well(page)).toBeVisible();
+  await areBoth();
+
+  await page.setViewportSize({ width: 860, height: 900 });
+  await expect(changes(page)).toHaveCount(0);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await areBoth();
+
+  await inRail(other).click();
+  await expect(page).toHaveURL(new RegExp(`/agents/${other}$`));
+  await expect(changes(page)).toContainText("export const count = 2;");
+  await expect(saved).toHaveCount(0);
+  await expect(field).toHaveCount(0);
+  await inRail(pathname.split("/").at(-1) ?? "").click();
+  await expect(page).toHaveURL(new RegExp(`${pathname}$`));
+  await areBoth();
 });
 
 for (const panel of ["Changes", "Details"]) {

@@ -3,7 +3,7 @@ import { Button, type ButtonProps } from "@bazhen/web-ui/Button.tsx";
 import { Dialog } from "@bazhen/web-ui/Dialog.tsx";
 import { Fragment, type ReactNode, act, createElement, useReducer } from "react";
 import { type Root, createRoot } from "react-dom/client";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeHost } from "../host/host.fixture.ts";
 import { HostContext } from "../host/hooks.ts";
 import { useBeginning } from "./beginning.ts";
@@ -91,7 +91,43 @@ function resize(width: number, height: number) {
   window.dispatchEvent(new Event("resize"));
 }
 
+/** The fleet's width beside the centre, as shell.css has it. */
+const RAIL = { large: 340, expanded: 312 };
+
+/** Nothing here lays the page out, so the centre says the width shell.css gives it. */
+function centreWidth(centre: Element) {
+  const { size = "", rail } = centre.closest<HTMLElement>(".bz-shell")?.dataset ?? {};
+  const taken = rail === "hidden" ? undefined : Reflect.get(RAIL, size);
+  return window.innerWidth - Number(taken ?? 0);
+}
+
+beforeEach(() => {
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    return this.matches(".bz-shell-centre") ? centreWidth(this) : 0;
+  });
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      readonly #wake: () => void;
+      constructor(wake: () => void) {
+        this.#wake = wake;
+      }
+      observe() {
+        window.addEventListener("resize", this.#wake);
+      }
+      unobserve() {}
+      disconnect() {
+        window.removeEventListener("resize", this.#wake);
+      }
+    },
+  );
+});
+
 afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   resize(1024, 768);
   for (const root of roots.splice(0)) act(() => root.unmount());
   document.body.replaceChildren();
@@ -286,28 +322,26 @@ function pressEdge(key: string, times: number) {
   tell("keyup");
 }
 
-/** How wide Details are drawn. */
+/** How wide its edge says Details are. */
 const detailsWidth = () =>
-  document.querySelector<HTMLElement>(".bz-shell")?.style.getPropertyValue("--details-width");
+  document.querySelector("[role=separator]")?.getAttribute("aria-valuenow");
+
+/** How wide the grid that Details and the screen are in is told to draw them. */
+const drawnWidth = () =>
+  document
+    .querySelector<HTMLElement>(".bz-shell-under-line")
+    ?.style.getPropertyValue("--panel-width");
 
 /** How wide its edge says they can be. */
 const widest = () => document.querySelector("[role=separator]")?.getAttribute("aria-valuemax");
 
 describe("the edge of Details", () => {
-  it("resizes them for every screen, and for the next time on this device", () => {
+  it("resizes them for every screen", () => {
     resize(1600, 900);
-    const kept = fakeHost();
-    const { container } = openShell("/tasks", SCREENS, undefined, undefined, undefined, kept);
+    openShell("/tasks");
     pressEdge("ArrowLeft", 2);
     act(() => navigate({ name: "settings" }));
-    const elsewhere = detailsWidth();
-    container.remove();
-    openShell("/tasks", SCREENS, undefined, undefined, undefined, kept);
-    expect([elsewhere, kept.host.storage.read("bazhen.detailsWidth"), detailsWidth()]).toEqual([
-      "404px",
-      "404",
-      "404px",
-    ]);
+    expect([detailsWidth(), drawnWidth()]).toEqual(["404", "404px"]);
   });
 
   it("gives way in a narrow window and is as it was in a wide one again", () => {
@@ -319,7 +353,7 @@ describe("the edge of Details", () => {
       act(() => resize(width, 1200));
       seen.push(detailsWidth());
     }
-    expect(seen).toEqual(["692px", "540px", "372px", "692px"]);
+    expect(seen).toEqual(["692", "540", "340", "692"]);
   });
 
   it("has the rail's room too on a screen that goes without the rail", () => {
@@ -331,26 +365,36 @@ describe("the edge of Details", () => {
     expect([before, widest()]).toEqual(["540", "880"]);
   });
 
-  it("goes back to the usual width on a double click, and forgets the other", () => {
+  it("goes back to the usual width on a double click", () => {
     resize(1600, 900);
-    const kept = fakeHost();
-    openShell("/tasks", SCREENS, undefined, undefined, undefined, kept);
+    openShell("/tasks");
     pressEdge("ArrowLeft", 2);
+    const seen = [detailsWidth(), drawnWidth()];
     const edge = document.querySelector("[role=separator]");
     act(() => void edge?.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })));
-    expect([detailsWidth(), kept.host.storage.read("bazhen.detailsWidth")]).toEqual([
-      "372px",
-      null,
-    ]);
+    seen.push(detailsWidth(), drawnWidth());
+    expect(seen).toEqual(["404", "404px", "372", "372px"]);
   });
 
-  it("is only where Details are a panel", () => {
-    openShell("/tasks");
-    const counts = [1600, 1000, 390].map((width) => {
+  it("is there only while Details are beside the screen, which they are again once there is room", () => {
+    resize(1600, 900);
+    const { container } = openShell("/tasks");
+    act(() => press(container, "main button", "Hide Details"));
+    act(() => press(container, "main button", "Details"));
+    const counts = [1600, 1180, 1150, 390, 900, 1600].map((width) => {
       act(() => resize(width, 900));
-      return document.querySelectorAll("[role=separator]").length;
+      return [".bz-shell-details", "[role=separator]"].map(
+        (one) => document.querySelectorAll(one).length,
+      );
     });
-    expect(counts).toEqual([1, 0, 0]);
+    expect(counts).toEqual([
+      [1, 1],
+      [1, 1],
+      [0, 0],
+      [0, 0],
+      [0, 0],
+      [1, 1],
+    ]);
   });
 });
 
@@ -1272,7 +1316,7 @@ describe("the shell's layout", () => {
 
   it.each([
     ["beside", 1280, []],
-    ["over", 1000, ["Details"]],
+    ["with just the room beside", 1190, ["Details"]],
   ])("gives Details %s the screen the whole room, and their own size back", (_, width, opens) => {
     resize(width, 800);
     const { container } = openShell("/tasks");
@@ -1284,6 +1328,27 @@ describe("the shell's layout", () => {
       seen.push(isFull());
     }
     expect(seen).toEqual([false, true, false]);
+  });
+
+  it("gives Details with no room beside the screen all of it, and no other size", () => {
+    resize(1000, 800);
+    const { container } = openShell("/tasks");
+    act(() => press(container, "main button", "Details"));
+    const corner = [...container.querySelectorAll("aside .panel-corner button")];
+    expect([
+      container.querySelector("aside")?.matches("[data-full]"),
+      corner.map((button) => button.getAttribute("aria-label")),
+    ]).toEqual([true, ["Hide Details"]]);
+  });
+
+  it("has Details beside the screen of an upright iPad once they are asked for", () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("coarse") }));
+    resize(834, 1194);
+    const { container } = openShell("/tasks");
+    const seen = [container.querySelector("aside") !== null];
+    act(() => press(container, "main button", "Details"));
+    seen.push(container.querySelector("aside")?.matches("[data-full]") === false);
+    expect([seen, detailsWidth()]).toEqual([[false, true], "372"]);
   });
 
   it("brings the next screen's terminal in view from under Details at full size", () => {
@@ -1382,6 +1447,18 @@ function openBeside(width: number, { details }: { details: boolean }) {
   const { container } = openShell("/agents/a1", TERMINALS);
   if ((container.querySelector("aside") !== null) !== details) flipDetails();
   return container;
+}
+
+/** Whether Details are shown and the terminal typed in, after each of a run of steps. */
+function flipping(width: number) {
+  const container = openBeside(width, { details: false });
+  const details = () => container.querySelector<HTMLElement>("aside");
+  act(() => container.querySelector("textarea")?.focus());
+  const enter = () => act(() => details()?.focus());
+  return [flipDetails, flipDetails, flipDetails, enter, flipDetails].map((step) => {
+    step();
+    return [details() !== null, place()[1]];
+  });
 }
 
 /** The titles of the sheets open in the page, leaving out one sliding away as it closes. */
@@ -1787,22 +1864,26 @@ describe("the page's own keys", () => {
     expect([before, sheets(), place()]).toEqual([["Fleet"], [], ["/agents/a1", true]]);
   });
 
-  it.each([700, 1000, 1280])(
+  it.each([1190, 1280])(
     "leaves typing in the terminal as Details open and close, and gives it back from in them, %i wide",
     (width) => {
-      const container = openBeside(width, { details: false });
-      const details = () => container.querySelector<HTMLElement>("aside");
-      act(() => container.querySelector("textarea")?.focus());
-      const enter = () => act(() => details()?.focus());
-      const steps = [flipDetails, flipDetails, flipDetails, enter, flipDetails];
-      const seen = steps.map((step) => {
-        step();
-        return [details() !== null, place()[1]];
-      });
-      expect(seen).toEqual([
+      expect(flipping(width)).toEqual([
         [true, true],
         [false, true],
         [true, true],
+        [true, false],
+        [false, true],
+      ]);
+    },
+  );
+
+  it.each([700, 1000])(
+    "takes focus into Details from a terminal they cover, and gives it back as they close, %i wide",
+    (width) => {
+      expect(flipping(width)).toEqual([
+        [true, false],
+        [false, true],
+        [true, false],
         [true, false],
         [false, true],
       ]);

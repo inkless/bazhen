@@ -149,6 +149,8 @@ test("draws an open terminal larger once Settings says so in another tab, at the
   page,
   context,
 }) => {
+  // Details step aside where the larger text leaves them no room, which would give it columns.
+  await page.setViewportSize({ width: 1600, height: 900 });
   await shell(page);
   const grid = async () => {
     const [cols, rows] = String(await terminalGrid(page)).split("x");

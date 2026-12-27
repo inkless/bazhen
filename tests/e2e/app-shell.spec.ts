@@ -327,11 +327,37 @@ for (const { size, width } of LAYOUTS.filter((layout) => layout.size !== "compac
   });
 }
 
+test("Details beside a terminal leave focus in it, and come next by Tab from their button", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1194, height: 834 });
+  await openAgent(page);
+  const terminal = page.locator(".docked-room-main").getByRole("textbox");
+  const button = page.getByRole("button", { name: "Details", exact: true });
+  const details = page.getByRole("complementary", { name: "Details" });
+  await terminal.focus();
+  await button.click();
+  await expect(details).toBeVisible();
+  await expect(terminal).toBeFocused();
+  const line = await page.locator(".terminal-head").boundingBox();
+  const panel = await details.boundingBox();
+  expect([(panel?.x ?? 0) + (panel?.width ?? 0), panel?.y]).toEqual([
+    1194,
+    (line?.y ?? 0) + (line?.height ?? 0),
+  ]);
+  await button.focus();
+  await page.keyboard.press("Tab");
+  await expect(details.locator(":focus")).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(terminal).toBeFocused();
+  await expect(details).toBeVisible();
+});
+
 for (const { size, width, height } of [
-  { size: "medium", width: 834, height: 1194 },
-  { size: "expanded", width: 1194, height: 834 },
+  { size: "medium", width: 760, height: 1024 },
+  { size: "expanded", width: 1100, height: 834 },
 ]) {
-  test(`Details over a terminal when ${size} leave focus in it, come next by Tab, and close on Escape`, async ({
+  test(`Details with no room beside a terminal when ${size} cover it, take focus, and close on Escape`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height });
@@ -341,20 +367,17 @@ for (const { size, width, height } of [
     const details = page.getByRole("complementary", { name: "Details" });
     await terminal.focus();
     await button.click();
-    await expect(details).toBeVisible();
-    await expect(terminal).toBeFocused();
-    const line = await page.locator(".terminal-head").boundingBox();
-    await expect
-      .poll(async () => {
-        const panel = await details.boundingBox();
-        return [panel?.x, panel?.y, panel?.width];
-      })
-      .toEqual([width - 420, (line?.y ?? 0) + (line?.height ?? 0), 420]);
-    // Drawn over the terminal, though before it in the page.
-    await details.getByRole("button", { name: "Rename" }).click({ trial: true });
-    await button.focus();
-    await page.keyboard.press("Tab");
-    await expect(details.locator(":focus")).toHaveCount(1);
+    await expect(details).toBeFocused();
+    await expect(terminal).toBeHidden();
+    const line = await page.locator(".bz-shell-line").boundingBox();
+    const panel = await details.boundingBox();
+    expect([panel?.x, panel?.y, panel?.width]).toEqual([
+      line?.x,
+      (line?.y ?? 0) + (line?.height ?? 0),
+      line?.width,
+    ]);
+    await expect(details.getByRole("button", { name: "Hide Details" })).toBeVisible();
+    await expect(details.getByRole("button", { name: /size$/ })).toHaveCount(0);
     await page.keyboard.press("Escape");
     await expect(details).toHaveCount(0);
     await expect(terminal).toBeFocused();

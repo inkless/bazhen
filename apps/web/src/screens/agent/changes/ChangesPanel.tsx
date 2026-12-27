@@ -3,7 +3,16 @@ import { EmptyState } from "@bazhen/web-ui/EmptyState.tsx";
 import { ErrorState } from "@bazhen/web-ui/ErrorState.tsx";
 import { Landmark } from "@bazhen/web-ui/Landmark.tsx";
 import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
-import { lazy, type RefObject, Suspense, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  lazy,
+  type ReactNode,
+  type RefObject,
+  Suspense,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { PanelCorner } from "../../../shell/PanelCorner.tsx";
 import { AgentLabel } from "../../../subjects/agent-name.tsx";
 import type { AgentChangesResponse, ChangesState } from "../../../subjects/changes.ts";
@@ -128,7 +137,9 @@ export type ChangesPanelProps = Pick<ChangesState, "data" | "failure" | "isReadi
   onReload: () => void;
   /** Whether it has room beside the terminal; without it, it has the whole room and no other size. */
   hasRoom?: boolean;
-  /** Gives it the whole room, or gives the terminal its half back; left out where it has one size. */
+  /** What resizes it, where it is beside the terminal. */
+  edge?: ReactNode;
+  /** Gives it the whole room, or gives it its own size back; left out where it has one size. */
   onResize?: (() => void) | undefined;
   /** Puts it away; left out where it is a tab. */
   onHide?: (() => void) | undefined;
@@ -150,6 +161,7 @@ export function ChangesPanel({
   isReading,
   isFull,
   hasRoom = true,
+  edge,
   onReload,
   onResize,
   onHide,
@@ -175,6 +187,7 @@ export function ChangesPanel({
       tabIndex={-1}
       {...(ref !== undefined && { ref })}
     >
+      {edge}
       <div className="changes-head">
         {onHide !== undefined && <h2>Changes</h2>}
         <span className="changes-sum">
