@@ -39,7 +39,8 @@ export interface ReadLists<K, T> {
 
 /**
  * `old` with its first page read again as `first`: what that brought comes first, once, and what
- * was read before stays under it, but for the rows that have gone from the list.
+ * was read before stays under it, but for the rows that have gone from the list. Where `first` has
+ * none of them, others may lie between, so the list begins anew.
  */
 export function renewed<T>(
   old: Paged<T>,
@@ -48,8 +49,11 @@ export function renewed<T>(
   hasGone: (row: T) => boolean,
 ): Paged<T> {
   const ids = new Set(first.rows.map(idOf));
+  const isApart = !old.rows.some((row) => ids.has(idOf(row)));
   const under =
-    first.next === null ? [] : old.rows.filter((row) => !ids.has(idOf(row)) && !hasGone(row));
+    first.next === null || isApart
+      ? []
+      : old.rows.filter((row) => !ids.has(idOf(row)) && !hasGone(row));
   if (under.length === 0) return { ...first, more: "idle" };
   return { ...old, rows: [...first.rows, ...under], count: first.count };
 }
@@ -172,7 +176,9 @@ export function usePagedLists<K, T>(
       change(list, (old) => ({ ...old, more: "reading" }));
       try {
         const page = await lists.get(list)?.read(client, after, signal);
-        if (page !== undefined) change(list, (old) => continued(old, page, idOf));
+        // A list begun anew meanwhile goes on from elsewhere.
+        if (page !== undefined)
+          change(list, (old) => (old.next === after ? continued(old, page, idOf) : old));
       } catch (error) {
         if (!signal.aborted) change(list, (old) => ({ ...old, more: { why: whyOf(error) } }));
       }
