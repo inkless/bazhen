@@ -44,9 +44,9 @@ const CLIENT_GONE: Duration = Duration::from_secs(8);
 /// Ctrl+X Ctrl+K, which twice in a row stops Claude Code's background subagents.
 const STOPS_SUBAGENTS: &str = "\u{18}\u{b}";
 
-/// Past the short turn that tells a Claude Code agent the person stopped its subagent. Kept short
-/// for falsify, as [`CLIENT_GONE`] is.
-const SUBAGENT_GONE: Duration = Duration::from_secs(8);
+/// Past the end of a turn whose answer the fake model has been asked for. falsify ends a quick test
+/// after 10 seconds, so a longer wait would end it before it fails.
+const ANSWERED: Duration = Duration::from_secs(4);
 
 /// How long after a read that found nothing to type the second one comes.
 const AGAIN: Duration = Duration::from_millis(500);
@@ -305,7 +305,12 @@ fn reads_an_agent_idle_once_the_person_stops_the_subagent_its_turn_left() {
         daemon.agent_shows(&launched, "again to stop background agents")?;
         view.type_text(STOPS_SUBAGENTS)?;
         daemon.agent_shows(&launched, "was stopped by the user")?;
-        daemon.doing_becomes(agent, ActivityValue::Idle, SUBAGENT_GONE)?;
+        // The turn that tells the agent so is its last.
+        wait_within("the agent to be told", UP, || {
+            let told = |r: &String| r.contains("was stopped by the user");
+            Ok(model.requests().iter().any(told))
+        })?;
+        daemon.doing_becomes(agent, ActivityValue::Idle, ANSWERED)?;
         view.close();
         Ok(())
     };
