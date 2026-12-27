@@ -185,36 +185,9 @@ interface PresetFieldProps extends ReturnType<typeof usePresetChoice> {
   readonly onRead: () => void;
 }
 
-/** Scrolls `list` alone, and no further than it takes to show the preset of `key` whole. */
-function showPreset(list: HTMLElement, key: string) {
-  const input = [...list.querySelectorAll("input")].find(({ value }) => value === key);
-  const row = input?.closest("label");
-  if (row == null) return;
-  const [shown, wanted] = [list.getBoundingClientRect(), row.getBoundingClientRect()];
-  // Its edge is seen whole with the room above and below it that it has at its side.
-  const room = wanted.left - shown.left;
-  const [above, below] = [shown.top + room - wanted.top, wanted.bottom + room - shown.bottom];
-  if (above > 0) list.scrollTop -= above;
-  else if (below > 0) list.scrollTop += below;
-}
-
-/** The preset list's ref, which keeps the preset of `key` in view as it is chosen and as the list shrinks. */
-function useCheckedInView(key: string) {
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const list = ref.current;
-    if (list === null) return undefined;
-    // It reports once as it starts, which shows the preset just chosen.
-    const observer = new ResizeObserver(() => showPreset(list, key));
-    observer.observe(list);
-    return () => observer.disconnect();
-  }, [key]);
-  return ref;
-}
-
 function PresetField({ id, isDisabled, hasRead, onRead, ...choice }: PresetFieldProps) {
   const { presets, preset, isReading, why, pick, readAgain } = choice;
-  const list = useCheckedInView(preset.key);
+  const list = useRef<HTMLDivElement>(null);
   return (
     <>
       <fieldset className="start-agent-presets start-agent-group" disabled={isDisabled}>

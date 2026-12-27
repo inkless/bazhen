@@ -234,43 +234,6 @@ const pickPreset = (key: string) =>
       ?.click(),
   );
 
-/** Lays the preset list out, `height` tall over rows of 50px; `resize` changes that and says so. */
-function layPresets(height: number) {
-  const size = { height };
-  const watched = new Map<Element, () => void>();
-  vi.stubGlobal(
-    "ResizeObserver",
-    class {
-      readonly #seen: () => void;
-      readonly #mine = new Set<Element>();
-      constructor(seen: () => void) {
-        this.#seen = seen;
-      }
-      observe(element: Element) {
-        if (!element.matches(".start-agent-preset-list")) return;
-        this.#mine.add(element);
-        watched.set(element, this.#seen);
-        this.#seen();
-      }
-      disconnect() {
-        for (const element of this.#mine) watched.delete(element);
-      }
-    },
-  );
-  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
-    if (this.matches(".start-agent-preset-list")) return new DOMRect(0, 0, 500, size.height);
-    const row = [...document.querySelectorAll(".start-agent-preset")].indexOf(this);
-    return new DOMRect(0, row * 50 - (this.parentElement?.scrollTop ?? 0), 500, 50);
-  });
-  return {
-    resize: (to: number) => {
-      size.height = to;
-      for (const seen of watched.values()) seen();
-    },
-    scrolled: () => document.querySelector(".start-agent-preset-list")?.scrollTop,
-  };
-}
-
 /** Answers the view of the folders used last with `folders`, the latest first. */
 function used(fake: ReturnType<typeof open>["fake"], ...folders: string[]) {
   const rows = folders.map((folder, i) => ({
@@ -612,25 +575,6 @@ describe("StartAgent", () => {
       .filter((s) => s.type === "act")
       .filter((s) => s.path === "/v1/agents/default-name");
     expect(asked.map((s) => s.body)).toEqual([{ cwd: "~/src/lark", project: { none: true } }]);
-  });
-
-  it("keeps the chosen role in view as the role list shrinks and as another is chosen", async () => {
-    const { resize, scrolled } = layPresets(150);
-    open(() => STARTED);
-    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
-    const atFirst = scrolled();
-    pickPreset("worker");
-    resize(100);
-    const shrunk = scrolled();
-    pickPreset("");
-    expect({ atFirst, shrunk, up: scrolled() }).toEqual({ atFirst: 0, shrunk: 50, up: 0 });
-  });
-
-  it("offers Plain first, and opens the list at its top where not all of it fits", async () => {
-    const { scrolled } = layPresets(100);
-    open(() => STARTED);
-    await settled();
-    expect([presets()[0]?.value, scrolled()]).toEqual(["", 0]);
   });
 
   it("starts in the project chosen, in its folder though its agents are in others", async () => {
