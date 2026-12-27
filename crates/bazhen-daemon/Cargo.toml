@@ -12,8 +12,8 @@ license.workspace = true
 testing = ["tokio/test-util"]
 
 [dependencies]
-graviola = { workspace = true }
 axum = { workspace = true }
+base64 = { workspace = true }
 bazhen-client = { workspace = true }
 bazhen-core = { workspace = true }
 bazhen-fs-trust = { workspace = true }
@@ -30,6 +30,7 @@ bazhen-runtime-holder = { workspace = true }
 bazhen-store = { workspace = true }
 bazhen-worktrees = { workspace = true }
 futures-util = { workspace = true }
+graviola = { workspace = true }
 hyper = { workspace = true }
 hyper-util = { workspace = true }
 jiff = { workspace = true }

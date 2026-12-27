@@ -139,6 +139,7 @@ name = "bazhen-daemon"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "base64",
  "bazhen-client",
  "bazhen-core",
  "bazhen-fs-trust",
