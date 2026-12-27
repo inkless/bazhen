@@ -241,6 +241,7 @@ pub(crate) fn pull() -> Capabilities {
     use bazhen_harness::{ActivitySource, Delivery, ReadySource};
     Capabilities {
         delivery: Delivery::Pull,
+        folds: true,
         approvals: true,
         activity: ActivitySource::Hooks,
         ready: ReadySource::Hooks,
@@ -252,6 +253,15 @@ pub(crate) fn pull() -> Capabilities {
 #[cfg(test)]
 pub(crate) fn production_for_test() -> Harnesses {
     bazhen_harness::production(deps_for_test())
+}
+
+/// The same, with a `bazhen` beside the daemon for a harness to run.
+#[cfg(test)]
+pub(crate) fn production_with_cli_for_test() -> Harnesses {
+    bazhen_harness::production(bazhen_harness::HarnessDeps {
+        agent_cli: Some("/opt/bazhen".to_owned()),
+        ..deps_for_test()
+    })
 }
 
 /// Codex on the server a launcher's command starts, over the same world, for the launcher `name`.

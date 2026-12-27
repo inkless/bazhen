@@ -1,8 +1,8 @@
 #![no_main]
 
 use bazhen_harness::{
-    AgentId, Gate, HarnessDeps, HarnessId, IngestContext, Ingested, Key, Report, prepared_json,
-    production,
+    AgentId, Gate, HarnessDeps, HarnessId, IngestContext, Ingested, Key, Observed, Report,
+    prepared_json, production,
 };
 use libfuzzer_sys::fuzz_target;
 use serde::Deserialize;
@@ -19,7 +19,8 @@ enum Said {
 
 // A hook's event and payload, as a hook client could post them: no report may panic the adapter,
 // text that isn't JSON says nothing, and what is said is of the agent the hook ran for, by its own
-// session, whose id the payload holds.
+// session, whose id the payload holds. Only a request for the human may come from another of its
+// sessions, as one that was switched to on the screen and isn't reported yet.
 fuzz_target!(|input: (&str, &[u8])| {
     let (event, payload) = input;
     let harnesses = production(HarnessDeps {
@@ -52,7 +53,8 @@ fuzz_target!(|input: (&str, &[u8])| {
     assert!(
         read.observed
             .iter()
-            .all(|k| k.key == Key::Agent(agent.clone()) && k.gate == Gate::Owner)
+            .all(|k| k.key == Key::Agent(agent.clone())
+                && (k.gate == Gate::Owner || matches!(k.fact, Observed::ApprovalAsked { .. })))
     );
     let session = read
         .origin

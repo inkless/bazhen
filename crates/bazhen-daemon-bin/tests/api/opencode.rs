@@ -9,9 +9,10 @@ use std::time::Duration;
 
 use bazhen_holder_proto::body::Signal;
 use bazhen_protocol::agents::{
-    ActivityValue, AgentCommand, AgentState, ExternalRefKind, HarnessModelsResponse,
-    LaunchAgentResponse,
+    ActivitySource, ActivityValue, AgentCommand, AgentState, ExternalRefKind,
+    HarnessModelsResponse, LaunchAgentResponse,
 };
+use bazhen_protocol::mail::{Attention, AttentionCloseReason, AttentionState, MailboxState};
 use bazhen_protocol::stream::AttachmentMode;
 use bazhen_testkit::fake_chat::FakeChat;
 use serde_json::{Value, json};
@@ -46,13 +47,18 @@ fn daemon(model: &FakeChat) -> Res<Daemon> {
 /// its provider's. Until then keys are lost, or go to a model of opencode's own choice.
 const READY: &str = "One Fake";
 
-/// An opencode agent launched with `fields`, its screen ready for a prompt.
-fn launch(daemon: &Daemon, key: &str, fields: Value) -> Res<LaunchAgentResponse> {
+/// An opencode agent launched with `fields`, which may not be up yet.
+fn begin(daemon: &Daemon, key: &str, fields: Value) -> Res<LaunchAgentResponse> {
     let mut asked = json!({ "idempotencyKey": key, "harness": "opencode" });
     if let (Some(asked), Value::Object(fields)) = (asked.as_object_mut(), fields) {
         asked.extend(fields);
     }
-    let launched = daemon.launch_agent_with(asked)?;
+    daemon.launch_agent_with(asked)
+}
+
+/// The same, its screen ready for a prompt.
+fn launch(daemon: &Daemon, key: &str, fields: Value) -> Res<LaunchAgentResponse> {
+    let launched = begin(daemon, key, fields)?;
     daemon.agent_running(launched.agent_id.as_str())?;
     daemon.agent_shows(&launched, READY)?;
     Ok(launched)
@@ -71,6 +77,19 @@ fn say(daemon: &Daemon, model: &FakeChat, to: &LaunchAgentResponse, text: &str) 
     wait_within(&format!("the model asked {text:?}"), UP, || {
         Ok(!asked(model, &[text]).is_empty())
     })
+}
+
+/// What heads each message of Bazhen's an agent reads.
+const LABEL: &str = "Message for you from Bazhen (";
+
+/// Waits until the model was asked a message of Bazhen's that says `text`: how many times the last
+/// such request says it.
+fn reads(model: &FakeChat, text: &str) -> Res<usize> {
+    wait_within(&format!("the model asked the message {text:?}"), UP, || {
+        Ok(!asked(model, &[LABEL, text]).is_empty())
+    })?;
+    let last = asked(model, &[LABEL, text]).pop();
+    Ok(last.map_or(0, |request| request.matches(text).count()))
 }
 
 /// Kills the agent's process and has the daemon respawn it from `generation`, until its screen is
@@ -116,6 +135,16 @@ fn prints(model: &FakeChat, text: &str) -> Res<String> {
     })
     .map_err(|e| format!("{e}; printed: {:?}", printed(model)))?;
     found.ok_or_else(|| "nothing printed".into())
+}
+
+/// Waits until an open item asks for `text`.
+fn opens(daemon: &Daemon, text: &str) -> Res<Attention> {
+    let mut item = None;
+    wait_within(&format!("an item that asks for {text:?}"), UP, || {
+        item = daemon.open_naming(text)?.into_iter().next();
+        Ok(item.is_some())
+    })?;
+    item.ok_or_else(|| "no item".into())
 }
 
 /// How many opencode servers run for `agent`.
@@ -448,6 +477,35 @@ fn says_what_it_is_doing_and_what_waits_for_a_person_also_to_a_new_daemon() {
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn stays_idle_through_a_restart_of_the_daemon() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeChat::start().unwrap();
+    let mut daemon = daemon(&model).unwrap();
+    let mut run = || -> Res<_> {
+        let launched = launch(&daemon, "rests", json!({}))?;
+        let agent = launched.agent_id.as_str();
+        daemon.doing_becomes(agent, ActivityValue::Idle, UP)?;
+        let activity = |daemon: &Daemon| -> Res<_> {
+            Ok(daemon.shown_agent(agent)?.activity.ok_or("no activity")?)
+        };
+        let before = activity(&daemon)?.observed_at;
+        daemon.crash()?;
+        daemon.restart()?;
+        let mut shown = Vec::new();
+        wait_within("its own word to the new daemon", UP, || {
+            let now = activity(&daemon)?;
+            shown.push(now.value);
+            Ok(now.source == ActivitySource::Native && now.observed_at != before)
+        })?;
+        shown.dedup();
+        Ok(shown)
+    };
+    let ran = run();
+    assert_eq!(shown(&daemon, ran).unwrap(), vec![ActivityValue::Idle]);
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn follows_its_person_to_another_session_on_the_screen_and_comes_back_on_it() {
     bazhen_test_signal::require_sandbox().unwrap();
     let model = FakeChat::start().unwrap();
@@ -539,4 +597,182 @@ fn lists_the_models_of_its_own_settings_starts_on_one_and_says_which_is_not_ther
     let listed: HarnessModelsResponse = serde_json::from_str(&listed).unwrap();
     let ids: Vec<_> = listed.models.iter().map(|m| m.id.as_str()).collect();
     assert_eq!(ids, ["fake/one"]);
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn reads_a_message_from_the_app_and_from_another_agent_once_idle_or_at_work() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeChat::start().unwrap();
+    let daemon = daemon(&model).unwrap();
+    let run = || -> Res<_> {
+        let to = launch(&daemon, "to", json!({}))?;
+        let agent = to.agent_id.to_string();
+        let idle = daemon.mail(&agent, "idle", "said-while-idle")?;
+        let mut times = vec![reads(&model, "said-while-idle")?];
+        daemon.message_becomes(&idle, MailboxState::Delivered, UP)?;
+
+        say(&daemon, &model, &to, "[[fake:bash:sleep 4]] a long turn")?;
+        let during = daemon.mail(&agent, "during", "said-at-work")?;
+        daemon.message_becomes(&during, MailboxState::Delivered, UP)?;
+        times.push(reads(&model, "said-at-work")?);
+        let turn = asked(&model, &["a long turn"]);
+        let in_it = turn.get(1).is_some_and(|r| r.contains("said-at-work"));
+
+        let from = launch(&daemon, "from", json!({}))?;
+        let send = format!("[[fake:bash:bazhen agents send {agent} said-by-a-peer]]");
+        daemon.prompt(&from, &send)?;
+        times.push(reads(&model, "said-by-a-peer")?);
+
+        say(&daemon, &model, &to, "the last words")?;
+        let last = asked(&model, &["the last words"]).pop().unwrap_or_default();
+        let kept = ["said-while-idle", "said-at-work", "said-by-a-peer"]
+            .map(|text| last.matches(text).count());
+        Ok((times, in_it, kept))
+    };
+    let (times, in_it, kept) = shown(&daemon, run()).unwrap();
+    assert!(
+        in_it,
+        "it wasn't read with what the command of that turn printed"
+    );
+    assert_eq!((times, kept), (vec![1; 3], [1; 3]));
+}
+
+/// The model of the settings is the only one that answers here, so a message that went to another
+/// is never read.
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn reads_on_the_model_of_its_settings_a_message_sent_as_it_starts_and_as_it_comes_back() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeChat::start().unwrap();
+    let daemon = daemon(&model).unwrap();
+    let run = || -> Res<_> {
+        let launched = begin(&daemon, "early", json!({}))?;
+        let agent = launched.agent_id.to_string();
+        let first = daemon.mail(&agent, "first", "said-at-the-start")?;
+        let at_start = reads(&model, "said-at-the-start")?;
+        daemon.message_becomes(&first, MailboxState::Delivered, UP)?;
+        daemon.agent_shows(&launched, "said-at-the-start")?;
+
+        daemon.signal_agent(&agent, Signal::Sigkill)?;
+        daemon.agent_becomes(&agent, AgentState::Exited)?;
+        let respawned = json!({ "generation": 0 });
+        let status = daemon.agent_verb(&agent, "respawn", "back", respawned)?;
+        let back = daemon.mail(&agent, "second", "said-as-it-returns")?;
+        let at_return = reads(&model, "said-as-it-returns")?;
+        daemon.message_becomes(&back, MailboxState::Delivered, UP)?;
+        Ok((status, at_start, at_return))
+    };
+    assert_eq!(shown(&daemon, run()).unwrap(), (200, 1, 1));
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn reads_a_message_sent_once_the_daemon_is_back() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeChat::start().unwrap();
+    let mut daemon = daemon(&model).unwrap();
+    let mut run = || -> Res<_> {
+        let launched = launch(&daemon, "outlives", json!({}))?;
+        daemon.crash()?;
+        daemon.restart()?;
+        daemon.mail(
+            launched.agent_id.as_str(),
+            "after",
+            "said-after-the-restart",
+        )?;
+        reads(&model, "said-after-the-restart")
+    };
+    let ran = run();
+    assert_eq!(shown(&daemon, ran).unwrap(), 1);
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn runs_a_command_once_for_each_time_the_inbox_allows_it_and_reads_why_it_was_denied() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeChat::start().unwrap();
+    let daemon = daemon(&model).unwrap();
+    let line = "echo ran | tee -a log";
+    let run = || -> Res<_> {
+        let launched = launch(&daemon, "asks", json!({ "permissionMode": "ask" }))?;
+        let log = || fs::read_to_string(daemon.in_work("log")).unwrap_or_default();
+        daemon.prompt(&launched, &format!("[[fake:bash:{line}]] first"))?;
+        let first = opens(&daemon, line)?;
+        let before = log();
+        daemon.answer(&first, "allow", "allow")?;
+        wait_within("the command allowed", UP, || Ok(!log().is_empty()))?;
+
+        let agent = launched.agent_id.as_str();
+        daemon.mail(agent, "again", &format!("[[fake:bash:{line}]] second"))?;
+        let second = opens(&daemon, line)?;
+        let given = daemon.deny_for(&second, "not a second time")?;
+        prints(&model, "not a second time")?;
+        let detail = first.detail.ok_or("no detail")?;
+        Ok((detail, given, before, log()))
+    };
+    let (detail, given, before, after) = shown(&daemon, run()).unwrap();
+    assert_eq!(
+        (detail.command.as_deref(), detail.cut),
+        (Some(line), vec![])
+    );
+    assert_eq!(
+        (given, before, after),
+        (Some(true), String::new(), "ran\n".to_owned())
+    );
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn closes_a_request_answered_on_its_screen() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeChat::start().unwrap();
+    let daemon = daemon(&model).unwrap();
+    let run = || -> Res<_> {
+        let launched = launch(&daemon, "asks", json!({ "permissionMode": "ask" }))?;
+        daemon.prompt(&launched, "[[fake:bash:touch made]]")?;
+        let item = opens(&daemon, "touch made")?;
+        daemon.agent_shows(&launched, "Allow once")?;
+        let view = daemon.view(&terminal(&launched)?, AttachmentMode::Interactive)?;
+        view.drive()?;
+        view.type_text("\r")?;
+        view.close();
+        let mut closed = None;
+        wait_within("the item closed", UP, || {
+            let items = daemon.state()?.attention;
+            let now = items.into_iter().find(|a| a.id == item.id);
+            closed = now.filter(|now| now.state == AttentionState::Closed);
+            Ok(closed.is_some())
+        })?;
+        wait_within("the command allowed", UP, || {
+            Ok(daemon.in_work("made").exists())
+        })?;
+        Ok(closed.and_then(|item| item.close_reason))
+    };
+    let closed = shown(&daemon, run()).unwrap();
+    assert_eq!(closed, Some(AttentionCloseReason::AnsweredInTui));
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn asks_again_what_was_open_as_the_daemon_ended_and_takes_the_answer() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeChat::start().unwrap();
+    let mut daemon = daemon(&model).unwrap();
+    let mut run = || -> Res<_> {
+        let launched = launch(&daemon, "asks", json!({ "permissionMode": "ask" }))?;
+        daemon.prompt(&launched, "[[fake:bash:touch made]]")?;
+        opens(&daemon, "touch made")?;
+        daemon.crash()?;
+        daemon.restart()?;
+        let item = opens(&daemon, "touch made")?;
+        let unasked = daemon.in_work("made").exists();
+        daemon.answer(&item, "allow", "allow")?;
+        wait_within("the command allowed", UP, || {
+            Ok(daemon.in_work("made").exists())
+        })?;
+        Ok((unasked, daemon.open_naming("touch made")?.len()))
+    };
+    let ran = run();
+    assert_eq!(shown(&daemon, ran).unwrap(), (false, 0));
 }

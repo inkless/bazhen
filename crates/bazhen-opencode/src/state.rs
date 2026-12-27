@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
+use crate::answers;
 use crate::api::{Api, ApiError};
 use crate::events::watch;
 use crate::report::{Hook, Teller};
@@ -31,7 +32,7 @@ pub(crate) struct State {
     /// Every session at work, a subagent's too, and one that waits for an answer.
     active: Vec<String>,
     /// The permission requests of those that wait, as opencode gives them.
-    permissions: Vec<Value>,
+    pub(crate) permissions: Vec<Value>,
     /// The questions of those that wait, as opencode gives them.
     forms: Vec<Value>,
 }
@@ -49,7 +50,7 @@ impl State {
 
     /// The state after this one, once the sessions `started` began a turn. The agent goes over to
     /// another session with that, unless a session started it, as a subagent's is.
-    fn next(&self, api: &Api, started: &[String]) -> Result<Self, ApiError> {
+    pub(crate) fn next(&self, api: &Api, started: &[String]) -> Result<Self, ApiError> {
         let running = api.get("/api/session/active")?;
         let mut next = Self::idle(&self.session);
         let running = running.get("data").and_then(Value::as_object);
@@ -79,21 +80,34 @@ impl State {
         Ok(next)
     }
 
+    /// Whether nothing runs.
+    pub(crate) fn is_idle(&self) -> bool {
+        self.active.is_empty()
+    }
+
     /// As the daemon is told it: which sessions, and which requests of theirs, by their ids, and
-    /// the sessions `lacking` the agent's mode and instructions.
-    pub(crate) fn said(&self, lacking: &[String]) -> String {
+    /// the sessions `lacking` the agent's mode and instructions. With messages opencode took it
+    /// always says there is work: a turn that is over by now still began, and the daemon is to hear
+    /// of that before it hears of the messages.
+    pub(crate) fn said(&self, lacking: &[String], took: &[String]) -> String {
         let ids = |all: &[Value]| -> Vec<Value> {
             all.iter()
                 .filter_map(|one| one.get("id").cloned())
                 .collect()
         };
-        let said = json!({
+        let mut said = json!({
             "session_id": self.session,
             "active": self.active,
             "permissions": ids(&self.permissions),
             "forms": ids(&self.forms),
             "lacking": lacking,
         });
+        if let (false, Some(fields)) = (took.is_empty(), said.as_object_mut()) {
+            fields.insert("messages".to_owned(), json!(took));
+            if self.is_idle() {
+                fields.insert("active".to_owned(), json!([self.session]));
+            }
+        }
         said.to_string()
     }
 }
@@ -105,19 +119,18 @@ pub(crate) fn follow(
     hook: &Hook,
     session: &str,
 ) -> impl Fn(Vec<String>) + Send + use<> {
-    let mut state = State::idle(session);
-    let teller = Arc::new(Teller::new(hook.clone(), state.clone()));
     let (to_tell, changes) = channel();
+    let (to_ask, states) = channel();
+    let teller = Arc::new(Teller::new(hook.clone(), State::idle(session), to_ask));
+    let (asking, hook) = (Arc::clone(api), hook.clone());
+    thread::spawn(move || answers::pass_on(&asking, &hook, &states));
     let (lacking, tell_lacking) = (Arc::clone(&teller), to_tell.clone());
-    let (api, latest) = (Arc::clone(api), Arc::clone(&teller));
+    let (waiting, api, latest) = (Arc::clone(api), Arc::clone(api), Arc::clone(&teller));
     thread::spawn(move || {
         loop {
             // The server ends with this program, so one that is gone isn't asked for long.
             let _ = watch(&api, EVENTS, &mut |started| {
-                let next = state.next(&api, &started)?;
-                if next != state {
-                    state = next;
-                    latest.set(state.clone());
+                if latest.look(&api, &started)? {
                     let _ = to_tell.send(());
                 }
                 Ok(())
@@ -134,7 +147,7 @@ pub(crate) fn follow(
             telling.tell();
         }
     });
-    thread::spawn(move || teller.hold());
+    thread::spawn(move || teller.hold(&waiting));
     move |sessions| {
         lacking.lack(sessions);
         let _ = tell_lacking.send(());

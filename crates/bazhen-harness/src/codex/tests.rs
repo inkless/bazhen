@@ -1494,6 +1494,7 @@ fn codex_takes_mail_by_push_and_says_what_it_does_over_its_server() {
         codex.capabilities(),
         Capabilities {
             delivery: Delivery::Push,
+            folds: false,
             approvals: true,
             activity: ActivitySource::Channel,
             ready: ReadySource::Title,

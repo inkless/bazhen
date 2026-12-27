@@ -508,6 +508,7 @@ impl Harness for Codex {
     fn capabilities(&self) -> Capabilities {
         Capabilities {
             delivery: Delivery::Push,
+            folds: false,
             approvals: true,
             activity: ActivitySource::Channel,
             ready: ReadySource::Title,

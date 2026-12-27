@@ -583,8 +583,8 @@ impl fmt::Debug for ApprovalFiles {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "ApprovalDetail", rename_all = "camelCase")]
 pub struct ApprovalDetail {
-    /// The harness's name for the tool: Claude Code's, such as `Bash` or `Edit`, or Codex's kind of
-    /// request, `commandExecution` or `fileChange`.
+    /// The harness's name for the tool: Claude Code's, such as `Bash` or `Edit`, Codex's kind of
+    /// request, `commandExecution` or `fileChange`, or opencode's action, such as `shell` or `edit`.
     pub tool: String,
     /// The command line it would run.
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]

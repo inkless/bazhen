@@ -866,3 +866,36 @@ fn asks_claude_code_only_of_a_request_it_can_be_shown_whole_but_for_the_text_of_
         assert_eq!(f.failures(), Vec::<String>::new(), "case {n}");
     }
 }
+
+#[test]
+fn answers_an_opencode_request_whose_call_is_known_and_leaves_another_to_the_human() {
+    let request = json!({
+        "id": "per_1", "sessionID": "ses_session-1", "action": "shell", "resources": ["ls"],
+    });
+    let call = json!({ "input": { "command": "ls | head" } });
+    let said = [call, Value::Null].map(|call| {
+        let mut f = launched_as(
+            Duration::from_millis(50),
+            &LaunchAgentRequest {
+                harness: HarnessId::Opencode,
+                ..launch()
+            },
+        );
+        let payload = json!({
+            "session_id": "ses_session-1", "cwd": "/w", "permission": request, "call": call,
+        });
+        runtime().block_on(async {
+            f.answers(&prints("no\nit reads")).await;
+            let held = asking(&f, &payload);
+            until(|| held.is_finished() || !open_items(&f).is_empty()).await;
+            if !held.is_finished() {
+                held.abort();
+                return None;
+            }
+            serde_json::from_str::<Value>(&reply(held).await.unwrap().1).ok()
+        })
+    });
+    let refused = "The automatic approver refused this: it reads";
+    let refused = json!({ "decision": "reject", "message": refused });
+    assert_eq!(said, [Some(refused), None]);
+}

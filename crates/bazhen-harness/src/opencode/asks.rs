@@ -1,0 +1,177 @@
+//! What an opencode agent asks the human for, as its starter passes it on: opencode's own request,
+//! the tool call it is for, and the folder the session is in. And the reply opencode takes.
+
+use bazhen_core::mail::quote_labels;
+use bazhen_protocol::mail::{ApprovalDetail, ApprovalDetailField};
+use bazhen_protocol::mail_events::ApprovalDecision;
+use serde_json::json;
+
+use crate::js::Js;
+use crate::text::whole;
+use crate::{HookOutput, Observed, ToolInput, ToolKey};
+
+/// opencode's requests that are shown by more than their name.
+const RUN: &str = "shell";
+const EDIT: &str = "edit";
+const READ: &str = "read";
+const OUTSIDE: &str = "external_directory";
+
+/// The longest summary, in UTF-16 units.
+const SUMMARY_MAX: usize = 300;
+
+/// The request for a permission in `payload`, by the agent on `session` or a subagent of it.
+pub(super) fn permission(payload: &Js, session: &str) -> Option<(ToolKey, Observed)> {
+    let request = Request::of(payload)?;
+    let asker = request.asked.field("sessionID").and_then(Js::as_str);
+    let key = ToolKey {
+        key: request.id.to_owned(),
+        caller: asker.filter(|id| *id != session).map(str::to_owned),
+        prompt_id: None,
+    };
+    let fact = Observed::ApprovalAsked {
+        key: key.clone(),
+        summary: request.summary(),
+        question: false,
+        detail: Some(request.detail()),
+        input: request.input(),
+    };
+    Some((key, fact))
+}
+
+struct Request<'a> {
+    asked: &'a Js,
+    id: &'a str,
+    action: &'a str,
+    /// What it asks to act on. For a command line these are the commands opencode reads in it,
+    /// without what joins them.
+    resources: Vec<&'a str>,
+    /// What the tool was called with, where the starter found the call.
+    call: Option<&'a Js>,
+    /// The folder of the session.
+    cwd: Option<&'a str>,
+}
+
+impl<'a> Request<'a> {
+    fn of(payload: &'a Js) -> Option<Self> {
+        let asked = payload.field("permission")?;
+        let text = |name| {
+            let text = asked.field(name).and_then(Js::as_str);
+            text.filter(|text| !text.is_empty())
+        };
+        let Js::Array(resources) = asked.field("resources")? else {
+            return None;
+        };
+        let call = payload.field("call").and_then(|call| call.field("input"));
+        Some(Self {
+            asked,
+            id: text("id")?,
+            action: text("action")?,
+            resources: resources.iter().map(Js::as_str).collect::<Option<_>>()?,
+            call: call.filter(|input| matches!(input, Js::Object(_))),
+            cwd: payload.field("cwd").and_then(Js::as_str),
+        })
+    }
+
+    fn called(&self, name: &str) -> Option<&'a str> {
+        self.call?.field(name).and_then(Js::as_str)
+    }
+
+    fn command(&self) -> Option<&'a str> {
+        self.called("command")
+    }
+
+    /// The one path it asks to read or to leave its folder for.
+    fn path(&self) -> Option<&'a str> {
+        match self.resources.as_slice() {
+            [path] if [READ, OUTSIDE].contains(&self.action) => Some(path),
+            _ => None,
+        }
+    }
+
+    /// Whether its resources say nothing: `*` is all opencode gives for a tool with none.
+    fn names_nothing(&self) -> bool {
+        self.resources.iter().all(|resource| *resource == "*")
+    }
+
+    fn summary(&self) -> String {
+        let what = match self.command().filter(|_| self.action == RUN) {
+            Some(line) => line.to_owned(),
+            None if !self.names_nothing() => self.resources.join(", "),
+            None => self.call.map_or_default(Js::stringify),
+        };
+        format!("{}: {}", self.action, whole(&what, SUMMARY_MAX))
+    }
+
+    fn detail(&self) -> ApprovalDetail {
+        let line = self.command();
+        let commands = (self.action == RUN && line.is_none()).then(|| self.resources.join("\n"));
+        let cwd = self.called("workdir").or(self.cwd);
+        let command = line.or(commands.as_deref());
+        let mut detail = crate::detail::approval(self.action, command, self.path(), cwd);
+        // Without the line it is not known what it runs, so nobody is to take it as shown whole.
+        let unknown = commands.is_some() || (self.action == OUTSIDE && self.call.is_none());
+        if unknown && !detail.cut.contains(&ApprovalDetailField::Command) {
+            detail.cut.push(ApprovalDetailField::Command);
+        }
+        if self.action == EDIT {
+            let files = crate::detail::files(&self.resources);
+            return crate::detail::changing(detail, files);
+        }
+        detail
+    }
+
+    /// What it asks beside what its detail shows, said to be cut where the call isn't known.
+    fn input(&self) -> Option<ToolInput> {
+        let mut beside: Vec<(String, Js)> = match self.call {
+            Some(Js::Object(given)) => given
+                .iter()
+                .filter(|(name, value)| {
+                    !(["command", "workdir"].contains(&name.as_str())
+                        && matches!(value, Js::String(_)))
+                })
+                .cloned()
+                .collect(),
+            _ => Vec::new(),
+        };
+        let shown = self.action == EDIT
+            || self.path().is_some()
+            || self.names_nothing()
+            || self.command().is_some_and(|line| self.resources == [line]);
+        // Named apart from what a tool is called with, so that neither passes for the other.
+        let mut add = |name: &str| {
+            if let Some(value) = self.asked.field(name) {
+                beside.push((format!("permission.{name}"), value.clone()));
+            }
+        };
+        if !shown {
+            add("resources");
+        }
+        add("message");
+        if self.call.is_some() {
+            return crate::detail::rest(&Js::Object(beside), |_, _| false);
+        }
+        add("metadata");
+        let known = crate::detail::rest(&Js::Object(beside), |_, _| false);
+        Some(ToolInput {
+            text: known.map_or_else(|| "{}".to_owned(), |known| known.text),
+            cut: true,
+        })
+    }
+}
+
+/// The reply to a request for a permission. An allow is for this one request: what the person
+/// always allows is theirs to say, in opencode. The model reads a refusal's message.
+pub(super) fn decided(decision: ApprovalDecision, reason: Option<&str>) -> HookOutput {
+    let reply = match decision {
+        ApprovalDecision::Allow => json!({ "decision": "once" }),
+        ApprovalDecision::Deny => {
+            let message =
+                reason.map_or_else(|| "Denied from the Bazhen inbox.".to_owned(), quote_labels);
+            json!({ "decision": "reject", "message": message })
+        }
+    };
+    HookOutput {
+        stdout: reply.to_string(),
+        ..HookOutput::quiet()
+    }
+}

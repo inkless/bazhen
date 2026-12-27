@@ -296,6 +296,21 @@ impl Mailbox {
         .await
     }
 
+    /// A hook of `agent` says its harness has `message`: see [`Self::taken_step`].
+    pub(crate) async fn taken(
+        self: &Arc<Self>,
+        shared: &Shared,
+        agent: &AgentId,
+        message: &str,
+    ) -> Result<(), String> {
+        let (mailbox, on, agent) = (Arc::clone(self), shared.clone(), agent.clone());
+        let message = message.to_owned();
+        whole(shared, async move {
+            mailbox.taken_step(&on, &agent, message).await
+        })
+        .await
+    }
+
     /// A turn ended: see [`Self::turn_ended_step`].
     pub(crate) async fn turn_ended(
         self: &Arc<Self>,
@@ -344,11 +359,25 @@ impl Mailbox {
         if !self.waiters.holds(agent) {
             return Ok(());
         }
-        // While the inbox can still answer an approval, mail waits to fold into its turn. Asked
-        // on the writer, so a hold that has just ended unanswered is read closed.
+        // While the inbox can still answer an approval, mail waits to fold into its turn, where
+        // the harness folds any. Asked on the writer, so a hold that has just ended unanswered is
+        // read closed.
         let (approvals, id) = (Arc::clone(&shared.hooks.approvals), agent.clone());
-        let approval_held = shared.store.run(move |_| approvals.hook_held(&id));
-        if approval_held.await.map_err(|err| err.to_string())? {
+        let agents = shared.agents.clone().ok_or("this daemon runs no agents")?;
+        let waits_to_fold = shared.store.run(move |store| {
+            let binding = store.reads().agent_binding(id.as_str());
+            binding.map(|binding| {
+                let folds = binding
+                    .and_then(|binding| {
+                        let harness = crate::mail::harness_of(agents.harnesses(), &binding)?;
+                        Some(harness.capabilities().folds)
+                    })
+                    .unwrap_or(true);
+                folds && approvals.hook_held(&id)
+            })
+        });
+        let waits_to_fold = waits_to_fold.await.map_err(|err| err.to_string())?;
+        if waits_to_fold.map_err(|err| err.to_string())? {
             return Ok(());
         }
         if let Some(reply) = self.hand(shared, agent, mail, None, None).await? {
@@ -577,6 +606,39 @@ impl Mailbox {
         })
         .await?;
         for message in seen {
+            mail.call_off(&message);
+        }
+        Ok(())
+    }
+
+    /// `agent`'s harness has `message` and will have the agent read it, so it is delivered: one
+    /// that took it from a hook whose ack hasn't come was written all the same, and one requeued
+    /// since is offered to nobody again.
+    async fn taken_step(
+        &self,
+        shared: &Shared,
+        agent: &AgentId,
+        message: String,
+    ) -> Result<(), String> {
+        let Some(mut mail) = self.held(agent).await else {
+            return Ok(());
+        };
+        let (id, to) = (message.clone(), agent.clone());
+        let delivered = write(&shared.store, move |w| {
+            let sent_to = w.reads().message(&id)?.map(|m| m.agent);
+            if sent_to.as_deref() != Some(to.as_str()) {
+                return Ok(false);
+            }
+            step_from(w, &id, &[MailboxState::Offered], MailChange::Emitted)?;
+            let from = [
+                MailboxState::Queued,
+                MailboxState::Emitted,
+                MailboxState::Seen,
+            ];
+            step_from(w, &id, &from, MailChange::Delivered)
+        })
+        .await?;
+        if delivered {
             mail.call_off(&message);
         }
         Ok(())

@@ -5,8 +5,10 @@
 //! It is a crate of its own so the program that runs it for each agent builds no async runtime or
 //! HTTP stack, and so its reading of what opencode answers can be fuzzed.
 
+mod answers;
 mod api;
 mod events;
+mod mail;
 mod models;
 mod plan;
 mod report;

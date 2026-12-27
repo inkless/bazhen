@@ -1,0 +1,1 @@
+PermissionRequest{"session_id":"ses_a","permission":{"id":"per_1","sessionID":"ses_b","action":"shell","resources":["ls"]},"call":{"input":{"command":"ls | wc"}}}

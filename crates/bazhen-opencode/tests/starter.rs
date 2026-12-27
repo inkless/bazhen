@@ -161,6 +161,25 @@ fn events(mut to: &TcpStream, path: &str, sessions: &Sessions) -> Res<()> {
     }
 }
 
+/// Keeps the prompt `given` at `path`, and has its session at work before that is answered, as
+/// opencode does. A short turn is over by the time anyone asks.
+fn prompted(held: &mut HashMap<String, Value>, path: &str, given: &Value) -> Res<()> {
+    let session = path.trim_start_matches("/api/session/");
+    let session = session.trim_end_matches("/prompt");
+    if given.get("text").is_none_or(|text| text != "short") {
+        held.insert(
+            "active".to_owned(),
+            json!({ session: { "type": "running" } }),
+        );
+    }
+    let prompts = held.entry("prompts".to_owned()).or_insert(json!([]));
+    prompts
+        .as_array_mut()
+        .ok_or("no list")?
+        .push(json!([path, given]));
+    Ok(())
+}
+
 /// Answers one request as opencode's server would, to a caller that gives a password.
 fn answer(stream: &TcpStream, sessions: &Sessions, says: &Says) -> Res<()> {
     let mut from = BufReader::new(stream);
@@ -202,6 +221,21 @@ fn answer(stream: &TcpStream, sessions: &Sessions, says: &Says) -> Res<()> {
             let active = held.get("active").cloned();
             let active = active.unwrap_or_else(|| json!({}));
             ("200 OK", json!({ "data": active }))
+        }
+        other if other.ends_with("/prompt") => {
+            prompted(&mut held, other, &serde_json::from_slice(&body)?)?;
+            ("200 OK", json!({}))
+        }
+        other if other.ends_with("/reply") => {
+            let given: Value = serde_json::from_slice(&body)?;
+            held.insert(other.to_owned(), given);
+            ("204 No Content", Value::Null)
+        }
+        other if other.contains("/message/") => {
+            match held.get(other.trim_start_matches("/api/session/")) {
+                Some(message) => ("200 OK", json!({ "data": message })),
+                None => ("404 Not Found", json!({})),
+            }
         }
         other if other.ends_with("/permission") || other.ends_with("/form") => {
             let waits = held.get(other.trim_start_matches("/api/session/"));
@@ -523,14 +557,32 @@ fn puts_the_rules_it_is_given_on_a_session_it_goes_on_with() -> Res<()> {
 
 /// The hook client's stand-in: it keeps each report as a line of `told` and answers it, but keeps
 /// and answers nothing while there is a file `away`, as when the daemon is gone. A wait is held
-/// until there is a file `restarted`, which it takes away.
+/// until there is a file `mail`, which answers it, or `restarted`, and takes it away. A permission
+/// request is held until there is a file of its id, which answers it, or nobody reads the answer,
+/// when it leaves a file of its id that ends in `.gone`.
+const HOOK: &str = r#"f() {
+  cd 'DIR'; said=$(cat); [ -e away ] && return; echo "$* $said" >>told
+  case $1 in
+  wait)
+    until [ -e restarted ]; do
+      [ -e mail ] && { cat mail; rm mail; return; }
+      sleep 0.02
+    done
+    rm restarted ;;
+  PermissionRequest)
+    trap '' PIPE
+    id=$(echo "$said" | sed 's/.*"id":"\(per_[a-z]*\)".*/\1/')
+    until [ -e "$id" ]; do
+      echo 2>/dev/null || { touch "$id.gone"; return; }
+      sleep 0.02
+    done
+    cat "$id" ;;
+  *) echo taken ;;
+  esac
+}; f"#;
+
 fn hook(scene: &Scene) -> String {
-    format!(
-        "f() {{ cd '{}'; said=$(cat); [ -e away ] && return; echo \"$* $said\" >>told; \
-         [ \"$1\" = wait ] || {{ echo taken; return; }}; \
-         until [ -e restarted ]; do sleep 0.02; done; rm restarted; }}; f",
-        scene.dir.display()
-    )
+    HOOK.replace("DIR", &scene.dir.display().to_string())
 }
 
 /// The reports of `event` that came, once there are `count` of them.
@@ -804,6 +856,193 @@ fn tells_of_a_session_that_goes_on_without_its_rules_and_once_it_has_them() -> R
         );
         put("ses_busy", json!({}));
         assert_eq!(lacking(&told(&scene, "State", 3)?[2]), Some(json!([])));
+        Ok(())
+    })
+}
+
+/// Answers the wait that is held with `prompts`.
+fn mail(scene: &Scene, prompts: &Value) -> Res<()> {
+    fs::write(scene.dir.join("coming"), prompts.to_string())?;
+    Ok(fs::rename(
+        scene.dir.join("coming"),
+        scene.dir.join("mail"),
+    )?)
+}
+
+/// A state told with the messages opencode took: the session they went to is at work in it.
+fn took(session: &str, messages: &[&str]) -> Value {
+    json!({
+        "session_id": session, "active": [session], "permissions": [], "forms": [],
+        "lacking": [], "messages": messages,
+    })
+}
+
+#[test]
+fn hands_mail_to_the_session_the_agent_is_on_and_tells_it_took_it_with_the_work_it_began() -> Res<()>
+{
+    let scene = Scene::new("mail", AS_ASKED)?;
+    let prompt = |id: &str| json!({ "id": id, "text": "hello", "delivery": "steer" });
+    while_it_runs(&scene, reporting(&scene, "ses_one"), || {
+        told(&scene, "State", 1)?;
+        told(&scene, "wait once", 1)?;
+        mail(&scene, &json!([prompt("msg_1"), prompt("msg_2")]))?;
+        let states = told(&scene, "State", 2)?;
+        assert_eq!(states[1], took("ses_one", &["msg_1", "msg_2"]));
+        told(&scene, "wait once", 2)?;
+
+        let two = json!({ "id": "ses_two", "parentID": null });
+        let mut held = scene
+            .sessions
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        held.insert("ses_two".to_owned(), two);
+        drop(held);
+        scene.now(&["ses_two"], &[], &[]);
+        scene.event("permission.asked", "ses_one");
+        let states = told(&scene, "State", 3)?;
+        assert_eq!(states[2], state("ses_two", &["ses_two"], &[], &[]));
+        mail(&scene, &json!([prompt("msg_3")]))?;
+        let states = told(&scene, "State", 4)?;
+        assert_eq!(states[3], took("ses_two", &["msg_3"]));
+        let given =
+            |session: &str, id| json!([format!("/api/session/{session}/prompt"), prompt(id)]);
+        let all = json!([
+            given("ses_one", "msg_1"),
+            given("ses_one", "msg_2"),
+            given("ses_two", "msg_3"),
+        ]);
+        assert_eq!(scene.sessions().get("prompts"), Some(&all));
+        Ok(())
+    })
+}
+
+#[test]
+fn tells_the_work_of_a_turn_that_is_over_already_and_then_its_end() -> Res<()> {
+    let scene = Scene::new("mail-short", AS_ASKED)?;
+    while_it_runs(&scene, reporting(&scene, "ses_one"), || {
+        told(&scene, "State", 1)?;
+        told(&scene, "wait once", 1)?;
+        mail(&scene, &json!([{ "id": "msg_1", "text": "short" }]))?;
+        let states = told(&scene, "State", 3)?;
+        let over = state("ses_one", &[], &[], &[]);
+        assert_eq!(states[1..], [took("ses_one", &["msg_1"]), over]);
+        Ok(())
+    })
+}
+
+#[test]
+fn tells_what_opencode_took_until_the_daemon_is_back_to_hear_it() -> Res<()> {
+    let scene = Scene::new("mail-away", AS_ASKED)?;
+    while_it_runs(&scene, reporting(&scene, "ses_one"), || {
+        told(&scene, "State", 1)?;
+        told(&scene, "wait once", 1)?;
+        fs::write(scene.dir.join("away"), "")?;
+        mail(&scene, &json!([{ "id": "msg_1", "text": "hello" }]))?;
+        wait_for("the prompt", || scene.sessions().get("prompts").cloned())?;
+        thread::sleep(Duration::from_millis(300));
+        fs::remove_file(scene.dir.join("away"))?;
+        let states = told(&scene, "State", 2)?;
+        assert_eq!(states[1], took("ses_one", &["msg_1"]));
+        // Said once: the next state is without it.
+        scene.now(&[], &[], &[]);
+        scene.event("permission.asked", "ses_one");
+        let states = told(&scene, "State", 3)?;
+        assert_eq!(states[2], state("ses_one", &[], &[], &[]));
+        Ok(())
+    })
+}
+
+/// Makes `ses_one` and a session it started run, and these the permission requests of each.
+fn asks(scene: &Scene, of_one: &Value, of_child: &Value) {
+    scene.now(&["ses_one", "ses_child"], &[], &[]);
+    let mut held = scene
+        .sessions
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    let child = json!({ "parentID": "ses_one", "location": { "directory": "/elsewhere" } });
+    held.insert("ses_child".to_owned(), child);
+    held.insert("ses_one/permission".to_owned(), of_one.clone());
+    held.insert("ses_child/permission".to_owned(), of_child.clone());
+    drop(held);
+    scene.event("permission.asked", "ses_one");
+}
+
+/// Waits until `there` gives something.
+fn wait_for<T>(what: &str, there: impl Fn() -> Option<T>) -> Res<T> {
+    let started = Instant::now();
+    loop {
+        if let Some(found) = there() {
+            return Ok(found);
+        }
+        if started.elapsed() > Duration::from_secs(30) {
+            return Err(format!("{what} never came").into());
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[test]
+fn asks_for_each_permission_once_with_its_call_and_folder_and_gives_opencode_the_answer() -> Res<()>
+{
+    let scene = Scene::new("asks", AS_ASKED)?;
+    let source = json!({ "type": "tool", "messageID": "msg_a", "id": "call_2" });
+    let of_one = json!({ "id": "per_a", "sessionID": "ses_one", "source": source });
+    let of_child = json!({ "id": "per_b", "sessionID": "ses_child" });
+    let tool = |id, line| {
+        let input = json!({ "command": line });
+        json!({ "type": "tool", "id": id, "state": { "status": "running", "input": input } })
+    };
+    let words = json!({ "type": "text", "id": "call_2", "text": "a word" });
+    let parts = [words, tool("call_1", "one"), tool("call_2", "two | three")];
+    scene
+        .sessions
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .insert(
+            "ses_one/message/msg_a".to_owned(),
+            json!({ "content": parts }),
+        );
+    while_it_runs(&scene, reporting(&scene, "ses_one"), || {
+        told(&scene, "State", 1)?;
+        asks(&scene, &json!([of_one]), &json!([]));
+        told(&scene, "PermissionRequest", 1)?;
+        asks(&scene, &json!([of_one]), &json!([of_child]));
+        let asked = told(&scene, "PermissionRequest", 2)?;
+        let first = json!({
+            "session_id": "ses_one", "cwd": std::env::current_dir()?, "permission": of_one,
+            "call": { "input": { "command": "two | three" } },
+        });
+        let second = json!({
+            "session_id": "ses_one", "cwd": "/elsewhere", "permission": of_child, "call": null,
+        });
+        assert_eq!(asked, [first, second]);
+
+        let reply = json!({ "decision": "reject", "message": "not there" });
+        fs::write(scene.dir.join("coming"), reply.to_string())?;
+        fs::rename(scene.dir.join("coming"), scene.dir.join("per_b"))?;
+        let path = "/api/session/ses_child/permission/per_b/reply";
+        let given = wait_for("the reply", || scene.sessions().get(path).cloned())?;
+        assert_eq!(given, reply);
+        asks(&scene, &json!([of_one]), &json!([]));
+        thread::sleep(Duration::from_millis(300));
+        assert_eq!(told(&scene, "PermissionRequest", 2)?.len(), 2);
+        assert_eq!(scene.wrote("per_a.gone"), None);
+        Ok(())
+    })
+}
+
+#[test]
+fn lets_go_of_a_permission_request_once_opencode_has_its_answer() -> Res<()> {
+    let scene = Scene::new("lets-go", AS_ASKED)?;
+    let request = json!({ "id": "per_a", "sessionID": "ses_one" });
+    while_it_runs(&scene, reporting(&scene, "ses_one"), || {
+        told(&scene, "State", 1)?;
+        asks(&scene, &json!([request]), &json!([]));
+        told(&scene, "PermissionRequest", 1)?;
+        asks(&scene, &json!([]), &json!([]));
+        wait_for("the end of the hook", || scene.wrote("per_a.gone"))?;
+        let path = "/api/session/ses_one/permission/per_a/reply";
+        assert_eq!(scene.sessions().get(path), None);
         Ok(())
     })
 }
