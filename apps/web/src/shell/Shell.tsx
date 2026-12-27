@@ -178,8 +178,8 @@ function TabCount() {
 
 interface TopLinkProps {
   readonly to: Route;
-  /** What its key does, which is to go there; left out where no key does. */
-  readonly action?: AppAction;
+  /** What its key does, which is to go there. */
+  readonly action: AppAction;
   readonly className?: string;
   /** The page is of what it leads to, though not that page itself. */
   readonly isWithin?: boolean;
@@ -195,7 +195,7 @@ function TopLink({
   children,
 }: TopLinkProps) {
   const hintFor = useHintFor();
-  const { kbd } = action === undefined ? {} : hintFor(action);
+  const { kbd } = hintFor(action);
   const id = useId();
   const hint = kbd !== undefined && canonical(kbd, "app") !== null ? kbd : undefined;
   return (
@@ -256,7 +256,7 @@ function TopBar({ goTo, keys, openGoTo, openKeys, onNewProject, switching, fleet
       <TopLink to={{ name: "tasks" }} action="tasks" isWithin={at === "task"}>
         Tasks
       </TopLink>
-      <TopLink to={NOTEBOOK} isWithin={at === "notebook-file"}>
+      <TopLink to={NOTEBOOK} action="notebook" isWithin={at === "notebook-file"}>
         Notebook
       </TopLink>
       <Button ref={goTo} icon="search" {...hintFor("goto")} onPress={openGoTo}>

@@ -529,14 +529,14 @@ const Headed = () => createElement("header", null, createElement(RailHead));
 const Emptied = () => createElement("section", null, useStartFirst());
 
 describe("the shell's top bar", () => {
-  it("reads out the keys to Needs you and Tasks as it draws them, as the buttons beside do, and none for Notebook", () => {
+  it("reads out the keys to Needs you, Tasks and Notebook as it draws them, as the buttons beside do", () => {
     openShell("/settings");
     const all = [...document.querySelectorAll(".bz-shell-top :is(a, button)")];
     expect(all.map(described)).toEqual([
       "Control Shift B",
       "Control Shift I",
       "Control Shift O",
-      undefined,
+      "Control Shift P",
       "Control Shift K",
       "Control Shift /",
       undefined,
