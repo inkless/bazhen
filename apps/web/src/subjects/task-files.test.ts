@@ -172,7 +172,9 @@ describe("a file of the notebook", () => {
   });
 });
 
-const open = (props: FolderFile): Read<FileContent> => useFolderFile(props);
+const open = (props: FolderFile): Read<FileContent> => useFolderFile(props, false);
+const openPage = (props: FolderFile): Read<FileContent> => useFolderFile(props, true);
+const MB = 1024 * 1024;
 const holds = (text: string) => ({ status: "ready", data: { is: "text", text } });
 
 describe("a file of a task", () => {
@@ -196,6 +198,20 @@ describe("a file of a task", () => {
     expect(last()).toEqual(holds("one"));
     await pass(30_000);
     expect([last(), asked().length]).toEqual([holds("one"), 3]);
+  });
+
+  it("is read up to 1 MB of a text, and 10 MB of a web page", async () => {
+    const readOf = async (use: typeof open, bytes: number) => {
+      const { draw, last } = probe(use, "x".repeat(bytes));
+      await draw(file());
+      return last();
+    };
+    const text = { status: "ready", data: { is: "text" } };
+    const tooLarge = { status: "ready", data: { is: "too-large" } };
+    expect(await readOf(open, MB)).toMatchObject(text);
+    expect(await readOf(open, MB + 1)).toEqual(tooLarge);
+    expect(await readOf(openPage, 10 * MB)).toMatchObject(text);
+    expect(await readOf(openPage, 10 * MB + 1)).toEqual(tooLarge);
   });
 
   it("isn't shown in another's place while that one is read", async () => {

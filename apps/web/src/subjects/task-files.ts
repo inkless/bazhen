@@ -26,8 +26,14 @@ export type Read<T> =
       readonly data?: T;
     };
 
-/** The most of a file that is read, in bytes. */
-const MOST = { text: 1024 * 1024, picture: 10 * 1024 * 1024 };
+/** The most that is drawn as text, in bytes: all of it is laid out at once, which holds the app up. */
+export const MOST_AS_TEXT = 1024 * 1024;
+
+/** The most that is read of a web page, in bytes: nearly all of a large one is its pictures. */
+export const MOST_OF_A_PAGE = 10 * 1024 * 1024;
+
+/** The most that is read of any other file, in bytes. */
+const MOST = { text: MOST_AS_TEXT, picture: 10 * 1024 * 1024 };
 
 /** How often a folder's files are listed again while the page is in sight, as nothing tells of a change. */
 const PACE_MS = 15_000;
@@ -184,9 +190,12 @@ export function useReadFile(): (file: FolderFile, signal: AbortSignal) => Promis
 /**
  * What `file` of a folder's list holds, read again once the list says it was written to, and every so
  * often while it can't be read; what was read stands meanwhile. One listed as larger than a picture
- * may be isn't asked for.
+ * may be isn't asked for. Where it `isPage`, a web page, more of its text is read.
  */
-export function useFolderFile({ address, bytes, modifiedAt }: FolderFile): Read<FileContent> {
+export function useFolderFile(
+  { address, bytes, modifiedAt }: FolderFile,
+  isPage: boolean,
+): Read<FileContent> {
   const { client } = useStores();
   const asked = useMemo(() => ({ address, bytes, modifiedAt }), [address, bytes, modifiedAt]);
   const [held, setHeld] = useState<{ address: string; read: Read<FileContent> } | null>(null);
@@ -194,6 +203,7 @@ export function useFolderFile({ address, bytes, modifiedAt }: FolderFile): Read<
     if (asked.bytes > MOST.picture) return undefined;
     let reading = new AbortController();
     let hasFailed = false;
+    const most = isPage ? { ...MOST, text: MOST_OF_A_PAGE } : MOST;
     const ask = () => {
       reading.abort();
       reading = new AbortController();
@@ -206,7 +216,7 @@ export function useFolderFile({ address, bytes, modifiedAt }: FolderFile): Read<
         }));
       };
       hasFailed = false;
-      client.file(`/v1/files/${asked.address}`, MOST, { signal }).then(
+      client.file(`/v1/files/${asked.address}`, most, { signal }).then(
         (data) => land(() => ({ status: "ready", data })),
         (error: unknown) => {
           if (!signal.aborted) hasFailed = true;
@@ -222,7 +232,7 @@ export function useFolderFile({ address, bytes, modifiedAt }: FolderFile): Read<
       stop();
       reading.abort();
     };
-  }, [client, asked]);
+  }, [client, asked, isPage]);
   if (bytes > MOST.picture) return { status: "ready", data: { is: "too-large" } };
   return held?.address === address ? held.read : READING;
 }

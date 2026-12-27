@@ -582,6 +582,31 @@ test("follows a link within an HTML file, and shows the file as its text when as
   await finish();
 });
 
+/** A picture as an address of its own, of `bytes`: what comes after a picture's end is passed over. */
+const heavyPicture = (bytes: number) =>
+  `data:image/png;base64,${Buffer.concat([PNG, Buffer.alloc(bytes, 7)]).toString("base64")}`;
+
+test("draws a web page of many megabytes in a narrow window, or says why not", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const shots = Array.from(
+    { length: 60 },
+    (_, i) => `<p>Shot ${i}</p><img alt="Shot ${i}" src="${heavyPicture(80_000 + i)}">`,
+  ).join("");
+  const { taskId, finish } = await taskWith(page, {
+    "large.html": `<!doctype html><title>Shots</title>${shots}<p>The end</p>`,
+    "deep.html": "<div>".repeat(2000) + shots,
+  });
+  await page.goto(appPage(`/tasks/${taskId}/files/large.html`));
+  const drawn = page.frameLocator("iframe");
+  await expect(drawn.getByText("The end")).toBeAttached();
+  await expect(drawn.getByAltText("Shot 59")).toHaveJSProperty("naturalWidth", 2);
+  await expect(page.getByRole("button", { name: "Show as text" })).toHaveCount(0);
+  await page.goto(appPage(`/tasks/${taskId}/files/deep.html`));
+  await expect(page.getByText("is too large to show as its text: 1 MB is the most")).toBeVisible();
+  await expect(page.locator("iframe, .reader-text")).toHaveCount(0);
+  await finish();
+});
+
 /** Small pages that would take the browser long to read, to draw or to write out again. */
 const HEAVY: Readonly<Record<string, string>> = {
   "deep.html": "<div>".repeat(2000),

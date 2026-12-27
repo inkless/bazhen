@@ -419,7 +419,7 @@ returns to it, however many files they read since; by the file's address alone i
 room too narrow for the list beside it, the file's name opens the list.
 
 Agents write these files, so what one holds is never trusted. The reader (`Reader.tsx`) opens only a file
-in its folder's current list, at the address the list gives, and reads at most 1 MiB, or 10 MiB of a picture. A PNG, JPEG, GIF or WebP is one by its first bytes,
+in its folder's current list, at the address the list gives, and reads at most 1 MiB, or 10 MiB of a web page or a picture. A PNG, JPEG, GIF or WebP is one by its first bytes,
 whatever its name, and is drawn from a blob of that type (`Picture.tsx`), if it has no more than 50
 million pixels and, where less motion is asked for, at its first frame alone. Markdown is read by
 `marked`'s lexer alone and drawn as the app's own elements (`Markdown.tsx`): HTML in it shows as it
@@ -431,6 +431,7 @@ link out of it is plain words. One to a place in the page goes there, and opened
 shows nothing of the file. A button shows the file as its text. `index.html`'s own
 `frame-src 'none'` holds a frame to what the app writes in it. Any other text shows as it is, and so
 does Markdown or HTML that would come to more than the app can draw at once, as a few kilobytes can.
+No more than 1 MiB is ever shown as text: a larger web page is drawn as a page or not at all.
 A page of either kind shows the pictures its text names that are in its folder's current list, and
 loads no other (`pictures.ts`). The app reads each as it does one opened by itself, in the page's
 order, until the page has 50, or 20 MiB or 100 million pixels of them. An HTML page has them written

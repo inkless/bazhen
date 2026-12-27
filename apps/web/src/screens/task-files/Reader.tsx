@@ -9,6 +9,7 @@ import {
   type FileContent,
   type FolderFile,
   type FolderFiles,
+  MOST_AS_TEXT,
   type Read,
   placeOf,
 } from "../../subjects/task-files.ts";
@@ -66,7 +67,13 @@ export function Reader(props: ReaderProps) {
   );
   /** The one the person asked to see as its text. */
   const [asText, setAsText] = useState<string | null>(null);
-  const isFramed = text !== undefined && text !== "" && shown === "html" && asText !== place;
+  /** Whether it is a web page alone, as no other text so long is read. */
+  const isPageOnly = useMemo(
+    () => text !== undefined && shown === "html" && new Blob([text]).size > MOST_AS_TEXT,
+    [text, shown],
+  );
+  const isAsText = asText === place && !isPageOnly;
+  const isFramed = text !== undefined && text !== "" && shown === "html" && !isAsText;
   // The same while the list names the same files, however often one is written to.
   const named = JSON.stringify(list.files.map((one) => [placeOf(one), one.kept]));
   const { has, routeTo } = useMemo(() => linksOf(JSON.parse(named), list.more), [named, list.more]);
@@ -109,9 +116,9 @@ export function Reader(props: ReaderProps) {
           </p>
         </div>
         {headings.length > 0 && <OutlineButton headings={headings} onHeading={goTo} />}
-        {(frame !== undefined || asText === place) && (
-          <Button onPress={() => setAsText(asText === place ? null : place)}>
-            {asText === place ? "Show as a page" : "Show as text"}
+        {(frame !== undefined || isAsText) && !isPageOnly && (
+          <Button onPress={() => setAsText(isAsText ? null : place)}>
+            {isAsText ? "Show as a page" : "Show as text"}
           </Button>
         )}
         {tools}
@@ -141,7 +148,8 @@ export function Reader(props: ReaderProps) {
           <div className="reader-page">
             {"data" in read && read.data?.is === "too-large" && (
               <p className="reader-said">
-                It is too large to show here: 1 MB is the most, or 10 MB for a picture.
+                It is too large to show here: 1 MB is the most, or 10 MB for a web page or a
+                picture.
               </p>
             )}
             {"data" in read && read.data?.is === "neither" && (
@@ -155,7 +163,13 @@ export function Reader(props: ReaderProps) {
                 <Markdown page={page} path={place} idOf={idOf} routeTo={routeTo} onHeading={goTo} />
               </PicturesContext>
             )}
-            {text !== undefined && page === undefined && frame === undefined && (
+            {isPageOnly && frame === undefined && (
+              <p className="reader-said">
+                It can't be drawn here as a page, and is too large to show as its text: 1 MB is the
+                most.
+              </p>
+            )}
+            {text !== undefined && page === undefined && frame === undefined && !isPageOnly && (
               <>
                 {shown === "markdown" && (
                   <p className="reader-said">

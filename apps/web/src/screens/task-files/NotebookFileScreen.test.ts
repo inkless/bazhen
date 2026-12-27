@@ -213,12 +213,51 @@ describe("NotebookFileScreen", () => {
     const first = await reader("a.log", answer);
     expect([first.asked(), first.texts(".reader-said")]).toEqual([
       [],
-      ["It is too large to show here: 1 MB is the most, or 10 MB for a picture."],
+      ["It is too large to show here: 1 MB is the most, or 10 MB for a web page or a picture."],
     ]);
     unmount();
     const second = await reader("b.log", answer);
     expect(second.texts(".reader-said")[0]).toContain("It is too large to show here");
     expect(second.texts(".reader-text")).toEqual([]);
+  });
+
+  it("draws a web page over 1 MB, but never shows one as its text", async () => {
+    const start = "<title>x</title><p>Hi</p>";
+    const refused = `<p ${Array.from({ length: 501 }, (_, i) => `a${i}`).join(" ")}>`;
+    const texts = {
+      "most.html": start.padEnd(MB),
+      "over.html": start.padEnd(MB + 1),
+      "refused.html": refused.padEnd(MB),
+      "refused-over.html": refused.padEnd(MB + 1),
+    };
+    const answer = shelving(
+      Object.keys(texts).map((path) => fileAt(path)),
+      texts,
+    );
+    const shown = async (path: string) => {
+      const { element, texts: all } = await reader(path, answer);
+      await vi.waitFor(async () => {
+        await settle();
+        expect(element.querySelector("iframe, .reader-said")).not.toBeNull();
+      });
+      const said = all(".reader-said");
+      const has = ["iframe", ".reader-text"].map((one) => element.querySelector(one) !== null);
+      const buttons = all(".reader-head > button").filter((name) => name?.startsWith("Show"));
+      unmount();
+      return [...has, ...buttons, ...said];
+    };
+    expect(await shown("most.html")).toEqual([true, false, "Show as text"]);
+    expect(await shown("over.html")).toEqual([true, false]);
+    expect(await shown("refused.html")).toEqual([
+      false,
+      true,
+      "It can't be drawn here as a page, so this is its text.",
+    ]);
+    expect(await shown("refused-over.html")).toEqual([
+      false,
+      false,
+      "It can't be drawn here as a page, and is too large to show as its text: 1 MB is the most.",
+    ]);
   });
 
   it("doesn't say there is no such file where the list may not be whole", async () => {
