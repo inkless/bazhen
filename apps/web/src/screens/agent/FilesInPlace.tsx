@@ -103,7 +103,9 @@ function NoFile({ agent, path, folders }: NoFileProps) {
         <ErrorState key={problem} message={problem} />
       ))}
       <EmptyState title={isCut ? NOT_LISTED : "This agent has no such file now."}>
-        <RouteLink to={agent}>Back to the agent</RouteLink>
+        <RouteLink to={agent} className="task-link">
+          Back to the agent
+        </RouteLink>
         <InNotebook path={path}>Look in the notebook</InNotebook>
       </EmptyState>
     </>
