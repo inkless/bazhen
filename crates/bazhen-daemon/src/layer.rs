@@ -65,7 +65,7 @@ pub use crate::devices::whole;
 pub use crate::keep::When;
 use crate::keep::{Rule, copied_from};
 use crate::listing;
-pub use crate::listing::Reach;
+pub use crate::listing::{Everything, Reach};
 pub use crate::mail::{CLOSED_CALLER, GONE, MAIL_LIMIT, length};
 use crate::mail::{Queued, Sending};
 use crate::programs::{ProgramError, Programs};
@@ -636,16 +636,42 @@ impl Folders {
         reach: Reach,
         first: &[&str],
     ) -> std::io::Result<FolderFiles> {
-        let Some(FoldersOf { served, rules, .. }) = &self.0 else {
+        let Some((served, rules)) = self.served()? else {
             return Ok(FolderFiles::default());
         };
-        let served = match served.canonicalize() {
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
-                return Ok(FolderFiles::default());
-            }
-            served => served?,
+        listing::list(&served, at, reach, first, &rules)
+    }
+
+    /// Every folder below the one served that holds a file, as [`Folders::files_at`] lists each:
+    /// `whole` says of a folder, by its path there, whether all below it is one. Those that aren't
+    /// come first, then the others, the one changed last first. It reads the disk, so never call it
+    /// on the async threads.
+    ///
+    /// # Errors
+    ///
+    /// The disk's own error, but for a folder closed to the daemon: there may be more there.
+    pub fn everything(
+        &self,
+        whole: impl Fn(&Path) -> bool,
+        first: &[&str],
+    ) -> std::io::Result<Everything> {
+        let Some((served, rules)) = self.served()? else {
+            return Ok(Everything::default());
         };
-        listing::list(&served, at, reach, first, &rules())
+        let now = std::time::SystemTime::now();
+        listing::everything(&served, whole, first, &rules, now)
+    }
+
+    /// The folder served, by its canonical path, and the rules old versions are kept by; none where
+    /// it isn't there, or no layer gives agents a folder in it.
+    fn served(&self) -> std::io::Result<Option<(PathBuf, Arc<[Rule]>)>> {
+        let Some(FoldersOf { served, rules, .. }) = &self.0 else {
+            return Ok(None);
+        };
+        match served.canonicalize() {
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            served => Ok(Some((served?, rules()))),
+        }
     }
 
     /// The file that the one at `path`, below the folder served, holds old versions of, by the rules

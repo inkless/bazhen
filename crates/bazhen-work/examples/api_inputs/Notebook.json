@@ -1,0 +1,107 @@
+[
+  {
+    "name": "example 1",
+    "wire": {
+      "folders": [
+        {
+          "path": "projects/larkspur/tasks/LK-214",
+          "project": "larkspur",
+          "below": "tasks/LK-214",
+          "task": {
+            "id": "task_01900000000070008000000000000001",
+            "shortId": "LK-214",
+            "title": "Let people sort the list"
+          },
+          "files": [
+            {
+              "path": "plan.md",
+              "address": "projects/larkspur/tasks/LK-214/plan.md",
+              "bytes": 2048,
+              "modifiedAt": "2026-12-25T10:00:00.000Z",
+              "kept": false
+            }
+          ],
+          "more": false
+        },
+        {
+          "path": "tasks/leads/ada",
+          "project": null,
+          "below": "leads/ada",
+          "task": null,
+          "files": [],
+          "more": true
+        },
+        {
+          "path": "tasks/task_01900000000070008000000000000001",
+          "project": null,
+          "below": "task_01900000000070008000000000000001",
+          "task": {
+            "id": "task_01900000000070008000000000000001",
+            "title": "Let people sort the list"
+          },
+          "files": [],
+          "more": false
+        }
+      ],
+      "more": false
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "wire": {
+      "folders": [
+        {
+          "path": "projects/larkspur/tasks/LK-214",
+          "project": "larkspur",
+          "below": "tasks/LK-214",
+          "task": {
+            "id": "task_01900000000070008000000000000001",
+            "shortId": "LK-214",
+            "title": "Let people sort the list",
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          },
+          "files": [
+            {
+              "path": "plan.md",
+              "address": "projects/larkspur/tasks/LK-214/plan.md",
+              "bytes": 2048,
+              "modifiedAt": "2026-12-25T10:00:00.000Z",
+              "kept": false,
+              "fieldFromANewerDaemon": {
+                "any": [1]
+              }
+            }
+          ],
+          "more": false,
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        },
+        {
+          "path": "tasks/leads/ada",
+          "project": null,
+          "below": "leads/ada",
+          "task": null,
+          "files": [],
+          "more": true,
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        }
+      ],
+      "more": false,
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "example 2",
+    "wire": {
+      "folders": [],
+      "more": true
+    }
+  }
+]

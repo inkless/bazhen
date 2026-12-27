@@ -1,0 +1,198 @@
+[
+  {
+    "name": "example 1",
+    "parsed": {
+      "folders": [
+        {
+          "below": "tasks/LK-214",
+          "files": [
+            {
+              "address": "projects/larkspur/tasks/LK-214/plan.md",
+              "bytes": 2048,
+              "kept": false,
+              "modifiedAt": "2026-12-25T10:00:00.000Z",
+              "path": "plan.md"
+            }
+          ],
+          "more": false,
+          "path": "projects/larkspur/tasks/LK-214",
+          "project": "larkspur",
+          "task": {
+            "id": "task_01900000000070008000000000000001",
+            "shortId": "LK-214",
+            "title": "Let people sort the list"
+          }
+        },
+        {
+          "below": "leads/ada",
+          "files": [],
+          "more": true,
+          "path": "tasks/leads/ada",
+          "project": null,
+          "task": null
+        },
+        {
+          "below": "task_01900000000070008000000000000001",
+          "files": [],
+          "more": false,
+          "path": "tasks/task_01900000000070008000000000000001",
+          "project": null,
+          "task": {
+            "id": "task_01900000000070008000000000000001",
+            "title": "Let people sort the list"
+          }
+        }
+      ],
+      "more": false
+    },
+    "wire": {
+      "folders": [
+        {
+          "below": "tasks/LK-214",
+          "files": [
+            {
+              "address": "projects/larkspur/tasks/LK-214/plan.md",
+              "bytes": 2048,
+              "kept": false,
+              "modifiedAt": "2026-12-25T10:00:00.000Z",
+              "path": "plan.md"
+            }
+          ],
+          "more": false,
+          "path": "projects/larkspur/tasks/LK-214",
+          "project": "larkspur",
+          "task": {
+            "id": "task_01900000000070008000000000000001",
+            "shortId": "LK-214",
+            "title": "Let people sort the list"
+          }
+        },
+        {
+          "below": "leads/ada",
+          "files": [],
+          "more": true,
+          "path": "tasks/leads/ada",
+          "project": null,
+          "task": null
+        },
+        {
+          "below": "task_01900000000070008000000000000001",
+          "files": [],
+          "more": false,
+          "path": "tasks/task_01900000000070008000000000000001",
+          "project": null,
+          "task": {
+            "id": "task_01900000000070008000000000000001",
+            "title": "Let people sort the list"
+          }
+        }
+      ],
+      "more": false
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "parsed": {
+      "folders": [
+        {
+          "below": "tasks/LK-214",
+          "files": [
+            {
+              "address": "projects/larkspur/tasks/LK-214/plan.md",
+              "bytes": 2048,
+              "kept": false,
+              "modifiedAt": "2026-12-25T10:00:00.000Z",
+              "path": "plan.md"
+            }
+          ],
+          "more": false,
+          "path": "projects/larkspur/tasks/LK-214",
+          "project": "larkspur",
+          "task": {
+            "id": "task_01900000000070008000000000000001",
+            "shortId": "LK-214",
+            "title": "Let people sort the list"
+          }
+        },
+        {
+          "below": "leads/ada",
+          "files": [],
+          "more": true,
+          "path": "tasks/leads/ada",
+          "project": null,
+          "task": null
+        }
+      ],
+      "more": false
+    },
+    "wire": {
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      },
+      "folders": [
+        {
+          "below": "tasks/LK-214",
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          },
+          "files": [
+            {
+              "address": "projects/larkspur/tasks/LK-214/plan.md",
+              "bytes": 2048,
+              "fieldFromANewerDaemon": {
+                "any": [
+                  1
+                ]
+              },
+              "kept": false,
+              "modifiedAt": "2026-12-25T10:00:00.000Z",
+              "path": "plan.md"
+            }
+          ],
+          "more": false,
+          "path": "projects/larkspur/tasks/LK-214",
+          "project": "larkspur",
+          "task": {
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            },
+            "id": "task_01900000000070008000000000000001",
+            "shortId": "LK-214",
+            "title": "Let people sort the list"
+          }
+        },
+        {
+          "below": "leads/ada",
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          },
+          "files": [],
+          "more": true,
+          "path": "tasks/leads/ada",
+          "project": null,
+          "task": null
+        }
+      ],
+      "more": false
+    }
+  },
+  {
+    "name": "example 2",
+    "parsed": {
+      "folders": [],
+      "more": true
+    },
+    "wire": {
+      "folders": [],
+      "more": true
+    }
+  }
+]

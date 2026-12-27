@@ -35,6 +35,7 @@ mod telling;
 mod testing;
 mod views;
 mod waiting_questions;
+mod whole_notebook;
 
 pub use link_script::{LinksScriptAnswer, check_links};
 pub use notebook_file::{FolderTask, NotebookFile, NotebookFolder};
@@ -60,6 +61,7 @@ pub use views::{
     TaskPage, TaskPageFields, TaskPageLists, TaskPastRow, TaskStands, TaskWait, TasksArgs,
     TasksFields, TasksLists, TasksView, WAITS_SHOWN,
 };
+pub use whole_notebook::Notebook;
 
 use bazhen_daemon::layer::Layer;
 

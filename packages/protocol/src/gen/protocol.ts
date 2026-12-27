@@ -1161,6 +1161,9 @@ export type Link = z.infer<typeof Link>;
 export const NeedRow = z.object({ actions: z.array(AttentionAction), agentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable(), agentLabel: z.string().nullable(), agentShortLabel: z.string().nullable(), answersInTerminal: z.boolean(), closeText: z.string().nullable(), closedAt: Timestamp.nullable(), detail: ApprovalDetail.nullable(), id: z.string(), kind: z.string(), label: z.string(), openedAt: Timestamp, openedEvent: z.number().int().min(0).max(9007199254740991), project: z.string().nullable(), refusesAt: Timestamp.nullable(), reopenable: z.boolean(), source: NeedSource, summary: z.string(), summaryCut: z.boolean(), tone: Tone, unanswered: z.boolean() });
 export type NeedRow = z.infer<typeof NeedRow>;
 
+export const Notebook = z.object({ folders: z.array(NotebookFolder), more: z.boolean() });
+export type Notebook = z.infer<typeof Notebook>;
+
 export const NotebookFile = z.object({ address: z.string(), folder: NotebookFolder });
 export type NotebookFile = z.infer<typeof NotebookFile>;
 

@@ -197,7 +197,7 @@ fn own(f: &Fixture, agent: &str) -> Vec<(String, String)> {
 }
 
 /// Writes `file` in the folder at `below` in the notebook, making that.
-fn write(f: &Fixture, below: &str, file: &str) {
+pub(super) fn write(f: &Fixture, below: &str, file: &str) {
     let folder = notebook(f).join(below);
     std::fs::create_dir_all(&folder).unwrap();
     std::fs::write(folder.join(file), "x").unwrap();
