@@ -102,7 +102,7 @@ unless given) runs out. send --reply, from inside an agent, waits instead for th
 and prints who replied and the reply's id; the reply arrives as mail. An agent may send to itself,
 as a note for later, but not with --wait or --reply. To be woken at a later time, it leaves
 sleep 7200; bazhen agents send <its id> \"check the build\" running in the background and ends its turn.
-A message sent another way, as with Claude Code's own SendMessage, is one no wait here sees.
+A message sent with a tool of the harness's own, not with send, is one no wait here sees.
 <launcher> is a name config.toml gives a command of yours that starts a harness; every start of
 the agent goes through it.
 launch starts in --dir, else where it runs, in the project --project names, else in the one whose
