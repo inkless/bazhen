@@ -45,7 +45,11 @@ export function TaskScreen({ id, at, size, now }: TaskScreenProps) {
   }
   const card = live.data?.card ?? null;
   if (live.data === undefined || card === null) {
-    return <ErrorState message={problem?.message ?? UNREADABLE} />;
+    return (
+      <ErrorState
+        message={problem === null ? UNREADABLE : `Couldn't read the task: ${problem.message}`}
+      />
+    );
   }
   return (
     <LiveTask
@@ -56,9 +60,9 @@ export function TaskScreen({ id, at, size, now }: TaskScreenProps) {
       agents={fleet.status === "loading" ? undefined : fleet.data?.agents}
       now={clock}
     >
-      {problem !== null && <ErrorState message={`Can't read the task: ${problem.message}`} />}
+      {problem !== null && <ErrorState message={`Couldn't read the task: ${problem.message}`} />}
       {fleet.status === "error" && (
-        <ErrorState message={`Can't read the fleet: ${fleet.error.message}`} />
+        <ErrorState message={`Couldn't read the fleet: ${fleet.error.message}`} />
       )}
     </LiveTask>
   );

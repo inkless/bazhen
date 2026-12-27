@@ -240,7 +240,7 @@ export function TodaysText({ show, presets, missing }: TodaysTextProps) {
   if (read.status === "failed") {
     return (
       <ErrorState
-        message={`Couldn't read what agents start with. ${failureOf(read.error)}`}
+        message={`Couldn't read what agents start with: ${failureOf(read.error)}`}
         onRetry={() => {
           readAgain();
           book.readAgain();

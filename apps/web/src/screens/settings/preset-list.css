@@ -41,28 +41,3 @@
   letter-spacing: var(--typography-body-sm-letter-spacing);
   overflow-wrap: anywhere;
 }
-
-.preset-list-read {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  box-sizing: border-box;
-  min-block-size: var(--size-control-sm);
-  padding-inline: var(--space-10);
-  border: var(--stroke-hairline) solid var(--color-border);
-  border-radius: var(--radius-s);
-  color: var(--color-text);
-  font: var(--typography-label-sm);
-  letter-spacing: var(--typography-label-sm-letter-spacing);
-  text-decoration: none;
-}
-
-.preset-list-read:hover {
-  background: var(--color-surface-hover);
-}
-
-@media (pointer: coarse) {
-  .preset-list-read {
-    min-block-size: var(--size-hit-min);
-  }
-}

@@ -365,7 +365,7 @@ A new button or switch that is filled when on goes in `FILLED` in `scripts/selec
 and one filled with a tone of its own in `TONED` there.
 
 - `Button` for every action, with a `variant`: `primary`, `secondary`, `quiet`, `attention` (the
-  vermilion fill, for what waits on the user and for actions the mockup draws so: Start, Merge,
+  vermilion fill, for what waits on the user and for these actions: Start, Create project, Merge,
   Close it), `danger` (the confirm of an action that ends or discards something), `link`,
   an optional leading `icon`, which the label names, and an optional `kbd`, the key that does the
   same from anywhere, drawn after the label, on any variant but `link`. It is `size.control` high

@@ -198,7 +198,7 @@ describe("what agents start with", () => {
     act(() => document.querySelector<HTMLElement>("[role=alert] button")?.click());
     await settle();
     expect([failed, words("[role=alert]"), words(".starts-part mark")]).toEqual([
-      ["Couldn't read what agents start with. It broke."],
+      ["Couldn't read what agents start with: It broke."],
       [],
       ["the project's folder"],
     ]);

@@ -73,7 +73,7 @@ function OnePage({ id, now }: ShellPageProps) {
       </PageMessage>
     );
   }
-  const error = failed && <ErrorState message={failed.message} />;
+  const error = failed && <ErrorState message={`Couldn't read the shell: ${failed.message}`} />;
   if (live.data === undefined) {
     return (
       <>

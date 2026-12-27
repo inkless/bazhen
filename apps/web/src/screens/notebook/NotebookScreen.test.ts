@@ -200,7 +200,7 @@ describe("NotebookScreen", () => {
     expect(texts(".empty-state-title")).toEqual(["No file here has that in its name."]);
     unmount();
     const none = await open({ folders: [] });
-    expect(none.texts(".empty-state-title")).toEqual(["Nothing is written in larkspur yet."]);
+    expect(none.texts(".mark-page")).toEqual(["Nothing is written in larkspur yet."]);
   });
 
   it("says when the notebook was too large to list whole", async () => {
@@ -215,7 +215,7 @@ describe("NotebookScreen", () => {
       answer: () => Promise.reject(new Error("the daemon doesn't answer")),
     });
     expect(document.body.textContent).toContain(
-      "Can't list the notebook: the daemon doesn't answer",
+      "Couldn't list the notebook: the daemon doesn't answer",
     );
     expect(texts(".empty-state-title")).toEqual([]);
   });

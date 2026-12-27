@@ -228,7 +228,7 @@ describe("AgentTask", () => {
     expect(texted("h3, [role=alert], a, .below")).toEqual([
       "Open the task",
       "LK-214 Sync",
-      "Can't read the task: the daemon can't build this view now",
+      "Couldn't read the task: the daemon can't build this view now",
       "The agent",
     ]);
   });

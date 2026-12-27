@@ -43,7 +43,7 @@ export function NotebookFileScreen({ path, size, now }: NotebookFileScreenProps)
   }, [place, path]);
   if (read.status === "reading") return <Skeleton label="Loading the file" />;
   const isGone = read.status === "failed" && isMissing(read.code ?? null);
-  const problem = read.status === "failed" ? `Can't list the files: ${read.message}` : null;
+  const problem = read.status === "failed" ? `Couldn't list the files: ${read.message}` : null;
   if (!isGone && folder === undefined) return <ErrorState message={problem ?? ""} />;
   const file = isGone ? undefined : folder?.files.find((one) => one.address === address);
   if (folder === undefined || file === undefined) {

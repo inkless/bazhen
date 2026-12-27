@@ -659,7 +659,9 @@ describe("NeedsYouScreen", () => {
     act(() =>
       fake.tell({ type: "gone", sub: sub(1), gen: fake.opened(sub(1)).gen, reason: "too_large" }),
     );
-    expect(text(".error-state-message")).toHaveLength(1);
+    expect(text(".error-state-message")).toEqual([
+      "Couldn't read what needs you: this view is too large for the daemon to send",
+    ]);
   });
 
   it("offers exactly the actions the daemon lists for a row", () => {

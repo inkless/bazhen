@@ -23,6 +23,21 @@
   letter-spacing: var(--typography-display-compact-letter-spacing);
 }
 
+/* Less what is over it: the bar, the page's head and `--mark-over`, the body's own space. */
+.bz-page-head ~ * .mark-page {
+  margin: max(
+      var(--space-24),
+      calc(var(--mark-top) - 77px - var(--size-control) - var(--mark-over, 0px))
+    )
+    auto 0;
+}
+
+@media (width < 600px) {
+  .bz-page-head ~ * .mark-page {
+    margin-block-start: var(--space-24);
+  }
+}
+
 .bz-shell-mark {
   display: grid;
   grid-template-columns: repeat(3, 12px);

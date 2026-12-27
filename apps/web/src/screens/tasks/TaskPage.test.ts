@@ -261,7 +261,7 @@ describe("TaskPage", () => {
     const data = { files: [fileAt("plan.md")], more: false };
     const files = { status: "failed", message: "no answer", data } as const;
     const { says, links } = page(readTask(), { files }).section("Files");
-    expect([says, links.length]).toEqual([["Can't list the task's files: no answer"], 1]);
+    expect([says, links.length]).toEqual([["Couldn't list the task's files: no answer"], 1]);
   });
 
   it("says where a brief, a finish note or a listed note is cut", () => {

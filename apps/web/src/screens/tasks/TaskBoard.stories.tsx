@@ -229,6 +229,6 @@ export const Loading = () => (
 /** The tasks read, the fleet not: no agent has a name, under what went wrong. */
 export const FleetFailed = () => (
   <TaskBoard tasks={TASKS} projects={[]} now={NOW}>
-    <ErrorState message="Can't read the fleet: this view is too large for the daemon to send" />
+    <ErrorState message="Couldn't read the fleet: this view is too large for the daemon to send" />
   </TaskBoard>
 );

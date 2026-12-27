@@ -37,6 +37,8 @@
 }
 
 .needs-you-body {
+  --mark-over: var(--space-14);
+
   display: flex;
   flex-direction: column;
   gap: var(--space-12);
@@ -46,17 +48,6 @@
   margin: 0 auto;
   padding: var(--space-14) var(--space-16) var(--space-24);
   box-sizing: border-box;
-}
-
-/* Less what is over it: the bar, the screen's head and the body's own space. */
-.needs-you-clear {
-  margin: max(var(--space-24), calc(var(--mark-top) - 91px - var(--size-control))) auto 0;
-}
-
-@media (width < 600px) {
-  .needs-you-clear {
-    margin-block-start: var(--space-24);
-  }
 }
 
 .needs-you-clear .needs-you-closed {
@@ -114,13 +105,6 @@
   color: var(--color-text-muted);
   font: var(--typography-caption);
   letter-spacing: var(--typography-caption-letter-spacing);
-}
-
-/* A title is anyone's words, so it is drawn apart from what Bazhen says beside it. */
-.need-task a {
-  color: var(--color-link);
-  font: var(--typography-caption-bold);
-  letter-spacing: var(--typography-caption-bold-letter-spacing);
 }
 
 .need-waited {

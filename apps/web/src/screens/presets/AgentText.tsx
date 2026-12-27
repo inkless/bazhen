@@ -139,7 +139,7 @@ export function AgentText({ id, size }: AgentTextProps) {
       {read.status === "reading" && <p role="status">Reading what it was told…</p>}
       {read.status === "failed" && (
         <ErrorState
-          message={`Couldn't read what it was told. ${failureOf(read.error)}`}
+          message={`Couldn't read what it was told: ${failureOf(read.error)}`}
           onRetry={readAgain}
         />
       )}

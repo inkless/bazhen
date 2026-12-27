@@ -60,7 +60,7 @@ const oneReader = rowReader(ONE, ShellRow);
 
 const UNREADABLE = {
   code: null,
-  message: `This page can't read this shell; Bazhen may be another build. ${ANOTHER_BUILD_STEPS}`,
+  message: `this page can't read it; Bazhen may be another build. ${ANOTHER_BUILD_STEPS}`,
   retryable: false,
 };
 

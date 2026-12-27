@@ -1,5 +1,5 @@
 import { StatusChip } from "@bazhen/web-ui/StatusChip.tsx";
-import { RouteLink } from "../../shell/router.tsx";
+import { PageLink } from "../../shell/PageMessage.tsx";
 import { usePresets } from "../../subjects/presets.ts";
 import { PresetIcon } from "../fleet/PresetIcon.tsx";
 import { failureOf } from "../needs-you/NeedRowView.tsx";
@@ -30,13 +30,12 @@ export function PresetList() {
                 </span>
                 <span className="preset-list-description">{preset.description}</span>
               </span>
-              <RouteLink
+              <PageLink
                 to={{ name: "presets", show: { of: "preset", key: preset.key } }}
-                className="preset-list-read"
                 label={`Read ${preset.title}`}
               >
                 Read
-              </RouteLink>
+              </PageLink>
             </li>
           ))}
         </ul>

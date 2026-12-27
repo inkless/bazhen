@@ -90,7 +90,7 @@ describe("AgentScreen", () => {
     act(() => fake.view(1, agentBody({ card: STARTING })));
     gone("unavailable");
     expect([text(".error-state-message"), heading()]).toEqual([
-      "the daemon can't build this view now",
+      "Couldn't read the agent: the daemon can't build this view now",
       "agent lark-3, starting",
     ]);
   });

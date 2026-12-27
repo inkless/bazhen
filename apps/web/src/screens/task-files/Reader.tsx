@@ -132,7 +132,7 @@ export function Reader(props: ReaderProps) {
           <div className="reader-page">
             {problem !== null && <ErrorState message={problem} />}
             {read.status === "failed" && (
-              <p className="reader-said">{`Can't read the file: ${read.message}`}</p>
+              <p className="reader-said">{`Couldn't read the file: ${read.message}`}</p>
             )}
           </div>
           {frame !== undefined && (

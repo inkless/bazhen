@@ -211,7 +211,7 @@ describe("AgentPanel", () => {
 
   it("says why an agent's own files can't be listed", async () => {
     const { texts } = await withFiles(refusing("/files", [null, "no answer"]));
-    expect(texts(".task-part > p")).toEqual(["Can't list the agent's files: no answer"]);
+    expect(texts(".task-part > p")).toEqual(["Couldn't list the agent's files: no answer"]);
   });
 
   it("names each shell a close would end, by its label if it has no name, leaving out one already closing", () => {
@@ -383,11 +383,11 @@ describe("AgentPanel", () => {
   it("says why its view failed over what it had, and offers nothing of an agent that is gone", () => {
     expect([failing("unavailable"), failing("not_found")]).toEqual([
       [
-        "the daemon can't build this view now",
+        "Couldn't read the agent: the daemon can't build this view now",
         true,
         ["Rename", "Respawn", "Close…", "Agent messages "],
       ],
-      ["what this view shows no longer exists", true, ["Agent messages "]],
+      ["Couldn't read the agent: what this view shows no longer exists", true, ["Agent messages "]],
     ]);
   });
 

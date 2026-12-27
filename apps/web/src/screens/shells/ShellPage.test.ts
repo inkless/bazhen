@@ -199,7 +199,7 @@ describe("ShellPage", () => {
   it("says why a shell can't be shown, and not that it is closed", () => {
     const { fake } = page();
     act(() => fake.gone(1, "unavailable"));
-    expect(text()).toContain("the daemon can't build this view now");
+    expect(text()).toContain("Couldn't read the shell: the daemon can't build this view now");
   });
 
   it("still draws the shell under why it can't be read now", () => {

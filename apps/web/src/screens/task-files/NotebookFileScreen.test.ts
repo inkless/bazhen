@@ -246,7 +246,7 @@ describe("NotebookFileScreen", () => {
     expect(said).toEqual([
       ["It is neither text nor a kind of picture that can be shown here."],
       ["The file is empty."],
-      ["Can't read the file: someone else could change it"],
+      ["Couldn't read the file: someone else could change it"],
     ]);
   });
 
@@ -373,6 +373,6 @@ describe("NotebookFileScreen", () => {
     const drawn = [
       ...element.querySelectorAll(".bz-scroll-pane iframe, .bz-scroll-pane [role=alert]"),
     ];
-    expect(drawn.map((one) => one.textContent)).toEqual(["Can't list the files: no answer", ""]);
+    expect(drawn.map((one) => one.textContent)).toEqual(["Couldn't list the files: no answer", ""]);
   });
 });

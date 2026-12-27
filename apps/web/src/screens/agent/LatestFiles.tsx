@@ -39,7 +39,9 @@ export function LatestFiles({ title, level, folder, read, now }: LatestFilesProp
       }
       level={level}
     >
-      {read.status === "failed" && <p>{`Can't list the ${folder.of}'s files: ${read.message}`}</p>}
+      {read.status === "failed" && (
+        <p>{`Couldn't list the ${folder.of}'s files: ${read.message}`}</p>
+      )}
       {latest.length > 0 && (
         <ul className="task-rows">
           {latest.map((file) => (

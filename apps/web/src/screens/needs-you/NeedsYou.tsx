@@ -96,7 +96,9 @@ export function NeedsYouScreen({ now, link }: { now?: number; link?: string }) {
       )}
       <ScrollPane label="Open and closed needs">
         <div className="needs-you-body">
-          {needs.status === "error" && <ErrorState message={needs.error.message} />}
+          {needs.status === "error" && (
+            <ErrorState message={`Couldn't read what needs you: ${needs.error.message}`} />
+          )}
           {shown === undefined || drawn === undefined || !isKnown ? (
             needs.status !== "error" && <Skeleton label="Loading what needs you" />
           ) : (

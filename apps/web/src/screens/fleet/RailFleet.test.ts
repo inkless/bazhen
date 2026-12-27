@@ -180,9 +180,9 @@ describe("RailFleet", () => {
     const { fake, sub, element } = rail();
     act(() => fake.gone(sub("agents"), "unknown_view"));
     expect([
-      element.querySelector("[role=alert]") === null,
+      element.querySelector("[role=alert]")?.textContent,
       element.querySelector(".fleet-list"),
-    ]).toEqual([false, null]);
+    ]).toEqual([expect.stringMatching(/^Couldn't read the fleet: ./), null]);
   });
 
   it("renames an agent in its line's place on F2, saying beside the field why a name is refused", async () => {
