@@ -28,6 +28,10 @@ const UP: Duration = Duration::from_secs(90);
 /// Longer than a server takes to end once its screen has.
 const GONE: Duration = Duration::from_secs(20);
 
+/// How opencode's screen draws the name of the model's provider, once it has read its settings.
+/// Until then what is typed is lost, or goes to a model of opencode's own choice for good.
+const READY: &str = "mFake\u{1b}";
+
 const CTRL_C: u8 = 0x03;
 
 /// The variable that marks what one screen started, down to its server.
@@ -145,9 +149,11 @@ impl Screen {
         String::from_utf8_lossy(&drawn).into_owned()
     }
 
-    /// Types `text` and Enter, as often as it takes until `done`: keys typed before the screen
-    /// reads them are lost.
+    /// Types `text` and Enter once the screen is ready, as often as it takes until `done`.
     fn ask(&mut self, text: &str, mut done: impl FnMut() -> bool) -> Res<()> {
+        if !within(UP, || self.drew().contains(READY)) {
+            return Err(format!("{} was never ready; it drew:\n{}", self.mark, self.drew()).into());
+        }
         let started = Instant::now();
         while started.elapsed() < UP {
             self.keys.write_all(text.as_bytes())?;
