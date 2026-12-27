@@ -42,8 +42,16 @@ export function nameOf(folder: NotebookFolder): string {
   return id === null ? name : `${id} ${name}`;
 }
 
-/** A file of the notebook as it is found by name: its place there, its path in its folder, and whose that is. */
-export type NamedFile = { readonly place: string; readonly path: string; readonly folder: string };
+/**
+ * A file of the notebook as it is found by name: its place there, its path in its folder, whose that
+ * is, and the short id of the task whose it is, if it is one's.
+ */
+export type NamedFile = {
+  readonly place: string;
+  readonly path: string;
+  readonly folder: string;
+  readonly task: string | null;
+};
 
 /** The files of `folders`, the newest first, and after them those that hold old versions of another. */
 export const byAge = (folders: readonly NotebookFolder[], now: number): readonly NamedFile[] =>
@@ -52,7 +60,8 @@ export const byAge = (folders: readonly NotebookFolder[], now: number): readonly
       const { project, files } = folder;
       const name = nameOf(folder);
       const of = [project ?? "No project", ...(name === project ? [] : [name])].join(" · ");
-      return files.map((file) => ({ file, of, at: writtenAt(file, now) }));
+      const task = folder.task?.shortId ?? null;
+      return files.map((file) => ({ file, of, task, at: writtenAt(file, now) }));
     })
     .toSorted((a, b) => Number(a.file.kept) - Number(b.file.kept) || laterFirst(a.at, b.at))
-    .map(({ file, of }) => ({ place: placeOf(file), path: file.path, folder: of }));
+    .map(({ file, of, task }) => ({ place: placeOf(file), path: file.path, folder: of, task }));

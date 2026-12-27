@@ -4,6 +4,7 @@ import type { PaletteScope } from "@bazhen/web-ui/palette-scope.ts";
 import { APP_KEY_TABLE, type AppAction, chordFor, isProjectAction } from "../keys/table.ts";
 import { saidAgent } from "../../subjects/agent-name.tsx";
 import type { NamedFile } from "../../subjects/notebook.ts";
+import { type Fit, placedBy, plain } from "../../subjects/place.ts";
 import { type NamedTask, taskName } from "../../subjects/tasks.ts";
 import { type Route, taskRoute } from "../routes.ts";
 
@@ -116,11 +117,26 @@ function agentItems(sources: GoToSources, query: string): PaletteItem[] {
   });
 }
 
-/** The tasks found, the one whose short id is all that was typed first: Enter opens the first. */
+/** Whether a short id is all that was typed, with its dash or without. */
+const isTypedId = (query: string) => {
+  const typed = plain(query.trim());
+  return (shortId: string | null) => shortId !== null && plain(shortId) === typed;
+};
+
+/**
+ * The tasks found, the one whose short id is all that was typed first: Enter opens the first. Those
+ * found only by a short id typed without its dash are last.
+ */
 function taskItems(sources: GoToSources, query: string): PaletteItem[] {
   const hit = holds(query);
-  const typed = isTyped(query);
-  const found = sources.tasks.filter((task) => hit(taskName(task)));
+  const typed = isTypedId(query);
+  const start = plain(query.trim());
+  const named = sources.tasks.filter((task) => hit(taskName(task)));
+  const others = sources.tasks.filter(
+    (task) =>
+      task.shortId !== null && plain(task.shortId).startsWith(start) && !named.includes(task),
+  );
+  const found = [...named, ...others];
   return firstOf(found, ({ shortId }) => typed(shortId)).map(({ id, shortId, title }) => ({
     id: `task:${shortId ?? id}`,
     label: shortId ?? title,
@@ -128,12 +144,32 @@ function taskItems(sources: GoToSources, query: string): PaletteItem[] {
   }));
 }
 
-/** The files found by their name or their folder's inside it, not by whose folder it is. */
-function fileItems(sources: GoToSources, query: string): PaletteItem[] {
+/** The files found, and whether what is typed is the place of the first. */
+type FoundFiles = { readonly items: readonly PaletteItem[]; readonly isPlace: boolean };
+
+/**
+ * The files found by their path in their folder, and then those found by whose folder it is as well,
+ * the best fit first. The one whose place is typed whole is the first of all.
+ */
+function filesFound(sources: GoToSources, query: string): FoundFiles {
   const hit = holds(query);
-  return sources.files
-    .filter(({ path }) => hit(path))
-    .map(({ place, path, folder }) => ({ id: `file:${place}`, label: path, detail: folder }));
+  const fits = placedBy(query);
+  const own: NamedFile[] = [];
+  const placed: Readonly<Record<Fit, NamedFile[]>> = { 0: [], 1: [], 2: [], 3: [] };
+  for (const file of sources.files) {
+    const fit = fits(file);
+    if (fit !== 0 && hit(file.path)) own.push(file);
+    else if (fit !== undefined) placed[fit].push(file);
+  }
+  const found = [...placed[0], ...own, ...placed[1], ...placed[2], ...placed[3]];
+  return {
+    items: found.map(({ place, path, folder }) => ({
+      id: `file:${place}`,
+      label: path,
+      detail: folder,
+    })),
+    isPlace: placed[0].length > 0,
+  };
 }
 
 function shellItems(sources: GoToSources, query: string): PaletteItem[] {
@@ -190,7 +226,7 @@ const group = (id: string, label: string, items: readonly PaletteItem[]): Palett
 /**
  * What Go to shows for `query` in `scope`. With nothing typed and no scope, the first few actions
  * and then the agents; projects, tasks, shells and files only once something is typed, or in their scope.
- * A task whose short id is all that was typed comes before everything else.
+ * A task whose short id is all that was typed comes before everything else, as does a file whose place is.
  */
 export function goToResults(
   sources: GoToSources,
@@ -205,10 +241,11 @@ export function goToResults(
     "Task",
     found.slice(0, scope === undefined ? TASKS_AMONG : TASKS_SCOPED),
   );
+  const { items: named, isPlace } = filesFound(sources, query);
   const files = group(
     "files",
     "File",
-    fileItems(sources, query).slice(0, scope === undefined ? FILES_AMONG : FILES_SCOPED),
+    named.slice(0, scope === undefined ? FILES_AMONG : FILES_SCOPED),
   );
   const shells = group("shells", "Shell", shellItems(sources, query));
   const actions = group("actions", "Action", actionItems(sources, query));
@@ -217,9 +254,12 @@ export function goToResults(
   if (query.trim() === "") {
     return [group("actions", "Action", actions.items.slice(0, FIRST_ACTIONS)), agents];
   }
-  const typed = isTyped(query);
+  const typed = isTypedId(query);
   const isTask = sources.tasks.some(({ shortId }) => typed(shortId));
-  return firstOf([projects, agents, tasks, shells, files, actions], (g) => isTask && g === tasks);
+  return firstOf(
+    [projects, agents, tasks, shells, files, actions],
+    (g) => (isTask && g === tasks) || (isPlace && g === files),
+  );
 }
 
 /** What picking an item does: an action, as its key does it, a move, a switch, or an agent's shell. */

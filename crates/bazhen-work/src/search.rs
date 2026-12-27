@@ -4,6 +4,7 @@
 
 mod files;
 mod page;
+mod place;
 mod rank;
 mod store;
 mod words;
@@ -100,8 +101,8 @@ pub struct SearchCounts {
     pub file_name: u64,
 }
 
-/// Where the words were found, the best place first: they are the task's number or its short id; or in
-/// its name, or some there and the others in one file's name; in one heading; in one line, or a
+/// Where the words were found, the best place first: they are the task's number, its short id, or where
+/// it or one of its files is, as `LK-214/plan.md`; or in its name, or some there and the others in one file's name; in one heading; in one line, or a
 /// paragraph of notes; on one page, but in no one line; or only in a file's name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -142,6 +143,9 @@ pub struct SearchResult {
     pub places: u64,
     /// How many files have them all.
     pub pages: u64,
+    /// How many files fit as the one of `hit` does, that one too, where it was found by its name or by
+    /// where it is, and not for what it says; else 0.
+    pub named: u64,
     /// Its newest files, where no words were asked for; the newest alone, for a folder of no task that
     /// was found by its name.
     #[cfg_attr(feature = "schema", schemars(length(max = SEARCH_FILES_SHOWN)))]
@@ -316,6 +320,8 @@ pub enum FileKind {
 /// What is searched for, as the query asks for it.
 struct Wanted {
     words: words::Asked,
+    /// The words as a place in the notebook, where they can be one.
+    written: Option<place::Written>,
     project: Option<String>,
     /// Whether only tasks are, each by the time its row in a list shows.
     tasks: bool,
@@ -340,6 +346,7 @@ impl Wanted {
         let after = asked.after.as_deref().map(serde_json::from_str);
         Some(Self {
             words: words::Asked::of(&asked.find),
+            written: place::Written::of(asked.find.trim()),
             project: asked.project,
             tasks: asked.of.is_some(),
             state: asked.state,
