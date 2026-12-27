@@ -14,6 +14,12 @@
   container-name: none;
 }
 
+/* In the file's place while it loads, or when it isn't there. */
+.agent-file > :is(.skeleton, .error-state, .empty-state) {
+  box-sizing: border-box;
+  padding-inline: var(--space-16);
+}
+
 /* As large as the task's title there. */
 .agent-file .reader-title h1 {
   font: var(--typography-title);

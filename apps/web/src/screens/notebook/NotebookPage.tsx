@@ -63,7 +63,11 @@ export function NotebookPage({
           onSelect={(id) => pick(pickedBy(id))}
         />
       }
-      search={{ label: "Find a file by name", value: query, onChange: find }}
+      search={
+        notebook === undefined
+          ? "later"
+          : { label: "Find a file by name", value: query, onChange: find }
+      }
     >
       {children}
       {isNone && (

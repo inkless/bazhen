@@ -9,8 +9,8 @@ export type ListPageProps = Omit<ComponentProps<"section">, "title"> & {
   sections: string;
   /** Beside the title: which of it is shown. */
   choice?: ReactNode;
-  /** A box at the end of the head that finds something on the page. */
-  search?: Pick<SearchFieldProps, "label" | "value" | "onChange">;
+  /** A box at the end of the head that finds something on the page; its room alone until there is something to find. */
+  search?: Pick<SearchFieldProps, "label" | "value" | "onChange"> | "later";
 };
 
 /** A page of lists: its title and choices in a head, and its sections under it. */
@@ -21,7 +21,11 @@ export function ListPage({ title, sections, choice, search, children, ...rest }:
       <header className="list-page-head">
         <h1 id={id}>{title}</h1>
         {choice}
-        {search && <SearchField {...search} hideLabel placeholder={search.label} />}
+        {search === "later" ? (
+          <div className="list-page-search-room" />
+        ) : (
+          search && <SearchField {...search} hideLabel placeholder={search.label} />
+        )}
       </header>
       <ScrollPane label={sections}>
         <div className="list-page-body">{children}</div>

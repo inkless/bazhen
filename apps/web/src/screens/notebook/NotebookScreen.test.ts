@@ -126,10 +126,11 @@ describe("NotebookScreen", () => {
     expect(names()).toEqual(["Try the new model", "Compare two laptops"]);
   });
 
-  it("shows no folder until it knows which project the person is in", async () => {
+  it("shows its title alone until it knows which project the person is in", async () => {
     for (const unread of [{ fleet: null }, { projects: null }]) {
       const { names, texts } = await open(unread);
-      expect([names(), texts(".empty-state-title")]).toEqual([[], []]);
+      expect([texts("h1"), names(), texts(".empty-state-title")]).toEqual([["Notebook"], [], []]);
+      expect(document.querySelector("input")).toBeNull();
       unmount();
     }
   });

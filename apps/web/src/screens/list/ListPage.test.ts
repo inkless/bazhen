@@ -46,4 +46,11 @@ describe("ListPage", () => {
       "sync",
     ]);
   });
+
+  it("keeps the field's room while there is nothing to find yet", () => {
+    const page = { title: "Tasks", sections: "Lists", search: "later" } as const;
+    const { element } = draw(createElement(ListPage, page));
+    expect(element.querySelector("input")).toBeNull();
+    expect(element.querySelector(".list-page-head > .list-page-search-room")).not.toBeNull();
+  });
 });
