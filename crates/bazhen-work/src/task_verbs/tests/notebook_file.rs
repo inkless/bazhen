@@ -142,6 +142,24 @@ fn finds_a_file_in_its_task_s_folder_of_now_unless_one_is_still_at_its_path() {
 }
 
 #[test]
+fn finds_a_file_whose_task_got_a_project_in_the_folder_it_had_before_until_that_is_moved() {
+    let f = fixture();
+    let task = given(&f);
+    let folder = notebook(&f).join("projects/repo/tasks/T-1");
+    std::fs::remove_dir(folder).unwrap();
+    write(&f, "tasks/T-1/sub/plan.md");
+    assert_eq!(f.detail(&task).project.as_deref(), Some("repo"));
+    assert_eq!(
+        [
+            "projects/repo/tasks/T-1/sub/plan.md",
+            "tasks/T-1/sub/plan.md"
+        ]
+        .map(|path| read(&f, path).1["address"].take()),
+        ["tasks/T-1/sub/plan.md"; 2]
+    );
+}
+
+#[test]
 fn says_no_such_file_alike_of_one_missing_one_outside_a_link_and_a_folder() {
     let f = fixture();
     write(&f, "notes/plan.md");

@@ -722,7 +722,8 @@ lives in `$XDG_RUNTIME_DIR/bazhen` on Linux and `$TMPDIR/bazhen` on macOS, mode 
 (`~/.local/share/bazhen/notebook`); an agent may read and write in its project's folder there,
 `projects/<name>/`. Each task has a folder of its own, made when an agent is first given it, for its
 plan and notes: `projects/<name>/tasks/<ID>/`, as `tasks/LK-214/`, or `tasks/<ID>/` in the notebook
-for a task in no project. `bazhen tasks show <task>` prints its path.
+for a task in no project, whose folder moves to a project's once an agent of that project takes the
+task. `bazhen tasks show <task>` prints its path.
 `BAZHEN_PORT` overrides the daemon's port.
 `BAZHEN_WEB_PORT` names the web dev server's port, whose pages may act: the daemon admits their
 loopback origins (`http://127.0.0.1:<port>`, `http://localhost:<port>`) only when it is set, and

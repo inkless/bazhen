@@ -23,7 +23,7 @@ use std::sync::{Arc, OnceLock};
 use axum::Router;
 use axum::response::Response;
 use axum::routing::MethodRouter;
-use bazhen_fs_trust::folder_beneath;
+use bazhen_fs_trust::{folder_beneath, rename_beneath};
 use bazhen_harness::Harnesses;
 use bazhen_protocol::agents::LaunchAgentRequest;
 use bazhen_protocol::agents::StateSnapshot;
@@ -602,6 +602,34 @@ impl Folders {
         let folder = of(&served.canonicalize().ok()?, project).join(below);
         let same = folder.is_dir() && folder.canonicalize().ok()? == folder;
         folder.into_os_string().into_string().ok().filter(|_| same)
+    }
+
+    /// Moves the folder [`Folders::make`] would make for `from` to the one it would make for `to`, each a
+    /// project and the path below its agents' folder, and answers where it then is; none where no layer
+    /// gives agents a folder. It replaces nothing and follows no link. It writes to the disk, so never
+    /// call it on the async threads.
+    ///
+    /// # Errors
+    ///
+    /// Why it can't be moved, as anything already at `to`: it is then still where it was.
+    pub fn rename(
+        &self,
+        from: (&str, &Path),
+        to: (&str, &Path),
+    ) -> std::io::Result<Option<String>> {
+        let Some(FoldersOf { of, served, .. }) = &self.0 else {
+            return Ok(None);
+        };
+        let (project, below) = to;
+        let (Some(beside), Some(name)) = (below.parent(), below.file_name()) else {
+            return Err(std::io::ErrorKind::InvalidInput.into());
+        };
+        let folder = Path::new(&made(*of, served, project, beside)?).join(name);
+        let folder = folder.into_os_string().into_string();
+        let folder = folder.map_err(|_| std::io::Error::other("its path isn't UTF-8"))?;
+        let path = |(project, below): (&str, &Path)| of(Path::new(""), project).join(below);
+        rename_beneath(&served.canonicalize()?, &path(from), &path(to))?;
+        Ok(Some(folder))
     }
 
     /// The files in the folder [`Folders::make`] would make, those named in `first` before any

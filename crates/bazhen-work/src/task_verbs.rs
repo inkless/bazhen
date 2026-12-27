@@ -10,7 +10,7 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use bazhen_core::presets::PresetBook;
-use bazhen_core::task::{Refusal, TaskRefused, check_finish, check_grant};
+use bazhen_core::task::{Refusal, TaskRefused, TaskView, check_finish, check_grant};
 use bazhen_daemon::layer::{
     AppendError, Caller, Folders, LabelError, LayerTx, OnceError, PathId, Refused, RouteCore,
     Routes, Unavailable, Undelivered, fail, internal,
@@ -36,7 +36,7 @@ use crate::store::short_ids::task_named;
 use crate::store::task_events::project_given;
 use crate::store::task_reads::{TaskReadError, TaskReads};
 use crate::store::task_verbs::{NewGrant, NewNote, TaskVerbError, finish_task, grant, note_task};
-use crate::store::tasks::{CreateTaskError, NewTask, create_task, open};
+use crate::store::tasks::{CreateTaskError, NewTask, agent_project, create_task, open};
 use crate::task_mail::{
     Agent, CANCELLED_WITH_PARENT, Opened, Who, assigned_mail, cancelled_mail, finished_mail,
     hearer_told, opened_mail, start_command,
@@ -195,10 +195,23 @@ fn no_task(id: &str) -> Response {
     )
 }
 
-/// The project `task` is in, empty for none, and where its folder is below that of its agents.
-pub(crate) fn place_of(task: &TaskDetail) -> (&str, PathBuf) {
+/// The project `task` is in, empty for none, and where its folder belongs below that of its agents.
+/// [`place_now`] says where it is.
+fn place_of(task: &TaskDetail) -> (&str, PathBuf) {
     let project = task.project.as_deref().unwrap_or_default();
     let below = of_task(project, &called(task.short_id.as_ref(), &task.id));
+    (project, below)
+}
+
+/// Where `task`'s folder is, as [`place_of`] says where it belongs. A task given its project after it
+/// had a folder has it where the tasks in no project have theirs, until an agent of the project takes
+/// it. It reads the disk, so never call it on the async threads.
+pub(crate) fn place_now<'t>(folders: &Folders, task: &'t TaskDetail) -> (&'t str, PathBuf) {
+    let (project, below) = place_of(task);
+    let before = of_task("", &called(task.short_id.as_ref(), &task.id));
+    if folders.there(project, &below).is_none() && folders.there("", &before).is_some() {
+        return ("", before);
+    }
     (project, below)
 }
 
@@ -210,7 +223,7 @@ fn task_shown(
 ) -> Result<Option<TaskDetail>, TaskReadError> {
     let mut detail = TaskReads(gated).task_detail(task)?;
     if let Some(task) = &mut detail {
-        let (project, below) = place_of(task);
+        let (project, below) = place_now(folders, task);
         task.folder = folders.there(project, &below);
     }
     Ok(detail)
@@ -263,7 +276,7 @@ pub(crate) async fn files(State(core): State<RouteCore>, PathId(id): PathId) -> 
     let folders = core.folders();
     let listed = core
         .blocking(move || {
-            let (project, below) = place_of(&task);
+            let (project, below) = place_now(&folders, &task);
             folders.files(project, &below, &TOLD)
         })
         .await;
@@ -823,9 +836,10 @@ pub(crate) fn named_agent_rule(key: &str) -> String {
 }
 
 impl Grant<'_> {
-    /// Makes the task's folder and grants the preset, then mails the brief, last, so a refused send
-    /// leaves nothing recorded. The brief is written before the grant, so it says whether another
-    /// agent was on the task before.
+    /// Makes the task's folder, or moves the one it had before it got its project, and grants the
+    /// preset, then mails the brief, last, so a refused send leaves nothing recorded and the folder
+    /// where it was. The brief is written before the grant, so it says whether another agent was on the
+    /// task before.
     pub(crate) fn record(&self, tx: &LayerTx<'_>) -> Result<Granted, Granting> {
         let agent = self.agent;
         let reads = TaskReads(tx);
@@ -835,18 +849,69 @@ impl Grant<'_> {
         let author = reads.brief_author(self.task)?;
         let by = (self.caller, author.as_ref());
         check_grant(&view, agent)?;
-        let project = project_given(tx, self.task, agent)?.unwrap_or_default();
-        let called = called(detail.short_id.as_ref(), &detail.id);
-        detail.folder = self
-            .folders
-            .make(&project, &of_task(&project, &called))
-            .map_err(|err| {
-                Granting::Refused(TaskRefused {
-                    refusal: Refusal::Conflict,
-                    message: format!("task {called}'s folder can't be made: {err}"),
-                })
-            })?;
-        let body = brief_of(tx, &detail, self.preset, by, self.reopening)?;
+        detail.project = project_given(tx, self.task, agent)?;
+        let moved = self.settle_folder(tx, &view, &mut detail)?;
+        let granted = self.give(tx, &detail, by);
+        if let (Err(_), Some(from)) = (&granted, moved) {
+            let (project, below) = place_of(&detail);
+            if let Err(err) = self.folders.rename((project, &below), ("", &from)) {
+                tracing::warn!(
+                    "bazhen: the folder of {} wasn't moved back to that of the tasks in no \
+                     project: {err}",
+                    self.task
+                );
+            }
+        }
+        granted
+    }
+
+    /// Makes `detail`'s folder where it isn't there and sets its path. One it had in no project is first
+    /// moved to its project's, unless another agent is on the task, who was told where it is, or this
+    /// one is outside the project, and may not write there; then the path it had below the folder of
+    /// the tasks in no project is answered.
+    fn settle_folder(
+        &self,
+        tx: &LayerTx<'_>,
+        view: &TaskView,
+        detail: &mut TaskDetail,
+    ) -> Result<Option<PathBuf>, Granting> {
+        let to = place_of(detail);
+        let (project, below) = place_now(self.folders, detail);
+        let moves = (project, &below) != (to.0, &to.1)
+            && view.active.is_empty()
+            && agent_project(tx, self.agent.as_str())? == detail.project;
+        if moves {
+            match self.folders.rename((project, &below), (to.0, &to.1)) {
+                Ok(folder) => {
+                    detail.folder = folder;
+                    return Ok(Some(below));
+                }
+                Err(err) => tracing::warn!(
+                    "bazhen: the folder of {} stays in that of the tasks in no project: {err}",
+                    self.task
+                ),
+            }
+        }
+        detail.folder = self.folders.make(project, &below).map_err(|err| {
+            let called = called(detail.short_id.as_ref(), &detail.id);
+            Granting::Refused(TaskRefused {
+                refusal: Refusal::Conflict,
+                message: format!("task {called}'s folder can't be made: {err}"),
+            })
+        })?;
+        Ok(None)
+    }
+
+    /// Grants the preset and mails `detail`, its folder set, as the brief, `by` its caller and its
+    /// brief's author.
+    fn give(
+        &self,
+        tx: &LayerTx<'_>,
+        detail: &TaskDetail,
+        by: (Option<&AgentId>, Option<&AgentId>),
+    ) -> Result<Granted, Granting> {
+        let agent = self.agent;
+        let body = brief_of(tx, detail, self.preset, by, self.reopening)?;
         let (assignment_id, granted) = grant(
             tx,
             &NewGrant {

@@ -70,6 +70,172 @@ fn gives_the_next_agent_on_a_task_the_folder_with_what_the_last_one_left_there()
     assert_eq!(std::fs::read_to_string(plan).unwrap(), "The plan");
 }
 
+/// The paths `GET /v1/tasks/:id/files` lists to the human for `task`.
+fn files_of(f: &Fixture, task: &str) -> Vec<String> {
+    let path = format!("/v1/tasks/{task}/files");
+    let (status, listed) = send(f, &router(f, true), "GET", &path, None);
+    assert_eq!(status, 200, "{listed}");
+    let files = listed["files"].as_array().unwrap();
+    let path = |file: &Value| file["path"].as_str().unwrap().to_owned();
+    files.iter().map(path).collect()
+}
+
+/// Gives `task` to `agent` as a worker, and answers the folder the agent is told.
+fn give(f: &Fixture, task: &str, agent: &AgentId) -> PathBuf {
+    let key = format!("{task}-{agent}");
+    let given = assign_as(f, None, task, &key, agent.as_str(), "worker");
+    assert_eq!(given.0, 200, "{}", given.1);
+    PathBuf::from(named_last(f).unwrap().rsplit(": ").next().unwrap())
+}
+
+/// A task in no project, T-1, and its subtask, T-2, each with a `plan.md` that names it, and the agent
+/// in no project that wrote both and is still on them.
+fn written_in_no_project(f: &Fixture) -> ([String; 2], AgentId) {
+    let alone = f.launched_alone("alone");
+    let task = made(f, "c1", "b");
+    let sub = create_as(f, None, &under("c2", &task)).1["taskId"].take();
+    let tasks = [task, sub.as_str().unwrap().to_owned()];
+    for (task, name) in tasks.iter().zip(["T-1", "T-2"]) {
+        std::fs::write(give(f, task, &alone).join("plan.md"), name).unwrap();
+    }
+    (tasks, alone)
+}
+
+/// What the `plan.md` at each of `below` in the notebook says, empty where none is there.
+fn plans<const N: usize>(f: &Fixture, below: [&str; N]) -> [String; N] {
+    below.map(|below| {
+        let plan = notebook(f).join(below).join("plan.md");
+        std::fs::read_to_string(plan).unwrap_or_default()
+    })
+}
+
+#[test]
+fn keeps_what_was_written_for_a_task_in_no_project_once_an_agent_of_one_takes_it() {
+    let f = fixture();
+    let ([task, sub], alone) = written_in_no_project(&f);
+    let before = [&task, &sub].map(|task| files_of(&f, task));
+    close(&f, &alone);
+    let told = give(&f, &task, &f.to);
+    assert_eq!(f.detail(&sub).project.as_deref(), Some("repo"));
+    assert_eq!(
+        (
+            before,
+            [&task, &sub].map(|task| files_of(&f, task)),
+            std::fs::read_to_string(told.join("plan.md")).ok(),
+        ),
+        (
+            [["plan.md"]; 2].map(|files| files.map(str::to_owned).to_vec()),
+            [["plan.md"]; 2].map(|files| files.map(str::to_owned).to_vec()),
+            Some("T-1".to_owned()),
+        )
+    );
+}
+
+#[test]
+fn moves_a_task_s_folder_to_its_project_s_as_an_agent_of_it_takes_the_task_each_subtask_s_later() {
+    let f = fixture();
+    let ([task, sub], alone) = written_in_no_project(&f);
+    close(&f, &alone);
+    let folders = ["tasks/T-1", "projects/repo/tasks/T-1", "tasks/T-2"];
+    let moved = "projects/repo/tasks/T-2";
+    let shown = |task: &str| f.detail(task).folder.map(PathBuf::from);
+    assert_eq!(give(&f, &task, &f.to), notebook(&f).join(folders[1]));
+    assert_eq!(plans(&f, folders), ["", "T-1", "T-2"]);
+    assert_eq!(
+        [shown(&task), shown(&sub)],
+        [folders[1], folders[2]].map(|below| Some(notebook(&f).join(below)))
+    );
+    assert_eq!(give(&f, &sub, &f.peer), notebook(&f).join(moved));
+    assert_eq!(plans(&f, [folders[2], moved]), ["", "T-2"]);
+    assert_eq!(shown(&sub), Some(notebook(&f).join(moved)));
+}
+
+#[test]
+fn leaves_a_task_s_folder_where_it_is_and_tells_that_one_while_another_agent_is_on_the_task() {
+    let f = fixture();
+    let ([task, _], _) = written_in_no_project(&f);
+    let folders = ["tasks/T-1", "projects/repo/tasks/T-1"];
+    assert_eq!(give(&f, &task, &f.to), notebook(&f).join(folders[0]));
+    assert_eq!(f.detail(&task).project.as_deref(), Some("repo"));
+    assert_eq!(plans(&f, folders), ["T-1", ""]);
+}
+
+#[test]
+fn leaves_a_task_s_folder_where_it_is_when_the_agent_given_it_is_outside_its_project() {
+    let f = fixture();
+    let ([task, sub], alone) = written_in_no_project(&f);
+    close(&f, &alone);
+    give(&f, &task, &f.to);
+    let folders = ["tasks/T-2", "projects/repo/tasks/T-2"];
+    let other = f.launched_alone("other");
+    assert_eq!(give(&f, &sub, &other), notebook(&f).join(folders[0]));
+    assert_eq!(f.detail(&sub).project.as_deref(), Some("repo"));
+    assert_eq!(plans(&f, folders), ["T-2", ""]);
+}
+
+#[test]
+fn replaces_nothing_in_the_way_of_a_task_s_folder_and_tells_the_agent_the_one_it_has() {
+    for link in [false, true] {
+        let f = fixture();
+        let ([task, _], alone) = written_in_no_project(&f);
+        close(&f, &alone);
+        let beyond = f.config().parent().unwrap().join("beyond");
+        std::fs::create_dir_all(&beyond).unwrap();
+        let place = notebook(&f).join("projects/repo/tasks/T-1");
+        std::fs::create_dir_all(place.parent().unwrap()).unwrap();
+        if link {
+            symlink(&beyond, &place).unwrap();
+        } else {
+            std::fs::write(&place, "theirs").unwrap();
+        }
+        assert_eq!(give(&f, &task, &f.to), notebook(&f).join("tasks/T-1"));
+        assert_eq!(plans(&f, ["tasks/T-1"]), ["T-1"]);
+        assert_eq!(files_of(&f, &task), ["plan.md"]);
+        assert_eq!(
+            (
+                std::fs::read_link(&place).ok(),
+                std::fs::read_to_string(&place).ok(),
+                std::fs::read_dir(&beyond).unwrap().count(),
+            ),
+            if link {
+                (Some(beyond), None, 0)
+            } else {
+                (None, Some("theirs".to_owned()), 0)
+            }
+        );
+    }
+}
+
+#[test]
+fn moves_no_link_left_in_the_place_of_a_task_s_folder_and_makes_the_project_s_own() {
+    let f = fixture();
+    let ([task, _], alone) = written_in_no_project(&f);
+    close(&f, &alone);
+    let (folder, beyond) = (notebook(&f).join("tasks/T-1"), notebook(&f).join("beyond"));
+    std::fs::rename(&folder, &beyond).unwrap();
+    symlink(&beyond, &folder).unwrap();
+    let told = give(&f, &task, &f.to);
+    assert_eq!(told, notebook(&f).join("projects/repo/tasks/T-1"));
+    assert_eq!(std::fs::read_link(&folder).ok(), Some(beyond));
+    assert_eq!(std::fs::read_dir(&told).unwrap().count(), 0);
+    assert_eq!(plans(&f, ["beyond"]), ["T-1"]);
+}
+
+#[test]
+fn moves_a_task_s_folder_back_when_the_agent_can_t_be_given_the_task() {
+    let f = fixture();
+    let ([task, _], alone) = written_in_no_project(&f);
+    close(&f, &alone);
+    close(&f, &f.peer);
+    let before = granted(&f);
+    let answer = assign_as(&f, None, &task, "a", f.peer.as_str(), "worker");
+    assert_ne!(answer.0, 200, "{}", answer.1);
+    assert_eq!((granted(&f), f.detail(&task).project), (before, None));
+    let folders = ["tasks/T-1", "projects/repo/tasks/T-1"];
+    assert_eq!(plans(&f, folders), ["T-1", ""]);
+    assert_eq!(files_of(&f, &task), ["plan.md"]);
+}
+
 #[test]
 fn shows_a_task_no_folder_once_a_link_is_in_its_place() {
     let f = fixture();

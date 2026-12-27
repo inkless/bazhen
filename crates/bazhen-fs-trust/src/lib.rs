@@ -249,6 +249,32 @@ pub fn put_beneath(
     written
 }
 
+/// Renames the folder at `from` to `to`, each plain names under the folder `root` and in a folder
+/// that is there, reached as `open_beneath` reaches one: no link is followed, and nothing at `to` is
+/// replaced.
+///
+/// # Errors
+///
+/// As `open_beneath`'s, `ENOTDIR` for a file at `from`, `AlreadyExists` for anything at `to`, a link
+/// too, and `InvalidInput` for a path in no folder below `root`; otherwise the rename's own error, as
+/// for a disk that can't rename without replacing. Nothing is renamed then.
+pub fn rename_beneath(root: &Path, from: &Path, to: &Path) -> io::Result<()> {
+    use rustix::fs::{RenameFlags, renameat_with};
+    plain(from)?;
+    plain(to)?;
+    let (Some(from_in), Some(from_name), Some(to_in), Some(to_name)) =
+        (from.parent(), from.file_name(), to.parent(), to.file_name())
+    else {
+        return Err(io::ErrorKind::InvalidInput.into());
+    };
+    if !opened(root, from)?.metadata()?.is_dir() {
+        return Err(rustix::io::Errno::NOTDIR.into());
+    }
+    let (from_in, to_in) = (open_beneath(root, from_in)?, open_beneath(root, to_in)?);
+    renameat_with(&from_in, from_name, &to_in, to_name, RenameFlags::NOREPLACE)?;
+    Ok(())
+}
+
 /// Refuses a `below` that is empty or holds anything but plain names.
 fn plain(below: &Path) -> io::Result<()> {
     let mut parts = below.components().peekable();
@@ -746,6 +772,52 @@ mod tests {
             let there = fs::metadata(dir.0.join("a/b/c")).unwrap();
             assert_eq!(made.metadata().unwrap().ino(), there.ino());
         }
+    }
+
+    #[test]
+    fn renames_a_folder_with_all_in_it_only_where_nothing_is_and_no_link_is_on_the_way() {
+        let (dir, away) = (TempDir::new(), TempDir::new());
+        for folder in ["from/mine", "to/there"] {
+            fs::create_dir_all(dir.0.join(folder)).unwrap();
+        }
+        fs::write(dir.0.join("from/mine/plan.md"), "PLAN").unwrap();
+        fs::write(dir.0.join("from/file"), "x").unwrap();
+        fs::create_dir(away.0.join("theirs")).unwrap();
+        std::os::unix::fs::symlink(&away.0, dir.0.join("link")).unwrap();
+        std::os::unix::fs::symlink(away.0.join("gone"), dir.0.join("to/dangling")).unwrap();
+        std::os::unix::fs::symlink(away.0.join("theirs"), dir.0.join("from/led")).unwrap();
+        let rename = |from: &str, to: &str| rename_beneath(&dir.0, Path::new(from), Path::new(to));
+        let kinds = [
+            ("from/mine", "to/there"),
+            ("from/mine", "to/dangling"),
+            ("from/file", "to/new"),
+            ("from/mine", "to/../out"),
+            ("../in", "to/new"),
+            ("from/none", "to/new"),
+        ]
+        .map(|(from, to)| rename(from, to).unwrap_err().kind());
+        assert_eq!(
+            kinds,
+            [
+                io::ErrorKind::AlreadyExists,
+                io::ErrorKind::AlreadyExists,
+                io::ErrorKind::NotADirectory,
+                io::ErrorKind::InvalidInput,
+                io::ErrorKind::InvalidInput,
+                io::ErrorKind::NotFound,
+            ]
+        );
+        for (from, to) in [
+            ("from/mine", "link/new"),
+            ("link/theirs", "to/new"),
+            ("from/led", "to/new"),
+        ] {
+            assert!(rename(from, to).is_err(), "{from} to {to}");
+        }
+        assert_eq!(fs::read_dir(&away.0).unwrap().count(), 1);
+        rename("from/mine", "to/new").unwrap();
+        assert_eq!(fs::read(dir.0.join("to/new/plan.md")).unwrap(), b"PLAN");
+        assert!(!dir.0.join("from/mine").exists());
     }
 
     #[test]
