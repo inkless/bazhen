@@ -194,6 +194,19 @@
   overflow-wrap: anywhere;
 }
 
+.agent-messages-older {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+  padding-block: var(--space-8);
+  border-block-start: var(--stroke-hairline) solid var(--color-border);
+  color: var(--color-text-muted);
+  font: var(--typography-caption);
+  letter-spacing: var(--typography-caption-letter-spacing);
+}
+
 .agent-message-toggle {
   display: flex;
   align-items: flex-start;

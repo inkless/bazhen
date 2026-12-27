@@ -1167,9 +1167,6 @@ export type AgentCard = z.infer<typeof AgentCard>;
 export const AgentListRow = z.object({ activity: ActivityValue.nullable(), contextUsedPercent: z.number().nullable(), harness: HarnessId, headline: AgentListHeadline.nullable(), id: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), label: z.string(), labels: Labels, model: z.string().nullable(), name: z.string(), needsYou: z.boolean(), pinned: z.boolean(), project: z.string(), shells: ShellCount, startOverdueAt: Timestamp.nullable(), startPhase: StartPhase.nullable(), state: AgentState, stateChangedAt: Timestamp });
 export type AgentListRow = z.infer<typeof AgentListRow>;
 
-export const AgentMessagesResponse = z.object({ messages: z.array(AgentMessage) });
-export type AgentMessagesResponse = z.infer<typeof AgentMessagesResponse>;
-
 export const AgentNamesLists = z.object({ agents: z.array(AgentNameRow) });
 export type AgentNamesLists = z.infer<typeof AgentNamesLists>;
 
@@ -1226,6 +1223,9 @@ export type LaunchersResponse = z.infer<typeof LaunchersResponse>;
 
 export const Link = z.object({ address: z.string(), id: z.string().regex(new RegExp("^link_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), labels: z.array(LinkLabel), name: z.string().nullable(), notReadSince: Timestamp.optional() });
 export type Link = z.infer<typeof Link>;
+
+export const ListedMessage = z.discriminatedUnion("went", [z.object({ message: AgentMessage, went: z.literal("mailed") }), z.object({ message: ObservedRow, went: z.literal("observed") })]);
+export type ListedMessage = z.infer<typeof ListedMessage>;
 
 export const NeedRow = z.object({ actions: z.array(AttentionAction), agentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable(), agentLabel: z.string().nullable(), agentShortLabel: z.string().nullable(), answersInTerminal: z.boolean(), closeText: z.string().nullable(), closedAt: Timestamp.nullable(), detail: ApprovalDetail.nullable(), id: z.string(), kind: z.string(), label: z.string(), openedAt: Timestamp, openedEvent: z.number().int().min(0).max(9007199254740991), project: z.string().nullable(), refusesAt: Timestamp.nullable(), reopenable: z.boolean(), source: NeedSource, summary: z.string(), summaryCut: z.boolean(), tone: Tone, unanswered: z.boolean() });
 export type NeedRow = z.infer<typeof NeedRow>;
@@ -1301,6 +1301,9 @@ export type AgentListLists = z.infer<typeof AgentListLists>;
 
 export const AgentLive = z.object({ activity: Activity.nullable(), id: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), listening: z.boolean(), usage: Usage.nullable() });
 export type AgentLive = z.infer<typeof AgentLive>;
+
+export const AgentMessagesResponse = z.object({ count: z.number().int().min(0).max(9007199254740991), messages: z.array(ListedMessage).max(40), next: z.number().int().min(0).max(9007199254740991).nullable() });
+export type AgentMessagesResponse = z.infer<typeof AgentMessagesResponse>;
 
 export const AgentNamesView = z.object({ fields: AgentNamesFields, lists: AgentNamesLists });
 export type AgentNamesView = z.infer<typeof AgentNamesView>;

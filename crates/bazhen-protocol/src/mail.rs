@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::ids::{AgentId, AttentionId, MessageId, ObservedId};
 use crate::mail_events::ApprovalDecision;
 use crate::names::Refused;
+use crate::views::ObservedRow;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -370,12 +371,38 @@ impl fmt::Debug for AgentMessage {
     }
 }
 
-/// `GET /v1/agents/{id}/messages`: the newest messages to and from the agent, oldest first.
+/// The most messages a page of `GET /v1/agents/{id}/messages` has.
+pub const MESSAGES_PAGE: usize = 40;
+
+/// A message an agent sent or was sent, by the way it went.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(
+    remote = "ListedMessage",
+    tag = "went",
+    content = "message",
+    rename_all = "snake_case"
+)]
+pub enum ListedMessage {
+    /// Through the agent's mailbox.
+    Mailed(AgentMessage),
+    /// Through its harness's own channel.
+    Observed(ObservedRow),
+}
+
+/// `GET /v1/agents/{id}/messages`: a page of the messages to and from the agent, whichever way each
+/// went, the newest first. One nobody knows the sender of is left out.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "AgentMessagesResponse")]
 pub struct AgentMessagesResponse {
-    pub messages: Vec<AgentMessage>,
+    #[cfg_attr(feature = "schema", schemars(length(max = MESSAGES_PAGE)))]
+    pub messages: Vec<ListedMessage>,
+    /// How many there are, on this page or not.
+    pub count: u64,
+    /// What `before` takes for the page after this one; null at the end.
+    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<u64>"))]
+    pub next: Option<u64>,
 }
 
 /// A message one agent sent another through its harness's own channel.
@@ -886,6 +913,7 @@ crate::object::objects!(
     Message,
     MessageSender,
     AgentMessage,
+    ListedMessage,
     AgentMessagesResponse,
     ObservedMessage,
     ObservedTextResponse,

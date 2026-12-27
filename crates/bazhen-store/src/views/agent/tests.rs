@@ -649,3 +649,32 @@ fn says_what_a_start_is_doing_in_its_harnesss_words_until_its_terminal_runs() {
     });
     assert_eq!(said, [Some("unpacking it".to_owned()), None, None]);
 }
+
+#[test]
+fn finds_the_messages_before_an_event_by_an_index_from_there_on() {
+    let f = Fixture::new("agent-observed-before");
+    let plan: Vec<String> = f
+        .store
+        .db
+        .prepare(&format!("EXPLAIN QUERY PLAN {}", super::OBSERVED_BEFORE))
+        .unwrap()
+        .query_map((id("agent", 1), 40, 9), |row| row.get(3))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    let mut ways: Vec<_> = plan
+        .iter()
+        .filter(|step| step.contains("observed_messages"))
+        .collect();
+    ways.sort_unstable();
+    assert_eq!(
+        ways,
+        [
+            "SEARCH observed_messages USING INDEX observed_messages_from \
+             (from_agent_id=? AND created_event_id<?)",
+            "SEARCH observed_messages USING INDEX observed_messages_to \
+             (to_agent_id=? AND created_event_id<?)",
+        ],
+        "{plan:?}"
+    );
+}

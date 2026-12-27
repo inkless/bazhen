@@ -9,7 +9,7 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use bazhen_protocol::agents::{ActivityValue, AgentState, LaunchAgentResponse};
-use bazhen_protocol::mail::{AgentMessage, AgentMessagesResponse, MailboxState, MessageSender};
+use bazhen_protocol::mail::{AgentMessage, MailboxState, MessageSender};
 use bazhen_testkit::fake_anthropic::FakeAnthropic;
 use bazhen_testkit::fake_responses::FakeResponses;
 use serde_json::{Value, json};
@@ -137,10 +137,9 @@ fn sending(from: &Member, to: &Member, text: &str) -> String {
 
 /// Every message `to` was sent that says `text`.
 fn received(daemon: &Daemon, to: &Member, text: &str) -> Res<Vec<AgentMessage>> {
-    let path = format!("/v1/agents/{}/messages", to.id());
-    let mut sent: AgentMessagesResponse = daemon.call("GET", &path, None::<&()>)?.json()?;
-    sent.messages.retain(|m| m.text == text);
-    Ok(sent.messages)
+    let mut sent = daemon.mailed(to.id())?;
+    sent.retain(|m| m.text == text);
+    Ok(sent)
 }
 
 fn seconds_to_deliver(message: &AgentMessage) -> Res<f64> {

@@ -159,6 +159,24 @@ export const MessagesUnread = () => (
   </Pressed>
 );
 
+/** The newest messages open, with older ones to ask for. */
+export const MessagesOlder = () => (
+  <Pressed names={["Agent messages 213 · last 10s"]}>
+    <Panel {...agentDetails({ mail: mailOf(EVERY_MESSAGE, { count: 213, older: "idle" }) })} />
+  </Pressed>
+);
+
+/** The same, once older ones couldn't be read. */
+export const MessagesOlderUnread = () => (
+  <Pressed names={["Agent messages 213 · last 10s"]}>
+    <Panel
+      {...agentDetails({
+        mail: mailOf(EVERY_MESSAGE, { count: 213, older: { why: "the daemon is busy" } }),
+      })}
+    />
+  </Pressed>
+);
+
 /** Two messages open: one sent through Bazhen, and one of SendMessage's whose end wasn't kept. */
 export const MessagesWhole = () => (
   <FakeApp answer={() => ({ text: LONG, cut: true })}>

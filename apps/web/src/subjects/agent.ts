@@ -4,7 +4,6 @@ import {
   AgentLive,
   AgentPageFields,
   type BusyShell,
-  ObservedRow,
   ShellRow,
   type ViewBody,
 } from "@bazhen/protocol/web";
@@ -14,9 +13,9 @@ import { useKeptView, useStores, useView } from "../store/hooks.ts";
 import { viewRef } from "../store/views.ts";
 import { fieldsReader, rowReader } from "./rows.ts";
 
-export type { AgentCard, AgentLive, ObservedRow, ShellRow };
+export type { AgentCard, AgentLive, ShellRow };
 
-/** One agent, its shells and its messages. A count is null when this build can't read it. */
+/** One agent and its shells. A count is null when this build can't read it. */
 export interface AgentDetail {
   /** Null when this build can't read it. */
   readonly card: AgentCard | null;
@@ -27,8 +26,7 @@ export interface AgentDetail {
   readonly shellCount: number | null;
   /** How many of its items wait on the person. */
   readonly attentionCount: number | null;
-  /** The messages it sent or was sent, the newest first, of `messageCount`. */
-  readonly messages: readonly ObservedRow[];
+  /** How many messages it sent or was sent with its harness's own tool, as SendMessage is. */
   readonly messageCount: number | null;
 }
 
@@ -36,8 +34,10 @@ const VIEW = "agent";
 const cardReader = rowReader(VIEW, AgentCard);
 const liveReader = rowReader(VIEW, AgentLive);
 const shellReader = rowReader(VIEW, ShellRow);
-const messageReader = rowReader(VIEW, ObservedRow);
 const countReader = fieldsReader(VIEW, AgentPageFields);
+
+/** The view of the agent of `id`, without its messages, which are read a page at a time. */
+export const agentRef = (id: string) => viewRef(VIEW, { id, observed: 0 });
 
 /**
  * One agent, rendering again on each change; its rows keep their identity. Kept for a while after,
@@ -47,7 +47,7 @@ export function useAgent(id: string): Async<AgentDetail> {
   const stores = useStores();
   const select = useCallback(
     (body: ViewBody): AgentDetail => {
-      const { agent = [], live = [], shells = [], observed = [] } = body.lists;
+      const { agent = [], live = [], shells = [] } = body.lists;
       const counts = countReader(stores)(body.fields);
       return {
         card: agent.map(cardReader(stores))[0] ?? null,
@@ -55,13 +55,12 @@ export function useAgent(id: string): Async<AgentDetail> {
         shells: shells.flatMap((raw) => shellReader(stores)(raw) ?? []),
         shellCount: counts?.shellCount ?? null,
         attentionCount: counts?.attentionCount ?? null,
-        messages: observed.flatMap((raw) => messageReader(stores)(raw) ?? []),
         messageCount: counts?.observedCount ?? null,
       };
     },
     [stores],
   );
-  const ref = useMemo(() => viewRef(VIEW, { id }), [id]);
+  const ref = useMemo(() => agentRef(id), [id]);
   useKeptView(ref);
   return useView(ref, select);
 }

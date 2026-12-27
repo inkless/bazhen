@@ -51,18 +51,9 @@ const CARD = {
   lastStartedAt: null,
 };
 const LIVE = { id: ID, activity: null, usage: null, listening: false };
-const MESSAGE = {
-  id: wireId("obs", 1),
-  direction: "sent",
-  otherId: wireId("agent", 2),
-  otherLabel: "lark-lead",
-  summary: "Done.",
-  accepted: true,
-  at: "2026-12-20T10:00:00.000Z",
-};
 const BODY = {
   fields: { observedCount: 9, attentionCount: 2, shellCount: 1 },
-  lists: { agent: [CARD], live: [LIVE], shells: [], attention: [], observed: [MESSAGE] },
+  lists: { agent: [CARD], live: [LIVE], shells: [], attention: [], observed: [] },
 };
 
 /** Renders `use` under a fake client, keeping what it gives on each draw. */
@@ -126,19 +117,18 @@ describe("useAgent", () => {
     expect([open, viewsAsked(fake)]).toEqual([[["open", 1, ID]], [["open", 1, ID]]]);
   });
 
-  it("holds the agent, what it does, its messages and how many of each there are", () => {
+  it("holds the agent, what it does and how many messages it has, asking for none of them", () => {
     const { fake, seen } = mount(() => useAgent(ID));
     act(() => fake.view(1, BODY));
     expect([fake.opened(1).view, fake.opened(1).args, detailOf(seen)]).toEqual([
       "agent",
-      { id: ID },
+      { id: ID, observed: 0 },
       {
         card: CARD,
         live: LIVE,
         shells: [],
         shellCount: 1,
         attentionCount: 2,
-        messages: [MESSAGE],
         messageCount: 9,
       },
     ]);
@@ -148,9 +138,9 @@ describe("useAgent", () => {
     const { fake, seen } = mount(() => useAgent(ID));
     const odd = { ...CARD, state: "dreaming" };
     act(() => fake.view(1, { ...BODY, lists: { ...BODY.lists, agent: [odd] } }));
-    expect([detailOf(seen)?.card, detailOf(seen)?.messages.length, fake.logged]).toEqual([
+    expect([detailOf(seen)?.card, detailOf(seen)?.messageCount, fake.logged]).toEqual([
       null,
-      1,
+      9,
       ["a row of agent couldn't be read; it's left out"],
     ]);
   });

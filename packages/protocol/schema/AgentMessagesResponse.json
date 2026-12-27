@@ -2,125 +2,215 @@
   "$id": "AgentMessagesResponse",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
+    "count": {
+      "format": "uint64",
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "type": "integer"
+    },
     "messages": {
       "items": {
-        "properties": {
-          "answers": {
-            "pattern": "^attn_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
-            "type": "string"
-          },
-          "id": {
-            "pattern": "^msg_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
-            "type": "string"
-          },
-          "sender": {
-            "oneOf": [
-              {
+        "oneOf": [
+          {
+            "properties": {
+              "message": {
                 "properties": {
-                  "kind": {
-                    "const": "human",
+                  "answers": {
+                    "pattern": "^attn_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
+                    "type": "string"
+                  },
+                  "id": {
+                    "pattern": "^msg_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
+                    "type": "string"
+                  },
+                  "sender": {
+                    "oneOf": [
+                      {
+                        "properties": {
+                          "kind": {
+                            "const": "human",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "kind"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "properties": {
+                          "agentId": {
+                            "pattern": "^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
+                            "type": "string"
+                          },
+                          "kind": {
+                            "const": "agent",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "agentId"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "properties": {
+                          "kind": {
+                            "const": "bazhen",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "kind"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "properties": {
+                          "kind": {
+                            "const": "unknown",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "kind"
+                        ],
+                        "type": "object"
+                      }
+                    ]
+                  },
+                  "sentAt": {
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                    "type": "string"
+                  },
+                  "settledAt": {
+                    "anyOf": [
+                      {
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "state": {
+                    "enum": [
+                      "queued",
+                      "offered",
+                      "emitted",
+                      "seen",
+                      "queued_in_codex",
+                      "delivered",
+                      "undeliverable"
+                    ],
+                    "type": "string"
+                  },
+                  "text": {
+                    "type": "string"
+                  },
+                  "to": {
+                    "pattern": "^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
                     "type": "string"
                   }
                 },
                 "required": [
-                  "kind"
+                  "id",
+                  "to",
+                  "sender",
+                  "text",
+                  "state",
+                  "sentAt",
+                  "settledAt"
                 ],
                 "type": "object"
               },
-              {
+              "went": {
+                "const": "mailed",
+                "type": "string"
+              }
+            },
+            "required": [
+              "went",
+              "message"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "message": {
                 "properties": {
-                  "agentId": {
+                  "accepted": {
+                    "type": "boolean"
+                  },
+                  "at": {
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                    "type": "string"
+                  },
+                  "direction": {
+                    "enum": [
+                      "sent",
+                      "received"
+                    ],
+                    "type": "string"
+                  },
+                  "id": {
+                    "pattern": "^obs_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
+                    "type": "string"
+                  },
+                  "otherId": {
                     "pattern": "^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
                     "type": "string"
                   },
-                  "kind": {
-                    "const": "agent",
+                  "otherLabel": {
+                    "type": "string"
+                  },
+                  "summary": {
                     "type": "string"
                   }
                 },
                 "required": [
-                  "kind",
-                  "agentId"
+                  "id",
+                  "direction",
+                  "otherId",
+                  "otherLabel",
+                  "summary",
+                  "accepted",
+                  "at"
                 ],
                 "type": "object"
               },
-              {
-                "properties": {
-                  "kind": {
-                    "const": "bazhen",
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "kind"
-                ],
-                "type": "object"
-              },
-              {
-                "properties": {
-                  "kind": {
-                    "const": "unknown",
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "kind"
-                ],
-                "type": "object"
-              }
-            ]
-          },
-          "sentAt": {
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
-            "type": "string"
-          },
-          "settledAt": {
-            "anyOf": [
-              {
-                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+              "went": {
+                "const": "observed",
                 "type": "string"
-              },
-              {
-                "type": "null"
               }
-            ]
-          },
-          "state": {
-            "enum": [
-              "queued",
-              "offered",
-              "emitted",
-              "seen",
-              "queued_in_codex",
-              "delivered",
-              "undeliverable"
+            },
+            "required": [
+              "went",
+              "message"
             ],
-            "type": "string"
-          },
-          "text": {
-            "type": "string"
-          },
-          "to": {
-            "pattern": "^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
-            "type": "string"
+            "type": "object"
           }
-        },
-        "required": [
-          "id",
-          "to",
-          "sender",
-          "text",
-          "state",
-          "sentAt",
-          "settledAt"
-        ],
-        "type": "object"
+        ]
       },
+      "maxItems": 40,
       "type": "array"
+    },
+    "next": {
+      "format": "uint64",
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "type": [
+        "integer",
+        "null"
+      ]
     }
   },
   "required": [
-    "messages"
+    "messages",
+    "count",
+    "next"
   ],
   "type": "object"
 }

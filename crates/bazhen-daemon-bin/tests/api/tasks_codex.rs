@@ -1,7 +1,7 @@
 //! What a launched Codex agent is told about the fleet, and what it can do in it when its launch
 //! names no permission mode.
 
-use bazhen_protocol::mail::{AgentMessagesResponse, MessageSender};
+use bazhen_protocol::mail::MessageSender;
 use bazhen_protocol::tasks::AssignmentEndReason;
 use bazhen_testkit::fake_responses::FakeResponses;
 use serde_json::json;
@@ -57,9 +57,7 @@ fn codex_agents_launched_in_no_mode_start_one_another_on_a_task_message_and_fini
 
         let greeting = json!({ "agent": to, "text": "Is it green?" });
         let sent = daemon.called_with(&model, &lead, "agents_send", &greeting)?;
-        let path = format!("/v1/agents/{to}/messages");
-        let mail: AgentMessagesResponse = daemon.call("GET", &path, None::<&()>)?.json()?;
-        let arrived = mail.messages.iter().any(|m| {
+        let arrived = daemon.mailed(to)?.iter().any(|m| {
             m.text == "Is it green?"
                 && matches!(&m.sender, MessageSender::Agent { agent_id } if agent_id.as_str() == from)
         });

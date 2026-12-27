@@ -11,11 +11,11 @@ use bazhen_protocol::agents::{
 };
 use bazhen_protocol::events::{Event, EventFrame};
 use bazhen_protocol::ids::AgentId;
-use bazhen_protocol::mail::{AgentMessagesResponse, MessageSender, SendMessageResponse};
 use bazhen_protocol::mail::{
     Attention, AttentionAction, AttentionCloseReason, AttentionKind, AttentionState, MailboxState,
     ReplyAttentionResponse,
 };
+use bazhen_protocol::mail::{MessageSender, SendMessageResponse};
 use bazhen_protocol::mail_events::{MailRequeued, RequeueReason};
 use bazhen_protocol::stream::AttachmentMode;
 use bazhen_protocol::tasks::CreateTaskResponse;
@@ -495,9 +495,7 @@ fn reads_back_the_humans_and_a_peers_words_with_who_sent_each_and_when() {
             .message_id
             .to_string();
         daemon.message_becomes(&from_peer, MailboxState::Delivered, TURN)?;
-        let read = daemon
-            .call("GET", &format!("/v1/agents/{agent}/messages"), None::<&()>)?
-            .json::<AgentMessagesResponse>()?;
+        let read = daemon.mailed(&agent)?;
         let refused = daemon
             .call_with(
                 "GET",
@@ -508,8 +506,7 @@ fn reads_back_the_humans_and_a_peers_words_with_who_sent_each_and_when() {
             .status;
         let peer = AgentId::parse(&peer).ok_or("a peer id")?;
         Ok((
-            read.messages
-                .into_iter()
+            read.into_iter()
                 .map(|m| {
                     (
                         m.id.to_string(),

@@ -6,9 +6,7 @@
 use std::time::Duration;
 
 use bazhen_protocol::agents::ActivityValue;
-use bazhen_protocol::mail::{
-    AgentMessagesResponse, MailboxState, MessageSender, ReplyAttentionResponse,
-};
+use bazhen_protocol::mail::{MailboxState, MessageSender, ReplyAttentionResponse};
 use bazhen_testkit::fake_anthropic::FakeAnthropic;
 use bazhen_testkit::fake_responses::FakeResponses;
 use serde_json::json;
@@ -114,11 +112,8 @@ fn told_and_listed(
     .to_string();
     let told = told.trim_matches('"');
     let is_told = requests().iter().any(|request| request.contains(told));
-    let held: AgentMessagesResponse = daemon
-        .call("GET", &format!("/v1/agents/{agent}/messages"), None::<&()>)?
-        .json()?;
-    let listed = held
-        .messages
+    let listed = daemon
+        .mailed(agent)?
         .into_iter()
         .filter(|message| message.sender == MessageSender::Human)
         .map(|message| message.text)

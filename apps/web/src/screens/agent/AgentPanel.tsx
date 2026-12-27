@@ -80,7 +80,7 @@ function Panel({ agent, tasks: { held, last }, now, gone }: PanelProps) {
   const { read, readAgain } = useLaunchers(card.launcher !== null, generation);
   const { onRename, ...commands } = useAgentCommands(card, shells, readAgain);
   const host = useHost();
-  const { error, isReading, ...mail } = useAgentMail(agent, gone, host);
+  const { failed, isReading, ...mail } = useAgentMail(agent, gone, host);
   const told = useAgentTold(card.id, host.onShown, generation);
   const folder = { of: "agent", id: card.id } as const;
   const files = useFolderFiles(folder);
@@ -129,7 +129,7 @@ function Panel({ agent, tasks: { held, last }, now, gone }: PanelProps) {
       mail={{
         ...mail,
         isReading: isReading && !gone,
-        unread: error === null ? unread : failureOf(error),
+        unread: failed ?? unread,
       }}
       {...commands}
     />

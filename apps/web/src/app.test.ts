@@ -143,7 +143,10 @@ describe("the page", () => {
   it("reads the agent its address names, once for its screen and its Details", () => {
     const { sent } = openPage("/agents/agent_1");
     act(() => navigate({ name: "agent", id: "agent_2" }));
-    expect(opensOf(sent, "agent")).toEqual([{ id: "agent_1" }, { id: "agent_2" }]);
+    expect(opensOf(sent, "agent")).toEqual([
+      { id: "agent_1", observed: 0 },
+      { id: "agent_2", observed: 0 },
+    ]);
   });
 
   it("shows only the pairing form while this browser is unpaired, then the screen its address names", () => {

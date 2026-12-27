@@ -452,11 +452,14 @@ fn leaves_pushed_mail_queued_when_the_harness_says_not_now_or_the_agent_still_st
     );
 }
 
-/// `GET /v1/agents/:id/messages` for the agent the path `of` names: the status and the body.
-fn messages_of(f: &Fixture, of: &str) -> (u16, Value) {
+/// `GET /v1/agents/:id/messages` with `query` for the agent the path `of` names: the status and the
+/// body.
+fn messages_of(f: &Fixture, of: &str, query: &str) -> (u16, Value) {
+    let uri = format!("/v1/agents/{of}/messages?{query}").parse().unwrap();
     let response = f.runtime.block_on(super::messages(
         State(f.shared.clone()),
         PathId(of.to_owned()),
+        axum::extract::Query::try_from_uri(&uri),
     ));
     let status = response.status().as_u16();
     let bytes = f
@@ -475,16 +478,18 @@ fn serves_an_agents_messages_with_who_wrote_each_and_their_own_words() {
     f.send(None, &f.to, "k-1", "hello");
     f.send(Some(&f.peer), &f.to, "k-2", "look at this");
     f.send(Some(&f.to), &f.peer, "k-3", "thanks");
-    let (status, body) = messages_of(&f, f.to.as_str());
+    let (status, body) = messages_of(&f, f.to.as_str(), "");
     let read: Vec<(Value, Value, Value)> = body["messages"]
         .as_array()
         .unwrap()
         .iter()
+        .rev()
+        .map(|listed| &listed["message"])
         .map(|m| (m["to"].clone(), m["sender"].clone(), m["text"].clone()))
         .collect();
     let unknown = "agent_01900000000070008000000000000009";
     assert_eq!(
-        (status, read, messages_of(&f, unknown)),
+        (status, read, messages_of(&f, unknown, "")),
         (
             200,
             vec![
@@ -505,7 +510,29 @@ fn serves_an_agents_messages_with_who_wrote_each_and_their_own_words() {
                 json!({ "error": "not_found", "message": format!("no agent {unknown}") })
             )
         ),
-        "the human's words, a peer's without the lines naming it, and the agent's own, oldest first"
+        "the human's words, a peer's without the lines naming it, and the agent's own, newest first"
+    );
+}
+
+#[test]
+fn gives_an_agents_messages_forty_a_page_and_refuses_a_page_it_cant_read() {
+    let f = fixture(pull());
+    for n in 1..=41 {
+        f.send(None, &f.to, &format!("k-{n}"), &format!("{n}"));
+    }
+    let said = |body: &Value| -> Vec<String> {
+        let messages = body["messages"].as_array().unwrap();
+        let text = |m: &Value| m["message"]["text"].as_str().unwrap().to_owned();
+        messages.iter().map(text).collect()
+    };
+    let (_, first) = messages_of(&f, f.to.as_str(), "");
+    let after = format!("before={}", first["next"]);
+    let (_, second) = messages_of(&f, f.to.as_str(), &after);
+    let newest: Vec<String> = (2..=41).rev().map(|n| n.to_string()).collect();
+    let refused = ["before=x", "after=1"].map(|query| messages_of(&f, f.to.as_str(), query).0);
+    assert_eq!(
+        (said(&first), said(&second), &second["next"], refused),
+        (newest, vec!["1".to_owned()], &Value::Null, [400, 400])
     );
 }
 

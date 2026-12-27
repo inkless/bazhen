@@ -40,8 +40,7 @@ describe("summaryOf", () => {
   it("calls an agent by its name after an @, and one with no name by its project", () => {
     const rest = { live: wireLive(), attentionCount: 0, shells: [], shellCount: 0 };
     const labels = ["LK-214", ""].map(
-      (name) =>
-        summaryOf({ ...rest, messages: [], messageCount: 0, card: wireCard({ name }) }, null).label,
+      (name) => summaryOf({ ...rest, messageCount: 0, card: wireCard({ name }) }, null).label,
     );
     expect(labels).toEqual(["@LK-214", `lark (${wireId("agent", 1).slice(-6)})`]);
   });
@@ -52,7 +51,6 @@ describe("summaryOf", () => {
       attentionCount: 0,
       shells: [],
       shellCount: 0,
-      messages: [],
       messageCount: 0,
     };
     const presets = [{ role: "lead" }, {}].map(

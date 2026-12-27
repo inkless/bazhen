@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { type AgentMessage, agentLabelCases } from "@bazhen/protocol/web";
+import { type AgentMessage, type ObservedRow, agentLabelCases } from "@bazhen/protocol/web";
 import { act, createElement } from "react";
 import { type Root, createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
@@ -32,8 +32,8 @@ const mail = (n: number, over: Partial<AgentMessage> = {}): AgentMessage => ({
   ...over,
 });
 
-/** The `n`th SendMessage the agent's view lists, passed at second `n`. */
-const observed = (n: number, accepted = true): MailedAgent["messages"][number] => ({
+/** The `n`th SendMessage, passed at second `n`. */
+const observed = (n: number, accepted = true): ObservedRow => ({
   id: wireId("obs", n),
   direction: "sent",
   otherId: LEAD,
@@ -46,8 +46,7 @@ const observed = (n: number, accepted = true): MailedAgent["messages"][number] =
 const agent = (over: Partial<MailedAgent> = {}, id = ME): MailedAgent => ({
   card: { id, state: "running" },
   live: null,
-  messages: [],
-  messageCount: over.messages?.length ?? 0,
+  messageCount: 0,
   ...over,
 });
 
@@ -155,15 +154,28 @@ async function reading(
   return { fake, draw, reads, page, show, last: () => seen.at(-1) };
 }
 
+/** A page of `messages`, given the oldest first, with `next` after it. */
+const pageOf = (messages: readonly (AgentMessage | ObservedRow)[], next: number | null = null) => ({
+  messages: messages
+    .map((message) => ({ went: "to" in message ? "mailed" : "observed", message }))
+    .toReversed(),
+  count: messages.length,
+  next,
+});
+
+/** What a read of the messages asks for beside whose they are. */
+const queryOf = (path: string) => path.split("/messages").at(-1) ?? "";
+
 const holding =
-  (...messages: AgentMessage[]) =>
-  () => ({ messages });
+  (...messages: (AgentMessage | ObservedRow)[]) =>
+  () =>
+    pageOf(messages);
 
 const from = (n: number, agentId: string) => mail(n, { sender: { kind: "agent", agentId } });
 
 /** A daemon whose mailbox is `held`, and which knows of the one agent that has ended. */
 const withCard = (held: readonly AgentMessage[]) => (path: string) => {
-  if (path.endsWith("/messages")) return { messages: held };
+  if (path.endsWith("/messages")) return pageOf(held);
   if (path.endsWith(OLD)) return { at: 1, body: { fields: {}, lists: { agent: [CARD] } } };
   throw Object.assign(new Error(), { problem: { code: "not_found" } });
 };
@@ -183,18 +195,17 @@ const cardReads = ({ sent }: ReturnType<typeof fakeSubjects>) =>
 
 /** A daemon that answers for the mailbox of `ME` alone, and never for another's. */
 const onlyMine = (path: string) =>
-  path === `/v1/agents/${ME}/messages` ? { messages: [mail(1)] } : new Promise(() => undefined);
+  path === `/v1/agents/${ME}/messages` ? pageOf([mail(1)]) : new Promise(() => undefined);
 
 const summaries = (read: AgentMessages | undefined) => read?.messages.map((m) => m.summary);
 
 describe("useAgentMail", () => {
   it("lists what went through Bazhen and by SendMessage as one, the newest first", async () => {
-    const { draw, last } = await reading(holding(mail(1), mail(3), mail(5)));
-    await draw(agent({ messages: [observed(4), observed(2)], messageCount: 7 }));
-    expect([summaries(last()), last()?.count, last()?.isMore]).toEqual([
+    const { last } = await reading(holding(mail(1), observed(2), mail(3), observed(4), mail(5)));
+    expect([summaries(last()), last()?.count, last()?.older]).toEqual([
       ["mail 5", "observed 4", "mail 3", "observed 2", "mail 1"],
-      10,
-      false,
+      5,
+      "none",
     ]);
   });
 
@@ -209,25 +220,20 @@ describe("useAgentMail", () => {
   it("says which were sent by SendMessage and which answered in Needs you, and gives the rest whole", async () => {
     const answers = wireId("attn", 1);
     const human = { kind: "human" } as const;
-    const { draw, last } = await reading(
+    const { last } = await reading(
       holding(
         mail(1, { text: "a\nb" }),
         mail(2, { sender: human, answers }),
         mail(3, { sender: human }),
+        observed(4),
       ),
     );
-    await draw(agent({ messages: [observed(4)] }));
     expect(last()?.messages.map((m) => [m.via, m.text])).toEqual([
       ["SendMessage", null],
       [null, "mail 3"],
       ["Needs you", "mail 2"],
       [null, "a\nb"],
     ]);
-  });
-
-  it("leaves out, and doesn't count, what nobody knows the sender of", async () => {
-    const { last } = await reading(holding(mail(1, { sender: { kind: "unknown" } }), mail(2)));
-    expect([summaries(last()), last()?.count]).toEqual([["mail 2"], 1]);
   });
 
   it("says who each message is with: another agent, Bazhen, or itself", async () => {
@@ -270,8 +276,8 @@ describe("useAgentMail", () => {
       "delivered",
       "undeliverable",
     ] as const;
-    const { draw, last } = await reading(holding(...states.map((state, n) => mail(n, { state }))));
-    await draw(agent({ messages: [observed(9, false), observed(8)] }));
+    const mailed = states.map((state, n) => mail(n, { state }));
+    const { last } = await reading(holding(...mailed, observed(8), observed(9, false)));
     expect(last()?.messages.map((m) => m.trouble)).toEqual([
       "refused",
       null,
@@ -308,13 +314,32 @@ describe("useAgentMail", () => {
     expect([before, last()?.messages[0]?.otherLabel]).toEqual(["000003", "@lark-old (000003)"]);
   });
 
-  it("lists the newest 40, and says there may be more once the daemon gives all it will", async () => {
-    const { last } = await reading(
-      holding(
-        ...Array.from({ length: 200 }, (_, n) => ({ ...mail(n % 60), id: wireId("msg", n) })),
-      ),
-    );
-    expect([last()?.messages.length, last()?.count, last()?.isMore]).toEqual([40, 200, true]);
+  it("reads older messages as they are asked for, until there are none, and keeps them", async () => {
+    const pages: Record<string, unknown> = {
+      "": { ...pageOf([mail(3), observed(4)], 30), count: 4 },
+      "?before=30": { ...pageOf([observed(1), mail(2)]), count: 4 },
+    };
+    const { fake, last } = await reading((path) => pages[queryOf(path)]);
+    const seen = [[summaries(last()), last()?.older]];
+    await act(async () => last()?.onOlder());
+    seen.push([summaries(last()), last()?.older]);
+    await act(async () => fake.up());
+    seen.push([summaries(last()), last()?.older]);
+    const all = ["observed 4", "mail 3", "mail 2", "observed 1"];
+    expect([seen, last()?.count]).toEqual([
+      [
+        [all.slice(0, 2), "idle"],
+        [all, "none"],
+        [all, "none"],
+      ],
+      4,
+    ]);
+  });
+
+  it("reads again as its view counts another message sent with SendMessage", async () => {
+    const { draw, reads } = await reading(holding());
+    await draw(agent({ messageCount: 1 }));
+    expect(reads().length).toBe(2);
   });
 
   it("reads again as the agent starts or stops work, the daemon is reached, and the page is shown", async () => {
@@ -337,7 +362,7 @@ describe("useAgentMail", () => {
 
   it("shows a message that arrives while it is open, with nothing else to say so", async () => {
     const held = [mail(1)];
-    const { last } = await reading(() => ({ messages: held }), { everyMs: 5 });
+    const { last } = await reading(() => pageOf(held), { everyMs: 5 });
     held.push(mail(2));
     await wait(60);
     expect(summaries(last())).toEqual(["mail 2", "mail 1"]);
@@ -397,14 +422,14 @@ describe("useAgentMail", () => {
     const no = new Error("no");
     const replies = [holding(mail(1)), () => Promise.reject(no), holding(mail(1), mail(2))];
     const { fake, last } = await reading(() => replies.shift()?.());
-    const seen = [[summaries(last()), last()?.error]];
+    const seen = [[summaries(last()), last()?.failed]];
     for (const _ of [1, 2]) {
       await act(async () => fake.up());
-      seen.push([summaries(last()), last()?.error]);
+      seen.push([summaries(last()), last()?.failed]);
     }
     expect(seen).toEqual([
       [["mail 1"], null],
-      [["mail 1"], no],
+      [["mail 1"], "no"],
       [["mail 2", "mail 1"], null],
     ]);
   });

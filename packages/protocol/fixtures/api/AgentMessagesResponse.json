@@ -4,32 +4,42 @@
     "wire": {
       "messages": [
         {
-          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c72",
-          "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "sender": {
-            "kind": "bazhen"
-          },
-          "text": "You were assigned task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d.",
-          "state": "queued",
-          "sentAt": "2026-12-13T12:00:00.000Z",
-          "settledAt": null
+          "went": "mailed",
+          "message": {
+            "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c72",
+            "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "sender": {
+              "kind": "bazhen"
+            },
+            "text": "You were assigned task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d.",
+            "state": "queued",
+            "sentAt": "2026-12-13T12:00:00.000Z",
+            "settledAt": null
+          }
         }
-      ]
+      ],
+      "count": 1,
+      "next": null
     },
     "parsed": {
       "messages": [
         {
-          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c72",
-          "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "sender": {
-            "kind": "bazhen"
-          },
-          "text": "You were assigned task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d.",
-          "state": "queued",
-          "sentAt": "2026-12-13T12:00:00.000Z",
-          "settledAt": null
+          "went": "mailed",
+          "message": {
+            "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c72",
+            "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "sender": {
+              "kind": "bazhen"
+            },
+            "text": "You were assigned task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d.",
+            "state": "queued",
+            "sentAt": "2026-12-13T12:00:00.000Z",
+            "settledAt": null
+          }
         }
-      ]
+      ],
+      "count": 1,
+      "next": null
     }
   },
   {
@@ -37,32 +47,42 @@
     "wire": {
       "messages": [
         {
-          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7a",
-          "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "sender": {
-            "kind": "unknown"
-          },
-          "text": "Start with the failing test.",
-          "state": "seen",
-          "sentAt": "2026-11-01T09:00:00.000Z",
-          "settledAt": "2026-11-01T09:00:04.000Z"
+          "went": "mailed",
+          "message": {
+            "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7a",
+            "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "sender": {
+              "kind": "unknown"
+            },
+            "text": "Start with the failing test.",
+            "state": "seen",
+            "sentAt": "2026-11-01T09:00:00.000Z",
+            "settledAt": "2026-11-01T09:00:04.000Z"
+          }
         }
-      ]
+      ],
+      "count": 1,
+      "next": null
     },
     "parsed": {
       "messages": [
         {
-          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7a",
-          "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "sender": {
-            "kind": "unknown"
-          },
-          "text": "Start with the failing test.",
-          "state": "seen",
-          "sentAt": "2026-11-01T09:00:00.000Z",
-          "settledAt": "2026-11-01T09:00:04.000Z"
+          "went": "mailed",
+          "message": {
+            "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7a",
+            "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "sender": {
+              "kind": "unknown"
+            },
+            "text": "Start with the failing test.",
+            "state": "seen",
+            "sentAt": "2026-11-01T09:00:00.000Z",
+            "settledAt": "2026-11-01T09:00:04.000Z"
+          }
         }
-      ]
+      ],
+      "count": 1,
+      "next": null
     }
   },
   {
@@ -70,146 +90,186 @@
     "wire": {
       "messages": [
         {
-          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c70",
-          "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "sender": {
-            "kind": "human"
-          },
-          "text": "Rebase on main, then run the checks.",
-          "state": "delivered",
-          "sentAt": "2026-12-13T12:00:00.000Z",
-          "settledAt": "2026-12-13T12:00:05.000Z"
+          "went": "mailed",
+          "message": {
+            "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c75",
+            "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "sender": {
+              "kind": "human"
+            },
+            "text": "Hold on.",
+            "state": "queued_in_codex",
+            "sentAt": "2026-12-13T12:00:00.000Z",
+            "settledAt": null
+          }
         },
         {
-          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c71",
-          "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e",
-          "sender": {
-            "kind": "agent",
-            "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
-          },
-          "text": "Rebased; take a look.",
-          "state": "seen",
-          "sentAt": "2026-12-13T12:00:00.000Z",
-          "settledAt": "2026-12-13T12:01:00.000Z"
+          "went": "mailed",
+          "message": {
+            "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c74",
+            "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "sender": {
+              "kind": "human"
+            },
+            "text": "Hold on.",
+            "state": "offered",
+            "sentAt": "2026-12-13T12:00:00.000Z",
+            "settledAt": null
+          }
         },
         {
-          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c72",
-          "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "sender": {
-            "kind": "bazhen"
-          },
-          "text": "You were assigned task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d.",
-          "state": "emitted",
-          "sentAt": "2026-12-13T12:00:00.000Z",
-          "settledAt": null
+          "went": "mailed",
+          "message": {
+            "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c73",
+            "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "sender": {
+              "kind": "agent",
+              "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e"
+            },
+            "text": "Looks good.",
+            "state": "undeliverable",
+            "sentAt": "2026-12-13T12:00:00.000Z",
+            "settledAt": "2026-12-13T12:03:00.000Z"
+          }
         },
         {
-          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c73",
-          "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "sender": {
-            "kind": "agent",
-            "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e"
-          },
-          "text": "Looks good.",
-          "state": "undeliverable",
-          "sentAt": "2026-12-13T12:00:00.000Z",
-          "settledAt": "2026-12-13T12:03:00.000Z"
+          "went": "mailed",
+          "message": {
+            "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c72",
+            "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "sender": {
+              "kind": "bazhen"
+            },
+            "text": "You were assigned task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d.",
+            "state": "emitted",
+            "sentAt": "2026-12-13T12:00:00.000Z",
+            "settledAt": null
+          }
         },
         {
-          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c74",
-          "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "sender": {
-            "kind": "human"
-          },
-          "text": "Hold on.",
-          "state": "offered",
-          "sentAt": "2026-12-13T12:00:00.000Z",
-          "settledAt": null
+          "went": "mailed",
+          "message": {
+            "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c71",
+            "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e",
+            "sender": {
+              "kind": "agent",
+              "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
+            },
+            "text": "Rebased; take a look.",
+            "state": "seen",
+            "sentAt": "2026-12-13T12:00:00.000Z",
+            "settledAt": "2026-12-13T12:01:00.000Z"
+          }
         },
         {
-          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c75",
-          "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "sender": {
-            "kind": "human"
-          },
-          "text": "Hold on.",
-          "state": "queued_in_codex",
-          "sentAt": "2026-12-13T12:00:00.000Z",
-          "settledAt": null
+          "went": "mailed",
+          "message": {
+            "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c70",
+            "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "sender": {
+              "kind": "human"
+            },
+            "text": "Rebase on main, then run the checks.",
+            "state": "delivered",
+            "sentAt": "2026-12-13T12:00:00.000Z",
+            "settledAt": "2026-12-13T12:00:05.000Z"
+          }
         }
-      ]
+      ],
+      "count": 6,
+      "next": null
     },
     "parsed": {
       "messages": [
         {
-          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c70",
-          "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "sender": {
-            "kind": "human"
-          },
-          "text": "Rebase on main, then run the checks.",
-          "state": "delivered",
-          "sentAt": "2026-12-13T12:00:00.000Z",
-          "settledAt": "2026-12-13T12:00:05.000Z"
+          "went": "mailed",
+          "message": {
+            "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c75",
+            "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "sender": {
+              "kind": "human"
+            },
+            "text": "Hold on.",
+            "state": "queued_in_codex",
+            "sentAt": "2026-12-13T12:00:00.000Z",
+            "settledAt": null
+          }
         },
         {
-          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c71",
-          "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e",
-          "sender": {
-            "kind": "agent",
-            "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
-          },
-          "text": "Rebased; take a look.",
-          "state": "seen",
-          "sentAt": "2026-12-13T12:00:00.000Z",
-          "settledAt": "2026-12-13T12:01:00.000Z"
+          "went": "mailed",
+          "message": {
+            "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c74",
+            "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "sender": {
+              "kind": "human"
+            },
+            "text": "Hold on.",
+            "state": "offered",
+            "sentAt": "2026-12-13T12:00:00.000Z",
+            "settledAt": null
+          }
         },
         {
-          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c72",
-          "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "sender": {
-            "kind": "bazhen"
-          },
-          "text": "You were assigned task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d.",
-          "state": "emitted",
-          "sentAt": "2026-12-13T12:00:00.000Z",
-          "settledAt": null
+          "went": "mailed",
+          "message": {
+            "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c73",
+            "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "sender": {
+              "kind": "agent",
+              "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e"
+            },
+            "text": "Looks good.",
+            "state": "undeliverable",
+            "sentAt": "2026-12-13T12:00:00.000Z",
+            "settledAt": "2026-12-13T12:03:00.000Z"
+          }
         },
         {
-          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c73",
-          "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "sender": {
-            "kind": "agent",
-            "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e"
-          },
-          "text": "Looks good.",
-          "state": "undeliverable",
-          "sentAt": "2026-12-13T12:00:00.000Z",
-          "settledAt": "2026-12-13T12:03:00.000Z"
+          "went": "mailed",
+          "message": {
+            "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c72",
+            "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "sender": {
+              "kind": "bazhen"
+            },
+            "text": "You were assigned task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d.",
+            "state": "emitted",
+            "sentAt": "2026-12-13T12:00:00.000Z",
+            "settledAt": null
+          }
         },
         {
-          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c74",
-          "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "sender": {
-            "kind": "human"
-          },
-          "text": "Hold on.",
-          "state": "offered",
-          "sentAt": "2026-12-13T12:00:00.000Z",
-          "settledAt": null
+          "went": "mailed",
+          "message": {
+            "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c71",
+            "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e",
+            "sender": {
+              "kind": "agent",
+              "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
+            },
+            "text": "Rebased; take a look.",
+            "state": "seen",
+            "sentAt": "2026-12-13T12:00:00.000Z",
+            "settledAt": "2026-12-13T12:01:00.000Z"
+          }
         },
         {
-          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c75",
-          "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "sender": {
-            "kind": "human"
-          },
-          "text": "Hold on.",
-          "state": "queued_in_codex",
-          "sentAt": "2026-12-13T12:00:00.000Z",
-          "settledAt": null
+          "went": "mailed",
+          "message": {
+            "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c70",
+            "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "sender": {
+              "kind": "human"
+            },
+            "text": "Rebase on main, then run the checks.",
+            "state": "delivered",
+            "sentAt": "2026-12-13T12:00:00.000Z",
+            "settledAt": "2026-12-13T12:00:05.000Z"
+          }
         }
-      ]
+      ],
+      "count": 6,
+      "next": null
     }
   },
   {
@@ -217,20 +277,28 @@
     "wire": {
       "messages": [
         {
-          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c70",
-          "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "sender": {
-            "kind": "human",
+          "went": "mailed",
+          "message": {
+            "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7a",
+            "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "sender": {
+              "kind": "unknown",
+              "fieldFromANewerDaemon": {
+                "any": [
+                  1
+                ]
+              }
+            },
+            "text": "Start with the failing test.",
+            "state": "seen",
+            "sentAt": "2026-11-01T09:00:00.000Z",
+            "settledAt": "2026-11-01T09:00:04.000Z",
             "fieldFromANewerDaemon": {
               "any": [
                 1
               ]
             }
           },
-          "text": "Rebase on main, then run the checks.",
-          "state": "delivered",
-          "sentAt": "2026-12-13T12:00:00.000Z",
-          "settledAt": "2026-12-13T12:00:05.000Z",
           "fieldFromANewerDaemon": {
             "any": [
               1
@@ -238,21 +306,28 @@
           }
         },
         {
-          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c71",
-          "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e",
-          "sender": {
-            "kind": "agent",
-            "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "went": "mailed",
+          "message": {
+            "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c75",
+            "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "sender": {
+              "kind": "human",
+              "fieldFromANewerDaemon": {
+                "any": [
+                  1
+                ]
+              }
+            },
+            "text": "Hold on.",
+            "state": "queued_in_codex",
+            "sentAt": "2026-12-13T12:00:00.000Z",
+            "settledAt": null,
             "fieldFromANewerDaemon": {
               "any": [
                 1
               ]
             }
           },
-          "text": "Rebased; take a look.",
-          "state": "seen",
-          "sentAt": "2026-12-13T12:00:00.000Z",
-          "settledAt": "2026-12-13T12:01:00.000Z",
           "fieldFromANewerDaemon": {
             "any": [
               1
@@ -260,20 +335,28 @@
           }
         },
         {
-          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c72",
-          "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "sender": {
-            "kind": "bazhen",
+          "went": "mailed",
+          "message": {
+            "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c74",
+            "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "sender": {
+              "kind": "human",
+              "fieldFromANewerDaemon": {
+                "any": [
+                  1
+                ]
+              }
+            },
+            "text": "Hold on.",
+            "state": "offered",
+            "sentAt": "2026-12-13T12:00:00.000Z",
+            "settledAt": null,
             "fieldFromANewerDaemon": {
               "any": [
                 1
               ]
             }
           },
-          "text": "You were assigned task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d.",
-          "state": "emitted",
-          "sentAt": "2026-12-13T12:00:00.000Z",
-          "settledAt": null,
           "fieldFromANewerDaemon": {
             "any": [
               1
@@ -281,21 +364,29 @@
           }
         },
         {
-          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c73",
-          "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "sender": {
-            "kind": "agent",
-            "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e",
+          "went": "mailed",
+          "message": {
+            "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c73",
+            "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "sender": {
+              "kind": "agent",
+              "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e",
+              "fieldFromANewerDaemon": {
+                "any": [
+                  1
+                ]
+              }
+            },
+            "text": "Looks good.",
+            "state": "undeliverable",
+            "sentAt": "2026-12-13T12:00:00.000Z",
+            "settledAt": "2026-12-13T12:03:00.000Z",
             "fieldFromANewerDaemon": {
               "any": [
                 1
               ]
             }
           },
-          "text": "Looks good.",
-          "state": "undeliverable",
-          "sentAt": "2026-12-13T12:00:00.000Z",
-          "settledAt": "2026-12-13T12:03:00.000Z",
           "fieldFromANewerDaemon": {
             "any": [
               1
@@ -303,20 +394,28 @@
           }
         },
         {
-          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c74",
-          "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "sender": {
-            "kind": "human",
+          "went": "mailed",
+          "message": {
+            "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c72",
+            "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "sender": {
+              "kind": "bazhen",
+              "fieldFromANewerDaemon": {
+                "any": [
+                  1
+                ]
+              }
+            },
+            "text": "You were assigned task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d.",
+            "state": "emitted",
+            "sentAt": "2026-12-13T12:00:00.000Z",
+            "settledAt": null,
             "fieldFromANewerDaemon": {
               "any": [
                 1
               ]
             }
           },
-          "text": "Hold on.",
-          "state": "offered",
-          "sentAt": "2026-12-13T12:00:00.000Z",
-          "settledAt": null,
           "fieldFromANewerDaemon": {
             "any": [
               1
@@ -324,20 +423,29 @@
           }
         },
         {
-          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c75",
-          "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "sender": {
-            "kind": "human",
+          "went": "mailed",
+          "message": {
+            "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c71",
+            "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e",
+            "sender": {
+              "kind": "agent",
+              "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "fieldFromANewerDaemon": {
+                "any": [
+                  1
+                ]
+              }
+            },
+            "text": "Rebased; take a look.",
+            "state": "seen",
+            "sentAt": "2026-12-13T12:00:00.000Z",
+            "settledAt": "2026-12-13T12:01:00.000Z",
             "fieldFromANewerDaemon": {
               "any": [
                 1
               ]
             }
           },
-          "text": "Hold on.",
-          "state": "queued_in_codex",
-          "sentAt": "2026-12-13T12:00:00.000Z",
-          "settledAt": null,
           "fieldFromANewerDaemon": {
             "any": [
               1
@@ -345,20 +453,28 @@
           }
         },
         {
-          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7a",
-          "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "sender": {
-            "kind": "unknown",
+          "went": "mailed",
+          "message": {
+            "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c70",
+            "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "sender": {
+              "kind": "human",
+              "fieldFromANewerDaemon": {
+                "any": [
+                  1
+                ]
+              }
+            },
+            "text": "Rebase on main, then run the checks.",
+            "state": "delivered",
+            "sentAt": "2026-12-13T12:00:00.000Z",
+            "settledAt": "2026-12-13T12:00:05.000Z",
             "fieldFromANewerDaemon": {
               "any": [
                 1
               ]
             }
           },
-          "text": "Start with the failing test.",
-          "state": "seen",
-          "sentAt": "2026-11-01T09:00:00.000Z",
-          "settledAt": "2026-11-01T09:00:04.000Z",
           "fieldFromANewerDaemon": {
             "any": [
               1
@@ -366,6 +482,8 @@
           }
         }
       ],
+      "count": 7,
+      "next": null,
       "fieldFromANewerDaemon": {
         "any": [
           1
@@ -375,85 +493,108 @@
     "parsed": {
       "messages": [
         {
-          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c70",
-          "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "sender": {
-            "kind": "human"
-          },
-          "text": "Rebase on main, then run the checks.",
-          "state": "delivered",
-          "sentAt": "2026-12-13T12:00:00.000Z",
-          "settledAt": "2026-12-13T12:00:05.000Z"
+          "went": "mailed",
+          "message": {
+            "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7a",
+            "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "sender": {
+              "kind": "unknown"
+            },
+            "text": "Start with the failing test.",
+            "state": "seen",
+            "sentAt": "2026-11-01T09:00:00.000Z",
+            "settledAt": "2026-11-01T09:00:04.000Z"
+          }
         },
         {
-          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c71",
-          "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e",
-          "sender": {
-            "kind": "agent",
-            "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
-          },
-          "text": "Rebased; take a look.",
-          "state": "seen",
-          "sentAt": "2026-12-13T12:00:00.000Z",
-          "settledAt": "2026-12-13T12:01:00.000Z"
+          "went": "mailed",
+          "message": {
+            "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c75",
+            "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "sender": {
+              "kind": "human"
+            },
+            "text": "Hold on.",
+            "state": "queued_in_codex",
+            "sentAt": "2026-12-13T12:00:00.000Z",
+            "settledAt": null
+          }
         },
         {
-          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c72",
-          "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "sender": {
-            "kind": "bazhen"
-          },
-          "text": "You were assigned task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d.",
-          "state": "emitted",
-          "sentAt": "2026-12-13T12:00:00.000Z",
-          "settledAt": null
+          "went": "mailed",
+          "message": {
+            "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c74",
+            "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "sender": {
+              "kind": "human"
+            },
+            "text": "Hold on.",
+            "state": "offered",
+            "sentAt": "2026-12-13T12:00:00.000Z",
+            "settledAt": null
+          }
         },
         {
-          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c73",
-          "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "sender": {
-            "kind": "agent",
-            "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e"
-          },
-          "text": "Looks good.",
-          "state": "undeliverable",
-          "sentAt": "2026-12-13T12:00:00.000Z",
-          "settledAt": "2026-12-13T12:03:00.000Z"
+          "went": "mailed",
+          "message": {
+            "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c73",
+            "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "sender": {
+              "kind": "agent",
+              "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e"
+            },
+            "text": "Looks good.",
+            "state": "undeliverable",
+            "sentAt": "2026-12-13T12:00:00.000Z",
+            "settledAt": "2026-12-13T12:03:00.000Z"
+          }
         },
         {
-          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c74",
-          "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "sender": {
-            "kind": "human"
-          },
-          "text": "Hold on.",
-          "state": "offered",
-          "sentAt": "2026-12-13T12:00:00.000Z",
-          "settledAt": null
+          "went": "mailed",
+          "message": {
+            "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c72",
+            "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "sender": {
+              "kind": "bazhen"
+            },
+            "text": "You were assigned task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d.",
+            "state": "emitted",
+            "sentAt": "2026-12-13T12:00:00.000Z",
+            "settledAt": null
+          }
         },
         {
-          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c75",
-          "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "sender": {
-            "kind": "human"
-          },
-          "text": "Hold on.",
-          "state": "queued_in_codex",
-          "sentAt": "2026-12-13T12:00:00.000Z",
-          "settledAt": null
+          "went": "mailed",
+          "message": {
+            "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c71",
+            "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e",
+            "sender": {
+              "kind": "agent",
+              "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
+            },
+            "text": "Rebased; take a look.",
+            "state": "seen",
+            "sentAt": "2026-12-13T12:00:00.000Z",
+            "settledAt": "2026-12-13T12:01:00.000Z"
+          }
         },
         {
-          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7a",
-          "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "sender": {
-            "kind": "unknown"
-          },
-          "text": "Start with the failing test.",
-          "state": "seen",
-          "sentAt": "2026-11-01T09:00:00.000Z",
-          "settledAt": "2026-11-01T09:00:04.000Z"
+          "went": "mailed",
+          "message": {
+            "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c70",
+            "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "sender": {
+              "kind": "human"
+            },
+            "text": "Rebase on main, then run the checks.",
+            "state": "delivered",
+            "sentAt": "2026-12-13T12:00:00.000Z",
+            "settledAt": "2026-12-13T12:00:05.000Z"
+          }
         }
-      ]
+      ],
+      "count": 7,
+      "next": null
     }
   },
   {
@@ -461,43 +602,57 @@
     "wire": {
       "messages": [
         {
-          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c71",
-          "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e",
-          "sender": {
-            "kind": "agent",
-            "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
-          },
-          "text": "Rebased; take a look.",
-          "state": "seen",
-          "sentAt": "2026-12-13T12:00:00.000Z",
-          "settledAt": "2026-12-13T12:01:00.000Z"
+          "went": "mailed",
+          "message": {
+            "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c71",
+            "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e",
+            "sender": {
+              "kind": "agent",
+              "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
+            },
+            "text": "Rebased; take a look.",
+            "state": "seen",
+            "sentAt": "2026-12-13T12:00:00.000Z",
+            "settledAt": "2026-12-13T12:01:00.000Z"
+          }
         }
-      ]
+      ],
+      "count": 1,
+      "next": null
     },
     "parsed": {
       "messages": [
         {
-          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c71",
-          "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e",
-          "sender": {
-            "kind": "agent",
-            "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
-          },
-          "text": "Rebased; take a look.",
-          "state": "seen",
-          "sentAt": "2026-12-13T12:00:00.000Z",
-          "settledAt": "2026-12-13T12:01:00.000Z"
+          "went": "mailed",
+          "message": {
+            "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c71",
+            "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e",
+            "sender": {
+              "kind": "agent",
+              "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
+            },
+            "text": "Rebased; take a look.",
+            "state": "seen",
+            "sentAt": "2026-12-13T12:00:00.000Z",
+            "settledAt": "2026-12-13T12:01:00.000Z"
+          }
         }
-      ]
+      ],
+      "count": 1,
+      "next": null
     }
   },
   {
     "name": "an agent with no messages",
     "wire": {
-      "messages": []
+      "messages": [],
+      "count": 0,
+      "next": null
     },
     "parsed": {
-      "messages": []
+      "messages": [],
+      "count": 0,
+      "next": null
     }
   },
   {
@@ -505,34 +660,44 @@
     "wire": {
       "messages": [
         {
-          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c73",
-          "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "sender": {
-            "kind": "human"
-          },
-          "text": "ok",
-          "state": "delivered",
-          "sentAt": "2026-12-13T12:00:00.000Z",
-          "settledAt": "2026-12-13T12:00:05.000Z",
-          "answers": "attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
+          "went": "mailed",
+          "message": {
+            "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c73",
+            "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "sender": {
+              "kind": "human"
+            },
+            "text": "ok",
+            "state": "delivered",
+            "sentAt": "2026-12-13T12:00:00.000Z",
+            "settledAt": "2026-12-13T12:00:05.000Z",
+            "answers": "attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
+          }
         }
-      ]
+      ],
+      "count": 1,
+      "next": null
     },
     "parsed": {
       "messages": [
         {
-          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c73",
-          "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "sender": {
-            "kind": "human"
-          },
-          "text": "ok",
-          "state": "delivered",
-          "sentAt": "2026-12-13T12:00:00.000Z",
-          "settledAt": "2026-12-13T12:00:05.000Z",
-          "answers": "attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
+          "went": "mailed",
+          "message": {
+            "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c73",
+            "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "sender": {
+              "kind": "human"
+            },
+            "text": "ok",
+            "state": "delivered",
+            "sentAt": "2026-12-13T12:00:00.000Z",
+            "settledAt": "2026-12-13T12:00:05.000Z",
+            "answers": "attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
+          }
         }
-      ]
+      ],
+      "count": 1,
+      "next": null
     }
   },
   {
@@ -540,21 +705,29 @@
     "wire": {
       "messages": [
         {
-          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c73",
-          "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "sender": {
-            "kind": "human",
+          "went": "mailed",
+          "message": {
+            "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c73",
+            "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "sender": {
+              "kind": "human",
+              "fieldFromANewerDaemon": {
+                "any": [
+                  1
+                ]
+              }
+            },
+            "text": "ok",
+            "state": "delivered",
+            "sentAt": "2026-12-13T12:00:00.000Z",
+            "settledAt": "2026-12-13T12:00:05.000Z",
+            "answers": "attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
             "fieldFromANewerDaemon": {
               "any": [
                 1
               ]
             }
           },
-          "text": "ok",
-          "state": "delivered",
-          "sentAt": "2026-12-13T12:00:00.000Z",
-          "settledAt": "2026-12-13T12:00:05.000Z",
-          "answers": "attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "fieldFromANewerDaemon": {
             "any": [
               1
@@ -562,6 +735,8 @@
           }
         }
       ],
+      "count": 1,
+      "next": null,
       "fieldFromANewerDaemon": {
         "any": [
           1
@@ -571,18 +746,168 @@
     "parsed": {
       "messages": [
         {
-          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c73",
-          "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "sender": {
-            "kind": "human"
-          },
-          "text": "ok",
-          "state": "delivered",
-          "sentAt": "2026-12-13T12:00:00.000Z",
-          "settledAt": "2026-12-13T12:00:05.000Z",
-          "answers": "attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
+          "went": "mailed",
+          "message": {
+            "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c73",
+            "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "sender": {
+              "kind": "human"
+            },
+            "text": "ok",
+            "state": "delivered",
+            "sentAt": "2026-12-13T12:00:00.000Z",
+            "settledAt": "2026-12-13T12:00:05.000Z",
+            "answers": "attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
+          }
         }
-      ]
+      ],
+      "count": 1,
+      "next": null
+    }
+  },
+  {
+    "name": "a page of two ways, with another after it",
+    "wire": {
+      "messages": [
+        {
+          "went": "observed",
+          "message": {
+            "id": "obs_0190c3b2a1d47a3b8c1d2e3f4a5b6c7f",
+            "direction": "received",
+            "otherId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+            "otherLabel": "@review",
+            "summary": "pong",
+            "accepted": false,
+            "at": "2026-11-16T12:00:00.000Z"
+          }
+        },
+        {
+          "went": "observed",
+          "message": {
+            "id": "obs_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "direction": "sent",
+            "otherId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+            "otherLabel": "@review",
+            "summary": "ping",
+            "accepted": true,
+            "at": "2026-11-16T12:00:00.000Z"
+          }
+        },
+        {
+          "went": "mailed",
+          "message": {
+            "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c72",
+            "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "sender": {
+              "kind": "bazhen"
+            },
+            "text": "You were assigned task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d.",
+            "state": "queued",
+            "sentAt": "2026-12-13T12:00:00.000Z",
+            "settledAt": null
+          }
+        }
+      ],
+      "count": 43,
+      "next": 118
+    },
+    "parsed": {
+      "messages": [
+        {
+          "went": "observed",
+          "message": {
+            "id": "obs_0190c3b2a1d47a3b8c1d2e3f4a5b6c7f",
+            "direction": "received",
+            "otherId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+            "otherLabel": "@review",
+            "summary": "pong",
+            "accepted": false,
+            "at": "2026-11-16T12:00:00.000Z"
+          }
+        },
+        {
+          "went": "observed",
+          "message": {
+            "id": "obs_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "direction": "sent",
+            "otherId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+            "otherLabel": "@review",
+            "summary": "ping",
+            "accepted": true,
+            "at": "2026-11-16T12:00:00.000Z"
+          }
+        },
+        {
+          "went": "mailed",
+          "message": {
+            "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c72",
+            "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "sender": {
+              "kind": "bazhen"
+            },
+            "text": "You were assigned task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d.",
+            "state": "queued",
+            "sentAt": "2026-12-13T12:00:00.000Z",
+            "settledAt": null
+          }
+        }
+      ],
+      "count": 43,
+      "next": 118
+    }
+  },
+  {
+    "name": "a page of two ways, with a field no version defines in each of its objects",
+    "wire": {
+      "messages": [
+        {
+          "went": "observed",
+          "message": {
+            "id": "obs_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "direction": "sent",
+            "otherId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+            "otherLabel": "@review",
+            "summary": "ping",
+            "accepted": true,
+            "at": "2026-11-16T12:00:00.000Z",
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          },
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
+        }
+      ],
+      "count": 43,
+      "next": 118,
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "messages": [
+        {
+          "went": "observed",
+          "message": {
+            "id": "obs_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "direction": "sent",
+            "otherId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+            "otherLabel": "@review",
+            "summary": "ping",
+            "accepted": true,
+            "at": "2026-11-16T12:00:00.000Z"
+          }
+        }
+      ],
+      "count": 43,
+      "next": 118
     }
   }
 ]

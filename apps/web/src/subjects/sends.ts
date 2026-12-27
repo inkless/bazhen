@@ -2,7 +2,8 @@ import { type Activity, AgentLive, SendMessageResponse, type ViewBody } from "@b
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 import { useStores } from "../store/hooks.ts";
 import type { Send, Sends } from "../store/sends.ts";
-import { type ViewStores, topics, viewRef } from "../store/views.ts";
+import { type ViewStores, topics } from "../store/views.ts";
+import { agentRef } from "./agent.ts";
 
 export type { Send };
 
@@ -39,7 +40,7 @@ function activityIn(body: ViewBody | undefined): Activity | null {
 }
 
 function watchTurn(views: ViewStores, agentId: string, timers: Timers): TurnWatch {
-  const ref = viewRef("agent", { id: agentId });
+  const ref = agentRef(agentId);
   const now = () => {
     const read = views.body(ref);
     return activityIn(read.status === "loading" ? undefined : read.data);
