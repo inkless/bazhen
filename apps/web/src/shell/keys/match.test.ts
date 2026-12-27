@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { type AppKeyEvent, matchAppKey } from "./match.ts";
-import { DEFAULT_BINDINGS } from "./table.ts";
+import { DEFAULT_BINDINGS, defaultBindings } from "./table.ts";
 
 type Held = { ctrl?: boolean; alt?: boolean; shift?: boolean; meta?: boolean };
 
@@ -91,6 +91,27 @@ describe("matchAppKey", () => {
     const actions = ["shell.previous", "shell.next", "shell.new", "dock.toggle"];
     expect([taken(LINUX_MOD, LINUX), taken(MAC_MOD, MAC)]).toEqual([actions, actions]);
     expect([taken({ ctrl: true }, LINUX), taken({ ctrl: true }, MAC)]).toEqual([
+      [null, null, null, null],
+      [null, null, null, null],
+    ]);
+  });
+
+  it("takes T with Mod and Alt for a standalone shell, leaving a terminal Ctrl+T, Alt+T and Ctrl+R", () => {
+    const taken = (apple: boolean, key: "T" | "R", held: Held) =>
+      matchAppKey(press(key, `Key${key}`, held), defaultBindings(apple, true), apple, true);
+    const left: ["T" | "R", Held][] = [
+      ["T", { ctrl: true }],
+      ["T", { alt: true }],
+      ["T", { ctrl: true, alt: true }],
+      ["R", { ctrl: true }],
+    ];
+    expect([
+      taken(LINUX, "T", { ...LINUX_MOD, alt: true }),
+      taken(MAC, "T", { ...MAC_MOD, alt: true }),
+      ...[LINUX, MAC].map((apple) => left.map(([key, held]) => taken(apple, key, held))),
+    ]).toEqual([
+      "shell.standalone",
+      "shell.standalone",
       [null, null, null, null],
       [null, null, null, null],
     ]);

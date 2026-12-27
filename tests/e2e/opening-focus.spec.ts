@@ -77,6 +77,68 @@ test("a new shell of the rail's takes focus, and none from someone who typed sin
   await expect(input(page)).not.toBeFocused();
 });
 
+/** The shell a key opened from the page at `from`, once it is typed in and at its prompt. */
+async function madeFrom(page: Page, from: string) {
+  await expect(page).not.toHaveURL(from);
+  await expect(page).toHaveURL(/\/shells\/term_[0-9a-f]+$/);
+  const id = page.url().split("/").at(-1) ?? "";
+  closeLater(id);
+  await expect(inputOf(page, id)).toBeFocused();
+  await expect.poll(() => screen(page, id), { timeout: 15_000 }).toMatch(PROMPT);
+  return id;
+}
+
+test("a key opens a standalone shell to type in from any page, and others step between them", async ({
+  page,
+}) => {
+  const program = await launchProbe(page);
+  await typing(own(page)).focus();
+  const before = program.mark();
+  // The keys nearest to it are the program's still.
+  for (const key of ["Control+r", "Control+t", "Alt+t"]) await page.keyboard.press(key);
+  const sent = Buffer.from("\x12\x14\x1bt").toString("hex");
+  await expect.poll(() => program.received(before)).toBe(sent);
+  let from = page.url();
+  await page.keyboard.press("Control+Shift+Alt+KeyT");
+  const first = await madeFrom(page, from);
+  await page.keyboard.type("echo $((40 + 2))");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => screen(page, first)).toMatch(/^42\s*$/m);
+  expect(program.received(before)).toBe(sent);
+
+  await page.getByRole("banner").getByRole("link", { name: "Tasks", exact: true }).click();
+  await expect(page).toHaveURL(/\/tasks$/);
+  from = page.url();
+  await page.keyboard.press("Control+Shift+Backslash");
+  const second = await madeFrom(page, from);
+
+  await page.keyboard.press("Control+Shift+BracketRight");
+  await expect(page).not.toHaveURL(new RegExp(second));
+  await expect(input(page)).toBeFocused();
+  await page.keyboard.press("Control+Shift+BracketLeft");
+  await expect(page).toHaveURL(new RegExp(`/shells/${second}$`));
+  await expect(inputOf(page, second)).toBeFocused();
+});
+
+test("in the desktop window a standalone shell opens on its new tab's key and closes on W, back to the one before", async ({
+  page,
+}) => {
+  await page.addInitScript({
+    content: `Object.defineProperty(navigator, "userAgent", { get: () => "X11; Linux Electron/40" });`,
+  });
+  await page.goto(appPage("/tasks"));
+  await expect(rail(page).getByRole("button", { name: "New shell" })).toBeVisible();
+  let from = page.url();
+  await page.keyboard.press("Control+Shift+KeyT");
+  const first = await madeFrom(page, from);
+  from = page.url();
+  await page.keyboard.press("Control+Shift+KeyT");
+  await madeFrom(page, from);
+  await page.keyboard.press("Control+Shift+KeyW");
+  await expect(page).toHaveURL(new RegExp(`/shells/${first}$`));
+  await expect(inputOf(page, first)).toBeFocused();
+});
+
 test("Go to, a click and the keys for the next and the last agent focus the agent opened", async ({
   page,
 }) => {
@@ -127,7 +189,7 @@ test("Enter held on an action of Go to never reaches the agent focus goes back t
   // By its key, so that closing it puts focus back in the terminal.
   await page.keyboard.press("Control+Shift+KeyK");
   const goTo = page.getByRole("dialog", { name: "Go to" });
-  await goTo.getByRole("textbox", { name: "Go to" }).pressSequentially("new shell in this agent");
+  await goTo.getByRole("textbox", { name: "Go to" }).pressSequentially("new shell, beside");
   await expect(goTo.locator('[data-key="action:shell.new"][data-focused]')).toBeVisible();
   // The shell isn't open yet, so the repeats come with focus back in the agent's terminal.
   await hold(page, "Enter", () => expect(typing(own(page))).toBeFocused());

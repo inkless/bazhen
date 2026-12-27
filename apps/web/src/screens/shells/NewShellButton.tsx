@@ -1,5 +1,6 @@
 import { Button } from "@bazhen/web-ui/Button.tsx";
 import { Tooltip, type TooltipProps } from "@bazhen/web-ui/Tooltip.tsx";
+import { useKeyHint } from "../../shell/PanelButton.tsx";
 import { type Place, newShellIn } from "./places.ts";
 
 type NewShellButtonProps = {
@@ -12,17 +13,29 @@ type NewShellButtonProps = {
   tooltipSide?: TooltipProps["placement"];
 };
 
-/** Opens a shell in `place` at once. */
-export const NewShellButton = ({
+/** Opens a standalone shell in `place` at once, with the key that does so in its tooltip. */
+export function NewShellButton({
   place,
   opening,
   onPress,
   size = "md",
   tooltipSide = "top",
-}: NewShellButtonProps) => (
-  <Tooltip text={newShellIn(place)} placement={tooltipSide}>
-    <Button size={size} aria-label={newShellIn(place)} isPending={opening} onPress={onPress}>
-      New shell
-    </Button>
-  </Tooltip>
-);
+}: NewShellButtonProps) {
+  const { text, described, spoken } = useKeyHint(newShellIn(place), "shell.standalone");
+  return (
+    <>
+      <Tooltip text={text} placement={tooltipSide}>
+        <Button
+          {...described}
+          size={size}
+          aria-label={newShellIn(place)}
+          isPending={opening}
+          onPress={onPress}
+        >
+          New shell
+        </Button>
+      </Tooltip>
+      {spoken}
+    </>
+  );
+}

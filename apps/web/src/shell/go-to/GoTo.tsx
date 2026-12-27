@@ -6,7 +6,7 @@ import type { AppKeyHandlers } from "../keys/listen.ts";
 import { APP_KEY_TABLE } from "../keys/table.ts";
 import type { NamedFile } from "../../subjects/notebook.ts";
 import { isTouch } from "../../terminal/font-size.ts";
-import { navigate } from "../router.tsx";
+import { navigate, useRoute } from "../router.tsx";
 import {
   type GoToAgent,
   type GoToProject,
@@ -56,7 +56,13 @@ export function GoTo(props: GoToProps) {
     () => doable(handlers),
   );
   const names = live.split(",");
-  const actions = new Set(APP_KEY_TABLE.map((row) => row.action).filter((a) => names.includes(a)));
+  // Away from an agent New shell opens a standalone one, which is listed as that already.
+  const isAgents = useRoute()?.name === "agent";
+  const actions = new Set(
+    APP_KEY_TABLE.map((row) => row.action).filter(
+      (action) => names.includes(action) && (action !== "shell.new" || isAgents),
+    ),
+  );
   const sources = { agents, tasks, shells, files, projects, actions, bindings };
   return (
     <CommandPalette

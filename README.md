@@ -326,8 +326,10 @@ one press on any platform are both skipped, however each is written: off Apple, 
 
 `[keys.app]` binds the web app's actions: `goto`, `needs-you`, `fleet.toggle`, `details.toggle`,
 `agent.previous`, `agent.next`, `shortcuts`, `notebook`, which opens the Notebook with the cursor in
-its search field, `"project.1"` to `"project.9"`, which switch to the
-project at that place in your order, `settings`, and two that have no key until you give them one:
+its search field, `"project.1"` to `"project.9"`, which switch to the project at that place in your
+order, `settings`, `shell.new`, which opens a shell beside the agent shown or, on any other page, a
+standalone one, `shell.standalone`, which opens a standalone one from any page, `shell.previous` and
+`shell.next`, and two that have no key until you give them one:
 `agent.pin`, which pins or unpins the agent shown, and `changes.toggle`, which shows or hides what
 it changed in the code. An action it doesn't name keeps its default keys, but
 for one you gave to another action. The app's shortcut list shows the keys as they are now, and
@@ -448,7 +450,7 @@ What a tab can't have:
 |                             | Linux                    | Mac                |
 | --------------------------- | ------------------------ | ------------------ |
 | Start an agent              | Ctrl+Shift+N             | ⌘N                 |
-| New shell beside this agent | Ctrl+Shift+T             | ⌘T                 |
+| New shell                   | Ctrl+Shift+T             | ⌘T                 |
 | Close the shell you're in   | Ctrl+Shift+W             | ⌘W                 |
 | Zoom in, out, back to plain | Ctrl with +, - or 0      | ⌘ with +, - or 0   |
 | Closing the window          | Quits; what runs goes on | Hides it; ⌘Q quits |
@@ -459,6 +461,10 @@ Alt+K is Esc then k, press the two one after the other, or give `goto` another k
 
 The window opens at the size it had last, maximized or full screen if it was, and where it was, but
 for its place on Wayland, which the desktop chooses.
+
+New shell opens one beside the agent shown, and on any other page a standalone one. A tab has it on
+Ctrl+Shift+\ or ⌘\. Ctrl+Alt+Shift+T or ⌘⌥T opens a standalone one from any page, an agent's too, in
+the window and in a tab.
 
 Closing a shell asks first while a program runs in it, and never closes an agent. Ctrl+N, Ctrl+T and
 Ctrl+W reach the terminal. `[keys.app]` in `config.toml` rebinds the first three, as `agent.start`,

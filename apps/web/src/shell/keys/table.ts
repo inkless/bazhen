@@ -24,6 +24,7 @@ export type AppAction =
   | "shell.previous"
   | "shell.next"
   | "shell.new"
+  | "shell.standalone"
   | "shell.close"
   | "dock.toggle"
   | "changes.toggle";
@@ -178,7 +179,7 @@ export const APP_KEY_TABLE: readonly AppKeyRow[] = [
     group: "Shells",
     chords: ["mod+["],
     repeats: true,
-    boundWhile: "while an agent has another shell to show",
+    boundWhile: "while there is another shell to step to",
     caveats: [{ chord: "mod+[", apple: true, reason: "Every browser goes back a page on ⌘[." }],
   },
   {
@@ -187,21 +188,34 @@ export const APP_KEY_TABLE: readonly AppKeyRow[] = [
     group: "Shells",
     chords: ["mod+]"],
     repeats: true,
-    boundWhile: "while an agent has another shell to show",
+    boundWhile: "while there is another shell to step to",
     caveats: [{ chord: "mod+]", apple: true, reason: "Every browser goes forward a page on ⌘]." }],
   },
   {
     action: "shell.new",
-    label: "New shell in this agent's worktree",
+    label: "New shell, beside the agent shown if there is one",
     group: "Shells",
     chords: ["mod+\\"],
     desktopChords: ["mod+t"],
-    boundWhile: "while the agent shown can open a shell",
+    boundWhile: "while no agent is shown, or one that can open a shell",
     caveats: [
       {
         chord: "mod+\\",
         apple: true,
         reason: "1Password fills a form on ⌘\\ while it is installed.",
+      },
+    ],
+  },
+  {
+    action: "shell.standalone",
+    label: "New standalone shell",
+    group: "Shells",
+    chords: ["mod+alt+t"],
+    caveats: [
+      {
+        chord: "mod+alt+t",
+        apple: true,
+        reason: "Safari may show or hide its toolbar on ⌘⌥T, as many Mac apps do.",
       },
     ],
   },

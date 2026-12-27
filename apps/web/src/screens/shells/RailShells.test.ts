@@ -200,6 +200,14 @@ describe("RailShells", () => {
     expect([said, asked()]).toEqual([name, [how]]);
   });
 
+  it("tells a screen reader the key that opens a standalone shell, at New shell", () => {
+    const { list, element } = rail();
+    list([]);
+    const button = element.querySelector(".shell-list-new button");
+    const described = document.getElementById(String(button?.getAttribute("aria-describedby")));
+    expect(described?.textContent).toBe("Control Alt Shift T");
+  });
+
   it("opens one more in a folder's own, whole, not its row's cut one", async () => {
     const whole = `/srv/${"deep/".repeat(60)}larkspur`;
     const replies = [shellRead({ cwd: whole, state: "running" }), done()];
