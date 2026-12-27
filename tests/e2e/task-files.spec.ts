@@ -564,6 +564,30 @@ test("shows the pictures beside a page in it, and asks no one outside for any", 
   await finish();
 });
 
+test("shows the pictures of another task's folder in a page of either kind", async ({ page }) => {
+  const other = await taskWith(page, { "files/a look.png": PNG });
+  const theirs = `../${other.shortId}/files/a%20look.png`;
+  const { shortId, finish } = await taskWith(page, {
+    "plan.md": `# The plan\n\n![How theirs looks](${theirs})\n`,
+    "page.html":
+      `<img src="${theirs}" alt="How theirs looks">` +
+      `<img src="../${other.shortId}/gone.png" alt="Gone"><img src="/v1/tasks" alt="No file">`,
+  });
+  await page.goto(appPage(`/tasks/${shortId}/files/plan.md`));
+  const plan = page.getByRole("article", { name: "plan.md" });
+  const look = { name: "How theirs looks" };
+  await expect(plan.getByRole("img", look)).toHaveJSProperty("naturalWidth", 2);
+  await page
+    .getByRole("navigation", { name: "Files beside it" })
+    .getByRole("link", { name: "page.html" })
+    .click();
+  const drawn = page.frameLocator("iframe");
+  await expect(drawn.getByRole("img", look)).toHaveJSProperty("naturalWidth", 2);
+  await expect(page.getByText("1 picture isn't shown.", { exact: true })).toBeVisible();
+  await other.finish();
+  await finish();
+});
+
 const TALL = '<div style="height: 3000px"></div>';
 
 /** Pages that would load, run or open something of `url`, each with a `#go` to click. */

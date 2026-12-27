@@ -123,13 +123,15 @@ const NONE: InPages = new Map();
 
 /**
  * The pictures at `wanted`, each by its path and how often it counts, in the page's order, and
- * whether all are read. One that isn't of `files` is elsewhere, and isn't read. They are shown until one of the page's limits is met, and none after. One
+ * whether all are read. One that isn't of `files` is elsewhere, and isn't read, once `areListed`: until
+ * then more of `files` may come. They are shown until one of the page's limits is met, and none after. One
  * written to again is read again, and what was read stands meanwhile; one that can't be read is asked
  * for again every so often.
  */
 export function usePictures(
   files: readonly FolderFile[],
   wanted: ReadonlyMap<string, number>,
+  areListed = true,
 ): { readonly pictures: InPages; readonly areRead: boolean } {
   const read = useReadFile();
   const holdings = useRef(new Map<string, Holding>());
@@ -214,15 +216,15 @@ export function usePictures(
   const pictures = useMemo(() => {
     const paths = new Set(files.map(({ path }) => path));
     const others = [...wanted.keys()].filter((path) => !paths.has(path));
-    if (others.length === 0) return held.pictures;
+    if (others.length === 0 || !areListed) return held.pictures;
     const elsewhere = { is: "elsewhere" } as const;
     return new Map([...held.pictures, ...others.map((path) => [path, elsewhere] as const)]);
-  }, [files, wanted, held.pictures]);
-  return { pictures, areRead: held.key === key || asked.length === 0 };
+  }, [files, wanted, areListed, held.pictures]);
+  return { pictures, areRead: areListed && (held.key === key || asked.length === 0) };
 }
 
 /**
- * The files of the same folder the pictures of `page`, the file at `path`, are, and how often each is
+ * The files of the notebook the pictures of `page`, the file at `path`, are, and how often each is
  * there: where less motion is asked for, each place is a canvas with pixels of its own.
  */
 export function picturesOf(page: Page, path: string): ReadonlyMap<string, number> {
@@ -246,13 +248,13 @@ export interface Marked {
 }
 
 /**
- * `framed` of `text`, the file at `path`, with a mark for each picture `has` its folder, and with its
+ * `framed` of `text`, the file at `path`, with a mark for each picture that `mayBe` a file, and with its
  * links to the files `routeTo` has a route for.
  */
 export function marked(
   text: string,
   path: string,
-  has: (path: string) => boolean,
+  mayBe: (path: string) => boolean,
   routeTo: (path: string) => Route | undefined = () => undefined,
 ): Marked | undefined {
   // Not to be guessed, so none of the file's own words are taken for one. A UUID needs https.
@@ -263,7 +265,7 @@ export function marked(
   const links = new Map<string, Route>();
   const srcOf = (src: string) => {
     const to = pathFrom(path, src);
-    if (to === undefined || !has(to)) return undefined;
+    if (to === undefined || !mayBe(to)) return undefined;
     wanted.set(to, (wanted.get(to) ?? 0) + 1);
     return `${mark}${paths.push(to) - 1}.`;
   };

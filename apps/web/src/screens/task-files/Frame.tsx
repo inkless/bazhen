@@ -17,7 +17,11 @@ export type FrameProps = {
   path: string;
   /** Its pictures, once all of them are read. */
   pictures: InPages | undefined;
+  /** Whether the file at such a path is in the list beside the page. */
+  isListed?: (path: string) => boolean;
 };
+
+const ALL_LISTED = () => true;
 
 const watchLeaving = leavingBy(window.history);
 
@@ -25,10 +29,10 @@ const watchLeaving = leavingBy(window.history);
 type Ready = { readonly path: string; readonly html: string; readonly without: string | null };
 
 /**
- * An HTML file in a frame closed off, its pictures of the same folder written into it. It is drawn
+ * An HTML file in a frame closed off, its pictures that are files of the notebook written into it. It is drawn
  * once they are, so that it doesn't move under the reader, and what was drawn stands meanwhile.
  */
-export function Frame({ page, path, pictures }: FrameProps) {
+export function Frame({ page, path, pictures, isListed = ALL_LISTED }: FrameProps) {
   const [drawn, setDrawn] = useState<Ready | null>(null);
   const isStill = useLessMotion();
   const goTo = useGoTo();
@@ -49,20 +53,24 @@ export function Frame({ page, path, pictures }: FrameProps) {
     const run = async () => {
       const data = new Map<string, string>();
       const without: (InPage["is"] | undefined)[] = [];
+      let areListed = true;
       for (const one of page.wanted.keys()) {
         const picture = pictures.get(one);
         const written = picture?.is === "shown" ? await dataOf(picture, isStill) : undefined;
         if (isGone) return;
-        if (written === undefined) without.push(picture?.is);
-        else data.set(one, written);
+        if (written !== undefined) data.set(one, written);
+        else {
+          without.push(picture?.is);
+          areListed &&= isListed(one);
+        }
       }
-      setDrawn({ path, html: filled(page, data), without: missing(without) });
+      setDrawn({ path, html: filled(page, data), without: missing(without, areListed) });
     };
     void run();
     return () => {
       isGone = true;
     };
-  }, [page, path, pictures, isStill]);
+  }, [page, path, pictures, isListed, isStill]);
   const hasNone = page.wanted.size === 0;
   const ready =
     drawn?.path === path ? drawn : hasNone ? { html: page.html, without: null } : undefined;
@@ -123,12 +131,16 @@ function Closed({ html, title, links, onFollow }: ClosedProps) {
   );
 }
 
-/** What is said of the pictures a page is without, each by why; the reason only if it is all's. */
-function missing(why: readonly (InPage["is"] | undefined)[]): string | null {
-  const isSaid = why.every((is) => is === "too-large" || is === "damaged");
+/**
+ * What is said of the pictures a page is without, each by why; the reason only if it is all's, and where
+ * to find them only if all are in the list beside the page.
+ */
+function missing(why: readonly (InPage["is"] | undefined)[], areListed: boolean): string | null {
   if (why.length === 0) return null;
-  if (why.length === 1) {
-    return `1 picture isn't shown${isSaid ? ": it is too large or damaged" : ""}. It is in the list of files.`;
-  }
-  return `${why.length} pictures aren't shown${isSaid ? ": they are too large or damaged" : ""}. They are in the list of files.`;
+  const isSaid = why.every((is) => is === "too-large" || is === "damaged");
+  const isOne = why.length === 1;
+  const reason = isOne ? ": it is too large or damaged" : ": they are too large or damaged";
+  const place = isOne ? " It is in the list of files." : " They are in the list of files.";
+  const what = isOne ? "1 picture isn't shown" : `${why.length} pictures aren't shown`;
+  return `${what}${isSaid ? reason : ""}.${areListed ? place : ""}`;
 }

@@ -12,6 +12,7 @@ import {
   MOST_AS_TEXT,
   type Read,
   placeOf,
+  useFilesElsewhere,
 } from "../../subjects/task-files.ts";
 import { ago } from "../fleet/line.ts";
 import { useNotebookChoices } from "../notebook/choices.tsx";
@@ -78,9 +79,10 @@ export function Reader(props: ReaderProps) {
   // The same while the list names the same files, however often one is written to.
   const named = JSON.stringify(list.files.map((one) => [placeOf(one), one.kept]));
   const { has, routeTo } = useMemo(() => linksOf(JSON.parse(named), list.more), [named, list.more]);
+  const mayBe = useCallback((to: string) => routeTo(to) !== undefined, [routeTo]);
   const frame = useMemo(
-    () => (isFramed ? marked(text, place, has, routeTo) : undefined),
-    [isFramed, text, place, has, routeTo],
+    () => (isFramed ? marked(text, place, mayBe, routeTo) : undefined),
+    [isFramed, text, place, mayBe, routeTo],
   );
   const wanted = useMemo(
     () => frame?.wanted ?? (page === undefined ? NO_PICTURES : picturesOf(page, place)),
@@ -90,7 +92,11 @@ export function Reader(props: ReaderProps) {
     () => list.files.map((one) => ({ ...one, path: placeOf(one) })),
     [list.files],
   );
-  const { pictures, areRead } = usePictures(placed, wanted);
+  const { files: others, areFound } = useFilesElsewhere(
+    useMemo(() => [...wanted.keys()].filter((to) => !has(to) && mayBe(to)), [wanted, has, mayBe]),
+  );
+  const all = useMemo(() => [...placed, ...others], [placed, others]);
+  const { pictures, areRead } = usePictures(all, wanted, areFound);
   const { idOf, goTo } = useHeadings();
   const headings = page === undefined ? [] : [...page.headings.values()];
   const written = ago(modifiedAt, now);
@@ -144,7 +150,12 @@ export function Reader(props: ReaderProps) {
             )}
           </div>
           {frame !== undefined && (
-            <Frame page={frame} path={path} pictures={areRead ? pictures : undefined} />
+            <Frame
+              page={frame}
+              path={path}
+              pictures={areRead ? pictures : undefined}
+              isListed={has}
+            />
           )}
           <div className="reader-page">
             {"data" in read && read.data?.is === "too-large" && (

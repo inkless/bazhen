@@ -441,8 +441,9 @@ No more than 1 MiB is ever shown as text: a larger web page is drawn as a page o
 Where a web page can't be drawn, or is over 10 MiB, a link opens it in the browser at the daemon's
 own address of the file. The answer there is sandboxed with no scripts, and shows only the page's own
 styles and written-in pictures, so those it takes from other files are missing.
-A page of either kind shows the pictures its text names that are in its folder's current list, and
-loads no other (`pictures.ts`). The app reads each as it does one opened by itself, in the page's
+A page of either kind shows the pictures its text names that are files of the notebook, and loads no
+other (`pictures.ts`). One of another folder is found as a link to it is, in that folder's own list,
+which the app asks for by the file's path, for 10 folders a page at most (`useFilesElsewhere`). The app reads each as it does one opened by itself, in the page's
 order, until the page has 50, or 20 MiB or 100 million pixels of them. An HTML page has them written
 in as data before it is drawn, so its frame still loads nothing. In Markdown one that can't be shown
 is a link to it that says why; above an HTML page a line says how many it is without.

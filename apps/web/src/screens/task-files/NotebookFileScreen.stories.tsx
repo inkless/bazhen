@@ -27,10 +27,12 @@ const TEXTS = {
   "plan.md": PLAN,
   "files/shots.html": `<style>body { font: 16px/1.5 system-ui; margin: 24px } img { max-width: 100% }</style>
 <h1>The cart, before</h1><p>As the page is now.</p><img src="before.png" alt="An empty cart">
-<h2>After</h2><img src="after.png" alt="The cart as it was"><p>That one was cut short.</p>`,
+<h2>After</h2><img src="after.png" alt="The cart as it was"><p>That one was cut short.</p>
+<h2>Another task's</h2><img src="../../LK-90/cart.png" alt="The cart of another task">`,
   "shots.md":
     "# The cart, before and after\n\nAs the page is now:\n\n![An empty cart](files/before.png)\n\n" +
-    "And as it will be:\n\n![The cart as it was](files/after.png)\n\nThat one was cut short.\n",
+    "And as it will be:\n\n![The cart as it was](files/after.png)\n\nThat one was cut short.\n\n" +
+    "Another task's:\n\n![The cart of another task](../LK-90/cart.png)\n",
   "files/before.png": PICTURE,
   "files/after.png": PICTURE.slice(0, 40),
   "scratch/cart.db": "SQLite format 3\0",
@@ -42,8 +44,20 @@ const TEXTS = {
 
 const OF = { project: "larkspur", below: "tasks/LK-214", path: "projects/larkspur/tasks/LK-214" };
 
+/** Another task's folder, which a page may take a picture from. */
+const THEIRS = shelving(
+  [fileAt("cart.png", { address: "tasks/LK-90/cart.png", bytes: PICTURE.size })],
+  { "cart.png": PICTURE },
+);
+
+/** What is asked of either folder. */
+const answering = (over: Partial<NotebookFolder> = {}) => {
+  const ours = shelving(FILES, TEXTS, { ...OF, ...over });
+  return (path: string) => (path.includes("/LK-90/") ? THEIRS : ours)(path);
+};
+
 const Shown = ({ path, over }: { path: string; over?: Partial<NotebookFolder> }) => (
-  <FakeApp answer={shelving(FILES, TEXTS, { ...OF, ...over })}>
+  <FakeApp answer={answering(over)}>
     <div style={{ display: "flex", flexDirection: "column", height: "90vh" }}>
       <NotebookFileScreen path={`tasks/LK-214/${path}`} size={useSizeClass()} now={NOW} />
     </div>
@@ -59,10 +73,10 @@ export const Html = () => <Shown path="files/compare.html" />;
 /** A web page too large to show, and the way to it in the browser. */
 export const HtmlTooLarge = () => <Shown path="files/archive.html" />;
 
-/** Markdown with a picture beside it, and one that is damaged. */
+/** Markdown with a picture beside it, one that is damaged, and one of another folder. */
 export const MarkdownPictures = () => <Shown path="shots.md" />;
 
-/** HTML with a picture beside it written in, and one that is damaged left out. */
+/** HTML with a picture beside it and one of another folder written in, and one that is damaged left out. */
 export const HtmlPictures = () => <Shown path="files/shots.html" />;
 
 /** A name too long for a narrow room, where it is cut. */

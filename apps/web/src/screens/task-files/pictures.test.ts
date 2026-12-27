@@ -39,7 +39,11 @@ afterEach(() => {
 });
 
 const gif = (bytes = 6) => new Blob(["GIF89a".padEnd(bytes, "x")]);
-type Props = { files: readonly FolderFile[]; wanted: ReadonlyMap<string, number> };
+type Props = {
+  files: readonly FolderFile[];
+  wanted: ReadonlyMap<string, number>;
+  areListed?: boolean;
+};
 
 /** Draws the pictures `usePictures` gives, each file read answered by the next of `replies`. */
 function pictures(...replies: unknown[]) {
@@ -47,8 +51,8 @@ function pictures(...replies: unknown[]) {
   const root = createRoot(document.createElement("div"));
   roots.push(root);
   let last: { pictures: InPages; areRead: boolean } | undefined;
-  const Probe = ({ files, wanted }: Props) => {
-    last = usePictures(files, wanted);
+  const Probe = ({ files, wanted, areListed }: Props) => {
+    last = usePictures(files, wanted, areListed);
     return null;
   };
   const draw = (props: Props) =>
@@ -80,6 +84,16 @@ describe("the pictures of a page", () => {
       "gone elsewhere",
     ]);
     expect(isDone()).toBe(true);
+  });
+
+  it("are still to come while the files elsewhere are looked for", async () => {
+    sizes = [[1, 1]];
+    const { draw, are, isDone } = pictures(gif());
+    const props = { files: [fileAt("a")], wanted: once("a", "far") };
+    await draw({ ...props, areListed: false });
+    expect([are(), isDone()]).toEqual([["a shown"], false]);
+    await draw({ ...props, areListed: true });
+    expect([are(), isDone()]).toEqual([["a shown", "far elsewhere"], true]);
   });
 
   it("are shown in the page's order until they are too many, and no more are asked for", async () => {
