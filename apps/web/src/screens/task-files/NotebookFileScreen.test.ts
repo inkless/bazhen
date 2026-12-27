@@ -34,6 +34,13 @@ class Loaded extends Image {
 
 const MB = 1024 * 1024;
 
+type Answer = (path: string) => unknown;
+/** Answers as `there` does where what is asked for has `part` in its path, and as `here` does if not. */
+const eitherFolder =
+  (part: string, there: Answer, here: Answer): Answer =>
+  (path) =>
+    (path.includes(part) ? there : here)(path);
+
 /** The page of the file at `path` of LK-214's folder, over a notebook that `answer` answers for. */
 async function reader(path: string, answer: (path: string) => unknown, size: SizeClass = "large") {
   const page = mount(answer);
@@ -458,5 +465,33 @@ describe("NotebookFileScreen", () => {
       ...element.querySelectorAll(".bz-scroll-pane iframe, .bz-scroll-pane [role=alert]"),
     ];
     expect(drawn.map((one) => one.textContent)).toEqual(["Couldn't list the files: no answer", ""]);
+  });
+
+  it("shows the pictures of other folders in a page of either kind, and says of one that isn't there", async () => {
+    vi.stubGlobal("Image", Loaded);
+    const theirs = fileAt("shot.png", { address: "tasks/LK-9/shot.png" });
+    const own = shelving([fileAt("a.html"), fileAt("b.md")], {
+      "a.html": '<img src="../LK-9/shot.png"><img src="../LK-9/gone.png">',
+      "b.md": "![Theirs](../LK-9/shot.png)\n\n![Gone](../LK-9/gone.png)\n",
+    });
+    const other = shelving([theirs], { "shot.png": new Blob(["GIF89a"], { type: "image/gif" }) });
+    const answer = eitherFolder("/LK-9/", other, own);
+    const html = await reader("a.html", answer);
+    await vi.waitFor(async () => {
+      await settle();
+      expect(html.element.querySelector("iframe")?.getAttribute("srcdoc")).toContain(
+        '<img src="data:image/gif;base64,R0lGODlh"><img src="data:,">',
+      );
+    });
+    expect(html.texts(".reader-waits")).toEqual(["1 picture isn't shown."]);
+    expect(html.asked()).toEqual([
+      "/v1/files/tasks/LK-214/a.html",
+      "/v1/files/tasks/LK-9/shot.png",
+    ]);
+    unmount();
+    const markdown = await reader("b.md", answer);
+    await settle();
+    expect(markdown.element.querySelectorAll(".md img, .md canvas")).toHaveLength(1);
+    expect(markdown.texts(".md-picture")).toEqual(["Picture: Gone (in another folder)"]);
   });
 });

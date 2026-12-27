@@ -5,7 +5,7 @@ import {
   NotebookFile,
   type NotebookFolder,
 } from "@bazhen/protocol/web";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FileContent, Schema } from "../store/async.ts";
 import { useStores } from "../store/hooks.ts";
 
@@ -39,6 +39,7 @@ const MOST = { text: MOST_AS_TEXT, picture: 10 * 1024 * 1024 };
 const PACE_MS = 15_000;
 
 const READING = { status: "reading" } as const;
+const NO_FILES: readonly FolderFile[] = [];
 
 /** The daemon's code for `error`, where it was the daemon that said no. */
 function codeOf(error: unknown): { readonly code?: string } {
@@ -158,7 +159,7 @@ export function unescaped(part: string): string {
  * another of the same folder, what was read of the folder stands meanwhile.
  */
 export function useNotebookFile(path: string): Read<NotebookFile> {
-  const from = `/v1/notebook/${path.split("/").map(encodeURIComponent).join("/")}`;
+  const from = addressOf(path);
   const { from: heldFrom, read } = useKept(from, NotebookFile);
   const folder = "data" in read ? read.data?.folder : undefined;
   const beside = useMemo((): Read<NotebookFile> => {
@@ -167,6 +168,97 @@ export function useNotebookFile(path: string): Read<NotebookFile> {
     return { status: "ready", data: { address: file.address, folder } };
   }, [folder, path]);
   return heldFrom === from ? read : beside;
+}
+
+/** The most folders that are listed to find the files one page takes from elsewhere. */
+const MOST_FOLDERS = 10;
+
+const addressOf = (path: string) =>
+  `/v1/notebook/${path.split("/").map(encodeURIComponent).join("/")}`;
+
+type Elsewhere = {
+  /** What they were looked for by. */
+  readonly key: string;
+  /** Those there are, each with the path it was asked for by. */
+  readonly files: readonly FolderFile[];
+  /** The paths whose folders couldn't be listed. */
+  readonly unlisted: readonly string[];
+};
+
+/** The files at `paths` of the notebook, as the lists of their folders have them. */
+async function findElsewhere(
+  client: Client,
+  paths: readonly string[],
+  signal: AbortSignal,
+): Promise<Omit<Elsewhere, "key">> {
+  const listed = new Map<string, FolderFile>();
+  const files: FolderFile[] = [];
+  let asked = 0;
+  const unlisted: string[] = [];
+  for (const path of paths) {
+    let file = listed.get(path);
+    if (file === undefined && asked < MOST_FOLDERS) {
+      asked += 1;
+      try {
+        const { address, folder } = await client.get(addressOf(path), NotebookFile, { signal });
+        for (const one of folder.files) listed.set(placeOf(one), one);
+        // It may have been asked for by the path it had before its task was in a project.
+        file = folder.files.find((one) => one.address === address);
+      } catch (error) {
+        if (codeOf(error).code !== "not_found") unlisted.push(path);
+      }
+      signal.throwIfAborted();
+    }
+    if (file !== undefined) files.push({ ...file, path });
+  }
+  return { files, unlisted };
+}
+
+/**
+ * The files at `paths` of the notebook, for a page that takes them from other folders than its own, and
+ * whether all were looked for. One that isn't there is left out, as is one past the most folders. They
+ * are looked for again as the person comes back to the page, and every so often while a folder can't
+ * be listed; those found before stand meanwhile.
+ */
+export function useFilesElsewhere(paths: readonly string[]): {
+  readonly files: readonly FolderFile[];
+  readonly areFound: boolean;
+} {
+  const { client } = useStores();
+  const key = JSON.stringify(paths);
+  const isWanted = paths.length > 0;
+  const [held, setHeld] = useState<Elsewhere>({ key: "[]", files: [], unlisted: [] });
+  const pace: Pace = held.key === key && held.unlisted.length > 0 ? "often" : "on return";
+  const latest = useRef(paths);
+  useEffect(() => {
+    latest.current = paths;
+  }, [paths]);
+  const reading = useRef(new AbortController());
+  const ask = useCallback(() => {
+    reading.current.abort();
+    reading.current = new AbortController();
+    const { signal } = reading.current;
+    findElsewhere(client, latest.current, signal).then(
+      (found) => {
+        setHeld((last) => {
+          const kept = last.files.filter(({ path }) => found.unlisted.includes(path));
+          const next = { key, ...found, files: [...found.files, ...kept] };
+          return JSON.stringify(last) === JSON.stringify(next) ? last : next;
+        });
+      },
+      // Another look has taken its place.
+      () => undefined,
+    );
+  }, [client, key]);
+  useEffect(() => {
+    if (isWanted) ask();
+    return () => reading.current.abort();
+  }, [ask, isWanted]);
+  useEffect(
+    () => (isWanted ? keepAsking(client, ask, pace) : undefined),
+    [client, ask, isWanted, pace],
+  );
+  return { files: isWanted ? held.files : NO_FILES, areFound: !isWanted || held.key === key };
 }
 
 /** Calls `ask`, which stays the same, at the pace a file that can't be read is asked for again. */

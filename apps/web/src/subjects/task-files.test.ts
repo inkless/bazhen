@@ -11,6 +11,7 @@ import {
   type NotebookFile,
   type Read,
   placeOf,
+  useFilesElsewhere,
   useFolderFile,
   useFolderFiles,
   useNotebook,
@@ -221,5 +222,82 @@ describe("a file of a task", () => {
     await draw(file({ path: "b", address: "tasks/a/b" }));
     expect(seen[before]).toEqual({ status: "reading" });
     expect(last()).toEqual(holds("two"));
+  });
+});
+
+const at = (address: string) => file({ path: address.slice(8), address });
+/** The answer for the first of `those`, all of one folder. */
+const folderWith = (...those: FolderFile[]): NotebookFile => ({
+  address: those[0]?.address ?? "",
+  folder: { path: "tasks/b", project: null, below: "b", task: null, files: those, more: false },
+});
+const missing = () => {
+  const problem = { code: "not_found", message: "no such file" };
+  const failure = Promise.reject(Object.assign(new Error(problem.message), { problem }));
+  failure.catch(() => undefined);
+  return failure;
+};
+const elsewhere = ({ paths }: { paths: readonly string[] }) => {
+  const { files: those, areFound } = useFilesElsewhere(paths);
+  return [those.map(({ path, address }) => `${path} at ${address}`), areFound];
+};
+
+describe("files elsewhere in the notebook", () => {
+  it("are found by their paths, each folder listed once, and one that isn't there left out", async () => {
+    const answers = [folderWith(at("tasks/b/a b.png"), at("tasks/b/c.png")), missing()];
+    const { draw, last, asked } = probe(elsewhere, ...answers);
+    await draw({ paths: ["tasks/b/a b.png", "tasks/b/c.png", "tasks/x/gone.png"] });
+    expect(last()).toEqual([
+      ["tasks/b/a b.png at tasks/b/a b.png", "tasks/b/c.png at tasks/b/c.png"],
+      true,
+    ]);
+    expect(asked()).toEqual(["/v1/notebook/tasks/b/a%20b.png", "/v1/notebook/tasks/x/gone.png"]);
+    await pass(60_000);
+    expect(asked()).toHaveLength(2);
+  });
+
+  it("are at the address they have now, by the path that was asked for", async () => {
+    const { draw, last } = probe(elsewhere, folderWith(at("projects/lark/tasks/b/a.png")));
+    await draw({ paths: ["tasks/b/a.png"] });
+    expect(last()).toEqual([["tasks/b/a.png at projects/lark/tasks/b/a.png"], true]);
+  });
+
+  it("are looked for in no more than 10 folders", async () => {
+    const paths = Array.from({ length: 12 }, (_, i) => `tasks/${i}/a.png`);
+    const { draw, last, asked } = probe(elsewhere, ...paths.map((path) => folderWith(at(path))));
+    await draw({ paths });
+    expect([asked().length, last()?.[1]]).toEqual([10, true]);
+  });
+
+  it("are looked for again every 15 s while a folder can't be listed, and no more once it is", async () => {
+    const { draw, last, asked } = probe(elsewhere, refused(), folderWith(at("tasks/b/a.png")));
+    await draw({ paths: ["tasks/b/a.png"] });
+    expect(last()).toEqual([[], true]);
+    await pass(15_000);
+    expect(last()).toEqual([["tasks/b/a.png at tasks/b/a.png"], true]);
+    await pass(30_000);
+    expect(asked()).toHaveLength(2);
+  });
+
+  it("stand where their folder can't be listed again, and go once it says they aren't there", async () => {
+    const { draw, last } = probe(elsewhere, folderWith(at("tasks/b/a.png")), refused(), missing());
+    await draw({ paths: ["tasks/b/a.png"] });
+    await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+    expect(last()).toEqual([["tasks/b/a.png at tasks/b/a.png"], true]);
+    await pass(15_000);
+    expect(last()).toEqual([[], true]);
+  });
+
+  it("aren't asked for where there are none, and stand while others are looked for", async () => {
+    const { draw, last, asked } = probe(
+      elsewhere,
+      folderWith(at("tasks/b/a.png")),
+      new Promise(() => undefined),
+    );
+    await draw({ paths: [] });
+    expect([last(), asked()]).toEqual([[[], true], []]);
+    await draw({ paths: ["tasks/b/a.png"] });
+    await draw({ paths: ["tasks/b/a.png", "tasks/c/d.png"] });
+    expect(last()).toEqual([["tasks/b/a.png at tasks/b/a.png"], false]);
   });
 });
