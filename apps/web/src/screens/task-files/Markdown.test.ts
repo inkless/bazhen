@@ -124,9 +124,9 @@ describe("Markdown", () => {
     );
     expect(links()).toEqual([
       ["page", "/tasks/LK-1"],
-      ["file", `${origin}/v1/files/a.html`],
+      ["file", "/notebook/a.html"],
     ]);
-    expect([...element.querySelectorAll("a")].map(({ target }) => target)).toEqual(["", "_blank"]);
+    expect([...element.querySelectorAll("a")].map(({ target }) => target)).toEqual(["", ""]);
   });
 
   it("makes no link of an address too long to use again and again", () => {

@@ -16,7 +16,10 @@ export type Destination =
 
 /** The longest address that leads anywhere, in characters. */
 const LONGEST = 2048;
-/** Where the daemon serves the notebook's files as they are, which no route shows. */
+/**
+ * Where the daemon serves the notebook's files as they are. A link there opens the file's page
+ * instead: a tab of its own shows no pass, so from elsewhere it would be refused.
+ */
 const FILES = "/v1/files/";
 /** A computer's names for itself, under which its agents print the same address. */
 const ITSELF: ReadonlySet<string> = new Set(["127.0.0.1", "localhost", "[::1]"]);
@@ -47,10 +50,14 @@ export function destinationOf(address: string, { origin, served }: Here): Destin
     return { address: url.href, outside: url.href };
   }
   if (url.pathname.startsWith(FILES)) {
-    // At the page's own origin, the one this browser is paired with and can reach.
-    return { address: url.href, outside: `${origin}${url.pathname}${url.search}${url.hash}` };
+    return leadingTo(url, `/notebook/${url.pathname.slice(FILES.length)}`);
   }
-  const route = parseRoute(url.pathname);
+  return leadingTo(url, url.pathname);
+}
+
+/** The app's page at `path`, which is where `url` leads; null where there is none. */
+function leadingTo(url: URL, path: string): Destination | null {
+  const route = parseRoute(path);
   return route === undefined ? null : { address: url.href, route };
 }
 
