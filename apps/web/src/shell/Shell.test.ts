@@ -3,7 +3,7 @@ import { Button, type ButtonProps } from "@bazhen/web-ui/Button.tsx";
 import { Dialog } from "@bazhen/web-ui/Dialog.tsx";
 import { Fragment, type ReactNode, act, createElement, useReducer } from "react";
 import { type Root, createRoot } from "react-dom/client";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { fakeHost } from "../host/host.fixture.ts";
 import { HostContext } from "../host/hooks.ts";
 import { useBeginning } from "./beginning.ts";
@@ -95,6 +95,7 @@ afterEach(() => {
   resize(1024, 768);
   for (const root of roots.splice(0)) act(() => root.unmount());
   document.body.replaceChildren();
+  vi.restoreAllMocks();
 });
 
 /** The shell at `path`, over fake stores, drawn into the document. */
@@ -1291,6 +1292,12 @@ function chord(code: string, key: string, held: { alt?: boolean } = {}) {
   });
 }
 
+/** Presses Alt+K, or holds it down for one more. */
+function pressAltK(repeat: boolean) {
+  const init = { code: "KeyK", key: "k", altKey: true, repeat, cancelable: true };
+  act(() => void window.dispatchEvent(new KeyboardEvent("keydown", init)));
+}
+
 /** Presses the key `name` alone where focus is, or at `element`. */
 function pressKey(name: string, element: Element | null = document.activeElement) {
   const init = { key: name, code: "", bubbles: true, cancelable: true };
@@ -1570,6 +1577,20 @@ describe("the shell's keys", () => {
     const opened = goTo();
     chord("KeyK", "K");
     expect([opened?.length, goTo()]).toEqual([6, null]);
+  });
+
+  it("opens Go to on Alt+K in the desktop window on Linux, once while held, and closes it on it", () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("X11; Linux x86_64 Electron/45.8.2");
+    const { container } = openShell("/tasks");
+    const button = [...container.querySelectorAll(".bz-shell-top button")].find((b) =>
+      b.textContent.startsWith("Go to"),
+    );
+    expect(button?.textContent).toContain("Alt+K");
+    const opened = [false, true, true, false].map((repeat) => {
+      pressAltK(repeat);
+      return goTo() !== null;
+    });
+    expect(opened).toEqual([true, true, true, false]);
   });
 
   it("opens Go to from the top bar's Go to button", () => {

@@ -16,8 +16,8 @@ const bound = (app: Record<string, string[]>, apple = LINUX, desktop = false) =>
 const problem = (n: number) => ({ id: String(n), key: `app.K${n}`, problem: "no" });
 
 /** The keys `action` has with `app` in config.toml. */
-const keysOf = (action: string, app: Record<string, string[]>, apple = LINUX) =>
-  bound(app, apple).keys.find((b) => b.action === action)?.chords;
+const keysOf = (action: string, app: Record<string, string[]>, apple = LINUX, desktop = false) =>
+  bound(app, apple, desktop).keys.find((b) => b.action === action)?.chords;
 
 /** The keys the shortcut list keeps when config.toml gives `chord` to Go to. */
 const shortcutsUnder = (chord: string, apple: boolean) =>
@@ -49,6 +49,15 @@ describe("bindingsFrom", () => {
     expect([keysOf("goto", app), keysOf("needs-you", app)]).toEqual([
       ["mod+j", "mod+p"],
       ["mod+i"],
+    ]);
+  });
+
+  it("gives Go to only config.toml's keys in the desktop window, and Alt+K to what it binds there", () => {
+    const files = [{}, { goto: ["mod+j"] }, { "agent.pin": ["alt+k"] }];
+    expect(files.map((app) => keysOf("goto", app, LINUX, true))).toEqual([
+      ["alt+k", "mod+k"],
+      ["mod+j"],
+      ["mod+k"],
     ]);
   });
 

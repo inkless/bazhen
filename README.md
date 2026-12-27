@@ -424,8 +424,9 @@ What a tab can't have:
 | Zoom in, out, back to plain | Ctrl with +, - or 0      | ⌘ with +, - or 0   |
 | Closing the window          | Quits; what runs goes on | Hides it; ⌘Q quits |
 
-On Linux, Alt+1 to 9 switch to the project at that place too, beside Ctrl+Shift+1 to 9, so a
-terminal's program no longer gets them.
+On Linux, Alt+K also opens Go to, beside Ctrl+Shift+K, and Alt+1 to 9 switch to the project at that
+place, beside Ctrl+Shift+1 to 9, so a terminal's program no longer gets them. In a vi mode, where
+Alt+K is Esc then k, press the two one after the other, or give `goto` another key in `[keys.app]`.
 
 The window opens at the size it had last, maximized or full screen if it was, and where it was, but
 for its place on Wayland, which the desktop chooses.
