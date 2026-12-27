@@ -286,6 +286,14 @@ describe("LiveGoTo", () => {
     ]);
   });
 
+  it("finds the task whose page's address is pasted", () => {
+    const { fake, open } = goTo();
+    open();
+    act(() => fake.view(subOf(fake, "work.tasks"), TASKS));
+    type(`${window.location.origin}/tasks/LK-3`);
+    expect(listed()).toEqual([["LK-3", "Ship"]]);
+  });
+
   it("names the agent a shell was opened for", () => {
     const { fake, open } = goTo();
     open();

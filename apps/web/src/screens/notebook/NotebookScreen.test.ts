@@ -249,6 +249,16 @@ describe("NotebookScreen", () => {
     expect(names()).toEqual(["Written today", "Written yesterday"]);
   });
 
+  it("searches for the file whose page's address is pasted", async () => {
+    const { texts } = await open({
+      searched: ({ find }) => answerOf([foundTask(1, String(find), "name")]),
+    });
+    await typeIn(
+      `${window.location.origin}/notebook/projects/larkspur/tasks/LK-1/the%20plan.md#end`,
+    );
+    expect(texts(".task-row-title")).toEqual(["projects/larkspur/tasks/LK-1/the plan.md"]);
+  });
+
   it("searches though the notebook can't be listed", async () => {
     const { texts } = await open({
       answer: () => Promise.reject(new Error("the daemon doesn't answer")),

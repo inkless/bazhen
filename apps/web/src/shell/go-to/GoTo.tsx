@@ -1,5 +1,6 @@
 import { CommandPalette } from "@bazhen/web-ui/CommandPalette.tsx";
-import { useSyncExternalStore } from "react";
+import { use, useSyncExternalStore } from "react";
+import { DestinationContext, soughtBy } from "../addresses.ts";
 import { useAppBindings, useAppKeyHandlers } from "../keys/AppKeys.tsx";
 import type { AppKeyHandlers } from "../keys/listen.ts";
 import { APP_KEY_TABLE } from "../keys/table.ts";
@@ -48,6 +49,7 @@ export function GoTo(props: GoToProps) {
   const { isOpen, onOpenChange, close, onProject, onShell, apple } = props;
   const { agents, tasks, shells, files, projects } = props;
   const handlers = useAppKeyHandlers();
+  const destinationOf = use(DestinationContext);
   const { keys: bindings } = useAppBindings(apple);
   const live = useSyncExternalStore(
     (changed) => handlers?.subscribe(changed) ?? (() => undefined),
@@ -62,7 +64,7 @@ export function GoTo(props: GoToProps) {
       onOpenChange={onOpenChange}
       label="Go to"
       scopes={GO_TO_SCOPES}
-      results={(query, scope) => goToResults(sources, query, scope)}
+      results={(query, scope) => goToResults(sources, soughtBy(query, destinationOf), scope)}
       onAction={(id) => {
         const target = targetOf(id, sources);
         close();

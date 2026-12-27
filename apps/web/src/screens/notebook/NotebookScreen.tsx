@@ -1,6 +1,7 @@
 import { ErrorState } from "@bazhen/web-ui/ErrorState.tsx";
 import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
-import { useCallback, useEffect, useMemo } from "react";
+import { use, useCallback, useEffect, useMemo } from "react";
+import { DestinationContext, soughtBy } from "../../shell/addresses.ts";
 import { useProjects } from "../../shell/project.tsx";
 import { useFleet } from "../../subjects/fleet.ts";
 import { usePagedLists } from "../../subjects/paged.ts";
@@ -31,6 +32,7 @@ export function NotebookScreen({ now }: { now?: number }) {
   const fleet = useFleet();
   const { projects, current, isRead } = useProjects();
   const choices = useNotebookChoices();
+  const destinationOf = use(DestinationContext);
   const isWaiting = fleet.status === "loading" || (fleet.data !== undefined && !isRead);
   const startsIn: Picked =
     !isRead || current === undefined ? "all" : current.isNone ? "none" : { project: current.name };
@@ -71,7 +73,7 @@ export function NotebookScreen({ now }: { now?: number }) {
   const onMore = useCallback(() => readMore("written"), [readMore]);
   const results = isSought && (
     <Found
-      sought={{ find: query, ...narrowed }}
+      sought={{ find: soughtBy(query, destinationOf), ...narrowed }}
       box={choices}
       now={clock}
       onEverywhere={() => pick("all")}
