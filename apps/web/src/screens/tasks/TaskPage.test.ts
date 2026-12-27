@@ -378,8 +378,8 @@ describe("TaskPage", () => {
       subtaskRow(6, { state: "done", stands: null }),
     ];
     expect([said, page(readTask({ subtasks })).texts(".task-word")]).toEqual([
-      [["In progress"], ["Available"], ["Backlog"], []],
-      ["In progress", "Available", "Backlog", "Done"],
+      [["In progress"], ["Available"], ["Put off"], []],
+      ["In progress", "Available", "Put off", "Done"],
     ]);
   });
 

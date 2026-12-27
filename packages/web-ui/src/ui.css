@@ -332,10 +332,8 @@ pre {
   background: var(--color-tone-danger-solid-hover);
 }
 
-/* Words in a line: the line's height and font, which a press doesn't move. */
-.button-link,
-.button-link[data-hovered],
-.button-link[data-pressed] {
+/* Words in a line: the line's height and font. */
+.button-link {
   min-height: 0;
   padding: 0;
   border: 0;
@@ -344,6 +342,13 @@ pre {
   font: inherit;
   letter-spacing: inherit;
   text-decoration: underline;
+}
+
+/* No size is set here: a link a screen gave more room would shrink from under the finger that
+   presses it, and the press would be lost. */
+.button-link[data-hovered],
+.button-link[data-pressed] {
+  background: none;
   transform: none;
 }
 

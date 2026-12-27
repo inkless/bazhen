@@ -1,61 +1,54 @@
 import { Button } from "@bazhen/web-ui/Button.tsx";
 import type { Tone } from "@bazhen/web-ui/tone.ts";
-import { type ReactNode, useId, useMemo } from "react";
+import {
+  memo,
+  type ReactNode,
+  type UIEvent,
+  useCallback,
+  useId,
+  useLayoutEffect,
+  useMemo,
+} from "react";
+import { scrollPaneIn } from "../../shell/ScrollPane.tsx";
+import type { Paged, PagedLists } from "../../subjects/paged.ts";
+import type { ListedTask, StateList } from "../../subjects/task-list.ts";
+import { taskName } from "../../subjects/tasks.ts";
+import { Choice } from "../list/Choice.tsx";
+import { ListEnd } from "../list/ListEnd.tsx";
 import { ListPage, ListSection } from "../list/ListPage.tsx";
 import { ALL, ProjectSwitch } from "../list/ProjectSwitch.tsx";
+import { WHENS } from "../list/when.ts";
 import { stepRows } from "../row-keys.ts";
-import { taskName } from "../../subjects/tasks.ts";
-import { useBoardChoices } from "./choices.tsx";
+import type { BoardChoices, BoardList } from "./choices.tsx";
 import {
   type BoardProject,
-  type BoardSection,
   type RowGroup,
-  type SectionId,
   type TaskAgent,
-  type TaskLists,
-  boardSections,
   groupsOf,
   projectSaid,
-  projectsOf,
-  scopedTo,
+  rowsOf,
 } from "./sections.ts";
 import { useFocusKept } from "./focus-kept.ts";
 import { TaskRow } from "./TaskRow.tsx";
 import "./tasks.css";
 
-type Heading = {
-  title: string;
-  hint: string | null;
-  tone: Tone;
-  empty: string;
-  /** Which of its list's tasks are read when it is cut short, the oldest if left out, and what the list is of. */
-  end?: "newest" | "first";
-  of?: string;
-};
+/** Each state's part of the board, in the order they are drawn. */
+const PARTS: readonly { list: StateList; title: string; tone: Tone }[] = [
+  { list: "held", title: "In progress", tone: "accent" },
+  { list: "available", title: "Available", tone: "neutral" },
+  { list: "done", title: "Done", tone: "positive" },
+  { list: "putOff", title: "Put off", tone: "neutral" },
+  { list: "cancelled", title: "Cancelled", tone: "neutral" },
+];
 
-const HEADINGS: Readonly<Record<Exclude<SectionId, "backlog">, Heading>> = {
-  progress: {
-    title: "In progress",
-    hint: "An agent holds it",
-    tone: "accent",
-    empty: "No task is being worked on.",
-    of: " tasks an agent holds",
-  },
-  available: {
-    title: "Available",
-    hint: "Ready tasks first",
-    tone: "neutral",
-    empty: "No task is waiting to start.",
-    end: "first",
-  },
-  done: {
-    title: "Done, last 24 hours",
-    hint: null,
-    tone: "positive",
-    empty: "Nothing finished in the last 24 hours.",
-    end: "newest",
-  },
-};
+const STATES = [
+  { id: "any", label: "Any state" },
+  { id: "held", label: "In progress" },
+  { id: "available", label: "Available" },
+  { id: "putOff", label: "Put off" },
+  { id: "done", label: "Done" },
+  { id: "cancelled", label: "Cancelled" },
+] as const;
 
 const NO_PROJECTS: readonly BoardProject[] = [];
 
@@ -70,77 +63,115 @@ function sameTask(board: HTMLElement, gone: Element) {
 }
 
 export type TaskBoardProps = {
-  /** Left out until they are read. */
-  tasks?: TaskLists | undefined;
+  choices: BoardChoices;
+  /** The tasks as the choices ask for them; none while they, or what names their agents, aren't read. */
+  lists?: Omit<PagedLists<BoardList, ListedTask>, "failed" | "readAgain"> | undefined;
   /** The fleet's agents; left out while they can't be read. */
   agents?: readonly TaskAgent[] | undefined;
   /** The projects and No project, in the person's order; left out until they are read. */
   projects?: readonly BoardProject[] | undefined;
-  /** The id of the project it draws until the person picks: the one the rest of the app is at. */
-  startsIn?: string | undefined;
+  /** The id of the project whose tasks alone are drawn; left out for every one's. */
+  project?: string | undefined;
   /** The clock the rows' ages are counted to. */
   now: number;
-  /** Drawn above the sections: what is loading, or what went wrong. */
+  /** Drawn above the parts: what is loading, or what went wrong. */
   children?: ReactNode;
 };
 
 /**
- * The Tasks screen: every task by where it stands, of all projects or of one. J, K and the arrows
- * move among the tasks.
+ * The Tasks screen: what goes on now and what was done last, or every task there is by its state,
+ * of all projects or of one. J, K and the arrows move among the tasks.
  */
 export function TaskBoard({
-  tasks,
+  choices,
+  lists,
   agents,
-  projects: every = NO_PROJECTS,
-  startsIn,
+  projects = NO_PROJECTS,
+  project,
   now,
   children,
 }: TaskBoardProps) {
   const focus = useFocusKept(sameTask);
-  const { picked, pick, isUnfolded, unfold } = useBoardChoices();
-  const sections = useMemo(
-    () => (tasks === undefined ? [] : boardSections(tasks, agents)),
-    [tasks, agents],
-  );
-  const projects = useMemo(
-    () => (tasks === undefined ? [] : projectsOf(sections, every, startsIn)),
-    [tasks, sections, every, startsIn],
-  );
-  const switched = projects.length > 1;
-  // A project whose last task went leaves the switch, and the board shows all of them again.
-  const project = switched ? projects.find(({ id: of }) => of === (picked ?? startsIn)) : undefined;
-  const shown = project === undefined ? sections : scopedTo(sections, every, project.id);
-  const backlog = shown.find((section) => section.id === "backlog");
+  const { state, when, narrow, pick, isAll, showAll, topOf, scrolled } = choices;
+  const read = lists?.read?.lists;
+  const of = JSON.stringify([project, state, when]);
+  const isDrawn = read !== undefined;
+  useLayoutEffect(() => {
+    const pane = focus.ref.current && scrollPaneIn(focus.ref.current);
+    if (isDrawn) pane?.scrollTo(0, topOf(of));
+  }, [focus.ref, topOf, of, isDrawn]);
+  const named = project === undefined && projects.length > 1 ? projects : undefined;
+  const drawn = PARTS.flatMap((part) => {
+    const list = read?.get(part.list);
+    return list === undefined || list.rows.length === 0 ? [] : [{ ...part, tasks: list }];
+  });
+  const every = read?.get("every");
+  const shown = drawn.reduce((sum, { tasks }) => sum + tasks.rows.length, 0);
   return (
     <ListPage
       title="Tasks"
       sections="Tasks by where they stand"
       choice={
-        <ProjectSwitch
-          title="Show tasks of"
-          projects={projects}
-          selected={project?.id ?? ALL}
-          onSelect={pick}
-        />
+        <>
+          <ProjectSwitch
+            title="Show tasks of"
+            projects={projects}
+            selected={project ?? ALL}
+            onSelect={pick}
+          />
+          <div className="list-page-choices">
+            <Choice
+              label="State"
+              options={STATES}
+              selected={state}
+              onSelect={(to) => narrow({ state: to })}
+            />
+            <Choice
+              label="Time"
+              options={WHENS}
+              selected={when}
+              onSelect={(to) => narrow({ when: to })}
+            />
+          </div>
+        </>
       }
       {...focus}
       onKeyDown={(event) => stepRows(event, TITLE)}
+      onScrollCapture={({ target, currentTarget }: UIEvent) => {
+        const pane = scrollPaneIn(currentTarget);
+        if (pane !== null && target === pane) scrolled(of, pane.scrollTop);
+      }}
     >
       {children}
-      {shown.map(({ id: which, ...section }) =>
-        which === "backlog" ? null : (
-          <Section
-            key={which}
-            heading={HEADINGS[which]}
-            section={section}
-            backlog={which === "available" ? backlog : undefined}
-            isUnfolded={isUnfolded}
-            onUnfold={unfold}
+      {isAll && isDrawn && every === undefined && (
+        <p>
+          <Button variant="link" onPress={() => showAll(false)}>
+            In progress and lately done
+          </Button>
+        </p>
+      )}
+      {lists !== undefined &&
+        drawn.map(({ list, title, tone, tasks }) => (
+          <Part
+            key={list}
+            list={list}
+            title={every !== undefined && list === "done" ? "Done lately" : title}
+            tone={tone}
+            tasks={tasks}
+            isCut={every !== undefined && list === "done"}
+            agents={list === "held" ? agents : undefined}
             now={now}
-            scoped={project !== undefined}
-            named={switched && project === undefined ? every : undefined}
+            named={named}
+            onMore={lists.readMore}
           />
-        ),
+        ))}
+      {isDrawn && drawn.length === 0 && (every?.count ?? 0) === 0 && <p>No task fits that.</p>}
+      {every !== undefined && every.count > shown && (
+        <p>
+          <Button variant="link" onPress={() => showAll(true)}>
+            {`All ${every.count.toLocaleString("en")} ${every.count === 1 ? "task" : "tasks"}`}
+          </Button>
+        </p>
       )}
     </ListPage>
   );
@@ -153,7 +184,8 @@ type GroupsProps = {
   named: readonly BoardProject[] | undefined;
 };
 
-function Groups({ groups, now, named }: GroupsProps) {
+/** Not drawn again as the fleet changes, which it does all the time: there may be thousands. */
+const Groups = memo(function Groups({ groups, now, named }: GroupsProps) {
   return groups.map(({ row, under }) => (
     <li key={row.id}>
       <TaskRow row={row} now={now} project={named && projectSaid(row, named)} />
@@ -164,74 +196,41 @@ function Groups({ groups, now, named }: GroupsProps) {
       )}
     </li>
   ));
-}
+});
 
-type SectionProps = {
-  heading: Heading;
-  section: Omit<BoardSection, "id">;
-  /** Its tasks put off, folded under the others until asked for. */
-  backlog?: BoardSection | undefined;
-  isUnfolded: boolean;
-  onUnfold: (isUnfolded: boolean) => void;
+type PartProps = {
+  list: StateList;
+  title: string;
+  tone: Tone;
+  tasks: Paged<ListedTask>;
+  /** Only its first tasks are drawn. */
+  isCut: boolean;
+  /** Those its tasks may be held by; left out where none is, or while they can't be read. */
+  agents: readonly TaskAgent[] | undefined;
   now: number;
-  /** Only one project's tasks are drawn. */
-  scoped: boolean;
   named: GroupsProps["named"];
+  onMore: (list: BoardList) => void;
 };
 
-function Section({
-  heading,
-  section,
-  backlog,
-  isUnfolded,
-  onUnfold,
-  now,
-  scoped,
-  named,
-}: SectionProps) {
+function Part({ list, title, tone, tasks, isCut, agents, now, named, onMore }: PartProps) {
   const id = useId();
-  const unfolded = isUnfolded ? backlog : undefined;
-  const { cut } = section;
-  const rows = [...section.rows, ...(unfolded?.rows ?? [])];
-  const isWhole = cut === null && !unfolded?.cut;
-  const { title, hint, tone, empty, end = "oldest", of = "" } = heading;
-  const among = scoped ? " in all projects" : "";
-  const more = backlog?.rows.length ?? 0;
-  const hasBacklog = more > 0 || (backlog !== undefined && backlog.cut !== null);
+  const { rows } = tasks;
+  const groups = useMemo(() => groupsOf(rowsOf(rows, agents)), [rows, agents]);
+  const more = useCallback(() => onMore(list), [onMore, list]);
   return (
     <ListSection
       id={id}
       title={title}
       aside={
-        <>
-          <span className="list-section-count" data-tone={rows.length === 0 ? "neutral" : tone}>
-            {`${rows.length}${isWhole ? "" : "+"}`}
-          </span>
-          {hint !== null && <span>{hint}</span>}
-        </>
+        <span className="list-section-count" data-tone={tone}>
+          {tasks.count.toLocaleString("en")}
+        </span>
       }
     >
-      {rows.length > 0 && (
-        <ul className="task-rows" aria-labelledby={id}>
-          <Groups groups={groupsOf(rows)} now={now} named={named} />
-        </ul>
-      )}
-      {rows.length === 0 && isWhole && <p>{empty}</p>}
-      {cut !== null && <p>{`Only the ${end} ${cut.read} of ${cut.of}${of}${among} were read.`}</p>}
-      {unfolded?.cut && (
-        <p>{`Only the oldest ${unfolded.cut.read} of ${unfolded.cut.of} in the backlog${among} were read.`}</p>
-      )}
-      {hasBacklog && (
-        <p>
-          <Button variant="link" aria-expanded={isUnfolded} onPress={() => onUnfold(!isUnfolded)}>
-            {isUnfolded && "Hide the backlog"}
-            {!isUnfolded &&
-              (more === 0
-                ? "Show the backlog"
-                : `Show ${more}${backlog?.cut ? "+" : ""} more in the backlog`)}
-          </Button>
-        </p>
-      )}
+      <ul className="task-rows" aria-labelledby={id}>
+        <Groups groups={groups} now={now} named={named} />
+      </ul>
+      {!isCut && <ListEnd list={tasks} rest="the rest of these tasks" onMore={more} />}
     </ListSection>
   );
 }

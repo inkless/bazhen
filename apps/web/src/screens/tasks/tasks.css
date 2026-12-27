@@ -77,6 +77,17 @@
   white-space: nowrap;
 }
 
+/* Too little of a title fits on one line of a phone. */
+@media (width < 600px) {
+  .task-row > .task-row-title {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+}
+
 a.task-row-title:focus-visible {
   outline: none;
 }

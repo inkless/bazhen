@@ -34,6 +34,10 @@
     flex-basis: 100%;
     max-width: none;
   }
+
+  .list-page-choices {
+    flex-basis: 100%;
+  }
 }
 
 .list-page > .bz-page-head .search-box {
@@ -58,6 +62,18 @@
   color: var(--color-text-muted);
   font: var(--typography-body-sm);
   letter-spacing: var(--typography-body-sm-letter-spacing);
+}
+
+/* What the page is narrowed by, together. */
+.list-page-choices {
+  display: flex;
+  gap: var(--space-16);
+}
+
+.list-page-choices .button-label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
 }
 
 .list-page-body > p {
@@ -89,6 +105,32 @@
 
 .list-section-head > a {
   margin-inline-start: auto;
+}
+
+/* What shows more looks as a section's own link to more does. */
+.list-page-body .button-link {
+  font: var(--typography-label);
+  letter-spacing: var(--typography-label-letter-spacing);
+  text-decoration: none;
+}
+
+.list-page-body .button-link[data-hovered] {
+  text-decoration: underline;
+}
+
+@media (pointer: coarse) {
+  .list-page-body .button-link {
+    padding-block: var(--space-14);
+  }
+
+  /* Within words it is as easy to hit, and their lines stay as near. */
+  .list-section > p > .button-link {
+    margin-block: calc(-1 * var(--space-14));
+  }
+}
+
+.list-end {
+  block-size: 1px;
 }
 
 .list-section-count {

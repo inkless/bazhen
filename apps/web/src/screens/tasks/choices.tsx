@@ -1,21 +1,65 @@
-import { createContext, type ReactNode, use, useMemo, useState } from "react";
+import {
+  createContext,
+  type ReactNode,
+  type RefObject,
+  use,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import type { ReadLists } from "../../subjects/paged.ts";
+import type { ListedTask, StateList } from "../../subjects/task-list.ts";
+import type { When } from "../list/when.ts";
 
-/** What the person chose on the board. */
-export interface BoardChoices {
+/** What the board is narrowed to by its head. */
+export interface Narrowed {
+  readonly state: StateList | "any";
+  readonly when: When;
+}
+
+/** A list of the board: a state's tasks, or every task there is. */
+export type BoardList = StateList | "every";
+
+/** What the person chose on the board, and where they left it. */
+export interface BoardChoices extends Narrowed {
   /** The id picked in its switch; null until one is. */
   readonly picked: string | null;
   readonly pick: (id: string) => void;
-  /** Whether the backlog is drawn. */
-  readonly isUnfolded: boolean;
-  readonly unfold: (isUnfolded: boolean) => void;
+  readonly narrow: (to: Partial<Narrowed>) => void;
+  /** Whether every task is drawn, not what goes on now. */
+  readonly isAll: boolean;
+  readonly showAll: (isAll: boolean) => void;
+  /** What was read of its lists. */
+  readonly kept: RefObject<ReadLists<BoardList, ListedTask> | null>;
+  /** How far it was scrolled when it was last narrowed as `of` says; its top if it wasn't last. */
+  readonly topOf: (of: string) => number;
+  readonly scrolled: (of: string, top: number) => void;
 }
 
 const ChoicesContext = createContext<BoardChoices | null>(null);
 
+const FIRST = { picked: null, state: "any", when: "any", isAll: false } as const;
+
+type Chosen = Narrowed & { readonly picked: string | null; readonly isAll: boolean };
+
 function useOwnChoices(): BoardChoices {
-  const [picked, pick] = useState<string | null>(null);
-  const [isUnfolded, unfold] = useState(false);
-  return useMemo(() => ({ picked, pick, isUnfolded, unfold }), [picked, isUnfolded]);
+  const [chosen, choose] = useState<Chosen>(FIRST);
+  const kept = useRef<ReadLists<BoardList, ListedTask> | null>(null);
+  const place = useRef({ of: "", top: 0 });
+  return useMemo(
+    () => ({
+      ...chosen,
+      kept,
+      topOf: (of) => (place.current.of === of ? place.current.top : 0),
+      scrolled: (of, top) => {
+        place.current = { of, top };
+      },
+      pick: (picked) => choose((last) => ({ ...last, picked, isAll: false })),
+      narrow: (to) => choose((last) => ({ ...last, ...to, isAll: false })),
+      showAll: (isAll) => choose((last) => ({ ...last, isAll })),
+    }),
+    [chosen],
+  );
 }
 
 /** Keeps the board's choices for the page's life, as opening a task takes the board away. */
