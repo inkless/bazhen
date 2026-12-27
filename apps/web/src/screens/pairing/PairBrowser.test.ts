@@ -82,6 +82,18 @@ describe("the pairing form", () => {
     expect([browser.tried.count, desktop.tried.count]).toEqual([0, 1]);
   });
 
+  it("comes under the mark that the desktop app's window shows from the start", () => {
+    vi.useFakeTimers();
+    open(undefined, "desktop");
+    const mark = document.querySelector(".bz-shell-mark");
+    const before = [mark !== null, fields().length];
+    act(() => {
+      vi.advanceTimersByTime(DESKTOP_PAIRS_MS);
+    });
+    const next = mark?.nextElementSibling?.tagName;
+    expect([before, mark?.isConnected, next]).toEqual([[true, 0], true, "FORM"]);
+  });
+
   it("sends the code and the device's name, leaving a blank name to the daemon", async () => {
     const { asked } = open();
     await submit("abcd-efgh", " Phone ");

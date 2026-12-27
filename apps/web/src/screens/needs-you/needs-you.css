@@ -64,6 +64,25 @@
   box-sizing: border-box;
 }
 
+/* Less what is over it: the bar, the screen's head and the body's own space. */
+.needs-you-clear {
+  margin: max(var(--space-24), calc(var(--mark-top) - 123px)) auto 0;
+}
+
+@media (width < 600px) {
+  .needs-you-clear {
+    margin-block-start: var(--space-24);
+  }
+}
+
+.needs-you-clear .needs-you-closed {
+  padding: 0;
+}
+
+.needs-you-rows {
+  display: contents;
+}
+
 .needs-list {
   display: flex;
   flex-direction: column;

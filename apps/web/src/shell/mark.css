@@ -1,12 +1,36 @@
-/* What draws it larger sets both sizes. */
+/* A page with little else on it: the mark over its first words, where the welcome's stands once centred.
+   `--mark-top` is from the top of the app. */
+.mark-page {
+  --mark-top: calc(0.44 * var(--app-height) - 131px);
+
+  display: grid;
+  gap: var(--space-16);
+  justify-items: start;
+  inline-size: 100%;
+  max-inline-size: 512px;
+}
+
+/* A finger's buttons make the welcome taller, and so its mark higher. */
+@media (pointer: coarse) {
+  .mark-page {
+    --mark-top: calc(0.44 * var(--app-height) - 133px);
+  }
+}
+
+.mark-page :is(h1, .mark-page-title) {
+  margin: var(--space-4) 0 0;
+  font: var(--typography-display-compact);
+  letter-spacing: var(--typography-display-compact-letter-spacing);
+}
+
 .bz-shell-mark {
   display: grid;
-  grid-template-columns: repeat(3, var(--mark-square, 5px));
-  gap: var(--mark-gap, 2px);
+  grid-template-columns: repeat(3, 12px);
+  gap: 5px;
 }
 
 .bz-shell-mark > span {
-  block-size: var(--mark-square, 5px);
+  block-size: 12px;
   background: var(--color-text);
 }
 

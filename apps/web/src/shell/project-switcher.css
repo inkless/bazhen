@@ -20,7 +20,7 @@
 .project-switcher-name {
   overflow: hidden;
   min-inline-size: 0;
-  max-inline-size: 240px;
+  max-inline-size: 320px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

@@ -9,7 +9,7 @@ export function Welcome({ headingId }: { headingId: string }) {
   const { startAgent } = useBeginning();
   const newProject = useNewProject();
   return (
-    <div className="welcome">
+    <div className="mark-page welcome">
       <Mark />
       <h1 id={headingId}>Welcome to Bazhen</h1>
       <p className="welcome-what">

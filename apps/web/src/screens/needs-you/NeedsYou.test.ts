@@ -624,7 +624,34 @@ describe("NeedsYouScreen", () => {
   it("says nothing needs you when nothing is open", () => {
     const { fake, text, sub } = screen();
     act(() => fake.view(sub(1), needsBody([])));
-    expect(text(".empty-state-title")).toEqual(["Nothing needs you."]);
+    expect(text(".mark-page-title")).toEqual(["Nothing needs you."]);
+  });
+
+  it("shows the mark while nothing is open and no closed ones are asked for", async () => {
+    const { element, fake, press, sub } = screen();
+    const isMarked = () => element.querySelector(".bz-shell-mark") !== null;
+    const seen = [isMarked()];
+    act(() => fake.view(sub(1), needsBody([needRow("a")], [], 3)));
+    seen.push(isMarked());
+    act(() => fake.view(sub(1), needsBody([], [], 3)));
+    seen.push(isMarked());
+    await press("Show closed");
+    seen.push(isMarked());
+    act(() => fake.view(sub(2), needsBody([], [], 3)));
+    await press("Hide closed");
+    seen.push(isMarked());
+    expect(seen).toEqual([false, false, true, false, true]);
+  });
+
+  it("keeps focus on the button that shows the closed ones as the mark goes and comes", async () => {
+    const { element, fake, press, sub } = screen();
+    act(() => fake.view(sub(1), needsBody([], [], 3)));
+    act(() => buttonIn(element, "Show closed").focus());
+    await press("Show closed");
+    act(() => fake.view(sub(2), needsBody([], [], 3)));
+    const shown = document.activeElement?.textContent;
+    await press("Hide closed");
+    expect([shown, document.activeElement?.textContent]).toEqual(["Hide closed", "Show closed"]);
   });
 
   it("says why it can't show what needs you when the view fails", () => {

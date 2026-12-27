@@ -40,7 +40,7 @@ function needsYou(isEmpty: boolean | undefined, body = needsBody([])) {
 describe("the welcome", () => {
   it("stands in place of Needs you while Bazhen is empty, naming the screen", () => {
     const { name, text } = needsYou(true);
-    expect([text("h1"), name(), text(".empty-state-title")]).toEqual([
+    expect([text("h1"), name(), text(".mark-page-title")]).toEqual([
       ["Welcome to Bazhen"],
       "Welcome to Bazhen",
       [],
@@ -58,10 +58,7 @@ describe("the welcome", () => {
 
   it("gives way to an agent or a project", () => {
     const { text } = needsYou(false);
-    expect([text("h1"), text(".empty-state-title")]).toEqual([
-      ["Needs you"],
-      ["Nothing needs you."],
-    ]);
+    expect([text("h1"), text(".mark-page-title")]).toEqual([["Needs you"], ["Nothing needs you."]]);
   });
 
   it("gives way to what needs the person", () => {
@@ -71,7 +68,7 @@ describe("the welcome", () => {
 
   it("says neither that nothing needs you nor welcome until it is known which", () => {
     const { text } = needsYou(undefined);
-    expect([text("h1"), text(".empty-state-title")]).toEqual([["Needs you"], []]);
+    expect([text("h1"), text(".mark-page-title")]).toEqual([["Needs you"], []]);
   });
 
   it("keeps the way to what has closed", () => {
