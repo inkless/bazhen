@@ -244,6 +244,32 @@ async function place(running: Desktop) {
   await settled(running);
 }
 
+/**
+ * Waits until the desktop has shown the page `width` wide. A window is full screen, and has its size,
+ * before it has drawn so. Made to leave in between, it still draws the screen's size, and sway takes
+ * that for the size the app wants.
+ */
+async function drawnAt({ page }: Desktop, width: number) {
+  await expect(page.getByRole("heading", { name: ABSENT })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => innerWidth)).toBe(width);
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        const mark = document.createElement("p");
+        mark.textContent = "Drawn";
+        mark.setAttribute("elementtiming", "drawn");
+        mark.style.cssText = "position: fixed; top: 0; left: 0";
+        // Chromium tells of an element once the frame with it is on the screen.
+        new PerformanceObserver((_shown, observer) => {
+          observer.disconnect();
+          mark.remove();
+          resolve();
+        }).observe({ type: "element" });
+        document.body.append(mark);
+      }),
+  );
+}
+
 /** Closes the window as its person does, and waits for the app to end. */
 async function close({ app }: Desktop) {
   const ended = app.waitForEvent("close");
@@ -284,6 +310,7 @@ test("opens at the size it was closed at, start after start, and at its place on
 
 test("opens full screen when it was closed so, and leaves that for its size from before", async ({
   desktop,
+  session,
 }) => {
   const first = await desktop.launch();
   await place(first);
@@ -293,6 +320,9 @@ test("opens full screen when it was closed so, and leaves that for its size from
 
   const second = await desktop.launch();
   await expect.poll(() => isFullScreen(second)).toBe(true);
+  const screen = await second.app.evaluate((electron) => electron.screen.getPrimaryDisplay().size);
+  // The suite's X server has no window manager to give the window the screen's size.
+  await drawnAt(second, session === "wayland" ? screen.width : RESIZED.width);
   await setFullScreen(second, false);
   await expect.poll(() => size(second)).toEqual(RESIZED);
   expect(await isFullScreen(second)).toBe(false);
