@@ -71,7 +71,7 @@ export const Empty = () => <Shown notebook={{ folders: [], more: false }} known=
 /** Before it is read. */
 export const Loading = () => (
   <Shown notebook={undefined}>
-    <Skeleton label="Loading the notebook" />
+    <Skeleton label="Loading the notebook" delay={0} />
   </Shown>
 );
 

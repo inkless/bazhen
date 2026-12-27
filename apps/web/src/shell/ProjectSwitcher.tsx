@@ -3,7 +3,6 @@ import { isApple } from "@bazhen/web-ui/keys.ts";
 import { Dialog } from "@bazhen/web-ui/Dialog.tsx";
 import { Icon } from "@bazhen/web-ui/Icon.tsx";
 import { Kbd } from "@bazhen/web-ui/Kbd.tsx";
-import { SearchField } from "@bazhen/web-ui/SearchField.tsx";
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useAppBindings } from "./keys/AppKeys.tsx";
@@ -11,6 +10,7 @@ import { listenForHold } from "./keys/hold.ts";
 import { behindModal } from "./keys/listen.ts";
 import { chordFor, projectActionAt } from "./keys/table.ts";
 import { type Project, useProjects, useSwitchProject } from "./project.tsx";
+import { ProjectList } from "./ProjectList.tsx";
 import "./project-switcher.css";
 
 /** What it says on each of the two buttons that open the form. */
@@ -41,6 +41,23 @@ function PlaceKey({ project }: { project: Project }) {
     </span>
   );
 }
+
+const agentsIn = (project: Project) => (
+  <span className="project-row-agents">
+    {project.agents.length === 0
+      ? "No agents yet"
+      : `${project.agents.length}${agentsWord(project)}`}
+  </span>
+);
+
+const needsIn = (project: Project) => <Needs project={project} />;
+
+const needsAndKeyOf = (project: Project) => (
+  <>
+    <Needs project={project} />
+    <PlaceKey project={project} />
+  </>
+);
 
 /**
  * The projects that have a key, each with it, while Mod alone is held. The same is in the
@@ -123,15 +140,13 @@ export function ProjectSwitcher({
   const { projects, current } = useProjects();
   const switchTo = useSwitchProject(!isCompact);
   const button = useRef<HTMLButtonElement>(null);
-  const [filter, setFilter] = useState("");
   const makeNew = () => {
     flushSync(() => setOpen(false));
     // The form gives focus back to what has it as it opens.
     button.current?.focus();
     onNew?.();
   };
-  const choose = (project: Project | undefined) => {
-    if (project === undefined) return;
+  const choose = (project: Project) => {
     flushSync(() => setOpen(false));
     button.current?.focus();
     switchTo(project);
@@ -150,12 +165,9 @@ export function ProjectSwitcher({
     );
   }
 
-  const wanted = filter.trim().toLowerCase();
-  const found = projects.filter(({ name }) => name.toLowerCase().includes(wanted));
   const open = () => {
     // Not every browser gives a pressed button focus, and closing gives it back to what had it.
     button.current?.focus();
-    setFilter("");
     setOpen(true);
   };
 
@@ -184,49 +196,14 @@ export function ProjectSwitcher({
           )
         }
       >
-        <form
-          className="project-filter"
-          onSubmit={(event) => {
-            event.preventDefault();
-            choose(found[0]);
-          }}
-        >
-          <SearchField
-            label="Filter projects"
-            hideLabel
-            placeholder="Filter projects"
-            value={filter}
-            onChange={setFilter}
-            autoFocus
-          />
-        </form>
-        {found.length === 0 ? (
-          <p className="project-none">No project matches.</p>
-        ) : (
-          <ul className="project-list">
-            {found.map((project) => (
-              <li key={project.id}>
-                <button
-                  type="button"
-                  className="project-row picks"
-                  aria-current={project.id === current.id ? "true" : undefined}
-                  onClick={() => choose(project)}
-                >
-                  <span className="project-row-name">
-                    {project.name}{" "}
-                    <span className="project-row-agents">
-                      {project.agents.length === 0
-                        ? "No agents yet"
-                        : `${project.agents.length}${agentsWord(project)}`}
-                    </span>
-                  </span>{" "}
-                  <Needs project={project} />
-                  {!isCompact && <PlaceKey project={project} />}
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
+        <ProjectList
+          projects={projects}
+          current={current.id}
+          onChoose={choose}
+          isFilterFocused
+          under={agentsIn}
+          aside={isCompact ? needsIn : needsAndKeyOf}
+        />
         <GoToToo />
       </Dialog>
     </div>

@@ -1,193 +1,30 @@
-.notebook {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-block-size: 0;
-}
-
-.notebook-head {
-  display: flex;
-  flex: none;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-8) var(--space-20);
-  padding: var(--space-10) var(--space-20);
-  border-block-end: var(--stroke-hairline) solid var(--color-border);
-}
-
-.notebook-head h1 {
-  margin: 0;
-  font: var(--typography-title);
-  letter-spacing: var(--typography-title-letter-spacing);
-}
-
-/* A project's name is as long as it comes. */
-.notebook-head > .button {
-  min-inline-size: 0;
-  max-inline-size: 100%;
-}
-
-.notebook-head > .button .button-label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* At the end of the line, or on a line of its own where it would be too narrow. */
-.notebook-head > .search-field {
-  flex: 0 1 360px;
-  min-inline-size: 0;
-  margin-inline-start: auto;
-}
-
-.notebook-head .search-box {
-  min-inline-size: 0;
-  min-block-size: var(--size-control);
-  border-radius: var(--radius-m);
-}
-
-.notebook-folders {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-12);
-  box-sizing: border-box;
-  max-inline-size: 896px;
-  padding: var(--space-16) var(--space-20) var(--space-24);
-}
-
-.notebook-folders > p {
-  margin: 0;
-  color: var(--color-text-muted);
-  font: var(--typography-body-sm);
-  letter-spacing: var(--typography-body-sm-letter-spacing);
-}
-
-.notebook-folder {
-  padding: var(--space-12) var(--space-16);
-  border: var(--stroke-hairline) solid var(--color-border);
-  border-radius: var(--radius-l);
-}
-
-.notebook-folder > header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0 var(--space-12);
-}
-
-.notebook-folder h2 {
-  min-inline-size: 0;
-  margin: 0;
-  overflow-wrap: anywhere;
-  font: var(--typography-body-strong);
-  letter-spacing: var(--typography-body-strong-letter-spacing);
-}
-
-.notebook-project {
-  color: var(--color-text-muted);
-  font: var(--typography-body);
-  letter-spacing: var(--typography-body-letter-spacing);
-}
-
-.notebook-folder p {
-  margin: 0;
-  color: var(--color-text-muted);
-  font: var(--typography-body-sm);
-  letter-spacing: var(--typography-body-sm-letter-spacing);
-}
-
-.notebook-folder ul {
-  margin: var(--space-4) 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-/* The link is stretched over the row, so all of it is pressed. */
-.notebook-folder li {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: var(--space-10);
-  min-block-size: 34px;
-  border-radius: var(--radius-s);
-}
-
-.notebook-folder li:has(.notebook-file:hover) {
-  background: var(--color-surface-hover);
-}
-
-.notebook-folder li:has(.notebook-file:focus-visible) {
-  outline: var(--focus-ring-width) var(--focus-ring-style) var(--color-focus-ring);
-}
-
-.notebook-file {
-  flex: 1;
-  min-inline-size: 0;
-  color: var(--color-text);
-  font: var(--typography-label);
-  letter-spacing: var(--typography-label-letter-spacing);
-  overflow-wrap: anywhere;
+/* The task a folder is of leads to its page. */
+.notebook-task {
+  color: var(--color-link);
   text-decoration: none;
 }
 
-.notebook-file:focus-visible {
-  outline: none;
+.notebook-task-title {
+  color: var(--color-text);
 }
 
-.notebook-file::after {
-  position: absolute;
-  inset: 0;
-  content: "";
+.notebook-task:hover {
+  text-decoration: underline;
 }
 
-.notebook-age {
-  flex: none;
-  color: var(--color-text-muted);
-  font: var(--typography-body-sm);
-  font-variant-numeric: tabular-nums;
-  letter-spacing: var(--typography-body-sm-letter-spacing);
+/* What was looked for may be at the end of a long name, so it is read whole. */
+.list-section .task-line > .task-row-title {
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
-.notebook-link {
-  color: var(--color-link);
-  font: var(--typography-body-sm);
-  letter-spacing: var(--typography-body-sm-letter-spacing);
-  text-underline-offset: 2px;
-}
-
-.notebook-folder > p {
-  margin-block-start: var(--space-6);
-}
-
+/* The height a finger needs, in a line that stays as high as it was. */
 @media (pointer: coarse) {
-  .notebook-folder li {
-    min-block-size: var(--size-hit-min);
-  }
-
-  /* The height a finger needs, in a line that stays as high as it was. */
-  .notebook-link {
+  .notebook-task {
     padding-block: var(--space-14);
   }
 
-  .notebook-folder > header > .notebook-link {
+  .list-section-head > .task-link {
     margin-block: calc(-1 * var(--space-14));
   }
-}
-
-.bz-shell[data-size="compact"] .notebook-head {
-  gap: var(--space-8) var(--space-16);
-  padding: var(--space-8) var(--space-12);
-}
-
-.bz-shell[data-size="compact"] .notebook-head > .search-field {
-  flex: 1 1 100%;
-}
-
-.bz-shell[data-size="compact"] .notebook-folders {
-  gap: var(--space-10);
-  padding: var(--space-14) var(--space-12);
-}
-
-.bz-shell[data-size="compact"] .notebook-folder {
-  padding: var(--space-12) var(--space-14);
 }

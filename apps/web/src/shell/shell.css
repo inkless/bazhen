@@ -202,6 +202,13 @@ body {
   overflow: auto;
 }
 
+/* What a screen draws in place of itself, while it loads or when it can't be read, has no page around
+   it to keep it off the edges. */
+:is(.bz-shell-centre, .bz-shell-screen, .bz-shell-details-body) > :is(.skeleton, .error-state) {
+  box-sizing: border-box;
+  padding-inline: var(--space-16);
+}
+
 .bz-shell-rail {
   background: var(--color-surface-rail);
   border-inline-end: 1px solid var(--color-border);

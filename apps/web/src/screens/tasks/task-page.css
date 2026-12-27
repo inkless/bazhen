@@ -32,24 +32,6 @@
   color: var(--color-text-muted);
 }
 
-.task-page-back {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: var(--space-4);
-  min-block-size: var(--size-hit-min);
-  margin-inline-start: calc(-1 * var(--space-4));
-  border-radius: var(--radius-s);
-  color: var(--color-text-secondary);
-  font: var(--typography-label);
-  letter-spacing: var(--typography-label-letter-spacing);
-  text-decoration: none;
-}
-
-.task-page-back:hover {
-  color: var(--color-text);
-}
-
 /* As high as the bar, so that its link's room for a finger isn't clipped. */
 .task-page-parent {
   min-inline-size: 0;

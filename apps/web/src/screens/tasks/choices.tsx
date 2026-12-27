@@ -2,9 +2,9 @@ import { createContext, type ReactNode, use, useMemo, useState } from "react";
 
 /** What the person chose on the board. */
 export interface BoardChoices {
-  /** The segment picked in its switch; null until one is. */
+  /** The id picked in its switch; null until one is. */
   readonly picked: string | null;
-  readonly pick: (segment: string) => void;
+  readonly pick: (id: string) => void;
   /** Whether the backlog is drawn. */
   readonly isUnfolded: boolean;
   readonly unfold: (isUnfolded: boolean) => void;

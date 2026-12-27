@@ -59,7 +59,7 @@ async function backFrom(from: string | null) {
   const fleet = fake.sent.find((s) => s.type === "open" && s.view === "agents");
   if (fleet?.type !== "open") throw new Error("the agents weren't asked for");
   act(() => fake.view(fleet.sub, fleetBody([wireAgent(1, { name: "LK-203" })])));
-  const link = element.querySelector(".reader-back");
+  const link = element.querySelector(".bz-way-back");
   const back = [link?.textContent, link?.getAttribute("href")];
   unmount();
   return back;

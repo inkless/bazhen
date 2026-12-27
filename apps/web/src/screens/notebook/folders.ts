@@ -54,12 +54,18 @@ export function found(folders: readonly NotebookFolder[], query: string, now: nu
   return { folders: hits, isCut };
 }
 
-/** The projects that `folders` are in, those of `known` first and in its order, then by name. */
+/** Every project with a folder in the notebook, and the one `picked`, as what may be picked: those of
+ * `known`, null for no project, in its order, then the others by name. */
 export function projectsOf(
   folders: readonly NotebookFolder[],
-  known: readonly string[],
-): readonly string[] {
-  const others = new Set(folders.flatMap(({ project }) => project ?? []));
-  for (const name of known) others.delete(name);
-  return [...known, ...[...others].toSorted((a, b) => a.localeCompare(b))];
+  known: readonly (string | null)[],
+  picked: Picked,
+): readonly Exclude<Picked, "all">[] {
+  const some = new Set(folders.map(({ project }) => project));
+  if (picked !== "all") some.add(picked === "none" ? null : picked.project);
+  const others = [...some].filter((name) => name !== null && !known.includes(name));
+  const last = known.includes(null) ? [] : [null];
+  return [...known, ...others.toSorted((a, b) => (a ?? "").localeCompare(b ?? "")), ...last]
+    .filter((name) => some.has(name))
+    .map((project) => (project === null ? "none" : { project }));
 }

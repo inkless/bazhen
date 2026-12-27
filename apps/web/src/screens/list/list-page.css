@@ -1,0 +1,123 @@
+.list-page {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.list-page-head {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8) var(--space-16);
+  padding: var(--space-10) var(--space-16);
+  border-bottom: var(--stroke-hairline) solid var(--color-border);
+}
+
+.list-page-head h1 {
+  margin: 0;
+  font: var(--typography-display);
+  letter-spacing: var(--typography-display-letter-spacing);
+}
+
+/* As high as its controls, which come once the page is read. */
+.list-page-head::before {
+  block-size: var(--size-control);
+  margin-inline-end: calc(-1 * var(--space-16));
+  content: "";
+}
+
+.list-page-search-room {
+  block-size: var(--size-control);
+}
+
+/* The field's line of text is as high as a finger needs, inside its border. */
+@media (pointer: coarse) {
+  .list-page-search-room {
+    block-size: calc(var(--size-control) + 2 * var(--stroke-hairline));
+  }
+}
+
+/* At the end of the line, or on a line of its own where it would be too narrow. */
+.list-page-head > :is(.search-field, .list-page-search-room) {
+  flex: 1 1 180px;
+  min-width: 0;
+  max-width: 360px;
+  margin-inline-start: auto;
+}
+
+@media (width < 600px) {
+  /* Beside the title, however long the project's name is, which is cut. */
+  .list-page-head > .project-switcher {
+    flex: 1 1 0;
+  }
+
+  .list-page-head > :is(.search-field, .list-page-search-room) {
+    flex-basis: 100%;
+    max-width: none;
+  }
+}
+
+.list-page-head .search-box {
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: var(--size-control);
+  border-radius: var(--radius-m);
+}
+
+.list-page-body {
+  width: 100%;
+  max-width: 1000px;
+  margin: 0 auto;
+  padding: var(--space-8) var(--space-16) var(--space-24);
+  box-sizing: border-box;
+}
+
+.list-page-body > p,
+.list-section {
+  color: var(--color-text-muted);
+  font: var(--typography-body-sm);
+  letter-spacing: var(--typography-body-sm-letter-spacing);
+}
+
+.list-page-body > p {
+  margin: var(--space-16) var(--space-4) 0;
+}
+
+.list-section > p {
+  margin: var(--space-6) var(--space-4) 0;
+}
+
+.list-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-4) var(--space-8);
+  padding: var(--space-16) var(--space-4) var(--space-6);
+  font: var(--typography-caption);
+  letter-spacing: var(--typography-caption-letter-spacing);
+}
+
+.list-section-head h2 {
+  min-width: 0;
+  margin: 0;
+  color: var(--color-text);
+  font: var(--typography-body-bold);
+  letter-spacing: var(--typography-body-bold-letter-spacing);
+  overflow-wrap: anywhere;
+}
+
+.list-section-head > a {
+  margin-inline-start: auto;
+}
+
+.list-section-count {
+  padding: 0 var(--space-8);
+  border-radius: var(--radius-pill);
+  background: var(--tone-subtle);
+  color: var(--tone-fg);
+  font: var(--typography-caption-bold);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: var(--typography-caption-bold-letter-spacing);
+}

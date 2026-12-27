@@ -9,6 +9,7 @@ import { ProjectsProvider } from "../../shell/project.tsx";
 import { rowsBody } from "../../shell/projects.fixture.ts";
 import { NOW, ago } from "../fleet/fleet.fixture.ts";
 import { BoardChoicesProvider } from "./choices.tsx";
+import { switchTo, switchedTo } from "../list/project-switch.fixture.ts";
 import { TasksScreen } from "./TasksScreen.tsx";
 import { availableTask, heldTask, pageAgent } from "./tasks.fixture.ts";
 
@@ -85,7 +86,7 @@ function screen() {
   };
   /** Each section drawn, by its heading, with its tasks' titles. */
   const drawn = () =>
-    [...element.querySelectorAll(".task-section")].map((section) => [
+    [...element.querySelectorAll(".list-section")].map((section) => [
       section.querySelector("h2")?.textContent,
       ...[...section.querySelectorAll(".task-row-title")].map((e) => e.textContent),
     ]);
@@ -144,18 +145,14 @@ describe("TasksScreen", () => {
         });
         fake.view(subOf("agents"), FLEET);
       });
-    const backlog = () => element.querySelector<HTMLElement>(".task-section button");
-    const seen = () => [
-      element.querySelector("label:has(:checked)")?.textContent,
-      backlog()?.textContent,
-    ];
+    const backlog = () => element.querySelector<HTMLElement>(".list-section button");
+    const seen = () => [switchedTo(), backlog()?.textContent];
     send();
-    const labels = [...element.querySelectorAll("label")];
-    act(() => labels.find((label) => label.textContent === "fern")?.click());
+    switchTo("fern");
     act(() => backlog()?.click());
     expect(seen()).toEqual(["fern", "Hide the backlog"]);
     draw(null);
-    expect(element.querySelector(".task-board")).toBeNull();
+    expect(element.querySelector(".list-page")).toBeNull();
     draw(SCREEN);
     send();
     expect(seen()).toEqual(["fern", "Hide the backlog"]);

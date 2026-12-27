@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import { NOW } from "../fleet/fleet.fixture.ts";
 import { aProject, noProject } from "../../shell/projects.fixture.ts";
+import { switchTo, switchedTo } from "../list/project-switch.fixture.ts";
 import { TaskBoard, type TaskBoardProps } from "./TaskBoard.tsx";
 import {
   availableTask,
@@ -34,12 +35,7 @@ function board(props: Omit<TaskBoardProps, "now">) {
   };
   const texts = (selector: string) =>
     [...element.querySelectorAll(selector)].map((e) => e.textContent ?? "");
-  const pick = (label: string) => {
-    const radio = [...element.querySelectorAll("label")].find((l) => l.textContent === label);
-    if (radio === undefined) throw new Error(`no project "${label}"`);
-    act(() => radio.click());
-  };
-  return { element, render, texts, pick };
+  return { element, render, texts, pick: switchTo };
 }
 
 const two = {
@@ -59,7 +55,7 @@ function press(key: string) {
 }
 
 const TITLE = ".task-row-title";
-const NOTE = ".task-section > p";
+const NOTE = ".list-section > p";
 
 describe("TaskBoard", () => {
   it("links every held task to the task itself, by its title and its agent", () => {
@@ -210,7 +206,7 @@ describe("TaskBoard", () => {
       list.getAttribute("aria-label"),
       list.closest("li")?.querySelector(TITLE)?.textContent,
     ]);
-    expect([texts(TITLE), under, texts(".task-section-count")[0]]).toEqual([
+    expect([texts(TITLE), under, texts(".list-section-count")[0]]).toEqual([
       ["Task alone", "Task lead", "Task early", "Task asks", "Task deep", "Task also"],
       [
         ["Subtasks of LK-7 Task lead", "Task lead"],
@@ -241,7 +237,7 @@ describe("TaskBoard", () => {
 
   it("draws every section, and says so where one is empty", () => {
     const { texts } = board({ tasks: taskLists(), agents: [] });
-    expect(texts(".task-section-head")).toEqual([
+    expect(texts(".list-section-head")).toEqual([
       "In progress0An agent holds it",
       "Available0Ready tasks first",
       "Done, last 24 hours0",
@@ -255,13 +251,13 @@ describe("TaskBoard", () => {
 
   it("draws a count in its section's tone only where there is a task to count", () => {
     const { element } = board({ ...two, tasks: { ...two.tasks, finished: [] } });
-    const counts = [...element.querySelectorAll<HTMLElement>(".task-section-count")];
+    const counts = [...element.querySelectorAll<HTMLElement>(".list-section-count")];
     expect(counts.map((e) => e.dataset.tone)).toEqual(["accent", "neutral", "neutral"]);
   });
 
   it("says how many tasks a list cut short is of, never that it has none", () => {
     const { texts } = board({ ...two, tasks: { ...two.tasks, heldCount: 140 }, agents: [] });
-    expect(texts(".task-section-count")).toEqual(["2+", "1", "1"]);
+    expect(texts(".list-section-count")).toEqual(["2+", "1", "1"]);
     expect(texts(NOTE)).toEqual(["Only the oldest 2 of 140 tasks an agent holds were read."]);
   });
 
@@ -295,23 +291,20 @@ describe("TaskBoard", () => {
   });
 
   it("draws one project's tasks once picked, and those of none under No project, in its place", () => {
-    const { element, texts, pick } = board(two);
-    const offered = [...element.querySelectorAll(".task-board-head label")].map(
-      (label) => label.textContent,
-    );
-    pick("fern");
+    const { texts, pick } = board(two);
+    const offered = pick("fern");
     const seen = [texts(TITLE)];
     pick("No project");
     expect([offered, ...seen, texts(TITLE)]).toEqual([
-      ["lark", "No project", "fern", "All projects"],
+      ["All projects", "lark", "No project", "fern"],
       ["Task fern"],
       ["Task free", "Task over"],
     ]);
   });
 
   it("starts in the project the app is at, though it has no task, until the person picks", () => {
-    const { element, texts, pick, render } = board({ ...two, startsIn: "proj-fern" });
-    const at = () => [element.querySelector("label:has(:checked)")?.textContent, ...texts(TITLE)];
+    const { texts, pick, render } = board({ ...two, startsIn: "proj-fern" });
+    const at = () => [switchedTo(), ...texts(TITLE)];
     expect(at()).toEqual(["fern", "Task fern"]);
     render({ ...two, startsIn: "proj-moss" });
     expect(at()).toEqual(["moss"]);
@@ -328,10 +321,10 @@ describe("TaskBoard", () => {
     });
     const { element, texts, pick } = board({ tasks, agents: [], startsIn: "proj-lark" });
     pick("All projects");
-    const button = () => element.querySelector<HTMLElement>(".task-section button");
+    const button = () => element.querySelector<HTMLElement>(".list-section button");
     const seen = () => [
       texts(TITLE),
-      texts(".task-section-count")[1],
+      texts(".list-section-count")[1],
       button()?.textContent,
       button()?.getAttribute("aria-expanded"),
     ];
@@ -359,7 +352,7 @@ describe("TaskBoard", () => {
       putOffCount: 70,
     });
     const { element, texts, render } = board({ tasks, agents: [], startsIn: "proj-lark" });
-    const button = () => element.querySelector<HTMLElement>(".task-section button");
+    const button = () => element.querySelector<HTMLElement>(".list-section button");
     const seen = [button()?.textContent];
     act(() => button()?.click());
     seen.push(button()?.textContent);

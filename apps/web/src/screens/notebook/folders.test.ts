@@ -79,14 +79,30 @@ describe("a search", () => {
   });
 });
 
+/** The names of the projects that may be picked, null for no project. */
+const offered = (...given: Parameters<typeof projectsOf>) =>
+  projectsOf(...given).map((one) => (one === "none" ? null : one.project));
+
 describe("the projects to pick from", () => {
-  it("are those the app knows in its order, then any only the notebook has", () => {
-    const folders = ["quince", "gone", "early"].map((project) => folderOf(project, "", {}));
-    expect(projectsOf([...folders, folderOf(null, "T-3", {})], ["quince", "larkspur"])).toEqual([
+  const some = ["quince", "gone", "early"].map((project) => folderOf(project, "", {}));
+  const all = [...some, folderOf(null, "T-3", {})];
+
+  it("are those with a folder in the app's order, then any only the notebook has", () => {
+    expect(offered(all, [null, "larkspur", "quince"], "all")).toEqual([
+      null,
       "quince",
-      "larkspur",
       "early",
       "gone",
     ]);
+  });
+
+  it("end in no project where the app doesn't place it, and leave it out where it has no folder", () => {
+    expect(offered(all, ["quince"], "all")).toEqual(["quince", "early", "gone", null]);
+    expect(offered(some, ["quince", null], "all")).toEqual(["quince", "early", "gone"]);
+  });
+
+  it("keep the one picked, though it has no folder", () => {
+    expect(offered(some, ["larkspur", "quince"], { project: "larkspur" })[0]).toBe("larkspur");
+    expect(offered(some, [], "none")).toEqual(["early", "gone", "quince", null]);
   });
 });

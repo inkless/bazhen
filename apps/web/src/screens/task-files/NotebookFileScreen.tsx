@@ -1,6 +1,5 @@
 import { Button } from "@bazhen/web-ui/Button.tsx";
 import { ErrorState } from "@bazhen/web-ui/ErrorState.tsx";
-import { Icon } from "@bazhen/web-ui/Icon.tsx";
 import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
 import { useEffect } from "react";
 import { useHost } from "../../host/hooks.ts";
@@ -9,6 +8,7 @@ import { LinksTaken, RouteLink, navigate, useCameFrom } from "../../shell/router
 import { type Route, taskRoute } from "../../shell/routes.ts";
 import type { SizeClass } from "../../shell/Shell.tsx";
 import { useToast } from "../../shell/toasts.tsx";
+import { WayBack } from "../../shell/WayBack.tsx";
 import { atName } from "../../subjects/agent-name.tsx";
 import { useFleet } from "../../subjects/fleet.ts";
 import { type NotebookFolder, placeOf, useNotebookFile } from "../../subjects/task-files.ts";
@@ -16,6 +16,7 @@ import { isMissing } from "../agent/agent.ts";
 import { useClock } from "../live.ts";
 import { useNotebookChoices } from "../notebook/choices.tsx";
 import { NOT_LISTED, OpenFile } from "./FileOf.tsx";
+import "../tasks/task-page.css";
 
 /** How often the page's ages move on. */
 const TICK_MS = 30_000;
@@ -68,24 +69,25 @@ export function NotebookFileScreen({ path, size, now }: NotebookFileScreenProps)
         </>
       }
       back={
-        <RouteLink to={back.to} className="reader-back">
-          <Icon name="arrow-left" size="sm" />
+        <WayBack to={back.to}>
           {back.name === null ? (
             "Back"
           ) : (
-            <span>
+            <>
               <span className="visually-hidden">Back to </span>
               {back.name}
-            </span>
+            </>
           )}
-        </RouteLink>
+        </WayBack>
       }
       tools={size !== "compact" && <CopyLink />}
       above={
         <div className="reader-of">
           <span>{called || project || "Notebook"}</span>
           {task !== null && (
-            <RouteLink to={taskRoute(task.id, task.shortId ?? null)}>Go to the task</RouteLink>
+            <RouteLink to={taskRoute(task.id, task.shortId ?? null)} className="task-link">
+              Go to the task
+            </RouteLink>
           )}
         </div>
       }

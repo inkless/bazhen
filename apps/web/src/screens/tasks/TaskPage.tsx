@@ -1,6 +1,5 @@
 import type { AgentListRow } from "@bazhen/protocol/web";
 import { IconButton } from "@bazhen/web-ui/Button.tsx";
-import { Icon } from "@bazhen/web-ui/Icon.tsx";
 import { StatusChip } from "@bazhen/web-ui/StatusChip.tsx";
 import { type ReactNode, useId } from "react";
 import { useHost } from "../../host/hooks.ts";
@@ -9,6 +8,7 @@ import { taskRoute } from "../../shell/routes.ts";
 import { ScrollPane } from "../../shell/ScrollPane.tsx";
 import type { SizeClass } from "../../shell/Shell.tsx";
 import { useToast } from "../../shell/toasts.tsx";
+import { WayBack } from "../../shell/WayBack.tsx";
 import type { TaskInFull } from "../../subjects/task.ts";
 import type { FolderFiles, Read } from "../../subjects/task-files.ts";
 import { FilesSection } from "../task-files/FilesSection.tsx";
@@ -143,10 +143,7 @@ function Bar({ card, children }: { card: ReadTask["card"]; children: ReactNode }
   const { parentTaskId, parentShortId, parentTitle } = card;
   return (
     <div className="task-page-bar">
-      <RouteLink to={{ name: "tasks" }} className="task-page-back">
-        <Icon name="chevron-left" size="md" />
-        Tasks
-      </RouteLink>
+      <WayBack to={{ name: "tasks" }}>Tasks</WayBack>
       {parentTaskId !== null && (
         <p className="task-page-parent">
           <span aria-hidden="true">/</span>
