@@ -1,8 +1,8 @@
 /* The regions by size class (docs/app-architecture.md §7), at the mockup's widths: layout
    constants, not tokens. The fleet rail is 340px when large and 312px when expanded, and can be
-   hidden; medium has it in a 344px drawer. A screen with Details has its line over both; under it
-   they are beside the screen when large, 372px until resized, and else 420px over its end. Compact is
-   one column of tabs. */
+   hidden; medium has it in a 344px drawer. A terminal's line is over the terminal and the panel at
+   its right. Details are beside it when large, 372px until resized, and else 420px over its end;
+   Changes have half of the room. Either can have all of it. Compact is one column of tabs. */
 /* The page is the part of the window the user sees, and the document never scrolls: a soft
    keyboard shortens it (`--app-top`, `--app-height`, from script) rather than covering it, and
    only a region whose content is longer than it scrolls, inside itself. */
@@ -169,39 +169,6 @@ body {
   margin-inline-start: auto;
 }
 
-/* A terminal's line, over the screen and its Details. It keeps its height while the screen loads and
-   has none to draw, so that nothing under it moves as it comes. */
-.bz-shell-line {
-  --edge-bottom: 0px;
-  flex: none;
-  min-block-size: var(--terminal-head-height);
-}
-
-.bz-shell-line[hidden] {
-  display: none;
-}
-
-.bz-shell-under-line {
-  position: relative;
-  display: flex;
-  flex: 1;
-  isolation: isolate;
-  min-block-size: 0;
-  /* Details slide in from past its end. */
-  overflow: clip;
-}
-
-/* A stack of its own, so that nothing in the screen is drawn over Details. */
-.bz-shell-screen {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  isolation: isolate;
-  min-inline-size: 0;
-  min-block-size: 0;
-  overflow: auto;
-}
-
 /* What a screen draws in place of itself, while it loads or when it can't be read, has no page around
    it to keep it off the edges. */
 :is(.bz-shell-centre, .bz-shell-screen, .bz-shell-details-body) > :is(.skeleton, .error-state) {
@@ -221,32 +188,21 @@ body {
   box-sizing: border-box;
   min-block-size: 0;
   padding: 0 var(--edge-right) var(--edge-bottom) var(--edge-left);
-  border-inline-start: 1px solid var(--color-border);
 }
 
-.bz-shell[data-size="large"] .bz-shell-details ~ .bz-shell-screen {
-  --edge-right: 0px;
-}
-
-.bz-shell-under-line > .bz-shell-details {
-  --edge-left: 0px;
-}
-
-.bz-shell[data-size="large"] .bz-shell-details {
-  flex: none;
-  order: 1;
-  inline-size: calc(var(--details-width) + var(--edge-right));
-}
-
-.bz-shell:is([data-size="expanded"], [data-size="medium"]) .bz-shell-details {
+.bz-shell-details[data-over] {
   position: absolute;
-  z-index: 1;
   inset-block: 0;
   inset-inline-end: 0;
   inline-size: min(420px + var(--edge-right), 100%);
   background: var(--elevation-0-surface);
   box-shadow: var(--elevation-drawer-shadow-right);
   animation: bz-shell-details-in var(--duration-normal) var(--easing-enter);
+}
+
+.bz-shell-details[data-over][data-full] {
+  inline-size: 100%;
+  box-shadow: none;
 }
 
 @keyframes bz-shell-details-in {
@@ -279,17 +235,6 @@ body {
   .bz-shell-details-head {
     block-size: 52px;
   }
-}
-
-/* A panel's corner, at the end of its head, quieter than what the panel shows. */
-.panel-corner {
-  display: flex;
-  flex: none;
-  gap: 2px;
-}
-
-.panel-corner .button:not([data-hovered]) {
-  color: var(--color-text-muted);
 }
 
 .bz-shell-details-title {
@@ -418,7 +363,13 @@ body {
 }
 
 :is(.bz-shell-centre, .bz-shell-screen):has([data-terminal])
-  > :not([data-terminal], :has([data-terminal]), .bz-shell-under-line, .bz-shell-banner-slot) {
+  > :not(
+    [data-terminal],
+    :has([data-terminal]),
+    .bz-shell-under-line,
+    .bz-shell-banner-slot,
+    .right-panel
+  ) {
   margin-inline: var(--edge-left) var(--edge-right);
 }
 

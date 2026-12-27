@@ -8,19 +8,20 @@ export function changesLabel(data: ChangesState["data"]): string {
   return count === 0 ? "Changes" : `Changes ${count}`;
 }
 
-export type ChangesButtonProps = Pick<ChangesState, "data" | "shown"> & {
+export type ChangesButtonProps = Pick<ChangesState, "data"> & {
+  isShown: boolean;
   onToggle: () => void;
   ref?: Ref<HTMLButtonElement>;
 };
 
 /** Shows and hides what an agent changed, from its line. */
-export const ChangesButton = ({ data, shown, onToggle, ref }: ChangesButtonProps) => (
+export const ChangesButton = ({ data, isShown, onToggle, ref }: ChangesButtonProps) => (
   <PanelButton
     panel="Changes"
     icon="file-diff"
     label={changesLabel(data)}
     action="changes.toggle"
-    isOpen={shown !== "hidden"}
+    isOpen={isShown}
     onToggle={onToggle}
     ref={ref}
   />

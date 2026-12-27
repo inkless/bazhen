@@ -118,7 +118,7 @@ describe("ChangesPanel", () => {
     const [full, half, tab] = [
       files(panel({ isFull: true })),
       files(panel()),
-      files(panel({ isFull: true, onResize: undefined })),
+      files(panel({ isFull: true, onHide: undefined })),
     ];
     expect([full, half, tab]).toEqual([
       [

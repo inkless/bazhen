@@ -1,0 +1,94 @@
+/* Whoever draws a `PanelRoom` loads this, after ui.css, as the shell does: a module that a screen
+   imports would load it before. It is apart from shell.css, which holds the page itself still, for
+   the gallery to draw a room without that. */
+/* A terminal's line, over the screen and its Details. It keeps its height while the screen loads and
+   has none to draw, so that nothing under it moves as it comes. */
+.bz-shell-line {
+  --edge-bottom: 0px;
+  flex: none;
+  min-block-size: var(--terminal-head-height);
+}
+
+.bz-shell-line[hidden] {
+  display: none;
+}
+
+/* One grid for the terminal and the panel at its right. A panel with no room beside the terminal
+   (`data-over`) or with the whole room (`data-full`) is drawn over it: the terminal keeps the size it
+   has, so its program isn't told of another. What is wrong with an agent is over its terminal. */
+.bz-shell-under-line {
+  position: relative;
+  display: grid;
+  flex: 1;
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+  isolation: isolate;
+  min-block-size: 0;
+  /* Details slide in from past its end. */
+  overflow: clip;
+}
+
+.bz-shell-under-line:has(> .right-panel:not([data-over])) {
+  grid-template-columns: minmax(0, 1fr) calc(var(--details-width) + var(--edge-right));
+}
+
+.bz-shell-under-line:has(> .bz-shell-screen > .right-panel:not([data-over])) {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+/* A stack of its own, so that nothing in the screen is drawn over Details. */
+.bz-shell-screen {
+  display: flex;
+  grid-row: 1 / -1;
+  grid-column: 1;
+  flex-direction: column;
+  isolation: isolate;
+  min-inline-size: 0;
+  min-block-size: 0;
+  overflow: auto;
+}
+
+/* An agent's terminals and its Changes stand in the grid themselves. */
+.bz-shell-screen:has(> .agent-room) {
+  display: contents;
+}
+
+.bz-shell-screen > .agent-room {
+  grid-row: 2;
+  grid-column: 1;
+  isolation: isolate;
+}
+
+.bz-shell-under-line .right-panel {
+  z-index: 1;
+  grid-row: 1 / -1;
+  grid-column: -2 / -1;
+  border-inline-start: 1px solid var(--color-border);
+}
+
+.bz-shell-under-line .right-panel[data-full] {
+  grid-column: 1 / -1;
+  border-inline-start: 0;
+}
+
+.bz-shell-under-line .right-panel:not([data-full]) {
+  --edge-left: 0px;
+}
+
+.right-panel:not([data-over]) ~ :is(.bz-shell-screen, .agent-room) {
+  --edge-right: 0px;
+}
+
+.right-panel[data-full] ~ :is(.bz-shell-screen, .agent-room) {
+  visibility: hidden;
+}
+
+/* A panel's corner, at the end of its head, quieter than what the panel shows. */
+.panel-corner {
+  display: flex;
+  flex: none;
+  gap: 2px;
+}
+
+.panel-corner .button:not([data-hovered]) {
+  color: var(--color-text-muted);
+}

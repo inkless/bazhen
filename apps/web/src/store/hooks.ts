@@ -16,6 +16,7 @@ import type { CommentsStore } from "./comments.ts";
 import type { ConnectionStore } from "./connection.ts";
 import type { DockStore } from "./dock.ts";
 import type { Drafts } from "./drafts.ts";
+import type { PanelsStore } from "./panels.ts";
 import type { PresetsStore } from "./presets.ts";
 import type { ShellTries } from "./shell-tries.ts";
 import type { ThemeChoice } from "./theme.ts";
@@ -35,6 +36,8 @@ export interface Stores {
   readonly closeTimes: CloseTimes;
   readonly shellTries: ShellTries;
   readonly dock: DockStore;
+  /** What is open beside a terminal. */
+  readonly panels: PanelsStore;
   readonly changes: ChangesStore;
   readonly comments: CommentsStore;
   readonly drafts: Drafts;

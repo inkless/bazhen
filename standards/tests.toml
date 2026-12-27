@@ -32,6 +32,7 @@ COUNTED_KILLS_TARGETS = ["test-falsify", "test-falsify-base", "test-mutants-hold
 "apps/web/src/shell/start-form.ts" = "apps/web/src/shell/Shell.test.ts"
 "apps/web/src/subjects/start-texts.ts" = "apps/web/src/screens/presets/PresetsScreen.test.ts"
 "apps/web/src/subjects/start-texts.fixture.ts" = "apps/web/src/screens/presets/PresetsScreen.test.ts"
+"apps/web/src/subjects/panels.ts" = "apps/web/src/screens/agent/AgentRoom.changes.test.ts"
 "apps/web/src/screens/presets/agent-text.fixture.ts" = "apps/web/src/screens/presets/AgentText.test.ts"
 "apps/web/src/screens/agent/AgentHead.tsx" = "apps/web/src/screens/agent/AgentWell.test.ts"
 "apps/web/src/screens/agent/FilesInPlace.tsx" = "apps/web/src/screens/agent/AgentPanel.test.ts"

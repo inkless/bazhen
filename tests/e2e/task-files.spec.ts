@@ -399,6 +399,48 @@ test("keys pressed before the list has slid in are the list's", async ({ page })
   await finish();
 });
 
+test("a file chosen just as the list comes to rest has focus in its text, which the closing list leaves there", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const { taskId, finish } = await taskWith(page, {
+    "plan.md": "# The plan\n",
+    "handoff.md": "# Where it stands\n",
+  });
+  await page.goto(appPage(`/tasks/${taskId}/files/plan.md`));
+  await page.getByRole("button", { name: "plan.md, choose another file" }).click();
+  const files = page.getByRole("dialog", { name: "All 2 files" });
+  await expect(files.getByRole("link", { name: "handoff.md" })).toBeAttached();
+  // The browser says that a slide is over a little after the list is at its edge. A choice made
+  // between the two has the list closing as that is said, which is sent here so as to be sure of it.
+  const held = await page.evaluate(`new Promise((done) => {
+    const list = document.querySelector(".sheet-overlay");
+    const sheet = list.querySelector("[role=dialog]");
+    const link = [...sheet.querySelectorAll("a")].find((a) => a.textContent.includes("handoff.md"));
+    let step = "opening";
+    let held = false;
+    const look = () => {
+      if (!list.isConnected) return done(held);
+      if (step === "opening" && sheet.getBoundingClientRect().bottom <= innerHeight + 1) {
+        step = "chosen";
+        link.focus();
+        link.click();
+      } else if (step === "chosen" && list.hasAttribute("data-exiting")) {
+        step = "said";
+        list.querySelector("[data-sheet-scroll]").dispatchEvent(new Event("scrollend"));
+      } else if (step === "said") {
+        held ||= list.contains(document.activeElement);
+      }
+      requestAnimationFrame(look);
+    };
+    look();
+  })`);
+  expect(held, "the closing list took focus").toBe(false);
+  await expect(page.getByRole("region", { name: "handoff.md" })).toBeFocused();
+  await finish();
+});
+
 test("follows a link from one task's folder into another's, and back to where it began", async ({
   page,
 }) => {

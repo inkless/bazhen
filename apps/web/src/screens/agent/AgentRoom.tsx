@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { DetailsButton } from "../../shell/DetailsButton.tsx";
 import { useAppKey } from "../../shell/keys/AppKeys.tsx";
+import { useHasRoom } from "../../shell/PanelRoom.tsx";
 import { useProjectName } from "../../shell/project.tsx";
 import { navigate } from "../../shell/router.tsx";
 import { ScreenLine } from "../../shell/ScreenLine.tsx";
@@ -11,6 +12,7 @@ import { focusTerminal, inputOf, pressesNow } from "../../shell/terminal-focus.t
 import { AgentLabel, agentLabel } from "../../subjects/agent-name.tsx";
 import { useChanges } from "../../subjects/changes.ts";
 import { useAwaitShell, useDock } from "../../subjects/dock.ts";
+import { usePanel } from "../../subjects/panels.ts";
 import { refusalOf } from "../../subjects/refusal.ts";
 import { type HowOpened, useShellActions } from "../../subjects/shells.ts";
 import { inTerminal, terminalInput } from "../../terminal/focus.ts";
@@ -148,46 +150,6 @@ function typingIn(room: HTMLElement | null, shell: string | null): Typing {
   return active?.closest(".dock") ? "shell" : "agent";
 }
 
-/**
- * What an agent changed in the code: shown beside its terminal, in its place where there isn't the
- * room for both, or as a tab in a compact window.
- */
-function useChangesPanel({ card, live }: ReadAgent, compact: boolean) {
-  const changes = useChanges(card.id, live?.activity?.value === "working");
-  const { shown, show } = changes;
-  const body = useRef<HTMLDivElement>(null);
-  const panel = useRef<HTMLElement>(null);
-  const isRoomy = () => !compact && (body.current?.clientWidth ?? 0) >= SIZE_CLASS_FROM.expanded;
-  const isCovering = shown === "full" || shown === "cramped";
-  useEffect(() => {
-    const element = body.current;
-    if (element === null || shown !== "cramped") return undefined;
-    const observer = new ResizeObserver(() => {
-      if (element.clientWidth >= SIZE_CLASS_FROM.expanded) show("half");
-    });
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [shown, show]);
-  return {
-    changes,
-    body,
-    panel,
-    /** Whether they are in the terminals' place. */
-    isCovering,
-    /** Shows it as there is room for, and answers whether that hides the terminals. */
-    open: () => {
-      const next = isRoomy() ? "half" : "cramped";
-      flushSync(() => show(next));
-      return next === "cramped";
-    },
-    /** Shows the terminals again, if it hides them: beside it where there is the room. */
-    uncover: () => {
-      if (compact) show("hidden");
-      else if (isCovering) show(isRoomy() ? "half" : "hidden");
-    },
-  };
-}
-
 export type AgentRoomProps = {
   agent: ReadAgent;
   size: SizeClass;
@@ -241,16 +203,16 @@ function SizedRoom({ agent, size, now }: AgentRoomProps) {
   });
   const tabbed = compact || room?.fit === "tabs";
   const hidden = layout.hidden ?? size === "medium";
-  const {
-    changes,
-    body,
-    panel,
-    isCovering: isCovered,
-    open: openChanges,
-    uncover,
-  } = useChangesPanel(agent, compact);
+  // Changes and the terminal have half of the room each, or Changes all of it.
+  const hasRoom = useHasRoom(SIZE_CLASS_FROM.expanded);
+  const inRight = usePanel("changes", hasRoom);
+  const { uncover } = inRight;
+  const changes = useChanges(card.id, agent.live?.activity?.value === "working", inRight.isShown);
+  const panel = useRef<HTMLElement>(null);
+  const isFilled = inRight.isShown && (inRight.isFull || !hasRoom);
+  const isCovered = isFilled || inRight.isRoomFilled;
   const reveal = () => {
-    uncover();
+    if (isCovered) uncover();
     if (!tabbed && hidden) arrange({ hidden: false });
   };
   useAwaited(agent, unlisted, tabbed || room !== null ? reveal : null);
@@ -266,24 +228,33 @@ function SizedRoom({ agent, size, now }: AgentRoomProps) {
   };
   const shellsButton = useRef<HTMLButtonElement>(null);
   const changesButton = useRef<HTMLButtonElement>(null);
+  /** Makes a `change` that leaves the agent's terminal in view, and puts focus in it. */
+  const toAgent = (change: () => void, button = changesButton) => {
+    flushSync(change);
+    focusAgent(element.current, button.current);
+  };
   /** Leaves focus where it is, but for what the change hides. */
   const toggleChanges = () => {
     const had = document.activeElement;
-    if (changes.shown === "hidden") {
-      const wasTyping = element.current?.contains(had) === true;
-      if (openChanges() && wasTyping) panel.current?.focus();
+    if (inRight.isShown) {
+      if (panel.current?.contains(had) === true) toAgent(inRight.close);
+      else inRight.close();
       return;
     }
-    const leaves = panel.current?.contains(had) === true;
-    flushSync(() => changes.show("hidden"));
-    if (leaves) focusAgent(element.current, changesButton.current);
+    const wasTyping = element.current?.contains(had) === true;
+    flushSync(inRight.open);
+    // Details may have had it, and have given their place to Changes.
+    const isLost = had?.isConnected === false;
+    if (hasRoom && isLost) focusAgent(element.current, changesButton.current);
+    if (!hasRoom && (isLost || wasTyping)) panel.current?.focus();
   };
   /** A press of a button that hides the dock goes back to the agent, as its key does from a shell. */
   const toggle = (isPress: boolean) => {
     if (!hidden && !isCovered) {
       const leaves = isPress || document.activeElement?.closest(".dock") != null;
-      flushSync(() => arrange({ hidden: true }));
-      if (leaves) focusAgent(element.current, shellsButton.current);
+      const hide = () => arrange({ hidden: true });
+      if (leaves) toAgent(hide, shellsButton);
+      else hide();
       return;
     }
     flushSync(reveal);
@@ -297,7 +268,7 @@ function SizedRoom({ agent, size, now }: AgentRoomProps) {
   const step = (by: 1 | -1) => () => {
     const next = tabs[(tabs.indexOf(shown) + by + tabs.length) % tabs.length] ?? null;
     flushSync(() => {
-      uncover();
+      if (isCovered) uncover();
       pick(next);
     });
     focusIn(next);
@@ -327,9 +298,10 @@ function SizedRoom({ agent, size, now }: AgentRoomProps) {
       data={changes.data}
       failure={changes.failure}
       isReading={changes.isReading}
-      isFull={isCovered}
+      isFull={isFilled}
+      hasRoom={hasRoom}
       onReload={changes.reload}
-      onResize={compact ? undefined : () => changes.show(isCovered ? "half" : "full")}
+      onResize={hasRoom ? inRight.resize : undefined}
       onHide={compact ? undefined : toggleChanges}
       ref={panel}
     />
@@ -352,8 +324,8 @@ function SizedRoom({ agent, size, now }: AgentRoomProps) {
         compact
           ? {
               label: changesLabel(changes.data),
-              isPicked: changes.shown !== "hidden",
-              onPick: openChanges,
+              isPicked: inRight.isShown,
+              onPick: inRight.open,
               panel: changesPanel,
             }
           : undefined
@@ -401,7 +373,7 @@ function SizedRoom({ agent, size, now }: AgentRoomProps) {
           <>
             <ChangesButton
               data={changes.data}
-              shown={changes.shown}
+              isShown={inRight.isShown}
               onToggle={toggleChanges}
               ref={changesButton}
             />
@@ -433,10 +405,9 @@ function SizedRoom({ agent, size, now }: AgentRoomProps) {
   return (
     <>
       {line}
-      <div ref={body} className="agent-body" data-changes={isCovered ? "full" : changes.shown}>
-        {terminals}
-        {changes.shown !== "hidden" && changesPanel}
-      </div>
+      {/* Before the terminal, as Tab goes on from their button, and a terminal keeps Tab. */}
+      {inRight.isShown && changesPanel}
+      {terminals}
     </>
   );
 }

@@ -3,7 +3,8 @@ import type { FolderFile } from "../../subjects/task-files.ts";
 import { useEffect, useState } from "react";
 import { StreamsContext } from "../../terminal/streams.ts";
 import { fakeStreams } from "../../terminal/terminal.fixture.ts";
-import { type ChangesShown, useChanges } from "../../subjects/changes.ts";
+import { PanelRoom } from "../../shell/PanelRoom.tsx";
+import { usePanels } from "../../subjects/panels.ts";
 import type { Serve } from "../../subjects/subjects.fixture.ts";
 import { FakeApp } from "../app.fixture.tsx";
 import { tasksBody } from "../fleet/fleet.fixture.ts";
@@ -13,6 +14,7 @@ import { AgentPanel } from "./AgentPanel.tsx";
 import { AgentScreen, type AgentScreenProps } from "./AgentScreen.tsx";
 import { LARK, changesOf } from "./changes/changes.fixture.ts";
 import { NOW, ago, agentBody, wireCard, wireId, wireMessage, wireShell } from "./agent.fixture.ts";
+import "../../shell/panel-room.css";
 
 export default { title: "Agent screen", component: AgentScreen } satisfies StoryMeta;
 
@@ -27,9 +29,9 @@ const answering = (files: readonly FolderFile[]) => (path: string) => {
 };
 
 /** Shows the agent's changes, as pressing their button would. */
-function ShowChanges({ as }: { as: ChangesShown }) {
-  const { show } = useChanges(ID, false);
-  useEffect(() => show(as), [show, as]);
+function ShowChanges() {
+  const { open } = usePanels();
+  useEffect(() => open("changes", false), [open]);
   return null;
 }
 
@@ -47,6 +49,7 @@ function Shown({
   files?: readonly FolderFile[];
 }) {
   const [streams] = useState(() => fakeStreams({ screen }));
+  const page = <AgentScreen id={ID} size={size} now={NOW} />;
   return (
     <FakeApp serve={serve} answer={answering(files)}>
       <StreamsContext value={streams}>
@@ -60,7 +63,7 @@ function Shown({
               height: 420,
             }}
           >
-            <AgentScreen id={ID} size={size} now={NOW} />
+            {size === "compact" ? page : <PanelRoom hasLine>{page}</PanelRoom>}
           </div>
           <div style={{ flex: "0 1 372px" }}>
             <AgentPanel id={ID} now={NOW} />
@@ -150,9 +153,11 @@ export const BesideItsChanges = () => {
       answer={() => changesOf(LARK)}
     >
       <StreamsContext value={streams}>
-        <ShowChanges as="half" />
+        <ShowChanges />
         <div style={{ display: "flex", flexDirection: "column", height: 640 }}>
-          <AgentScreen id={ID} size="large" now={NOW} />
+          <PanelRoom hasLine>
+            <AgentScreen id={ID} size="large" now={NOW} />
+          </PanelRoom>
         </div>
       </StreamsContext>
     </FakeApp>
