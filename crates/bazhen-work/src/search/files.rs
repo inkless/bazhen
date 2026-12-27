@@ -100,7 +100,6 @@ pub(super) fn found(
     things.retain_mut(|thing| thing.narrow(wanted));
     let reader = folders.reader()?;
     let (mut found, left_out) = if wanted.words.words.is_empty() {
-        things.retain(|thing| thing.is_in(wanted));
         (all(&things, wanted), 0)
     } else {
         let looked = sights(&things, wanted, reader.as_ref(), bounds, goes_on);

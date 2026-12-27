@@ -189,6 +189,25 @@ fn keeps_to_the_project_asked_for_and_counts_what_the_others_have() {
 }
 
 #[test]
+fn asked_for_nothing_in_one_project_counts_what_each_other_has_past_the_page_too() {
+    let f = fixture();
+    for n in 0..=SEARCH_PAGE {
+        put(&f, &format!("projects/repo/{n}/a.md"), "", 1);
+    }
+    put(&f, "projects/atlas/a.md", "", 60);
+    put(&f, "projects/atlas/research/a.md", "", 60);
+    let repo = page(&f, &[("find", ""), ("project", "repo")]);
+    assert_eq!(
+        (listed(&repo).len(), &repo["counts"]["text"]),
+        (SEARCH_PAGE, &json!(SEARCH_PAGE + 1))
+    );
+    assert_eq!(
+        repo["elsewhere"],
+        json!([{ "project": "atlas", "count": 2 }])
+    );
+}
+
+#[test]
 fn keeps_to_the_state_kind_and_time_asked_for() {
     let f = fixture();
     let [_, held, later, done, _] = titled(&f, ["Free", "Held", "Later", "Done", "Dropped"]);
