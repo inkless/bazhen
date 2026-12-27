@@ -27,16 +27,15 @@ forward ends when it does.
 
 Each part matters:
 
-- **The same port on both sides.** The daemon accepts a request only when its Host header is
-  `127.0.0.1:<daemon port>` or `localhost:<daemon port>`, as a defence against DNS rebinding. A
-  forward from local port 8000 makes the browser send `127.0.0.1:8000`, and the daemon answers
-  `host_not_allowed`. If the local port is taken (a daemon of your own on this machine, say), stop
-  that or give the remote daemon another port with `BAZHEN_PORT`, so both sides match again.
-  `ExitOnForwardFailure=yes` makes `ssh` quit instead of running without the forward.
+- **Any free port on your side.** The first `7900` is the port on your machine. If it is taken (by a
+  Bazhen of your own, say), choose another, as in `127.0.0.1:8000:127.0.0.1:7900`, and open
+  `http://127.0.0.1:8000`. A browser keeps what it stores by address, port included, so pair it at
+  the address you will go on using. `ExitOnForwardFailure=yes` makes `ssh` quit instead of running
+  without the forward.
 - **`127.0.0.1` in the forward, and in the address bar.** The daemon listens on IPv4 loopback only,
   so name that address as the forward's target rather than `localhost`, which can mean `::1`. The
-  browser's address then is `http://127.0.0.1:7900`, which the daemon already admits, so no
-  `web.external_origins` is needed.
+  daemon admits a browser at `127.0.0.1` or `localhost`, and refuses any other name with
+  `host_not_allowed`, as a defence against DNS rebinding. So no `web.external_origins` is needed.
 - **A local bind of `127.0.0.1`, never `-g`.** `ssh -L` binds loopback unless told otherwise.
   `-g`, a `0.0.0.0` or `*` bind address, and `GatewayPorts yes` in your `ssh_config` all make the
   forwarded port answer on every interface of your machine, so any device on its network reaches
@@ -50,13 +49,11 @@ Each part matters:
 An SSH forward carries raw TCP, so the daemon sees no forwarding header, and the connection arrives
 at its loopback from `sshd` on the daemon host. The daemon tells who calls it over HTTP by the
 processes holding the connection, and it can't read `sshd`'s, so a browser on the forward must pair
-once, through the forward, whatever `web.pairing` says. That needs a daemon on Linux: on macOS it
-can't tell which of your processes may hold the connection, so it refuses a browser on the forward
-(`forbidden`), paired or not.
+once, through the forward, whatever `web.pairing` says.
 
 On the daemon host, run `bazhen devices pair`, and enter the code it prints on the page at
-`http://127.0.0.1:7900`, opened through the forward. The code works once, for 5 minutes. A browser
-paired over plain HTTP, as this is, stays paired while it is used at least once a day.
+`http://127.0.0.1:7900`, opened through the forward. The code works once, for 5 minutes. The browser
+stays paired until it goes 30 days unused, or loses its key.
 `bazhen devices` lists paired browsers and `bazhen devices revoke <id>` ends one, as Settings does
 in a paired browser, under Devices.
 
@@ -65,12 +62,12 @@ browser pair), a browser on the daemon host itself isn't asked to pair. If other
 the daemon host, set `web.pairing = "always"` (or `BAZHEN_PAIRING=always`) there: anyone on it can
 reach the daemon's loopback port too, and with `auto` the daemon can't tell them from you.
 
-Once a browser is paired through the forward, a request through it is yours when it carries that
-browser's cookie and every process of yours on the daemon host that may hold its connection unseen
-reads as yours, not an agent's. A browser paired on the daemon host itself, or through a proxy that
-only says in a header that it forwarded the request, doesn't count. When those
-processes change while the daemon reads them, as they do while a build runs, it reads them again for
-up to 2 seconds, and then tells the request to try again (`503`).
+When a browser pairs, it makes a key that only signs and can't be read out of it, and keeps it for
+this address. With a signature (a DPoP proof, RFC 9449) it gets a pass from the daemon, good for 10
+minutes and at this address alone, and gets the next one by itself. A pass is enough to be let in:
+the daemon doesn't look at the processes of the daemon host then, so what else runs there, your
+agents included, makes no difference. A restart of the daemon ends every pass, and the page gets a
+new one. A browser paired on the daemon host itself counts there only; from elsewhere, pair it again.
 
 ## Tailscale
 
@@ -95,10 +92,10 @@ internet, with Tailscale Funnel or otherwise: a paired browser can do anything y
 
 ## When it doesn't open
 
-| What you see                                        | Why                                                                                                  |
-| --------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| The daemon answers `host_not_allowed`               | The local port differs from the daemon's, or the address in the bar isn't `127.0.0.1` or `localhost` |
-| The browser can't connect, or the connection resets | The forward isn't running, or the daemon isn't (`bazhen status` on the daemon host)                  |
-| `ssh` says the address is already in use            | Something on your machine holds that port; see the first point above                                 |
-| The page asks to pair                               | This browser isn't paired through the forward, or no longer is: pair it as above                     |
-| The daemon answers `forbidden`                      | An agent may be the caller, or the daemon can't tell, as on macOS; pairing doesn't help              |
+| What you see                                        | Why                                                                                 |
+| --------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| The daemon answers `host_not_allowed`               | The address in the bar isn't `127.0.0.1` or `localhost`                             |
+| The browser can't connect, or the connection resets | The forward isn't running, or the daemon isn't (`bazhen status` on the daemon host) |
+| `ssh` says the address is already in use            | Something on your machine holds that port; see the first point above                |
+| The page asks to pair                               | This browser isn't paired at this address, or no longer is: pair it as above        |
+| The page says this browser keeps nothing            | It is a private window, or set to keep no data: use another window or browser       |
