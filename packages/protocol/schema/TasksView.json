@@ -113,6 +113,14 @@
                 "maxItems": 3,
                 "type": "array"
               },
+              "parentShortId": {
+                "pattern": "^[A-Z]{1,4}-[1-9][0-9]{0,8}$",
+                "type": "string"
+              },
+              "parentTaskId": {
+                "pattern": "^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
+                "type": "string"
+              },
               "project": {
                 "type": [
                   "string",
@@ -273,6 +281,14 @@
                   "done",
                   "cancelled"
                 ],
+                "type": "string"
+              },
+              "parentShortId": {
+                "pattern": "^[A-Z]{1,4}-[1-9][0-9]{0,8}$",
+                "type": "string"
+              },
+              "parentTaskId": {
+                "pattern": "^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
                 "type": "string"
               },
               "project": {
@@ -529,6 +545,14 @@
                 },
                 "maxItems": 3,
                 "type": "array"
+              },
+              "parentShortId": {
+                "pattern": "^[A-Z]{1,4}-[1-9][0-9]{0,8}$",
+                "type": "string"
+              },
+              "parentTaskId": {
+                "pattern": "^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
+                "type": "string"
               },
               "project": {
                 "type": [

@@ -141,6 +141,50 @@ fn names_the_parent_of_a_held_subtask_and_none_for_a_task_that_is_no_subtask() {
 }
 
 #[test]
+fn names_the_parent_of_a_subtask_nobody_holds_put_off_or_not_and_of_a_finished_one() {
+    let f = fixture();
+    let parent = made_titled(&f, "p", "Fix the build", "b");
+    let [free, later, done] = ["a", "b", "c"].map(|key| {
+        subtask(&create_as(
+            &f,
+            None,
+            &json!({ "idempotencyKey": key, "title": "T", "brief": "b", "parentTaskId": parent }),
+        ))
+    });
+    let put_off = set_as(&f, None, &later, "d", json!({ "putOff": true }));
+    assert_eq!(put_off.0, 200, "{}", put_off.1);
+    finished_as(&f, &done, "e", "done");
+    finished_as(
+        &f,
+        &made_titled(&f, "g", "Bump the version", "b"),
+        "h",
+        "done",
+    );
+    let view = tasks(&f).1;
+    let under = |list: &str| -> Vec<(Value, Value)> {
+        let rows = view["lists"][list].as_array().unwrap();
+        rows.iter()
+            .map(|row| (row["parentTaskId"].clone(), row["parentShortId"].clone()))
+            .collect()
+    };
+    let (part, none) = ((json!(parent), json!("T-1")), (Value::Null, Value::Null));
+    assert_eq!(
+        (
+            ids(&view, "available"),
+            ["available", "putOff", "finished"].map(under)
+        ),
+        (
+            vec![parent.clone(), free],
+            [
+                vec![none.clone(), part.clone()],
+                vec![part.clone()],
+                vec![none, part]
+            ]
+        )
+    );
+}
+
+#[test]
 fn says_an_available_task_was_made_when_its_id_was_minted() {
     let f = fixture();
     sql(&f, |db| {

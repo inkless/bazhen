@@ -244,7 +244,9 @@ type PartProps = {
 function Part({ list, title, tone, tasks, isCut, agents, now, named, onMore }: PartProps) {
   const id = useId();
   const { rows } = tasks;
-  const groups = useMemo(() => groupsOf(rowsOf(rows, agents)), [rows, agents]);
+  // The other lists are in an order that says something, as what was done last: they keep it.
+  const isTree = list === "held";
+  const groups = useMemo(() => groupsOf(rowsOf(rows, agents), isTree), [rows, agents, isTree]);
   const more = useCallback(() => onMore(list), [onMore, list]);
   return (
     <ListSection

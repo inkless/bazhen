@@ -69,6 +69,8 @@
                 "name": "github.com/lark/lark/pull/436"
               }
             ],
+            "parentShortId": "LK-1",
+            "parentTaskId": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
             "project": "lark",
             "shortId": null,
             "title": "Test the build",
@@ -134,6 +136,8 @@
               }
             ],
             "outcome": "done",
+            "parentShortId": "LK-1",
+            "parentTaskId": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
             "project": "lark",
             "shortId": "LK-4",
             "title": "Bump the version"
@@ -163,6 +167,7 @@
               }
             ],
             "outcome": "cancelled",
+            "parentTaskId": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
             "project": null,
             "shortId": null,
             "title": "Try the other way"
@@ -306,6 +311,8 @@
                 "name": "github.com/lark/lark/pull/436"
               }
             ],
+            "parentShortId": "LK-1",
+            "parentTaskId": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
             "project": null,
             "shortId": null,
             "title": "Rename the build",
@@ -402,6 +409,8 @@
                 "name": "github.com/lark/lark/pull/436"
               }
             ],
+            "parentShortId": "LK-1",
+            "parentTaskId": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
             "project": "lark",
             "shortId": null,
             "title": "Test the build",
@@ -467,6 +476,8 @@
               }
             ],
             "outcome": "done",
+            "parentShortId": "LK-1",
+            "parentTaskId": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
             "project": "lark",
             "shortId": "LK-4",
             "title": "Bump the version"
@@ -496,6 +507,7 @@
               }
             ],
             "outcome": "cancelled",
+            "parentTaskId": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
             "project": null,
             "shortId": null,
             "title": "Try the other way"
@@ -639,6 +651,8 @@
                 "name": "github.com/lark/lark/pull/436"
               }
             ],
+            "parentShortId": "LK-1",
+            "parentTaskId": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
             "project": null,
             "shortId": null,
             "title": "Rename the build",
@@ -769,6 +783,8 @@
                 "name": "github.com/lark/lark/pull/436"
               }
             ],
+            "parentShortId": "LK-1",
+            "parentTaskId": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
             "project": "lark",
             "shortId": null,
             "title": "Test the build",
@@ -853,6 +869,8 @@
               }
             ],
             "outcome": "cancelled",
+            "parentShortId": "LK-1",
+            "parentTaskId": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
             "project": null,
             "shortId": null,
             "title": "Try the other way"
@@ -959,6 +977,8 @@
                 "name": "github.com/lark/lark/pull/436"
               }
             ],
+            "parentShortId": "LK-1",
+            "parentTaskId": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
             "project": null,
             "shortId": null,
             "title": "Rename the build",
@@ -1130,6 +1150,8 @@
                 "name": "github.com/lark/lark/pull/436"
               }
             ],
+            "parentShortId": "LK-1",
+            "parentTaskId": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
             "project": "lark",
             "shortId": null,
             "title": "Test the build",
@@ -1299,6 +1321,8 @@
               }
             ],
             "outcome": "cancelled",
+            "parentShortId": "LK-1",
+            "parentTaskId": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
             "project": null,
             "shortId": null,
             "title": "Try the other way"
@@ -1510,6 +1534,8 @@
                 "name": "github.com/lark/lark/pull/436"
               }
             ],
+            "parentShortId": "LK-1",
+            "parentTaskId": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
             "project": null,
             "shortId": null,
             "title": "Rename the build",
