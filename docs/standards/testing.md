@@ -1136,11 +1136,11 @@ A test owns everything it touches and leaves nothing behind.
   is never edited, moved or removed, and `migrations.rs` keeps the `#[cfg(test)] mod tests;` that
   compiles them. One exception: a later migration can make a shipped test impossible, as one that
   opens a store through every migration to see what an early one left. `REOPENED` in the check names
-  such a test, that migration and why, and the test's body, no more of it, may then differ from
-  main's until the migration is on main; from then on it is held as it stands. Change only how it
-  opens the store, through the migration it is about, and keep its rows and assertions. A line
-  there goes to the reviewer, and one that names no test of main's, or a migration not listed,
-  fails. Each item after main's is a `fn`, `const`, `struct` or `use` of named items, with
+  such a test, that migration and why, and the test's body, no more of it and with no `impl` or
+  `trait` in it, may then differ from main's until the migration is on main; from then on it is held
+  as it stands. Change only how it opens the store, through the migration it is about, and keep its
+  rows and assertions. A line there goes to the reviewer, and one that names no `#[test]` of main's,
+  or a migration not listed, fails. Each item after main's is a `fn`, `const`, `struct` or `use` of named items, with
   no attribute but `#[test]` (doc comments aside) and no `impl` or `trait` anywhere in it, and
   binds no name main's items use, a `self` import or a capture in any macro's string among them,
   since one could rebind what a shipped test resolves an unchanged name to. An

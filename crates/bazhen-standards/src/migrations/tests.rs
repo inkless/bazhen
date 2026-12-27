@@ -1556,13 +1556,23 @@ fn refuses_a_test_on_main_edited_removed_moved_or_with_an_item_ahead_of_it() {
 /// What the rule finds of `SHIPPED_TESTS` made `now` on a branch that adds `B`, or, `after` it is
 /// on main, on one that adds nothing, where `reopened` may differ.
 fn reopening(reopened: &'static [Reopened], after: bool, now: &str) -> Vec<String> {
+    reopening_from(SHIPPED_TESTS, reopened, after, now)
+}
+
+/// The same, where main's tests are `main`.
+fn reopening_from(
+    main: &str,
+    reopened: &'static [Reopened],
+    after: bool,
+    now: &str,
+) -> Vec<String> {
     let tree = |names: &[&str], tests: &str| {
         let entries: String = names.iter().map(|name| entry(name)).collect();
         let mut tree = store(&store_rs(&entries, &[A]), names);
         tree.insert(TESTS_FILE, tests);
         tree
     };
-    let base = tree(if after { &[A, B] } else { &[A] }, SHIPPED_TESTS);
+    let base = tree(if after { &[A, B] } else { &[A] }, main);
     let now = tree(&[A, B], now);
     let home = Home { reopened, ..STORE };
     let found = home_failures(home, &now, &Sources::read(&now), Ok(&base));
@@ -1607,7 +1617,7 @@ fn holds_all_but_the_body_of_a_reopened_test_and_every_other_test_whole() {
     let (head, tail) = SHIPPED_TESTS.split_at(second);
     let ignored = tail.replace("#[test]", "#[test]\n#[ignore]");
     let renamed = tail.replace("second", "other");
-    let returning = tail.replace("second()", "second() -> impl Sized");
+    let returning = tail.replace("second()", "second() -> ()");
     let (uses, first) = head.split_at(head.find("#[test]").unwrap());
     let edited = tail.replace("LIMIT", "OTHER");
     assert_eq!(
@@ -1632,6 +1642,47 @@ fn holds_all_but_the_body_of_a_reopened_test_and_every_other_test_whole() {
             vec![changed_test("first")],
             vec![changed_test("first")],
             vec![rebinding("OTHER")],
+        ]
+    );
+}
+
+#[test]
+fn refuses_an_impl_or_a_trait_in_a_reopened_tests_new_body_which_reaches_every_other_test() {
+    let with = |item: &str| {
+        let body = format!("fn second() {{\n    {item}");
+        reopening(
+            SECOND,
+            false,
+            &SHIPPED_TESTS.replace("fn second() {", &body),
+        )
+    };
+    assert_eq!(
+        [
+            with("impl Migration { fn clone(&self) -> u8 { 1 } }"),
+            with("trait Copied { fn copied(&self) {} }"),
+            with("made! { impl Migration {} }"),
+            with("struct Up;"),
+        ],
+        [
+            vec![changed_test("second")],
+            vec![changed_test("second")],
+            vec![changed_test("second")],
+            vec![],
+        ]
+    );
+}
+
+#[test]
+fn refuses_to_reopen_a_helper_which_every_test_that_calls_it_would_change_with() {
+    let helper = SHIPPED_TESTS.replace("#[test]\nfn second", "fn second");
+    let edited = helper.replace("\"24\"", "\"25\"");
+    assert_eq!(
+        reopening_from(&helper, SECOND, false, &edited),
+        [
+            changed_test("second"),
+            format!(
+                "{REOPENED_FILE}: reopens second, as it reads a limit, but main has no such test."
+            ),
         ]
     );
 }

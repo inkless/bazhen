@@ -1435,14 +1435,18 @@ fn use_names(tree: &syn::UseTree, parent: Option<&syn::Ident>, names: &mut Vec<S
     }
 }
 
-/// The names `item` binds in the module, if it is one of `APPENDED`. An `impl` or `trait` is
-/// refused anywhere in it, a block's or a macro's body among them: an inherent method beats a
-/// trait's of the same name, so one could change what a shipped test calls.
-fn appended_names(item: &syn::Item) -> Option<Vec<String>> {
-    if flatten(item.to_token_stream())
+/// Whether `item` has an `impl` or `trait` anywhere in it, a block's or a macro's body among them:
+/// an inherent method beats a trait's of the same name, so one could change what a shipped test
+/// calls, even from inside another `fn`.
+fn implements(item: &syn::Item) -> bool {
+    flatten(item.to_token_stream())
         .iter()
         .any(|tok| is_ident(Some(tok), "impl") || is_ident(Some(tok), "trait"))
-    {
+}
+
+/// The names `item` binds in the module, if it is one of `APPENDED`.
+fn appended_names(item: &syn::Item) -> Option<Vec<String>> {
+    if implements(item) {
         return None;
     }
     let (names, attrs) = match item {
@@ -1481,8 +1485,16 @@ fn test_head(item: &syn::Item) -> Option<TokenStream> {
     Some(head)
 }
 
+/// Whether `item` is a test `reopened` names. A helper isn't one, as every test that calls it
+/// would change with it.
 fn is_reopened(item: &syn::Item, reopened: &[&Reopened]) -> bool {
-    matches!(item, syn::Item::Fn(test) if reopened.iter().any(|r| is(&test.sig.ident, r.test)))
+    let syn::Item::Fn(test) = item else {
+        return false;
+    };
+    test.attrs
+        .iter()
+        .any(|attr| compact(&flatten(attr.to_token_stream())) == APPENDED_ATTRIBUTE)
+        && reopened.iter().any(|r| is(&test.sig.ident, r.test))
 }
 
 /// Each line of `home`'s `reopened` that names no test main has, or a migration `names`, the
@@ -1513,8 +1525,8 @@ fn reopened_failures(home: Home, base: &dyn Tree, names: &[String]) -> Vec<Findi
 
 /// Whether the branch's tests of `home`'s migrations keep main's: main's inner attributes, and
 /// main's items as its first, in order, each compared compacted, so a reflow or a comment passes.
-/// Of a test in `reopened` the body may differ, and nothing else of it. An item after them is one
-/// of `APPENDED`, binding no name main's items use, or those tests' new bodies, as one could change
+/// Of a test in `reopened` the body may differ, with no `impl` or `trait` in it, and nothing else
+/// of it. An item after them is one of `APPENDED`, binding no name main's items use, or those tests' new bodies, as one could change
 /// what a shipped test resolves that name to.
 fn shipped_test_failures(
     home: Home,
@@ -1558,6 +1570,7 @@ fn shipped_test_failures(
     let changed = before.items.iter().zip(&now.items).position(|(b, n)| {
         compacted(b.to_token_stream()) != compacted(n.to_token_stream())
             && !(is_reopened(b, reopened)
+                && !implements(n)
                 && test_head(b).map(compacted) == test_head(n).map(compacted))
     });
     if let Some(at) = changed.or((now.items.len() < shipped).then_some(now.items.len())) {
