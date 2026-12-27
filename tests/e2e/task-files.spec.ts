@@ -140,15 +140,15 @@ test("reads what an agent was asked for, and a file of its task, beside its term
   await finish();
 });
 
-test("finds a task's file in the notebook, and comes back to what was typed", async ({ page }) => {
-  const name = `${uniqueName("found")}.md`;
+test("finds a task by what its file says, and comes back to what was found", async ({ page }) => {
+  const word = uniqueName("found");
   const {
     shortId,
     title,
     folder: written,
     finish,
   } = await taskWith(page, {
-    [name]: "# What was found\n",
+    "said.md": `# What was found\n\nThe word for it is ${word}.\n`,
     "a.md": "a",
     "b.md": "b",
     "c.md": "c",
@@ -162,14 +162,17 @@ test("finds a task's file in the notebook, and comes back to what was typed", as
   await expect(folder.getByRole("listitem")).toHaveText([/c\.md/, /b\.md/, /a\.md/]);
   await expect(folder.getByRole("link", { name: /^All 4 files/ })).toBeVisible();
 
-  await notebook.getByRole("searchbox", { name: "Find a file by name" }).fill(name.toUpperCase());
-  await expect(notebook.getByRole("listitem")).toHaveCount(1);
-  await folder.getByRole("link", { name }).click();
+  await notebook
+    .getByRole("searchbox", { name: "Search everything written" })
+    .fill(word.toUpperCase());
+  const found = notebook.getByRole("region", { name: "In the text" });
+  await expect(found.getByRole("listitem")).toHaveCount(1);
+  await found.getByRole("link", { name: `The word for it is ${word}.` }).click();
   await expect(page.getByRole("heading", { name: "What was found" })).toBeVisible();
-  await expect(page).toHaveURL(pageOf(shortId, name));
+  await expect(page).toHaveURL(pageOf(shortId, "said.md"));
   await page.goBack();
-  await expect(notebook.getByRole("listitem")).toHaveCount(1);
-  await folder.getByRole("link", { name: title, exact: true }).click();
+  await expect(found.getByRole("listitem")).toHaveCount(1);
+  await found.getByRole("link", { name: title, exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/tasks/${shortId}$`));
   await finish();
 });

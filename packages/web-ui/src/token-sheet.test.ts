@@ -27,7 +27,8 @@ const SURFACES = [...UNPICKED, ...PICKED];
 // Every foreground the screens draw over every background it is drawn on, in ui.css and each
 // screen's and component's own sheet.
 const TEXT_ON = {
-  "color-text": SURFACES,
+  // On its own fill, the words that a search found.
+  "color-text": [...SURFACES, "color-tone-caution-subtle"],
   "color-text-muted": UNPICKED,
   "color-on-selected-muted": PICKED,
   "color-text-secondary": [...SURFACES, "color-surface-sunken"],

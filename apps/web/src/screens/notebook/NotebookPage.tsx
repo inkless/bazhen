@@ -1,16 +1,15 @@
-import { EmptyState } from "@bazhen/web-ui/EmptyState.tsx";
 import { type ReactNode, useId, useMemo } from "react";
 import { Mark } from "../../shell/Mark.tsx";
 import { RouteLink } from "../../shell/router.tsx";
 import { taskRoute } from "../../shell/routes.ts";
 import { calledOf, LATEST, nameOf, newest, opensAt } from "../../subjects/notebook.ts";
-import type { FolderFile, Notebook, NotebookFolder } from "../../subjects/task-files.ts";
+import type { Notebook, NotebookFolder } from "../../subjects/task-files.ts";
 import { ListPage, ListSection } from "../list/ListPage.tsx";
 import { ALL, ProjectSwitch } from "../list/ProjectSwitch.tsx";
 import { FileRow } from "../task-files/FilesSection.tsx";
 import type { NotebookChoices } from "./choices.tsx";
 import { FolderLink } from "./FolderLink.tsx";
-import { found, isOwn, MOST_FOUND, type Picked, projectsOf, shownOf } from "./folders.ts";
+import { isOwn, type Picked, projectsOf, shownOf } from "./folders.ts";
 import "../tasks/tasks.css";
 import "../tasks/task-page.css";
 import "./notebook.css";
@@ -23,6 +22,10 @@ export type NotebookPageProps = Pick<NotebookChoices, "pick" | "query" | "find">
   known: readonly (string | null)[];
   /** The clock the files' ages are counted to. */
   now: number;
+  /** Whether it isn't known yet which project is picked, so nothing can be searched for. */
+  isWaiting?: boolean;
+  /** What a search found, in place of the folders; undefined where nothing is typed. */
+  results?: ReactNode;
   /** Drawn above the folders: what is loading, or what went wrong. */
   children?: ReactNode;
 };
@@ -30,7 +33,7 @@ export type NotebookPageProps = Pick<NotebookChoices, "pick" | "query" | "find">
 const NO_PROJECT = "No project";
 const NO_FOLDERS: readonly NotebookFolder[] = [];
 
-/** Every folder of the notebook, of one project or of all, with its newest files, and a box that finds a file. */
+/** Every folder of the notebook, of one project or of all, with its newest files, and a box that searches what is written. */
 export function NotebookPage({
   picked,
   pick,
@@ -39,16 +42,12 @@ export function NotebookPage({
   notebook,
   known,
   now,
+  isWaiting = false,
+  results,
   children,
 }: NotebookPageProps) {
   const { folders = NO_FOLDERS, more = false } = notebook ?? {};
   const shown = useMemo(() => shownOf(folders, picked, now), [folders, picked, now]);
-  const isFinding = query.trim() !== "";
-  const hits = useMemo(
-    () => (isFinding ? found(shown, query, now) : undefined),
-    [isFinding, shown, query, now],
-  );
-  const isNone = notebook !== undefined && (hits?.folders ?? shown).length === 0;
   return (
     <ListPage
       title="Notebook"
@@ -65,34 +64,28 @@ export function NotebookPage({
         />
       }
       search={
-        notebook === undefined
-          ? "later"
-          : { label: "Find a file by name", value: query, onChange: find }
+        isWaiting ? "later" : { label: "Search everything written", value: query, onChange: find }
       }
     >
-      {children}
-      {isNone && isFinding && <EmptyState title="No file here has that in its name." />}
-      {isNone && !isFinding && (
-        <div className="mark-page">
-          <Mark />
-          <p className="mark-page-title">{noneIn(picked)}</p>
-        </div>
-      )}
-      {hits === undefined
-        ? shown.map((folder) => (
+      {results ?? (
+        <>
+          {children}
+          {notebook !== undefined && shown.length === 0 && (
+            <div className="mark-page">
+              <Mark />
+              <p className="mark-page-title">{noneIn(picked)}</p>
+            </div>
+          )}
+          {shown.map((folder) => (
             <FolderCard key={folder.path} folder={folder} picked={picked} now={now} />
-          ))
-        : hits.folders.map(({ folder, files }) => (
-            <FolderCard key={folder.path} folder={folder} picked={picked} now={now} found={files} />
           ))}
-      {hits?.isCut && (
-        <p>{`Only the first ${MOST_FOUND} files found are shown. Type more of the name.`}</p>
-      )}
-      {more && (
-        <p>
-          The notebook is too large to list whole, so some files are missing here. Each still opens
-          at its address.
-        </p>
+          {more && (
+            <p>
+              The notebook is too large to list whole, so some files are missing here. Each still
+              opens at its address.
+            </p>
+          )}
+        </>
       )}
     </ListPage>
   );
@@ -119,19 +112,17 @@ type FolderCardProps = {
   folder: NotebookFolder;
   picked: Picked;
   now: number;
-  /** Those of its files that were found; its newest are drawn where none are looked for. */
-  found?: readonly FolderFile[];
 };
 
-function FolderCard({ folder, picked, now, found: hits }: FolderCardProps) {
+function FolderCard({ folder, picked, now }: FolderCardProps) {
   const heading = useId();
   const { task, project, files, more } = folder;
   const { id, name } = calledOf(folder);
   const called = nameOf(folder);
   const isProject = isOwn(folder);
-  const shown = hits ?? newest(files, now).slice(0, LATEST);
+  const shown = newest(files, now).slice(0, LATEST);
   const first = opensAt(files, now);
-  const isLong = hits === undefined && (more || files.length > shown.length);
+  const isLong = more || files.length > shown.length;
   const all = more
     ? "All files"
     : files.length === 1

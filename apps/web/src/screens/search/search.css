@@ -1,0 +1,90 @@
+/* A result: its name leads to the task, the line under it to the file that has the words. */
+.search-result {
+  background: var(--color-surface-raised);
+}
+
+.search-result > .task-row {
+  align-content: center;
+  align-items: baseline;
+  padding-block: var(--space-6) 0;
+}
+
+.search-result > .task-row > * {
+  grid-row: 1;
+}
+
+/* The least height a link may have with another right under it. */
+.search-result .task-row-title {
+  box-sizing: border-box;
+  min-block-size: var(--space-24);
+  padding-block-start: var(--space-2);
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.search-place {
+  display: block;
+  margin: 0;
+  padding: 0 var(--space-12) var(--space-10);
+  color: var(--color-text-secondary);
+  font: var(--typography-body-sm);
+  letter-spacing: var(--typography-body-sm-letter-spacing);
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+
+/* Under the name, beside the number. */
+@media (width >= 600px) {
+  .search-result[data-numbered="true"] > .search-place {
+    padding-inline-start: calc(68px + 2 * var(--space-12));
+  }
+}
+
+@media (pointer: coarse) {
+  a.search-place {
+    display: grid;
+    align-content: center;
+    min-block-size: var(--size-hit-min);
+  }
+}
+
+a.search-place:hover {
+  background: var(--color-surface-hover);
+}
+
+a.search-place:focus-visible {
+  outline: var(--focus-ring-width) var(--focus-ring-style) var(--color-focus-ring);
+  outline-offset: calc(-1 * var(--focus-ring-width));
+}
+
+.search-line,
+.search-where {
+  display: block;
+}
+
+.search-where {
+  color: var(--color-text-muted);
+  font: var(--typography-caption);
+  letter-spacing: var(--typography-caption-letter-spacing);
+}
+
+.search-result mark {
+  background: none;
+  color: inherit;
+  text-decoration: underline 2px var(--color-tone-caution-solid);
+  text-underline-offset: 3px;
+}
+
+.search-line mark {
+  border-radius: var(--radius-xs);
+  background: var(--color-tone-caution-subtle);
+  color: var(--color-text);
+  font: var(--typography-label);
+  letter-spacing: var(--typography-label-letter-spacing);
+  text-decoration: none;
+}
+
+.search-results > p {
+  margin: var(--space-16) var(--space-4) 0;
+  color: var(--color-text-muted);
+}
