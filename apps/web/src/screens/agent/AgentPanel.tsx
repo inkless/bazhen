@@ -138,14 +138,21 @@ function Panel({ agent, tasks: { held, last }, now, gone }: PanelProps) {
   );
   if (shown === null) {
     return (
-      <FilesInPlace folders={[own]} now={clock}>
+      <FilesInPlace agentId={card.id} folders={[own]} now={clock}>
         {ownFiles("Files")}
         {details}
       </FilesInPlace>
     );
   }
   return (
-    <AgentTask key={shown.taskId} held={shown} isOn={shown === newest} now={clock} own={own}>
+    <AgentTask
+      key={shown.taskId}
+      agentId={card.id}
+      held={shown}
+      isOn={shown === newest}
+      now={clock}
+      own={own}
+    >
       {ownFiles("Its own files")}
       {details}
     </AgentTask>

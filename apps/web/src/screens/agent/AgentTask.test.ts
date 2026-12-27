@@ -3,6 +3,7 @@ import { act, createElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { framed } from "../../shell/frame.fixture.ts";
 import { FrameContext } from "../../shell/frame.ts";
+import { navigate } from "../../shell/router.tsx";
 import type { FolderFile } from "../../subjects/task-files.ts";
 import { wireId } from "../../subjects/subjects.fixture.ts";
 import { NOW, ago, fleetBody, wireAgent } from "../fleet/fleet.fixture.ts";
@@ -33,6 +34,9 @@ afterEach(() => {
 
 const HELD = { taskId: wireId("task", 1), shortId: "LK-214", title: "Sync" };
 const PAGE = "/tasks/LK-214";
+const AGENT = `/agents/${wireId("agent", 2)}`;
+/** The agent's address with the task's plan open. */
+const PLAN = `${AGENT}/files/tasks/LK-214/plan.md`;
 
 type Over = NonNullable<Parameters<typeof readTask>[0]>;
 
@@ -51,7 +55,11 @@ async function inShort(over: Over = {}, around: Around = {}) {
   const page = mount(holding(files, texts, more));
   const below = createElement("p", { className: "below" }, "The agent");
   const frame = framed();
-  const details = createElement(AgentTask, { held: HELD, isOn, now: NOW }, below);
+  const details = createElement(
+    AgentTask,
+    { agentId: wireId("agent", 2), held: HELD, isOn, now: NOW },
+    below,
+  );
   page.render(createElement(FrameContext, { value: frame.ways }, details));
   const subOf = (view: string) =>
     page.fake.sent.flatMap((s) => (s.type === "open" && s.view === view ? [s.sub] : []))[0] ?? 0;
@@ -187,9 +195,10 @@ describe("AgentTask", () => {
       true,
       true,
     ]);
-    expect([below?.closest("[hidden]") !== null, window.location.pathname]).toEqual([true, "/"]);
+    expect([below?.closest("[hidden]") !== null, window.location.pathname]).toEqual([true, PLAN]);
     expect(document.activeElement?.closest(".agent-file")).not.toBeNull();
     await follow("Back");
+    expect(window.location.pathname).toBe(AGENT);
     expect([element.querySelector(".agent-file"), below?.closest("[hidden]")]).toEqual([
       null,
       null,
@@ -197,7 +206,7 @@ describe("AgentTask", () => {
     expect(document.activeElement).toBe(link("plan.md"));
   });
 
-  it("says in Details' own place that the open file is gone, and leads back to the task", async () => {
+  it("says in Details' own place that the open file is gone, and leads back, or to the notebook", async () => {
     const files = [fileAt("plan.md")];
     const page = await inShort({}, { files, texts: { "plan.md": "Step one" } });
     await page.follow("plan.md");
@@ -205,19 +214,25 @@ describe("AgentTask", () => {
     act(() => void document.dispatchEvent(new Event("visibilitychange")));
     await settle();
     expect(page.texted(".agent-file .empty-state-title")).toEqual([
-      "There's no such file in the task's folder.",
+      "This agent has no such file now.",
+    ]);
+    expect(page.links(".agent-file")).toEqual([
+      ["Back to the agent", AGENT],
+      ["Look in the notebook", "/notebook/tasks/LK-214/plan.md"],
     ]);
     // What a whole page says takes Details, and this with them, off the frame.
-    expect([page.dropped(), window.location.pathname]).toEqual([0, "/"]);
-    await page.follow("Back to the task");
+    expect([page.dropped(), window.location.pathname]).toEqual([0, PLAN]);
+    await page.follow("Back to the agent");
     expect(page.element.querySelector(".agent-file")).toBeNull();
   });
 
   it("goes to the reader's own page from an open file, and to the task's from Details", async () => {
     const page = await inShort({}, { files: [fileAt("plan.md")], texts: { "plan.md": "Step" } });
     await page.follow("plan.md");
-    await page.follow("Open large");
+    await page.follow("Open in the notebook");
     const large = window.location.pathname;
+    // As its page's Back does.
+    act(() => navigate({ name: "agent", id: wireId("agent", 2), file: "tasks/LK-214/plan.md" }));
     await page.follow("Back");
     await page.follow("Open the task");
     expect([large, window.location.pathname]).toEqual(["/notebook/tasks/LK-214/plan.md", PAGE]);

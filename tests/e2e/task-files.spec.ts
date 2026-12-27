@@ -65,6 +65,10 @@ async function showAllProjects(page: Page) {
 const pageOf = (shortId: string, path: string) =>
   new RegExp(`/notebook/(.+/)?${shortId}/${path.replaceAll(".", "\\.")}$`);
 
+/** The address of an agent with the file at `path` of the folder called `folder` open in its Details. */
+const besideAgent = (agentId: string, folder: string, path: string) =>
+  new RegExp(`/agents/${agentId}/files/(.+/)?${folder}/${path.replaceAll(".", "\\.")}$`);
+
 const LONG = Array.from({ length: 80 }, (_, i) => `Line ${i}.`).join("\n\n");
 
 test("opens a task's file from its page, goes about in it, and back", async ({ page }) => {
@@ -241,8 +245,14 @@ test("reads what an agent without a task wrote in its own folder, beside its ter
   await details.getByRole("link", { name: "Back" }).click();
   await expect(listed.getByRole("link", { name: "about-me.html" })).toBeFocused();
   await listed.getByRole("link", { name: "plan.md" }).click();
-  await expect(details.getByRole("heading", { name: "Mine" })).toBeVisible();
+  const mine = details.getByRole("heading", { name: "Mine" });
+  await expect(mine).toBeVisible();
+  await expect(page).toHaveURL(besideAgent(agentId, name, "plan.md"));
+  await page.reload();
+  await expect(mine).toBeVisible();
+  await page.goBack();
   await expect(page).toHaveURL(new RegExp(`/agents/${agentId}$`));
+  await expect(listed.getByRole("link")).toHaveText(["about-me.html", "plan.md"]);
   await finish();
 });
 
@@ -254,7 +264,7 @@ for (const { on, use } of [
   test.describe(`on ${on}`, () => {
     test.use(use);
 
-    test("opens a file of Details large by its link, and the list by its name", async ({
+    test("opens a file of Details in the notebook by its link, and the list by its name", async ({
       page,
     }) => {
       const path = "notes/what-was-found-in-the-second-replay-of-two-windows.md";
@@ -276,7 +286,7 @@ for (const { on, use } of [
       }
       await page.getByRole("link", { name: path }).click();
       const file = page.getByRole("article", { name: path });
-      const large = file.getByRole("link", { name: "Open large" });
+      const large = file.getByRole("link", { name: "Open in the notebook" });
       const name = file.getByRole("button", { name: `${path}, choose another file` });
       const list = page.getByRole("dialog", { name: "All 2 files" });
       const close = async () => {
@@ -307,9 +317,10 @@ for (const { on, use } of [
 
       await (on === "a computer" ? large.click() : large.tap());
       await expect(page).toHaveURL(pageOf(shortId, path));
-      // It goes back to the agent it was opened from, not to its task.
+      // It goes back to the agent it was opened from, not to its task, with the file still open.
       await page.getByRole("link", { name: /^Back to @/ }).click();
-      await expect(page).toHaveURL(new RegExp(`/agents/${agentId}$`));
+      await expect(page).toHaveURL(besideAgent(agentId, shortId, path));
+      await expect(file.getByRole("heading", { name: "The notes" })).toBeVisible();
       await finish();
     });
   });

@@ -37,6 +37,7 @@ type AtTask = RouteOf<"task">;
 const MOST = { links: 3, subtasks: 5, notes: 2 };
 
 export type AgentTaskProps = {
+  agentId: string;
   held: HeldTask;
   /** Whether the agent is on it still, not only the last to have finished its part. */
   isOn: boolean;
@@ -51,7 +52,7 @@ export type AgentTaskProps = {
  * The start of each part of an agent's task, over the rest of Details. A file of it opens in
  * Details' place, so the terminal beside it stays; all else is on the task's page.
  */
-export function AgentTask({ held, isOn, now, own, children }: AgentTaskProps) {
+export function AgentTask({ agentId, held, isOn, now, own, children }: AgentTaskProps) {
   const { taskId, shortId, title } = held;
   const live = useTask(taskId);
   const files = useFolderFiles({ of: "task", id: taskId });
@@ -66,7 +67,11 @@ export function AgentTask({ held, isOn, now, own, children }: AgentTaskProps) {
       : fleet.data && new Map(fleet.data.agents.map((agent) => [agent.id, agent]));
   const folder = { folder: { of: "task", id }, name: taskName({ shortId, title }), files } as const;
   return (
-    <FilesInPlace folders={own === undefined ? [folder] : [folder, own]} now={now}>
+    <FilesInPlace
+      agentId={agentId}
+      folders={own === undefined ? [folder] : [folder, own]}
+      now={now}
+    >
       <TaskInShort
         held={{ shortId, title }}
         to={{ name: "task", id }}

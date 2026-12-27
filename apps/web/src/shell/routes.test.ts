@@ -25,6 +25,10 @@ const anyRoute: Arbitrary<Route> = oneof(
     string({ minLength: 1 }).filter(isName),
     array(string({ minLength: 1 }).filter(isName), { minLength: 1, maxLength: 4 }),
   ).map(([id, names]): Route => ({ name: "task-file", id, path: names.join("/") })),
+  tuple(
+    string({ minLength: 1 }).filter(isName),
+    array(string({ minLength: 1 }).filter(isName), { minLength: 1, maxLength: 5 }),
+  ).map(([id, names]): Route => ({ name: "agent", id, file: names.join("/") })),
   array(string({ minLength: 1 }).filter(isName), { minLength: 1, maxLength: 5 }).map(
     (names): Route => ({ name: "notebook-file", path: names.join("/") }),
   ),
@@ -134,6 +138,19 @@ describe("the routes", () => {
     expect(refused.map((rest) => parseRoute(`/notebook${rest}`))).toEqual(
       refused.map(() => undefined),
     );
+  });
+
+  it("read a path below an agent's files as the agent with that file of the notebook open, and none that leaves it", () => {
+    expect(parseRoute("/agents/agt_1/files/tasks/LK-214/a%20b%2525.md")).toEqual({
+      name: "agent",
+      id: "agt_1",
+      file: "tasks/LK-214/a b%25.md",
+    });
+    const refused = ["", "/", "/..", "/a/%2E%2E", "/a%2Fb", "/a//b", "/%E0"];
+    expect(refused.map((rest) => parseRoute(`/agents/agt_1/files${rest}`))).toEqual(
+      refused.map(() => undefined),
+    );
+    expect(parseRoute("/agents/../files/a.md")).toBeUndefined();
   });
 
   it("read a path with a trailing slash as the path without it", () => {

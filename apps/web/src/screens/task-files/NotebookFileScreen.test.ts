@@ -146,12 +146,14 @@ describe("NotebookFileScreen", () => {
       await backFrom(null),
       await backFrom("/tasks/LK-9"),
       await backFrom(`/agents/${wireId("agent", 1)}`),
+      await backFrom(`/agents/${wireId("agent", 1)}/files/tasks/LK-214/a.txt`),
       await backFrom("/needs-you"),
     ];
     expect(back).toEqual([
       ["Back to LK-214", "/tasks/LK-214"],
       ["Back to LK-9", "/tasks/LK-9"],
       ["Back to @LK-203", `/agents/${wireId("agent", 1)}`],
+      ["Back to @LK-203", `/agents/${wireId("agent", 1)}/files/tasks/LK-214/a.txt`],
       ["Back to Needs you", "/needs-you"],
     ]);
   });

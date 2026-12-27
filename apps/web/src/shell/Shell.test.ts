@@ -15,7 +15,7 @@ import { LeaveDetails } from "./frame.ts";
 import { FleetWay, PageLink, PageMessage, WayOut } from "./PageMessage.tsx";
 import { type Listed, rowsBody } from "./projects.fixture.ts";
 import { RailHead, useStartFirst } from "./RailLists.tsx";
-import { navigate } from "./router.tsx";
+import { navigate, navigateWithin } from "./router.tsx";
 import { useNewProject } from "./new-project.ts";
 import type { Route } from "./routes.ts";
 import { ScreenLine } from "./ScreenLine.tsx";
@@ -1360,6 +1360,122 @@ describe("the shell's layout", () => {
     expect([...seen, full(), inDetails() !== undefined]).toEqual([true, false, true]);
   });
 
+  describe("with a file open in an agent's Details", () => {
+    const AGENT = { name: "agent", id: "a1" } as const;
+    const FILE = { ...AGENT, file: "x.md" };
+    const at = "/agents/a1/files/x.md";
+
+    it.each([390, 700, 1000, 1280])(
+      "shows it at its address, however come by, %i wide",
+      (width) => {
+        resize(width, 800);
+        openShell(at, TERMINALS);
+        const shown = [besideNow()];
+        act(() => navigate({ name: "tasks" }));
+        act(() => navigate(FILE));
+        shown.push(besideNow());
+        act(() => navigate({ name: "agent", id: "a2" }));
+        byHistory(at);
+        expect([...shown, besideNow()]).toEqual([
+          ["own", at],
+          ["own", at],
+          ["own", at],
+        ]);
+      },
+    );
+
+    it.each([
+      [700, null],
+      [1280, "own"],
+    ])(
+      "keeps full size as one opens and closes, but not for the agent asked for, %i wide",
+      (width, asked) => {
+        const container = openBeside(width, { details: true });
+        pressMark(container, "Full size");
+        const steps = [
+          () => act(() => navigateWithin(FILE)),
+          () => act(() => navigateWithin(AGENT)),
+          () => byHistory(at),
+          () => byHistory("/agents/a1"),
+          () => act(() => navigateWithin(FILE)),
+        ];
+        const sizes = steps.map((step) => {
+          step();
+          return besideNow()[0];
+        });
+        expect(sizes).toEqual(steps.map(() => "full"));
+        act(() => navigate(AGENT));
+        expect(besideNow()).toEqual([asked, "/agents/a1"]);
+      },
+    );
+
+    it.each([700, 1280])("leaves its address as Details are hidden, %i wide", (width) => {
+      resize(width, 800);
+      openShell(at, TERMINALS);
+      flipDetails();
+      const hidden = besideNow();
+      byHistory(at);
+      expect([hidden, besideNow()]).toEqual([
+        [null, "/agents/a1"],
+        ["own", at],
+      ]);
+    });
+
+    it("leaves its address as Escape brings the terminal it covers back, and not where it covers none", () => {
+      const paths = [1000, 1280].map((width) => {
+        resize(width, 800);
+        const { container } = openShell(at, TERMINALS);
+        act(() => container.querySelector<HTMLElement>("aside")?.focus());
+        pressKey("Escape");
+        return place();
+      });
+      expect(paths).toEqual([
+        ["/agents/a1", true],
+        [at, true],
+      ]);
+    });
+
+    it.each([AGENT, FILE])(
+      "brings the terminal from under Details at full size on Escape, at %o",
+      (route) => {
+        openBeside(1280, { details: true });
+        act(() => navigateWithin(route));
+        pressMark(document.body, "Full size");
+        act(() => document.querySelector<HTMLElement>("aside")?.focus());
+        const before = besideNow()[0];
+        pressKey("Escape");
+        expect([before, besideNow()[0], place()[1]]).toEqual(["full", "own", true]);
+      },
+    );
+
+    it("leaves its address as a phone's Details close, and stays in them on the way back from it", () => {
+      resize(390, 844);
+      const { container } = openShell(at, SCREENS);
+      act(() => press(container, "aside button", "Close"));
+      const closed = besideNow();
+      byHistory(at);
+      act(() => navigateWithin(AGENT));
+      expect([closed, besideNow()]).toEqual([
+        [null, "/agents/a1"],
+        ["own", "/agents/a1"],
+      ]);
+    });
+
+    it("keeps its address while a narrower window has no room for it, and shows it once there is", () => {
+      resize(1280, 800);
+      openShell(at, SCREENS);
+      const shown = [1000, 1280, 390].map((width) => {
+        act(() => resize(width, 800));
+        return besideNow();
+      });
+      expect(shown).toEqual([
+        [null, at],
+        ["own", at],
+        ["own", at],
+      ]);
+    });
+  });
+
   it("follows the window as it changes class", () => {
     resize(1280, 800);
     const { container } = openShell("/tasks");
@@ -1437,6 +1553,21 @@ const place = () => [
   window.location.pathname,
   document.activeElement?.classList.contains("xterm-helper-textarea"),
 ];
+
+/** Presses the button in `container` that only a mark is on, by its name. */
+const pressMark = (container: Element, name: string) =>
+  act(() => container.querySelector<HTMLElement>(`[aria-label='${name}']`)?.click());
+/** Whether Details are seen, at full size or not, and the page's path. */
+const besideNow = () => {
+  const aside = document.querySelector("aside");
+  return [aside && (aside.matches("[data-full]") ? "full" : "own"), window.location.pathname];
+};
+/** The browser's own move to `path`. */
+const byHistory = (path: string) =>
+  act(() => {
+    window.history.replaceState(null, "", path);
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  });
 
 /** Shows or hides Details by their key. */
 const flipDetails = () => chord("KeyB", "B", { alt: true });
@@ -1842,6 +1973,16 @@ describe("the page's own keys", () => {
       ["/tasks", false],
       [`/agents/${wireId("agent", 1)}`, true],
     ]);
+  });
+
+  it("goes back on Escape to the terminal of the agent last shown, not to the file open beside it", async () => {
+    const { fake } = openShell("/tasks", TERMINALS);
+    listOneAgent(fake);
+    act(() => navigate({ name: "agent", id: wireId("agent", 1), file: "x.md" }));
+    act(() => navigate({ name: "needs-you" }));
+    pressKey("Escape");
+    await act(async () => {});
+    expect(place()).toEqual([`/agents/${wireId("agent", 1)}`, true]);
   });
 
   it("shows a compact window's screen again on Escape from its Fleet tab", async () => {

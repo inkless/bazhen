@@ -168,14 +168,14 @@ describe("AgentPanel", () => {
       window.location.pathname,
     ];
     await follow("Back");
-    expect(opened).toEqual([true, true, ["@lark-3"], "/"]);
+    expect(opened).toEqual([true, true, ["@lark-3"], `${PAGE}/files/tasks/LK-214/about-me.html`]);
     expect([element.querySelector(".agent-file"), document.activeElement?.textContent]).toEqual([
       null,
       "about-me.html",
     ]);
   });
 
-  it("links to the agent's own file at its page in the notebook, and opens it large there", async () => {
+  it("links to the agent's own file at its page in the notebook, and leads there from the open one", async () => {
     window.history.replaceState(null, "", PAGE);
     const { element, texts, follow } = await withFiles(
       holding([fileAt("a.txt", { address: "leads/lark-3/a.txt" })], { "a.txt": "x" }),
@@ -183,9 +183,12 @@ describe("AgentPanel", () => {
     const row = element.querySelector(".task-row-title");
     await follow("a.txt");
     const inPlace = [texts(".reader-text"), window.location.pathname];
-    await follow("Open large");
+    await follow("Open in the notebook");
     const at = "/notebook/leads/lark-3/a.txt";
-    expect([row?.getAttribute("href"), inPlace]).toEqual([at, [["x"], PAGE]]);
+    expect([row?.getAttribute("href"), inPlace]).toEqual([
+      at,
+      [["x"], `${PAGE}/files/leads/lark-3/a.txt`],
+    ]);
     expect(window.location.pathname).toBe(at);
   });
 
@@ -207,6 +210,34 @@ describe("AgentPanel", () => {
     }
     expect(heads.filter((head) => head?.includes("iles"))).toEqual(["Files1", "Its own files1"]);
     expect(read).toEqual([["The task's"], ["Its own"]]);
+  });
+
+  it.each([
+    { from: "the page", selector: "body", isTaken: true },
+    { from: "a terminal typed in", selector: ".xterm-helper-textarea", isTaken: false },
+  ])("opens the file its address names, and takes focus there from $from: $isTaken", async (at) => {
+    window.history.replaceState(null, "", `${PAGE}/files/tasks/LK-214/a.txt`);
+    const terminal = document.createElement("div");
+    terminal.className = "terminal-host";
+    const input = terminal.appendChild(document.createElement("textarea"));
+    input.className = "xterm-helper-textarea";
+    document.body.append(terminal);
+    document.querySelector<HTMLElement>(at.selector)?.focus();
+    const { texts } = await withFiles(holding([fileAt("a.txt")], { "a.txt": "x" }));
+    const active = document.activeElement;
+    terminal.remove();
+    expect(texts(".reader-text")).toEqual(["x"]);
+    expect(active?.closest(".agent-file") !== null).toBe(at.isTaken);
+  });
+
+  it("says that a file its address names can't be looked for, and still leads back", async () => {
+    window.history.replaceState(null, "", `${PAGE}/files/tasks/LK-214/a.txt`);
+    const { texts } = await withFiles(refusing("/files", [null, "no answer"]));
+    expect(texts(".agent-file :is(.error-state-message, a)")).toEqual([
+      "Couldn't list the agent's files: no answer",
+      "Back to the agent",
+      "Look in the notebook",
+    ]);
   });
 
   it("says why an agent's own files can't be listed", async () => {

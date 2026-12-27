@@ -1,12 +1,14 @@
 import { EmptyState } from "@bazhen/web-ui/EmptyState.tsx";
-import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
-import { LinksTaken, RouteLink } from "../../shell/router.tsx";
-import type { Route } from "../../shell/routes.ts";
+import { ErrorState } from "@bazhen/web-ui/ErrorState.tsx";
+import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
+import { type ReactNode, useLayoutEffect, useRef } from "react";
+import { LinksTaken, navigateWithin, RouteLink, useRoute } from "../../shell/router.tsx";
+import type { Route, RouteOf } from "../../shell/routes.ts";
 import { scrollPaneIn } from "../../shell/ScrollPane.tsx";
 import { WayBack } from "../../shell/WayBack.tsx";
 import { type Folder, type FolderFiles, type Read, placeOf } from "../../subjects/task-files.ts";
-import { FileOf, type MissingFile, OpenFile } from "../task-files/FileOf.tsx";
-import { fileRoute, ownerRoute } from "../task-files/folder.ts";
+import { inTerminal } from "../../terminal/focus.ts";
+import { NOT_LISTED, OpenFile, unlisted } from "../task-files/FileOf.tsx";
 import "./agent-task.css";
 
 /** A folder whose files open in Details, what its owner is called, and what it holds. */
@@ -17,6 +19,8 @@ export type ShownFolder = {
 };
 
 export type FilesInPlaceProps = {
+  /** The agent whose Details they are, at whose address a file opens. */
+  agentId: string;
   folders: readonly ShownFolder[];
   now: number;
   /** What Details show while no file is open. */
@@ -25,36 +29,45 @@ export type FilesInPlaceProps = {
 
 /**
  * Details in which a file of `folders` opens in their place, so the terminal beside them stays; any
- * other link goes where it says.
+ * other link goes where it says. The page's address names the one that is open.
  */
-export function FilesInPlace({ folders, now, children }: FilesInPlaceProps) {
-  const { open, box, take } = useFileInPlace(folders);
-  const shown = open && folders.find(({ folder }) => isSame(folder, open.folder));
+export function FilesInPlace({ agentId, folders, now, children }: FilesInPlaceProps) {
+  const route = useRoute();
+  const path = route?.name === "agent" && route.id === agentId ? route.file : undefined;
+  const found = path === undefined ? undefined : fileAt(path, folders);
+  const agent: RouteOf<"agent"> = { name: "agent", id: agentId };
+  const { box, openerRef } = useFocusMoved(path, found !== undefined);
+  const take = (to: Route) => {
+    if (to.name === "notebook-file" && fileAt(to.path, folders) !== undefined) {
+      if (path === undefined) openerRef.current = document.activeElement;
+      navigateWithin({ ...agent, file: to.path });
+      return true;
+    }
+    if (path === undefined || to.name !== "agent" || to.id !== agentId) return false;
+    navigateWithin(agent);
+    return true;
+  };
   return (
     <div ref={box} className="agent-with-task">
       <LinksTaken value={take}>
-        {open && shown && (
+        {path !== undefined && (
           <div className="agent-file">
-            <FileOf folder={shown.folder} files={shown.files} path={open.path} Missing={NoFile}>
-              {(found) => (
-                <OpenFile
-                  {...found}
-                  name={shown.name}
-                  now={now}
-                  back={<WayBack to={ownerRoute(shown.folder)}>Back</WayBack>}
-                  aside={
-                    <LinksTaken value={NONE_TAKEN}>
-                      <RouteLink to={fileRoute(found.file)} className="task-link">
-                        Open large
-                      </RouteLink>
-                    </LinksTaken>
-                  }
-                />
-              )}
-            </FileOf>
+            {found === undefined ? (
+              <NoFile agent={agent} path={path} folders={folders} />
+            ) : (
+              <OpenFile
+                list={found.list}
+                file={found.file}
+                problem={unlisted(found.folder, found.files)}
+                name={found.name}
+                now={now}
+                back={<WayBack to={agent}>Back</WayBack>}
+                aside={<InNotebook path={path}>Open in the notebook</InNotebook>}
+              />
+            )}
           </div>
         )}
-        <div hidden={Boolean(shown)}>{children}</div>
+        <div hidden={path !== undefined}>{children}</div>
       </LinksTaken>
     </div>
   );
@@ -62,54 +75,73 @@ export function FilesInPlace({ folders, now, children }: FilesInPlaceProps) {
 
 const NONE_TAKEN = () => false;
 
-const NoFile = ({ title, folder }: MissingFile) => (
-  <EmptyState title={title}>
-    <RouteLink to={ownerRoute(folder)}>{`Back to the ${folder.of}`}</RouteLink>
-  </EmptyState>
+/** Leads to the page the file at `path` has in the notebook. */
+const InNotebook = ({ path, children }: { path: string; children: string }) => (
+  <LinksTaken value={NONE_TAKEN}>
+    <RouteLink to={{ name: "notebook-file", path }} className="task-link">
+      {children}
+    </RouteLink>
+  </LinksTaken>
 );
 
-const isSame = (a: Folder, b: Folder) => a.of === b.of && a.id === b.id;
+type NoFileProps = {
+  agent: Route;
+  path: string;
+  folders: readonly ShownFolder[];
+};
 
-type InPlace = { readonly folder: Folder; readonly path: string };
+/** In the file's place while the lists that may name it are read, or once none of them does. */
+function NoFile({ agent, path, folders }: NoFileProps) {
+  if (folders.some(({ files }) => files.status === "reading")) {
+    return <Skeleton label="Loading the file" />;
+  }
+  const problems = folders.flatMap(({ folder, files }) => unlisted(folder, files) ?? []);
+  const isCut = folders.some(({ files }) => "data" in files && files.data?.more);
+  return (
+    <>
+      {problems.map((problem) => (
+        <ErrorState key={problem} message={problem} />
+      ))}
+      <EmptyState title={isCut ? NOT_LISTED : "This agent has no such file now."}>
+        <RouteLink to={agent}>Back to the agent</RouteLink>
+        <InNotebook path={path}>Look in the notebook</InNotebook>
+      </EmptyState>
+    </>
+  );
+}
 
-/** The file of `folders` that `to` is the page of, if it is one's. */
-function fileAt(to: Route, folders: readonly ShownFolder[]): InPlace | undefined {
-  if (to.name !== "notebook-file") return undefined;
-  for (const { folder, files } of folders) {
-    const list = "data" in files ? files.data?.files : undefined;
-    const file = list?.find((one) => placeOf(one) === to.path);
-    if (file !== undefined) return { folder, path: file.path };
+/** The file at `path` of the notebook and the one of `folders` it is in, if it is in one. */
+function fileAt(path: string, folders: readonly ShownFolder[]) {
+  for (const shown of folders) {
+    const list = "data" in shown.files ? shown.files.data : undefined;
+    const file = list?.files.find((one) => placeOf(one) === path);
+    if (list !== undefined && file !== undefined) return { ...shown, list, file };
   }
   return undefined;
 }
 
 /**
- * The file of `folders` that is open in Details' place, and what takes a link to one, or from it
- * back to whose it is. Focus goes to the file as it opens, and back to what opened it.
+ * Focus goes to the file at `path` once it `isDrawn`, and back to its `opener` as it closes, unless
+ * the person is elsewhere by then: typing in the terminal, or gone to it.
  */
-function useFileInPlace(folders: readonly ShownFolder[]) {
-  const [open, setOpen] = useState<InPlace | null>(null);
+function useFocusMoved(path: string | undefined, isDrawn: boolean) {
   const box = useRef<HTMLDivElement>(null);
-  const opener = useRef<Element | null>(null);
-  const drawn = useRef<InPlace | null>(null);
-  const take = (to: Route) => {
-    const file = fileAt(to, folders);
-    if (file !== undefined) {
-      if (open === null) opener.current = document.activeElement;
-      setOpen(file);
-      return true;
-    }
-    if (open === null || to.name !== open.folder.of || to.id !== open.folder.id) return false;
-    setOpen(null);
-    return true;
-  };
+  const openerRef = useRef<Element | null>(null);
+  const moved = useRef<string | undefined>(undefined);
   useLayoutEffect(() => {
-    if (drawn.current === open || box.current === null) return;
-    drawn.current = open;
-    const opened = opener.current;
+    if (moved.current === path || box.current === null) return;
+    const held = document.activeElement;
+    if (path !== undefined) {
+      if (!isDrawn) return;
+      moved.current = path;
+      if (!inTerminal(held)) scrollPaneIn(box.current)?.focus();
+      return;
+    }
+    moved.current = path;
+    if (held !== null && held !== document.body && !box.current.contains(held)) return;
+    const { current: opened } = openerRef;
     const back = opened instanceof HTMLElement && opened.isConnected ? opened : null;
-    const to = open === null ? (back ?? box.current.querySelector("a")) : scrollPaneIn(box.current);
-    to?.focus();
-  }, [open]);
-  return { open, box, take };
+    (back ?? box.current.querySelector("a"))?.focus();
+  }, [path, isDrawn]);
+  return { box, openerRef };
 }

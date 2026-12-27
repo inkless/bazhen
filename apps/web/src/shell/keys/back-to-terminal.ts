@@ -2,7 +2,7 @@ import { type RefObject, useEffect, useRef } from "react";
 import { useShells } from "../../subjects/shells.ts";
 import { useProjects } from "../project.tsx";
 import { navigate, useRoute } from "../router.tsx";
-import type { Route } from "../routes.ts";
+import { type Route, withoutFile } from "../routes.ts";
 import { focusHere } from "../terminal-focus.ts";
 
 /** As many of the newest shells as the rail asks for first, so the page holds them once. */
@@ -26,7 +26,7 @@ export function useBackToTerminal(show: () => void): () => boolean {
   const shells = useShells(SHELLS);
   const last = useRef<Route | null>(null);
   useEffect(() => {
-    if (hasTerminal(route)) last.current = route;
+    if (hasTerminal(route)) last.current = withoutFile(route);
   }, [route]);
   const isLive = (to: Route) => {
     if (to.name === "agent") return projects.some((p) => p.agents.some(({ id }) => id === to.id));
@@ -39,8 +39,9 @@ export function useBackToTerminal(show: () => void): () => boolean {
     const to = hasTerminal(route) ? route : last.current;
     if (to === null || (to !== route && !isLive(to))) return false;
     show();
-    navigate(to);
+    // `show` may have closed the file `route` has open, which going there again would open.
     if (to === route) focusHere(to);
+    else navigate(to);
     return true;
   };
 }

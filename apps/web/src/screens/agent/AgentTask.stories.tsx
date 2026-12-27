@@ -46,6 +46,7 @@ const Shown = ({
   >
     <div style={{ maxWidth: 372, height: 640, overflow: "auto" }}>
       <AgentTask
+        agentId={wireId("agent", 2)}
         held={{ taskId: wireId("task", 1), shortId: "LK-214", title: "Sync conflicts" }}
         isOn={isOn}
         now={NOW}

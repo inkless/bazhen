@@ -6,8 +6,10 @@ import {
   LinksTaken,
   navigate,
   navigateInstead,
+  navigateWithin,
   RouteLink,
   useCameFrom,
+  useMove,
   useRoute,
 } from "./router.tsx";
 import type { Route } from "./routes.ts";
@@ -127,6 +129,30 @@ describe("the router", () => {
     act(() => navigate({ name: "tasks" }));
     act(() => navigate({ name: "settings" }, { replace: true }));
     expect([window.history.length - start, window.location.pathname]).toEqual([1, "/settings"]);
+  });
+
+  it("counts a file opened in an agent's Details, and left by history, as no move to another place", () => {
+    const moves = new Set<string>();
+    const Mover = () => {
+      moves.add(useMove());
+      return null;
+    };
+    const root = createRoot(document.createElement("div"));
+    roots.push(root);
+    navigate({ name: "agent", id: "a" });
+    act(() => root.render(createElement(Mover)));
+    act(() => navigateWithin({ name: "agent", id: "a", file: "x.md" }));
+    act(() => navigateWithin({ name: "agent", id: "a", file: "y.md" }));
+    act(() => {
+      window.history.replaceState(null, "", "/agents/a");
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    const within = moves.size;
+    act(() => navigateWithin({ name: "agent", id: "a", file: "x.md" }));
+    act(() => navigate({ name: "agent", id: "a" }));
+    const asked = moves.size;
+    act(() => navigate({ name: "agent", id: "b", file: "x.md" }));
+    expect([within, asked, moves.size]).toEqual([1, 2, 3]);
   });
 
   it("reads a path no route takes as none", () => {

@@ -6,7 +6,7 @@ import {
   useMemo,
   useSyncExternalStore,
 } from "react";
-import { parseRoute, pathOf, type Route } from "./routes.ts";
+import { parseRoute, pathOf, type Route, type RouteOf, withoutFile } from "./routes.ts";
 import { focusOpened, pressesNow } from "./terminal-focus.ts";
 
 /** Calls `listener` whenever the page's path changes: back, forward, or `navigate`. */
@@ -20,12 +20,22 @@ const currentPath = () => window.location.pathname;
 /** The page's path, as the address bar shows it. */
 export const usePath = (): string => useSyncExternalStore(subscribe, currentPath);
 
-/** How many times `navigate` was asked for the page already open. */
+/** The path of the place the page is at: an agent's is the same whichever file is open there. */
+function currentPlace(): string {
+  const path = currentPath();
+  const route = parseRoute(path);
+  return route === undefined ? path : pathOf(withoutFile(route));
+}
+
+/** How many times `navigate` was asked for the place the page was at already. */
 let reopened = 0;
 
-/** Another value after each move of the page, one to where it already is included. */
+/**
+ * Another value after each move of the page to a place, one to where it already is included. Opening
+ * a file in an agent's Details and going back from it, by the browser's Back too, is no such move.
+ */
 export const useMove = (): string =>
-  useSyncExternalStore(subscribe, () => `${reopened} ${currentPath()}`);
+  useSyncExternalStore(subscribe, () => `${reopened} ${currentPlace()}`);
 
 /** The route the page's path names, or `undefined` for a path no route takes. */
 export function useRoute(): Route | undefined {
@@ -76,12 +86,21 @@ export function navigate(
   { replace = false, since }: { replace?: boolean; since?: number } = {},
 ): void {
   const to = pathOf(route);
-  const isHere = window.location.pathname === to;
+  const place = currentPlace();
   if (replace) window.history.replaceState(window.history.state, "", to);
-  else if (isHere) reopened += 1;
-  else window.history.pushState(entryFor(route), "", to);
+  else if (window.location.pathname !== to) window.history.pushState(entryFor(route), "", to);
+  if (!replace && currentPlace() === place) reopened += 1;
   window.dispatchEvent(new PopStateEvent("popstate"));
   if (!replace) focusOpened(route, since === undefined ? {} : { since });
+}
+
+/**
+ * Takes the page to `route`, the agent it is at with another file open or none, as a new history
+ * entry. All else stays as it was: what covers the terminal does, and focus isn't taken to it.
+ */
+export function navigateWithin(route: RouteOf<"agent">): void {
+  window.history.pushState(entryFor(route), "", pathOf(route));
+  window.dispatchEvent(new PopStateEvent("popstate"));
 }
 
 /**

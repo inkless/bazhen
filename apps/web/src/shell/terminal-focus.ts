@@ -128,7 +128,11 @@ export function focusHere(route: Route): void {
   focusTerminal(() => terminalAt(route) ?? terminalInput(document));
 }
 
-/** Puts focus in the terminal of the agent or shell `route` opens; another route has none. */
+/**
+ * Puts focus in the terminal of the agent or shell `route` opens; another route has none, and a file
+ * open beside an agent's terminal takes focus itself.
+ */
 export function focusOpened(route: Route, ask?: FocusAsk): void {
+  if (route.name === "agent" && route.file !== undefined) return;
   if (route.name === "agent" || route.name === "shell") focusTerminal(() => terminalAt(route), ask);
 }
