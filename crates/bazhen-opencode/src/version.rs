@@ -1,11 +1,13 @@
 //! Which versions of opencode this works with.
 
 use std::process::{Command, Stdio};
+use std::time::Duration;
 
 use serde_json::Value;
 
 use crate::StartError;
 use crate::api::Api;
+use crate::server::lines;
 
 /// Whether `version` is of opencode 2, from 2.6 on: what is asked of the server is there since
 /// 2.6, and another major version may read a session's rules another way.
@@ -16,17 +18,20 @@ pub fn fits(version: &str) -> bool {
 }
 
 /// The version `program` says it is of, when this doesn't work with it. For a server that says
-/// nothing: one of an older opencode doesn't know how it was asked to say where it listens.
-pub(crate) fn unfit(program: &str) -> Option<String> {
-    let ran = Command::new(program)
+/// nothing: one of an older opencode doesn't know how it was asked to say where it listens. A
+/// program that says none `within` that time is waited for no longer.
+pub(crate) fn unfit(program: &str, within: Duration) -> Option<String> {
+    let mut child = Command::new(program)
         .arg("--version")
         .stdin(Stdio::null())
-        .output()
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
         .ok()?;
-    let version = String::from_utf8_lossy(&ran.stdout).trim().to_owned();
+    let version = lines(child.stdout.take()?).recv_timeout(within).ok()?;
     // What names no version at all is no reason to blame one.
-    let numbered = version.starts_with(|c: char| c.is_ascii_digit()) && !version.contains('\n');
-    (ran.status.success() && numbered && !fits(&version)).then_some(version)
+    let numbered = version.starts_with(|c: char| c.is_ascii_digit());
+    (numbered && !fits(&version)).then_some(version)
 }
 
 /// Refuses a server whose version doesn't fit, or that names none.

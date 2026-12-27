@@ -3,6 +3,7 @@
 # it was asked, and its server is the one whose port the test wrote there.
 cd "$(dirname "$0")" || exit 1
 if [ "$1" = --version ]; then
+  [ -e hangs ] && exec sleep 30
   cat version 2>/dev/null || echo 2.6.6
   exit
 fi

@@ -24,6 +24,8 @@ struct Waits {
     turn: Duration,
     /// How long a server may be silent before its program is asked its version.
     silent: Duration,
+    /// How long that program may take to say it.
+    version: Duration,
     /// By when the server has said where it listens.
     said: Duration,
     /// By when a server that never said so is gone, or is waited for no longer.
@@ -34,6 +36,7 @@ const WAITS: Waits = Waits {
     untold: Duration::from_secs(1),
     turn: Duration::from_secs(60),
     silent: Duration::from_secs(10),
+    version: Duration::from_secs(5),
     said: Duration::from_secs(110),
     whole: Duration::from_secs(120),
 };
@@ -99,7 +102,7 @@ impl Server {
         let mut unfit = None;
         let by = began + waits.said;
         let heard = listening(&printed, by.min(Instant::now() + waits.silent)).or_else(|| {
-            unfit = version::unfit(&plan.program);
+            unfit = version::unfit(&plan.program, waits.version);
             if unfit.is_some() {
                 return None;
             }
@@ -208,7 +211,7 @@ fn password() -> std::io::Result<String> {
 
 /// The lines `from` writes, read to its end on a thread of its own, so its writer never waits on a
 /// full pipe. Once nothing takes them they are read and dropped.
-fn lines(from: impl Read + Send + 'static) -> mpsc::Receiver<String> {
+pub(crate) fn lines(from: impl Read + Send + 'static) -> mpsc::Receiver<String> {
     let (tell, told) = mpsc::channel();
     thread::spawn(move || {
         let mut from = BufReader::new(from);
@@ -286,6 +289,7 @@ mod tests {
         untold: Duration::ZERO,
         turn: Duration::from_secs(30),
         silent: Duration::ZERO,
+        version: Duration::from_secs(20),
         said: Duration::ZERO,
         whole: Duration::from_secs(30),
     };
@@ -340,6 +344,22 @@ mod tests {
             why(QUICK, &silent.plan()),
             "this is opencode 1.19.6; Bazhen works with opencode 2 from 2.6 on"
         );
+    }
+
+    #[test]
+    fn waits_no_longer_for_a_program_that_never_says_its_version() {
+        let silent = Silent::new("hangs");
+        fs::write(silent.0.join("hangs"), "").unwrap();
+        let waits = Waits {
+            version: Duration::from_millis(100),
+            ..QUICK
+        };
+        let began = Instant::now();
+        assert_eq!(
+            why(waits, &silent.plan()),
+            "opencode's server did not start"
+        );
+        assert!(began.elapsed() < Duration::from_secs(20));
     }
 
     #[test]
