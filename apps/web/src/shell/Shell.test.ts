@@ -2360,8 +2360,7 @@ describe("the shell's focus", () => {
       act(() => container.querySelector<HTMLElement>(".bz-shell-details")?.focus());
       const before = document.activeElement?.getAttribute("aria-label");
       act(() => resize(1000, 800));
-      await settle();
-      expect([before, focused()]).toEqual(["Details", at]);
+      await vi.waitFor(() => expect([before, focused()]).toEqual(["Details", at]));
     },
   );
 
