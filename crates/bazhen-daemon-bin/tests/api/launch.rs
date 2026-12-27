@@ -248,8 +248,9 @@ fn previews_the_name_the_next_launch_asking_for_none_takes_and_refuses_a_folder_
     );
 }
 
-/// How long a running TUI has to turn: over twice what the whole test takes, and short enough that
-/// one that never turns fails on its colours before falsify's least limit, 10 s, ends the test.
+/// How long a running TUI has to turn, which took a quarter of a second at most on a loaded
+/// machine: short enough that one that never turns fails on its colours before falsify's least
+/// limit, 10 s, ends the test.
 #[cfg(target_os = "linux")]
 const TURNS: std::time::Duration = std::time::Duration::from_secs(5);
 
@@ -274,11 +275,11 @@ fn a_running_claude_code_turns_to_the_theme_chosen_as_one_started_in_it() {
     let run = || -> Res<_> {
         daemon.choose_theme("dark")?;
         let turned = daemon.launch_agent("turned")?;
-        daemon.agent_shows(&turned, BANNER)?;
+        daemon.takes_typing(&turned, "x")?;
         let dark = colours(&daemon.styled_screen(&terminal(&turned)?)?);
         let kept = daemon.choose_theme("light")?.kept;
         let started = daemon.launch_agent("started")?;
-        daemon.agent_shows(&started, BANNER)?;
+        daemon.takes_typing(&started, "x")?;
         let mut seen = Vec::new();
         // A TUI that never turns fails the comparison below, which shows the colours of each.
         let _ = wait_within("the same colours in both", TURNS, || {
