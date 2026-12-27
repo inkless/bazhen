@@ -34,6 +34,9 @@ const anyRoute: Arbitrary<Route> = oneof(
   constant<Route>({ name: "presets" }),
   constant<Route>({ name: "presets", show: { of: "text" } }),
   constant<Route>({ name: "presets", show: { of: "reminders" } }),
+  string({ minLength: 1 })
+    .filter(isName)
+    .map((id): Route => ({ name: "presets", show: { of: "agent", id } })),
   tuple(constantFrom("preset", "tools"), string({ minLength: 1 }).filter(isName)).map(
     ([of, id]): Route => ({
       name: "presets",
@@ -68,6 +71,15 @@ describe("the routes", () => {
       undefined,
       undefined,
       { name: "presets", show: { of: "preset", key: "tools" } },
+    ]);
+  });
+
+  it("read the page of the text an agent was given, and none below it", () => {
+    const paths = ["/agents/agent_1/told", "/agents/agent_1/told/more", "/agents/../told"];
+    expect(paths.map(parseRoute)).toEqual([
+      { name: "presets", show: { of: "agent", id: "agent_1" } },
+      undefined,
+      undefined,
     ]);
   });
 

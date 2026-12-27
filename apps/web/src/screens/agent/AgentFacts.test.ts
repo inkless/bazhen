@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { AgentFacts } from "./AgentFacts.tsx";
 import { agentDetails } from "./agent.fixture.ts";
 import { clear, draw } from "./page.fixture.ts";
+import { TOLD } from "../presets/agent-text.fixture.ts";
 
 afterEach(clear);
 
@@ -54,6 +55,36 @@ describe("AgentFacts", () => {
     ]).toEqual(["lark", "47% · 142k of 300k tokens", "Shortened at 300k, window 1M"]);
   });
 
+  it("leads from what it was started as to the text it got, and says where today's is another", () => {
+    const seen = [
+      [TOLD.changed, "worker"],
+      [TOLD.same, "worker"],
+      [TOLD.gone, "worker"],
+      [TOLD.plain, null],
+      [TOLD.unkept, "worker"],
+      [TOLD.worktreeOnly, null],
+      [TOLD.nothing, null],
+    ] as const;
+    const said = seen.map(([answer, preset]) => {
+      const told = { status: "ready", answer } as const;
+      const { box } = draw(AgentFacts, agentDetails({ agent: { preset, told, startedBy: null } }));
+      const fact = [...box.querySelectorAll("dt")].find((dt) => dt.textContent === "Started as");
+      const dd = fact?.nextElementSibling;
+      const link = dd?.querySelector("a");
+      return [dd?.textContent?.trim(), link?.textContent, link?.getAttribute("href")];
+    });
+    const to = "/agents/agent_lark3/told";
+    expect(said).toEqual([
+      ["Worker changed since", "Worker", to],
+      ["Worker", "Worker", to],
+      ["Worker", "Worker", to],
+      ["Plain", "Plain", to],
+      ["Worker", "Worker", to],
+      ["Plain", "Plain", to],
+      ["Plain Bazhen told it nothing", undefined, undefined],
+    ]);
+  });
+
   it("links to each task it holds by its short id, which the link says before its title", () => {
     const tasks = [
       { taskId: "task_1", shortId: "LK-214", title: "Sync" },
@@ -61,7 +92,7 @@ describe("AgentFacts", () => {
     ];
     const { box } = draw(AgentFacts, agentDetails({ agent: { tasks, startedBy: null } }));
     const said = [...box.querySelectorAll("dd")].slice(1, 3).map((dd) => dd.textContent);
-    const links = [...box.querySelectorAll("dd a")].map((a) => [
+    const links = [...box.querySelectorAll('dd a[href^="/tasks/"]')].map((a) => [
       a.textContent,
       a.getAttribute("href"),
     ]);
@@ -78,7 +109,7 @@ describe("AgentFacts", () => {
   it("links to the agent that started it, and says You for one the person did", () => {
     const by = agentDetails();
     const { box, again } = draw(AgentFacts, by);
-    const said = [box.querySelector("dd a")?.getAttribute("href")];
+    const said = [[...box.querySelectorAll("dd a")].at(-1)?.getAttribute("href")];
     again(agentDetails({ agent: { startedBy: null } }));
     said.push([...box.querySelectorAll("dd")].find((dd) => dd.textContent === "You")?.textContent);
     expect(said).toEqual(["/agents/agent_lead", "You"]);

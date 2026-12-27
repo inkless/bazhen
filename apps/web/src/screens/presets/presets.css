@@ -120,6 +120,19 @@
   letter-spacing: var(--typography-body-sm-letter-spacing);
 }
 
+.starts-note {
+  margin: 0 0 var(--space-12);
+  padding: var(--space-10) var(--space-14);
+  border-radius: var(--radius-m);
+  background: var(--selection-ground);
+  font: var(--typography-body-sm);
+  letter-spacing: var(--typography-body-sm-letter-spacing);
+}
+
+.starts-either [role="tabpanel"] {
+  margin-block-start: var(--space-12);
+}
+
 .starts-mark {
   padding: 1px var(--space-6);
   border-radius: var(--radius-xs);

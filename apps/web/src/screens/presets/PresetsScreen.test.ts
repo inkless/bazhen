@@ -2,13 +2,12 @@
 import type { StartTextsResponse } from "@bazhen/protocol/web";
 import { act, createElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
-import type { StartsPage } from "../../shell/routes.ts";
 import type { SizeClass } from "../../shell/Shell.tsx";
 import { StartFormContext } from "../../shell/start-form.ts";
 import { LEAD, presetDefinition, presetsAnswer } from "../../subjects/presets.fixture.ts";
 import { START_TEXTS } from "../../subjects/start-texts.fixture.ts";
 import { mounted } from "../needs-you/needs.fixture.ts";
-import { PresetsScreen } from "./PresetsScreen.tsx";
+import { PresetsScreen, type TodaysPage } from "./PresetsScreen.tsx";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -19,7 +18,7 @@ const OWN = presetDefinition("release-writer", { title: "Release writer", source
 const PRESETS = presetsAnswer([LEAD, OWN]);
 
 interface Shown {
-  readonly show?: StartsPage;
+  readonly show?: TodaysPage;
   readonly size?: SizeClass;
   readonly texts?: () => unknown;
   readonly toForm?: () => void;
@@ -46,7 +45,7 @@ const folds = () =>
     fold.querySelector("summary")?.textContent,
     fold.open,
   ]);
-const preset = (key: string): StartsPage => ({ of: "preset", key });
+const preset = (key: string): TodaysPage => ({ of: "preset", key });
 const withReminders = (reminders: StartTextsResponse["reminders"]) => () => ({
   ...START_TEXTS,
   reminders,

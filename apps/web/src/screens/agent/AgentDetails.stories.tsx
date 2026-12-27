@@ -9,6 +9,7 @@ import {
   listedLauncher,
   mailOf,
 } from "./agent.fixture.ts";
+import { TOLD } from "../presets/agent-text.fixture.ts";
 
 export default { title: "Agent details", component: AgentDetails } satisfies StoryMeta;
 
@@ -147,4 +148,16 @@ export const NoMessages = () => (
 /** An agent with no name, called by its project. */
 export const Nameless = () => (
   <Panel {...agentDetails({ agent: { name: "", label: "lark (3f9a2c)" } })} />
+);
+
+/** Started as a preset whose text is another one today, and with no text at all. */
+export const StartedAs = () => (
+  <>
+    <Panel {...agentDetails({ agent: { told: { status: "ready", answer: TOLD.changed } } })} />
+    <Panel
+      {...agentDetails({
+        agent: { preset: null, told: { status: "ready", answer: TOLD.nothing } },
+      })}
+    />
+  </>
 );

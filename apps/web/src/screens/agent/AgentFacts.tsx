@@ -1,9 +1,10 @@
 import { Meter } from "@bazhen/web-ui/Meter.tsx";
-import type { AgentState, HarnessId } from "@bazhen/protocol/web";
+import type { AgentState, AgentToldResponse, HarnessId } from "@bazhen/protocol/web";
 import type { ReactNode } from "react";
 import { RouteLink } from "../../shell/router.tsx";
 import { taskRoute } from "../../shell/routes.ts";
 import { AgentLabel } from "../../subjects/agent-name.tsx";
+import type { Answer } from "../../subjects/start-texts.ts";
 import { AttachCommand } from "../attach/AttachCommand.tsx";
 import { contextTone, since } from "../fleet/line.ts";
 import { harnessName, presetName } from "./agent.ts";
@@ -12,6 +13,7 @@ import { type PinProps, RenameAgent, type RenameAgentProps } from "./RenameAgent
 
 export type AgentFactsProps = {
   agent: {
+    id: string;
     /** What it was named; empty for one with no name. */
     name: string;
     /** What a screen calls it. */
@@ -26,6 +28,8 @@ export type AgentFactsProps = {
     model: string | null;
     /** The key of the preset it was started from; null for none. */
     preset: string | null;
+    /** The text it was given at its launch. */
+    told: Answer<AgentToldResponse>;
     /** The agent that launched it, or null when the person did. */
     startedBy: { id: string; label: string } | null;
     /** The tasks it holds besides the one shown over these. */
@@ -71,6 +75,32 @@ function ContextFact({ use }: { use: ContextUse }) {
   );
 }
 
+type StartedAsProps = Pick<AgentFactsProps["agent"], "id" | "preset" | "told">;
+
+/** What it was started as, which leads to the text it was given, once that is known to be one. */
+function StartedAs({ id, preset, told }: StartedAsProps) {
+  const name = presetName(preset);
+  const answer = told.status === "ready" ? told.answer : undefined;
+  const isNothing = answer?.kind === "nothing" && answer.worktree === undefined;
+  if (told.status === "reading" || isNothing) {
+    return (
+      <>
+        {name} {isNothing && <span className="agent-since">Bazhen told it nothing</span>}
+      </>
+    );
+  }
+  return (
+    <>
+      <RouteLink to={{ name: "presets", show: { of: "agent", id } }} className="agent-link">
+        {name}
+      </RouteLink>{" "}
+      {answer?.kind === "told" && answer.today === "different" && (
+        <span className="agent-since">changed since</span>
+      )}
+    </>
+  );
+}
+
 /** What there is to know of an agent, a line each. What it hasn't reported has no line. */
 export function AgentFacts({ agent, now, onRename, onPin }: AgentFactsProps) {
   const { startedBy, context, lastStartedAt } = agent;
@@ -107,7 +137,9 @@ export function AgentFacts({ agent, now, onRename, onPin }: AgentFactsProps) {
       ))}
       {agent.project !== null && <Fact name="Project">{agent.project}</Fact>}
       <Fact name="Harness">{harness.filter((part) => part !== null).join(" · ")}</Fact>
-      <Fact name="Started as">{presetName(agent.preset)}</Fact>
+      <Fact name="Started as">
+        <StartedAs id={agent.id} preset={agent.preset} told={agent.told} />
+      </Fact>
       <Fact name="Started by">
         {startedBy === null ? (
           "You"

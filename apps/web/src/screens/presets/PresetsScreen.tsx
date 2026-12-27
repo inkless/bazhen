@@ -27,12 +27,15 @@ import "./presets.css";
 
 const TITLE = "What agents start with";
 
-const to = (show: StartsPage): Route => ({ name: "presets", show });
+/** A page of what an agent started now is told. */
+export type TodaysPage = Exclude<StartsPage, { of: "agent" }>;
+
+const to = (show: TodaysPage): Route => ({ name: "presets", show });
 
 type Titled = Pick<PresetDefinition, "key" | "title">;
 
 /** What the page `show` is called. */
-function titleOf(show: StartsPage, presets: readonly Titled[]): string {
+function titleOf(show: TodaysPage, presets: readonly Titled[]): string {
   if (show.of === "text") return "Shared text";
   if (show.of === "reminders") return "Reminders";
   if (show.of === "preset") {
@@ -43,9 +46,9 @@ function titleOf(show: StartsPage, presets: readonly Titled[]): string {
 }
 
 /** Every page there is, in three groups. */
-function List({ at, presets }: { at: StartsPage | undefined; presets: readonly Titled[] }) {
+function List({ at, presets }: { at: TodaysPage | undefined; presets: readonly Titled[] }) {
   const id = useId();
-  const groups: readonly [string, readonly StartsPage[]][] = [
+  const groups: readonly [string, readonly TodaysPage[]][] = [
     ["Presets", presets.map(({ key }) => ({ of: "preset", key }))],
     ["For every preset", [{ of: "text" }, { of: "reminders" }]],
     ["Bazhen's tools", HarnessId.options.map((harness) => ({ of: "tools", harness }))],
@@ -70,7 +73,7 @@ function List({ at, presets }: { at: StartsPage | undefined; presets: readonly T
   );
 }
 
-const Says = ({ children }: { readonly children: ReactNode }) => (
+export const Says = ({ children }: { readonly children: ReactNode }) => (
   <p className="starts-says">{children}</p>
 );
 
@@ -90,6 +93,9 @@ const PARTS: Readonly<Record<PartOf, (preset: PresetDefinition | undefined) => [
     ],
     folder: () => ["Its own folder", "As the preset names one"],
   };
+
+/** What heads the part `of` a text, and says whose it is. */
+export const headOf = (of: PartOf, preset: PresetDefinition | undefined) => PARTS[of](preset);
 
 interface PresetPageProps {
   readonly text: StartText;
@@ -171,12 +177,14 @@ function ToolsPage({ tools: { harness, opening, verbs } }: { readonly tools: Har
 }
 
 interface BodyProps {
-  readonly show: StartsPage;
+  readonly show: TodaysPage | undefined;
   readonly texts: StartTextsResponse;
   readonly presets: readonly PresetDefinition[];
+  readonly missing: string | undefined;
 }
 
-function Body({ show, texts, presets }: BodyProps) {
+function Body({ show, texts, presets, missing }: BodyProps) {
+  if (show === undefined) return null;
   if (show.of === "text") {
     return (
       <>
@@ -205,7 +213,7 @@ function Body({ show, texts, presets }: BodyProps) {
     return tools === undefined ? <p>Bazhen runs no agents there.</p> : <ToolsPage tools={tools} />;
   }
   const text = texts.presets.find(({ key }) => key === show.key);
-  if (text === undefined) return <p>There is no preset of this name.</p>;
+  if (text === undefined) return <p>{missing ?? "There is no preset of this name."}</p>;
   const preset = presets.find(({ key }) => key === show.key);
   return <PresetPage key={show.key} text={text} preset={preset} worktree={texts.worktree} />;
 }
@@ -223,68 +231,108 @@ function Back() {
   return <BackTo route={{ name: "settings" }}>Settings</BackTo>;
 }
 
-const BackTo = ({ route, children }: { readonly route: Route; readonly children: ReactNode }) => (
+export const BackTo = ({
+  route,
+  children,
+}: {
+  readonly route: Route;
+  readonly children: ReactNode;
+}) => (
   <RouteLink to={route} className="starts-back">
     <Icon name="arrow-left" size="sm" />
     {children}
   </RouteLink>
 );
 
+interface TodaysTextProps {
+  readonly show: TodaysPage | undefined;
+  readonly presets: readonly PresetDefinition[];
+  /** What is said of a preset there is none of. */
+  readonly missing?: string;
+}
+
+/** The page `show`, as an agent started now would be told it. */
+export function TodaysText({ show, presets, missing }: TodaysTextProps) {
+  const { read, readAgain } = useStartTexts(useHost().onShown);
+  const book = usePresets(false);
+  if (read.status === "reading") return <p role="status">Reading what agents start with…</p>;
+  if (read.status === "failed") {
+    return (
+      <ErrorState
+        message={`Couldn't read what agents start with. ${failureOf(read.error)}`}
+        onRetry={() => {
+          readAgain();
+          book.readAgain();
+        }}
+      />
+    );
+  }
+  return <Body show={show} texts={read.answer} presets={presets} missing={missing} />;
+}
+
+interface StartsLayoutProps {
+  /** The page marked in the list; undefined for none of them. */
+  readonly at: TodaysPage | undefined;
+  readonly presets: readonly Titled[];
+  readonly title: string | undefined;
+  readonly size: SizeClass;
+  readonly back: ReactNode;
+  /** The page; a compact window shows the list where there is none. */
+  readonly children?: ReactNode;
+}
+
+/** The list and a page beside it; a compact window shows one of them. */
+export function StartsLayout({ at, presets, title, size, back, children }: StartsLayoutProps) {
+  const isCompact = size === "compact";
+  const list = <List at={at} presets={presets} />;
+  const page = (
+    <ScrollPane label={title ?? TITLE}>
+      <div className="starts-text">
+        {!isCompact && title !== undefined && <h2 className="starts-title">{title}</h2>}
+        {children}
+      </div>
+    </ScrollPane>
+  );
+  return (
+    <article className="starts">
+      <header className="starts-head">
+        {back}
+        <h1>{(isCompact ? title : undefined) ?? TITLE}</h1>
+      </header>
+      {isCompact ? (
+        (children === undefined && <ScrollPane label={TITLE}>{list}</ScrollPane>) || page
+      ) : (
+        <div className="starts-columns">
+          {list}
+          {page}
+        </div>
+      )}
+    </article>
+  );
+}
+
 /**
  * Everything an agent is told as it starts, before any agent is: each preset's text, what every one
  * of them shares, and Bazhen's tools. A compact window shows the list and then the page picked; any
  * other shows both, on the first preset until one is picked.
  */
-export function PresetsScreen({ show, size }: { show: StartsPage | undefined; size: SizeClass }) {
-  const { read, readAgain } = useStartTexts(useHost().onShown);
-  const book = usePresets(true);
-  const presets = book.read.status === "ready" ? book.read.presets : [];
+export function PresetsScreen({ show, size }: { show: TodaysPage | undefined; size: SizeClass }) {
+  const { read } = usePresets(true);
+  const presets = read.status === "ready" ? read.presets : [];
   const isCompact = size === "compact";
   const first = presets[0];
   const at =
     show ?? (isCompact || first === undefined ? undefined : { of: "preset", key: first.key });
-  const title = at && titleOf(at, presets);
-  const failed = read.status === "failed" ? read.error : undefined;
-  const page = (
-    <ScrollPane label={title ?? TITLE}>
-      <div className="starts-text">
-        {!isCompact && title !== undefined && <h2 className="starts-title">{title}</h2>}
-        {read.status === "reading" && <p role="status">Reading what agents start with…</p>}
-        {failed !== undefined && (
-          <ErrorState
-            message={`Couldn't read what agents start with. ${failureOf(failed)}`}
-            onRetry={() => {
-              readAgain();
-              book.readAgain();
-            }}
-          />
-        )}
-        {read.status === "ready" && at && <Body show={at} texts={read.texts} presets={presets} />}
-      </div>
-    </ScrollPane>
-  );
-  const list = <List at={at} presets={presets} />;
-  if (!isCompact) {
-    return (
-      <article className="starts">
-        <header className="starts-head">
-          <Back />
-          <h1>{TITLE}</h1>
-        </header>
-        <div className="starts-columns">
-          {list}
-          {page}
-        </div>
-      </article>
-    );
-  }
+  const isList = isCompact && at === undefined;
   return (
-    <article className="starts">
-      <header className="starts-head">
-        {at === undefined ? <Back /> : <BackTo route={{ name: "presets" }}>{TITLE}</BackTo>}
-        <h1>{title ?? TITLE}</h1>
-      </header>
-      {at === undefined ? <ScrollPane label={TITLE}>{list}</ScrollPane> : page}
-    </article>
+    <StartsLayout
+      at={at}
+      presets={presets}
+      title={at && titleOf(at, presets)}
+      size={size}
+      back={isCompact && !isList ? <BackTo route={{ name: "presets" }}>{TITLE}</BackTo> : <Back />}
+    >
+      {isList ? undefined : <TodaysText show={at} presets={presets} />}
+    </StartsLayout>
   );
 }

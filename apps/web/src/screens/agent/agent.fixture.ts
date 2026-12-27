@@ -58,6 +58,7 @@ export function agentDetails(
   const { agent, ...rest } = over;
   return {
     agent: {
+      id: "agent_lark3",
       name: "lark-3",
       label: "@lark-3",
       pinned: false,
@@ -66,6 +67,7 @@ export function agentDetails(
       launcher: null,
       model: "opus",
       preset: "worker",
+      told: { status: "ready", answer: { kind: "told", parts: [], today: "same" } },
       startedBy: { id: "agent_lead", label: "@lark-lead" },
       tasks: [],
       project: "lark",
