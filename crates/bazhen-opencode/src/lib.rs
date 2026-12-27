@@ -7,6 +7,7 @@
 
 mod api;
 mod events;
+mod mail;
 mod models;
 mod plan;
 mod report;

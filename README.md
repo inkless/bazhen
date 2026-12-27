@@ -240,16 +240,17 @@ alternate_screen = "never"
 ```
 
 opencode agents run the `opencode` on your `PATH`, version 2.6 or a later 2, on your own settings
-and sign-in. So far Bazhen starts them, and starts them again on their conversation: `bazhen agents
-launch opencode`, and says what they are doing. It can't send them messages or tasks yet, and what
-one asks is answered on its own screen. With no `--permission-mode` your opencode settings decide
-what it does unasked; with one, what you chose to always allow in opencode still holds. Bazhen's own
-commands don't ask, except one with a `>` in it, as when its output goes to a file. Each session on
-the agent's screen has the agent's mode and instructions: an older one of yours that you go on with
-there gets them with its next turn, and keeps them. An agent in `auto` starts an opencode agent with
-no mode too, since opencode has no `auto`: your own opencode settings stand, which may allow more
-than Claude Code's `auto` does. Name a model with `--model`, or set one in opencode's settings,
-before the first message: until opencode has read its settings it can pick one of its own.
+and sign-in: `bazhen agents launch opencode`. Bazhen starts them, starts them again on their
+conversation, says what they are doing, and sends them messages and tasks, which one at work reads
+before its turn ends. What one asks is answered on its own screen. With no `--permission-mode` your
+opencode settings decide what it does unasked; with one, what you chose to always allow in opencode
+still holds. Bazhen's own commands don't ask, except one with a `>` in it, as when its output goes
+to a file. Each session on the agent's screen has the agent's mode and instructions: an older one of
+yours that you go on with there gets them with its next turn, and keeps them. An agent in `auto`
+starts an opencode agent with no mode too, since opencode has no `auto`: your own opencode settings
+stand, which may allow more than Claude Code's `auto` does. Name a model with `--model`, or set one
+in opencode's settings, before the first message you type: until opencode has read its settings it
+can pick one of its own.
 
 Terminals run on holders only, and need no tmux. A terminal an earlier Bazhen left on tmux is
 marked lost the first time the daemon starts, and its tmux server is left alone: stop it yourself.

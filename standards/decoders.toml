@@ -1572,9 +1572,11 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-opencode/src/events.rs::watch" = """\
   splits the server's events into lines, each cut at a limit, for session_in, which the server_says \
   target fuzzes"""
+"crates/bazhen-opencode/src/mail.rs::hand" = """\
+  the prompts opencode's adapter wrote, as the daemon's own hook client prints them"""
 "crates/bazhen-opencode/src/report.rs::Hook::tell" = """\
-  writes to the hook client and hands back what it prints; the caller asks only whether that is \
-  empty"""
+  writes to the hook client and hands back what it prints; the caller asks whether that is empty, \
+  and mail::hand reads a wait's"""
 "crates/bazhen-opencode/src/session.rs::open" = """\
   makes a session and compares what the server gives back with what it was given; each reply was \
   read by answer, which the server_says target fuzzes"""
