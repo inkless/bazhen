@@ -2,7 +2,7 @@ import type { NamedFile } from "./notebook.ts";
 
 /**
  * How well a file fits the place that was typed, the best first: it is that place; it is once more is
- * typed; or some names on the way are typed by their starts alone, its folder's own not among them,
+ * typed, or by its path alone, which is in no one folder; or some names on the way are typed by their starts alone, its folder's own not among them,
  * or among them.
  */
 export type Fit = 0 | 1 | 2 | 3;
@@ -71,8 +71,8 @@ function fitOf({ rest, isWhole }: Way, path: readonly string[]): Fit | undefined
  * How well each file asked about fits the place `query` says; undefined for one that doesn't. A place
  * is typed from a folder's name on, or from further up, to the disk's own top: `LK-214/plan.md`. Each
  * name in it may be typed by its start. Or it is a task's short id or a folder's name as one word, with
- * the others in the file's path. What names no folder, as `pictures/index.html`, is no place, nor is a
- * folder alone.
+ * the others in the file's path. What names no folder, as `pictures/index.html`, is a place in each that
+ * has it; a folder alone is none.
  */
 export function placedBy(query: string): (file: NamedFile) => Fit | undefined {
   const typed = partsOf(query.trim());
@@ -110,12 +110,20 @@ export function placedBy(query: string): (file: NamedFile) => Fit | undefined {
       others.every((word) => last === plain(word));
     return isWhole ? WHOLE : BEGUN;
   };
+  const isPath = query.includes("/") && typed.length > 0;
+  const [first = ""] = typed;
+  const inside = (parts: readonly string[]): Fit[] =>
+    parts.flatMap((part, i) => {
+      const fit = part.startsWith(first)
+        ? fitOf({ rest: typed, isWhole: true }, parts.slice(i))
+        : undefined;
+      return fit === undefined ? [] : [fit === WHOLE ? BEGUN : fit];
+    });
   return ({ place, path, task }) => {
     const folder = folderAt(place.slice(0, -path.length), task);
-    const { ways } = folder;
-    if (ways.length > 0) {
+    if (isPath) {
       const parts = partsOf(path);
-      const fits = ways.flatMap((way) => fitOf(way, parts) ?? []);
+      const fits = folder.ways.flatMap((way) => fitOf(way, parts) ?? []).concat(inside(parts));
       if (fits.length > 0) return fits.reduce((best, fit) => (fit < best ? fit : best));
     }
     return words.length > 1 ? byWords(path.toLowerCase(), folder) : undefined;

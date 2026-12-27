@@ -144,7 +144,7 @@ function taskItems(sources: GoToSources, query: string): PaletteItem[] {
   }));
 }
 
-/** The files found, and whether what is typed is the place of the first. */
+/** The files found, and whether what is typed is where they are, not words they have. */
 type FoundFiles = { readonly items: readonly PaletteItem[]; readonly isPlace: boolean };
 
 /**
@@ -168,7 +168,7 @@ function filesFound(sources: GoToSources, query: string): FoundFiles {
       label: path,
       detail: folder,
     })),
-    isPlace: placed[0].length > 0,
+    isPlace: placed[0].length > 0 || (query.includes("/") && found.length > 0),
   };
 }
 

@@ -132,6 +132,10 @@ describe("goToResults", () => {
       "LK214 pictures/index.html",
     ];
     expect(typed.map((query) => filesFor(query)?.[0])).toEqual(typed.map(() => own));
+    expect(["pic/ind", "/index_html"].map(filesFor)).toEqual(
+      Array.from({ length: 2 }, () => ["projects/larkspur/tasks/LK-207/pictures/index.html", own]),
+    );
+    expect(placed("pictures/index")[0]?.id).toBe("files");
     // None is left out in the middle, and no letters are looked for within a name.
     expect(["LK214/index.html", "K214/pic/ind", "LK214/tures/ind"].map(filesFor)).toEqual([
       [],

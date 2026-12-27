@@ -31,6 +31,7 @@
           "fileCount": 2,
           "files": [],
           "hit": null,
+          "named": 0,
           "pages": 0,
           "part": "number",
           "places": 0,
@@ -52,6 +53,7 @@
             "line": "Sort the list by what was changed last.",
             "under": null
           },
+          "named": 0,
           "pages": 0,
           "part": "name",
           "places": 1,
@@ -79,6 +81,7 @@
             "line": "How the list is sorted",
             "under": null
           },
+          "named": 0,
           "pages": 2,
           "part": "heading",
           "places": 3,
@@ -106,6 +109,7 @@
             "line": "The list is sorted by its names.",
             "under": "The order"
           },
+          "named": 0,
           "pages": 1,
           "part": "text",
           "places": 1,
@@ -128,6 +132,7 @@
             "line": "The list is long.",
             "under": null
           },
+          "named": 0,
           "pages": 1,
           "part": "apart",
           "places": 0,
@@ -155,6 +160,7 @@
             "line": null,
             "under": null
           },
+          "named": 0,
           "pages": 0,
           "part": "fileName",
           "places": 0,
@@ -198,6 +204,7 @@
           "fileCount": 2,
           "files": [],
           "hit": null,
+          "named": 0,
           "pages": 0,
           "part": "number",
           "places": 0,
@@ -219,6 +226,7 @@
             "line": "Sort the list by what was changed last.",
             "under": null
           },
+          "named": 0,
           "pages": 0,
           "part": "name",
           "places": 1,
@@ -246,6 +254,7 @@
             "line": "How the list is sorted",
             "under": null
           },
+          "named": 0,
           "pages": 2,
           "part": "heading",
           "places": 3,
@@ -273,6 +282,7 @@
             "line": "The list is sorted by its names.",
             "under": "The order"
           },
+          "named": 0,
           "pages": 1,
           "part": "text",
           "places": 1,
@@ -295,6 +305,7 @@
             "line": "The list is long.",
             "under": null
           },
+          "named": 0,
           "pages": 1,
           "part": "apart",
           "places": 0,
@@ -322,6 +333,7 @@
             "line": null,
             "under": null
           },
+          "named": 0,
           "pages": 0,
           "part": "fileName",
           "places": 0,
@@ -374,6 +386,7 @@
             }
           ],
           "hit": null,
+          "named": 0,
           "pages": 0,
           "part": "text",
           "places": 0,
@@ -423,6 +436,7 @@
             }
           ],
           "hit": null,
+          "named": 0,
           "pages": 0,
           "part": "text",
           "places": 0,
@@ -469,6 +483,7 @@
           "fileCount": 2,
           "files": [],
           "hit": null,
+          "named": 0,
           "pages": 0,
           "part": "number",
           "places": 0,
@@ -490,6 +505,7 @@
             "line": "Sort the list by what was changed last.",
             "under": null
           },
+          "named": 0,
           "pages": 0,
           "part": "name",
           "places": 1,
@@ -517,6 +533,7 @@
             "line": "How the list is sorted",
             "under": null
           },
+          "named": 0,
           "pages": 2,
           "part": "heading",
           "places": 3,
@@ -544,6 +561,7 @@
             "line": "The list is sorted by its names.",
             "under": "The order"
           },
+          "named": 0,
           "pages": 1,
           "part": "text",
           "places": 1,
@@ -566,6 +584,7 @@
             "line": "The list is long.",
             "under": null
           },
+          "named": 0,
           "pages": 1,
           "part": "apart",
           "places": 0,
@@ -593,6 +612,7 @@
             "line": null,
             "under": null
           },
+          "named": 0,
           "pages": 0,
           "part": "fileName",
           "places": 0,
@@ -661,6 +681,7 @@
           "fileCount": 2,
           "files": [],
           "hit": null,
+          "named": 0,
           "pages": 0,
           "part": "number",
           "places": 0,
@@ -697,6 +718,7 @@
             "line": "Sort the list by what was changed last.",
             "under": null
           },
+          "named": 0,
           "pages": 0,
           "part": "name",
           "places": 1,
@@ -744,6 +766,7 @@
             "line": "How the list is sorted",
             "under": null
           },
+          "named": 0,
           "pages": 2,
           "part": "heading",
           "places": 3,
@@ -791,6 +814,7 @@
             "line": "The list is sorted by its names.",
             "under": "The order"
           },
+          "named": 0,
           "pages": 1,
           "part": "text",
           "places": 1,
@@ -828,6 +852,7 @@
             "line": "The list is long.",
             "under": null
           },
+          "named": 0,
           "pages": 1,
           "part": "apart",
           "places": 0,
@@ -875,6 +900,7 @@
             "line": null,
             "under": null
           },
+          "named": 0,
           "pages": 0,
           "part": "fileName",
           "places": 0,
@@ -932,6 +958,7 @@
             }
           ],
           "hit": null,
+          "named": 0,
           "pages": 0,
           "part": "text",
           "places": 0,
@@ -1006,6 +1033,7 @@
             }
           ],
           "hit": null,
+          "named": 0,
           "pages": 0,
           "part": "text",
           "places": 0,

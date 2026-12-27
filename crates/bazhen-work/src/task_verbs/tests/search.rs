@@ -485,18 +485,34 @@ fn a_task_s_number_is_found_without_its_dash_alone_and_beside_a_file_s_name() {
 }
 
 #[test]
-fn a_path_that_names_no_folder_finds_what_it_did_in_the_same_order() {
+fn a_path_inside_a_folder_leads_to_its_files_the_newest_first_before_the_pages_that_quote_it() {
     let f = fixture();
     titled(&f, ["Links", "Quotes", "Bar"]);
-    put(&f, "tasks/T-1/pictures/index.html", "a", 0);
-    put(&f, "tasks/T-3/pictures/index.html", "a", 1);
-    put(&f, "tasks/T-2/notes.md", "See pictures/index.html.", 9);
+    put(&f, "tasks/T-1/pictures/index.html", "a", 3);
+    put(
+        &f,
+        "tasks/T-1/plan.md",
+        "They go to pictures/index.html.",
+        0,
+    );
+    put(&f, "tasks/T-3/pictures/index.html", "a", 4);
+    put(&f, "tasks/T-2/notes.md", "See pictures/index.html.", 1);
     for find in ["pictures/index.html", "/index.html"] {
         let all = page(&f, &[("find", find)]);
-        assert_eq!(listed(&all), ["T-2", "T-1", "T-3"], "{find}");
-        assert_eq!(all["counts"]["fileName"], json!(2), "{find}");
+        assert_eq!(listed(&all), ["T-1", "T-3", "T-2"], "{find}");
+        let file = &all["results"][0]["hit"]["file"];
+        assert_eq!(file["path"], "pictures/index.html", "{find}");
+        assert_eq!(all["counts"]["number"], json!(2), "{find}");
         assert_eq!(all["counts"]["text"], json!(1), "{find}");
     }
+    for find in ["pic/ind", "Pictures/index_html", "/pictures/"] {
+        let all = page(&f, &[("find", find)]);
+        assert_eq!(listed(&all)[..2], ["T-1", "T-3"], "{find}");
+    }
+    // Without a slash it is words, which a page has before a file's name does.
+    let words = page(&f, &[("find", "index.html")]);
+    assert_eq!(listed(&words), ["T-1", "T-2", "T-3"]);
+    assert_eq!(words["results"][0]["hit"]["file"]["path"], "plan.md");
 }
 
 #[test]

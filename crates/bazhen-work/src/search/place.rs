@@ -1,6 +1,7 @@
 //! A file found by where it is: its path from its folder's name on, or from further up, to the disk's
 //! own top. Each name on the way may be written by its start alone, and its dashes, underscores, dots
-//! and case don't count. The web app's Go to finds a file so too, in `apps/web/src/subjects/place.ts`.
+//! and case don't count. A path inside a folder, as `pictures/index.html`, is a place in each folder
+//! that has it. The web app's Go to finds a file so too, in `apps/web/src/subjects/place.ts`.
 
 use super::words::folded;
 
@@ -9,6 +10,8 @@ use super::words::folded;
 pub(crate) enum Fit {
     /// It is that place.
     Whole,
+    /// Its path ends in that place, which names no folder.
+    Inside,
     /// It is once more is written.
     Begun,
     /// Some names below its folder's are written by their starts alone.
@@ -36,6 +39,23 @@ fn start(some: &[String], others: &[String]) -> bool {
     some.len() <= others.len() && some.iter().zip(others).all(|(a, b)| b.starts_with(a))
 }
 
+/// How well the names of `path` fit those `written`, which start them.
+fn fit(written: &[String], path: &[String], whole: Fit) -> Option<Fit> {
+    if !start(written, path) {
+        return None;
+    }
+    let on_the_way = written
+        .split_last()
+        .map_or(written, |(_, on_the_way)| on_the_way);
+    Some(if !path.starts_with(on_the_way) {
+        Fit::Shortened
+    } else if path == written {
+        whole
+    } else {
+        Fit::Begun
+    })
+}
+
 /// Whether `way` leads to the folder at `dir`: by the end of its place, answering false where a name
 /// is written by its start alone; or by all of it, with what is above the notebook on the disk.
 fn leads(way: &[String], dir: &[String]) -> Option<bool> {
@@ -57,10 +77,10 @@ fn leads(way: &[String], dir: &[String]) -> Option<bool> {
 pub(crate) struct Written(Vec<String>);
 
 impl Written {
-    /// `find` as a place; none where it has no name after a `/`.
+    /// `find` as a place; none where it has no `/`, or nothing else.
     pub(crate) fn of(find: &str) -> Option<Self> {
         let parts = parts(find);
-        (parts.len() > 1).then_some(Self(parts))
+        (find.contains('/') && !parts.is_empty()).then_some(Self(parts))
     }
 
     /// Whether it is the folder's at one of `dirs`, whole.
@@ -69,8 +89,7 @@ impl Written {
         dirs.any(|dir| leads(&self.0, &dir) == Some(true))
     }
 
-    /// What is written below the folder at one of `dirs`, in each way it leads there. One that names no
-    /// folder, as `pictures/index.html`, has none.
+    /// What is written below the folder at one of `dirs`, in each way it leads there.
     pub(crate) fn below(&self, dirs: &[String]) -> Below<'_> {
         let ways = dirs.iter().flat_map(|dir| {
             let dir = parts(dir);
@@ -79,36 +98,30 @@ impl Written {
                 Some((leads(way, &dir)?, rest))
             })
         });
-        Below(ways.collect())
+        Below {
+            all: &self.0,
+            ways: ways.collect(),
+        }
     }
 }
 
-/// What is written below one folder, and whether the way to it is written whole.
-pub(crate) struct Below<'a>(Vec<(bool, &'a [String])>);
+/// What is written, seen from one folder.
+pub(crate) struct Below<'a> {
+    all: &'a [String],
+    /// What is below it in each way that leads to it, and whether that is written whole.
+    ways: Vec<(bool, &'a [String])>,
+}
 
 impl Below<'_> {
-    /// How well the file at `path` in the folder fits.
+    /// How well the file at `path` in the folder fits, by its folder's name or by its path alone.
     pub(crate) fn fit(&self, path: &str) -> Option<Fit> {
-        if self.0.is_empty() {
-            return None;
-        }
         let path = parts(path);
-        let fits = self.0.iter().filter(|(_, rest)| start(rest, &path));
-        fits.map(|(is_whole, rest)| {
-            let on_the_way = rest
-                .split_last()
-                .map_or(*rest, |(_, on_the_way)| on_the_way);
-            if !is_whole {
-                Fit::FolderShortened
-            } else if !path.starts_with(on_the_way) {
-                Fit::Shortened
-            } else if path == *rest {
-                Fit::Whole
-            } else {
-                Fit::Begun
-            }
-        })
-        .min()
+        let by_folder = self.ways.iter().filter_map(|(is_whole, rest)| {
+            let fit = fit(rest, &path, Fit::Whole)?;
+            Some(if *is_whole { fit } else { Fit::FolderShortened })
+        });
+        let inside = (0..path.len()).filter_map(|at| fit(self.all, path.get(at..)?, Fit::Inside));
+        by_folder.chain(inside).min()
     }
 }
 
@@ -145,13 +158,18 @@ mod tests {
             ("lark/LK-214/pictures", None),
             ("../pictures/index.html", None),
             ("~/n/projects/la/tasks/LK-214/pictures/index.html", None),
-            ("pictures/index.html", None),
+            ("pictures/index.html", Some(Fit::Inside)),
+            ("/index.html", Some(Fit::Inside)),
+            ("/pictures/", Some(Fit::Begun)),
+            ("pic/index.html", Some(Fit::Shortened)),
+            ("tures/index.html", None),
             ("tasks/LK-214", None),
             ("LK-214", None),
+            ("/", None),
         ] {
             assert_eq!(own(find), fits, "{find}");
         }
-        assert_eq!(fit("a/b.md", "", "a/b.md"), None);
+        assert_eq!(fit("a/b.md", "", "a/b.md"), Some(Fit::Inside));
     }
 
     #[test]
