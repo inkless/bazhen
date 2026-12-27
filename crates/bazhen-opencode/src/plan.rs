@@ -10,8 +10,8 @@ use serde::{Deserialize, Serialize};
 pub struct Plan {
     /// opencode's program, by its path or its name on the `PATH`.
     pub program: String,
-    /// The file whose lock a server is started under. Two servers that start at one moment on a
-    /// new home both make its database, and one of them fails.
+    /// The file whose lock a server is started under, one for each opencode home. Two servers that
+    /// start at one moment on a new home both make its database, and one of them fails.
     pub lock: String,
     /// The session's id, which the caller makes.
     pub session: String,
@@ -28,6 +28,9 @@ pub struct Plan {
     pub agent: Option<String>,
     /// What the session is told beside opencode's own instructions; none, and it keeps what it has.
     pub instructions: Option<String>,
+    /// The hook client as a shell command, which gets the event appended; none, and nothing is
+    /// reported.
+    pub hook: Option<String>,
 }
 
 /// A model as opencode names it, `<provider>/<id>`.
@@ -83,6 +86,7 @@ impl fmt::Debug for Plan {
             .field("model", &self.model)
             .field("agent", &self.agent)
             .field("instructions", &self.instructions.as_ref().map(String::len))
+            .field("hook", &self.hook)
             .finish()
     }
 }

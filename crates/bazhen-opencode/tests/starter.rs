@@ -73,7 +73,8 @@ impl Scene {
     fn plan(&self, session: &str) -> Plan {
         Plan {
             program: self.dir.join("opencode").display().to_string(),
-            lock: self.dir.join("lock").display().to_string(),
+            // Its folder isn't there on a new home.
+            lock: self.dir.join("data/lock").display().to_string(),
             session: session.to_owned(),
             resume: false,
             title: "a title".to_owned(),
@@ -85,6 +86,7 @@ impl Scene {
             model: None,
             agent: None,
             instructions: None,
+            hook: None,
         }
     }
 
@@ -456,5 +458,33 @@ fn puts_the_rules_it_is_given_on_a_session_it_goes_on_with() -> Res<()> {
     run(&looser)?;
     let held = scene.sessions().remove("ses_again").ok_or("no session")?;
     assert_eq!(held["permissions"], json!(looser.rules));
+    Ok(())
+}
+
+#[test]
+fn reports_the_session_through_the_hook_client_once_it_is_open() -> Res<()> {
+    let scene = Scene::new("reports", AS_ASKED)?;
+    let hook = format!(
+        "f() {{ cat >'{0}/said'; echo \"$1\" >'{0}/event'; }}; f",
+        scene.dir.display()
+    );
+    let reporting = |session: &str, resume| Plan {
+        hook: Some(hook.clone()),
+        resume,
+        ..scene.plan(session)
+    };
+    assert!(run(&reporting("ses_gone", true)).is_err());
+    assert_eq!(scene.wrote("said"), None);
+    run(&reporting("ses_one", false))?;
+    let started = Instant::now();
+    while scene.wrote("event").is_none_or(|event| event.is_empty()) {
+        assert!(started.elapsed() < Duration::from_secs(30), "no report");
+        thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(scene.wrote("event").as_deref(), Some("SessionStart\n"));
+    assert_eq!(
+        scene.wrote("said").as_deref(),
+        Some(r#"{"session_id":"ses_one"}"#)
+    );
     Ok(())
 }

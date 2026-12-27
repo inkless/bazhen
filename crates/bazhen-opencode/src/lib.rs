@@ -8,6 +8,7 @@
 mod api;
 mod models;
 mod plan;
+mod report;
 mod server;
 mod session;
 mod version;
@@ -137,6 +138,7 @@ pub fn run(plan: &Plan, tell: &mut dyn FnMut(&str)) -> Result<ExitStatus, StartE
     version::check(&api)?;
     models::check(plan, &server)?;
     session::open(&api, plan)?;
+    report::opened(plan);
     server
         .with_password(Command::new(&plan.program))
         .args(["--server", server.address(), "--session", &plan.session])

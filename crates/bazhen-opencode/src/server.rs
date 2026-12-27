@@ -2,10 +2,11 @@
 
 use std::collections::VecDeque;
 use std::fmt::Write as _;
-use std::fs::{File, OpenOptions, TryLockError};
+use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{BufRead as _, BufReader, Read};
 use std::net::SocketAddr;
 use std::os::unix::fs::OpenOptionsExt as _;
+use std::path::Path;
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc;
 use std::thread;
@@ -163,6 +164,9 @@ fn turn(path: &str, waits: Waits, tell: &mut dyn FnMut(&str)) -> Result<File, St
         path: path.to_owned(),
         source,
     };
+    if let Some(folder) = Path::new(path).parent() {
+        fs::create_dir_all(folder).map_err(locked)?;
+    }
     let lock = OpenOptions::new()
         .create(true)
         .truncate(false)
@@ -264,7 +268,6 @@ pub fn address_in(line: &str) -> Option<(String, SocketAddr)> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::fs;
     use std::path::PathBuf;
 
     #[test]
@@ -318,6 +321,7 @@ mod tests {
                 model: None,
                 agent: None,
                 instructions: None,
+                hook: None,
             }
         }
     }
