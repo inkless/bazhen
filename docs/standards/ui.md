@@ -374,8 +374,8 @@ and one filled with a tone of its own in `TONED` there.
   to .45. `isPending` makes it busy: a spinner named "busy" takes the icon's place, or covers the
   label when there is none, so the width holds, and React Aria refuses presses and announces the
   change to a focused button.
-- `IconButton` for an action that is an icon alone, square at a control's height. Its
-  `aria-label` is required, as nothing on screen names it.
+- `IconButton` for an action that is an icon alone, square at `size.control`, or with `size="sm"` at
+  `size.control-sm`. Its `aria-label` is required, as nothing on screen names it.
 - `Dialog` for a task that needs the page's focus: a modal named by its heading, that traps
   focus, returns it to the trigger, and closes on Escape or a tap outside. Its body scrolls
   inside it, so its buttons stay on screen: `actions` under the body, and `headAction` beside the
@@ -709,12 +709,13 @@ below the fold. So:
   tabs nor from them, as drawing the terminals anew would close it: a dock with room for one shows
   only the terminal typed in, and tabs stay tabs, until it goes.
 - A panel beside a terminal (the fleet, an agent's shells, Details) opens and closes by one button,
-  `PanelButton` (`apps/web/src/shell/PanelButton.tsx`), and its key, and has no button of its own to
-  hide it. The button stays where it is as the panel comes and goes, says by its grey that it is open,
-  and leaves focus where it was, at every size: a terminal goes on being typed in as Details open.
-  Closing Details gives focus only from inside them, to the terminal or, with none, to the button.
-  An agent's shells are for typing in, so focus goes to the shell as they open and, by their button,
-  back to the agent's terminal. Tab goes from the Details button into Details, which come before the
+  `PanelButton` (`apps/web/src/shell/PanelButton.tsx`), and its key. The dock of an agent's shells
+  also has a ×, last in its row, that hides it as the button does and closes no shell. The button
+  stays where it is as the panel comes and goes, says by its grey that it is open, and leaves focus
+  where it was, at every size: a terminal goes on being typed in as Details open. Closing Details
+  gives focus only from inside them, to the terminal or, with none, to the button. An agent's shells
+  are for typing in, so focus goes to the shell as they open and, by their button or their ×, back
+  to the agent's terminal. Tab goes from the Details button into Details, which come before the
   terminal in the page's order, as a terminal keeps Tab for its program.
 - What an agent changed in the code (`apps/web/src/screens/agent/changes/`) has half the room beside
   its terminal where that is 840px wide or more, and takes the terminal's place in a narrower one,

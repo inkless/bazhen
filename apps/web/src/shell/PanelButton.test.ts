@@ -1,19 +1,17 @@
 // @vitest-environment happy-dom
-import { act, createElement } from "react";
+import { act, createElement, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import { AppKeysProvider } from "./keys/AppKeys.tsx";
 import { NOTHING_SERVED } from "./keys/bindings.ts";
-import { PanelButton, type PanelButtonProps } from "./PanelButton.tsx";
+import { HidePanel, PanelButton, type PanelButtonProps } from "./PanelButton.tsx";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 afterEach(() => document.body.replaceChildren());
 
 /** Draws the fleet's button under `chords` for its key, focused as by the keyboard, and reads it. */
-function drawn(over: Partial<PanelButtonProps>, chords = ["mod+b"]) {
-  const root = createRoot(document.body.appendChild(document.createElement("div")));
-  const served = { ...NOTHING_SERVED, app: [{ id: "fleet.toggle", chords }] };
+function drawn(over: Partial<PanelButtonProps>, chords?: string[]) {
   let presses = 0;
   const props: PanelButtonProps = {
     panel: "Fleet",
@@ -22,9 +20,14 @@ function drawn(over: Partial<PanelButtonProps>, chords = ["mod+b"]) {
     onToggle: () => (presses += 1),
     ...over,
   };
-  act(() =>
-    root.render(createElement(AppKeysProvider, { served }, createElement(PanelButton, props))),
-  );
+  return { ...read(createElement(PanelButton, props), chords), presses };
+}
+
+/** Draws `element`, a button, with `chords` for the fleet's key, and reads and presses it. */
+function read(element: ReactElement, chords = ["mod+b"]) {
+  const root = createRoot(document.body.appendChild(document.createElement("div")));
+  const served = { ...NOTHING_SERVED, app: [{ id: "fleet.toggle", chords }] };
+  act(() => root.render(createElement(AppKeysProvider, { served }, element)));
   const button = document.querySelector("button");
   const key = document.getElementById(button?.getAttribute("aria-describedby") ?? "")?.textContent;
   // React Aria shows a tooltip at once for focus the keyboard moved.
@@ -37,7 +40,7 @@ function drawn(over: Partial<PanelButtonProps>, chords = ["mod+b"]) {
   const name = button?.getAttribute("aria-label") ?? button?.textContent;
   const pressed = button?.getAttribute("aria-pressed");
   act(() => root.unmount());
-  return { name, pressed, key, tip, presses };
+  return { name, pressed, key, tip };
 }
 
 describe("PanelButton", () => {
@@ -67,5 +70,22 @@ describe("PanelButton", () => {
   it("says no key where its action has none", () => {
     const { key, tip } = drawn({}, []);
     expect([key, tip]).toEqual([undefined, "Show Fleet"]);
+  });
+});
+
+describe("HidePanel", () => {
+  it("says what it hides, with the panel's key, and asks for it once a press", () => {
+    let hides = 0;
+    const onHide = () => (hides += 1);
+    const seen = read(createElement(HidePanel, { panel: "Fleet", action: "fleet.toggle", onHide }));
+    expect([seen, hides]).toEqual([
+      {
+        name: "Hide Fleet",
+        pressed: null,
+        key: "Control Shift B",
+        tip: "Hide Fleet (Ctrl+Shift+B)",
+      },
+      1,
+    ]);
   });
 });

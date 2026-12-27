@@ -120,6 +120,8 @@ function Busy({ inPlaceOfIcon }: { inPlaceOfIcon: boolean }) {
 
 export type IconButtonProps = Omit<Shared, "aria-label" | "isPending"> & {
   variant?: "secondary" | "quiet";
+  /** `sm` is `size.control-sm`, for a row or a panel's head. */
+  size?: "md" | "sm";
   icon: IconName;
   /** Its only name: nothing on screen says what it does. */
   "aria-label": string;
@@ -129,10 +131,10 @@ export type IconButtonProps = Omit<Shared, "aria-label" | "isPending"> & {
 const reported = new Set<IconName>();
 
 /**
- * A button that is an icon alone, square at a control's height. A blank label would leave it with
+ * A button that is an icon alone, square at its size's height. A blank label would leave it with
  * no name, so it falls back to the icon's name and reports the mistake.
  */
-export function IconButton({ variant = "quiet", icon, ...props }: IconButtonProps) {
+export function IconButton({ variant = "quiet", size = "md", icon, ...props }: IconButtonProps) {
   let name = props["aria-label"];
   if (name.trim() === "") {
     name = icon;
@@ -142,7 +144,11 @@ export function IconButton({ variant = "quiet", icon, ...props }: IconButtonProp
     }
   }
   return (
-    <AriaButton {...props} aria-label={name} className={`button button-${variant} icon-button`}>
+    <AriaButton
+      {...props}
+      aria-label={name}
+      className={`button button-${variant}${size === "sm" ? " button-sm" : ""} icon-button`}
+    >
       <Icon name={icon} size="md" />
     </AriaButton>
   );

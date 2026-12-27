@@ -278,7 +278,7 @@ function SizedRoom({ agent, size, now }: AgentRoomProps) {
     flushSync(() => changes.show("hidden"));
     if (leaves) focusAgent(element.current, changesButton.current);
   };
-  /** A press of the button that hides the dock goes back to the agent, as its key does from a shell. */
+  /** A press of a button that hides the dock goes back to the agent, as its key does from a shell. */
   const toggle = (isPress: boolean) => {
     if (!hidden && !isCovered) {
       const leaves = isPress || document.activeElement?.closest(".dock") != null;
@@ -382,6 +382,7 @@ function SizedRoom({ agent, size, now }: AgentRoomProps) {
             }
             expanded={expanded}
             onExpand={() => arrange({ expanded: !expanded })}
+            onHide={() => toggle(true)}
           />
         )
       }

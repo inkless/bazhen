@@ -28,7 +28,8 @@ const ORDER: readonly Modifier[] = ["ctrl", "alt", "shift", "meta"];
 
 /**
  * Keys with no character of their own, by `KeyboardEvent.key` in lower case, as key maps write them:
- * the key map's named keys but the function keys, and `space`.
+ * the key map's named keys but the function keys, and `space`. And the backtick, which screen
+ * readers skip.
  */
 const NAMED_KEYS: Readonly<Record<string, Name>> = {
   enter: { apple: face("↵", "Return"), other: face("Enter") },
@@ -39,6 +40,7 @@ const NAMED_KEYS: Readonly<Record<string, Name>> = {
   insert: both("Ins", "Insert"),
   contextmenu: both("Menu", "Menu key"),
   space: both("Space"),
+  "`": both("`", "Backtick"),
   arrowup: both("↑", "Up arrow"),
   arrowdown: both("↓", "Down arrow"),
   arrowleft: both("←", "Left arrow"),

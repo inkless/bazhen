@@ -30,6 +30,7 @@ describe("chordLabel", () => {
     });
     expect(chordLabel("escape", false)).toEqual({ shown: "Esc", spoken: "Escape" });
     expect(chordLabel("arrowdown", false)).toEqual({ shown: "↓", spoken: "Down arrow" });
+    expect(chordLabel("ctrl+`", false)).toEqual({ shown: "Ctrl+`", spoken: "Control Backtick" });
   });
 
   it("draws a function key and a character as themselves", () => {

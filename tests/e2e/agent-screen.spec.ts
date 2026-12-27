@@ -73,6 +73,38 @@ test("a shell opened beside an agent takes typing, and keeps its screen while hi
   await expect.poll(() => screen(page, id), { timeout: 15_000 }).toContain("42-here");
 });
 
+test("Ctrl and backtick shows and hides an agent's shells, and no program is sent it", async ({
+  page,
+}) => {
+  const program = await agent(page);
+  const dock = page.getByRole("complementary", { name: "Shells for this agent" });
+  const own = page.locator(".docked-room-main").getByRole("textbox");
+  const shell = dock.getByRole("textbox", { name: "Terminal input" });
+  const id = await shellHere(page);
+  await shell.focus();
+  // Shows what bytes it is sent, a NUL as ^@.
+  await page.keyboard.type("cat -v");
+  await page.keyboard.press("Enter");
+  await expect(dock.getByRole("tab")).toContainText("running", { timeout: 15_000 });
+  await page.keyboard.press("Control+Backquote");
+  await expect(dock).toHaveCount(0);
+  await expect(own).toBeFocused();
+  const since = program.mark();
+  await page.keyboard.press("Control+Backquote");
+  await expect(shell).toBeFocused();
+  await page.keyboard.type("end");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => screen(page, id), { timeout: 15_000 }).toMatch(/^end\s*\nend\s*$/m);
+  await dock.getByRole("button", { name: "Hide Shells" }).click();
+  await expect(dock).toHaveCount(0);
+  await expect(own).toBeFocused();
+  await page.keyboard.type("x");
+  await expect.poll(() => program.received(since)).toContain(hex("x"));
+  // But for the reports of its focus, which it asks for.
+  const typed = program.received(since).replaceAll(/1b5b(49|4f)/g, "");
+  expect(typed).toBe(hex("x"));
+});
+
 test("the keyboard alone closes a busy shell beside an agent, once asked about it", async ({
   page,
 }) => {

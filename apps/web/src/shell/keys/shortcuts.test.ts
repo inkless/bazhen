@@ -127,6 +127,18 @@ describe("shortcutGroups", () => {
     ]);
   });
 
+  it("lists both defaults of the shell dock, and warns of the one a browser takes", () => {
+    const console = "Chrome opens its console on Ctrl+Shift+J, and Firefox its browser console.";
+    const byDefault = groupsOf("", false, DEFAULT_BINDINGS)
+      .flatMap((g) => g.rows)
+      .find((r) => r.id === "dock.toggle");
+    expect([
+      [byDefault?.chords, byDefault?.caveat],
+      boundRow("dock.toggle", ["ctrl+`"])?.caveat,
+      boundRow("dock.toggle", ["mod+j"])?.caveat,
+    ]).toEqual([[["ctrl+`", "mod+j"], console], undefined, console]);
+  });
+
   it("says why a key the browser keeps, or F6, never reaches the app", () => {
     expect([
       boundRow("goto", ["mod+t"])?.unreachable,
