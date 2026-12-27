@@ -1,16 +1,23 @@
 // @vitest-environment happy-dom
-import { act } from "react";
+import { act, createElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
+import type { Quoted } from "../../../subjects/comments.ts";
+import { fakeSubjects } from "../../../subjects/subjects.fixture.ts";
 import { buttons, clear, draw, press } from "../page.fixture.ts";
 import { ChangesPanel, type ChangesPanelProps } from "./ChangesPanel.tsx";
-import { LARK, LARK_WEB, changesOf, repositoryOf } from "./changes.fixture.ts";
+import { LARK, LARK_WEB, changedFile, changesOf, repositoryOf } from "./changes.fixture.ts";
+import { AGENT, commented } from "./comments.fixture.ts";
 
 afterEach(clear);
 
 const nothing = () => undefined;
 
-const panel = (over: Partial<ChangesPanelProps> = {}) =>
-  draw(ChangesPanel, {
+const inApp = (subjects: ReturnType<typeof fakeSubjects>) => (props: ChangesPanelProps) =>
+  createElement(subjects.Provide, null, createElement(ChangesPanel, props));
+
+const panel = (over: Partial<ChangesPanelProps> = {}, subjects = fakeSubjects()) =>
+  draw(inApp(subjects), {
+    agentId: AGENT,
     agent: "@LK-214",
     data: changesOf(LARK),
     failure: null,
@@ -31,7 +38,50 @@ const files = (box: Element) =>
     file.getAttribute("aria-current"),
   ]);
 
+/** The first line of `path` in the repository at `repository`. */
+const lineOf = (path: string, repository = LARK.folder): Quoted => ({
+  repository,
+  path,
+  first: { side: "additions", line: 1 },
+  last: { side: "additions", line: 1 },
+  quote: ["+gone"],
+  before: [],
+  after: [],
+  alike: { nth: 0, of: 1 },
+});
+
+/** Subjects where the agent has a comment on each of `at`. */
+const withComments = (...at: Quoted[]) => commented(at.map((one) => [one, "Why?"]));
+
+const bar = (box: Element) => box.querySelector(".changes-bar")?.textContent;
+
 describe("ChangesPanel", () => {
+  it.each([
+    [[], undefined],
+    [[lineOf("docs/merging.md")], "1 comment"],
+    [[lineOf("docs/merging.md"), lineOf("gone.md")], "2 comments"],
+  ])("counts the agent's comments under its changes: %#", (at, words) => {
+    expect(bar(panel({}, withComments(...at)))).toBe(words);
+  });
+
+  it("counts no other agent's comments", () => {
+    expect(bar(panel({ agentId: "b" }, withComments(lineOf("docs/merging.md"))))).toBeUndefined();
+  });
+
+  it("still lists a file with comments that is no longer changed, and doesn't count it", () => {
+    const box = panel({ isFull: true }, withComments(lineOf("src/gone.ts")));
+    expect([files(box).at(-1), head(box)]).toEqual([
+      ["gone.ts", null],
+      expect.stringContaining("3 files"),
+    ]);
+  });
+
+  it("takes comments along to the new path of a file that was renamed", () => {
+    const data = changesOf(repositoryOf("lark", [{ ...changedFile("new.ts"), from: "old.ts" }]));
+    const box = panel({ data, isFull: true }, withComments(lineOf("old.ts", LARK.folder)));
+    expect([files(box), bar(box)]).toEqual([[["new.ts", "true"]], "1 comment"]);
+  });
+
   it("counts the files and their lines, over every repository", () => {
     expect(head(panel({ data: changesOf(LARK, LARK_WEB) }))).toContain(
       "4 files +16 lines added −6 lines removed",

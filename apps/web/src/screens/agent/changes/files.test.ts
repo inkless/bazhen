@@ -7,12 +7,93 @@ import {
   changesOf,
   repositoryOf,
 } from "./changes.fixture.ts";
-import { countsOf, failedIn, filesWord, readAt, rowsOf } from "./files.ts";
+import {
+  countsOf,
+  failedIn,
+  fileId,
+  filesWord,
+  movedTo,
+  readAt,
+  rowsOf,
+  unlisted,
+} from "./files.ts";
 
 const row = (file: ReturnType<typeof changedFile>) =>
   rowsOf(changesOf(repositoryOf("lark", [file])))[0];
 
+const fileAt = (path: string, repository = LARK.folder) => ({ repository, path });
+
+describe("unlisted", () => {
+  it("is each file that isn't among the changes, once", () => {
+    const files = [
+      fileAt("docs/merging.md"),
+      fileAt("a.ts"),
+      fileAt("a.ts"),
+      fileAt("docs/merging.md", "/b"),
+    ];
+    expect(unlisted(changesOf(LARK), files)).toEqual([
+      fileAt("a.ts"),
+      fileAt("docs/merging.md", "/b"),
+    ]);
+  });
+});
+
+describe("movedTo", () => {
+  const renamed = { ...changedFile("new.ts"), from: "old.ts" };
+
+  it.each([
+    ["its new path", [renamed], "old.ts", "new.ts"],
+    [
+      "itself while a file still has its name",
+      [renamed, changedFile("old.ts")],
+      "old.ts",
+      "old.ts",
+    ],
+    ["itself where nothing was renamed", [changedFile("b.ts")], "old.ts", "old.ts"],
+  ])("puts a file at %s", (_, files, was, now) => {
+    expect(movedTo(changesOf(repositoryOf("lark", files)), fileAt(was)).path).toBe(now);
+  });
+
+  it("knows no file of another repository", () => {
+    const changes = changesOf(repositoryOf("lark", [renamed]));
+    expect(movedTo(changes, fileAt("old.ts", "/elsewhere")).path).toBe("old.ts");
+  });
+});
+
 describe("rowsOf", () => {
+  it("lists a kept file after its repository's own, or under a repository no longer there", () => {
+    const failed = repositoryOf("lark-web", [], { failed: "git took too long" });
+    const kept = [
+      { repository: LARK.folder, path: "src/a.ts" },
+      { repository: failed.folder, path: "b.ts" },
+      { repository: "/home/ada/src/old", path: "c.ts" },
+    ];
+    const rows = rowsOf(changesOf(LARK, failed), kept);
+    expect(rows.map(({ id, name, instead, heads }) => [id, name, instead, heads?.name])).toEqual([
+      [rows[0]?.id, "step.rs", null, "lark"],
+      [rows[1]?.id, "step.rs", null, undefined],
+      [rows[2]?.id, "merging.md", null, undefined],
+      [
+        fileId({ repository: LARK.folder, path: "src/a.ts" }),
+        "a.ts",
+        "No longer changed",
+        undefined,
+      ],
+      [
+        fileId({ repository: failed.folder, path: "b.ts" }),
+        "b.ts",
+        "Can't be read now",
+        "lark-web",
+      ],
+      [
+        fileId({ repository: "/home/ada/src/old", path: "c.ts" }),
+        "c.ts",
+        "No longer changed",
+        "old",
+      ],
+    ]);
+  });
+
   it("names a file by the last part of its path, over its folder", () => {
     const top = repositoryOf("lark", [...LARK.files, changedFile("README.md")]);
     expect(rowsOf(changesOf(top)).map(({ name, folder }) => [name, folder])).toEqual([

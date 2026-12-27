@@ -9,6 +9,7 @@ import type { Client, ReadOptions, ViewFrame, ViewRequest } from "../client/clie
 import { readFile } from "../client/http.ts";
 import { createChanges } from "./changes.ts";
 import { createCloseTimes } from "./close-times.ts";
+import { createComments } from "./comments.ts";
 import { createConnection } from "./connection.ts";
 import { createDock } from "./dock.ts";
 import { createDrafts } from "./drafts.ts";
@@ -153,6 +154,7 @@ export function fakeStores(
     log,
   });
   const connection = createConnection(client);
+  const stored = new Map<string, string>();
   const stores: Stores = {
     client,
     views,
@@ -162,6 +164,17 @@ export function fakeStores(
     shellTries: createShellTries(),
     dock: createDock({ read: () => null, write: () => undefined }),
     changes: createChanges(client),
+    comments: createComments(
+      {
+        read: (key) => stored.get(key) ?? null,
+        write: (key, value) => {
+          if (value === null) stored.delete(key);
+          else stored.set(key, value);
+        },
+      },
+      { addEventListener: () => undefined },
+      client,
+    ),
     drafts: createDrafts(client, (run, ms) => void globalThis.setTimeout(run, ms)),
     startTheme: null,
     log,

@@ -273,6 +273,10 @@
           "$value": { "colorSpace": "oklch", "components": [0.902, 0.019, 165], "hex": "#d4e3db" }
         }
       },
+      "picked": {
+        "$description": "What a line picked to be commented on is mixed with.",
+        "$value": { "colorSpace": "oklch", "components": [0.675, 0.004, 131.7], "hex": "#969795" }
+      },
       "removed": {
         "$root": {
           "$value": { "colorSpace": "oklch", "components": [0.954, 0.018, 50], "hex": "#fbede5" }

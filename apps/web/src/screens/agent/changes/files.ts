@@ -3,6 +3,7 @@ import type {
   ChangedFile,
   RepositoryChanges,
 } from "../../../subjects/changes.ts";
+import type { Quoted } from "../../../subjects/comments.ts";
 
 /** Lines added and removed, over some files. */
 export interface Counts {
@@ -15,6 +16,8 @@ export interface Counts {
 export interface FileRow {
   /** Its own among all of the agent's. */
   readonly id: string;
+  /** The folder of its repository. */
+  readonly repository: string;
   readonly file: ChangedFile;
   /** The last part of its path, and the folders before it. */
   readonly name: string;
@@ -79,23 +82,76 @@ export function countsOf(files: readonly ChangedFile[]): Counts {
   return { files: files.length, added, removed };
 }
 
-/** Every changed file, a repository's together, in the order the daemon gives. */
-export const rowsOf = ({ repositories }: AgentChangesResponse): readonly FileRow[] =>
-  repositories.flatMap((repository) =>
-    repository.files.map((file, at) => {
-      const cut = file.path.lastIndexOf("/");
-      const name = file.path.slice(cut + 1);
-      const isNamed = at === 0 && repositories.length > 1;
-      return {
-        id: JSON.stringify([repository.folder, file.path]),
-        file,
-        name,
-        folder: file.path.slice(0, Math.max(cut, 0)),
-        ...insteadOf(file, name),
-        heads: isNamed ? { name: repository.name, counts: countsOf(repository.files) } : null,
-      };
-    }),
+/** A file, by its repository's folder and its path there. */
+export type FileAt = Pick<Quoted, "repository" | "path">;
+
+/** A file's own id among all of an agent's. */
+export const fileId = ({ repository, path }: FileAt): string => JSON.stringify([repository, path]);
+
+const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+
+/** Where the file at `at` is in `changes`: at its new path once it is renamed. */
+export function movedTo<T extends FileAt>({ repositories }: AgentChangesResponse, at: T): T {
+  const files = repositories.find(({ folder }) => folder === at.repository)?.files ?? [];
+  if (files.some(({ path }) => path === at.path)) return at;
+  const renamed = files.find(({ from }) => from === at.path);
+  return renamed === undefined ? at : { ...at, path: renamed.path };
+}
+
+/** Those of `files` that `changes` doesn't list, each once. */
+export function unlisted(
+  { repositories }: AgentChangesResponse,
+  files: readonly FileAt[],
+): readonly FileAt[] {
+  const listed = new Set(
+    repositories.flatMap(({ folder, files: changed }) =>
+      changed.map(({ path }) => fileId({ repository: folder, path })),
+    ),
   );
+  const left = files.filter((file) => !listed.has(fileId(file)));
+  return [
+    ...new Map(
+      left.map(({ repository, path }) => {
+        const file = { repository, path };
+        return [fileId(file), file];
+      }),
+    ).values(),
+  ];
+}
+
+/**
+ * Every changed file, a repository's together, in the order the daemon gives, then those of `kept`,
+ * which it no longer lists but which have comments.
+ */
+export function rowsOf(
+  { repositories }: AgentChangesResponse,
+  kept: readonly FileAt[] = [],
+): readonly FileRow[] {
+  const listed = new Set(repositories.map(({ folder }) => folder));
+  const others = [...new Set(kept.map(({ repository }) => repository))]
+    .filter((folder) => !listed.has(folder))
+    .map((folder): RepositoryChanges => ({ folder, name: nameOf(folder), files: [] }));
+  const all = [...repositories, ...others];
+  return all.flatMap(({ folder: repository, name: repositoryName, files, failed }) => {
+    const shown = files.map((file) => ({ file, ...insteadOf(file, nameOf(file.path)) }));
+    const gone = kept
+      .filter((one) => one.repository === repository)
+      .map(({ path }) => ({
+        file: { path, change: "modified" } as const,
+        ...said(failed === undefined ? "No longer changed" : "Can't be read now"),
+      }));
+    return [...shown, ...gone].map(({ file, instead, isClosed }, at) => ({
+      id: fileId({ repository, path: file.path }),
+      repository,
+      file,
+      name: nameOf(file.path),
+      folder: file.path.slice(0, Math.max(file.path.lastIndexOf("/"), 0)),
+      instead,
+      isClosed,
+      heads: at === 0 && all.length > 1 ? { name: repositoryName, counts: countsOf(files) } : null,
+    }));
+  });
+}
 
 /** The repositories whose changes couldn't be read. */
 export const failedIn = ({ repositories }: AgentChangesResponse): readonly RepositoryChanges[] =>

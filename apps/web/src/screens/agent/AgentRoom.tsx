@@ -322,6 +322,7 @@ function SizedRoom({ agent, size, now }: AgentRoomProps) {
   const beside = room?.fit === "beside";
   const changesPanel = (
     <ChangesPanel
+      agentId={card.id}
       agent={summary.label}
       data={changes.data}
       failure={changes.failure}
