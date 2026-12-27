@@ -108,6 +108,7 @@ test("comments kept through a reload reach an idle agent as the person's words",
     await sendButton(page).click();
     await expect(bar(page)).toContainText("1 comment sent at ", SOON);
     await expect(terminal(page)).toBeFocused();
+    await expect.poll(() => model.told.length, SOON).toBe(1);
     expect(model.told).toEqual([expect.stringContaining(TOLD)]);
     expect(model.told[0]?.trimStart()).toMatch(/^Please act on my comments on your changes\./m);
   });
