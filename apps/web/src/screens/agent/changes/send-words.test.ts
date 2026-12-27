@@ -1,16 +1,19 @@
-import type { ReactNode } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+// @vitest-environment happy-dom
+import { Fragment, type ReactNode } from "react";
+import { afterEach, describe, expect, it } from "vitest";
 import type { Send } from "../../../subjects/sends.ts";
+import { clear, draw } from "../page.fixture.ts";
 import { MOST_SENT } from "./message.ts";
 import { type Doing, failedWords, sentWords, whyOff } from "./send-words.tsx";
+
+afterEach(clear);
 
 const IDLE: Doing = { state: "running", activity: "idle" };
 const ASKS: Doing = { state: "running", activity: "needs_approval" };
 
 const saying = (words: string): unknown => expect.stringContaining(words);
 /** The words of `node`, those only heard among them. */
-const read = (node: ReactNode) => renderToStaticMarkup(node).replaceAll(/<[^>]*>/g, "");
+const read = (node: ReactNode) => draw(Fragment, { children: node }).box.textContent;
 
 describe("whyOff", () => {
   it.each<[string, Doing, number, unknown]>([
