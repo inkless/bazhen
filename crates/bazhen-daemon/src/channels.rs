@@ -213,13 +213,14 @@ async fn heard(shared: &Shared, clocks: &Arc<Clocks>, event: Event) -> Result<()
                 .await;
             // A follow that waited for a connection tries again on this one.
             shared.hooks.follows.connected(server);
-            // The turns that take a resumed session's mail will be seen now: what is still queued
-            // for its agent is handed over again, as after a daemon that stopped mid hand-over.
+            // The turns that take a resumed session's mail will be seen now, and those begun before
+            // are asked for: what is still queued for its agent is handed over again, as after a
+            // daemon that stopped mid hand-over.
             match served_on_each(shared, server, resumed).await {
                 Ok(agents) => {
                     for agent in agents.into_values() {
                         match agent {
-                            Ok(Some(agent)) => crate::mail::push_queued(shared, &agent),
+                            Ok(Some(agent)) => crate::mail::told_again(shared, &agent),
                             Ok(None) => {}
                             // The other resumed sessions' mail still goes.
                             Err(why) => tracing::warn!(

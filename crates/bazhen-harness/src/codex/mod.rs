@@ -666,6 +666,18 @@ impl Harness for Codex {
         Box::pin(self.starts.push(mail, port))
     }
 
+    fn taken<'a>(
+        &'a self,
+        session: &'a SessionRef,
+        handed: &'a [String],
+        channel: &'a dyn ChannelPort,
+    ) -> BoxFuture<'a, Result<Vec<String>, StillWaits>> {
+        let version = self.threads().version.clone();
+        Box::pin(
+            async move { launch::taken(&session.id, handed, version.as_deref(), channel).await },
+        )
+    }
+
     fn go_on<'a>(
         &'a self,
         session: &'a SessionRef,

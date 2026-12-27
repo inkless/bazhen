@@ -259,6 +259,7 @@ impl Clock {
                 }
                 Reloaded::Loaded(facts) => {
                     pickup.ended(Some(facts));
+                    crate::mail::told_again(&self.shared, &self.agent);
                     false
                 }
             }

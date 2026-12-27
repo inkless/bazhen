@@ -2,8 +2,8 @@
 //! takes from its hooks is queued for them. Mail a harness takes by push is handed to it. A harness
 //! that takes none refuses the send, as does one that takes none for the agent now.
 
+use std::collections::HashMap;
 use std::collections::hash_map::Entry;
-use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex as StdMutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -13,7 +13,7 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use bazhen_harness::{
     AgentRef, BoxFuture, ChannelPort, Delivery, Harness, Harnesses, Outgoing, Output, PushPort,
-    Pushed, RunError, RunPort, ServerId, SessionRef,
+    Pushed, RunError, RunPort, ServerId, SessionKey, SessionRef, StillWaits,
 };
 use bazhen_protocol::daemon::ErrorCode;
 use bazhen_protocol::edge::edge;
@@ -35,6 +35,7 @@ use crate::callers::{Caller, caller_of};
 use crate::channel::reconnect::Channel;
 use crate::channel::rpc::Rpc;
 use crate::channels::follow::Follows;
+use crate::hooks;
 use crate::layer::{MailWording, PeerMail, WordMail};
 use crate::routes::{PathId, Shared, fail, internal};
 
@@ -656,8 +657,17 @@ pub(crate) fn unworded() -> WordMail {
 #[derive(Debug, Default)]
 pub(crate) struct Pushers {
     running: StdMutex<HashMap<AgentId, bool>>,
-    /// The agents started since their harness was last asked to go on with the mail it holds.
-    started: StdMutex<HashSet<AgentId>>,
+    /// What each agent's harness is yet to be asked of the mail it took.
+    asks: StdMutex<HashMap<AgentId, Ask>>,
+}
+
+/// What an agent's harness is asked of the mail it took, the more of the two last.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Ask {
+    /// Which of it a turn took, as the daemon is told of the agent's session again.
+    Taken,
+    /// That, and then to go on with the rest, as the agent has started.
+    GoOn,
 }
 
 impl Pushers {
@@ -665,13 +675,20 @@ impl Pushers {
         self.running.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn starts(&self) -> MutexGuard<'_, HashSet<AgentId>> {
-        self.started.lock().unwrap_or_else(PoisonError::into_inner)
+    fn asks(&self) -> MutexGuard<'_, HashMap<AgentId, Ask>> {
+        self.asks.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The harness of `agent` is to be asked `ask`, or more where it was to be already.
+    fn ask(&self, agent: &AgentId, ask: Ask) {
+        let mut asks = self.asks();
+        let asked = asks.entry(agent.clone()).or_insert(ask);
+        *asked = ask.max(*asked);
     }
 
     /// `agent` is closed, and starts no more.
     pub(crate) fn forget(&self, agent: &AgentId) {
-        self.starts().remove(agent);
+        self.asks().remove(agent);
     }
 
     /// Whether a pusher is to start for `agent`, as none runs; one that runs is marked to read
@@ -751,7 +768,7 @@ impl Pusher {
                 }
             }
             if handed_over {
-                go_on(store, agents, follows, &self.pushers, &self.agent).await?;
+                ask_harness(store, agents, follows, &self.pushers, &self.agent).await?;
             }
             if self.pushers.done(&self.agent) {
                 self.done = true;
@@ -814,26 +831,124 @@ pub(crate) fn push_queued(shared: &Shared, agent: &AgentId) {
     });
 }
 
-/// `agent` has started: its queued mail is pushed, and its harness then asked, once, to go on with
-/// the mail it holds.
+/// `agent` has started: its queued mail is pushed, and its harness then asked, once, which of the
+/// mail it took a turn has, and to go on with the rest.
 pub(crate) fn started(shared: &Shared, agent: &AgentId) {
-    shared.hooks.pushers.starts().insert(agent.clone());
+    shared.hooks.pushers.ask(agent, Ask::GoOn);
     push_queued(shared, agent);
 }
 
-/// Asks the harness of `agent`, started since it was last asked, to go on with the mail it took
-/// for the agent. An agent whose mail is held, or whose server has no connection up, is left for
-/// the next wake.
-async fn go_on(
+/// The daemon is told of `agent`'s session again: its queued mail is pushed, and its harness then
+/// asked, once, which of the mail it took a turn has.
+pub(crate) fn told_again(shared: &Shared, agent: &AgentId) {
+    shared.hooks.pushers.ask(agent, Ask::Taken);
+    push_queued(shared, agent);
+}
+
+/// Asks the harness of `agent` what it is yet to be asked of the mail it took for the agent. An
+/// agent whose mail is held, or whose server has no connection up, is left for the next wake.
+async fn ask_harness(
     store: &crate::writer::Writer,
     agents: &Agents,
     follows: &Arc<Follows>,
     pushers: &Pushers,
     agent: &AgentId,
 ) -> Result<(), String> {
-    if !pushers.starts().contains(agent) {
+    if !pushers.asks().contains_key(agent) {
         return Ok(());
     }
+    let (binding, handed) = with_handed(store, agent).await?;
+    let Some(binding) = binding else {
+        pushers.asks().remove(agent);
+        return Ok(());
+    };
+    if HELD.contains(&binding.state.as_str()) || follows.held(agent) {
+        return Ok(());
+    }
+    let (Some(server), Some(session), false) =
+        (binding.server(), binding.session, handed.is_empty())
+    else {
+        pushers.asks().remove(agent);
+        return Ok(());
+    };
+    let Some(harness) = agents.harnesses().at(&server) else {
+        pushers.asks().remove(agent);
+        return Ok(());
+    };
+    let connection = agents
+        .channel(&server)
+        .ok()
+        .flatten()
+        .and_then(Channel::connection);
+    let Some(connection) = connection else {
+        return Ok(());
+    };
+    // Taken before it is asked, so a start meanwhile asks again and none asks twice.
+    let Some(ask) = pushers.asks().remove(agent) else {
+        return Ok(());
+    };
+    let session = SessionRef {
+        kind: session.kind,
+        id: session.id,
+    };
+    // A connection that ended meanwhile wakes the pusher as it is up again.
+    let again = |waits: StillWaits, ask| {
+        if waits.again {
+            pushers.ask(agent, ask);
+        }
+        waits.why
+    };
+    let taken = harness.taken(&session, &handed, &connection).await;
+    let taken = taken.unwrap_or_else(|waits| {
+        let why = again(waits, Ask::Taken);
+        tracing::warn!("bazhen: mail {agent} has may still show as queued: {why}");
+        Vec::new()
+    });
+    let on = SessionKey(session.id.clone());
+    for message in &taken {
+        if let Err(why) = hooks::channel::taken(store, server.harness, &on, message).await {
+            pushers.ask(agent, Ask::Taken);
+            tracing::warn!("bazhen: message {message} was taken, which wasn't recorded: {why}");
+        }
+    }
+    if ask == Ask::Taken {
+        return Ok(());
+    }
+    // It may have ended or moved while its harness answered, and is then asked for at a later wake.
+    let now = with_handed(store, agent).await;
+    let mut waiting = match now {
+        Ok((Some(binding), handed))
+            if !HELD.contains(&binding.state.as_str())
+                && !follows.held(agent)
+                && binding
+                    .session
+                    .as_ref()
+                    .is_some_and(|now| now.id == session.id) =>
+        {
+            handed
+        }
+        left => {
+            pushers.ask(agent, Ask::GoOn);
+            return left.map(drop);
+        }
+    };
+    waiting.retain(|message| !taken.contains(message));
+    if waiting.is_empty() {
+        return Ok(());
+    }
+    if let Err(waits) = harness.go_on(&session, &waiting, &connection).await {
+        let why = again(waits, Ask::GoOn);
+        tracing::warn!("bazhen: mail {agent}'s harness holds may wait for its next turn: {why}");
+    }
+    Ok(())
+}
+
+/// What `agent` is bound to, and the ids of its messages its harness took and no turn is known to
+/// have.
+async fn with_handed(
+    store: &crate::writer::Writer,
+    agent: &AgentId,
+) -> Result<(Option<AgentBinding>, Vec<String>), String> {
     let id = agent.clone();
     let (binding, handed) = store
         .run(move |store| {
@@ -846,49 +961,8 @@ async fn go_on(
         .await
         .map_err(|err| err.to_string())?
         .map_err(|err| err.to_string())?;
-    let Some(binding) = binding else {
-        pushers.starts().remove(agent);
-        return Ok(());
-    };
-    if HELD.contains(&binding.state.as_str()) || follows.held(agent) {
-        return Ok(());
-    }
-    let handed: Vec<String> = handed.into_iter().map(|message| message.id).collect();
-    let (Some(server), Some(session), false) =
-        (binding.server(), binding.session, handed.is_empty())
-    else {
-        pushers.starts().remove(agent);
-        return Ok(());
-    };
-    let Some(harness) = agents.harnesses().at(&server) else {
-        pushers.starts().remove(agent);
-        return Ok(());
-    };
-    let connection = agents
-        .channel(&server)
-        .ok()
-        .flatten()
-        .and_then(Channel::connection);
-    let Some(connection) = connection else {
-        return Ok(());
-    };
-    // Taken before it is asked, so a start meanwhile asks again and none asks twice.
-    if !pushers.starts().remove(agent) {
-        return Ok(());
-    }
-    let session = SessionRef {
-        kind: session.kind,
-        id: session.id,
-    };
-    if let Err(waits) = harness.go_on(&session, &handed, &connection).await {
-        // A connection that ended meanwhile wakes the pusher as it is up again.
-        if waits.again {
-            pushers.starts().insert(agent.clone());
-        }
-        let why = waits.why;
-        tracing::warn!("bazhen: mail {agent}'s harness holds may wait for its next turn: {why}");
-    }
-    Ok(())
+    let handed = handed.into_iter().map(|message| message.id).collect();
+    Ok((binding, handed))
 }
 
 /// `agent`'s queued messages, oldest first, where its harness takes mail by push.

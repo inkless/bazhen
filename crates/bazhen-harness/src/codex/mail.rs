@@ -19,7 +19,16 @@ pub(super) fn read_user_message(method: &str, params: &Js) -> Option<UserMessage
         return None;
     }
     let thread_id = string(params, "threadId")?;
-    let item = field(params, "item")?;
+    let text = first_text(field(params, "item")?)?;
+    Some(UserMessage {
+        thread_id: thread_id.to_owned(),
+        message_id: leading_mail_id(text).map(str::to_owned),
+    })
+}
+
+/// The first text part of the user's message `item`, empty where it has none; none for any other
+/// item.
+fn first_text(item: &Js) -> Option<&str> {
     if string(item, "type")? != "userMessage" {
         return None;
     }
@@ -33,11 +42,23 @@ pub(super) fn read_user_message(method: &str, params: &Js) -> Option<UserMessage
             _ => None,
         })
         .collect::<Option<Vec<_>>>()?;
-    let first = texts.first().copied().flatten().unwrap_or("");
-    Some(UserMessage {
-        thread_id: thread_id.to_owned(),
-        message_id: leading_mail_id(first).map(str::to_owned),
-    })
+    Some(texts.first().copied().flatten().unwrap_or(""))
+}
+
+/// The Bazhen messages that each opened one of the turns `listed`, a `thread/turns/list`, gives.
+pub(super) fn read_turns_mail(listed: &Js) -> Result<Vec<String>, Unreadable> {
+    let Some(Js::Array(turns)) = field(listed, "data") else {
+        return Err(Unreadable);
+    };
+    Ok(turns
+        .iter()
+        .filter_map(|turn| match field(turn, "items") {
+            Some(Js::Array(items)) => {
+                leading_mail_id(first_text(items.first()?)?).map(str::to_owned)
+            }
+            _ => None,
+        })
+        .collect())
 }
 
 /// What a thread's queue holds first, from a `thread/queue/list`.
@@ -49,7 +70,7 @@ pub(super) struct QueuedFirst {
     pub(super) message_id: Option<String>,
 }
 
-/// A thread's queue in a form that can't be read.
+/// A thread's queue, or its turns, in a form that can't be read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct Unreadable;
 

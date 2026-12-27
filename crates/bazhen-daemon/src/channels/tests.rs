@@ -3861,6 +3861,13 @@ async fn told(server: &mut Server) -> Value {
         .unwrap_or_default()
 }
 
+/// What the daemon asks next, which is `method`: seen at once, before a test waits for more.
+async fn due(server: &mut Server, method: &str) -> Value {
+    let asked = told(server).await;
+    assert_eq!(asked["method"], method, "{asked}");
+    asked
+}
+
 /// Whether the daemon lets go of nothing, and asks nothing else, for as long as [`KEPT`].
 async fn quiet(server: &mut Server) -> bool {
     tokio::time::timeout(KEPT, crate::testing::heard(server))
@@ -4456,13 +4463,67 @@ async fn asked_until_quiet(server: &mut Server) -> Vec<Value> {
     asked
 }
 
+/// Runs `sql` on the store.
+async fn run_sql(f: &Fixture, sql: &'static str) {
+    let ran = f.shared.store.run(move |store| {
+        store.write(|w| {
+            w.connection().execute_batch(sql)?;
+            Ok::<_, AppendError>(())
+        })
+    });
+    ran.await.unwrap().unwrap();
+}
+
+/// A turn's summary as Codex lists it, opened by the user's `text`.
+fn turn_of(text: &str) -> Value {
+    let opened = json!({ "type": "userMessage", "content": [{ "type": "text", "text": text }] });
+    json!({ "id": "turn-1", "items": [opened], "status": "completed" })
+}
+
+/// Answers what the daemon asks next, the turns of the agent's thread, with one that each of
+/// `mail` opened.
+async fn turns_asked(server: &mut Server, mail: &[&MessageId]) {
+    turns_asked_of(server, STUB_SESSION, mail).await;
+}
+
+/// The same, of the thread `thread`.
+async fn turns_asked_of(server: &mut Server, thread: &str, mail: &[&MessageId]) {
+    let asked = told(server).await;
+    let turns = (json!("thread/turns/list"), json!(thread));
+    assert_eq!(asked_of(&asked), turns, "{asked}");
+    let data: Vec<Value> = mail
+        .iter()
+        .map(|mail| {
+            let label = bazhen_core::mail::mail_label(mail.as_str());
+            turn_of(&format!("{label}\nhello"))
+        })
+        .collect();
+    answering(server, &asked, json!({ "data": data, "nextCursor": null })).await;
+}
+
+/// [`releasing_up`] where Codex holds the agent's mail, once it has said no turn took any.
+async fn up_holding(f: &Fixture) -> Server {
+    let mut server = releasing_up(f).await;
+    turns_asked(&mut server, &[]).await;
+    server
+}
+
+/// Waits until `message` shows as delivered.
+async fn delivered(f: &Fixture, message: &MessageId) {
+    until("the message never showed as delivered", || {
+        f.state_of(message) == MailboxState::Delivered
+    })
+    .await;
+}
+
 #[test]
 fn has_codex_go_on_with_the_mail_it_holds_once_its_agent_started() {
     let (f, queues) = quick(100, 500);
     let held = f.queued(&f.agent, true);
     let (start, more) = runtime().block_on(async {
-        let mut server = releasing_up(&f).await;
+        let mut server = up_holding(&f).await;
         comes_up(&f).await;
+        turns_asked(&mut server, &[]).await;
         let list = told(&mut server).await;
         let asked = (json!("thread/queue/list"), json!(STUB_SESSION));
         assert_eq!(asked_of(&list), asked);
@@ -4490,6 +4551,7 @@ fn hands_an_agents_waiting_mail_over_before_codex_goes_on_with_it() {
         let mut server = releasing_up(&f).await;
         assert_eq!(queues.0.lock().unwrap().len(), 0, "pushed before it was up");
         comes_up(&f).await;
+        turns_asked(&mut server, &[]).await;
         let list = told(&mut server).await;
         (list, queues.0.lock().unwrap().len())
     });
@@ -4501,14 +4563,16 @@ fn asks_codex_to_go_on_once_for_each_of_two_starts_close_together_and_starts_a_m
     let (f, _queues) = quick(100, 500);
     let held = f.queued(&f.agent, true);
     let asked = runtime().block_on(async {
-        let mut server = releasing_up(&f).await;
+        let mut server = up_holding(&f).await;
         comes_up(&f).await;
+        turns_asked(&mut server, &[]).await;
         let list = told(&mut server).await;
         // Started again before Codex has answered for the first start.
         comes_up(&f).await;
         let mut asked = vec![answering(&mut server, &list, queue_of(Some(&held))).await];
         let start = told(&mut server).await;
         asked.push(answering(&mut server, &start, json!({ "turn": {} })).await);
+        turns_asked(&mut server, &[]).await;
         let again = told(&mut server).await;
         asked.push(answering(&mut server, &again, queue_of(None)).await);
         assert!(quiet(&mut server).await, "asked after an empty queue");
@@ -4530,13 +4594,15 @@ fn asks_codex_again_to_go_on_at_the_next_wake_where_the_first_ask_failed() {
     let (f, _queues) = quick(100, 500);
     f.queued(&f.agent, true);
     let (first, again) = runtime().block_on(async {
-        let mut server = releasing_up(&f).await;
+        let mut server = up_holding(&f).await;
         comes_up(&f).await;
+        turns_asked(&mut server, &[]).await;
         let first = told(&mut server).await;
         let failed = json!({ "code": -32603, "message": "internal error" });
         say(&mut server, json!({ "id": first["id"], "error": failed })).await;
         assert!(quiet(&mut server).await, "asked again unwoken");
         crate::mail::push_queued(&f.shared, &f.agent);
+        turns_asked(&mut server, &[]).await;
         (first, told(&mut server).await)
     });
     let list = (json!("thread/queue/list"), json!(STUB_SESSION));
@@ -4550,8 +4616,9 @@ fn leaves_the_mail_codex_holds_to_a_turn_begun_before_it_could_go_on() {
     let (f, queues) = quick(100, 500);
     let held = f.queued(&f.agent, true);
     let (start, asked_none) = runtime().block_on(async {
-        let mut server = releasing_up(&f).await;
+        let mut server = up_holding(&f).await;
         comes_up(&f).await;
+        turns_asked(&mut server, &[]).await;
         let list = told(&mut server).await;
         answering(&mut server, &list, queue_of(Some(&held))).await;
         let start = told(&mut server).await;
@@ -4603,12 +4670,208 @@ fn asks_codex_to_go_on_with_no_mail_of_an_agent_that_was_up_all_along() {
     f.queued(&f.agent, true);
     f.queued(&f.agent, false);
     let (asked_none, pushed) = runtime().block_on(async {
-        let mut server = releasing_up(&f).await;
+        let mut server = up_holding(&f).await;
         crate::mail::resume_queued(&f.shared).await;
         let asked_none = quiet(&mut server).await;
         (asked_none, queues.0.lock().unwrap().len())
     });
     assert_eq!((asked_none, pushed), (true, 1));
+}
+
+#[test]
+fn shows_mail_a_turn_took_before_a_new_connection_as_delivered() {
+    let (f, _queues) = quick(100, 500);
+    let [took, waits] = [(); 2].map(|()| f.queued(&f.agent, true));
+    let asked_none = runtime().block_on(async {
+        let mut server = releasing_up(&f).await;
+        turns_asked(&mut server, &[&took]).await;
+        delivered(&f, &took).await;
+        quiet(&mut server).await
+    });
+    assert_eq!(
+        (asked_none, f.state_of(&waits)),
+        (true, MailboxState::QueuedInCodex)
+    );
+}
+
+#[test]
+fn shows_mail_a_turn_took_before_its_agent_started_as_delivered_and_goes_on_with_the_rest() {
+    let (f, _queues) = quick(100, 500);
+    let [took, waits] = [(); 2].map(|()| f.queued(&f.agent, true));
+    runtime().block_on(async {
+        let mut server = up_holding(&f).await;
+        comes_up(&f).await;
+        turns_asked(&mut server, &[&took]).await;
+        let list = due(&mut server, "thread/queue/list").await;
+        assert_eq!(f.state_of(&took), MailboxState::Delivered);
+        answering(&mut server, &list, queue_of(Some(&waits))).await;
+        due(&mut server, "thread/queue/start").await;
+    });
+    assert_eq!(f.state_of(&waits), MailboxState::QueuedInCodex);
+}
+
+#[test]
+fn asks_nothing_of_a_queue_whose_mail_turns_took_before_its_agent_started() {
+    let (f, _queues) = quick(100, 500);
+    let took = f.queued(&f.agent, true);
+    let asked_none = runtime().block_on(async {
+        let mut server = up_holding(&f).await;
+        comes_up(&f).await;
+        turns_asked(&mut server, &[&took]).await;
+        delivered(&f, &took).await;
+        quiet(&mut server).await
+    });
+    assert!(asked_none);
+}
+
+#[test]
+fn goes_on_with_the_mail_codex_holds_though_it_didnt_say_which_a_turn_took() {
+    let (f, _queues) = quick(100, 500);
+    let held = f.queued(&f.agent, true);
+    runtime().block_on(async {
+        let mut server = up_holding(&f).await;
+        comes_up(&f).await;
+        let turns = due(&mut server, "thread/turns/list").await;
+        let failed = json!({ "code": -32603, "message": "internal error" });
+        say(&mut server, json!({ "id": turns["id"], "error": failed })).await;
+        let list = due(&mut server, "thread/queue/list").await;
+        answering(&mut server, &list, queue_of(Some(&held))).await;
+        let start = due(&mut server, "thread/queue/start").await;
+        answering(&mut server, &start, json!({ "turn": {} })).await;
+        assert!(quiet(&mut server).await, "asked again unwoken");
+        crate::mail::push_queued(&f.shared, &f.agent);
+        turns_asked(&mut server, &[]).await;
+    });
+}
+
+#[test]
+fn goes_on_with_the_rest_where_what_a_turn_took_couldnt_be_recorded_and_asks_for_it_again() {
+    let (f, _queues) = quick(100, 500);
+    let [took, waits] = [(); 2].map(|()| f.queued(&f.agent, true));
+    runtime().block_on(async {
+        let mut server = up_holding(&f).await;
+        run_sql(
+            &f,
+            "CREATE TRIGGER full BEFORE UPDATE ON mailbox BEGIN SELECT RAISE(ABORT, 'full'); END",
+        )
+        .await;
+        comes_up(&f).await;
+        turns_asked(&mut server, &[&took]).await;
+        let list = due(&mut server, "thread/queue/list").await;
+        answering(&mut server, &list, queue_of(Some(&waits))).await;
+        let start = due(&mut server, "thread/queue/start").await;
+        answering(&mut server, &start, json!({ "turn": {} })).await;
+        run_sql(&f, "DROP TRIGGER full").await;
+        crate::mail::push_queued(&f.shared, &f.agent);
+        turns_asked(&mut server, &[&took]).await;
+        delivered(&f, &took).await;
+    });
+}
+
+#[test]
+fn goes_on_with_nothing_for_an_agent_that_ended_as_it_was_asked_until_it_is_up() {
+    let (f, _queues) = quick(100, 500);
+    f.queued(&f.agent, true);
+    let (asked_none, list) = runtime().block_on(async {
+        let mut server = up_holding(&f).await;
+        comes_up(&f).await;
+        let turns = told(&mut server).await;
+        set_now(&f, "state = 'exited'").await;
+        answering(&mut server, &turns, json!({ "data": [] })).await;
+        let asked_none = quiet(&mut server).await;
+        set_now(&f, "state = 'running'").await;
+        crate::mail::push_queued(&f.shared, &f.agent);
+        turns_asked(&mut server, &[]).await;
+        (asked_none, told(&mut server).await)
+    });
+    assert_eq!(
+        (asked_none, &list["method"]),
+        (true, &json!("thread/queue/list"))
+    );
+}
+
+/// Taken while the agent was on another thread, whose turns alone the daemon was told of.
+#[test]
+fn shows_mail_a_turn_took_on_a_thread_its_agent_moved_to_as_delivered() {
+    let (f, _queues) = quick(100, 500);
+    let took = f.queued(&f.agent, true);
+    runtime().block_on(async {
+        let (mut server, terminal, generation) = up_on_thread(&f).await;
+        turns_asked_of(&mut server, THREAD, &[]).await;
+        titled(&f, &terminal, generation, OTHER);
+        listed(&mut server, &[OTHER]).await;
+        resumed_as(&mut server, OTHER, "idle").await;
+        instructed(&mut server).await;
+        turns_asked_of(&mut server, OTHER, &[&took]).await;
+        delivered(&f, &took).await;
+    });
+}
+
+#[test]
+fn asks_nothing_of_codex_where_it_holds_none_of_an_agents_mail() {
+    let (f, _queues) = quick(100, 500);
+    let asked_none = runtime().block_on(async {
+        let mut server = releasing_up(&f).await;
+        comes_up(&f).await;
+        quiet(&mut server).await
+    });
+    assert!(asked_none);
+}
+
+/// Its turn begins as the daemon asks, so both the server's own word and its answer tell of it.
+#[test]
+fn shows_mail_told_of_twice_as_delivered_once() {
+    let (f, _queues) = quick(100, 500);
+    let took = f.queued(&f.agent, true);
+    let asked_none = runtime().block_on(async {
+        let mut server = releasing_up(&f).await;
+        let label = bazhen_core::mail::mail_label(took.as_str());
+        let item = turn_of(&format!("{label}\nhello"))["items"][0].clone();
+        let began = json!({ "threadId": STUB_SESSION, "item": item });
+        say(&mut server, notification("item/started", &began)).await;
+        delivered(&f, &took).await;
+        turns_asked(&mut server, &[&took]).await;
+        quiet(&mut server).await
+    });
+    assert_eq!((asked_none, f.of("mailbox.delivered").len()), (true, 1));
+}
+
+#[test]
+fn shows_mail_a_turn_took_while_its_thread_was_unloaded_as_delivered_once_picked_up() {
+    let (f, _queues) = quick(100, 500);
+    let took = f.queued(&f.agent, true);
+    runtime().block_on(async {
+        let (mut server, _) = f.picked_up().await;
+        turns_asked(&mut server, &[]).await;
+        unload(&f, &mut server).await;
+        resumed(&mut server, "active", std::time::Instant::now()).await;
+        turns_asked(&mut server, &[&took]).await;
+        delivered(&f, &took).await;
+    });
+}
+
+/// Asked as the agent came up alone, a turn begun between that and the pickup would go untold.
+#[test]
+fn shows_mail_a_turn_took_before_an_agent_up_again_had_its_thread_picked_up_as_delivered() {
+    let (f, _queues) = quick(100, 500);
+    let took = f.queued(&f.agent, true);
+    runtime().block_on(async {
+        let mut server = up_holding(&f).await;
+        exits(&f, &f.agent).await;
+        all_asked(&mut server, &[]).await;
+        assert!(quiet(&mut server).await, "not let go of");
+        let adopted = AgentChange::ProcessAdopted(runs_at(&f).await);
+        records(&f, &f.agent, adopted).await;
+        let back = asked_next(&mut server).await;
+        assert_eq!(back["method"], "thread/resume", "{back}");
+        comes_up(&f).await;
+        turns_asked(&mut server, &[]).await;
+        let list = told(&mut server).await;
+        answering(&mut server, &list, queue_of(None)).await;
+        loaded(&mut server, &back).await;
+        turns_asked(&mut server, &[&took]).await;
+        delivered(&f, &took).await;
+    });
 }
 
 #[test]

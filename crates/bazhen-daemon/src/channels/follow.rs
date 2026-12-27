@@ -887,6 +887,7 @@ async fn moved(
                     }
                     let releases = &shared.hooks.releases;
                     releases.moved(&watched.server, from.id, agent.clone());
+                    crate::mail::told_again(shared, agent);
                     return Ok(Tried::Settled(None));
                 }
                 Rebound::Refused => {

@@ -2,7 +2,7 @@
 //! then `codex resume` on that thread as another client of the same server (foundation-design
 //! §5.8). And handing it mail, through `codex queue`.
 
-use super::mail::{Unreadable, message_text, queue_args, read_queued_first};
+use super::mail::{Unreadable, message_text, queue_args, read_queued_first, read_turns_mail};
 use super::policy::{self, Admission};
 use super::session::{Home, LIST_PAGE};
 use super::signals::result_model;
@@ -360,7 +360,71 @@ pub(super) async fn stop(thread: &str, channel: &dyn ChannelPort) -> Result<(), 
     Ok(())
 }
 
-/// How long each request that has a queue go on may take: the agent's later mail waits for it.
+/// Whether Codex `version` knows `deferImages`, which one before 0.178.0 ignores.
+fn leaves_images_out(version: &str) -> bool {
+    let (release, early) = version
+        .split_once('-')
+        .map_or((version, false), |(release, _)| (release, true));
+    let numbers: Result<Vec<u32>, _> = release.split('.').map(str::parse).collect();
+    numbers.is_ok_and(|numbers| match numbers.as_slice() {
+        &[major, minor, patch] => (major, minor, patch, !early) >= (0, 178, 0, true),
+        _ => false,
+    })
+}
+
+/// The most turns Codex lists at once.
+const TURNS_LISTED: u32 = 100;
+
+/// Those of `handed` that opened one of the newest [`TURNS_LISTED`] turns of `thread`, a running one
+/// among them. Codex's queue starts a turn for each message, and a summary of a turn is what opened
+/// it and its last reply, so no whole turn is asked for. Images pasted in one are left out, as those
+/// of 100 turns could be more than a connection takes, which would end it for every agent on it. A
+/// Codex of `version` that would send them whole isn't asked.
+pub(super) async fn taken(
+    thread: &str,
+    handed: &[String],
+    version: Option<&str>,
+    channel: &dyn ChannelPort,
+) -> Result<Vec<String>, StillWaits> {
+    if !version.is_some_and(leaves_images_out) {
+        return Err(StillWaits {
+            why: "Codex is older than 0.178.0, or didn't say its version, so it isn't asked for turns",
+            again: false,
+        });
+    }
+    let list = json!({
+        "threadId": thread,
+        "limit": TURNS_LISTED,
+        "itemsView": "summary",
+        "deferImages": true,
+    });
+    let listed = channel
+        .request_within("thread/turns/list", list, GO_ON_WITHIN)
+        .await
+        .map_err(|error| match error.kind {
+            ChannelErrorKind::Refused => StillWaits {
+                why: "Codex refused to list the turns of its thread",
+                again: false,
+            },
+            ChannelErrorKind::Failed => StillWaits {
+                why: "Codex didn't answer, or failed, when asked for the turns of its thread",
+                again: true,
+            },
+        })?;
+    let mut taken = Js::parse(listed.to_string().as_bytes())
+        .as_ref()
+        .ok_or(Unreadable)
+        .and_then(read_turns_mail)
+        .map_err(|Unreadable| StillWaits {
+            why: "Codex listed the turns of its thread in a form Bazhen can't read",
+            again: false,
+        })?;
+    taken.retain(|id| handed.contains(id));
+    Ok(taken)
+}
+
+/// How long each request about the mail a thread was handed may take: the agent's later mail waits
+/// for it.
 const GO_ON_WITHIN: Duration = Duration::from_secs(3);
 
 /// What Codex says of a queue it has nothing to start from now: its thread isn't loaded, runs a
