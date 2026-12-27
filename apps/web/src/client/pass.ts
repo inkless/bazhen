@@ -45,6 +45,8 @@ export const RENEW_AFTER_MS = 8 * 60 * 1000;
 export const APP_RENEWS_MS = [200, 500, 1500] as const;
 /** How long to wait before each new try to read a key that the browser failed to. */
 export const READ_AGAIN_MS = [200, 1000] as const;
+/** How long the browser may take to say what it keeps, before it counts as failing to. */
+export const STORAGE_MS = 2_000;
 /** The code a socket is closed with that never opened. */
 const NEVER_OPENED = 1006;
 
@@ -74,6 +76,8 @@ export function showingPass(bare: Bare, keys: Keys): Shown {
   let isStranger = false;
   /** Whether the browser failed to say what it keeps, as last asked. */
   let isUnread = false;
+  /** Whether it has yet to say, long after it was asked. */
+  let hangs = false;
   let held: Pass | null = null;
   let shows = false;
   /** The renewal under way: one at a time, which every request waits on. */
@@ -93,10 +97,10 @@ export function showingPass(bare: Bare, keys: Keys): Shown {
     path: string,
     find: (id: string) => Promise<Key | null>,
     init?: RequestInit,
-  ): Promise<{ id: string; res: Response } | null> {
+  ): Promise<{ id: string; key: Key | null; res: Response } | null> {
     for (let left = 1; ; left--) {
       const asked = await post("/v1/pass/challenge");
-      if (!asked.ok) return { id: "", res: asked };
+      if (!asked.ok) return { id: "", key: null, res: asked };
       const id = ChallengeResponse.parse(await asked.json()).daemonId;
       const key = await find(id);
       if (key === null) return null;
@@ -104,8 +108,25 @@ export function showingPass(bare: Bare, keys: Keys): Shown {
       const res = await post(path, proof, init);
       // The nonce was too old by then, as where the device slept in between.
       if (left > 0 && (await refusedAs(res)) === "pass_expired") continue;
-      return { id, res };
+      return { id, key, res };
     }
+  }
+
+  const pause = (ms: number) => new Promise<void>((resolve) => bare.setTimeout(resolve, ms));
+
+  /** What the browser's storage says; rejects where it doesn't in time, and at once while it hangs. */
+  function inTime<T>(ask: () => Promise<T>): Promise<T> {
+    if (hangs) return Promise.reject(new Error("the browser's storage doesn't answer"));
+    let isDone = false;
+    const asked = ask().finally(() => {
+      isDone = true;
+      hangs = false;
+    });
+    const late = pause(STORAGE_MS).then(() => {
+      hangs = !isDone;
+      throw new Error("the browser's storage doesn't answer");
+    });
+    return Promise.race([asked, late]);
   }
 
   const hasNone = () => {
@@ -117,7 +138,7 @@ export function showingPass(bare: Bare, keys: Keys): Shown {
   async function renewed(): Promise<Renewed> {
     isUnread = false;
     const asked = await proving("/v1/pass", (id) =>
-      keys.of(id).catch(() => {
+      inTime(() => keys.of(id)).catch(() => {
         isUnread = true;
         return null;
       }),
@@ -128,7 +149,7 @@ export function showingPass(bare: Bare, keys: Keys): Shown {
       isStranger = !isUnread;
       return hasNone();
     }
-    const { id, res } = asked;
+    const { id, key, res } = asked;
     if (res.ok) {
       const { pass, expiresInMs } = PassResponse.parse(await res.json());
       const at = bare.now();
@@ -141,10 +162,13 @@ export function showingPass(bare: Bare, keys: Keys): Shown {
       };
       return held;
     }
-    if ((await refusedAs(res)) !== "unpaired") return res;
-    why = "removed";
+    if (key === null || (await refusedAs(res)) !== "unpaired") return res;
     hasKey = null;
-    await keys.forget(id).catch(() => undefined);
+    await keys.forget(id, key).catch(() => undefined);
+    // Another tab may have paired meanwhile.
+    const other = await inTime(() => keys.of(id)).catch(() => null);
+    if (other !== null && other.name !== key.name) return renewed();
+    why = "removed";
     isStranger = true;
     return hasNone();
   }
@@ -159,7 +183,7 @@ export function showingPass(bare: Bare, keys: Keys): Shown {
   /** The pass to show now; null where this browser has no key for this daemon. */
   async function live(): Promise<Renewed> {
     try {
-      hasKey ??= await keys.any();
+      hasKey ??= await inTime(() => keys.any());
     } catch {
       isUnread = true;
       // A browser that keeps nothing needs no pass on Bazhen's own computer. Asked again next time.
@@ -178,8 +202,6 @@ export function showingPass(bare: Bare, keys: Keys): Shown {
     headers.set("authorization", `Bearer ${pass.pass}`);
     return bare.fetch(path, { ...init, headers });
   };
-
-  const pause = (ms: number) => new Promise<void>((resolve) => bare.setTimeout(resolve, ms));
 
   /**
    * Looks for a key anew, once a request without one was refused: another tab may have paired since,

@@ -171,13 +171,18 @@ pub(crate) fn from_this_computer(
 
 /// Whether `address` is one of this computer's: a loopback one, or one a socket can be bound to.
 pub(crate) fn is_ours(address: IpAddr) -> bool {
+    let family = if address.is_ipv4() { "ipv4" } else { "ipv6" };
+    let any = std::fs::read_to_string(format!("/proc/sys/net/{family}/ip_nonlocal_bind"))
+        .is_ok_and(|on| on.trim() == "1");
+    is_ours_where(address, any)
+}
+
+/// The same, where `any` says whether the system binds a socket to an address of any computer:
+/// that it could be bound says nothing then.
+fn is_ours_where(address: IpAddr, any: bool) -> bool {
     if address.is_loopback() {
         return true;
     }
-    let family = if address.is_ipv4() { "ipv4" } else { "ipv6" };
-    // With this on, the system binds a socket to any address, so that says nothing.
-    let any = std::fs::read_to_string(format!("/proc/sys/net/{family}/ip_nonlocal_bind"))
-        .is_ok_and(|on| on.trim() == "1");
     let is_a_computers = !address.is_unspecified()
         && !address.is_multicast()
         && address != IpAddr::V4(Ipv4Addr::BROADCAST);
@@ -543,5 +548,23 @@ mod tests {
         ] {
             assert!(!is(other), "{other}");
         }
+    }
+
+    #[test]
+    fn takes_no_address_for_its_own_by_binding_it_where_the_system_binds_any() {
+        // Which address it would send from: nothing is sent.
+        let routed = |to: &str| {
+            let socket = UdpSocket::bind("0.0.0.0:0").ok()?;
+            socket.connect(to).ok()?;
+            Some(socket.local_addr().ok()?.ip())
+        };
+        // A computer on no network has none but its loopback ones, which are its own regardless.
+        if let Some(own) = routed("192.0.2.1:9").filter(|own| !own.is_loopback()) {
+            assert_eq!(
+                [false, true].map(|any| is_ours_where(own, any)),
+                [true, false]
+            );
+        }
+        assert!(is_ours_where(IpAddr::V4(Ipv4Addr::LOCALHOST), true));
     }
 }

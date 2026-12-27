@@ -5,6 +5,8 @@
 
 /** A key, as the pass is asked for with it. */
 export interface Key {
+  /** Which key it is: the public half's, so no secret. */
+  readonly name: string;
   /** The `DPoP` header (RFC 9449) of a POST to `url`, for the daemon's `nonce`. */
   proof(url: string, nonce: string): Promise<string>;
 }
@@ -17,7 +19,8 @@ export interface Keys {
   of(id: string): Promise<Key | null>;
   /** A new key, kept only once `keep` is called; rejects where this browser can't keep one. */
   create(): Promise<{ readonly key: Key; keep(id: string): Promise<void> }>;
-  forget(id: string): Promise<void>;
+  /** Forgets `key`, the daemon `id`'s: not one that another tab has kept in its place since. */
+  forget(id: string, key: Key): Promise<void>;
 }
 
 /** Said where the browser makes no key, as it does only for an address it holds to be safe. */
@@ -45,7 +48,10 @@ const base64url = (bytes: Uint8Array) =>
 
 const part = (json: object) => base64url(new TextEncoder().encode(JSON.stringify(json)));
 
+const nameOf = ({ jwk }: Kept) => jwk.x ?? "";
+
 const keyOf = ({ privateKey, jwk }: Kept): Key => ({
+  name: nameOf({ privateKey, jwk }),
   async proof(url, nonce) {
     const header = { typ: "dpop+jwt", alg: "ES256", jwk };
     const iat = Math.floor(Date.now() / 1000);
@@ -98,15 +104,19 @@ export function browserKeys(): Keys {
     },
     async create() {
       if (!window.isSecureContext) throw new Error(NOT_SAFE);
-      try {
-        await run("readonly", (store) => store.count());
-      } catch {
-        throw new Error(KEEPS_NOTHING);
-      }
       const { privateKey, publicKey } = await crypto.subtle.generateKey(ALGORITHM, false, ["sign"]);
       const { x = "", y = "" } = await crypto.subtle.exportKey("jwk", publicKey);
       const jwk = { kty: "EC", crv: ALGORITHM.namedCurve, x, y };
       const made: Kept = { privateKey, jwk };
+      try {
+        // Kept for a moment, as a browser may read here and keep nothing: known before a code is used.
+        await run("readwrite", (store) => {
+          store.put(made, "tried");
+          return store.delete("tried");
+        });
+      } catch {
+        throw new Error(KEEPS_NOTHING);
+      }
       return {
         key: keyOf(made),
         async keep(id) {
@@ -116,8 +126,14 @@ export function browserKeys(): Keys {
         },
       };
     },
-    forget: async (id) => {
-      await run("readwrite", (store) => store.delete(id));
+    forget: async (id, key) => {
+      await run<Kept | undefined>("readwrite", (store) => {
+        const kept = store.get(id);
+        kept.addEventListener("success", () => {
+          if (kept.result !== undefined && nameOf(kept.result) === key.name) store.delete(id);
+        });
+        return kept;
+      });
     },
   };
 }

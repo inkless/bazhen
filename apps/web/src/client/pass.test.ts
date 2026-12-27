@@ -2,7 +2,14 @@ import { describe, expect, it } from "vitest";
 import type { SocketEvents } from "./client.ts";
 import { ProblemError } from "./http.ts";
 import type { Key, Keys } from "./key.ts";
-import { APP_RENEWS_MS, type Bare, READ_AGAIN_MS, RENEW_AFTER_MS, showingPass } from "./pass.ts";
+import {
+  APP_RENEWS_MS,
+  type Bare,
+  READ_AGAIN_MS,
+  RENEW_AFTER_MS,
+  STORAGE_MS,
+  showingPass,
+} from "./pass.ts";
 
 const ORIGIN = "http://127.0.0.1:7900";
 const DAEMON = "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d";
@@ -14,6 +21,7 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 /** A key that signs a proof by saying who it is, for what, and with which nonce. */
 const keyOf = (name: string): Key => ({
+  name,
   proof: (url, nonce) => Promise.resolve([name, url, nonce].join(" ")),
 });
 
@@ -40,6 +48,8 @@ function world(kept: string[] = ["one"]) {
   const sockets: { protocols: string[]; events: SocketEvents }[] = [];
   const shows: (() => void)[] = [];
   const timers: { run: () => void; ms: number }[] = [];
+  /** The ends of the time the browser's storage has. */
+  const storage: typeof timers = [];
   /** What the daemon answers with for a while, by the path. */
   const instead = new Map<string, () => Response | Promise<Response>>();
   /** Whether it lets in a request that shows no pass. */
@@ -55,7 +65,10 @@ function world(kept: string[] = ["one"]) {
       const keep = (id: string) => Promise.resolve(void names.set(id, name));
       return Promise.resolve({ key: keyOf(name), keep });
     },
-    forget: (id) => Promise.resolve(void names.delete(id)),
+    forget: (id, key) => {
+      if (names.get(id) === key.name) names.delete(id);
+      return Promise.resolve();
+    },
   };
   const answer = (path: string, headers: Headers) => {
     const [name, url, nonce] = (headers.get("dpop") ?? "").split(" ");
@@ -91,8 +104,8 @@ function world(kept: string[] = ["one"]) {
     },
     now: () => clock,
     setTimeout: (run, ms) => {
-      timers.push({ run, ms });
-      return timers.length;
+      const all = ms === STORAGE_MS ? storage : timers;
+      return all.push({ run, ms });
     },
     visible: () => true,
     onVisibility: (listener) => {
@@ -111,6 +124,7 @@ function world(kept: string[] = ["one"]) {
     known,
     names,
     timers,
+    storage,
     keys,
     restart: () => good.clear(),
     wait: (ms: number) => {
@@ -367,6 +381,21 @@ describe("a paired browser is never taken for an unpaired one", () => {
     },
   );
 
+  it("where another tab paired while its old key was being refused", async () => {
+    const page = world();
+    await page.read();
+    page.known.clear();
+    page.restart();
+    page.instead.set("/v1/pass", () => {
+      page.instead.clear();
+      page.known.add("other-tab");
+      page.names.set(DAEMON, "other-tab");
+      return refuse("unpaired");
+    });
+    expect(await page.read()).toEqual(IN);
+    expect([page.names.get(DAEMON), page.shown.unpairedAs()]).toEqual(["other-tab", "new"]);
+  });
+
   it("where another tab paired since", async () => {
     const page = world([]);
     expect((await page.read())[0]).toBe(401);
@@ -384,4 +413,16 @@ it("asks for one challenge, not one a request, where its key is another daemon's
   await page.read();
   await page.read();
   expect(page.paths()).toEqual(["/v1/pass/challenge", "/v1/a", "/v1/a"]);
+});
+
+it("waits once, and not for ever, for a browser's storage that never answers", async () => {
+  const page = world([]);
+  page.open.toAll = true;
+  page.keys.any = () => new Promise(() => undefined);
+  const first = page.read();
+  await settle();
+  expect([page.paths(), page.storage.map(({ ms }) => ms)]).toEqual([[], [STORAGE_MS]]);
+  page.storage[0]?.run();
+  expect([await first, await page.read()]).toEqual([IN, IN]);
+  expect(page.storage).toHaveLength(1);
 });

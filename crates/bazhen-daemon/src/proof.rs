@@ -176,6 +176,12 @@ mod tests {
         check(proofs()["made"][name]["proof"].as_str().unwrap(), PASS)
     }
 
+    /// A proof signed after `edit` changed its header or its claims, for a pass.
+    fn signed_where(edit: impl FnOnce(&mut Value, &mut Value)) -> Result<Proof, Refused> {
+        let browser = crate::testing::Browser::try_new().unwrap();
+        check(&browser.proof_where(PASS, "nonce", edit).unwrap(), PASS)
+    }
+
     #[test]
     fn takes_the_proofs_of_three_browsers_each_for_its_own_request() {
         let all = proofs();
@@ -223,6 +229,13 @@ mod tests {
         ] {
             assert_eq!(made(name), Err(Refused::AnotherKind), "{name}");
         }
+        for (member, says) in [("kty", "OKP"), ("crv", "secp256k1")] {
+            assert_eq!(
+                signed_where(|header, _| header["jwk"][member] = says.into()),
+                Err(Refused::AnotherKind),
+                "{member}"
+            );
+        }
     }
 
     #[test]
@@ -235,6 +248,8 @@ mod tests {
     fn refuses_a_proof_that_leaves_out_what_the_standard_asks_for() {
         assert_eq!(made("no jti"), Err(Refused::Malformed));
         assert_eq!(made("no iat"), Err(Refused::Malformed));
+        let empty = signed_where(|_, claims| claims["jti"] = "".into());
+        assert_eq!(empty, Err(Refused::Malformed));
     }
 
     #[test]

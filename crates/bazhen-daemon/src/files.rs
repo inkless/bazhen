@@ -421,6 +421,13 @@ mod tests {
         let state = format!("/v1/state?ticket={ticket}");
         let state = ask_with(&router, "GET", &state, &[("via", "1.1 proxy")]);
         assert_eq!(state.status, 401);
+        let upgrade = [
+            ("via", "1.1 proxy"),
+            ("connection", "Upgrade"),
+            ("upgrade", "websocket"),
+        ];
+        let address = format!("/v1/files/a%20b.md?ticket={ticket}");
+        assert_eq!(ask_with(&router, "GET", &address, &upgrade).status, 401);
         assert_eq!(ask(&router, "POST", "/v1/files/../secret.txt").status, 404);
     }
 
