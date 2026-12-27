@@ -2,7 +2,17 @@ import { Button } from "@bazhen/web-ui/Button.tsx";
 import { ErrorState } from "@bazhen/web-ui/ErrorState.tsx";
 import { Icon } from "@bazhen/web-ui/Icon.tsx";
 import { Sheet } from "@bazhen/web-ui/Sheet.tsx";
-import { Fragment, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Fragment,
+  type ReactNode,
+  use,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { DestinationContext } from "../../shell/addresses.ts";
 import { RouteLink } from "../../shell/router.tsx";
 import { ScrollPane } from "../../shell/ScrollPane.tsx";
 import {
@@ -80,9 +90,10 @@ export function Reader(props: ReaderProps) {
   const named = JSON.stringify(list.files.map((one) => [placeOf(one), one.kept]));
   const { has, routeTo } = useMemo(() => linksOf(JSON.parse(named), list.more), [named, list.more]);
   const mayBe = useCallback((to: string) => routeTo(to) !== undefined, [routeTo]);
+  const destinationOf = use(DestinationContext);
   const frame = useMemo(
-    () => (isFramed ? marked(text, place, mayBe, routeTo) : undefined),
-    [isFramed, text, place, mayBe, routeTo],
+    () => (isFramed ? marked(text, place, mayBe, routeTo, destinationOf) : undefined),
+    [isFramed, text, place, mayBe, routeTo, destinationOf],
   );
   const wanted = useMemo(
     () => frame?.wanted ?? (page === undefined ? NO_PICTURES : picturesOf(page, place)),

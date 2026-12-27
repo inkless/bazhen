@@ -255,6 +255,20 @@ or Option-drag on a Mac, where xterm.js ignores Shift; Option-click then sends n
 text is selected, the program isn't told of the pointer's moves, as xterm.js would clear the
 selection for each.
 
+A click on a link in a terminal opens it, with no question: one a program marked (OSC 8), or an
+http(s) address printed as plain text (`apps/web/src/terminal/links.ts`). Marks don't outlast a
+reload, as the holder keeps none, so an address is found again in the text
+(`apps/web/src/terminal/find-links.ts`), whole where the terminal or the program broke it over rows,
+and without the full stop, quote or bracket after it. In a program that asked for the mouse a plain
+click is the program's; Ctrl+click opens the link, or Cmd+click on a Mac, and the program isn't sent
+it, as Claude Code would open the address too, on Bazhen's computer. A tap opens a link in either,
+as a finger has no Ctrl. A drag, a double click, Shift, Alt and the other buttons open nothing. The
+text of a marked link can say another address than its own, so while the mouse is on one its address
+stands at the screen's foot, or over its top for a link low on it, with its site always whole, as
+does the click that opens any link where a program has the mouse. A finger can't be over a link
+before it taps it: a tap on one whose text isn't its address says the address first, with a button
+that opens it. Where an address may lead is the app's to say (`docs/app-architecture.md` §7).
+
 On a touch screen nothing can be selected in the terminal itself. Copy text, in the key bar while the
 soft keyboard is down, opens its text as it was at the press in a sheet, as the page's own text
 (`apps/web/src/terminal/buffer-text.ts`): rows the terminal wrapped are one line again, and a

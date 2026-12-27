@@ -75,6 +75,7 @@ export function fakeStores(
   const unpaireds = new Set<() => void>();
   const paireds = new Set<() => void>();
   const builds = new Set<(another: boolean) => void>();
+  const serveds = new Set<(address: string) => void>();
   let keys = 0;
   const client: Client = {
     get: (path, schema, options) => {
@@ -123,6 +124,7 @@ export function fakeStores(
     onUnpaired: listen(unpaireds),
     onPaired: listen(paireds),
     onAnotherBuild: listen(builds),
+    onServed: listen(serveds),
     checkPairing: () => undefined,
     tryNow: () => {
       tried.count += 1;
@@ -220,6 +222,10 @@ export function fakeStores(
     /** The daemon's health answers, from `another` build than the page's or its own, as the client tells. */
     anotherBuild: (another: boolean) => {
       for (const listener of builds) listener(another);
+    },
+    /** The daemon's health says where it serves the app, as the client tells. */
+    served: (address: string) => {
+      for (const listener of serveds) listener(address);
     },
     /** Sends `ops` for `sub`'s latest open. */
     changes: (sub: number, ops: ViewOp[]) =>

@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
 import { readKeyLog } from "../support/key-log.ts";
 import { workDir } from "./env.ts";
-import { appPage, expect, post, screen } from "./page.ts";
+import { appPage, expect, post, screen, terminalGrid, viewportTop } from "./page.ts";
 
 // A shell's page of the web app, for the suites that drive a terminal on one.
 
@@ -86,4 +86,18 @@ export async function probe(page: Page, ...options: string[]) {
     /** What the program received after `mark`, as hex. */
     received: (mark: number) => all().slice(mark),
   };
+}
+
+/** Moves the mouse to the start of a cell of the terminal, `row` counted in its buffer. */
+export async function toCell(page: Page, id: string, col: number, row: number) {
+  const box = await page.locator(".terminal-well").locator(".xterm-screen").boundingBox();
+  const [cols = 0, rowCount = 0] = String(await terminalGrid(page, id))
+    .split("x")
+    .map(Number);
+  const y = row - (await viewportTop(page, id));
+  await page.mouse.move(
+    (box?.x ?? 0) + (col * (box?.width ?? 0)) / cols + 1,
+    (box?.y ?? 0) + ((y + 0.5) * (box?.height ?? 0)) / rowCount,
+    { steps: 5 },
+  );
 }

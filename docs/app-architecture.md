@@ -414,6 +414,17 @@ project shown only as the list can't be read. The Tasks screen starts in it, unt
 there; that pick is kept for the page's life (`screens/tasks/choices.tsx`), not on the device. Ended
 agents aren't narrowed by it.
 
+**Addresses in what others wrote.** A terminal's program and a note's writer can print any address, so
+one place says where each leads (`destinationOf`, `shell/addresses.ts`): to a page of this Bazhen,
+which opens in place as a link of the app does, or out of the app, by the host's `openExternal`, to a
+tab of its own or the person's browser. Bazhen's own are those at the page's origin or at the address
+the daemon serves the app at on its own computer, which its health tells the page: through a tunnel an
+agent there still prints that one. 127.0.0.1, localhost and [::1] are one computer's names for itself.
+A file at `/v1/files/` opens outside. Nothing else opens: no other scheme, no address with a user's
+name in it, which can pass for another site's, and none of Bazhen's own that is no page, which the
+desktop app would open in the app's place. `terminal/` takes the answer through `LeadsContext`, knowing
+no route.
+
 **The notebook's files.** Each file of the notebook has one page, at its path there, whichever task or
 agent it is of: `NotebookFileScreen.tsx`, in the centre, with the files of its folder beside it. The
 daemon says which folder that is (`GET /v1/notebook/*path`), so the page knows no folder's name. A task's
@@ -426,15 +437,16 @@ in its folder's current list, at the address the list gives, and reads at most 1
 whatever its name, and is drawn from a blob of that type (`Picture.tsx`), if it has no more than 50
 million pixels and, where less motion is asked for, at its first frame alone. Markdown is read by
 `marked`'s lexer alone and drawn as the app's own elements (`Markdown.tsx`): HTML in it shows as it
-is written, and only an http(s) address, a file of the notebook or a heading of the page is a
-link. HTML is drawn in a sandboxed frame that runs no script, from its text (`framed.ts`): what could
-load or open an address is taken out of it first, and a policy of ours in front lets only its own
-styles and written-in pictures show, so a link out of it is plain words unless the app gives it an
-address. A link to a site has the browser open a tab of its own, the one thing the frame's sandbox
-allows, with no hold on the app's page and no word of it; the desktop app gives it to the person's
-browser. One to the app's own origin is no site and stays plain words, as the desktop app would open
-it in its window. One to a place in the page goes there, and opened in a tab of its own
-shows nothing of the file. A button shows the file as its text. `index.html`'s own
+is written, and only an http(s) address, a page of the app, a file of the notebook or a heading of
+the page is a link. HTML is drawn in a sandboxed frame that runs no script, from its text
+(`framed.ts`): what could load or open an address is taken out of it first, and a policy of ours in
+front lets only its own styles and written-in pictures show, so a link out of it is plain words
+unless the app gives it an address. A link to a site has the browser open a tab of its own, the one
+thing the frame's sandbox allows, with no hold on the app's page and no word of it; the desktop app
+gives it to the person's browser. A whole address of this Bazhen opens its page in place, as a link
+to a file does, and one of its own that is no page stays plain words. One to a place in the page
+goes there, and opened in a tab of its own shows nothing of the file. A button shows the file as its
+text. `index.html`'s own
 `frame-src 'none'` holds a frame to what the app writes in it, and is also how a link to another file
 of the notebook opens, as a frame with no script can't tell of a click: the app gives the link that
 file's page as its address, the browser blocks the frame's way there and reports it to the app, and

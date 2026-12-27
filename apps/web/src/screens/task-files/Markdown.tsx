@@ -1,10 +1,11 @@
 import { Icon } from "@bazhen/web-ui/Icon.tsx";
 import type { MarkedToken, Token, Tokens } from "marked";
 import { Fragment, type ReactNode, createElement, memo, use } from "react";
+import { DestinationContext } from "../../shell/addresses.ts";
 import { RouteLink } from "../../shell/router.tsx";
 import type { Route } from "../../shell/routes.ts";
 import { unescaped } from "../../subjects/task-files.ts";
-import { LONGEST_LINK, outsideLink, pathFrom } from "./files.ts";
+import { LONGEST_LINK, pathFrom } from "./files.ts";
 import { type Page, withCharacters, wordsOf } from "./page.ts";
 import { Drawn } from "./Picture.tsx";
 import { type InPage, PicturesContext } from "./pictures.ts";
@@ -39,7 +40,8 @@ type Drawing = Parts & { readonly depth: number };
 /**
  * A page of Markdown, drawn as elements of the app's own and never from HTML: what is written as
  * HTML shows as it is written. A picture shows once `PicturesContext` has it, and no other is
- * loaded. A link leads to an http(s) address, a file or a heading of the page, or is only words.
+ * loaded. A link leads to a page of the app, an http(s) address, a file or a heading of the page, or is
+ * only words.
  */
 export const Markdown = memo((props: MarkdownProps) => (
   <div className="md">{props.page.blocks.map((token, i) => draw(token, i, props, 0))}</div>
@@ -240,14 +242,16 @@ function Picture({ token, ...props }: Drawing & { token: Tokens.Image }) {
 }
 
 function Link({ token, ...props }: Drawing & { token: Tokens.Link }) {
+  const destinationOf = use(DestinationContext);
   const { page, onHeading, depth } = props;
   const words = within(token.tokens, { ...props, isWithinLink: true }, depth);
   if (token.href.length > LONGEST_LINK) return words;
   const href = withCharacters(token.href);
-  const outside = outsideLink(href);
-  if (outside !== undefined) {
+  const to = destinationOf(href);
+  if (to !== null) {
+    if ("route" in to) return <RouteLink to={to.route}>{words}</RouteLink>;
     return (
-      <a href={outside} target="_blank" rel="noopener noreferrer">
+      <a href={to.outside} target="_blank" rel="noopener noreferrer">
         {words}
       </a>
     );

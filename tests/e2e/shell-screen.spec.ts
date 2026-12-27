@@ -24,6 +24,7 @@ import {
   run,
   shell,
   size,
+  toCell,
 } from "./shell-page.ts";
 import { routeStreams } from "./streams.ts";
 
@@ -287,20 +288,6 @@ test("the first key typed in a shell another view drives takes it over at once, 
   expect(program.received(since)).toBe(hex("\x1b[Ixy"));
   expect(sent().filter((type) => type === "engage")).toHaveLength(1);
 });
-
-/** Moves the mouse to the start of a cell of the terminal, `row` counted in its buffer. */
-async function toCell(page: Page, id: string, col: number, row: number) {
-  const box = await well(page).locator(".xterm-screen").boundingBox();
-  const [cols = 0, rowCount = 0] = String(await terminalGrid(page, id))
-    .split("x")
-    .map(Number);
-  const y = row - (await viewportTop(page, id));
-  await page.mouse.move(
-    (box?.x ?? 0) + (col * (box?.width ?? 0)) / cols + 1,
-    (box?.y ?? 0) + ((y + 0.5) * (box?.height ?? 0)) / rowCount,
-    { steps: 5 },
-  );
-}
 
 /** What a copy in the terminal gives: its selected text. */
 const selectedText = (page: Page) =>

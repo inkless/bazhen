@@ -202,6 +202,45 @@
   bottom: var(--space-12);
 }
 
+/* At the foot, as a browser says it, or over the top for a link at the foot. */
+[data-terminal] .terminal-link {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-12);
+  box-sizing: border-box;
+  max-height: calc(100% - 2 * var(--space-12));
+  margin-inline: 0;
+  overflow: hidden;
+}
+
+[data-terminal] .terminal-link:not([data-low]) {
+  top: auto;
+  bottom: var(--space-12);
+}
+
+/* The mouse goes on to what is under it. */
+[data-terminal] .terminal-link:not(:has(.button)) {
+  pointer-events: none;
+}
+
+/* Auto margins, not the box's alignment, centre it: in a low terminal it then loses its end alone,
+   never its start, which says whose the address is. */
+[data-terminal] .terminal-link > p {
+  min-width: 0;
+  margin: auto 0;
+}
+
+[data-terminal] .terminal-link > .button {
+  align-self: center;
+}
+
+[data-terminal] :is(.terminal-link, .terminal-uncopied) > .button {
+  flex: none;
+  border-color: var(--color-terminal-line);
+  background: var(--color-terminal-head);
+  color: var(--color-terminal-text);
+}
+
 [data-terminal] .terminal-uncopied {
   display: flex;
   align-items: center;
@@ -211,13 +250,6 @@
 [data-terminal] .terminal-uncopied > p {
   min-width: 0;
   margin: 0;
-}
-
-[data-terminal] .terminal-uncopied > .button {
-  flex: none;
-  border-color: var(--color-terminal-line);
-  background: var(--color-terminal-head);
-  color: var(--color-terminal-text);
 }
 
 [data-terminal] .terminal-live {

@@ -9,7 +9,7 @@ export interface Notified {
 
 /**
  * A host with no browser behind it, for the tests and stories of what asks one: it records what it
- * is asked to show, to copy and to keep, and a test sets whether the page is shown and what the
+ * is asked to show, to copy, to open and to keep, and a test sets whether the page is shown and what the
  * person allowed.
  */
 export function fakeHost(
@@ -19,6 +19,7 @@ export function fakeHost(
   const notified: Notified[] = [];
   const badges: number[] = [];
   const copied: (string | Promise<string>)[] = [];
+  const opened: string[] = [];
   const stored = new Map<string, string>();
   const page = { shown: true, permission, asked: 0 };
   const onShown = new Set<() => void>();
@@ -55,12 +56,14 @@ export function fakeHost(
     badge: (count) => {
       badges.push(count);
     },
-    openExternal: () => undefined,
+    openExternal: (url) => {
+      opened.push(url);
+    },
     copy: (text) => {
       copied.push(text);
       return Promise.resolve();
     },
     download: () => undefined,
   };
-  return { host, notified, badges, copied, stored, page, show };
+  return { host, notified, badges, copied, opened, stored, page, show };
 }

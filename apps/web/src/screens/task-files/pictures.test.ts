@@ -2,6 +2,7 @@
 import { act, createElement } from "react";
 import { type Root, createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { destinationOf } from "../../shell/addresses.ts";
 import { fakeSubjects } from "../../subjects/subjects.fixture.ts";
 import type { FolderFile } from "../../subjects/task-files.ts";
 import { readMarkdown } from "./page.ts";
@@ -247,22 +248,28 @@ describe("a page for a frame", () => {
     expect(srcs(html)).toEqual([["data:image/png;base64,AA==", null]]);
   });
 
-  it("has links to sites, but none to the app itself, which isn't one", () => {
+  it("has a link to a site, and to a page of the app by its whole address, which opens in place", () => {
     const { origin } = window.location;
     const hrefs = [
       "https://a.example/b c",
-      `${origin}/settings`,
-      `${origin.toUpperCase()}/v1/tasks`,
+      `${origin.toUpperCase()}/settings#keys`,
+      `${origin}/v1/files/x`,
+      `${origin}/v1/tasks`,
+      "/settings",
       "//a.example",
       "ftp://a.example",
       `https://a.example/${"x".repeat(2048)}`,
     ];
     const text = hrefs.map((href) => `<a href="${href}">x</a>`).join("");
-    const page = made(marked(text, "x.html", has));
+    const to = (address: string) => destinationOf(address, { origin, served: null });
+    const page = made(marked(text, "x.html", has, undefined, to));
     const links = new DOMParser().parseFromString(page.html, "text/html").querySelectorAll("a");
-    expect([...links].map((link) => link.getAttribute("href"))).toEqual([
-      "https://a.example/b%20c",
-      ...hrefs.slice(1).map(() => null),
+    expect([...links].map((a) => [a.getAttribute("href"), a.matches("[target=_blank]")])).toEqual([
+      ["https://a.example/b%20c", true],
+      [`${origin}/settings`, false],
+      [`${origin}/v1/files/x`, true],
+      ...hrefs.slice(3).map(() => [null, false]),
     ]);
+    expect([...page.links]).toEqual([[`${origin}/settings`, { name: "settings" }]]);
   });
 });

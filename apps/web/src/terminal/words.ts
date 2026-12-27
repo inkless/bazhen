@@ -1,6 +1,7 @@
 import type { BufferText } from "./buffer-text.ts";
 import { type Uncopied, beginning } from "./clipboard-write.ts";
 import type { Follow } from "./follow.ts";
+import type { LinkShown } from "./links.ts";
 import type { Sight } from "./sight.ts";
 import type { GridSize, StreamStatus } from "../client/terminal-stream.ts";
 
@@ -72,6 +73,27 @@ export function uncopiedWords(uncopied: Uncopied): string {
   return uncopied.canCopy
     ? `Not copied yet: ${text}`
     : `Not copied, as this page can't use the clipboard: ${text}`;
+}
+
+/** What opens each link that isn't opened by a plain click, or by the button beside its address. */
+const OPENS_BY = {
+  click: "",
+  button: "",
+  ctrl: "Ctrl+click opens ",
+  cmd: "⌘-click opens ",
+} as const;
+
+/** How much of an address is said after its site, in characters. */
+const MOST_AFTER_SITE = 120;
+
+/**
+ * What is said of a link before it is opened: its address, whose site is always whole, as its start
+ * alone can pass for another's.
+ */
+export function linkWords({ address, by }: LinkShown): string {
+  const most = new URL(address).origin.length + MOST_AFTER_SITE;
+  const said = address.length > most ? `${address.slice(0, most)}…` : address;
+  return `${OPENS_BY[by]}${said}`;
 }
 
 /** What the sheet with a terminal's text says of what isn't in it, or null when it all is. */

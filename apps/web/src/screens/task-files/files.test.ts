@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { kindOf, outsideLink, pathFrom, sizeOf } from "./files.ts";
+import { kindOf, pathFrom, sizeOf } from "./files.ts";
 
 describe("a task's file", () => {
   it("is of the kind its name ends in, and only Markdown and HTML are drawn", () => {
@@ -55,26 +55,5 @@ describe("a link in a file", () => {
     expect(
       ["../../../out.md", "/etc/passwd", "//host/x", "file:///etc/passwd", "#h", ""].map(from),
     ).toEqual(Array.from({ length: 6 }, () => undefined));
-  });
-
-  it("opens outside the app only over http or https, whatever its scheme is written like", () => {
-    expect(["http://a.b", "HTTPS://A.b/c d"].map(outsideLink)).toEqual([
-      "http://a.b/",
-      "https://a.b/c%20d",
-    ]);
-    expect(
-      [
-        "javascript:alert(1)",
-        " JaVaScRiPt:alert(1)",
-        "java\nscript:alert(1)",
-        "data:text/html,<script>alert(1)</script>",
-        "vbscript:x",
-        "file:///etc/passwd",
-        "blob:http://a.b/c",
-        "mailto:a@b.c",
-        "//a.b/c",
-        "a.b/c",
-      ].map(outsideLink),
-    ).toEqual(Array.from({ length: 10 }, () => undefined));
   });
 });

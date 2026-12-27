@@ -530,6 +530,26 @@ describe("createClient's build check", () => {
   });
 });
 
+describe("createClient's word of where the daemon serves the app", () => {
+  it("is given each time its health says it, and not where it doesn't", async () => {
+    let health = healthOf(PAGE);
+    const fake = fakePage(() => health);
+    const client = createClient(fake.env);
+    const told: string[] = [];
+    client.onServed((address) => told.push(address));
+    client.start();
+    fake.last().events.open();
+    await settle();
+    expect(told).toEqual([]);
+    health = healthOf(PAGE, "http://127.0.0.1:7900");
+    fake.last().events.close(AWAY);
+    fake.advance(FIRST_RETRY_MS);
+    fake.last().events.open();
+    await settle();
+    expect(told).toEqual(["http://127.0.0.1:7900"]);
+  });
+});
+
 describe("createClient's views socket", () => {
   it("sends visibility on open, then open and close frames, and nothing while down", () => {
     const fake = fakePage();

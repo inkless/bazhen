@@ -117,6 +117,18 @@ describe("Markdown", () => {
     expect([first?.target, first?.rel]).toEqual(["_blank", "noopener noreferrer"]);
   });
 
+  it("goes in place to a page of this Bazhen that a whole address names", () => {
+    const { origin } = window.location;
+    const { element, links } = drawn(
+      `[page](${origin}/tasks/LK-1) [file](${origin}/v1/files/a.html) [none](${origin}/v1/state)`,
+    );
+    expect(links()).toEqual([
+      ["page", "/tasks/LK-1"],
+      ["file", `${origin}/v1/files/a.html`],
+    ]);
+    expect([...element.querySelectorAll("a")].map(({ target }) => target)).toEqual(["", "_blank"]);
+  });
+
   it("makes no link of an address too long to use again and again", () => {
     const { links, element } = drawn(`[a](${at(2048)}) [b](${at(2049)}) ![](${at(9999)})`);
     expect(links()).toEqual([["a", at(2048)]]);

@@ -5,6 +5,7 @@ import {
   drivenWords,
   followWords,
   gridWords,
+  linkWords,
   liveWords,
   takenWords,
   uncopiedWords,
@@ -119,6 +120,17 @@ describe("the grid's size in the status row", () => {
       "46×31 · scaled, follows the cursor",
       "46×31 · scaled",
     ]);
+  });
+});
+
+describe("what is said of a link", () => {
+  it("names its site whole, and cuts only what comes after it, however long either is", () => {
+    const site = `https://${"account.bank.example.".repeat(10)}site.example`;
+    const said = linkWords({ address: `${site}/${"x".repeat(900)}`, by: "ctrl", isLow: false });
+    expect(said).toMatch(new RegExp(`^Ctrl\\+click opens ${site}/x+…$`));
+    expect(said.length).toBeLessThan(site.length + 200);
+    const short = `${site}/page?a=1#b`;
+    expect(linkWords({ address: short, by: "click", isLow: false })).toBe(short);
   });
 });
 

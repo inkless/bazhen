@@ -4,6 +4,7 @@ import type { GridSize, StreamEnv, StreamStatus } from "../client/terminal-strea
 import type { Copy, Uncopied } from "./clipboard-write.ts";
 import { FOLLOWING, type Follow } from "./follow.ts";
 import type { KeyMap } from "./keymap.ts";
+import type { LeadOf, LinkShown } from "./links.ts";
 import { type Recent, holdRecent } from "./recent.ts";
 import { type Session, openSession } from "./session.ts";
 import type { TerminalSettings } from "./settings.ts";
@@ -20,6 +21,8 @@ export interface ViewState {
   readonly ctrl: boolean;
   /** What a program copied that didn't reach the clipboard. */
   readonly uncopied: Uncopied | null;
+  /** What there is to say of a link before it is opened. */
+  readonly link: LinkShown | null;
 }
 
 export const OPENING: ViewState = {
@@ -30,6 +33,7 @@ export const OPENING: ViewState = {
   sight: WHOLE,
   ctrl: false,
   uncopied: null,
+  link: null,
 };
 
 export interface Look {
@@ -41,6 +45,7 @@ export interface Look {
   readonly holdsToPaste: boolean;
   /** Puts a text in the device's clipboard; null where the page has none. */
   readonly copy: Copy | null;
+  readonly leadOf: LeadOf;
 }
 
 /** What to show, and how. */
@@ -111,6 +116,7 @@ function openView(
           guardsClose,
           holdsToPaste: now.holdsToPaste,
           copy: () => now.copy,
+          leadOf: (address) => now.leadOf(address),
         },
         {
           status(status) {
@@ -123,6 +129,7 @@ function openView(
           sight: (sight) => change({ sight }),
           ctrl: (ctrl) => change({ ctrl }),
           uncopied: (uncopied) => change({ uncopied }),
+          link: (link) => change({ link }),
         },
       );
     };
