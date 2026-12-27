@@ -6,6 +6,7 @@
 //! HTTP stack, and so its reading of what opencode answers can be fuzzed.
 
 mod api;
+mod models;
 mod plan;
 mod server;
 mod session;
@@ -16,7 +17,7 @@ use std::io;
 use std::process::{Command, ExitStatus};
 
 pub use api::{ApiError, answer};
-pub use plan::{Effect, Plan, Rule};
+pub use plan::{Effect, Model, Plan, Rule};
 use server::Server;
 pub use server::address_in;
 pub use version::fits;
@@ -48,6 +49,10 @@ pub enum StartError {
     /// The session holds rules where none were asked for, so it isn't the person's own settings
     /// that stand.
     Unasked,
+    /// opencode's command that lists its models failed.
+    NoModels,
+    /// opencode doesn't list the model it was to start on.
+    NoModel(Model),
     /// The session doesn't hold the rules it was given, so what it may do unasked isn't known.
     Rules,
 }
@@ -81,6 +86,11 @@ impl fmt::Display for StartError {
                 "this opencode session has permission rules it was not given here, so it was not \
                  started",
             ),
+            Self::NoModels => f.write_str("opencode did not list its models"),
+            Self::NoModel(model) => write!(
+                f,
+                "opencode has no model {model}; `opencode models` lists those it has"
+            ),
             Self::Rules => f.write_str(
                 "opencode did not keep the permission rules it was given, so it was not started",
             ),
@@ -102,6 +112,8 @@ impl std::error::Error for StartError {
             | Self::Taken(_)
             | Self::Folder { .. }
             | Self::Unasked
+            | Self::NoModels
+            | Self::NoModel(_)
             | Self::Rules => None,
         }
     }
@@ -123,6 +135,7 @@ pub fn run(plan: &Plan, tell: &mut dyn FnMut(&str)) -> Result<ExitStatus, StartE
     let server = Server::start(plan, tell)?;
     let api = server.api();
     version::check(&api)?;
+    models::check(plan, &server)?;
     session::open(&api, plan)?;
     server
         .with_password(Command::new(&plan.program))

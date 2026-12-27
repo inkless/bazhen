@@ -80,6 +80,14 @@ impl Api {
         self.ask("POST", path, body.to_string().as_bytes())
     }
 
+    pub(crate) fn put(&self, path: &str, body: &Value) -> Result<Value, ApiError> {
+        self.ask("PUT", path, body.to_string().as_bytes())
+    }
+
+    pub(crate) fn patch(&self, path: &str, body: &Value) -> Result<Value, ApiError> {
+        self.ask("PATCH", path, body.to_string().as_bytes())
+    }
+
     fn ask(&self, method: &str, path: &str, body: &[u8]) -> Result<Value, ApiError> {
         let response = self.exchange(method, path, body).map_err(ApiError::Io)?;
         answer(path, &response)

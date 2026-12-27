@@ -21,6 +21,37 @@ pub struct Plan {
     pub title: String,
     /// What the session may do unasked; none, and the person's own settings stand.
     pub rules: Option<Vec<Rule>>,
+    /// The model a new session is on; none, and the person's own setting stands.
+    pub model: Option<Model>,
+    /// Which of opencode's own agents a new session is on; none, and the person's own setting
+    /// stands.
+    pub agent: Option<String>,
+    /// What the session is told beside opencode's own instructions; none, and it keeps what it has.
+    pub instructions: Option<String>,
+}
+
+/// A model as opencode names it, `<provider>/<id>`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Model {
+    pub provider: String,
+    pub id: String,
+}
+
+impl Model {
+    /// The model `name` names: its provider ends at the first slash. None where either is empty.
+    pub fn parse(name: &str) -> Option<Self> {
+        let (provider, id) = name.split_once('/')?;
+        (!provider.is_empty() && !id.is_empty()).then(|| Self {
+            provider: provider.to_owned(),
+            id: id.to_owned(),
+        })
+    }
+}
+
+impl fmt::Display for Model {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}/{}", self.provider, self.id)
+    }
 }
 
 /// One of a session's permission rules. The last that matches a request decides it.
@@ -39,7 +70,7 @@ pub enum Effect {
     Deny,
 }
 
-/// A title is a person's text: it shows only its length.
+/// A title and instructions are a person's text: they show only their length.
 impl fmt::Debug for Plan {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Plan")
@@ -49,6 +80,24 @@ impl fmt::Debug for Plan {
             .field("resume", &self.resume)
             .field("title", &self.title.len())
             .field("rules", &self.rules)
+            .field("model", &self.model)
+            .field("agent", &self.agent)
+            .field("instructions", &self.instructions.as_ref().map(String::len))
             .finish()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn splits_a_models_name_at_its_first_slash_and_takes_none_without_both_halves() {
+        let read = |name| Model::parse(name).map(|model| (model.provider, model.id));
+        let pair = |provider: &str, id: &str| Some((provider.to_owned(), id.to_owned()));
+        assert_eq!(read("fake/two/large"), pair("fake", "two/large"));
+        for name in ["fake", "/two", "fake/", ""] {
+            assert_eq!(read(name), None, "{name}");
+        }
     }
 }

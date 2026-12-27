@@ -315,6 +315,9 @@ mod tests {
                 resume: false,
                 title: String::new(),
                 rules: None,
+                model: None,
+                agent: None,
+                instructions: None,
             }
         }
     }

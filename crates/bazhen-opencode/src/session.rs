@@ -7,8 +7,12 @@ use serde_json::{Value, json};
 use crate::api::{Api, ApiError};
 use crate::{Plan, StartError};
 
-/// Makes the plan's session, or finds the one it goes on with, and checks that it is in the
-/// folder this runs in and holds the plan's rules, or none where the plan has none.
+/// The name Bazhen's own entry among a session's instructions goes by.
+const ENTRY: &str = "bazhen";
+
+/// Makes the plan's session, or finds the one it goes on with, and gives it the plan's rules and
+/// instructions. It must be in the folder this runs in and hold those rules, or none where the plan
+/// has none.
 pub(crate) fn open(api: &Api, plan: &Plan) -> Result<(), StartError> {
     let cwd = std::env::current_dir().map_err(|e| ApiError::Failed(e.to_string()))?;
     let path = format!("/api/session/{}", plan.session);
@@ -27,13 +31,23 @@ pub(crate) fn open(api: &Api, plan: &Plan) -> Result<(), StartError> {
         if let (Some(rules), Some(fields)) = (&plan.rules, session.as_object_mut()) {
             fields.insert("permissions".to_owned(), json!(rules));
         }
+        if let (Some(model), Some(fields)) = (&plan.model, session.as_object_mut()) {
+            let model = json!({ "providerID": model.provider, "id": model.id });
+            fields.insert("model".to_owned(), model);
+        }
+        if let (Some(agent), Some(fields)) = (&plan.agent, session.as_object_mut()) {
+            fields.insert("agent".to_owned(), json!(agent));
+        }
         api.post("/api/session", &session)?;
     }
-    let read = api.get(&path).map_err(|error| match error {
-        ApiError::Status { status: 404, .. } => StartError::NoSession(plan.session.clone()),
-        other => other.into(),
-    })?;
-    let folder = read
+    let read = || {
+        api.get(&path).map_err(|error| match error {
+            ApiError::Status { status: 404, .. } => StartError::NoSession(plan.session.clone()),
+            other => other.into(),
+        })
+    };
+    let mut session = read()?;
+    let folder = session
         .pointer("/data/location/directory")
         .and_then(Value::as_str);
     if !folder.is_some_and(|folder| same(Path::new(folder), &cwd)) {
@@ -42,12 +56,25 @@ pub(crate) fn open(api: &Api, plan: &Plan) -> Result<(), StartError> {
             here: cwd.display().to_string(),
         });
     }
-    let held = read.pointer("/data/permissions");
-    match &plan.rules {
-        Some(rules) if held != Some(&json!(rules)) => Err(StartError::Rules),
-        None if !unruled(held) => Err(StartError::Unasked),
-        _ => Ok(()),
+    if let (true, Some(rules)) = (plan.resume, &plan.rules) {
+        // They may have changed since the session was made.
+        api.patch(&path, &json!({ "permissions": rules }))?;
+        session = read()?;
     }
+    let held = session.pointer("/data/permissions");
+    match &plan.rules {
+        Some(rules) if held != Some(&json!(rules)) => return Err(StartError::Rules),
+        None if !unruled(held) => return Err(StartError::Unasked),
+        _ => {}
+    }
+    if let Some(instructions) = &plan.instructions {
+        let entry = format!(
+            "/api/experimental/session/{}/instructions/entries/{ENTRY}",
+            plan.session
+        );
+        api.put(&entry, &json!({ "value": instructions }))?;
+    }
+    Ok(())
 }
 
 /// Whether both name one folder, by whatever links.

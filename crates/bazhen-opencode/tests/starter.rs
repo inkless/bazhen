@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use bazhen_opencode::{Effect, Plan, Rule, StartError};
+use bazhen_opencode::{Effect, Model, Plan, Rule, StartError};
 use serde_json::{Map, Value, json};
 
 const STAND_IN: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/stand-in.sh");
@@ -82,6 +82,9 @@ impl Scene {
                 resource: "*".to_owned(),
                 effect: Effect::Ask,
             }]),
+            model: None,
+            agent: None,
+            instructions: None,
         }
     }
 
@@ -130,12 +133,33 @@ fn answer(stream: &TcpStream, sessions: &Sessions, says: &Says) -> Res<()> {
             held.insert(id.to_owned(), json!(made));
             ("200 OK", json!({ "data": made }))
         }
-        other => match other.rsplit('/').next().and_then(|id| held.get(id)) {
-            Some(session) => ("200 OK", json!({ "data": session })),
-            None => ("404 Not Found", json!({})),
-        },
+        other => {
+            let mut parts = other.split('/').skip_while(|part| *part != "session");
+            let session = parts.nth(1).and_then(|id| held.get_mut(id));
+            match (
+                session.and_then(Value::as_object_mut),
+                first.split(' ').next(),
+            ) {
+                (None, _) => ("404 Not Found", json!({})),
+                (Some(session), Some("PATCH")) => {
+                    let given: Map<String, Value> = serde_json::from_slice(&body)?;
+                    session.extend(given);
+                    ("204 No Content", Value::Null)
+                }
+                (Some(session), Some("PUT")) => {
+                    let given: Value = serde_json::from_slice(&body)?;
+                    session.insert(parts.collect::<Vec<_>>().join("/"), given);
+                    ("204 No Content", Value::Null)
+                }
+                (Some(session), _) => ("200 OK", json!({ "data": session })),
+            }
+        }
     };
-    let said = said.to_string();
+    let said = if said.is_null() {
+        String::new()
+    } else {
+        said.to_string()
+    };
     let length = said.len();
     let mut to = stream;
     write!(
@@ -321,7 +345,7 @@ fn shows_no_session_of_another_folder_and_names_both() -> Res<()> {
         let session = json!({
             "id": "ses_one",
             "location": { "directory": folder },
-            "permissions": resumed.rules,
+            "permissions": [],
         });
         scene
             .sessions
@@ -330,6 +354,7 @@ fn shows_no_session_of_another_folder_and_names_both() -> Res<()> {
             .insert("ses_one".to_owned(), session);
     };
     is_in(&scene.dir);
+    let before = scene.sessions();
     let refused = run(&resumed).err().ok_or("it started")?;
     assert_eq!(
         refused.to_string(),
@@ -340,10 +365,96 @@ fn shows_no_session_of_another_folder_and_names_both() -> Res<()> {
         )
     );
     assert_eq!(scene.wrote("shown"), None);
+    assert_eq!(scene.sessions(), before, "it was changed all the same");
     // By a link it is the same folder.
     let link = scene.dir.join("link");
     symlink(&here, &link)?;
     is_in(&link);
     run(&resumed)?;
+    Ok(())
+}
+
+#[test]
+fn makes_the_session_on_the_model_and_agent_named_and_tells_it_its_instructions() -> Res<()> {
+    let scene = Scene::new("named", AS_ASKED)?;
+    let named = Plan {
+        model: Model::parse("fake/two/large"),
+        agent: Some("plan".to_owned()),
+        instructions: Some("what Bazhen says".to_owned()),
+        ..scene.plan("ses_named")
+    };
+    run(&named)?;
+    let made = scene.sessions().remove("ses_named").ok_or("no session")?;
+    assert_eq!(
+        [
+            &made["model"],
+            &made["agent"],
+            &made["instructions/entries/bazhen"]
+        ],
+        [
+            &json!({ "providerID": "fake", "id": "two/large" }),
+            &json!("plan"),
+            &json!({ "value": "what Bazhen says" }),
+        ]
+    );
+    assert_eq!(
+        scene.wrote("listed").as_deref(),
+        Some("models --standalone\n")
+    );
+    Ok(())
+}
+
+#[test]
+fn asks_for_no_list_of_models_and_names_nothing_where_the_plan_names_none() -> Res<()> {
+    let scene = Scene::new("unnamed", AS_ASKED)?;
+    run(&scene.plan("ses_unnamed"))?;
+    let made = scene.sessions().remove("ses_unnamed").ok_or("no session")?;
+    let mut fields: Vec<&str> = made
+        .as_object()
+        .ok_or("no object")?
+        .keys()
+        .map(String::as_str)
+        .collect();
+    fields.sort_unstable();
+    assert_eq!(fields, ["id", "location", "permissions", "title"]);
+    assert_eq!(scene.wrote("listed"), None);
+    Ok(())
+}
+
+#[test]
+fn shows_no_screen_on_a_model_opencode_does_not_list_or_when_it_lists_none() -> Res<()> {
+    let scene = Scene::new("models", AS_ASKED)?;
+    let on = |name: &str| Plan {
+        model: Model::parse(name),
+        ..scene.plan("ses_model")
+    };
+    let missing = run(&on("fake/tw")).map_err(|error| error.to_string());
+    assert_eq!(
+        missing.err().as_deref(),
+        Some("opencode has no model fake/tw; `opencode models` lists those it has")
+    );
+    fs::write(scene.dir.join("unlisted"), "")?;
+    assert!(matches!(run(&on("fake/one")), Err(StartError::NoModels)));
+    assert!(scene.sessions().is_empty());
+    assert_eq!(scene.wrote("shown"), None);
+    Ok(())
+}
+
+#[test]
+fn puts_the_rules_it_is_given_on_a_session_it_goes_on_with() -> Res<()> {
+    let scene = Scene::new("rules-again", AS_ASKED)?;
+    run(&scene.plan("ses_again"))?;
+    let looser = Plan {
+        resume: true,
+        rules: Some(vec![Rule {
+            action: "edit".to_owned(),
+            resource: "*".to_owned(),
+            effect: Effect::Allow,
+        }]),
+        ..scene.plan("ses_again")
+    };
+    run(&looser)?;
+    let held = scene.sessions().remove("ses_again").ok_or("no session")?;
+    assert_eq!(held["permissions"], json!(looser.rules));
     Ok(())
 }
