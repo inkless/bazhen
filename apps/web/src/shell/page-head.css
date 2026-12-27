@@ -1,0 +1,24 @@
+.bz-page-head {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8) var(--space-16);
+  padding: var(--space-10) var(--space-16);
+  border-block-end: var(--stroke-hairline) solid var(--color-border);
+}
+
+/* As high as a control, whether or not the page has one there. */
+.bz-page-head::before {
+  block-size: var(--size-control);
+  margin-inline-end: calc(-1 * var(--space-16));
+  content: "";
+}
+
+.bz-page-head h1 {
+  min-inline-size: 0;
+  margin: 0;
+  font: var(--typography-display);
+  letter-spacing: var(--typography-display-letter-spacing);
+  overflow-wrap: anywhere;
+}

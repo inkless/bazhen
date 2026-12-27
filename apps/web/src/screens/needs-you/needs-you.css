@@ -5,22 +5,6 @@
   min-height: 0;
 }
 
-.needs-you-head {
-  flex: none;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-10);
-  padding: var(--space-12) var(--space-16);
-  border-bottom: var(--stroke-hairline) solid var(--color-border);
-}
-
-.needs-you-head h1 {
-  margin: 0;
-  font: var(--typography-display);
-  letter-spacing: var(--typography-display-letter-spacing);
-}
-
 .needs-you-count {
   padding: var(--space-2) var(--space-10);
   border-radius: var(--radius-pill);
@@ -66,7 +50,7 @@
 
 /* Less what is over it: the bar, the screen's head and the body's own space. */
 .needs-you-clear {
-  margin: max(var(--space-24), calc(var(--mark-top) - 123px)) auto 0;
+  margin: max(var(--space-24), calc(var(--mark-top) - 91px - var(--size-control))) auto 0;
 }
 
 @media (width < 600px) {

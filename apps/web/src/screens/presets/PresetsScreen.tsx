@@ -7,16 +7,16 @@ import type {
   StartTextsResponse,
 } from "@bazhen/protocol/web";
 import { HarnessId } from "@bazhen/protocol/web";
-import { Button } from "@bazhen/web-ui/Button.tsx";
 import { ErrorState } from "@bazhen/web-ui/ErrorState.tsx";
-import { Icon } from "@bazhen/web-ui/Icon.tsx";
 import { type ReactNode, useId } from "react";
 import { useHost } from "../../host/hooks.ts";
+import { PageHead } from "../../shell/PageHead.tsx";
 import { RouteLink } from "../../shell/router.tsx";
 import { pathOf, type Route, type StartsPage } from "../../shell/routes.ts";
 import { ScrollPane } from "../../shell/ScrollPane.tsx";
 import type { SizeClass } from "../../shell/Shell.tsx";
 import { useStartForm } from "../../shell/start-form.ts";
+import { WayBack, WayBackButton } from "../../shell/WayBack.tsx";
 import { usePresets } from "../../subjects/presets.ts";
 import { useStartTexts } from "../../subjects/start-texts.ts";
 import { harnessName } from "../agent/agent.ts";
@@ -221,28 +221,9 @@ function Body({ show, texts, presets, missing }: BodyProps) {
 /** The way back: to the start form where the person came from it, or else to Settings. */
 function Back() {
   const toForm = useStartForm();
-  if (toForm !== null) {
-    return (
-      <Button size="sm" icon="arrow-left" onPress={toForm}>
-        Start an agent
-      </Button>
-    );
-  }
-  return <BackTo route={{ name: "settings" }}>Settings</BackTo>;
+  if (toForm !== null) return <WayBackButton onPress={toForm}>Start an agent</WayBackButton>;
+  return <WayBack to={{ name: "settings" }}>Settings</WayBack>;
 }
-
-export const BackTo = ({
-  route,
-  children,
-}: {
-  readonly route: Route;
-  readonly children: ReactNode;
-}) => (
-  <RouteLink to={route} className="starts-back">
-    <Icon name="arrow-left" size="sm" />
-    {children}
-  </RouteLink>
-);
 
 interface TodaysTextProps {
   readonly show: TodaysPage | undefined;
@@ -295,10 +276,7 @@ export function StartsLayout({ at, presets, title, size, back, children }: Start
   );
   return (
     <article className="starts">
-      <header className="starts-head">
-        {back}
-        <h1>{(isCompact ? title : undefined) ?? TITLE}</h1>
-      </header>
+      <PageHead title={(isCompact ? title : undefined) ?? TITLE} back={back} />
       {isCompact ? (
         (children === undefined && <ScrollPane label={TITLE}>{list}</ScrollPane>) || page
       ) : (
@@ -330,7 +308,7 @@ export function PresetsScreen({ show, size }: { show: TodaysPage | undefined; si
       presets={presets}
       title={at && titleOf(at, presets)}
       size={size}
-      back={isCompact && !isList ? <BackTo route={{ name: "presets" }}>{TITLE}</BackTo> : <Back />}
+      back={isCompact && !isList ? <WayBack to={{ name: "presets" }}>{TITLE}</WayBack> : <Back />}
     >
       {isList ? undefined : <TodaysText show={at} presets={presets} />}
     </StartsLayout>

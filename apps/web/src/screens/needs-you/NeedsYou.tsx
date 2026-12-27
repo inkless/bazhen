@@ -7,6 +7,7 @@ import { useHost } from "../../host/hooks.ts";
 import type { NotifyPermission } from "../../host/host.ts";
 import { useBeginning } from "../../shell/beginning.ts";
 import { Mark } from "../../shell/Mark.tsx";
+import { PageHead } from "../../shell/PageHead.tsx";
 import { ScrollPane } from "../../shell/ScrollPane.tsx";
 import { useAgentTasks } from "../../subjects/fleet.ts";
 import { CLOSED_STEP, type NeedsYou, useNeedsYou } from "../../subjects/needs-you.ts";
@@ -82,8 +83,7 @@ export function NeedsYouScreen({ now, link }: { now?: number; link?: string }) {
       onKeyDown={(event) => stepRows(event, "[data-need]")}
     >
       {!isWelcome && (
-        <header className="needs-you-head">
-          <h1 id={HEADING}>Needs you</h1>
+        <PageHead title="Needs you" id={HEADING}>
           {shown !== undefined && (
             <span className="needs-you-count">
               {shown.openCount}
@@ -92,7 +92,7 @@ export function NeedsYouScreen({ now, link }: { now?: number; link?: string }) {
           )}
           <p className="needs-you-scope">All projects, most urgent first</p>
           <NotifyControl />
-        </header>
+        </PageHead>
       )}
       <ScrollPane label="Open and closed needs">
         <div className="needs-you-body">

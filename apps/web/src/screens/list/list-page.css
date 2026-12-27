@@ -5,29 +5,6 @@
   min-height: 0;
 }
 
-.list-page-head {
-  flex: none;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-8) var(--space-16);
-  padding: var(--space-10) var(--space-16);
-  border-bottom: var(--stroke-hairline) solid var(--color-border);
-}
-
-.list-page-head h1 {
-  margin: 0;
-  font: var(--typography-display);
-  letter-spacing: var(--typography-display-letter-spacing);
-}
-
-/* As high as its controls, which come once the page is read. */
-.list-page-head::before {
-  block-size: var(--size-control);
-  margin-inline-end: calc(-1 * var(--space-16));
-  content: "";
-}
-
 .list-page-search-room {
   block-size: var(--size-control);
 }
@@ -40,7 +17,7 @@
 }
 
 /* At the end of the line, or on a line of its own where it would be too narrow. */
-.list-page-head > :is(.search-field, .list-page-search-room) {
+.list-page > .bz-page-head > :is(.search-field, .list-page-search-room) {
   flex: 1 1 180px;
   min-width: 0;
   max-width: 360px;
@@ -49,17 +26,17 @@
 
 @media (width < 600px) {
   /* Beside the title, however long the project's name is, which is cut. */
-  .list-page-head > .project-switcher {
+  .list-page > .bz-page-head > .project-switcher {
     flex: 1 1 0;
   }
 
-  .list-page-head > :is(.search-field, .list-page-search-room) {
+  .list-page > .bz-page-head > :is(.search-field, .list-page-search-room) {
     flex-basis: 100%;
     max-width: none;
   }
 }
 
-.list-page-head .search-box {
+.list-page > .bz-page-head .search-box {
   box-sizing: border-box;
   min-width: 0;
   min-height: var(--size-control);

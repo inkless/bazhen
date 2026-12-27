@@ -40,7 +40,7 @@ export function PageMessage({ title, children }: PageMessageProps) {
 
 /** A way on from a `PageMessage`, drawn as the buttons beside it. */
 export const PageLink = ({ to, children }: Pick<RouteLinkProps, "to" | "children">) => (
-  <RouteLink to={to} className="bz-shell-back-link">
+  <RouteLink to={to} className="bz-shell-page-link">
     {children}
   </RouteLink>
 );

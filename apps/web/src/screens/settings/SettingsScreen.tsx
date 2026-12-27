@@ -10,6 +10,7 @@ import {
   useDeviceState,
 } from "../../shell/device-settings.ts";
 import { BackLink } from "../../shell/BackLink.tsx";
+import { PageHead } from "../../shell/PageHead.tsx";
 import { ScrollPane } from "../../shell/ScrollPane.tsx";
 import type { SizeClass } from "../../shell/Shell.tsx";
 import { defaultFontSize } from "../../terminal/font-size.ts";
@@ -56,12 +57,7 @@ export function SettingsScreen({ size }: { readonly size: SizeClass }) {
   const keysFileLeft = keys.status !== "loading" && keys.data?.keysFileLeft === true;
   return (
     <div className="settings">
-      <header className="settings-head">
-        <div className="settings-head-line">
-          <h1>Settings</h1>
-          {size !== "compact" && <BackLink />}
-        </div>
-      </header>
+      <PageHead title="Settings" back={size !== "compact" && <BackLink />} />
       <ScrollPane label="Settings">
         <div className="settings-body">
           <ConfigFile />

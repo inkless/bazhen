@@ -20,6 +20,6 @@
   gap: var(--space-8);
 }
 
-.page-message-ways > .bz-shell-back-link {
+.page-message-ways > .bz-shell-page-link {
   color: var(--color-text);
 }
