@@ -4969,6 +4969,41 @@
     }
   },
   {
+    "name": "event, .(type=agent.ready).payload.sign = \"opencode_starter\"",
+    "wire": {
+      "type": "event",
+      "event": {
+        "id": 600,
+        "ts": "2026-11-16T12:00:00.000Z",
+        "type": "agent.ready",
+        "entityType": "agent",
+        "entityId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "actor": "user",
+        "causationId": null,
+        "correlationId": null,
+        "payload": {
+          "sign": "opencode_starter"
+        }
+      }
+    },
+    "parsed": {
+      "type": "event",
+      "event": {
+        "id": 600,
+        "ts": "2026-11-16T12:00:00.000Z",
+        "type": "agent.ready",
+        "entityType": "agent",
+        "entityId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "actor": "user",
+        "causationId": null,
+        "correlationId": null,
+        "payload": {
+          "sign": "opencode_starter"
+        }
+      }
+    }
+  },
+  {
     "name": "event, .(type=agent.failed).payload.reason = \"launch_rejected\"",
     "wire": {
       "type": "event",

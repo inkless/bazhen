@@ -158,22 +158,41 @@ fn gone(child: &mut Child, by: Instant) {
     }
 }
 
+/// The file at `path` to lock, made with its folder where they are missing.
+fn open(path: &Path) -> std::io::Result<File> {
+    if let Some(folder) = path.parent() {
+        fs::create_dir_all(folder)?;
+    }
+    OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .mode(0o600)
+        .open(path)
+}
+
+/// The lock at `path` that opencode's servers start under, held for as long as the file is; none
+/// while a start holds it.
+///
+/// # Errors
+///
+/// The file can't be made or locked.
+pub fn claim(path: &Path) -> std::io::Result<Option<File>> {
+    let lock = open(path)?;
+    match lock.try_lock() {
+        Ok(()) => Ok(Some(lock)),
+        Err(TryLockError::WouldBlock) => Ok(None),
+        Err(TryLockError::Error(source)) => Err(source),
+    }
+}
+
 /// The lock at `path`, once no other start holds it, telling the person when that takes a while.
 fn turn(path: &str, waits: Waits, tell: &mut dyn FnMut(&str)) -> Result<File, StartError> {
     let locked = |source| StartError::Lock {
         path: path.to_owned(),
         source,
     };
-    if let Some(folder) = Path::new(path).parent() {
-        fs::create_dir_all(folder).map_err(locked)?;
-    }
-    let lock = OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .write(true)
-        .mode(0o600)
-        .open(path)
-        .map_err(locked)?;
+    let lock = open(Path::new(path)).map_err(locked)?;
     let began = Instant::now();
     let mut told = false;
     loop {
@@ -397,6 +416,7 @@ mod tests {
         let gave_up = turn(&plan.lock, waits, &mut |line| told.push(line.to_owned()));
         assert!(matches!(gave_up, Err(StartError::Busy)));
         assert_eq!(told, ["Waiting for another opencode to start…"]);
+        assert!(claim(Path::new(&plan.lock)).unwrap().is_none());
         drop(held);
         assert!(turn(&plan.lock, waits, &mut |_| {}).is_ok());
     }

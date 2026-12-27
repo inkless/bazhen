@@ -20,7 +20,7 @@ use std::process::{Command, ExitStatus};
 pub use api::{ApiError, answer};
 pub use plan::{Effect, Model, Plan, Rule};
 use server::Server;
-pub use server::address_in;
+pub use server::{address_in, claim};
 pub use version::fits;
 
 /// Why an agent's opencode didn't start.

@@ -485,7 +485,8 @@
         "sign": {
           "enum": [
             "claude_hook",
-            "codex_title"
+            "codex_title",
+            "opencode_starter"
           ],
           "type": "string"
         }

@@ -3,7 +3,8 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "enum": [
     "claude_hook",
-    "codex_title"
+    "codex_title",
+    "opencode_starter"
   ],
   "type": "string"
 }

@@ -56,7 +56,7 @@ fn refuses_a_directory_that_isnt_one_in_words_reading_a_leading_tilde_as_the_use
 fn names_the_program_a_launch_failed_for_want_of_for_each_harness() {
     bazhen_test_signal::require_sandbox().unwrap();
     let daemon = Daemon::start_with(&[("PATH", "/usr/bin:/bin")]).unwrap();
-    let said = ["claude-code", "codex"].map(|harness| {
+    let said = ["claude-code", "codex", "opencode"].map(|harness| {
         let asked = json!({ "idempotencyKey": harness, "harness": harness, "cwd": daemon.work() });
         let reply = daemon.call("POST", "/v1/agents", Some(&asked)).unwrap();
         let error = reply.error().unwrap();
@@ -71,7 +71,11 @@ fn names_the_program_a_launch_failed_for_want_of_for_each_harness() {
     };
     assert_eq!(
         said,
-        [unfound("Claude Code", "claude"), unfound("Codex", "codex")]
+        [
+            unfound("Claude Code", "claude"),
+            unfound("Codex", "codex"),
+            unfound("opencode", "opencode")
+        ]
     );
 }
 

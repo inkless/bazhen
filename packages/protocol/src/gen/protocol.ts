@@ -495,7 +495,7 @@ export type ProjectsFields = z.infer<typeof ProjectsFields>;
 export const ProtocolVersion = z.string().regex(new RegExp("^[0-9]+\\.[0-9]+$"));
 export type ProtocolVersion = z.infer<typeof ProtocolVersion>;
 
-export const ReadySign = z.enum(["claude_hook", "codex_title"]);
+export const ReadySign = z.enum(["claude_hook", "codex_title", "opencode_starter"]);
 export type ReadySign = z.infer<typeof ReadySign>;
 
 export const RecentFoldersArgs = z.object({ shown: z.number().int().min(0).max(100).refine(checks.listStep, checks.listStep.message).default(20) });

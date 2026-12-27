@@ -2428,6 +2428,21 @@
     }
   },
   {
+    "name": ".(type=agent.ready).payload.sign = \"opencode_starter\"",
+    "wire": {
+      "type": "agent.ready",
+      "payload": {
+        "sign": "opencode_starter"
+      }
+    },
+    "parsed": {
+      "type": "agent.ready",
+      "payload": {
+        "sign": "opencode_starter"
+      }
+    }
+  },
+  {
     "name": ".(type=agent.failed).payload.reason = \"launch_rejected\"",
     "wire": {
       "type": "agent.failed",

@@ -253,6 +253,8 @@ OpencodeServer.free = true
 OpencodeServer.why = "an EnvironmentKind the store passes through, no harness"
 OpencodeSession.free = false
 OpencodeSession.why = "an ExternalRefKind, which stands in for its harness"
+OpencodeStarter.free = true
+OpencodeStarter.why = "a readiness sign, recorded as the adapter gives it"
 
 # The harness names each file of a harness-blind crate may hold, exactly, and why. A name is an
 # identifier, or the word in a string literal that holds one of those, listed with a
@@ -410,6 +412,7 @@ bazhen-store = "the daemon's database: its tables, migrations and event log"
 bazhen-protocol = "the daemon's wire: every type its API and events carry"
 bazhen-core = "the daemon's rules over sessions, with no I/O"
 bazhen-harness = "the harness adapters: how each harness is launched and read"
+bazhen-opencode = "what runs in an opencode agent's terminal, and the plan its adapter gives it"
 bazhen-hook = "the hook client a harness runs, which reports to the daemon"
 bazhen-peer = "caller identity from the process tree, which the daemon trusts"
 bazhen-host-guard = "the daemon's signal chokepoint and its bounded runs"
@@ -443,7 +446,6 @@ bazhen-daemon-bin = """\
   the daemon's binary and the black-box tests that start it: where layers outside the core join \
   it"""
 bazhen-falsify = "test tooling: proves the tests can fail, from nextest, cargo-mutants and vitest"
-bazhen-opencode = "runs opencode in an agent's terminal, for the CLI: it builds none of the core's daemon"
 bazhen-soak = "test tooling: judges a soak run of real agents against the daemon"
 bazhen-stand-in-daemon = "test tooling: the daemon's side of holder terminals, for the chaos tests"
 bazhen-standards = "the standards check itself, which reads the core's code and builds none of it"
