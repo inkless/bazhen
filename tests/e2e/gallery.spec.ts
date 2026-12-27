@@ -475,6 +475,32 @@ for (const [id, blocks] of [
   });
 }
 
+for (const { device, size } of [
+  { device: "an iPad's Safari", size: { width: 1194, height: 730 } },
+  { device: "a small iPad", size: { width: 1133, height: 660 } },
+]) {
+  test(`the start form shows more than one preset, in a list as long as they are, on ${device}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(size);
+    await page.goto("/gallery.html?frame=start-an-agent--own-preset&scheme=light");
+    const dialog = page.getByRole("dialog", { name: "Start an agent" });
+    const presets = dialog.locator(".start-agent-preset");
+    await expect(presets).toHaveCount(5);
+    await expect(presets.nth(0)).toBeInViewport({ ratio: 1 });
+    await expect(presets.nth(1)).toBeInViewport({ ratio: 1 });
+    // The dialog's body is what scrolls, so one scroll reaches the last.
+    expect(
+      await dialog
+        .locator(".start-agent-preset-list")
+        .evaluate((list) => list.scrollHeight - list.clientHeight),
+    ).toBe(0);
+    await expect(dialog.getByRole("button", { name: "Start", exact: true })).toBeInViewport({
+      ratio: 1,
+    });
+  });
+}
+
 test("a story that draws an overlay open waits for its button on the index", async ({ page }) => {
   await page.goto("/gallery.html#dialog--form");
   const form = page.getByRole("region", { name: "Dialog, Form" });

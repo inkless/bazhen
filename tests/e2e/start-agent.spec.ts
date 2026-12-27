@@ -19,26 +19,6 @@ import { launchProbe, launchProbeIn } from "./probe.ts";
 
 // The web app's dialog that starts an agent, end to end: the page, the daemon and a holder.
 
-/** The shells a test opened, closed as it ends. */
-const shells = new Set<string>();
-
-async function openShell(page: Page): Promise<void> {
-  const opened = await post(page, "/v1/shells", { cwd: workDir() });
-  shells.add(String(Reflect.get(opened, "terminalId")));
-}
-
-test.afterEach(async ({ page }) => {
-  if (shells.size === 0) return;
-  const state: unknown = await (await page.request.get("/v1/state")).json();
-  const listed: unknown = Reflect.get(Object(state), "shells");
-  for (const shell of Array.isArray(listed) ? listed : []) {
-    const id = String(Reflect.get(Object(shell), "id"));
-    if (!shells.delete(id)) continue;
-    const generation: unknown = Reflect.get(Object(shell), "generation");
-    await post(page, `/v1/shells/${id}/close`, { generation, confirmBusy: true });
-  }
-});
-
 /** Chooses `name` in the project list of `dialog` by its filter, which leaves focus on the button. */
 async function chooseProject(page: Page, dialog: Locator, name: string): Promise<void> {
   const chosen = dialog.getByRole("button", { name: /^Project:/ });
@@ -50,7 +30,7 @@ async function chooseProject(page: Page, dialog: Locator, name: string): Promise
   await expect(chosen).toContainText(name);
 }
 
-/** Holds each of the presets of `titles` to show whole from the preset list, which scrolls. */
+/** Holds each of the presets of `titles` to show whole in the viewport. */
 async function expectWholeInView(dialog: Locator, ...titles: string[]): Promise<void> {
   for (const title of titles) {
     const row = dialog.locator(".start-agent-preset", {
@@ -122,8 +102,6 @@ test("an agent is started in a project, as a Worker, in the project's folder", a
   const plain = dialog.getByRole("radio", { name: /^Plain/ });
   await expect(plain).toBeChecked();
   await expectWholeInView(dialog, "Plain", "Lead");
-  const list = dialog.locator(".start-agent-preset-list");
-  expect(await list.evaluate((shown) => shown.scrollTop)).toBe(0);
   await chooseProject(page, dialog, "No project");
   await expect(dialog.getByRole("radio", { name: /^Plain/ })).toBeChecked();
   await expect(dialog.getByRole("radio", { name: /^Lead/ })).toBeEnabled();
@@ -206,19 +184,15 @@ test("an agent goes on from its folder's last conversation, which the dialog nam
   await expect(page).not.toHaveURL(new RegExp(agentId));
 });
 
-test("Name and the chosen role show as the start dialog opens, on a laptop and a phone", async ({
+test("the chosen role and Start show as the start dialog opens, and Name is a scroll away", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   const { agentId } = await launchProbe(page);
-  // Recent offers the folders of open shells, and its row is part of what has to fit.
-  await openShell(page);
   await page.goto(appPage(`/agents/${agentId}`));
   await page.getByRole("button", { name: "Start an agent" }).click();
   const dialog = page.getByRole("dialog", { name: "Start an agent" });
   await chooseProject(page, dialog, "No project");
-  // Both arrive after the dialog opens, and each takes room.
-  await expect(dialog.getByRole("group", { name: "Recent" })).toBeVisible();
   await expect(dialog.getByRole("radio", { name: /^Worker/ })).toBeAttached();
   const plain = dialog.getByRole("radio", { name: /^Plain/ });
   await expect(plain).toBeChecked();
@@ -228,13 +202,14 @@ test("Name and the chosen role show as the start dialog opens, on a laptop and a
     { width: 390, height: 844 },
   ]) {
     await page.setViewportSize(size);
-    await expect(dialog.getByRole("textbox", { name: "Name" })).toBeInViewport({ ratio: 1 });
+    await dialog.locator(".dialog-body").evaluate((body) => body.scrollTo(0, 0));
     await expect(plain).toBeInViewport({ ratio: 1 });
-    await expect
-      .poll(() =>
-        dialog.locator(".dialog-body").evaluate((body) => body.scrollHeight - body.clientHeight),
-      )
-      .toBe(0);
+    await expect(dialog.getByRole("button", { name: "Start", exact: true })).toBeInViewport({
+      ratio: 1,
+    });
+    const name = dialog.getByRole("textbox", { name: "Name" });
+    await name.scrollIntoViewIfNeeded();
+    await expect(name).toBeInViewport({ ratio: 1 });
   }
 
   // What More unfolds is brought into view, whole.
@@ -244,8 +219,7 @@ test("Name and the chosen role show as the start dialog opens, on a laptop and a
   await dialog.getByRole("button", { name: /^Fewer options/ }).click();
   await expect(permissions).toHaveCount(0);
 
-  // The project list takes more than the preset list can give, so the body scrolls, to More and the
-  // space under it.
+  // With the project list open in a low window, the body scrolls to More and the space under it.
   await page.setViewportSize({ width: 1280, height: 600 });
   await dialog.getByRole("button", { name: /^Project:/ }).click();
   await expect(dialog.getByRole("textbox", { name: "Filter projects" })).toBeVisible();
