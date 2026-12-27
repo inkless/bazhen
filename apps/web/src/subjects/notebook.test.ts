@@ -76,13 +76,13 @@ describe("every file by age", () => {
       {
         place: "tasks/T-3/a b.md",
         path: "a b.md",
-        folder: "No project · Try the new model",
+        folder: "Try the new model · No project",
         task: "T-3",
       },
       {
         place: "projects/larkspur/tasks/LK-214/plan.md",
         path: "plan.md",
-        folder: "larkspur · LK-214 Keep both",
+        folder: "LK-214 Keep both · larkspur",
         task: "LK-214",
       },
       {

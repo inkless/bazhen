@@ -68,7 +68,7 @@ describe("goToResults", () => {
     const files = Array.from({ length: 40 }, (_, n) => ({
       place: `projects/lark/plans/Plan ${n}.md`,
       path: `Plan ${n}.md`,
-      folder: "lark · plans",
+      folder: "plans · lark",
       task: null,
     }));
     const sources = goToSources({
@@ -82,7 +82,7 @@ describe("goToResults", () => {
       5,
       "Plan 0.md",
       30,
-      [{ id: "file:projects/lark/plans/Plan 39.md", label: "Plan 39.md", detail: "lark · plans" }],
+      [{ id: "file:projects/lark/plans/Plan 39.md", label: "Plan 39.md", detail: "plans · lark" }],
     ]);
     expect(targetOf("file:projects/lark/a: b.md", sources)).toEqual({
       kind: "route",
@@ -182,7 +182,7 @@ describe("goToResults", () => {
     const both = goToResults(goToSources({ files }), "plans/a", scope("files"));
     expect(details(both)).toEqual([
       ["old/plans/a.md", "larkspur"],
-      ["a.md", "larkspur · plans"],
+      ["a.md", "plans · larkspur"],
     ]);
   });
 
@@ -193,7 +193,7 @@ describe("goToResults", () => {
     );
     const query = "/srv/notebook/projects/larkspur/tasks/notes/a.md";
     expect(details(goToResults(goToSources({ files }), query, scope("files")))).toEqual([
-      ["a.md", "larkspur · tasks/notes"],
+      ["a.md", "tasks/notes · larkspur"],
     ]);
   });
 

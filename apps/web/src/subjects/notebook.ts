@@ -59,7 +59,8 @@ export const byAge = (folders: readonly NotebookFolder[], now: number): readonly
     .flatMap((folder) => {
       const { project, files } = folder;
       const name = nameOf(folder);
-      const of = [project ?? "No project", ...(name === project ? [] : [name])].join(" · ");
+      // Its own name first, as a narrow window cuts the end off.
+      const of = [...(name === project ? [] : [name]), project ?? "No project"].join(" · ");
       const task = folder.task?.shortId ?? null;
       return files.map((file) => ({ file, of, task, at: writtenAt(file, now) }));
     })
