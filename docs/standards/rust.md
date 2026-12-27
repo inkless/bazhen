@@ -688,8 +688,8 @@ rules match its command line. So:
 - **Every spelling is exact.** Long flags only: no `short`, `alias` or `visible_alias`, and none of
   the `infer_*` settings, which accept a prefix (`--tit` for `--title`). clap adds `-h`, `--help`,
   `-V` and `--version` unless told not to (`disable_help_flag`, `disable_version_flag`), so a CLI
-  turns off the short forms always. Bazhen's turns off the long ones too, and refuses `--help` as
-  it refuses any option it doesn't know.
+  turns off the short forms always. Bazhen's turns off the long ones too, and has a `--help` of its
+  own, which prints the usage of the command's namespace alone, for an agent to read.
   A permission rule that matches `--brief-file` must see `--brief-file`. clap's defaults already
   refuse a prefix and a positional that starts with `-`, and accept `--opt=value`, options among
   positionals, and a global option after the verb.

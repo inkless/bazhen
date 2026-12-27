@@ -1230,7 +1230,8 @@ made it is. Closing an agent ends its own work and no one else's: the agents a c
 stay on their parts, and the agent that leads the task next is mailed when each part is done. When
 the last agent on a task is closed or fails to start, the same agents, but for one that closed it,
 are mailed that no one is on it, with the command that starts another. Every agent Bazhen launches
-is told these commands as it starts, beside its harness's own instructions. A finished task shows in
+is told as it starts, beside its harness's own instructions, to read these commands with `--help`:
+`bazhen agents send --help` prints what there is to know of `bazhen agents`, and `bazhen --help` of all. A finished task shows in
 the list of tasks.
 
 **Who is asking.** Inside an agent, the CLI says which agent it is, by `BAZHEN_AGENT_ID` and the

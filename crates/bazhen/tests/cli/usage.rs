@@ -27,8 +27,8 @@ fn prints_every_verbs_usage_for_no_verb_one_it_doesnt_know_or_one_with_no_namesp
         "  bazhen agents sessions claude-code|codex [--dir <dir>] [--json]",
         "  bazhen agents signal <agent> INT|TERM|HUP|KILL [--json]",
         "  bazhen agents wait <agent> <state>|ended|ready|idle [--timeout <seconds>] [--json]",
-        "  bazhen tasks create --title <title> (--brief <text> | --brief-file <path>) [--parent <task>] [--launch claude-code|codex [--launcher <launcher>] [--dir <dir>] [--as <preset>] [--worktree | --no-worktree | --in <task> | --from <task>]]",
-        "  bazhen tasks start <task> --launch claude-code|codex [--launcher <launcher>] [--dir <dir>] [--as <preset>] [--worktree | --no-worktree | --in <task> | --from <task>]",
+        "  bazhen tasks create --title <title> (--brief <text> | --brief-file <path>) [--parent <task>] [--launch claude-code|codex|opencode [--launcher <launcher>] [--dir <dir>] [--as <preset>] [--worktree | --no-worktree | --in <task> | --from <task>]]",
+        "  bazhen tasks start <task> --launch claude-code|codex|opencode [--launcher <launcher>] [--dir <dir>] [--as <preset>] [--worktree | --no-worktree | --in <task> | --from <task>]",
         "  bazhen tasks wait <task> done [--timeout <seconds>] [--json]",
         "  bazhen inbox escalate <question>",
         "  bazhen inbox withdraw <question's id>",
@@ -67,6 +67,51 @@ fn prints_every_verbs_usage_for_no_verb_one_it_doesnt_know_or_one_with_no_namesp
             "{argv:?}"
         );
     }
+    assert_eq!(s.daemon.routes(), Vec::<String>::new());
+    Ok(())
+}
+
+/// An agent reads the part it needs, not all of it, and no command runs for it.
+#[test]
+fn prints_with_help_the_part_of_the_usage_the_command_is_in_and_runs_nothing() -> Res<()> {
+    let s = Scene::new()?;
+    let parts: &[(&[&str], &str, &str)] = &[
+        (
+            &["agents", "--help"],
+            "  bazhen agents send ",
+            "bazhen tasks note",
+        ),
+        (
+            &["agents", "close", OTHER, "--help"],
+            "  bazhen agents send ",
+            "bazhen tasks note",
+        ),
+        (
+            &["tasks", "show", "--help"],
+            "  bazhen tasks note ",
+            "bazhen inbox",
+        ),
+        (
+            &["inbox", "escalate", "--help"],
+            "  bazhen inbox withdraw ",
+            "bazhen tasks",
+        ),
+        (
+            &["stop", "--help"],
+            "usage: bazhen <start|stop|",
+            "bazhen agents",
+        ),
+    ];
+    for (argv, has, lacks) in parts {
+        let ran = s.bazhen(argv)?;
+        assert_eq!((ran.code, ran.stderr.as_str()), (0, ""), "{argv:?}");
+        assert!(ran.stdout.contains(has), "{argv:?}: {}", ran.stdout);
+        assert!(!ran.stdout.contains(lacks), "{argv:?}: {}", ran.stdout);
+    }
+    let all = s.bazhen(&[])?.stderr;
+    assert_eq!(s.bazhen(&["--help"])?.stdout, all);
+    let unknown = s.bazhen(&["frobnicate", "--help"])?;
+    assert_eq!((unknown.code, unknown.stderr), (2, all));
     assert_eq!(s.daemon.routes(), Vec::<String>::new());
     Ok(())
 }

@@ -40,7 +40,8 @@ const VALUED: [&str; 28] = [
 ];
 
 /// The options that are on or off.
-const SWITCHES: [&str; 15] = [
+const SWITCHES: [&str; 16] = [
+    "help",
     "all",
     "cascade",
     "json",
@@ -248,12 +249,12 @@ mod tests {
     }
 
     #[test]
-    fn refuses_an_option_it_doesnt_know_a_prefix_a_short_one_and_help() {
+    fn refuses_an_option_it_doesnt_know_a_prefix_and_a_short_one() {
         for line in [
             &["tasks", "list", "--everything"][..],
             &["tasks", "create", "--tit", "t"],
             &["status", "-h"],
-            &["status", "--help"],
+            &["status", "--hel"],
             &["status", "--version"],
         ] {
             assert!(parse_line(line).is_err(), "{line:?}");
