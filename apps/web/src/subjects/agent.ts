@@ -88,6 +88,11 @@ export interface AgentActions {
   /** Starts it again in the terminal it has, through its launcher only if that is as `seen`. */
   respawn(agent: SeenAgent, seen: SeenLauncher, key: string): Promise<void>;
   /**
+   * Stops a running one and starts it again on its conversation, through its launcher only if that
+   * is as `seen`. One at work is refused unless `confirmed`.
+   */
+  restart(agent: SeenAgent, seen: SeenLauncher, confirmed: boolean, key: string): Promise<void>;
+  /**
    * Starts a lost one in a new terminal, on its last session unless `fresh`, through its launcher
    * only if that is as `seen`.
    */
@@ -112,6 +117,11 @@ export function useAgentActions(): AgentActions {
       pin: (id, pinned, key) => post(id, "pin", { pinned }, key),
       respawn: ({ id, generation }, seen, key) =>
         post(id, "respawn", { generation, ...asSeen(seen), ...inTheme(startTheme) }, key),
+      restart: ({ id, generation }, seen, confirmed, key) => {
+        const busy = confirmed ? { confirmBusy: true } : {};
+        const body = { generation, ...busy, ...asSeen(seen), ...inTheme(startTheme) };
+        return post(id, "restart", body, key);
+      },
       relaunch: ({ id, generation }, seen, fresh, key) =>
         post(id, "relaunch", { generation, fresh, ...asSeen(seen), ...inTheme(startTheme) }, key),
       close: ({ id, generation }, shells, key) => post(id, "close", { generation, ...shells }, key),

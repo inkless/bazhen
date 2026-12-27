@@ -1,10 +1,11 @@
-import type { AgentCommand, ListedLauncher } from "@bazhen/protocol/web";
+import type { ActivityValue, AgentCommand, ListedLauncher } from "@bazhen/protocol/web";
 import { Button } from "@bazhen/web-ui/Button.tsx";
 import { ConfirmDialog } from "@bazhen/web-ui/ConfirmDialog.tsx";
 import { AgentLabel } from "../../subjects/agent-name.tsx";
 import type { SeenLauncher } from "../../subjects/agent.ts";
 import { CloseAgent, type CloseAgentProps } from "./CloseAgent.tsx";
 import { FirstStart, isFirstStart } from "./LauncherWords.tsx";
+import { RestartAgent, endedByRestart } from "./RestartAgent.tsx";
 
 export type AgentActionsProps = Pick<
   CloseAgentProps,
@@ -12,6 +13,8 @@ export type AgentActionsProps = Pick<
 > & {
   /** What the daemon would take for it now: only these are offered. */
   commands: readonly AgentCommand[];
+  /** What it last said it is doing; null when it has said nothing. */
+  activity: ActivityValue | null;
   /** The launcher it starts through, as `config.toml` has it now; null for none, or one unread. */
   launcher: ListedLauncher | null;
   /** Its launcher is being read, so it isn't started before that can be shown. */
@@ -24,7 +27,11 @@ export type AgentActionsProps = Pick<
   pending: boolean;
   /** A close was refused because the process holding its terminal couldn't be shown ended. */
   closeUnconfirmed: boolean;
+  /** A restart was refused as it would stop something the person wasn't asked about. */
+  restartRefused: boolean;
   onRespawn: (launcher: SeenLauncher) => void;
+  onRestart: (launcher: SeenLauncher, confirmed: boolean) => void;
+  onRestartAnswered: () => void;
   onRelaunch: (launcher: SeenLauncher, fresh: boolean) => void;
   onForceClose: () => void;
 };
@@ -36,19 +43,25 @@ export function AgentActions({
   unlisted,
   found,
   commands,
+  activity,
   launcher,
   isReadingLauncher,
   launcherUnread,
   resumable,
   pending,
   closeUnconfirmed,
+  restartRefused,
   onRespawn,
+  onRestart,
+  onRestartAnswered,
   onRelaunch,
   onClose,
   onForceClose,
 }: AgentActionsProps) {
   const closable = commands.includes("close");
-  if (!closable && !commands.includes("respawn") && !commands.includes("relaunch")) return null;
+  const starts = (["respawn", "restart", "relaunch"] as const).filter((c) => commands.includes(c));
+  if (!closable && starts.length === 0) return null;
+  const restartsAtOnce = commands.includes("restart") && endedByRestart(activity) === null;
   const seen = launcher?.digest ?? null;
   return (
     <div className="agent-actions">
@@ -56,6 +69,17 @@ export function AgentActions({
         <Button isDisabled={pending || isReadingLauncher} onPress={() => onRespawn(seen)}>
           Respawn
         </Button>
+      )}
+      {commands.includes("restart") && (
+        <RestartAgent
+          label={agent.label}
+          activity={activity}
+          launcher={launcher}
+          isDisabled={pending || isReadingLauncher}
+          isRefused={restartRefused}
+          onRestart={(confirmed) => onRestart(seen, confirmed)}
+          onAnswered={onRestartAnswered}
+        />
       )}
       {commands.includes("relaunch") && (
         <ConfirmDialog
@@ -109,13 +133,12 @@ export function AgentActions({
           onConfirm={onForceClose}
         />
       )}
-      {(commands.includes("respawn") || commands.includes("relaunch")) &&
-        launcherUnread !== null && (
-          <p className="agent-note agent-launcher">Couldn't read its launcher: {launcherUnread}</p>
-        )}
-      {commands.includes("respawn") && isFirstStart(launcher) && (
+      {starts.length > 0 && launcherUnread !== null && (
+        <p className="agent-note agent-launcher">Couldn't read its launcher: {launcherUnread}</p>
+      )}
+      {(commands.includes("respawn") || restartsAtOnce) && isFirstStart(launcher) && (
         <p className="agent-note agent-launcher">
-          <FirstStart launcher={launcher} action="Respawn" />
+          <FirstStart launcher={launcher} action={restartsAtOnce ? "Restart" : "Respawn"} />
         </p>
       )}
     </div>
