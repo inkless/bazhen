@@ -1,7 +1,8 @@
 import { workDir } from "./env.ts";
-import { appPage, expect, test, uniqueName } from "./page.ts";
+import { appPage, expect, post, test, uniqueName } from "./page.ts";
 
-// What agents start with, as the daemon composes it: read from Settings, and from the start form.
+// What agents start with, as the daemon composes it: read from Settings, from the start form,
+// and from an agent's Details.
 
 const WORKER = "You do one task, the one in your brief.";
 
@@ -43,4 +44,29 @@ test("the start form keeps what is filled in while its preset is read", async ({
   await expect(dialog.getByRole("textbox", { name: "Directory" })).toHaveValue(workDir());
   await expect(dialog.getByRole("radio", { name: /^Worker/ })).toBeChecked();
   await expect(dialog.getByRole("textbox", { name: "Name" })).toHaveValue(name);
+});
+
+test("an agent's Details lead to the text it got, and that leads back", async ({ page }) => {
+  // Wide enough for the agent and its Details side by side.
+  await page.setViewportSize({ width: 1600, height: 900 });
+  const name = uniqueName("wren");
+  const asked = { harness: "claude-code", cwd: workDir(), name };
+  const started = await post(page, "/v1/presets/worker/agents", asked);
+  const agentId = String(Reflect.get(started, "agentId"));
+  await page.goto(appPage(`/agents/${agentId}`));
+  const details = page.getByRole("complementary", { name: "Details" });
+  await details.getByRole("link", { name: "Worker" }).click();
+  await expect(page).toHaveURL(new RegExp(`/agents/${agentId}/told$`));
+  const main = page.getByRole("main");
+  await expect(main.getByText(WORKER)).toBeVisible();
+  await expect(main.locator("mark")).toHaveCount(0);
+
+  await main.getByRole("tab", { name: "As it is today" }).click();
+  await expect(main.getByText(WORKER)).toBeVisible();
+  const shared = main.getByRole("group").filter({ hasText: "Shared by every preset" });
+  await expect(shared.locator("mark").first()).toHaveText("the project's folder");
+
+  await main.getByRole("link", { name: `agent ${name}` }).click();
+  await expect(page).toHaveURL(new RegExp(`/agents/${agentId}$`));
+  await expect(details.getByRole("link", { name: "Worker" })).toBeVisible();
 });
