@@ -2,11 +2,13 @@
 //! the items a turn starts and the compactions it finishes.
 
 use super::wire::{field, object, string};
+use crate::ModelInUse;
 use crate::js::Js;
 use crate::report::{LimitStop, Observed};
 use crate::text::{count, iso_of_unix_seconds, utf16_len, whole};
 use bazhen_core::cost::Spend;
 use bazhen_protocol::agents::{ActivityValue, UsageLimit};
+use bazhen_protocol::names::Effort;
 
 /// A `ThreadStatus` as activity: `active` is working unless a flag says it waits on the human.
 /// `notLoaded`, and a status this build doesn't know, are unknown, so a stale one isn't left
@@ -48,23 +50,26 @@ pub(super) fn result_not_loaded(result: &Js) -> bool {
     is_not_loaded(status_in(result))
 }
 
-/// The model something of Codex's names as its `model`.
-fn model_in(value: &Js) -> Option<String> {
+/// The model something of Codex's names as its `model`, at the effort it names as `effort`.
+fn model_in(value: &Js, effort: &str) -> Option<ModelInUse> {
     let model = string(value, "model").filter(|model| !model.is_empty())?;
-    Some(whole(model, 200).to_owned())
+    Some(ModelInUse {
+        name: whole(model, 200).to_owned(),
+        effort: string(value, effort).and_then(Effort::parse),
+    })
 }
 
 /// The model a thread is on, as `thread/start`, `thread/fork` or `thread/resume` answers with it.
-pub(super) fn result_model(result: &Js) -> Option<String> {
-    model_in(object(result)?)
+pub(super) fn result_model(result: &Js) -> Option<ModelInUse> {
+    model_in(object(result)?, "reasoningEffort")
 }
 
 /// The model a thread was moved to, from `thread/settings/updated`.
-pub(super) fn read_model(method: &str, params: &Js) -> Option<String> {
+pub(super) fn read_model(method: &str, params: &Js) -> Option<ModelInUse> {
     if method != "thread/settings/updated" {
         return None;
     }
-    model_in(field(params, "threadSettings").and_then(object)?)
+    model_in(field(params, "threadSettings").and_then(object)?, "effort")
 }
 
 /// Whether a thread doing this was mid-turn, so a connection that ends cuts the turn off.

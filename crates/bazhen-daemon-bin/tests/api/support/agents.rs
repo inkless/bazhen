@@ -346,6 +346,21 @@ impl Daemon {
             .ok_or_else(|| format!("no agent {agent} in the state").into())
     }
 
+    /// The effort the agent is shown to run at, once it is another than `before`, within `UP`.
+    pub(crate) fn runs_at_after(&self, agent: &str, before: Option<&str>) -> Res<Option<String>> {
+        let mut now = None;
+        wait_within(
+            &format!("{agent} to run at another effort than {before:?}"),
+            UP,
+            || {
+                let usage = self.shown_agent(agent)?.usage;
+                now = usage.and_then(|usage| usage.effort.map(|effort| effort.as_str().to_owned()));
+                Ok(now.as_deref() != before)
+            },
+        )?;
+        Ok(now)
+    }
+
     /// Waits until the agent is in `state`, within `UP`.
     pub(crate) fn agent_becomes(&self, agent: &str, state: AgentState) -> Res<()> {
         wait_within(&format!("{agent} to be {state:?}"), UP, || {

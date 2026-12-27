@@ -32,7 +32,8 @@ pub use deliver::{
 };
 pub use detail::ToolInput;
 pub use launch::{
-    Evidence, LaunchError, LaunchRequest, LaunchSpec, Launcher, LauncherFile, SessionRef,
+    Evidence, LaunchError, LaunchRequest, LaunchSpec, Launcher, LauncherFile, ModelInUse,
+    SessionRef,
 };
 pub use models::{MODEL_DESCRIPTION_MAX, MODEL_NAME_MAX, MODELS_MAX, Model};
 pub use one_answer::{

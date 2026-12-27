@@ -18,8 +18,8 @@ use std::path::Path;
 use std::sync::{Arc, OnceLock};
 
 use bazhen_harness::{
-    ChannelPort, Harness, Harnesses, LaunchError, LaunchRequest, LaunchSpec, Launcher, ServerId,
-    SessionRef,
+    ChannelPort, Harness, Harnesses, LaunchError, LaunchRequest, LaunchSpec, Launcher, ModelInUse,
+    ServerId, SessionRef,
 };
 use bazhen_protocol::agent_events::{AgentFailed, AgentFailedReason, AgentLaunched, AgentRunning};
 use bazhen_protocol::agents::{
@@ -642,7 +642,7 @@ struct Started {
     locator: Record<String>,
     external_ref: Option<ExternalRef>,
     theme: Option<TuiTheme>,
-    model: Option<String>,
+    model: Option<ModelInUse>,
 }
 
 /// The agents this daemon launches.
@@ -2035,7 +2035,7 @@ impl Agents {
         asked: Asked,
         launched: LaunchAgentResponse,
         change: AgentChange,
-        started: Result<Option<String>, LaunchFailed>,
+        started: Result<Option<ModelInUse>, LaunchFailed>,
     ) -> Result<LaunchAgentResponse, AgentError> {
         let key = key.to_owned();
         let closing = self.closing();
@@ -2445,6 +2445,13 @@ pub(crate) mod tests {
             reader.reads().agent_state(agent.as_str()).unwrap()
         }
 
+        /// The effort `agent` is shown to run at.
+        pub(crate) fn effort_of(&self, agent: &AgentId) -> Option<String> {
+            let reader = self.store.reader().unwrap();
+            let usage = reader.reads().agent_usage(agent.as_str()).unwrap();
+            usage.and_then(|usage| usage.effort.map(|effort| effort.as_str().to_owned()))
+        }
+
         /// The model `agent` is shown to be on.
         pub(crate) fn model_of(&self, agent: &AgentId) -> Option<String> {
             let reader = self.store.reader().unwrap();
@@ -2746,6 +2753,20 @@ pub(crate) mod tests {
                 )),
             }
         );
+    }
+
+    #[test]
+    fn shows_an_agent_at_the_effort_its_harness_said_it_started_at_and_none_where_it_said_none() {
+        let shown = [
+            StubHarness::new(pull()).on_model("gpt-5.5"),
+            StubHarness::new(pull()),
+        ]
+        .map(|stub| {
+            let f = stubbed(&stub);
+            let answer = runtime().block_on(f.launch(request("k-1"))).unwrap();
+            f.effort_of(&answer.agent_id)
+        });
+        assert_eq!(shown, [Some("high".to_owned()), None]);
     }
 
     #[test]

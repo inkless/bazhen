@@ -668,6 +668,26 @@ fn tells_nothing_of_how_full_the_context_is_from_a_status_line_with_no_count_or_
 }
 
 #[test]
+fn reads_the_effort_from_a_status_lines_input_and_none_where_it_gives_none() {
+    let effort = |effort: &str| {
+        let line = format!(r#"{{"model":{{"display_name":"Opus 5.5"}}{effort}}}"#);
+        match facts(&ingest("statusline", &line)).pop() {
+            Some(Observed::Usage { usage, .. }) => usage.effort.map(|e| e.as_str().to_owned()),
+            other => panic!("no usage: {other:?}"),
+        }
+    };
+    assert_eq!(
+        [
+            effort(r#","effort":{"level":"xhigh"}"#),
+            effort(r#","effort":{"level":"not a word"}"#),
+            effort(r#","effort":null"#),
+            effort(""),
+        ],
+        [Some("xhigh".to_owned()), None, None, None]
+    );
+}
+
+#[test]
 fn reads_the_model_context_and_each_usage_limit_from_a_status_lines_input() {
     let line = r#"{"model":{"display_name":"Opus 5.5"},"context_window":{"total_input_tokens":125400,"context_window_size":1000000,"used_percentage":12.5},
         "rate_limits":{"seven_day":{"used_percentage":250,"resets_at":1700000000},"five_hour":{"used_percentage":3.5,"resets_at":1.5},
@@ -683,6 +703,7 @@ fn reads_the_model_context_and_each_usage_limit_from_a_status_lines_input() {
             Observed::Usage {
                 usage: Usage {
                     model: Some("Opus 5.5".to_owned()),
+                    effort: None,
                     context_used_percent: Some(13.0),
                     context_used_tokens: Some(125_400),
                     context_window_tokens: Some(1_000_000),
@@ -706,6 +727,7 @@ fn reads_the_model_context_and_each_usage_limit_from_a_status_lines_input() {
         [Observed::Usage {
             usage: Usage {
                 model: None,
+                effort: None,
                 context_used_percent: None,
                 context_used_tokens: None,
                 context_window_tokens: None,

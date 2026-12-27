@@ -164,6 +164,33 @@ fn claude_code_thinks_as_hard_as_its_launch_named_also_once_respawned_and_takes_
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn shows_the_effort_claude_code_runs_at_as_launched_and_once_changed_in_its_tui() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeAnthropic::start().unwrap();
+    let daemon = daemon(&model).unwrap();
+    let run = || -> Res<_> {
+        let launched = daemon.launch_agent_with(json!({
+            "idempotencyKey": "low",
+            "model": "opus",
+            "effort": "low",
+        }))?;
+        let agent = launched.agent_id.to_string();
+        daemon.agent_running(&agent)?;
+        turn(&daemon, &model, &launched, "Say one.")?;
+        let first = daemon.runs_at_after(&agent, None)?;
+        daemon.doing_becomes(&agent, ActivityValue::Idle, UP)?;
+        daemon.prompt(&launched, "/effort high")?;
+        let then = daemon.runs_at_after(&agent, first.as_deref())?;
+        let launched_at = daemon.shown_agent(&agent)?.effort;
+        let launched_at = launched_at.map(|effort| effort.as_str().to_owned());
+        Ok([launched_at, first, then])
+    };
+    let efforts = daemon.explained(run()).unwrap();
+    assert_eq!(efforts, ["low", "low", "high"].map(|e| Some(e.to_owned())));
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn claude_code_saves_in_the_notebook_s_folder_it_is_given_unasked_and_asks_beside_it() {
     bazhen_test_signal::require_sandbox().unwrap();
     let model = FakeAnthropic::start().unwrap();

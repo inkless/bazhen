@@ -107,6 +107,14 @@ pub struct SessionRef {
     pub id: String,
 }
 
+/// The model a session is on, by the harness's name for it, and the effort it runs at, where the
+/// harness says one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ModelInUse {
+    pub name: String,
+    pub effort: Option<Effort>,
+}
+
 /// How to start a harness's TUI; the daemon turns it into a terminal.
 #[derive(Clone, PartialEq, Eq)]
 pub struct LaunchSpec {
@@ -119,7 +127,7 @@ pub struct LaunchSpec {
     /// The session the launch creates, when it is known before the TUI starts.
     pub session: Option<SessionRef>,
     /// The model that session is on, when the harness says it before the TUI starts.
-    pub model: Option<String>,
+    pub model: Option<ModelInUse>,
 }
 
 /// An argv carries the agent's instructions and settings: it shows only how many words it has.

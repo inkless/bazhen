@@ -11,6 +11,7 @@ use super::threads::{
     toml_string, tools_config,
 };
 use super::wire::{field, string};
+use crate::ModelInUse;
 use crate::js::Js;
 use crate::{
     ChannelError, ChannelErrorKind, ChannelPort, Install, LaunchError, LaunchRequest, LaunchSpec,
@@ -297,7 +298,7 @@ fn thread_of(result: &Value) -> Result<String, LaunchError> {
 }
 
 /// The model a `thread/start`, `thread/fork` or `thread/resume` result says its thread is on.
-fn model_of(result: &Value) -> Option<String> {
+fn model_of(result: &Value) -> Option<ModelInUse> {
     result_model(&Js::parse(result.to_string().as_bytes())?)
 }
 
@@ -688,7 +689,7 @@ impl Starts {
     fn tui(
         &self,
         thread: &str,
-        model: Option<String>,
+        model: Option<ModelInUse>,
         request: &LaunchRequest,
         config: &[(&'static str, Setting)],
         unthemed: bool,

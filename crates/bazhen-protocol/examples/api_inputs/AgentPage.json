@@ -75,6 +75,7 @@
             },
             "usage": {
               "model": "claude-opus-5-5",
+              "effort": "xhigh",
               "contextUsedPercent": 41.5,
               "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
@@ -1313,6 +1314,7 @@
             },
             "usage": {
               "model": "claude-opus-5-5",
+              "effort": "xhigh",
               "contextUsedPercent": 41.5,
               "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
@@ -1435,6 +1437,7 @@
             },
             "usage": {
               "model": "claude-opus-5-5",
+              "effort": "xhigh",
               "contextUsedPercent": 41.5,
               "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
@@ -1557,6 +1560,7 @@
             },
             "usage": {
               "model": "claude-opus-5-5",
+              "effort": "xhigh",
               "contextUsedPercent": 41.5,
               "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
@@ -1679,6 +1683,7 @@
             },
             "usage": {
               "model": "claude-opus-5-5",
+              "effort": "xhigh",
               "contextUsedPercent": 41.5,
               "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
@@ -1801,6 +1806,7 @@
             },
             "usage": {
               "model": "claude-opus-5-5",
+              "effort": "xhigh",
               "contextUsedPercent": 41.5,
               "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
@@ -1923,6 +1929,7 @@
             },
             "usage": {
               "model": "claude-opus-5-5",
+              "effort": "xhigh",
               "contextUsedPercent": 41.5,
               "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
@@ -2048,6 +2055,7 @@
             },
             "usage": {
               "model": "claude-opus-5-5",
+              "effort": "xhigh",
               "contextUsedPercent": 41.5,
               "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
@@ -2173,6 +2181,7 @@
             },
             "usage": {
               "model": "claude-opus-5-5",
+              "effort": "xhigh",
               "contextUsedPercent": 41.5,
               "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
@@ -2298,6 +2307,7 @@
             },
             "usage": {
               "model": "claude-opus-5-5",
+              "effort": "xhigh",
               "contextUsedPercent": 41.5,
               "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
@@ -2426,6 +2436,7 @@
             },
             "usage": {
               "model": "claude-opus-5-5",
+              "effort": "xhigh",
               "contextUsedPercent": 41.5,
               "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
@@ -2549,6 +2560,7 @@
             },
             "usage": {
               "model": "claude-opus-5-5",
+              "effort": "xhigh",
               "contextUsedPercent": 41.5,
               "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
@@ -2671,6 +2683,7 @@
             },
             "usage": {
               "model": "claude-opus-5-5",
+              "effort": "xhigh",
               "contextUsedPercent": 41.5,
               "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
@@ -2790,6 +2803,7 @@
             },
             "usage": {
               "model": "claude-opus-5-5",
+              "effort": "xhigh",
               "contextUsedPercent": 41.5,
               "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
@@ -2908,6 +2922,7 @@
             },
             "usage": {
               "model": "claude-opus-5-5",
+              "effort": "xhigh",
               "contextUsedPercent": 41.5,
               "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
@@ -3005,6 +3020,7 @@
             },
             "usage": {
               "model": "claude-opus-5-5",
+              "effort": "xhigh",
               "contextUsedPercent": 41.5,
               "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
@@ -3102,6 +3118,7 @@
             },
             "usage": {
               "model": "claude-opus-5-5",
+              "effort": "xhigh",
               "contextUsedPercent": 41.5,
               "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
@@ -3199,6 +3216,7 @@
             },
             "usage": {
               "model": "claude-opus-5-5",
+              "effort": "xhigh",
               "contextUsedPercent": 41.5,
               "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
@@ -3296,6 +3314,7 @@
             },
             "usage": {
               "model": "claude-opus-5-5",
+              "effort": "xhigh",
               "contextUsedPercent": 41.5,
               "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
@@ -3903,6 +3922,7 @@
             },
             "usage": {
               "model": "claude-opus-5-5",
+              "effort": "xhigh",
               "contextUsedPercent": 41.5,
               "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
@@ -5510,6 +5530,7 @@
             },
             "usage": {
               "model": "claude-opus-5-5",
+              "effort": "xhigh",
               "contextUsedPercent": 41.5,
               "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
@@ -5686,6 +5707,7 @@
             },
             "usage": {
               "model": "claude-opus-5-5",
+              "effort": "xhigh",
               "contextUsedPercent": 41.5,
               "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
@@ -5862,6 +5884,7 @@
             },
             "usage": {
               "model": "claude-opus-5-5",
+              "effort": "xhigh",
               "contextUsedPercent": 41.5,
               "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
@@ -6038,6 +6061,7 @@
             },
             "usage": {
               "model": "claude-opus-5-5",
+              "effort": "xhigh",
               "contextUsedPercent": 41.5,
               "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
@@ -6214,6 +6238,7 @@
             },
             "usage": {
               "model": "claude-opus-5-5",
+              "effort": "xhigh",
               "contextUsedPercent": 41.5,
               "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
@@ -6390,6 +6415,7 @@
             },
             "usage": {
               "model": "claude-opus-5-5",
+              "effort": "xhigh",
               "contextUsedPercent": 41.5,
               "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
@@ -6569,6 +6595,7 @@
             },
             "usage": {
               "model": "claude-opus-5-5",
+              "effort": "xhigh",
               "contextUsedPercent": 41.5,
               "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
@@ -6748,6 +6775,7 @@
             },
             "usage": {
               "model": "claude-opus-5-5",
+              "effort": "xhigh",
               "contextUsedPercent": 41.5,
               "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
@@ -6927,6 +6955,7 @@
             },
             "usage": {
               "model": "claude-opus-5-5",
+              "effort": "xhigh",
               "contextUsedPercent": 41.5,
               "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
@@ -7109,6 +7138,7 @@
             },
             "usage": {
               "model": "claude-opus-5-5",
+              "effort": "xhigh",
               "contextUsedPercent": 41.5,
               "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
@@ -7283,6 +7313,7 @@
             },
             "usage": {
               "model": "claude-opus-5-5",
+              "effort": "xhigh",
               "contextUsedPercent": 41.5,
               "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
@@ -7456,6 +7487,7 @@
             },
             "usage": {
               "model": "claude-opus-5-5",
+              "effort": "xhigh",
               "contextUsedPercent": 41.5,
               "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
@@ -7623,6 +7655,7 @@
             },
             "usage": {
               "model": "claude-opus-5-5",
+              "effort": "xhigh",
               "contextUsedPercent": 41.5,
               "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
@@ -7789,6 +7822,7 @@
             },
             "usage": {
               "model": "claude-opus-5-5",
+              "effort": "xhigh",
               "contextUsedPercent": 41.5,
               "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
@@ -7931,6 +7965,7 @@
             },
             "usage": {
               "model": "claude-opus-5-5",
+              "effort": "xhigh",
               "contextUsedPercent": 41.5,
               "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
@@ -8073,6 +8108,7 @@
             },
             "usage": {
               "model": "claude-opus-5-5",
+              "effort": "xhigh",
               "contextUsedPercent": 41.5,
               "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
@@ -8215,6 +8251,7 @@
             },
             "usage": {
               "model": "claude-opus-5-5",
+              "effort": "xhigh",
               "contextUsedPercent": 41.5,
               "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
@@ -8357,6 +8394,7 @@
             },
             "usage": {
               "model": "claude-opus-5-5",
+              "effort": "xhigh",
               "contextUsedPercent": 41.5,
               "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,
@@ -9099,6 +9137,7 @@
             },
             "usage": {
               "model": "claude-opus-5-5",
+              "effort": "xhigh",
               "contextUsedPercent": 41.5,
               "contextUsedTokens": 142000,
               "contextWindowTokens": 200000,

@@ -595,6 +595,7 @@
       "correlationId": null,
       "payload": {
         "model": "claude-opus",
+        "effort": "xhigh",
         "contextUsedPercent": 42.5,
         "contextUsedTokens": 142000,
         "contextWindowTokens": 200000,
@@ -641,6 +642,7 @@
         "sign": "claude_hook",
         "before": {
           "model": "claude-opus",
+          "effort": "xhigh",
           "contextUsedPercent": 42.5,
           "contextUsedTokens": 142000,
           "contextWindowTokens": 200000,
@@ -4824,6 +4826,7 @@
       "correlationId": null,
       "payload": {
         "model": "claude-opus",
+        "effort": "xhigh",
         "contextUsedPercent": 42.5,
         "contextUsedTokens": 142000,
         "contextWindowTokens": 200000,
@@ -4889,6 +4892,7 @@
         "sign": "claude_hook",
         "before": {
           "model": "claude-opus",
+          "effort": "xhigh",
           "contextUsedPercent": 42.5,
           "contextUsedTokens": 142000,
           "contextWindowTokens": 200000,
