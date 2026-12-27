@@ -984,6 +984,7 @@ impl Hooks {
                 wait: wait_ms.map(Duration::from_millis),
                 store: shared.store.clone(),
                 stop: shared.stop.token().clone(),
+                answers: true,
             }),
             _ => None,
         };
@@ -1189,8 +1190,6 @@ impl Hooks {
     /// settled, a request asked, and what ends the requests asked before it. None for a fact about
     /// something else, which a new prompt and a new session also are, once their requests are
     /// settled; else the holding of the hook its item holds, where it opened one taking `held`.
-    /// An item a server asks (one `served` names) holds a question too, which the server takes the
-    /// human's text for.
     async fn requests(
         &self,
         shared: &Shared,
@@ -1228,11 +1227,6 @@ impl Hooks {
                 } else {
                     AttentionKind::Approval
                 };
-                let taken = if *question && served.is_none() {
-                    None
-                } else {
-                    held.take()
-                };
                 let asking = Asking {
                     key,
                     summary,
@@ -1241,7 +1235,7 @@ impl Hooks {
                     kind,
                     session,
                     served,
-                    hold: taken,
+                    hold: held.take(),
                 };
                 let opened = self.ask(shared, agent, asking).await?;
                 return Ok(Some(opened.and_then(|(_, holding)| holding)));
@@ -1255,9 +1249,10 @@ impl Hooks {
                     kind: AttentionKind::Question,
                     session,
                     served,
-                    hold: None,
+                    hold: held.take().and_then(Hold::on_screen),
                 };
-                self.ask(shared, agent, asking).await?;
+                let opened = self.ask(shared, agent, asking).await?;
+                return Ok(Some(opened.and_then(|(_, holding)| holding)));
             }
             Observed::TurnOver => {
                 let main =

@@ -15,7 +15,7 @@ use bazhen_protocol::names::ModelName;
 use serde_json::{Value, json};
 
 use super::*;
-use crate::{Held, HookOutput, Mail, Output, RunError, ToolInput, Waiting};
+use crate::{Held, HookOutput, Mail, Output, RunError, ToolInput, ToolKey, Waiting};
 
 const AGENT: &str = "agent_01900000000070008000000000000001";
 
@@ -581,6 +581,93 @@ fn holds_nothing_for_a_request_it_cannot_read() {
             "{field}"
         );
     }
+}
+
+fn form(fields: &Value) -> Value {
+    let form =
+        json!({ "id": "frm_1", "sessionID": "ses_child", "title": "Questions", "fields": fields });
+    json!({ "session_id": "ses_one", "form": form })
+}
+
+/// A field that asks `question`, of the type `kind`, for `A` or `B`.
+fn field(question: &str, kind: &str, custom: bool) -> Value {
+    let options = json!([{ "value": "a", "label": "A" }, { "value": "b", "label": "B" }]);
+    json!({ "key": "q0", "title": "Pick", "description": question, "type": kind, "options": options, "custom": custom })
+}
+
+#[test]
+fn takes_any_text_for_one_question_that_does_and_leaves_any_other_form_to_opencodes_screen() {
+    let key = ToolKey {
+        key: "frm_1".to_owned(),
+        caller: Some("ses_child".to_owned()),
+        prompt_id: None,
+    };
+    let shown = |fields: &[Value]| {
+        let asks = read("PermissionRequest", &form(&json!(fields)));
+        let held = matches!(
+            asks.reply,
+            Reply::Hold(Held::Approval { key: ref held, .. }) if *held == key
+        );
+        assert!(held, "not held: {:?}", asks.reply);
+        match asks.observed.as_slice() {
+            [
+                Keyed {
+                    fact:
+                        Observed::ApprovalAsked {
+                            key: of,
+                            summary,
+                            question,
+                            detail: None,
+                            input: None,
+                        },
+                    ..
+                },
+            ] if *of == key => (summary.clone(), *question),
+            [
+                Keyed {
+                    fact: Observed::QuestionAsked { key: of, summary },
+                    ..
+                },
+            ] if *of == key => (summary.clone(), false),
+            other => panic!("not one question: {other:?}"),
+        }
+    };
+    let bare = json!({ "key": "q0", "title": "Your name", "type": "string", "custom": true });
+    let two = [
+        field("Which?", "string", true),
+        field("Why?", "string", true),
+    ];
+    assert_eq!(
+        [
+            shown(&[field("Which?", "string", true)]),
+            shown(&[bare]),
+            shown(&[field("Which?", "string", false)]),
+            shown(&[field("Which?", "multiselect", true)]),
+            shown(&two),
+            shown(&[]),
+        ],
+        [
+            ("Which? (A, B)".to_owned(), true),
+            ("Your name".to_owned(), true),
+            ("Which? (A, B)".to_owned(), false),
+            ("Which? (A, B)".to_owned(), false),
+            ("Which? (A, B) / Why? (A, B)".to_owned(), false),
+            ("The agent asks you a question".to_owned(), false),
+        ]
+    );
+}
+
+#[test]
+fn answers_a_question_in_the_humans_own_words() {
+    let words = "neither \"A\"\nnor B";
+    let answer = harness().answer(&Pending::Approval, Resolution::Text(words));
+    let Answer::Hook(output) = answer else {
+        panic!("not a hook's answer");
+    };
+    assert_eq!(
+        serde_json::from_str::<Value>(&output.stdout).unwrap(),
+        json!({ "text": words })
+    );
 }
 
 #[test]

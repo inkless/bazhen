@@ -442,7 +442,7 @@ fn hands_the_hook_an_answer_that_claimed_its_item_as_its_wait_ran_out() {
         tokio::time::sleep(PAST_THE_HOLD).await;
         flushed(&f).await;
         if let Some(Entry {
-            responder: Some(crate::hooks::approvals::Responder::Hook(hook)),
+            responder: Some(crate::hooks::approvals::Responder::Hook { to: hook, .. }),
             ..
         }) = claimed
         {
@@ -952,6 +952,113 @@ fn offers_allow_and_deny_only_while_a_hook_holds_the_approval_and_never_for_a_qu
         (
             vec![json!([]), json!(["allow", "deny"])],
             vec![json!([]), json!([])]
+        )
+    );
+}
+
+/// An agent whose harness holds a hook for a question too.
+fn holds_questions() -> Fixture {
+    let asked = LaunchAgentRequest {
+        harness: HarnessId::Opencode,
+        ..launch()
+    };
+    launched_as(Duration::from_millis(50), &asked)
+}
+
+/// Its question `id`, which takes any text or only a choice.
+fn form(id: &str, any_text: bool) -> Value {
+    let field = json!({
+        "key": "q0", "description": "Which?", "type": "string", "custom": any_text,
+    });
+    json!({
+        "session_id": "ses_1",
+        "form": { "id": id, "sessionID": "ses_1", "fields": [field] },
+    })
+}
+
+/// The human's words for `id` over HTTP: its status and body.
+async fn told(f: &Fixture, id: &AttentionId, key: &str, words: &str) -> (u16, Value) {
+    let response = crate::attention::reply(
+        State(f.shared.clone()),
+        PathId(id.to_string()),
+        None,
+        Bytes::from(json!({ "idempotencyKey": key, "body": words }).to_string()),
+    )
+    .await;
+    let status = response.status().as_u16();
+    let bytes = axum::body::to_bytes(response.into_body(), 1 << 20)
+        .await
+        .unwrap();
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
+}
+
+#[test]
+fn answers_the_hook_held_for_a_question_with_the_humans_words_once_per_key_and_sends_no_mail() {
+    let f = holds_questions();
+    f.deny_after(1);
+    let (offers, first, again, late, replied) = runtime().block_on(async {
+        let (held, id) = asked(&f, form("frm_1", true)).await;
+        let offers = actions(&f).await;
+        let first = told(&f, &id, "k", "neither").await;
+        let again = told(&f, &id, "k", "neither").await;
+        let late = told(&f, &id, "other", "both").await.0;
+        (offers, first, again, late, reply(held).await)
+    });
+    assert_eq!(offers, [json!(["reply"])]);
+    assert_eq!((first.0, &first.1["messageId"]), (200, &Value::Null));
+    assert_eq!((again, late), (first, 409));
+    assert_eq!(
+        (replied, reasons(&f)),
+        (
+            Some(("0".to_owned(), json!({ "text": "neither" }).to_string())),
+            vec!["replied".to_owned()]
+        )
+    );
+}
+
+#[test]
+fn keeps_a_question_only_the_screen_answers_open_while_its_hook_is_held_and_takes_no_words_for_it()
+{
+    let f = holds_questions();
+    let (offers, refused, open, reasons) = runtime().block_on(async {
+        let hook = f.request(
+            HOOK_PROTOCOL_VERSION,
+            "PermissionRequest",
+            &form("frm_1", false),
+        );
+        let shared = f.shared.clone();
+        let held = TaskTracker::new().spawn(async move {
+            let connection = Connection::default();
+            taken(
+                &shared,
+                hook,
+                None,
+                Some(its_tui()),
+                connection,
+                Instant::now(),
+            )
+            .await
+        });
+        assert!(until(|| !open_items(&f).is_empty()).await, "never opened");
+        let offers = actions(&f).await;
+        let refused = told(&f, &open_items(&f)[0], "k", "neither").await.0;
+        flushed(&f).await;
+        let open = (open_items(&f).len(), held.is_finished());
+        held.abort();
+        let _ = held.await;
+        flushed(&f).await;
+        (offers, refused, open, reasons(&f))
+    });
+    assert_eq!(
+        (offers, refused, open, reasons),
+        (
+            vec![json!([])],
+            409,
+            (1, false),
+            vec!["answered_in_tui".to_owned()]
         )
     );
 }

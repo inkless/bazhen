@@ -12,7 +12,9 @@ use bazhen_protocol::agents::{
     ActivitySource, ActivityValue, AgentCommand, AgentState, ExternalRefKind,
     HarnessModelsResponse, LaunchAgentResponse,
 };
-use bazhen_protocol::mail::{Attention, AttentionCloseReason, AttentionState, MailboxState};
+use bazhen_protocol::mail::{
+    Attention, AttentionAction, AttentionCloseReason, AttentionState, MailboxState,
+};
 use bazhen_protocol::stream::AttachmentMode;
 use bazhen_testkit::fake_chat::FakeChat;
 use serde_json::{Value, json};
@@ -145,6 +147,18 @@ fn opens(daemon: &Daemon, text: &str) -> Res<Attention> {
         Ok(item.is_some())
     })?;
     item.ok_or_else(|| "no item".into())
+}
+
+/// Waits until `item` is closed, and gives why.
+fn closes(daemon: &Daemon, item: &Attention) -> Res<Option<AttentionCloseReason>> {
+    let mut closed = None;
+    wait_within("the item closed", UP, || {
+        let items = daemon.state()?.attention;
+        let now = items.into_iter().find(|a| a.id == item.id);
+        closed = now.filter(|now| now.state == AttentionState::Closed);
+        Ok(closed.is_some())
+    })?;
+    Ok(closed.and_then(|item| item.close_reason))
 }
 
 /// How many opencode servers run for `agent`.
@@ -737,17 +751,11 @@ fn closes_a_request_answered_on_its_screen() {
         view.drive()?;
         view.type_text("\r")?;
         view.close();
-        let mut closed = None;
-        wait_within("the item closed", UP, || {
-            let items = daemon.state()?.attention;
-            let now = items.into_iter().find(|a| a.id == item.id);
-            closed = now.filter(|now| now.state == AttentionState::Closed);
-            Ok(closed.is_some())
-        })?;
+        let reason = closes(&daemon, &item)?;
         wait_within("the command allowed", UP, || {
             Ok(daemon.in_work("made").exists())
         })?;
-        Ok(closed.and_then(|item| item.close_reason))
+        Ok(reason)
     };
     let closed = shown(&daemon, run()).unwrap();
     assert_eq!(closed, Some(AttentionCloseReason::AnsweredInTui));
@@ -775,4 +783,57 @@ fn asks_again_what_was_open_as_the_daemon_ended_and_takes_the_answer() {
     };
     let ran = run();
     assert_eq!(shown(&daemon, ran).unwrap(), (false, 0));
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn reads_the_humans_words_for_a_question_open_as_the_daemon_ended() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeChat::start().unwrap();
+    let mut daemon = daemon(&model).unwrap();
+    let mut run = || -> Res<_> {
+        let launched = launch(&daemon, "asks", json!({}))?;
+        daemon.prompt(&launched, "[[fake:question:Which way?]]")?;
+        opens(&daemon, "Which way?")?;
+        daemon.crash()?;
+        daemon.restart()?;
+        let item = opens(&daemon, "Which way?")?;
+        let replied = daemon.call(
+            "POST",
+            &format!("/v1/attention/{}/reply", item.id),
+            Some(&json!({ "idempotencyKey": "words", "body": "the way back" })),
+        )?;
+        let read = prints(&model, "the way back")?;
+        let closed = closes(&daemon, &item)?;
+        Ok((item.actions, item.summary, replied.status, read, closed))
+    };
+    let ran = run();
+    let (actions, summary, status, read, closed) = shown(&daemon, ran).unwrap();
+    assert_eq!((actions, status), (vec![AttentionAction::Reply], 200));
+    assert_eq!(summary, "Which way? (Yes, No)");
+    assert!(read.contains("Which way?"), "{read}");
+    assert_eq!(closed, Some(AttentionCloseReason::Replied));
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn closes_a_question_answered_on_its_screen() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeChat::start().unwrap();
+    let daemon = daemon(&model).unwrap();
+    let run = || -> Res<_> {
+        let launched = launch(&daemon, "asks", json!({}))?;
+        daemon.prompt(&launched, "[[fake:question:Which way?]]")?;
+        let item = opens(&daemon, "Which way?")?;
+        daemon.agent_shows(&launched, "Type your own answer")?;
+        let view = daemon.view(&terminal(&launched)?, AttachmentMode::Interactive)?;
+        view.drive()?;
+        view.type_text("\r")?;
+        view.close();
+        let reason = closes(&daemon, &item)?;
+        prints(&model, "Yes")?;
+        Ok(reason)
+    };
+    let closed = shown(&daemon, run()).unwrap();
+    assert_eq!(closed, Some(AttentionCloseReason::AnsweredInTui));
 }

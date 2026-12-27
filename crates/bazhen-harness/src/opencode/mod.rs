@@ -292,7 +292,9 @@ impl Harness for Opencode {
             }
             "wait" => (Vec::new(), Reply::Hold(Held::Waiter), Gate::Owner),
             "PermissionRequest" => {
-                let Some((key, asked)) = asks::permission(&said, &session.id) else {
+                let asked = asks::permission(&said, &session.id);
+                let asked = asked.or_else(|| asks::question(&said, &session.id));
+                let Some((key, asked)) = asked else {
                     return Ingested::nothing();
                 };
                 let held = Held::Approval {
@@ -342,6 +344,7 @@ impl Harness for Opencode {
             (Pending::Approval, Resolution::Decision(decision, reason)) => {
                 Answer::Hook(asks::decided(decision, reason))
             }
+            (Pending::Approval, Resolution::Text(text)) => Answer::Hook(asks::answered(text)),
             (Pending::ServerRequest { .. }, _) => Answer::Unavailable,
             _ => Answer::Hook(HookOutput::quiet()),
         }
