@@ -285,6 +285,10 @@ and no message from the page:
   with N, T and W on Linux and ⌘ with them on a Mac. The plain Ctrl chords go to the terminal.
 - Main takes the zoom keys ahead of the page, Ctrl or ⌘ with +, - and 0, and Chromium keeps the
   level for the next start.
+- Electron itself keeps the window's size, its place, and whether it was maximized or full screen
+  (`windowStatePersistence`, which it still calls experimental), and fits them to the screens there
+  are at the next start. On Wayland no app knows its window's place, so the desktop chooses it. On a
+  Mac, closing a full screen window takes it out of full screen before it hides.
 - `make desktop-app` installs it for one user by copying Electron's own folder with the app put
   in it: on Linux into the data folder, with a launcher entry and an icon, on a Mac as a bundle in
   `~/Applications`, signed ad hoc. `make desktop-app-remove` takes away what it put there and leaves

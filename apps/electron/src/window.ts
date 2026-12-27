@@ -57,6 +57,9 @@ export function openWindow(socket: string, uid: number, spellcheck: boolean): Br
 
   const window = new BrowserWindow({
     title: "Bazhen",
+    // What Electron keeps the window's state under, in the app's data folder.
+    name: "bazhen",
+    windowStatePersistence: true,
     width: 1280,
     height: 800,
     minWidth: 480,

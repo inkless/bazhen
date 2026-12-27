@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Desktop, type StandIn, expect, standIn, test } from "./desktop.ts";
 
@@ -203,6 +203,135 @@ test("zooms the page on Ctrl with + and -, keeps it for the next start, and undo
   await expect.poll(await pressed(second, "0")).toBeCloseTo(near(0), 2);
 });
 
+/** Where the window is and how large. */
+const bounds = ({ app }: Desktop) =>
+  app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.getBounds());
+const size = async (running: Desktop) => {
+  const { width, height } = (await bounds(running)) ?? {};
+  return { width, height };
+};
+const isFullScreen = ({ app }: Desktop) =>
+  app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.isFullScreen());
+const setFullScreen = ({ app }: Desktop, to: boolean) =>
+  app.evaluate(({ BrowserWindow }, full) => {
+    BrowserWindow.getAllWindows()[0]?.setFullScreen(full);
+  }, to);
+
+const PLACED = { x: 210, y: 130, width: 900, height: 620 };
+const RESIZED = { width: PLACED.width, height: PLACED.height };
+const AT_FIRST = { width: 1280, height: 800 };
+
+/** Electron keeps a change 200 ms after the last one, and loses one that a close follows sooner. */
+const settled = ({ page }: Desktop) => page.waitForTimeout(1_000);
+
+async function place(running: Desktop) {
+  // The desktop's own first size for the window, on Wayland, would come after this one.
+  await settled(running);
+  await running.app.evaluate(({ BrowserWindow }, to) => {
+    BrowserWindow.getAllWindows()[0]?.setBounds(to);
+  }, PLACED);
+  await expect.poll(() => size(running)).toEqual(RESIZED);
+  await settled(running);
+}
+
+/** Closes the window as its person does, and waits for the app to end. */
+async function close({ app }: Desktop) {
+  const ended = app.waitForEvent("close");
+  // The app may end before it answers this, which then fails; that it ends is what counts.
+  app
+    .evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.close())
+    .catch(() => undefined);
+  await ended;
+}
+
+/** Closes the window once its state is kept, and gives the file that is in. */
+async function closed(running: Desktop) {
+  await settled(running);
+  const folder = await running.app.evaluate(({ app }) => app.getPath("userData"));
+  await close(running);
+  return join(folder, "Local State");
+}
+
+test("opens at the size it was closed at, start after start, and at its place on X11", async ({
+  desktop,
+  session,
+}) => {
+  const first = await desktop.launch();
+  expect(await size(first)).toEqual(AT_FIRST);
+  await place(first);
+  await closed(first);
+
+  // More than once, as a size rounded at a fractional scale could grow with each start.
+  for (let start = 2; start <= 4; start += 1) {
+    const next = await desktop.launch();
+    await expect.poll(() => size(next)).toEqual(RESIZED);
+    // Wayland tells no app where its window is.
+    const { x, y } = (await bounds(next)) ?? {};
+    expect(session === "x11" ? { x, y } : PLACED).toMatchObject({ x: PLACED.x, y: PLACED.y });
+    await closed(next);
+  }
+});
+
+test("opens full screen when it was closed so, and leaves that for its size from before", async ({
+  desktop,
+}) => {
+  const first = await desktop.launch();
+  await place(first);
+  await setFullScreen(first, true);
+  await expect.poll(() => isFullScreen(first)).toBe(true);
+  await closed(first);
+
+  const second = await desktop.launch();
+  await expect.poll(() => isFullScreen(second)).toBe(true);
+  await setFullScreen(second, false);
+  await expect.poll(() => size(second)).toEqual(RESIZED);
+  expect(await isFullScreen(second)).toBe(false);
+});
+
+test("opens whole on the screen there is when its own is gone or was larger", async ({
+  desktop,
+}) => {
+  const first = await desktop.launch();
+  await place(first);
+  const file = await closed(first);
+  const state = JSON.parse(readFileSync(file, "utf8"));
+  // On a screen to the right of the suite's: one window that fits here, and one that is too tall.
+  const larger = {
+    workAreaLeft: 4_000,
+    workAreaTop: 0,
+    workAreaRight: 7_840,
+    workAreaBottom: 2_160,
+  };
+  for (const { width, height } of [RESIZED, { width: 700, height: 2_000 }]) {
+    const kept = { left: 5_000, top: 100, right: 5_000 + width, bottom: 100 + height };
+    Object.assign(state.windowStates.bazhen, kept, larger);
+    writeFileSync(file, JSON.stringify(state));
+
+    const next = await desktop.launch();
+    const screen = await next.app.evaluate(
+      (electron) => electron.screen.getPrimaryDisplay().workArea,
+    );
+    await expect.poll(() => size(next)).toEqual({ width, height: Math.min(height, screen.height) });
+    const { x = -1, y = -1 } = (await bounds(next)) ?? {};
+    expect(x).toBeGreaterThanOrEqual(screen.x);
+    expect(y).toBeGreaterThanOrEqual(screen.y);
+    expect(x + width).toBeLessThanOrEqual(screen.x + screen.width);
+    expect(y + Math.min(height, screen.height)).toBeLessThanOrEqual(screen.y + screen.height);
+    await closed(next);
+  }
+});
+
+test("opens as it first did when what it kept can't be read", async ({ desktop }) => {
+  for (const damaged of ["{ not JSON", '{"windowStates":{"bazhen":{"left":"far"}}}']) {
+    const first = await desktop.launch();
+    await place(first);
+    writeFileSync(await closed(first), damaged);
+    const second = await desktop.launch();
+    await expect.poll(() => size(second)).toEqual(AT_FIRST);
+    await closed(second);
+  }
+});
+
 test("puts the count in the page's title on its icon, and takes it off", async ({ desktop }) => {
   const { origin } = await serve();
   const running = await desktop.launch(origin);
@@ -334,16 +463,15 @@ test("comes up when a notification takes its page to Needs you", async ({ deskto
 
 test("quits when its window closes, whatever the page says", async ({ desktop }) => {
   const { origin } = await serve();
-  const { app, page } = await desktop.launch(origin);
+  const running = await desktop.launch(origin);
+  const { page } = running;
   await page.getByRole("textbox", { name: "Terminal" }).click();
   await page.evaluate(() =>
     addEventListener("beforeunload", (event) => {
       event.preventDefault();
     }),
   );
-  const ended = app.waitForEvent("close");
-  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.close());
-  await ended;
+  await close(running);
 });
 
 test("runs as installed, in Chromium's sandbox, from the entry a launcher reads", async ({

@@ -427,6 +427,9 @@ What a tab can't have:
 On Linux, Alt+1 to 9 switch to the project at that place too, beside Ctrl+Shift+1 to 9, so a
 terminal's program no longer gets them.
 
+The window opens at the size it had last, maximized or full screen if it was, and where it was, but
+for its place on Wayland, which the desktop chooses.
+
 Closing a shell asks first while a program runs in it, and never closes an agent. Ctrl+N, Ctrl+T and
 Ctrl+W reach the terminal. `[keys.app]` in `config.toml` rebinds the first three, as `agent.start`,
 `shell.new` and `shell.close`.
