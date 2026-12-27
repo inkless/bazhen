@@ -1,0 +1,311 @@
+//! The real opencode as agents of a real Bazhen, on a fake model: launched, typed at as a person
+//! would, and brought back. They run only in nextest's `opencode` profile (`make test-opencode`,
+//! which installs the opencode they run).
+
+use std::fs;
+use std::os::unix::fs::symlink;
+
+use bazhen_holder_proto::body::Signal;
+use bazhen_protocol::agents::{
+    AgentCommand, AgentState, ExternalRefKind, HarnessModelsResponse, LaunchAgentResponse,
+};
+use bazhen_protocol::stream::AttachmentMode;
+use bazhen_testkit::fake_chat::FakeChat;
+use serde_json::{Value, json};
+
+use crate::support::{Daemon, Res, UP, terminal, wait_within};
+
+/// The opencode that `make test-opencode` installs.
+const OPENCODE: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../bazhen/tests/opencode/node_modules/@opencode/cli-linux-x64/bin/opencode"
+);
+
+/// What heads the instructions of an agent launched as a reviewer.
+const REVIEWER: &str = "## You were started as: Reviewer";
+
+/// A daemon that finds opencode, on a home where none has run, whose settings name `model`.
+fn daemon(model: &FakeChat) -> Res<Daemon> {
+    let mut daemon = Daemon::unstarted()?;
+    daemon.link_cli_beside()?;
+    symlink(OPENCODE, daemon.home.join("cli/opencode"))?;
+    let settings = daemon.home.join(".config/opencode");
+    fs::create_dir_all(&settings)?;
+    fs::write(
+        settings.join("opencode.json"),
+        model.opencode_settings().to_string(),
+    )?;
+    daemon.restart()?;
+    Ok(daemon)
+}
+
+/// What the foot of opencode's screen shows once it has read its settings: the model's name, and
+/// its provider's. Until then keys are lost, or go to a model of opencode's own choice.
+const READY: &str = "One Fake";
+
+/// An opencode agent launched with `fields`, its screen ready for a prompt.
+fn launch(daemon: &Daemon, key: &str, fields: Value) -> Res<LaunchAgentResponse> {
+    let mut asked = json!({ "idempotencyKey": key, "harness": "opencode" });
+    if let (Some(asked), Value::Object(fields)) = (asked.as_object_mut(), fields) {
+        asked.extend(fields);
+    }
+    let launched = daemon.launch_agent_with(asked)?;
+    daemon.agent_running(launched.agent_id.as_str())?;
+    daemon.agent_shows(&launched, READY)?;
+    Ok(launched)
+}
+
+/// The requests that hold every one of `texts`.
+fn asked(model: &FakeChat, texts: &[&str]) -> Vec<String> {
+    let mut requests = model.requests();
+    requests.retain(|r| texts.iter().all(|text| r.contains(text)));
+    requests
+}
+
+/// Types `text` at the agent, and waits until the model is asked it.
+fn say(daemon: &Daemon, model: &FakeChat, to: &LaunchAgentResponse, text: &str) -> Res<()> {
+    daemon.prompt(to, text)?;
+    wait_within(&format!("the model asked {text:?}"), UP, || {
+        Ok(!asked(model, &[text]).is_empty())
+    })
+}
+
+/// Kills the agent's process and has the daemon respawn it from `generation`, until its screen is
+/// ready: the commands it offered in between.
+fn respawn(daemon: &Daemon, it: &LaunchAgentResponse, generation: u64) -> Res<Vec<AgentCommand>> {
+    let agent = it.agent_id.as_str();
+    daemon.signal_agent(agent, Signal::Sigkill)?;
+    daemon.agent_becomes(agent, AgentState::Exited)?;
+    let offered = daemon.shown_agent(agent)?.commands;
+    let status = daemon.agent_verb(
+        agent,
+        "respawn",
+        "back",
+        json!({ "generation": generation }),
+    )?;
+    if status != 200 {
+        return Err(format!("respawning answered {status}").into());
+    }
+    daemon.agent_running(agent)?;
+    daemon.agent_shows(it, READY)?;
+    Ok(offered)
+}
+
+/// What the agents' commands printed, as the model was told it.
+fn printed(model: &FakeChat) -> Vec<String> {
+    model
+        .requests()
+        .iter()
+        .filter_map(|r| serde_json::from_str::<Value>(r).ok())
+        .filter_map(|r| r.get("messages")?.as_array().cloned())
+        .flatten()
+        .filter(|message| message.get("role").is_some_and(|role| role == "tool"))
+        .filter_map(|message| Some(message.get("content")?.to_string()))
+        .collect()
+}
+
+/// Waits until a command printed `text`: all that one printed.
+fn prints(model: &FakeChat, text: &str) -> Res<String> {
+    let mut found = None;
+    wait_within(&format!("a command that prints {text:?}"), UP, || {
+        found = printed(model).into_iter().find(|out| out.contains(text));
+        Ok(found.is_some())
+    })
+    .map_err(|e| format!("{e}; printed: {:?}", printed(model)))?;
+    found.ok_or_else(|| "nothing printed".into())
+}
+
+/// How many opencode servers run for `agent`.
+fn servers(agent: &str) -> usize {
+    let whose = format!("BAZHEN_AGENT_ID={agent}");
+    let has = |file: std::path::PathBuf, word: &str| {
+        fs::read(file).is_ok_and(|bytes| bytes.split(|b| *b == 0).any(|w| w == word.as_bytes()))
+    };
+    fs::read_dir("/proc")
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|entry| {
+            has(entry.path().join("cmdline"), "--stdio")
+                && has(entry.path().join("environ"), &whose)
+        })
+        .count()
+}
+
+/// `ran`'s value, or a failure that shows each agent's screen.
+fn shown<T>(daemon: &Daemon, ran: Res<T>) -> Res<T> {
+    ran.map_err(|e| {
+        let screens = daemon.state().map(|state| {
+            let terminals = state.agents.into_iter().filter_map(|a| a.terminal_id);
+            terminals
+                .map(|t| daemon.screen(t.as_str()).unwrap_or_else(|e| e.to_string()))
+                .collect::<Vec<_>>()
+                .join("\n----\n")
+        });
+        let screens = screens.unwrap_or_else(|e| e.to_string());
+        format!("{e}\n{screens}\n{}", daemon.explanation()).into()
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn runs_the_commands_of_each_of_two_as_that_agent_whatever_their_environment_says() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeChat::start().unwrap();
+    let daemon = daemon(&model).unwrap();
+    let who = "echo $1; bazhen agents whoami; \
+               env -u BAZHEN_AGENT_ID -u BAZHEN_AGENT_AUTH_FILE bazhen agents whoami";
+    fs::write(daemon.in_work("who"), who).unwrap();
+    let run = || -> Res<_> {
+        let mut said = Vec::new();
+        for name in ["first", "second"] {
+            let launched = launch(&daemon, name, json!({}))?;
+            daemon.prompt(&launched, &format!("[[fake:bash:sh who {name}]]"))?;
+            let agent = launched.agent_id.to_string();
+            said.push((prints(&model, name)?.matches(&agent).count(), agent));
+        }
+        let kinds = said
+            .iter()
+            .map(|(_, agent)| Ok(daemon.shown_agent(agent)?.external_ref.map(|r| r.kind)))
+            .collect::<Res<Vec<_>>>()?;
+        Ok((said, kinds))
+    };
+    let (said, kinds) = shown(&daemon, run()).unwrap();
+    assert!(said.iter().all(|(times, _)| *times == 2), "{said:?}");
+    assert_eq!(kinds, [Some(ExternalRefKind::OpencodeSession); 2]);
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn outlives_the_daemon_and_once_ended_comes_back_on_its_conversation_told_who_it_is_once() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeChat::start().unwrap();
+    let mut daemon = daemon(&model).unwrap();
+    let mut run = || -> Res<_> {
+        let launched = launch(&daemon, "back", json!({ "preset": "reviewer" }))?;
+        let agent = launched.agent_id.to_string();
+        say(&daemon, &model, &launched, "the first words")?;
+        let before = (daemon.agent_pid(&agent)?, daemon.shown_agent(&agent)?);
+
+        daemon.crash()?;
+        daemon.restart()?;
+        say(&daemon, &model, &launched, "the second words")?;
+        let after = (daemon.agent_pid(&agent)?, daemon.shown_agent(&agent)?);
+
+        let offered = respawn(&daemon, &launched, 0)?;
+        say(&daemon, &model, &launched, "the third words")?;
+        let back = daemon.shown_agent(&agent)?;
+        Ok((before, after, offered, back, servers(&agent)))
+    };
+    let ran = run();
+    let (before, after, offered, back, servers) = shown(&daemon, ran).unwrap();
+    assert_eq!(
+        (before.0, before.1.state, before.1.generation),
+        (after.0, after.1.state, after.1.generation),
+        "the same process, with a new daemon"
+    );
+    assert!(offered.contains(&AgentCommand::Respawn), "{offered:?}");
+    assert_eq!((back.generation, servers), (Some(1), 1));
+    assert!(back.external_ref.is_some() && back.external_ref == before.1.external_ref);
+    let last = asked(
+        &model,
+        &["the first words", "the second words", "the third words"],
+    );
+    assert!(!last.is_empty(), "the conversation before was sent");
+    assert!(
+        last.iter().all(|r| r.matches(REVIEWER).count() == 1),
+        "{last:?}"
+    );
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn comes_back_in_the_folder_it_moved_its_session_to() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeChat::start().unwrap();
+    let daemon = daemon(&model).unwrap();
+    fs::create_dir(daemon.in_work("moved")).unwrap();
+    let run = || -> Res<_> {
+        let launched = launch(&daemon, "moves", json!({}))?;
+        let code = r#"await tools.opencode.session.move({ directory: "moved" })"#;
+        daemon.prompt(&launched, &format!("[[fake:execute:{code}]]"))?;
+        prints(&model, "moved")?;
+        respawn(&daemon, &launched, 0)?;
+        daemon.prompt(&launched, "[[fake:bash:pwd]]")?;
+        let moved = daemon.in_work("moved");
+        prints(&model, &format!("{}\\n", moved.display()))
+    };
+    shown(&daemon, run()).unwrap();
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn is_told_who_it_is_once_still_after_its_conversation_is_compacted() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeChat::start().unwrap();
+    let daemon = daemon(&model).unwrap();
+    let run = || -> Res<_> {
+        let launched = launch(&daemon, "compacted", json!({ "preset": "reviewer" }))?;
+        say(&daemon, &model, &launched, "the first words")?;
+        daemon.prompt(&launched, "/compact")?;
+        daemon.agent_shows(&launched, "a summary by the fake")?;
+        say(&daemon, &model, &launched, "the second words")
+    };
+    shown(&daemon, run()).unwrap();
+    let after = asked(&model, &["the second words"]);
+    let is_whole = |r: &String| {
+        r.contains("a summary by the fake")
+            && !r.contains("the first words")
+            && r.matches(REVIEWER).count() == 1
+    };
+    assert!(after.iter().all(is_whole), "{after:?}");
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn asks_on_its_screen_before_a_command_in_ask_mode_but_not_before_bazhens_own() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeChat::start().unwrap();
+    let daemon = daemon(&model).unwrap();
+    let run = || -> Res<_> {
+        let launched = launch(&daemon, "asks", json!({ "permissionMode": "ask" }))?;
+        daemon.prompt(&launched, "[[fake:bash:bazhen agents whoami]]")?;
+        prints(&model, launched.agent_id.as_str())?;
+        daemon.prompt(&launched, "[[fake:bash:touch made]]")?;
+        daemon.agent_shows(&launched, "Allow once")?;
+        let unasked = daemon.in_work("made").exists();
+        let view = daemon.view(&terminal(&launched)?, AttachmentMode::Interactive)?;
+        view.drive()?;
+        view.type_text("\r")?;
+        view.close();
+        wait_within("the command allowed", UP, || {
+            Ok(daemon.in_work("made").exists())
+        })?;
+        Ok(unasked)
+    };
+    assert!(!shown(&daemon, run()).unwrap());
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn lists_the_models_of_its_own_settings_starts_on_one_and_says_which_is_not_there() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeChat::start().unwrap();
+    let daemon = daemon(&model).unwrap();
+    let run = || -> Res<_> {
+        let listed = daemon.call("GET", "/v1/harnesses/opencode/models", None::<&()>)?;
+        let listed = (listed.status, listed.text());
+        launch(&daemon, "there", json!({ "model": "fake/one" }))?;
+        let gone = daemon.launch_agent_with(json!({
+            "idempotencyKey": "gone", "harness": "opencode", "model": "fake/none",
+        }))?;
+        daemon.agent_shows(&gone, "fake/none")?;
+        daemon.agent_becomes(gone.agent_id.as_str(), AgentState::Exited)?;
+        Ok(listed)
+    };
+    let (status, listed) = shown(&daemon, run()).unwrap();
+    assert_eq!(status, 200, "{listed}");
+    let listed: HarnessModelsResponse = serde_json::from_str(&listed).unwrap();
+    let ids: Vec<_> = listed.models.iter().map(|m| m.id.as_str()).collect();
+    assert_eq!(ids, ["fake/one"]);
+}

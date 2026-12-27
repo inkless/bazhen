@@ -284,7 +284,7 @@ opencode-program:
 .PHONY: test-opencode
 test-opencode: ## The tests of the real opencode, on a fake model: a sandbox only
 	$(MAKE) opencode-program
-	exec scripts/xtask.sh capped --memory 6G --time 20m -- scripts/xtask.sh xtask gate test-opencode $(value ARGS)
+	exec scripts/xtask.sh capped --memory 6G --time 30m -- scripts/xtask.sh xtask gate test-opencode $(value ARGS)
 
 .PHONY: test-soak
 test-soak: ## A clean smoke soak that must pass and a faulty one that must fail: a sandbox only

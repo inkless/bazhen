@@ -4,7 +4,9 @@
 //! - `[[fake:bash:<command>]]`: a call to opencode's shell tool running `<command>`, then `done`
 //!   once it has run. A request that offers no such tool, as opencode's own for a title doesn't,
 //!   gets a text reply.
+//! - `[[fake:execute:<code>]]`: the same, of its `execute` tool running the JavaScript `<code>`.
 //! - `[[fake:slow:<ms>]]`: the reply, sent `<ms>` milliseconds late.
+//! - opencode's own request for a summary, as it compacts a conversation: `SUMMARY`.
 //! - Anything else: a short text reply.
 //!
 //! Every request is kept, so a test can check what the model was sent.
@@ -19,6 +21,12 @@ use crate::fake_http::{Reply, Server, keep, markers, next_id};
 
 /// The names opencode has given its shell tool.
 const SHELL_TOOLS: [&str; 2] = ["shell", "bash"];
+
+/// How opencode's request for a summary of the conversation begins.
+const SUMMARIZE: &str = "You MUST summarize the conversation above";
+
+/// The summary given, under headings opencode asks for: it takes none without them.
+pub const SUMMARY: &str = "## Objective\n- a summary by the fake\n\n## Next Move\n1. (none)";
 
 /// The fake, serving on a free loopback port until it is dropped.
 #[derive(Debug)]
@@ -41,6 +49,24 @@ impl FakeChat {
     /// Its base URL, for a provider's `baseURL` less its `/v1`.
     pub fn url(&self) -> &str {
         self.server.url()
+    }
+
+    /// opencode's settings with this as the one model, `fake/one`.
+    pub fn opencode_settings(&self) -> Value {
+        let limit = json!({ "context": 100_000, "output": 4000 });
+        json!({
+            "autoupdate": false,
+            "share": "disabled",
+            "model": "fake/one",
+            "small_model": "fake/one",
+            "enabled_providers": ["fake"],
+            "provider": { "fake": {
+                "npm": "@ai-sdk/openai-compatible",
+                "name": "Fake",
+                "options": { "baseURL": format!("{}/v1", self.url()), "apiKey": "none" },
+                "models": { "one": { "name": "One", "tool_call": true, "limit": limit } },
+            } },
+        })
     }
 
     /// The body of every request so far, in the order they came.
@@ -69,13 +95,31 @@ fn reply_to(path: &str, body: &[u8], requests: &Mutex<Vec<String>>) -> Reply {
         .rfind(|m| role(m))
         .map_or_else(String::new, text_of);
     let is_asked = messages.last().is_some_and(role);
-    let shell = list(&request, "tools")
-        .iter()
-        .filter_map(|tool| tool.pointer("/function/name")?.as_str())
-        .find(|name| SHELL_TOOLS.contains(name));
-    let (delta, finish) = match (markers(&user, "bash").last(), shell) {
-        (Some(command), Some(shell)) if is_asked => (shell_call(shell, command), "tool_calls"),
-        (Some(_), Some(_)) => (says("done"), "stop"),
+    let offered = |names: &[&str]| {
+        list(&request, "tools")
+            .iter()
+            .filter_map(|tool| tool.pointer("/function/name")?.as_str())
+            .find(|name| names.contains(name))
+    };
+    let shell = markers(&user, "bash")
+        .last()
+        .copied()
+        .zip(offered(&SHELL_TOOLS))
+        .map(|(command, tool)| {
+            call(
+                tool,
+                &json!({ "command": command, "description": "test command" }),
+            )
+        });
+    let execute = markers(&user, "execute")
+        .last()
+        .copied()
+        .zip(offered(&["execute"]))
+        .map(|(code, tool)| call(tool, &json!({ "code": code })));
+    let (delta, finish) = match shell.or(execute) {
+        Some(call) if is_asked => (call, "tool_calls"),
+        Some(_) => (says("done"), "stop"),
+        _ if user.starts_with(SUMMARIZE) => (says(SUMMARY), "stop"),
         _ => (says("ok"), "stop"),
     };
     stream(&[
@@ -111,15 +155,14 @@ fn says(text: &str) -> Value {
     json!({ "role": "assistant", "content": text })
 }
 
-fn shell_call(tool: &str, command: &str) -> Value {
-    let arguments = json!({ "command": command, "description": "test command" }).to_string();
+fn call(tool: &str, arguments: &Value) -> Value {
     json!({
         "role": "assistant",
         "tool_calls": [{
             "index": 0,
             "id": next_id("call"),
             "type": "function",
-            "function": { "name": tool, "arguments": arguments },
+            "function": { "name": tool, "arguments": arguments.to_string() },
         }],
     })
 }
@@ -170,5 +213,15 @@ mod tests {
         let ran = json!([user, { "role": "tool", "content": "a file" }]);
         assert!(asked(&ran, &tools).contains(r#""content":"done""#));
         assert!(asked(&json!([user]), &json!([])).contains(r#""content":"ok""#));
+    }
+
+    #[test]
+    fn runs_code_in_the_execute_tool_and_sums_up_when_asked_to() {
+        let tools = json!([{ "type": "function", "function": { "name": "execute" } }]);
+        let user = |text: &str| json!([{ "role": "user", "content": text }]);
+        let called = asked(&user("[[fake:execute:1 + 1]]"), &tools);
+        assert!(called.contains(r#"\"code\":\"1 + 1\""#), "{called}");
+        let summed = asked(&user(&format!("{SUMMARIZE} into")), &tools);
+        assert!(summed.contains("a summary by the fake"), "{summed}");
     }
 }

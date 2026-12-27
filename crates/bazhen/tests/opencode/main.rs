@@ -58,23 +58,9 @@ impl Home {
         fs::create_dir_all(dir.join(".config/opencode"))?;
         fs::create_dir_all(dir.join("project"))?;
         let model = FakeChat::start()?;
-        let limit = json!({ "context": 100_000, "output": 4000 });
-        let config = json!({
-            "autoupdate": false,
-            "share": "disabled",
-            "model": "fake/one",
-            "small_model": "fake/one",
-            "enabled_providers": ["fake"],
-            "provider": { "fake": {
-                "npm": "@ai-sdk/openai-compatible",
-                "name": "Fake",
-                "options": { "baseURL": format!("{}/v1", model.url()), "apiKey": "none" },
-                "models": { "one": { "name": "One", "tool_call": true, "limit": limit } },
-            } },
-        });
         fs::write(
             dir.join(".config/opencode/opencode.json"),
-            config.to_string(),
+            model.opencode_settings().to_string(),
         )?;
         Ok(Self { dir, model })
     }

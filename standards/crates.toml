@@ -374,10 +374,11 @@ OpencodeStarter.why = "a readiness sign, recorded as the adapter gives it"
 "crates/bazhen-standards/src/configs.rs".names = ["\"opencode"]
 "crates/bazhen-standards/src/configs.rs".why = """\
   the nextest config, whose opencode profile runs the tests of the real opencode"""
+"crates/bazhen-testkit/src/fake_chat.rs".names = ["opencode_settings"]
+"crates/bazhen-testkit/src/fake_chat.rs".why = "it writes the settings that have the real opencode ask the fake model"
 "crates/bazhen-xtask/src/gate.rs".names = [
   "TestOpencode",
   "OPENCODE_PROFILE",
-  "OPENCODE_SCOPE",
   "\"test-opencode",
   "\"opencode",
 ]

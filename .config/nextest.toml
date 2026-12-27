@@ -32,11 +32,12 @@ test-group = "chaos"
 # containment job gives (`make test-containment`), as does crates/bazhen-capped/tests/scope.rs, which
 # runs capped in scopes of its own there. crates/bazhen-daemon-bin/tests/make_dev.rs runs the
 # release daemon, which only `make test-make-dev` builds before it runs them.
-# crates/bazhen/tests/opencode runs the real opencode, which only `make test-opencode` installs.
+# crates/bazhen/tests/opencode and crates/bazhen-daemon-bin/tests/api/opencode.rs run the real
+# opencode, which only `make test-opencode` installs.
 # crates/bazhen-daemon-bin/tests/api/fleet.rs runs 25 agents on release builds, which only `make
 # test-fleet` builds. Every other run leaves these out, and each one's profile runs it alone.
 [profile.default]
-default-filter = "not (binary_id(bazhen-capped::namespace) | binary_id(bazhen-capped::scope) | binary_id(bazhen-host-guard::containment) | binary_id(bazhen-daemon-bin::make_dev) | binary_id(bazhen::opencode) | (binary_id(bazhen-daemon-bin::api) & test(/^fleet::/)))"
+default-filter = "not (binary_id(bazhen-capped::namespace) | binary_id(bazhen-capped::scope) | binary_id(bazhen-host-guard::containment) | binary_id(bazhen-daemon-bin::make_dev) | binary_id(bazhen::opencode) | (binary_id(bazhen-daemon-bin::api) & test(/^(fleet|opencode)::/)))"
 
 # Each test's time, which CI keeps from every leg, to read what a slice's tests took.
 [profile.default.junit]
@@ -60,7 +61,7 @@ filter = "binary_id(bazhen-daemon-bin::make_dev)"
 test-group = "make-dev"
 
 [profile.opencode]
-default-filter = "binary_id(bazhen::opencode)"
+default-filter = "binary_id(bazhen::opencode) | (binary_id(bazhen-daemon-bin::api) & test(/^opencode::/))"
 
 # A passing run prints what the fleet cost.
 [profile.fleet]
