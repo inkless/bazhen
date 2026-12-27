@@ -15,11 +15,12 @@ on:
     - cron: "41 4 * * *"
   workflow_dispatch:
 
-# A newer push supersedes a pull request's older run, never main's: every commit on main keeps its
-# own run, because a cancelled run reports no verdict and a red main can hide behind the next push.
-# A group per sha, not per ref, since a group also drops all but the newest waiting run.
+# A newer push cancels a pull request's older run. On main the run under way finishes, and of those
+# waiting GitHub keeps only the newest, so merges close together don't queue a whole run each: a
+# commit in between gets no verdict, and a red run may come from any merge since the last run. The
+# event is in the group, so a merge never drops a waiting nightly or a run started by hand.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:

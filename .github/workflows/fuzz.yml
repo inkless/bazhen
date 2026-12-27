@@ -31,13 +31,14 @@ on:
       - "scripts/xtask.sh"
       - "rust-toolchain.toml"
 
-# A push's run has a group of its own commit, so every push to main is fuzzed and none waits on a
-# nightly: it saves nothing. Any other run shares its ref's group and waits for the one running, so
-# no two on main restore the same corpus and save beside each other, where `prune` would keep one
-# run's finds and delete the other's. Of several waiting, GitHub keeps only the newest. Keyed by
-# the ref, so a dispatch on another branch never displaces main's nightly.
+# Pushes to main share a group of their own, so none waits on a nightly: a push saves nothing. The
+# run under way finishes and of those waiting GitHub keeps only the newest, so a red run may come
+# from any merge since the last run. Any other run shares its ref's group and waits for the one
+# running, so no two on main restore the same corpus and save beside each other, where `prune`
+# would keep one run's finds and delete the other's. Keyed by the ref, so a dispatch on another
+# branch never displaces main's nightly.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'push' && 'push' || github.ref }}
   cancel-in-progress: false
 
 permissions:
