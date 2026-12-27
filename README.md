@@ -1104,15 +1104,15 @@ notes it. Agents can ask for the presets too, so a problem names its file, its l
 problem it is, never what the file says.
 
 Every agent is told to read two files in its project's folder, `projects/<name>/` in the notebook,
-those that exist, before it starts and after its memory was shortened. Write them yourself, or have
-the project's lead do it: `standing-decisions.md`, your instructions for the project and what was
-decided, and `playbook.md`, how work is done in it (repository, tests, tracker). Bazhen itself reads
-neither. An agent already running isn't told of them until it is replaced.
+those that exist, before it starts and after its memory was shortened. Write them yourself, or ask
+an agent to: `standing-decisions.md`, your instructions for the project and what was decided, and
+`playbook.md`, how work is done in it (repository, tests, tracker). Bazhen itself reads neither. An
+agent already running isn't told of them until it is replaced.
 
-Any agent of the project can write to both files: that only you or the lead do is an instruction to
-the agents, which Bazhen doesn't enforce. Nothing in them counts as an answer to a permission request.
-Bazhen keeps the older versions of `standing-decisions.md`, so a wrong change can be seen; see "Old
-versions of files".
+Any agent of the project can write to both files: that it does so only when you ask, or when its
+preset's instructions tell it to, is an instruction to the agents, which Bazhen doesn't enforce.
+Nothing in them counts as an answer to a permission request. Bazhen keeps the older versions of
+`standing-decisions.md`, so a wrong change can be seen; see "Old versions of files".
 
 Bazhen also reminds an agent it told its instructions as its memory runs out, with two texts it ships:
 
