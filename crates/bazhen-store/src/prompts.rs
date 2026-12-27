@@ -70,7 +70,8 @@ impl Prompt {
     }
 
     /// The same, with `with` for each `placeholder`, and without what `over` says of the text after
-    /// one, in bytes, goes with it. A part that began in what is taken out begins after `with`.
+    /// one and before the next, in bytes, goes with it. A part that began in what is taken out
+    /// begins after `with`.
     #[must_use]
     pub fn filled(&self, placeholder: &str, with: &str, over: impl Fn(&str) -> usize) -> Self {
         let mut said = String::with_capacity(self.text.len());
@@ -94,7 +95,8 @@ impl Prompt {
             }
             said.push_str(with);
             let after = until + placeholder.len();
-            from = after + self.text.get(after..).map_or(0, &over);
+            let next = self.text.get(after..).unwrap_or_default();
+            from = after + over(next.split(placeholder).next().unwrap_or_default());
         }
         Self {
             text: said,
@@ -175,6 +177,28 @@ mod tests {
                 ("own", " b, none"),
                 ("folder", "none é")
             ]
+        );
+    }
+
+    #[test]
+    fn takes_out_no_words_past_the_next_placeholder() {
+        let below = |after: &str| after.find(char::is_whitespace).unwrap_or(after.len());
+        let filled = |text: &str| {
+            let filled = Prompt::from(text).filled("{f}", "none", |after| {
+                if after.starts_with('/') {
+                    below(after)
+                } else {
+                    0
+                }
+            });
+            filled.text().to_owned()
+        };
+        assert_eq!(
+            [
+                filled("{f}/计划。另见{f}。请先读完再开始。"),
+                filled("{f}/a,{f}/b c"),
+            ],
+            ["nonenone。请先读完再开始。", "nonenone c"]
         );
     }
 

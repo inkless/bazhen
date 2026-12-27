@@ -184,6 +184,17 @@ fn serves_a_text_whose_parts_are_not_known_whole_and_says_of_today_s_only_what_i
 }
 
 #[test]
+fn says_today_s_text_is_another_once_its_preset_s_own_words_are() {
+    let f = fixture();
+    f.preset_file("scribe", SCRIBE);
+    let agent = launched_as(&f, "ada", "scribe", Some("repo"));
+    let before = text(&f, &agent);
+    f.preset_file("scribe", &format!("{SCRIBE}\nAnd one thing more.\n"));
+    assert_eq!(before.1, TodaysText::Same);
+    assert_eq!(text(&f, &agent), (before.0, TodaysText::Different));
+}
+
+#[test]
 fn says_today_s_text_is_gone_with_its_preset_but_follows_one_that_was_renamed() {
     let f = fixture();
     f.preset_file("scribe", SCRIBE);
