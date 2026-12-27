@@ -2,7 +2,7 @@
 
 use std::collections::VecDeque;
 use std::fmt::Write as _;
-use std::fs::{File, OpenOptions};
+use std::fs::{File, OpenOptions, TryLockError};
 use std::io::{BufRead as _, BufReader, Read};
 use std::net::SocketAddr;
 use std::os::unix::fs::OpenOptionsExt as _;
@@ -12,10 +12,34 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::api::Api;
-use crate::{Plan, StartError};
+use crate::{Plan, StartError, version};
 
-/// Longer than a server takes to say where it listens, on a new home and a busy machine.
-const UP: Duration = Duration::from_secs(60);
+/// How long the parts of one start may take, each from the start's own beginning but `silent`.
+#[derive(Clone, Copy)]
+struct Waits {
+    /// How long a wait for another start goes on before the terminal says so.
+    untold: Duration,
+    /// How long it goes on at all, which leaves the server longer than one takes to say where it
+    /// listens, on a new home and a busy machine.
+    turn: Duration,
+    /// How long a server may be silent before its program is asked its version.
+    silent: Duration,
+    /// By when the server has said where it listens.
+    said: Duration,
+    /// By when a server that never said so is gone, or is waited for no longer.
+    whole: Duration,
+}
+
+const WAITS: Waits = Waits {
+    untold: Duration::from_secs(1),
+    turn: Duration::from_secs(60),
+    silent: Duration::from_secs(10),
+    said: Duration::from_secs(110),
+    whole: Duration::from_secs(120),
+};
+
+/// The most time given to read the last of what a server wrote, once it has ended.
+const SAID: Duration = Duration::from_secs(2);
 
 /// Longer than a server takes to end once its input has closed.
 const ENDED: Duration = Duration::from_secs(2);
@@ -43,19 +67,14 @@ pub(crate) struct Server {
 
 impl Server {
     /// Starts a server under the plan's lock, which is held until the server says where it listens.
-    pub(crate) fn start(plan: &Plan) -> Result<Self, StartError> {
-        let locked = |source| StartError::Lock {
-            path: plan.lock.clone(),
-            source,
-        };
-        let lock = OpenOptions::new()
-            .create(true)
-            .truncate(false)
-            .write(true)
-            .mode(0o600)
-            .open(&plan.lock)
-            .map_err(locked)?;
-        lock.lock().map_err(locked)?;
+    /// `tell` is given a line for the person when that takes a while.
+    pub(crate) fn start(plan: &Plan, tell: &mut dyn FnMut(&str)) -> Result<Self, StartError> {
+        Self::within(WAITS, plan, tell)
+    }
+
+    fn within(waits: Waits, plan: &Plan, tell: &mut dyn FnMut(&str)) -> Result<Self, StartError> {
+        let began = Instant::now();
+        let lock = turn(&plan.lock, waits, tell)?;
         let password = password().map_err(StartError::Password)?;
         let failed = |source| StartError::Program {
             program: plan.program.clone(),
@@ -77,9 +96,24 @@ impl Server {
         };
         let said = lines(err);
         let printed = lines(out);
-        let Some((url, at)) = listening(&printed, Instant::now() + UP) else {
+        let mut unfit = None;
+        let by = began + waits.said;
+        let heard = listening(&printed, by.min(Instant::now() + waits.silent)).or_else(|| {
+            unfit = version::unfit(&plan.program);
+            if unfit.is_some() {
+                return None;
+            }
+            listening(&printed, by)
+        });
+        let Some((url, at)) = heard else {
+            // The next start waits until this server is gone: it may be making the database still.
             drop(input);
-            return Err(StartError::NoServer { said: last(&said) });
+            gone(&mut child, began + waits.whole);
+            drop(lock);
+            return Err(match unfit {
+                Some(found) => StartError::Version(found),
+                None => StartError::NoServer { said: last(&said) },
+            });
         };
         drop(lock);
         Ok(Self {
@@ -109,10 +143,47 @@ impl Drop for Server {
     /// Closes the server's input, which ends it, and waits a moment until it has.
     fn drop(&mut self) {
         drop(self.input.take());
-        let by = Instant::now() + ENDED;
-        while matches!(self.child.try_wait(), Ok(None)) && Instant::now() < by {
-            thread::sleep(Duration::from_millis(5));
+        gone(&mut self.child, Instant::now() + ENDED);
+    }
+}
+
+/// Waits until `child` has ended, or until `by`.
+fn gone(child: &mut Child, by: Instant) {
+    while matches!(child.try_wait(), Ok(None)) && Instant::now() < by {
+        thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// The lock at `path`, once no other start holds it, telling the person when that takes a while.
+fn turn(path: &str, waits: Waits, tell: &mut dyn FnMut(&str)) -> Result<File, StartError> {
+    let locked = |source| StartError::Lock {
+        path: path.to_owned(),
+        source,
+    };
+    let lock = OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .mode(0o600)
+        .open(path)
+        .map_err(locked)?;
+    let began = Instant::now();
+    let mut told = false;
+    loop {
+        match lock.try_lock() {
+            Ok(()) => return Ok(lock),
+            Err(TryLockError::Error(source)) => return Err(locked(source)),
+            Err(TryLockError::WouldBlock) => {}
         }
+        let waited = began.elapsed();
+        if waited >= waits.turn {
+            return Err(StartError::Busy);
+        }
+        if !told && waited >= waits.untold {
+            told = true;
+            tell("Waiting for another opencode to start…");
+        }
+        thread::sleep(Duration::from_millis(20));
     }
 }
 
@@ -161,10 +232,11 @@ fn listening(printed: &mpsc::Receiver<String>, by: Instant) -> Option<(String, S
     }
 }
 
-/// The last of the lines that have come.
+/// The last lines of a server that has ended, or that still writes after [`SAID`].
 fn last(said: &mpsc::Receiver<String>) -> String {
+    let by = Instant::now() + SAID;
     let mut kept = VecDeque::new();
-    while let Ok(line) = said.recv_timeout(Duration::from_millis(200)) {
+    while let Ok(line) = said.recv_timeout(by.saturating_duration_since(Instant::now())) {
         kept.push_back(line);
         if kept.len() > SAID_LINES {
             kept.pop_front();
@@ -189,6 +261,8 @@ pub fn address_in(line: &str) -> Option<(String, SocketAddr)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
+    use std::path::PathBuf;
 
     #[test]
     fn takes_an_address_on_this_machines_loopback_and_no_other() {
@@ -206,5 +280,97 @@ mod tests {
             assert_eq!(at(refused), None, "{refused}");
         }
         assert_eq!(address_in("listening on http://127.0.0.1:4096"), None);
+    }
+
+    const QUICK: Waits = Waits {
+        untold: Duration::ZERO,
+        turn: Duration::from_secs(30),
+        silent: Duration::ZERO,
+        said: Duration::ZERO,
+        whole: Duration::from_secs(30),
+    };
+
+    /// A folder with a program in it that runs the stand-in, whose server says nothing.
+    struct Silent(PathBuf);
+
+    impl Silent {
+        fn new(name: &str) -> Self {
+            let dir = std::env::temp_dir().join(format!("bz-silent-{name}-{}", std::process::id()));
+            fs::create_dir_all(&dir).unwrap();
+            let stand_in = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/stand-in.sh");
+            std::os::unix::fs::symlink(stand_in, dir.join("opencode")).unwrap();
+            fs::write(dir.join("silent"), "").unwrap();
+            Self(dir)
+        }
+
+        fn plan(&self) -> Plan {
+            Plan {
+                program: self.0.join("opencode").display().to_string(),
+                lock: self.0.join("lock").display().to_string(),
+                session: "ses_one".to_owned(),
+                resume: false,
+                title: String::new(),
+                rules: None,
+            }
+        }
+    }
+
+    impl Drop for Silent {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn why(waits: Waits, plan: &Plan) -> String {
+        match Server::within(waits, plan, &mut |_| {}) {
+            Ok(_) => "it started".to_owned(),
+            Err(error) => error.to_string(),
+        }
+    }
+
+    #[test]
+    fn asks_the_program_of_a_silent_server_its_version_and_blames_an_old_one() {
+        let silent = Silent::new("old");
+        assert_eq!(
+            why(QUICK, &silent.plan()),
+            "opencode's server did not start"
+        );
+        fs::write(silent.0.join("version"), "1.19.6").unwrap();
+        assert_eq!(
+            why(QUICK, &silent.plan()),
+            "this is opencode 1.19.6; Bazhen works with opencode 2 from 2.6 on"
+        );
+    }
+
+    #[test]
+    fn lets_no_other_start_begin_while_a_server_that_failed_is_still_going() {
+        let silent = Silent::new("going");
+        thread::scope(|s| {
+            for _ in 0..3 {
+                s.spawn(|| why(QUICK, &silent.plan()));
+            }
+        });
+        let served = fs::read_to_string(silent.0.join("served")).unwrap();
+        assert_eq!(served.lines().count(), 3);
+        assert!(!silent.0.join("clashed").exists());
+    }
+
+    #[test]
+    fn tells_that_it_waits_for_another_start_and_gives_up_in_time() {
+        let silent = Silent::new("turn");
+        let plan = silent.plan();
+        let mut quiet = Vec::new();
+        let held = turn(&plan.lock, QUICK, &mut |line| quiet.push(line.to_owned())).unwrap();
+        assert_eq!(quiet, [""; 0]);
+        let mut told = Vec::new();
+        let waits = Waits {
+            turn: Duration::from_millis(100),
+            ..QUICK
+        };
+        let gave_up = turn(&plan.lock, waits, &mut |line| told.push(line.to_owned()));
+        assert!(matches!(gave_up, Err(StartError::Busy)));
+        assert_eq!(told, ["Waiting for another opencode to start…"]);
+        drop(held);
+        assert!(turn(&plan.lock, waits, &mut |_| {}).is_ok());
     }
 }

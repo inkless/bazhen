@@ -25,7 +25,7 @@ pub(crate) fn start(p: &Parsed, out: &mut Out) -> Exit {
         out.err(&format!("opencode needs a plan\n{OPENCODE_USAGE}"));
         return Exit::Usage;
     };
-    match bazhen_opencode::run(&plan) {
+    match bazhen_opencode::run(&plan, &mut |line| out.err(line)) {
         Ok(ended) => ended
             .code()
             .and_then(|code| u8::try_from(code).ok())

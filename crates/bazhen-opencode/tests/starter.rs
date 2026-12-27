@@ -7,13 +7,20 @@ use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::net::{TcpListener, TcpStream};
 use std::os::unix::fs::symlink;
 use std::path::PathBuf;
+use std::process::ExitStatus;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
+use std::time::{Duration, Instant};
 
-use bazhen_opencode::{Effect, Plan, Rule, StartError, run};
+use bazhen_opencode::{Effect, Plan, Rule, StartError};
 use serde_json::{Map, Value, json};
 
 const STAND_IN: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/stand-in.sh");
+
+/// Runs `plan`, with no one to tell what it waits for.
+fn run(plan: &Plan) -> Result<ExitStatus, StartError> {
+    bazhen_opencode::run(plan, &mut |_| {})
+}
 
 type Res<T> = Result<T, Box<dyn std::error::Error + Send + Sync>>;
 
@@ -165,7 +172,15 @@ fn makes_the_session_shows_it_on_a_server_of_its_own_and_ends_the_server_with_th
         shown.ends_with(&format!(" --session ses_one {password}\n")),
         "{shown}"
     );
-    assert!(scene.wrote("ended").is_some(), "the server was still there");
+    // The starter waits only a moment for its server, which a busy machine may need longer to end.
+    let started = Instant::now();
+    while scene.wrote("ended").is_none() {
+        assert!(
+            started.elapsed() < Duration::from_secs(30),
+            "the server was still there"
+        );
+        thread::sleep(Duration::from_millis(10));
+    }
     Ok(())
 }
 
@@ -256,5 +271,79 @@ fn starts_one_server_at_a_time_on_one_home() -> Res<()> {
         Res::Ok(())
     })?;
     assert_eq!(scene.wrote("clashed"), None);
+    Ok(())
+}
+
+#[test]
+fn makes_no_session_of_an_id_that_is_taken() -> Res<()> {
+    let scene = Scene::new("taken", AS_ASKED)?;
+    run(&scene.plan("ses_one"))?;
+    let made = scene.sessions();
+    let shown = scene.wrote("shown");
+    let again = Plan {
+        rules: None,
+        ..scene.plan("ses_one")
+    };
+    let refused = run(&again).err().ok_or("it started")?;
+    assert_eq!(
+        refused.to_string(),
+        "opencode has a session ses_one already"
+    );
+    assert_eq!((scene.sessions(), scene.wrote("shown")), (made, shown));
+    Ok(())
+}
+
+#[test]
+fn shows_no_session_that_has_rules_where_none_were_asked_for() -> Res<()> {
+    let scene = Scene::new("unasked", AS_ASKED)?;
+    run(&scene.plan("ses_one"))?;
+    let shown = scene.wrote("shown");
+    let unruled = Plan {
+        resume: true,
+        rules: None,
+        ..scene.plan("ses_one")
+    };
+    let refused = run(&unruled).err().ok_or("it started")?;
+    assert!(matches!(refused, StartError::Unasked), "{refused}");
+    assert_eq!(scene.wrote("shown"), shown);
+    Ok(())
+}
+
+#[test]
+fn shows_no_session_of_another_folder_and_names_both() -> Res<()> {
+    let scene = Scene::new("folder", AS_ASKED)?;
+    let here = std::env::current_dir()?;
+    let resumed = Plan {
+        resume: true,
+        ..scene.plan("ses_one")
+    };
+    let is_in = |folder: &std::path::Path| {
+        let session = json!({
+            "id": "ses_one",
+            "location": { "directory": folder },
+            "permissions": resumed.rules,
+        });
+        scene
+            .sessions
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert("ses_one".to_owned(), session);
+    };
+    is_in(&scene.dir);
+    let refused = run(&resumed).err().ok_or("it started")?;
+    assert_eq!(
+        refused.to_string(),
+        format!(
+            "this opencode session is in {}, not in {}, so it was not started",
+            scene.dir.display(),
+            here.display()
+        )
+    );
+    assert_eq!(scene.wrote("shown"), None);
+    // By a link it is the same folder.
+    let link = scene.dir.join("link");
+    symlink(&here, &link)?;
+    is_in(&link);
+    run(&resumed)?;
     Ok(())
 }

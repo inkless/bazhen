@@ -1,5 +1,7 @@
 //! Which versions of opencode this works with.
 
+use std::process::{Command, Stdio};
+
 use serde_json::Value;
 
 use crate::StartError;
@@ -11,6 +13,20 @@ pub fn fits(version: &str) -> bool {
     let mut parts = version.split(['.', '-', '+']);
     let mut number = || parts.next().and_then(|part| part.parse::<u32>().ok());
     matches!((number(), number()), (Some(2), Some(minor)) if minor >= 6)
+}
+
+/// The version `program` says it is of, when this doesn't work with it. For a server that says
+/// nothing: one of an older opencode doesn't know how it was asked to say where it listens.
+pub(crate) fn unfit(program: &str) -> Option<String> {
+    let ran = Command::new(program)
+        .arg("--version")
+        .stdin(Stdio::null())
+        .output()
+        .ok()?;
+    let version = String::from_utf8_lossy(&ran.stdout).trim().to_owned();
+    // What names no version at all is no reason to blame one.
+    let numbered = version.starts_with(|c: char| c.is_ascii_digit()) && !version.contains('\n');
+    (ran.status.success() && numbered && !fits(&version)).then_some(version)
 }
 
 /// Refuses a server whose version doesn't fit, or that names none.

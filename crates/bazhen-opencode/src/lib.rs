@@ -26,6 +26,8 @@ pub use version::fits;
 pub enum StartError {
     /// The lock that keeps two servers from making one database at once couldn't be taken.
     Lock { path: String, source: io::Error },
+    /// Another start held the lock for as long as this one may wait.
+    Busy,
     /// No password could be made.
     Password(io::Error),
     /// The program couldn't be run.
@@ -39,6 +41,13 @@ pub enum StartError {
     Api(ApiError),
     /// The session to go on with isn't in this home's opencode.
     NoSession(String),
+    /// There is a session of the id a new one was to have.
+    Taken(String),
+    /// The session to show is in another folder, where its commands and edits would land.
+    Folder { session: String, here: String },
+    /// The session holds rules where none were asked for, so it isn't the person's own settings
+    /// that stand.
+    Unasked,
     /// The session doesn't hold the rules it was given, so what it may do unasked isn't known.
     Rules,
 }
@@ -47,6 +56,10 @@ impl fmt::Display for StartError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Lock { path, source } => write!(f, "cannot lock {path}: {source}"),
+            Self::Busy => f.write_str(
+                "another opencode has been starting for a minute, so this one was not started; \
+                 try again",
+            ),
             Self::Password(source) => write!(f, "cannot make a password: {source}"),
             Self::Program { program, source } => write!(f, "cannot run {program}: {source}"),
             Self::NoServer { said } if said.is_empty() => {
@@ -59,6 +72,15 @@ impl fmt::Display for StartError {
             ),
             Self::Api(error) => error.fmt(f),
             Self::NoSession(id) => write!(f, "opencode has no session {id}"),
+            Self::Taken(id) => write!(f, "opencode has a session {id} already"),
+            Self::Folder { session, here } => write!(
+                f,
+                "this opencode session is in {session}, not in {here}, so it was not started"
+            ),
+            Self::Unasked => f.write_str(
+                "this opencode session has permission rules it was not given here, so it was not \
+                 started",
+            ),
             Self::Rules => f.write_str(
                 "opencode did not keep the permission rules it was given, so it was not started",
             ),
@@ -73,7 +95,14 @@ impl std::error::Error for StartError {
                 Some(source)
             }
             Self::Api(error) => Some(error),
-            Self::NoServer { .. } | Self::Version(_) | Self::NoSession(_) | Self::Rules => None,
+            Self::Busy
+            | Self::NoServer { .. }
+            | Self::Version(_)
+            | Self::NoSession(_)
+            | Self::Taken(_)
+            | Self::Folder { .. }
+            | Self::Unasked
+            | Self::Rules => None,
         }
     }
 }
@@ -84,13 +113,14 @@ impl From<ApiError> for StartError {
     }
 }
 
-/// Runs the agent's opencode until its screen ends, and says how that ended.
+/// Runs the agent's opencode until its screen ends, and says how that ended. `tell` is given a
+/// line for the person when the start takes a while.
 ///
 /// # Errors
 ///
 /// [`StartError`] when the screen was never shown.
-pub fn run(plan: &Plan) -> Result<ExitStatus, StartError> {
-    let server = Server::start(plan)?;
+pub fn run(plan: &Plan, tell: &mut dyn FnMut(&str)) -> Result<ExitStatus, StartError> {
+    let server = Server::start(plan, tell)?;
     let api = server.api();
     version::check(&api)?;
     session::open(&api, plan)?;
