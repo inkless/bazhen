@@ -1049,7 +1049,10 @@ agent, or to wait for the reply with `--reply`. A message sent with SendMessage 
 agents' pages, as sent and with delivery not tracked: Bazhen sees it leave, never arrive. It is
 matched to the agent whose session answers to the name it was sent to, the name that agent was last
 started with. The web app lists both kinds under Agent messages in an agent's Details, with what
-Bazhen told it, but not what you sent it.
+Bazhen told it and what you wrote to it in Needs you or on a task. Each is one line, and opens in
+place to its whole text; one sent with SendMessage, or answered in Needs you, says so. Of a
+SendMessage message Bazhen keeps the first 20,000 characters, and the page says when that wasn't
+all. Agents can't read these texts back from Bazhen, only you can.
 
 Codex keeps the messages sent to its agent in a queue of the conversation's, and takes the next one
 as each turn completes. It holds that queue after a turn that was interrupted. When a Codex agent

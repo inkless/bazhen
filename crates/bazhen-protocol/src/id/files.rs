@@ -1015,6 +1015,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/ObservedRow.json"),
     ),
     (
+        "ObservedTextResponse.json",
+        include_str!("../../../../packages/protocol/schema/ObservedTextResponse.json"),
+    ),
+    (
         "OfferToken.json",
         include_str!("../../../../packages/protocol/schema/OfferToken.json"),
     ),

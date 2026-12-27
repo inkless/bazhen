@@ -22,9 +22,42 @@ const ID = wireId("agent", 1);
 
 const TEXTS = { "about-me.html": PAGE, "plan.md": PLAN };
 
+/** All that a message of SendMessage's says. */
+const NEXT = `The plan for the cursor bug is approved, with two changes:
+- read the cursor from the snapshot, not from the last event
+- keep the old test, and add one for a stream that drops twice
+
+Write to me before you touch the protocol. When you are done:
+1. run the checks
+2. open the pull request and send me its number`;
+
+/** What went to the agent through Bazhen: an answer of the person's, and what Bazhen told it. */
+const MAIL = [
+  {
+    id: wireId("msg", 1),
+    to: ID,
+    sender: { kind: "bazhen" },
+    text: 'You were given the task "Resume a stream from its cursor".\n\nIts brief is in the task\'s folder.',
+    state: "delivered",
+    sentAt: ago(5_400),
+    settledAt: ago(5_390),
+  },
+  {
+    id: wireId("msg", 2),
+    to: ID,
+    sender: { kind: "human" },
+    text: "Yes, change the replay step too.\nTell me when its tests are green.",
+    state: "delivered",
+    sentAt: ago(600),
+    settledAt: ago(590),
+    answers: wireId("attn", 1),
+  },
+];
+
 /** Answers for the agent's own folder, of `files`, and for its task's, which holds none. */
 const answering = (files: readonly FolderFile[]) => (path: string) => {
-  if (path.endsWith("/messages")) return { messages: [] };
+  if (path.endsWith("/messages")) return { messages: MAIL };
+  if (path.startsWith("/v1/observed-messages/")) return { text: NEXT, cut: false };
   return holding(path.startsWith("/v1/tasks/") ? [] : files, TEXTS)(path);
 };
 

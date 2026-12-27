@@ -14,7 +14,7 @@ pub(crate) mod channel;
 pub(crate) mod limits;
 mod lines;
 pub(crate) mod mailbox;
-mod observed;
+pub(crate) mod observed;
 mod waiters;
 
 use std::collections::HashMap;

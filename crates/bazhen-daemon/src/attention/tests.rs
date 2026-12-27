@@ -92,6 +92,7 @@ fn answered(f: &Fixture, id: &str, summary: &str, words: &str) -> (String, Value
         "The human answered \"{summary}\" ({id}). In their words, each line quoted:\n> {words}"
     ));
     payload["words"] = json!(words);
+    payload["answers"] = json!(id);
     (kind, payload)
 }
 

@@ -451,6 +451,7 @@ pub(crate) fn send_in(
                 agent_id: caller.clone(),
             },
             words: Some(said.body),
+            answers: None,
         };
         let response = queue_written(w, harnesses, agent, mail, fresh)?;
         w.answered(&sent_key, &kept, &response)?;
@@ -481,6 +482,7 @@ pub(crate) fn bazhen(body: &str) -> NewMail<'_> {
         body,
         sender: MessageSender::Bazhen,
         words: None,
+        answers: None,
     }
 }
 
@@ -525,6 +527,7 @@ pub(crate) fn send_as(
         body: text,
         sender,
         words: Some(words),
+        answers: None,
     };
     let response = queue_written(w, harnesses, agent, mail, fresh)?;
     w.answered(key, &kept, &response)?;

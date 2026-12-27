@@ -705,6 +705,7 @@ pub(crate) async fn reply(
                             body: &human_answered(&item.id, &summary, &req.body),
                             sender: MessageSender::Human,
                             words: Some(&req.body),
+                            answers: Some(item.id.clone()),
                         },
                         AttentionClosedReason::Replied,
                         &mut queued,
@@ -784,6 +785,7 @@ pub(crate) async fn resend(
                         body: &given_up.body,
                         sender: given_up.sender,
                         words: given_up.words.as_deref(),
+                        answers: given_up.answers,
                     };
                     let (message_id, event_ids) = mail(
                         w,

@@ -972,3 +972,54 @@ fn reads_agents_from_before_efforts_as_launched_with_none() {
     let launch = store.reads().agent_launch("agent_1").unwrap().unwrap();
     assert_eq!(launch.effort, None);
 }
+
+#[test]
+fn marks_the_answers_from_before_whose_body_names_their_item_and_no_other_mail() {
+    let upgrade = "2026-12-27-mailbox-answers";
+    crate::fixture::upgrades_through("2026-12-27-mailbox-answers");
+    let dir = crate::testing::TempDir::new("mailbox-answers");
+    let path = dir.db("bazhen.db");
+    let before = MIGRATIONS.iter().position(|m| m.name == upgrade).unwrap();
+    drop(crate::Store::open_with(&path, MIGRATIONS.get(..before).unwrap()).unwrap());
+    let db = Connection::open(&path).unwrap();
+    db.execute_batch(
+        "INSERT INTO events (id, host_id, ts, type, entity_type, entity_id, actor, payload)
+           SELECT 1, id, '2026-11-01T00:00:00.000Z', 'x', 'x', 'x', 'system', '{}' FROM host;
+         INSERT INTO environments (id, kind, created_event_id) VALUES ('env_1', 'local', 1);
+         INSERT INTO agent_sessions
+           (id, environment_id, harness, project, cwd, state, created_event_id, updated_event_id)
+         VALUES ('agent_1', 'env_1', 'codex', 'p', '/', 'running', 1, 1);
+         INSERT INTO attention_items
+           (id, agent_session_id, state, summary, main_agent, created_event_id, updated_event_id)
+         VALUES ('attn_1', 'agent_1', 'closed', 'Ship?', 1, 1, 1),
+                ('attn_2', 'agent_1', 'closed', 'Pin?', 1, 1, 1);",
+    )
+    .unwrap();
+    let answer = "The human answered \"Pin?\" (attn_2). In their words, each line quoted:\n> ok";
+    let mail = [
+        ("msg_1", answer, Some(false)),
+        ("msg_2", "ok", Some(false)),
+        ("msg_3", answer, Some(true)),
+        ("msg_4", answer, None),
+    ];
+    for (id, body, composed) in mail {
+        db.execute(
+            "INSERT INTO mailbox (id, agent_session_id, body, state, created_event_id,
+               updated_event_id, composed)
+             VALUES (?, 'agent_1', ?, 'delivered', 1, 1, ?)",
+            (id, body, composed),
+        )
+        .unwrap();
+    }
+    drop(db);
+    drop(crate::Store::open(&path).unwrap());
+    let db = Connection::open(&path).unwrap();
+    let marked: Vec<Option<String>> = db
+        .prepare("SELECT answers FROM mailbox ORDER BY id")
+        .unwrap()
+        .query_map((), |row| row.get(0))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    assert_eq!(marked, [Some("attn_2".to_owned()), None, None, None]);
+}

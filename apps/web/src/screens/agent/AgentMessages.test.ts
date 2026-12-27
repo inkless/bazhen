@@ -1,10 +1,34 @@
 // @vitest-environment happy-dom
+import { createElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
+import { mounted } from "../needs-you/needs.fixture.ts";
+import { settle } from "../tasks/forms.fixture.ts";
 import { AgentMessages } from "./AgentMessages.tsx";
-import { EVERY_MESSAGE, MESSAGES, NOW, mailOf } from "./agent.fixture.ts";
+import { EVERY_MESSAGE, MESSAGES, NOW, WHOLE, mailOf } from "./agent.fixture.ts";
 import { clear, draw, press } from "./page.fixture.ts";
 
-afterEach(clear);
+const { mount, unmount } = mounted();
+afterEach(() => {
+  unmount();
+  clear();
+});
+
+/** The first of `MESSAGES` opened, its text answered with what `answer` gives, and what was asked. */
+async function openedObserved(answer: () => unknown) {
+  const page = mount(answer);
+  page.render(createElement(AgentMessages, { ...mailOf(MESSAGES.slice(0, 1)), now: NOW }));
+  const asked = () => page.fake.sent.flatMap((s) => (s.type === "get" ? [s.path] : []));
+  press("Agent messages");
+  const before = asked().length;
+  press("From agent @lark-lead");
+  await settle();
+  const said = [...page.element.querySelectorAll(".agent-message-whole p")].map(
+    (p) => p.textContent,
+  );
+  return { asked: asked(), before, said };
+}
+
+const SUMMARY = "Take the cursor bug next; the plan is signed off.";
 
 describe("AgentMessages", () => {
   it("counts them all while folded, and lists the latest once opened", () => {
@@ -20,7 +44,7 @@ describe("AgentMessages", () => {
       ["Agent messages 14 · last 30s", []],
       [
         "Agent messages 14 · last 30s",
-        ["From agent @lark-lead30s", "To agent @lark-rev10mNot accepted"],
+        ["From agent @lark-lead30sSendMessage", "To agent @lark-rev10mSendMessageNot accepted"],
       ],
     ]);
   });
@@ -46,7 +70,10 @@ describe("AgentMessages", () => {
       [...box.querySelectorAll(".agent-message-head")].map((head) =>
         [...head.children].map((part) => part.textContent),
       ),
-    ).toEqual([["From agent @lark-lead"], ["To agent @lark-rev", "Not accepted"]]);
+    ).toEqual([
+      ["From agent @lark-lead", "SendMessage"],
+      ["To agent @lark-rev", "SendMessage", "Not accepted"],
+    ]);
   });
 
   it("says who each message is with, and which may not have got there", () => {
@@ -56,12 +83,66 @@ describe("AgentMessages", () => {
       [...box.querySelectorAll(".agent-message-head")].map((head) => head.textContent),
     ).toEqual([
       "From agent @lark-lead10sWaiting",
-      "From you20s",
+      "From you20sNeeds you",
       "From Bazhen1m",
-      "From agent @lark-lead30s",
-      "To agent @lark-rev10mNot accepted",
+      "From agent @lark-lead30sSendMessage",
+      "To agent @lark-rev10mSendMessageNot accepted",
       "To agent @lark-old (3f9a2c)1hNot delivered",
       "Note to itself2h",
+    ]);
+  });
+
+  it("opens a message in place to all it says, and folds it again to its line", () => {
+    const { box } = draw(AgentMessages, { ...mailOf(EVERY_MESSAGE), now: NOW });
+    press("Agent messages");
+    const seen = () => {
+      const first = box.querySelector(".agent-messages-body li");
+      return [
+        first?.querySelector("button")?.getAttribute("aria-expanded"),
+        first?.querySelector(".agent-message-text")?.textContent,
+        first?.querySelector(".agent-message-whole")?.textContent,
+      ];
+    };
+    const line = `${WHOLE.split("\n", 1)[0]} …`;
+    const all = [seen()];
+    press("From agent @lark-lead");
+    all.push(seen());
+    press("From agent @lark-lead");
+    all.push(seen());
+    expect(all).toEqual([
+      ["false", line, undefined],
+      ["true", undefined, WHOLE],
+      ["false", line, undefined],
+    ]);
+  });
+
+  it("asks for all of a SendMessage message only once it is opened, and heads it with its summary", async () => {
+    const { asked, before, said } = await openedObserved(() => ({
+      text: "Two\nlines",
+      cut: false,
+    }));
+    expect([before, asked, said]).toEqual([
+      0,
+      ["/v1/observed-messages/obs_2"],
+      [SUMMARY, "Two\nlines"],
+    ]);
+  });
+
+  it("says no summary twice where the text starts with it, and says where its end is missing", async () => {
+    const text = `${SUMMARY}\nThen rest.`;
+    const { said } = await openedObserved(() => ({ text, cut: true }));
+    expect(said).toEqual([text, "The end is missing: it was longer than Bazhen keeps."]);
+  });
+
+  it("keeps the summary of a SendMessage message while the rest is read, and says why it can't be", async () => {
+    const reading = await openedObserved(() => new Promise(() => undefined));
+    unmount();
+    const failed = await openedObserved(() =>
+      Promise.reject(Object.assign(new Error(), { problem: { message: "no answer" } })),
+    );
+    expect([reading.said, failed.said]).toEqual([
+      [SUMMARY, "Reading all of it…"],
+      [SUMMARY, "Couldn't read all of it: no answer"],
     ]);
   });
 
@@ -111,5 +192,17 @@ describe("AgentMessages", () => {
       "Agent messages ",
       "None among its latest messages.",
     ]);
+  });
+
+  it("draws all of an opened message as the text it is, never as markup", () => {
+    const text = '<b onclick="alert(1)">x</b>\n**bold**';
+    const { box } = draw(AgentMessages, {
+      ...mailOf(EVERY_MESSAGE.slice(0, 1).map((message) => ({ ...message, text }))),
+      now: NOW,
+    });
+    press("Agent messages");
+    press("From agent @lark-lead");
+    const words = box.querySelector(".agent-message-words");
+    expect([words?.textContent, words?.childElementCount]).toEqual([text, 0]);
   });
 });

@@ -190,12 +190,55 @@
 }
 
 .agent-messages-body li {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-  padding-block: var(--space-8);
   border-block-start: var(--stroke-hairline) solid var(--color-border);
   overflow-wrap: anywhere;
+}
+
+.agent-message-toggle {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-8);
+  inline-size: 100%;
+  min-block-size: var(--size-hit-min);
+  padding: var(--space-8) 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.agent-message-toggle > .icon {
+  flex: none;
+  color: var(--color-text-muted);
+}
+
+.agent-message-line {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-inline-size: 0;
+}
+
+.agent-message-whole {
+  padding-block-end: var(--space-8);
+  padding-inline-start: calc(var(--size-icon-sm) + var(--space-8));
+}
+
+.agent-messages-body .agent-message-whole > p:last-child {
+  margin-block-end: 0;
+}
+
+.agent-message-summary {
+  font: var(--typography-label);
+  letter-spacing: var(--typography-label-letter-spacing);
+}
+
+.agent-message-words {
+  white-space: pre-wrap;
 }
 
 .agent-message-head {
@@ -213,6 +256,10 @@
   letter-spacing: var(--typography-caption-bold-letter-spacing);
 }
 
+.agent-message-via {
+  flex: none;
+}
+
 .agent-message-trouble {
   flex: none;
   margin-inline-start: auto;
@@ -223,7 +270,9 @@
 
 /* On a phone a message is two lines at most: who it is with, and the start of what it says. */
 @media (width < 600px) {
-  .agent-messages-body li {
+  .agent-message-toggle {
+    /* Or a long line would make the page as wide as itself, not end in "…". */
+    contain: inline-size;
     white-space: nowrap;
   }
 

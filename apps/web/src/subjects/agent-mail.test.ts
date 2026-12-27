@@ -206,6 +206,25 @@ describe("useAgentMail", () => {
     expect([listed?.[0], last()?.count]).toEqual([["received", "you", "ok"], 2]);
   });
 
+  it("says which were sent by SendMessage and which answered in Needs you, and gives the rest whole", async () => {
+    const answers = wireId("attn", 1);
+    const human = { kind: "human" } as const;
+    const { draw, last } = await reading(
+      holding(
+        mail(1, { text: "a\nb" }),
+        mail(2, { sender: human, answers }),
+        mail(3, { sender: human }),
+      ),
+    );
+    await draw(agent({ messages: [observed(4)] }));
+    expect(last()?.messages.map((m) => [m.via, m.text])).toEqual([
+      ["SendMessage", null],
+      [null, "mail 3"],
+      ["Needs you", "mail 2"],
+      [null, "a\nb"],
+    ]);
+  });
+
   it("leaves out, and doesn't count, what nobody knows the sender of", async () => {
     const { last } = await reading(holding(mail(1, { sender: { kind: "unknown" } }), mail(2)));
     expect([summaries(last()), last()?.count]).toEqual([["mail 2"], 1]);
@@ -275,6 +294,11 @@ describe("useAgentMail", () => {
       ),
     );
     expect(summaries(last())).toEqual(["Done.", "The plan…", `${"👍".repeat(120)}…`]);
+  });
+
+  it("keeps the full stop a first line ends with apart from what says there is more", async () => {
+    const { last } = await reading(holding(mail(1, { text: "Done.\nNow the docs." })));
+    expect(summaries(last())).toEqual(["Done. …"]);
   });
 
   it("asks again for a name it couldn't read, once the daemon is reached", async () => {

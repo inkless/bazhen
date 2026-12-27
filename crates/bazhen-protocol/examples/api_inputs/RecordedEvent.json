@@ -5017,5 +5017,71 @@
         "effort": "high"
       }
     }
+  },
+  {
+    "name": "a text cut as it was kept",
+    "wire": {
+      "type": "message.observed",
+      "payload": {
+        "from": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+        "summary": "Review it?",
+        "accepted": true,
+        "toolUseId": "toolu_01",
+        "text": "Review the port, please.",
+        "cut": true
+      }
+    }
+  },
+  {
+    "name": "a text cut as it was kept, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "message.observed",
+      "payload": {
+        "from": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+        "summary": "Review it?",
+        "accepted": true,
+        "toolUseId": "toolu_01",
+        "text": "Review the port, please.",
+        "fieldFromANewerDaemon": {
+          "any": [1]
+        },
+        "cut": true
+      },
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "the human's answer to an item",
+    "wire": {
+      "type": "mailbox.queued",
+      "payload": {
+        "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "body": "Ship it.",
+        "composed": false,
+        "answers": "attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
+      }
+    }
+  },
+  {
+    "name": "the human's answer to an item, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "mailbox.queued",
+      "payload": {
+        "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "body": "Ship it.",
+        "composed": false,
+        "answers": "attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "fieldFromANewerDaemon": {
+          "any": [1]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
   }
 ]

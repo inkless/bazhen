@@ -4,7 +4,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::ids::{AgentId, MessageId};
+use crate::ids::{AgentId, AttentionId, MessageId};
 use crate::mail::{AttentionCloseReason, AttentionKind};
 
 /// The payload of `mailbox.queued`: a message for an agent, delivered at least once through its
@@ -31,6 +31,10 @@ pub struct MailQueued {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(with = "bool"))]
     pub composed: Option<bool>,
+    /// The item for the human that the human answered with it; absent when it answers none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(with = "AttentionId"))]
+    pub answers: Option<AttentionId>,
 }
 
 impl std::fmt::Debug for MailQueued {
@@ -41,6 +45,7 @@ impl std::fmt::Debug for MailQueued {
             from,
             words,
             composed,
+            answers,
         } = self;
         f.debug_struct("MailQueued")
             .field("agent_id", agent_id)
@@ -48,6 +53,7 @@ impl std::fmt::Debug for MailQueued {
             .field("from", from)
             .field("words", &words.as_ref().map(String::len))
             .field("composed", composed)
+            .field("answers", answers)
             .finish()
     }
 }
@@ -141,6 +147,11 @@ pub struct MessageObserved {
     /// The harness's own label for it, else its first line, at most 120 characters.
     pub summary: String,
     pub text: String,
+    /// Whether the text was longer than is kept, so its end is missing. Absent in one recorded
+    /// before this was.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(with = "bool"))]
+    pub cut: Option<bool>,
     /// Whether the harness said it was sent; nothing says it was read.
     pub accepted: bool,
     /// The tool call that sent it, which records it once.
@@ -155,6 +166,7 @@ impl std::fmt::Debug for MessageObserved {
             .field("to", &self.to)
             .field("summary", &self.summary.len())
             .field("text", &self.text.len())
+            .field("cut", &self.cut)
             .field("accepted", &self.accepted)
             .field("tool_use_id", &self.tool_use_id)
             .finish()

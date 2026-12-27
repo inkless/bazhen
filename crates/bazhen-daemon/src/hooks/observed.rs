@@ -1,17 +1,22 @@
 //! A message the agent sent another through its harness's own channel: recorded as Bazhen saw it
 //! sent. Bazhen can't follow it to delivery, so it queues nothing and wakes nobody.
 
+use axum::extract::State;
+use axum::http::StatusCode;
+use axum::response::{IntoResponse as _, Response};
 use bazhen_harness::SentMessage;
+use bazhen_protocol::daemon::ErrorCode;
 use bazhen_protocol::ids::AgentId;
+use bazhen_protocol::mail::ObservedTextResponse;
 use bazhen_protocol::text::trim;
-use bazhen_store::ObservedSend;
+use bazhen_store::{ObservedSend, ObservedText};
 use unicode_segmentation::UnicodeSegmentation as _;
 
 use super::write;
-use crate::mail::MAIL_LIMIT;
-use crate::routes::Shared;
+use crate::mail::{MAIL_LIMIT, length};
+use crate::routes::{PathId, Shared, fail, internal};
 
-/// The most grapheme clusters of a message a client is shown; the rest stays in the event log.
+/// The most grapheme clusters of a message a list shows; its text is asked for by its id.
 const SUMMARY_MAX: usize = 120;
 
 /// The most UTF-16 units a summary keeps, as the mail limit counts them: a cluster can carry any
@@ -37,7 +42,9 @@ pub(super) async fn observe(
         return Ok(());
     }
     let summary = summary_of(sent);
-    let text = within_units(&without_controls(&sent.text), MAIL_LIMIT).to_owned();
+    let whole = without_controls(&sent.text);
+    let text = within_units(&whole, MAIL_LIMIT).to_owned();
+    let cut = text.len() < whole.len();
     let (from, to, use_id, accepted) = (
         from.clone(),
         sent.to.clone(),
@@ -48,6 +55,7 @@ pub(super) async fn observe(
         let sent = ObservedSend {
             summary: &summary,
             text: &text,
+            cut,
             accepted,
             tool_use_id: &use_id,
         };
@@ -55,6 +63,31 @@ pub(super) async fn observe(
     })
     .await?;
     Ok(())
+}
+
+/// `GET /v1/observed-messages/:id`: what one observed message said, whole. Only the human's, as an
+/// agent's mailbox is.
+pub(crate) async fn text(State(shared): State<Shared>, PathId(id): PathId) -> Response {
+    let store = shared.store.clone();
+    let asked = id.clone();
+    let read =
+        tokio::task::spawn_blocking(move || store.reader()?.reads().observed_text(&asked)).await;
+    match read {
+        Ok(Ok(Some(read))) => axum::Json(answer(read)).into_response(),
+        Ok(Ok(None)) => fail(
+            StatusCode::NOT_FOUND,
+            ErrorCode::NotFound,
+            &format!("no message {id}"),
+        ),
+        Ok(Err(err)) => internal(&err),
+        Err(err) => internal(&crate::joined::said(&err)),
+    }
+}
+
+/// One from before a cut was recorded counts as cut where its text fills the limit.
+fn answer(ObservedText { text, cut }: ObservedText) -> ObservedTextResponse {
+    let cut = cut.unwrap_or_else(|| length(&text) >= MAIL_LIMIT);
+    ObservedTextResponse { text, cut }
 }
 
 /// The agent's own label, else the text's first line: one line either way.
@@ -115,7 +148,11 @@ fn without_controls(text: &str) -> String {
 mod tests {
     use bazhen_harness::SentMessage;
 
-    use super::{SUMMARY_MAX, SUMMARY_UNITS, summary_of, within_units, without_controls};
+    use bazhen_store::ObservedText;
+
+    use super::{
+        MAIL_LIMIT, SUMMARY_MAX, SUMMARY_UNITS, answer, summary_of, within_units, without_controls,
+    };
 
     fn sent(summary: Option<&str>, text: &str) -> SentMessage {
         SentMessage {
@@ -140,6 +177,23 @@ mod tests {
                 "hi[31m there".to_owned(),
                 "e\u{301}".repeat(SUMMARY_MAX),
             ]
+        );
+    }
+
+    #[test]
+    fn says_a_text_was_cut_as_recorded_else_where_it_fills_the_limit() {
+        let cut = |length: usize, cut| {
+            let text = "x".repeat(length);
+            answer(ObservedText { text, cut }).cut
+        };
+        assert_eq!(
+            [
+                cut(MAIL_LIMIT, Some(false)),
+                cut(MAIL_LIMIT - 1, Some(true)),
+                cut(MAIL_LIMIT, None),
+                cut(MAIL_LIMIT - 1, None),
+            ],
+            [false, true, true, false]
         );
     }
 

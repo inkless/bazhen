@@ -1529,6 +1529,10 @@
           "pattern": "^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
           "type": "string"
         },
+        "answers": {
+          "pattern": "^attn_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
+          "type": "string"
+        },
         "body": {
           "type": "string"
         },
@@ -1643,6 +1647,9 @@
     "payload": {
       "properties": {
         "accepted": {
+          "type": "boolean"
+        },
+        "cut": {
           "type": "boolean"
         },
         "from": {

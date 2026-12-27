@@ -117,6 +117,15 @@ export const mailOf = (
   ...over,
 });
 
+/** A message of more lines than its first. */
+export const WHOLE = `Hold the merge until the cursor test has run twice.
+
+It passed once and failed once on the same commit:
+- the first run took 4 s
+- the second gave up after 30 s, before the stream was open again
+
+Look at what the test waits for before you change the code.`;
+
 /** Two messages, the newest first, the older refused by the harness it was for. */
 export const MESSAGES: AgentDetailsProps["mail"]["messages"] = [
   {
@@ -124,7 +133,9 @@ export const MESSAGES: AgentDetailsProps["mail"]["messages"] = [
     direction: "received",
     otherLabel: "@lark-lead",
     summary: "Take the cursor bug next; the plan is signed off.",
+    text: null,
     at: ago(30),
+    via: "SendMessage",
     trouble: null,
   },
   {
@@ -132,7 +143,9 @@ export const MESSAGES: AgentDetailsProps["mail"]["messages"] = [
     direction: "sent",
     otherLabel: "@lark-rev",
     summary: "Ready for review: the replay step and its tests.",
+    text: null,
     at: ago(600),
+    via: "SendMessage",
     trouble: "refused",
   },
 ];
@@ -143,8 +156,10 @@ export const EVERY_MESSAGE: AgentDetailsProps["mail"]["messages"] = [
     id: "msg_4",
     direction: "received",
     otherLabel: "@lark-lead",
-    summary: "Hold the merge until the cursor test has run twice.",
+    summary: "Hold the merge until the cursor test has run twice. …",
+    text: WHOLE,
     at: ago(10),
+    via: null,
     trouble: "waiting",
   },
   {
@@ -152,7 +167,9 @@ export const EVERY_MESSAGE: AgentDetailsProps["mail"]["messages"] = [
     direction: "received",
     otherLabel: "you",
     summary: "ok",
+    text: "ok",
     at: ago(20),
+    via: "Needs you",
     trouble: null,
   },
   {
@@ -160,7 +177,9 @@ export const EVERY_MESSAGE: AgentDetailsProps["mail"]["messages"] = [
     direction: "received",
     otherLabel: "Bazhen",
     summary: 'You were given the task "Resume a stream from its cursor".',
+    text: 'You were given the task "Resume a stream from its cursor".',
     at: ago(90),
+    via: null,
     trouble: null,
   },
   ...MESSAGES,
@@ -170,7 +189,9 @@ export const EVERY_MESSAGE: AgentDetailsProps["mail"]["messages"] = [
     otherLabel: "@lark-old (3f9a2c)",
     summary:
       "The replay step now reads its cursor from the snapshot, so a stream that drops picks up where it was.",
+    text: "The replay step now reads its cursor from the snapshot, so a stream that drops picks up where it was.",
     at: ago(3600),
+    via: null,
     trouble: "undelivered",
   },
   {
@@ -178,7 +199,9 @@ export const EVERY_MESSAGE: AgentDetailsProps["mail"]["messages"] = [
     direction: "to-itself",
     otherLabel: "@lark-3",
     summary: "Rerun the whole suite once the fixtures have moved.",
+    text: "Rerun the whole suite once the fixtures have moved.",
     at: ago(7200),
+    via: null,
     trouble: null,
   },
 ];

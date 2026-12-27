@@ -79,7 +79,7 @@ pub use hooks::{AgentBinding, MAX_TRANSCRIPT_PATH};
 pub use mail::IN_FLIGHT;
 pub use mail_events::{AttentionChange, MailChange};
 pub use mailbox::{
-    Mail, Message, MessageState, NewMail, ObservedSend, Sender, Sent, TurnAfterMail,
+    Mail, Message, MessageState, NewMail, ObservedSend, ObservedText, Sender, Sent, TurnAfterMail,
 };
 pub use migrations::{MIGRATIONS, Migration, NUMBERED_MIGRATIONS};
 pub use needs::{ReopenError, Reopening};

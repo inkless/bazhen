@@ -72,6 +72,7 @@ const COLUMNS_SINCE: &[(&str, &str)] = &[
     ("attention_items", "detail"),
     ("mailbox", "words"),
     ("mailbox", "composed"),
+    ("mailbox", "answers"),
     ("agent_sessions", "model"),
     ("agent_sessions", "effort"),
     ("agent_sessions", "permission_mode"),

@@ -43,9 +43,9 @@ use bazhen_protocol::mail::{
     AgentMessagesResponse, AnswerAttentionRequest, AnswerAttentionResponse,
     DismissAttentionRequest, DismissAttentionResponse, HOOK_PROTOCOL_VERSION, HOOK_REPLY_MAX_BYTES,
     HOOK_REPLY_TYPE, HookAck, HookReply, HookRequest, MESSAGE_WAIT_MAX_MS, MailboxState,
-    OfferToken, ProtocolVersion, ReplyAttentionRequest, ReplyAttentionResponse,
-    ResendAttentionRequest, ResendAttentionResponse, SendMessageRequest, SendMessageResponse,
-    WaitMessagesRequest, WaitMessagesResponse,
+    ObservedTextResponse, OfferToken, ProtocolVersion, ReplyAttentionRequest,
+    ReplyAttentionResponse, ResendAttentionRequest, ResendAttentionResponse, SendMessageRequest,
+    SendMessageResponse, WaitMessagesRequest, WaitMessagesResponse,
 };
 use bazhen_protocol::names::{
     AGENT_NAME_MAX, AgentName, AgentRef, Effort, ModelName, PastSessionId, Preset,
@@ -175,6 +175,7 @@ const MESSAGES: &[Message] = &[
     message("PastSessionsResponse", read::<PastSessionsResponse>),
     message("HarnessModelsResponse", read::<HarnessModelsResponse>),
     message("LaunchersResponse", read::<LaunchersResponse>),
+    message("ObservedTextResponse", read::<ObservedTextResponse>),
     message("OpenShellRequest", at_edge::<OpenShellRequest>),
     message("PairRequest", at_edge::<PairRequest>),
     message("PairResponse", read::<PairResponse>),
