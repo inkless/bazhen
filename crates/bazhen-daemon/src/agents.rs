@@ -1756,6 +1756,8 @@ impl Agents {
             folder,
             session: past,
         } = launching;
+        self.installed(&server)
+            .map_err(|err| StartFailed::Refused(Failed::Harness(err).why()))?;
         let token = self
             .deps
             .tokens
@@ -1782,8 +1784,7 @@ impl Agents {
             Ok(spec) => spec,
             Err(err) => {
                 token.abandoned().await;
-                let failed = self.worded(&server, Failed::Harness(err));
-                return Err(StartFailed::Refused(failed.why()));
+                return Err(StartFailed::Refused(Failed::Harness(err).why()));
             }
         };
         let theme = given.theme;
@@ -1829,8 +1830,7 @@ impl Agents {
                 }
                 token.abandoned().await;
                 self.unused(&server, external_ref);
-                let failed = self.worded(&server, Failed::Terminal(err));
-                Err(StartFailed::Refused(failed.why()))
+                Err(StartFailed::Refused(Failed::Terminal(err).why()))
             }
         }
     }
@@ -3400,7 +3400,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn says_a_launch_failed_for_want_of_its_program_only_where_that_can_be_why() {
+    fn starts_nothing_where_its_program_is_missing_and_leaves_a_launcher_to_fail_itself() {
         let (_bin, env) = no_claude();
         let why = |stub: &StubHarness, terminal: Option<TerminalError>, launch| {
             let f = setup_with(Setup {
@@ -3415,30 +3415,29 @@ pub(crate) mod tests {
                 panic!("launched");
             };
             assert_eq!(f.last("agent.failed")["detail"], why.as_str());
-            why.split_inclusive(": ").next().unwrap().to_owned()
+            let why = why.split_inclusive(": ").next().unwrap().to_owned();
+            (why, stub.launches.lock().unwrap().len())
         };
         let works = StubHarness::new(pull());
         let down = StubHarness::refusing(LaunchError::Unavailable("no server".to_owned()));
         let refuses = StubHarness::refusing(LaunchError::Refused("no such model".to_owned()));
         let other = || Some(TerminalError::Other("no holder".to_owned()));
-        let gone = || Some(TerminalError::Gone("no terminal".to_owned()));
         assert_eq!(
             [
                 why(&works, other(), request("k-1")),
                 why(&down, None, request("k-1")),
                 why(&refuses, None, request("k-1")),
-                why(&works, gone(), request("k-1")),
                 why(&works, other(), through_gateway("k-1")),
                 why(&down, None, through_gateway("k-1")),
             ],
             [
-                UNFOUND,
-                UNFOUND,
-                "no such model",
-                "no terminal",
-                "no holder",
-                "no server"
+                (UNFOUND, 0),
+                (UNFOUND, 0),
+                (UNFOUND, 0),
+                ("no holder", 1),
+                ("no server", 1),
             ]
+            .map(|(why, asked)| (why.to_owned(), asked))
         );
     }
 
