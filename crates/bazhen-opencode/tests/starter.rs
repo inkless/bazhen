@@ -60,8 +60,11 @@ impl Scene {
         let held = Arc::clone(&sessions);
         thread::spawn(move || {
             for stream in listener.incoming().flatten() {
+                let (held, says) = (Arc::clone(&held), says.clone());
                 // A request cut short is the starter's to report.
-                let _ = answer(&stream, &held, &says);
+                thread::spawn(move || {
+                    let _ = answer(&stream, &held, &says);
+                });
             }
         });
         fs::write(dir.join("port"), port.to_string())?;
@@ -90,6 +93,23 @@ impl Scene {
         }
     }
 
+    /// Has the server hold `session` as one that `parent` started, or a person.
+    fn holds(&self, session: &str, parent: Option<&str>) {
+        let mut held = self.sessions.lock().unwrap_or_else(PoisonError::into_inner);
+        let session = (session.to_owned(), json!({ "parentID": parent }));
+        held.extend([session]);
+    }
+
+    /// Sends an event of `kind` about `session` to whoever follows them.
+    fn event(&self, kind: &str, session: &str) {
+        let mut held = self.sessions.lock().unwrap_or_else(PoisonError::into_inner);
+        let event = json!({ "type": kind, "data": { "sessionID": session } });
+        let sent = held.entry("events".to_owned()).or_insert(json!([]));
+        if let Some(sent) = sent.as_array_mut() {
+            sent.push(event);
+        }
+    }
+
     fn sessions(&self) -> HashMap<String, Value> {
         self.sessions
             .lock()
@@ -99,6 +119,23 @@ impl Scene {
 
     fn wrote(&self, file: &str) -> Option<String> {
         fs::read_to_string(self.dir.join(file)).ok()
+    }
+}
+
+/// Sends each event of the test's, for as long as one is there to read them.
+fn events(mut to: &TcpStream, sessions: &Sessions) -> Res<()> {
+    let mut count = 0;
+    to.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\n")?;
+    loop {
+        let held = sessions.lock().unwrap_or_else(PoisonError::into_inner);
+        let all = held.get("events").and_then(Value::as_array);
+        let next = all.and_then(|all| all.get(count)).cloned();
+        drop(held);
+        if let Some(event) = next {
+            count += 1;
+            write!(to, "data: {event}\n\n")?;
+        }
+        thread::sleep(Duration::from_millis(5));
     }
 }
 
@@ -123,6 +160,10 @@ fn answer(stream: &TcpStream, sessions: &Sessions, says: &Says) -> Res<()> {
     from.read_exact(&mut body)?;
     let mut held = sessions.lock().unwrap_or_else(PoisonError::into_inner);
     let path = first.split(' ').nth(1).ok_or("no path")?;
+    if known && path.starts_with("/api/event?types=session.created&types=") {
+        drop(held);
+        return events(stream, sessions);
+    }
     let (status, said) = match path {
         _ if !known => ("401 Unauthorized", json!({})),
         "/api/info" => ("200 OK", json!({ "version": says.version })),
@@ -134,6 +175,11 @@ fn answer(stream: &TcpStream, sessions: &Sessions, says: &Says) -> Res<()> {
             let id = made.get("id").and_then(Value::as_str).ok_or("no id")?;
             held.insert(id.to_owned(), json!(made));
             ("200 OK", json!({ "data": made }))
+        }
+        "/api/session/active" => {
+            let active = held.get("active").cloned();
+            let active = active.unwrap_or_else(|| json!({}));
+            ("200 OK", json!({ "data": active }))
         }
         other => {
             let mut parts = other.split('/').skip_while(|part| *part != "session");
@@ -468,5 +514,68 @@ fn reports_the_session_through_the_hook_client_once_it_is_open() -> Res<()> {
         scene.wrote("said").as_deref(),
         Some(r#"{"session_id":"ses_one"}"#)
     );
+    Ok(())
+}
+
+/// Runs `with` while an opencode agent as `plan` says runs, whose screen then ends.
+fn while_it_runs(scene: &Scene, plan: Plan, with: impl FnOnce() -> Res<()>) -> Res<()> {
+    fs::write(scene.dir.join("stays"), "")?;
+    let running = thread::spawn(move || run(&plan).map(|_| ()));
+    let done = with();
+    fs::remove_file(scene.dir.join("stays"))?;
+    running.join().map_err(|_| "the starter panicked")??;
+    done
+}
+
+/// Waits until `session` has the rules and the instructions of `plan`.
+fn is_given(scene: &Scene, session: &str, plan: &Plan) -> Res<()> {
+    let started = Instant::now();
+    loop {
+        let held = scene.sessions().remove(session).unwrap_or_default();
+        if held.get("instructions/entries/bazhen") == Some(&json!({ "value": plan.instructions }))
+            && held.get("permissions") == Some(&json!(plan.rules))
+        {
+            return Ok(());
+        }
+        if started.elapsed() > Duration::from_secs(30) {
+            return Err(format!("{session} was never given them: {held}").into());
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[test]
+fn gives_each_session_of_its_screen_the_rules_and_instructions_but_not_a_subagents() -> Res<()> {
+    let scene = Scene::new("screen", AS_ASKED)?;
+    scene.holds("ses_missed", None);
+    scene.holds("ses_child", Some("ses_one"));
+    scene.holds("ses_made", None);
+    scene.holds("ses_older", None);
+    scene.holds("ses_untouched", None);
+    let running = json!({ "ses_missed": { "type": "running" } });
+    let first = [("active".to_owned(), running)];
+    scene
+        .sessions
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .extend(first);
+    let plan = Plan {
+        instructions: Some("who it is".to_owned()),
+        ..scene.plan("ses_one")
+    };
+    while_it_runs(&scene, plan.clone(), || {
+        // One at work before the events are followed.
+        is_given(&scene, "ses_missed", &plan)?;
+        scene.event("session.created", "ses_gone");
+        scene.event("session.created", "ses_child");
+        scene.event("session.created", "ses_made");
+        is_given(&scene, "ses_made", &plan)?;
+        scene.event("session.renamed", "ses_untouched");
+        scene.event("session.execution.started", "ses_older");
+        is_given(&scene, "ses_older", &plan)
+    })?;
+    let held = scene.sessions();
+    assert_eq!(held["ses_child"], json!({ "parentID": "ses_one" }));
+    assert_eq!(held["ses_untouched"], json!({ "parentID": null }));
     Ok(())
 }

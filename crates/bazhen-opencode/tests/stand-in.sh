@@ -15,6 +15,7 @@ if [ "$1" = models ]; then
 fi
 if [ "$1" != serve ]; then
   echo "$* $OPENCODE_PASSWORD" >>shown
+  while [ -e stays ]; do sleep 0.05; done
   exit 7
 fi
 if [ -e broken ]; then

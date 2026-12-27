@@ -45,9 +45,9 @@ pub(crate) fn open(api: &Api, plan: &Plan) -> Result<(), StartError> {
         })
     };
     let mut session = read()?;
-    if let (true, Some(rules)) = (plan.resume, &plan.rules) {
+    if plan.resume {
         // They may have changed since the session was made.
-        api.patch(&path, &json!({ "permissions": rules }))?;
+        give_rules(api, plan, &plan.session)?;
         session = read()?;
     }
     let held = session.pointer("/data/permissions");
@@ -56,14 +56,31 @@ pub(crate) fn open(api: &Api, plan: &Plan) -> Result<(), StartError> {
         None if !unruled(held) => return Err(StartError::Unasked),
         _ => {}
     }
-    if let Some(instructions) = &plan.instructions {
-        let entry = format!(
-            "/api/experimental/session/{}/instructions/entries/{ENTRY}",
-            plan.session
-        );
-        api.put(&entry, &json!({ "value": instructions }))?;
-    }
+    give_instructions(api, plan, &plan.session)?;
     Ok(())
+}
+
+/// Gives `session`, which a person began or went over to on the screen, what a restart on it would:
+/// the plan's rules and instructions.
+pub(crate) fn give(api: &Api, plan: &Plan, session: &str) -> Result<(), ApiError> {
+    give_rules(api, plan, session)?;
+    give_instructions(api, plan, session)
+}
+
+fn give_rules(api: &Api, plan: &Plan, session: &str) -> Result<(), ApiError> {
+    let Some(rules) = &plan.rules else {
+        return Ok(());
+    };
+    let path = format!("/api/session/{session}");
+    api.patch(&path, &json!({ "permissions": rules })).map(drop)
+}
+
+fn give_instructions(api: &Api, plan: &Plan, session: &str) -> Result<(), ApiError> {
+    let Some(instructions) = &plan.instructions else {
+        return Ok(());
+    };
+    let entry = format!("/api/experimental/session/{session}/instructions/entries/{ENTRY}");
+    api.put(&entry, &json!({ "value": instructions })).map(drop)
 }
 
 /// Whether a session's rules, as the server gives them, are none.

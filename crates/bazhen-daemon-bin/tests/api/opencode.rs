@@ -288,6 +288,29 @@ fn asks_on_its_screen_before_a_command_in_ask_mode_but_not_before_bazhens_own() 
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn keeps_its_mode_and_who_it_is_in_a_session_begun_on_its_screen() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeChat::start().unwrap();
+    let daemon = daemon(&model).unwrap();
+    let run = || -> Res<_> {
+        let fields = json!({ "permissionMode": "ask", "preset": "reviewer" });
+        let launched = launch(&daemon, "begins", fields)?;
+        say(&daemon, &model, &launched, "the first words")?;
+        daemon.prompt(&launched, "/new")?;
+        say(&daemon, &model, &launched, "the second words")?;
+        daemon.prompt(&launched, "[[fake:bash:touch made]]")?;
+        daemon.agent_shows(&launched, "Allow once")?;
+        Ok(daemon.in_work("made").exists())
+    };
+    assert!(!shown(&daemon, run()).unwrap());
+    let last = asked(&model, &["the second words", "[[fake:bash:touch made]]"]);
+    let is_told = |r: &String| !r.contains("the first words") && r.matches(REVIEWER).count() == 1;
+    let told = last.iter().filter(|r| is_told(r)).count();
+    assert!(told > 0 && told == last.len(), "{last:?}");
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn lists_the_models_of_its_own_settings_starts_on_one_and_says_which_is_not_there() {
     bazhen_test_signal::require_sandbox().unwrap();
     let model = FakeChat::start().unwrap();

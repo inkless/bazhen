@@ -1,10 +1,10 @@
 #![no_main]
 
-use bazhen_opencode::{address_in, answer};
+use bazhen_opencode::{address_in, answer, session_in};
 use libfuzzer_sys::fuzz_target;
 
-// Any bytes at all, as an opencode server could print or answer them: neither decoder may panic,
-// and an address taken is one on this machine's loopback.
+// Any bytes at all, as an opencode server could print or answer them: no decoder may panic, an
+// address taken is one on this machine's loopback, and a session's id is one step of a path.
 fuzz_target!(|bytes: &[u8]| {
     let _ = answer("/api/info", bytes);
     if let Ok(line) = std::str::from_utf8(bytes)
@@ -12,5 +12,10 @@ fuzz_target!(|bytes: &[u8]| {
     {
         assert!(at.ip().is_loopback());
         assert_eq!(url, format!("http://{at}"));
+    }
+    if let Ok(line) = std::str::from_utf8(bytes)
+        && let Some(id) = session_in(line)
+    {
+        assert!(!id.is_empty() && !id.contains(['/', '?', '.', '%']));
     }
 });

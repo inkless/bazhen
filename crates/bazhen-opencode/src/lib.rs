@@ -6,9 +6,11 @@
 //! HTTP stack, and so its reading of what opencode answers can be fuzzed.
 
 mod api;
+mod events;
 mod models;
 mod plan;
 mod report;
+mod screen;
 mod server;
 mod session;
 mod version;
@@ -16,8 +18,10 @@ mod version;
 use std::fmt;
 use std::io;
 use std::process::{Command, ExitStatus};
+use std::sync::Arc;
 
 pub use api::{ApiError, answer};
+pub use events::session_in;
 pub use plan::{Effect, Model, Plan, Rule};
 use server::Server;
 pub use server::{address_in, claim};
@@ -127,11 +131,12 @@ impl From<ApiError> for StartError {
 /// [`StartError`] when the screen was never shown.
 pub fn run(plan: &Plan, tell: &mut dyn FnMut(&str)) -> Result<ExitStatus, StartError> {
     let server = Server::start(plan, tell)?;
-    let api = server.api();
+    let api = Arc::new(server.api());
     version::check(&api)?;
     models::check(plan, &server)?;
     session::open(&api, plan)?;
     report::opened(plan);
+    screen::follow(&api, plan);
     server
         .with_password(Command::new(&plan.program))
         .args(["--server", server.address(), "--session", &plan.session])
