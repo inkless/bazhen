@@ -468,12 +468,18 @@ fn check_past(
     )))
 }
 
-/// Whether an agent in permission mode `own` may start one in `asked`. One with no mode recorded
-/// runs in its harness's default, which nothing here knows, so it may pick only the strictest.
-fn may_start_in(own: Option<PermissionMode>, asked: Option<PermissionMode>) -> bool {
-    asked.map_or(own.is_none(), |asked| {
-        own.unwrap_or(PermissionMode::Plan).allows(asked)
-    })
+/// Whether an agent in permission mode `own` may start one on `harness` in `asked`. One with no
+/// mode recorded runs in its harness's default, which nothing here knows, so it may pick only the
+/// strictest.
+fn may_start_in(
+    own: Option<PermissionMode>,
+    harness: HarnessId,
+    asked: Option<PermissionMode>,
+) -> bool {
+    asked.map_or_else(
+        || own.and_then(|own| own.on(harness)).is_none(),
+        |asked| own.unwrap_or(PermissionMode::Plan).allows(asked),
+    )
 }
 
 /// Holds what the checks before the write settled for a launch by `by`: that its permission mode
@@ -488,7 +494,7 @@ fn check_launchers_mode(
         .agent_launch(by.as_str())?
         .ok_or_else(|| AgentError::Unknown(by.as_str().to_owned()))?
         .permission_mode;
-    if !may_start_in(mode, launch.permission_mode) {
+    if !may_start_in(mode, launch.harness, launch.permission_mode) {
         return Err(AgentError::Internal(format!(
             "a launch by {by} was asked outside its permission mode"
         )));
@@ -1050,11 +1056,13 @@ impl Agents {
             })??
             .ok_or_else(|| AgentError::Unknown(by.as_str().to_owned()))?
             .permission_mode;
+        let auto = Some(PermissionMode::Auto);
         let permission_mode = req
             .permission_mode
-            .or_else(|| own.map(|own| own.on(req.harness)));
+            .filter(|asked| own != auto || Some(*asked) != auto)
+            .or_else(|| own.and_then(|own| own.on(req.harness)));
         if let Some(asked) = permission_mode
-            && !may_start_in(own, permission_mode)
+            && !may_start_in(own, req.harness, permission_mode)
         {
             let asked = asked.as_str();
             return Err(AgentError::Invalid(own.map_or_else(

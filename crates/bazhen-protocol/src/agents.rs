@@ -179,14 +179,17 @@ impl PermissionMode {
         unasked(other) <= unasked(self)
     }
 
-    /// This mode on `harness`, or the nearest it has that lets an agent do no more unasked.
+    /// The mode an agent in this one starts another in on `harness` unless it picks one: this mode,
+    /// or the nearest the harness has that lets an agent do no more unasked. None, the person's own
+    /// settings, stands for `auto` where the harness has none, though they may allow more.
     #[must_use]
-    pub fn on(self, harness: HarnessId) -> Self {
+    pub fn on(self, harness: HarnessId) -> Option<Self> {
         match self {
-            mode if mode.fits(harness) => mode,
-            Self::Plan => Self::ReadOnly,
-            Self::ReadOnly => Self::Plan,
-            Self::Ask | Self::AcceptEdits | Self::Auto => Self::Ask,
+            mode if mode.fits(harness) => Some(mode),
+            Self::Plan => Some(Self::ReadOnly),
+            Self::ReadOnly => Some(Self::Plan),
+            Self::Ask | Self::AcceptEdits => Some(Self::Ask),
+            Self::Auto => None,
         }
     }
 }
@@ -1339,11 +1342,15 @@ mod tests {
     }
 
     #[test]
-    fn a_mode_a_harness_lacks_is_the_nearest_it_has_and_never_a_looser_one() {
+    fn a_mode_a_harness_lacks_is_the_nearest_it_has_and_never_a_looser_one_or_none_for_auto() {
         let on = PermissionMode::ALL.map(|mode| {
             let on = HarnessId::ALL.map(|harness| mode.on(harness));
-            assert!(on.iter().all(|on| mode.allows(*on)), "{mode:?}: {on:?}");
-            (mode.as_str(), on.map(PermissionMode::as_str))
+            let looser = on.iter().flatten().find(|on| !mode.allows(**on));
+            assert_eq!(looser, None, "{mode:?}: {on:?}");
+            (
+                mode.as_str(),
+                on.map(|on| on.map_or("none", PermissionMode::as_str)),
+            )
         });
         assert_eq!(
             on,
@@ -1351,7 +1358,7 @@ mod tests {
                 ("ask", ["ask", "ask", "ask"]),
                 ("acceptEdits", ["acceptEdits", "ask", "acceptEdits"]),
                 ("plan", ["plan", "readOnly", "plan"]),
-                ("auto", ["auto", "auto", "ask"]),
+                ("auto", ["auto", "auto", "none"]),
                 ("readOnly", ["plan", "readOnly", "plan"]),
             ],
             "each on Claude Code, then on Codex, then on opencode"
