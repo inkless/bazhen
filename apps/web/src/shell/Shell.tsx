@@ -2,6 +2,7 @@ import "@bazhen/web-ui/tokens.generated.css";
 import "@bazhen/web-ui/ui.css";
 import "./links.css";
 import "./shell.css";
+import "./panel-room.css";
 import { Button } from "@bazhen/web-ui/Button.tsx";
 import { chordLabel } from "@bazhen/web-ui/chord.ts";
 import { Icon } from "@bazhen/web-ui/Icon.tsx";
@@ -20,6 +21,7 @@ import {
   type RefObject,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -27,6 +29,7 @@ import {
 import { flushSync } from "react-dom";
 import { useKeys } from "../subjects/keys.ts";
 import { useOpenCount } from "../subjects/needs-you.ts";
+import { usePanel, usePanels } from "../subjects/panels.ts";
 import type { ProjectRow } from "../subjects/projects.ts";
 import { useAppViewport } from "./app-viewport.ts";
 import { type Beginning, BeginningContext, useIsEmpty } from "./beginning.ts";
@@ -49,9 +52,9 @@ import { type Project, ProjectsProvider, useProjects } from "./project.tsx";
 import { firstWayIn, PageLink, PageMessage } from "./PageMessage.tsx";
 import { PanelButton } from "./PanelButton.tsx";
 import { PanelCorner } from "./PanelCorner.tsx";
+import { PanelRoom } from "./PanelRoom.tsx";
 import { ProjectSwitcher } from "./ProjectSwitcher.tsx";
 import { RailLists } from "./RailLists.tsx";
-import { LineContext } from "./ScreenLine.tsx";
 import { navigate, RouteLink, useMove, usePath, useRoute } from "./router.tsx";
 import { HOME, parseRoute, pathOf, type Route, type RouteName } from "./routes.ts";
 import { scrollPaneIn } from "./ScrollPane.tsx";
@@ -432,13 +435,13 @@ function later(last: { readonly current: Element | null }, centre: Landing) {
 }
 
 /**
- * Hides or shows `region` with `set`. Focus that goes with what is hidden moves to `landing` rather
+ * Hides or shows a region with `set`. Focus that goes with what is hidden moves to `landing` rather
  * than falling to the page; focus anywhere else stays, as a terminal's does.
  */
-function toggle(set: () => void, region: Landing, landing: Landing) {
-  const lost = region.current?.contains(document.activeElement) ?? false;
+function toggle(set: () => void, landing: Landing) {
+  const had = document.activeElement;
   flushSync(set);
-  if (lost) landing.current?.focus({ preventScroll: true });
+  if (had?.isConnected === false) landing.current?.focus({ preventScroll: true });
 }
 
 /** Where focus goes back to when a sheet a key opened closes. */
@@ -485,22 +488,27 @@ function Frame({
   // A drag over what can't scroll mustn't pan the page, as it would on a phone. Every class draws
   // the same frame element, so it is guarded once.
   useEffect(() => (frame.current === null ? undefined : guardPan(frame.current)), []);
-  // Each is dropped on a move, so a move shows where it went, there and back: the drawer and the
-  // Details over the screen close, and a compact window shows the screen. A compact window's Details
-  // are kept apart from those, so one that grows doesn't cover the screen with what nobody asked for.
+  // Each is dropped on a move, so a move shows where it went, there and back: the drawer closes, no
+  // panel covers the screen, and a compact window shows the screen. A compact window's Details are
+  // kept apart from those, so one that grows doesn't cover the screen with what nobody asked for.
   const [railAsked, setRailAsked] = useState(false);
-  const [overAsked, setOverAsked] = useState(false);
   const [inDetails, setInDetails] = useState(false);
   const [picked, setPicked] = useState<"needs-you" | "fleet" | null>(null);
   const [startOpen, setStartOpen] = useState(false);
   /** The path the start form was left at to read what presets say, while the person reads. */
   const [readingFrom, setReadingFrom] = useState<string | undefined>();
+  const { uncover } = usePanels();
   const move = useMove();
+  const uncoveredAt = useRef(move);
+  useLayoutEffect(() => {
+    if (uncoveredAt.current === move) return;
+    uncoveredAt.current = move;
+    uncover();
+  }, [move, uncover]);
   const [at, setAt] = useState(move);
   if (at !== move) {
     setAt(move);
     setRailAsked(false);
-    setOverAsked(false);
     setInDetails(false);
     setPicked(null);
     if (readingFrom !== undefined && route?.name !== "presets") {
@@ -511,9 +519,8 @@ function Frame({
   /** The agent or shell opened last, which a compact window keeps a tab for. */
   const [last, setLast] = useState<Route | undefined>();
   if (last !== route && (route?.name === "agent" || route?.name === "shell")) setLast(route);
-  // Hiding the rail or Details is a preference, not a place, so it lasts across moves.
+  // Hiding the rail is a preference, not a place, so it lasts across moves.
   const [railHidden, setRailHidden] = useState(false);
-  const [detailsHidden, setDetailsHidden] = useState(false);
   const [keysOpen, setKeysOpen] = useState(false);
   const [goToOpen, setGoToOpen] = useState(false);
   const [newOpen, setNewOpen] = useState(false);
@@ -527,10 +534,8 @@ function Frame({
     setStartOpen(true);
   };
   const railRef = useRef<HTMLElement>(null);
-  const details = useRef<HTMLElement>(null);
   const fleetButton = useRef<HTMLButtonElement>(null);
   const detailsButton = useRef<HTMLButtonElement>(null);
-  const [line, setLine] = useState<HTMLElement | null>(null);
   const keysButton = useRef<HTMLButtonElement>(null);
   const goToButton = useRef<HTMLButtonElement>(null);
   const startFirst = useRef<HTMLButtonElement>(null);
@@ -556,7 +561,7 @@ function Frame({
     () => ({
       dropDetails: () => {
         setBare((n) => n + 1);
-        setOverAsked(false);
+        uncover();
         return () => setBare((n) => n - 1);
       },
       leaveDetails: () => setInDetails(false),
@@ -569,7 +574,7 @@ function Frame({
           }
         : null,
     }),
-    [compact],
+    [compact, uncover],
   );
   const ownTab = tabOf(route);
   const tab = picked ?? ownTab;
@@ -594,7 +599,8 @@ function Frame({
     <FrameContext value={ways}>{detailsOf?.(route)}</FrameContext>
   );
   const hasDetails = detailsOf !== undefined && bare === 0;
-  const detailsShown = hasDetails && (detailsOver ? overAsked : !detailsHidden);
+  const inRight = usePanel("details", !detailsOver);
+  const detailsShown = hasDetails && inRight.isShown;
   // Open only where the window draws it as a drawer: one kept open at another size isn't drawn, so
   // its key mustn't answer under another modal.
   const railOpen = railInDrawer && railAsked;
@@ -603,12 +609,11 @@ function Frame({
       ? closeByKey(() => setRailAsked(false), back)
       : openByKey(() => setRailAsked(true), fleetButton, back);
   const toggleRail = () =>
-    railInDrawer ? toggleDrawer() : toggle(() => setRailHidden(railShown), railRef, fleetButton);
+    railInDrawer ? toggleDrawer() : toggle(() => setRailHidden(railShown), fleetButton);
   const toggleDetails = () => {
     const terminal = route && terminalAt(route);
     toggle(
-      () => (detailsOver ? setOverAsked(!detailsShown) : setDetailsHidden(detailsShown)),
-      details,
+      detailsShown ? inRight.close : inRight.open,
       terminal ? { current: terminal } : detailsButton,
     );
   };
@@ -673,10 +678,13 @@ function Frame({
   useAppKey("details.toggle", compact || !hasDetails ? undefined : toggleDetails);
 
   const backToTerminal = useRef(() => false);
-  const showScreen = () => {
-    setPicked(null);
-    setInDetails(false);
-  };
+  // At once, as a terminal that is covered can't take the focus it is about to be given.
+  const showScreen = () =>
+    flushSync(() => {
+      setPicked(null);
+      setInDetails(false);
+      uncover();
+    });
   const escaping = useEscaping();
   /** The drawer covers the page alone, so the Escape that closes it goes to the terminal too. */
   const openDrawer = (open: boolean) => {
@@ -915,34 +923,36 @@ function Frame({
         {detailsOf === undefined ? (
           centre
         ) : (
-          <>
-            <div ref={setLine} className="bz-shell-line" hidden={!hasDetails} />
-            <div className="bz-shell-under-line">
-              {/* Before the screen, as Tab goes on from their button, and a terminal keeps Tab. */}
-              {detailsShown && (
+          <PanelRoom
+            hasLine={hasDetails}
+            details={
+              detailsShown && (
                 <Landmark
                   as="aside"
                   role="complementary"
                   label="Details"
-                  ref={details}
                   tabIndex={-1}
-                  className="bz-shell-details"
+                  className="bz-shell-details right-panel"
+                  data-full={inRight.isFull || undefined}
+                  data-over={detailsOver || undefined}
                 >
-                  {!detailsOver && <DetailsEdge {...detailsWidth} />}
+                  {!detailsOver && !inRight.isFull && <DetailsEdge {...detailsWidth} />}
                   <div className="bz-shell-details-head">
                     <h2 className="bz-shell-details-title">Details</h2>
-                    <PanelCorner panel="Details" action="details.toggle" onHide={toggleDetails} />
+                    <PanelCorner
+                      panel="Details"
+                      action="details.toggle"
+                      size={{ isFull: inRight.isFull, onToggle: inRight.resize }}
+                      onHide={toggleDetails}
+                    />
                   </div>
                   <div className="bz-shell-details-body">{detailsBody}</div>
                 </Landmark>
-              )}
-              <div className="bz-shell-screen">
-                <LineContext value={line}>
-                  <DetailsContext value={hasDetails ? wideDoor : null}>{centre}</DetailsContext>
-                </LineContext>
-              </div>
-            </div>
-          </>
+              )
+            }
+          >
+            <DetailsContext value={hasDetails ? wideDoor : null}>{centre}</DetailsContext>
+          </PanelRoom>
         )}
       </Centre>
       {overlays}

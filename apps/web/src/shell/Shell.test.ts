@@ -1270,6 +1270,31 @@ describe("the shell's layout", () => {
     expect(regions(container)).toEqual(["nav:Rail", "main:", "button:Details"]);
   });
 
+  it.each([
+    ["beside", 1280, []],
+    ["over", 1000, ["Details"]],
+  ])("gives Details %s the screen the whole room, and their own size back", (_, width, opens) => {
+    resize(width, 800);
+    const { container } = openShell("/tasks");
+    for (const name of opens) act(() => press(container, "main button", name));
+    const isFull = () => container.querySelector("aside")?.matches("[data-full]");
+    const seen = [isFull()];
+    for (const name of ["Full size", "Back to its size"]) {
+      act(() => container.querySelector<HTMLElement>(`[aria-label='${name}']`)?.click());
+      seen.push(isFull());
+    }
+    expect(seen).toEqual([false, true, false]);
+  });
+
+  it("brings the next screen's terminal in view from under Details at full size", () => {
+    const container = openBeside(1280, { details: true });
+    act(() => container.querySelector<HTMLElement>("[aria-label='Full size']")?.click());
+    const full = () => container.querySelector("aside[data-full]") !== null;
+    const seen = [full()];
+    act(() => navigate({ name: "agent", id: "a2" }));
+    expect([...seen, full(), inDetails() !== undefined]).toEqual([true, false, true]);
+  });
+
   it("follows the window as it changes class", () => {
     resize(1280, 800);
     const { container } = openShell("/tasks");

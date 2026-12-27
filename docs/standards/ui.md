@@ -719,10 +719,15 @@ below the fold. So:
   are for typing in, so focus goes to the shell as they open and, by their button or their ×, back
   to the agent's terminal. Tab goes from the Details button into Details, which come before the
   terminal in the page's order, as a terminal keeps Tab for its program.
+- Details and Changes have one place, at the right of the terminal: opening one puts the other away,
+  and what is open is one choice for every agent. Either can be at full size, which is all the room
+  under the terminal's line, until its size button, another panel, a shell or another page is asked
+  for. The terminal it covers keeps its size, so its program isn't resized. One that is open and has
+  lost its room beside the terminal steps aside until there is room again: a panel covers a terminal
+  only when asked to.
 - What an agent changed in the code (`apps/web/src/screens/agent/changes/`) has half the room beside
-  its terminal where that is 840px wide or more, and takes the terminal's place in a narrower one,
-  until there is the room, or as it is expanded. The terminal it covers stays drawn at its size, so its program isn't resized.
-  Asking for a shell shows the terminals again. In a compact window it is a tab, after the agent's
+  its terminal where that is 840px wide or more, and all of it in a narrower one, until there is the
+  room. Asking for a shell shows the terminals again. In a compact window it is a tab, after the agent's
   own. Focus goes into it only when it covers the terminal being typed in. What draws its lines is
   loaded once it is first shown, with only the languages that
   `apps/web/src/screens/agent/changes/languages.ts` lists.

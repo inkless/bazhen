@@ -28,14 +28,14 @@ function changes() {
 }
 
 describe("createChanges", () => {
-  it("keeps where each agent's changes show, telling its watchers until they stop", () => {
+  it("keeps each agent's own, telling its watchers until they stop", () => {
     const { store, of } = changes();
     const wake = vi.fn<() => void>();
     const stop = store.watch(wake);
-    store.show("a", "half");
+    store.read("a");
     stop();
-    store.show("a", "full");
-    expect([of("a")?.shown, of("b"), wake.mock.calls.length]).toEqual(["full", undefined, 1]);
+    store.read("a");
+    expect([of("a")?.isReading, of("b"), wake.mock.calls.length]).toEqual([true, undefined, 1]);
   });
 
   it("reads an agent's changes, and says so until they are there", async () => {
@@ -46,7 +46,7 @@ describe("createChanges", () => {
     expect([asked[0]?.path, during?.isReading, of()]).toEqual([
       "/v1/agents/a/changes",
       true,
-      { shown: "hidden", data: answer("/one"), failure: null, isReading: false },
+      { data: answer("/one"), failure: null, isReading: false },
     ]);
   });
 

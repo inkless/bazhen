@@ -126,7 +126,9 @@ export type ChangesPanelProps = Pick<ChangesState, "data" | "failure" | "isReadi
   /** It has the whole room, and so lists its files. */
   isFull: boolean;
   onReload: () => void;
-  /** Gives it the whole room, or gives the terminal its half back; left out where it is a tab. */
+  /** Whether it has room beside the terminal; without it, it has the whole room and no other size. */
+  hasRoom?: boolean;
+  /** Gives it the whole room, or gives the terminal its half back; left out where it has one size. */
   onResize?: (() => void) | undefined;
   /** Puts it away; left out where it is a tab. */
   onHide?: (() => void) | undefined;
@@ -147,6 +149,7 @@ export function ChangesPanel({
   failure,
   isReading,
   isFull,
+  hasRoom = true,
   onReload,
   onResize,
   onHide,
@@ -166,12 +169,14 @@ export function ChangesPanel({
       as="section"
       role="region"
       label="Changes"
-      className="changes"
+      className="changes right-panel"
+      data-full={isFull || undefined}
+      data-over={!hasRoom || undefined}
       tabIndex={-1}
       {...(ref !== undefined && { ref })}
     >
       <div className="changes-head">
-        {onResize !== undefined && <h2>Changes</h2>}
+        {onHide !== undefined && <h2>Changes</h2>}
         <span className="changes-sum">
           {counts.files > 0 && (
             <>
@@ -208,7 +213,7 @@ export function ChangesPanel({
           comments={comments}
           draft={draft}
           act={act}
-          isListed={isFull && onResize !== undefined}
+          isListed={isFull && onHide !== undefined}
         />
       ) : (
         failed.length === 0 && (

@@ -103,7 +103,7 @@ export function focusTerminal(
   drawn.observe(document.body, {
     childList: true,
     subtree: true,
-    attributeFilter: ["aria-hidden", "inert"],
+    attributeFilter: ["aria-hidden", "inert", "data-full"],
   });
   look();
 }

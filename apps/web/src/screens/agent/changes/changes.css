@@ -1,16 +1,4 @@
-/* An agent's room and its changes, side by side, or either alone. */
-.agent-body {
-  display: flex;
-  flex: 1;
-  min-inline-size: 0;
-  min-block-size: 0;
-}
-
-.agent-body[data-changes="full"] > .agent-room {
-  display: none;
-}
-
-.agent-body > .changes {
+.changes {
   flex: 1 1 0;
 }
 

@@ -10,7 +10,7 @@ import { resizesSent } from "./soft-keyboard.ts";
 // What an agent changed in the code, beside its real terminal: read by the daemon from a real
 // repository, and drawn in half of the terminal's room.
 
-// Wide enough for both halves without Details, and not with them.
+// Wide enough for the fleet, and for the terminal with a panel beside it.
 test.use({ viewport: { width: 1440, height: 900 } });
 
 /** A repository with one file committed, then changed. */
@@ -87,32 +87,71 @@ test("changes take half of the terminal's room and give it back, each in one res
   expect([await columns(page), sent.length - since]).toEqual([whole, 2]);
 });
 
-test("changes shown where Details leave no room for both give the terminal its half as Details go", async ({
+test("Changes and Details take turns beside the terminal, each in one resize", async ({ page }) => {
+  const sent = await opened(page);
+  const details = page.getByRole("complementary", { name: "Details" });
+  await expect(details).toBeVisible();
+  const since = sent.length;
+  const seen: unknown[] = [];
+  for (const name of [/^Changes/, /^Details/]) {
+    await button(page, name).click();
+    await settled(page);
+    seen.push([await changes(page).count(), await details.count(), sent.length - since]);
+    expect(await roomLeft(page)).toBeGreaterThanOrEqual(0);
+    await expect(well(page).getByRole("textbox")).toBeFocused();
+  }
+  expect(seen).toEqual([
+    [1, 0, 1],
+    [0, 1, 2],
+  ]);
+});
+
+for (const panel of ["Changes", "Details"]) {
+  test(`${panel} at full size cover the terminal, which is never resized, and give it back`, async ({
+    page,
+  }) => {
+    const sent = await opened(page);
+    const toggle = button(page, new RegExp(`^${panel}`));
+    if ((await toggle.getAttribute("aria-pressed")) === "false") await toggle.click();
+    const region = page.locator(".right-panel");
+    await region.getByRole("button", { name: "Full size" }).waitFor();
+    await settled(page);
+    const before = { box: await region.boundingBox(), columns: await columns(page) };
+    const since = sent.length;
+
+    await region.getByRole("button", { name: "Full size" }).click();
+    await expect(well(page)).toBeHidden();
+    const line = await page.locator(".bz-shell-line").boundingBox();
+    const full = await region.boundingBox();
+    expect([full?.x, full?.width]).toEqual([line?.x, line?.width]);
+    await region.getByRole("button", { name: "Back to its size" }).click();
+    await expect(well(page)).toBeVisible();
+    await settled(page);
+    expect(await region.boundingBox()).toEqual(before.box);
+    expect([await columns(page), sent.length - since]).toEqual([before.columns, 0]);
+
+    // Escape in a panel goes to the terminal, so it brings that back in view.
+    await region.getByRole("button", { name: "Full size" }).click();
+    await page.keyboard.press("Escape");
+    await expect(well(page).getByRole("textbox")).toBeFocused();
+    await expect(region).toBeVisible();
+  });
+}
+
+test("changes with no room beside the terminal cover it, and go beside it once there is", async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 1000, height: 900 });
   const sent = await opened(page);
   const since = sent.length;
   await button(page, /^Changes/).click();
   await expect(changes(page)).toContainText("export const count = 2;");
   await expect(well(page)).toBeHidden();
+  await expect(changes(page).getByRole("button", { name: "Back to its size" })).toHaveCount(0);
   await settled(page);
   expect(sent.length - since).toBe(0);
 
-  await button(page, /^Details/).click();
-  await expect(well(page)).toBeVisible();
-  await expect(changes(page)).toBeVisible();
-  await settled(page);
-  expect(sent.length - since).toBe(1);
-  expect(await roomLeft(page)).toBeGreaterThanOrEqual(0);
-});
-
-test("the changes' size button brings the terminal back beside them with no room for both", async ({
-  page,
-}) => {
-  await opened(page);
-  await button(page, /^Changes/).click();
-  await expect(well(page)).toBeHidden();
-  await changes(page).getByRole("button", { name: "Back to its size" }).click();
+  await page.setViewportSize({ width: 1440, height: 900 });
   await expect(well(page)).toBeVisible();
   await expect(changes(page)).toBeVisible();
   await settled(page);

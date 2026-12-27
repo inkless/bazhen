@@ -13,18 +13,16 @@ describe("ChangesButton", () => {
     [changesOf(), "Changes"],
     [changesOf(LARK, LARK_WEB), "Changes 4"],
   ])("counts the files of every repository once they are read, and none as none", (data, label) => {
-    const { box } = draw(ChangesButton, { data, shown: "hidden", onToggle: () => undefined });
+    const { box } = draw(ChangesButton, { data, isShown: false, onToggle: () => undefined });
     expect(box.querySelector("button")?.textContent).toBe(label);
   });
 
   it.each([
-    ["hidden", "false"],
-    ["half", "true"],
-    ["full", "true"],
-    ["cramped", "true"],
-  ] as const)("says whether they show while they are %s, and asks to toggle", (shown, pressed) => {
+    [false, "false"],
+    [true, "true"],
+  ])("says whether they show, as %s, and asks to toggle", (isShown, pressed) => {
     let toggles = 0;
-    const { box } = draw(ChangesButton, { data: null, shown, onToggle: () => (toggles += 1) });
+    const { box } = draw(ChangesButton, { data: null, isShown, onToggle: () => (toggles += 1) });
     const button = box.querySelector("button");
     act(() => button?.click());
     expect([button?.getAttribute("aria-pressed"), toggles]).toEqual([pressed, 1]);
