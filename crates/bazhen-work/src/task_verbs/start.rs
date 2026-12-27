@@ -504,6 +504,8 @@ impl Starting {
             short_id,
             made,
         } = given;
+        // Before the grant, which moves the task's folder: a refusal then moves nothing.
+        tx.label_launched(&task_labels(&task)?)?;
         let granted = Grant {
             caller: self.caller.as_ref(),
             task: &task,
@@ -514,7 +516,6 @@ impl Starting {
             folders,
         }
         .record(tx)?;
-        tx.label_launched(&task_labels(&task)?)?;
         let mut event_ids: Vec<u64> = made.into_iter().collect();
         event_ids.extend(granted.event_ids);
         let response = CreateTaskResponse {

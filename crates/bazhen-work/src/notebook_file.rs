@@ -12,6 +12,7 @@ use bazhen_protocol::daemon::ErrorCode;
 use bazhen_protocol::folders::{FolderFile, FolderFiles};
 use bazhen_protocol::ids::TaskId;
 use bazhen_protocol::short_ids::ShortId;
+use bazhen_protocol::tasks::TaskDetail;
 use bazhen_store::Gated;
 use bazhen_work_config::Snapshot;
 use serde::{Deserialize, Serialize};
@@ -20,7 +21,7 @@ use crate::notebook::{TOLD, below_project, folder, folder_of, in_task, whole};
 use crate::store::projects;
 use crate::store::short_ids::task_named;
 use crate::store::task_reads::{TaskReadError, TaskReads};
-use crate::task_verbs::place_of;
+use crate::task_verbs::place_now;
 
 /// `GET /v1/notebook/<path>`: one file of the notebook, with the files shown beside it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -166,19 +167,27 @@ pub(crate) fn shown(
     })
 }
 
-/// Where the file at `path`, in a task's folder, would be in the one the task has now: another once
-/// the task is given a project.
-fn moved(gated: &Gated<'_>, path: &Path) -> Result<Option<PathBuf>, TaskReadError> {
+/// The task in whose folder `path` lies, and its path in there.
+fn of_a_task(
+    gated: &Gated<'_>,
+    path: &Path,
+) -> Result<Option<(TaskDetail, PathBuf)>, TaskReadError> {
     let Some((task, within)) = in_task(path) else {
         return Ok(None);
     };
     let Some(task) = task_named(gated, &task)? else {
         return Ok(None);
     };
-    Ok(TaskReads(gated).task_detail(&task)?.map(|task| {
-        let (project, below) = place_of(&task);
-        folder(Path::new(""), project).join(below).join(within)
-    }))
+    Ok(TaskReads(gated)
+        .task_detail(&task)?
+        .map(|task| (task, within)))
+}
+
+/// Where the file at `within` in `task`'s folder is in the one it has now: elsewhere than it was once
+/// the folder moves to the project the task was given.
+fn moved(folders: &Folders, (task, within): &(TaskDetail, PathBuf)) -> PathBuf {
+    let (project, below) = place_now(folders, task);
+    folder(Path::new(""), project).join(below).join(within)
 }
 
 struct Found {
@@ -219,16 +228,19 @@ pub(crate) async fn file(State(core): State<RouteCore>, uri: Uri) -> Response {
         return missing();
     };
     let path = asked.clone();
-    let moved = match core.read(move |gated| Ok(moved(gated, &path))).await {
-        Ok(Ok(Ok(moved))) => moved,
+    let task = match core.read(move |gated| Ok(of_a_task(gated, &path))).await {
+        Ok(Ok(Ok(task))) => task,
         Ok(Ok(Err(err))) => return internal(&err),
         Ok(Err(err)) => return internal(&err),
         Err(err) => return internal(&err),
     };
     let (config, folders) = (crate::config::at(core.config()), core.folders());
-    let paths = std::iter::once(asked).chain(moved);
     let read = core
-        .blocking(move || found(&folders, &config.current(), paths))
+        .blocking(move || {
+            let now = task.iter().map(|task| moved(&folders, task));
+            let paths = std::iter::once(asked).chain(now);
+            found(&folders, &config.current(), paths)
+        })
         .await;
     let Found {
         address,
