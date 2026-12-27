@@ -1,7 +1,7 @@
 //! A file found by where it is: its path from its folder's name on, or from further up, to the disk's
 //! own top. Each name on the way may be written by its start alone, and its dashes, underscores, dots
 //! and case don't count. A path inside a folder, as `pictures/index.html`, is a place in each folder
-//! that has it. The web app's Go to finds a file so too, in `apps/web/src/subjects/place.ts`.
+//! that has it. The web app's Go to finds a file by the same rules, in its own `place.ts`.
 
 use super::words::folded;
 
