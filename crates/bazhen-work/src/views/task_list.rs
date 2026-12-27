@@ -10,13 +10,14 @@ use axum::response::{IntoResponse as _, Response};
 use bazhen_daemon::layer::{RouteCore, ViewReads, fail, internal};
 use bazhen_protocol::daemon::ErrorCode;
 use bazhen_protocol::ids::TaskId;
+use jiff::Timestamp;
 use rusqlite::params_from_iter;
 use rusqlite::types::Value;
 use serde::{Deserialize, Serialize};
 
 use super::tasks::{
-    AvailableTaskRow, FinishedTaskRow, HeldTaskRow, OLDEST_FIRST, PUT_OFF, count, finished, held,
-    unheld,
+    AVAILABLE, AvailableTaskRow, FinishedTaskRow, HELD, HeldTaskRow, OLDEST_FIRST, PUT_OFF, WAITS,
+    count, finished, held, unheld,
 };
 use crate::store::projects::name_key;
 
@@ -28,6 +29,8 @@ pub const FIND_MAX_CHARS: usize = 200;
 
 /// `GET /v1/tasks`: a page of the tasks asked for. The one whose number or short id is what `find`
 /// says comes first, then the open ones, the oldest first, then the finished ones, the newest first.
+/// Of the ones in progress alone, the last taken comes first, and of the available ones alone, those
+/// that wait for none.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct TaskList {
@@ -62,6 +65,12 @@ pub(crate) struct Asked {
     list: Option<List>,
     /// A project's name, empty for the tasks in none; left out for every project's.
     project: Option<String>,
+    /// The first time a task's row may say: when it finished, was taken or was made.
+    since: Option<String>,
+    /// The time the one its row says is before.
+    before: Option<String>,
+    /// How many tasks a page has at most; left out for [`TASKS_PAGE`].
+    limit: Option<usize>,
     /// The page before's `next`.
     after: Option<String>,
 }
@@ -69,14 +78,40 @@ pub(crate) struct Asked {
 #[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "camelCase")]
 enum List {
+    Held,
+    Available,
     PutOff,
     Finished,
+    Done,
+    Cancelled,
 }
 
+impl List {
+    /// Its tasks, as SQL.
+    const fn tasks(self) -> &'static str {
+        match self {
+            Self::Held => HELD,
+            Self::Available => AVAILABLE,
+            Self::PutOff => PUT_OFF,
+            Self::Finished => "t.state <> 'open'",
+            Self::Done => "t.state = 'done'",
+            Self::Cancelled => "t.state = 'cancelled'",
+        }
+    }
+}
+
+/// When a task was first given to an agent that holds it now, as its assignment's id starts: the
+/// milliseconds, in hex.
+const TAKEN: &str = "(SELECT substr(a.id, instr(a.id, '_') + 1, 12) FROM assignments a
+      WHERE a.task_id = t.id AND a.state = 'active' ORDER BY a.created_event_id, a.id LIMIT 1)";
+
 /// Where a task is in the order, by which the next page goes on, so one finished or opened again
-/// meanwhile moves no other: its rank, when it finished, its event and its id.
+/// meanwhile moves no other: its rank, when it finished or was taken, its event and its id.
 #[derive(Serialize, Deserialize)]
 struct Place(i64, String, i64, String);
+
+/// How the time a task's row says compares with each that was asked for, if it was.
+type Times = [(&'static str, Option<Timestamp>); 2];
 
 /// Some of the tasks, as SQL and what it is bound to.
 struct Which {
@@ -85,7 +120,8 @@ struct Which {
 }
 
 const REFUSED: &str = "the tasks are asked for by find, of up to 200 characters, list, which is \
-    putOff or finished, project and after, each at most once";
+    held, available, putOff, finished, done or cancelled, project, since and before, which are \
+    times, limit, from 1 to 100, and after, each at most once";
 
 /// `GET /v1/tasks`.
 pub(crate) async fn list(
@@ -96,14 +132,21 @@ pub(crate) async fn list(
     let Ok(Query(asked)) = query else {
         return refused();
     };
-    if asked.find.chars().count() > FIND_MAX_CHARS {
+    let limit = asked.limit.unwrap_or(TASKS_PAGE);
+    if asked.find.chars().count() > FIND_MAX_CHARS || !(1..=TASKS_PAGE).contains(&limit) {
         return refused();
     }
     let after = asked.after.as_deref().map(serde_json::from_str::<Place>);
     let Ok(after) = after.transpose() else {
         return refused();
     };
-    let read = core.read(move |gated| page(ViewReads::new(gated), &asked, after));
+    let [Ok(since), Ok(before)] = [&asked.since, &asked.before]
+        .map(|at| at.as_deref().map(str::parse::<Timestamp>).transpose())
+    else {
+        return refused();
+    };
+    let times = [(">=", since), ("<", before)];
+    let read = core.read(move |gated| page(ViewReads::new(gated), &asked, times, limit, after));
     match read.await {
         Ok(Ok(page)) => axum::Json(page).into_response(),
         Ok(Err(err)) => internal(&err),
@@ -114,16 +157,18 @@ pub(crate) async fn list(
 fn page(
     gated: ViewReads<'_, '_>,
     asked: &Asked,
+    times: Times,
+    limit: usize,
     after: Option<Place>,
 ) -> rusqlite::Result<TaskList> {
     let words: Vec<String> = (asked.find.split_whitespace())
         .map(str::to_ascii_lowercase)
         .collect();
-    let which = which(gated, asked, &words)?;
+    let which = which(gated, asked, times, &words)?;
     let count = count(gated, &which.sql, params_from_iter(&which.with))?;
-    let mut places = places(gated, which, &words.join(" "), after)?;
-    let more = places.len() > TASKS_PAGE;
-    places.truncate(TASKS_PAGE);
+    let mut places = places(gated, asked.list, which, &words.join(" "), limit, after)?;
+    let more = places.len() > limit;
+    places.truncate(limit);
     let next = places.last().filter(|_| more).map(|(place, _)| {
         serde_json::to_string(place)
             .map_err(|err| rusqlite::Error::ToSqlConversionFailure(err.into()))
@@ -136,14 +181,28 @@ fn page(
 }
 
 /// The tasks `asked` for, `words` being those of its `find`.
-fn which(gated: ViewReads<'_, '_>, asked: &Asked, words: &[String]) -> rusqlite::Result<Which> {
-    let mut sql = match asked.list {
-        None => "1",
-        Some(List::PutOff) => PUT_OFF,
-        Some(List::Finished) => "t.state <> 'open'",
-    }
-    .to_owned();
+fn which(
+    gated: ViewReads<'_, '_>,
+    asked: &Asked,
+    times: Times,
+    words: &[String],
+) -> rusqlite::Result<Which> {
+    let mut sql = asked.list.map_or("1", List::tasks).to_owned();
     let mut with: Vec<Value> = Vec::new();
+    for (is, at) in times {
+        let Some(at) = at else { continue };
+        sql.extend([
+            " AND CASE t.state WHEN 'open' THEN ifnull(",
+            TAKEN,
+            ", substr(t.id, instr(t.id, '_') + 1, 12)) ",
+            is,
+            " ? ELSE t.finished_at ",
+            is,
+            " ? END",
+        ]);
+        with.push(format!("{:012x}", at.as_millisecond().max(0)).into());
+        with.push(format!("{at:.3}").into());
+    }
     for word in words {
         sql.push_str(
             " AND instr(lower(ifnull(t.short_prefix || '-' || t.short_number || ' ', '') || t.title), ?) > 0",
@@ -187,8 +246,10 @@ fn labels(gated: ViewReads<'_, '_>, project: &str) -> rusqlite::Result<Vec<Strin
 /// what was asked for, in lower case.
 fn places(
     gated: ViewReads<'_, '_>,
+    list: Option<List>,
     which: Which,
     find: &str,
+    limit: usize,
     after: Option<Place>,
 ) -> rusqlite::Result<Vec<(Place, bool)>> {
     let mut with = vec![Value::from(find.to_owned()), Value::from(find.to_owned())];
@@ -205,18 +266,28 @@ fn places(
             id.into(),
         ]);
     }
+    let at = if matches!(list, Some(List::Held)) {
+        TAKEN
+    } else {
+        "ifnull(t.finished_at, '')"
+    };
+    let behind = if matches!(list, Some(List::Available)) {
+        WAITS
+    } else {
+        "t.state <> 'open'"
+    };
     gated.query_map(
         &format!(
             "SELECT rank, at, event, id, put_off FROM (
-               SELECT t.id, t.put_off, ifnull(t.finished_at, '') AS at,
+               SELECT t.id, t.put_off, {at} AS at,
                       CASE t.state WHEN 'open' THEN t.created_event_id ELSE -t.updated_event_id END AS event,
                       CASE WHEN lower(t.short_prefix || '-' || t.short_number) = ?
                              OR CAST(t.short_number AS TEXT) = ? THEN 0 ELSE 2 END
-                        + (t.state <> 'open') AS rank
+                        + ({behind}) AS rank
                  FROM tasks t WHERE {which})
               WHERE {from} ORDER BY rank, at DESC, event, id LIMIT {limit}",
             which = which.sql,
-            limit = TASKS_PAGE + 1,
+            limit = limit + 1,
         ),
         params_from_iter(with),
         |row| {

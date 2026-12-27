@@ -333,16 +333,16 @@ pub(super) fn count(
 pub(super) const HELD: &str = "t.state = 'open'
     AND EXISTS (SELECT 1 FROM assignments h WHERE h.task_id = t.id AND h.state = 'active')";
 
-const AVAILABLE: &str = "t.state = 'open' AND t.put_off = 0
+pub(super) const AVAILABLE: &str = "t.state = 'open' AND t.put_off = 0
     AND NOT EXISTS (SELECT 1 FROM assignments h WHERE h.task_id = t.id AND h.state = 'active')";
 
 pub(super) const PUT_OFF: &str = "t.state = 'open' AND t.put_off = 1
     AND NOT EXISTS (SELECT 1 FROM assignments h WHERE h.task_id = t.id AND h.state = 'active')";
 
-/// The available tasks' order: those that wait for no open task first, each the oldest first.
-const READY_FIRST: &str = "EXISTS (SELECT 1 FROM task_waits w JOIN tasks o ON o.id = w.waits_on
-      WHERE w.task_id = t.id AND o.state = 'open'),
-    t.created_event_id, t.id";
+/// Whether a task waits for an open one.
+pub(super) const WAITS: &str =
+    "EXISTS (SELECT 1 FROM task_waits w JOIN tasks o ON o.id = w.waits_on
+      WHERE w.task_id = t.id AND o.state = 'open')";
 
 pub(super) const OLDEST_FIRST: &str = "t.created_event_id, t.id";
 
@@ -551,6 +551,7 @@ fn tasks(gated: ViewReads<'_, '_>, _: &JsonObject) -> Result<Option<serde_json::
     // Read once, so a task at the edge is both counted and listed, or neither. Written as the store
     // writes a time, so the two compare as text.
     let after = finished_since();
+    let ready_first = format!("{WAITS}, {OLDEST_FIRST}");
     let free = |which: &str, order: &str, shown: usize| {
         unheld(gated, &picked(which, order), order, || [limit(shown)])
     };
@@ -567,7 +568,7 @@ fn tasks(gated: ViewReads<'_, '_>, _: &JsonObject) -> Result<Option<serde_json::
                 HELD_MAX_BYTES,
             )?,
             available: fitting(
-                free(AVAILABLE, READY_FIRST, AVAILABLE_SHOWN)?,
+                free(AVAILABLE, &ready_first, AVAILABLE_SHOWN)?,
                 AVAILABLE_MAX_BYTES,
             )?,
             put_off: fitting(
