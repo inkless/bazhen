@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type Here, destinationOf } from "./addresses.ts";
+import { type Here, destinationOf, soughtBy } from "./addresses.ts";
 
 const ORIGIN = "https://bazhen.example";
 const SERVED = "http://127.0.0.1:7900";
@@ -70,5 +70,29 @@ describe("where an address leads", () => {
       `${ORIGIN}/nothing/here`,
     ];
     expect(none.map((address) => page(address))).toEqual(none.map(() => null));
+  });
+});
+
+describe("what is looked for by an address", () => {
+  it.each([
+    ["/notebook/projects/lark/tasks/LK-1/a%20b.html?x#y", "projects/lark/tasks/LK-1/a b.html"],
+    ["/tasks/LK-1/files/pictures/index.html", "LK-1/pictures/index.html"],
+    ["/agents/agent_1/files/projects/lark/plan.md", "projects/lark/plan.md"],
+    ["/tasks/LK-1", "LK-1"],
+    ["/tasks/LK-1/files", "LK-1"],
+  ])("is the file or the task whose page is at %s", (path, sought) => {
+    expect(soughtBy(` ${SERVED}${path}\n`, page)).toBe(sought);
+  });
+
+  it("is what was typed where that is no such page's address", () => {
+    const typed = [
+      "LK-1/pictures/index.html",
+      " two words ",
+      "https://a.example/notebook/a.md",
+      `${SERVED}/settings`,
+      `${SERVED}/agents/agent_1`,
+      `see ${SERVED}/tasks/LK-1`,
+    ];
+    expect(typed.map((text) => soughtBy(text, page))).toEqual(typed);
   });
 });

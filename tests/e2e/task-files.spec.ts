@@ -183,6 +183,40 @@ test("finds a task by what its file says, and comes back to what was found", asy
   await finish();
 });
 
+test("finds a file by where it is, from the Notebook's key and in Go to", async ({ page }) => {
+  const { shortId, folder, finish } = await taskWith(page, {
+    "pictures/index.html": "<h1>The new rows</h1>",
+    "pictures/rows.html": "<h1>The old rows</h1>",
+  });
+  write(folder, { "plan.md": `It is at ${shortId}/pictures/index.html.\n` });
+  writeInTwoProjects(folder);
+  await page.goto(appPage("/notebook"));
+  await showAllProjects(page);
+  await page.getByRole("banner").getByRole("link", { name: "Tasks" }).click();
+  await page.keyboard.press("Control+Shift+P");
+  await expect(page).toHaveURL(/\/notebook$/);
+  const notebook = page.getByRole("region", { name: "Notebook" });
+  await expect(
+    notebook.getByRole("searchbox", { name: "Search everything written" }),
+  ).toBeFocused();
+  await page.keyboard.type(`${shortId.replace("-", "")}/pic`);
+  const row = notebook.getByRole("region", { name: "In the name" }).getByRole("listitem").first();
+  await expect(row).toContainText("1 more file fits");
+  // Pressed again, the key picks what is typed, for the next to take its place.
+  await page.keyboard.press("Control+Shift+P");
+  await page.keyboard.type(`${folder}/pictures/index.html`);
+  await row.getByRole("link", { name: "pictures/index.html" }).click();
+  await expect(page).toHaveURL(pageOf(shortId, "pictures/index.html"));
+
+  await page.getByRole("banner").getByRole("button", { name: "Go to" }).click();
+  const goTo = page.getByRole("dialog", { name: "Go to" });
+  await goTo.getByRole("textbox", { name: "Go to" }).pressSequentially(`${shortId}/pictures/rows`);
+  await expect(goTo.getByRole("menuitem").first()).toContainText("pictures/rows.html");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(pageOf(shortId, "pictures/rows.html"));
+  await finish();
+});
+
 test("lists a folder's files over one of them in a narrow window, from the notebook and from Details", async ({
   page,
 }) => {

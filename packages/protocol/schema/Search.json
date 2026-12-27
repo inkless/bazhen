@@ -214,6 +214,12 @@
               }
             ]
           },
+          "named": {
+            "format": "uint64",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
           "pages": {
             "format": "uint64",
             "maximum": 9007199254740991,
@@ -295,6 +301,7 @@
           "hit",
           "places",
           "pages",
+          "named",
           "files",
           "fileCount"
         ],

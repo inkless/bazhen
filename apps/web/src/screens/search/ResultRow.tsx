@@ -52,7 +52,9 @@ type PlaceProps = { hit: SearchHit; facts: string; find: string; brief: Route | 
 
 /** Where the words are: their line, and in which file, under which heading. */
 function Place({ hit: { file, line, under }, facts, find, brief }: PlaceProps) {
-  const name = file === null ? "What the task is" : (file.says ?? file.path);
+  // One found by its name or its place is known by it, and by what it calls itself only then.
+  const isNamed = file !== null && line === null;
+  const name = file === null ? "What the task is" : isNamed ? file.path : (file.says ?? file.path);
   const where = (under === null || under === name ? [name] : [name, under]).join(" › ");
   const to = file === null ? brief : fileRoute(file);
   const words = (
@@ -63,11 +65,8 @@ function Place({ hit: { file, line, under }, facts, find, brief }: PlaceProps) {
         </span>
       )}
       <span className="search-where">
-        {file !== null && file.says === null && line === null ? (
-          <Marked text={where} find={find} />
-        ) : (
-          where
-        )}
+        {isNamed ? <Marked text={where} find={find} /> : where}
+        {isNamed && file.says !== null && ` · ${file.says}`}
         {facts && ` · ${facts}`}
       </span>
     </>
@@ -89,14 +88,19 @@ const Marked = ({ text, find }: { text: string; find: string }) =>
 export const folderName = ({ below, project }: SearchResult) =>
   below || (project === null ? "Notebook" : `${project}, its own files`);
 
-function factsOf({ task, project, hit, places, pages }: SearchResult, isNamed: boolean): string {
+function factsOf(
+  { task, project, hit, places, pages, named }: SearchResult,
+  isNamed: boolean,
+): string {
   const stands = task && standsOf(task.stands);
+  const more = named === 2 ? "1 more file fits" : `${named - 1} more files fit`;
   const many = pages > 1 ? `${places} places on ${pages} pages` : `${places} places`;
   return [
     isNamed && (project ?? "No project"),
     stands,
     hit?.file?.kept && "an old version",
     places > 1 && many,
+    named > 1 && more,
   ]
     .filter(Boolean)
     .join(" · ");

@@ -1,6 +1,7 @@
 //! The search itself: the folders there are, each file of them read once, and what they have put in
 //! order.
 
+use std::cmp::Reverse;
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -13,6 +14,7 @@ use bazhen_protocol::short_ids::Named;
 use bazhen_work_config::Snapshot;
 
 use super::page::Form;
+use super::place::{Fit, Written, plain};
 use super::rank::{Place, Seen, seen};
 use super::store::{Known, Task};
 use super::words::{folded, shortened, start};
@@ -67,6 +69,18 @@ struct Found {
     hit: Option<(Spot, Option<Seen>)>,
     places: u64,
     pages: u64,
+    named: u64,
+}
+
+/// A thing found by what it is called or where it is.
+struct Called {
+    place: Place,
+    /// The file it was found by, which a page that has the words isn't shown in place of where it
+    /// `is_meant`.
+    file: Option<usize>,
+    is_meant: bool,
+    /// How many files fit as that one does.
+    named: u64,
 }
 
 impl FileKind {
@@ -247,7 +261,9 @@ impl Thing {
     fn name(&self) -> String {
         if let Some(task) = &self.task {
             let short = task.short_id.as_ref().map(ToString::to_string);
-            return folded(&format!("{} {}", short.unwrap_or_default(), task.title));
+            let short = short.unwrap_or_default();
+            // A number is often typed without its dash.
+            return folded(&format!("{short} {} {}", task.title, plain(&short)));
         }
         let project = || self.project.as_deref().unwrap_or_default();
         folded(if self.below.is_empty() {
@@ -263,8 +279,80 @@ impl Thing {
             let short = task.short_id.as_ref();
             task.id.as_str() == find
                 || short.is_some_and(|short| {
-                    folded(&short.to_string()) == find || short.number().to_string() == find
+                    let named = short.to_string();
+                    folded(&named) == find
+                        || plain(&named) == find
+                        || short.number().to_string() == find
                 })
+        })
+    }
+
+    /// The places of the folder at `dir`, one of its: its path in the notebook, and for a task also the
+    /// one it would have by its short id, by which it may not be called on the disk.
+    fn places(&self, dir: &str) -> Vec<String> {
+        let short = self.task.as_ref().and_then(|task| task.short_id.as_ref());
+        let named = short.map(|short| format!("tasks/{short}"));
+        let named = named.filter(|named| !dir.ends_with(named.as_str()));
+        [dir.to_owned()].into_iter().chain(named).collect()
+    }
+
+    /// What it is by the place `written`: the file that is there, the best fit and then the newest, or
+    /// it itself where that is its folder.
+    fn at_place(&self, wanted: &Wanted, written: &Written) -> Option<Called> {
+        // A task's files may be in two folders.
+        let mut below = HashMap::new();
+        let mut fits = Vec::new();
+        for (at, listed) in self.files.iter().enumerate() {
+            let whole = listed.at.to_string_lossy();
+            let dir = whole.strip_suffix(listed.file.path.as_str())?.to_owned();
+            let ways = below
+                .entry(dir)
+                .or_insert_with_key(|dir| written.below(&self.places(dir.trim_end_matches('/'))));
+            if let Some(fit) = ways.fit(&listed.file.path) {
+                fits.push((fit, Reverse(&listed.file.modified_at), at));
+            }
+        }
+        let place = |behind, spot| Place {
+            part: SearchPart::Number,
+            behind,
+            at: self.at(wanted, spot),
+            key: self.key(),
+        };
+        let Some((fit, _, file)) = fits.iter().min() else {
+            let is_it = written.is_folder(&self.places(&self.dir.to_string_lossy()));
+            return is_it.then(|| Called {
+                place: place(0, None),
+                file: None,
+                is_meant: false,
+                named: 0,
+            });
+        };
+        let named = if *fit == Fit::Whole { 1 } else { fits.len() };
+        Some(Called {
+            place: place(*fit as u8, Some(Spot::File(*file))),
+            file: Some(*file),
+            is_meant: true,
+            named: u64::try_from(named).unwrap_or(u64::MAX),
+        })
+    }
+
+    /// The files whose paths have all of `words`, the newest first.
+    fn named(&self, words: &[&str]) -> Vec<usize> {
+        let files = self.files.iter().enumerate().filter(|(_, listed)| {
+            let path = folded(&listed.file.path);
+            words.iter().all(|word| start(&path, word).is_some())
+        });
+        let mut files: Vec<_> = files.collect();
+        files.sort_by_key(|(_, listed)| Reverse(&listed.file.modified_at));
+        files.into_iter().map(|(at, _)| at).collect()
+    }
+
+    /// Whether `word`, folded, is the end of the path of its file at `file`, from a name's start on.
+    fn ends_in(&self, file: usize, word: &str) -> bool {
+        self.files.get(file).is_some_and(|listed| {
+            let path = folded(&listed.file.path);
+            let before = path.strip_suffix(word);
+            before.is_some_and(|before| before.is_empty() || before.ends_with('/'))
         })
     }
 
@@ -303,7 +391,7 @@ fn all(things: &[Thing], wanted: &Wanted) -> Vec<Found> {
         .map(|(at, thing)| Found {
             place: Place {
                 part: SearchPart::Text,
-                together: false,
+                behind: 0,
                 at: thing.at(wanted, None),
                 key: thing.key(),
             },
@@ -311,6 +399,7 @@ fn all(things: &[Thing], wanted: &Wanted) -> Vec<Found> {
             hit: None,
             places: 0,
             pages: 0,
+            named: 0,
         })
         .collect()
 }
@@ -447,22 +536,11 @@ fn ranked_one(at: usize, thing: &Thing, wanted: &Wanted, sights: Vec<Sight>) -> 
     let name = thing.name();
     let missing = words.missing(&name);
     let key = thing.key();
-    let place = |part, together, spot| Place {
+    let place = |part, together: bool, spot| Place {
         part,
-        together,
+        behind: u8::from(!together),
         at: thing.at(wanted, spot),
         key: key.clone(),
-    };
-    // The newest file whose name has all of `words`.
-    let named = |words: &[&str]| {
-        let files = thing.files.iter().enumerate();
-        files
-            .filter(|(_, listed)| {
-                let path = folded(&listed.file.path);
-                words.iter().all(|word| start(&path, word).is_some())
-            })
-            .max_by(|(_, a), (_, b)| a.file.modified_at.cmp(&b.file.modified_at))
-            .map(|(file, _)| Spot::File(file))
     };
     let places = sights.iter().map(|sight| sight.seen.places).sum();
     let pages = sights
@@ -476,39 +554,61 @@ fn ranked_one(at: usize, thing: &Thing, wanted: &Wanted, sights: Vec<Sight>) -> 
             (place, sight.spot, sight.seen)
         })
         .min_by(|(a, spot, _), (b, other, _)| a.cmp(b).then(spot.cmp(other)));
-    let by_name = if thing.is_numbered(&words.together) {
-        Some((place(SearchPart::Number, true, None), None))
+    let itself = |part, together| Called {
+        place: place(part, together, None),
+        file: None,
+        is_meant: false,
+        named: 0,
+    };
+    let by_file = |part, files: &[usize], meant: Option<usize>| {
+        let file = meant.or_else(|| files.first().copied())?;
+        Some(Called {
+            place: place(part, false, Some(Spot::File(file))),
+            file: Some(file),
+            is_meant: meant.is_some(),
+            named: u64::try_from(files.len()).unwrap_or(u64::MAX),
+        })
+    };
+    let written = wanted.written.as_ref();
+    let called = if thing.is_numbered(&words.together) {
+        Some(itself(SearchPart::Number, true))
+    } else if let Some(there) = written.and_then(|it| thing.at_place(wanted, it)) {
+        Some(there)
     } else if missing.is_empty() {
-        let together = words.together_in(&name);
-        Some((place(SearchPart::Name, together, None), None))
+        Some(itself(SearchPart::Name, words.together_in(&name)))
     } else if missing.len() < words.words.len() {
-        named(&missing).map(|spot| (place(SearchPart::Name, false, Some(spot)), Some(spot)))
+        let files = thing.named(&missing);
+        let meant = match missing.as_slice() {
+            [word] => files.iter().find(|file| thing.ends_in(**file, word)),
+            _ => None,
+        };
+        by_file(SearchPart::Name, &files, meant.copied())
     } else {
         None
     };
-    let seen = |(spot, seen)| (spot, Some(seen));
-    let (place, hit) = match (by_name, best) {
-        (Some((place, spot)), best) => {
-            let best = best.map(|(_, spot, line)| (spot, line));
-            (place, best.map(seen).or(spot.map(|spot| (spot, None))))
-        }
-        (None, Some((place, spot, line))) => (place, Some(seen((spot, line)))),
-        (None, None) => {
-            let all: Vec<&str> = words.words.iter().map(String::as_str).collect();
-            let spot = named(&all)?;
-            (
-                place(SearchPart::FileName, false, Some(spot)),
-                Some((spot, None)),
-            )
-        }
-    };
-    Some(Found {
+    let found = |place, hit, named| Found {
         place,
         thing: at,
         hit,
         places,
         pages: u64::try_from(pages).unwrap_or(u64::MAX),
-    })
+        named,
+    };
+    let by_file_alone = |called: Called| {
+        let hit = called.file.map(|file| (Spot::File(file), None));
+        found(called.place, hit, called.named)
+    };
+    match (called, best) {
+        (Some(called), Some((_, spot, seen))) if !called.is_meant => {
+            Some(found(called.place, Some((spot, Some(seen))), 0))
+        }
+        (Some(called), _) => Some(by_file_alone(called)),
+        (None, Some((place, spot, seen))) => Some(found(place, Some((spot, Some(seen))), 0)),
+        (None, None) => {
+            let all: Vec<&str> = words.words.iter().map(String::as_str).collect();
+            by_file(SearchPart::FileName, &thing.named(&all), None).map(by_file_alone)
+        }
+    }
 }
 
 /// What each project but the one wanted has of what was found.
@@ -530,16 +630,14 @@ fn elsewhere(things: &[Thing], wanted: &Wanted, found: &[Found]) -> Vec<SearchEl
             count,
         })
         .collect();
-    elsewhere.sort_by_key(|project| std::cmp::Reverse(project.count));
+    elsewhere.sort_by_key(|project| Reverse(project.count));
     elsewhere
 }
 
 /// The files of `thing` that its result names, the newest first.
 fn newest(thing: &Thing) -> Vec<usize> {
     let mut files: Vec<usize> = (0..thing.files.len()).collect();
-    files.sort_by_key(|file| {
-        std::cmp::Reverse(thing.files.get(*file).map(|it| &it.file.modified_at))
-    });
+    files.sort_by_key(|file| Reverse(thing.files.get(*file).map(|it| &it.file.modified_at)));
     files.truncate(SEARCH_FILES_SHOWN);
     files
 }
@@ -669,6 +767,7 @@ fn shown(thing: &Thing, found: Found, wanted: &Wanted, titles: &Titles) -> Searc
         hit,
         places: found.places,
         pages: found.pages,
+        named: found.named,
         files,
         file_count: u64::try_from(thing.files.len()).unwrap_or(u64::MAX),
     }

@@ -114,6 +114,17 @@ export function inputOf(id: string): HTMLElement | null {
   return host && terminalInput(host);
 }
 
+/** Puts the cursor in the Notebook's search field, once it is drawn, with what is typed there picked. */
+export function focusNotebookSearch(): void {
+  focusTerminal(() => {
+    const field = document.querySelector<HTMLInputElement>(
+      '.list-page[data-page="notebook"] .search-input',
+    );
+    field?.select();
+    return field;
+  });
+}
+
 /** The input of the terminal `route` opens: an agent's own, or the shell its tabs show. */
 export function terminalAt(route: Route): HTMLElement | null {
   if (route.name === "shell") return inputOf(route.id);

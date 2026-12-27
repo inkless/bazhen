@@ -1,5 +1,5 @@
 //! The order of what was found: by where the words stand, then by whether they stand together as they
-//! were typed, then the newest. There are no scores, so why one is above another can be seen.
+//! were typed, or how well a place that was typed fits, then the newest. There are no scores, so why one is above another can be seen.
 
 use std::cmp::Reverse;
 
@@ -14,7 +14,8 @@ use super::words::{Asked, folded, start};
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Place {
     pub part: SearchPart,
-    pub together: bool,
+    /// How many better fits its part has: of words, that they stand together is the one.
+    pub behind: u8,
     /// Empty for no time, which is the oldest.
     pub at: String,
     /// What tells two of the same time apart.
@@ -23,7 +24,7 @@ pub(crate) struct Place {
 
 impl Place {
     fn order(&self) -> impl Ord + '_ {
-        (self.part, !self.together, Reverse(&self.at), &self.key)
+        (self.part, self.behind, Reverse(&self.at), &self.key)
     }
 }
 
@@ -151,9 +152,9 @@ mod tests {
 
     #[test]
     fn the_order_is_the_part_then_the_words_together_then_the_newest() {
-        let place = |part, together, at: &str, key: &str| Place {
+        let place = |part, together: bool, at: &str, key: &str| Place {
             part,
-            together,
+            behind: u8::from(!together),
             at: at.into(),
             key: key.into(),
         };

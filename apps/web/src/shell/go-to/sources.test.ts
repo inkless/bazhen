@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { PaletteGroup } from "@bazhen/web-ui/CommandPalette.tsx";
 import type { PaletteScope } from "@bazhen/web-ui/palette-scope.ts";
+import { folderOf, NOW, taskFolder } from "../../subjects/notebook.fixture.ts";
+import { byAge } from "../../subjects/notebook.ts";
 import { goToAgent, goToProject, goToShell, goToSources, goToTask } from "./go-to.fixture.ts";
 import { GO_TO_SCOPES, goToResults, targetOf } from "./sources.ts";
 
@@ -13,6 +15,24 @@ const shown = (groups: readonly PaletteGroup[]) =>
 /** Each row's label and detail, across every group. */
 const details = (groups: readonly PaletteGroup[]) =>
   groups.flatMap((g) => g.items.map((item) => [item.label, item.detail]));
+
+/** Two tasks with pictures of the same names, the second's older. */
+const FILED = [
+  taskFolder("larkspur", "LK-207", "Which device", { "pictures/index.html": 5, "plan.md": 1 }),
+  taskFolder("larkspur", "LK-214", "Keep both", {
+    "pictures/index.html": 60,
+    "pictures/one.png": 30,
+    "plan.md": 90,
+  }),
+];
+
+/** What Go to shows for `query` over the two tasks' files. */
+const placed = (query: string) =>
+  goToResults(goToSources({ files: byAge(FILED, NOW) }), query, undefined);
+const filesFor = (query: string) =>
+  placed(query)
+    .find(({ id }) => id === "files")
+    ?.items.map(({ id }) => id.slice("file:".length));
 
 describe("goToResults", () => {
   it("offers the first actions, then the agents, while nothing is typed", () => {
@@ -48,10 +68,11 @@ describe("goToResults", () => {
     const files = Array.from({ length: 40 }, (_, n) => ({
       place: `projects/lark/plans/Plan ${n}.md`,
       path: `Plan ${n}.md`,
-      folder: "lark · plans",
+      folder: "plans · lark",
+      task: null,
     }));
     const sources = goToSources({
-      files: [{ place: "x/a.md", path: "a.md", folder: "plan" }, ...files],
+      files: [{ place: "x/a.md", path: "a.md", folder: "plan", task: null }, ...files],
     });
     const only = GO_TO_SCOPES.find(({ char }) => char === "/");
     const among = goToResults(sources, "PLAN", undefined).find(({ id }) => id === "files")?.items;
@@ -61,12 +82,123 @@ describe("goToResults", () => {
       5,
       "Plan 0.md",
       30,
-      [{ id: "file:projects/lark/plans/Plan 39.md", label: "Plan 39.md", detail: "lark · plans" }],
+      [{ id: "file:projects/lark/plans/Plan 39.md", label: "Plan 39.md", detail: "plans · lark" }],
     ]);
     expect(targetOf("file:projects/lark/a: b.md", sources)).toEqual({
       kind: "route",
       route: { name: "notebook-file", path: "projects/lark/a: b.md" },
     });
+  });
+
+  it("finds a file by its place first, however much of the way there is typed", () => {
+    const own = "projects/larkspur/tasks/LK-214/pictures/index.html";
+    const typed = [
+      "LK-214/pictures/index.html",
+      "lk-214/Pictures/index.html",
+      "tasks/LK-214/pictures/index.html",
+      own,
+      `~/.local/share/bazhen/notebook/${own}`,
+      `/srv/notebook/${own}`,
+      "LK-214 pictures/index.html",
+      "index.html LK-214",
+    ];
+    for (const query of typed) {
+      expect([query, filesFor(query)?.[0], placed(query)[0]?.id]).toEqual([query, own, "files"]);
+    }
+  });
+
+  it("finds the files of a folder by its place or its task's number and a part of their names", () => {
+    const pictures = ["one.png", "index.html"].map(
+      (name) => `projects/larkspur/tasks/LK-214/pictures/${name}`,
+    );
+    expect(["LK-214/pictures", "LK-214/pic", "lk-214 pictures"].map(filesFor)).toEqual([
+      pictures,
+      pictures,
+      pictures,
+    ]);
+    expect(filesFor("larkspur one.png")).toEqual([pictures[0]]);
+    // The folder alone is its task's page to go to, and a part of a name isn't what is meant above all.
+    expect([filesFor("LK-214"), filesFor("tasks/LK-214")]).toEqual([[], []]);
+    expect(placed("lk-214 pictures")[0]?.id).toBe("projects");
+  });
+
+  it("finds a file by the starts of its folders' and its own names, dashes and case aside", () => {
+    const own = "projects/larkspur/tasks/LK-214/pictures/index.html";
+    const typed = [
+      "LK214/pic/index.html",
+      "lk214/pic/ind",
+      "tasks/lk_214/pictures/index",
+      "lark/ta/LK214/p/indexhtml",
+      "LK214 pictures/index.html",
+    ];
+    expect(typed.map((query) => filesFor(query)?.[0])).toEqual(typed.map(() => own));
+    expect(["pic/ind", "/index_html"].map(filesFor)).toEqual(
+      Array.from({ length: 2 }, () => ["projects/larkspur/tasks/LK-207/pictures/index.html", own]),
+    );
+    expect(placed("pictures/index")[0]?.id).toBe("files");
+    // None is left out in the middle, and no letters are looked for within a name.
+    expect(["LK214/index.html", "K214/pic/ind", "LK214/tures/ind"].map(filesFor)).toEqual([
+      [],
+      [],
+      [],
+    ]);
+  });
+
+  it("puts a place typed whole before one still typed, and that before shortened ones", () => {
+    const files = byAge(
+      [
+        taskFolder("larkspur", "LK-1291", "Any", { "pic/a.png": 1, "pictures/a.png": 2 }),
+        taskFolder("larkspur", "LK-129", "Any", {
+          "pic/a.png": 9,
+          "pic/a.png.txt": 8,
+          "pictures/a.png": 7,
+        }),
+        taskFolder("larkspur", "LK-1290", "Any", { "pic/a.png": 3 }),
+      ],
+      NOW,
+    );
+    const found = goToResults(goToSources({ files }), "LK129/pic/a.png", scope("files"));
+    const places = found[0]?.items.map(({ id }) => id.split("/tasks/")[1]);
+    expect(places).toEqual([
+      "LK-129/pic/a.png",
+      "LK-129/pic/a.png.txt",
+      "LK-129/pictures/a.png",
+      "LK-1291/pic/a.png",
+      "LK-1291/pictures/a.png",
+      "LK-1290/pic/a.png",
+    ]);
+  });
+
+  it("keeps the files found by their own path in their order, before those found by their place", () => {
+    expect([filesFor("pictures/index.html"), filesFor("/index.html")]).toEqual(
+      Array.from({ length: 2 }, () => [
+        "projects/larkspur/tasks/LK-207/pictures/index.html",
+        "projects/larkspur/tasks/LK-214/pictures/index.html",
+      ]),
+    );
+    const files = byAge(
+      [
+        folderOf("larkspur", "plans", { "a.md": 1 }),
+        folderOf("larkspur", "", { "old/plans/a.md": 9 }),
+      ],
+      NOW,
+    );
+    const both = goToResults(goToSources({ files }), "plans/a", scope("files"));
+    expect(details(both)).toEqual([
+      ["old/plans/a.md", "larkspur"],
+      ["a.md", "plans · larkspur"],
+    ]);
+  });
+
+  it("finds a file on the disk in its project alone, where one outside has the same place below it", () => {
+    const files = byAge(
+      [folderOf(null, "notes", { "a.md": 1 }), folderOf("larkspur", "tasks/notes", { "a.md": 2 })],
+      NOW,
+    );
+    const query = "/srv/notebook/projects/larkspur/tasks/notes/a.md";
+    expect(details(goToResults(goToSources({ files }), query, scope("files")))).toEqual([
+      ["a.md", "tasks/notes · larkspur"],
+    ]);
   });
 
   it("finds an agent by its project or its headline, and an action by its label", () => {
@@ -165,6 +297,19 @@ describe("goToResults", () => {
         ["Merge lk-21", undefined],
       ],
       [["LK-9", "Ship"]],
+    ]);
+  });
+
+  it("finds a task by its short id without the dash, the whole one first", () => {
+    const tasks = [
+      goToTask(214, { title: "Sync" }),
+      goToTask(21, { title: "Trim" }),
+      goToTask(9, { title: "Read lk21" }),
+    ];
+    const found = goToResults(goToSources({ tasks }), "lk21", undefined);
+    expect([found[0]?.id, found[0]?.items.map(({ label }) => label)]).toEqual([
+      "tasks",
+      ["LK-21", "LK-9", "LK-214"],
     ]);
   });
 

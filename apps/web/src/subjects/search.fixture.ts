@@ -39,6 +39,7 @@ export function foundTask(
     hit: null,
     places: 0,
     pages: 0,
+    named: 0,
     files: [],
     fileCount: 1,
     ...over,
@@ -54,7 +55,8 @@ export const lineIn = (
 ) => ({
   hit: { file: foundFile(`projects/larkspur/tasks/LK-${n}`, path), line, under },
   places: line === null ? 0 : 1,
-  pages: 1,
+  pages: line === null ? 0 : 1,
+  named: line === null ? 1 : 0,
 });
 
 /** An answer with `results`, each part counting its own, or what `over` makes of it. */

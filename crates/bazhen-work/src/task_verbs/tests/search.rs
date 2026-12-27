@@ -132,7 +132,7 @@ fn a_result_says_where_the_words_are_and_in_how_many_lines_and_files() {
             "task": { "id": task, "shortId": "T-1", "title": "Sync", "stands": "available" },
             "project": null, "below": "T-1", "at": null, "part": "text",
             "hit": { "file": null, "under": "The bar", "line": "Its reload button." },
-            "places": 3, "pages": 2, "files": [], "fileCount": 3,
+            "places": 3, "pages": 2, "named": 0, "files": [], "fileCount": 3,
         })
     );
     assert_eq!(
@@ -328,6 +328,191 @@ fn a_folder_of_no_task_found_by_its_name_alone_has_its_newest_file_to_open() {
         named.collect::<Vec<_>>(),
         [(&json!("new.md"), &json!("What was read"))]
     );
+}
+
+/// Of the first result: its name, its part, the path of the file it leads to, and how many files fit.
+fn first(f: &Fixture, find: &str) -> (String, Value, Value, Value) {
+    let all = page(f, &[("find", find)]);
+    let result = &all["results"][0];
+    let name = listed(&all).first().cloned().unwrap_or_default();
+    (
+        name,
+        result["part"].clone(),
+        result["hit"]["file"]["path"].clone(),
+        result["named"].clone(),
+    )
+}
+
+#[test]
+fn a_file_s_place_finds_it_before_all_else_however_much_of_the_way_is_written() {
+    let f = fixture();
+    let [task, _, _] = titled(&f, ["Links", "Quotes", "Bar"]);
+    in_project(&f, &task, "repo");
+    put(&f, "projects/repo/tasks/T-1/pictures/index.html", "a", 9);
+    put(
+        &f,
+        "projects/repo/tasks/T-1/pictures/index.html.txt",
+        "a",
+        0,
+    );
+    put(&f, "tasks/T-3/pictures/index.html", "a", 0);
+    let root = notebook(&f).to_string_lossy().into_owned();
+    let whole = format!("{root}/projects/repo/tasks/T-1/pictures/index.html");
+    let quoted = format!("# {whole}\n\nt-1/pictures/index.html");
+    put(&f, "tasks/T-2/notes.md", &quoted, 0);
+    put(&f, "projects/repo/tasks/T-1/plan.md", &quoted, 0);
+    for find in [
+        "T-1/pictures/index.html",
+        "t-1/Pictures/index.html",
+        "/T-1/pictures/index.html",
+        "tasks/T-1/pictures/index.html",
+        "projects/repo/tasks/T-1/pictures/index.html",
+        "~/.local/share/bazhen/notebook/projects/repo/tasks/T-1/pictures/index.html",
+        &whole,
+    ] {
+        assert_eq!(
+            first(&f, find),
+            (
+                "T-1".to_owned(),
+                json!("number"),
+                json!("pictures/index.html"),
+                json!(1)
+            ),
+            "{find}"
+        );
+    }
+}
+
+#[test]
+fn a_task_s_number_and_the_end_of_a_file_s_path_lead_to_that_file_and_not_to_a_quote_of_it() {
+    let f = fixture();
+    titled(&f, ["Links"]);
+    put(&f, "tasks/T-1/pictures/index.html", "a", 9);
+    put(&f, "tasks/T-1/plan.md", "See T-1 pictures/index.html.", 0);
+    assert_eq!(
+        first(&f, "T-1 pictures/index.html"),
+        (
+            "T-1".to_owned(),
+            json!("name"),
+            json!("pictures/index.html"),
+            json!(1)
+        )
+    );
+    let (_, _, file, named) = first(&f, "T-1 pictures");
+    assert_eq!((file, named), (json!("plan.md"), json!(0)));
+}
+
+#[test]
+fn a_folder_s_place_leads_to_its_newest_file_and_says_how_many_fit() {
+    let f = fixture();
+    titled(&f, ["Links"]);
+    for (file, hours) in [("a.png", 3), ("b.png", 1), ("c.png", 2)] {
+        put(&f, &format!("tasks/T-1/pictures/{file}"), "", hours);
+    }
+    put(&f, "tasks/T-1/plan.md", "a", 0);
+    for (find, part) in [
+        ("T-1/pictures", "number"),
+        ("tasks/T-1/pictures/", "number"),
+        ("T-1/pic", "number"),
+        ("T-1 pictures", "name"),
+        ("pictures", "fileName"),
+    ] {
+        let found = first(&f, find);
+        let hit = (
+            "T-1".to_owned(),
+            json!(part),
+            json!("pictures/b.png"),
+            json!(3),
+        );
+        assert_eq!(found, hit, "{find}");
+    }
+    let (task, part, file, named) = first(&f, "tasks/T-1");
+    assert_eq!(
+        (task.as_str(), part, file, named),
+        ("T-1", json!("number"), Value::Null, json!(0))
+    );
+}
+
+#[test]
+fn a_file_in_a_folder_named_by_its_task_s_long_id_or_in_one_of_no_task_is_found_by_its_place() {
+    let f = fixture();
+    let [task] = titled(&f, ["Links"]);
+    put(&f, &format!("tasks/{task}/plan.md"), "a", 0);
+    put(&f, "tasks/notes/log.md", "a", 0);
+    put(&f, "projects/repo/tasks/notes/log.md", "a", 9);
+    put(&f, "projects/repo/playbook.md", "a", 0);
+    let long = format!("tasks/{task}/plan.md");
+    for find in ["T-1/plan.md", "tasks/T-1/plan.md", &long] {
+        assert_eq!(first(&f, find).0, "T-1", "{find}");
+        assert_eq!(first(&f, find).1, json!("number"), "{find}");
+    }
+    let of = |find| page(&f, &[("find", find)])["results"].clone();
+    let own = of("repo/playbook.md");
+    assert_eq!(own[0]["hit"]["file"]["path"], json!("playbook.md"));
+    // On the disk, the one in the project alone is there.
+    let disk = of("/n/projects/repo/tasks/notes/log.md");
+    assert_eq!(disk.as_array().unwrap().len(), 1, "{disk}");
+    assert_eq!(disk[0]["project"], json!("repo"));
+}
+
+#[test]
+fn a_place_is_found_by_the_starts_of_its_names_after_those_written_whole() {
+    let f = fixture();
+    let titles: [String; 12] = std::array::from_fn(|n| format!("Task {n}"));
+    titled(&f, titles.each_ref().map(String::as_str));
+    for (task, file, hours) in [
+        ("T-1", "pic/a.png", 9),
+        ("T-2", "pictures/a.png", 0),
+        ("T-10", "pic/a.png", 1),
+        ("T-11", "pictures/a.png", 0),
+    ] {
+        put(&f, &format!("tasks/{task}/{file}"), "", hours);
+    }
+    assert_eq!(found(&f, "T1/pic/a.png"), ["T-1", "T-11", "T-10"]);
+    assert_eq!(found(&f, "ta/T2/p/a"), ["T-2"]);
+    assert_eq!(found(&f, "T2/a.png"), Vec::<String>::new());
+}
+
+#[test]
+fn a_task_s_number_is_found_without_its_dash_alone_and_beside_a_file_s_name() {
+    let f = fixture();
+    titled(&f, ["Links", "About t1"]);
+    put(&f, "tasks/T-1/plan.md", "a", 0);
+    let all = page(&f, &[("find", "t1")]);
+    assert_eq!(listed(&all), ["T-1", "T-2"]);
+    assert_eq!(all["results"][0]["part"], json!("number"));
+    assert_eq!(first(&f, "T1 plan.md").2, json!("plan.md"));
+}
+
+#[test]
+fn a_path_inside_a_folder_leads_to_its_files_the_newest_first_before_the_pages_that_quote_it() {
+    let f = fixture();
+    titled(&f, ["Links", "Quotes", "Bar"]);
+    put(&f, "tasks/T-1/pictures/index.html", "a", 3);
+    put(
+        &f,
+        "tasks/T-1/plan.md",
+        "They go to pictures/index.html.",
+        0,
+    );
+    put(&f, "tasks/T-3/pictures/index.html", "a", 4);
+    put(&f, "tasks/T-2/notes.md", "See pictures/index.html.", 1);
+    for find in ["pictures/index.html", "/index.html"] {
+        let all = page(&f, &[("find", find)]);
+        assert_eq!(listed(&all), ["T-1", "T-3", "T-2"], "{find}");
+        let file = &all["results"][0]["hit"]["file"];
+        assert_eq!(file["path"], "pictures/index.html", "{find}");
+        assert_eq!(all["counts"]["number"], json!(2), "{find}");
+        assert_eq!(all["counts"]["text"], json!(1), "{find}");
+    }
+    for find in ["pic/ind", "Pictures/index_html", "/pictures/"] {
+        let all = page(&f, &[("find", find)]);
+        assert_eq!(listed(&all)[..2], ["T-1", "T-3"], "{find}");
+    }
+    // Without a slash it is words, which a page has before a file's name does.
+    let words = page(&f, &[("find", "index.html")]);
+    assert_eq!(listed(&words), ["T-1", "T-2", "T-3"]);
+    assert_eq!(words["results"][0]["hit"]["file"]["path"], "plan.md");
 }
 
 #[test]

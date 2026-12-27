@@ -54,6 +54,23 @@ export function destinationOf(address: string, { origin, served }: Here): Destin
   return route === undefined ? null : { address: url.href, route };
 }
 
+/** The file or the task whose page `route` is, as a person would search for it. */
+function namedBy(route: Route): string | undefined {
+  if (route.name === "notebook-file") return route.path;
+  if (route.name === "task-file") return `${route.id}/${route.path}`;
+  if (route.name === "agent") return route.file;
+  return route.name === "task" ? route.id : undefined;
+}
+
+/**
+ * What to look for when `typed` is searched: the file or the task whose page's address it is, as
+ * `leadsTo` reads one, or else what was typed.
+ */
+export function soughtBy(typed: string, leadsTo: (address: string) => Destination | null): string {
+  const to = leadsTo(typed.trim());
+  return (to !== null && "route" in to ? namedBy(to.route) : undefined) ?? typed;
+}
+
 /** `destinationOf` for the page as it stands. */
 export const DestinationContext = createContext((address: string): Destination | null =>
   destinationOf(address, { origin: window.location.origin, served: null }),

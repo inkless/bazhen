@@ -104,6 +104,8 @@ describe("shortcutGroups", () => {
       caveat(true, "needs-you"),
       caveat(true, "projects"),
       caveat(false, "tasks"),
+      caveat(false, "notebook"),
+      caveat(true, "notebook"),
       caveat(true, "fleet.toggle"),
       caveat(true, "details.toggle"),
     ]).toEqual([
@@ -111,6 +113,8 @@ describe("shortcutGroups", () => {
       undefined,
       "In a tab, a browser may go to another of its tabs on ⌘1 to ⌘9.",
       "Chrome opens its bookmarks on Ctrl+Shift+O, and Firefox its library.",
+      "Firefox opens a private window on Ctrl+Shift+P, and the page never gets it.",
+      undefined,
       undefined,
       "Chrome opens its bookmark manager on ⌘⌥B.",
     ]);
@@ -149,7 +153,7 @@ describe("shortcutGroups", () => {
     ]).toEqual([
       ["The browser keeps Ctrl+Shift+T for its tabs and windows."],
       ["The browser keeps ⌘T for its tabs and windows."],
-      ["The browser keeps Ctrl+Shift+P for its tabs and windows."],
+      [],
       [],
       ["F6 moves between the parts of the page."],
     ]);
@@ -179,6 +183,7 @@ describe("shortcutGroups", () => {
         ["Go to", ["mod+k"]],
         ["Needs you", ["mod+i"]],
         ["Tasks", ["mod+o"]],
+        ["Find a file in the Notebook", ["mod+p"]],
         ["Switch to project 1 to 9", ["mod+1"]],
         ["Keyboard shortcuts", ["mod+/", "?"]],
         ["Settings", ["mod+,"]],

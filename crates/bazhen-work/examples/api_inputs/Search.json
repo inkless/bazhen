@@ -17,6 +17,7 @@
           "hit": null,
           "places": 0,
           "pages": 0,
+          "named": 0,
           "files": [],
           "fileCount": 2
         },
@@ -38,6 +39,7 @@
           },
           "places": 1,
           "pages": 0,
+          "named": 0,
           "files": [],
           "fileCount": 1
         },
@@ -65,6 +67,7 @@
           },
           "places": 3,
           "pages": 2,
+          "named": 0,
           "files": [],
           "fileCount": 4
         },
@@ -87,6 +90,7 @@
           },
           "places": 1,
           "pages": 1,
+          "named": 0,
           "files": [],
           "fileCount": 1
         },
@@ -114,6 +118,7 @@
           },
           "places": 0,
           "pages": 1,
+          "named": 0,
           "files": [],
           "fileCount": 1
         },
@@ -141,6 +146,7 @@
           },
           "places": 0,
           "pages": 0,
+          "named": 0,
           "files": [],
           "fileCount": 1
         }
@@ -187,6 +193,7 @@
           "hit": null,
           "places": 0,
           "pages": 0,
+          "named": 0,
           "files": [
             {
               "path": "plan.md",
@@ -242,6 +249,7 @@
           "hit": null,
           "places": 0,
           "pages": 0,
+          "named": 0,
           "files": [],
           "fileCount": 2,
           "fieldFromANewerDaemon": {
@@ -272,6 +280,7 @@
           },
           "places": 1,
           "pages": 0,
+          "named": 0,
           "files": [],
           "fileCount": 1,
           "fieldFromANewerDaemon": {
@@ -311,6 +320,7 @@
           },
           "places": 3,
           "pages": 2,
+          "named": 0,
           "files": [],
           "fileCount": 4,
           "fieldFromANewerDaemon": {
@@ -342,6 +352,7 @@
           },
           "places": 1,
           "pages": 1,
+          "named": 0,
           "files": [],
           "fileCount": 1,
           "fieldFromANewerDaemon": {
@@ -381,6 +392,7 @@
           },
           "places": 0,
           "pages": 1,
+          "named": 0,
           "files": [],
           "fileCount": 1,
           "fieldFromANewerDaemon": {
@@ -420,6 +432,7 @@
           },
           "places": 0,
           "pages": 0,
+          "named": 0,
           "files": [],
           "fileCount": 1,
           "fieldFromANewerDaemon": {
@@ -484,6 +497,7 @@
           "hit": null,
           "places": 0,
           "pages": 0,
+          "named": 0,
           "files": [
             {
               "path": "plan.md",

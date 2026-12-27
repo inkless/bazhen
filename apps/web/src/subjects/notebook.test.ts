@@ -73,17 +73,29 @@ describe("every file by age", () => {
     ];
     folders[2]!.files[0]!.address = "tasks/T-3/a%20b.md";
     expect(byAge(folders, NOW)).toEqual([
-      { place: "tasks/T-3/a b.md", path: "a b.md", folder: "No project · Try the new model" },
+      {
+        place: "tasks/T-3/a b.md",
+        path: "a b.md",
+        folder: "Try the new model · No project",
+        task: "T-3",
+      },
       {
         place: "projects/larkspur/tasks/LK-214/plan.md",
         path: "plan.md",
-        folder: "larkspur · LK-214 Keep both",
+        folder: "LK-214 Keep both · larkspur",
+        task: "LK-214",
       },
-      { place: "projects/larkspur/playbook.md", path: "playbook.md", folder: "larkspur" },
+      {
+        place: "projects/larkspur/playbook.md",
+        path: "playbook.md",
+        folder: "larkspur",
+        task: null,
+      },
       {
         place: "projects/larkspur/handoffs/2026-12-25.md",
         path: "handoffs/2026-12-25.md",
         folder: "larkspur",
+        task: null,
       },
     ]);
   });

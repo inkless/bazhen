@@ -10,6 +10,7 @@ export type AppAction =
   | "goto"
   | "needs-you"
   | "tasks"
+  | "notebook"
   | ProjectAction
   | "settings"
   | "fleet.toggle"
@@ -103,6 +104,19 @@ export const APP_KEY_TABLE: readonly AppKeyRow[] = [
         chord: "mod+o",
         apple: false,
         reason: "Chrome opens its bookmarks on Ctrl+Shift+O, and Firefox its library.",
+      },
+    ],
+  },
+  {
+    action: "notebook",
+    label: "Find a file in the Notebook",
+    group: "Go",
+    chords: ["mod+p"],
+    caveats: [
+      {
+        chord: "mod+p",
+        apple: false,
+        reason: "Firefox opens a private window on Ctrl+Shift+P, and the page never gets it.",
       },
     ],
   },

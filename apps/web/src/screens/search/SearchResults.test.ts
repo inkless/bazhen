@@ -146,6 +146,22 @@ describe("SearchResults", () => {
     expect(texts(".search-where")).toEqual(["The plan · done"]);
   });
 
+  it("names a file found by its name or its place by its path, and says how many more fit", () => {
+    const { hit } = lineIn(5, "pictures/index.html", null);
+    const said = { ...hit, file: { ...hit.file, says: "The new rows" } };
+    const all = [
+      foundTask(5, "A task", "number", { hit, named: 1 }),
+      foundTask(6, "A task", "number", { hit: said, named: 2 }),
+      foundTask(7, "A task", "number", { hit, named: 4 }),
+    ];
+    const { texts } = open(answerOf(all));
+    expect(texts(".search-where")).toEqual([
+      "pictures/index.html · done",
+      "pictures/index.html · The new rows · done · 1 more file fits",
+      "pictures/index.html · done · 3 more files fit",
+    ]);
+  });
+
   it("leads from the name to the task or the file, and from the line to the file", () => {
     const { element } = open(answerOf(RELOAD));
     const to = (selector: string) =>
