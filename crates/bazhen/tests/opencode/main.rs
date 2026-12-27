@@ -13,6 +13,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use bazhen_holder_engine::{Engine, HistoryRows, Size};
 use bazhen_host_guard::{Leads, SpawnedGroup};
 use bazhen_testkit::fake_chat::FakeChat;
 use serde_json::json;
@@ -28,9 +29,15 @@ const UP: Duration = Duration::from_secs(90);
 /// Longer than a server takes to end once its screen has.
 const GONE: Duration = Duration::from_secs(20);
 
-/// How opencode's screen draws the name of the model's provider, once it has read its settings.
-/// Until then what is typed is lost, or goes to a model of opencode's own choice for good.
-const READY: &str = "mFake\u{1b}";
+/// What the foot of opencode's screen shows once it has read its settings: the model's name, and its
+/// provider's. Until then what is typed is lost, or goes to a model of opencode's own choice for good.
+const READY: &str = "One Fake";
+
+/// Every screen's size.
+const SIZE: Size = Size {
+    cols: 120,
+    rows: 40,
+};
 
 const CTRL_C: u8 = 0x03;
 
@@ -85,7 +92,9 @@ impl Home {
         let (keys_out, keys) = std::io::pipe()?;
         let (mut shown, shown_in) = std::io::pipe()?;
         let run = format!(
-            "stty rows 40 cols 120; exec {} opencode '{plan}'",
+            "stty rows {} cols {}; exec {} opencode '{plan}'",
+            SIZE.rows,
+            SIZE.cols,
             env!("CARGO_BIN_EXE_bazhen")
         );
         let mut command = Command::new("script");
@@ -149,9 +158,14 @@ impl Screen {
         String::from_utf8_lossy(&drawn).into_owned()
     }
 
+    /// Whether opencode has read its settings, and so takes what is typed.
+    fn ready(&self) -> bool {
+        ready(&self.drawn.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+
     /// Types `text` and Enter once the screen is ready, as often as it takes until `done`.
     fn ask(&mut self, text: &str, mut done: impl FnMut() -> bool) -> Res<()> {
-        if !within(UP, || self.drew().contains(READY)) {
+        if !within(UP, || self.ready()) {
             return Err(format!("{} was never ready; it drew:\n{}", self.mark, self.drew()).into());
         }
         let started = Instant::now();
@@ -175,6 +189,15 @@ impl Screen {
     fn servers(&self) -> Vec<u32> {
         servers(&self.mark)
     }
+}
+
+/// Whether a screen that drew `bytes` shows [`READY`]. opencode draws only the cells that change, so
+/// its output need not hold the words in one piece.
+fn ready(bytes: &[u8]) -> bool {
+    let mut engine = Engine::new(SIZE, HistoryRows(0));
+    engine.advance(bytes);
+    let mut shown = String::new();
+    engine.text(0, usize::MAX, &mut shown).is_ok() && shown.contains(READY)
 }
 
 /// The opencode servers that run with `mark` in their environment.
@@ -209,6 +232,23 @@ fn tell_environment(home: &Home, screen: &mut Screen, session: &str) -> Res<Stri
         || Path::new(&file).exists(),
     )?;
     Ok(fs::read_to_string(&file)?)
+}
+
+/// The foot of a screen as opencode 2.6.6 drew it in three writes: the model of its own choice, the
+/// one of its settings under the provider's id, and the one letter in which the provider's name differs.
+#[test]
+fn a_screen_is_ready_once_it_shows_the_model_of_its_settings_in_however_many_writes() {
+    let own_choice = "\u{1b}[37;14H\u{1b}[38;5;15m\u{1b}[48;5;234mBig Pickle\u{1b}[0m\
+        \u{1b}[37;25H\u{1b}[38;5;8m\u{1b}[48;5;234mOpenCode\u{1b}[0m";
+    let by_id = "\u{1b}[37;14H\u{1b}[38;5;15m\u{1b}[48;5;234mOne\u{1b}[0m\
+        \u{1b}[37;18H\u{1b}[38;5;8m\u{1b}[48;5;234mfake\u{1b}[0m\
+        \u{1b}[37;22H\u{1b}[38;5;15m\u{1b}[48;5;234m  \u{1b}[0m\
+        \u{1b}[37;25H\u{1b}[38;5;15m\u{1b}[48;5;234m        \u{1b}[0m";
+    let by_name = "\u{1b}[37;18H\u{1b}[38;5;8m\u{1b}[48;5;234mF\u{1b}[0m";
+
+    assert!(!ready(own_choice.as_bytes()));
+    assert!(!ready([own_choice, by_id].concat().as_bytes()));
+    assert!(ready([own_choice, by_id, by_name].concat().as_bytes()));
 }
 
 #[test]

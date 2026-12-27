@@ -24,6 +24,7 @@ toml = { workspace = true }
 tungstenite = { workspace = true }
 
 [dev-dependencies]
+bazhen-holder-engine = { workspace = true }
 bazhen-host-guard = { workspace = true }
 bazhen-test-signal = { workspace = true }
 bazhen-testkit = { workspace = true }
