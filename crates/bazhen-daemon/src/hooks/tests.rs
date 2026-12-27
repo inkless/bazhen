@@ -15,7 +15,7 @@ use crate::budget::Budget;
 use crate::budget::tests::{Machine, roomy};
 use crate::routes::Stop;
 use crate::terminals::fake::Fake;
-use crate::testing::stub_harness::production_for_test;
+use crate::testing::stub_harness::{production_for_test, production_with_cli_for_test};
 use crate::testing::{TempDir, runtime};
 use crate::tokens::AgentTokens;
 use crate::writer::Thread;
@@ -91,7 +91,7 @@ fn unlaunched(
         told: crate::testing::told(),
         folders: crate::layer::Folders::default(),
         places: crate::layer::Places::default(),
-        harnesses: Arc::new(production_for_test()),
+        harnesses: Arc::new(production_with_cli_for_test()),
         worktrees: worktrees
             .unwrap_or_else(|| crate::worktrees::Worktrees::for_test(&home.to_string_lossy())),
         live: crate::in_force::Live::new(crate::in_force::InForce {

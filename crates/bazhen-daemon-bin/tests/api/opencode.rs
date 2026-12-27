@@ -12,7 +12,7 @@ use bazhen_protocol::agents::{
     ActivityValue, AgentCommand, AgentState, ExternalRefKind, HarnessModelsResponse,
     LaunchAgentResponse,
 };
-use bazhen_protocol::mail::MailboxState;
+use bazhen_protocol::mail::{Attention, AttentionCloseReason, AttentionState, MailboxState};
 use bazhen_protocol::stream::AttachmentMode;
 use bazhen_testkit::fake_chat::FakeChat;
 use serde_json::{Value, json};
@@ -135,6 +135,16 @@ fn prints(model: &FakeChat, text: &str) -> Res<String> {
     })
     .map_err(|e| format!("{e}; printed: {:?}", printed(model)))?;
     found.ok_or_else(|| "nothing printed".into())
+}
+
+/// Waits until an open item asks for `text`.
+fn opens(daemon: &Daemon, text: &str) -> Res<Attention> {
+    let mut item = None;
+    wait_within(&format!("an item that asks for {text:?}"), UP, || {
+        item = daemon.open_naming(text)?.into_iter().next();
+        Ok(item.is_some())
+    })?;
+    item.ok_or_else(|| "no item".into())
 }
 
 /// How many opencode servers run for `agent`.
@@ -646,4 +656,94 @@ fn reads_a_message_sent_once_the_daemon_is_back() {
     };
     let ran = run();
     assert_eq!(shown(&daemon, ran).unwrap(), 1);
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn runs_a_command_once_for_each_time_the_inbox_allows_it_and_reads_why_it_was_denied() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeChat::start().unwrap();
+    let daemon = daemon(&model).unwrap();
+    let line = "echo ran | tee -a log";
+    let run = || -> Res<_> {
+        let launched = launch(&daemon, "asks", json!({ "permissionMode": "ask" }))?;
+        let log = || fs::read_to_string(daemon.in_work("log")).unwrap_or_default();
+        daemon.prompt(&launched, &format!("[[fake:bash:{line}]] first"))?;
+        let first = opens(&daemon, line)?;
+        let before = log();
+        daemon.answer(&first, "allow", "allow")?;
+        wait_within("the command allowed", UP, || Ok(!log().is_empty()))?;
+
+        let agent = launched.agent_id.as_str();
+        daemon.mail(agent, "again", &format!("[[fake:bash:{line}]] second"))?;
+        let second = opens(&daemon, line)?;
+        let given = daemon.deny_for(&second, "not a second time")?;
+        prints(&model, "not a second time")?;
+        let detail = first.detail.ok_or("no detail")?;
+        Ok((detail, given, before, log()))
+    };
+    let (detail, given, before, after) = shown(&daemon, run()).unwrap();
+    assert_eq!(
+        (detail.command.as_deref(), detail.cut),
+        (Some(line), vec![])
+    );
+    assert_eq!(
+        (given, before, after),
+        (Some(true), String::new(), "ran\n".to_owned())
+    );
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn closes_a_request_answered_on_its_screen() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeChat::start().unwrap();
+    let daemon = daemon(&model).unwrap();
+    let run = || -> Res<_> {
+        let launched = launch(&daemon, "asks", json!({ "permissionMode": "ask" }))?;
+        daemon.prompt(&launched, "[[fake:bash:touch made]]")?;
+        let item = opens(&daemon, "touch made")?;
+        daemon.agent_shows(&launched, "Allow once")?;
+        let view = daemon.view(&terminal(&launched)?, AttachmentMode::Interactive)?;
+        view.drive()?;
+        view.type_text("\r")?;
+        view.close();
+        let mut closed = None;
+        wait_within("the item closed", UP, || {
+            let items = daemon.state()?.attention;
+            let now = items.into_iter().find(|a| a.id == item.id);
+            closed = now.filter(|now| now.state == AttentionState::Closed);
+            Ok(closed.is_some())
+        })?;
+        wait_within("the command allowed", UP, || {
+            Ok(daemon.in_work("made").exists())
+        })?;
+        Ok(closed.and_then(|item| item.close_reason))
+    };
+    let closed = shown(&daemon, run()).unwrap();
+    assert_eq!(closed, Some(AttentionCloseReason::AnsweredInTui));
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn asks_again_what_was_open_as_the_daemon_ended_and_takes_the_answer() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeChat::start().unwrap();
+    let mut daemon = daemon(&model).unwrap();
+    let mut run = || -> Res<_> {
+        let launched = launch(&daemon, "asks", json!({ "permissionMode": "ask" }))?;
+        daemon.prompt(&launched, "[[fake:bash:touch made]]")?;
+        opens(&daemon, "touch made")?;
+        daemon.crash()?;
+        daemon.restart()?;
+        let item = opens(&daemon, "touch made")?;
+        let unasked = daemon.in_work("made").exists();
+        daemon.answer(&item, "allow", "allow")?;
+        wait_within("the command allowed", UP, || {
+            Ok(daemon.in_work("made").exists())
+        })?;
+        Ok((unasked, daemon.open_naming("touch made")?.len()))
+    };
+    let ran = run();
+    assert_eq!(shown(&daemon, ran).unwrap(), (false, 0));
 }
