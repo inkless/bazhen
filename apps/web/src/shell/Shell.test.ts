@@ -1435,18 +1435,18 @@ describe("the shell's layout", () => {
       ]);
     });
 
-    it.each([AGENT, FILE])(
-      "brings the terminal from under Details at full size on Escape, at %o",
-      (route) => {
-        openBeside(1280, { details: true });
-        act(() => navigateWithin(route));
-        pressMark(document.body, "Full size");
-        act(() => document.querySelector<HTMLElement>("aside")?.focus());
-        const before = besideNow()[0];
-        pressKey("Escape");
-        expect([before, besideNow()[0], place()[1]]).toEqual(["full", "own", true]);
-      },
-    );
+    it.each([
+      { on: "the agent", route: AGENT },
+      { on: "a file of it", route: FILE },
+    ])("brings the terminal from under Details at full size on Escape, on $on", ({ route }) => {
+      openBeside(1280, { details: true });
+      act(() => navigateWithin(route));
+      pressMark(document.body, "Full size");
+      act(() => document.querySelector<HTMLElement>("aside")?.focus());
+      const before = besideNow()[0];
+      pressKey("Escape");
+      expect([before, besideNow()[0], place()[1]]).toEqual(["full", "own", true]);
+    });
 
     it("leaves its address as a phone's Details close, and stays in them on the way back from it", () => {
       resize(390, 844);
@@ -1979,10 +1979,12 @@ describe("the page's own keys", () => {
     const { fake } = openShell("/tasks", TERMINALS);
     listOneAgent(fake);
     act(() => navigate({ name: "agent", id: wireId("agent", 1), file: "x.md" }));
+    const left = window.location.pathname;
     act(() => navigate({ name: "needs-you" }));
     pressKey("Escape");
     await act(async () => {});
-    expect(place()).toEqual([`/agents/${wireId("agent", 1)}`, true]);
+    const agent = `/agents/${wireId("agent", 1)}`;
+    expect([left, ...place()]).toEqual([`${agent}/files/x.md`, agent, true]);
   });
 
   it("shows a compact window's screen again on Escape from its Fleet tab", async () => {
