@@ -202,7 +202,10 @@ fn create_refuses_an_option_or_a_word_it_does_not_use_as_usage() -> Res<()> {
         (create(&["--note", "n"]), "tasks create takes no --note"),
         (create(&["--task", TASK]), "tasks create takes no --task"),
         (create(&["--cascade"]), "tasks create takes no --cascade"),
-        (create(&["--model", "m"]), "tasks create takes no --model"),
+        (
+            create(&["--session", "s"]),
+            "tasks create takes no --session",
+        ),
         (create(&["build"]), "tasks create takes no build"),
         (create(&["--project", ""]), "missing the project's name"),
     ])
@@ -287,6 +290,55 @@ fn start_asks_for_no_preset_unless_told_in_the_directory_of_whoever_asks() -> Re
         ]
     );
     Ok(())
+}
+
+#[test]
+fn start_and_create_send_the_model_they_are_given_and_refuse_what_names_none() -> Res<()> {
+    let s = Scene::new()?;
+    let answer = starts(&s, Some(AGENT))?;
+    s.daemon
+        .answer::<tasks::CreateTaskResponse>(&start_route(), answer.clone())?
+        .answer::<tasks::CreateTaskResponse>("POST /v1/tasks", answer)?;
+    let on = ["--launch", "codex", "--model", "gpt-5.5"];
+    let start = [&["tasks", "start", TASK][..], &on].concat();
+    let create = ["tasks", "create", "--title", "t", "--brief", "b"];
+    let ran = [
+        s.bazhen_with(&start, AS_AGENT)?,
+        s.bazhen_with(&[&create[..], &on].concat(), AS_AGENT)?,
+    ];
+    assert_eq!(
+        ran.map(|r| (r.code, r.stderr)),
+        [(); 2].map(|()| (0, String::new()))
+    );
+    assert_eq!(
+        [
+            s.daemon.body(&start_route(), 0)?["model"].clone(),
+            s.daemon.body("POST /v1/tasks", 0)?["launch"].clone(),
+        ],
+        [
+            json!("gpt-5.5"),
+            json!({ "harness": "codex", "model": "gpt-5.5" })
+        ]
+    );
+    refused_as_usage(vec![
+        (
+            vec![
+                "tasks",
+                "start",
+                TASK,
+                "--launch",
+                "codex",
+                "--model",
+                "two words",
+            ],
+            "--model: a model is 1 to 100 letters",
+        ),
+        (
+            [&create[..], &["--model", "opus"]].concat(),
+            "--model is for the agent",
+        ),
+        (vec!["tasks", "done", "--model", "opus"], "--model is for "),
+    ])
 }
 
 /// A person is shown what a launcher runs before it starts, and the daemon starts only that.

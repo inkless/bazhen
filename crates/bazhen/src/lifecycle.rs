@@ -13,8 +13,7 @@ use bazhen_protocol::agents::{
     SignalAgentRequest, StartDetail, StateSnapshot, typed,
 };
 use bazhen_protocol::names::{
-    LauncherName, MODEL_NAME_RULE, ModelName, NameOrNone, PAST_SESSION_ID_RULE, PastSessionId,
-    Preset,
+    LauncherName, NameOrNone, PAST_SESSION_ID_RULE, PastSessionId, Preset,
 };
 use serde::Serialize;
 
@@ -23,7 +22,7 @@ use crate::call::{CALL, Daemon, Failed, START};
 use crate::fmt::{encode_uri_component, printable};
 use crate::out::Out;
 use crate::target::without_at;
-use crate::tasks::{Step, Stop, agent_ref, key, need, new_name, start_dir, usage};
+use crate::tasks::{Step, Stop, agent_ref, key, model, need, new_name, start_dir, usage};
 use crate::{AGENTS_USAGE, Exit};
 
 /// How long the command a launcher runs is shown at a terminal before its first start.
@@ -516,15 +515,7 @@ fn launch(p: &Parsed, daemon: &Daemon, out: &mut Out) -> Step<Said> {
         })
         .transpose()?;
     let compact_window_tokens = p.value("compact-window").map(compact_window).transpose()?;
-    let model = p
-        .value("model")
-        .map(|m| {
-            ModelName::parse(m).map_or_else(
-                || usage(format!("--model: {MODEL_NAME_RULE}, not {}", printable(m))),
-                Ok,
-            )
-        })
-        .transpose()?;
+    let model = p.value("model").map(model).transpose()?;
     let permission_mode = p
         .value("permission-mode")
         .map(|m| permission_mode(harness, m))
