@@ -22,8 +22,8 @@ fn rule(action: &str, resource: &str, effect: Effect) -> Rule {
 }
 
 /// The rules of an agent in `mode`: which of its tools ask, then, in every mode, that it may use
-/// `folder` beyond its own and runs Bazhen's own commands. With no mode the last two are the only
-/// ones, over the person's own settings.
+/// `folder` beyond its own and runs Bazhen's own commands, which ask where one holds a `>`. With no
+/// mode the last are the only ones, over the person's own settings.
 pub(super) fn of(mode: Option<PermissionMode>, folder: Option<&str>) -> Vec<Rule> {
     let mut rules = mode.map_or_else(Vec::new, |mode| {
         let mut rules = vec![rule("*", "*", Effect::Ask)];
@@ -50,6 +50,8 @@ pub(super) fn of(mode: Option<PermissionMode>, folder: Option<&str>) -> Vec<Rule
         [format!("bazhen {verb}"), format!("bazhen {verb} *")]
             .map(|command| rule("shell", &command, Effect::Allow))
     }));
+    // opencode takes a command and the file its output goes to as one text.
+    rules.push(rule("shell", "bazhen *>*", Effect::Ask));
     rules
 }
 

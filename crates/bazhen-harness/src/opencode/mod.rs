@@ -23,6 +23,10 @@ use crate::{
     SessionRef, own_program,
 };
 
+/// What an agent on opencode is told beside its instructions.
+const ON_OPENCODE: &str = "A `bazhen` command with a `>` anywhere in it waits until your person \
+    allows it. Write messages and tasks without that character.";
+
 /// opencode's screen asks its terminal for its colours, so it is shown on either.
 const THEMES: [TuiTheme; 2] = [TuiTheme::Light, TuiTheme::Dark];
 
@@ -102,7 +106,10 @@ impl Opencode {
             )),
             model,
             agent: rules::agent(request.permission_mode),
-            instructions: request.instructions.clone(),
+            instructions: request
+                .instructions
+                .as_ref()
+                .map(|given| format!("{given}\n\n{ON_OPENCODE}")),
             hook: Some(self.hook.clone()),
         };
         let plan = serde_json::to_string(&plan).map_err(|err| refused(err.to_string()))?;

@@ -4,6 +4,8 @@
 
 use std::fs;
 use std::os::unix::fs::symlink;
+use std::thread;
+use std::time::Duration;
 
 use bazhen_holder_proto::body::Signal;
 use bazhen_protocol::agents::{
@@ -284,6 +286,92 @@ fn asks_on_its_screen_before_a_command_in_ask_mode_but_not_before_bazhens_own() 
         Ok(unasked)
     };
     assert!(!shown(&daemon, run()).unwrap());
+}
+
+/// Whether opencode asks on its screen before it runs `command`, which is then refused there.
+fn asks(
+    daemon: &Daemon,
+    model: &FakeChat,
+    agent: &LaunchAgentResponse,
+    command: &str,
+) -> Res<bool> {
+    let terminal = terminal(agent)?;
+    let asking = || -> Res<bool> { Ok(daemon.screen(&terminal)?.contains("Allow once")) };
+    let prompt = format!("[[fake:bash:{command}]]");
+    let before = asked(model, &[&prompt]).len();
+    daemon.prompt(agent, &prompt)?;
+    let mut asked_first = false;
+    wait_within(&format!("{command:?} asked about, or run"), UP, || {
+        asked_first = asking()?;
+        // The second request from here holds what the command printed.
+        Ok(asked_first || asked(model, &[&prompt]).len() > before + 1)
+    })?;
+    if asked_first {
+        let view = daemon.view(&terminal, AttachmentMode::Interactive)?;
+        view.drive()?;
+        // A key can be lost, and the question missing from one screen, while opencode redraws.
+        let mut gone = 0;
+        wait_within("the question gone", UP, || {
+            gone = if asking()? { 0 } else { gone + 1 };
+            if gone == 0 {
+                view.type_text("\u{1b}")?;
+                thread::sleep(Duration::from_millis(200));
+            }
+            Ok(gone > 5)
+        })?;
+        view.close();
+    }
+    Ok(asked_first)
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn asks_before_a_command_of_bazhens_that_does_more_than_it_in_every_mode_and_with_none() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeChat::start().unwrap();
+    let daemon = daemon(&model).unwrap();
+    let mut own = model.opencode_settings();
+    own["permission"] = json!({ "bash": "ask" });
+    let settings = daemon.home.join(".config/opencode/opencode.json");
+    fs::write(settings, own.to_string()).unwrap();
+    let outside = daemon.home.join("made");
+    let outside = outside.to_str().unwrap();
+    let mut wrong = Vec::new();
+    for mode in [Some("ask"), Some("plan"), None] {
+        let run = || -> Res<_> {
+            let fields = mode.map_or_else(|| json!({}), |mode| json!({ "permissionMode": mode }));
+            let agent = launch(&daemon, mode.unwrap_or("none"), fields)?;
+            let mut wrong = Vec::new();
+            for made in ["made", outside] {
+                for (command, expected) in [
+                    ("bazhen tasks list".to_owned(), false),
+                    (
+                        "bazhen agents send no-one 'a - b; c && d'".to_owned(),
+                        false,
+                    ),
+                    ("bazhen agents send no-one 'a -> b'".to_owned(), true),
+                    (format!("bazhen tasks list; touch {made}"), true),
+                    (format!("bazhen tasks list && touch {made}"), true),
+                    (format!("bazhen tasks list | tee {made}"), true),
+                    (format!("bazhen tasks list $(touch {made})"), true),
+                    (format!("bazhen tasks list > {made}"), true),
+                    (format!("bazhen tasks list >> {made}"), true),
+                    (format!("bazhen tasks list &>{made}"), true),
+                    (format!("bazhen tasks list 2>{made} --json"), true),
+                    (format!("> {made} bazhen tasks list"), true),
+                ] {
+                    let asked = asks(&daemon, &model, &agent, &command)?;
+                    if asked != expected {
+                        wrong.push(format!("{mode:?}: {command} asked: {asked}"));
+                    }
+                }
+            }
+            Ok(wrong)
+        };
+        wrong.extend(shown(&daemon, run()).unwrap());
+    }
+    assert_eq!(wrong, Vec::<String>::new());
+    assert!(!daemon.in_work("made").exists() && !daemon.home.join("made").exists());
 }
 
 #[test]

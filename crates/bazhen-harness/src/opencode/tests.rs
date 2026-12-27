@@ -93,7 +93,7 @@ fn starts_the_starter_on_a_new_session_with_what_the_launch_asked() {
             rules: Some(rules::of(None, None)),
             model: bazhen_opencode::Model::parse("fake/two/large"),
             agent: None,
-            instructions: Some("be kind".to_owned()),
+            instructions: Some(format!("be kind\n\n{ON_OPENCODE}")),
             hook: Some("'/run/bazhen hook'".to_owned()),
         }
     );
@@ -206,10 +206,11 @@ fn lets_an_agent_do_unasked_what_its_mode_says_and_bazhens_own_commands_in_every
             ("external_directory", "/etc/*"),
             ("external_directory", "/notes/plans/*"),
             ("shell", "bazhen agents list --json"),
+            ("shell", "bazhen agents list >agents.txt"),
         ]
         .map(|(action, resource)| decided(&rules, action, resource))
     };
-    let mode = |edit| [Allow, Ask, Ask, edit, Ask, Ask, Ask, Allow, Allow].map(Some);
+    let mode = |edit| [Allow, Ask, Ask, edit, Ask, Ask, Ask, Allow, Allow, Ask].map(Some);
     assert_eq!(said(Some(PermissionMode::Ask)), mode(Ask));
     assert_eq!(said(Some(PermissionMode::AcceptEdits)), mode(Allow));
     assert_eq!(said(Some(PermissionMode::Plan)), mode(Deny));
@@ -223,6 +224,7 @@ fn lets_an_agent_do_unasked_what_its_mode_says_and_bazhens_own_commands_in_every
         None,
         Some(Allow),
         Some(Allow),
+        Some(Ask),
     ];
     assert_eq!(said(None), own, "the person's own settings decide the rest");
 }
