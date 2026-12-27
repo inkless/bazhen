@@ -1,30 +1,98 @@
-/* The task a folder is of leads to its page. */
-.notebook-task {
-  color: var(--color-link);
-  text-decoration: none;
+/* What was written in a task or a folder on one day, and under it the pages that say what they are. */
+.written-row {
+  background: var(--color-surface-raised);
 }
 
-.notebook-task-title {
-  color: var(--color-text);
+.written-row > .task-row {
+  align-content: center;
+  align-items: baseline;
+  padding-block: var(--space-8);
 }
 
-.notebook-task:hover {
-  text-decoration: underline;
+.written-row > .task-row:not(:only-child) {
+  padding-block-end: var(--space-2);
 }
 
-/* What was looked for may be at the end of a long name, so it is read whole. */
-.list-section .task-line > .task-row-title {
+.written-row > .task-row > :is(.task-row-id, .task-row-age) {
+  grid-row: 1;
+}
+
+.written-row .task-row-title {
   overflow-wrap: anywhere;
   white-space: normal;
 }
 
-/* The height a finger needs, in a line that stays as high as it was. */
-@media (pointer: coarse) {
-  .notebook-task {
-    padding-block: var(--space-14);
-  }
+.written-row .task-row-under {
+  display: block;
+  overflow: hidden;
+  color: var(--color-text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
-  .list-section-head > .task-link {
-    margin-block: calc(-1 * var(--space-14));
+/* One row to the eye, so nothing is drawn between its pages. */
+.task-rows .written-pages li {
+  border: 0;
+}
+
+.written-pages {
+  margin: 0;
+  padding: 0 0 var(--space-6);
+  list-style: none;
+}
+
+.written-page {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  box-sizing: border-box;
+  min-height: 30px;
+  padding-inline: var(--written-start) var(--space-12);
+  color: var(--color-link);
+  font: var(--typography-body-sm);
+  letter-spacing: var(--typography-body-sm-letter-spacing);
+  text-decoration: none;
+}
+
+.written-page > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.written-page:hover {
+  background: var(--color-surface-hover);
+}
+
+.written-page:focus-visible {
+  outline: var(--focus-ring-width) var(--focus-ring-style) var(--color-focus-ring);
+  outline-offset: calc(-1 * var(--focus-ring-width));
+}
+
+.written-more {
+  padding: 0 var(--space-12) var(--space-4) calc(var(--written-start) + 36px + var(--space-8));
+  color: var(--color-text-muted);
+  font: var(--typography-caption);
+  letter-spacing: var(--typography-caption-letter-spacing);
+}
+
+/* Set in to the title's edge, beside the number. */
+.written-row {
+  --written-start: var(--space-12);
+}
+
+.written-row[data-numbered="true"] {
+  --written-start: calc(68px + 2 * var(--space-12));
+}
+
+@media (width < 600px) {
+  .written-row[data-numbered="true"] {
+    --written-start: calc(62px + 2 * var(--space-12));
+  }
+}
+
+@media (pointer: coarse) {
+  .written-page {
+    min-height: var(--size-hit-min);
   }
 }

@@ -1,89 +1,151 @@
-import { type ReactNode, useId, useMemo } from "react";
+import { Button } from "@bazhen/web-ui/Button.tsx";
+import { EmptyState } from "@bazhen/web-ui/EmptyState.tsx";
+import { type ReactNode, type UIEvent, useLayoutEffect, useMemo, useRef } from "react";
 import { Mark } from "../../shell/Mark.tsx";
-import { RouteLink } from "../../shell/router.tsx";
-import { taskRoute } from "../../shell/routes.ts";
-import { calledOf, LATEST, nameOf, newest, opensAt } from "../../subjects/notebook.ts";
-import type { Notebook, NotebookFolder } from "../../subjects/task-files.ts";
-import { ListPage, ListSection } from "../list/ListPage.tsx";
+import { scrollPaneIn } from "../../shell/ScrollPane.tsx";
+import type { Paged } from "../../subjects/paged.ts";
+import type { Written } from "../../subjects/written.ts";
+import { Choice } from "../list/Choice.tsx";
+import { ListEnd } from "../list/ListEnd.tsx";
+import { ListPage } from "../list/ListPage.tsx";
 import { ALL, ProjectSwitch } from "../list/ProjectSwitch.tsx";
-import { FileRow } from "../task-files/FilesSection.tsx";
+import { WHENS } from "../list/when.ts";
+import { stepRows } from "../row-keys.ts";
 import type { NotebookChoices } from "./choices.tsx";
-import { FolderLink } from "./FolderLink.tsx";
-import { isOwn, type Picked, projectsOf, shownOf } from "./folders.ts";
+import { daysOf } from "./days.ts";
+import { type Picked, projectsOf } from "./folders.ts";
+import { WrittenDays } from "./WrittenDays.tsx";
 import "../tasks/tasks.css";
-import "../tasks/task-page.css";
 import "./notebook.css";
 
-export type NotebookPageProps = Pick<NotebookChoices, "pick" | "query" | "find"> & {
+const KINDS = [
+  { id: "any", label: "Everything" },
+  { id: "web", label: "Web pages" },
+  { id: "text", label: "Notes and text" },
+  { id: "picture", label: "Pictures" },
+] as const;
+
+/** How many of the last written the page opens with. */
+const LATELY = 8;
+
+export type NotebookPageProps = {
+  choices: Omit<NotebookChoices, "see" | "searched" | "keepSearched" | "listing" | "list" | "kept">;
   picked: Picked;
-  /** Left out until it is read. */
-  notebook?: Notebook | undefined;
+  /** What was written, the last first; left out until it is read. */
+  list?: Paged<Written> | undefined;
+  onMore: () => void;
   /** The names of the person's projects in their order, null for no project. */
   known: readonly (string | null)[];
-  /** The clock the files' ages are counted to. */
+  /** The clock the days are named by. */
   now: number;
   /** Whether it isn't known yet which project is picked, so nothing can be searched for. */
   isWaiting?: boolean;
-  /** What a search found, in place of the folders; undefined where nothing is typed. */
+  /** What a search found, in place of what was written; undefined where nothing is typed. */
   results?: ReactNode;
-  /** Drawn above the folders: what is loading, or what went wrong. */
+  /** Drawn above what was written: what is loading, or what went wrong. */
   children?: ReactNode;
 };
 
 const NO_PROJECT = "No project";
-const NO_FOLDERS: readonly NotebookFolder[] = [];
+const NO_ROWS: readonly Written[] = [];
 
-/** Every folder of the notebook, of one project or of all, with its newest files, and a box that searches what is written. */
+/** The notebook: a box that searches what is written, and under it what was written last, or every day. */
 export function NotebookPage({
+  choices,
   picked,
-  pick,
-  query,
-  find,
-  notebook,
+  list,
+  onMore,
   known,
   now,
   isWaiting = false,
   results,
   children,
 }: NotebookPageProps) {
-  const { folders = NO_FOLDERS, more = false } = notebook ?? {};
-  const shown = useMemo(() => shownOf(folders, picked, now), [folders, picked, now]);
+  const { query, find, pick, kind, when, narrow, isAll, showAll, topOf, scrolled, seen } = choices;
+  const page = useRef<HTMLElement>(null);
+  const rows = list?.rows ?? NO_ROWS;
+  const isNarrowed = kind !== "any" || when !== "any";
+  const isWhole = isAll || isNarrowed;
+  const goesOn = list !== undefined && list.next !== null;
+  const days = useMemo(
+    () => daysOf(rows, isWhole ? { now, goesOn } : { now, goesOn, most: LATELY }),
+    [rows, isWhole, now, goesOn],
+  );
+  const isSearch = results !== undefined;
+  const of = JSON.stringify([picked, kind, when, isWhole, isSearch && query.trim()]);
+  const isDrawn = isSearch || list !== undefined;
+  useLayoutEffect(() => {
+    const pane = page.current && scrollPaneIn(page.current);
+    if (isDrawn) pane?.scrollTo(0, topOf(of));
+  }, [topOf, of, isDrawn]);
   return (
     <ListPage
+      ref={page}
       title="Notebook"
-      sections="Folders of the notebook"
+      sections="What is written"
+      data-search="wide"
       choice={
-        <ProjectSwitch
-          title="Show files of"
-          projects={projectsOf(folders, known, picked).map((one) => ({
-            id: idOf(one),
-            name: one === "none" ? NO_PROJECT : one.project,
-          }))}
-          selected={idOf(picked)}
-          onSelect={(id) => pick(pickedBy(id))}
-        />
+        <>
+          <ProjectSwitch
+            title="Show files of"
+            projects={projectsOf(known, seen, picked).map((one) => ({
+              id: idOf(one),
+              name: one === "none" ? NO_PROJECT : one.project,
+            }))}
+            selected={idOf(picked)}
+            onSelect={(id) => pick(pickedBy(id))}
+          />
+          <div className="list-page-choices">
+            <Choice
+              label="Kind"
+              options={KINDS}
+              selected={kind}
+              onSelect={(to) => narrow({ kind: to })}
+            />
+            <Choice
+              label="Time"
+              options={WHENS}
+              selected={when}
+              onSelect={(to) => narrow({ when: to })}
+            />
+          </div>
+        </>
       }
       search={
         isWaiting ? "later" : { label: "Search everything written", value: query, onChange: find }
       }
+      onKeyDown={(event) => stepRows(event, "a.task-row-title")}
+      onScrollCapture={({ target, currentTarget }: UIEvent) => {
+        const pane = scrollPaneIn(currentTarget);
+        if (pane !== null && target === pane) scrolled(of, pane.scrollTop);
+      }}
     >
       {results ?? (
         <>
           {children}
-          {notebook !== undefined && shown.length === 0 && (
-            <div className="mark-page">
-              <Mark />
-              <p className="mark-page-title">{noneIn(picked)}</p>
-            </div>
+          {list !== undefined && days.length === 0 && (
+            <Nothing picked={picked} isNarrowed={isNarrowed} />
           )}
-          {shown.map((folder) => (
-            <FolderCard key={folder.path} folder={folder} picked={picked} now={now} />
-          ))}
-          {more && (
+          {rows.some(({ isCut }) => isCut) && (
+            <p>The notebook is too large to list whole, so some files may be missing here.</p>
+          )}
+          {isAll && !isNarrowed && (
             <p>
-              The notebook is too large to list whole, so some files are missing here. Each still
-              opens at its address.
+              <Button variant="link" onPress={() => showAll(false)}>
+                Latest
+              </Button>
             </p>
+          )}
+          <WrittenDays days={days} isLately={!isWhole} isNamed={picked === "all"} />
+          {list !== undefined && !isWhole && (rows.length > LATELY || goesOn) && (
+            <p>
+              <Button variant="link" onPress={() => showAll(true)}>
+                Everything written, by day
+              </Button>
+            </p>
+          )}
+          {list !== undefined && isWhole && (
+            <ListEnd list={list} rest="the days before" onMore={onMore} />
           )}
         </>
       )}
@@ -91,7 +153,17 @@ export function NotebookPage({
   );
 }
 
-/** What is said where there is no folder at all. */
+function Nothing({ picked, isNarrowed }: { picked: Picked; isNarrowed: boolean }) {
+  if (isNarrowed) return <EmptyState title="Nothing written fits that." />;
+  return (
+    <div className="mark-page">
+      <Mark />
+      <p className="mark-page-title">{noneIn(picked)}</p>
+    </div>
+  );
+}
+
+/** What is said where there is no file at all. */
 function noneIn(picked: Picked): string {
   if (picked === "all") return "Nothing is written in the notebook yet.";
   if (picked === "none") return "Nothing is written outside a project yet.";
@@ -107,72 +179,3 @@ const idOf = (picked: Picked) =>
 /** What the switch's `id` picks. */
 const pickedBy = (id: string): Picked =>
   id === ALL ? "all" : id === "none" ? "none" : { project: id.slice(PROJECT.length) };
-
-type FolderCardProps = {
-  folder: NotebookFolder;
-  picked: Picked;
-  now: number;
-};
-
-function FolderCard({ folder, picked, now }: FolderCardProps) {
-  const heading = useId();
-  const { task, project, files, more } = folder;
-  const { id, name } = calledOf(folder);
-  const called = nameOf(folder);
-  const isProject = isOwn(folder);
-  const shown = newest(files, now).slice(0, LATEST);
-  const first = opensAt(files, now);
-  const isLong = more || files.length > shown.length;
-  const all = more
-    ? "All files"
-    : files.length === 1
-      ? "Its one file"
-      : `All ${files.length} files`;
-  return (
-    <ListSection
-      id={heading}
-      title={
-        <>
-          {task === null ? (
-            name
-          ) : (
-            <RouteLink to={taskRoute(task.id, task.shortId ?? null)} className="notebook-task">
-              {id === null ? (
-                name
-              ) : (
-                <>
-                  {id} <span className="notebook-task-title">{name}</span>
-                </>
-              )}
-            </RouteLink>
-          )}
-        </>
-      }
-      aside={
-        isProject ? (
-          <span>its own folder, read by every agent in it</span>
-        ) : (
-          picked === "all" && <span>{project ?? NO_PROJECT}</span>
-        )
-      }
-      more={
-        isLong &&
-        first !== undefined && (
-          <FolderLink first={first} className="task-link" label={`${all} of ${called}`}>
-            {all}
-          </FolderLink>
-        )
-      }
-    >
-      {shown.length > 0 && (
-        <ul className="task-rows">
-          {shown.map((file) => (
-            <li key={file.path}>
-              <FileRow file={file} now={now} />
-            </li>
-          ))}
-        </ul>
-      )}
-    </ListSection>
-  );
-}

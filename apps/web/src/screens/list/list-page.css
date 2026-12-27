@@ -40,6 +40,28 @@
   }
 }
 
+/* A page that opens at its search: the box takes what is left of the line, or a line of its own on a
+   page too narrow for it beside menus as wide as they get. */
+.list-page[data-search="wide"] {
+  container: list-page / inline-size;
+}
+
+.list-page[data-search="wide"] > .bz-page-head > :is(.search-field, .list-page-search-room) {
+  max-width: none;
+}
+
+@container list-page (width < 840px) {
+  .list-page[data-search="wide"] > .bz-page-head > :is(.search-field, .list-page-search-room) {
+    flex-basis: 100%;
+  }
+}
+
+@media (width < 600px) {
+  .list-page[data-search="wide"] > .bz-page-head > .list-page-choices {
+    order: 1;
+  }
+}
+
 .list-page > .bz-page-head .search-box {
   box-sizing: border-box;
   min-width: 0;

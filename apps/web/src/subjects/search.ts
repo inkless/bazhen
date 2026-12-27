@@ -17,12 +17,20 @@ import { useStores } from "../store/hooks.ts";
 
 export type { Search, SearchFile, SearchHit, SearchPart, SearchResult };
 
-/** What is searched for: every word of `find`, in the project of that name, or null for what is in none. */
-export type Sought = {
-  readonly find: string;
-  /** Left out for every project. */
+/** What a search or a list is narrowed to: each left out for all of it. */
+export type Narrowed = {
+  /** A project's name, null for what is in none. */
   readonly project?: string | null | undefined;
+  readonly kind?: FileKind | undefined;
+  /** What was written from `since` on, and before `before`. */
+  readonly since?: string | undefined;
+  readonly before?: string | undefined;
 };
+
+/** What is searched for: every word of `find`. */
+export type Sought = Narrowed & { readonly find: string };
+
+export type FileKind = "web" | "text" | "picture";
 
 /** What was found last: for what, when, and at which turn of the page that asked. */
 export type HeldSearch = {
@@ -51,10 +59,12 @@ const MOST_CHARS = 200;
 /** The most words left out in turn where nothing has them all. */
 const MOST_LEFT_OUT = 3;
 
-export function searchPath({ find, project }: Sought, after?: string): string {
+export function searchPath({ find, project, ...narrowed }: Sought, after?: string): string {
   const query = new URLSearchParams({ find: find.trim().slice(0, MOST_CHARS) });
   if (project !== undefined) query.set("project", project ?? "");
-  if (after !== undefined) query.set("after", after);
+  for (const [name, value] of Object.entries({ ...narrowed, after })) {
+    if (value !== undefined) query.set(name, value);
+  }
   return `/v1/search?${query.toString()}`;
 }
 
@@ -95,8 +105,11 @@ export type Searching = {
 
 /** `sought` as one object for as long as it asks for the same. */
 function useSteady(sought: Sought | null): Sought | null {
-  const { find, project } = sought ?? {};
-  return useMemo(() => (find === undefined ? null : { find, project }), [find, project]);
+  const { find, project, kind, since, before } = sought ?? {};
+  return useMemo(
+    () => (find === undefined ? null : { find, project, kind, since, before }),
+    [find, project, kind, since, before],
+  );
 }
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : "it can't be read");
@@ -228,7 +241,7 @@ export function useFewer(sought: Sought | null): readonly Fewer[] | null {
     const ask = async () => {
       const own = await find(latest);
       if (own.length > 0 || latest.project === undefined) return own;
-      return find({ find: latest.find });
+      return find({ ...latest, project: undefined });
     };
     ask().then(
       (fewer) => {
@@ -241,4 +254,30 @@ export function useFewer(sought: Sought | null): readonly Fewer[] | null {
     return () => reading.abort();
   }, [client, latest]);
   return read !== null && read.path === path ? read.fewer : null;
+}
+
+/** Whether `sought` leaves out some kinds of files or some time. */
+export const isPicky = ({ kind, since, before }: Narrowed): boolean =>
+  [kind, since, before].some((value) => value !== undefined);
+
+/** How many `sought` would find of any kind and time; null until it is known, and where it is that. */
+export function useWider(sought: Sought | null): number | null {
+  const { client } = useStores();
+  const latest = useSteady(sought !== null && isPicky(sought) ? sought : null);
+  const path = latest === null ? null : searchPath({ find: latest.find, project: latest.project });
+  const [read, setRead] = useState<{ path: string; count: number } | null>(null);
+  useEffect(() => {
+    if (path === null) return undefined;
+    const reading = new AbortController();
+    const { signal } = reading;
+    client.get(path, Search, { signal }).then(
+      (found) => {
+        if (!signal.aborted) setRead({ path, count: countOf(found) });
+      },
+      // It is only an offer, so nothing is said where it can't be made.
+      () => undefined,
+    );
+    return () => reading.abort();
+  }, [client, path]);
+  return read !== null && read.path === path ? read.count : null;
 }
