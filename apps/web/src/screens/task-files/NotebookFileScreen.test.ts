@@ -65,6 +65,12 @@ async function backFrom(from: string | null) {
   return back;
 }
 
+const linkTo = (address: string) => [
+  [`/v1/files/tasks/LK-214/${address}`, "_blank", "noopener noreferrer"],
+];
+
+const IN_BROWSER = "Open it in your browser. Pictures it takes from other files don't show there.";
+
 describe("NotebookFileScreen", () => {
   it("reads the file at the address its folder's list gives it", async () => {
     const odd = fileAt("a b/100%.txt");
@@ -221,6 +227,41 @@ describe("NotebookFileScreen", () => {
     expect(second.texts(".reader-text")).toEqual([]);
   });
 
+  it("offers the browser, at its own address, for a web page it can't show and for nothing else", async () => {
+    const refused = `<p ${Array.from({ length: 501 }, (_, i) => `a${i}`).join(" ")}>`;
+    const answer = shelving(
+      [
+        fileAt("a b/large.html", { bytes: 10 * MB + 1 }),
+        fileAt("large.log", { bytes: 10 * MB + 1 }),
+        fileAt("refused.html"),
+        fileAt("refused-over.html"),
+        fileAt("drawn.html"),
+      ],
+      {
+        "refused.html": refused,
+        "refused-over.html": refused.padEnd(MB + 1),
+        "drawn.html": "<p>Hi</p>",
+      },
+    );
+    const offered = async (path: string) => {
+      const { element } = await reader(path, answer);
+      await vi.waitFor(async () => {
+        await settle();
+        expect(element.querySelector("iframe, .reader-said")).not.toBeNull();
+      });
+      const links = [...element.querySelectorAll<HTMLAnchorElement>(".reader-said a")].map(
+        (link) => [link.getAttribute("href"), link.target, link.rel],
+      );
+      unmount();
+      return links;
+    };
+    expect(await offered("a b/large.html")).toEqual(linkTo("a%20b/large.html"));
+    expect(await offered("refused.html")).toEqual(linkTo("refused.html"));
+    expect(await offered("refused-over.html")).toEqual(linkTo("refused-over.html"));
+    expect(await offered("large.log")).toEqual([]);
+    expect(await offered("drawn.html")).toEqual([]);
+  });
+
   it("draws a web page over 1 MB, but never shows one as its text", async () => {
     const start = "<title>x</title><p>Hi</p>";
     const refused = `<p ${Array.from({ length: 501 }, (_, i) => `a${i}`).join(" ")}>`;
@@ -252,11 +293,13 @@ describe("NotebookFileScreen", () => {
       false,
       true,
       "It can't be drawn here as a page, so this is its text.",
+      IN_BROWSER,
     ]);
     expect(await shown("refused-over.html")).toEqual([
       false,
       false,
       "It can't be drawn here as a page, and is too large to show as its text: 1 MB is the most.",
+      IN_BROWSER,
     ]);
   });
 

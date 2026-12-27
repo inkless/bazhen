@@ -272,7 +272,8 @@ and no message from the page:
   such route: the window then waits three seconds and shows the form.
 - It opens no other computer's Bazhen, also not through a forwarded port: that is for a browser.
 - The page runs in Chromium's sandbox, in an isolated context, held to that origin. Links and pages
-  elsewhere go to the browser, http(s) only, and a redirect elsewhere is refused. The page may
+  elsewhere go to the browser, http(s) only, and a redirect elsewhere is refused. A file of the
+  notebook at its own address goes to the browser too, as it would take Bazhen's place. The page may
   notify and write to the clipboard, and is refused every other permission.
 - Main reads two things of the page: the count in its title, which it puts on the icon where the
   desktop shows one, and its address, since a clicked notification takes the page to `/needs-you`
@@ -432,6 +433,9 @@ shows nothing of the file. A button shows the file as its text. `index.html`'s o
 `frame-src 'none'` holds a frame to what the app writes in it. Any other text shows as it is, and so
 does Markdown or HTML that would come to more than the app can draw at once, as a few kilobytes can.
 No more than 1 MiB is ever shown as text: a larger web page is drawn as a page or not at all.
+Where a web page can't be drawn, or is over 10 MiB, a link opens it in the browser at the daemon's
+own address of the file. The answer there is sandboxed with no scripts, and shows only the page's own
+styles and written-in pictures, so those it takes from other files are missing.
 A page of either kind shows the pictures its text names that are in its folder's current list, and
 loads no other (`pictures.ts`). The app reads each as it does one opened by itself, in the page's
 order, until the page has 50, or 20 MiB or 100 million pixels of them. An HTML page has them written

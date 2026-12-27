@@ -22,6 +22,13 @@ describe("whereTo", () => {
     expect(whereTo(url, ORIGIN)).toBe("browser");
   });
 
+  it.each(["/v1/files/a.html", "/v1/files/tasks/LK-1/a%20b.html?a#b", "/x/../v1/files/a.html"])(
+    "gives a file, at %s, to the browser",
+    (path) => {
+      expect(whereTo(`${ORIGIN}${path}`, ORIGIN)).toBe("browser");
+    },
+  );
+
   it.each([
     `blob:${ORIGIN}/0190a1b2`,
     "data:text/html,hello",

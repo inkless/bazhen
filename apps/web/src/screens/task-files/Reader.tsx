@@ -26,6 +26,7 @@ import { type Heading, readMarkdown } from "./page.ts";
 import { Picture } from "./Picture.tsx";
 import { PicturesContext, marked, picturesOf, usePictures } from "./pictures.ts";
 import "./files.css";
+import "../tasks/task-page.css";
 
 export type ReaderProps = {
   /** The way back from it. */
@@ -147,10 +148,13 @@ export function Reader(props: ReaderProps) {
           )}
           <div className="reader-page">
             {"data" in read && read.data?.is === "too-large" && (
-              <p className="reader-said">
-                It is too large to show here: 1 MB is the most, or 10 MB for a web page or a
-                picture.
-              </p>
+              <>
+                <p className="reader-said">
+                  It is too large to show here: 1 MB is the most, or 10 MB for a web page or a
+                  picture.
+                </p>
+                {shown === "html" && <InBrowser address={file.address} />}
+              </>
             )}
             {"data" in read && read.data?.is === "neither" && (
               <p className="reader-said">
@@ -164,10 +168,13 @@ export function Reader(props: ReaderProps) {
               </PicturesContext>
             )}
             {isPageOnly && frame === undefined && (
-              <p className="reader-said">
-                It can't be drawn here as a page, and is too large to show as its text: 1 MB is the
-                most.
-              </p>
+              <>
+                <p className="reader-said">
+                  It can't be drawn here as a page, and is too large to show as its text: 1 MB is
+                  the most.
+                </p>
+                <InBrowser address={file.address} />
+              </>
             )}
             {text !== undefined && page === undefined && frame === undefined && !isPageOnly && (
               <>
@@ -177,9 +184,12 @@ export function Reader(props: ReaderProps) {
                   </p>
                 )}
                 {isFramed && (
-                  <p className="reader-said">
-                    It can't be drawn here as a page, so this is its text.
-                  </p>
+                  <>
+                    <p className="reader-said">
+                      It can't be drawn here as a page, so this is its text.
+                    </p>
+                    <InBrowser address={file.address} />
+                  </>
                 )}
                 <pre className="reader-text">{text}</pre>
               </>
@@ -201,6 +211,21 @@ export function Reader(props: ReaderProps) {
     </article>
   );
 }
+
+/** The way to a web page that can't be shown here: the browser draws it, at the file's address. */
+const InBrowser = ({ address }: { address: string }) => (
+  <p className="reader-said">
+    <a
+      className="task-link"
+      href={`/v1/files/${address}`}
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      Open it in your browser
+    </a>
+    . Pictures it takes from other files don't show there.
+  </p>
+);
 
 /** `path`, broken where it is too long for a line after a folder's name first. */
 const breaking = (path: string) =>
