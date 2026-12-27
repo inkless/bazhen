@@ -63,6 +63,7 @@ export function goToSources(over: Partial<GoToSources> = {}): GoToSources {
         linkedAgentId: "agent_lark-worker",
       }),
     ],
+    files: [],
     projects: [],
     actions: new Set(ALL_ACTIONS),
     bindings: DEFAULT_BINDINGS,

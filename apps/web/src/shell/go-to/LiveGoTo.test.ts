@@ -199,7 +199,7 @@ const TASKS = {
 };
 
 describe("LiveGoTo", () => {
-  it("adds no read to the rail's until it is first opened, then reads once however often it opens", () => {
+  it("adds no read to the rail's until it is first opened, then only the notebook's at each opening", () => {
     const { fake, open, close } = goTo();
     const before = [...fake.sent];
     open();
@@ -214,6 +214,8 @@ describe("LiveGoTo", () => {
       [
         expect.objectContaining({ view: "work.tasks" }),
         expect.objectContaining({ view: "shells", args: { shown: 100 } }),
+        expect.objectContaining({ type: "get", path: "/v1/notebook" }),
+        expect.objectContaining({ type: "get", path: "/v1/notebook" }),
       ],
     ]);
   });

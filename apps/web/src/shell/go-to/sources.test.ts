@@ -39,8 +39,34 @@ describe("goToResults", () => {
       ["agents", ["@lark-lead", "@lark-worker"]],
       ["tasks", []],
       ["shells", ["lark · pnpm test"]],
+      ["files", []],
       ["actions", []],
     ]);
+  });
+
+  it("finds a file by a part of its name, five among other finds and thirty in its own scope", () => {
+    const files = Array.from({ length: 40 }, (_, n) => ({
+      place: `projects/lark/plans/Plan ${n}.md`,
+      path: `Plan ${n}.md`,
+      folder: "lark · plans",
+    }));
+    const sources = goToSources({
+      files: [{ place: "x/a.md", path: "a.md", folder: "plan" }, ...files],
+    });
+    const only = GO_TO_SCOPES.find(({ char }) => char === "/");
+    const among = goToResults(sources, "PLAN", undefined).find(({ id }) => id === "files")?.items;
+    const [scoped] = goToResults(sources, "plan", only);
+    const [last] = goToResults(sources, "plan 39", only);
+    expect([among?.length, among?.[0]?.label, scoped?.items.length, last?.items]).toEqual([
+      5,
+      "Plan 0.md",
+      30,
+      [{ id: "file:projects/lark/plans/Plan 39.md", label: "Plan 39.md", detail: "lark · plans" }],
+    ]);
+    expect(targetOf("file:projects/lark/a: b.md", sources)).toEqual({
+      kind: "route",
+      route: { name: "notebook-file", path: "projects/lark/a: b.md" },
+    });
   });
 
   it("finds an agent by its project or its headline, and an action by its label", () => {

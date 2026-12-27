@@ -49,6 +49,7 @@ function Open() {
         agents={SOURCES.agents}
         tasks={SOURCES.tasks}
         shells={SOURCES.shells}
+        files={SOURCES.files}
         projects={SOURCES.projects}
         onProject={() => undefined}
         onShell={() => undefined}

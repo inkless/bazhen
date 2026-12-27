@@ -84,10 +84,10 @@ const hour = (path: string, hours: number) => fileAt(path, { modifiedAt: ago(360
 const FOUR = [hour("a.md", 3), hour("b.md", 1), hour("c.md", 4), hour("d.md", 2)];
 
 describe("AgentTask", () => {
-  it("lists the three files written to last, the newest first, and leads to the rest at the task's files", async () => {
+  it("lists the three files written to last, the newest first, and leads to the rest in the notebook", async () => {
     const { texted, links } = await inShort({}, { files: FOUR });
     expect(texted(".task-line .task-row-title")).toEqual(["b.md", "d.md", "a.md"]);
-    expect(links(".task-part-head")).toEqual([["All 4 files", `${PAGE}/files`]]);
+    expect(links(".task-part-head")).toEqual([["All 4 files", "/notebook/tasks/LK-214/b.md"]]);
   });
 
   it("counts files that are all listed, and doesn't count a list that may not be whole", async () => {

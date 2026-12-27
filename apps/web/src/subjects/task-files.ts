@@ -1,6 +1,7 @@
 import {
   type FolderFile,
   FolderFiles,
+  Notebook,
   NotebookFile,
   type NotebookFolder,
 } from "@bazhen/protocol/web";
@@ -8,7 +9,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { FileContent, Schema } from "../store/async.ts";
 import { useStores } from "../store/hooks.ts";
 
-export type { FileContent, FolderFile, FolderFiles, NotebookFile, NotebookFolder };
+export type { FileContent, FolderFile, FolderFiles, Notebook, NotebookFile, NotebookFolder };
 
 /** Whose folder it is: a task's, or an agent's own. `id` is any the daemon takes for it. */
 export type Folder = { readonly of: "task" | "agent"; readonly id: string };
@@ -50,15 +51,18 @@ const failed = <T>(error: unknown, last: Read<T>): Read<T> => ({
 
 type Client = ReturnType<typeof useStores>["client"];
 
+/** Whether what is read is read again every so often, or only when the person comes back to the page. */
+type Pace = "often" | "on return";
+
 /**
- * Calls `ask` every so often while the page is in sight, and each time the daemon is reached again,
- * until what it returns is called.
+ * Calls `ask` at `pace` while the page is in sight, and each time the daemon is reached again, until
+ * what it returns is called.
  */
-function keepAsking(client: Client, ask: () => void): () => void {
+function keepAsking(client: Client, ask: () => void, pace: Pace = "often"): () => void {
   const askInSight = () => {
     if (document.visibilityState === "visible") ask();
   };
-  const timer = setInterval(askInSight, PACE_MS);
+  const timer = pace === "often" ? setInterval(askInSight, PACE_MS) : undefined;
   document.addEventListener("visibilitychange", askInSight);
   const stop = client.onUp(ask);
   return () => {
@@ -68,18 +72,23 @@ function keepAsking(client: Client, ask: () => void): () => void {
   };
 }
 
-/** What was read last, and from where. */
-type Held<T> = { readonly from: string; readonly read: Read<T> };
+/** What was read last, from where, and when. */
+type Held<T> = { readonly from: string; readonly read: Read<T>; readonly at: number };
 
 /**
- * What the daemon answers at `from`: read at once, then every so often while the page is in sight, and
- * each time the daemon is reached again. An answer that says the same is the same object. What was
+ * What the daemon answers at `from`, while it `isWanted`: read at once, then at `pace` while the page is
+ * in sight, and each time the daemon is reached again. An answer that says the same is the same object. What was
  * read from elsewhere before stands until there is one.
  */
-function useKept<T>(from: string, schema: Schema<T>): Held<T> {
+function useKept<T>(
+  from: string,
+  schema: Schema<T>,
+  { isWanted = true, pace = "often" }: { isWanted?: boolean; pace?: Pace } = {},
+): Held<T> {
   const { client } = useStores();
-  const [held, setHeld] = useState<Held<T>>({ from, read: READING });
+  const [held, setHeld] = useState<Held<T>>({ from, read: READING, at: 0 });
   useEffect(() => {
+    if (!isWanted) return undefined;
     let reading = new AbortController();
     const ask = () => {
       reading.abort();
@@ -90,7 +99,9 @@ function useKept<T>(from: string, schema: Schema<T>): Held<T> {
         setHeld((last) => {
           const before = last.from === from ? last.read : READING;
           const read = next(before);
-          return JSON.stringify(read) === JSON.stringify(before) ? last : { from, read };
+          return JSON.stringify(read) === JSON.stringify(before)
+            ? last
+            : { from, read, at: Date.now() };
         });
       };
       client.get(from, schema, { signal }).then(
@@ -99,12 +110,12 @@ function useKept<T>(from: string, schema: Schema<T>): Held<T> {
       );
     };
     ask();
-    const stop = keepAsking(client, ask);
+    const stop = keepAsking(client, ask, pace);
     return () => {
       stop();
       reading.abort();
     };
-  }, [client, from, schema]);
+  }, [client, from, schema, isWanted, pace]);
   return held;
 }
 
@@ -114,6 +125,14 @@ export function useFolderFiles({ of, id }: Folder): Read<FolderFiles> {
   const held = useKept(from, FolderFiles);
   return held.from === from ? held.read : READING;
 }
+
+/**
+ * Every folder of the notebook with its files, and when they were read: each time they come to be
+ * wanted, and each time the person comes back to the page meanwhile. The answer is large, so it isn't
+ * read every so often.
+ */
+export const useNotebook = (isWanted = true): { read: Read<Notebook>; at: number } =>
+  useKept("/v1/notebook", Notebook, { isWanted, pace: "on return" });
 
 /** The path in the notebook of the file at `address`. */
 export const placeOf = ({ address }: Pick<FolderFile, "address">): string =>

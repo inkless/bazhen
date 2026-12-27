@@ -33,18 +33,6 @@
   border-block-end: var(--stroke-hairline) solid var(--color-border);
 }
 
-/* It looks as a link to all of a task's part does. */
-.agent-own-files .task-part-head > .button {
-  margin-inline-start: auto;
-  font: var(--typography-label);
-  letter-spacing: var(--typography-label-letter-spacing);
-  text-decoration: none;
-}
-
-.agent-own-files .task-part-head > .button[data-hovered] {
-  text-decoration: underline;
-}
-
 .agent-task-title > div {
   display: flex;
   align-items: center;
@@ -73,7 +61,7 @@
 }
 
 /* The way to all of a part is at the end of its heading's line, so that it takes none of its own. */
-.agent-task .task-part-head > .task-link {
+:is(.agent-task, .agent-own-files) .task-part-head > .task-link {
   margin-inline-start: auto;
 }
 
@@ -88,12 +76,8 @@
 
 /* A link's room for a finger is over what is around it, and moves nothing. */
 @media (pointer: coarse) {
-  .agent-own-files .task-part-head > .button {
-    margin-block: calc(-1 * var(--space-14));
-    padding-block: var(--space-14);
-  }
-
-  :is(.agent-task .task-part-head, .agent-task-title > div) > .task-link {
+  :is(.agent-task .task-part-head, .agent-own-files .task-part-head, .agent-task-title > div)
+    > .task-link {
     margin-block: calc(-1 * var(--space-14));
   }
 

@@ -205,7 +205,7 @@ test("a laptop window under 500px tall has every tab and the ways to the rest in
   await page.goto(appPage(`/agents/${agentId}`));
   const list = page.getByRole("tablist", { name: "Regions" });
   const regions = list.getByRole("tab");
-  await expect(regions).toHaveCount(4);
+  await expect(regions).toHaveCount(5);
   const foot = await list.boundingBox();
   expect([foot?.width, (foot?.y ?? 0) + (foot?.height ?? 0)]).toEqual([1280, 450]);
   expect(foot?.height).toBeLessThanOrEqual(57);

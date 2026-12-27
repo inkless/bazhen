@@ -126,7 +126,8 @@ const TITLES: Readonly<Record<RouteName, string>> = {
   tasks: "Tasks",
   task: "Task",
   "task-file": "File",
-  "notebook-file": "File",
+  notebook: "Notebook",
+  "notebook-file": "Notebook",
   settings: "Settings",
   presets: "Settings",
 };
@@ -139,6 +140,7 @@ const TAB_ICONS: Readonly<Record<RouteName, IconName>> = {
   tasks: "list-checks",
   task: "list-checks",
   "task-file": "list-checks",
+  notebook: "book-open",
   "notebook-file": "book-open",
   settings: "settings",
   presets: "settings",
@@ -171,8 +173,8 @@ function TabCount() {
 
 interface TopLinkProps {
   readonly to: Route;
-  /** What its key does, which is to go there. */
-  readonly action: AppAction;
+  /** What its key does, which is to go there; left out where no key does. */
+  readonly action?: AppAction;
   readonly className?: string;
   /** The page is of what it leads to, though not that page itself. */
   readonly isWithin?: boolean;
@@ -187,7 +189,8 @@ function TopLink({
   isWithin = false,
   children,
 }: TopLinkProps) {
-  const { kbd } = useHintFor()(action);
+  const hintFor = useHintFor();
+  const { kbd } = action === undefined ? {} : hintFor(action);
   const id = useId();
   const hint = kbd !== undefined && canonical(kbd, "app") !== null ? kbd : undefined;
   return (
@@ -236,10 +239,10 @@ interface TopBarProps {
   readonly fleet: ReactNode;
 }
 
-/** The bar over the regions, at every size but compact: the fleet, the project, Needs you, Tasks, Go to, the keys and Settings. */
+/** The bar over the regions, at every size but compact: the fleet, the project, Needs you, Tasks, Notebook, Go to, the keys and Settings. */
 function TopBar({ goTo, keys, openGoTo, openKeys, onNewProject, switching, fleet }: TopBarProps) {
   const hintFor = useHintFor();
-  const isTask = useRoute()?.name === "task";
+  const at = useRoute()?.name;
   return (
     <Landmark as="header" role="banner" className="bz-shell-top">
       {fleet}
@@ -247,8 +250,11 @@ function TopBar({ goTo, keys, openGoTo, openKeys, onNewProject, switching, fleet
       <span className="bz-shell-name">bazhen</span>
       <ProjectSwitcher isCompact={false} {...switching} onNew={onNewProject} />
       <NeedsYouLink />
-      <TopLink to={{ name: "tasks" }} action="tasks" isWithin={isTask}>
+      <TopLink to={{ name: "tasks" }} action="tasks" isWithin={at === "task"}>
         Tasks
+      </TopLink>
+      <TopLink to={NOTEBOOK} isWithin={at === "notebook-file"}>
+        Notebook
       </TopLink>
       <Button ref={goTo} icon="search" {...hintFor("goto")} onPress={openGoTo}>
         Go to
@@ -262,11 +268,17 @@ function TopBar({ goTo, keys, openGoTo, openKeys, onNewProject, switching, fleet
 }
 
 /** A compact window's tabs: `screen` is of any page the others don't show, as an agent's. */
-type Tab = "needs-you" | "fleet" | "screen" | "tasks";
+type Tab = "needs-you" | "fleet" | "screen" | "tasks" | "notebook";
+
+const NOTEBOOK: Route = { name: "notebook" };
+
+/** The page each tab with one of its own goes to. */
+const TAB_PAGES: Readonly<Record<string, Route>> = { tasks: { name: "tasks" }, notebook: NOTEBOOK };
 
 /** The tab the page's own screen is under. */
 function tabOf(route: Route | undefined): Tab {
   if (route?.name === "needs-you") return "needs-you";
+  if (route?.name === "notebook" || route?.name === "notebook-file") return "notebook";
   const isTasks = route?.name === "tasks" || route?.name === "task" || route?.name === "task-file";
   return isTasks ? "tasks" : "screen";
 }
@@ -772,9 +784,11 @@ function Frame({
       { id: "fleet", label: tabLabel("menu", "Fleet") },
       ...(kept || lost ? [{ id: "screen", label: kept ? named(kept) : lost }] : []),
       { id: "tasks", label: named({ name: "tasks" }) },
+      { id: "notebook", label: named(NOTEBOOK) },
     ];
     const openTab = (id: string) => {
-      if (id === "tasks" && (ownTab !== id || tab === id)) navigate({ name: "tasks" });
+      const page = TAB_PAGES[id];
+      if (page !== undefined && (ownTab !== id || tab === id)) navigate(page);
       else if (id === "screen" && ownTab !== id && last !== undefined) navigate(last);
       else setPicked(id === "needs-you" || id === "fleet" ? id : null);
     };

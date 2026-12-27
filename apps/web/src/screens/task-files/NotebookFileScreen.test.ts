@@ -1,10 +1,16 @@
 // @vitest-environment happy-dom
-import { act, createElement } from "react";
+import { act, createElement, type ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { framed } from "../../shell/frame.fixture.ts";
 import { FrameContext } from "../../shell/frame.ts";
 import { wireId } from "../../subjects/subjects.fixture.ts";
 import { NOW, ago, fleetBody, wireAgent } from "../fleet/fleet.fixture.ts";
+import {
+  type NotebookChoices,
+  NotebookChoicesProvider,
+  useNotebookChoices,
+} from "../notebook/choices.tsx";
+import { FolderLink } from "../notebook/FolderLink.tsx";
 import { mounted } from "../needs-you/needs.fixture.ts";
 import { press, settle } from "../tasks/forms.fixture.ts";
 import type { SizeClass } from "../../shell/Shell.tsx";
@@ -76,7 +82,7 @@ describe("NotebookFileScreen", () => {
     );
     expect(asked()).toEqual([]);
     expect(texts(".empty-state-title")).toEqual(["There's no such file in the notebook."]);
-    expect(element.querySelector("a")?.getAttribute("href")).toBe("/needs-you");
+    expect(element.querySelector("a")?.getAttribute("href")).toBe("/notebook");
     expect(dropped()).toBe(1);
   });
 
@@ -93,6 +99,27 @@ describe("NotebookFileScreen", () => {
       0,
     ]);
     expect(window.history.state).toEqual({ from: "/tasks" });
+  });
+
+  it("leads by its project to the notebook's first page, on all of that project's folders", async () => {
+    const seen: NotebookChoices[] = [];
+    const Choices = () => {
+      seen.push(useNotebookChoices());
+      return null;
+    };
+    const answer = shelving([fileAt("a.txt")], { "a.txt": "x" }, { project: "larkspur" });
+    const page = mount(answer);
+    const screen = createElement(NotebookFileScreen, {
+      path: "tasks/LK-214/a.txt",
+      size: "large",
+      now: NOW,
+    });
+    page.render(createElement(NotebookChoicesProvider, null, screen, createElement(Choices)));
+    await settle();
+    act(() => seen.at(-1)?.find("plan"));
+    act(() => page.element.querySelector<HTMLElement>(".reader-title p a")?.click());
+    expect(window.location.pathname).toBe("/notebook");
+    expect(seen.at(-1)).toMatchObject({ picked: { project: "larkspur" }, query: "" });
   });
 
   it("names its folder, its project and its age, and leads from over the files to the task", async () => {
@@ -237,6 +264,42 @@ describe("NotebookFileScreen", () => {
     unmount();
     const alone = await reader("a.txt", shelving([fileAt("a.txt")], { "a.txt": "x" }));
     expect(alone.element.querySelector("h1 button")).not.toBeNull();
+  });
+
+  it("lists the folder's files over the one that was opened to see them all, once", async () => {
+    const files = [fileAt("a.txt"), fileAt("b.txt")];
+    const first = fileAt("a.txt");
+    const page = mount(shelving(files, { "a.txt": "x", "b.txt": "y" }));
+    const link = createElement(FolderLink, { first, className: "all" }, "All");
+    const draw = async (screen: ReactElement) => {
+      page.render(createElement(NotebookChoicesProvider, null, screen));
+      await settle();
+    };
+    const show = async (path: string) => {
+      const props = { path: `tasks/LK-214/${path}`, size: "compact", now: NOW } as const;
+      await draw(createElement(NotebookFileScreen, props));
+      return document.querySelectorAll(".reader-files-sheet li").length;
+    };
+    const ask = async () => {
+      await draw(link);
+      act(() => page.element.querySelector<HTMLElement>(".all")?.click());
+    };
+    expect(await show("a.txt")).toBe(0);
+    await ask();
+    expect(window.location.pathname).toBe("/notebook/tasks/LK-214/a.txt");
+    expect([await show("b.txt"), await show("a.txt")]).toEqual([0, 2]);
+    await draw(link);
+    expect(await show("a.txt")).toBe(0);
+
+    // The name isn't drawn as a button where the list is beside the file.
+    const wide = document.createElement("style");
+    wide.textContent = ".reader-choice { display: none; }";
+    document.head.append(wide);
+    await ask();
+    expect(await show("a.txt")).toBe(0);
+    wide.remove();
+    await draw(link);
+    expect(await show("a.txt")).toBe(0);
   });
 
   it("draws Markdown with its outline, and any other file as its text", async () => {

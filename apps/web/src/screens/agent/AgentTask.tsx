@@ -147,7 +147,6 @@ function TaskInShort({ held, to, task, files, agents, isOn, now, children }: InS
             folder={{ of: "task", id: to.id }}
             read={files}
             now={now}
-            renderMore={(words) => <More to={{ ...to, at: "files" }}>{words}</More>}
           />
           <Notes task={task} to={to} agents={agents} now={now} />
         </Texts>

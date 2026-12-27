@@ -13,6 +13,7 @@ import {
   placeOf,
 } from "../../subjects/task-files.ts";
 import { ago } from "../fleet/line.ts";
+import { useNotebookChoices } from "../notebook/choices.tsx";
 import { FileKind, MORE } from "./FilesSection.tsx";
 import { kindOf, sizeOf } from "./files.ts";
 import { fileRoute } from "./folder.ts";
@@ -29,7 +30,7 @@ export type ReaderProps = {
   /** The way back from it. */
   back: ReactNode;
   /** What its folder, or whose it is, is called. */
-  name: string;
+  name: ReactNode;
   list: FolderFiles;
   /** The one of `list` that is open. */
   file: FolderFile;
@@ -262,16 +263,29 @@ function WhileDrawn({ onGone }: { onGone: () => void }) {
   return null;
 }
 
-/** The file's name in a room with no list beside, which opens the list to choose another from. */
-function FileChoice({
-  list,
-  file: { path, address },
-  above,
-}: Pick<ReaderProps, "list" | "file" | "above">) {
+/**
+ * The file's name in a room with no list beside, which opens the list to choose another from. It is
+ * open from the start where the person asked for all of the folder's files.
+ */
+function FileChoice({ list, file, above }: Pick<ReaderProps, "list" | "file" | "above">) {
+  const { path, address } = file;
   /** The file it was opened at, so going to another closes it. */
   const [openAt, setOpenAt] = useState<string | null>(null);
   const button = useRef<HTMLButtonElement>(null);
   const isOpen = openAt === address;
+  const open = useCallback(() => {
+    // Not every browser gives a pressed button focus, and closing gives it back to what had it.
+    button.current?.focus();
+    setOpenAt(address);
+  }, [address]);
+  const { listing, list: ask } = useNotebookChoices();
+  const isAsked = listing === placeOf(file);
+  useEffect(() => {
+    if (!isAsked) return;
+    ask(null);
+    // Not drawn where the list is beside the file.
+    if (button.current !== null && getComputedStyle(button.current).display !== "none") open();
+  }, [isAsked, ask, open]);
   const end = path.lastIndexOf("/") + 1;
   return (
     <>
@@ -282,11 +296,7 @@ function FileChoice({
         aria-label={`${path}, choose another file`}
         aria-haspopup="dialog"
         aria-expanded={isOpen}
-        onClick={() => {
-          // Not every browser gives a pressed button focus, and closing gives it back to what had it.
-          button.current?.focus();
-          setOpenAt(address);
-        }}
+        onClick={open}
       >
         <span className="reader-folder">{path.slice(0, end)}</span>
         <span className="reader-name">{path.slice(end)}</span>
@@ -296,7 +306,7 @@ function FileChoice({
         title={list.more || list.files.length === 1 ? "Files" : `All ${list.files.length} files`}
         side="bottom"
         isOpen={isOpen}
-        onOpenChange={(open) => setOpenAt(open ? address : null)}
+        onOpenChange={(isNowOpen) => setOpenAt(isNowOpen ? address : null)}
       >
         <div className="reader-files-sheet">
           {above}
