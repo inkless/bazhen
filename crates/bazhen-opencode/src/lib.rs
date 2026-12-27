@@ -25,10 +25,11 @@ use std::sync::Arc;
 
 pub use api::{ApiError, answer};
 pub use events::session_in;
+pub use models::models;
 pub use plan::{Effect, Model, Plan, Rule};
 use report::Hook;
 use server::Server;
-pub use server::{address_in, claim};
+pub use server::address_in;
 pub use version::fits;
 
 /// Why an agent's opencode didn't start.
@@ -56,7 +57,7 @@ pub enum StartError {
     /// The session holds rules where none were asked for, so it isn't the person's own settings
     /// that stand.
     Unasked,
-    /// opencode's command that lists its models failed.
+    /// The server's plugins, which bring its models, never loaded, or it gave no list of them.
     NoModels,
     /// opencode doesn't list the model it was to start on.
     NoModel(Model),
@@ -134,10 +135,10 @@ impl From<ApiError> for StartError {
 ///
 /// [`StartError`] when the screen was never shown.
 pub fn run(plan: &Plan, tell: &mut dyn FnMut(&str)) -> Result<ExitStatus, StartError> {
-    let server = Server::start(plan, tell)?;
+    let server = Server::start(&plan.program, &plan.lock, tell)?;
     let api = Arc::new(server.api());
     version::check(&api)?;
-    models::check(plan, &server)?;
+    models::check(plan, &api)?;
     session::open(&api, plan)?;
     let hook = plan.hook.as_deref().map(Hook::new);
     let lack = hook.map(|hook| {

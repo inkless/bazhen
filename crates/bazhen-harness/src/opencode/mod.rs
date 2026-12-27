@@ -9,6 +9,8 @@ mod rules;
 #[cfg(test)]
 mod tests;
 
+use std::time::Duration;
+
 use bazhen_opencode::Plan;
 use bazhen_protocol::agent_events::ReadySign;
 use bazhen_protocol::agents::{ActivityValue, ExternalRef, ExternalRefKind, HarnessId};
@@ -75,6 +77,14 @@ impl Opencode {
         }
     }
 
+    fn starter(&self) -> Result<String, LaunchError> {
+        self.cli.clone().ok_or_else(|| {
+            LaunchError::Unavailable(
+                "there is no `bazhen` beside the daemon to run opencode".into(),
+            )
+        })
+    }
+
     /// The start of `request` on `session`, which is there already where it is a `resume`.
     fn spec(
         &self,
@@ -84,11 +94,7 @@ impl Opencode {
     ) -> Result<LaunchSpec, LaunchError> {
         request.fitting(HarnessId::Opencode)?;
         let refused = |why: String| LaunchError::Refused(why);
-        let cli = self.cli.clone().ok_or_else(|| {
-            LaunchError::Unavailable(
-                "there is no `bazhen` beside the daemon to run opencode".into(),
-            )
-        })?;
+        let cli = self.starter()?;
         let model = request
             .model
             .as_ref()
@@ -232,7 +238,15 @@ impl Harness for Opencode {
         _channel: Option<&'a dyn ChannelPort>,
         run: &'a dyn RunPort,
     ) -> BoxFuture<'a, Result<Vec<Model>, LaunchError>> {
-        Box::pin(models::list(run, &self.lock))
+        Box::pin(async move {
+            let program = own_program(HarnessId::Opencode).program;
+            models::list(run, self.starter()?, program, &self.lock).await
+        })
+    }
+
+    /// A second past what the list itself may take, so its own failure is the one told.
+    fn models_within(&self) -> Duration {
+        models::ASKED_WITHIN + Duration::from_secs(1)
     }
 
     fn fork<'a>(

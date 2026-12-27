@@ -170,9 +170,6 @@ impl From<ShellError> for AgentError {
 pub(crate) const NO_CHANNEL: &str =
     "the daemon is still starting: try again once it serves its agents";
 
-/// How long a harness may take to list its models, every question it asks for them included.
-const MODELS_WITHIN: std::time::Duration = std::time::Duration::from_secs(10);
-
 /// The word the part of a prompt that says what there is to say of the agent's worktree is kept
 /// under.
 const WORKTREE: &str = "worktree";
@@ -1379,13 +1376,14 @@ impl Agents {
         })?;
         let channel = self.channel(&ServerId::own(id))?.cloned();
         let port = channel.as_ref().map(|c| c as &dyn ChannelPort);
-        let listed = tokio::time::timeout(MODELS_WITHIN, harness.models(port, run))
+        let within = harness.models_within();
+        let listed = tokio::time::timeout(within, harness.models(port, run))
             .await
             .map_err(|_| {
                 AgentError::Unavailable(format!(
                     "{} didn't list its models in {} seconds",
                     id.as_str(),
-                    MODELS_WITHIN.as_secs()
+                    within.as_secs()
                 ))
             })?;
         let models = listed

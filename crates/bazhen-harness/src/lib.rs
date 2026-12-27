@@ -102,6 +102,10 @@ pub trait Harness: Send + Sync {
         channel: Option<&'a dyn ChannelPort>,
         run: &'a dyn RunPort,
     ) -> BoxFuture<'a, Result<Vec<Model>, LaunchError>>;
+    /// How long [`Self::models`] may take, every question it asks for them included.
+    fn models_within(&self) -> Duration {
+        Duration::from_secs(10)
+    }
     /// How to start the TUI on a copy of the past conversation `session`, which the agent holds
     /// alone: the original may be open somewhere Bazhen doesn't see, so it is never written to.
     fn fork<'a>(
