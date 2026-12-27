@@ -18,11 +18,13 @@ const panel = (over: Partial<ChangesPanelProps> = {}) =>
     isFull: false,
     onReload: nothing,
     onResize: nothing,
+    onHide: nothing,
     ...over,
   }).box;
 
 const head = (box: Element) => box.querySelector(".changes-head")?.textContent;
-const named = () => buttons().map((button) => button.textContent);
+const named = () =>
+  buttons().map((button) => button.getAttribute("aria-label") ?? button.textContent);
 const files = (box: Element) =>
   [...box.querySelectorAll(".changes-files-one")].map((file) => [
     file.querySelector(".changes-files-name")?.textContent,
@@ -36,25 +38,30 @@ describe("ChangesPanel", () => {
     );
   });
 
-  it("asks for a reload and for its other size", () => {
+  it("asks for a reload, for its other size and to be hidden", () => {
     const asked: string[] = [];
-    panel({ onReload: () => asked.push("reload"), onResize: () => asked.push("resize") });
+    panel({
+      onReload: () => asked.push("reload"),
+      onResize: () => asked.push("resize"),
+      onHide: () => asked.push("hide"),
+    });
     press("Reload");
-    press("Expand");
-    expect(asked).toEqual(["reload", "resize"]);
+    press("Full size");
+    press("Hide Changes");
+    expect(asked).toEqual(["reload", "resize", "hide"]);
   });
 
   it("offers the terminal's half back once it has the whole room", () => {
     panel({ isFull: true });
-    expect(named()).toContain("Restore");
+    expect(named()).toContain("Back to its size");
   });
 
   it.each([
-    ["a tab", { onResize: undefined }],
-    ["empty", { data: changesOf(repositoryOf("lark", [])) }],
-  ])("has no other size while it is %s", (_, over) => {
+    ["a tab", { onResize: undefined, onHide: undefined }, ["Reload"]],
+    ["empty", { data: changesOf(repositoryOf("lark", [])) }, ["Reload", "Hide Changes"]],
+  ])("has no other size while it is %s", (_, over, buttonsLeft) => {
     panel(over);
-    expect(named()).toEqual(["Reload"]);
+    expect(named()).toEqual(buttonsLeft);
   });
 
   it("lists the files only where it has the whole room, the first being read", () => {

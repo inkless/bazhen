@@ -945,6 +945,26 @@ describe("the shell's layout", () => {
     ]);
   });
 
+  it.each([
+    ["beside", 1280, []],
+    ["over", 1000, ["Details"]],
+  ])(
+    "hides Details %s the screen by their ×, and focus goes to their button",
+    (_, width, first) => {
+      resize(width, 800);
+      const { container } = openShell("/tasks");
+      for (const name of first) act(() => press(container, "main button", name));
+      const wasOpen = inDetails() !== undefined;
+      container.querySelector<HTMLElement>("aside")?.focus();
+      act(() => container.querySelector<HTMLElement>("[aria-label='Hide Details']")?.click());
+      expect([wasOpen, inDetails(), document.activeElement?.textContent]).toEqual([
+        true,
+        undefined,
+        "Details",
+      ]);
+    },
+  );
+
   it("shows one region at a time under tabs when compact, the screen first, beside its tabs", () => {
     resize(390, 844);
     const { container, centre } = openShell("/tasks");

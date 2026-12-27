@@ -161,11 +161,11 @@ test("a phone says over its agent's terminal that another window drives it, clea
       return Number(words[1]) <= Number(line[0]) || Number(words[0]) >= Number(line[1]);
     })
     .toBe(true);
-  await watching.getByRole("button", { name: "Details" }).tap();
+  await watching.getByRole("button", { name: "Details", exact: true }).tap();
   await expect(watching.getByRole("term").filter({ hasText: "Started as" })).toBeInViewport();
   await expect(watching.getByRole("button", { name: "Close", exact: true })).toBeFocused();
   await watching.getByRole("button", { name: "Close", exact: true }).tap();
-  await expect(watching.getByRole("button", { name: "Details" })).toBeFocused();
+  await expect(watching.getByRole("button", { name: "Details", exact: true })).toBeFocused();
   await watching.context().close();
 });
 
@@ -205,7 +205,9 @@ test("a phone's line keeps Details and the picked tab in view with many shells, 
   await tabs.last().tap();
   await expect(tabs.last()).toBeInViewport({ ratio: 0.99 });
   await expect(page.getByRole("button", { name: "New shell here" })).toBeInViewport({ ratio: 1 });
-  await expect(page.getByRole("button", { name: "Details" })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("button", { name: "Details", exact: true })).toBeInViewport({
+    ratio: 1,
+  });
   expect(await overflow(page)).toEqual({ down: 0, across: 0 });
   await page.context().close();
 });

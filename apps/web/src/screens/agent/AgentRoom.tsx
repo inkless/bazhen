@@ -329,6 +329,7 @@ function SizedRoom({ agent, size, now }: AgentRoomProps) {
       isFull={isCovered}
       onReload={changes.reload}
       onResize={compact ? undefined : () => changes.show(isCovered ? "half" : "full")}
+      onHide={compact ? undefined : toggleChanges}
       ref={panel}
     />
   );

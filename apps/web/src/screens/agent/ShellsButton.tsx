@@ -13,6 +13,7 @@ export type ShellsButtonProps = {
 export const ShellsButton = ({ count, shown, onToggle, ref }: ShellsButtonProps) => (
   <PanelButton
     panel="Shells"
+    icon="square-terminal"
     label={`Shells ${count}`}
     action="dock.toggle"
     isOpen={shown}

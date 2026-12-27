@@ -249,10 +249,28 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-8);
-  block-size: 48px;
+  box-sizing: border-box;
+  block-size: 42px;
   padding-block: 0;
   padding-inline: var(--space-16) var(--space-10);
   border-block-end: 1px solid var(--color-border);
+}
+
+@media (pointer: coarse) {
+  .bz-shell-details-head {
+    block-size: 52px;
+  }
+}
+
+/* A panel's corner, at the end of its head, quieter than what the panel shows. */
+.panel-corner {
+  display: flex;
+  flex: none;
+  gap: 2px;
+}
+
+.panel-corner .button:not([data-hovered]) {
+  color: var(--color-text-muted);
 }
 
 .bz-shell-details-title {

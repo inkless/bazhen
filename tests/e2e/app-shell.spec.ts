@@ -210,7 +210,7 @@ test("a laptop window under 500px tall has every tab and the ways to the rest in
   expect([foot?.width, (foot?.y ?? 0) + (foot?.height ?? 0)]).toEqual([1280, 450]);
   expect(foot?.height).toBeLessThanOrEqual(57);
   for (const tab of await regions.all()) await expect(tab).toBeInViewport({ ratio: 1 });
-  await page.getByRole("button", { name: "Details" }).click();
+  await page.getByRole("button", { name: "Details", exact: true }).click();
   const close = page.getByRole("button", { name: "Close", exact: true });
   await expect(close).toBeInViewport({ ratio: 1 });
   await close.click();
@@ -250,7 +250,7 @@ test("a compact window's Details fills the screen's place over the tabs, and scr
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(appPage(`/agents/${await startAgent(page, uniqueName("details"))}`));
-  await page.getByRole("button", { name: "Details" }).click();
+  await page.getByRole("button", { name: "Details", exact: true }).click();
   const details = page.getByRole("complementary", { name: "Details" });
   await expect(details).toBeVisible();
   await expect(page.getByRole("main")).toHaveCount(0);
@@ -301,7 +301,7 @@ for (const { size, width } of LAYOUTS.filter((layout) => layout.size !== "compac
     await terminal.focus();
     for (const [name, of] of [
       [/^Shells \d+$/, "Shells for this agent"],
-      ["Details", "Details"],
+      [/^Details$/, "Details"],
     ] as const) {
       const button = page.getByRole("main").getByRole("button", { name });
       const panel = page.getByRole("complementary", { name: of });
@@ -330,7 +330,7 @@ for (const { size, width, height } of [
     await page.setViewportSize({ width, height });
     await openAgent(page);
     const terminal = page.locator(".docked-room-main").getByRole("textbox");
-    const button = page.getByRole("button", { name: "Details" });
+    const button = page.getByRole("button", { name: "Details", exact: true });
     const details = page.getByRole("complementary", { name: "Details" });
     await terminal.focus();
     await button.click();

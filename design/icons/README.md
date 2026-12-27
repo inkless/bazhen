@@ -10,11 +10,12 @@ The web client's `Icon` draws these through `packages/web-ui/src/icons.generated
 ## Icons
 
 - Marks and chrome: `check`, `x`, `plus`, `minus`, `search`, `menu`, `ellipsis`, `external-link`,
-  `copy`, `trash-2`, `settings`, `keyboard`, `pin`, `grip-vertical`, `panel-left`.
+  `copy`, `trash-2`, `settings`, `keyboard`, `pin`, `grip-vertical`, `panel-left`, `panel-right`,
+  `panel-bottom`, `maximize-2`, `minimize-2`.
 - Direction: `chevron-up`, `chevron-down`, `chevron-left`, `chevron-right`, `arrow-left`,
   `arrow-right`.
 - Status: `info`, `circle-alert`, `triangle-alert`, `circle-check`, `circle-x`, `loader-circle`.
-- Product: `diamond`, `square-terminal`, `list-checks`, `file-text`, `folder`, `git-branch`,
+- Product: `diamond`, `square-terminal`, `list-checks`, `file-text`, `file-diff`, `folder`, `git-branch`,
   `git-pull-request`.
 - Theme: `sun`, `moon`, `monitor`.
 - Roles, which a role file picks from: `flag`, `hammer`, `eye`, `compass`, `flask-conical`, `bug`,

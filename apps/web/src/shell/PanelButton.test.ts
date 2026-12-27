@@ -15,6 +15,8 @@ function drawn(over: Partial<PanelButtonProps>, chords?: string[]) {
   let presses = 0;
   const props: PanelButtonProps = {
     panel: "Fleet",
+    icon: "panel-left",
+    label: "Fleet 2",
     action: "fleet.toggle",
     isOpen: false,
     onToggle: () => (presses += 1),
@@ -47,14 +49,14 @@ describe("PanelButton", () => {
   it("says what it shows or hides, with its key, and asks for it once a press", () => {
     expect([drawn({}), drawn({ isOpen: true })]).toEqual([
       {
-        name: "Fleet",
+        name: "Fleet 2",
         pressed: "false",
         key: "Control Shift B",
         tip: "Show Fleet (Ctrl+Shift+B)",
         presses: 1,
       },
       {
-        name: "Fleet",
+        name: "Fleet 2",
         pressed: "true",
         key: "Control Shift B",
         tip: "Hide Fleet (Ctrl+Shift+B)",
@@ -64,7 +66,7 @@ describe("PanelButton", () => {
   });
 
   it("has a name for a reader where it is an icon alone", () => {
-    expect(drawn({ icon: "panel-left" }).name).toBe("Fleet");
+    expect(drawn({ label: undefined }).name).toBe("Fleet");
   });
 
   it("says no key where its action has none", () => {

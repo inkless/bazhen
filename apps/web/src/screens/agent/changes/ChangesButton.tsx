@@ -17,6 +17,7 @@ export type ChangesButtonProps = Pick<ChangesState, "data" | "shown"> & {
 export const ChangesButton = ({ data, shown, onToggle, ref }: ChangesButtonProps) => (
   <PanelButton
     panel="Changes"
+    icon="file-diff"
     label={changesLabel(data)}
     action="changes.toggle"
     isOpen={shown !== "hidden"}

@@ -300,6 +300,11 @@ pre {
   background: none;
 }
 
+/* Beside others that show and hide something, only what is shown stands out. */
+.button-quiet[aria-pressed="false"]:not([data-hovered]) {
+  color: var(--color-text-muted);
+}
+
 .button-attention {
   border-color: var(--color-tone-attention-solid);
   background: var(--color-tone-attention-solid);

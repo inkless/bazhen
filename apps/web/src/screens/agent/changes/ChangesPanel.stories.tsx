@@ -22,6 +22,7 @@ function Panel({
         failure={null}
         isReading={false}
         onReload={nothing}
+        onHide={isTab ? undefined : () => undefined}
         onResize={isTab ? undefined : () => setFull((on) => !on)}
         {...over}
         isFull={isFull}
