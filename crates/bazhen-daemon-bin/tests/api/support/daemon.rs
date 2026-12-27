@@ -996,11 +996,7 @@ impl Daemon {
     /// prompt: a transcript on disk, named by a hook of that session, posted with the agent's
     /// token. Sent from outside the agent's terminal, it is no sign of life: see `running_program`.
     pub(crate) fn give_transcript(&self, agent: &str) -> Res<()> {
-        let session = self
-            .agent(agent)?
-            .and_then(|a| a.external_ref)
-            .ok_or_else(|| format!("{agent} has no session"))?
-            .id;
+        let session = self.session_of(agent)?;
         let transcript = self.home.join(format!("{session}.jsonl"));
         fs::write(
             &transcript,
@@ -1009,19 +1005,36 @@ impl Daemon {
                 serde_json::json!({ "type": "user", "sessionId": session })
             ),
         )?;
+        let payload = serde_json::json!({
+            "session_id": session,
+            "transcript_path": transcript,
+            "prompt": "",
+            "prompt_id": "p-1",
+        });
+        self.post_hook(agent, "UserPromptSubmit", &payload)
+    }
+
+    /// The id of the session the agent is bound to.
+    pub(crate) fn session_of(&self, agent: &str) -> Res<String> {
+        let session = self.agent(agent)?.and_then(|a| a.external_ref);
+        Ok(session.ok_or_else(|| format!("{agent} has no session"))?.id)
+    }
+
+    /// Posts a hook with the agent's token, from outside its terminal.
+    pub(crate) fn post_hook(
+        &self,
+        agent: &str,
+        event: &str,
+        payload: &serde_json::Value,
+    ) -> Res<()> {
         let pid = std::process::id();
         let body = serde_json::json!({
             "protocolVersion": HOOK_PROTOCOL_VERSION,
             "agentId": agent,
-            "event": "UserPromptSubmit",
+            "event": event,
             "pid": pid,
             "ppid": pid,
-            "payload": {
-                "session_id": session,
-                "transcript_path": transcript,
-                "prompt": "",
-                "prompt_id": "p-1",
-            },
+            "payload": payload,
         });
         let token = self.token_of(agent)?;
         let reply = http::request(

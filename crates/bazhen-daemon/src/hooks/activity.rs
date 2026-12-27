@@ -1,6 +1,6 @@
 //! What an agent is doing, from its own session and its subagents together.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap};
 
 use bazhen_harness::HarnessActivity;
 use bazhen_protocol::agents::ActivityValue;
@@ -21,16 +21,26 @@ pub(crate) enum Change {
     SubagentStopped(String),
 }
 
+/// What an agent is doing, and on whose word.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Doing {
+    /// Its hooks'.
+    Said(HarnessActivity),
+    /// The daemon's own, as it marked the agent when it started under it.
+    Kept(ActivityValue),
+}
+
 /// What each agent's own session last said it was doing, and each of its open subagents.
 #[derive(Debug, Default)]
 pub(crate) struct Tracker {
     main: HashMap<AgentId, HarnessActivity>,
     subagents: HashMap<AgentId, BTreeMap<String, HarnessActivity>>,
-    /// Agents the daemon started under, which a waiter can't vouch for: a waiter outlives the
-    /// restart by reporting again what it first did, a session's start or a turn's end from
-    /// before it, which says nothing of now. Until another of the agent's own hooks says what it
-    /// is doing, its waiters' word is passed over.
-    unvouched: HashSet<AgentId>,
+    /// Agents the daemon started under, each with what it was marked doing then, which a waiter
+    /// can't vouch for: a waiter outlives the restart by reporting again what it first did, a
+    /// session's start or a turn's end from before it, which says nothing of now. Until another
+    /// of the agent's own hooks says what it is doing, its mark stands and its waiters' word is
+    /// passed over.
+    kept: HashMap<AgentId, ActivityValue>,
 }
 
 impl Tracker {
@@ -44,13 +54,13 @@ impl Tracker {
         subagent: Option<&str>,
         waiter: bool,
         change: Change,
-    ) -> Option<HarnessActivity> {
-        if subagent.is_none() && self.unvouched.contains(agent) {
+    ) -> Option<Doing> {
+        if subagent.is_none() && self.kept.contains_key(agent) {
             if waiter {
                 return None;
             }
             if matches!(change, Change::Doing(_)) {
-                self.unvouched.remove(agent);
+                self.kept.remove(agent);
             }
         }
         let open = self.subagents.entry(agent.clone()).or_default();
@@ -76,13 +86,12 @@ impl Tracker {
         self.subagents.remove(agent);
     }
 
-    /// The daemon started with `agent` already running: what it and its subagents were doing
-    /// went with the last daemon, so a subagent's end leaves it unknown, never idle, until a hook
-    /// of its own session other than a waiter's says what it is doing.
-    pub(crate) fn restarted(&mut self, agent: &AgentId) {
-        self.unvouched.insert(agent.clone());
-        let unknown = doing(ActivityValue::Unknown, Some(RESTARTED));
-        self.main.insert(agent.clone(), unknown);
+    /// The daemon started with `agent` already running, and marked it `kept`: what it and its
+    /// subagents were doing went with the last daemon, so a subagent's end leaves it as marked
+    /// until a hook of its own session other than a waiter's says what it is doing.
+    pub(crate) fn restarted(&mut self, agent: &AgentId, kept: ActivityValue) {
+        self.replaced(agent);
+        self.kept.insert(agent.clone(), kept);
     }
 
     /// `agent`'s process was replaced, as a respawn or relaunch replaces it: nothing the last
@@ -90,25 +99,27 @@ impl Tracker {
     pub(crate) fn replaced(&mut self, agent: &AgentId) {
         self.main.remove(agent);
         self.subagents.remove(agent);
-        self.unvouched.remove(agent);
+        self.kept.remove(agent);
     }
 
     /// A request for approval anywhere holds the agent; else its own session working, else any
-    /// subagent working, else what its own session last said.
-    fn effective(&self, agent: &AgentId) -> Option<HarnessActivity> {
+    /// subagent working, else what its own session last said, else what a restart marked it.
+    fn effective(&self, agent: &AgentId) -> Option<Doing> {
         let main = self.main.get(agent);
         let open = self.subagents.get(agent);
         let asks = |d: &HarnessActivity| d.value == ActivityValue::NeedsApproval;
         if main.is_some_and(asks) || open.is_some_and(|open| open.values().any(asks)) {
-            return Some(doing(ActivityValue::NeedsApproval, None));
+            return Some(Doing::Said(doing(ActivityValue::NeedsApproval, None)));
         }
         if let Some(main) = main.filter(|d| d.value == ActivityValue::Working) {
-            return Some(main.clone());
+            return Some(Doing::Said(main.clone()));
         }
         if open.is_some_and(|open| !open.is_empty()) {
-            return Some(doing(ActivityValue::Working, Some(SUBAGENT_RUNNING)));
+            let running = doing(ActivityValue::Working, Some(SUBAGENT_RUNNING));
+            return Some(Doing::Said(running));
         }
-        main.cloned()
+        let kept = || self.kept.get(agent).copied().map(Doing::Kept);
+        main.cloned().map(Doing::Said).or_else(kept)
     }
 }
 
@@ -130,8 +141,12 @@ mod tests {
         AgentId::parse(AGENT).unwrap()
     }
 
-    fn value_of(doing: Option<HarnessActivity>) -> Option<(ActivityValue, Option<String>)> {
-        doing.map(|d| (d.value, d.detail))
+    /// What the agent is doing, one a restart marked with that as its detail.
+    fn value_of(doing: Option<Doing>) -> Option<(ActivityValue, Option<String>)> {
+        doing.map(|doing| match doing {
+            Doing::Said(said) => (said.value, said.detail),
+            Doing::Kept(value) => (value, Some(RESTARTED.to_owned())),
+        })
     }
 
     #[test]
@@ -219,7 +234,7 @@ mod tests {
     fn passes_over_a_waiters_word_on_an_agent_the_daemon_restarted_under_until_its_session_vouches()
     {
         let mut tracker = Tracker::default();
-        tracker.restarted(&agent());
+        tracker.restarted(&agent(), ActivityValue::Unknown);
         let idle = || Change::Doing(doing(ActivityValue::Idle, None));
         let working = || Change::Doing(doing(ActivityValue::Working, None));
         let mut observe = |subagent: Option<&str>, waiter, change| {
@@ -250,7 +265,7 @@ mod tests {
     #[test]
     fn passes_over_a_waiters_word_on_a_restarted_agent_whose_session_started_over() {
         let mut tracker = Tracker::default();
-        tracker.restarted(&agent());
+        tracker.restarted(&agent(), ActivityValue::Unknown);
         tracker.session_started(&agent());
         let idle = Change::Doing(doing(ActivityValue::Idle, None));
         assert_eq!(tracker.observe(&agent(), None, true, idle), None);
@@ -259,7 +274,7 @@ mod tests {
     #[test]
     fn reads_a_restarted_agent_working_while_a_subagent_runs_and_unknown_once_it_stops() {
         let mut tracker = Tracker::default();
-        tracker.restarted(&agent());
+        tracker.restarted(&agent(), ActivityValue::Unknown);
         let mut observe = |change| value_of(tracker.observe(&agent(), None, false, change));
         assert_eq!(
             [
@@ -276,7 +291,7 @@ mod tests {
     #[test]
     fn takes_a_waiters_word_on_a_replaced_agent_and_forgets_all_the_last_process_did() {
         let mut tracker = Tracker::default();
-        tracker.restarted(&agent());
+        tracker.restarted(&agent(), ActivityValue::Unknown);
         tracker.observe(
             &agent(),
             None,

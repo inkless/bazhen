@@ -361,6 +361,50 @@ fn marks_an_agent_idle_as_the_daemon_restarted_only_where_it_last_said_so_itself
     );
 }
 
+/// A subagent's hook in the agent's session.
+fn subagent_in(session: &str, event: &str) -> Value {
+    json!({ "hook_event_name": event, "session_id": session, "agent_id": "s-1" })
+}
+
+#[test]
+fn keeps_what_the_restart_marked_an_agent_through_a_subagents_end_and_a_second_restart() {
+    let after = |said: &[Value], events: &[&str]| {
+        let f = fixture();
+        let restart = || {
+            let harnesses = production_for_test();
+            runtime()
+                .block_on(f.shared.hooks.restarted(&f.shared.store, &harnesses))
+                .unwrap();
+            f.doing().pop()
+        };
+        for body in said {
+            let kind = body["hook_event_name"].as_str().unwrap();
+            f.hook(kind, body, its_tui());
+        }
+        restart();
+        for event in events {
+            f.hook(event, &subagent_in("session-1", event), its_tui());
+        }
+        (f.doing().pop(), restart())
+    };
+    let (working, ended) = (prompt("session-1"), stop_in("session-1"));
+    let idle = Some(json!(["idle", "heuristic", 1, RESTARTED]));
+    let unknown = Some(restart_mark());
+    let turn = [working.clone(), ended];
+    assert_eq!(
+        [
+            after(&turn, &["SubagentStop"]),
+            after(&turn, &["SubagentStart", "SubagentStop"]),
+            after(&[working], &["SubagentStart", "SubagentStop"]),
+        ],
+        [
+            (idle.clone(), idle.clone()),
+            (idle.clone(), idle),
+            (unknown.clone(), unknown),
+        ]
+    );
+}
+
 #[test]
 fn takes_a_waiters_word_again_once_the_agent_the_daemon_restarted_under_is_replaced() {
     let f = fixture();
