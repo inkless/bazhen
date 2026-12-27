@@ -200,6 +200,10 @@
   --diffs-bg-deletion-override: var(--color-changed-removed);
   --diffs-bg-addition-emphasis-override: var(--color-changed-added-words);
   --diffs-bg-deletion-emphasis-override: var(--color-changed-removed-words);
+  --diffs-bg-selection-override: var(--color-changed-picked);
+  --diffs-bg-context-override: var(--color-bg);
+  --diffs-bg-context-gutter-override: var(--color-bg);
+  --diffs-bg-selection-number-override: var(--color-changed-picked);
 
   flex: 1;
   min-inline-size: 0;
@@ -268,4 +272,81 @@
   color: var(--color-text-muted);
   font: var(--typography-body-sm);
   letter-spacing: var(--typography-body-sm-letter-spacing);
+}
+
+.changes-field,
+.changes-note {
+  box-sizing: border-box;
+  margin: var(--space-6) var(--space-12) var(--space-8);
+  border: var(--stroke-hairline) solid var(--color-border);
+  border-radius: var(--radius-s);
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+  font: var(--typography-body);
+  letter-spacing: var(--typography-body-letter-spacing);
+  white-space: normal;
+}
+
+.changes-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  padding: var(--space-10);
+}
+
+.changes-field-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-8);
+}
+
+.changes-note-said {
+  display: flex;
+  align-items: center;
+  padding: var(--space-4) var(--space-4) var(--space-4) var(--space-12);
+}
+
+.changes-note-text {
+  flex: 1;
+  min-inline-size: 0;
+  margin-inline-end: var(--space-8);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.changes-gone {
+  color: var(--color-text-muted);
+  font: var(--typography-body-sm);
+  letter-spacing: var(--typography-body-sm-letter-spacing);
+}
+
+.changes-note > .changes-gone {
+  padding: var(--space-8) var(--space-12) 0;
+}
+
+.changes-gone > pre {
+  margin: var(--space-4) 0;
+  font: var(--typography-code);
+  letter-spacing: var(--typography-code-letter-spacing);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.changes-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+  box-sizing: border-box;
+  min-block-size: 56px;
+  padding: var(--space-8) var(--space-12) var(--space-8) var(--space-16);
+  border-block-start: var(--stroke-hairline) solid var(--color-border);
+  background: var(--color-surface);
+  font: var(--typography-body);
+  letter-spacing: var(--typography-body-letter-spacing);
+}
+
+.changes-count {
+  white-space: nowrap;
 }

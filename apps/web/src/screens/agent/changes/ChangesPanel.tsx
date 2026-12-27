@@ -3,13 +3,24 @@ import { EmptyState } from "@bazhen/web-ui/EmptyState.tsx";
 import { ErrorState } from "@bazhen/web-ui/ErrorState.tsx";
 import { Landmark } from "@bazhen/web-ui/Landmark.tsx";
 import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
-import { lazy, type RefObject, Suspense, useMemo, useRef, useState } from "react";
+import { lazy, type RefObject, Suspense, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { PanelCorner } from "../../../shell/PanelCorner.tsx";
 import { AgentLabel } from "../../../subjects/agent-name.tsx";
 import type { AgentChangesResponse, ChangesState } from "../../../subjects/changes.ts";
-import type { ChangesCode as Lines, ChangesCodeHandle } from "./ChangesCode.tsx";
+import { useComments } from "../../../subjects/comments.ts";
+import type { ChangesCode as Lines, ChangesCodeHandle, ChangesCodeProps } from "./ChangesCode.tsx";
+import { CommentsBar } from "./Comments.tsx";
 import { FileCounts } from "./FileCounts.tsx";
-import { type FileRow, countsOf, failedIn, filesWord, rowsOf } from "./files.ts";
+import {
+  type FileAt,
+  type FileRow,
+  countsOf,
+  failedIn,
+  filesWord,
+  movedTo,
+  rowsOf,
+  unlisted,
+} from "./files.ts";
 import "./changes.css";
 
 /** What stands for the lines where the code that draws them couldn't be loaded. */
@@ -68,7 +79,11 @@ function FileList({
 }
 
 /** The changed files' lines, with a list of the files beside them where they have the room. */
-function ChangedFiles({ rows, isListed }: { rows: readonly FileRow[]; isListed: boolean }) {
+function ChangedFiles({
+  rows,
+  isListed,
+  ...comments
+}: Omit<ChangesCodeProps, "onRead" | "ref"> & { isListed: boolean }) {
   const code = useRef<ChangesCodeHandle>(null);
   const [read, setRead] = useState<string | null>(null);
   return (
@@ -81,7 +96,7 @@ function ChangedFiles({ rows, isListed }: { rows: readonly FileRow[]; isListed: 
           </div>
         }
       >
-        <ChangesCode rows={rows} onRead={isListed ? setRead : undefined} ref={code} />
+        <ChangesCode rows={rows} {...comments} onRead={isListed ? setRead : undefined} ref={code} />
       </Suspense>
     </div>
   );
@@ -105,6 +120,7 @@ function NoFiles({ data, agent }: { data: AgentChangesResponse; agent: string })
 }
 
 export type ChangesPanelProps = Pick<ChangesState, "data" | "failure" | "isReading"> & {
+  agentId: string;
   /** What the agent is called. */
   agent: string;
   /** It has the whole room, and so lists its files. */
@@ -117,8 +133,15 @@ export type ChangesPanelProps = Pick<ChangesState, "data" | "failure" | "isReadi
   ref?: RefObject<HTMLElement | null>;
 };
 
-/** What an agent changed in the code since its work began, committed or not, to be read. */
+/** The files with comments that `data` doesn't list: the same array for as long as they are. */
+function useKept(data: AgentChangesResponse | null, files: readonly FileAt[]): readonly FileAt[] {
+  const key = JSON.stringify(data === null ? [] : unlisted(data, files));
+  return useMemo((): FileAt[] => JSON.parse(key), [key]);
+}
+
+/** What an agent changed in the code since its work began, committed or not, to comment on. */
 export function ChangesPanel({
+  agentId,
   agent,
   data,
   failure,
@@ -129,9 +152,15 @@ export function ChangesPanel({
   onHide,
   ref,
 }: ChangesPanelProps) {
-  const rows = useMemo(() => (data === null ? [] : rowsOf(data)), [data]);
+  const { comments, draft, isKept, act } = useComments(agentId);
+  useLayoutEffect(() => {
+    if (data !== null) act.follow((at) => movedTo(data, at));
+  }, [data, act]);
+  const places = [...comments, ...(draft === null ? [] : [draft])].map(({ at }) => at);
+  const kept = useKept(data, places);
+  const rows = useMemo(() => (data === null ? [] : rowsOf(data, kept)), [data, kept]);
   const failed = data === null ? [] : failedIn(data);
-  const counts = countsOf(rows.map(({ file }) => file));
+  const counts = countsOf(data?.repositories.flatMap(({ files }) => files) ?? []);
   return (
     <Landmark
       as="section"
@@ -144,7 +173,7 @@ export function ChangesPanel({
       <div className="changes-head">
         {onResize !== undefined && <h2>Changes</h2>}
         <span className="changes-sum">
-          {rows.length > 0 && (
+          {counts.files > 0 && (
             <>
               {filesWord(counts.files)} <FileCounts {...counts} />
             </>
@@ -173,7 +202,14 @@ export function ChangesPanel({
       {data === null ? (
         failure === null && <Loading />
       ) : rows.length > 0 ? (
-        <ChangedFiles rows={rows} isListed={isFull && onResize !== undefined} />
+        <ChangedFiles
+          key={agentId}
+          rows={rows}
+          comments={comments}
+          draft={draft}
+          act={act}
+          isListed={isFull && onResize !== undefined}
+        />
       ) : (
         failed.length === 0 && (
           <div className="changes-said" data-empty>
@@ -181,6 +217,7 @@ export function ChangesPanel({
           </div>
         )
       )}
+      {(comments.length > 0 || !isKept) && <CommentsBar count={comments.length} isKept={isKept} />}
     </Landmark>
   );
 }

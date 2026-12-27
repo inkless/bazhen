@@ -1,4 +1,4 @@
-import type { ReactNode, Ref } from "react";
+import type { KeyboardEvent, ReactNode, Ref } from "react";
 import { Label, TextArea as AriaTextArea, TextField } from "react-aria-components";
 
 export interface TextAreaProps {
@@ -11,6 +11,7 @@ export interface TextAreaProps {
   maxLength?: number | undefined;
   /** Its words can be read and copied, not changed, as while they are being sent. */
   isReadOnly?: boolean;
+  onKeyDown?: ((event: KeyboardEvent<HTMLTextAreaElement>) => void) | undefined;
   ref?: Ref<HTMLTextAreaElement>;
 }
 
@@ -22,6 +23,7 @@ export function TextArea({
   rows = 3,
   maxLength,
   isReadOnly = false,
+  onKeyDown,
   ref,
 }: TextAreaProps) {
   return (
@@ -33,7 +35,12 @@ export function TextArea({
       {...(maxLength !== undefined && { maxLength })}
     >
       <Label className="text-area-label">{label}</Label>
-      <AriaTextArea ref={ref} className="text-area-input" rows={rows} />
+      <AriaTextArea
+        ref={ref}
+        className="text-area-input"
+        rows={rows}
+        {...(onKeyDown && { onKeyDown })}
+      />
     </TextField>
   );
 }
