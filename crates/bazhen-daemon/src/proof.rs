@@ -15,14 +15,11 @@ use serde::de::DeserializeOwned;
 /// The longest proof read; one of ours is under 600 bytes.
 pub const PROOF_MAX: usize = 2048;
 
-/// A P-256 public key, as an uncompressed point (SEC 1 §2.3.3): 4, then x and y.
-pub type PublicKey = [u8; 65];
-
 /// What a proof that holds says.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Proof {
-    /// The key that signed it.
-    pub key: PublicKey,
+    /// The key that signed it, a P-256 point, uncompressed (SEC 1 §2.3.3): 4, then x and y.
+    pub key: [u8; 65],
     /// The nonce it was made for. Whoever gave the nonce out says whether it still counts.
     pub nonce: String,
 }
@@ -123,7 +120,7 @@ fn part<T: DeserializeOwned>(text: &str, otherwise: Refused) -> Result<T, Refuse
     serde_json::from_value(json).map_err(|_| otherwise)
 }
 
-fn point(jwk: &Jwk) -> Result<PublicKey, Refused> {
+fn point(jwk: &Jwk) -> Result<[u8; 65], Refused> {
     let (x, y) = (decoded(&jwk.x)?, decoded(&jwk.y)?);
     if x.len() != 32 || y.len() != 32 {
         return Err(Refused::Malformed);

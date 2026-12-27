@@ -83,7 +83,7 @@ pub(crate) fn from_port_1000(router: axum::Router) -> axum::Router {
 }
 
 /// A public key of a device that never signs, another each time.
-pub(crate) fn a_key() -> bazhen_store::PublicKey {
+pub(crate) fn a_key() -> [u8; 65] {
     static MADE: AtomicU64 = AtomicU64::new(0);
     let mut key = [0; 65];
     let made = MADE.fetch_add(1, Ordering::Relaxed);

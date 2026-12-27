@@ -399,7 +399,7 @@ fn proven(
     headers: &HeaderMap,
     origin: &str,
     path: &str,
-) -> Result<proof::PublicKey, Box<Response>> {
+) -> Result<[u8; 65], Box<Response>> {
     if !shared.pairing.can_check {
         return Err(Box::new(too_old()));
     }

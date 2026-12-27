@@ -341,7 +341,7 @@ mod tests {
     use crate::{Dismissal, NewDevice, Viewer};
 
     /// A key of its own for each name.
-    fn key_of(name: &str) -> crate::PublicKey {
+    fn key_of(name: &str) -> [u8; 65] {
         std::array::from_fn(|at| name.bytes().cycle().nth(at).unwrap_or_default())
     }
 

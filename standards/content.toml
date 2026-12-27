@@ -6,6 +6,7 @@
 # A content field added to a listed type is still flagged, and an entry no flagged field matches
 # fails until it is taken out.
 [NOT_CONTENT]
+"crates/bazhen-store/src/devices.rs::NewDevice.public_key" = "a public key, which lets nobody in"
 "crates/bazhen-client/src/paths.rs::Paths.data" = "a directory's path"
 "crates/bazhen-daemon/src/channel/rpc.rs::Reply.to" = "a channel's sending half, whose Debug shows no value"
 "crates/bazhen-daemon/src/channel/rpc.rs::RequestId::Text.0" = "a JSON-RPC request's id"

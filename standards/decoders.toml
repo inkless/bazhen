@@ -238,6 +238,15 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 
 # The functions that take or read bytes and aren't decoders, each with why (FUZZED_DECODERS above).
 [NOT_DECODERS]
+"crates/bazhen-daemon/src/guard.rs::is_ours" = """\
+  reads one switch of this computer's kernel from /proc, only to tell a 1 from the rest; the \
+  address comes parsed"""
+"crates/bazhen-daemon/src/paired.rs::from_store" = """\
+  runs a query of the store it is given off the writer's thread, and reads no bytes"""
+"crates/bazhen-store/src/devices.rs::Reads::device_by_key" = """\
+  finds the row of a key proof::check read, which the proof target fuzzes: SQLite compares it whole"""
+"crates/bazhen-store/src/devices.rs::Store::pair_device" = """\
+  stores a key proof::check read, which the proof target fuzzes, and reads nothing of it"""
 "crates/bazhen-fs-trust/src/lib.rs::Writers::of_user" = """\
   parses /etc/passwd and /etc/group, through Writers::in_databases, for the user's login and the \
   name of the group of their gid: both files are root's, mode 644, and anyone who can write them \
@@ -2407,6 +2416,10 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 # a field another crate can read is listed here with why its bytes aren't from outside.
 
 [PUBLIC_BYTE_FIELDS]
+"crates/bazhen-daemon/src/proof.rs::Proof::key" = """\
+  a point proof::check read whole and checked a signature by, which the proof target fuzzes"""
+"crates/bazhen-store/src/devices.rs::NewDevice::public_key" = """\
+  the same point, as proof::check returned it, for a row of the store"""
 "crates/bazhen-runtime-holder/src/client.rs::HolderSnapshot::bytes" = """\
   VT a holder sent, which FrameDecoder::next_frame decoded and the proto crate's frame target \
   fuzzes, for a terminal to draw as it does HolderEvent::Data's"""

@@ -35,11 +35,11 @@ pub(crate) struct Passes(Arc<Mutex<InForce>>);
 
 #[derive(Default)]
 struct InForce {
-    /// What this daemon's nonces are told by, made as the first is asked for.
-    secret: Option<[u8; 32]>,
+    /// Makes the code this daemon's nonces are told by, of a secret drawn as the first is asked for.
+    codes: Option<Hmac<Sha256>>,
     /// The nonces used and not yet too old, each with when it is. None is kept before its use, so
     /// asking for many fills nothing.
-    used: HashMap<Vec<u8>, i64>,
+    used: HashMap<String, i64>,
     passes: HashMap<String, (Held, i64)>,
     /// The file each ticket opens.
     tickets: HashMap<String, (String, i64)>,
@@ -60,12 +60,6 @@ pub(crate) struct Held {
     pub(crate) origin: Option<String>,
 }
 
-fn code(secret: &[u8; 32], said: &[u8]) -> Hmac<Sha256> {
-    let mut code = Hmac::<Sha256>::new(secret);
-    code.update(said);
-    code
-}
-
 impl Passes {
     fn in_force(&self) -> MutexGuard<'_, InForce> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
@@ -80,14 +74,17 @@ impl Passes {
     /// A nonce for one proof. Not to be called where `proof::can_check` is false.
     pub(crate) fn nonce(&self, now: i64) -> io::Result<String> {
         let mut in_force = self.in_force();
-        let secret = match in_force.secret {
-            Some(secret) => secret,
-            None => *in_force.secret.insert(random_bytes()?),
+        let mut code = match &in_force.codes {
+            Some(codes) => codes.clone(),
+            None => in_force
+                .codes
+                .insert(Hmac::new(random_bytes::<32>()?))
+                .clone(),
         };
         let mut nonce = random_bytes::<UNIQUE>()?.to_vec();
         nonce.extend(now.to_be_bytes());
-        let code = code(&secret, &nonce).finish();
-        nonce.extend(code.as_ref());
+        code.update(&nonce);
+        nonce.extend(code.finish().as_ref());
         Ok(URL_SAFE_NO_PAD.encode(nonce))
     }
 
@@ -98,12 +95,14 @@ impl Passes {
             return false;
         };
         let mut in_force = self.in_force();
-        let (Some(secret), Some((said, told))) =
-            (in_force.secret, nonce.split_at_checked(UNIQUE + GIVEN))
-        else {
+        let (Some(mut code), Some((said, told))) = (
+            in_force.codes.clone(),
+            nonce.split_at_checked(UNIQUE + GIVEN),
+        ) else {
             return false;
         };
-        if code(&secret, said).verify(told).is_err() {
+        code.update(said);
+        if code.verify(told).is_err() {
             return false;
         }
         let Some(given) = said.last_chunk::<GIVEN>().copied().map(i64::from_be_bytes) else {
@@ -111,7 +110,9 @@ impl Passes {
         };
         let ends = given.saturating_add(NONCE_LIFETIME_MS);
         in_force.used.retain(|_, ends| now < *ends);
-        now < ends && in_force.used.insert(nonce, ends).is_none()
+        // Encoded anew, so one nonce has one text here however it was sent.
+        let used = URL_SAFE_NO_PAD.encode(&nonce);
+        now < ends && in_force.used.insert(used, ends).is_none()
     }
 
     /// A pass for `held`.

@@ -8,7 +8,6 @@ use graviola::signing::ecdsa::{P256, SigningKey};
 use serde_json::{Value, json};
 
 use super::Failed;
-use crate::proof::PublicKey;
 
 /// A browser's key.
 pub struct Browser(SigningKey<P256>);
@@ -35,7 +34,7 @@ impl Browser {
     }
 
     #[must_use]
-    pub fn public_key(&self) -> PublicKey {
+    pub fn public_key(&self) -> [u8; 65] {
         self.0.private_key.public_key_uncompressed()
     }
 

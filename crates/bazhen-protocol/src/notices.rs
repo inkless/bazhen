@@ -306,9 +306,16 @@ mod tests {
             pass: "s3cret".to_owned(),
             expires_in_ms: 600_000,
         };
-        hides_the_secret(&pass, &["600000"]);
-        let ticket = "s3cret".to_owned();
-        hides_the_secret(&FileTicketResponse { ticket }, &["FileTicketResponse"]);
+        let ticket = FileTicketResponse {
+            ticket: "s3cret".to_owned(),
+        };
+        assert_eq!(
+            [format!("{pass:?}"), format!("{ticket:?}")],
+            [
+                "PassResponse { expires_in_ms: 600000, .. }",
+                "FileTicketResponse { .. }"
+            ]
+        );
     }
 
     #[test]

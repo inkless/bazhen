@@ -17,9 +17,6 @@ pub const BROWSER_IDLE: Duration = Duration::from_hours(30 * 24);
 /// How stale a device's last use may get before a request records it.
 pub const TOUCH_EVERY: Duration = Duration::from_hours(1);
 
-/// A device's public key: a P-256 point, uncompressed.
-pub type PublicKey = [u8; 65];
-
 /// The id of the desktop app on this computer: always the one device.
 const DESKTOP: &str = "dev_00000000000070008000000000000000";
 const DESKTOP_NAME: &str = "Desktop app";
@@ -33,7 +30,8 @@ pub fn is_desktop(id: &str) -> bool {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NewDevice {
     pub name: String,
-    pub public_key: PublicKey,
+    /// A P-256 point, uncompressed.
+    pub public_key: [u8; 65],
     /// The allowed origin it paired from.
     pub origin: String,
     /// Paired by a caller seen on this computer, and so counting only from there.
@@ -359,7 +357,7 @@ impl Reads<'_> {
     /// # Errors
     ///
     /// `SQLite`'s, or a stored id or time that isn't one.
-    pub fn device_by_key(self, key: &PublicKey) -> rusqlite::Result<Option<DeviceRow>> {
+    pub fn device_by_key(self, key: &[u8; 65]) -> rusqlite::Result<Option<DeviceRow>> {
         self.device_where("public_key = ?", &key[..])
     }
 
