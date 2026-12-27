@@ -281,7 +281,8 @@ pub enum Observed {
         use_id: String,
         sent: SentMessage,
     },
-    /// A message the harness took into a turn, under the session it was taken on.
+    /// A message the harness has, which its agent will read: a server's, under the session it was
+    /// taken on, or a hook's, from the agent's own session.
     MailTaken {
         message_id: String,
     },

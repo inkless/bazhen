@@ -2,6 +2,7 @@
 //! (`bazhen opencode`, bazhen-opencode), which makes or opens the session, runs opencode's screen on
 //! it, and reports as a hook does. This says what the starter is to do, and reads its reports.
 
+mod mail;
 mod models;
 mod rules;
 #[cfg(test)]
@@ -20,7 +21,7 @@ use crate::{
     Gate, Harness, HarnessActivity, HarnessDeps, HarnessDoctor, Held, HookOutput, IngestContext,
     Ingested, Keyed, LaunchError, LaunchRequest, LaunchSpec, Listen, MailRefusal, Model, Observed,
     Origin, Outgoing, PastSession, Pending, PushPort, Pushed, ReadySource, Reply, Report,
-    Resolution, RunPort, Session, SessionRef, own_program,
+    Resolution, RunPort, Session, SessionRef, Waiting, own_program,
 };
 
 /// What an agent on opencode is told beside its instructions.
@@ -187,7 +188,7 @@ impl Harness for Opencode {
 
     fn capabilities(&self) -> Capabilities {
         Capabilities {
-            delivery: Delivery::None,
+            delivery: Delivery::Pull,
             approvals: false,
             activity: ActivitySource::Hooks,
             ready: ReadySource::Hooks,
@@ -273,14 +274,18 @@ impl Harness for Opencode {
         let (observed, reply, reply_gate) = match event {
             "SessionStart" => {
                 let sign = ReadySign::OpencodeStarter;
-                (vec![Observed::Ready { sign }], Reply::Quiet, Gate::None)
+                let started = Observed::SessionStarted { compacted: false };
+                let facts = vec![Observed::Ready { sign }, started];
+                (facts, Reply::Quiet, Gate::Owner)
             }
             // A person may go over to another session on opencode's screen.
             "State" => {
                 let moved = context.session.is_some_and(|bound| *bound != session);
                 let started = moved.then_some(Observed::SessionStarted { compacted: false });
                 let doing = Observed::Activity(doing(&said));
-                let facts = started.into_iter().chain([doing]).collect();
+                // A message is delivered once the work it began is known.
+                let facts = started.into_iter().chain([doing]);
+                let facts = facts.chain(mail::taken(&said)).collect();
                 (facts, Reply::Now(taken()), Gate::Owner)
             }
             "wait" => (Vec::new(), Reply::Hold(Held::Waiter), Gate::Owner),
@@ -299,8 +304,8 @@ impl Harness for Opencode {
         }
     }
 
-    fn listening(&self, _agent: &Listen) -> bool {
-        false
+    fn listening(&self, agent: &Listen) -> bool {
+        agent.hooks == Waiting::Waiter
     }
 
     fn not_ready_hint(&self) -> Option<&'static str> {
@@ -308,9 +313,7 @@ impl Harness for Opencode {
     }
 
     fn accepts_mail(&self, _agent: &AgentRef<'_>) -> Result<(), MailRefusal> {
-        Err(MailRefusal {
-            reason: "Bazhen can't send messages to opencode agents yet".to_owned(),
-        })
+        Ok(())
     }
 
     fn push<'a>(
@@ -321,8 +324,12 @@ impl Harness for Opencode {
         now(Pushed::NotNow)
     }
 
-    fn answer(&self, _to: &Pending<'_>, _with: Resolution<'_>) -> Answer {
-        Answer::Unavailable
+    fn answer(&self, to: &Pending<'_>, with: Resolution<'_>) -> Answer {
+        match (to, with) {
+            (Pending::Waiter, Resolution::Mail(queued)) => Answer::Hook(mail::prompts(queued)),
+            (Pending::ServerRequest { .. }, _) => Answer::Unavailable,
+            _ => Answer::Hook(HookOutput::quiet()),
+        }
     }
 
     fn session(&self) -> Option<Box<dyn Session>> {

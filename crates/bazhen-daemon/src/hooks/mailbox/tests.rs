@@ -23,7 +23,7 @@ use crate::callers::Caller;
 use crate::config::RemindAt;
 use crate::routes::{PathId, Stop};
 use crate::terminals::fake::Fake;
-use crate::testing::stub_harness::production_for_test;
+use crate::testing::stub_harness::{production_for_test, production_with_cli_for_test};
 use crate::testing::{TempDir, paused, runtime};
 use crate::tokens::AgentTokens;
 use crate::writer::Thread;
@@ -70,6 +70,27 @@ fn fixture(deadlines: Deadlines) -> Fixture {
 }
 
 fn fixture_on(deadlines: Deadlines, runtime: tokio::runtime::Runtime) -> Fixture {
+    fixture_of(
+        HarnessId::ClaudeCode,
+        production_for_test(),
+        deadlines,
+        runtime,
+    )
+}
+
+/// The same with an opencode agent, on the session `ses_session-1`, whose starter says itself what
+/// opencode took.
+fn taking(deadlines: Deadlines) -> Fixture {
+    let harnesses = production_with_cli_for_test();
+    fixture_of(HarnessId::Opencode, harnesses, deadlines, runtime())
+}
+
+fn fixture_of(
+    harness: HarnessId,
+    harnesses: bazhen_harness::Harnesses,
+    deadlines: Deadlines,
+    runtime: tokio::runtime::Runtime,
+) -> Fixture {
     let dir = TempDir::new("mailbox");
     let path = dir.path().join("bazhen.db");
     let (store, thread) =
@@ -95,7 +116,7 @@ fn fixture_on(deadlines: Deadlines, runtime: tokio::runtime::Runtime) -> Fixture
         told: crate::testing::told(),
         folders: crate::layer::Folders::default(),
         places: crate::layer::Places::default(),
-        harnesses: Arc::new(production_for_test()),
+        harnesses: Arc::new(harnesses),
         worktrees: crate::worktrees::Worktrees::for_test(&home.to_string_lossy()),
         live: crate::in_force::Live::default(),
         hook_built: true,
@@ -108,22 +129,7 @@ fn fixture_on(deadlines: Deadlines, runtime: tokio::runtime::Runtime) -> Fixture
         on_close: crate::layer::OnCloses::default(),
     }));
     let launched = runtime
-        .block_on(agents.launch(&LaunchAgentRequest {
-            idempotency_key: "launch-1".to_owned(),
-            harness: HarnessId::ClaudeCode,
-            cwd: "~/repo".to_owned(),
-            project: None,
-            cols: None,
-            rows: None,
-            name: None,
-            compact_window_tokens: None,
-            model: None,
-            permission_mode: None,
-            session: None,
-            instructions: None,
-            launcher: None,
-            launcher_digest: None,
-        }))
+        .block_on(agents.launch(&asked("launch-1", harness)))
         .unwrap();
     let mut shared = Shared::new(&"f".repeat(64), Stop::default(), store).with_agents(agents);
     shared.hooks = hooks;
@@ -134,6 +140,25 @@ fn fixture_on(deadlines: Deadlines, runtime: tokio::runtime::Runtime) -> Fixture
         runtime,
         dir,
         thread: Some(thread),
+    }
+}
+
+fn asked(key: &str, harness: HarnessId) -> LaunchAgentRequest {
+    LaunchAgentRequest {
+        idempotency_key: key.to_owned(),
+        harness,
+        cwd: "~/repo".to_owned(),
+        project: None,
+        cols: None,
+        rows: None,
+        name: None,
+        compact_window_tokens: None,
+        model: None,
+        permission_mode: None,
+        session: None,
+        instructions: None,
+        launcher: None,
+        launcher_digest: None,
     }
 }
 
@@ -1303,4 +1328,116 @@ fn nudges_the_views_as_a_turn_starts_or_ends_and_not_for_one_already_so() {
     mailbox.clear_turn(&agent);
     seen.push(nudge.was_nudged());
     assert_eq!(seen, [false, true, false, true, false]);
+}
+
+/// A report of an opencode agent's starter: the agent is at work, and has the messages `ids`.
+fn messages_taken(session: &str, ids: &[&str]) -> Value {
+    json!({ "session_id": session, "active": [session], "messages": ids })
+}
+
+#[test]
+fn delivers_what_a_hook_says_its_harness_took_acked_or_not_and_once() {
+    for acked in [true, false] {
+        let f = taking(long());
+        let held = f.hold(&json!({ "session_id": "ses_session-1" }));
+        let id = f.send("hello");
+        let handed = f.answered(held).unwrap();
+        if acked {
+            f.ack(&handed.offered);
+        }
+        f.post("State", &messages_taken("ses_session-1", &[&id]));
+        f.post("State", &messages_taken("ses_session-1", &[&id]));
+        f.ack(&handed.offered);
+        assert_eq!(
+            f.steps(),
+            ["queued", "offered", "emitted", "delivered"],
+            "acked: {acked}"
+        );
+    }
+}
+
+#[test]
+fn delivers_nothing_for_an_id_the_agent_was_never_sent() {
+    let f = taking(long());
+    let held = f.hold(&json!({ "session_id": "ses_session-1" }));
+    f.send("hello");
+    f.answered(held).unwrap();
+    let unsent = "msg_01900000000070008000000000000009";
+    let said = messages_taken("ses_session-1", &[unsent, "", "x"]);
+    let answer = f.post("State", &said).stdout;
+    assert!(!answer.is_empty(), "the starter would say it again");
+    assert_eq!(f.steps(), ["queued", "offered"]);
+}
+
+#[test]
+fn delivers_what_an_agent_took_as_it_went_over_to_another_session() {
+    let f = taking(long());
+    let held = f.hold(&json!({ "session_id": "ses_session-1" }));
+    let id = f.send("hello");
+    f.answered(held).unwrap();
+    f.post("State", &messages_taken("ses_other", &[&id]));
+    assert_eq!(f.steps(), ["queued", "offered", "requeued", "delivered"]);
+}
+
+#[test]
+fn records_the_work_a_message_began_before_its_delivery_and_the_end_of_it_after() {
+    let f = taking(long());
+    let held = f.hold(&json!({ "session_id": "ses_session-1" }));
+    let id = f.send("hello");
+    f.answered(held).unwrap();
+    f.post("State", &messages_taken("ses_session-1", &[&id]));
+    let over = json!({ "session_id": "ses_session-1", "active": [] });
+    f.post("State", &over);
+    let reader = f.shared.store.reader().unwrap();
+    let events = reader.reads().events(0, 1000).unwrap();
+    let said = events.iter().filter_map(|e| match e.kind.as_str() {
+        "mailbox.delivered" => Some(json!("delivered")),
+        "agent.activity" => {
+            let doing: Value = serde_json::from_str(&e.payload).unwrap();
+            Some(doing["value"].clone())
+        }
+        _ => None,
+    });
+    let said: Vec<_> = said.collect();
+    assert_eq!(said, ["working", "delivered", "idle"]);
+}
+
+#[test]
+fn delivers_no_other_agents_message_on_an_agents_word() {
+    let mut f = taking(long());
+    let held = f.hold(&json!({ "session_id": "ses_session-1" }));
+    let its = f.send("for it");
+    f.answered(held).unwrap();
+    let agents = f.shared.agents.clone().unwrap();
+    let other = asked("launch-2", HarnessId::ClaudeCode);
+    let other = f.runtime.block_on(agents.launch(&other)).unwrap().agent_id;
+    let own = std::mem::replace(&mut f.agent, other.clone());
+    let others = f.send("for the other");
+    f.agent = own;
+    // The fake gives both terminals one pid, which would leave whose report it is in doubt.
+    let close = write(&f.shared.store, move |w| {
+        let close = "UPDATE terminals SET state = 'closed' WHERE agent_session_id = ?";
+        Ok(w.connection().execute(close, [other.as_str()])?)
+    });
+    assert_eq!(f.runtime.block_on(close), Ok(1));
+    f.post("State", &messages_taken("ses_session-1", &[&others, &its]));
+    let steps = ["queued", "offered", "queued", "emitted", "delivered"];
+    assert_eq!(f.steps(), steps);
+}
+
+#[test]
+fn offers_a_requeued_message_to_nobody_once_its_harness_says_it_has_it() {
+    let f = taking(Deadlines {
+        ack: SHORT,
+        ..long()
+    });
+    let wait = json!({ "session_id": "ses_session-1" });
+    let held = f.hold(&wait);
+    let id = f.send("hello");
+    f.answered(held).unwrap();
+    assert!(f.until(|| f.steps().len() == 3), "{:?}", f.steps());
+    f.post("State", &messages_taken("ses_session-1", &[&id]));
+    let next = f.hold(&wait);
+    assert!(!next.is_finished(), "the next wait was answered");
+    assert_eq!(f.steps(), ["queued", "offered", "requeued", "delivered"]);
 }

@@ -1090,19 +1090,10 @@ impl Hooks {
                     }
                     continue;
                 }
-                Observed::PromptStarted { prompt_id, carries } => {
-                    let prompt = prompt_id.as_deref();
-                    let mailbox = &self.mailbox;
-                    mailbox
-                        .prompt_started(shared, agent, prompt, carries)
-                        .await?;
-                    continue;
-                }
-                Observed::TurnEnded { prompt_id } => {
-                    let prompt = prompt_id.as_deref();
-                    self.mailbox
-                        .turn_ended(shared, agent, prompt, false)
-                        .await?;
+                Observed::PromptStarted { .. }
+                | Observed::TurnEnded { .. }
+                | Observed::MailTaken { .. } => {
+                    self.mail_read(shared, agent, &keyed.fact).await?;
                     continue;
                 }
                 Observed::TurnStarted => {
@@ -1141,6 +1132,29 @@ impl Hooks {
             self.doing(shared, agent, doing).await?;
         }
         Ok(asked)
+    }
+
+    /// Applies a fact that says which of `agent`'s mail it read: a prompt that carries some, the end
+    /// of a turn that did, or a message its harness has.
+    async fn mail_read(
+        &self,
+        shared: &Shared,
+        agent: &AgentId,
+        fact: &Observed,
+    ) -> Result<(), String> {
+        let mailbox = &self.mailbox;
+        match fact {
+            Observed::PromptStarted { prompt_id, carries } => {
+                let prompt = prompt_id.as_deref();
+                mailbox.prompt_started(shared, agent, prompt, carries).await
+            }
+            Observed::TurnEnded { prompt_id } => {
+                let prompt = prompt_id.as_deref();
+                mailbox.turn_ended(shared, agent, prompt, false).await
+            }
+            Observed::MailTaken { message_id } => mailbox.taken(shared, agent, message_id).await,
+            _ => Ok(()),
+        }
     }
 
     /// Records what the agent is now doing: as its harness's word, `limited` where its account's

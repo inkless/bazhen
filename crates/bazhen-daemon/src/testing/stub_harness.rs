@@ -254,6 +254,15 @@ pub(crate) fn production_for_test() -> Harnesses {
     bazhen_harness::production(deps_for_test())
 }
 
+/// The same, with a `bazhen` beside the daemon for a harness to run.
+#[cfg(test)]
+pub(crate) fn production_with_cli_for_test() -> Harnesses {
+    bazhen_harness::production(bazhen_harness::HarnessDeps {
+        agent_cli: Some("/opt/bazhen".to_owned()),
+        ..deps_for_test()
+    })
+}
+
 /// Codex on the server a launcher's command starts, over the same world, for the launcher `name`.
 #[cfg(test)]
 pub(crate) fn codex_through_for_test(name: &str) -> Box<dyn Harness> {

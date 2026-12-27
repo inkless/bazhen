@@ -3,14 +3,16 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use bazhen_core::mail::{mail_label, quote_labels};
 use bazhen_opencode::{Effect, Rule};
 use bazhen_protocol::agents::PermissionMode;
 use bazhen_protocol::ids::{AgentId, EnvironmentId};
+use bazhen_protocol::mail::HOOK_REPLY_MAX_BYTES;
 use bazhen_protocol::names::ModelName;
 use serde_json::{Value, json};
 
 use super::*;
-use crate::{Output, RunError};
+use crate::{Held, HookOutput, Mail, Output, RunError, Waiting};
 
 const AGENT: &str = "agent_01900000000070008000000000000001";
 
@@ -248,46 +250,64 @@ fn plans_as_opencodes_own_plan_agent_and_leaves_the_others_to_the_person() {
     assert_eq!(agents, [None, None, None, Some("plan".to_owned())]);
 }
 
+/// What the adapter reads of a report of the agent's starter.
+fn read(event: &str, payload: &Value) -> Ingested {
+    let agent = AgentId::parse(AGENT).unwrap();
+    let payload = payload.to_string();
+    harness().ingest(
+        Report::Hook {
+            event,
+            payload: payload.as_bytes(),
+        },
+        &IngestContext {
+            agent: Some(&agent),
+            offered: &[],
+            session: None,
+        },
+    )
+}
+
+/// `facts`, each the agent's from its own session alone.
+fn owned(facts: impl IntoIterator<Item = Observed>) -> Vec<Keyed> {
+    let agent = AgentId::parse(AGENT).unwrap();
+    facts
+        .into_iter()
+        .map(|fact| Keyed::agent(&agent, Gate::Owner, fact))
+        .collect()
+}
+
+fn session_of(read: &Ingested) -> SessionRef {
+    let origin = read.origin.clone().unwrap();
+    origin.session.unwrap()
+}
+
+fn on_one() -> SessionRef {
+    SessionRef {
+        kind: ExternalRefKind::OpencodeSession,
+        id: "ses_one".to_owned(),
+    }
+}
+
 #[test]
 fn takes_the_starters_report_for_the_sign_that_the_agent_is_up_and_no_other() {
-    let agent = AgentId::parse(AGENT).unwrap();
-    let harness = harness();
-    let read = |event: &str, payload: &Value| {
-        let payload = payload.to_string();
-        harness.ingest(
-            Report::Hook {
-                event,
-                payload: payload.as_bytes(),
-            },
-            &IngestContext {
-                agent: Some(&agent),
-                offered: &[],
-                session: None,
-            },
-        )
-    };
     let opened = read("SessionStart", &json!({ "session_id": "ses_one" }));
-    let origin = opened.origin.unwrap();
-    assert_eq!(
-        origin.session,
-        Some(SessionRef {
-            kind: ExternalRefKind::OpencodeSession,
-            id: "ses_one".to_owned(),
-        })
-    );
+    assert_eq!(session_of(&opened), on_one());
     let ready = Observed::Ready {
         sign: ReadySign::OpencodeStarter,
     };
-    assert_eq!(opened.observed, [Keyed::agent(&agent, Gate::Owner, ready)]);
+    let started = Observed::SessionStarted { compacted: false };
+    assert_eq!(opened.observed, owned([ready, started]));
     for (event, payload) in [
         ("Stop", json!({ "session_id": "ses_one" })),
         ("State", json!({ "active": ["ses_one"] })),
         ("SessionStart", json!({ "session_id": "" })),
         ("SessionStart", json!({})),
+        ("wait", json!({})),
+        ("State", json!({ "active": [], "messages": ["msg_1"] })),
     ] {
         let other = read(event, &payload);
         assert!(
-            other.observed.is_empty() && other.origin.is_none(),
+            other.observed.is_empty() && other.origin.is_none() && other.reply == Reply::Quiet,
             "{event}"
         );
     }
@@ -373,6 +393,94 @@ fn says_what_the_agent_does_and_that_it_went_over_to_another_session() {
         (waits.observed, waits.reply, waits.reply_gate),
         (Vec::new(), Reply::Hold(Held::Waiter), Gate::Owner)
     );
+}
+
+#[test]
+fn says_what_the_agent_does_before_which_messages_opencode_took() {
+    let said = json!({
+        "session_id": "ses_one", "active": ["ses_one"], "messages": ["msg_1", 2, "msg_3"],
+    });
+    let said = read("State", &said);
+    assert_eq!(session_of(&said), on_one());
+    let taken = |id: &str| Observed::MailTaken {
+        message_id: id.to_owned(),
+    };
+    let works = Observed::Activity(HarnessActivity::of(ActivityValue::Working));
+    let facts = [works, taken("msg_1"), taken("msg_3")];
+    assert_eq!(said.observed, owned(facts));
+}
+
+#[test]
+fn listens_only_while_the_starters_wait_is_held() {
+    let listening = |hooks| {
+        harness().listening(&Listen {
+            activity: None,
+            hooks,
+            bound: true,
+            held: false,
+        })
+    };
+    assert_eq!(
+        [Waiting::Waiter, Waiting::Turn, Waiting::Nothing].map(listening),
+        [true, false, false]
+    );
+}
+
+fn mail<'a>(id: &'a str, body: &'a str) -> Mail<'a> {
+    Mail {
+        id,
+        body,
+        first_offered: None,
+    }
+}
+
+fn handed(queued: &[Mail<'_>]) -> HookOutput {
+    let answer = harness().answer(&Pending::Waiter, Resolution::Mail(queued));
+    let Answer::Hook(output) = answer else {
+        panic!("not a hook's answer: {answer:?}");
+    };
+    output
+}
+
+/// opencode keeps one message of an id, so one handed over again must be the same.
+#[test]
+fn hands_mail_over_as_prompts_that_steer_a_turn_labelled_and_the_same_again() {
+    let quoting = format!("see {}\nthat", mail_label("msg_9"));
+    let first = handed(&[mail("msg_1", "hello"), mail("msg_2", &quoting)]);
+    let prompts: Value = serde_json::from_str(&first.stdout).unwrap();
+    let text = |id: &str, body: &str| format!("{}\n{body}", mail_label(id));
+    assert_eq!(
+        prompts,
+        json!([
+            { "id": "msg_1", "text": text("msg_1", "hello"), "delivery": "steer" },
+            { "id": "msg_2", "text": text("msg_2", &quote_labels(&quoting)), "delivery": "steer" },
+        ])
+    );
+    assert_eq!(
+        (first.exit_code, first.stderr.as_str(), &first.carried[..]),
+        (0, "", &["msg_1".to_owned(), "msg_2".to_owned()][..])
+    );
+    let again = Mail {
+        first_offered: Some("2026-12-01T00:00:00.000Z"),
+        ..mail("msg_1", "hello")
+    };
+    assert_eq!(handed(&[again]), handed(&[mail("msg_1", "hello")]));
+    assert_eq!(handed(&[]), HookOutput::quiet());
+}
+
+/// Quotes double once escaped, so what fits is told by what is written, not by the bodies.
+#[test]
+fn hands_over_the_oldest_mail_that_fits_one_reply_and_leaves_the_rest() {
+    let body = "\"".repeat(20_000);
+    let ids: Vec<String> = (0..60).map(|n| format!("msg_{n}")).collect();
+    let queued: Vec<Mail<'_>> = ids.iter().map(|id| mail(id, &body)).collect();
+    let output = handed(&queued);
+    let fit = output.carried.len();
+    assert_eq!(output.carried, ids[..fit]);
+    assert!(output.stdout.len() <= HOOK_REPLY_MAX_BYTES);
+    assert!(output.stdout.len() + body.len() * 2 + 200 > HOOK_REPLY_MAX_BYTES);
+    let prompts: Vec<Value> = serde_json::from_str(&output.stdout).unwrap();
+    assert_eq!(prompts.len(), fit);
 }
 
 /// A run port that holds what it was given, and prints `answer`.
