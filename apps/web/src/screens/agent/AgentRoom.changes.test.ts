@@ -13,6 +13,7 @@ import { mounted } from "../needs-you/needs.fixture.ts";
 import { AgentRoom, type AgentRoomProps } from "./AgentRoom.tsx";
 import { NOW, agentBody, wireCard, wireId, wireShell } from "./agent.fixture.ts";
 import { LARK, changesOf } from "./changes/changes.fixture.ts";
+import { linesAt } from "./changes/comments.fixture.ts";
 import { UNSERVED } from "./dock.fixture.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -97,13 +98,18 @@ function room(width: number, size: AgentRoomProps["size"] = "large") {
       createElement(AppKeysProvider, { served: SERVED }, placed(size)),
     ),
   );
-  const card = wireCard({ state: "starting", terminalId: null });
+  const card = wireCard({ state: "starting", terminalId: null, harness: "codex" });
   act(() =>
     page.fake.view(1, agentBody({ card, shells: [1, 2].map((n) => wireShell(n, null, UNSERVED)) })),
   );
   setWidth(width);
-  return () => page.fake.sent.filter((sent) => sent.type === "get").length;
+  return {
+    stores: page.fake.stores,
+    reads: () => page.fake.sent.filter((sent) => sent.type === "get").length,
+  };
 }
+
+const FIRST_LINE = linesAt(LARK, "docs/merging.md", 0);
 
 const WIDE = 1200;
 const NARROW = 700;
@@ -119,6 +125,13 @@ const typeIn = (region: string) => {
   input.focus();
   return input;
 };
+
+/** Leaves a comment on the first line that changed. */
+function comment(comments: ReturnType<typeof room>["stores"]["comments"]) {
+  comments.open(AGENT, FIRST_LINE);
+  comments.write(AGENT, "Why?");
+  comments.add(AGENT);
+}
 
 const hasDock = () => document.querySelector(".dock") !== null;
 const panel = () => document.querySelector<HTMLElement>(".changes");
@@ -177,7 +190,7 @@ describe("AgentRoom's changes", () => {
   });
 
   it("count the files on their button once they are read, and not before they are shown", async () => {
-    const reads = room(WIDE);
+    const { reads } = room(WIDE);
     const before = reads();
     await press("Changes");
     const button = document.querySelector(".terminal-head [aria-pressed]");
@@ -328,6 +341,28 @@ describe("AgentRoom's changes", () => {
     const seen = [picked(), panel() !== null];
     await pick(2);
     expect([names, seen, picked(), panel()]).toEqual([4, [1, true], 2, null]);
+  });
+
+  it.each([
+    ["in its place", NARROW, false],
+    ["beside it", WIDE, true],
+  ])("bring the agent's terminal forward as comments are sent %s", async (_, width, stays) => {
+    const { comments } = room(width).stores;
+    await press("Changes");
+    act(() => comment(comments));
+    await press("Send to", ".changes-bar");
+    expect(panel() !== null).toBe(stays);
+  });
+
+  it("bring the agent's own tab forward as comments are sent, and not the shell's last shown", async () => {
+    const { comments } = room(390, "compact").stores;
+    await pick(2);
+    const shell = picked();
+    await pick(1);
+    const changes = picked();
+    act(() => comment(comments));
+    await press("Send to", ".changes-bar");
+    expect([shell, changes, picked(), panel()]).toEqual([2, 1, 0, null]);
   });
 
   it("have no other size as a compact window's tab", async () => {

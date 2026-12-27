@@ -163,6 +163,12 @@ function openView(
 }
 
 const pools = new WeakMap<StreamEnv, Recent<Held>>();
+/** The views on the page, by their terminals' ids. */
+const onPage = new WeakMap<StreamEnv, Map<string, TerminalView>>();
+
+/** The session of the terminal of `terminalId` where it is on the page and has one. */
+export const shownSession = (env: StreamEnv, terminalId: string): Session | null =>
+  onPage.get(env)?.get(terminalId)?.session() ?? null;
 
 /**
  * Shows a terminal in `parent`: the view it was last shown in if that is still held, or a new one.
@@ -182,10 +188,14 @@ export function showTerminal(
     recent.take(key) ?? openView(env, { terminalId, look, guardsClose }, () => recent.drop(key));
   view.look(look);
   view.show(parent);
+  const here = onPage.get(env) ?? new Map<string, TerminalView>();
+  onPage.set(env, here);
+  here.set(terminalId, view);
   return {
     ...view,
     hide() {
       view.hide();
+      if (here.get(terminalId) === view) here.delete(terminalId);
       recent.keep(key, view);
       // Not yet: React may be mounting the same terminal again, as StrictMode does at once.
       queueMicrotask(() => {

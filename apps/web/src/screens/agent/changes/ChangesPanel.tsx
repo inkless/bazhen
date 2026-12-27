@@ -30,6 +30,7 @@ import {
   rowsOf,
   unlisted,
 } from "./files.ts";
+import { type SentTo, useSending } from "./sending.ts";
 import "./changes.css";
 
 /** What stands for the lines where the code that draws them couldn't be loaded. */
@@ -128,23 +129,21 @@ function NoFiles({ data, agent }: { data: AgentChangesResponse; agent: string })
   );
 }
 
-export type ChangesPanelProps = Pick<ChangesState, "data" | "failure" | "isReading"> & {
-  agentId: string;
-  /** What the agent is called. */
-  agent: string;
-  /** It has the whole room, and so lists its files. */
-  isFull: boolean;
-  onReload: () => void;
-  /** Whether it has room beside the terminal; without it, it has the whole room and no other size. */
-  hasRoom?: boolean;
-  /** What resizes it, where it is beside the terminal. */
-  edge?: ReactNode;
-  /** Gives it the whole room, or gives it its own size back; left out where it has one size. */
-  onResize?: (() => void) | undefined;
-  /** Puts it away; left out where it is a tab. */
-  onHide?: (() => void) | undefined;
-  ref?: RefObject<HTMLElement | null>;
-};
+export type ChangesPanelProps = Pick<ChangesState, "data" | "failure" | "isReading"> &
+  SentTo & {
+    /** It has the whole room, and so lists its files. */
+    isFull: boolean;
+    onReload: () => void;
+    /** Whether it has room beside the terminal; without it, it has the whole room and no other size. */
+    hasRoom?: boolean;
+    /** What resizes it, where it is beside the terminal. */
+    edge?: ReactNode;
+    /** Gives it the whole room, or gives it its own size back; left out where it has one size. */
+    onResize?: (() => void) | undefined;
+    /** Puts it away; left out where it is a tab. */
+    onHide?: (() => void) | undefined;
+    ref?: RefObject<HTMLElement | null>;
+  };
 
 /** The files with comments that `data` doesn't list: the same array for as long as they are. */
 function useKept(data: AgentChangesResponse | null, files: readonly FileAt[]): readonly FileAt[] {
@@ -156,6 +155,8 @@ function useKept(data: AgentChangesResponse | null, files: readonly FileAt[]): r
 export function ChangesPanel({
   agentId,
   agent,
+  terminalId,
+  onTerminal,
   data,
   failure,
   isReading,
@@ -168,6 +169,11 @@ export function ChangesPanel({
   ref,
 }: ChangesPanelProps) {
   const { comments, draft, isKept, act } = useComments(agentId);
+  const sending = useSending(
+    { agentId, agent, terminalId, onTerminal },
+    { comments, draft, data },
+    act,
+  );
   useLayoutEffect(() => {
     if (data !== null) act.follow((at) => movedTo(data, at));
   }, [data, act]);
@@ -231,11 +237,13 @@ export function ChangesPanel({
       ) : (
         failed.length === 0 && (
           <div className="changes-said" data-empty>
-            <NoFiles data={data} agent={agent} />
+            <NoFiles data={data} agent={agent.label} />
           </div>
         )
       )}
-      {(comments.length > 0 || !isKept) && <CommentsBar count={comments.length} isKept={isKept} />}
+      {(comments.length > 0 || !isKept || sending.send?.status === "sent") && (
+        <CommentsBar count={comments.length} isKept={isKept} sending={sending} />
+      )}
     </Landmark>
   );
 }

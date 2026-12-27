@@ -1,5 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
-import { COMMENTS_KEY, type Quoted, createComments, parseComments } from "./comments.ts";
+import type { Client } from "../client/client.ts";
+import { ProblemError } from "../client/http.ts";
+import {
+  COMMENTS_KEY,
+  type Quoted,
+  createComments,
+  forgetGone,
+  parseComments,
+} from "./comments.ts";
 
 /** Lines `first` to `last` of a file, as they are quoted. */
 const lines = (first: number, last = first, path = "a.ts"): Quoted => ({
@@ -219,6 +227,32 @@ describe("createComments", () => {
     expect(store.of("a").comments.map(({ id }) => id)).toEqual([2, 3]);
   });
 
+  it("takes out what was sent, but nothing written or changed since", () => {
+    const store = device().open();
+    comment(store, 4, "why?");
+    comment(store, 9, "and here?");
+    const sent = store.of("a").comments;
+    store.edit("a", 2);
+    store.write("a", "and there?");
+    store.add("a");
+    comment(store, 12, "here too");
+    store.take("a", sent);
+    expect(texts(store)).toEqual([
+      ["and there?", 9],
+      ["here too", 12],
+    ]);
+  });
+
+  it("forgets an agent's, stored ones too, and no other's", () => {
+    const { open } = device();
+    const store = open();
+    comment(store, 4, "why?");
+    store.open("b", lines(1));
+    const before = store.agents();
+    store.forget("a");
+    expect([before, store.agents(), open().agents()]).toEqual([["a", "b"], ["b"], ["b"]]);
+  });
+
   it("shows what another tab gathered", () => {
     const { open, items, otherTab } = device();
     const store = open();
@@ -255,5 +289,39 @@ describe("parseComments", () => {
     expect([...parseComments(JSON.stringify(stored))]).toEqual([
       ["a", { comments: [good], draft: null }],
     ]);
+  });
+});
+
+/** Why each agent can't be read, by its id; one that isn't among them can. */
+const UNREAD = new Map(
+  (["not_found", "unavailable"] as const).map((code) => [
+    `/v1/views/agent?id=${code}`,
+    new ProblemError({ code, message: "No.", retryable: false }),
+  ]),
+);
+
+const readFrom: Pick<Client, "get">["get"] = async (path, schema) => {
+  const why = UNREAD.get(path);
+  if (why !== undefined) throw why;
+  return schema.parse({});
+};
+
+describe("forgetGone", () => {
+  it("forgets the comments on an agent the daemon doesn't have, and on none it can't tell of", async () => {
+    const store = device().open();
+    for (const agentId of ["here", "not_found", "unavailable"]) store.open(agentId, lines(1));
+    const ups = new Set<() => void>();
+    const stop = forgetGone(store, {
+      get: readFrom,
+      onUp: (up) => {
+        ups.add(up);
+        return () => void ups.delete(up);
+      },
+    });
+    const before = store.agents();
+    for (const up of ups) up();
+    await expect.poll(() => store.agents()).toEqual(["here", "unavailable"]);
+    stop();
+    expect([before.length, ups.size]).toEqual([3, 0]);
   });
 });

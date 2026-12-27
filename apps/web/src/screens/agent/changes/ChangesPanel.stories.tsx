@@ -1,34 +1,42 @@
 import type { StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { fakeSubjects } from "../../../subjects/subjects.fixture.ts";
 import { diffLines } from "./diff-lines.ts";
 import { ChangesPanel, type ChangesPanelProps } from "./ChangesPanel.tsx";
 import { LARK, LARK_WEB, RECOLOURED, UNSHOWN, changesOf, repositoryOf } from "./changes.fixture.ts";
-import { AGENT, commented, linesAt, unstored } from "./comments.fixture.ts";
+import { AGENT, SENT_TO, commented, inApp, linesAt, unstored } from "./comments.fixture.ts";
 
 export default { title: "Changes", component: ChangesPanel } satisfies StoryMeta;
 
 const nothing = () => undefined;
+
+type Came = Parameters<ReturnType<typeof fakeSubjects>["stores"]["sends"]["end"]>[1];
 
 /** The panel, whose Expand and Restore work, `width` wide at first, over `subjects`. */
 function Panel({
   width = 560,
   isTab = false,
   subjects = fakeSubjects,
+  came,
   ...over
 }: Partial<ChangesPanelProps> & {
   width?: number;
   isTab?: boolean;
   subjects?: () => ReturnType<typeof fakeSubjects>;
+  /** What came of a send while the panel was there. */
+  came?: Came;
 }) {
-  const [{ Provide }] = useState(() => subjects());
+  const [made] = useState(() => subjects());
+  useEffect(() => {
+    if (came !== undefined) made.stores.sends.end(AGENT, came);
+  }, [made, came]);
   const [isFull, setFull] = useState(over.isFull ?? false);
   return (
     <div style={{ display: "flex", height: 520, maxWidth: isFull ? 1100 : width }}>
-      <Provide>
+      {inApp(
+        made,
         <ChangesPanel
-          agentId={AGENT}
-          agent="@LK-214"
+          {...SENT_TO}
           data={changesOf(LARK)}
           failure={null}
           isReading={false}
@@ -37,8 +45,8 @@ function Panel({
           onResize={isTab ? undefined : () => setFull((on) => !on)}
           {...over}
           isFull={isFull}
-        />
-      </Provide>
+        />,
+      )}
     </div>
   );
 }
@@ -139,5 +147,45 @@ export const LinesGone = () => (
         [{ ...at, repository: LARK_WEB.folder, path: "src/gone.ts" }, "Is this still needed?"],
       ]);
     }}
+  />
+);
+
+const both = () =>
+  commented([
+    [linesAt(LARK, STEP, 3, 4), WHY],
+    [linesAt(LARK, STEP, 9), "Name the sides."],
+  ]);
+
+/** The agent waits for an answer, which comments aren't. */
+export const AgentAsks = () => (
+  <Panel subjects={both} agent={{ ...SENT_TO.agent, activity: "waiting_input" }} />
+);
+
+/** Comments on their way. */
+export const Sending = () => (
+  <Panel
+    subjects={() => {
+      const subjects = both();
+      subjects.stores.sends.begin(AGENT);
+      return subjects;
+    }}
+  />
+);
+
+const SENT: Came = { status: "sent", count: 3, at: new Date(2026, 6, 14, 10, 5).getTime() };
+
+/** Comments that have just been sent. */
+export const JustSent = () => <Panel came={SENT} />;
+
+const UNSURE: Came = { status: "unsure" };
+
+/** On a phone, comments that may not have reached an agent with a long name. */
+export const MayNotHaveArrived = () => (
+  <Panel
+    width={390}
+    isTab
+    subjects={both}
+    came={UNSURE}
+    agent={{ ...SENT_TO.agent, label: "@LK-214-merge-reads-the-base-once-and-names-it" }}
   />
 );

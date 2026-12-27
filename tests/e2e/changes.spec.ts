@@ -1,8 +1,5 @@
-import { execFileSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
 import type { Page } from "@playwright/test";
-import { workDir } from "./env.ts";
+import { changedRepository } from "./changed-repository.ts";
 import { dragEdge } from "./panel-edge.ts";
 import { expect, startAgent, test, twoFrames, uniqueName } from "./page.ts";
 import { launchProbeIn } from "./probe.ts";
@@ -13,22 +10,6 @@ import { resizesSent } from "./soft-keyboard.ts";
 
 // Wide enough for the fleet, and for the terminal with a panel beside it.
 test.use({ viewport: { width: 1440, height: 900 } });
-
-/** A repository with one file committed, then changed. */
-function changedRepository(): string {
-  const dir = join(workDir(), uniqueName("changed"));
-  mkdirSync(dir);
-  const git = (...args: string[]) =>
-    execFileSync("git", ["-c", "user.name=e2e", "-c", "user.email=e2e@localhost", ...args], {
-      cwd: dir,
-    });
-  git("init", "--quiet", "--initial-branch=main");
-  writeFileSync(join(dir, "count.ts"), "export const count = 1;\n");
-  git("add", "count.ts");
-  git("commit", "--quiet", "--no-gpg-sign", "--message=one");
-  writeFileSync(join(dir, "count.ts"), "export const count = 2;\n");
-  return dir;
-}
 
 const button = (page: Page, name: RegExp) =>
   page.locator(".terminal-head").getByRole("button", { name });

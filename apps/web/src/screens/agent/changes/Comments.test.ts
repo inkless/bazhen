@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import type { Quoted } from "../../../subjects/comments.ts";
 import { buttons, clear, draw } from "../page.fixture.ts";
+import type { Sending } from "./sending.ts";
 import { CommentField, CommentNote, CommentsBar } from "./Comments.tsx";
 
 afterEach(clear);
@@ -63,15 +64,20 @@ describe("CommentNote", () => {
   });
 });
 
+const READY: Sending = { label: "@LK-214", send: null, isOff: false, why: null, onSend: nothing };
+
 describe("CommentsBar", () => {
   it.each([
     [2, true, "2 comments"],
     [
       0,
       false,
-      "This browser couldn’t save your comments. They are lost when you close or reload this page.",
+      "This browser couldn't save your comments. They are lost when you close or reload this page.",
     ],
   ])("counts %i comments, and says so where they aren't stored", (count, isKept, words) => {
-    expect(draw(CommentsBar, { count, isKept }).box.textContent).toBe(words);
+    expect(
+      draw(CommentsBar, { count, isKept, sending: READY }).box.querySelector("[role=status]")
+        ?.textContent,
+    ).toBe(words);
   });
 });

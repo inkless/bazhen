@@ -16,6 +16,8 @@ export interface CommentActions {
   readonly add: () => void;
   readonly cancel: () => void;
   readonly remove: (id: number) => void;
+  /** Takes out those of `sent` whose words are still as they were sent. */
+  readonly take: (sent: readonly Comment[]) => void;
   /** Puts each comment, and the one being written, on the lines that `to` gives for its own. */
   readonly follow: (to: (at: Quoted) => Quoted) => void;
 }
@@ -40,6 +42,7 @@ export function useComments(
       add: () => comments.add(agentId),
       cancel: () => comments.cancel(agentId),
       remove: (id) => comments.remove(agentId, id),
+      take: (sent) => comments.take(agentId, sent),
       follow: (to) => comments.follow(agentId, to),
     }),
     [comments, agentId],

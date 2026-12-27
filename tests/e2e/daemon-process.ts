@@ -8,7 +8,7 @@ import type { Runtime } from "./daemons.ts";
 import { runToEnd, stopDaemons } from "./support/testkit.ts";
 
 // Where the page launches agents: the real Claude Code, pinned in this package, started with no
-// prompt and no way to reach a model.
+// prompt and no way to reach a model but one a test gives.
 const claudeBin = fileURLToPath(new URL("node_modules/.bin", import.meta.url));
 
 /** The daemon's release build, which `make test-e2e` builds first. */
@@ -24,6 +24,10 @@ export interface DaemonSetup {
   readonly appPort: number;
   /** What its config.toml holds after its runtime. */
   readonly config?: string;
+  /** A model for its Claude Codes, which otherwise reach none. */
+  readonly anthropic?: string;
+  /** The folder its agents trust: where they work, unless it says another. */
+  readonly trusted?: string;
 }
 
 /**
@@ -36,6 +40,8 @@ export function daemonEnv({
   daemonPort,
   appPort,
   config = "",
+  anthropic,
+  trusted = workDir(),
 }: DaemonSetup): Record<string, string> {
   // Private, as a daemon's home is.
   mkdirSync(home, { recursive: true, mode: 0o700 });
@@ -53,7 +59,7 @@ export function daemonEnv({
     BAZHEN_PAIRING: "always",
     // A `claude` that runs a program a spec queued as the next agent, or else Claude Code.
     PATH: `${programsOnPath(home, join(claudeBin, "claude"))}:${claudeBin}:${callerPath()}`,
-    ...agentHomes(home, workDir()),
+    ...agentHomes(home, trusted, { anthropic }),
   };
 }
 

@@ -4,7 +4,7 @@ import { fakeCanvas } from "./canvas.fixture.ts";
 import { DEFAULT_KEY_MAP } from "./keymap.ts";
 import { BUILT_IN } from "./settings.ts";
 import { fakeStreams } from "./terminal.fixture.ts";
-import { type Look, type TerminalView, showTerminal } from "./view.ts";
+import { type Look, type TerminalView, showTerminal, shownSession } from "./view.ts";
 
 /** A font that has loaded: happy-dom has no fonts. */
 class LoadedFont {
@@ -118,5 +118,28 @@ it(
       ["old", "new"],
       { opened: 2, closed: 0 },
     ]);
+  },
+);
+
+it(
+  "finds a terminal's session by its id only while it is on the page",
+  { timeout: LIMIT_MS },
+  async () => {
+    const env = fakeStreams({ screen: "$ " });
+    const parent = document.createElement("div");
+    document.body.append(parent);
+    const before = shownSession(env, "term_story");
+    const view = showTerminal(env, parent, {
+      terminalId: "term_story",
+      generation: 1,
+      look: LOOK,
+      guardsClose: false,
+    });
+    await expect.poll(() => view.state().status.kind, ATTACHES).toBe("attached");
+    const open = [shownSession(env, "term_story"), shownSession(env, "term_other")];
+    const own = view.session();
+    view.hide();
+    const after = shownSession(env, "term_story");
+    expect([before, own === null, open, after]).toEqual([null, false, [own, null], null]);
   },
 );

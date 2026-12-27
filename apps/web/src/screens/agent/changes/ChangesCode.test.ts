@@ -12,6 +12,7 @@ import {
   changesOf,
   repositoryOf,
 } from "./changes.fixture.ts";
+import { SENT_TO, inApp as panelIn } from "./comments.fixture.ts";
 import { ChangesCode, type ChangesCodeHandle } from "./ChangesCode.tsx";
 import { ChangesPanel } from "./ChangesPanel.tsx";
 import { type FileRow, rowsOf } from "./files.ts";
@@ -718,14 +719,13 @@ describe("ChangesCode", () => {
 });
 
 const Panel =
-  ({ Provide }: ReturnType<typeof fakeSubjects>) =>
+  (subjects: ReturnType<typeof fakeSubjects>) =>
   ({ agentId }: { agentId: string }) =>
-    createElement(
-      Provide,
-      null,
+    panelIn(
+      subjects,
       createElement(ChangesPanel, {
+        ...SENT_TO,
         agentId,
-        agent: agentId,
         data: changesOf(repositoryOf("lark", [changedFile("a.ts", CODE)])),
         failure: null,
         isReading: false,

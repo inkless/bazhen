@@ -18,6 +18,7 @@ import type { DockStore } from "./dock.ts";
 import type { Drafts } from "./drafts.ts";
 import type { PanelsStore } from "./panels.ts";
 import type { PresetsStore } from "./presets.ts";
+import type { Sends } from "./sends.ts";
 import type { ShellTries } from "./shell-tries.ts";
 import type { ThemeChoice } from "./theme.ts";
 import { type Row, type Topic, type ViewRef, type ViewStores, topics } from "./views.ts";
@@ -40,6 +41,8 @@ export interface Stores {
   readonly panels: PanelsStore;
   readonly changes: ChangesStore;
   readonly comments: CommentsStore;
+  /** What came of sending an agent its comments. */
+  readonly sends: Sends;
   readonly drafts: Drafts;
   readonly theme: ThemeChoice;
   readonly log: (message: string, detail?: unknown) => void;
