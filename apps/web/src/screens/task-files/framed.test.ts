@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { framed } from "./framed.ts";
+
+afterEach(() => vi.restoreAllMocks());
 
 /** What a frame draws of `text`, read as it reads it, and what stands in front of it. */
 function drawn(text: string) {
@@ -9,6 +11,9 @@ function drawn(text: string) {
   const [policy] = page.querySelectorAll("meta");
   return { html, page, policy: policy?.getAttribute("content") };
 }
+
+const isDrawnWith = (length: number) =>
+  framed(`<img src="data:image/png,${"x".repeat(length)}">`) !== undefined;
 
 // What a real browser asks for and opens is tests/e2e/task-files.spec.ts's to say.
 describe("a page to be framed", () => {
@@ -23,6 +28,13 @@ describe("a page to be framed", () => {
     expect(page.querySelector("style")?.textContent).toBe("p { color: red }");
     expect(page.querySelector("p")?.innerHTML).toBe('Hi <img src="data:image/png,x">');
     expect(page.querySelector("image")?.getAttribute("href")).toBe("data:image/png,y");
+  });
+
+  it("may hold 10 MB of pictures written into it, and no more", () => {
+    // It also stops at a time, which a busy computer would reach first.
+    vi.spyOn(performance, "now").mockReturnValue(0);
+    const most = 10 * 1024 * 1024;
+    expect([isDrawnWith(most - 1000), isDrawnWith(most)]).toEqual([true, false]);
   });
 
   it("has nothing left that loads or opens an address, but keeps links to places in it", () => {

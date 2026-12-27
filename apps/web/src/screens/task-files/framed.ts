@@ -1,3 +1,5 @@
+import { MOST_OF_A_PAGE } from "../../subjects/task-files.ts";
+
 /**
  * The policy of ours a page is drawn under, ahead of any of its own, which can only add to it:
  * nothing is loaded, and only its own styles and the pictures written into it show. Its base keeps a
@@ -23,10 +25,9 @@ const MOST_ROUNDS = 5;
  */
 const MOST_ELEMENTS = 100_000;
 const DEEPEST = 256;
-/** The most attributes one element has, all have, and how long all are, in characters. */
+/** The most attributes one element has, and all have; all are no longer than a page may be. */
 const MOST_ATTRIBUTES = 500;
 const MOST_ATTRIBUTES_IN_ALL = 200_000;
-const LONGEST_ATTRIBUTES = 4 * 1024 * 1024;
 const MOST_MS = 500;
 /** How much of a page is read between two looks at the time and its depth: each tag can be many. */
 const STEP = /(?:[^<]*<){1,8}[^<]*/g;
@@ -66,7 +67,7 @@ function hasFewAttributes(all: HTMLCollectionOf<Element>): boolean {
     count += attributes.length;
     if (attributes.length > MOST_ATTRIBUTES || count > MOST_ATTRIBUTES_IN_ALL) return false;
     for (const { name, value } of Array.from(attributes)) length += name.length + value.length;
-    if (length > LONGEST_ATTRIBUTES) return false;
+    if (length > MOST_OF_A_PAGE) return false;
   }
   return true;
 }

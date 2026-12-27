@@ -8,6 +8,7 @@ import {
   type Read,
   useFolderFile,
 } from "../../subjects/task-files.ts";
+import { kindOf } from "./files.ts";
 import { Reader, type ReaderProps } from "./Reader.tsx";
 
 /** What is said in a file's place, and the folder it isn't in. */
@@ -51,5 +52,5 @@ export function FileOf({ folder, files, path, Missing, children }: FileOfProps) 
 
 /** The file in the reader, read at the address its list gives it: no address of the app picks what is read. */
 export const OpenFile = (props: Omit<ReaderProps, "read">) => (
-  <Reader {...props} read={useFolderFile(props.file)} />
+  <Reader {...props} read={useFolderFile(props.file, kindOf(props.file.path).shown === "html")} />
 );
