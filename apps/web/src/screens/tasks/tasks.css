@@ -1,4 +1,8 @@
+/* How wide a number's column is at least, and where a title beside it starts. */
 .task-rows {
+  --task-number: 68px;
+  --task-title-start: calc(var(--task-number) + 2 * var(--space-12));
+
   margin: 0;
   padding: 0;
   overflow: hidden;
@@ -38,13 +42,15 @@
   background: var(--color-surface-raised);
 }
 
-.task-row:has(> .task-row-id) {
-  grid-template-columns: minmax(68px, max-content) minmax(0, 1fr) auto;
+/* A numbered list keeps the column in a row without a number too, so its titles start in one line. */
+.task-row:has(> .task-row-id),
+.task-rows[data-numbered="true"] .task-row {
+  grid-template-columns: minmax(var(--task-number), max-content) minmax(0, 1fr) auto;
 }
 
 @media (width < 600px) {
-  .task-row:has(> .task-row-id) {
-    grid-template-columns: minmax(62px, max-content) minmax(0, 1fr) auto;
+  .task-rows {
+    --task-number: 62px;
   }
 }
 

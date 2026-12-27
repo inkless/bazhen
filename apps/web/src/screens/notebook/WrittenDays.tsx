@@ -34,7 +34,7 @@ export function WrittenDays({ days, isLately, isNamed }: WrittenDaysProps) {
         )
       }
     >
-      <ul className="task-rows">
+      <ul className="task-rows" data-numbered>
         {rows.map((row) => (
           <li key={row.result.task?.id ?? `${row.result.project}/${row.result.below}`}>
             <WrittenRow row={row} isNamed={isNamed} />
@@ -59,7 +59,7 @@ function WrittenRow({ row, isNamed }: { row: WrittenIn; isNamed: boolean }) {
     .filter(Boolean)
     .join(" · ");
   return (
-    <div className="written-row" data-numbered={task !== null && task.shortId !== null}>
+    <div className="written-row">
       <div className="task-row">
         {task?.shortId && <span className="task-row-id">{task.shortId}</span>}
         {to === undefined ? (

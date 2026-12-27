@@ -259,7 +259,7 @@ const Count = ({ of }: { of: number }) => (
 type RowsProps = { results: readonly SearchResult[]; sought: Sought; now: number };
 
 const Rows = ({ results, sought, now }: RowsProps) => (
-  <ul className="task-rows">
+  <ul className="task-rows" data-numbered>
     {results.map((result) => (
       <li key={keyOf(result)}>
         <ResultRow

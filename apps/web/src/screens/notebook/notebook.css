@@ -47,7 +47,7 @@
   gap: var(--space-8);
   box-sizing: border-box;
   min-height: 30px;
-  padding-inline: var(--written-start) var(--space-12);
+  padding-inline: var(--task-title-start) var(--space-12);
   color: var(--color-link);
   font: var(--typography-body-sm);
   letter-spacing: var(--typography-body-sm-letter-spacing);
@@ -70,25 +70,10 @@
 }
 
 .written-more {
-  padding: 0 var(--space-12) var(--space-4) calc(var(--written-start) + 36px + var(--space-8));
+  padding: 0 var(--space-12) var(--space-4) calc(var(--task-title-start) + 36px + var(--space-8));
   color: var(--color-text-muted);
   font: var(--typography-caption);
   letter-spacing: var(--typography-caption-letter-spacing);
-}
-
-/* Set in to the title's edge, beside the number. */
-.written-row {
-  --written-start: var(--space-12);
-}
-
-.written-row[data-numbered="true"] {
-  --written-start: calc(68px + 2 * var(--space-12));
-}
-
-@media (width < 600px) {
-  .written-row[data-numbered="true"] {
-    --written-start: calc(62px + 2 * var(--space-12));
-  }
 }
 
 @media (pointer: coarse) {

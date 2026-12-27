@@ -1277,6 +1277,37 @@ test("an agent's head starts where its terminal's text does", async ({ page }) =
   expect(starts[0]).toBe(starts[1]);
 });
 
+for (const { what, story, row, count } of [
+  { what: "what was written", story: "all-projects", row: ".written-row", count: 8 },
+  { what: "what a search found", story: "found", row: ".search-result", count: 5 },
+]) {
+  for (const size of SIZES) {
+    test(`titles of ${what} start in one line, a folder's as a task's, ${String(size.width)} wide`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(size);
+      await drawn(page, `notebook--${story}`, "light");
+      // On a phone, the words a search found are under the number too, for their length.
+      const under = `.task-row-under, .file-kind${size.width < 600 ? "" : ", .search-where"}`;
+      // Where each row's title and what is under it start, in whole pixels.
+      const starts = await page
+        .locator(row)
+        .evaluateAll(
+          (rows, parts) =>
+            rows.map((one) =>
+              [...one.querySelectorAll(parts)].map((part) =>
+                Math.round(part.getBoundingClientRect().left),
+              ),
+            ),
+          `.task-row-title, ${under}`,
+        );
+      const line = starts[0]?.[0];
+      expect(line).toBeGreaterThan(0);
+      expect(starts).toEqual(Array.from({ length: count }, (_, n) => starts[n]?.map(() => line)));
+    });
+  }
+}
+
 /** The colours in the strip at the right of the terminal's text, on a ground of pure teal. */
 async function coloursInStrip(page: Page): Promise<string[]> {
   const host = await page.locator(".terminal-host").boundingBox();
