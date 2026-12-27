@@ -1,0 +1,10 @@
+--- a/crates/bazhen-opencode/src/report.rs
++++ b/crates/bazhen-opencode/src/report.rs
+@@ -51,6 +51,7 @@
+         }
+         let mut answer = Vec::new();
+         ours.read_to_end(&mut answer)?;
++        drop(ours);
+         child.wait()?;
+         Ok(answer)
+     }
