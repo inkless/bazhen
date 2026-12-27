@@ -12,7 +12,7 @@ use crate::agents::{
     PermissionMode, StartDetail, Usage,
 };
 use crate::ids::{AgentId, EnvironmentId, ObservedId, TerminalId};
-use crate::names::{LabelWord, LauncherName, ModelName};
+use crate::names::{Effort, LabelWord, LauncherName, ModelName};
 use crate::shells::{NeedsRestart, Shell, TerminalState, TuiTheme};
 
 /// The view of one agent.
@@ -158,6 +158,8 @@ pub struct AgentCard {
         schemars(with = "crate::schema::Required<ModelName>")
     )]
     pub model: Option<ModelName>,
+    #[serde(default)]
+    pub effort: Option<Effort>,
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<u32>"))]
     pub compact_window_tokens: Option<u32>,
     #[cfg_attr(
@@ -263,6 +265,7 @@ impl AgentCard {
             headline,
             needs_restart,
             model,
+            effort,
             compact_window_tokens,
             permission_mode,
             launcher,
@@ -302,6 +305,7 @@ impl AgentCard {
             headline,
             needs_restart,
             model,
+            effort,
             compact_window_tokens,
             permission_mode,
             launcher,

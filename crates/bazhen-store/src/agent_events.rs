@@ -393,6 +393,9 @@ fn launched(
     if let Some(model) = &payload.model {
         set("model", text(model.as_str()))?;
     }
+    if let Some(effort) = &payload.effort {
+        set("effort", text(effort.as_str()))?;
+    }
     if let Some(mode) = payload.permission_mode {
         set("permission_mode", text(mode.as_str()))?;
     }
@@ -972,6 +975,26 @@ mod tests {
             .map(|a| a.launcher.as_ref().map(|l| l.as_str().to_owned()))
             .collect();
         assert_eq!(listed, [through(1), through(2), through(3)]);
+    }
+
+    #[test]
+    fn snapshots_an_agent_with_the_effort_its_launch_named_and_none_without() {
+        let dir = TempDir::new("agent-effort");
+        let mut store = running(&dir, 1);
+        let launched = format!(
+            r#"launched {{"environmentId":"{ENV}","harness":"codex","project":"p","cwd":"/","terminalId":null,"effort":"xhigh"}}"#
+        );
+        append(&mut store, &agent(2), &launched).unwrap();
+        let agents = store
+            .reads()
+            .snapshot_with_agents(&crate::testing::view(), &Unknowing, None)
+            .unwrap()
+            .agents;
+        let named: Vec<_> = agents
+            .iter()
+            .map(|a| a.effort.as_ref().map(|e| e.as_str().to_owned()))
+            .collect();
+        assert_eq!(named, [None, Some("xhigh".to_owned())]);
     }
 
     #[test]

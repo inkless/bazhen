@@ -34,6 +34,7 @@ fn starts(
         rows: None,
         compact_window_tokens: None,
         model: None,
+        effort: None,
         permission_mode: None,
         session: None,
         launcher: None,

@@ -106,6 +106,7 @@ fn agents_over(
         folders: crate::layer::Folders::default(),
         places: crate::layer::Places::default(),
         harnesses: Arc::new(harnesses),
+        run: Arc::new(crate::commands::Commands::new(crate::env::Env::default())),
         worktrees: crate::worktrees::Worktrees::for_test(
             &dir.path().join("home").to_string_lossy(),
         ),
@@ -149,6 +150,7 @@ fn fixture() -> Fixture {
             name: None,
             compact_window_tokens: None,
             model: None,
+            effort: None,
             permission_mode: None,
             session: None,
             instructions: None,

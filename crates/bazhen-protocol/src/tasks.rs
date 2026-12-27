@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::agents::HarnessId;
 use crate::edge::is_task_title_length;
 use crate::ids::{AgentId, AssignmentId, AttentionId, LinkId, TaskId, kind};
-use crate::names::{LauncherName, ModelName, Preset};
+use crate::names::{Effort, LauncherName, ModelName, Preset};
 use crate::short_ids::{Named, ShortId};
 use crate::text::trim;
 use crate::views::Tone;
@@ -593,6 +593,14 @@ pub struct Launch {
     )]
     #[cfg_attr(feature = "schema", schemars(with = "ModelName"))]
     pub model: Option<ModelName>,
+    /// The effort every start of the agent is given, as a launch's `effort`.
+    #[serde(
+        default,
+        deserialize_with = "crate::nullable::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "Effort"))]
+    pub effort: Option<Effort>,
     /// Whether it starts in a git worktree of its task's own, made for it where there is none yet.
     /// Without this, as the task's project says.
     #[serde(

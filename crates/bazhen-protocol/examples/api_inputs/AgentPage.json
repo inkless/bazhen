@@ -9147,5 +9147,127 @@
         "observed": []
       }
     }
+  },
+  {
+    "name": "example 31, launched with effort = \"high\"",
+    "wire": {
+      "fields": {
+        "observedCount": 3,
+        "attentionCount": 0,
+        "shellCount": 0
+      },
+      "lists": {
+        "agent": [
+          {
+            "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+            "name": "",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "harness": "claude-code",
+            "project": "p",
+            "cwd": "/w",
+            "state": "exited",
+            "terminalId": null,
+            "terminalState": null,
+            "generation": null,
+            "externalRef": null,
+            "exit": {
+              "type": "unknown"
+            },
+            "theme": "dark",
+            "themes": ["dark"],
+            "attachCommand": null,
+            "commands": [],
+            "resumable": false,
+            "canOpenShell": false,
+            "launchedBy": null,
+            "launcher": null,
+            "compactWindowTokens": null,
+            "launchedByLabel": null,
+            "headline": null,
+            "needsRestart": null,
+            "model": "opus",
+            "permissionMode": "ask",
+            "labels": {},
+            "promptChanged": false,
+            "starting": null,
+            "startRequestedAt": null,
+            "lastStartedAt": null,
+            "effort": "high"
+          }
+        ],
+        "live": [
+          {
+            "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+            "activity": null,
+            "usage": null,
+            "listening": false
+          }
+        ],
+        "shells": [],
+        "attention": [],
+        "observed": []
+      }
+    }
+  },
+  {
+    "name": "example 36, launched with effort = null",
+    "wire": {
+      "fields": {
+        "observedCount": 3,
+        "attentionCount": 1,
+        "shellCount": 2
+      },
+      "lists": {
+        "agent": [
+          {
+            "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+            "name": "",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "harness": "codex",
+            "project": "p",
+            "cwd": "/w",
+            "state": "exited",
+            "terminalId": null,
+            "terminalState": null,
+            "generation": null,
+            "externalRef": null,
+            "exit": {
+              "type": "unknown"
+            },
+            "theme": "dark",
+            "themes": ["dark"],
+            "attachCommand": null,
+            "commands": [],
+            "resumable": false,
+            "canOpenShell": false,
+            "launchedBy": null,
+            "launcher": null,
+            "compactWindowTokens": null,
+            "launchedByLabel": null,
+            "headline": null,
+            "needsRestart": null,
+            "model": null,
+            "permissionMode": null,
+            "labels": {},
+            "promptChanged": false,
+            "starting": null,
+            "startRequestedAt": null,
+            "lastStartedAt": null,
+            "effort": null
+          }
+        ],
+        "live": [
+          {
+            "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+            "activity": null,
+            "usage": null,
+            "listening": false
+          }
+        ],
+        "shells": [],
+        "attention": [],
+        "observed": []
+      }
+    }
   }
 ]

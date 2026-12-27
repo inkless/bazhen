@@ -69,5 +69,44 @@
         }
       ]
     }
+  },
+  {
+    "name": "a model with efforts and one with none",
+    "wire": {
+      "models": [
+        {
+          "id": "gpt-5.5",
+          "name": "GPT-5.5",
+          "description": null,
+          "efforts": [
+            "low",
+            "high"
+          ]
+        },
+        {
+          "id": "haiku",
+          "name": "Haiku",
+          "description": null
+        }
+      ]
+    },
+    "parsed": {
+      "models": [
+        {
+          "id": "gpt-5.5",
+          "name": "GPT-5.5",
+          "description": null,
+          "efforts": [
+            "low",
+            "high"
+          ]
+        },
+        {
+          "id": "haiku",
+          "name": "Haiku",
+          "description": null
+        }
+      ]
+    }
   }
 ]

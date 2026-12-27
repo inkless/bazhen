@@ -1935,6 +1935,7 @@ pub(crate) mod tests {
                             prompt_hash: None,
                             compact_window_tokens: None,
                             model: None,
+                            effort: None,
                             permission_mode: None,
                             launcher: None,
                             launcher_digest: None,

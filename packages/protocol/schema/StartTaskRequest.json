@@ -6,6 +6,9 @@
       "minLength": 1,
       "type": "string"
     },
+    "effort": {
+      "type": "string"
+    },
     "harness": {
       "type": "string"
     },

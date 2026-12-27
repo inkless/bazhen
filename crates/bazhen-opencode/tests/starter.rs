@@ -91,6 +91,7 @@ impl Scene {
                 effect: Effect::Ask,
             }]),
             model: None,
+            effort: None,
             agent: None,
             instructions: None,
             hook: None,
@@ -200,7 +201,11 @@ fn plugins(held: &mut HashMap<String, Value>, says: &Says) -> Value {
 fn models(held: &HashMap<String, Value>) -> Value {
     if held.contains_key("loaded") {
         return json!([
-            { "providerID": "fake", "id": "two/large" },
+            {
+                "providerID": "fake",
+                "id": "two/large",
+                "variants": [{ "id": "low" }, { "id": "high" }],
+            },
             { "providerID": "fake", "id": "one" },
         ]);
     }
@@ -550,7 +555,54 @@ fn starts_on_a_model_the_server_names_only_once_its_plugins_are_loaded() -> Res<
 /// The models the scene's opencode lists.
 fn listed(scene: &Scene) -> Result<Vec<String>, StartError> {
     let plan = scene.plan("ses_none");
-    bazhen_opencode::models(&plan.program, &plan.lock)
+    let models = bazhen_opencode::models(&plan.program, &plan.lock)?;
+    Ok(models.into_iter().map(|model| model.name).collect())
+}
+
+#[test]
+fn lists_with_each_model_the_efforts_opencode_names_for_it() -> Res<()> {
+    let scene = Scene::new("lists-efforts", AS_ASKED)?;
+    let plan = scene.plan("ses_none");
+    let efforts: Vec<_> = bazhen_opencode::models(&plan.program, &plan.lock)?
+        .into_iter()
+        .map(|model| model.efforts)
+        .collect();
+    assert_eq!(efforts, [vec![], vec!["low".to_owned(), "high".to_owned()]]);
+    Ok(())
+}
+
+#[test]
+fn makes_a_session_at_the_effort_its_model_takes_and_none_at_another() -> Res<()> {
+    let scene = Scene::new("effort", AS_ASKED)?;
+    let at = |session, model, effort: &str| Plan {
+        model: Model::parse(model),
+        effort: Some(effort.to_owned()),
+        ..scene.plan(session)
+    };
+    for (model, effort) in [("fake/two/large", "max"), ("fake/one", "high")] {
+        let refused = run(&at("ses_no", model, effort))
+            .err()
+            .ok_or("it started")?;
+        assert_eq!(
+            refused.to_string(),
+            format!("opencode's {model} takes no effort {effort}")
+        );
+    }
+    let made = scene.sessions().contains_key("ses_no");
+    assert_eq!((scene.wrote("shown"), made), (None, false));
+    run(&at("ses_high", "fake/two/large", "high"))?;
+    let made = scene.sessions().remove("ses_high").ok_or("no session")?;
+    assert_eq!(
+        made["model"],
+        json!({ "providerID": "fake", "id": "two/large", "variant": "high" })
+    );
+    // One that is there keeps the effort it has, whatever its model takes by now.
+    let again = Plan {
+        resume: true,
+        ..at("ses_high", "fake/two/large", "gone")
+    };
+    run(&again)?;
+    Ok(())
 }
 
 #[test]

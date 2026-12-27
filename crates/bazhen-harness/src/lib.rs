@@ -102,6 +102,14 @@ pub trait Harness: Send + Sync {
         channel: Option<&'a dyn ChannelPort>,
         run: &'a dyn RunPort,
     ) -> BoxFuture<'a, Result<Vec<Model>, LaunchError>>;
+    /// Whether it takes an effort where the launch names no model, or why it doesn't.
+    ///
+    /// # Errors
+    ///
+    /// Why it takes none, for a person.
+    fn lone_effort(&self) -> Result<(), String> {
+        Ok(())
+    }
     /// How long [`Self::models`] may take, every question it asks for them included.
     fn models_within(&self) -> Duration {
         Duration::from_secs(10)

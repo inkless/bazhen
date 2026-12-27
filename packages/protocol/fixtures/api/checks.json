@@ -378,6 +378,74 @@
       "ok": false
     }
   ],
+  "effort": [
+    {
+      "input": "low",
+      "ok": true,
+      "value": "low"
+    },
+    {
+      "input": "xhigh",
+      "ok": true,
+      "value": "xhigh"
+    },
+    {
+      "input": "extra-high",
+      "ok": true,
+      "value": "extra-high"
+    },
+    {
+      "input": "v1.5_b",
+      "ok": true,
+      "value": "v1.5_b"
+    },
+    {
+      "input": "1",
+      "ok": true,
+      "value": "1"
+    },
+    {
+      "input": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "ok": true,
+      "value": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+    },
+    {
+      "input": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "ok": false
+    },
+    {
+      "input": "",
+      "ok": false
+    },
+    {
+      "input": "-e",
+      "ok": false
+    },
+    {
+      "input": "--max",
+      "ok": false
+    },
+    {
+      "input": ".5",
+      "ok": false
+    },
+    {
+      "input": "x high",
+      "ok": false
+    },
+    {
+      "input": "high\n",
+      "ok": false
+    },
+    {
+      "input": "hö",
+      "ok": false
+    },
+    {
+      "input": "a/b",
+      "ok": false
+    }
+  ],
   "pastSessionId": [
     {
       "input": "4b8a3c21-6f0e-4d2a-9c7b-1e5f0a2d3c4b",

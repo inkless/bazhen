@@ -12,7 +12,7 @@ use bazhen_protocol::agents::{PermissionMode, Usage, UsageLimit};
 use bazhen_protocol::ids::{AgentId, EnvironmentId};
 use bazhen_protocol::mail::{ApprovalDetail, HOOK_REPLY_MAX_BYTES};
 use bazhen_protocol::mail_events::ApprovalDecision;
-use bazhen_protocol::names::ModelName;
+use bazhen_protocol::names::{Effort, ModelName};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
 
@@ -141,6 +141,38 @@ fn a_launch_names_its_model_and_its_own_mode_over_the_daemons() {
         ["--model".to_owned(), "claude-opus-5-5[1m]".to_owned()],
     );
     assert_eq!(argv_of(ready(harness.launch(&request, None))), expected);
+}
+
+#[test]
+fn names_the_effort_it_is_given_on_a_new_a_resumed_and_a_forked_session_and_none_ungiven() {
+    let harness = ClaudeCode::new(deps(&[], None));
+    let session: ExternalRef = serde_json::from_value(serde_json::json!({
+        "environmentId": "env_01900000000070008000000000000001",
+        "kind": "claude-session",
+        "id": "s-0",
+    }))
+    .unwrap();
+    let named = |effort: Option<&str>| {
+        let request = LaunchRequest {
+            effort: effort.and_then(Effort::parse),
+            ..LaunchRequest::default()
+        };
+        [
+            ready(harness.launch(&request, None)),
+            ready(harness.resume(&request, &session, None).unwrap()),
+            ready(harness.fork(&request, "old", None)),
+        ]
+        .map(|spec| {
+            let argv = argv_of(spec);
+            let at = argv.iter().position(|a| a == "--effort")?;
+            argv.get(at + 1).cloned()
+        })
+    };
+    assert_eq!(
+        named(Some("xhigh")),
+        [(); 3].map(|()| Some("xhigh".to_owned()))
+    );
+    assert_eq!(named(None), [(); 3].map(|()| None));
 }
 
 #[test]
@@ -1760,6 +1792,22 @@ fn lists_the_models_its_cli_answers_with_but_its_default_running_no_hook_and_no_
         ["control_request"],
         "a user message would start a turn"
     );
+}
+
+#[test]
+fn lists_with_each_model_the_efforts_its_cli_says_it_takes() {
+    let cli = fed(Ok(concat!(
+        r#"{"type":"control_response","response":{"response":{"models":["#,
+        r#"{"value":"opus","supportsEffort":true,"supportedEffortLevels":["low","high",7]},"#,
+        r#"{"value":"haiku","supportsEffort":false}]}}}"#,
+    )));
+    let harness = ClaudeCode::new(deps(&[], None));
+    let listed = ready(harness.models(None, &cli)).unwrap();
+    let efforts: Vec<Vec<&str>> = listed
+        .iter()
+        .map(|m| m.efforts.iter().map(Effort::as_str).collect())
+        .collect();
+    assert_eq!(efforts, [vec!["low", "high"], Vec::new()]);
 }
 
 #[test]

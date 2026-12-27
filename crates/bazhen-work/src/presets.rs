@@ -201,6 +201,7 @@ fn launch_of(
         rows: req.rows,
         compact_window_tokens: req.compact_window_tokens,
         model: req.model,
+        effort: req.effort,
         permission_mode: req.permission_mode,
         session: req.session,
         launcher: req.launcher,

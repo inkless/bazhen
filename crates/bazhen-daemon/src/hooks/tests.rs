@@ -92,6 +92,7 @@ fn unlaunched(
         folders: crate::layer::Folders::default(),
         places: crate::layer::Places::default(),
         harnesses: Arc::new(production_with_cli_for_test()),
+        run: Arc::new(crate::commands::Commands::new(crate::env::Env::default())),
         worktrees: worktrees
             .unwrap_or_else(|| crate::worktrees::Worktrees::for_test(&home.to_string_lossy())),
         live: crate::in_force::Live::new(crate::in_force::InForce {
@@ -125,6 +126,7 @@ fn launch() -> LaunchAgentRequest {
         name: None,
         compact_window_tokens: None,
         model: None,
+        effort: None,
         permission_mode: None,
         session: None,
         instructions: None,
@@ -1786,6 +1788,7 @@ fn with_bob(f: &Fixture) -> AgentId {
             name: Some(bazhen_protocol::names::AgentName::parse("Bob").unwrap()),
             compact_window_tokens: None,
             model: None,
+            effort: None,
             permission_mode: None,
             session: None,
             instructions: None,

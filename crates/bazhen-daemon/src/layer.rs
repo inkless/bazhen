@@ -33,7 +33,7 @@ use bazhen_protocol::folders::FolderFiles;
 pub use bazhen_protocol::ids::{AgentId, AttentionId};
 pub use bazhen_protocol::mail::{AttentionAction, SendMessageResponse};
 pub use bazhen_protocol::names::{
-    AgentName, LabelWord, LauncherName, ModelName, NameOrNone, PastSessionId,
+    AgentName, Effort, LabelWord, LauncherName, ModelName, NameOrNone, PastSessionId,
 };
 /// Where a prompt a layer gives names the folder its agent may use beyond its own, and where it says
 /// its agent's name. The core puts the folder's path there as it files the prompt, since only the
@@ -1015,6 +1015,7 @@ pub struct Launch {
     pub rows: Option<u16>,
     pub compact_window_tokens: Option<u32>,
     pub model: Option<ModelName>,
+    pub effort: Option<Effort>,
     pub permission_mode: Option<PermissionMode>,
     /// One of the folder's past sessions on the harness, which the agent starts on a copy of, as
     /// the human's launch takes it; a new session when none.
@@ -1109,6 +1110,7 @@ impl fmt::Debug for Launch {
             .field("rows", &self.rows)
             .field("compact_window_tokens", &self.compact_window_tokens)
             .field("model", &self.model)
+            .field("effort", &self.effort)
             .field("permission_mode", &self.permission_mode)
             .field("session", &self.session)
             .field("launcher", &self.launcher)
@@ -1357,6 +1359,7 @@ impl Handle {
             name: launch.name,
             compact_window_tokens: launch.compact_window_tokens,
             model: launch.model,
+            effort: launch.effort,
             permission_mode: launch.permission_mode,
             session: launch.session,
             instructions: None,
@@ -4439,6 +4442,7 @@ mod tests {
             rows: None,
             compact_window_tokens: None,
             model: None,
+            effort: None,
             permission_mode: None,
             session: None,
             launcher: None,

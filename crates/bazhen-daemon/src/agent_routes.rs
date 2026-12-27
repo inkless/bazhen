@@ -612,6 +612,7 @@ mod tests {
             id: bazhen_protocol::names::ModelName::parse(id).unwrap(),
             name: id.to_uppercase(),
             description: description.map(str::to_owned),
+            efforts: Vec::new(),
         };
         let ask = |offers: Result<Vec<bazhen_harness::Model>, LaunchError>, harness: &str| {
             let stub = StubHarness::new(pull()).offering(offers);

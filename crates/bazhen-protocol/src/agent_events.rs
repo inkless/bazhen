@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use crate::agents::{ExitStatus, ExternalRef, HarnessId, PermissionMode, Signal, Usage};
 use crate::events::RuntimeRefPayload;
 use crate::ids::{AgentId, EnvironmentId, TerminalId};
-use crate::names::{LauncherName, ModelName};
+use crate::names::{Effort, LauncherName, ModelName};
 use crate::shells::TuiTheme;
 
 /// The payload of `agent.launched`.
@@ -54,6 +54,10 @@ pub struct AgentLaunched {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(with = "ModelName"))]
     pub model: Option<ModelName>,
+    /// The effort every start of it is given; absent, the harness's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(with = "Effort"))]
+    pub effort: Option<Effort>,
     /// The permission mode every start of it is given; absent, the daemon's default or the
     /// harness's own.
     #[serde(default, skip_serializing_if = "Option::is_none")]

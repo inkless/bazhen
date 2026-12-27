@@ -19,7 +19,8 @@ use bazhen_protocol::mail::{
     SendMessageRequest, SendMessageResponse, WaitMessagesRequest, WaitMessagesResponse,
 };
 use bazhen_protocol::names::{
-    AgentName, AgentRef, LAUNCHER_NAME_RULE, LauncherName, MODEL_NAME_RULE, ModelName, Preset,
+    AgentName, AgentRef, EFFORT_RULE, Effort, LAUNCHER_NAME_RULE, LauncherName, MODEL_NAME_RULE,
+    ModelName, Preset,
 };
 use bazhen_protocol::presets::PresetsResponse;
 use bazhen_protocol::short_ids::{Named, ShortId, called};
@@ -111,7 +112,7 @@ fn starting_still(harness: HarnessId) -> String {
 const SEND_OPTIONS: [&str; 7] = ["file", "wait", "reply", "timeout", "json", "home", "port"];
 /// The options `tasks create` takes. `--name` is among them for [`Verb::launch`] to say why a task's
 /// agent has none.
-const CREATE_OPTIONS: [&str; 17] = [
+const CREATE_OPTIONS: [&str; 18] = [
     "title",
     "brief",
     "brief-file",
@@ -120,6 +121,7 @@ const CREATE_OPTIONS: [&str; 17] = [
     "launch",
     "launcher",
     "model",
+    "effort",
     "dir",
     "as",
     "worktree",
@@ -307,6 +309,14 @@ fn launcher(given: &str) -> Step<LauncherName> {
                 printable(given)
             ))
         },
+        Ok,
+    )
+}
+
+/// The effort `--effort` names.
+pub(crate) fn effort(given: &str) -> Step<Effort> {
+    Effort::parse(given).map_or_else(
+        || usage(format!("--effort: {EFFORT_RULE}, not {}", printable(given))),
         Ok,
     )
 }
@@ -505,6 +515,11 @@ impl Verb<'_> {
             ),
             (
                 "model",
+                starts,
+                "agents launch, tasks create and tasks start",
+            ),
+            (
+                "effort",
                 starts,
                 "agents launch, tasks create and tasks start",
             ),
@@ -801,6 +816,7 @@ impl Verb<'_> {
                 "dir",
                 "launcher",
                 "model",
+                "effort",
                 "as",
                 "worktree",
                 "no-worktree",
@@ -834,6 +850,7 @@ impl Verb<'_> {
         let preset = self.preset()?;
         let through = self.value("launcher").map(launcher).transpose()?;
         let model = self.value("model").map(model).transpose()?;
+        let effort = self.value("effort").map(effort).transpose()?;
         // Another build's daemon could make the task and drop the launch, or its launcher.
         if !self.daemon.is_this_build()? {
             return Err(Stop::Refused(self.daemon.another_build.to_owned()));
@@ -858,6 +875,7 @@ impl Verb<'_> {
             launcher: through,
             launcher_digest: listed.and_then(|l| l.digest),
             model,
+            effort,
             worktree: self
                 .has("worktree")
                 .then_some(true)

@@ -185,6 +185,7 @@ const AGENT: &str = "an agent's name or id";
 const PRESET: &str = "the launched agent's preset, one bazhen presets lists; none unless given";
 const LAUNCH: &str = "the harness of the new agent, as bazhen agents launch takes it";
 const LAUNCHER: &str = "the launcher in config.toml to start it through";
+const EFFORT: &str = "how hard the model thinks, one of the words its harness has for it, as high";
 const MODEL: &str = "the model to start it on, as its harness names it";
 const WORKTREE: &str = "give the agent a git worktree of its own, whatever its project says";
 const NO_WORKTREE: &str = "start the agent in the folder itself, not in a git worktree";
@@ -285,6 +286,7 @@ const SPECS: [(&str, &str, &[Param], &[&str]); 21] = [
             option("launch", Text, false, LAUNCH),
             option("launcher", Text, false, LAUNCHER),
             option("model", Text, false, MODEL),
+            option("effort", Text, false, EFFORT),
             option("as", Text, false, PRESET),
             option("dir", Folder, false, DIR),
             option("worktree", Flag, false, WORKTREE),
@@ -303,6 +305,7 @@ const SPECS: [(&str, &str, &[Param], &[&str]); 21] = [
             option("launch", Text, true, LAUNCH),
             option("launcher", Text, false, LAUNCHER),
             option("model", Text, false, MODEL),
+            option("effort", Text, false, EFFORT),
             option("as", Text, false, PRESET),
             option("dir", Folder, false, DIR),
             option("worktree", Flag, false, WORKTREE),
@@ -1158,6 +1161,17 @@ mod tests {
         );
         let unknown = json!({ "task": TASK, "launch": "codex", "in": "/w/app" });
         assert!(line("tasks_start", &unknown).is_err());
+    }
+
+    #[test]
+    fn starting_an_agent_names_its_effort_as_the_cli_does() {
+        let start = json!({ "task": TASK, "launch": "codex", "effort": "high" });
+        let create = json!({ "title": "t", "brief": "b", "launch": "codex", "effort": "low" });
+        let read = |name, asked| line(name, asked).map(|p| p.value("effort").map(str::to_owned));
+        assert_eq!(
+            [read("tasks_start", &start), read("tasks_create", &create)],
+            [Ok(Some("high".to_owned())), Ok(Some("low".to_owned()))]
+        );
     }
 
     #[test]

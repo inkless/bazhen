@@ -267,6 +267,9 @@ impl ClaudeCode {
         if let Some(model) = &request.model {
             argv.extend(["--model".to_owned(), model.as_str().to_owned()]);
         }
+        if let Some(effort) = &request.effort {
+            argv.extend(["--effort".to_owned(), effort.as_str().to_owned()]);
+        }
         let mode = request
             .permission_mode
             .and_then(claude_mode)

@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::ids::{AgentId, AssignmentId, AttentionId, EnvironmentId, TaskId, TerminalId};
 use crate::mail::{Attention, AttentionKind, Message, ObservedMessage};
 use crate::names::{
-    AgentName, LabelWord, LauncherName, ModelName, NameOrNone, PastSessionId, Preset,
+    AgentName, Effort, LabelWord, LauncherName, ModelName, NameOrNone, PastSessionId, Preset,
 };
 use crate::notices::Notice;
 use crate::shells::{BusyShell, NeedsRestart, Shell, TuiTheme};
@@ -501,6 +501,10 @@ pub struct Agent {
     /// own. What the harness reports it runs on is `usage.model`.
     #[serde(default)]
     pub model: Option<ModelName>,
+    /// The effort its launch asked for, which every start of it is given; null for the harness's
+    /// own.
+    #[serde(default)]
+    pub effort: Option<Effort>,
     /// The size its launch has its harness shorten the conversation at, which every start of it is
     /// given; null for the harness's own.
     #[serde(default)]
@@ -861,6 +865,16 @@ pub struct LaunchAgentRequest {
     )]
     #[cfg_attr(feature = "schema", schemars(with = "ModelName"))]
     pub model: Option<ModelName>,
+    /// How hard its model thinks, as `GET /v1/harnesses/:harness/models` lists it for the model;
+    /// absent, the harness's own choice. One the model doesn't take is refused, but through a
+    /// launcher, whose models aren't asked for.
+    #[serde(
+        default,
+        deserialize_with = "crate::nullable::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "Effort"))]
+    pub effort: Option<Effort>,
     /// What the agent may do without asking; absent, the daemon's default or the harness's own.
     /// One its harness doesn't take is refused.
     #[serde(
@@ -1012,6 +1026,9 @@ pub struct HarnessModel {
     #[serde(deserialize_with = "Option::deserialize")]
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
     pub description: Option<String>,
+    /// What a launch's `effort` takes on it, in the harness's own order; absent where it takes none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub efforts: Vec<Effort>,
 }
 
 /// `GET /v1/harnesses/:harness/models`: the models a launch on the harness may name, in its own

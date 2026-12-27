@@ -12,7 +12,7 @@ use bazhen_protocol::agents::{
 };
 use bazhen_protocol::ids::AgentId;
 use bazhen_protocol::names::{
-    LABELS_MAX_BYTES, LabelWord, LauncherName, ModelName, default_name_base,
+    Effort, LABELS_MAX_BYTES, LabelWord, LauncherName, ModelName, default_name_base,
 };
 use bazhen_protocol::shells::TuiTheme;
 use rusqlite::OptionalExtension as _;
@@ -45,6 +45,8 @@ pub struct AgentLaunch {
     pub compact_window_tokens: Option<u32>,
     /// The model every start gives it; none for the harness's own.
     pub model: Option<ModelName>,
+    /// The effort every start gives it; none for the harness's own.
+    pub effort: Option<Effort>,
     /// What every start lets it do unasked; none for the harness's own setting.
     pub permission_mode: Option<PermissionMode>,
     /// The launcher every start goes through; none for the harness's own command.
@@ -272,7 +274,7 @@ impl Reads<'_> {
                    (SELECT json_group_object(key, value) FROM agent_labels WHERE agent_id = a.id),
                    a.prompt_hash,
                    a.compact_window, a.external_ref, a.transcript, t.theme, a.model,
-                   a.permission_mode, a.launcher
+                   a.permission_mode, a.launcher, a.effort
                  FROM agent_sessions a LEFT JOIN terminals t ON t.id = a.terminal_id
                  WHERE a.id = ?",
                 [agent_id],
@@ -316,6 +318,13 @@ impl Reads<'_> {
                             .map(|m| {
                                 ModelName::parse(&m)
                                     .ok_or_else(|| unreadable(10, Type::Text, "its model"))
+                            })
+                            .transpose()?,
+                        effort: row
+                            .get::<_, Option<String>>(13)?
+                            .map(|e| {
+                                Effort::parse(&e)
+                                    .ok_or_else(|| unreadable(13, Type::Text, "its effort"))
                             })
                             .transpose()?,
                         permission_mode: row
@@ -1016,7 +1025,7 @@ mod tests {
     use bazhen_core::server::ServerId;
     use bazhen_protocol::agents::{AgentState, HarnessId, PermissionMode};
     use bazhen_protocol::ids::{AgentId, TerminalId};
-    use bazhen_protocol::names::{LauncherName, ModelName};
+    use bazhen_protocol::names::{Effort, LauncherName, ModelName};
     use bazhen_protocol::shells::TerminalState;
 
     use crate::{AgentTerminal, LiveTerminal, Store};
@@ -1206,6 +1215,7 @@ mod tests {
             .execute_batch(
                 "UPDATE agent_sessions SET name = 'lead', prompt_hash = 'h1',
                    compact_window = 120000, transcript = '/c/s-1.jsonl', model = 'opus',
+                   effort = 'high',
                    permission_mode = 'plan', launcher = 'gateway' WHERE id = 'agent_01';
                  UPDATE agent_sessions SET harness = 'emacs' WHERE id = 'agent_02';
                  INSERT INTO agent_labels (agent_id, key, value)
@@ -1245,6 +1255,7 @@ mod tests {
                     transcript: Some("/c/s-1.jsonl".to_owned()),
                     theme: Some(TuiTheme::Light),
                     model: ModelName::parse("opus"),
+                    effort: Effort::parse("high"),
                     permission_mode: Some(PermissionMode::Plan),
                     launcher: bazhen_protocol::names::LauncherName::parse("gateway"),
                 })),
@@ -1262,6 +1273,7 @@ mod tests {
                     transcript: None,
                     theme: None,
                     model: None,
+                    effort: None,
                     permission_mode: None,
                     launcher: None,
                 })),
@@ -1379,6 +1391,7 @@ mod tests {
     fn refuses_to_read_a_launch_whose_model_mode_or_launcher_no_launch_could_record() {
         for broken in [
             "model = '-x'",
+            "effort = '-x'",
             "permission_mode = 'bypassPermissions'",
             "launcher = '-x'",
         ] {

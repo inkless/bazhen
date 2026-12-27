@@ -61,6 +61,8 @@ pub enum StartError {
     NoModels,
     /// opencode doesn't list the model it was to start on.
     NoModel(Model),
+    /// The model it was to start on doesn't take the effort.
+    NoEffort { model: Model, effort: String },
     /// The session doesn't hold the rules it was given, so what it may do unasked isn't known.
     Rules,
 }
@@ -95,6 +97,9 @@ impl fmt::Display for StartError {
                 f,
                 "opencode has no model {model}; `opencode models` lists those it has"
             ),
+            Self::NoEffort { model, effort } => {
+                write!(f, "opencode's {model} takes no effort {effort}")
+            }
             Self::Rules => f.write_str(
                 "opencode did not keep the permission rules it was given, so it was not started",
             ),
@@ -117,6 +122,7 @@ impl std::error::Error for StartError {
             | Self::Unasked
             | Self::NoModels
             | Self::NoModel(_)
+            | Self::NoEffort { .. }
             | Self::Rules => None,
         }
     }

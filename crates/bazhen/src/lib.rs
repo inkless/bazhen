@@ -87,7 +87,7 @@ pub(crate) const AGENTS_USAGE: &str = "usage:
   bazhen agents whoami
   bazhen agents rename <agent> <name>
   bazhen agents send <agent> (<text> | --file <path>) [--wait | --reply] [--timeout <seconds>] [--json]
-  bazhen agents launch claude-code|codex|opencode|<launcher> [--dir <dir>] [--name <name>] [--project <project>] [--as <preset>] [--compact-window <tokens>] [--model <model>] [--permission-mode <mode>] [--session <id>] [--json]
+  bazhen agents launch claude-code|codex|opencode|<launcher> [--dir <dir>] [--name <name>] [--project <project>] [--as <preset>] [--compact-window <tokens>] [--model <model>] [--effort <effort>] [--permission-mode <mode>] [--session <id>] [--json]
   bazhen agents sessions claude-code|codex [--dir <dir>] [--json]
   bazhen agents close <agent> [--confirm-busy] [--force] [--json]
   bazhen agents respawn <agent> [--json]
@@ -107,14 +107,17 @@ A message sent with a tool of the harness's own, not with send, is one no wait h
 the agent goes through it.
 launch starts in --dir, else where it runs, in the project --project names, else in the one whose
 folder it starts in or under: one started in a git worktree outside that folder is in no project
-unless --project says which. --compact-window sets the tokens of context the harness compacts at, on every start of the
-agent. --model names the harness's model, and
---permission-mode what the agent may do unasked: ask, acceptEdits, auto or plan for claude-code,
-ask, auto or readOnly for codex, ask, acceptEdits or plan for opencode; each holds on every start of
-the agent. --session starts it on a copy of one of the folder's past sessions, which agents sessions
-lists, newest first, with the agent that holds each; the original is left as it was. close --confirm-busy ends what runs in the agent's
-shells; --force records closed an agent whose terminal's server can't be shown gone, though it
-may still run. An agent may close any agent, with neither option. restart stops a running agent and
+unless --project says which. --compact-window sets the tokens of context the harness compacts at, on
+every start of the agent. --model names the harness's model, --effort how hard it thinks, in one of
+the harness's own words, as high: one the model doesn't take is refused with those it does, but goes
+unchecked through a <launcher>, whose models aren't asked for. opencode takes an effort only with a
+model. --permission-mode says what the agent may do unasked: ask, acceptEdits, auto or plan for
+claude-code, ask, auto or readOnly for codex, ask, acceptEdits or plan for opencode; each holds on
+every start of the agent. --session starts it on a copy of one of the folder's past sessions, which
+agents sessions lists, newest first, with the agent that holds each; the original is left as it was.
+close --confirm-busy ends what runs in the agent's shells; --force records closed an agent whose
+terminal's server can't be shown gone, though it may still run. An agent may close any agent, with
+neither option. restart stops a running agent and
 starts it again on its conversation: text typed in its prompt and not sent is lost, and one at work,
 or that may be, is refused without --confirm-busy. respawn has an agent that exited go on in its own
 conversation, and relaunch one that is lost, with --fresh in a new one when the old one can't resume.
@@ -134,8 +137,8 @@ the sandbox, with ; bazhen agents send <its id> \"<what it waited for>\" after i
 pub(crate) const TASKS_USAGE: &str = "usage:
   bazhen tasks [list] [--all | --find <words>]
   bazhen tasks show <task>
-  bazhen tasks create --title <title> (--brief <text> | --brief-file <path>) [--project <project>] [--parent <task>] [--launch claude-code|codex|opencode [--launcher <launcher>] [--model <model>] [--dir <dir>] [--as <preset>] [--worktree | --no-worktree | --in <task> | --from <task>]]
-  bazhen tasks start <task> --launch claude-code|codex|opencode [--launcher <launcher>] [--model <model>] [--dir <dir>] [--as <preset>] [--worktree | --no-worktree | --in <task> | --from <task>]
+  bazhen tasks create --title <title> (--brief <text> | --brief-file <path>) [--project <project>] [--parent <task>] [--launch claude-code|codex|opencode [--launcher <launcher>] [--model <model>] [--effort <effort>] [--dir <dir>] [--as <preset>] [--worktree | --no-worktree | --in <task> | --from <task>]]
+  bazhen tasks start <task> --launch claude-code|codex|opencode [--launcher <launcher>] [--model <model>] [--effort <effort>] [--dir <dir>] [--as <preset>] [--worktree | --no-worktree | --in <task> | --from <task>]
   bazhen tasks done [<task>] [--note <text>] [--cascade]
   bazhen tasks cancel <task> [--note <text>] [--cascade]
   bazhen tasks reopen <task> [--note <text>]
@@ -158,11 +161,13 @@ agent goes on in it. bazhen projects worktrees turns that off for a project; --w
 --no-worktree say it for one start. --in starts the agent in the worktree of another task, as to
 review it; --from starts a new worktree from what another task's has committed. --dir names the
 directory, else it is where the command runs; an agent's starts in that agent's own unless --dir
-names another. --launcher starts it through a command config.toml names, and --model names the
-harness's model, for every start of the agent. Both wait for the harness to start, as agents launch,
-and exit 5 if the launch is under way still. done finishes the task, for every agent on it, whoever gives it. The agent on the task it is part of is told, else the one
-that made it; the human isn't. Its open parts stay open, and so do a cancelled task's, unless
---cascade cancels them. note says in a line how the task stands, which people see beside its agent.
+names another. --launcher starts it through a command config.toml names, and --model and --effort
+choose what the harness runs on, as agents launch says, for every start of the agent. Both wait for
+the harness to start, as agents launch, and exit 5 if the launch is under way still. done finishes
+the task, for every agent on it, whoever gives it. The agent on the task it is part of is told, else
+the one that made it; the human isn't. Its open parts stay open, and so do a cancelled task's,
+unless --cascade cancels them. note says in a line how the task stands, which people see beside its
+agent.
 reopen opens a done or cancelled task again, with the note as what to change, and gives it back to
 its agent if that one is still there and on no other task, else leaves nobody on it. set says what
 the task waits for, in place of what was said before, and with --later puts it off until --now or

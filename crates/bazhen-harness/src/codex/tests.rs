@@ -7,7 +7,7 @@ use bazhen_protocol::agents::{ExternalRefKind, PermissionMode, UsageLimit};
 use bazhen_protocol::ids::{AgentId, EnvironmentId};
 use bazhen_protocol::mail::{ApprovalDetailField, ApprovalFiles};
 use bazhen_protocol::mail_events::ApprovalDecision;
-use bazhen_protocol::names::ModelName;
+use bazhen_protocol::names::{Effort, ModelName};
 use proptest::prelude::*;
 use serde_json::{Value, json};
 use std::collections::{BTreeSet, VecDeque};
@@ -2030,6 +2030,7 @@ pub(super) fn launch_request(options: &Value) -> LaunchRequest {
         name: None,
         compact_window_tokens: options["compactWindowTokens"].as_u64(),
         model: None,
+        effort: None,
         permission_mode: None,
         agent: None,
         launcher: None,
@@ -2645,6 +2646,56 @@ fn a_thread_and_its_tui_get_the_model_and_permissions_the_launch_named() {
             .collect::<Vec<_>>();
         assert_eq!(named, flags, "{mode:?}");
     }
+}
+
+#[test]
+fn a_thread_and_its_tui_get_the_effort_a_start_a_fork_or_a_resume_names() {
+    let answers = json!({
+        "thread/start": { "thread": { "id": "t" } },
+        "thread/fork": { "thread": { "id": "t" } },
+        "thread/resume": { "thread": { "id": "t" } },
+        "thread/inject_items": {},
+    });
+    let session: ExternalRef = serde_json::from_value(json!({
+        "environmentId": "env_01900000000070008000000000000001",
+        "kind": "codex-thread",
+        "id": "t",
+    }))
+    .unwrap();
+    let given = |effort: Option<&str>| {
+        let request = LaunchRequest {
+            effort: effort.and_then(Effort::parse),
+            ..launch_request(&json!({}))
+        };
+        ["thread/start", "thread/fork", "thread/resume"].map(|method| {
+            let (codex, server) = (harness(), Server::new(answers.clone()));
+            let spec = match method {
+                "thread/start" => ready(codex.launch(&request, Some(&server))),
+                "thread/fork" => ready(codex.fork(&request, "old", Some(&server))),
+                _ => ready(codex.resume(&request, &session, Some(&server)).unwrap()),
+            };
+            let flags = spec.unwrap().argv;
+            let flag = flags
+                .into_iter()
+                .find(|a| a.starts_with("model_reasoning_effort="));
+            let sent = server.sent();
+            let mut sent = sent.as_array().unwrap().iter();
+            let asked = sent.find(|m| m["method"] == method).unwrap();
+            let config = &asked["params"]["config"];
+            (
+                config["model_reasoning_effort"].as_str().map(str::to_owned),
+                flag,
+            )
+        })
+    };
+    let high = || {
+        (
+            Some("high".to_owned()),
+            Some(r#"model_reasoning_effort="high""#.to_owned()),
+        )
+    };
+    assert_eq!(given(Some("high")), [high(), high(), high()]);
+    assert_eq!(given(None), [(); 3].map(|()| (None, None)));
 }
 
 #[test]
@@ -3788,6 +3839,25 @@ fn lists_the_models_its_app_server_doesnt_hide() {
             .collect::<Vec<_>>(),
         [("gpt-b", "GPT-B", Some("Fast")), ("gpt-a", "GPT-A", None)]
     );
+}
+
+#[test]
+fn lists_with_each_model_the_efforts_its_app_server_says_it_takes() {
+    let efforts = json!({ "supportedReasoningEfforts": [
+        { "reasoningEffort": "low", "description": "Fast" },
+        { "description": "no word" },
+        { "reasoningEffort": "xhigh", "description": "Slow" },
+    ] });
+    let server = Server::new(json!({ "model/list": { "data": [
+        codex_model("gpt-a", &efforts),
+        codex_model("gpt-b", &json!({})),
+    ], "nextCursor": null } }));
+    let listed = ready(harness().models(Some(&server), &Cli::new([]))).unwrap();
+    let efforts: Vec<Vec<&str>> = listed
+        .iter()
+        .map(|m| m.efforts.iter().map(Effort::as_str).collect())
+        .collect();
+    assert_eq!(efforts, [vec!["low", "xhigh"], Vec::new()]);
 }
 
 /// A server whose list has a model to a page, `pages` of them.
