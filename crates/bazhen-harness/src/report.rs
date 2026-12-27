@@ -292,6 +292,12 @@ pub enum Observed {
     SubagentStopped {
         id: String,
     },
+    /// A turn of the agent's own ended while the subagents in `running` still work. With `others`,
+    /// more of them may, which the harness didn't say.
+    SubagentsLeft {
+        running: Vec<String>,
+        others: bool,
+    },
     /// A subagent stopped, whoever's session it ran in: the requests it made are over.
     SubagentOver {
         id: String,
@@ -397,6 +403,11 @@ impl std::fmt::Debug for Observed {
                 .finish(),
             Self::SubagentStarted { id } => with_id(f, "SubagentStarted", id),
             Self::SubagentStopped { id } => with_id(f, "SubagentStopped", id),
+            Self::SubagentsLeft { running, others } => f
+                .debug_struct("SubagentsLeft")
+                .field("running", running)
+                .field("others", others)
+                .finish(),
             Self::SubagentOver { id } => with_id(f, "SubagentOver", id),
             Self::Hold => f.write_str("Hold"),
             Self::Release => f.write_str("Release"),

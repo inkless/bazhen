@@ -1091,6 +1091,11 @@ impl Hooks {
                     }
                     continue;
                 }
+                // What the agent does after it, the turn's end itself says next.
+                Observed::SubagentsLeft { running, others } if subagent.is_none() => {
+                    self.tracker().turn_over(agent, running, *others);
+                    continue;
+                }
                 Observed::PromptStarted { .. }
                 | Observed::TurnEnded { .. }
                 | Observed::MailTaken { .. } => {
