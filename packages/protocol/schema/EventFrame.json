@@ -117,7 +117,8 @@
                     "harness": {
                       "enum": [
                         "claude-code",
-                        "codex"
+                        "codex",
+                        "opencode"
                       ],
                       "type": "string"
                     },
@@ -213,7 +214,8 @@
                     "harness": {
                       "enum": [
                         "claude-code",
-                        "codex"
+                        "codex",
+                        "opencode"
                       ],
                       "type": "string"
                     },
@@ -519,7 +521,8 @@
                             "kind": {
                               "enum": [
                                 "claude-session",
-                                "codex-thread"
+                                "codex-thread",
+                                "opencode-session"
                               ],
                               "type": "string"
                             }
@@ -1003,7 +1006,8 @@
                             "kind": {
                               "enum": [
                                 "claude-session",
-                                "codex-thread"
+                                "codex-thread",
+                                "opencode-session"
                               ],
                               "type": "string"
                             }
@@ -1309,7 +1313,8 @@
                             "kind": {
                               "enum": [
                                 "claude-session",
-                                "codex-thread"
+                                "codex-thread",
+                                "opencode-session"
                               ],
                               "type": "string"
                             }
@@ -1526,7 +1531,8 @@
                         "kind": {
                           "enum": [
                             "claude-session",
-                            "codex-thread"
+                            "codex-thread",
+                            "opencode-session"
                           ],
                           "type": "string"
                         }

@@ -4,7 +4,7 @@
 use std::ffi::OsString;
 use std::path::Path;
 
-use crate::{HarnessId, Launcher, Output, claude_code, codex};
+use crate::{HarnessId, Launcher, Output, claude_code, codex, own_program};
 
 /// A command to run before the question, and what its environment holds beside the usual.
 #[derive(Debug, PartialEq, Eq)]
@@ -16,28 +16,32 @@ pub struct Listing {
 /// What a person calls it.
 #[must_use]
 pub const fn one_answer_name(harness: HarnessId) -> &'static str {
-    match harness {
-        HarnessId::ClaudeCode => "Claude Code",
-        HarnessId::Codex => "Codex",
-    }
+    own_program(harness).name
 }
 
 /// The program that is asked where no launcher is named.
 #[must_use]
 pub const fn one_answer_program(harness: HarnessId) -> &'static str {
+    own_program(harness).program
+}
+
+/// The model asked where none is named; none for a harness that can't be kept to answering, which
+/// is never asked.
+#[must_use]
+pub const fn one_answer_model(harness: HarnessId) -> Option<&'static str> {
     match harness {
-        HarnessId::ClaudeCode => "claude",
-        HarnessId::Codex => "codex",
+        HarnessId::ClaudeCode => Some("sonnet"),
+        HarnessId::Codex => Some("gpt-6-luna"),
+        HarnessId::Opencode => None,
     }
 }
 
-/// The model asked where none is named.
-#[must_use]
-pub const fn one_answer_model(harness: HarnessId) -> &'static str {
-    match harness {
-        HarnessId::ClaudeCode => "sonnet",
-        HarnessId::Codex => "gpt-6-luna",
-    }
+/// Why `harness` is never asked.
+fn never_asked(harness: HarnessId) -> String {
+    format!(
+        "{} can't be kept to answering alone",
+        one_answer_name(harness)
+    )
 }
 
 /// The command to run before the question, whose output [`one_answer_argv`] is given; none for a
@@ -49,7 +53,7 @@ pub fn one_answer_listing(
     empty: &Path,
 ) -> Option<Listing> {
     match harness {
-        HarnessId::ClaudeCode => None,
+        HarnessId::ClaudeCode | HarnessId::Opencode => None,
         HarnessId::Codex => Some(codex::one_answer::listing(
             started(harness, launcher),
             empty,
@@ -74,6 +78,7 @@ pub fn one_answer_argv(
     match harness {
         HarnessId::ClaudeCode => Ok(claude_code::one_answer::argv(started, rules, model)),
         HarnessId::Codex => codex::one_answer::argv(started, rules, model, listed),
+        HarnessId::Opencode => Err(never_asked(harness)),
     }
 }
 
@@ -86,6 +91,7 @@ pub fn read_one_answer(harness: HarnessId, ran: &Output) -> Result<String, Strin
     match harness {
         HarnessId::ClaudeCode => claude_code::one_answer::read(ran),
         HarnessId::Codex => codex::one_answer::read(ran),
+        HarnessId::Opencode => Err(never_asked(harness)),
     }
 }
 

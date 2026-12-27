@@ -633,16 +633,21 @@ mod tests {
             ))
         };
         let codex = says("Codex", "codex");
+        let opencode = says("opencode", "opencode");
         assert_eq!(
             unfound(&world),
-            [says("Claude Code", "claude"), codex.clone()]
+            [
+                says("Claude Code", "claude"),
+                codex.clone(),
+                opencode.clone()
+            ]
         );
         program(&world.bin().join("claude"));
-        assert_eq!(unfound(&world), [None, codex]);
+        assert_eq!(unfound(&world), [None, codex, opencode]);
         world.login = true;
         assert_eq!(
             unfound(&world),
-            [None, None],
+            [None, None, None],
             "only the login shell can say"
         );
     }

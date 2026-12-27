@@ -1,10 +1,10 @@
 //! Product code outside the crates `HARNESS_CRATES` frees names no harness: it asks the harness's
 //! adapter, or reads its capabilities, so a harness is added in bazhen-harness alone. A name is an
-//! identifier holding `codex` or `claude`, or such a word in a string. A name its file's
-//! `HARNESS_NAMED` entry lists may stay, and so may an identifier `HARNESS_VOCABULARY` frees. Each
-//! list is held both ways. Comments, test code and test-only modules aren't read. `concat!`,
-//! `format!` and indexing `HarnessId::ALL` can still spell a harness, and so can branching on a
-//! free name: accepted gaps.
+//! identifier holding `codex`, `claude` or `opencode`, or such a word in a string. A name its
+//! file's `HARNESS_NAMED` entry lists may stay, and so may an identifier `HARNESS_VOCABULARY`
+//! frees. Each list is held both ways. Comments, test code and test-only modules aren't read.
+//! `concat!`, `format!` and indexing `HarnessId::ALL` can still spell a harness, and so can
+//! branching on a free name: accepted gaps.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -41,7 +41,9 @@ impl Name {
 
 fn names_a_harness(word: &str) -> bool {
     let lower = word.to_ascii_lowercase();
-    lower.contains("codex") || lower.contains("claude")
+    ["codex", "claude", "opencode"]
+        .iter()
+        .any(|harness| lower.contains(harness))
 }
 
 /// The words of `text` that name a harness: each run of letters, digits, `_` and `-` holding one.
@@ -385,6 +387,19 @@ mod tests {
                 "\"codex_alias 12"
             ]
         );
+    }
+
+    #[test]
+    fn reads_each_harness_s_name_whatever_its_case_and_what_it_is_part_of() {
+        let text = "fn f() { OpencodeSession; \"an opencode-session\"; ClaudeCode; CODEX_HOME; open_code; }";
+        let shown: Vec<String> = names(lexed(text).tokens).iter().map(Name::entry).collect();
+        let named = [
+            "OpencodeSession",
+            "\"opencode-session",
+            "ClaudeCode",
+            "CODEX_HOME",
+        ];
+        assert_eq!(shown, named);
     }
 
     #[test]
