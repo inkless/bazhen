@@ -57,10 +57,11 @@ function dock(
           return answer;
         });
       },
-      position: "bottom",
+      place: "bottom",
       onMove: nothing,
-      expanded: false,
-      onExpand: nothing,
+      isFull: false,
+      hasRoom: true,
+      onResize: nothing,
       onHide: nothing,
       ...over,
     });
@@ -93,6 +94,9 @@ const closeTab = (name: string) =>
 const asked = () => document.querySelector("[role=alertdialog]")?.getAttribute("aria-label");
 
 const focused = () => document.activeElement?.textContent;
+
+const corner = () =>
+  [...document.querySelectorAll(".panel-corner button")].map((b) => b.getAttribute("aria-label"));
 
 describe("ShellDock", () => {
   it("closes an idle shell without asking", async () => {
@@ -195,6 +199,27 @@ describe("ShellDock", () => {
       tab?.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true }));
     });
     expect([told, left, offers.length]).toEqual([["web", "web"], ["web", "web"], 2]);
+  });
+
+  it("offers only the sizes and places it is given", () => {
+    dock([dockedShell("web", UNSERVED)]);
+    const seen = [corner()];
+    document.body.replaceChildren();
+    dock([dockedShell("web", UNSERVED)], { place: "right", isFull: true });
+    seen.push(corner());
+    document.body.replaceChildren();
+    dock([dockedShell("web", UNSERVED)], {
+      isFull: true,
+      hasRoom: false,
+      onMove: undefined,
+      onResize: undefined,
+    });
+    seen.push(corner());
+    expect(seen).toEqual([
+      ["Move to the right", "Full size", "Hide Shells"],
+      ["Move to the bottom", "Back to its size", "Hide Shells"],
+      ["Hide Shells"],
+    ]);
   });
 
   it("offers no new shell to an agent that can't have one", () => {

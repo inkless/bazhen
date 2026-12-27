@@ -23,12 +23,11 @@ function pressed(door: DetailsDoor | null) {
 it("asks for Details, says whether they are open beside the screen, and is nothing without any", () => {
   let presses = 0;
   const door = { press: () => (presses += 1), button: createRef<HTMLButtonElement>() };
-  const doors = [door, { ...door, isOpen: true }, { ...door, isOpen: false }, null];
+  const doors = [{ ...door, isOpen: true }, { ...door, isOpen: false }, null];
   expect(doors.map(pressed)).toEqual([
-    ["Details", null],
     ["Details", "true"],
     ["Details", "false"],
     [undefined, undefined],
   ]);
-  expect(presses).toBe(3);
+  expect(presses).toBe(2);
 });

@@ -127,6 +127,20 @@ describe("Tabs that close", () => {
     const action = [...document.querySelectorAll("button")].find((b) => b.textContent === "New");
     expect([action?.isConnected, action?.closest("[role=tablist]")]).toEqual([true, null]);
   });
+
+  it("keeps the last tab out of the row that pans when it is apart, and among the tabs by its keys", () => {
+    const last = { id: "c", label: "Details", closes: false, isApart: true };
+    const { picked } = closable([...ITEMS, last]);
+    const rows = document.querySelectorAll("[role=tablist] > *");
+    const drawn = [...rows].map((row) => row.textContent);
+    act(() => tab("tests")?.focus());
+    pressed("keydown", "ArrowRight");
+    expect([drawn, document.activeElement?.textContent, picked.at(-1)]).toEqual([
+      ["webtests", "Details"],
+      "Details",
+      "c",
+    ]);
+  });
 });
 
 describe("Tabs that open", () => {

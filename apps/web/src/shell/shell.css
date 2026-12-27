@@ -184,6 +184,8 @@ body {
   box-sizing: border-box;
   min-block-size: 0;
   padding: 0 var(--edge-right) var(--edge-bottom) var(--edge-left);
+  background: var(--color-bg);
+  color: var(--color-text);
 }
 
 /* What the screen puts in Details, scrolling under its head. */

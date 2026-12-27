@@ -80,7 +80,6 @@ COUNTED_KILLS_TARGETS = ["test-falsify", "test-falsify-base", "test-mutants-hold
 "apps/web/src/screens/task-files/Reader.tsx" = "apps/web/src/screens/task-files/NotebookFileScreen.test.ts"
 "apps/web/src/screens/task-files/task-files.fixture.ts" = "apps/web/src/screens/task-files/NotebookFileScreen.test.ts"
 "apps/web/src/screens/agent/dock.fixture.ts" = "apps/web/src/screens/agent/ShellDock.test.ts"
-"apps/web/src/screens/agent/DockedRoom.tsx" = "tests/e2e/gallery.spec.ts"
 "apps/web/src/screens/shells/ShellNotice.tsx" = "apps/web/src/screens/shells/ShellScreen.test.ts"
 "apps/web/src/screens/shells/ShellPane.tsx" = "apps/web/src/screens/shells/ShellScreen.test.ts"
 "apps/web/src/screens/shells/NewShellButton.tsx" = "apps/web/src/screens/shells/RailShells.test.ts"

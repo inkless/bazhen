@@ -11,19 +11,12 @@
   initial-value: 0px;
 }
 
-@property --narrow-dock-least {
-  syntax: "<length>";
-  inherits: true;
-  initial-value: 0px;
-}
-
 :root {
   --terminal-tab-bar-least: 42px;
 }
 
-/* The least height of the agent's terminal and of its dock, whose bar takes two lines where it is
-   narrow and which is at the screen's foot. A line is as tall as its buttons or tabs, or as their
-   text where that is larger. */
+/* The least height of the agent's terminal and of the dock under it, at the screen's foot. A line is
+   as tall as its buttons or tabs, or as their text where that is larger. */
 .agent-room {
   --key-bar-least: 0px;
   --terminal-least: calc(
@@ -39,10 +32,6 @@
       ) +
       var(--stroke-hairline) + var(--terminal-least) + var(--edge-bottom)
   );
-  --narrow-dock-least: calc(
-    2 * var(--space-6) + var(--dock-tabs) + var(--space-4) + var(--dock-buttons) + 2 *
-      var(--stroke-hairline) + var(--terminal-least) + var(--edge-bottom)
-  );
   display: flex;
   flex: 1;
   min-inline-size: 0;
@@ -53,103 +42,41 @@
   --key-bar-least: var(--key-bar-height);
 }
 
-/* The room is measured by its own width: Details and the rail take from it, not from the window. */
-.docked-room {
-  display: flex;
-  flex: 1;
-  min-inline-size: 0;
-  min-block-size: 0;
-  container: docked-room / inline-size;
-}
-
-.docked-room-panes {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-inline-size: 0;
-  min-block-size: 0;
-  overflow: hidden;
-}
-
 .docked-room-main {
   display: flex;
-  flex: 1 0 0;
   flex-direction: column;
   min-inline-size: 0;
-  min-block-size: var(--agent-least);
+  min-block-size: 0;
 }
 
 /* Its dock is under it, at the screen's foot. */
-.docked-room-main:not(:last-child) {
+.docked-room-main:has(~ .dock[data-place="bottom"]:not([data-over])) {
   --edge-bottom: 0px;
 }
 
+/* Where it stands is `panel-room.css`'s. */
 .dock[data-terminal] {
+  position: relative;
   display: flex;
-  flex: 0 1 38%;
   flex-direction: column;
   box-sizing: border-box;
   min-inline-size: 0;
-  min-block-size: var(--dock-least);
-  /* A question over the terminal can take it past that. */
-  overflow: hidden auto;
+  min-block-size: 0;
   border-block-start: var(--stroke-hairline) solid var(--color-terminal-line);
   background: var(--color-terminal-bg);
   color: var(--color-terminal-text);
+  container: dock / inline-size;
 }
 
-.docked-room-panes[data-expanded="true"] > .dock[data-terminal] {
-  flex-basis: 66%;
+.dock[data-terminal][data-place="right"] {
+  --edge-left: 0px;
+  border-block-start: 0;
+  border-inline-start: var(--stroke-hairline) solid var(--color-terminal-line);
 }
 
-.docked-room-panes[data-only="agent"] > .dock[data-terminal],
-.docked-room-panes[data-only="shell"] > .docked-room-main {
-  display: none;
-}
-
-.dock .panel-corner-move {
-  display: none;
-}
-
-/* Its tabs take two lines. */
-@container docked-room (width < 600px) {
-  .dock[data-terminal] {
-    min-block-size: var(--narrow-dock-least);
-  }
-}
-
-/* Beside each other, neither terminal is usable in less. */
-@container docked-room (width >= 600px) {
-  .dock .panel-corner-move {
-    display: contents;
-  }
-
-  .docked-room-panes[data-position="right"] {
-    flex-direction: row;
-  }
-
-  .docked-room-panes[data-position="right"] > .docked-room-main {
-    min-inline-size: 260px;
-  }
-
-  .docked-room-panes[data-position="right"] > .docked-room-main:not(:last-child) {
-    --edge-right: 0px;
-    --edge-bottom: inherit;
-  }
-
-  .docked-room-panes[data-position="right"] > .dock {
-    --edge-left: 0px;
-  }
-
-  .docked-room-panes[data-position="right"] > .dock[data-terminal] {
-    flex-basis: 42%;
-    border-block-start: 0;
-    border-inline-start: var(--stroke-hairline) solid var(--color-terminal-line);
-  }
-
-  .docked-room-panes[data-position="right"][data-expanded="true"] > .dock[data-terminal] {
-    flex-basis: 66%;
-  }
+.dock[data-terminal][data-full] {
+  --edge-left: inherit;
+  border: 0;
 }
 
 .agent-tabs[data-terminal],
@@ -167,19 +94,19 @@
   background: var(--color-terminal-bg);
 }
 
-/* Beside its controls, the tabs would have no width left, so they take a line of their own. */
-.dock {
-  container: dock / inline-size;
+/* A question over the terminal can take it past the dock's height. The dock itself cuts nothing off:
+   its edge reaches out of it. */
+.dock-tabs {
+  overflow: hidden auto;
 }
 
+/* The tabs have what its buttons leave them, and pan there rather than shrink: a name cut to two
+   letters tells nothing. */
 @container dock (width < 600px) {
-  .dock-tabs .tab-bar {
-    flex-wrap: wrap;
-    padding-block: var(--space-6);
-  }
-
-  .dock-tabs .tab-bar .tab-list {
-    flex-basis: 100%;
+  .dock-tabs .tab-bar .tab {
+    flex: none;
+    min-inline-size: 0;
+    max-inline-size: 80%;
   }
 }
 
@@ -256,9 +183,29 @@
   }
 }
 
+/* It gives the tabs its words' room before they give up any: words that don't fit beside its "+" wrap
+   to a line that is cut off, and are read out still. */
 .dock-new-slot {
   display: flex;
-  flex: none;
+  flex: 0 9999 auto;
+  min-inline-size: max(var(--size-hit-min), 1em + 2 * var(--space-10));
+}
+
+.dock-tabs .tab-bar .dock-new-slot > .button {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+
+.dock-new-slot .button-label {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  block-size: 1lh;
+  overflow: hidden;
+}
+
+.dock-new-words {
+  white-space: pre;
 }
 
 .dock-gap {

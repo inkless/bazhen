@@ -1,5 +1,13 @@
-import type { Key, ReactNode, SyntheticEvent } from "react";
-import { Tab, TabList, TabPanel, Tabs as AriaTabs } from "react-aria-components";
+import { createContext, Fragment, type Key, type ReactNode, type SyntheticEvent, use } from "react";
+import {
+  type CollectionRenderer,
+  CollectionRendererContext,
+  DefaultCollectionRenderer,
+  Tab,
+  TabList,
+  TabPanel,
+  Tabs as AriaTabs,
+} from "react-aria-components";
 import { Button } from "./Button.tsx";
 import { Icon } from "./Icon.tsx";
 
@@ -10,6 +18,8 @@ export interface TabItem {
   readonly name?: string;
   /** False for a tab that can't be closed now, where the others can. */
   readonly closes?: boolean;
+  /** Set for the last tab where it stays at the row's end, after the controls, as the others pan. */
+  readonly isApart?: boolean;
 }
 
 export interface TabsProps {
@@ -32,9 +42,38 @@ export interface TabsProps {
 /** Keeps a press on a tab's × from selecting the tab. */
 const keep = (event: SyntheticEvent) => event.stopPropagation();
 
-/** Brings a tab into view in a row that pans, once it is drawn or selected. */
+/** Keeps the selected tab in view in a row that pans, as it is drawn or selected and as the row is resized. */
 const show = (tab: HTMLElement | null) => {
-  tab?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  const pan = () => tab?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  pan();
+  const row = tab?.parentElement;
+  if (!row) return undefined;
+  const observer = new ResizeObserver(pan);
+  observer.observe(row);
+  return () => observer.disconnect();
+};
+
+/** The tab that stays at the row's end. */
+const ApartContext = createContext<string | undefined>(undefined);
+
+/** Draws the tabs that pan in a row of their own, and after it the one that stays. */
+const apart: CollectionRenderer = {
+  ...DefaultCollectionRenderer,
+  CollectionRoot: function Apart({ collection }) {
+    const last = use(ApartContext);
+    const tabs = [...collection].map((node) => ({
+      isLast: node.key === last,
+      tab: <Fragment key={node.key}>{node.render?.(node)}</Fragment>,
+    }));
+    return (
+      <>
+        <div className="tab-list" role="presentation">
+          {tabs.filter(({ isLast }) => !isLast).map(({ tab }) => tab)}
+        </div>
+        {tabs.filter(({ isLast }) => isLast).map(({ tab }) => tab)}
+      </>
+    );
+  },
 };
 
 /**
@@ -56,9 +95,9 @@ export function Tabs({
   children,
 }: TabsProps) {
   const canClose = (item: TabItem | undefined) => onClose !== undefined && item?.closes !== false;
-  // An empty list would still take focus.
-  const list = items.length > 0 && (
-    <TabList aria-label={label} className="tab-list">
+  const last = items.find(({ isApart }) => isApart === true)?.id;
+  const tabs = (
+    <TabList aria-label={label} className={last === undefined ? "tab-list" : "tab-list-apart"}>
       {items.map((item) => (
         <Tab
           key={item.id}
@@ -86,6 +125,16 @@ export function Tabs({
       ))}
     </TabList>
   );
+  // An empty list would still take focus.
+  const list =
+    items.length > 0 &&
+    (last === undefined ? (
+      tabs
+    ) : (
+      <ApartContext value={last}>
+        <CollectionRendererContext value={apart}>{tabs}</CollectionRendererContext>
+      </ApartContext>
+    ));
   const current = items.find((item) => item.id === selected);
   return (
     <AriaTabs

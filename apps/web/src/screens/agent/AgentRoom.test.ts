@@ -5,6 +5,7 @@ import { act, createElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppKeysProvider } from "../../shell/keys/AppKeys.tsx";
 import { NOTHING_SERVED } from "../../shell/keys/bindings.ts";
+import { InARoom } from "../../shell/panel-room.fixture.tsx";
 import { followPresses } from "../../shell/terminal-focus.ts";
 import { type ShellRow, useAgent } from "../../subjects/agent.ts";
 import { keepLastRoom } from "../../terminal/last-room.ts";
@@ -51,7 +52,7 @@ function Live({ size }: Pick<AgentRoomProps, "size">) {
 /** Where the shell draws a screen: a compact window's is in tabs of tabs. */
 function placed(size: AgentRoomProps["size"]) {
   const live = createElement(Live, { size });
-  if (size !== "compact") return live;
+  if (size !== "compact") return createElement(InARoom, null, live);
   const of = {
     label: "Regions",
     items: [{ id: "screen", label: "Agent" }],
@@ -129,10 +130,17 @@ const terminalIn = (region: string) => {
 };
 
 const hasDock = () => document.querySelector(".dock") !== null;
+/** Where the dock stands, whether it has the whole room, and whether for want of any other. */
 const layout = () => {
-  const panes = document.querySelector<HTMLElement>(".docked-room-panes");
-  return [panes?.dataset["position"], panes?.dataset["expanded"]];
+  const dock = document.querySelector<HTMLElement>(".dock");
+  if (dock === null) return null;
+  const { place, full, over } = dock.dataset;
+  return { place, isFull: full === "true", isOver: over === "true" };
 };
+const corner = () =>
+  [...document.querySelectorAll(".dock .panel-corner button")].map((b) =>
+    b.getAttribute("aria-label"),
+  );
 
 describe("AgentRoom", () => {
   it("opens one shell however often it is asked", async () => {
@@ -309,24 +317,12 @@ describe("AgentRoom", () => {
     await press("Shells 2");
     expect([hidden, tabs().length, posts()]).toEqual([[false, true], 2, []]);
   });
-
-  it("sets the dock beside the terminal, and gives it more room, as asked", async () => {
-    room([shell(1)]);
-    const before = layout();
-    await press("Move to the right");
-    await press("Expand");
-    expect([before, layout()]).toEqual([
-      ["bottom", "false"],
-      ["right", "true"],
-    ]);
-  });
 });
 
 /** What `dock.css` gives a room, which nothing here reads. */
 const LEAST = [
   ["--agent-least", 200],
   ["--dock-least", 150],
-  ["--narrow-dock-least", 180],
 ] as const;
 
 /** Gives the room `width` and `height`, and answers what gives it others. */
@@ -340,7 +336,7 @@ function sized(width: number, height: number) {
         this.#wake = wake;
       }
       observe(element: HTMLElement) {
-        if (!element.matches(".agent-room")) return;
+        if (!element.matches(".agent-room, [data-room]")) return;
         resized.add(this.#wake);
       }
       unobserve() {}
@@ -355,6 +351,9 @@ function sized(width: number, height: number) {
     laidOut: () => {
       const element = document.querySelector<HTMLElement>(".agent-room");
       if (element === null) throw new Error("No room is drawn");
+      for (const page of document.querySelectorAll("[data-room]")) {
+        Object.defineProperty(page, "clientWidth", of("width"));
+      }
       Object.defineProperties(element, { clientWidth: of("width"), clientHeight: of("height") });
       for (const [name, px] of LEAST) element.style.setProperty(name, `${px}px`);
     },
@@ -368,74 +367,57 @@ function sized(width: number, height: number) {
 
 /** A room of `shells` with the height for both terminals, and what gives it another size. */
 function tallRoom(shells: ShellRow[]) {
-  const { laidOut, resize } = sized(700, 800);
+  const { laidOut, resize } = sized(1000, 800);
   room(shells);
   laidOut();
   return resize;
 }
 
-const only = () => document.querySelector<HTMLElement>(".docked-room-panes")?.dataset["only"];
-const isTabbed = () => document.querySelector(".agent-tabs") !== null;
-const moves = () => document.querySelectorAll(".dock button[aria-label^='Move']").length;
-
-/** What the agent's line has on it: its heading, and the buttons of the panels beside its terminal. */
-const line = () =>
-  [...document.querySelectorAll(".terminal-head :is(h1, [aria-pressed])")].map((of) =>
-    of.localName === "h1" ? "heading" : of.textContent,
-  );
+const only = () => document.querySelector<HTMLElement>(".agent-room")?.dataset["only"];
+const shellsButton = () =>
+  [...document.querySelectorAll(".terminal-head [aria-pressed]")]
+    .find((button) => button.textContent?.startsWith("Shells"))
+    ?.getAttribute("aria-pressed");
 
 describe("AgentRoom in a short window", () => {
-  it("sets the dock beside with no other place to move to, and back where it was after", async () => {
+  it("puts the dock away in a room too short for both, and back under the terminal after", async () => {
     const resize = tallRoom([shell(1)]);
     const seen = [];
     for (const height of [800, 300, 800]) {
-      await resize(700, height);
-      seen.push([layout()[0], moves()]);
+      await resize(1000, height);
+      seen.push([layout(), shellsButton()]);
     }
+    const under = { place: "bottom", isFull: false, isOver: false };
     expect(seen).toEqual([
-      ["bottom", 1],
-      ["right", 0],
-      ["bottom", 1],
+      [under, "true"],
+      [null, "false"],
+      [under, "true"],
     ]);
   });
 
-  it("makes tabs with the agent's picked, and shows the dock's shell again after", async () => {
-    const resize = tallRoom([shell(1), shell(2)]);
-    await pick(1);
-    const seen = [picked()];
-    await resize(500, 300);
-    seen.push(picked());
-    await resize(500, 800);
-    seen.push(picked());
-    expect([seen, isTabbed()]).toEqual([["shell 2", "agent @lark-3", "shell 2"], false]);
-  });
-
-  it("keeps the agent's line over the tabs, without the button of a dock it has no room for", async () => {
+  it("shows the dock over the terminal as it is asked for, until there is room for both", async () => {
     const resize = tallRoom([shell(1)]);
-    const seen = [line()];
-    await resize(500, 300);
-    expect([...seen, line()]).toEqual([
-      ["heading", "Changes", "Shells 1"],
-      ["heading", "Changes"],
+    await resize(1000, 300);
+    await press("Shells 1");
+    const seen = [layout(), corner()];
+    await resize(1000, 800);
+    await resize(1000, 300);
+    seen.push(layout());
+    expect(seen).toEqual([
+      { place: "bottom", isFull: true, isOver: true },
+      ["Move to the right", "Hide Shells"],
+      null,
     ]);
-  });
-
-  it("picks the tab of the shell that was typed in", async () => {
-    const resize = tallRoom([shell(1), shell(2)]);
-    await pick(1);
-    terminalIn(".dock").focus();
-    await resize(500, 300);
-    expect([isTabbed(), picked()]).toEqual([true, "shell 2"]);
   });
 
   it("shows only the terminal typed in while the soft keyboard is up, and then both", async () => {
     const resize = tallRoom([shell(1)]);
     terminalIn(".dock").focus();
     document.documentElement.setAttribute("data-keyboard", "");
-    await resize(500, 300);
+    await resize(1000, 300);
     const seen = [only()];
     document.documentElement.removeAttribute("data-keyboard");
-    await resize(500, 800);
+    await resize(1000, 800);
     seen.push(only());
     expect(seen).toEqual(["shell", undefined]);
   });
@@ -474,14 +456,14 @@ describe("AgentRoom in a short window", () => {
 
   it("fits the room again as a tablet's keyboard is taken off, which adds the key bar", async () => {
     const resize = tallRoom([shell(1)]);
-    await resize(700, 400);
-    const seen = [layout()[0]];
+    await resize(1000, 400);
+    const seen = [hasDock()];
     await act(async () => {
       const element = document.querySelector<HTMLElement>(".agent-room");
       element?.style.setProperty("--agent-least", "300px");
       element?.setAttribute("data-key-bar", "true");
     });
-    expect([...seen, layout()[0]]).toEqual(["bottom", "right"]);
+    expect([...seen, hasDock()]).toEqual([true, false]);
   });
 
   it("keeps the shell picked in a compact window that changes size", async () => {
@@ -491,6 +473,71 @@ describe("AgentRoom in a short window", () => {
     await pick(2);
     await resize(800, 100);
     expect(picked()).toBe("shell 1");
+  });
+});
+
+/** Whether Shells and Changes are there. */
+const shown = () => [hasDock(), document.querySelector(".changes") !== null];
+const edge = () => document.querySelector(".dock > [role=separator]")?.getAttribute("aria-label");
+
+describe("AgentRoom's Shells", () => {
+  it("move to the right and back, and get the whole room, the terminal drawn once", async () => {
+    const resize = tallRoom([shell(1)]);
+    await resize(1000, 800);
+    const own = terminalIn(".docked-room-main").parentElement;
+    const seen = [];
+    for (const name of [
+      "Move to the right",
+      "Full size",
+      "Back to its size",
+      "Move to the bottom",
+    ]) {
+      await press(name);
+      seen.push([layout(), document.querySelector(".docked-room-main .terminal-host") === own]);
+    }
+    expect(seen).toEqual([
+      [{ place: "right", isFull: false, isOver: false }, true],
+      [{ place: "right", isFull: true, isOver: false }, true],
+      [{ place: "right", isFull: false, isOver: false }, true],
+      [{ place: "bottom", isFull: false, isOver: false }, true],
+    ]);
+  });
+
+  it("give their place at the right to Changes, and take it back", async () => {
+    const resize = tallRoom([shell(1)]);
+    await resize(1000, 800);
+    await press("Move to the right");
+    const seen = [shown()];
+    await press("Changes");
+    seen.push(shown());
+    await press("Shells 1");
+    seen.push(shown(), [layout()?.place === "right"]);
+    expect(seen).toEqual([[true, false], [false, true], [true, false], [true]]);
+  });
+
+  it("offer the right while there is the width for both, and again once there is", async () => {
+    const resize = tallRoom([shell(1)]);
+    const seen = [];
+    for (const width of [1000, 700, 1000]) {
+      await resize(width, 800);
+      seen.push([layout()?.place, corner()]);
+    }
+    expect(seen).toEqual([
+      ["bottom", ["Move to the right", "Full size", "Hide Shells"]],
+      ["bottom", ["Full size", "Hide Shells"]],
+      ["bottom", ["Move to the right", "Full size", "Hide Shells"]],
+    ]);
+  });
+
+  it("have an edge to drag at their own size, and none with the whole room", async () => {
+    const resize = tallRoom([shell(1)]);
+    await resize(1000, 800);
+    const seen = [edge()];
+    await press("Full size");
+    seen.push(edge());
+    await press("Move to the right");
+    seen.push(edge());
+    expect(seen).toEqual(["Height of Shells", undefined, "Width of Shells"]);
   });
 });
 

@@ -34,7 +34,7 @@ import type { ProjectRow } from "../subjects/projects.ts";
 import { useAppViewport } from "./app-viewport.ts";
 import { type Beginning, BeginningContext, useIsEmpty } from "./beginning.ts";
 import { ConnectionBanner, useAnotherBuildToast } from "./Connection.tsx";
-import { DetailsContext, type DetailsDoor } from "./DetailsButton.tsx";
+import { DetailsContext, DetailsTabContext } from "./DetailsButton.tsx";
 import { FrameContext, type FrameWays } from "./frame.ts";
 import { LiveGoTo } from "./go-to/LiveGoTo.tsx";
 import { SettingsLink } from "./IconLink.tsx";
@@ -55,14 +55,14 @@ import { PanelCorner } from "./PanelCorner.tsx";
 import { PanelRoom } from "./PanelRoom.tsx";
 import { ProjectSwitcher } from "./ProjectSwitcher.tsx";
 import { RailLists } from "./RailLists.tsx";
-import { PanelEdge, useRightPanel, useRoom } from "./right-panel.tsx";
+import { PanelEdge, usePanel, useRoom } from "./right-panel.tsx";
 import { navigate, navigateWithin, RouteLink, useMove, usePath, useRoute } from "./router.tsx";
 import { HOME, parseRoute, pathOf, type Route, type RouteName } from "./routes.ts";
 import { scrollPaneIn } from "./ScrollPane.tsx";
 import { useSizeClass } from "./size.ts";
 import { useSettingsProblemsToast } from "./settings-problems.ts";
 import { StartFormContext } from "./start-form.ts";
-import { terminalAt } from "./terminal-focus.ts";
+import { focusOpened, terminalAt } from "./terminal-focus.ts";
 import { ToastsProvider } from "./toasts.tsx";
 
 export type { SizeClass };
@@ -77,6 +77,8 @@ export interface Screen {
    * `ScreenLine`, by `DetailsButton`.
    */
   readonly details?: (route: Route) => ReactNode;
+  /** Set where the screen has tabs in a compact window, of which it draws Details as the last. */
+  readonly hasTabs?: true;
   /** Set where the screen goes without the rail, and so without all that opens or hides it. */
   readonly noRail?: true;
 }
@@ -519,10 +521,8 @@ function Frame({
   // the same frame element, so it is guarded once.
   useEffect(() => (frame.current === null ? undefined : guardPan(frame.current)), []);
   // Each is dropped on a move, so a move shows where it went, there and back: the drawer closes, no
-  // panel covers the screen, and a compact window shows the screen. A compact window's Details are
-  // kept apart from those, so one that grows doesn't cover the screen with what nobody asked for.
+  // panel covers the screen, and a compact window shows the screen.
   const [railAsked, setRailAsked] = useState(false);
-  const [inDetails, setInDetails] = useState(false);
   const [picked, setPicked] = useState<"needs-you" | "fleet" | null>(null);
   const [startOpen, setStartOpen] = useState(false);
   /** The path the start form was left at to read what presets say, while the person reads. */
@@ -539,20 +539,11 @@ function Frame({
   if (at !== move) {
     setAt(move);
     setRailAsked(false);
-    setInDetails(false);
     setPicked(null);
     if (readingFrom !== undefined && route?.name !== "presets") {
       setReadingFrom(undefined);
       if (path !== readingFrom) setStartOpen(false);
     }
-  }
-  /** The file open in the agent's Details, which the address names. */
-  const file = route?.name === "agent" ? route.file : undefined;
-  // A compact window's Details stay as the person goes back from a file in them.
-  const [drawnAt, setDrawnAt] = useState<string>();
-  if (drawnAt !== path) {
-    setDrawnAt(path);
-    setInDetails((was) => file !== undefined || (size === "compact" && was));
   }
   /** The agent or shell opened last, which a compact window keeps a tab for. */
   const [last, setLast] = useState<Route | undefined>();
@@ -581,18 +572,6 @@ function Frame({
   const back = useRef<HTMLElement | null>(null);
   const centreRef = useRef<HTMLElement>(null);
   useFocusFallback(centreRef, path);
-  const closeDetails = useRef<HTMLButtonElement>(null);
-  const door: DetailsDoor = {
-    press: () => {
-      flushSync(() => setInDetails(true));
-      closeDetails.current?.focus();
-    },
-    button: detailsButton,
-  };
-  const leaveDetails = () => {
-    flushSync(() => setInDetails(false));
-    (detailsButton.current ?? centreRef.current)?.focus();
-  };
   /** How many parts of the screen say it has nothing for Details. */
   const [bare, setBare] = useState(0);
   const compact = size === "compact";
@@ -603,7 +582,7 @@ function Frame({
         uncover();
         return () => setBare((n) => n - 1);
       },
-      leaveDetails: () => setInDetails(false),
+      leaveDetails: uncover,
       showFleet: compact
         ? () => {
             flushSync(() => setPicked("fleet"));
@@ -640,19 +619,30 @@ function Frame({
   const [filled, setFilled] = useState<HTMLElement | null>(null);
   useLayoutEffect(() => setFilled(compact ? null : centreRef.current), [compact]);
   const room = useRoom(filled);
-  const inRight = useRightPanel("details", room, size === "large");
+  const inRight = usePanel("details", room, { isUsual: size === "large" });
   const detailsShown = hasDetails && inRight.isShown;
+  const detailsSeen = detailsShown && inRight.isSeen;
   const beside = inRight.hasRoom ? "beside" : "over";
   useFileInAddress({
     route,
     place: compact ? "alone" : filled && beside,
-    isShown: compact ? inDetails : inRight.isShown,
+    isShown: inRight.isShown,
     show: () => {
       const { hasRoom } = inRight;
-      const now = standing(panelsNow(), "details", { hasRoom, isUsual: size === "large" });
-      if (!compact && !now.isShown) inRight.open();
+      const now = panelsNow();
+      const { isShown } = standing(now, "details", { hasRoom, isUsual: size === "large" });
+      const isUnder = now.over !== null && now.over.panel !== "details";
+      if (!isShown || isUnder) inRight.open();
     },
   });
+  // One that grows doesn't cover the screen with what filled a phone's.
+  const isGrown = useRef(!compact);
+  useLayoutEffect(() => {
+    const grew = !compact && !isGrown.current;
+    isGrown.current = !compact;
+    if (grew && inRight.isFull) uncover();
+  });
+  const isTab = compact && route !== undefined && screens[route.name].hasTabs === true;
   // Open only where the window draws it as a drawer: one kept open at another size isn't drawn, so
   // its key mustn't answer under another modal.
   const railOpen = railInDrawer && railAsked;
@@ -663,13 +653,23 @@ function Frame({
   const toggleRail = () =>
     railInDrawer ? toggleDrawer() : toggle(() => setRailHidden(railShown), fleetButton);
   const toggleDetails = () => {
+    if (isTab) {
+      const had = document.activeElement;
+      flushSync(detailsSeen ? inRight.close : inRight.open);
+      if (detailsSeen) focusOpened(route);
+      else if (had?.isConnected === false) detailsRef.current?.focus();
+      return;
+    }
     const terminal = route && terminalAt(route);
-    const covers = !detailsShown && !inRight.hasRoom;
+    const covers = !detailsSeen && !inRight.hasRoom;
     const isHidden = covers && document.activeElement?.closest(".bz-shell-screen") != null;
-    toggle(
-      detailsShown ? inRight.close : inRight.open,
-      covers ? detailsRef : terminal ? { current: terminal } : detailsButton,
-    );
+    toggle(detailsSeen ? inRight.close : inRight.open, {
+      get current() {
+        return covers
+          ? detailsRef.current
+          : (terminal ?? detailsButton.current ?? centreRef.current);
+      },
+    });
     if (isHidden) detailsRef.current?.focus();
   };
   useAppKey("needs-you", () => navigate(HOME));
@@ -730,14 +730,13 @@ function Frame({
     goToOpen,
   );
   useAppKey("fleet.toggle", compact || !hasRail ? undefined : toggleRail, railOpen);
-  useAppKey("details.toggle", compact || !hasDetails ? undefined : toggleDetails);
+  useAppKey("details.toggle", hasDetails ? toggleDetails : undefined);
 
   const backToTerminal = useRef(() => false);
   // At once, as a terminal that is covered can't take the focus it is about to be given.
   const showScreen = () =>
     flushSync(() => {
       setPicked(null);
-      setInDetails(false);
       uncover();
     });
   const escaping = useEscaping();
@@ -777,6 +776,46 @@ function Frame({
       )}
     </FrameContext>
   );
+  const details = detailsShown && (
+    <Landmark
+      as="aside"
+      role="complementary"
+      label="Details"
+      tabIndex={-1}
+      className="bz-shell-details right-panel"
+      data-full={inRight.isFull || undefined}
+      data-over={!inRight.hasRoom || undefined}
+      ref={detailsRef}
+    >
+      {inRight.isBeside && <PanelEdge panel="details" />}
+      {!isTab && (
+        <div className="bz-shell-details-head">
+          <h2 className="bz-shell-details-title">Details</h2>
+          <PanelCorner
+            panel="Details"
+            action="details.toggle"
+            size={inRight.resize && { isFull: inRight.isFull, onToggle: inRight.resize }}
+            onHide={toggleDetails}
+          />
+        </div>
+      )}
+      <div className="bz-shell-details-body">{detailsBody}</div>
+    </Landmark>
+  );
+  const detailsTab = hasDetails
+    ? { isPicked: detailsShown, onPick: inRight.open, panel: details }
+    : null;
+  const door = hasDetails
+    ? { isOpen: detailsSeen, press: toggleDetails, button: detailsButton }
+    : null;
+  const screenAndDetails =
+    detailsOf === undefined ? (
+      centre
+    ) : (
+      <PanelRoom room={room} hasLine={hasDetails} details={details}>
+        <DetailsContext value={door}>{centre}</DetailsContext>
+      </PanelRoom>
+    );
   const shortcuts = (
     <ShortcutList isOpen={keysOpen} onOpenChange={setKeysOpen} side={compact ? "bottom" : "end"} />
   );
@@ -870,22 +909,14 @@ function Frame({
               </div>
               <RailLists {...(starts && { ways: starts })}>{rail}</RailLists>
             </Landmark>
-          ) : tab === ownTab && hasDetails && inDetails ? (
-            <Landmark as="aside" role="complementary" label="Details" className="bz-shell-details">
-              <div className="bz-shell-details-head">
-                <h2 className="bz-shell-details-title">Details</h2>
-                <Button size="sm" ref={closeDetails} onPress={leaveDetails}>
-                  Close
-                </Button>
-              </div>
-              <div className="bz-shell-details-body">{detailsBody}</div>
-            </Landmark>
           ) : (
             <Centre landing={centreRef}>
               {tab === "needs-you" ? (
                 screenOf(HOME)
+              ) : isTab ? (
+                <DetailsTabContext value={detailsTab}>{centre}</DetailsTabContext>
               ) : (
-                <DetailsContext value={hasDetails ? door : null}>{centre}</DetailsContext>
+                screenAndDetails
               )}
             </Centre>
           )}
@@ -934,11 +965,6 @@ function Frame({
       </RailLists>
     </Landmark>
   );
-  const wideDoor: DetailsDoor = {
-    isOpen: detailsShown,
-    press: toggleDetails,
-    button: detailsButton,
-  };
   return (
     <div
       ref={frame}
@@ -973,44 +999,7 @@ function Frame({
       ) : (
         railShown && railRegion
       )}
-      <Centre landing={centreRef}>
-        {detailsOf === undefined ? (
-          centre
-        ) : (
-          <PanelRoom
-            room={room}
-            hasLine={hasDetails}
-            details={
-              detailsShown && (
-                <Landmark
-                  as="aside"
-                  role="complementary"
-                  label="Details"
-                  tabIndex={-1}
-                  className="bz-shell-details right-panel"
-                  data-full={inRight.isFull || undefined}
-                  data-over={!inRight.hasRoom || undefined}
-                  ref={detailsRef}
-                >
-                  {inRight.isBeside && <PanelEdge panel="details" />}
-                  <div className="bz-shell-details-head">
-                    <h2 className="bz-shell-details-title">Details</h2>
-                    <PanelCorner
-                      panel="Details"
-                      action="details.toggle"
-                      size={inRight.resize && { isFull: inRight.isFull, onToggle: inRight.resize }}
-                      onHide={toggleDetails}
-                    />
-                  </div>
-                  <div className="bz-shell-details-body">{detailsBody}</div>
-                </Landmark>
-              )
-            }
-          >
-            <DetailsContext value={hasDetails ? wideDoor : null}>{centre}</DetailsContext>
-          </PanelRoom>
-        )}
-      </Centre>
+      <Centre landing={centreRef}>{screenAndDetails}</Centre>
       {overlays}
     </div>
   );

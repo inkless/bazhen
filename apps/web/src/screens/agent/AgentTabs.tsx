@@ -2,8 +2,8 @@ import type { TuiTheme } from "@bazhen/protocol/web";
 import { Button } from "@bazhen/web-ui/Button.tsx";
 import { Lamp } from "@bazhen/web-ui/Lamp.tsx";
 import { Tabs } from "@bazhen/web-ui/Tabs.tsx";
-import { type ReactNode, useRef } from "react";
-import { DetailsButton } from "../../shell/DetailsButton.tsx";
+import { type ReactNode, use, useRef } from "react";
+import { DetailsTabContext } from "../../shell/DetailsButton.tsx";
 import { AgentLabel } from "../../subjects/agent-name.tsx";
 import { lampOf } from "../fleet/line.ts";
 import { inTabs, useShellClosing } from "../shells/closing.tsx";
@@ -16,6 +16,7 @@ import "./dock.css";
 
 const AGENT = "agent";
 const CHANGES = "changes";
+const DETAILS = "details";
 
 export type AgentTabChanges = {
   label: string;
@@ -38,15 +39,13 @@ export type AgentTabsProps = Omit<AgentShellsProps, "onPick" | "onOpen"> & {
   onLeave: (id: string) => void;
   /** The agent's own terminal, drawn while no shell of it is picked. */
   terminal: ReactNode;
-  /** What the agent changed, as a tab after its own; left out where that shows beside the tabs. */
+  /** What the agent changed, as a tab after its own. */
   changes?: AgentTabChanges | undefined;
-  /** The tabs are the window's only line, a compact one's: they say all, and open Details. */
-  isOnlyLine: boolean;
 };
 
 /**
- * In a compact window, or a room for one terminal: the agent, what it changed and its shells as
- * tabs, the picked one filling the screen.
+ * In a compact window: the agent, what it changed, its shells and its Details as tabs, the picked one
+ * filling the screen. They are its only line, so they say all.
  */
 export function AgentTabs({
   agent,
@@ -66,14 +65,15 @@ export function AgentTabs({
   opening,
   terminal,
   changes,
-  isOnlyLine,
 }: AgentTabsProps) {
   // A phone has room for one name, and what runs says more than where.
   const names = tabNames(
     shells.map(({ id, label, foreground }) => ({ id, label: foreground?.command ?? label })),
   );
   const isChanges = changes?.isPicked === true;
-  const shown = isChanges ? undefined : shells.find(({ id }) => id === picked);
+  const details = use(DetailsTabContext);
+  const isDetails = details?.isPicked === true;
+  const shown = isChanges || isDetails ? undefined : shells.find(({ id }) => id === picked);
   const tabs = useRef<HTMLDivElement>(null);
   const { ask, forget } = useShellClosing({
     shells,
@@ -88,7 +88,7 @@ export function AgentTabs({
     land: () => tabs.current?.querySelector<HTMLElement>("[role=tab][aria-selected=true]")?.focus(),
     focused: () => inTabs(tabs.current),
   });
-  const isAlone = isOnlyLine && shells.length === 0 && unlisted === 0;
+  const isAlone = shells.length === 0 && unlisted === 0;
   const { lamp, word } = lampOf({ ...agent, startPhase: agent.starting?.phase ?? null });
   const own = (
     <>
@@ -124,15 +124,17 @@ export function AgentTabs({
               />
             ),
           })),
+          ...(details === null ? [] : [{ id: DETAILS, label: "Details", isApart: true }]),
         ]}
-        selected={isChanges ? CHANGES : (shown?.id ?? AGENT)}
+        selected={isDetails ? DETAILS : isChanges ? CHANGES : (shown?.id ?? AGENT)}
         onSelect={(id) => {
           forget();
           if (id === CHANGES) changes?.onPick();
+          else if (id === DETAILS) details?.onPick();
           else onPick(id === AGENT ? null : id);
         }}
         onOpen={(id) => {
-          if (id !== CHANGES) onOpen(id === AGENT ? null : id);
+          if (id !== CHANGES && id !== DETAILS) onOpen(id === AGENT ? null : id);
         }}
         actions={
           <>
@@ -148,11 +150,12 @@ export function AgentTabs({
                 {isAlone ? "+ Shell" : "+"}
               </Button>
             )}
-            {isOnlyLine && <DetailsButton />}
           </>
         }
       >
-        {isChanges ? (
+        {isDetails ? (
+          details.panel
+        ) : isChanges ? (
           changes.panel
         ) : shown === undefined ? (
           terminal

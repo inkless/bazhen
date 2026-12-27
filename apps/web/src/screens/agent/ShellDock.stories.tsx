@@ -1,18 +1,20 @@
 import type { TuiTheme } from "@bazhen/protocol/web";
+import { ResizeEdge } from "@bazhen/web-ui/ResizeEdge.tsx";
 import type { StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
-import { useEffect, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { NOW, ago } from "../shells/shells.fixture.ts";
 import { StreamsContext } from "../../terminal/streams.ts";
 import { fakeStreams } from "../../terminal/terminal.fixture.ts";
 import { ScreenLine } from "../../shell/ScreenLine.tsx";
+import type { Place } from "../../subjects/panels.ts";
+import "../../shell/panel-room.css";
 import { AgentHead } from "./AgentHead.tsx";
 import { AgentTabs } from "./AgentTabs.tsx";
 import { AgentWell } from "./AgentWell.tsx";
 import { agentSummary } from "./agent.fixture.ts";
-import { DockedRoom } from "./DockedRoom.tsx";
 import type { DockedShell } from "./dock-shells.ts";
 import { busyShell, dockedShell } from "./dock.fixture.ts";
-import { type DockPosition, ShellDock } from "./ShellDock.tsx";
+import { ShellDock } from "./ShellDock.tsx";
 import { ShellsButton } from "./ShellsButton.tsx";
 
 export default { title: "Shells dock", component: ShellDock } satisfies StoryMeta;
@@ -25,8 +27,9 @@ const PAIR = [busyShell("web", "pnpm dev", { label: "web · pnpm dev" }), docked
 
 type RoomProps = {
   shells?: DockedShell[];
-  position?: DockPosition;
-  expanded?: boolean;
+  place?: Place;
+  isFull?: boolean;
+  hasRoom?: boolean;
   theme?: TuiTheme;
   unlisted?: number;
   picked?: string;
@@ -37,8 +40,9 @@ type RoomProps = {
 /** An agent's page with its dock, whose controls work; a close is taken at once. */
 function Room({
   shells = PAIR,
-  position: at = "bottom",
-  expanded: wide = false,
+  place: at = "bottom",
+  isFull: isWhole = false,
+  hasRoom = true,
   theme = "dark",
   unlisted = 0,
   picked: first,
@@ -48,8 +52,14 @@ function Room({
   const [streams] = useState(() => fakeStreams({ screen: SCREEN }));
   const [rows, setRows] = useState(() => shells.map((shell) => ({ ...shell, theme })));
   const [picked, setPicked] = useState(first ?? null);
-  const [position, setPosition] = useState(at);
-  const [expanded, setExpanded] = useState(wide);
+  const [place, setPlace] = useState(at);
+  const [isFull, setFull] = useState(isWhole);
+  const [size, setSize] = useState<number | null>(null);
+  const move = () => {
+    setPlace(place === "right" ? "bottom" : "right");
+    setSize(null);
+    setFull(false);
+  };
   const [shown, setShown] = useState(true);
   const button = (
     <ShellsButton
@@ -77,23 +87,52 @@ function Room({
         setRows((all) => all.filter(({ id }) => id !== shell.id));
         return Promise.resolve(null);
       }}
-      position={position}
-      onMove={() => setPosition((was) => (was === "right" ? "bottom" : "right"))}
-      expanded={expanded}
-      onExpand={() => setExpanded((was) => !was)}
+      place={place}
+      onMove={hasRoom ? move : undefined}
+      isFull={isFull}
+      hasRoom={hasRoom}
+      onResize={hasRoom ? () => setFull(!isFull) : undefined}
+      edge={
+        !isFull && (
+          <ResizeEdge
+            label="Size of Shells"
+            side={place === "right" ? "start" : "top"}
+            size={size ?? (place === "right" ? width * 0.42 : height * 0.38)}
+            least={place === "right" ? 320 : 170}
+            most={place === "right" ? width - 380 : height - 200}
+            onResize={setSize}
+            onReset={() => setSize(null)}
+          />
+        )
+      }
       onHide={() => setShown(false)}
     />
   );
+  const sizes: CSSProperties & Record<`--${string}`, string> = {
+    "--panel-width": size === null ? "42%" : `${size}px`,
+    "--panel-height": size === null ? "38%" : `${size}px`,
+    "--least-terminal": "0px",
+  };
   return (
     <StreamsContext value={streams}>
       <div style={{ display: "flex", flexDirection: "column", maxWidth: width, height }}>
         <ScreenLine theme={theme}>
           <AgentHead agent={agentSummary()} action={button} />
         </ScreenLine>
-        <div className="agent-room">
-          <DockedRoom dock={shown ? dock : null} position={position} expanded={expanded}>
-            <AgentWell agent={agentSummary()} theme={theme} terminal={TERMINAL} drivenAt={null} />
-          </DockedRoom>
+        <div className="bz-shell-under-line" style={sizes}>
+          <div className="bz-shell-screen">
+            <div className="agent-room">
+              <div className="docked-room-main">
+                <AgentWell
+                  agent={agentSummary()}
+                  theme={theme}
+                  terminal={TERMINAL}
+                  drivenAt={null}
+                />
+              </div>
+              {shown && dock}
+            </div>
+          </div>
         </div>
       </div>
     </StreamsContext>
@@ -106,14 +145,17 @@ export const Bottom = () => <Room />;
 /** The same in the light terminal theme. */
 export const Light = () => <Room theme="light" />;
 
-/** Beside the terminal. */
-export const Right = () => <Room position="right" />;
+/** At the right of the terminal. */
+export const Right = () => <Room place="right" />;
 
-/** Given two thirds of the height. */
-export const Expanded = () => <Room expanded />;
+/** With the whole room, over the terminal. */
+export const FullSize = () => <Room isFull />;
 
-/** Set to the right, in a centre too narrow for it: it stays under, and offers no move. */
-export const TooNarrowForRight = () => <Room position="right" width={560} />;
+/** With no room beside the terminal: over it, with no other size or place. */
+export const NoRoom = () => <Room isFull hasRoom={false} width={560} />;
+
+/** In a narrow room, where the button for another shell has its sign alone. */
+export const Narrow = () => <Room width={448} />;
 
 /** With no shells yet. */
 export const Empty = () => <Room shells={[]} />;
@@ -207,7 +249,6 @@ function Phone({ theme = "dark", shells = PAIR, picked: first }: PhoneProps) {
           onNew={nothing}
           opening={false}
           terminal={<AgentWell agent={agent} theme={theme} terminal={TERMINAL} />}
-          isOnlyLine
         />
       </div>
     </StreamsContext>

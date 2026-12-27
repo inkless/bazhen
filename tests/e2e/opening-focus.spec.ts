@@ -169,7 +169,7 @@ test("a page load, a reload and Back leave focus out of the terminal", async ({ 
 /** An agent's page with two shells in its dock, their ids in the order of their tabs. */
 async function docked(page: Page) {
   await page.addInitScript(
-    `localStorage.getItem("bazhen.shells-dock") ?? localStorage.setItem("bazhen.shells-dock", '{"hidden":false}')`,
+    `localStorage.getItem("bazhen.panels") ?? localStorage.setItem("bazhen.panels", '{"shells":{"isOpen":true}}')`,
   );
   const { agentId } = await launchProbe(page);
   const shells = [

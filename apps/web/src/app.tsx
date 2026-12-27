@@ -78,6 +78,7 @@ const SCREENS: Screens = {
     centre: (route, size) =>
       route.name === "agent" && <AgentScreen key={route.id} id={route.id} size={size} />,
     details: (route) => route.name === "agent" && <AgentPanel key={route.id} id={route.id} />,
+    hasTabs: true,
   },
   shell: {
     centre: (route) => route.name === "shell" && <ShellPage id={route.id} />,
@@ -179,7 +180,7 @@ export function createApp(client: Client, host: Host, streams: StreamEnv): App {
     presets,
     closeTimes: createCloseTimes(),
     shellTries: createShellTries(),
-    dock: createDock(host.storage),
+    dock: createDock(),
     panels: createPanels(host.storage),
     changes: createChanges(client),
     comments: createComments(host.storage, window, client),

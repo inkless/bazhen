@@ -20,11 +20,40 @@ export const BesideARegion = () => {
       >
         <ResizeEdge
           label="Width of the region"
-          width={width}
+          size={width}
           least={160}
           most={320}
           onResize={setWidth}
           onReset={() => setWidth(240)}
+        />
+        <p>What is resized.</p>
+      </section>
+    </div>
+  );
+};
+
+export const OverARegion = () => {
+  const [height, setHeight] = useState(100);
+  return (
+    <div style={{ display: "flex", flexDirection: "column", blockSize: 220 }}>
+      <p style={{ flex: 1 }}>What gives way.</p>
+      <section
+        style={{
+          position: "relative",
+          boxSizing: "border-box",
+          blockSize: height,
+          paddingBlock: "var(--space-16)",
+          borderBlockStart: "var(--stroke-hairline) solid var(--color-border)",
+        }}
+      >
+        <ResizeEdge
+          label="Height of the region"
+          side="top"
+          size={height}
+          least={60}
+          most={160}
+          onResize={setHeight}
+          onReset={() => setHeight(100)}
         />
         <p>What is resized.</p>
       </section>

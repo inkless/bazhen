@@ -70,14 +70,14 @@ const contrast = (over: Locator) =>
   });
 
 for (const { app, terminal } of MIXES) {
-  test(`a phone's Details button is readable over a ${terminal} terminal in a ${app} app`, async ({
+  test(`a phone's Details tab is readable over a ${terminal} terminal in a ${app} app`, async ({
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await openMixed(page, { app, terminal });
     // On a phone an agent's terminal has its tabs over it, and no line of its own.
     const strip = page.locator(`.agent-tabs[data-terminal="${terminal}"] > .tabs > .tab-bar`);
-    const details = strip.getByRole("button", { name: "Details", exact: true });
+    const details = strip.getByRole("tab", { name: "Details", exact: true });
     await expect(details).toBeVisible();
     const [over, own] = await pageText(strip);
     expect(over).toMatch(/\d/);

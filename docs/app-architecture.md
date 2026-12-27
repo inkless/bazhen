@@ -102,11 +102,11 @@ terminal/       xterm.js and its stream: a widget the Agent and Shell screens em
 
 Three kinds, kept apart:
 
-| Kind                | Examples                                                                                                                               | Where it lives                                                                               | Survives                                          |
-| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------- |
-| **Server state**    | Agents, shells, Needs-you items, tasks                                                                                                 | `store/`: one store per open view                                                            | Nothing: rebuilt from the daemon on every connect |
-| **UI state**        | Which row is selected, a menu open, a form's draft                                                                                     | The component that owns it, or `shell/` when two screens share it                            | Nothing                                           |
-| **Persisted state** | Theme, current project, dock layout, what is open beside a terminal, the width of Details, the terminal's key map, notification choice | Per device: device storage. Per person: the daemon's settings, which come in as server state | Reloads                                           |
+| Kind                | Examples                                                                                                                 | Where it lives                                                                               | Survives                                          |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| **Server state**    | Agents, shells, Needs-you items, tasks                                                                                   | `store/`: one store per open view                                                            | Nothing: rebuilt from the daemon on every connect |
+| **UI state**        | Which row is selected, a menu open, a form's draft                                                                       | The component that owns it, or `shell/` when two screens share it                            | Nothing                                           |
+| **Persisted state** | Theme, current project, what is open beside a terminal, where and how large, the terminal's key map, notification choice | Per device: device storage. Per person: the daemon's settings, which come in as server state | Reloads                                           |
 
 **The store is ours.** Each open view's store holds the applied body, an id-to-row map and the id
 order beside it, and a listener set per key, read through `useSyncExternalStore` with selectors.
@@ -482,9 +482,9 @@ web-ui's `sizeClass()` in `viewport.ts`, read only by `shell/`, through `useSize
 decides which regions show and how. At every size but compact a top bar runs over them, with the
 project switcher, the button that shows and hides the fleet, the ways to Needs you, with how many are open, Tasks, Go to, the shortcut list and Settings; the fleet's drawer covers it, so it
 has a Keys button too, and compact's Fleet tab has the switcher, with a link to Settings beside it. Large and expanded set the rail beside the centre, and medium puts it in a drawer. Details stand at the right of the
-screen, open at first in a large window alone. There they and an agent's Changes follow one rule (`shell/right-panel.tsx`), by the
+screen, open at first in a large window alone. There they, an agent's Changes and its Shells follow one rule (`shell/right-panel.tsx`), by the
 width of the centre and not the window's class: one stands beside the terminal while that keeps 60 columns of its own text and
-the panel its least width (320px for Details, 400px for Changes), and else has the whole room, if asked for, or steps aside.
+the panel its least width (320px for Details and Shells, 400px for Changes), and else has the whole room, if asked for, or steps aside.
 Its edge resizes it, to one width for every agent and shell, kept on the device for each panel; the terminal
 is laid out again once, as the edge is let go. Compact shows one region at a time over
 tabs at its foot: Needs you, Fleet, the agent or shell opened last, and Tasks, whose tab holds a
@@ -495,12 +495,13 @@ link back instead, to the page it was opened from, which `navigate` keeps with t
 home. The shell hands a screen with Details what shows and hides them, through `DetailsContext`, for
 it to draw on its terminal's line with `DetailsButton`. That line runs over the screen and Details
 both, so its buttons stay where they are as a panel opens: the shell has a place for it, which the
-screen fills with `ScreenLine`. In a compact window the line is the screen's own, and Details take
-the screen's place until their Close. Under the line the terminal and the panel at its right are one grid
-(`PanelRoom`), which an agent's screen puts its Changes in, in Details' place: `store/panels.ts` keeps which of them is
-open, for every agent, and their widths. The shell hands each screen the class it
-is drawn in, as an agent's shells are tabs when compact; at any other size they sit in a dock, or are
-tabs, by the room the agent's screen is given (`docs/standards/ui.md`). Screens get the space
+screen fills with `ScreenLine`. In a compact window an agent's screen draws its Details as the last
+of its tabs (`hasTabs`, `DetailsTabContext`), and its tabs are its line. Under the line the terminal and the panel at its right are one grid
+(`PanelRoom`), which an agent's screen puts its Changes and its Shells in too: one of the three is at the right, or Shells
+are under the terminal, and a move from one place to the other draws no terminal anew. `store/panels.ts` keeps which is
+open, for every agent, where Shells are, and their sizes. The shell hands each screen the class it
+is drawn in, as an agent's shells are tabs when compact; at any other size they sit in a dock,
+if the agent's screen has the room (`docs/standards/ui.md`). Screens get the space
 they're given; a component still uses CSS media and container queries to draw itself at a size. The
 page is sized to what the window shows and never scrolls; each region scrolls inside itself. The
 centre is a column: the banner (§8), the terminal's line on a screen with Details, then
@@ -508,7 +509,7 @@ the screen, with Details beside it or in its place. A screen fills the rest (`fl
 pane of its own, so its head and the banner stay in view. The pane is the shell's `ScrollPane`, one
 per screen: a labelled region that takes focus, as Page Down and Space scroll only what holds focus
 or contains it. A screen that doesn't fill the centre, such as an empty state, scrolls with it. A
-compact window's tab fills the frame beside the tabs the same way, and so do Details there.
+compact window's tab fills the frame beside the tabs the same way.
 
 **Focus, keys and overlays.** `shell/` owns the app's key registry (`shell/keys/`), names the regions (top bar, rail,
 centre, Details, dock, toasts) as landmarks F6 moves between, and mounts one overlay root and the

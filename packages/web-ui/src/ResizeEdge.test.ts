@@ -13,8 +13,8 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-/** An edge of a region 372px wide that can have 320 to 600, and each width it was given since. */
-function drawn() {
+/** An edge of a region of 372px that can have 320 to 600, and each size it was given since. */
+function drawn(side: "start" | "top" = "start") {
   const given: (number | "reset")[] = [];
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   roots.push(root);
@@ -22,10 +22,11 @@ function drawn() {
     root.render(
       createElement(ResizeEdge, {
         label: "Width",
-        width: 372,
+        side,
+        size: 372,
         least: 320,
         most: 600,
-        onResize: (width) => given.push(width),
+        onResize: (size) => given.push(size),
         onReset: () => given.push("reset"),
       }),
     ),
@@ -37,15 +38,15 @@ const edge = () => document.querySelector<HTMLElement>("[role=separator]");
 const width = () => Number(edge()?.getAttribute("aria-valuenow"));
 const line = () => edge()?.querySelector<HTMLElement>(".resize-edge-line")?.style.translate;
 
-/** The pointer pressed, moved or let go with its x at `at`; anywhere on the page but as it is pressed. */
-function pointer(type: "pointerdown" | "pointermove" | "pointerup", at: number) {
+/** The pointer pressed, moved or let go at `x` and `y`; anywhere on the page but as it is pressed. */
+function pointer(type: "pointerdown" | "pointermove" | "pointerup", x: number, y = 0) {
   const event = new PointerEvent(type, {
     bubbles: true,
     cancelable: true,
     button: 0,
     pointerId: 1,
   });
-  Object.defineProperties(event, { pageX: { value: at }, pageY: { value: 0 } });
+  Object.defineProperties(event, { pageX: { value: x }, pageY: { value: y } });
   act(() => void (type === "pointerdown" ? edge() : window)?.dispatchEvent(event));
 }
 
@@ -89,6 +90,20 @@ describe("ResizeEdge", () => {
     const during = [width(), given.length];
     key("keyup", "ArrowLeft");
     expect([during, given]).toEqual([[404, 0], [404]]);
+  });
+
+  it("goes up and down at the top of a region, by the pointer and by the keys", () => {
+    const given = drawn("top");
+    pointer("pointerdown", 500, 1000);
+    pointer("pointermove", 400, 960);
+    const during = [line(), width(), edge()?.getAttribute("aria-orientation")];
+    pointer("pointerup", 400, 960);
+    for (const name of ["ArrowUp", "ArrowUp", "ArrowDown"]) key("keydown", name);
+    key("keyup", "ArrowDown");
+    expect([during, given]).toEqual([
+      ["0 -40px", 412, "horizontal"],
+      [412, 388],
+    ]);
   });
 
   it("is reset by a double click", () => {
