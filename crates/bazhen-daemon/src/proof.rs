@@ -142,7 +142,13 @@ pub fn can_check() -> bool {
 #[cfg(target_arch = "x86_64")]
 fn has_instructions() -> bool {
     use std::arch::is_x86_feature_detected as has;
-    has!("aes") && has!("pclmulqdq") && has!("bmi1") && has!("adx") && has!("avx") && has!("avx2")
+    has!("aes")
+        && has!("pclmulqdq")
+        && has!("bmi1")
+        && has!("bmi2")
+        && has!("adx")
+        && has!("avx")
+        && has!("avx2")
 }
 
 #[cfg(target_arch = "aarch64")]

@@ -715,6 +715,11 @@ impl Daemon {
     /// Pairs a browser named `name` on `origin`: a code over the socket, traded over HTTP for a
     /// device under its key. The `Authorization` header it shows from then on.
     pub(crate) fn pair_browser(&self, name: &str, origin: &str) -> Res<String> {
+        self.pair_as(&Browser::try_new()?, name, origin)
+    }
+
+    /// Pairs `browser` as [`Daemon::pair_browser`] does, for a test that has it get another pass.
+    pub(crate) fn pair_as(&self, browser: &Browser, name: &str, origin: &str) -> Res<String> {
         let code: PairingCodeResponse = self
             .call("POST", "/v1/pairing/codes", None::<&()>)?
             .json()?;
@@ -722,14 +727,13 @@ impl Daemon {
             code: code.code,
             name: Some(name.to_owned()),
         };
-        let browser = Browser::try_new()?;
-        let proof = self.proof(&browser, origin, "/v1/pairing")?;
+        let proof = self.proof(browser, origin, "/v1/pairing")?;
         let headers = [("Origin", origin), ("dpop", proof.as_str())];
         let paired = self.browser("POST", "/v1/pairing", &headers, Some(&asked))?;
         if paired.status != 200 {
             return Err(format!("pairing answered {}: {}", paired.status, paired.text()).into());
         }
-        self.pass_of(&browser, origin)
+        self.pass_of(browser, origin)
     }
 
     /// The event stream over the socket, as `bazhen events` opens it, resuming after `cursor`.

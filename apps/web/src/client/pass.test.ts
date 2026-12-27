@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { SocketEvents } from "./client.ts";
 import { ProblemError } from "./http.ts";
 import type { Key, Keys } from "./key.ts";
-import { APP_RENEWS_MS, type Bare, RENEW_AFTER_MS, showingPass } from "./pass.ts";
+import { APP_RENEWS_MS, type Bare, READ_AGAIN_MS, RENEW_AFTER_MS, showingPass } from "./pass.ts";
 
 const ORIGIN = "http://127.0.0.1:7900";
 const DAEMON = "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d";
@@ -50,7 +50,7 @@ function world(kept: string[] = ["one"]) {
       const name = names.get(id);
       return Promise.resolve(name === undefined ? null : keyOf(name));
     },
-    make: () => {
+    create: () => {
       const name = `made-${++made}`;
       const keep = (id: string) => Promise.resolve(void names.set(id, name));
       return Promise.resolve({ key: keyOf(name), keep });
@@ -292,7 +292,7 @@ describe("a browser with no key", () => {
 
   it("says in plain words why it can't keep a key", async () => {
     const page = world([]);
-    page.keys.make = () => Promise.reject(new Error("why"));
+    page.keys.create = () => Promise.reject(new Error("why"));
     const failed = await page.shown.fetch("/v1/pairing").catch((error: unknown) => error);
     expect(failed).toBeInstanceOf(ProblemError);
     expect(failed).toHaveProperty("message", "why");
@@ -308,4 +308,80 @@ describe("a browser with no key", () => {
     page.timers[0]?.run();
     expect(await reading).toEqual(IN);
   });
+});
+
+const badGateway = () => new Response("bad gateway", { status: 502 });
+const lost = () => Promise.reject(new Error("the storage went away"));
+
+describe("a paired browser is never taken for an unpaired one", () => {
+  it.each(["/v1/pass/challenge", "/v1/pass"])(
+    "where %s failed, as through a proxy while Bazhen restarts: it says so, then goes on",
+    async (path) => {
+      const page = world();
+      page.instead.set(path, badGateway);
+      const answers = await Promise.all([page.read("/v1/a"), page.read("/v1/b")]);
+      page.instead.clear();
+      expect(answers).toEqual([
+        [502, "bad gateway"],
+        [502, "bad gateway"],
+      ]);
+      expect(page.paths()).not.toContain("/v1/a");
+      expect(await page.read()).toEqual(IN);
+    },
+  );
+
+  it("where a refused pass can't be renewed at once: it says so, then goes on", async () => {
+    const page = world();
+    await page.read();
+    page.restart();
+    page.instead.set("/v1/pass/challenge", badGateway);
+    expect((await page.read())[0]).toBe(502);
+    page.instead.clear();
+    expect(await page.read()).toEqual(IN);
+  });
+
+  it("where the renewal beside a use failed: its pass is still good", async () => {
+    const page = world();
+    await page.read();
+    page.wait(RENEW_AFTER_MS);
+    page.instead.set("/v1/pass/challenge", badGateway);
+    await page.read();
+    await settle();
+    expect(await page.read()).toEqual(IN);
+    const reads = page.asked.filter(({ path }) => path === "/v1/a");
+    expect(reads.map(({ pass }) => pass)).toEqual(["Bearer p1", "Bearer p1", "Bearer p1"]);
+  });
+
+  it.each(["any", "of"] as const)(
+    "where the browser's storage failed for a moment, asked by %s",
+    async (name) => {
+      const page = world();
+      const before = page.keys[name];
+      page.keys[name] = lost;
+      const reading = page.read();
+      await settle();
+      expect(page.timers.map(({ ms }) => ms)).toEqual(READ_AGAIN_MS.slice(0, 1));
+      Object.assign(page.keys, { [name]: before });
+      page.timers[0]?.run();
+      expect(await reading).toEqual(IN);
+    },
+  );
+
+  it("where another tab paired since", async () => {
+    const page = world([]);
+    expect((await page.read())[0]).toBe(401);
+    page.known.add("other-tab");
+    page.names.set(DAEMON, "other-tab");
+    expect(await page.read()).toEqual(IN);
+  });
+});
+
+it("asks for one challenge, not one a request, where its key is another daemon's", async () => {
+  const page = world();
+  page.names.clear();
+  page.names.set("host_another", "one");
+  page.open.toAll = true;
+  await page.read();
+  await page.read();
+  expect(page.paths()).toEqual(["/v1/pass/challenge", "/v1/a", "/v1/a"]);
 });

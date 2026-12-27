@@ -43,6 +43,8 @@ export const RENEW_AFTER_MS = 8 * 60 * 1000;
  * with no key: the desktop app puts its own on, and gets another as it is told so.
  */
 export const APP_RENEWS_MS = [200, 500, 1500] as const;
+/** How long to wait before each new try to read a key that the browser failed to. */
+export const READ_AGAIN_MS = [200, 1000] as const;
 /** The code a socket is closed with that never opened. */
 const NEVER_OPENED = 1006;
 
@@ -62,12 +64,20 @@ interface Pass {
   readonly endsAt: number;
 }
 
+/** What asking for a pass came to: one, none as there is no key, or the answer that gave none. */
+type Renewed = Pass | Response | null;
+
 export function showingPass(bare: Bare, keys: Keys): Shown {
-  /** Whether a key is kept here, as far as is known; asked once, before the first request. */
-  let hasKey: Promise<boolean> | null = null;
+  /** Whether a key is kept here, for any daemon; null while that isn't known. */
+  let hasKey: boolean | null = null;
+  /** Whether this daemon was found to have no key here, though another has. */
+  let isStranger = false;
+  /** Whether the browser failed to say what it keeps, as last asked. */
+  let isUnread = false;
   let held: Pass | null = null;
+  let shows = false;
   /** The renewal under way: one at a time, which every request waits on. */
-  let renewing: Promise<Pass | null> | null = null;
+  let renewing: Promise<Renewed> | null = null;
   /** Whether a socket was refused since the pass was given: a page isn't told why. */
   let doubted = false;
   let why: Unpaired = "new";
@@ -98,41 +108,64 @@ export function showingPass(bare: Bare, keys: Keys): Shown {
     }
   }
 
-  async function renewed(): Promise<Pass | null> {
-    const asked = await proving("/v1/pass", (id) => keys.of(id).catch(() => null));
-    if (asked === null) return null;
+  const hasNone = () => {
+    held = null;
+    shows = false;
+    return null;
+  };
+
+  async function renewed(): Promise<Renewed> {
+    isUnread = false;
+    const asked = await proving("/v1/pass", (id) =>
+      keys.of(id).catch(() => {
+        isUnread = true;
+        return null;
+      }),
+    );
+    if (asked === null) {
+      // One that can't be read just now may be there all the same.
+      if (isUnread && held !== null) return held;
+      isStranger = !isUnread;
+      return hasNone();
+    }
     const { id, res } = asked;
     if (res.ok) {
       const { pass, expiresInMs } = PassResponse.parse(await res.json());
       const at = bare.now();
       doubted = false;
-      return {
+      shows = true;
+      held = {
         pass,
         renewAt: at + Math.min(RENEW_AFTER_MS, expiresInMs),
         endsAt: at + expiresInMs,
       };
+      return held;
     }
-    if ((await refusedAs(res)) === "unpaired") {
-      why = "removed";
-      await keys.forget(id);
-      hasKey = keys.any();
-    }
-    return null;
+    if ((await refusedAs(res)) !== "unpaired") return res;
+    why = "removed";
+    hasKey = null;
+    await keys.forget(id).catch(() => undefined);
+    isStranger = true;
+    return hasNone();
   }
 
   const renew = () => {
-    renewing ??= renewed()
-      .then((next) => (held = next))
-      .finally(() => {
-        renewing = null;
-      });
+    renewing ??= renewed().finally(() => {
+      renewing = null;
+    });
     return renewing;
   };
 
-  /** The pass to show now; null where this browser has no key. */
-  async function live(): Promise<Pass | null> {
-    hasKey ??= keys.any();
-    if (!(await hasKey)) return null;
+  /** The pass to show now; null where this browser has no key for this daemon. */
+  async function live(): Promise<Renewed> {
+    try {
+      hasKey ??= await keys.any();
+    } catch {
+      isUnread = true;
+      // A browser that keeps nothing needs no pass on Bazhen's own computer. Asked again next time.
+      return null;
+    }
+    if (!hasKey || isStranger) return null;
     const now = bare.now();
     if (held === null || now >= held.endsAt) return renew();
     if (now >= held.renewAt) void renew().catch(() => undefined);
@@ -148,6 +181,23 @@ export function showingPass(bare: Bare, keys: Keys): Shown {
 
   const pause = (ms: number) => new Promise<void>((resolve) => bare.setTimeout(resolve, ms));
 
+  /**
+   * Looks for a key anew, once a request without one was refused: another tab may have paired since,
+   * or another daemon answer here now. Where the browser can't say, it is asked again for a moment,
+   * as nobody is to pair again for that.
+   */
+  async function lookAgain(): Promise<Renewed> {
+    for (const ms of [...READ_AGAIN_MS, null]) {
+      hasKey = null;
+      isStranger = false;
+      isUnread = false;
+      const found = await live();
+      if (found !== null || !isUnread || ms === null) return found;
+      await pause(ms);
+    }
+    return null;
+  }
+
   /** Asks again without a key, while the desktop app gets the pass it puts on. */
   async function untilTheAppRenews(path: string, init: RequestInit | undefined, first: Response) {
     let res = first;
@@ -162,7 +212,7 @@ export function showingPass(bare: Bare, keys: Keys): Shown {
 
   /** Pairs with a new key, which counts from the daemon's yes on. */
   async function pairing(init: RequestInit | undefined): Promise<Response> {
-    const made = await keys.make().catch((error: unknown) => {
+    const made = await keys.create().catch((error: unknown) => {
       const message = error instanceof Error ? error.message : String(error);
       throw new ProblemError({ code: null, message, retryable: false });
     });
@@ -170,7 +220,8 @@ export function showingPass(bare: Bare, keys: Keys): Shown {
     if (asked === null) throw new Error("a key just made is there");
     if (asked.res.ok) {
       await made.keep(asked.id);
-      hasKey = Promise.resolve(true);
+      hasKey = true;
+      isStranger = false;
       held = null;
       why = "new";
     }
@@ -183,20 +234,28 @@ export function showingPass(bare: Bare, keys: Keys): Shown {
   });
 
   return {
-    showsPass: () => held !== null,
+    showsPass: () => shows,
     unpairedAs: () => why,
     async fetch(path, init) {
       if (path === PAIRING) return pairing(init);
       const shown = await live();
+      // Never a request with no pass where a key should have got one: that says it is unpaired.
+      if (shown instanceof Response) return shown.clone();
       const res = await send(path, init, shown);
       const refused = await refusedAs(res);
       if (refused === null) return res;
+      if (shown === null && refused === "pass_expired") return untilTheAppRenews(path, init, res);
+      let next: Renewed;
       if (shown === null) {
-        return refused === "pass_expired" ? untilTheAppRenews(path, init, res) : res;
+        next = await lookAgain();
+        if (next === null) return res;
+      } else {
+        if (held === shown) held = null;
+        next = held ?? (await renew());
       }
-      // It was refused before any route saw it, so a POST too can be sent again.
-      const next = held !== null && held !== shown ? held : await renew();
+      if (next instanceof Response) return next.clone();
       init?.signal?.throwIfAborted();
+      // It was refused before any route saw it, so a POST too can be sent again.
       const again = await send(path, init, next);
       if (next !== null && (await refusedAs(again)) === "unpaired") why = "here";
       return again;
@@ -204,8 +263,12 @@ export function showingPass(bare: Bare, keys: Keys): Shown {
     socket(path, events) {
       let socket: Socket | null = null;
       let isClosed = false;
-      const open = (pass: Pass | null) => {
+      const open = (pass: Renewed) => {
         if (isClosed) return;
+        if (pass instanceof Response) {
+          events.close(NEVER_OPENED);
+          return;
+        }
         let opened = false;
         const protocols = pass === null ? [] : ["bazhen", `bazhen.pass.${pass.pass}`];
         const told = {

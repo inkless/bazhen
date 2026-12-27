@@ -11,12 +11,12 @@ export interface Key {
 
 /** Where this browser keeps its keys: one for each daemon that this address has led to. */
 export interface Keys {
-  /** Whether any is kept. */
+  /** Whether any is kept; rejects where that can't be read. */
   any(): Promise<boolean>;
   /** The key for the daemon `id`; null where there is none. */
   of(id: string): Promise<Key | null>;
   /** A new key, kept only once `keep` is called; rejects where this browser can't keep one. */
-  make(): Promise<{ readonly key: Key; keep(id: string): Promise<void> }>;
+  create(): Promise<{ readonly key: Key; keep(id: string): Promise<void> }>;
   forget(id: string): Promise<void>;
 }
 
@@ -91,18 +91,12 @@ const run = async <T>(
 /** The keys of this browser, for this page's address. */
 export function browserKeys(): Keys {
   return {
-    any: async () => {
-      try {
-        return (await run("readonly", (store) => store.count())) > 0;
-      } catch {
-        return false;
-      }
-    },
+    any: async () => (await run("readonly", (store) => store.count())) > 0,
     async of(id) {
       const kept = await run<Kept | undefined>("readonly", (store) => store.get(id));
       return kept === undefined ? null : keyOf(kept);
     },
-    async make() {
+    async create() {
       if (!window.isSecureContext) throw new Error(NOT_SAFE);
       try {
         await run("readonly", (store) => store.count());
