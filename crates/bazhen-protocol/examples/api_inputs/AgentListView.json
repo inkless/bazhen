@@ -644,5 +644,258 @@
         "any": [1]
       }
     }
+  },
+  {
+    "name": "an opencode agent",
+    "wire": {
+      "fields": {
+        "liveCount": 12
+      },
+      "lists": {
+        "groups": [
+          {
+            "id": "grp_3f2a9c1d5e7b8a60",
+            "environmentId": "env_019000000000700080000000000000e1",
+            "project": "bazhen",
+            "agentIds": [
+              "agent_019000000000700080000000000000a0",
+              "agent_019000000000700080000000000000a1",
+              "agent_019000000000700080000000000000a2",
+              "agent_019000000000700080000000000000a3",
+              "agent_019000000000700080000000000000a4",
+              "agent_019000000000700080000000000000a5",
+              "agent_019000000000700080000000000000a6",
+              "agent_019000000000700080000000000000a7",
+              "agent_019000000000700080000000000000a8"
+            ]
+          }
+        ],
+        "agents": [
+          {
+            "id": "agent_019000000000700080000000000000a0",
+            "label": "@dev",
+            "name": "dev",
+            "project": "bazhen",
+            "harness": "claude-code",
+            "state": "starting",
+            "activity": "working",
+            "needsYou": true,
+            "pinned": true,
+            "shells": {
+              "total": 0,
+              "busy": 0
+            },
+            "startPhase": "installing",
+            "startOverdueAt": "2026-12-14T10:00:04.000Z",
+            "headline": {
+              "text": "Fleet view: builder and tests",
+              "at": "2026-12-14T10:00:00.000Z"
+            },
+            "stateChangedAt": "2026-12-14T09:58:00.000Z",
+            "contextUsedPercent": 41.5,
+            "model": "Opus 5.6",
+            "labels": {
+              "role": "worker"
+            }
+          },
+          {
+            "id": "agent_019000000000700080000000000000a1",
+            "label": "@lead",
+            "name": "lead",
+            "project": "bazhen",
+            "harness": "opencode",
+            "state": "running",
+            "activity": "idle",
+            "needsYou": false,
+            "pinned": false,
+            "shells": {
+              "total": 1,
+              "busy": 1
+            },
+            "startPhase": null,
+            "startOverdueAt": null,
+            "headline": null,
+            "stateChangedAt": "2026-12-14T09:58:00.000Z",
+            "contextUsedPercent": null,
+            "model": null,
+            "labels": {}
+          },
+          {
+            "id": "agent_019000000000700080000000000000a2",
+            "label": "bazhen (0000a2)",
+            "name": "",
+            "project": "bazhen",
+            "harness": "claude-code",
+            "state": "closing",
+            "activity": "done",
+            "needsYou": false,
+            "pinned": true,
+            "shells": {
+              "total": 2,
+              "busy": 0
+            },
+            "startPhase": null,
+            "startOverdueAt": null,
+            "headline": {
+              "text": "Fleet view: builder and tests",
+              "at": "2026-12-14T10:00:00.000Z"
+            },
+            "stateChangedAt": "2026-12-14T09:58:00.000Z",
+            "contextUsedPercent": 41.5,
+            "model": "Opus 5.6",
+            "labels": {
+              "role": "worker"
+            }
+          },
+          {
+            "id": "agent_019000000000700080000000000000a3",
+            "label": "@review",
+            "name": "review",
+            "project": "bazhen",
+            "harness": "opencode",
+            "state": "exited",
+            "activity": "failed",
+            "needsYou": true,
+            "pinned": false,
+            "shells": {
+              "total": 0,
+              "busy": 1
+            },
+            "startPhase": null,
+            "startOverdueAt": null,
+            "headline": null,
+            "stateChangedAt": "2026-12-14T09:58:00.000Z",
+            "contextUsedPercent": null,
+            "model": null,
+            "labels": {}
+          },
+          {
+            "id": "agent_019000000000700080000000000000a4",
+            "label": "@docs",
+            "name": "docs",
+            "project": "bazhen",
+            "harness": "claude-code",
+            "state": "lost",
+            "activity": "limited",
+            "needsYou": false,
+            "pinned": true,
+            "shells": {
+              "total": 1,
+              "busy": 0
+            },
+            "startPhase": null,
+            "startOverdueAt": null,
+            "headline": {
+              "text": "Fleet view: builder and tests",
+              "at": "2026-12-14T10:00:00.000Z"
+            },
+            "stateChangedAt": "2026-12-14T09:58:00.000Z",
+            "contextUsedPercent": 41.5,
+            "model": "Opus 5.6",
+            "labels": {
+              "role": "worker"
+            }
+          },
+          {
+            "id": "agent_019000000000700080000000000000a5",
+            "label": "@ops",
+            "name": "ops",
+            "project": "bazhen",
+            "harness": "opencode",
+            "state": "failed",
+            "activity": "waiting_input",
+            "needsYou": false,
+            "pinned": false,
+            "shells": {
+              "total": 2,
+              "busy": 1
+            },
+            "startPhase": null,
+            "startOverdueAt": null,
+            "headline": null,
+            "stateChangedAt": "2026-12-14T09:58:00.000Z",
+            "contextUsedPercent": null,
+            "model": null,
+            "labels": {}
+          },
+          {
+            "id": "agent_019000000000700080000000000000a6",
+            "label": "@fix",
+            "name": "fix",
+            "project": "bazhen",
+            "harness": "claude-code",
+            "state": "closed",
+            "activity": "needs_approval",
+            "needsYou": true,
+            "pinned": true,
+            "shells": {
+              "total": 0,
+              "busy": 0
+            },
+            "startPhase": null,
+            "startOverdueAt": null,
+            "headline": {
+              "text": "Fleet view: builder and tests",
+              "at": "2026-12-14T10:00:00.000Z"
+            },
+            "stateChangedAt": "2026-12-14T09:58:00.000Z",
+            "contextUsedPercent": 41.5,
+            "model": "Opus 5.6",
+            "labels": {
+              "role": "worker"
+            }
+          },
+          {
+            "id": "agent_019000000000700080000000000000a7",
+            "label": "@spike",
+            "name": "spike",
+            "project": "bazhen",
+            "harness": "opencode",
+            "state": "unknown",
+            "activity": "unknown",
+            "needsYou": false,
+            "pinned": false,
+            "shells": {
+              "total": 1,
+              "busy": 1
+            },
+            "startPhase": null,
+            "startOverdueAt": null,
+            "headline": null,
+            "stateChangedAt": "2026-12-14T09:58:00.000Z",
+            "contextUsedPercent": null,
+            "model": null,
+            "labels": {}
+          },
+          {
+            "id": "agent_019000000000700080000000000000a8",
+            "label": "@tests",
+            "name": "tests",
+            "project": "bazhen",
+            "harness": "claude-code",
+            "state": "starting",
+            "activity": null,
+            "needsYou": false,
+            "pinned": true,
+            "shells": {
+              "total": 2,
+              "busy": 0
+            },
+            "startPhase": null,
+            "startOverdueAt": null,
+            "headline": {
+              "text": "Fleet view: builder and tests",
+              "at": "2026-12-14T10:00:00.000Z"
+            },
+            "stateChangedAt": "2026-12-14T09:58:00.000Z",
+            "contextUsedPercent": 41.5,
+            "model": "Opus 5.6",
+            "labels": {
+              "role": "worker"
+            }
+          }
+        ]
+      }
+    }
   }
 ]

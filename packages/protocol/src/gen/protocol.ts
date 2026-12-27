@@ -192,7 +192,7 @@ export type EventStreamQuery = z.infer<typeof EventStreamQuery>;
 export const ExitStatus = z.discriminatedUnion("type", [z.object({ code: z.number().int().min(-9007199254740991).max(9007199254740991), type: z.literal("exited") }), z.object({ signal: z.string(), type: z.literal("signalled") }), z.object({ type: z.literal("unknown") })]);
 export type ExitStatus = z.infer<typeof ExitStatus>;
 
-export const ExternalRefKind = z.enum(["claude-session", "codex-thread"]);
+export const ExternalRefKind = z.enum(["claude-session", "codex-thread", "opencode-session"]);
 export type ExternalRefKind = z.infer<typeof ExternalRefKind>;
 
 export const FieldRefused = z.object({ field: z.string(), message: z.string() });
@@ -222,7 +222,7 @@ export type ForgetProjectRequest = z.infer<typeof ForgetProjectRequest>;
 export const GoneReason = z.enum(["unknown_view", "bad_args", "not_found", "unavailable", "too_large"]);
 export type GoneReason = z.infer<typeof GoneReason>;
 
-export const HarnessId = z.enum(["claude-code", "codex"]);
+export const HarnessId = z.enum(["claude-code", "codex", "opencode"]);
 export type HarnessId = z.infer<typeof HarnessId>;
 
 export const HealthStatus = z.enum(["ok"]);

@@ -927,7 +927,7 @@ fn launch_refuses_a_launcher_unnamed_or_unread_as_usage() -> Res<()> {
     launchers(&s, &json!([]))?;
     assert_eq!(
         refused("vim")?,
-        "the harness is claude-code or codex, not vim, and config.toml names no launcher"
+        "the harness is claude-code or codex or opencode, not vim, and config.toml names no launcher"
     );
     launchers(
         &s,
@@ -938,7 +938,7 @@ fn launch_refuses_a_launcher_unnamed_or_unread_as_usage() -> Res<()> {
     )?;
     assert_eq!(
         refused("vim")?,
-        "the harness is claude-code or codex, not vim, and the launchers in config.toml are bad, gateway"
+        "the harness is claude-code or codex or opencode, not vim, and the launchers in config.toml are bad, gateway"
     );
     assert_eq!(
         refused("bad")?,
@@ -989,7 +989,7 @@ fn refuses_a_malformed_lifecycle_command_as_usage() -> Res<()> {
         (&["agents", "launch"], "missing the harness"),
         (
             &["agents", "launch", "Vim"],
-            "the harness is claude-code or codex, not Vim",
+            "the harness is claude-code or codex or opencode, not Vim",
         ),
         (
             &["agents", "launch", "codex", "--name", "two words"],

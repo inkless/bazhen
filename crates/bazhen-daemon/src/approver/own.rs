@@ -150,7 +150,11 @@ impl Own {
         let found = now.approver.launcher.as_ref();
         let found = found.map(|name| now.launchers.find(name, harness));
         let model = now.approver.model.as_ref();
-        let model = model.map_or(one_answer_model(harness), ModelName::as_str);
+        let model = model.map(ModelName::as_str).or(one_answer_model(harness));
+        let model = model.ok_or_else(|| {
+            let name = one_answer_name(harness);
+            format!("{name} can't be the approver")
+        })?;
         Ok(Who {
             harness,
             model: model.to_owned(),

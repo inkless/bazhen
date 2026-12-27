@@ -5352,6 +5352,60 @@ mod tests {
         );
     }
 
+    /// An agent in each mode a harness takes starts one on another harness, naming no mode: the
+    /// mode that one is in. None would leave it to the person's own settings, which may be looser.
+    #[test]
+    fn launches_by_an_agent_in_a_mode_are_never_in_none_on_a_harness_that_lacks_it() {
+        use HarnessId::{ClaudeCode, Codex};
+        use PermissionMode::{AcceptEdits, Ask, Auto, Plan, ReadOnly};
+
+        let by_mode = |on: HarnessId, mode: PermissionMode| {
+            let stub = StubHarness::new(pull());
+            let f = setup_with(Setup {
+                harnesses: [HarnessId::Codex, HarnessId::Opencode].into_iter().fold(
+                    stub.served_as(HarnessId::ClaudeCode),
+                    |all, id| {
+                        all.and(
+                            bazhen_core::server::ServerId::own(id),
+                            Box::new(stub.clone()),
+                        )
+                    },
+                ),
+                layers: SEGMENTS,
+                ..Setup::default()
+            });
+            let agents = Launcher::default();
+            agents.get_or_init(|| Arc::clone(&f.agents));
+            let owner = f.store.owner(LAYER.name).unwrap();
+            let core = WorkCore::new(f.store.clone(), owner, LAYER.name, agents, Arc::default());
+            let by = LaunchAgentRequest {
+                harness: on,
+                permission_mode: Some(mode),
+                ..request("k-0")
+            };
+            let by = runtime().block_on(f.launch(by)).unwrap().agent_id;
+            let asked = Launch {
+                harness: HarnessId::Opencode,
+                by: Some(by),
+                ..launch("k-1")
+            };
+            let started = runtime().block_on(core.launch(asked, keeping)).unwrap();
+            launched_as(&f, &started.0.agent_id).1
+        };
+        assert_eq!(
+            [
+                (ClaudeCode, Auto),
+                (Codex, Auto),
+                (Codex, ReadOnly),
+                (ClaudeCode, AcceptEdits),
+                (ClaudeCode, Plan),
+                (Codex, Ask),
+            ]
+            .map(|(on, mode)| by_mode(on, mode)),
+            [Ask, Ask, Plan, AcceptEdits, Plan, Ask].map(Some)
+        );
+    }
+
     #[test]
     fn launches_for_an_agent_s_call_only_as_that_agent_and_for_the_human_s_as_given() {
         let stub = StubHarness::new(pull());

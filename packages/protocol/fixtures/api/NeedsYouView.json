@@ -1304,5 +1304,48 @@
         "closed": []
       }
     }
+  },
+  {
+    "name": "approverHarness = \"opencode\"",
+    "wire": {
+      "fields": {
+        "openCount": 7,
+        "openings": [
+          43,
+          41
+        ],
+        "closedCount": 2,
+        "unansweredAt": [
+          "2026-12-14T09:10:00.000Z"
+        ],
+        "approverOn": true,
+        "approverBy": "bazhen_rules",
+        "approverHarness": "opencode"
+      },
+      "lists": {
+        "open": [],
+        "closed": []
+      }
+    },
+    "parsed": {
+      "fields": {
+        "openCount": 7,
+        "openings": [
+          43,
+          41
+        ],
+        "closedCount": 2,
+        "unansweredAt": [
+          "2026-12-14T09:10:00.000Z"
+        ],
+        "approverOn": true,
+        "approverBy": "bazhen_rules",
+        "approverHarness": "opencode"
+      },
+      "lists": {
+        "open": [],
+        "closed": []
+      }
+    }
   }
 ]

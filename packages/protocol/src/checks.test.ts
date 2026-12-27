@@ -4,6 +4,7 @@ import {
   denialReason,
   linkedShellTakesNoCwd,
   noControl,
+  permissionModeFitsHarness,
   reasonOnDenial,
   refusingOwnProto,
   screenText,
@@ -40,6 +41,18 @@ describe("the checks the Rust schema names", () => {
       expect(screenText(`a${control}`)).toBe(control === "\n");
     },
   );
+
+  it("takes each permission mode only for a harness that has it", () => {
+    const modes = ["ask", "acceptEdits", "plan", "auto", "readOnly"];
+    const taken = (harness: string) =>
+      modes.filter((permissionMode) => permissionModeFitsHarness({ harness, permissionMode }));
+    expect(["claude-code", "codex", "opencode"].map(taken)).toEqual([
+      ["ask", "acceptEdits", "plan", "auto"],
+      ["ask", "auto", "readOnly"],
+      ["ask", "acceptEdits", "plan"],
+    ]);
+    expect(permissionModeFitsHarness({ harness: "opencode" })).toBe(true);
+  });
 
   it("takes text past ASCII that holds no control", () => {
     expect(noControl("a\u00a0é")).toBe(true);

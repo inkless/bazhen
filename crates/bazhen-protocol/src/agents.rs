@@ -82,15 +82,17 @@ impl schemars::JsonSchema for AgentState {
 pub enum HarnessId {
     ClaudeCode,
     Codex,
+    Opencode,
 }
 
 impl HarnessId {
-    pub const ALL: [Self; 2] = [Self::ClaudeCode, Self::Codex];
+    pub const ALL: [Self; 3] = [Self::ClaudeCode, Self::Codex, Self::Opencode];
 
     pub fn as_str(self) -> &'static str {
         match self {
             Self::ClaudeCode => "claude-code",
             Self::Codex => "codex",
+            Self::Opencode => "opencode",
         }
     }
 
@@ -103,6 +105,7 @@ impl HarnessId {
         match self {
             Self::ClaudeCode => ExternalRefKind::ClaudeSession,
             Self::Codex => ExternalRefKind::CodexThread,
+            Self::Opencode => ExternalRefKind::OpencodeSession,
         }
     }
 }
@@ -110,13 +113,13 @@ impl HarnessId {
 /// What an agent may do without asking, as its launch chose it. Each harness takes some of these,
 /// and each means the harness's own setting:
 ///
-/// | Mode | Claude Code `--permission-mode` | Codex `approval_policy` / `sandbox_mode` |
-/// |---|---|---|
-/// | `ask` | `default` | `on-request` / `read-only` |
-/// | `acceptEdits` | `acceptEdits` | — |
-/// | `plan` | `plan` | — |
-/// | `auto` | `auto` | `on-request` / `workspace-write` |
-/// | `readOnly` | — | `never` / `read-only` |
+/// | Mode | Claude Code `--permission-mode` | Codex `approval_policy` / `sandbox_mode` | opencode's session rules |
+/// |---|---|---|---|
+/// | `ask` | `default` | `on-request` / `read-only` | ask for all but reading |
+/// | `acceptEdits` | `acceptEdits` | — | `ask`, with edits allowed |
+/// | `plan` | `plan` | — | `ask`, with edits denied |
+/// | `auto` | `auto` | `on-request` / `workspace-write` | — |
+/// | `readOnly` | — | `never` / `read-only` | — |
 ///
 /// None lets an agent act unasked beyond what its harness calls safe: a launch never bypasses
 /// approvals or the sandbox.
@@ -158,8 +161,9 @@ impl PermissionMode {
     /// Whether `harness` has a setting this mode means.
     pub fn fits(self, harness: HarnessId) -> bool {
         match self {
-            Self::Ask | Self::Auto => true,
-            Self::AcceptEdits | Self::Plan => harness == HarnessId::ClaudeCode,
+            Self::Ask => true,
+            Self::Auto => harness != HarnessId::Opencode,
+            Self::AcceptEdits | Self::Plan => harness != HarnessId::Codex,
             Self::ReadOnly => harness == HarnessId::Codex,
         }
     }
@@ -231,6 +235,7 @@ pub enum ExitStatus {
 pub enum ExternalRefKind {
     ClaudeSession,
     CodexThread,
+    OpencodeSession,
 }
 
 impl ExternalRefKind {
@@ -238,11 +243,23 @@ impl ExternalRefKind {
         match self {
             Self::ClaudeSession => "claude-session",
             Self::CodexThread => "codex-thread",
+            Self::OpencodeSession => "opencode-session",
+        }
+    }
+
+    /// What a session of this kind is called, where one live agent at a time may hold it; none
+    /// where several may.
+    pub fn held_by_one(self) -> Option<&'static str> {
+        match self {
+            Self::ClaudeSession => None,
+            Self::CodexThread => Some("Codex thread"),
+            Self::OpencodeSession => Some("opencode session"),
         }
     }
 }
 
-/// A harness- or server-side object, such as a Claude Code session or a Codex thread.
+/// A harness- or server-side object, such as a Claude Code session, a Codex thread or an
+/// opencode session.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "ExternalRef", rename_all = "camelCase")]
@@ -1319,13 +1336,13 @@ mod tests {
         assert_eq!(
             on,
             [
-                ("ask", ["ask", "ask"]),
-                ("acceptEdits", ["acceptEdits", "ask"]),
-                ("plan", ["plan", "readOnly"]),
-                ("auto", ["auto", "auto"]),
-                ("readOnly", ["plan", "readOnly"]),
+                ("ask", ["ask", "ask", "ask"]),
+                ("acceptEdits", ["acceptEdits", "ask", "acceptEdits"]),
+                ("plan", ["plan", "readOnly", "plan"]),
+                ("auto", ["auto", "auto", "ask"]),
+                ("readOnly", ["plan", "readOnly", "plan"]),
             ],
-            "each on Claude Code, then on Codex"
+            "each on Claude Code, then on Codex, then on opencode"
         );
     }
 
@@ -1335,6 +1352,7 @@ mod tests {
         let position = |h: HarnessId| match h {
             HarnessId::ClaudeCode => 0,
             HarnessId::Codex => 1,
+            HarnessId::Opencode => 2,
         };
         let positions: Vec<usize> = HarnessId::ALL.into_iter().map(position).collect();
         assert_eq!(positions, (0..positions.len()).collect::<Vec<_>>());

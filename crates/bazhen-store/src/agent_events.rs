@@ -7,7 +7,7 @@ use bazhen_protocol::agent_events::{
     AgentProcessAdopted, AgentReady, AgentRelaunchRejected, AgentRelaunchRequested, AgentRenamed,
     AgentRespawnRejected, AgentRestarted, AgentRunning, AgentSignalled, AgentTranscriptRecorded,
 };
-use bazhen_protocol::agents::{Activity, AgentState, ExternalRef, ExternalRefKind, Usage};
+use bazhen_protocol::agents::{Activity, AgentState, ExternalRef, Usage};
 use bazhen_protocol::events::RuntimeRefPayload;
 use bazhen_protocol::ids::{AgentId, Id};
 use bazhen_protocol::names::name_base;
@@ -630,8 +630,8 @@ fn session_id_of(stored: Option<&str>) -> Result<Option<serde_json::Value>, Stri
 }
 
 /// The columns that bind an agent to `external_ref`. Moving to another session forgets where the
-/// last one kept its conversation, so it can't be resumed until the new one's hooks say. A Codex
-/// thread another live agent holds is refused.
+/// last one kept its conversation, so it can't be resumed until the new one's hooks say. A session
+/// one agent at a time may hold is refused while another live one does.
 fn bound_to(
     tx: &Transaction<'_>,
     id: &str,
@@ -642,20 +642,21 @@ fn bound_to(
         .and_then(|s| s.0);
     let wanted = external_ref.map_or(serde_json::Value::Null, |r| serde_json::json!(r.id));
     let moved = session_id_of(stored.as_deref())? != Some(wanted);
-    if let Some(r) = external_ref.filter(|r| moved && r.kind == ExternalRefKind::CodexThread) {
+    let held = external_ref.filter(|_| moved);
+    if let Some((r, called)) = held.and_then(|r| Some((r, r.kind.held_by_one()?))) {
         let holder: Option<String> = tx
             .query_row(
                 "SELECT id FROM agent_sessions WHERE state NOT IN ('closed', 'failed')
-                   AND json_extract(external_ref, '$.kind') = 'codex-thread'
+                   AND json_extract(external_ref, '$.kind') = ?
                    AND json_extract(external_ref, '$.id') = ? AND id != ? LIMIT 1",
-                (&r.id, id),
+                (r.kind.as_str(), &r.id, id),
                 |row| row.get(0),
             )
             .optional()
             .map_err(|e| e.to_string())?;
         if let Some(holder) = holder {
             return Err(format!(
-                "agent {id} can't be bound to Codex thread {}: agent {holder} holds it",
+                "agent {id} can't be bound to {called} {}: agent {holder} holds it",
                 r.id
             ));
         }
@@ -877,6 +878,49 @@ mod tests {
             _: &bazhen_core::server::ServerId,
         ) -> Option<bazhen_protocol::agents::StartDetail> {
             None
+        }
+    }
+
+    #[test]
+    fn binds_one_live_agent_at_a_time_to_a_codex_thread_or_opencode_session_and_no_other_kind() {
+        let binding = |kind: &str| {
+            let dir = TempDir::new("agent-one-session");
+            let mut store = running(&dir, 0);
+            let bound = |store: &mut Store, n: u8, session: &str| {
+                let launched = format!(
+                    r#"launched {{"environmentId":"{ENV}","harness":"claude-code","project":"p","cwd":"/","terminalId":null}}"#
+                );
+                append(store, &agent(n), &launched).unwrap();
+                let running = format!(
+                    r#"running {{"externalRef":{{"environmentId":"{ENV}","kind":"{kind}","id":"{session}"}},"runtimeRef":null}}"#
+                );
+                append(store, &agent(n), &running)
+                    .map(|_| ())
+                    .map_err(|e| e.to_string())
+            };
+            bound(&mut store, 1, "s-1").unwrap();
+            let other = bound(&mut store, 2, "s-2").is_ok();
+            let held = bound(&mut store, 3, "s-1").err();
+            append(&mut store, &agent(1), "closing {}").unwrap();
+            append(&mut store, &agent(1), "closed {}").unwrap();
+            (other, held, bound(&mut store, 4, "s-1").is_ok())
+        };
+        let [claude, codex, opencode] =
+            ["claude-session", "codex-thread", "opencode-session"].map(binding);
+        assert_eq!(claude, (true, None, true));
+        for ((other, held, freed), called) in
+            [(codex, "Codex thread"), (opencode, "opencode session")]
+        {
+            let says = format!(
+                "agent {} can't be bound to {called} s-1: agent {} holds it",
+                agent(3).as_str(),
+                agent(1).as_str()
+            );
+            assert!(
+                held.as_ref().is_some_and(|why| why.contains(&says)),
+                "{held:?}"
+            );
+            assert_eq!((other, freed), (true, true), "{called}");
         }
     }
 

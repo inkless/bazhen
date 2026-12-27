@@ -145,21 +145,21 @@ export const denialReason = check(DENIAL_REASON_RULE, saysWhy);
 /** Only a denial says why. */
 export const reasonOnDenial = check(REASON_ON_DENIAL_RULE, whyOnlyWithDenial);
 
-/** Which harness takes each permission mode a launch may ask for; `ask` and `auto` any. */
-const PERMISSION_MODE_HARNESS: ReadonlyMap<string, string> = new Map([
-  ["acceptEdits", "claude-code"],
-  ["plan", "claude-code"],
-  ["readOnly", "codex"],
+/** Which harnesses take each permission mode a launch may ask for; `ask` any. */
+const PERMISSION_MODE_HARNESSES: ReadonlyMap<string, readonly unknown[]> = new Map([
+  ["acceptEdits", ["claude-code", "opencode"]],
+  ["plan", ["claude-code", "opencode"]],
+  ["auto", ["claude-code", "codex"]],
+  ["readOnly", ["codex"]],
 ]);
 
 /** A launch asks only for a permission mode its harness has. */
 export const permissionModeFitsHarness = check(
-  "permissionMode is one its harness takes: ask or auto, or acceptEdits and plan for claude-code, readOnly for codex",
+  "permissionMode is one its harness takes: ask, or acceptEdits, plan and auto for claude-code, auto and readOnly for codex, acceptEdits and plan for opencode",
   (request: { harness?: unknown; permissionMode?: unknown }) =>
     typeof request.permissionMode !== "string" ||
     request.permissionMode === "ask" ||
-    request.permissionMode === "auto" ||
-    PERMISSION_MODE_HARNESS.get(request.permissionMode) === request.harness,
+    PERMISSION_MODE_HARNESSES.get(request.permissionMode)?.includes(request.harness) === true,
 );
 
 /** A shell linked to an agent opens in the agent's directory, so it takes no `cwd`. */

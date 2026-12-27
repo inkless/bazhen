@@ -7,7 +7,7 @@ export const BUILTIN_PRESETS = ["lead","worker","reviewer"] as const;
 
 export const EVENT_FRAME_MAX_BYTES = 1024;
 
-export const HARNESS_IDS = ["claude-code","codex"] as const;
+export const HARNESS_IDS = ["claude-code","codex","opencode"] as const;
 
 export const HISTORY_LINES = 10000;
 

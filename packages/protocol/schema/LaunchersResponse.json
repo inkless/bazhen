@@ -23,7 +23,8 @@
               {
                 "enum": [
                   "claude-code",
-                  "codex"
+                  "codex",
+                  "opencode"
                 ],
                 "type": "string"
               },

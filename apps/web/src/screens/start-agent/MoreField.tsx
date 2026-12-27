@@ -28,6 +28,11 @@ const MODES: Readonly<
     { id: "auto", label: "Auto" },
     { id: "readOnly", label: "Read-only" },
   ],
+  opencode: [
+    { id: "ask", label: "Ask first" },
+    { id: "acceptEdits", label: "Accept edits" },
+    { id: "plan", label: "Plan only" },
+  ],
 };
 
 /** The words for `mode` in `harness`. */
