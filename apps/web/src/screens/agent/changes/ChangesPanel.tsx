@@ -1,0 +1,179 @@
+import { Button } from "@bazhen/web-ui/Button.tsx";
+import { EmptyState } from "@bazhen/web-ui/EmptyState.tsx";
+import { ErrorState } from "@bazhen/web-ui/ErrorState.tsx";
+import { Landmark } from "@bazhen/web-ui/Landmark.tsx";
+import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
+import { lazy, type RefObject, Suspense, useMemo, useRef, useState } from "react";
+import { AgentLabel } from "../../../subjects/agent-name.tsx";
+import type { AgentChangesResponse, ChangesState } from "../../../subjects/changes.ts";
+import type { ChangesCode as Lines, ChangesCodeHandle } from "./ChangesCode.tsx";
+import { FileCounts } from "./FileCounts.tsx";
+import { type FileRow, countsOf, failedIn, filesWord, rowsOf } from "./files.ts";
+import "./changes.css";
+
+/** What stands for the lines where the code that draws them couldn't be loaded. */
+const NotLoaded: typeof Lines = () => (
+  <div className="changes-said">
+    <ErrorState message="What shows the changes couldn't be loaded. Load the page again." />
+  </div>
+);
+
+/** Loaded once changes are first shown: most visits to the page need none of it. */
+const ChangesCode = lazy(() =>
+  import("./ChangesCode.tsx").then(
+    ({ ChangesCode: loaded }) => ({ default: loaded }),
+    () => ({ default: NotLoaded }),
+  ),
+);
+
+const Loading = () => (
+  <div className="changes-said">
+    <Skeleton label="Loading the changes" />
+  </div>
+);
+
+/** The files, to go to one: its name, its folder and its counts, under its repository's name. */
+function FileList({
+  rows,
+  read,
+  onOpen,
+}: {
+  rows: readonly FileRow[];
+  /** The file being read. */
+  read: string | null;
+  onOpen: (id: string) => void;
+}) {
+  const current = rows.some(({ id }) => id === read) ? read : rows[0]?.id;
+  return (
+    <nav className="changes-files" aria-label="Changed files">
+      {rows.map(({ id, file, name, folder, heads }) => (
+        <div key={id}>
+          {heads !== null && <p className="changes-files-repository">{heads.name}</p>}
+          <button
+            type="button"
+            className="changes-files-one"
+            aria-current={id === current || undefined}
+            title={file.path}
+            onClick={() => onOpen(id)}
+          >
+            <span className="changes-files-name">{name}</span>
+            <FileCounts added={file.added ?? 0} removed={file.removed ?? 0} />
+            {folder !== "" && <span className="changes-files-folder">{folder}</span>}
+          </button>
+        </div>
+      ))}
+    </nav>
+  );
+}
+
+/** The changed files' lines, with a list of the files beside them where they have the room. */
+function ChangedFiles({ rows, isListed }: { rows: readonly FileRow[]; isListed: boolean }) {
+  const code = useRef<ChangesCodeHandle>(null);
+  const [read, setRead] = useState<string | null>(null);
+  return (
+    <div className="changes-body">
+      {isListed && <FileList rows={rows} read={read} onOpen={(id) => code.current?.goTo(id)} />}
+      <Suspense
+        fallback={
+          <div className="changes-said" aria-busy="true">
+            <Skeleton label="Loading the changes" />
+          </div>
+        }
+      >
+        <ChangesCode rows={rows} onRead={isListed ? setRead : undefined} ref={code} />
+      </Suspense>
+    </div>
+  );
+}
+
+/** Why there is no file to show. */
+function NoFiles({ data, agent }: { data: AgentChangesResponse; agent: string }) {
+  const label = <AgentLabel label={agent} />;
+  if (!data.inRepository && data.repositories.length === 0) {
+    return (
+      <EmptyState title="Not in a git repository">
+        Changes are read from git, and {label} works in {data.folder}, which isn't in a repository.
+      </EmptyState>
+    );
+  }
+  return (
+    <EmptyState title="Nothing changed yet">
+      What {label} changes in its folder shows here.
+    </EmptyState>
+  );
+}
+
+export type ChangesPanelProps = Pick<ChangesState, "data" | "failure" | "isReading"> & {
+  /** What the agent is called. */
+  agent: string;
+  /** It has the whole room, and so lists its files. */
+  isFull: boolean;
+  onReload: () => void;
+  /** Gives it the whole room, or gives the terminal its half back; left out where it is a tab. */
+  onResize?: (() => void) | undefined;
+  ref?: RefObject<HTMLElement | null>;
+};
+
+/** What an agent changed in the code since its work began, committed or not, to be read. */
+export function ChangesPanel({
+  agent,
+  data,
+  failure,
+  isReading,
+  isFull,
+  onReload,
+  onResize,
+  ref,
+}: ChangesPanelProps) {
+  const rows = useMemo(() => (data === null ? [] : rowsOf(data)), [data]);
+  const failed = data === null ? [] : failedIn(data);
+  const counts = countsOf(rows.map(({ file }) => file));
+  return (
+    <Landmark
+      as="section"
+      role="region"
+      label="Changes"
+      className="changes"
+      tabIndex={-1}
+      {...(ref !== undefined && { ref })}
+    >
+      <div className="changes-head">
+        {onResize !== undefined && <h2>Changes</h2>}
+        <span className="changes-sum">
+          {rows.length > 0 && (
+            <>
+              {filesWord(counts.files)} <FileCounts {...counts} />
+            </>
+          )}
+        </span>
+        <Button size="sm" variant="quiet" isPending={isReading && data !== null} onPress={onReload}>
+          Reload
+        </Button>
+        {onResize !== undefined && rows.length > 0 && (
+          <Button size="sm" onPress={onResize}>
+            {isFull ? "Restore" : "Expand"}
+          </Button>
+        )}
+      </div>
+      {(failure !== null || failed.length > 0) && (
+        <div className="changes-failed">
+          {failure !== null && <ErrorState message={failure} />}
+          {failed.map(({ folder, name, failed: why }) => (
+            <ErrorState key={folder} message={`What changed in ${name} can't be read: ${why}`} />
+          ))}
+        </div>
+      )}
+      {data === null ? (
+        failure === null && <Loading />
+      ) : rows.length > 0 ? (
+        <ChangedFiles rows={rows} isListed={isFull && onResize !== undefined} />
+      ) : (
+        failed.length === 0 && (
+          <div className="changes-said" data-empty>
+            <NoFiles data={data} agent={agent} />
+          </div>
+        )
+      )}
+    </Landmark>
+  );
+}

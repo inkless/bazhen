@@ -38,6 +38,17 @@ const TEXT_ON = {
   "color-tone-danger-on-inverse": ["color-inverse"],
   "color-tone-attention-on-solid": ["color-tone-attention-solid-current"],
 };
+/** What a changed line of code lies on, and the words changed within it. */
+const CHANGED = ["added", "removed"].flatMap((way) => [
+  `color-changed-${way}`,
+  `color-changed-${way}-words`,
+]);
+// Every colour code is drawn in, in `ChangesCode.tsx`.
+const CODE_ON = Object.fromEntries(
+  ["text", "text-secondary", "link", "accent", "tone-positive-fg", "role-purple", "role-cyan"].map(
+    (name) => [`color-${name}`, CHANGED],
+  ),
+);
 // A tone's text: a lamp's label and a chip's on any row, a chip's on its own fill, and on a solid fill.
 const TONE_TEXT_ON = Object.fromEntries(
   TONES.flatMap((tone) => [
@@ -175,7 +186,7 @@ const ratioIn = (colours: ReadonlyMap<string, Oklch>) => measureIn(colours, cont
 describe.each(THEMES)("the %s theme (more contrast: %s)", (scheme, more) => {
   const ratio = ratioIn(themeColours(scheme, more));
 
-  test.each([...pairs(TEXT_ON), ...pairs(TONE_TEXT_ON)])(
+  test.each([...pairs(TEXT_ON), ...pairs(TONE_TEXT_ON), ...pairs(CODE_ON)])(
     "%s on %s is readable text (4.5:1)",
     (fg, bg) => {
       expect(ratio(fg, bg)).toBeGreaterThanOrEqual(4.5);

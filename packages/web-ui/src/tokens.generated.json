@@ -398,6 +398,30 @@
         "h": 35,
         "hex": "#ff7452"
       },
+      "color-changed-added": {
+        "l": 0.95,
+        "c": 0.01,
+        "h": 155,
+        "hex": "#eaf1eb"
+      },
+      "color-changed-added-words": {
+        "l": 0.902,
+        "c": 0.019,
+        "h": 165,
+        "hex": "#d4e3db"
+      },
+      "color-changed-removed": {
+        "l": 0.954,
+        "c": 0.018,
+        "h": 50,
+        "hex": "#fbede5"
+      },
+      "color-changed-removed-words": {
+        "l": 0.905,
+        "c": 0.033,
+        "h": 39.3,
+        "hex": "#f4d9d0"
+      },
       "color-role-purple": {
         "l": 0.45,
         "c": 0.24,
@@ -856,6 +880,30 @@
         "c": 0.181,
         "h": 32.8,
         "hex": "#bf3318"
+      },
+      "color-changed-added": {
+        "l": 0.301,
+        "c": 0.029,
+        "h": 166.3,
+        "hex": "#20332b"
+      },
+      "color-changed-added-words": {
+        "l": 0.361,
+        "c": 0.045,
+        "h": 164.2,
+        "hex": "#254537"
+      },
+      "color-changed-removed": {
+        "l": 0.293,
+        "c": 0.035,
+        "h": 33.9,
+        "hex": "#3c2620"
+      },
+      "color-changed-removed-words": {
+        "l": 0.348,
+        "c": 0.055,
+        "h": 33.3,
+        "hex": "#532f27"
       },
       "color-role-purple": {
         "l": 0.85,
@@ -1316,6 +1364,30 @@
         "h": 35,
         "hex": "#ff7452"
       },
+      "color-changed-added": {
+        "l": 0.95,
+        "c": 0.01,
+        "h": 155,
+        "hex": "#eaf1eb"
+      },
+      "color-changed-added-words": {
+        "l": 0.902,
+        "c": 0.019,
+        "h": 165,
+        "hex": "#d4e3db"
+      },
+      "color-changed-removed": {
+        "l": 0.954,
+        "c": 0.018,
+        "h": 50,
+        "hex": "#fbede5"
+      },
+      "color-changed-removed-words": {
+        "l": 0.905,
+        "c": 0.033,
+        "h": 39.3,
+        "hex": "#f4d9d0"
+      },
       "color-role-purple": {
         "l": 0.443,
         "c": 0.236,
@@ -1774,6 +1846,30 @@
         "c": 0.181,
         "h": 32.8,
         "hex": "#bf3318"
+      },
+      "color-changed-added": {
+        "l": 0.301,
+        "c": 0.029,
+        "h": 166.3,
+        "hex": "#20332b"
+      },
+      "color-changed-added-words": {
+        "l": 0.361,
+        "c": 0.045,
+        "h": 164.2,
+        "hex": "#254537"
+      },
+      "color-changed-removed": {
+        "l": 0.293,
+        "c": 0.035,
+        "h": 33.9,
+        "hex": "#3c2620"
+      },
+      "color-changed-removed-words": {
+        "l": 0.348,
+        "c": 0.055,
+        "h": 33.3,
+        "hex": "#532f27"
       },
       "color-role-purple": {
         "l": 0.85,

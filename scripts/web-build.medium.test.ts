@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import webConfig from "../apps/web/vite.config.ts";
 import { SHIPPED_NOTICE, SYMBOLS_FILE, TEXT_FACES, textFile } from "./terminal-font.ts";
 import { fontFolders, licenceOut, pinOf } from "./tokens.ts";
+import { LICENCES, packageOf } from "./vite-plugins.ts";
 import { WEB_PUBLIC, webPublicDir } from "./web-public.ts";
 
 type Vite = typeof import("../apps/web/node_modules/vite/dist/node/index.js");
@@ -24,6 +25,8 @@ interface Built {
   readonly urls: string[];
   /** Every file of the build, by its path from the build's root. */
   readonly files: string[];
+  /** The licences it ships. */
+  readonly licences: string;
 }
 
 /** An app's production build, from its own config, as `make web-build` makes apps/web's. */
@@ -46,6 +49,7 @@ async function build(app: string, config: Config): Promise<Built> {
     files: readdirSync(outDir, { recursive: true, encoding: "utf8" }).map((f) =>
       f.split("\\").join("/"),
     ),
+    licences: readFileSync(join(outDir, LICENCES), "utf8"),
   };
 }
 
@@ -127,4 +131,49 @@ describe.each(APP_NAMES)("apps/%s's build", (app) => {
 
 it("apps/web's page links its icon from the root", () => {
   expect(built("web").urls).toContain("/icon.svg");
+});
+
+/** The scripts of the build named `name`, before its hash. */
+const named = (name: string) =>
+  built("web").files.filter((file) => file.startsWith(`assets/${name}-`) && file.endsWith(".js"));
+
+describe("apps/web's build, for what an agent changed", () => {
+  it("keeps what draws the lines out of the page's own script", () => {
+    const { urls } = built("web");
+    expect([named("ChangesCode").length, urls.filter((url) => url.includes("Changes"))]).toEqual([
+      1,
+      [],
+    ]);
+  });
+
+  it("ships the languages the app lists, and no other, nor a theme or wasm of the library's", () => {
+    const has = ["rust", "typescript", "abap", "wolfram", "github-dark", "pierre-dark", "wasm"];
+    expect(has.map((name) => [name, named(name).length])).toEqual([
+      ["rust", 1],
+      ["typescript", 1],
+      ["abap", 0],
+      ["wolfram", 0],
+      ["github-dark", 0],
+      ["pierre-dark", 0],
+      ["wasm", 0],
+    ]);
+  });
+
+  it("ships the licences of the packages it bundles", () => {
+    const { licences } = built("web");
+    expect(licences).toMatch(/^@pierre\/diffs \S+ \(apache-2\.0\)\n\n\s*Apache License\n/m);
+    expect(licences).toMatch(/^@shikijs\/langs \S+ \(MIT\)\n\nMIT License\n/m);
+    expect(licences).toMatch(/^react \S+ \(MIT\)\n\nMIT License\n/m);
+  });
+});
+
+it.each([
+  [
+    "/r/node_modules/.pnpm/react@19/node_modules/react/index.js",
+    "/r/node_modules/.pnpm/react@19/node_modules/react",
+  ],
+  ["\0/r/node_modules/@a/b/c.js?x", "/r/node_modules/@a/b"],
+  ["/r/apps/web/src/app.tsx", null],
+])("finds the package %s is of", (module, folder) => {
+  expect(packageOf(module)).toBe(folder);
 });

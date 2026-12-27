@@ -10,6 +10,7 @@ import {
 } from "react";
 import type { Client } from "../client/client.ts";
 import type { Async } from "./async.ts";
+import type { ChangesStore } from "./changes.ts";
 import type { CloseTimes } from "./close-times.ts";
 import type { ConnectionStore } from "./connection.ts";
 import type { DockStore } from "./dock.ts";
@@ -21,8 +22,8 @@ import { type Row, type Topic, type ViewRef, type ViewStores, topics } from "./v
 /**
  * What the subjects reach: the client, for actions, the views, for what they show, the connection,
  * for how the page stands with the daemon, the presets it has, when it sent each close, the actions
- * on shells, where the shells dock sits, the words half typed to agents, the terminal set this
- * device starts programs in, and the log, for what they can't read.
+ * on shells, where the shells dock sits, what agents changed in the code, the words half typed to
+ * agents, the terminal set this device starts programs in, and the log, for what they can't read.
  */
 export interface Stores {
   readonly client: Client;
@@ -32,6 +33,7 @@ export interface Stores {
   readonly closeTimes: CloseTimes;
   readonly shellTries: ShellTries;
   readonly dock: DockStore;
+  readonly changes: ChangesStore;
   readonly drafts: Drafts;
   /** Null leaves it to the daemon. */
   readonly startTheme: TuiTheme | null;

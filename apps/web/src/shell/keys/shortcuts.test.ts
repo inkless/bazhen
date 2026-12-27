@@ -86,6 +86,7 @@ describe("shortcutGroups", () => {
       "Show or hide the shell dock",
       "Show or hide the fleet",
       "Show or hide Details",
+      "Show or hide what an agent changed",
     ]);
   });
 

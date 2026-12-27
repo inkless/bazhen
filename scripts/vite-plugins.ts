@@ -113,6 +113,56 @@ export const protocolIdentity = (dir = SCHEMA_DIR): Plugin => {
 };
 
 /**
+ * Leaves out of a build the modules whose import is one of `imports`: parts of a package it only
+ * loads for what this app never asks of it, which would ship all the same.
+ */
+export const leaveOut = (imports: ReadonlySet<string>): Plugin => {
+  const nothing = "\0bazhen:left-out";
+  return {
+    name: "bazhen:leave-out",
+    apply: "build",
+    enforce: "pre",
+    resolveId: (id) => (imports.has(id) ? nothing : undefined),
+    load: (id) => (id === nothing ? "export {};" : undefined),
+  };
+};
+
+/** The folder of the package a module is of, or null for one of this repository's. */
+export const packageOf = (module: string): string | null =>
+  /^\0?(.*\/node_modules\/(?:@[^/]+\/)?[^/]+)\//.exec(module)?.[1] ?? null;
+
+/** What the build names the licences it ships. */
+export const LICENCES = "licences.txt";
+
+/** A package's name, version and licence, with its licence's text if it comes with one. */
+async function licenceOf(folder: string): Promise<string> {
+  const made: unknown = JSON.parse(await readFile(join(folder, "package.json"), "utf8"));
+  const [name, version, licence = "no licence named"] = ["name", "version", "license"].map(
+    (key): unknown => Reflect.get(Object(made), key),
+  );
+  const files = (await readdir(folder)).filter((file) => /^(?:licen[cs]e|notice)\b/i.test(file));
+  const texts = await Promise.all(
+    files.toSorted().map((file) => readFile(join(folder, file), "utf8")),
+  );
+  return [`${String(name)} ${String(version)} (${String(licence)})`, ...texts].join("\n\n").trim();
+}
+
+/** Ships, as `LICENCES`, the licence of each package with code in the build, as they ask. */
+export const shipLicences = (): Plugin => ({
+  name: "bazhen:licences",
+  apply: "build",
+  async generateBundle(_options, bundle) {
+    const modules = Object.values(bundle).flatMap((out) =>
+      out.type === "chunk" ? out.moduleIds : [],
+    );
+    const folders = new Set(modules.flatMap((module) => packageOf(module) ?? []));
+    const licences = await Promise.all([...folders].map(licenceOf));
+    const source = `${[...new Set(licences)].toSorted().join(`\n\n${"-".repeat(80)}\n\n`)}\n`;
+    this.emitFile({ type: "asset", fileName: LICENCES, source });
+  },
+});
+
+/**
  * The proxy to the daemon on `daemonPort`. xfwd passes on the chain of who a request came from,
  * which the daemon reads to ask one from another machine to pair (§9.2), should anything ever
  * reach it past `loopbackOnly`.

@@ -1,0 +1,271 @@
+/* An agent's room and its changes, side by side, or either alone. */
+.agent-body {
+  display: flex;
+  flex: 1;
+  min-inline-size: 0;
+  min-block-size: 0;
+}
+
+.agent-body[data-changes="full"] > .agent-room {
+  display: none;
+}
+
+.agent-body > .changes {
+  flex: 1 1 0;
+}
+
+.agent-body[data-changes="half"] > .agent-room {
+  --edge-right: 0px;
+
+  flex: 1 1 0;
+}
+
+.agent-body[data-changes="half"] > .changes {
+  --edge-left: 0px;
+
+  border-inline-start: var(--stroke-hairline) solid var(--color-border);
+}
+
+.changes {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  box-sizing: border-box;
+  min-inline-size: 0;
+  min-block-size: 0;
+  padding: 0 var(--edge-right) var(--edge-bottom) var(--edge-left);
+  background: var(--color-bg);
+  color: var(--color-text);
+}
+
+.changes:focus {
+  outline: none;
+}
+
+.changes-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-10);
+  box-sizing: border-box;
+  min-block-size: 42px;
+  padding-inline: var(--space-16) var(--space-10);
+  border-block-end: var(--stroke-hairline) solid var(--color-border);
+  white-space: nowrap;
+}
+
+.changes-head h2 {
+  margin: 0;
+  font: var(--typography-body-strong);
+  letter-spacing: var(--typography-body-strong-letter-spacing);
+}
+
+.changes-sum {
+  flex: 1;
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font: var(--typography-body-sm);
+  letter-spacing: var(--typography-body-sm-letter-spacing);
+  text-overflow: ellipsis;
+}
+
+@media (pointer: coarse) {
+  .changes-head {
+    min-block-size: 52px;
+  }
+}
+
+.changes-counts {
+  flex: none;
+  font: var(--typography-body-sm);
+  letter-spacing: var(--typography-body-sm-letter-spacing);
+  white-space: nowrap;
+}
+
+.changes-added {
+  color: var(--color-tone-positive-fg);
+}
+
+.changes-removed {
+  color: var(--color-tone-danger-fg);
+}
+
+.changes-failed {
+  flex: none;
+  max-block-size: 40%;
+  padding-inline: var(--space-16);
+  border-block-end: var(--stroke-hairline) solid var(--color-border);
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+
+.changes-said {
+  flex: 1;
+  min-inline-size: 0;
+  padding: var(--space-16);
+  overflow: auto;
+}
+
+.changes-said[data-empty] {
+  display: grid;
+  place-content: center;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+
+.changes-said[data-empty] .empty-state {
+  justify-items: center;
+}
+
+.changes-body {
+  display: flex;
+  flex: 1;
+  min-block-size: 0;
+}
+
+.changes-files {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 2px;
+  box-sizing: border-box;
+  inline-size: 210px;
+  padding: var(--space-8);
+  border-inline-end: var(--stroke-hairline) solid var(--color-border);
+  overflow: hidden auto;
+  background: var(--color-surface-rail);
+}
+
+.changes-files-repository {
+  margin: 0;
+  padding: var(--space-10) var(--space-10) var(--space-4);
+  color: var(--color-text-muted);
+  font: var(--typography-body-sm);
+  letter-spacing: var(--typography-body-sm-letter-spacing);
+}
+
+.changes-files-one {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 var(--space-8);
+  box-sizing: border-box;
+  inline-size: 100%;
+  padding: var(--space-6) var(--space-10);
+  border: 0;
+  border-radius: var(--radius-s);
+  background: none;
+  color: var(--color-text);
+  font: var(--typography-body-sm);
+  letter-spacing: var(--typography-body-sm-letter-spacing);
+  text-align: start;
+  cursor: pointer;
+}
+
+.changes-files-one:hover {
+  background: var(--color-surface-hover);
+}
+
+.changes-files-one[aria-current] {
+  background: var(--selection-ground);
+}
+
+.changes-files-one[aria-current]:hover {
+  background: var(--color-surface-selected-hover);
+}
+
+.changes-files-name,
+.changes-files-folder {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.changes-files-folder {
+  grid-column: 1 / -1;
+  color: var(--color-text-muted);
+  font: var(--typography-caption);
+  letter-spacing: var(--typography-caption-letter-spacing);
+}
+
+.changes-code {
+  --diffs-font-family: var(--font-family-mono);
+  --diffs-font-size: 12.5px;
+  --diffs-line-height: 20px;
+  --diffs-addition-color-override: var(--color-tone-positive-fg);
+  --diffs-deletion-color-override: var(--color-tone-danger-fg);
+  --diffs-modified-color-override: var(--color-text);
+  --diffs-fg-number-override: var(--color-text-muted);
+
+  --diffs-bg-addition-override: var(--color-changed-added);
+  --diffs-bg-deletion-override: var(--color-changed-removed);
+  --diffs-bg-addition-emphasis-override: var(--color-changed-added-words);
+  --diffs-bg-deletion-emphasis-override: var(--color-changed-removed-words);
+
+  flex: 1;
+  min-inline-size: 0;
+  overflow: hidden auto;
+  font-variant-ligatures: none;
+}
+
+.changes-code:focus-visible {
+  outline: var(--focus-ring-width) var(--focus-ring-style) var(--color-focus-ring);
+  outline-offset: calc(-1 * var(--focus-ring-width));
+}
+
+/* The page's theme, not the system's, which is what the library's own styles take. */
+.changes-code diffs-container {
+  color-scheme: inherit;
+}
+
+.changes-repository {
+  padding: 14px 14px var(--space-8);
+  background: var(--color-bg);
+  color: var(--color-text-muted);
+  font: var(--typography-body-sm);
+  letter-spacing: var(--typography-body-sm-letter-spacing);
+}
+
+.changes-repository strong {
+  margin-inline-end: var(--space-6);
+  color: var(--color-text);
+  font: var(--typography-body-strong);
+  letter-spacing: var(--typography-body-strong-letter-spacing);
+}
+
+.changes-file-name {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-10);
+  padding: var(--space-8) 14px;
+  border-block-end: var(--stroke-hairline) solid var(--color-border);
+  background: var(--color-surface);
+}
+
+.changes-path {
+  flex: 1;
+  min-inline-size: 0;
+  font: var(--typography-body-strong);
+  letter-spacing: var(--typography-body-strong-letter-spacing);
+  overflow-wrap: anywhere;
+}
+
+.changes-was {
+  color: var(--color-text-muted);
+  font: var(--typography-body-sm);
+  letter-spacing: var(--typography-body-sm-letter-spacing);
+}
+
+.changes-path > .changes-was {
+  display: block;
+}
+
+.changes-instead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-block-size: 44px;
+  padding-inline: 14px var(--space-10);
+  color: var(--color-text-muted);
+  font: var(--typography-body-sm);
+  letter-spacing: var(--typography-body-sm-letter-spacing);
+}

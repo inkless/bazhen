@@ -1,8 +1,9 @@
 import type { StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
 import type { FolderFile } from "../../subjects/task-files.ts";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { StreamsContext } from "../../terminal/streams.ts";
 import { fakeStreams } from "../../terminal/terminal.fixture.ts";
+import { type ChangesShown, useChanges } from "../../subjects/changes.ts";
 import type { Serve } from "../../subjects/subjects.fixture.ts";
 import { FakeApp } from "../app.fixture.tsx";
 import { tasksBody } from "../fleet/fleet.fixture.ts";
@@ -10,6 +11,7 @@ import { PAGE, PLAN, fileAt, holding } from "../task-files/task-files.fixture.ts
 import { readTask, taskBody } from "../tasks/tasks.fixture.ts";
 import { AgentPanel } from "./AgentPanel.tsx";
 import { AgentScreen, type AgentScreenProps } from "./AgentScreen.tsx";
+import { LARK, changesOf } from "./changes/changes.fixture.ts";
 import { NOW, ago, agentBody, wireCard, wireId, wireMessage, wireShell } from "./agent.fixture.ts";
 
 export default { title: "Agent screen", component: AgentScreen } satisfies StoryMeta;
@@ -23,6 +25,13 @@ const answering = (files: readonly FolderFile[]) => (path: string) => {
   if (path.endsWith("/messages")) return { messages: [] };
   return holding(path.startsWith("/v1/tasks/") ? [] : files, TEXTS)(path);
 };
+
+/** Shows the agent's changes, as pressing their button would. */
+function ShowChanges({ as }: { as: ChangesShown }) {
+  const { show } = useChanges(ID, false);
+  useEffect(() => show(as), [show, as]);
+  return null;
+}
 
 /** The screen beside its Details, as a large window has them. */
 function Shown({
@@ -131,3 +140,21 @@ export const Missing = () => <Shown serve={() => ({ gone: "not_found" })} />;
 
 /** The daemon can't build the view now. */
 export const Unavailable = () => <Shown serve={() => ({ gone: "unavailable" })} />;
+
+/** The agent's terminal with what it changed beside it, in a large window. */
+export const BesideItsChanges = () => {
+  const [streams] = useState(() => fakeStreams({ screen: "> Three files changed.\r\n" }));
+  return (
+    <FakeApp
+      serve={() => ({ body: agentBody({ shells: [wireShell(1, "pnpm dev")] }) })}
+      answer={() => changesOf(LARK)}
+    >
+      <StreamsContext value={streams}>
+        <ShowChanges as="half" />
+        <div style={{ display: "flex", flexDirection: "column", height: 640 }}>
+          <AgentScreen id={ID} size="large" now={NOW} />
+        </div>
+      </StreamsContext>
+    </FakeApp>
+  );
+};

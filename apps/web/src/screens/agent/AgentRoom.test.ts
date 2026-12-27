@@ -248,8 +248,8 @@ describe("AgentRoom", () => {
     room([shell(1)], { count: 4 });
     expect([
       document.querySelector(".dock-unlisted")?.textContent,
-      document.querySelector(".terminal-head [aria-pressed]")?.textContent,
-    ]).toEqual(["3 more not shown", "Shells 4"]);
+      [...document.querySelectorAll(".terminal-head [aria-pressed]")].map((b) => b.textContent),
+    ]).toEqual(["3 more not shown", ["Changes", "Shells 4"]]);
   });
 
   it("asks of the program a refused close found running", async () => {
@@ -368,9 +368,11 @@ const moves = () =>
   [...document.querySelectorAll(".dock button")].filter((b) => b.textContent.startsWith("Move"))
     .length;
 
-/** Whether the agent's line is drawn, and on it the button of its dock. */
+/** What the agent's line has on it: its heading, and the buttons of the panels beside its terminal. */
 const line = () =>
-  ["h1", "[aria-pressed]"].map((at) => document.querySelector(`.terminal-head ${at}`) !== null);
+  [...document.querySelectorAll(".terminal-head :is(h1, [aria-pressed])")].map((of) =>
+    of.localName === "h1" ? "heading" : of.textContent,
+  );
 
 describe("AgentRoom in a short window", () => {
   it("sets the dock beside with no other place to move to, and back where it was after", async () => {
@@ -403,8 +405,8 @@ describe("AgentRoom in a short window", () => {
     const seen = [line()];
     await resize(500, 300);
     expect([...seen, line()]).toEqual([
-      [true, true],
-      [true, false],
+      ["heading", "Changes", "Shells 1"],
+      ["heading", "Changes"],
     ]);
   });
 
@@ -476,7 +478,7 @@ describe("AgentRoom in a short window", () => {
     const { laidOut, resize } = sized(500, 800);
     room([shell(1)], { size: "compact" });
     laidOut();
-    await pick(1);
+    await pick(2);
     await resize(800, 100);
     expect(picked()).toBe("shell 1");
   });
@@ -523,7 +525,7 @@ describe("AgentRoom's keys", () => {
   it("asks in a compact window's tabs too, before it ends a program", async () => {
     const vim = { command: "vim", since: "2026-12-20T10:00:00Z" };
     const { posts } = room([shell(1, { foreground: vim })], { size: "compact" });
-    await pick(1);
+    await pick(2);
     terminalIn(".agent-tabs [role=tabpanel]").focus();
     await chord("KeyW");
     const asked = [

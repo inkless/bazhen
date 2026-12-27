@@ -29,6 +29,7 @@ import {
 import { type Screens, Shell } from "./shell/Shell.tsx";
 import { createCloseTimes } from "./store/close-times.ts";
 import { createDock } from "./store/dock.ts";
+import { createChanges } from "./store/changes.ts";
 import { createDrafts } from "./store/drafts.ts";
 import { createPresets } from "./store/presets.ts";
 import { createShellTries } from "./store/shell-tries.ts";
@@ -138,6 +139,7 @@ export function createApp(client: Client, host: Host, streams: StreamEnv): App {
     closeTimes: createCloseTimes(),
     shellTries: createShellTries(),
     dock: createDock(host.storage),
+    changes: createChanges(client),
     drafts: createDrafts(client, (run, ms) => void window.setTimeout(run, ms)),
     log,
   };

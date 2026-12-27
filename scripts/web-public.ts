@@ -8,3 +8,8 @@ export const WEB_PUBLIC = "apps/web/public";
 
 /** `WEB_PUBLIC` as an absolute path, for a vite config, whose root is its own app's folder. */
 export const webPublicDir = fileURLToPath(new URL("../apps/web/public/", import.meta.url));
+
+/** The languages an agent's changes are coloured in, which take the place of Shiki's own list. */
+export const changesLanguages = fileURLToPath(
+  new URL("../apps/web/src/screens/agent/changes/languages.ts", import.meta.url),
+);

@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { DetailsContext } from "../../shell/DetailsButton.tsx";
 import { NOW } from "../shells/shells.fixture.ts";
 import { agentSummary } from "./agent.fixture.ts";
-import { AgentTabs } from "./AgentTabs.tsx";
+import { type AgentTabChanges, AgentTabs } from "./AgentTabs.tsx";
 import { UNSERVED, busyShell, dockedShell } from "./dock.fixture.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -21,7 +21,7 @@ function tabs(
   picked: string | null,
   shells = [dockedShell("web", UNSERVED)],
   agent = agentSummary(),
-  over: { compact?: boolean; onNew?: () => void } = {},
+  over: { compact?: boolean; onNew?: () => void; changes?: AgentTabChanges } = {},
 ) {
   const picks: (string | null)[] = [];
   const opens: (string | null)[] = [];
@@ -43,6 +43,7 @@ function tabs(
     onClose: async () => null,
     onLeave: () => undefined,
     onNew: over.onNew,
+    changes: over.changes,
     opening: false,
     terminal: createElement("i", { id: "own" }),
     isOnlyLine: over.compact === true,
@@ -61,6 +62,22 @@ const line = (shells: ReturnType<typeof dockedShell>[], compact: boolean) => {
   const words = document.querySelector("[role=tab] > :last-child");
   const buttons = [...document.querySelectorAll(".tab-bar > button")];
   return [words?.className, ...buttons.map((b) => nameOf(b))];
+};
+
+/** The changes' tab, what is drawn, and what pressing it asks, over a shell picked before. */
+const changesTab = (isPicked: boolean) => {
+  let asked = 0;
+  const panel = createElement("i", { id: "changes" });
+  const onPick = () => (asked += 1);
+  const { picks, own } = tabs("web", undefined, undefined, {
+    changes: { label: "Changes 3", isPicked, onPick, panel },
+  });
+  const all = [...document.querySelectorAll<HTMLElement>("[role=tab]")];
+  act(() => all[1]?.click());
+  const picked = all.map((tab) => tab.getAttribute("aria-selected"));
+  const seen = [picked, document.querySelector("#changes") !== null, own, asked, picks];
+  document.body.replaceChildren();
+  return [all[1]?.textContent, ...seen];
 };
 
 describe("AgentTabs", () => {
@@ -93,5 +110,12 @@ describe("AgentTabs", () => {
     const { picks, opens } = tabs("web");
     act(() => document.querySelector<HTMLElement>("[role=tab]")?.click());
     expect([picks, opens]).toEqual([[null], [null]]);
+  });
+
+  it("shows what the agent changed as the tab after its own, over a shell picked before", () => {
+    expect([changesTab(true), changesTab(false)]).toEqual([
+      ["Changes 3", ["false", "true", "false"], true, false, 1, []],
+      ["Changes 3", ["false", "false", "true"], false, false, 1, []],
+    ]);
   });
 });
