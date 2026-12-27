@@ -11,7 +11,7 @@ import {
   WATCH_MS,
   createClient,
 } from "./client.ts";
-import { type FileContent, ProblemError, TOO_BUSY, UNREACHABLE } from "./http.ts";
+import { type FileContent, ProblemError, UNREACHABLE } from "./http.ts";
 import { PAGE, fakePage, healthOf } from "./page.fixture.ts";
 
 /** The codes a socket closes with: the daemon going away, and a connection that failed. */
@@ -22,10 +22,12 @@ function unpaired(): Response {
   return Response.json({ error: "unpaired", message: "pair this browser" }, { status: 401 });
 }
 
-/** What the daemon answers when it couldn't tell in time who asks. */
+/** What the daemon says when it couldn't tell who asks. */
+const UNSURE = "Bazhen couldn't tell whether you or one of your agents is asking";
+
 const tooLate = () =>
   Response.json(
-    { error: "unavailable", message: "it wasn't read in time" },
+    { error: "unavailable", message: UNSURE },
     { status: 503, headers: { "retry-after": "1" } },
   );
 
@@ -191,13 +193,13 @@ describe("a read", () => {
     expect([await read, askedAt]).toEqual(["ok", [0, 1_000, 2_000]]);
   });
 
-  it("fails in words for a person once the last try there is time for is refused too", async () => {
+  it("fails in the daemon's words once the last try there is time for is refused too", async () => {
     const { fake, client, askedAt } = reader(tooLate);
     fake.page.random = 1;
     const problem = problemOf(client.get("/v1/a", HealthStatus));
     await pass(fake, 30_000);
     expect([await problem, askedAt]).toEqual([
-      { code: "unavailable", message: TOO_BUSY, retryable: true },
+      { code: "unavailable", message: UNSURE, retryable: true },
       [0, 1_250, 2_500, 4_750],
     ]);
   });
@@ -210,7 +212,7 @@ describe("a read", () => {
     const problem = problemOf(client.get("/v1/a", HealthStatus));
     await pass(fake, 30_000);
     expect([await problem, askedAt]).toEqual([
-      expect.objectContaining({ message: TOO_BUSY }),
+      expect.objectContaining({ message: UNSURE }),
       [0, 3_000, 6_000],
     ]);
   });
@@ -231,7 +233,7 @@ describe("a read", () => {
     const { fake, client, askedAt } = reader(tooLate);
     const problem = problemOf(client.get("/v1/a", HealthStatus, { once: true }));
     await pass(fake, 10_000);
-    expect([await problem, askedAt]).toEqual([expect.objectContaining({ message: TOO_BUSY }), [0]]);
+    expect([await problem, askedAt]).toEqual([expect.objectContaining({ message: UNSURE }), [0]]);
   });
 
   it("is tried again after growing pauses, each longer by chance, while nothing answers", async () => {
@@ -307,7 +309,7 @@ describe("createClient's requests", () => {
     const problem = problemOf(client.act("/v1/a", {}, "key", HealthStatus));
     await pass(fake, 10_000);
     expect([await problem, askedAt]).toEqual([
-      { code: "unavailable", message: "it wasn't read in time", retryable: true },
+      { code: "unavailable", message: UNSURE, retryable: true },
       [0],
     ]);
   });

@@ -957,8 +957,10 @@ pub(crate) enum Via {
 /// with its environment unread, so only the thread the call presents can say it is Codex's.
 /// `Unheld` is a TCP caller whose socket no readable process holds, though each process that may
 /// hold it unseen reads as the human's: only a credential the request carries can say it is.
-/// `Late` wasn't read by its deadline; `Raced` couldn't be told for sure, as what was read changed
-/// meanwhile. `Respawning` is under the holder of the agent's terminal, which is being respawned,
+/// `Doubted` is such a caller where one of those processes is an agent's, and why: it may be the
+/// human's all the same, so it is let in nowhere, and told to try again, as the process may be gone
+/// by then. `Late` wasn't read by its deadline; `Raced` couldn't be told for sure, as what was read
+/// changed meanwhile. `Respawning` is under the holder of the agent's terminal, which is being respawned,
 /// in no process the store records yet: it names whom to wait for, never who the caller is.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Reading {
@@ -968,6 +970,7 @@ pub(crate) enum Reading {
     Withheld,
     Unheld,
     Refused(String),
+    Doubted(String),
     Late,
     Raced,
     Respawning(AgentId),
@@ -1193,6 +1196,7 @@ enum Kind {
     Late,
     Unread,
     Retry,
+    Doubted,
     Unheld,
     NoHolder,
     HoldersDiffer,
@@ -1378,8 +1382,8 @@ pub(crate) fn reading<E>(
 }
 
 /// What the processes that may hold a TCP caller's socket unseen say of it, where no process
-/// holding it can be read: `Unheld` when each reads as the human's, else refused, naming the
-/// first that doesn't, since it may be the caller.
+/// holding it can be read: `Unheld` when each reads as the human's, else by the first that doesn't,
+/// since it may be the caller: doubted where it is an agent's, and refused where it can't be placed.
 fn unheld(
     peers: &[Peer],
     warned: &Warned,
@@ -1390,34 +1394,40 @@ fn unheld(
         let pid = peer.pid.as_raw_pid();
         match reading_of(peer, terminals, probes) {
             Reading::Outside | Reading::Withheld => None,
-            Reading::Agent(agent, how) => Some(format!(
+            Reading::Agent(agent, how) => Some(Reading::Doubted(format!(
                 "no process holding the caller's socket can be read, and pid {pid}, which may \
                  hold it, is agent {agent}'s: {}",
                 how.of(&agent)
-            )),
-            Reading::Codex(_) => Some(format!(
+            ))),
+            Reading::Codex(_) => Some(Reading::Doubted(format!(
                 "no process holding the caller's socket can be read, and pid {pid}, which may \
                  hold it, reads as an agent's tool call"
-            )),
-            Reading::Refused(why) => Some(format!(
+            ))),
+            Reading::Refused(why) => Some(Reading::Refused(format!(
                 "no process holding the caller's socket can be read, and pid {pid}, which may \
                  hold it, can't be read for sure: {why}"
-            )),
-            Reading::Unheld | Reading::Late | Reading::Raced | Reading::Respawning(_) => {
-                Some(format!(
-                    "no process holding the caller's socket can be read, and pid {pid}, which \
-                     may hold it, wasn't read"
-                ))
-            }
+            ))),
+            Reading::Unheld
+            | Reading::Doubted(_)
+            | Reading::Late
+            | Reading::Raced
+            | Reading::Respawning(_) => Some(Reading::Refused(format!(
+                "no process holding the caller's socket can be read, and pid {pid}, which may \
+                 hold it, wasn't read"
+            ))),
         }
     });
-    match pending {
-        Some(why) => {
+    match &pending {
+        Some(Reading::Doubted(why)) => warned.warn(
+            Kind::Doubted,
+            &format!("a caller may be an agent; it was told to try again: {why}"),
+        ),
+        Some(Reading::Refused(why)) => {
             warned.warn(Kind::Unheld, &format!("refused a caller: {why}"));
-            Reading::Refused(why)
         }
-        None => Reading::Unheld,
+        _ => {}
     }
+    pending.unwrap_or(Reading::Unheld)
 }
 
 /// What the processes holding a TCP caller's socket say of it: their reading when they all agree,
@@ -2247,8 +2257,8 @@ mod tests {
             "a caller couldn't be told for sure; it was told to try again: it moved",
             "refused a caller: no process holds the caller's socket",
             "refused a caller: the processes holding the caller's socket read as different callers",
-            "refused a caller: no process holding the caller's socket can be read, and pid 150, \
-             which may hold it, is agent",
+            "a caller may be an agent; it was told to try again: no process holding the caller's \
+             socket can be read, and pid 150, which may hold it, is agent",
         ] {
             assert_eq!(said.times(line), 1, "{line}");
         }
@@ -2936,7 +2946,7 @@ mod tests {
                 .collect::<Vec<_>>(),
             [
                 Ok(Reading::Unheld),
-                Ok(Reading::Refused(format!(
+                Ok(Reading::Doubted(format!(
                     "no process holding the caller's socket can be read, and pid 950, which may \
                      hold it, is agent {AGENT}'s: {}",
                     How {
@@ -3029,7 +3039,7 @@ mod tests {
         });
         assert_eq!(
             judged,
-            Ok(Reading::Refused(format!(
+            Ok(Reading::Doubted(format!(
                 "no process holding the caller's socket can be read, and pid 950, which may hold \
                  it, is agent {AGENT}'s: {}",
                 How {
@@ -3073,7 +3083,7 @@ mod tests {
             match reading(read, &Warned::default(), UNPROBED, || {
                 Ok::<_, ()>(terminals())
             }) {
-                Ok(Reading::Refused(why)) => Err(why),
+                Ok(Reading::Doubted(why)) => Err(why),
                 other => Ok(other),
             }
         });

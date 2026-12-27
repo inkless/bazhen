@@ -1,15 +1,6 @@
 import { ErrorCode, HealthStatus } from "@bazhen/protocol/web";
 import { describe, expect, it } from "vitest";
-import {
-  ProblemError,
-  RETRYABLE,
-  TOO_BUSY,
-  UNREADABLE,
-  againInMs,
-  readBody,
-  readRefusal,
-  refusal,
-} from "./http.ts";
+import { ProblemError, RETRYABLE, UNREADABLE, againInMs, readBody, refusal } from "./http.ts";
 
 const said = (error: string) => JSON.stringify({ error, message: `it said ${error}` });
 
@@ -62,14 +53,10 @@ describe("refusal", () => {
   });
 });
 
-/** The words of a read refused as unavailable, with `status` and `headers`. */
-const refusedWith = (status: number, headers: Record<string, string>) =>
-  readRefusal(new Response(null, { status, headers }), said("unavailable")).message;
-
 const wait = (status: number, headers: Record<string, string>) =>
   againInMs(new Response(null, { status, headers }));
 
-describe("readRefusal", () => {
+describe("againInMs", () => {
   it("takes how long to wait from a 503 that says so alone", () => {
     expect([
       wait(503, { "retry-after": "2" }),
@@ -77,14 +64,6 @@ describe("readRefusal", () => {
       wait(503, { "retry-after": "soon" }),
       wait(429, { "retry-after": "60" }),
     ]).toEqual([2_000, null, null, null]);
-  });
-
-  it("has words of its own only for a daemon that says when to ask again", () => {
-    expect([
-      refusedWith(503, { "retry-after": "1" }),
-      refusedWith(503, {}),
-      refusedWith(429, { "retry-after": "60" }),
-    ]).toEqual([TOO_BUSY, "it said unavailable", "it said unavailable"]);
   });
 });
 

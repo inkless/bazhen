@@ -388,7 +388,8 @@ pub fn fail_fields(status: StatusCode, error: ErrorCode, fields: Vec<FieldRefuse
 }
 
 /// A 503 that asks the caller to try again in a second, for `reason`: its process changed while it
-/// was read, or wasn't read in time, or its agent's start isn't recorded yet, and soon it may be.
+/// was read, or wasn't read in time, or may be an agent's as well as the human's, or its agent's
+/// start isn't recorded yet, and soon it may be told.
 pub(crate) fn retry_soon(reason: &str) -> Response {
     let mut response = fail(
         StatusCode::SERVICE_UNAVAILABLE,

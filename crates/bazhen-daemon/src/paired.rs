@@ -1054,9 +1054,9 @@ mod tests {
         );
     }
 
-    /// A caller through a forwarder whose socket an agent's process may hold unseen is refused as
-    /// an agent, never told to pair, on a request and on an upgrade, though it carries the cookie
-    /// of a device paired through one.
+    /// A caller through a forwarder whose socket an agent's process may hold unseen is let in
+    /// nowhere, nor told to pair, on a request and on an upgrade, though it carries the cookie of a
+    /// device paired through one: it is told to try again, in words that name no process.
     #[test]
     fn refuses_a_caller_through_a_forwarder_an_agent_may_be_and_never_tells_it_to_pair() {
         let daemon = over_a_store(false);
@@ -1088,18 +1088,22 @@ mod tests {
         ));
         let told = |path: &str, headers: &[(&str, &str)]| {
             let answer = send(&maybe_an_agents, "GET", path, headers, None);
-            let why = answer.body["message"].as_str().unwrap_or_default();
-            let names_the_agent = why.contains("which may hold it, is agent agent_");
-            (answer.status, answer.body["error"].clone(), names_the_agent)
+            (answer.status, answer.retry_after, answer.body)
         };
-        let forbidden = (403, json!("forbidden"), true);
+        let why = "Bazhen couldn't tell whether you or one of your agents is asking; \
+                   try again in a moment";
+        let again = (
+            503,
+            Some("1".to_owned()),
+            json!({"error": "unavailable", "message": why}),
+        );
         assert_eq!(
             [
                 told("/v1/state", &own),
                 told("/v1/state", &carried),
                 told("/v1/views", &upgrade),
             ],
-            [forbidden.clone(), forbidden.clone(), forbidden]
+            [again.clone(), again.clone(), again]
         );
     }
 

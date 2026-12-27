@@ -70,7 +70,9 @@ browser's cookie and every process of yours on the daemon host that may hold its
 reads as yours, not an agent's. A browser paired on the daemon host itself, or through a proxy that
 only says in a header that it forwarded the request, doesn't count. When those
 processes change while the daemon reads them, as they do while a build runs, it reads them again for
-up to 2 seconds, and then tells the request to try again (`503`).
+up to 2 seconds, and then tells the request to try again (`503`). It tells it the same when one of
+those processes is an agent's: the page asks again by itself for what it only reads, for up to 8
+seconds, and then says so.
 
 ## Tailscale
 
