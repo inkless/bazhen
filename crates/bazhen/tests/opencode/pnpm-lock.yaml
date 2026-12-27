@@ -1,0 +1,24 @@
+lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+
+importers:
+
+  .:
+    devDependencies:
+      '@opencode/cli-linux-x64':
+        specifier: 2.6.6
+        version: 2.6.6
+
+packages:
+
+  '@opencode/cli-linux-x64@2.6.6':
+    resolution: {integrity: sha512-Hf7kfkEGVWB4DVRNYoVuGv6kGZXOeRmyeQQEoRJC1Y8ucGrxjlrdIg5TH8ovSnjq1v/y3PBG3lQolvMNbyVjwA==}
+    cpu: [x64]
+    os: [linux]
+
+snapshots:
+
+  '@opencode/cli-linux-x64@2.6.6': {}

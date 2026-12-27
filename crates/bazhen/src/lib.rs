@@ -16,6 +16,7 @@ mod events;
 mod fmt;
 mod lifecycle;
 pub mod mcp;
+mod opencode;
 mod out;
 mod paths;
 mod printers;
@@ -260,6 +261,7 @@ pub(crate) fn usage() -> String {
         WORKTREES_USAGE,
         EVENTS_USAGE,
         mcp::MCP_USAGE,
+        opencode::OPENCODE_USAGE,
     ]
     .join("\n")
 }
@@ -307,6 +309,8 @@ enum Handler {
     ConfigApply,
     /// The agent verbs as MCP tools, for a Codex thread.
     Mcp,
+    /// opencode for one agent, in its terminal.
+    Opencode,
 }
 
 /// The code the command `p` names runs on, and how many of its first words name the namespace
@@ -314,11 +318,12 @@ enum Handler {
 fn route(p: &args::Parsed) -> Option<(Handler, usize)> {
     use Handler::{
         ApproverOff, Attach, ConfigApply, ConfigCheck, Devices, Doctor, EnvRefresh, Fleet, Follow,
-        Lifecycle, Links, Mcp, Pair, Projects, Screen, Shells, Start, Status, Stop, Wait,
+        Lifecycle, Links, Mcp, Opencode, Pair, Projects, Screen, Shells, Start, Status, Stop, Wait,
         Worktrees,
     };
     Some(match (p.word(0)?, p.word(1)) {
         ("mcp", _) => (Mcp, 0),
+        ("opencode", _) => (Opencode, 0),
         ("start", _) => (Start, 0),
         ("stop", _) => (Stop, 0),
         ("status", _) => (Status, 0),
@@ -366,11 +371,12 @@ fn route(p: &args::Parsed) -> Option<(Handler, usize)> {
 /// for the handlers that don't count their own.
 fn most_words(handler: Handler, p: &args::Parsed) -> Option<(usize, &'static str)> {
     use Handler::{
-        ApproverOff, ConfigApply, ConfigCheck, Devices, Doctor, EnvRefresh, Links, Mcp, Pair,
-        Start, Status, Stop,
+        ApproverOff, ConfigApply, ConfigCheck, Devices, Doctor, EnvRefresh, Links, Mcp, Opencode,
+        Pair, Start, Status, Stop,
     };
     match handler {
         Mcp => Some((1, mcp::MCP_USAGE)),
+        Opencode => Some((2, opencode::OPENCODE_USAGE)),
         Start | Stop | Status | Doctor => Some((1, DAEMON_USAGE)),
         EnvRefresh => Some((2, DAEMON_USAGE)),
         ApproverOff => Some((2, APPROVER_USAGE)),
@@ -457,7 +463,7 @@ fn run(args: Vec<OsString>, out: &mut Out) -> Exit {
     // These reach no socket: they hand `--home` to the daemon's program, or need no daemon.
     let own_program = matches!(
         handler,
-        Handler::Start | Handler::ConfigCheck | Handler::Links
+        Handler::Start | Handler::ConfigCheck | Handler::Links | Handler::Opencode
     );
     let inputs = inputs(p.value("home"), !own_program);
     let socket = match paths::socket(&inputs, paths::same_socket) {
@@ -517,6 +523,7 @@ fn dispatch(
         Handler::ApproverOff => daemon_verbs::approver_off(daemon, out),
         Handler::ConfigApply => daemon_verbs::config_apply(daemon, out),
         Handler::Mcp => Ok(mcp::serve(v, socket, out)),
+        Handler::Opencode => Ok(opencode::start(v, out)),
     };
     match result {
         Ok(exit) => exit,

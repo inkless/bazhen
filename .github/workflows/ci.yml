@@ -317,8 +317,8 @@ jobs:
     needs: select
     if: ${{ github.event_name != 'schedule' && !cancelled() && (needs.select.result != 'success' || needs.select.outputs.api != 'false') }}
     runs-on: ${{ matrix.os }}
-    # The builds, make dev's suite and the shell-integration tests, which the Makefile caps at 20
-    # and 30 minutes, though these few take far less.
+    # The builds, make dev's suite, the shell-integration tests and opencode's, which the Makefile
+    # caps at 20, 30 and 20 minutes, though these few take far less.
     timeout-minutes: 40
     strategy:
       fail-fast: false
@@ -348,7 +348,7 @@ jobs:
           tool: cargo-nextest@0.9.152
       - run: pnpm install --frozen-lockfile
         id: install
-      - name: make dev's suite and the shell-integration tests
+      - name: make dev's suite, the shell-integration tests and opencode's
         run: make test-api
 
   # The check the branch ruleset requires, standing for the suites as `e2e` does for its shards.

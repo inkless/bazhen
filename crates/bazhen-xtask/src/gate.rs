@@ -38,6 +38,10 @@ pub(crate) enum Gate {
     /// `test-all` built for their binary alone, in nextest's `make-dev` profile, which selects
     /// them, where every other run leaves them out.
     TestMakeDev,
+    /// The tests that start the real opencode, which their make target installs first: `test-all`
+    /// built for their binary alone, in nextest's `opencode` profile, which selects them, where
+    /// every other run leaves them out.
+    TestOpencode,
     /// The fleet of agents, on the release builds its make target makes first: `test-all` built for
     /// the daemon's api tests alone, in nextest's `fleet` profile, which selects it, where every
     /// other run leaves it out.
@@ -50,7 +54,7 @@ pub(crate) enum Gate {
     Coverage,
 }
 
-pub(crate) const NAMES: [&str; 11] = [
+pub(crate) const NAMES: [&str; 12] = [
     "fmt",
     "lint",
     "deny",
@@ -59,6 +63,7 @@ pub(crate) const NAMES: [&str; 11] = [
     "test-namespace",
     "test-containment",
     "test-make-dev",
+    "test-opencode",
     "test-fleet",
     "test-holder",
     "coverage",
@@ -266,6 +271,12 @@ const MAKE_DEV_SCOPE: [&str; 6] = [
     "--test",
     "make_dev",
 ];
+/// What `test-opencode` adds to `test-all`: the profile `.config/nextest.toml` gives the tests of
+/// the real opencode, which are ignored as signalling processes: they end the one they started.
+const OPENCODE_PROFILE: [&str; 2] = ["--profile", "opencode"];
+/// What `test-opencode` builds in place of `test-all`'s whole workspace: the one binary its profile
+/// runs, which starts the CLI and no holder.
+const OPENCODE_SCOPE: [&str; 4] = ["-p", "bazhen", "--test", "opencode"];
 /// What `test-fleet` adds to `test-all`: the profile `.config/nextest.toml` gives the fleet, which is
 /// ignored as signalling processes, as every test that starts a daemon is.
 const FLEET_PROFILE: [&str; 2] = ["--profile", "fleet"];
@@ -339,6 +350,7 @@ impl Gate {
             "test-namespace" => Some(Self::TestNamespace),
             "test-containment" => Some(Self::TestContainment),
             "test-make-dev" => Some(Self::TestMakeDev),
+            "test-opencode" => Some(Self::TestOpencode),
             "test-fleet" => Some(Self::TestFleet),
             "test-holder" => Some(Self::TestHolder),
             "coverage" => Some(Self::Coverage),
@@ -357,6 +369,7 @@ impl Gate {
             Self::TestNamespace => vec![[TEST, &NAMESPACE_PROFILE[..]].concat()],
             Self::TestContainment => vec![test_all_in(&CONTAINMENT_SCOPE, &CONTAINMENT_PROFILE)],
             Self::TestMakeDev => vec![test_all_in(&MAKE_DEV_SCOPE, &MAKE_DEV_PROFILE)],
+            Self::TestOpencode => vec![test_all_in(&OPENCODE_SCOPE, &OPENCODE_PROFILE)],
             Self::TestFleet => vec![test_all_in(&FLEET_SCOPE, &FLEET_PROFILE)],
             Self::TestHolder => vec![test_all_in(&HOLDER_SCOPE, &[])],
             Self::Coverage => vec![COVERAGE.to_vec()],
@@ -395,6 +408,7 @@ impl Gate {
             | Self::TestNamespace
             | Self::TestContainment
             | Self::TestMakeDev
+            | Self::TestOpencode
             | Self::TestFleet
             | Self::TestHolder => &["cargo-nextest", "nextest", "--version"],
             Self::Coverage => &["cargo-llvm-cov", "llvm-cov", "--version"],
@@ -411,6 +425,7 @@ impl Gate {
             | Self::TestNamespace
             | Self::TestContainment
             | Self::TestMakeDev
+            | Self::TestOpencode
             | Self::TestFleet
             | Self::TestHolder => format!(
                 "The Rust gates need cargo-nextest and cargo-deny. Install them once: {}",
@@ -432,6 +447,7 @@ impl Gate {
                 | Self::TestNamespace
                 | Self::TestContainment
                 | Self::TestMakeDev
+                | Self::TestOpencode
                 | Self::TestFleet
                 | Self::TestHolder
                 | Self::Coverage
@@ -447,6 +463,7 @@ impl Gate {
                 | Self::TestNamespace
                 | Self::TestContainment
                 | Self::TestMakeDev
+                | Self::TestOpencode
                 | Self::TestFleet
                 | Self::TestHolder
         )
@@ -456,7 +473,7 @@ impl Gate {
 fn usage() -> String {
     format!(
         "usage: cargo xtask gate <{}>, or test [--partition <k>/<n>] <name>... test-all, \
-         test-namespace, test-containment, test-make-dev, test-fleet, test-holder and coverage take them too, \
+         test-namespace, test-containment, test-make-dev, test-opencode, test-fleet, test-holder and coverage take them too, \
          and test and test-all take --select <crate>[::<test binary>],... A gate takes no other \
          arguments: its command is fixed in crates/bazhen-xtask/src/gate.rs.",
         NAMES.join("|")
@@ -513,7 +530,7 @@ pub(crate) fn partition(gate: Gate, given: Option<&OsStr>) -> Result<Option<Part
     };
     if !gate.takes_tests() {
         return Err(format!(
-            "Only test, test-all, test-namespace, test-containment, test-make-dev, test-fleet, test-holder and \
+            "Only test, test-all, test-namespace, test-containment, test-make-dev, test-opencode, test-fleet, test-holder and \
              coverage take --partition: no other gate runs tests. {}",
             usage()
         ));
@@ -665,8 +682,8 @@ pub(crate) use bazhen_rails::Env;
 /// `SIGNALS_IGNORE` in `crates/bazhen-standards/src/attributes.rs` names it.
 const SIGNALS_IGNORE: &str = "signals processes; runs in make test-real ARGS=rust";
 
-/// Why a gate won't run on this host: test-all, test-containment, test-make-dev, test-fleet and
-/// test-holder run tests only a sandbox may, and test-namespace tests that pass only where capped sees a sandbox.
+/// Why a gate won't run on this host: test-all, test-containment, test-make-dev, test-opencode, test-fleet
+/// and test-holder run tests only a sandbox may, and test-namespace tests that pass only where capped sees a sandbox.
 fn sandbox_refusal(gate: Gate, sandboxed: bool) -> Option<String> {
     if sandboxed || !gate.sandbox_only() {
         return None;
@@ -689,6 +706,13 @@ fn sandbox_refusal(gate: Gate, sandboxed: bool) -> Option<String> {
              only on a host that exists to be thrown away: the test container (make test-real \
              ARGS=api) or a CI runner, each carrying a root-owned /etc/bazhen-disposable-host. \
              Never create that file on a machine you work on."
+        ),
+        Gate::TestOpencode => format!(
+            "Refusing to run: cargo xtask gate test-opencode runs the real opencode and ends what it \
+             started, and its tests are ignored as \"{SIGNALS_IGNORE}\", so it runs only on a host \
+             that exists to be thrown away: the test container (make test-real ARGS=api) or a CI \
+             runner, each carrying a root-owned /etc/bazhen-disposable-host. Never create that \
+             file on a machine you work on."
         ),
         Gate::TestFleet => format!(
             "Refusing to run: cargo xtask gate test-fleet runs a daemon that signals the sessions it \
@@ -1058,6 +1082,7 @@ mod tests {
                 Gate::TestNamespace,
                 Gate::TestContainment,
                 Gate::TestMakeDev,
+                Gate::TestOpencode,
                 Gate::TestFleet,
                 Gate::TestHolder,
                 Gate::Coverage
@@ -1114,6 +1139,7 @@ mod tests {
                 "cargo-fmt",
                 "cargo-clippy",
                 "cargo-deny",
+                "cargo-nextest",
                 "cargo-nextest",
                 "cargo-nextest",
                 "cargo-nextest",
@@ -1383,6 +1409,7 @@ mod tests {
             "test-namespace",
             "test-containment",
             "test-make-dev",
+            "test-opencode",
             "test-fleet",
             "test-holder",
         ] {
@@ -1476,6 +1503,19 @@ mod tests {
         assert_eq!((exit, runs), (Exit::Usage, vec![]));
         assert!(
             err.starts_with("Refusing to run: ")
+                && err.contains("make test-real ARGS=api")
+                && err.contains(&format!("\"{SIGNALS_IGNORE}\"")),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn starts_nothing_for_test_opencode_off_a_sandbox_and_exits_2() {
+        let (exit, runs, err) = ran(&mut Fake::new(false), "test-opencode", &[]);
+        assert_eq!((exit, runs), (Exit::Usage, vec![]));
+        assert!(
+            err.starts_with("Refusing to run: ")
+                && err.contains("test-opencode runs the real opencode")
                 && err.contains("make test-real ARGS=api")
                 && err.contains(&format!("\"{SIGNALS_IGNORE}\"")),
             "{err}"
@@ -1596,6 +1636,15 @@ mod tests {
     }
 
     #[test]
+    fn runs_test_opencode_as_test_all_built_for_the_opencode_binary_alone_in_its_profile() {
+        let want = test_all_for(
+            &["-p", "bazhen", "--test", "opencode"],
+            &["--profile", "opencode"],
+        );
+        assert_eq!(Gate::TestOpencode.commands(), [want]);
+    }
+
+    #[test]
     fn runs_test_fleet_as_test_all_built_for_the_api_tests_alone_in_its_profile() {
         let want = test_all_for(
             &[
@@ -1629,6 +1678,7 @@ mod tests {
             "test-namespace",
             "test-containment",
             "test-make-dev",
+            "test-opencode",
             "test-fleet",
             "test-holder",
         ] {
@@ -1800,6 +1850,7 @@ mod tests {
             "test-namespace",
             "test-containment",
             "test-make-dev",
+            "test-opencode",
             "test-fleet",
             "test-holder",
         ] {
@@ -1890,6 +1941,7 @@ mod tests {
             "test-namespace",
             "test-containment",
             "test-make-dev",
+            "test-opencode",
             "test-fleet",
             "test-holder",
             "coverage",

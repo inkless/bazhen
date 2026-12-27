@@ -163,5 +163,42 @@
       ],
       "problem": null
     }
+  },
+  {
+    "name": "one of opencode, which none starts",
+    "wire": {
+      "launchers": [
+        {
+          "name": "other",
+          "harness": "opencode",
+          "command": [
+            "wrapper",
+            "codex"
+          ],
+          "models": [],
+          "started": "changed",
+          "digest": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+          "problem": "opencode can't be started through one"
+        }
+      ],
+      "problem": null
+    },
+    "parsed": {
+      "launchers": [
+        {
+          "name": "other",
+          "harness": "opencode",
+          "command": [
+            "wrapper",
+            "codex"
+          ],
+          "models": [],
+          "started": "changed",
+          "digest": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+          "problem": "opencode can't be started through one"
+        }
+      ],
+      "problem": null
+    }
   }
 ]

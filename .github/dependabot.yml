@@ -49,6 +49,21 @@ updates:
           - vitest
         update-types: [minor]
 
+  # The opencode that make test-opencode runs, which has a lockfile outside the workspace.
+  - package-ecosystem: npm
+    directory: /crates/bazhen/tests/opencode
+    schedule:
+      interval: cron
+      cronjob: "0 9 1 * *"
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 1
+    commit-message:
+      prefix: chore(deps)
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+
   - package-ecosystem: cargo
     directory: /
     schedule:

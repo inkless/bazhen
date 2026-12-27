@@ -1089,7 +1089,7 @@ fn refuses_a_malformed_command_as_usage_without_calling_the_daemon() -> Res<()> 
         ),
         (
             start(&["--launch", "vim"]),
-            "--launch is claude-code or codex, not vim",
+            "--launch is claude-code or codex or opencode, not vim",
         ),
         (
             start(&["--launch", "codex", "--name", "x"]),

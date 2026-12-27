@@ -5,6 +5,7 @@
 
 use std::cell::RefCell;
 
+use bazhen_harness::one_answer_model;
 use bazhen_protocol::agents::{COMPACT_WINDOW_TOKENS, HarnessId};
 use bazhen_protocol::detach_keys::DetachKeys;
 use bazhen_protocol::names::{LAUNCHER_NAME_RULE, LauncherName, MODEL_NAME_RULE, ModelName};
@@ -749,7 +750,10 @@ fn agents_table(agents: &Table<'_, '_>, out: &mut FileConfig) {
 /// Reads the `[approver]` table into `out`.
 fn approver_table(approver: &Table<'_, '_>, out: &mut FileConfig) {
     out.approver.harness = approver.field("harness", |v, p| {
-        choice(v, p, &HarnessId::ALL.map(|id| (id.as_str(), id)))
+        let asked = HarnessId::ALL
+            .into_iter()
+            .filter(|id| one_answer_model(*id).is_some());
+        choice(v, p, &asked.map(|id| (id.as_str(), id)).collect::<Vec<_>>())
     });
     out.approver.model = approver.field("model", |v, p| {
         named(v, p, ModelName::parse, MODEL_NAME_RULE)

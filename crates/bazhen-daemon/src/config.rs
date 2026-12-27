@@ -1105,6 +1105,7 @@ mod tests {
             ("launcher = \"a b\"", "approver.launcher"),
             ("model = 3", "approver.model"),
             ("harness = \"gemini\"", "approver.harness"),
+            ("harness = \"opencode\"", "approver.harness"),
             ("modle = \"opus\"", "modle"),
         ];
         for (body, key) in refused {

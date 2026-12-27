@@ -757,7 +757,7 @@ pub fn through(
     command: Vec<String>,
 ) -> Option<Box<dyn Harness>> {
     match harness {
-        HarnessId::ClaudeCode => None,
+        HarnessId::ClaudeCode | HarnessId::Opencode => None,
         HarnessId::Codex => Some(Box::new(codex::Codex::through(deps, name, command))),
     }
 }
@@ -771,12 +771,21 @@ pub struct OwnProgram {
     pub program: &'static str,
 }
 
-pub fn own_program(harness: HarnessId) -> OwnProgram {
+pub const fn own_program(harness: HarnessId) -> OwnProgram {
     let (name, program) = match harness {
         HarnessId::ClaudeCode => ("Claude Code", "claude"),
         HarnessId::Codex => ("Codex", "codex"),
+        HarnessId::Opencode => ("opencode", "opencode"),
     };
     OwnProgram { name, program }
+}
+
+/// Whether a launcher of the person's may start `harness`, in place of its own program.
+pub const fn takes_launcher(harness: HarnessId) -> bool {
+    match harness {
+        HarnessId::ClaudeCode | HarnessId::Codex => true,
+        HarnessId::Opencode => false,
+    }
 }
 
 /// The harnesses this build serves, each on its own server.
@@ -791,8 +800,8 @@ pub fn production(deps: HarnessDeps) -> Harnesses {
     ])
 }
 
-/// Every adapter this build has, as a test or a fuzz target drives one. The daemon serves them
-/// all now, so this is [`production`]; the daemon's own code builds from that.
+/// Every adapter this build has, as a test or a fuzz target drives one. The daemon serves each
+/// one there is, so this is [`production`]; the daemon's own code builds from that.
 pub fn compiled(deps: HarnessDeps) -> Harnesses {
     production(deps)
 }

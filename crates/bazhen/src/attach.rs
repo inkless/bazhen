@@ -339,6 +339,7 @@ fn program_exited(target: &str, agent: Option<&Agent>, status: &ExitStatus) -> S
     let harness = match agent.harness {
         HarnessId::ClaudeCode => "Claude Code",
         HarnessId::Codex => "Codex",
+        HarnessId::Opencode => "opencode",
     };
     let close = format!("`bazhen agents close {name}` ends it");
     if agent.resumable {

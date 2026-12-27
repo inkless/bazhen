@@ -212,6 +212,38 @@
     "text": "{\"id\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"name\":\"\",\"harness\":\"codex\",\"state\":\"starting\",\"project\":\"p\",\"cwd\":\"/w\",\"launchedBy\":null,\"signal\":null,\"listening\":false,\"headline\":null,\"tasks\":[],\"attention\":[]}"
   },
   {
+    "name": "harness = \"opencode\"",
+    "wire": {
+      "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "name": "",
+      "harness": "opencode",
+      "state": "starting",
+      "project": "p",
+      "cwd": "/w",
+      "launchedBy": null,
+      "signal": null,
+      "listening": false,
+      "headline": null,
+      "tasks": [],
+      "attention": []
+    },
+    "parsed": {
+      "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "name": "",
+      "harness": "opencode",
+      "state": "starting",
+      "project": "p",
+      "cwd": "/w",
+      "launchedBy": null,
+      "signal": null,
+      "listening": false,
+      "headline": null,
+      "tasks": [],
+      "attention": []
+    },
+    "text": "{\"id\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"name\":\"\",\"harness\":\"opencode\",\"state\":\"starting\",\"project\":\"p\",\"cwd\":\"/w\",\"launchedBy\":null,\"signal\":null,\"listening\":false,\"headline\":null,\"tasks\":[],\"attention\":[]}"
+  },
+  {
     "name": "state = \"starting\"",
     "wire": {
       "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",

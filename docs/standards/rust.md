@@ -127,6 +127,10 @@ The crates this gives, by what builds them:
   it. `bazhen-protocol`, the API's messages as serde types, with no I/O. `bazhen-pid`, what the
   kernel says a process's session, group or socket peer is. `bazhen-json`, JSON read into a
   `serde_json::Value` whose keys are only keys, which the holder shares with the daemon and the CLI.
+- **What runs in an opencode agent's terminal.** `bazhen-opencode`, which `bazhen opencode` runs: a
+  server of the agent's own, and opencode's screen on it. It is a crate, not a module of the CLI,
+  so the rule that names a harness only in its adapters' crates holds for it. It builds no async
+  or web library: it asks its server over loopback with `bazhen-client`'s framing.
 - **The daemon.** `bazhen-daemon`, the binary, which wires the rest together under tokio and serves
   the API with axum. `bazhen-core`, what Bazhen decides about agents, mail, tasks and presets,
   without I/O. `bazhen-store`, the home's SQLite database. `bazhen-harness`, the harness adapters,
@@ -385,7 +389,10 @@ holder selected so its `sandbox-tripwire` is on). It refuses to run off a sandbo
 left out of every other profile, and builds only that binary (`-p bazhen-daemon-bin -p
 bazhen-holder --test make_dev`, the holder selected so its `sandbox-tripwire` is on), not the
 whole workspace: its tests run `make dev`, whose release daemon only
-`make test-make-dev` builds before it runs them. It refuses to run off a sandbox too. `test-fleet` is
+`make test-make-dev` builds before it runs them. It refuses to run off a sandbox too. `test-opencode` is
+`test-all` in nextest's `opencode` profile, which runs only the CLI's `opencode` test binary, left
+out of every other profile, and builds only that binary (`-p bazhen --test opencode`): its tests run
+the real opencode, which only `make test-opencode` installs. It refuses to run off a sandbox too. `test-fleet` is
 `test-all` in nextest's `fleet` profile, which runs only the api tests' `fleet` module, left out of
 every other profile, and builds only the api tests (`-p bazhen-daemon-bin -p bazhen-holder --test api`, the
 holder selected as for `test-make-dev`): its 25 agents run on the release builds
@@ -394,7 +401,7 @@ holder selected as for `test-make-dev`): its 25 agents run on the release builds
 holder's tests, its binary's among them, and the chaos tests (`make test-holder`, which
 `make test-real ARGS=holder` runs). It refuses to run off a sandbox as `test-all` does.
 
-`test-all`, `test-namespace`, `test-containment`, `test-make-dev`, `test-fleet` and `test-holder` pass
+`test-all`, `test-namespace`, `test-containment`, `test-make-dev`, `test-opencode`, `test-fleet` and `test-holder` pass
 `--no-fail-fast`, so a run
 reports every failing test, not the first: they run only in a sandbox, CI's runner or `make
 test-real`, where a run backs `Control:` trailers or a check rather than someone watching it. `CI`,
@@ -403,7 +410,7 @@ It only widens the run, so it can't make a gate pass. A local `make test-rust` s
 failure.
 
 `--partition <k>/<n>`, given to `test`, `test-all`, `test-namespace`, `test-containment`,
-`test-make-dev`, `test-fleet` or `test-holder`, runs the `k`th of `n` slices of the tests:
+`test-make-dev`, `test-opencode`, `test-fleet` or `test-holder`, runs the `k`th of `n` slices of the tests:
 nextest's `--partition slice:<k>/<n>`, every `n`th test of the run, counted across all its test
 binaries. It narrows the run, so CI runs every slice of
 `test-all` side by side, each a leg of the check `rust (linux)` or `rust (macos)` (in CI's runs,

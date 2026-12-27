@@ -2118,5 +2118,266 @@
         }
       ]
     }
+  },
+  {
+    "name": "an opencode agent",
+    "wire": {
+      "shared": [
+        {
+          "kind": "filled",
+          "with": "folder"
+        },
+        {
+          "kind": "filled",
+          "with": "name"
+        },
+        {
+          "kind": "filled",
+          "with": "worktree"
+        },
+        {
+          "kind": "filled",
+          "with": "repository"
+        },
+        {
+          "kind": "filled",
+          "with": "branch"
+        },
+        {
+          "kind": "filled",
+          "with": "start"
+        }
+      ],
+      "presets": [
+        {
+          "key": "lead",
+          "parts": [
+            {
+              "of": "preset",
+              "pieces": [
+                {
+                  "kind": "filled",
+                  "with": "folder"
+                },
+                {
+                  "kind": "filled",
+                  "with": "name"
+                },
+                {
+                  "kind": "filled",
+                  "with": "worktree"
+                },
+                {
+                  "kind": "filled",
+                  "with": "repository"
+                },
+                {
+                  "kind": "filled",
+                  "with": "branch"
+                },
+                {
+                  "kind": "filled",
+                  "with": "start"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "worktree": [
+        {
+          "kind": "filled",
+          "with": "folder"
+        },
+        {
+          "kind": "filled",
+          "with": "name"
+        },
+        {
+          "kind": "filled",
+          "with": "worktree"
+        },
+        {
+          "kind": "filled",
+          "with": "repository"
+        },
+        {
+          "kind": "filled",
+          "with": "branch"
+        },
+        {
+          "kind": "filled",
+          "with": "start"
+        }
+      ],
+      "reminders": {
+        "nearlyFull": {
+          "kind": "off"
+        },
+        "shortened": {
+          "kind": "unusable",
+          "why": "it is not a regular file"
+        }
+      },
+      "tools": [
+        {
+          "harness": "opencode",
+          "opening": null,
+          "verbs": [
+            {
+              "verb": "agents list",
+              "readOnly": true
+            },
+            {
+              "verb": "tasks",
+              "readOnly": true
+            }
+          ]
+        },
+        {
+          "harness": "opencode",
+          "opening": "This thread belongs to an agent that Bazhen runs.",
+          "verbs": [
+            {
+              "verb": "agents list",
+              "readOnly": true
+            },
+            {
+              "verb": "tasks create",
+              "readOnly": false
+            }
+          ]
+        }
+      ]
+    },
+    "parsed": {
+      "shared": [
+        {
+          "kind": "filled",
+          "with": "folder"
+        },
+        {
+          "kind": "filled",
+          "with": "name"
+        },
+        {
+          "kind": "filled",
+          "with": "worktree"
+        },
+        {
+          "kind": "filled",
+          "with": "repository"
+        },
+        {
+          "kind": "filled",
+          "with": "branch"
+        },
+        {
+          "kind": "filled",
+          "with": "start"
+        }
+      ],
+      "presets": [
+        {
+          "key": "lead",
+          "parts": [
+            {
+              "of": "preset",
+              "pieces": [
+                {
+                  "kind": "filled",
+                  "with": "folder"
+                },
+                {
+                  "kind": "filled",
+                  "with": "name"
+                },
+                {
+                  "kind": "filled",
+                  "with": "worktree"
+                },
+                {
+                  "kind": "filled",
+                  "with": "repository"
+                },
+                {
+                  "kind": "filled",
+                  "with": "branch"
+                },
+                {
+                  "kind": "filled",
+                  "with": "start"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "worktree": [
+        {
+          "kind": "filled",
+          "with": "folder"
+        },
+        {
+          "kind": "filled",
+          "with": "name"
+        },
+        {
+          "kind": "filled",
+          "with": "worktree"
+        },
+        {
+          "kind": "filled",
+          "with": "repository"
+        },
+        {
+          "kind": "filled",
+          "with": "branch"
+        },
+        {
+          "kind": "filled",
+          "with": "start"
+        }
+      ],
+      "reminders": {
+        "nearlyFull": {
+          "kind": "off"
+        },
+        "shortened": {
+          "kind": "unusable",
+          "why": "it is not a regular file"
+        }
+      },
+      "tools": [
+        {
+          "harness": "opencode",
+          "opening": null,
+          "verbs": [
+            {
+              "verb": "agents list",
+              "readOnly": true
+            },
+            {
+              "verb": "tasks",
+              "readOnly": true
+            }
+          ]
+        },
+        {
+          "harness": "opencode",
+          "opening": "This thread belongs to an agent that Bazhen runs.",
+          "verbs": [
+            {
+              "verb": "agents list",
+              "readOnly": true
+            },
+            {
+              "verb": "tasks create",
+              "readOnly": false
+            }
+          ]
+        }
+      ]
+    }
   }
 ]

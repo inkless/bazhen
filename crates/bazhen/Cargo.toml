@@ -10,6 +10,7 @@ license.workspace = true
 bazhen-client = { workspace = true }
 bazhen-holder-proto = { workspace = true }
 bazhen-json = { workspace = true }
+bazhen-opencode = { workspace = true }
 bazhen-panic = { workspace = true }
 bazhen-protocol = { workspace = true }
 bazhen-worktrees = { workspace = true }
@@ -23,7 +24,9 @@ toml = { workspace = true }
 tungstenite = { workspace = true }
 
 [dev-dependencies]
+bazhen-host-guard = { workspace = true }
 bazhen-test-signal = { workspace = true }
+bazhen-testkit = { workspace = true }
 proptest = { workspace = true }
 sha2 = { workspace = true }
 

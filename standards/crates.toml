@@ -219,12 +219,13 @@ bazhen-work = """\
 # harness is added there alone. A new crate is blind until it is listed here.
 [HARNESS_CRATES]
 bazhen-harness = "the adapters: where each harness is named and read"
+bazhen-opencode = "an adapter's program: what runs in an opencode agent's terminal"
 bazhen-peer = "caller identity's process-tree marks, a Codex app-server among them: a security edge"
 bazhen-protocol = "the wire, which names each harness and its vocabulary"
 
-# Each identifier in bazhen-protocol's product code that holds `codex` or `claude`, and whether
-# harness-blind code may name it freely: a state or sign the daemon records as an adapter gives
-# it, and never branches on. A name that stands in for a harness is bound: each use needs its
+# Each identifier in bazhen-protocol's product code that holds `codex`, `claude` or `opencode`, and
+# whether harness-blind code may name it freely: a state or sign the daemon records as an adapter
+# gives it, and never branches on. A name that stands in for a harness is bound: each use needs its
 # file's HARNESS_NAMED entry. The list is held to the protocol both ways, so a new name there
 # fails until it is listed.
 [HARNESS_VOCABULARY]
@@ -246,20 +247,43 @@ QueuedInCodex.free = true
 QueuedInCodex.why = "a mailbox state the store passes through"
 codex.free = false
 codex.why = "the doctor reply's field for one harness's block"
+Opencode.free = false
+Opencode.why = "a HarnessId variant"
+OpencodeServer.free = true
+OpencodeServer.why = "an EnvironmentKind the store passes through, no harness"
+OpencodeSession.free = false
+OpencodeSession.why = "an ExternalRefKind, which stands in for its harness"
 
 # The harness names each file of a harness-blind crate may hold, exactly, and why. A name is an
-# identifier, or the word in a string literal that holds `codex` or `claude`, listed with a
+# identifier, or the word in a string literal that holds one of those, listed with a
 # leading `"` (`"codex`): each kind is held apart, so listing one never lets the other through. A
 # free HARNESS_VOCABULARY identifier needs no entry.
 [HARNESS_NAMED]
-"crates/bazhen/src/attach.rs".names = ["\"Codex", "ClaudeCode", "\"Claude", "Codex"]
+"crates/bazhen/src/attach.rs".names = [
+  "\"Codex",
+  "ClaudeCode",
+  "\"Claude",
+  "Codex",
+  "Opencode",
+  "\"opencode",
+]
 "crates/bazhen/src/attach.rs".why = """\
   names each harness to the person attaching, and a Codex thread apart from a session"""
 "crates/bazhen/src/doctor.rs".names = ["\"codex", "codex", "\"Codex"]
 "crates/bazhen/src/doctor.rs".why = "renders the doctor reply's Codex block"
-"crates/bazhen/src/lib.rs".names = ["\"claude-code", "\"codex", "\"Codex", "\"CODEX_THREAD_ID"]
+"crates/bazhen/src/lib.rs".names = [
+  "\"claude-code",
+  "\"codex",
+  "\"Codex",
+  "\"CODEX_THREAD_ID",
+  "Opencode",
+  "OPENCODE_USAGE",
+  "opencode",
+  "\"opencode",
+]
 "crates/bazhen/src/lib.rs".why = """\
-  the usage text, which lists the harnesses, and the not-running line a Codex thread's command \
+  the usage text, which lists the harnesses, the command that runs opencode in an agent's \
+  terminal, and the not-running line a Codex thread's command \
   gets, which Codex's shell_environment_policy may have left without BAZHEN_SOCKET"""
 "crates/bazhen-client/src/lib.rs".names = [
   "\"codex_thread",
@@ -275,6 +299,14 @@ codex.why = "the doctor reply's field for one harness's block"
 "crates/bazhen/src/mcp.rs".why = """\
   the MCP server Bazhen gives each Codex thread, whose sandbox refuses the daemon's socket: it \
   calls as the thread a tool call names, as a command in that thread does"""
+"crates/bazhen/src/opencode.rs".names = [
+  "bazhen_opencode",
+  "OPENCODE_USAGE",
+  "\"opencode",
+  "\"OPENCODE_USAGE",
+]
+"crates/bazhen/src/opencode.rs".why = """\
+  the command Bazhen starts in an opencode agent's terminal, whose work bazhen-opencode does"""
 "crates/bazhen-work/src/task_mail.rs".names = ["\"claude-code", "\"codex"]
 "crates/bazhen-work/src/task_mail.rs".why = """\
   the commands a task's mail and refusals give to start an agent on one, which name the harnesses \
@@ -324,9 +356,6 @@ codex.why = "the doctor reply's field for one harness's block"
 "crates/bazhen-daemon/src/peer.rs".why = """\
   caller identity, as callers.rs: a Codex app-server among the caller's ancestors, the session \
   it is in, and whether one runs in the caller's session. Permanent"""
-"crates/bazhen-store/src/agent_events.rs".names = ["\"codex-thread", "\"Codex", "CodexThread"]
-"crates/bazhen-store/src/agent_events.rs".why = """\
-  the stored `codex-thread` ref, which one live agent at a time may hold"""
 "crates/bazhen-standards/src/frozen.rs".names = ["\"codex", "\"codex-fixtures", "\"Codex"]
 "crates/bazhen-standards/src/frozen.rs".why = """\
   holds the fixtures frozen when the Rust daemon took over, one folder of them what the TypeScript \
@@ -335,11 +364,25 @@ codex.why = "the doctor reply's field for one harness's block"
 "crates/bazhen-standards/src/context.rs".why = """\
   checks this repository's agent context: CLAUDE.md, which must import AGENTS.md for Claude Code \
   to read it, and the .claude/skills link to the skills every harness shares"""
-"crates/bazhen-xtask/src/schema/corpus.rs".names = ["\"codex", "\"claude-code"]
+"crates/bazhen-xtask/src/schema/corpus.rs".names = ["\"codex", "\"claude-code", "\"opencode"]
 "crates/bazhen-xtask/src/schema/corpus.rs".why = """\
   the permission modes permissionModeFitsHarness ties to each harness, which must name harnesses the protocol's HarnessId holds"""
-"crates/bazhen-standards/src/harness_names.rs".names = ["\"codex", "\"claude"]
+"crates/bazhen-standards/src/harness_names.rs".names = ["\"codex", "\"claude", "\"opencode"]
 "crates/bazhen-standards/src/harness_names.rs".why = "the rule that finds the names: it spells the words it looks for"
+"crates/bazhen-standards/src/configs.rs".names = ["\"opencode"]
+"crates/bazhen-standards/src/configs.rs".why = """\
+  the nextest config, whose opencode profile runs the tests of the real opencode"""
+"crates/bazhen-xtask/src/gate.rs".names = [
+  "TestOpencode",
+  "OPENCODE_PROFILE",
+  "OPENCODE_SCOPE",
+  "\"test-opencode",
+  "\"opencode",
+]
+"crates/bazhen-xtask/src/gate.rs".why = """\
+  the gate that runs the tests of the real opencode, a program only it installs, and its nextest profile"""
+"crates/bazhen-xtask/src/cli.rs".names = ["\"test-opencode"]
+"crates/bazhen-xtask/src/cli.rs".why = "the usage text, which lists the gates"
 "crates/bazhen-soak/src/driver.rs".names = ["ClaudeCode"]
 "crates/bazhen-soak/src/driver.rs".why = """\
   the soak launches a real Claude Code, on a fake model, for the churn of an agent exiting and respawning"""
@@ -400,6 +443,7 @@ bazhen-daemon-bin = """\
   the daemon's binary and the black-box tests that start it: where layers outside the core join \
   it"""
 bazhen-falsify = "test tooling: proves the tests can fail, from nextest, cargo-mutants and vitest"
+bazhen-opencode = "runs opencode in an agent's terminal, for the CLI: it builds none of the core's daemon"
 bazhen-soak = "test tooling: judges a soak run of real agents against the daemon"
 bazhen-stand-in-daemon = "test tooling: the daemon's side of holder terminals, for the chaos tests"
 bazhen-standards = "the standards check itself, which reads the core's code and builds none of it"

@@ -8,7 +8,7 @@ import { WayBack } from "../../shell/WayBack.tsx";
 import { useAgent } from "../../subjects/agent.ts";
 import { AgentLabel, agentLabel } from "../../subjects/agent-name.tsx";
 import { presetOf, usePresets } from "../../subjects/presets.ts";
-import { useAgentTold } from "../../subjects/start-texts.ts";
+import { useAgentTold, useStartTexts } from "../../subjects/start-texts.ts";
 import { presetName } from "../agent/agent.ts";
 import { failureOf } from "../needs-you/NeedRowView.tsx";
 import { headOf, Says, StartsLayout, TodaysText } from "./PresetsScreen.tsx";
@@ -114,7 +114,9 @@ export function AgentText({ id, size }: AgentTextProps) {
   const [shown, setShown] = useState<"got" | "today">("got");
   const agent = useAgent(id);
   const card = (agent.status !== "loading" && agent.data?.card) || null;
-  const { read, readAgain } = useAgentTold(id, useHost().onShown, card?.generation ?? null);
+  const { onShown } = useHost();
+  const { read, readAgain } = useAgentTold(id, onShown, card?.generation ?? null);
+  const texts = useStartTexts(onShown);
   const book = usePresets(true);
   const presets = book.read.status === "ready" ? book.read.presets : [];
   const key = card === null ? null : presetOf(card);
@@ -128,6 +130,7 @@ export function AgentText({ id, size }: AgentTextProps) {
     <StartsLayout
       at={key === null ? undefined : { of: "preset", key }}
       presets={presets}
+      texts={texts.read}
       title={name}
       size={size}
       back={
@@ -159,6 +162,7 @@ export function AgentText({ id, size }: AgentTextProps) {
               got
             ) : (
               <Today
+                texts={texts}
                 of={key}
                 isGone={told.kind === "told" && told.today === "gone"}
                 presets={presets}
@@ -174,15 +178,17 @@ export function AgentText({ id, size }: AgentTextProps) {
 }
 
 interface TodayProps {
+  readonly texts: ReturnType<typeof useStartTexts>;
   readonly of: string | null;
   readonly isGone: boolean;
   readonly presets: readonly PresetDefinition[];
 }
 
-function Today({ of: key, isGone, presets }: TodayProps) {
+function Today({ texts, of: key, isGone, presets }: TodayProps) {
   if (isGone) return <p>Its preset is no longer there, so it has no text today.</p>;
   return (
     <TodaysText
+      texts={texts}
       show={key === null ? { of: "text" } : { of: "preset", key }}
       presets={presets}
       missing="Its preset has another name now. Pick it in the list to see its text."

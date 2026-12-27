@@ -1,0 +1,10 @@
+{
+  "name": "@bazhen/opencode-tests",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The real opencode that the tests here run. It has a lockfile of its own, outside the workspace, so only what runs them (make test-opencode) installs it.",
+  "license": "MIT OR Apache-2.0",
+  "devDependencies": {
+    "@opencode/cli-linux-x64": "2.6.6"
+  }
+}

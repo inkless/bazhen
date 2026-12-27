@@ -15,12 +15,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3bc62ac97cc33321f50863d514c3bc38a453947a8f9e781137e47c7401020aed"
 
 [[package]]
+name = "base64"
+version = "0.22.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "72b3254f16251a8381aa12e40e3c4d2f0199f8c6508fbecb9d91f575e0fbb8c6"
+
+[[package]]
 name = "bazhen"
 version = "0.1.0"
 dependencies = [
  "bazhen-client",
  "bazhen-holder-proto",
  "bazhen-json",
+ "bazhen-opencode",
  "bazhen-panic",
  "bazhen-protocol",
  "bazhen-worktrees",
@@ -91,6 +98,17 @@ dependencies = [
 name = "bazhen-json"
 version = "0.1.0"
 dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "bazhen-opencode"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "bazhen-client",
+ "bazhen-json",
  "serde",
  "serde_json",
 ]

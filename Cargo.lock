@@ -130,10 +130,13 @@ version = "0.1.0"
 dependencies = [
  "bazhen-client",
  "bazhen-holder-proto",
+ "bazhen-host-guard",
  "bazhen-json",
+ "bazhen-opencode",
  "bazhen-panic",
  "bazhen-protocol",
  "bazhen-test-signal",
+ "bazhen-testkit",
  "bazhen-worktrees",
  "clap",
  "jiff",
@@ -399,6 +402,17 @@ name = "bazhen-malloc"
 version = "0.1.0"
 dependencies = [
  "libc",
+]
+
+[[package]]
+name = "bazhen-opencode"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "bazhen-client",
+ "bazhen-json",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

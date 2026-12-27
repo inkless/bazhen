@@ -45,18 +45,26 @@ function titleOf(show: TodaysPage, presets: readonly Titled[]): string {
   return `For ${harness === undefined ? show.harness : harnessName(harness)}`;
 }
 
-/** Every page there is, in three groups. */
-function List({ at, presets }: { at: TodaysPage | undefined; presets: readonly Titled[] }) {
+interface ListProps {
+  readonly at: TodaysPage | undefined;
+  readonly presets: readonly Titled[];
+  /** The harnesses Bazhen starts agents on, which may be fewer than those it has a name for. */
+  readonly tools: StartTextsResponse["tools"];
+}
+
+/** Every page there is, in three groups; one with no pages isn't shown. */
+function List({ at, presets, tools }: ListProps) {
   const id = useId();
   const groups: readonly [string, readonly TodaysPage[]][] = [
     ["Presets", presets.map(({ key }) => ({ of: "preset", key }))],
     ["For every preset", [{ of: "text" }, { of: "reminders" }]],
-    ["Bazhen's tools", HarnessId.options.map((harness) => ({ of: "tools", harness }))],
+    ["Bazhen's tools", tools.map(({ harness }) => ({ of: "tools", harness }))],
   ];
+  const listed = groups.filter(([, pages]) => pages.length > 0);
   const shown = at && pathOf(to(at));
   return (
     <nav className="starts-list" aria-label={TITLE}>
-      {groups.map(([title, pages], i) => (
+      {listed.map(([title, pages], i) => (
         <section key={title} aria-labelledby={`${id}-${i}`}>
           <h2 id={`${id}-${i}`}>{title}</h2>
           {pages.map((page) => {
@@ -226,6 +234,7 @@ function Back() {
 }
 
 interface TodaysTextProps {
+  readonly texts: ReturnType<typeof useStartTexts>;
   readonly show: TodaysPage | undefined;
   readonly presets: readonly PresetDefinition[];
   /** What is said of a preset there is none of. */
@@ -233,8 +242,8 @@ interface TodaysTextProps {
 }
 
 /** The page `show`, as an agent started now would be told it. */
-export function TodaysText({ show, presets, missing }: TodaysTextProps) {
-  const { read, readAgain } = useStartTexts(useHost().onShown);
+export function TodaysText({ texts, show, presets, missing }: TodaysTextProps) {
+  const { read, readAgain } = texts;
   const book = usePresets(false);
   if (read.status === "reading") return <p role="status">Reading what agents start with…</p>;
   if (read.status === "failed") {
@@ -255,6 +264,8 @@ interface StartsLayoutProps {
   /** The page marked in the list; undefined for none of them. */
   readonly at: TodaysPage | undefined;
   readonly presets: readonly Titled[];
+  /** What names the tools listed; none are until it is read. */
+  readonly texts: ReturnType<typeof useStartTexts>["read"];
   readonly title: string | undefined;
   readonly size: SizeClass;
   readonly back: ReactNode;
@@ -263,9 +274,11 @@ interface StartsLayoutProps {
 }
 
 /** The list and a page beside it; a compact window shows one of them. */
-export function StartsLayout({ at, presets, title, size, back, children }: StartsLayoutProps) {
+export function StartsLayout(props: StartsLayoutProps) {
+  const { at, presets, texts, title, size, back, children } = props;
   const isCompact = size === "compact";
-  const list = <List at={at} presets={presets} />;
+  const tools = texts.status === "ready" ? texts.answer.tools : [];
+  const list = <List at={at} presets={presets} tools={tools} />;
   const page = (
     <ScrollPane label={title ?? TITLE}>
       <div className="starts-text">
@@ -296,6 +309,7 @@ export function StartsLayout({ at, presets, title, size, back, children }: Start
  */
 export function PresetsScreen({ show, size }: { show: TodaysPage | undefined; size: SizeClass }) {
   const { read } = usePresets(true);
+  const texts = useStartTexts(useHost().onShown);
   const presets = read.status === "ready" ? read.presets : [];
   const isCompact = size === "compact";
   const first = presets[0];
@@ -306,11 +320,12 @@ export function PresetsScreen({ show, size }: { show: TodaysPage | undefined; si
     <StartsLayout
       at={at}
       presets={presets}
+      texts={texts.read}
       title={at && titleOf(at, presets)}
       size={size}
       back={isCompact && !isList ? <WayBack to={{ name: "presets" }}>{TITLE}</WayBack> : <Back />}
     >
-      {isList ? undefined : <TodaysText show={at} presets={presets} />}
+      {isList ? undefined : <TodaysText texts={texts} show={at} presets={presets} />}
     </StartsLayout>
   );
 }

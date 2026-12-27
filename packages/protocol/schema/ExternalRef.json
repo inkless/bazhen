@@ -13,7 +13,8 @@
     "kind": {
       "enum": [
         "claude-session",
-        "codex-thread"
+        "codex-thread",
+        "opencode-session"
       ],
       "type": "string"
     }

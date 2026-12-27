@@ -661,7 +661,10 @@ fn tie_takes(check: &str, object: &Map<String, Value>) -> Option<bool> {
         "permissionModeFitsHarness" => {
             let harness = object.get("harness").and_then(Value::as_str);
             Some(match object.get("permissionMode").and_then(Value::as_str) {
-                Some("acceptEdits" | "plan") => harness == Some("claude-code"),
+                Some("acceptEdits" | "plan") => {
+                    matches!(harness, Some("claude-code" | "opencode"))
+                }
+                Some("auto") => matches!(harness, Some("claude-code" | "codex")),
                 Some("readOnly") => harness == Some("codex"),
                 _ => true,
             })

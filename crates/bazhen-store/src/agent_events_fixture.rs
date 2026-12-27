@@ -122,7 +122,7 @@ impl AgentView for FixtureView {
     fn themes(&self, harness: HarnessId) -> Vec<TuiTheme> {
         match harness {
             HarnessId::ClaudeCode => vec![TuiTheme::Dark, TuiTheme::Light],
-            HarnessId::Codex => vec![TuiTheme::Dark],
+            HarnessId::Codex | HarnessId::Opencode => vec![TuiTheme::Dark],
         }
     }
 

@@ -146,6 +146,8 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-harness/src/one_answer.rs::read_one_answer" = "one_answer"
 "crates/bazhen-hook/src/lib.rs::parse_reply" = "parse_reply"
 "crates/bazhen-json/src/lib.rs::from_slice" = "read"
+"crates/bazhen-opencode/src/api.rs::answer" = "server_says"
+"crates/bazhen-opencode/src/server.rs::address_in" = "server_says"
 "crates/bazhen-soak/src/worker.rs::take_replies" = "replies"
 "crates/bazhen-soak/src/worker.rs::Replies::then" = "replies"
 "crates/bazhen-soak/src/worker.rs::printable" = "replies"
@@ -1543,6 +1545,15 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-client/src/sha256.rs::hex" = "an encoder: it writes bytes as hex"
 "crates/bazhen-protocol/src/wire.rs::hex4" = "reached only through well_formed, fuzzed"
 "crates/bazhen-hook/src/lib.rs::ask" = "sends a request; the reply goes to parse_reply"
+"crates/bazhen-opencode/src/api.rs::Api::ask" = "sends a request; the reply goes to answer"
+"crates/bazhen-opencode/src/api.rs::Api::exchange" = """\
+  writes a request and reads its reply to where bazhen-client's Framing says it ends; the reply \
+  goes to answer"""
+"crates/bazhen-opencode/src/server.rs::lines" = """\
+  splits what opencode prints into lines, each cut at a limit; a line goes to address_in, or is \
+  shown to the person"""
+"crates/bazhen-opencode/src/server.rs::password" = """\
+  reads 32 random bytes from /dev/urandom and hands them back in hex; parses nothing"""
 "crates/bazhen-hook/src/lib.rs::post" = "writes a request; the reply goes to read_response"
 "crates/bazhen-hook/src/lib.rs::post_as" = "writes a request; the reply goes to read_response"
 "crates/bazhen-client/src/lib.rs::exchange" = """\
@@ -2300,6 +2311,10 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   hands a request the Claude Code or Codex a test started sends to bazhen-client's \
   Framing::end_of, split_head, content_length and body, which the client crate's framing target \
   fuzzes, and takes the request line's second word, cut at its query, as the path"""
+"crates/bazhen-testkit/src/fake_chat.rs::reply_to" = """\
+  compares a path read_request gave with a suffix, and hands a completion request's body to \
+  serde_json, which is the decoder; it reads the Value it gives through get, pointer and as_*, and \
+  hands its strings to fake_http's markers, as fake_responses does"""
 "crates/bazhen-testkit/src/fake_responses.rs::reply_to" = """\
   compares a path read_request gave with a suffix, and hands a Responses request's body to \
   serde_json, which is the decoder; it reads the Values it gives through get and as_*, and scans \

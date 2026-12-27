@@ -23,6 +23,7 @@ export type AgentSummary = Pick<FleetLine, "activity" | "needsYou"> & {
 const HARNESSES: Readonly<Record<string, string>> = {
   "claude-code": "Claude Code",
   codex: "Codex",
+  opencode: "opencode",
 };
 
 /** A harness by its product's name, or by its id where it has none here. */

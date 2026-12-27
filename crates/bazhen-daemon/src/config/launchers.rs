@@ -3,6 +3,7 @@
 
 use std::collections::BTreeMap;
 
+use bazhen_harness::takes_launcher;
 use bazhen_protocol::agents::HarnessId;
 use bazhen_protocol::names::{LAUNCHER_NAME_RULE, LauncherName, MODEL_NAME_RULE, ModelName};
 use toml::de::DeValue;
@@ -90,12 +91,13 @@ fn launcher(name: &str, entry: &DeValue<'_>) -> Result<NamedLauncher, String> {
     }
     let get = |key: &str| entry.get(key).map(toml::Spanned::get_ref);
     let tool = match get("tool") {
-        Some(DeValue::String(tool)) => HarnessId::parse(tool),
+        Some(DeValue::String(tool)) => HarnessId::parse(tool).filter(|tool| takes_launcher(*tool)),
         _ => None,
     }
     .ok_or_else(|| {
         let tools: Vec<_> = HarnessId::ALL
             .iter()
+            .filter(|tool| takes_launcher(**tool))
             .map(|h| format!("\"{}\"", h.as_str()))
             .collect();
         format!("its tool is one of {}", tools.join(", "))
@@ -234,8 +236,9 @@ mod tests {
         let tools = "its tool is one of \"claude-code\", \"codex\"";
         let long = format!("{tool}\ncommand = [\"{}\"]", "x".repeat(1025));
         let many = format!("{tool}\ncommand = [{}]", "\"x\",".repeat(33));
-        let cases: [(&str, &str); 16] = [
+        let cases: [(&str, &str); 17] = [
             (COMMAND, tools),
+            (&format!("tool = \"opencode\"\n{COMMAND}"), tools),
             (&format!("tool = \"vim\"\n{COMMAND}"), tools),
             (&format!("tool = 3\n{COMMAND}"), tools),
             (tool, words),

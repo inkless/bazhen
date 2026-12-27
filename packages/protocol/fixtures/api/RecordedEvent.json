@@ -2115,6 +2115,25 @@
     }
   },
   {
+    "name": ".(type=environment.harness_version).payload.harness = \"opencode\"",
+    "wire": {
+      "type": "environment.harness_version",
+      "payload": {
+        "harness": "opencode",
+        "version": "0.79.0",
+        "previous": null
+      }
+    },
+    "parsed": {
+      "type": "environment.harness_version",
+      "payload": {
+        "harness": "opencode",
+        "previous": null,
+        "version": "0.79.0"
+      }
+    }
+  },
+  {
     "name": ".(type=agent.launched).payload.harness = \"claude-code\"",
     "wire": {
       "type": "agent.launched",
@@ -2155,6 +2174,29 @@
         "cwd": "/work",
         "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "harness": "codex",
+        "project": "bazhen",
+        "terminalId": null
+      }
+    }
+  },
+  {
+    "name": ".(type=agent.launched).payload.harness = \"opencode\"",
+    "wire": {
+      "type": "agent.launched",
+      "payload": {
+        "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "harness": "opencode",
+        "project": "bazhen",
+        "cwd": "/work",
+        "terminalId": null
+      }
+    },
+    "parsed": {
+      "type": "agent.launched",
+      "payload": {
+        "cwd": "/work",
+        "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "harness": "opencode",
         "project": "bazhen",
         "terminalId": null
       }
@@ -2226,6 +2268,45 @@
           "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "id": "5f0c2a8e-7b1d-4c3e-9f2a-1d0e8c7b6a59",
           "kind": "codex-thread"
+        },
+        "harnessName": "Claude Code",
+        "runtimeRef": {
+          "locator": {
+            "pid": "4242"
+          },
+          "runtime": "holder"
+        },
+        "theme": "dark"
+      }
+    }
+  },
+  {
+    "name": ".(type=agent.running).payload.externalRef.kind = \"opencode-session\"",
+    "wire": {
+      "type": "agent.running",
+      "payload": {
+        "externalRef": {
+          "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "kind": "opencode-session",
+          "id": "5f0c2a8e-7b1d-4c3e-9f2a-1d0e8c7b6a59"
+        },
+        "runtimeRef": {
+          "runtime": "holder",
+          "locator": {
+            "pid": "4242"
+          }
+        },
+        "theme": "dark",
+        "harnessName": "Claude Code"
+      }
+    },
+    "parsed": {
+      "type": "agent.running",
+      "payload": {
+        "externalRef": {
+          "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "id": "5f0c2a8e-7b1d-4c3e-9f2a-1d0e8c7b6a59",
+          "kind": "opencode-session"
         },
         "harnessName": "Claude Code",
         "runtimeRef": {
@@ -2445,6 +2526,47 @@
           "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "id": "t-1",
           "kind": "codex-thread"
+        },
+        "harnessName": "Codex",
+        "promptHash": "9f86d081",
+        "runtimeRef": {
+          "locator": {
+            "pid": "4242"
+          },
+          "runtime": "holder"
+        },
+        "theme": "light"
+      }
+    }
+  },
+  {
+    "name": ".(type=agent.respawned).payload.externalRef.kind = \"opencode-session\"",
+    "wire": {
+      "type": "agent.respawned",
+      "payload": {
+        "externalRef": {
+          "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "kind": "opencode-session",
+          "id": "t-1"
+        },
+        "runtimeRef": {
+          "runtime": "holder",
+          "locator": {
+            "pid": "4242"
+          }
+        },
+        "theme": "light",
+        "harnessName": "Codex",
+        "promptHash": "9f86d081"
+      }
+    },
+    "parsed": {
+      "type": "agent.respawned",
+      "payload": {
+        "externalRef": {
+          "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "id": "t-1",
+          "kind": "opencode-session"
         },
         "harnessName": "Codex",
         "promptHash": "9f86d081",
@@ -2713,6 +2835,47 @@
     }
   },
   {
+    "name": ".(type=agent.relaunched).payload.externalRef.kind = \"opencode-session\"",
+    "wire": {
+      "type": "agent.relaunched",
+      "payload": {
+        "externalRef": {
+          "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "kind": "opencode-session",
+          "id": "t-1"
+        },
+        "runtimeRef": {
+          "runtime": "holder",
+          "locator": {
+            "pid": "4242"
+          }
+        },
+        "theme": "dark",
+        "harnessName": "Claude Code",
+        "promptHash": "9f86d081"
+      }
+    },
+    "parsed": {
+      "type": "agent.relaunched",
+      "payload": {
+        "externalRef": {
+          "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "id": "t-1",
+          "kind": "opencode-session"
+        },
+        "harnessName": "Claude Code",
+        "promptHash": "9f86d081",
+        "runtimeRef": {
+          "locator": {
+            "pid": "4242"
+          },
+          "runtime": "holder"
+        },
+        "theme": "dark"
+      }
+    }
+  },
+  {
     "name": ".(type=agent.relaunched).payload.theme = \"light\"",
     "wire": {
       "type": "agent.relaunched",
@@ -2911,6 +3074,29 @@
           "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "id": "t-2",
           "kind": "codex-thread"
+        }
+      }
+    }
+  },
+  {
+    "name": ".(type=agent.external_ref_updated).payload.externalRef.kind = \"opencode-session\"",
+    "wire": {
+      "type": "agent.external_ref_updated",
+      "payload": {
+        "externalRef": {
+          "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "kind": "opencode-session",
+          "id": "t-2"
+        }
+      }
+    },
+    "parsed": {
+      "type": "agent.external_ref_updated",
+      "payload": {
+        "externalRef": {
+          "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "id": "t-2",
+          "kind": "opencode-session"
         }
       }
     }

@@ -1,0 +1,24 @@
+# The opencode starter's fuzz target. libFuzzer needs nightly, so this crate is a workspace of its own, built
+# only by `cargo +nightly fuzz` (.github/workflows/fuzz.yml).
+[package]
+name = "bazhen-opencode-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "MIT OR Apache-2.0"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+bazhen-opencode = { path = ".." }
+libfuzzer-sys = "=0.4.13"
+
+[[bin]]
+name = "server_says"
+path = "fuzz_targets/server_says.rs"
+test = false
+doc = false
+bench = false
+
+[workspace]
