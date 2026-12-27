@@ -40,6 +40,7 @@ export function Sheet({ trigger, isOpen, onOpenChange, title, children, side }: 
         <>
           <KeepSliding sheet={sheet} isEntering={isEntering} isExiting={isExiting} />
           <TakeKeys sheet={sheet} isExiting={isExiting} />
+          <LeaveFocus sheet={sheet} isExiting={isExiting} />
           <SheetBackdrop className="sheet-backdrop" />
           <AriaSheet ref={sheet} className="sheet">
             <SheetContent className="sheet-content">
@@ -165,6 +166,37 @@ function TakeKeys({
       element.removeEventListener("focusin", settle);
       document.removeEventListener("keydown", take, { capture: true });
     };
+  }, [sheet, isExiting]);
+  return null;
+}
+
+/**
+ * A sheet takes focus once it has slid in, which the browser may say only as it is closing. By then
+ * the choice that closed it may have put focus where it belongs on the page, so a closing sheet
+ * gives back what it takes from there. Focus still on what had it as the sheet opened was put
+ * nowhere, and goes where it goes after any other close.
+ */
+function LeaveFocus({
+  sheet,
+  isExiting,
+}: {
+  sheet: RefObject<HTMLDivElement | null>;
+  isExiting: boolean;
+}) {
+  const opener = useRef<Element | null>(null);
+  useLayoutEffect(() => {
+    opener.current = document.activeElement;
+  }, []);
+  // Before the sheet's own effects, one of which takes the focus.
+  useLayoutEffect(() => {
+    const element = sheet.current;
+    if (element === null || !isExiting) return undefined;
+    const giveBack = ({ relatedTarget: had }: FocusEvent) => {
+      if (!(had instanceof HTMLElement) || had === opener.current || element.contains(had)) return;
+      had.focus({ preventScroll: true });
+    };
+    element.addEventListener("focusin", giveBack);
+    return () => element.removeEventListener("focusin", giveBack);
   }, [sheet, isExiting]);
   return null;
 }
