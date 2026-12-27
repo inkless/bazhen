@@ -944,7 +944,7 @@ never given another task: send it a message, or start a new agent on the new wor
 | `bazhen tasks list [--all]`                                                      | Open tasks; inside an agent, its own                                                             |
 | `bazhen tasks list --find <words>`                                               | Every task, finished ones too, that has the words in its title or id; the first 100              |
 | `bazhen tasks show <task>`                                                       | One task in full: brief, assignments, subtasks, note                                             |
-| `bazhen tasks create --title … --brief …\|--brief-file … [--parent <task>]`      | A new task, or a part of `<task>`; with `--launch` as below, started at once                     |
+| `bazhen tasks create --title … --brief …\|--brief-file … [--parent <task>]`      | A new task, in `--project <project>`, or a part of `<task>`; `--launch` starts an agent on it    |
 | `bazhen tasks start <task> --launch <harness> [--launcher …] [--dir …] [--as …]` | Start a new agent on a task nobody has, in a git worktree of its own (see below)                 |
 | `bazhen tasks done [<task>] [--note …] [--cascade]`                              | Finish it, for every agent on it. Its open subtasks stay open, unless `--cascade` cancels them   |
 | `bazhen tasks cancel <task> [--note …] [--cascade]`                              | Cancel it; its open subtasks likewise                                                            |
@@ -966,6 +966,12 @@ never given another task: send it a message, or start a new agent on the new wor
 when it is made, however it is made, and keeps it: its project's letters, taken from the project's
 name until you choose others with `bazhen projects prefix`, and the project's next number. A task in
 no project starts with `T`.
+
+`tasks create` makes your task in the project `--project` names, else in its `--parent`'s, else in the
+one whose folder the command runs in or under, or where `--launch` starts its agent, and prints which:
+`created LK-214 in larkspur`, or `created T-3 in no project`. A project other than its parent task's is
+refused. An agent's task is in the agent's own project, or else in its parent task's, and `--project`
+may name no other.
 
 An agent started on a task in a git repository works in a worktree of its own: the folder
 `~/.bazhen/worktrees/LK-214/<repository>` (in `$BAZHEN_HOME` when that is set), on a new branch

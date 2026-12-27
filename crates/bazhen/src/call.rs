@@ -14,6 +14,7 @@ use tungstenite::WebSocket;
 use tungstenite::handshake::HandshakeError;
 use tungstenite::handshake::client::Request;
 
+use crate::fmt::printable;
 use crate::reply::{LIMITS, Unread, decode};
 
 /// How long a call may take: a daemon that holds one this long is wedged, and not answering.
@@ -59,6 +60,14 @@ pub(crate) struct Rejection {
     pub(crate) path: String,
     pub(crate) status: u16,
     pub(crate) body: String,
+}
+
+impl Rejection {
+    /// What the daemon said, in its words alone, where its body says it.
+    pub(crate) fn said(&self) -> Option<String> {
+        let refusal = serde_json::from_str::<Refusal>(&self.body).ok()?;
+        Some(printable(&refusal.message))
+    }
 }
 
 /// A refusal's body may quote what was sent: it shows only how long it is.

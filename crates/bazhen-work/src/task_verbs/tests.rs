@@ -31,6 +31,7 @@ mod starts_in;
 mod state;
 mod subtasks;
 mod task_list;
+mod task_project;
 mod texts;
 mod told;
 mod views;

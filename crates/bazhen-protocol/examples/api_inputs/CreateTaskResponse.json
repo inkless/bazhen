@@ -84,5 +84,51 @@
         "any": [1]
       }
     }
+  },
+  {
+    "name": "in a project",
+    "wire": {
+      "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "shortId": "LK-214",
+      "project": "lark",
+      "assignmentId": null,
+      "eventIds": [1]
+    }
+  },
+  {
+    "name": "in a project, with a field no version defines in each of its objects",
+    "wire": {
+      "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "shortId": "LK-214",
+      "project": "lark",
+      "assignmentId": null,
+      "eventIds": [1],
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "in no project",
+    "wire": {
+      "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "shortId": "T-3",
+      "project": "",
+      "assignmentId": null,
+      "eventIds": [1]
+    }
+  },
+  {
+    "name": "in no project, with a field no version defines in each of its objects",
+    "wire": {
+      "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "shortId": "T-3",
+      "project": "",
+      "assignmentId": null,
+      "eventIds": [1],
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
   }
 ]

@@ -6,7 +6,7 @@ use bazhen_protocol::tasks::{AssignmentEndReason, CreateTaskResponse};
 use bazhen_protocol::text::TASK_BRIEF_MAX_CHARS;
 use bazhen_testkit::fake_anthropic::FakeAnthropic;
 
-use crate::support::{Daemon, LAUNCHED, Reply, Res, Started, UP, printed_after, wait_within};
+use crate::support::{Daemon, LAUNCHED, Reply, Res, Started, UP, printed_after, ran, wait_within};
 
 /// A line of the instructions every agent Bazhen launches is given.
 const FLEET_LINE: &str = "You are an agent in a Bazhen fleet";
@@ -684,6 +684,63 @@ fn links_a_task_as_its_agent_and_the_human_say_and_shows_it_in_the_page_and_the_
                 "label": { "text": "CI failing", "tone": "danger" } }])
         ),
         "named by the worker, renamed by another agent, labelled by the human, shown, and on the row"
+    );
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn makes_a_persons_task_in_the_project_they_name_or_whose_folder_they_are_in_and_says_which() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let daemon = Daemon::start().unwrap();
+    let run = || -> Res<_> {
+        let below = daemon.in_work("heron/src");
+        std::fs::create_dir_all(&below)?;
+        let folder = daemon.in_work("heron").display().to_string();
+        let added = daemon.bazhen(&["projects", "add", "heron", &folder])?;
+        let create = ["tasks", "create", "--title", "t", "--brief", "b"];
+        let named = daemon.bazhen(&[&create[..], &["--project", "HERON"]].concat())?;
+        let within = ran(
+            daemon.cli_command(&create).current_dir(&below),
+            UP,
+            "bazhen tasks create",
+        )?;
+        let outside = daemon.bazhen(&create)?;
+        let unknown = daemon.bazhen(&[&create[..], &["--project", "wren"]].concat())?;
+        let next = daemon.bazhen(&[&create[..], &["--project", "heron"]].concat())?;
+        Ok((
+            added.code,
+            [named, within, outside, next].map(|ran| ran.out()),
+            (unknown.code, unknown.out()),
+        ))
+    };
+    let (added, made, unknown) = daemon.explained(run()).unwrap();
+    let ids = made.each_ref().map(|out| {
+        let words: Vec<&str> = out.split_whitespace().collect();
+        let id = words.get(1).copied().unwrap_or_default();
+        let (letters, number) = id.split_once('-').unwrap_or_default();
+        (letters == "T", number.to_owned(), words[2..].join(" "))
+    });
+    let said = |none: bool, number: &str, place: &str| (none, number.to_owned(), place.to_owned());
+    assert_eq!(
+        (added, ids),
+        (
+            Some(0),
+            [
+                said(false, "1", "in heron"),
+                said(false, "2", "in heron"),
+                said(true, "1", "in no project"),
+                said(false, "3", "in heron"),
+            ]
+        ),
+        "{made:?}"
+    );
+    assert_eq!(unknown.0, Some(1), "{}", unknown.1);
+    assert!(
+        unknown
+            .1
+            .contains("no project is named \"wren\"; the projects are heron"),
+        "{}",
+        unknown.1
     );
 }
 

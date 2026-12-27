@@ -10,8 +10,8 @@ use axum::response::Response;
 use bazhen_daemon::layer::{Caller, RouteCore, fail};
 use bazhen_protocol::daemon::ErrorCode;
 use bazhen_protocol::edge::{
-    BRIEF_RULE, KEY_RULE, OBJECT_RULE, PARENT_RULE, TITLE_RULE, is_key, new_brief_broken,
-    task_launch, task_title,
+    BRIEF_RULE, FULL_CWD_RULE, KEY_RULE, OBJECT_RULE, PARENT_RULE, PLACE_NAME_RULE, TITLE_RULE,
+    is_key, new_brief_broken, task_launch, task_title,
 };
 use bazhen_protocol::short_ids::Named;
 use bazhen_protocol::tasks::Launch;
@@ -74,6 +74,16 @@ pub(crate) fn asked(body: &[u8]) -> Result<(NewTask, Option<Launch>), Refused> {
         Some(Value::String(id)) => Named::parse(id).map(Some),
         Some(_) => None,
     };
+    let asked = match body.get("project") {
+        None => Some(None),
+        Some(Value::String(name)) if !name.is_empty() => Some(Some(name.clone())),
+        Some(_) => None,
+    };
+    let cwd = match body.get("cwd") {
+        None => Some(None),
+        Some(Value::String(cwd)) if cwd.starts_with('/') => Some(Some(cwd.clone())),
+        Some(_) => None,
+    };
     let launch = match body.get("launch") {
         None => Some(None),
         Some(launch) => serde_json::from_value::<Launch>(launch.clone())
@@ -92,6 +102,8 @@ pub(crate) fn asked(body: &[u8]) -> Result<(NewTask, Option<Launch>), Refused> {
         (title.is_none(), TITLE_RULE),
         (brief.is_none(), brief_broken.unwrap_or(BRIEF_RULE)),
         (parent.is_none(), PARENT_RULE),
+        (asked.is_none(), PLACE_NAME_RULE),
+        (cwd.is_none(), FULL_CWD_RULE),
         (launch.is_none(), LAUNCH_RULE),
         (named.is_some(), named.as_deref().unwrap_or_default()),
     ]
@@ -99,22 +111,28 @@ pub(crate) fn asked(body: &[u8]) -> Result<(NewTask, Option<Launch>), Refused> {
     .filter_map(|(broken, rule)| broken.then_some(rule))
     .chain(unfit.as_ref().map(|refused| refused.0.as_str()))
     .collect();
-    match (key, title, brief, parent, launch) {
-        (Some(key), Some(title), Some(brief), Some(parent), Some(launch))
-            if unfit.is_none() && named.is_none() =>
-        {
-            Ok((
-                NewTask {
-                    caller: None,
-                    key: key.to_owned(),
-                    title: title.to_owned(),
-                    brief: brief.to_owned(),
-                    parent,
-                    project: None,
-                },
-                launch,
-            ))
-        }
+    match (key, title, brief, parent, asked, cwd, launch) {
+        (
+            Some(key),
+            Some(title),
+            Some(brief),
+            Some(parent),
+            Some(asked),
+            Some(cwd),
+            Some(launch),
+        ) if unfit.is_none() && named.is_none() => Ok((
+            NewTask {
+                caller: None,
+                key: key.to_owned(),
+                title: title.to_owned(),
+                brief: brief.to_owned(),
+                parent,
+                asked,
+                cwd,
+                project: None,
+            },
+            launch,
+        )),
         _ => Err(Refused::Invalid(broken.join("; "))),
     }
 }
@@ -200,6 +218,10 @@ mod tests {
             (with("brief", json!("a\u{e0041}b")), "a brief can't"),
             (with("parentTaskId", json!(null)), "parentTaskId"),
             (with("parentTaskId", json!("task_1")), "parentTaskId"),
+            (with("project", json!("")), "project is a name"),
+            (with("project", json!(null)), "project is a name"),
+            (with("cwd", json!("repo")), "cwd is a full path"),
+            (with("cwd", json!(7)), "cwd is a full path"),
             (
                 with("launch", json!({ "harness": "codex", "preset": "Worker!" })),
                 "launch",

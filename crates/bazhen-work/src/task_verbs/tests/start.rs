@@ -696,7 +696,7 @@ pub(super) fn put_in(f: &Fixture, agent: &AgentId, project: &'static str) {
 }
 
 /// The project `agent` was launched in, the empty string for none, and its name.
-fn project_and_name(f: &Fixture, agent: &AgentId) -> (String, String) {
+pub(super) fn project_and_name(f: &Fixture, agent: &AgentId) -> (String, String) {
     let id = agent.as_str().to_owned();
     sql(f, move |db| {
         db.query_row(

@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use super::*;
 
 /// The daemon user's home, with a folder at each of `below`.
-fn home(f: &Fixture, below: &[&str]) -> PathBuf {
+pub(super) fn home(f: &Fixture, below: &[&str]) -> PathBuf {
     let agent = f.to.to_string();
     let repo = on_store(f, move |store| store.reads().agent_cwd(&agent)).unwrap();
     let home = PathBuf::from(repo.unwrap()).parent().unwrap().to_owned();

@@ -38,7 +38,8 @@ pub(crate) fn project(
     }
 }
 
-fn unknown(name: &str, projects: &[Named]) -> String {
+/// Why a request that names the project `name` is refused, where the projects are `projects`.
+pub(crate) fn unknown(name: &str, projects: &[Named]) -> String {
     let names: Vec<&str> = projects.iter().map(|p| p.name.as_str()).collect();
     if names.is_empty() {
         format!("no project is named {name:?}, and there are none")
@@ -52,7 +53,7 @@ fn unknown(name: &str, projects: &[Named]) -> String {
 
 /// The one of `projects`, in their order, whose folder holds `cwd`: the deepest, and the first of
 /// those with one folder.
-fn holding(projects: Vec<Named>, cwd: &Path) -> Option<String> {
+pub(crate) fn holding(projects: Vec<Named>, cwd: &Path) -> Option<String> {
     let cwd = resolved(cwd);
     projects
         .into_iter()

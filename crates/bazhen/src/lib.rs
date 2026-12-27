@@ -134,7 +134,7 @@ the sandbox, with ; bazhen agents send <its id> \"<what it waited for>\" after i
 pub(crate) const TASKS_USAGE: &str = "usage:
   bazhen tasks [list] [--all | --find <words>]
   bazhen tasks show <task>
-  bazhen tasks create --title <title> (--brief <text> | --brief-file <path>) [--parent <task>] [--launch claude-code|codex|opencode [--launcher <launcher>] [--dir <dir>] [--as <preset>] [--worktree | --no-worktree | --in <task> | --from <task>]]
+  bazhen tasks create --title <title> (--brief <text> | --brief-file <path>) [--project <project>] [--parent <task>] [--launch claude-code|codex|opencode [--launcher <launcher>] [--dir <dir>] [--as <preset>] [--worktree | --no-worktree | --in <task> | --from <task>]]
   bazhen tasks start <task> --launch claude-code|codex|opencode [--launcher <launcher>] [--dir <dir>] [--as <preset>] [--worktree | --no-worktree | --in <task> | --from <task>]
   bazhen tasks done [<task>] [--note <text>] [--cascade]
   bazhen tasks cancel <task> [--note <text>] [--cascade]
@@ -146,9 +146,12 @@ pub(crate) const TASKS_USAGE: &str = "usage:
   bazhen tasks note [<task>] <text>
   bazhen tasks wait <task> done [--timeout <seconds>] [--json]
 You and any agent may do each of these to any task. <preset> is one of the presets bazhen presets lists.
-show prints a task in full, with its folder and its parts. create --parent makes the task a part of
-<task>. start launches a new agent for an open task nobody is on, and create --launch does so for
-the task it makes. Bazhen names the agent by the task's short id, as LK-214, and it works on that task alone.
+show prints a task in full, with its folder and its parts. create makes the task in the project
+--project names, else in its --parent's, else in the one whose folder it runs in or under, as agents
+launch, or in none. An agent's is in the agent's own project, else in its --parent's, and --project
+may name no other. create --parent makes the task a part of <task>. start launches a new agent for an
+open task nobody is on, and create --launch does so for the task it makes. Bazhen names the agent by
+the task's short id, as LK-214, and it works on that task alone.
 In a git repository it gets a worktree of its own, ~/.bazhen/worktrees/LK-214/<repository>, on a new
 branch LK-214 from the repository's main branch, and what start prints says so. The task's next
 agent goes on in it. bazhen projects worktrees turns that off for a project; --worktree and

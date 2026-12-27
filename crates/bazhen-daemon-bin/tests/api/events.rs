@@ -12,6 +12,8 @@ fn create(daemon: &Daemon, key: &str) -> Res<CreateTaskResponse> {
         brief: "the brief".to_owned(),
         parent_task_id: None,
         launch: None,
+        project: None,
+        cwd: None,
     };
     daemon.call("POST", "/v1/tasks", Some(&request))?.json()
 }
