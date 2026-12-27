@@ -1,7 +1,5 @@
 //! The agent's session on its server.
 
-use std::path::Path;
-
 use serde_json::{Value, json};
 
 use crate::api::{Api, ApiError};
@@ -11,10 +9,9 @@ use crate::{Plan, StartError};
 const ENTRY: &str = "bazhen";
 
 /// Makes the plan's session, or finds the one it goes on with, and gives it the plan's rules and
-/// instructions. It must be in the folder this runs in and hold those rules, or none where the plan
-/// has none.
+/// instructions. It must hold those rules, or none where the plan has none. It may be in another
+/// folder than it was made in: opencode's agents move theirs, into a worktree for one.
 pub(crate) fn open(api: &Api, plan: &Plan) -> Result<(), StartError> {
-    let cwd = std::env::current_dir().map_err(|e| ApiError::Failed(e.to_string()))?;
     let path = format!("/api/session/{}", plan.session);
     if !plan.resume {
         // Making one whose id is taken gives the old one back as it was, and says nothing of it.
@@ -23,6 +20,7 @@ pub(crate) fn open(api: &Api, plan: &Plan) -> Result<(), StartError> {
             Ok(_) => return Err(StartError::Taken(plan.session.clone())),
             Err(error) => return Err(error.into()),
         }
+        let cwd = std::env::current_dir().map_err(|e| ApiError::Failed(e.to_string()))?;
         let mut session = json!({
             "id": plan.session,
             "title": plan.title,
@@ -47,15 +45,6 @@ pub(crate) fn open(api: &Api, plan: &Plan) -> Result<(), StartError> {
         })
     };
     let mut session = read()?;
-    let folder = session
-        .pointer("/data/location/directory")
-        .and_then(Value::as_str);
-    if !folder.is_some_and(|folder| same(Path::new(folder), &cwd)) {
-        return Err(StartError::Folder {
-            session: folder.unwrap_or("no folder").to_owned(),
-            here: cwd.display().to_string(),
-        });
-    }
     if let (true, Some(rules)) = (plan.resume, &plan.rules) {
         // They may have changed since the session was made.
         api.patch(&path, &json!({ "permissions": rules }))?;
@@ -75,12 +64,6 @@ pub(crate) fn open(api: &Api, plan: &Plan) -> Result<(), StartError> {
         api.put(&entry, &json!({ "value": instructions }))?;
     }
     Ok(())
-}
-
-/// Whether both name one folder, by whatever links.
-fn same(one: &Path, other: &Path) -> bool {
-    let real = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_owned());
-    one == other || real(one) == real(other)
 }
 
 /// Whether a session's rules, as the server gives them, are none.

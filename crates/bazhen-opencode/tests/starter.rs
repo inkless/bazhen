@@ -336,43 +336,25 @@ fn shows_no_session_that_has_rules_where_none_were_asked_for() -> Res<()> {
 }
 
 #[test]
-fn shows_no_session_of_another_folder_and_names_both() -> Res<()> {
-    let scene = Scene::new("folder", AS_ASKED)?;
-    let here = std::env::current_dir()?;
-    let resumed = Plan {
+fn goes_on_with_a_session_its_agent_moved_to_another_folder_and_leaves_it_there() -> Res<()> {
+    let scene = Scene::new("moved", AS_ASKED)?;
+    run(&scene.plan("ses_one"))?;
+    let place = json!({ "directory": scene.dir });
+    if let Some(session) = scene
+        .sessions
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get_mut("ses_one")
+        .and_then(Value::as_object_mut)
+    {
+        session.insert("location".to_owned(), place.clone());
+    }
+    let ended = run(&Plan {
         resume: true,
         ..scene.plan("ses_one")
-    };
-    let is_in = |folder: &std::path::Path| {
-        let session = json!({
-            "id": "ses_one",
-            "location": { "directory": folder },
-            "permissions": [],
-        });
-        scene
-            .sessions
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .insert("ses_one".to_owned(), session);
-    };
-    is_in(&scene.dir);
-    let before = scene.sessions();
-    let refused = run(&resumed).err().ok_or("it started")?;
-    assert_eq!(
-        refused.to_string(),
-        format!(
-            "this opencode session is in {}, not in {}, so it was not started",
-            scene.dir.display(),
-            here.display()
-        )
-    );
-    assert_eq!(scene.wrote("shown"), None);
-    assert_eq!(scene.sessions(), before, "it was changed all the same");
-    // By a link it is the same folder.
-    let link = scene.dir.join("link");
-    symlink(&here, &link)?;
-    is_in(&link);
-    run(&resumed)?;
+    })?;
+    assert_eq!(ended.code(), Some(7), "the screen's own code");
+    assert_eq!(scene.sessions()["ses_one"]["location"], place);
     Ok(())
 }
 

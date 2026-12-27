@@ -45,8 +45,6 @@ pub enum StartError {
     NoSession(String),
     /// There is a session of the id a new one was to have.
     Taken(String),
-    /// The session to show is in another folder, where its commands and edits would land.
-    Folder { session: String, here: String },
     /// The session holds rules where none were asked for, so it isn't the person's own settings
     /// that stand.
     Unasked,
@@ -79,10 +77,6 @@ impl fmt::Display for StartError {
             Self::Api(error) => error.fmt(f),
             Self::NoSession(id) => write!(f, "opencode has no session {id}"),
             Self::Taken(id) => write!(f, "opencode has a session {id} already"),
-            Self::Folder { session, here } => write!(
-                f,
-                "this opencode session is in {session}, not in {here}, so it was not started"
-            ),
             Self::Unasked => f.write_str(
                 "this opencode session has permission rules it was not given here, so it was not \
                  started",
@@ -111,7 +105,6 @@ impl std::error::Error for StartError {
             | Self::Version(_)
             | Self::NoSession(_)
             | Self::Taken(_)
-            | Self::Folder { .. }
             | Self::Unasked
             | Self::NoModels
             | Self::NoModel(_)
