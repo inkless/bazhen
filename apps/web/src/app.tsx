@@ -1,5 +1,5 @@
 import { themeStore } from "@bazhen/web-ui/theme.ts";
-import type { ReactNode } from "react";
+import { type ReactNode, useCallback, useSyncExternalStore } from "react";
 import type { Client } from "./client/client.ts";
 import type { StreamEnv } from "./client/terminal-stream.ts";
 import { HostContext } from "./host/hooks.ts";
@@ -25,6 +25,7 @@ import { TaskScreen } from "./screens/tasks/TaskScreen.tsx";
 import { TasksScreen } from "./screens/tasks/TasksScreen.tsx";
 import { NotebookFileScreen } from "./screens/task-files/NotebookFileScreen.tsx";
 import { TaskFileScreen } from "./screens/task-files/TaskFileScreen.tsx";
+import { DestinationContext, destinationOf } from "./shell/addresses.ts";
 import {
   createDeviceStore,
   DeviceContext,
@@ -32,6 +33,7 @@ import {
   useDeviceState,
 } from "./shell/device-settings.ts";
 import { PageTheme } from "./shell/PageTheme.tsx";
+import { navigate } from "./shell/router.tsx";
 import { type Screens, Shell } from "./shell/Shell.tsx";
 import { createCloseTimes } from "./store/close-times.ts";
 import { createComments, forgetGone } from "./store/comments.ts";
@@ -47,11 +49,13 @@ import { type Stores, StoresContext } from "./store/hooks.ts";
 import { createThemeChoice } from "./store/theme.ts";
 import { createViewStores } from "./store/views.ts";
 import { useConnection } from "./subjects/connection.ts";
+import type { LeadOf } from "./terminal/links.ts";
 import { offersInstall, thisPlatform } from "./terminal/install.ts";
 import {
   CopyContext,
   DeviceKeysContext,
   GuardsCloseContext,
+  LeadsContext,
   SettingsContext,
   StreamsContext,
 } from "./terminal/streams.ts";
@@ -190,8 +194,24 @@ export function createApp(client: Client, host: Host, streams: StreamEnv): App {
     log,
   };
   const keepForgetting = forgetGone(stores.comments, client);
+  const watchServed = (wake: () => void) => connection.watch(wake);
+  const servedNow = () => connection.current().served;
   const Root = ({ children }: { children?: ReactNode }) => {
     const { keys, terminal } = useDeviceState(device).settings;
+    const served = useSyncExternalStore(watchServed, servedNow);
+    const destination = useCallback(
+      (address: string) => destinationOf(address, { origin: window.location.origin, served }),
+      [served],
+    );
+    const leadOf = useCallback<LeadOf>(
+      (address) => {
+        const to = destination(address);
+        if (to === null) return null;
+        const open = () => ("route" in to ? navigate(to.route) : host.openExternal(to.outside));
+        return { address: to.address, open };
+      },
+      [destination],
+    );
     return (
       <HostContext value={host}>
         <DeviceContext value={device}>
@@ -200,7 +220,11 @@ export function createApp(client: Client, host: Host, streams: StreamEnv): App {
               <GuardsCloseContext value={guardsClose}>
                 <SettingsContext value={terminal}>
                   <DeviceKeysContext value={keys}>
-                    <CopyContext value={copy}>{children}</CopyContext>
+                    <CopyContext value={copy}>
+                      <LeadsContext value={leadOf}>
+                        <DestinationContext value={destination}>{children}</DestinationContext>
+                      </LeadsContext>
+                    </CopyContext>
                   </DeviceKeysContext>
                 </SettingsContext>
               </GuardsCloseContext>

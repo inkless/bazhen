@@ -26,6 +26,7 @@ import { closeNotice, pageNow } from "./install.ts";
 import { type Follow, watchFollow } from "./follow.ts";
 import { keepInputAtCursor, placeInputAtCursor, watchSize } from "./input-at-cursor.ts";
 import { type KeyMap, matchKey } from "./keymap.ts";
+import { type LeadOf, type LinkShown, attachLinks } from "./links.ts";
 import { keepLastRoom } from "./last-room.ts";
 import { FOCUS_IN, trackPresence } from "./presence.ts";
 import { swallowAnswered } from "./queries.ts";
@@ -61,6 +62,8 @@ export interface SessionOptions {
   readonly holdsToPaste: boolean;
   /** Read at each write a program makes to the clipboard; null where the page has none. */
   readonly copy: () => Copy | null;
+  /** Read at each link the pointer comes to. */
+  readonly leadOf: LeadOf;
 }
 
 export interface SessionEvents {
@@ -73,6 +76,8 @@ export interface SessionEvents {
   ctrl(held: boolean): void;
   /** What a program copied that didn't reach the clipboard, until the next key or press. */
   uncopied(now: Uncopied | null): void;
+  /** What there is to say of a link before it is opened. */
+  link(now: LinkShown | null): void;
 }
 
 export interface Session {
@@ -82,6 +87,8 @@ export interface Session {
   followCursor(): void;
   /** Copies what a program's copy left out of the clipboard. */
   copyAgain(): void;
+  /** Opens the link that waits for its button. */
+  openLink(): void;
   /** Its text as it is now. */
   text(): BufferText;
   /** Draws in another terminal set, on the same stream. */
@@ -125,6 +132,7 @@ export function openSession(
     guardsClose,
     holdsToPaste,
     copy,
+    leadOf,
   }: SessionOptions,
   events: SessionEvents,
 ): Session {
@@ -183,6 +191,12 @@ export function openSession(
       ? null
       : holdToPaste(host, term.textarea, () => placeInputAtCursor(term, screen));
   hold?.want(holdsToPaste);
+  const links = attachLinks(host, term, {
+    leadOf,
+    hasMouse: () => term.modes.mouseTrackingMode !== "none",
+    isMac: () => navigator.platform.startsWith("Mac"),
+    shown: (now) => events.link(now),
+  });
   const unfollow = watchFollow(term, (now) => {
     hold?.following(now.following);
     events.follow(now);
@@ -316,6 +330,7 @@ export function openSession(
    */
   const send = (bytes: Uint8Array<ArrayBuffer>): boolean => {
     scroll.stopGlide();
+    links.forget();
     takeOver();
     if (!stream.type(bytes)) return false;
     holdCtrl(false);
@@ -332,7 +347,7 @@ export function openSession(
   };
   const presses = holdPress(
     host,
-    () => (!driving || justTook) && isOtherSize(),
+    (pressed) => links.takes(pressed) || ((!driving || justTook) && isOtherSize()),
     () => taking.clicked(),
   );
   const pass = (data: string, bytes: Uint8Array<ArrayBuffer>) => {
@@ -407,6 +422,7 @@ export function openSession(
     unwatchPixels();
     unfollow();
     hold?.detach();
+    links.detach();
     sight.detach();
     scroll.detach();
     room.stop();
@@ -432,6 +448,7 @@ export function openSession(
     },
     followCursor: () => sight.followCursor(),
     copyAgain: writes.again,
+    openLink: () => links.open(),
     text: () => bufferText(term.buffer.active),
     paint(next) {
       term.options.theme = terminalTheme(next);
@@ -467,7 +484,10 @@ export function openSession(
     holdCtrl,
     shown(now) {
       presence.shown(now);
-      if (!now) taking.drop();
+      if (!now) {
+        taking.drop();
+        links.forget();
+      }
       scroll.stopGlide();
       holdCtrl(false);
       dropRenderer();

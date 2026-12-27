@@ -11,7 +11,13 @@ import { navigate } from "./shell/router.tsx";
 import type { Route } from "./shell/routes.ts";
 import { fakeStores } from "./store/stores.fixture.ts";
 import { useNeedsYou } from "./subjects/needs-you.ts";
-import { CopyContext, DeviceKeysContext, SettingsContext } from "./terminal/streams.ts";
+import type { LeadOf } from "./terminal/links.ts";
+import {
+  CopyContext,
+  DeviceKeysContext,
+  LeadsContext,
+  SettingsContext,
+} from "./terminal/streams.ts";
 import { fakeStreams } from "./terminal/terminal.fixture.ts";
 
 const STREAMS = fakeStreams({ screen: "" });
@@ -98,6 +104,35 @@ describe("createApp", () => {
       return seen;
     });
     expect([handed, copied]).toEqual([[[true], [false]], ["text"]]);
+  });
+
+  it("opens an address of this Bazhen in place and any other outside, once it knows its own", () => {
+    window.history.replaceState(null, "", "/shells/term_1");
+    const { host, opened } = fakeHost();
+    const fake = fakeStores();
+    const app = createApp(fake.stores.client, host, STREAMS);
+    const handed: LeadOf[] = [];
+    const Reader = () => {
+      handed.push(use(LeadsContext));
+      return null;
+    };
+    const root = createRoot(document.createElement("div"));
+    roots.push(root);
+    act(() => root.render(createElement(app.Root, null, createElement(Reader))));
+    const open = (address: string) => {
+      act(() => handed.at(-1)?.(address)?.open());
+      return [window.location.pathname, opened.splice(0)];
+    };
+    const task = "http://localhost:7900/tasks/LK-1";
+    const before = open(task);
+    act(() => fake.served("http://127.0.0.1:7900"));
+    expect([before, open("https://a.example/"), open(task), open("file:///etc/passwd")]).toEqual([
+      ["/shells/term_1", [task]],
+      ["/shells/term_1", ["https://a.example/"]],
+      ["/tasks/LK-1", []],
+      ["/tasks/LK-1", []],
+    ]);
+    expect(window.history.state).toEqual({ from: "/shells/term_1" });
   });
 
   it("closes every view its screens opened when disposed", () => {

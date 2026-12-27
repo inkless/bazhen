@@ -7,12 +7,14 @@ import type { Client } from "../client/client.ts";
  * last said; `unpaired` once the daemon refuses this browser, until a socket opens again, or it
  * pairs, which is `connecting` once more. `stillRefused`: it is unpaired though its last code was
  * taken, as when it kept no cookie, so another code won't help by itself. `anotherBuild`: the
- * daemon speaks another protocol than this page, as its health last answered.
+ * daemon speaks another protocol than this page, as its health last answered. `served`: the address
+ * the daemon serves the app at on its own computer, once its health said it.
  */
 export interface Connection {
   readonly link: "connecting" | "unreached" | "up" | "down" | "unpaired";
   readonly stillRefused: boolean;
   readonly anotherBuild: boolean;
+  readonly served: string | null;
 }
 
 export interface ConnectionStore {
@@ -39,6 +41,7 @@ export function createConnection(client: Client): ConnectionStore {
     link: client.isUp() ? "up" : "connecting",
     stillRefused: false,
     anotherBuild: false,
+    served: null,
   };
   /** Whether a code was taken since a socket last opened. */
   let codeTaken = false;
@@ -48,7 +51,8 @@ export function createConnection(client: Client): ConnectionStore {
     if (
       changed.link === state.link &&
       changed.stillRefused === state.stillRefused &&
-      changed.anotherBuild === state.anotherBuild
+      changed.anotherBuild === state.anotherBuild &&
+      changed.served === state.served
     )
       return;
     state = changed;
@@ -66,6 +70,7 @@ export function createConnection(client: Client): ConnectionStore {
       if (state.link === "unpaired") set({ link: "connecting", stillRefused: false });
     }),
     client.onAnotherBuild((anotherBuild) => set({ anotherBuild })),
+    client.onServed((served) => set({ served })),
   ];
   return {
     current: () => state,

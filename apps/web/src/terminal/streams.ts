@@ -2,6 +2,7 @@ import { createContext, use } from "react";
 import type { StreamEnv } from "../client/terminal-stream.ts";
 import type { Copy } from "./clipboard-write.ts";
 import { DEFAULT_KEY_MAP, type KeyMap, NO_CHANGES } from "./keymap.ts";
+import type { LeadOf } from "./links.ts";
 import { BUILT_IN } from "./settings.ts";
 
 /** What the page's terminals open their streams with, or a story's or a test's fake of it. */
@@ -21,6 +22,9 @@ export const KeyMapContext = createContext<KeyMap>(DEFAULT_KEY_MAP);
 
 /** Copies a text to the device's clipboard; null where the page has none. */
 export const CopyContext = createContext<Copy | null>(null);
+
+/** Where an address in a terminal leads; nowhere outside the app. */
+export const LeadsContext = createContext<LeadOf>(() => null);
 
 export function useStreams(): StreamEnv {
   const env = use(StreamsContext);

@@ -1,0 +1,60 @@
+import { createContext } from "react";
+import { type Route, parseRoute } from "./routes.ts";
+
+/** Where Bazhen is, as this page knows it. */
+export interface Here {
+  /** The page's own origin, by whatever name or tunnel it was opened. */
+  readonly origin: string;
+  /** The address the daemon serves the app at on its own computer, once it has said. */
+  readonly served: string | null;
+}
+
+/** Where a whole address leads: to a page of this Bazhen, or out of the app. */
+export type Destination =
+  | { readonly address: string; readonly route: Route }
+  | { readonly address: string; readonly outside: string };
+
+/** The longest address that leads anywhere, in characters. */
+const LONGEST = 2048;
+/** Where the daemon serves the notebook's files as they are, which no route shows. */
+const FILES = "/v1/files/";
+/** A computer's names for itself, under which its agents print the same address. */
+const ITSELF: ReadonlySet<string> = new Set(["127.0.0.1", "localhost", "[::1]"]);
+
+/** Whether `url` is at `origin`, or would be under another name of the computer it is on. */
+function isAt(url: URL, origin: string): boolean {
+  const at = URL.parse(origin);
+  if (at === null) return false;
+  if (url.origin === at.origin) return true;
+  return (
+    ITSELF.has(url.hostname) &&
+    ITSELF.has(at.hostname) &&
+    url.protocol === at.protocol &&
+    url.port === at.port
+  );
+}
+
+/**
+ * Where `address` leads, whoever wrote it, or null for one the app doesn't open: any that isn't http
+ * or https, one with a user's name in it, which can pass for another site's, and one of this
+ * Bazhen's that is neither a page nor a file, which the desktop app would open in the app's place.
+ */
+export function destinationOf(address: string, { origin, served }: Here): Destination | null {
+  const url = address.length > LONGEST ? null : URL.parse(address);
+  if (url === null || (url.protocol !== "http:" && url.protocol !== "https:")) return null;
+  if (url.username !== "" || url.password !== "") return null;
+  if (!isAt(url, origin) && !(served !== null && isAt(url, served))) {
+    return { address: url.href, outside: url.href };
+  }
+  if (url.pathname.startsWith(FILES)) {
+    // At the page's own origin, the one this browser is paired with and can reach.
+    return { address: url.href, outside: `${origin}${url.pathname}${url.search}${url.hash}` };
+  }
+  const route = parseRoute(url.pathname);
+  return route === undefined ? null : { address: url.href, route };
+}
+
+/** `destinationOf` for the page as it stands. */
+export const DestinationContext = createContext((address: string): Destination | null =>
+  destinationOf(address, { origin: window.location.origin, served: null }),
+);

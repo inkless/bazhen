@@ -19,6 +19,7 @@ const at = (link: string, anotherBuild = false) => ({
   link,
   stillRefused: false,
   anotherBuild,
+  served: null,
 });
 
 describe("createConnection", () => {
@@ -97,6 +98,19 @@ describe("createConnection", () => {
         (f) => f.anotherBuild(false),
       ),
     ).toEqual([at("up"), at("up", true), at("up")]);
+  });
+
+  it("keeps where the daemon serves the app once that is said, through every change of the socket", () => {
+    const address = "http://127.0.0.1:7900";
+    const seen = steps(
+      (f) => f.served(address),
+      (f) => f.down(),
+    );
+    expect(seen).toEqual([
+      at("up"),
+      { ...at("up"), served: address },
+      { ...at("down"), served: address },
+    ]);
   });
 
   it("wakes its watchers once a change, keeps its object until one, and stops when disposed", () => {

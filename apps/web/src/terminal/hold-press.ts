@@ -7,24 +7,25 @@ export interface PressHold {
 }
 
 /**
- * Keeps from a program that asked for the mouse the whole of a press that `onlyTakes` its terminal,
+ * Keeps from a program that asked for the mouse the whole of a press that `onlyTakes` it for the view,
  * from the button going down to its release, whoever drives by then. Such a press names a cell of
- * the size the terminal is about to lose, so it could land on something else. `released` is called
- * once a press the program would have heard of is over, whichever button it was.
+ * the size the terminal is about to lose, so it could land on something else; or it opens a link, which
+ * the program might open too. `released` is called once a press the program would have heard of is over, whichever button it was.
  */
 export function holdPress(
   host: HTMLElement,
-  onlyTakes: () => boolean,
+  onlyTakes: (press: MouseEvent) => boolean,
   released: () => void,
 ): PressHold {
   let holds = false;
   let heldBack = false;
   const listening = new AbortController();
   const { signal } = listening;
-  const down = ({ buttons }: MouseEvent) => {
+  const down = (press: MouseEvent) => {
+    const { buttons } = press;
     const isFirst = (buttons & (buttons - 1)) === 0;
     if (!isFirst) return;
-    holds = onlyTakes();
+    holds = onlyTakes(press);
     heldBack = false;
   };
   const endIfUp = ({ buttons }: MouseEvent) => {
