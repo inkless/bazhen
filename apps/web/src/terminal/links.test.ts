@@ -220,6 +220,35 @@ describe("a link in a program that asked for the mouse", () => {
       true,
     ]);
   });
+
+  it("opens again by a tap or a click at the same place, once the pointer was elsewhere on the page", async () => {
+    const { tap, mouse, opened } = await shown("https://a.example/x");
+    const again = () => {
+      mouse("mousedown", 3, 0, { buttons: 1 });
+      mouse("mouseup", 3);
+    };
+    tap(3);
+    mouse("mouseleave", 3);
+    tap(3);
+    const byTaps = opened.length;
+    mouse("mouseleave", 3);
+    again();
+    expect([byTaps, opened.length]).toEqual([2, 3]);
+  });
+
+  it("opens again at the same place in a program that asked for every move, with no word to it", async () => {
+    const { mouse, click, opened } = await shown(
+      `${ESC}[?1003h${ESC}[?1006habcdef https://a.example/x`,
+    );
+    const held = { ctrlKey: true };
+    click(10, 0, held);
+    mouse("mouseleave", 10);
+    mouse("mousedown", 10, 0, { buttons: 1, ...held });
+    mouse("mouseup", 10, 0, held);
+    const reports = sent().filter((data) => String(data).startsWith(`${ESC}[<`));
+    // The one real move, onto the link.
+    expect([opened.length, reports]).toEqual([2, [`${ESC}[<51;11;1M`]]);
+  });
 });
 
 describe("what is said of a link", () => {

@@ -5,7 +5,8 @@
 //   --alternate-on-key   switch to the alternate screen when a "!" arrives
 //   --app-cursor  ask for application cursor keys (DECCKM), as vim and less do
 //   --echo-after=MS   write each chunk back MS ms after it arrives, as a TUI that draws late does
-//   --print=TEXT  print TEXT on a line of its own
+//   --print=TEXT  print TEXT on a line of its own, \e in it as an escape: a shell with a line
+//                 editor, as bash, takes one typed to it for a key
 //   --queries     on a lone "?", ask each terminal query xterm.js would answer, as a TUI does
 //                 while a view shows it, then print "queries asked"
 import { appendFileSync } from "node:fs";
@@ -24,7 +25,7 @@ for (let i = 1; i <= lines; i++) process.stdout.write(`line ${i}\r\n`);
 if (options.includes("--mouse")) process.stdout.write("\x1b[?1000h\x1b[?1006h");
 if (options.includes("--app-cursor")) process.stdout.write("\x1b[?1h");
 const print = options.find((o) => o.startsWith("--print="))?.slice("--print=".length);
-if (print !== undefined) process.stdout.write(`${print}\r\n`);
+if (print !== undefined) process.stdout.write(`${print.replaceAll("\\e", "\x1b")}\r\n`);
 // Focus reports too, as a program that wants them asks.
 process.stdout.write("\x1b[?1004hkey-probe ready\r\n");
 process.stdin.on("data", (chunk: Buffer) => {

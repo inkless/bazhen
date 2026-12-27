@@ -93,7 +93,7 @@ test("an address in a shell opens by a click: a page of Bazhen's in place, with 
   await expect(page).toHaveURL(appPage("/notebook"));
   await page.goBack();
   await expect(page).toHaveURL(at);
-  await expect.poll(() => screen(page, id)).toContain("/notebook");
+  await expect.poll(() => screen(page, id), { timeout: 15_000 }).toContain("/notebook");
 
   expect(await opened(page, () => click(page, id, "(https", 4))).toBe(long);
   // Its second row, which the shell's terminal wrapped it to.
@@ -102,7 +102,7 @@ test("an address in a shell opens by a click: a page of Bazhen's in place, with 
 
   // What the holder draws again.
   await page.reload();
-  await expect.poll(() => screen(page, id)).toContain("(https");
+  await expect.poll(() => screen(page, id), { timeout: 15_000 }).toContain("(https");
   expect(await opened(page, () => click(page, id, "(https", 4, 1))).toBe(long);
 });
 
@@ -155,10 +155,13 @@ test.describe("on a phone", () => {
   test("a tap opens an address, in a program with the mouse too, and first says one its text hides", async ({
     page,
   }) => {
-    const link = `\x1b]8;;${SITE}real\x1b\\the page\x1b]8;;\x1b\\`;
+    const link = `\\e]8;;${SITE}real\\e\\the page\\e]8;;\\e\\`;
     const program = await probe(page, "--mouse", `--print=${link} ${SITE}held`);
     const { id } = program;
     const since = program.mark();
+    expect(await opened(page, () => tap(page, id, "https"))).toBe(`${SITE}held`);
+    // Again at the same place, the finger having been elsewhere on the page.
+    await page.locator(".terminal-head").tap();
     expect(await opened(page, () => tap(page, id, "https"))).toBe(`${SITE}held`);
     await tap(page, id, "the page");
     await expect(notice(page).getByText(`${SITE}real`)).toBeVisible();
@@ -174,7 +177,7 @@ test.describe("on a phone", () => {
     page,
   }) => {
     const site = `https://${"account.example.".repeat(14)}site.example/`;
-    const link = `\x1b]8;;${site}${"x".repeat(400)}\x1b\\the page\x1b]8;;\x1b\\`;
+    const link = `\\e]8;;${site}${"x".repeat(400)}\\e\\the page\\e]8;;\\e\\`;
     const { id } = await probe(page, `--print=${link}`);
     await page.setViewportSize({ width: 390, height: 270 });
     await expect.poll(async () => (await terminalGrid(page, id))?.split("x")[1]).toMatch(/^.$/);

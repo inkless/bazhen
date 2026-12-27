@@ -67,6 +67,8 @@ export function attachLinks(
   let isTouch = false;
   let waiting: Lead | null = null;
   let isShown = false;
+  /** Whether the pointer's moves are the press's own look for a link, of which nothing is said. */
+  let isLooking = false;
 
   const say = (now: LinkShown | null) => {
     if (now === null && !isShown) return;
@@ -99,7 +101,7 @@ export function attachLinks(
 
   const hover = (now: Over) => {
     over = now;
-    if (isTouch || !(now.isMarked || hasMouse())) return;
+    if (isTouch || isLooking || !(now.isMarked || hasMouse())) return;
     const by = hasMouse() ? (isMac() ? "cmd" : "ctrl") : "click";
     say({ address: now.lead.address, by, isLow: isLow(now.range) });
   };
@@ -161,6 +163,29 @@ export function attachLinks(
       point(event);
       // What a tap asked is over with the next.
       if (waiting !== null) forget();
+    },
+    how,
+  );
+  // xterm.js looks for a link only as the pointer comes to another cell, and forgets the one it was
+  // on once it leaves the terminal or the size changes. A press where it was before would then find
+  // none, as by a second tap on a link, or by a mouse left where it was while the link's tab was open.
+  // So before a press that is on none, the pointer comes there from another cell. These moves don't
+  // bubble: only what looks for links hears them, and not what reports the mouse to the program.
+  host.addEventListener(
+    "mousedown",
+    ({ clientX, clientY, buttons }) => {
+      const cells = term.element?.querySelector(".xterm-screen");
+      if (over !== null || !cells) return;
+      const { left, right, top } = cells.getBoundingClientRect();
+      const elsewhere = clientX < (left + right) / 2 ? right - 1 : left + 1;
+      isLooking = true;
+      for (const at of [
+        { clientX: elsewhere, clientY: top + 1 },
+        { clientX, clientY },
+      ]) {
+        cells.dispatchEvent(new MouseEvent("mousemove", { ...at, buttons }));
+      }
+      isLooking = false;
     },
     how,
   );
