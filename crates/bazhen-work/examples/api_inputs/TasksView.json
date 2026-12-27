@@ -6,7 +6,7 @@
         "heldCount": 2,
         "availableCount": 2,
         "putOffCount": 2,
-        "finishedCount": 2
+        "finishedCount": 3
       },
       "lists": {
         "held": [
@@ -260,6 +260,16 @@
           }
         ],
         "finished": [
+          {
+            "id": "task_01a29b14fb637e3f8a7c9e1b3d5f7a9c",
+            "shortId": null,
+            "title": "Try it once",
+            "outcome": "done",
+            "finishedAt": null,
+            "project": null,
+            "links": [],
+            "linkCount": 0
+          },
           {
             "id": "task_01a29b14fb5f7e3f8a7c9e1b3d5f7a9c",
             "shortId": "LK-4",

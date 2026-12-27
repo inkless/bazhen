@@ -48,7 +48,9 @@ pub(crate) fn routes(core: RouteCore) -> Routes {
     Routes::default()
         .both(
             "/tasks",
-            post(crate::tasks::create_task).with_state(core.clone()),
+            post(crate::tasks::create_task)
+                .get(crate::views::list)
+                .with_state(core.clone()),
         )
         .both("/tasks/{id}", get(show).with_state(core.clone()))
         .both("/tasks/{id}/files", get(files).with_state(core.clone()))
@@ -120,6 +122,7 @@ pub(crate) fn routes(core: RouteCore) -> Routes {
 /// What of [`routes`] an agent may call: all of it but a launch from a preset, which is the human's,
 /// as the core's launch is, and what the notebook holds, which an agent reads on the disk.
 pub(crate) const AGENT_OPEN: &[(&str, &str)] = &[
+    ("GET", "/tasks"),
     ("POST", "/tasks"),
     ("GET", "/tasks/{id}"),
     ("POST", "/tasks/{id}/notes"),

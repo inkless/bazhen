@@ -686,3 +686,37 @@ fn links_a_task_as_its_agent_and_the_human_say_and_shows_it_in_the_page_and_the_
         "named by the worker, renamed by another agent, labelled by the human, shown, and on the row"
     );
 }
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn finds_a_finished_task_by_its_words_for_the_human_and_for_an_agent_that_never_had_it() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeAnthropic::start().unwrap();
+    let daemon = Daemon::start_with(&[("ANTHROPIC_BASE_URL", model.url())]).unwrap();
+    let run = || -> Res<_> {
+        let agent = daemon.launch_up("worker")?.agent_id.to_string();
+        let title = ["tasks", "create", "--title", "Sort the list by age"];
+        let made = daemon.bazhen(&[&title[..], &["--brief", "b"]].concat())?;
+        let task = printed_after(&made.out(), "created ")?;
+        let done = daemon.bazhen(&["tasks", "done", &task])?;
+        let find = ["tasks", "list", "--find", "AGE sort"];
+        let found = [daemon.bazhen(&find)?, daemon.as_agent(&agent, &find)?];
+        let listed = daemon.as_agent(&agent, &["tasks", "list", "--all"])?;
+        let refused = daemon.call("GET", "/v1/tasks?list=held", None::<&()>)?;
+        Ok((
+            task,
+            done.code,
+            found.map(|ran| ran.out()),
+            listed.out().contains("by age"),
+            refused.status,
+        ))
+    };
+    let (task, done, found, listed, refused) = daemon.explained(run()).unwrap();
+    for out in &found {
+        assert!(
+            out.starts_with(&format!("{task}  \"Sort the list by age\"  [done ")),
+            "{out}"
+        );
+    }
+    assert_eq!((done, listed, refused), (Some(0), false, 400));
+}

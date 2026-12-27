@@ -11,7 +11,8 @@ use bazhen_protocol::short_ids::{ShortId, called};
 use bazhen_protocol::tasks::{Assignment, AssignmentState, Task, TaskDetail, TaskNote, TaskState};
 use bazhen_protocol::text::{literal, note_escaped, quote_note};
 
-use crate::fmt::{age_seconds, ago, printable, seconds_until};
+use crate::fmt::{age_seconds, ago, local, printable, seconds_until};
+use crate::tasks::{Found, FoundTask, Holder};
 
 /// An agent's active assignments, in the snapshot's order.
 pub(crate) fn active_for<'a>(s: &'a StateSnapshot, agent: &str) -> Vec<&'a Assignment> {
@@ -291,6 +292,72 @@ pub(crate) fn list_tasks(s: &StateSnapshot, agent: Option<&str>) -> String {
         })
         .collect();
     lines.join("\n")
+}
+
+/// The tasks some words found, each with who has it or how it ended. `s` names the agents, and is
+/// there where any is on one of them.
+pub(crate) fn found_tasks(found: &Found, s: Option<&StateSnapshot>) -> String {
+    if found.tasks.is_empty() {
+        return "no task has those words".to_owned();
+    }
+    let mut lines: Vec<String> = found
+        .tasks
+        .iter()
+        .map(|task| {
+            let (named, stands) = match task {
+                FoundTask::Held {
+                    named,
+                    holders,
+                    holder_count,
+                } => (named, held_by_all(holders, *holder_count, s)),
+                FoundTask::Available(named) => (named, "unassigned".to_owned()),
+                FoundTask::PutOff(named) => (named, "put off".to_owned()),
+                FoundTask::Finished {
+                    named,
+                    outcome,
+                    finished_at,
+                } => {
+                    let at = finished_at
+                        .as_ref()
+                        .map_or_else(String::new, |at| format!(" {}", local(at, "%Y-%m-%d")));
+                    (named, format!("{}{at}", outcome.as_str()))
+                }
+            };
+            format!(
+                "{}  {}  [{stands}]",
+                called(named.short_id.as_ref(), &named.id),
+                literal(&named.title)
+            )
+        })
+        .collect();
+    let shown = lines.len();
+    if u64::try_from(shown).is_ok_and(|shown| shown < found.count) {
+        lines.push(format!(
+            "the first {shown} of {}: more words find fewer",
+            found.count
+        ));
+    }
+    lines.join("\n")
+}
+
+fn held_by_all(holders: &[Holder], count: u64, s: Option<&StateSnapshot>) -> String {
+    let who: Vec<String> = holders
+        .iter()
+        .map(|holder| {
+            let agent = s.map_or_else(
+                || holder.agent_id.to_string(),
+                |s| shown(s, &holder.agent_id),
+            );
+            held_by(holder.preset.as_ref(), &agent)
+        })
+        .collect();
+    let rest = count.saturating_sub(u64::try_from(who.len()).unwrap_or(u64::MAX));
+    let more = if rest > 0 {
+        format!(" and {rest} more")
+    } else {
+        String::new()
+    };
+    format!("{}{more}", who.join(", "))
 }
 
 /// An agent on a task, after the preset it holds the task under, if it has one.

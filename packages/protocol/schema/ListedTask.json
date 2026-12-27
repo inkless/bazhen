@@ -1,0 +1,618 @@
+{
+  "$id": "ListedTask",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "oneOf": [
+    {
+      "properties": {
+        "stands": {
+          "const": "held",
+          "type": "string"
+        },
+        "task": {
+          "properties": {
+            "heldSince": {
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+              "type": "string"
+            },
+            "holderCount": {
+              "format": "uint64",
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "holders": {
+              "items": {
+                "properties": {
+                  "agentId": {
+                    "pattern": "^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
+                    "type": "string"
+                  },
+                  "preset": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "agentId",
+                  "preset"
+                ],
+                "type": "object"
+              },
+              "maxItems": 3,
+              "type": "array"
+            },
+            "id": {
+              "pattern": "^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
+              "type": "string"
+            },
+            "linkCount": {
+              "format": "uint64",
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "links": {
+              "items": {
+                "properties": {
+                  "label": {
+                    "anyOf": [
+                      {
+                        "properties": {
+                          "text": {
+                            "type": "string"
+                          },
+                          "tone": {
+                            "enum": [
+                              "neutral",
+                              "accent",
+                              "positive",
+                              "caution",
+                              "attention",
+                              "danger"
+                            ],
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "text",
+                          "tone"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "label"
+                ],
+                "type": "object"
+              },
+              "maxItems": 3,
+              "type": "array"
+            },
+            "parentShortId": {
+              "anyOf": [
+                {
+                  "pattern": "^[A-Z]{1,4}-[1-9][0-9]{0,8}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "parentTaskId": {
+              "pattern": "^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
+              "type": "string"
+            },
+            "project": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "shortId": {
+              "anyOf": [
+                {
+                  "pattern": "^[A-Z]{1,4}-[1-9][0-9]{0,8}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "shortId",
+            "title",
+            "holders",
+            "holderCount",
+            "heldSince",
+            "parentShortId",
+            "project",
+            "links",
+            "linkCount"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "stands",
+        "task"
+      ],
+      "type": "object"
+    },
+    {
+      "properties": {
+        "stands": {
+          "const": "available",
+          "type": "string"
+        },
+        "task": {
+          "properties": {
+            "createdAt": {
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+              "type": "string"
+            },
+            "createdBy": {
+              "anyOf": [
+                {
+                  "pattern": "^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "id": {
+              "pattern": "^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
+              "type": "string"
+            },
+            "linkCount": {
+              "format": "uint64",
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "links": {
+              "items": {
+                "properties": {
+                  "label": {
+                    "anyOf": [
+                      {
+                        "properties": {
+                          "text": {
+                            "type": "string"
+                          },
+                          "tone": {
+                            "enum": [
+                              "neutral",
+                              "accent",
+                              "positive",
+                              "caution",
+                              "attention",
+                              "danger"
+                            ],
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "text",
+                          "tone"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "label"
+                ],
+                "type": "object"
+              },
+              "maxItems": 3,
+              "type": "array"
+            },
+            "project": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "shortId": {
+              "anyOf": [
+                {
+                  "pattern": "^[A-Z]{1,4}-[1-9][0-9]{0,8}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": {
+              "type": "string"
+            },
+            "waitsOn": {
+              "items": {
+                "properties": {
+                  "id": {
+                    "pattern": "^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
+                    "type": "string"
+                  },
+                  "shortId": {
+                    "anyOf": [
+                      {
+                        "pattern": "^[A-Z]{1,4}-[1-9][0-9]{0,8}$",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "stands": {
+                    "enum": [
+                      "held",
+                      "available",
+                      "put_off"
+                    ],
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "shortId",
+                  "title",
+                  "stands"
+                ],
+                "type": "object"
+              },
+              "maxItems": 3,
+              "type": "array"
+            },
+            "waitsOnCount": {
+              "format": "uint64",
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "id",
+            "shortId",
+            "title",
+            "createdBy",
+            "createdAt",
+            "project",
+            "waitsOn",
+            "waitsOnCount",
+            "links",
+            "linkCount"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "stands",
+        "task"
+      ],
+      "type": "object"
+    },
+    {
+      "properties": {
+        "stands": {
+          "const": "put_off",
+          "type": "string"
+        },
+        "task": {
+          "properties": {
+            "createdAt": {
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+              "type": "string"
+            },
+            "createdBy": {
+              "anyOf": [
+                {
+                  "pattern": "^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "id": {
+              "pattern": "^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
+              "type": "string"
+            },
+            "linkCount": {
+              "format": "uint64",
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "links": {
+              "items": {
+                "properties": {
+                  "label": {
+                    "anyOf": [
+                      {
+                        "properties": {
+                          "text": {
+                            "type": "string"
+                          },
+                          "tone": {
+                            "enum": [
+                              "neutral",
+                              "accent",
+                              "positive",
+                              "caution",
+                              "attention",
+                              "danger"
+                            ],
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "text",
+                          "tone"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "label"
+                ],
+                "type": "object"
+              },
+              "maxItems": 3,
+              "type": "array"
+            },
+            "project": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "shortId": {
+              "anyOf": [
+                {
+                  "pattern": "^[A-Z]{1,4}-[1-9][0-9]{0,8}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": {
+              "type": "string"
+            },
+            "waitsOn": {
+              "items": {
+                "properties": {
+                  "id": {
+                    "pattern": "^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
+                    "type": "string"
+                  },
+                  "shortId": {
+                    "anyOf": [
+                      {
+                        "pattern": "^[A-Z]{1,4}-[1-9][0-9]{0,8}$",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "stands": {
+                    "enum": [
+                      "held",
+                      "available",
+                      "put_off"
+                    ],
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "shortId",
+                  "title",
+                  "stands"
+                ],
+                "type": "object"
+              },
+              "maxItems": 3,
+              "type": "array"
+            },
+            "waitsOnCount": {
+              "format": "uint64",
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "id",
+            "shortId",
+            "title",
+            "createdBy",
+            "createdAt",
+            "project",
+            "waitsOn",
+            "waitsOnCount",
+            "links",
+            "linkCount"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "stands",
+        "task"
+      ],
+      "type": "object"
+    },
+    {
+      "properties": {
+        "stands": {
+          "const": "finished",
+          "type": "string"
+        },
+        "task": {
+          "properties": {
+            "finishedAt": {
+              "anyOf": [
+                {
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "id": {
+              "pattern": "^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
+              "type": "string"
+            },
+            "linkCount": {
+              "format": "uint64",
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "links": {
+              "items": {
+                "properties": {
+                  "label": {
+                    "anyOf": [
+                      {
+                        "properties": {
+                          "text": {
+                            "type": "string"
+                          },
+                          "tone": {
+                            "enum": [
+                              "neutral",
+                              "accent",
+                              "positive",
+                              "caution",
+                              "attention",
+                              "danger"
+                            ],
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "text",
+                          "tone"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "label"
+                ],
+                "type": "object"
+              },
+              "maxItems": 3,
+              "type": "array"
+            },
+            "outcome": {
+              "enum": [
+                "done",
+                "cancelled"
+              ],
+              "type": "string"
+            },
+            "project": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "shortId": {
+              "anyOf": [
+                {
+                  "pattern": "^[A-Z]{1,4}-[1-9][0-9]{0,8}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "shortId",
+            "title",
+            "outcome",
+            "finishedAt",
+            "project",
+            "links",
+            "linkCount"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "stands",
+        "task"
+      ],
+      "type": "object"
+    }
+  ]
+}

@@ -837,7 +837,7 @@ export type ExternalRef = z.infer<typeof ExternalRef>;
 export const FinishTaskRequest = z.object({ cascade: z.boolean().optional(), idempotencyKey: IdempotencyKey, note: FinishNoteText.optional(), outcome: TaskOutcome });
 export type FinishTaskRequest = z.infer<typeof FinishTaskRequest>;
 
-export const FinishedTaskRow = z.object({ finishedAt: z.string().regex(new RegExp("^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$")), id: z.string().regex(new RegExp("^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), linkCount: z.number().int().min(0).max(9007199254740991), links: z.array(LinkChip).max(3), outcome: z.enum(["done", "cancelled"]), project: z.string().nullable(), shortId: z.string().regex(new RegExp("^[A-Z]{1,4}-[1-9][0-9]{0,8}$")).nullable(), title: z.string() });
+export const FinishedTaskRow = z.object({ finishedAt: z.string().regex(new RegExp("^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$")).nullable(), id: z.string().regex(new RegExp("^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), linkCount: z.number().int().min(0).max(9007199254740991), links: z.array(LinkChip).max(3), outcome: z.enum(["done", "cancelled"]), project: z.string().nullable(), shortId: z.string().regex(new RegExp("^[A-Z]{1,4}-[1-9][0-9]{0,8}$")).nullable(), title: z.string() });
 export type FinishedTaskRow = z.infer<typeof FinishedTaskRow>;
 
 export const FleetAttention = z.object({ id: z.string().regex(new RegExp("^attn_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), kind: AttentionKind });
@@ -1251,6 +1251,9 @@ export type Event = z.infer<typeof Event>;
 export const FleetAgents = z.array(FleetAgent);
 export type FleetAgents = z.infer<typeof FleetAgents>;
 
+export const ListedTask = z.discriminatedUnion("stands", [z.object({ stands: z.literal("held"), task: HeldTaskRow }), z.object({ stands: z.literal("available"), task: AvailableTaskRow }), z.object({ stands: z.literal("put_off"), task: AvailableTaskRow }), z.object({ stands: z.literal("finished"), task: FinishedTaskRow })]);
+export type ListedTask = z.infer<typeof ListedTask>;
+
 export const NeedsYouLists = z.object({ closed: z.array(NeedRow), open: z.array(NeedRow) });
 export type NeedsYouLists = z.infer<typeof NeedsYouLists>;
 
@@ -1310,6 +1313,9 @@ export type StartTextsResponse = z.infer<typeof StartTextsResponse>;
 
 export const StateSnapshot = z.object({ agents: z.array(Agent), assignments: z.array(Assignment).default([]), attention: z.array(Attention), environments: z.array(Environment), epoch: z.string(), eventId: z.number().int().min(0).max(9007199254740991), messages: z.array(Message), notices: z.array(Notice).default([]), observed: z.array(ObservedMessage).default([]), shells: z.array(Shell).default([]), tasks: z.array(Task).default([]) });
 export type StateSnapshot = z.infer<typeof StateSnapshot>;
+
+export const TaskList = z.object({ count: z.number().int().min(0).max(9007199254740991), next: z.string().nullable(), tasks: z.array(ListedTask).max(100) });
+export type TaskList = z.infer<typeof TaskList>;
 
 export const TasksView = z.object({ fields: TasksFields, lists: TasksLists });
 export type TasksView = z.infer<typeof TasksView>;

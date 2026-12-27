@@ -52,14 +52,15 @@ pub use task_verbs::set::{SetTaskRequest, WAITS_ON_MAX};
 pub use task_verbs::start::StartTaskRequest;
 pub use views::{
     ASSIGNMENTS, ASSIGNMENTS_SHOWN, AVAILABLE_SHOWN, AssignmentsArgs, AssignmentsFields,
-    AssignmentsLists, AssignmentsView, AvailableTaskRow, BRIEF_MAX_BYTES, FINISH_NOTE_MAX_BYTES,
-    FINISHED_SHOWN, FinishedTaskRow, HELD_SHOWN, HOLDERS_SHOWN, HeldTaskRow, LINKS_SHOWN, LinkChip,
-    NOTE_MAX_BYTES, OpenBelowRow, PREFIX, PROJECTS, PROJECTS_SHOWN, PUT_OFF_SHOWN, PrefixArgs,
-    PrefixFields, PrefixLists, PrefixView, ProjectRow, ProjectsArgs, ProjectsFields, ProjectsLists,
-    ProjectsView, SubtaskRow, TASK, TASK_ROWS_SHOWN, TASK_TITLE_MAX_BYTES, TASKS, TITLE_MAX_BYTES,
-    TaskArgs, TaskAssignmentRow, TaskCard, TaskHolder, TaskHolderRow, TaskLinkRow, TaskNoteRow,
-    TaskPage, TaskPageFields, TaskPageLists, TaskPastRow, TaskStands, TaskWait, TasksArgs,
-    TasksFields, TasksLists, TasksView, WAITS_SHOWN,
+    AssignmentsLists, AssignmentsView, AvailableTaskRow, BRIEF_MAX_BYTES, FIND_MAX_CHARS,
+    FINISH_NOTE_MAX_BYTES, FINISHED_SHOWN, FinishedTaskRow, HELD_SHOWN, HOLDERS_SHOWN, HeldTaskRow,
+    LINKS_SHOWN, LinkChip, ListedTask, NOTE_MAX_BYTES, OpenBelowRow, PREFIX, PROJECTS,
+    PROJECTS_SHOWN, PUT_OFF_SHOWN, PrefixArgs, PrefixFields, PrefixLists, PrefixView, ProjectRow,
+    ProjectsArgs, ProjectsFields, ProjectsLists, ProjectsView, SubtaskRow, TASK, TASK_ROWS_SHOWN,
+    TASK_TITLE_MAX_BYTES, TASKS, TASKS_PAGE, TITLE_MAX_BYTES, TaskArgs, TaskAssignmentRow,
+    TaskCard, TaskHolder, TaskHolderRow, TaskLinkRow, TaskList, TaskNoteRow, TaskPage,
+    TaskPageFields, TaskPageLists, TaskPastRow, TaskStands, TaskWait, TasksArgs, TasksFields,
+    TasksLists, TasksView, WAITS_SHOWN,
 };
 pub use whole_notebook::Notebook;
 

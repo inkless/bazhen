@@ -299,7 +299,9 @@ pub struct ViewReads<'a, 'c> {
 }
 
 impl<'a, 'c> ViewReads<'a, 'c> {
-    pub(crate) const fn new(gated: &'a Gated<'c>) -> Self {
+    /// What a layer's own route reads as its views do.
+    #[must_use]
+    pub const fn new(gated: &'a Gated<'c>) -> Self {
         Self { gated }
     }
 

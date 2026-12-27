@@ -4,7 +4,7 @@
     "parsed": {
       "fields": {
         "availableCount": 2,
-        "finishedCount": 2,
+        "finishedCount": 3,
         "heldCount": 2,
         "putOffCount": 2
       },
@@ -96,6 +96,16 @@
           }
         ],
         "finished": [
+          {
+            "finishedAt": null,
+            "id": "task_01a29b14fb637e3f8a7c9e1b3d5f7a9c",
+            "linkCount": 0,
+            "links": [],
+            "outcome": "done",
+            "project": null,
+            "shortId": null,
+            "title": "Try it once"
+          },
           {
             "finishedAt": "2026-12-22T11:40:00.000Z",
             "id": "task_01a29b14fb5f7e3f8a7c9e1b3d5f7a9c",
@@ -327,7 +337,7 @@
     "wire": {
       "fields": {
         "availableCount": 2,
-        "finishedCount": 2,
+        "finishedCount": 3,
         "heldCount": 2,
         "putOffCount": 2
       },
@@ -419,6 +429,16 @@
           }
         ],
         "finished": [
+          {
+            "finishedAt": null,
+            "id": "task_01a29b14fb637e3f8a7c9e1b3d5f7a9c",
+            "linkCount": 0,
+            "links": [],
+            "outcome": "done",
+            "project": null,
+            "shortId": null,
+            "title": "Try it once"
+          },
           {
             "finishedAt": "2026-12-22T11:40:00.000Z",
             "id": "task_01a29b14fb5f7e3f8a7c9e1b3d5f7a9c",

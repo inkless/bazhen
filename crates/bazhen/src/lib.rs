@@ -125,7 +125,7 @@ is gone, its turn failed or its limit is used up; 4 if a --reply message bounced
 timeout (60 s unless given, at least 1) runs out. --json prints the daemon's whole answer.";
 
 pub(crate) const TASKS_USAGE: &str = "usage:
-  bazhen tasks [list] [--all]
+  bazhen tasks [list] [--all | --find <words>]
   bazhen tasks show <task>
   bazhen tasks create --title <title> (--brief <text> | --brief-file <path>) [--parent <task>] [--launch claude-code|codex [--launcher <launcher>] [--dir <dir>] [--as <preset>] [--worktree | --no-worktree | --in <task> | --from <task>]]
   bazhen tasks start <task> --launch claude-code|codex [--launcher <launcher>] [--dir <dir>] [--as <preset>] [--worktree | --no-worktree | --in <task> | --from <task>]

@@ -1,0 +1,1220 @@
+[
+  {
+    "name": "example 1",
+    "wire": {
+      "tasks": [
+        {
+          "stands": "held",
+          "task": {
+            "id": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
+            "parentShortId": null,
+            "shortId": "LK-1",
+            "title": "Ship the release",
+            "holders": [
+              {
+                "agentId": "agent_01a29b14fb5f740a94032adf71c37177",
+                "preset": "lead"
+              }
+            ],
+            "holderCount": 4,
+            "heldSince": "2026-12-22T11:29:29.000Z",
+            "project": "lark",
+            "links": [
+              {
+                "name": "#431",
+                "label": {
+                  "text": "CI failing",
+                  "tone": "danger"
+                }
+              },
+              {
+                "name": "#432",
+                "label": {
+                  "text": "changes asked for",
+                  "tone": "caution"
+                }
+              },
+              {
+                "name": "#433",
+                "label": {
+                  "text": "ready to merge",
+                  "tone": "attention"
+                }
+              }
+            ],
+            "linkCount": 4
+          }
+        },
+        {
+          "stands": "held",
+          "task": {
+            "id": "task_01a29b14fb617e3f8a7c9e1b3d5f7a9c",
+            "shortId": null,
+            "title": "Write the release notes",
+            "holders": [
+              {
+                "agentId": "agent_01a29b14fb5f740a94032adf71c37177",
+                "preset": null
+              }
+            ],
+            "holderCount": 1,
+            "heldSince": "2026-12-22T11:29:29.000Z",
+            "parentTaskId": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
+            "parentShortId": "LK-1",
+            "project": null,
+            "links": [
+              {
+                "name": "#434",
+                "label": {
+                  "text": "CI running",
+                  "tone": "accent"
+                }
+              },
+              {
+                "name": "#435",
+                "label": {
+                  "text": "merged",
+                  "tone": "positive"
+                }
+              },
+              {
+                "name": "github.com/lark/lark/pull/436",
+                "label": null
+              }
+            ],
+            "linkCount": 3
+          }
+        },
+        {
+          "stands": "available",
+          "task": {
+            "id": "task_01a29b14fb5d7e3f8a7c9e1b3d5f7a9c",
+            "shortId": "LK-2",
+            "title": "Fix the build",
+            "createdBy": null,
+            "createdAt": "2026-12-22T11:29:29.000Z",
+            "project": null,
+            "waitsOn": [],
+            "waitsOnCount": 0,
+            "links": [
+              {
+                "name": "#431",
+                "label": {
+                  "text": "CI failing",
+                  "tone": "danger"
+                }
+              },
+              {
+                "name": "#432",
+                "label": {
+                  "text": "changes asked for",
+                  "tone": "caution"
+                }
+              },
+              {
+                "name": "#433",
+                "label": {
+                  "text": "ready to merge",
+                  "tone": "attention"
+                }
+              }
+            ],
+            "linkCount": 4
+          }
+        },
+        {
+          "stands": "available",
+          "task": {
+            "id": "task_01a29b14fb5e7e3f8a7c9e1b3d5f7a9c",
+            "shortId": null,
+            "title": "Test the build",
+            "createdBy": "agent_01a29b14fb5f740a94032adf71c37177",
+            "createdAt": "2026-12-22T11:29:30.000Z",
+            "project": "lark",
+            "waitsOn": [
+              {
+                "id": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
+                "shortId": "LK-1",
+                "title": "Ship the release",
+                "stands": "held"
+              },
+              {
+                "id": "task_01a29b14fb5d7d27a3f2b6b0e2b2c8a1",
+                "shortId": null,
+                "title": "Fix the build",
+                "stands": "available"
+              },
+              {
+                "id": "task_01a29b14fb627d27a3f2b6b0e2b2c8a1",
+                "shortId": "LK-3",
+                "title": "Drop the old build",
+                "stands": "put_off"
+              }
+            ],
+            "waitsOnCount": 4,
+            "links": [
+              {
+                "name": "#434",
+                "label": {
+                  "text": "CI running",
+                  "tone": "accent"
+                }
+              },
+              {
+                "name": "#435",
+                "label": {
+                  "text": "merged",
+                  "tone": "positive"
+                }
+              },
+              {
+                "name": "github.com/lark/lark/pull/436",
+                "label": null
+              }
+            ],
+            "linkCount": 3
+          }
+        },
+        {
+          "stands": "put_off",
+          "task": {
+            "id": "task_01a29b14fb627d27a3f2b6b0e2b2c8a1",
+            "shortId": "LK-3",
+            "title": "Drop the old build",
+            "createdBy": null,
+            "createdAt": "2026-12-22T11:29:28.000Z",
+            "project": "lark",
+            "waitsOn": [],
+            "waitsOnCount": 0,
+            "links": [
+              {
+                "name": "#431",
+                "label": {
+                  "text": "CI failing",
+                  "tone": "danger"
+                }
+              },
+              {
+                "name": "#432",
+                "label": {
+                  "text": "changes asked for",
+                  "tone": "caution"
+                }
+              },
+              {
+                "name": "#433",
+                "label": {
+                  "text": "ready to merge",
+                  "tone": "attention"
+                }
+              }
+            ],
+            "linkCount": 4
+          }
+        },
+        {
+          "stands": "put_off",
+          "task": {
+            "id": "task_01a29b14fb637d27a3f2b6b0e2b2c8a1",
+            "shortId": null,
+            "title": "Rename the build",
+            "createdBy": "agent_01a29b14fb5f740a94032adf71c37177",
+            "createdAt": "2026-12-22T11:29:31.000Z",
+            "project": null,
+            "waitsOn": [
+              {
+                "id": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
+                "shortId": "LK-1",
+                "title": "Ship the release",
+                "stands": "held"
+              },
+              {
+                "id": "task_01a29b14fb5d7d27a3f2b6b0e2b2c8a1",
+                "shortId": null,
+                "title": "Fix the build",
+                "stands": "available"
+              },
+              {
+                "id": "task_01a29b14fb627d27a3f2b6b0e2b2c8a1",
+                "shortId": "LK-3",
+                "title": "Drop the old build",
+                "stands": "put_off"
+              }
+            ],
+            "waitsOnCount": 3,
+            "links": [
+              {
+                "name": "#434",
+                "label": {
+                  "text": "CI running",
+                  "tone": "accent"
+                }
+              },
+              {
+                "name": "#435",
+                "label": {
+                  "text": "merged",
+                  "tone": "positive"
+                }
+              },
+              {
+                "name": "github.com/lark/lark/pull/436",
+                "label": null
+              }
+            ],
+            "linkCount": 3
+          }
+        },
+        {
+          "stands": "finished",
+          "task": {
+            "id": "task_01a29b14fb5f7e3f8a7c9e1b3d5f7a9c",
+            "shortId": "LK-4",
+            "title": "Bump the version",
+            "outcome": "done",
+            "finishedAt": "2026-12-22T11:40:00.000Z",
+            "project": "lark",
+            "links": [
+              {
+                "name": "#431",
+                "label": {
+                  "text": "CI failing",
+                  "tone": "danger"
+                }
+              },
+              {
+                "name": "#432",
+                "label": {
+                  "text": "changes asked for",
+                  "tone": "caution"
+                }
+              },
+              {
+                "name": "#433",
+                "label": {
+                  "text": "ready to merge",
+                  "tone": "attention"
+                }
+              }
+            ],
+            "linkCount": 4
+          }
+        },
+        {
+          "stands": "finished",
+          "task": {
+            "id": "task_01a29b14fb607e3f8a7c9e1b3d5f7a9c",
+            "shortId": null,
+            "title": "Try the other way",
+            "outcome": "cancelled",
+            "finishedAt": "2026-12-22T11:30:00.000Z",
+            "project": null,
+            "links": [
+              {
+                "name": "#434",
+                "label": {
+                  "text": "CI running",
+                  "tone": "accent"
+                }
+              },
+              {
+                "name": "#435",
+                "label": {
+                  "text": "merged",
+                  "tone": "positive"
+                }
+              },
+              {
+                "name": "github.com/lark/lark/pull/436",
+                "label": null
+              }
+            ],
+            "linkCount": 3
+          }
+        },
+        {
+          "stands": "finished",
+          "task": {
+            "id": "task_01a29b14fb637e3f8a7c9e1b3d5f7a9c",
+            "shortId": null,
+            "title": "Try the other way",
+            "outcome": "done",
+            "finishedAt": null,
+            "project": null,
+            "links": [
+              {
+                "name": "#434",
+                "label": {
+                  "text": "CI running",
+                  "tone": "accent"
+                }
+              },
+              {
+                "name": "#435",
+                "label": {
+                  "text": "merged",
+                  "tone": "positive"
+                }
+              },
+              {
+                "name": "github.com/lark/lark/pull/436",
+                "label": null
+              }
+            ],
+            "linkCount": 3
+          }
+        }
+      ],
+      "count": 209,
+      "next": "[3,\"2026-12-22T11:30:00.000Z\",-7,\"task_01a29b14fb607e3f8a7c9e1b3d5f7a9c\"]"
+    }
+  },
+  {
+    "name": "nobody holds",
+    "wire": {
+      "tasks": [
+        {
+          "stands": "available",
+          "task": {
+            "id": "task_01a29b14fb5d7e3f8a7c9e1b3d5f7a9c",
+            "shortId": "LK-2",
+            "title": "Fix the build",
+            "createdBy": null,
+            "createdAt": "2026-12-22T11:29:29.000Z",
+            "project": null,
+            "waitsOn": [],
+            "waitsOnCount": 0,
+            "links": [
+              {
+                "name": "#431",
+                "label": {
+                  "text": "CI failing",
+                  "tone": "danger"
+                }
+              },
+              {
+                "name": "#432",
+                "label": {
+                  "text": "changes asked for",
+                  "tone": "caution"
+                }
+              },
+              {
+                "name": "#433",
+                "label": {
+                  "text": "ready to merge",
+                  "tone": "attention"
+                }
+              }
+            ],
+            "linkCount": 4
+          }
+        },
+        {
+          "stands": "available",
+          "task": {
+            "id": "task_01a29b14fb5e7e3f8a7c9e1b3d5f7a9c",
+            "shortId": null,
+            "title": "Test the build",
+            "createdBy": "agent_01a29b14fb5f740a94032adf71c37177",
+            "createdAt": "2026-12-22T11:29:30.000Z",
+            "project": "lark",
+            "waitsOn": [
+              {
+                "id": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
+                "shortId": "LK-1",
+                "title": "Ship the release",
+                "stands": "held"
+              },
+              {
+                "id": "task_01a29b14fb5d7d27a3f2b6b0e2b2c8a1",
+                "shortId": null,
+                "title": "Fix the build",
+                "stands": "available"
+              },
+              {
+                "id": "task_01a29b14fb627d27a3f2b6b0e2b2c8a1",
+                "shortId": "LK-3",
+                "title": "Drop the old build",
+                "stands": "put_off"
+              }
+            ],
+            "waitsOnCount": 4,
+            "links": [
+              {
+                "name": "#434",
+                "label": {
+                  "text": "CI running",
+                  "tone": "accent"
+                }
+              },
+              {
+                "name": "#435",
+                "label": {
+                  "text": "merged",
+                  "tone": "positive"
+                }
+              },
+              {
+                "name": "github.com/lark/lark/pull/436",
+                "label": null
+              }
+            ],
+            "linkCount": 3
+          }
+        }
+      ],
+      "count": 2,
+      "next": null
+    }
+  },
+  {
+    "name": "put off",
+    "wire": {
+      "tasks": [
+        {
+          "stands": "put_off",
+          "task": {
+            "id": "task_01a29b14fb627d27a3f2b6b0e2b2c8a1",
+            "shortId": "LK-3",
+            "title": "Drop the old build",
+            "createdBy": null,
+            "createdAt": "2026-12-22T11:29:28.000Z",
+            "project": "lark",
+            "waitsOn": [],
+            "waitsOnCount": 0,
+            "links": [
+              {
+                "name": "#431",
+                "label": {
+                  "text": "CI failing",
+                  "tone": "danger"
+                }
+              },
+              {
+                "name": "#432",
+                "label": {
+                  "text": "changes asked for",
+                  "tone": "caution"
+                }
+              },
+              {
+                "name": "#433",
+                "label": {
+                  "text": "ready to merge",
+                  "tone": "attention"
+                }
+              }
+            ],
+            "linkCount": 4
+          }
+        },
+        {
+          "stands": "put_off",
+          "task": {
+            "id": "task_01a29b14fb637d27a3f2b6b0e2b2c8a1",
+            "shortId": null,
+            "title": "Rename the build",
+            "createdBy": "agent_01a29b14fb5f740a94032adf71c37177",
+            "createdAt": "2026-12-22T11:29:31.000Z",
+            "project": null,
+            "waitsOn": [
+              {
+                "id": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
+                "shortId": "LK-1",
+                "title": "Ship the release",
+                "stands": "held"
+              },
+              {
+                "id": "task_01a29b14fb5d7d27a3f2b6b0e2b2c8a1",
+                "shortId": null,
+                "title": "Fix the build",
+                "stands": "available"
+              },
+              {
+                "id": "task_01a29b14fb627d27a3f2b6b0e2b2c8a1",
+                "shortId": "LK-3",
+                "title": "Drop the old build",
+                "stands": "put_off"
+              }
+            ],
+            "waitsOnCount": 3,
+            "links": [
+              {
+                "name": "#434",
+                "label": {
+                  "text": "CI running",
+                  "tone": "accent"
+                }
+              },
+              {
+                "name": "#435",
+                "label": {
+                  "text": "merged",
+                  "tone": "positive"
+                }
+              },
+              {
+                "name": "github.com/lark/lark/pull/436",
+                "label": null
+              }
+            ],
+            "linkCount": 3
+          }
+        }
+      ],
+      "count": 2,
+      "next": null
+    }
+  },
+  {
+    "name": "finished",
+    "wire": {
+      "tasks": [
+        {
+          "stands": "finished",
+          "task": {
+            "id": "task_01a29b14fb5f7e3f8a7c9e1b3d5f7a9c",
+            "shortId": "LK-4",
+            "title": "Bump the version",
+            "outcome": "done",
+            "finishedAt": "2026-12-22T11:40:00.000Z",
+            "project": "lark",
+            "links": [
+              {
+                "name": "#431",
+                "label": {
+                  "text": "CI failing",
+                  "tone": "danger"
+                }
+              },
+              {
+                "name": "#432",
+                "label": {
+                  "text": "changes asked for",
+                  "tone": "caution"
+                }
+              },
+              {
+                "name": "#433",
+                "label": {
+                  "text": "ready to merge",
+                  "tone": "attention"
+                }
+              }
+            ],
+            "linkCount": 4
+          }
+        },
+        {
+          "stands": "finished",
+          "task": {
+            "id": "task_01a29b14fb607e3f8a7c9e1b3d5f7a9c",
+            "shortId": null,
+            "title": "Try the other way",
+            "outcome": "cancelled",
+            "finishedAt": "2026-12-22T11:30:00.000Z",
+            "project": null,
+            "links": [
+              {
+                "name": "#434",
+                "label": {
+                  "text": "CI running",
+                  "tone": "accent"
+                }
+              },
+              {
+                "name": "#435",
+                "label": {
+                  "text": "merged",
+                  "tone": "positive"
+                }
+              },
+              {
+                "name": "github.com/lark/lark/pull/436",
+                "label": null
+              }
+            ],
+            "linkCount": 3
+          }
+        },
+        {
+          "stands": "finished",
+          "task": {
+            "id": "task_01a29b14fb637e3f8a7c9e1b3d5f7a9c",
+            "shortId": null,
+            "title": "Try the other way",
+            "outcome": "done",
+            "finishedAt": null,
+            "project": null,
+            "links": [
+              {
+                "name": "#434",
+                "label": {
+                  "text": "CI running",
+                  "tone": "accent"
+                }
+              },
+              {
+                "name": "#435",
+                "label": {
+                  "text": "merged",
+                  "tone": "positive"
+                }
+              },
+              {
+                "name": "github.com/lark/lark/pull/436",
+                "label": null
+              }
+            ],
+            "linkCount": 3
+          }
+        }
+      ],
+      "count": 3,
+      "next": null
+    }
+  },
+  {
+    "name": "no tasks",
+    "wire": {
+      "tasks": [],
+      "count": 0,
+      "next": null
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "wire": {
+      "tasks": [
+        {
+          "stands": "held",
+          "task": {
+            "id": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
+            "parentShortId": null,
+            "shortId": "LK-1",
+            "title": "Ship the release",
+            "holders": [
+              {
+                "agentId": "agent_01a29b14fb5f740a94032adf71c37177",
+                "preset": "lead",
+                "fieldFromANewerDaemon": {
+                  "any": [1]
+                }
+              }
+            ],
+            "holderCount": 4,
+            "heldSince": "2026-12-22T11:29:29.000Z",
+            "project": "lark",
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            },
+            "links": [
+              {
+                "name": "#431",
+                "label": {
+                  "text": "CI failing",
+                  "tone": "danger",
+                  "fieldFromANewerDaemon": {
+                    "any": [1]
+                  }
+                },
+                "fieldFromANewerDaemon": {
+                  "any": [1]
+                }
+              },
+              {
+                "name": "#432",
+                "label": {
+                  "text": "changes asked for",
+                  "tone": "caution",
+                  "fieldFromANewerDaemon": {
+                    "any": [1]
+                  }
+                },
+                "fieldFromANewerDaemon": {
+                  "any": [1]
+                }
+              },
+              {
+                "name": "#437",
+                "label": {
+                  "text": "draft",
+                  "tone": "neutral",
+                  "fieldFromANewerDaemon": {
+                    "any": [1]
+                  }
+                },
+                "fieldFromANewerDaemon": {
+                  "any": [1]
+                }
+              }
+            ],
+            "linkCount": 4
+          },
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        },
+        {
+          "stands": "available",
+          "task": {
+            "id": "task_01a29b14fb5d7e3f8a7c9e1b3d5f7a9c",
+            "shortId": "LK-2",
+            "title": "Fix the build",
+            "createdBy": null,
+            "createdAt": "2026-12-22T11:29:29.000Z",
+            "project": null,
+            "waitsOn": [],
+            "waitsOnCount": 0,
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            },
+            "links": [
+              {
+                "name": "#431",
+                "label": {
+                  "text": "CI failing",
+                  "tone": "danger",
+                  "fieldFromANewerDaemon": {
+                    "any": [1]
+                  }
+                },
+                "fieldFromANewerDaemon": {
+                  "any": [1]
+                }
+              },
+              {
+                "name": "#432",
+                "label": {
+                  "text": "changes asked for",
+                  "tone": "caution",
+                  "fieldFromANewerDaemon": {
+                    "any": [1]
+                  }
+                },
+                "fieldFromANewerDaemon": {
+                  "any": [1]
+                }
+              },
+              {
+                "name": "#437",
+                "label": {
+                  "text": "draft",
+                  "tone": "neutral",
+                  "fieldFromANewerDaemon": {
+                    "any": [1]
+                  }
+                },
+                "fieldFromANewerDaemon": {
+                  "any": [1]
+                }
+              }
+            ],
+            "linkCount": 4
+          },
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        },
+        {
+          "stands": "available",
+          "task": {
+            "id": "task_01a29b14fb5e7e3f8a7c9e1b3d5f7a9c",
+            "shortId": null,
+            "title": "Test the build",
+            "createdBy": "agent_01a29b14fb5f740a94032adf71c37177",
+            "createdAt": "2026-12-22T11:29:30.000Z",
+            "project": "lark",
+            "waitsOn": [
+              {
+                "id": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
+                "shortId": "LK-1",
+                "title": "Ship the release",
+                "stands": "held",
+                "fieldFromANewerDaemon": {
+                  "any": [1]
+                }
+              },
+              {
+                "id": "task_01a29b14fb5d7d27a3f2b6b0e2b2c8a1",
+                "shortId": null,
+                "title": "Fix the build",
+                "stands": "available",
+                "fieldFromANewerDaemon": {
+                  "any": [1]
+                }
+              },
+              {
+                "id": "task_01a29b14fb627d27a3f2b6b0e2b2c8a1",
+                "shortId": "LK-3",
+                "title": "Drop the old build",
+                "stands": "put_off",
+                "fieldFromANewerDaemon": {
+                  "any": [1]
+                }
+              }
+            ],
+            "waitsOnCount": 4,
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            },
+            "links": [
+              {
+                "name": "#434",
+                "label": {
+                  "text": "CI running",
+                  "tone": "accent",
+                  "fieldFromANewerDaemon": {
+                    "any": [1]
+                  }
+                },
+                "fieldFromANewerDaemon": {
+                  "any": [1]
+                }
+              },
+              {
+                "name": "#435",
+                "label": {
+                  "text": "merged",
+                  "tone": "positive",
+                  "fieldFromANewerDaemon": {
+                    "any": [1]
+                  }
+                },
+                "fieldFromANewerDaemon": {
+                  "any": [1]
+                }
+              },
+              {
+                "name": "github.com/lark/lark/pull/436",
+                "label": null,
+                "fieldFromANewerDaemon": {
+                  "any": [1]
+                }
+              }
+            ],
+            "linkCount": 3
+          },
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        },
+        {
+          "stands": "put_off",
+          "task": {
+            "id": "task_01a29b14fb627d27a3f2b6b0e2b2c8a1",
+            "shortId": "LK-3",
+            "title": "Drop the old build",
+            "createdBy": null,
+            "createdAt": "2026-12-22T11:29:28.000Z",
+            "project": "lark",
+            "waitsOn": [],
+            "waitsOnCount": 0,
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            },
+            "links": [
+              {
+                "name": "#431",
+                "label": {
+                  "text": "CI failing",
+                  "tone": "danger",
+                  "fieldFromANewerDaemon": {
+                    "any": [1]
+                  }
+                },
+                "fieldFromANewerDaemon": {
+                  "any": [1]
+                }
+              },
+              {
+                "name": "#432",
+                "label": {
+                  "text": "changes asked for",
+                  "tone": "caution",
+                  "fieldFromANewerDaemon": {
+                    "any": [1]
+                  }
+                },
+                "fieldFromANewerDaemon": {
+                  "any": [1]
+                }
+              },
+              {
+                "name": "#437",
+                "label": {
+                  "text": "draft",
+                  "tone": "neutral",
+                  "fieldFromANewerDaemon": {
+                    "any": [1]
+                  }
+                },
+                "fieldFromANewerDaemon": {
+                  "any": [1]
+                }
+              }
+            ],
+            "linkCount": 4
+          },
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        },
+        {
+          "stands": "put_off",
+          "task": {
+            "id": "task_01a29b14fb637d27a3f2b6b0e2b2c8a1",
+            "shortId": null,
+            "title": "Rename the build",
+            "createdBy": "agent_01a29b14fb5f740a94032adf71c37177",
+            "createdAt": "2026-12-22T11:29:31.000Z",
+            "project": null,
+            "waitsOn": [
+              {
+                "id": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
+                "shortId": "LK-1",
+                "title": "Ship the release",
+                "stands": "held",
+                "fieldFromANewerDaemon": {
+                  "any": [1]
+                }
+              },
+              {
+                "id": "task_01a29b14fb5d7d27a3f2b6b0e2b2c8a1",
+                "shortId": null,
+                "title": "Fix the build",
+                "stands": "available",
+                "fieldFromANewerDaemon": {
+                  "any": [1]
+                }
+              },
+              {
+                "id": "task_01a29b14fb627d27a3f2b6b0e2b2c8a1",
+                "shortId": "LK-3",
+                "title": "Drop the old build",
+                "stands": "put_off",
+                "fieldFromANewerDaemon": {
+                  "any": [1]
+                }
+              }
+            ],
+            "waitsOnCount": 3,
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            },
+            "links": [
+              {
+                "name": "#434",
+                "label": {
+                  "text": "CI running",
+                  "tone": "accent",
+                  "fieldFromANewerDaemon": {
+                    "any": [1]
+                  }
+                },
+                "fieldFromANewerDaemon": {
+                  "any": [1]
+                }
+              },
+              {
+                "name": "#435",
+                "label": {
+                  "text": "merged",
+                  "tone": "positive",
+                  "fieldFromANewerDaemon": {
+                    "any": [1]
+                  }
+                },
+                "fieldFromANewerDaemon": {
+                  "any": [1]
+                }
+              },
+              {
+                "name": "github.com/lark/lark/pull/436",
+                "label": null,
+                "fieldFromANewerDaemon": {
+                  "any": [1]
+                }
+              }
+            ],
+            "linkCount": 3
+          },
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        },
+        {
+          "stands": "finished",
+          "task": {
+            "id": "task_01a29b14fb5f7e3f8a7c9e1b3d5f7a9c",
+            "shortId": "LK-4",
+            "title": "Bump the version",
+            "outcome": "done",
+            "finishedAt": "2026-12-22T11:40:00.000Z",
+            "project": "lark",
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            },
+            "links": [
+              {
+                "name": "#431",
+                "label": {
+                  "text": "CI failing",
+                  "tone": "danger",
+                  "fieldFromANewerDaemon": {
+                    "any": [1]
+                  }
+                },
+                "fieldFromANewerDaemon": {
+                  "any": [1]
+                }
+              },
+              {
+                "name": "#432",
+                "label": {
+                  "text": "changes asked for",
+                  "tone": "caution",
+                  "fieldFromANewerDaemon": {
+                    "any": [1]
+                  }
+                },
+                "fieldFromANewerDaemon": {
+                  "any": [1]
+                }
+              },
+              {
+                "name": "#437",
+                "label": {
+                  "text": "draft",
+                  "tone": "neutral",
+                  "fieldFromANewerDaemon": {
+                    "any": [1]
+                  }
+                },
+                "fieldFromANewerDaemon": {
+                  "any": [1]
+                }
+              }
+            ],
+            "linkCount": 4
+          },
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        },
+        {
+          "stands": "finished",
+          "task": {
+            "id": "task_01a29b14fb607e3f8a7c9e1b3d5f7a9c",
+            "shortId": null,
+            "title": "Try the other way",
+            "outcome": "cancelled",
+            "finishedAt": "2026-12-22T11:30:00.000Z",
+            "project": null,
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            },
+            "links": [
+              {
+                "name": "#434",
+                "label": {
+                  "text": "CI running",
+                  "tone": "accent",
+                  "fieldFromANewerDaemon": {
+                    "any": [1]
+                  }
+                },
+                "fieldFromANewerDaemon": {
+                  "any": [1]
+                }
+              },
+              {
+                "name": "#435",
+                "label": {
+                  "text": "merged",
+                  "tone": "positive",
+                  "fieldFromANewerDaemon": {
+                    "any": [1]
+                  }
+                },
+                "fieldFromANewerDaemon": {
+                  "any": [1]
+                }
+              },
+              {
+                "name": "github.com/lark/lark/pull/436",
+                "label": null,
+                "fieldFromANewerDaemon": {
+                  "any": [1]
+                }
+              }
+            ],
+            "linkCount": 3
+          },
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        },
+        {
+          "stands": "finished",
+          "task": {
+            "id": "task_01a29b14fb637e3f8a7c9e1b3d5f7a9c",
+            "shortId": null,
+            "title": "Try the other way",
+            "outcome": "done",
+            "finishedAt": null,
+            "project": null,
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            },
+            "links": [
+              {
+                "name": "#434",
+                "label": {
+                  "text": "CI running",
+                  "tone": "accent",
+                  "fieldFromANewerDaemon": {
+                    "any": [1]
+                  }
+                },
+                "fieldFromANewerDaemon": {
+                  "any": [1]
+                }
+              },
+              {
+                "name": "#435",
+                "label": {
+                  "text": "merged",
+                  "tone": "positive",
+                  "fieldFromANewerDaemon": {
+                    "any": [1]
+                  }
+                },
+                "fieldFromANewerDaemon": {
+                  "any": [1]
+                }
+              },
+              {
+                "name": "github.com/lark/lark/pull/436",
+                "label": null,
+                "fieldFromANewerDaemon": {
+                  "any": [1]
+                }
+              }
+            ],
+            "linkCount": 3
+          },
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        }
+      ],
+      "count": 209,
+      "next": "[3,\"2026-12-22T11:30:00.000Z\",-7,\"task_01a29b14fb607e3f8a7c9e1b3d5f7a9c\"]",
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  }
+]
