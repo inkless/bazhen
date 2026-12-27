@@ -100,7 +100,9 @@ presets lists. send --wait exits 0 once the agent has the message in a prompt (a
 still get it again), 4 if it bounced, and 5 if it is still on its way when the timeout (60 s
 unless given) runs out. send --reply, from inside an agent, waits instead for the agent's reply,
 and prints who replied and the reply's id; the reply arrives as mail. An agent may send to itself,
-as a note for later, but not with --wait or --reply.
+as a note for later, but not with --wait or --reply. To be woken at a later time, it leaves
+sleep 7200; bazhen agents send <its id> \"check the build\" running in the background and ends its turn.
+A message sent with a tool of the harness's own, not with send, is one no wait here sees.
 <launcher> is a name config.toml gives a command of yours that starts a harness; every start of
 the agent goes through it.
 launch starts in --dir, else where it runs, in the project --project names, else in the one whose
@@ -114,8 +116,10 @@ lists, newest first, with the agent that holds each; the original is left as it 
 shells; --force records closed an agent whose terminal's server can't be shown gone, though it
 may still run. An agent may close any agent, with neither option. restart stops a running agent and
 starts it again on its conversation: text typed in its prompt and not sent is lost, and one at work,
-or that may be, is refused without --confirm-busy. relaunch --fresh starts a new
-harness session when the old one can't resume.
+or that may be, is refused without --confirm-busy. respawn has an agent that exited go on in its own
+conversation, and relaunch one that is lost, with --fresh in a new one when the old one can't resume.
+An agent that hangs, as bazhen terminals screen <agent> shows, is ended with signal TERM, then
+respawned.
 launch, respawn, restart and relaunch wait up to 60 s for the harness to start, and exit 5 if the agent is
 starting still, or may yet start; --json then prints launch's answer so far, or the agent as the
 daemon's state holds it.
@@ -123,13 +127,15 @@ wait exits 0 once the agent is in <state>, closed or failed for ended, running f
 harness is up), or idle: its harness ended a turn after every message sent to it arrived. It
 exits 1, saying why, if the agent ended otherwise, or can't get there by itself, as when its program
 is gone, its turn failed or its limit is used up; 4 if a --reply message bounced; and 5 if the
-timeout (60 s unless given, at least 1) runs out. --json prints the daemon's whole answer.";
+timeout (60 s unless given, at least 1) runs out. --json prints the daemon's whole answer. An agent
+runs a wait in the background and acts when it exits. Codex isn't woken by that: there, run it outside
+the sandbox, with ; bazhen agents send <its id> \"<what it waited for>\" after it.";
 
 pub(crate) const TASKS_USAGE: &str = "usage:
   bazhen tasks [list] [--all | --find <words>]
   bazhen tasks show <task>
-  bazhen tasks create --title <title> (--brief <text> | --brief-file <path>) [--parent <task>] [--launch claude-code|codex [--launcher <launcher>] [--dir <dir>] [--as <preset>] [--worktree | --no-worktree | --in <task> | --from <task>]]
-  bazhen tasks start <task> --launch claude-code|codex [--launcher <launcher>] [--dir <dir>] [--as <preset>] [--worktree | --no-worktree | --in <task> | --from <task>]
+  bazhen tasks create --title <title> (--brief <text> | --brief-file <path>) [--parent <task>] [--launch claude-code|codex|opencode [--launcher <launcher>] [--dir <dir>] [--as <preset>] [--worktree | --no-worktree | --in <task> | --from <task>]]
+  bazhen tasks start <task> --launch claude-code|codex|opencode [--launcher <launcher>] [--dir <dir>] [--as <preset>] [--worktree | --no-worktree | --in <task> | --from <task>]
   bazhen tasks done [<task>] [--note <text>] [--cascade]
   bazhen tasks cancel <task> [--note <text>] [--cascade]
   bazhen tasks reopen <task> [--note <text>]
@@ -140,8 +146,9 @@ pub(crate) const TASKS_USAGE: &str = "usage:
   bazhen tasks note [<task>] <text>
   bazhen tasks wait <task> done [--timeout <seconds>] [--json]
 You and any agent may do each of these to any task. <preset> is one of the presets bazhen presets lists.
-start launches a new agent for an open task nobody is on, and create --launch does so for the task
-it makes. Bazhen names the agent by the task's short id, as LK-214, and it works on that task alone.
+show prints a task in full, with its folder and its parts. create --parent makes the task a part of
+<task>. start launches a new agent for an open task nobody is on, and create --launch does so for
+the task it makes. Bazhen names the agent by the task's short id, as LK-214, and it works on that task alone.
 In a git repository it gets a worktree of its own, ~/.bazhen/worktrees/LK-214/<repository>, on a new
 branch LK-214 from the repository's main branch, and what start prints says so. The task's next
 agent goes on in it. bazhen projects worktrees turns that off for a project; --worktree and
@@ -150,16 +157,18 @@ review it; --from starts a new worktree from what another task's has committed. 
 directory, else it is where the command runs; an agent's starts in that agent's own unless --dir
 names another. --launcher starts it through a command config.toml names. Both wait for the harness
 to start, as agents launch, and exit 5 if the launch is under way still. done finishes the task,
-whoever gives it. reopen opens a done or cancelled task again, with the note as what to change, and
-gives it back to its agent if that one is still there and on no other task, else leaves nobody on
-it. set says what the task waits for, in place of what was said before, and with --later puts it off
-until --now or until an agent is given it; it holds nothing back. link puts an address on the task,
-such as a pull request's, with a name and labels people see beside it, all its labels in place of
-those before; Bazhen tells no one of them. <tone> is neutral, accent, positive, caution, attention
-or danger. links is for whoever writes the script that keeps the labels up to date: example prints
-one for GitHub, and check reads what a script printed on stdin, says why each line that can't be
-used can't be, and exits 1 if there is one. It looks only at an id's form, not at whether a link has
-it.
+for every agent on it, whoever gives it. The agent on the task it is part of is told, else the one
+that made it; the human isn't. Its open parts stay open, and so do a cancelled task's, unless
+--cascade cancels them. note says in a line how the task stands, which people see beside its agent.
+reopen opens a done or cancelled task again, with the note as what to change, and gives it back to
+its agent if that one is still there and on no other task, else leaves nobody on it. set says what
+the task waits for, in place of what was said before, and with --later puts it off until --now or
+until an agent is given it; it holds nothing back. link puts an address on the task, such as a pull
+request's, with a name and labels people see beside it, all its labels in place of those before;
+Bazhen tells no one of them. <tone> is neutral, accent, positive, caution, attention or danger.
+links is for whoever writes the script that keeps the labels up to date: example prints one for
+GitHub, and check reads what a script printed on stdin, says why each line that can't be used can't
+be, and exits 1 if there is one. It looks only at an id's form, not at whether a link has it.
 wait exits 0 once the task is done, 1 if it is cancelled, or open with the last agent on it closed
 or failed to start, and 5 if the timeout runs out, as agents wait.";
 
@@ -222,6 +231,10 @@ tries again until it is back.";
 const DAEMON_USAGE: &str =
     "usage: bazhen <start|stop|status|doctor|env refresh> [--home <dir>] [--port <port>]";
 
+const HELP_USAGE: &str = "usage: bazhen [<command>] --help
+--help runs nothing: it prints all of this, or with a command only the part that command is in, as
+bazhen agents send --help prints that of bazhen agents.";
+
 const APPROVER_USAGE: &str = "usage: bazhen approver off";
 
 const CONFIG_USAGE: &str = "usage: bazhen config <check | apply> [--home <dir>]
@@ -247,6 +260,7 @@ agent's screen, never a shell's.";
 /// The usage of every verb.
 pub(crate) fn usage() -> String {
     [
+        HELP_USAGE,
         DAEMON_USAGE,
         CONFIG_USAGE,
         DEVICES_USAGE,
@@ -282,6 +296,19 @@ const NAMESPACES: [(&str, &str); 13] = [
     ("env", DAEMON_USAGE),
     ("config", CONFIG_USAGE),
 ];
+
+/// What `--help` prints for the command `p` names: the part of the usage that command is in, all of
+/// it for none, and nothing for a word that starts no command.
+fn help(p: &args::Parsed) -> Option<String> {
+    let text = match p.word(0) {
+        None => return Some(usage()),
+        Some("start" | "stop" | "status" | "doctor") => DAEMON_USAGE,
+        Some("mcp") => mcp::MCP_USAGE,
+        Some("opencode") => opencode::OPENCODE_USAGE,
+        Some(namespace) => NAMESPACES.iter().find(|(name, _)| *name == namespace)?.1,
+    };
+    Some(text.to_owned())
+}
 
 /// The code a command runs on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -446,6 +473,12 @@ fn run(args: Vec<OsString>, out: &mut Out) -> Exit {
             return Exit::Usage;
         }
     };
+    if p.has("help")
+        && let Some(text) = help(&p)
+    {
+        out.line(&text);
+        return Exit::Done;
+    }
     let Some((handler, namespace)) = route(&p) else {
         out.err(&unknown(&p));
         return Exit::Usage;
