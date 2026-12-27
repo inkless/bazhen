@@ -19,6 +19,7 @@ on:
 # waiting GitHub keeps only the newest, so merges close together don't queue a whole run each: a
 # commit in between gets no verdict, and a red run may come from any merge since the last run. The
 # event is in the group, so a merge never drops a waiting nightly or a run started by hand.
+# "Re-run failed jobs" on an older run of main joins the group too, and drops the run waiting there.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
