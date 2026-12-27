@@ -1,4 +1,5 @@
 import type { IParser } from "@xterm/xterm";
+import { type PendingCopy, copiesFromPress, openCopy } from "./pending-copy.ts";
 
 /** The most bytes of text taken from one write: ten times the most Codex sends, and still quick to decode. */
 export const MOST_COPIED_BYTES = 1_000_000;
@@ -9,7 +10,8 @@ const BEGINNING = 60;
 /** A copy that didn't reach the clipboard: its text, and whether a press of Copy may still do it. */
 export type Uncopied = { readonly text: string; readonly canCopy: boolean } | "too long";
 
-export type Copy = (text: string) => Promise<void>;
+/** Puts a text in the device's clipboard, or one still to come, which it asks the browser for at once. */
+export type Copy = (text: string | Promise<string>) => Promise<void>;
 
 /**
  * The text of an OSC 52 write to the clipboard, or null where `data` is none: a question, a write
@@ -47,6 +49,8 @@ interface Writes {
 interface Page {
   /** Whether a write read now may be this person's: the view drives, has focus, and is live. */
   readonly mayTake: () => boolean;
+  /** Whether the program has the mouse, so that a drag is its own to copy from. */
+  readonly hasMouse: () => boolean;
   /** Puts a text in the device's clipboard; null where the page has none. */
   readonly copy: () => Copy | null;
   /** Says what copy didn't reach the clipboard, or that there is none to say any more. */
@@ -60,12 +64,17 @@ interface Page {
 export function takeWrites(
   host: HTMLElement,
   parser: Pick<IParser, "registerOscHandler">,
-  { mayTake, copy, uncopied }: Page,
+  { mayTake, hasMouse, copy, uncopied }: Page,
 ): Writes {
   let pressed = false;
   /** Counts presses and writes, so that a refusal that comes after the next is dropped. */
   let turn = 0;
   let told: Uncopied | null = null;
+  let pending: PendingCopy | null = null;
+  const dropPending = () => {
+    pending?.drop();
+    pending = null;
+  };
   const tell = (now: Uncopied | null) => {
     if (now === null && told === null) return;
     told = now;
@@ -73,14 +82,18 @@ export function takeWrites(
   };
   const take = (text: string) => {
     const mine = ++turn;
+    const refused = () => {
+      if (mine === turn) tell({ text, canCopy: true });
+    };
+    const given = pending?.give(text) ?? null;
+    if (given !== null) return void given.catch(refused);
+    dropPending();
     const put = copy();
     if (put === null) return tell({ text, canCopy: false });
     // The desktop app would let a write through long after any press.
     if (!(navigator.userActivation?.isActive ?? true)) return tell({ text, canCopy: true });
     tell(null);
-    put(text).catch(() => {
-      if (mine === turn) tell({ text, canCopy: true });
-    });
+    put(text).catch(refused);
   };
   parser.registerOscHandler(52, (data) => {
     if (!pressed || !mayTake()) return true;
@@ -89,6 +102,7 @@ export function takeWrites(
     pressed = false;
     if (written === "too long") {
       turn += 1;
+      dropPending();
       tell(written);
     } else take(written.text);
     return true;
@@ -99,14 +113,25 @@ export function takeWrites(
   const press = () => {
     pressed = true;
     turn += 1;
+    dropPending();
     tell(null);
   };
   host.addEventListener("keydown", press, on);
-  host.addEventListener("pointerdown", press, on);
+  host.addEventListener(
+    "pointerdown",
+    ({ pointerType }) => {
+      press();
+      if (pointerType !== "mouse" || !hasMouse() || !copiesFromPress(navigator.vendor)) return;
+      const put = copy();
+      if (put !== null) pending = openCopy(put);
+    },
+    on,
+  );
   host.addEventListener(
     "focusout",
     () => {
       pressed = false;
+      dropPending();
     },
     on,
   );
@@ -121,6 +146,9 @@ export function takeWrites(
         () => mine === turn && tell({ text, canCopy: false }),
       );
     },
-    release: () => listening.abort(),
+    release() {
+      listening.abort();
+      dropPending();
+    },
   };
 }

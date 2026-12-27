@@ -11,6 +11,7 @@ function page(shown?: unknown): Window & typeof globalThis {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   Reflect.deleteProperty(window, "Notification");
 });
 
@@ -114,6 +115,32 @@ describe("browserHost", () => {
       full.capabilities.has("notify"),
       bare.notifyPermission(),
     ]).toEqual([["badge", "copy", "download", "openExternal"], true, "unsupported"]);
+  });
+
+  it("copies a text, or one still to come, which it asks the browser for at once", async () => {
+    const win = page();
+    const asked: unknown[] = [];
+    vi.stubGlobal(
+      "ClipboardItem",
+      class {
+        readonly of: unknown;
+        constructor(of: unknown) {
+          this.of = of;
+        }
+      },
+    );
+    vi.spyOn(win.navigator.clipboard, "writeText").mockImplementation(
+      async (text) => void asked.push(text),
+    );
+    vi.spyOn(win.navigator.clipboard, "write").mockImplementation(
+      async (items) => void asked.push(...items),
+    );
+    const host = browserHost(win);
+    const coming = Promise.resolve("later");
+    const copies = [host.copy("now"), host.copy(coming)];
+    const atOnce = [...asked];
+    await Promise.all(copies);
+    expect(atOnce).toEqual(["now", { of: { "text/plain": coming } }]);
   });
 
   it("tells each time the page comes in sight, not as it leaves it, until stopped", () => {

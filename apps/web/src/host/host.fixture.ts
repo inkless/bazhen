@@ -18,7 +18,7 @@ export function fakeHost(
 ) {
   const notified: Notified[] = [];
   const badges: number[] = [];
-  const copied: string[] = [];
+  const copied: (string | Promise<string>)[] = [];
   const stored = new Map<string, string>();
   const page = { shown: true, permission, asked: 0 };
   const onShown = new Set<() => void>();

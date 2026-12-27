@@ -1,5 +1,6 @@
 import { createContext, use } from "react";
 import type { StreamEnv } from "../client/terminal-stream.ts";
+import type { Copy } from "./clipboard-write.ts";
 import { DEFAULT_KEY_MAP, type KeyMap, NO_CHANGES } from "./keymap.ts";
 import { BUILT_IN } from "./settings.ts";
 
@@ -19,7 +20,7 @@ export const DeviceKeysContext = createContext(NO_CHANGES);
 export const KeyMapContext = createContext<KeyMap>(DEFAULT_KEY_MAP);
 
 /** Copies a text to the device's clipboard; null where the page has none. */
-export const CopyContext = createContext<((text: string) => Promise<void>) | null>(null);
+export const CopyContext = createContext<Copy | null>(null);
 
 export function useStreams(): StreamEnv {
   const env = use(StreamsContext);
