@@ -311,6 +311,8 @@ pub(crate) struct Shells {
     foreground_fault: Mutex<Option<String>>,
     /// Which terminals need a restart, as last read.
     restarts: crate::restarts::Restarts,
+    /// What has the views show a new theme, which no event tells of.
+    nudge: crate::views::Nudge,
     /// The lines restarts are to type back, each until its new shell's first prompt.
     retypes: PendingRetypes,
     /// What handles the shells' reports, each to its end.
@@ -348,7 +350,6 @@ struct Opening {
     cwd: String,
     /// The agent it closes with.
     linked_agent_id: Option<AgentId>,
-    theme: Option<TuiTheme>,
     cols: Option<u16>,
     rows: Option<u16>,
     restart_of: Option<TerminalId>,
@@ -364,7 +365,6 @@ impl std::fmt::Debug for Opening {
         f.debug_struct("Opening")
             .field("cwd", &self.cwd)
             .field("linked_agent_id", &self.linked_agent_id)
-            .field("theme", &self.theme)
             .field("cols", &self.cols)
             .field("rows", &self.rows)
             .field("restart_of", &self.restart_of)
@@ -574,6 +574,7 @@ impl Shells {
             unended: Mutex::new(HashSet::new()),
             foreground_fault: Mutex::new(None),
             restarts: crate::restarts::Restarts::default(),
+            nudge: crate::views::Nudge::default(),
             keeper: self::reports::Keeper::default(),
             unreconciled: Mutex::new(reconcile::Unreconciled::default()),
             strays: Mutex::new(strays::Strays::default()),
@@ -635,10 +636,12 @@ impl Shells {
         self.deps.integration.is_some()
     }
 
-    /// The same shells, nudging `nudge` as a read proves a holder to end or proves one no more.
+    /// The same shells, nudging `nudge` as the theme changes, and as a read proves a holder to end
+    /// or proves one no more.
     pub(crate) fn nudging(self, nudge: crate::views::Nudge) -> Self {
         Self {
-            restarts: crate::restarts::Restarts::nudging(nudge),
+            restarts: crate::restarts::Restarts::nudging(nudge.clone()),
+            nudge,
             ..self
         }
     }
@@ -786,7 +789,6 @@ impl Shells {
         let opening = Opening {
             cwd,
             linked_agent_id,
-            theme: req.theme,
             cols: req.cols,
             rows: req.rows,
             restart_of: None,
@@ -844,10 +846,9 @@ impl Shells {
     ) -> Result<ShellCommandResponse, ShellError> {
         let budget = Arc::clone(&self.deps.budget);
         let (key, request) = (key.to_owned(), request.to_owned());
-        let (cwd, linked_agent_id, theme, restart_of) = (
+        let (cwd, linked_agent_id, restart_of) = (
             opening.cwd.clone(),
             opening.linked_agent_id.clone(),
-            opening.theme,
             opening.restart_of.clone(),
         );
         let (cols, rows) = (opening.cols, opening.rows);
@@ -874,7 +875,7 @@ impl Shells {
                     environment_id: w.local_environment()?,
                     cwd,
                     linked_agent_id,
-                    theme,
+                    theme: Some(reads.themed()?.look),
                     restart_of,
                     runtime: Some(RUNTIME.to_owned()),
                 };
@@ -908,9 +909,9 @@ impl Shells {
         let _turn = self.deps.turns.take(terminal.as_str()).await;
         // A close can take the turn first, once the record is seen: nothing is started for the
         // shell it ends, which nothing would then close.
-        if !self.still_opening(&terminal).await? {
+        let Some(found) = self.still_opening(&terminal).await? else {
             return Ok(opened);
-        }
+        };
         // Held before the shell starts, which may reach its prompt before its start answers here.
         if let Some(line) = opening.retype.clone() {
             self.retypes.hold(terminal.as_str(), line);
@@ -918,6 +919,7 @@ impl Shells {
         let spec = self.spec(
             &terminal,
             opening,
+            found.theme,
             reporting.map(|reporting| reporting.token),
         );
         match self.deps.terminals.create(spec).await {
@@ -945,24 +947,21 @@ impl Shells {
         }
     }
 
-    /// Whether the shell `terminal`, recorded opening and in its turn, is still to be started. A
+    /// The shell `terminal`, recorded opening and in its turn, while it is still to be started. A
     /// close that took its turn first ended it, or left it closing unable to prove nothing
     /// started: nothing did, so it is recorded closed here.
-    async fn still_opening(&self, terminal: &TerminalId) -> Result<bool, ShellError> {
-        match self
-            .shell(terminal.as_str())
-            .await?
-            .map(|found| found.state)
-        {
-            Some(TerminalState::Creating) => Ok(true),
+    async fn still_opening(&self, terminal: &TerminalId) -> Result<Option<ShellRow>, ShellError> {
+        let found = self.shell(terminal.as_str()).await?;
+        match found.as_ref().map(|found| found.state) {
+            Some(TerminalState::Creating) => Ok(found),
             Some(TerminalState::Closing) => {
                 let closed = TerminalChange::Closed(TerminalClosed {
                     reason: TerminalClosedReason::User,
                 });
                 self.record(terminal, Actor::User, closed).await?;
-                Ok(false)
+                Ok(None)
             }
-            _ => Ok(false),
+            _ => Ok(None),
         }
     }
 
@@ -1002,9 +1001,16 @@ impl Shells {
         })
     }
 
-    /// The user's shell as a login shell, told its terminal and the daemon's socket, the paired
-    /// device that opened it, and, with `token`, what its integration reports with and where.
-    fn spec(&self, terminal: &TerminalId, opening: Opening, token: Option<String>) -> NewTerminal {
+    /// The user's shell as a login shell drawn in `theme`, told its terminal and the daemon's
+    /// socket, the paired device that opened it, and, with `token`, what its integration reports
+    /// with and where.
+    fn spec(
+        &self,
+        terminal: &TerminalId,
+        opening: Opening,
+        theme: Option<TuiTheme>,
+        token: Option<String>,
+    ) -> NewTerminal {
         let mut env = BTreeMap::from([
             (
                 "BAZHEN_TERMINAL_ID".to_owned(),
@@ -1031,7 +1037,7 @@ impl Shells {
             argv: vec![self.deps.shell.clone(), "-l".to_owned(), "-i".to_owned()],
             cwd: opening.cwd,
             env,
-            theme: opening.theme,
+            theme,
             cols: opening.cols,
             rows: opening.rows,
             generation: 0,
@@ -1333,7 +1339,6 @@ impl Shells {
         let opening = Opening {
             cwd: self.restart_cwd(&found)?,
             linked_agent_id,
-            theme: req.theme.or(found.theme),
             cols,
             rows,
             restart_of: Some(found.id.clone()),
@@ -1781,7 +1786,6 @@ pub(crate) mod tests {
             idempotency_key: key.to_owned(),
             linked_agent_id: None,
             cwd: None,
-            theme: None,
             cols: None,
             rows: None,
         }
@@ -1809,7 +1813,6 @@ pub(crate) mod tests {
         RestartShellRequest {
             idempotency_key: key.to_owned(),
             generation: 0,
-            theme: None,
             retype: None,
         }
     }
@@ -1884,13 +1887,17 @@ pub(crate) mod tests {
             reader.reads().snapshot(&view).unwrap().shells
         }
 
+        /// Has shells opened from now on look as `look`, and none that runs.
+        pub(crate) async fn looks(&self, look: TuiTheme) {
+            let looks = self.shells.write(move |w| Ok(w.use_page_look(look)?));
+            looks.await.unwrap();
+        }
+
         /// A shell opened in `theme` whose holder has gone, as reconciliation records it.
         pub(crate) async fn lost(&self, theme: TuiTheme) -> String {
-            let req = OpenShellRequest {
-                theme: Some(theme),
-                ..opening("lost")
-            };
-            let id = self.shells.open(&req, None).await.unwrap().terminal_id;
+            self.looks(theme).await;
+            let id = self.shells.open(&opening("lost"), None).await;
+            let id = id.unwrap().terminal_id;
             self.fake.set(|state| {
                 state.running.remove(id.as_str());
             });
@@ -2058,7 +2065,6 @@ pub(crate) mod tests {
         let opening = |retype: Option<&str>| Opening {
             cwd: "/home/me/project".to_owned(),
             linked_agent_id: None,
-            theme: None,
             cols: None,
             rows: None,
             restart_of: None,
@@ -2082,11 +2088,9 @@ pub(crate) mod tests {
     fn runs_the_users_shell_as_a_login_shell_in_their_home_told_its_terminal_but_no_agent() {
         let h = setup(100);
         runtime().block_on(async {
-            let req = OpenShellRequest {
-                theme: Some(TuiTheme::Light),
-                ..opening("o")
-            };
-            let id = h.shells.open(&req, None).await.unwrap().terminal_id;
+            h.looks(TuiTheme::Light).await;
+            let opened = h.shells.open(&opening("o"), None).await;
+            let id = opened.unwrap().terminal_id;
             let spec = h.fake.spec_of(id.as_str());
             assert_eq!(
                 (spec.argv, spec.cwd, spec.kind, spec.theme),
@@ -3278,10 +3282,11 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn restarts_as_a_new_standalone_shell_in_its_directory_and_in_its_theme() {
+    fn restarts_as_a_new_standalone_shell_in_its_directory_and_in_the_look_of_now() {
         let h = setup(100);
         runtime().block_on(async {
-            let lost = h.lost(TuiTheme::Light).await;
+            let lost = h.lost(TuiTheme::Dark).await;
+            h.looks(TuiTheme::Light).await;
             let restarted = h
                 .shells
                 .restart(&lost, &restarting("r"), None)

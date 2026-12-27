@@ -1,65 +1,98 @@
-//! The theme the user chose, on the shells that are running: each one's holder answers its
-//! programs in it, then the store records it, which has every page showing the shell repaint.
+//! The one theme, on the shells that are running: what the human chose, or the look of the page
+//! they are using, is recorded, then each shell's holder answers its programs in it and the store
+//! records it, which has every page showing the shell repaint.
 
 use bazhen_protocol::events::TerminalThemeChanged;
 use bazhen_protocol::ids::TerminalId;
-use bazhen_protocol::shells::{ShellsThemeRequest, ShellsThemeResponse, TerminalState, TuiTheme};
-use bazhen_store::{Actor, TerminalChange};
+use bazhen_protocol::shells::{TerminalState, TuiTheme};
+use bazhen_protocol::theme::{ChooseThemeRequest, PageLookRequest, ThemeResponse};
+use bazhen_store::{Actor, TerminalChange, Themed, Writer as StoreWriter};
 use futures_util::future::try_join_all;
 
 use super::{ShellError, Shells, asked, recorded};
 
-/// The turn a choice of theme takes, which no terminal's or agent's id is.
-const CHOICE: &str = "the shells' theme";
+/// The turn a change of the theme takes, which no terminal's or agent's id is.
+const THEME: &str = "the theme";
 
 impl Shells {
-    /// Draws every running shell in the theme chosen, and says which kept their old one. Choices
-    /// are made one at a time, in the order they came, so the last one is what every shell ends
-    /// in; one repeated under its key changes nothing.
-    pub(crate) async fn draw_in(
+    /// Holds every page and terminal to the theme chosen, and says which shells kept their old look.
+    pub(crate) async fn choose_theme(
         &self,
-        req: &ShellsThemeRequest,
-    ) -> Result<ShellsThemeResponse, ShellError> {
-        let request = asked("theme", None, req)?;
-        let _turn = self.deps.turns.take(CHOICE).await;
-        let (key, first) = (req.idempotency_key.clone(), request.clone());
-        let prior = self.write(move |w| Ok(w.replay(&key, &first)?)).await?;
-        if let Some(prior) = prior {
-            return Ok(prior);
-        }
-        let shells = self
-            .deps
-            .store
-            .run(|store| store.reads().recoverable_shells())
-            .await??;
-        let kept = try_join_all(shells.iter().map(|shell| self.draw(&shell.id, req.theme)));
+        req: &ChooseThemeRequest,
+    ) -> Result<ThemeResponse, ShellError> {
+        let (request, theme) = (asked("theme", None, req)?, req.theme);
+        let change = move |w: &StoreWriter<'_>| w.choose_theme(theme);
+        self.draw_in(&req.idempotency_key, &request, change).await
+    }
+
+    /// Has the shells look as the page in use does, unless a light or dark is chosen, and says
+    /// which kept their old look.
+    pub(crate) async fn use_page_look(
+        &self,
+        req: &PageLookRequest,
+    ) -> Result<ThemeResponse, ShellError> {
+        let (request, look) = (asked("look", None, req)?, req.look);
+        let change = move |w: &StoreWriter<'_>| w.use_page_look(look);
+        self.draw_in(&req.idempotency_key, &request, change).await
+    }
+
+    /// Records `change`, then draws every shell in the look it left. Changes are made one at a time,
+    /// in the order they came, so the last one is what every shell ends in; one repeated under its
+    /// key changes nothing. The look is recorded before the shells are read, so a shell opened
+    /// meanwhile either is among them or starts in it.
+    async fn draw_in(
+        &self,
+        key: &str,
+        request: &str,
+        change: impl FnOnce(&StoreWriter<'_>) -> rusqlite::Result<Themed> + Send + 'static,
+    ) -> Result<ThemeResponse, ShellError> {
+        let _turn = self.deps.turns.take(THEME).await;
+        let (first_key, first) = (key.to_owned(), request.to_owned());
+        let begun = self.write(move |w| {
+            if let Some(prior) = w.replay::<ThemeResponse>(&first_key, &first)? {
+                return Ok(Err(prior));
+            }
+            let look = change(w)?.look;
+            Ok(Ok((look, w.reads().recoverable_shells()?)))
+        });
+        let (look, shells) = match begun.await? {
+            Ok(begun) => begun,
+            Err(prior) => return Ok(prior),
+        };
+        self.nudge.nudge();
+        let kept = try_join_all(shells.iter().map(|shell| self.draw(&shell.id, look)));
         let kept = kept.await?.into_iter().flatten().collect();
-        let response = ShellsThemeResponse { kept };
-        let (key, answer) = (req.idempotency_key.clone(), response.clone());
+        let response = ThemeResponse { kept };
+        let (key, request, answer) = (key.to_owned(), request.to_owned(), response.clone());
         self.write(move |w| Ok(w.answered(&key, &request, &answer)?))
             .await?;
         Ok(response)
     }
 
-    /// Draws one shell in `theme` if it runs, in its turn: its id if it kept its old one. Its holder
-    /// is told even when the record has the theme already, as an earlier try may have reached one
-    /// and not the other.
+    /// Draws one shell in `theme`, in its turn: its id if it kept its old one. One still opening is
+    /// started in what is recorded here. A running one's holder is told even when the record has the
+    /// theme already, as an earlier try may have reached one and not the other.
     async fn draw(
         &self,
         id: &TerminalId,
         theme: TuiTheme,
     ) -> Result<Option<TerminalId>, ShellError> {
         let _turn = self.deps.turns.take(id.as_str()).await;
-        let found = self.shell(id.as_str()).await?;
-        let Some(found) = found.filter(|shell| shell.state == TerminalState::Running) else {
+        let Some(found) = self.shell(id.as_str()).await? else {
             return Ok(None);
         };
-        let Some(terminal) = recorded(&found) else {
-            return Ok(Some(found.id));
-        };
-        if let Err(cause) = self.deps.terminals.set_theme(&terminal, theme).await {
-            tracing::warn!("bazhen: shell {id} keeps its theme: {cause}");
-            return Ok(Some(found.id));
+        match found.state {
+            TerminalState::Creating => {}
+            TerminalState::Running => {
+                let Some(terminal) = recorded(&found) else {
+                    return Ok(Some(found.id));
+                };
+                if let Err(cause) = self.deps.terminals.set_theme(&terminal, theme).await {
+                    tracing::warn!("bazhen: shell {id} keeps its theme: {cause}");
+                    return Ok(Some(found.id));
+                }
+            }
+            _ => return Ok(None),
         }
         if found.theme != Some(theme) {
             let change = TerminalChange::ThemeChanged(TerminalThemeChanged { theme });
@@ -74,16 +107,28 @@ mod tests {
     use std::time::Duration;
 
     use bazhen_protocol::shells::TuiTheme::{Dark, Light};
+    use bazhen_protocol::theme::Theme;
 
     use super::*;
-    use crate::shells::tests::{Harness, setup};
+    use crate::shells::tests::{Harness, opening, setup};
     use crate::terminals::TerminalError;
+    use crate::terminals::fake::Held;
     use crate::testing::runtime;
 
-    fn choosing(key: &str, theme: TuiTheme) -> ShellsThemeRequest {
-        ShellsThemeRequest {
+    fn choosing(key: &str, look: TuiTheme) -> ChooseThemeRequest {
+        ChooseThemeRequest {
             idempotency_key: key.to_owned(),
-            theme,
+            theme: match look {
+                Light => Theme::Light,
+                Dark => Theme::Dark,
+            },
+        }
+    }
+
+    fn using(key: &str, look: TuiTheme) -> PageLookRequest {
+        PageLookRequest {
+            idempotency_key: key.to_owned(),
+            look,
         }
     }
 
@@ -99,7 +144,7 @@ mod tests {
         let h = setup(100);
         runtime().block_on(async {
             let ids = [h.open("a").await.unwrap(), h.open("b").await.unwrap()];
-            let done = h.shells.draw_in(&choosing("t", Light)).await.unwrap();
+            let done = h.shells.choose_theme(&choosing("t", Light)).await.unwrap();
             assert_eq!(
                 ids.each_ref().map(|id| h.drawn(id)),
                 [(Some(Light), Some(Light)); 2]
@@ -114,7 +159,7 @@ mod tests {
         runtime().block_on(async {
             let lost = h.lost(Dark).await;
             let open = h.open("a").await.unwrap();
-            let done = h.shells.draw_in(&choosing("t", Light)).await.unwrap();
+            let done = h.shells.choose_theme(&choosing("t", Light)).await.unwrap();
             assert_eq!(
                 (h.shell(&lost).unwrap().theme, h.shell(&open).unwrap().theme),
                 (Some(Dark), Some(Light))
@@ -129,12 +174,12 @@ mod tests {
         runtime().block_on(async {
             let mute = h.open("a").await.unwrap();
             let other = h.open("b").await.unwrap();
-            h.shells.draw_in(&choosing("t1", Dark)).await.unwrap();
+            h.shells.choose_theme(&choosing("t1", Dark)).await.unwrap();
             h.fake.state.lock().unwrap().themes_refused.insert(
                 mute.clone(),
                 TerminalError::Unreachable("it doesn't answer".to_owned()),
             );
-            let first = h.shells.draw_in(&choosing("t2", Light)).await.unwrap();
+            let first = h.shells.choose_theme(&choosing("t2", Light)).await.unwrap();
             let kept: Vec<_> = first.kept.iter().map(|id| id.as_str().to_owned()).collect();
             assert_eq!(kept, [mute.as_str()]);
             assert_eq!(
@@ -142,7 +187,7 @@ mod tests {
                 ((Some(Dark), Some(Dark)), (Some(Light), Some(Light)))
             );
             h.fake.state.lock().unwrap().themes_refused.clear();
-            let again = h.shells.draw_in(&choosing("t3", Light)).await.unwrap();
+            let again = h.shells.choose_theme(&choosing("t3", Light)).await.unwrap();
             assert_eq!(h.drawn(&mute), (Some(Light), Some(Light)));
             assert!(again.kept.is_empty(), "{:?}", again.kept);
         });
@@ -153,12 +198,12 @@ mod tests {
         let h = setup(100);
         runtime().block_on(async {
             let id = h.open("a").await.unwrap();
-            h.shells.draw_in(&choosing("t1", Dark)).await.unwrap();
+            h.shells.choose_theme(&choosing("t1", Dark)).await.unwrap();
             let terminal = recorded(&h.shell(&id).unwrap()).unwrap();
             let runtime = &h.shells.deps.terminals;
             runtime.set_theme(&terminal, Light).await.unwrap();
             assert_eq!(h.drawn(&id), (Some(Light), Some(Dark)));
-            h.shells.draw_in(&choosing("t2", Dark)).await.unwrap();
+            h.shells.choose_theme(&choosing("t2", Dark)).await.unwrap();
             assert_eq!(h.drawn(&id), (Some(Dark), Some(Dark)));
         });
     }
@@ -178,8 +223,8 @@ mod tests {
                 while h.drawn(&quick).1 != Some(Light) {
                     tokio::task::yield_now().await;
                 }
-                tokio::join!(h.shells.draw_in(&second), async {
-                    while !turns.waiting(CHOICE) && h.drawn(&quick).1 == Some(Light) {
+                tokio::join!(h.shells.choose_theme(&second), async {
+                    while !turns.waiting(THEME) && h.drawn(&quick).1 == Some(Light) {
                         tokio::task::yield_now().await;
                     }
                     let meanwhile = h.drawn(&quick);
@@ -187,7 +232,7 @@ mod tests {
                     meanwhile
                 })
             };
-            let both = async { tokio::join!(h.shells.draw_in(&first), while_the_first_waits) };
+            let both = async { tokio::join!(h.shells.choose_theme(&first), while_the_first_waits) };
             let (first, (second, meanwhile)) = tokio::time::timeout(Duration::from_secs(10), both)
                 .await
                 .expect("the choices didn't end");
@@ -208,10 +253,75 @@ mod tests {
         let h = setup(100);
         runtime().block_on(async {
             let id = h.open("a").await.unwrap();
-            let first = h.shells.draw_in(&choosing("t1", Light)).await.unwrap();
-            h.shells.draw_in(&choosing("t2", Dark)).await.unwrap();
-            let again = h.shells.draw_in(&choosing("t1", Light)).await.unwrap();
+            let first = h.shells.choose_theme(&choosing("t1", Light)).await.unwrap();
+            h.shells.choose_theme(&choosing("t2", Dark)).await.unwrap();
+            let again = h.shells.choose_theme(&choosing("t1", Light)).await.unwrap();
             assert_eq!((again, h.drawn(&id)), (first, (Some(Dark), Some(Dark))));
+        });
+    }
+
+    #[test]
+    fn follows_the_page_in_use_under_system_and_no_page_under_a_chosen_look() {
+        let h = setup(100);
+        runtime().block_on(async {
+            let id = h.open("a").await.unwrap();
+            let looks = |key: &'static str, look| {
+                let h = &h;
+                async move { h.shells.use_page_look(&using(key, look)).await.unwrap() }
+            };
+            looks("l1", Light).await;
+            let mut seen = vec![h.drawn(&id)];
+            h.shells.choose_theme(&choosing("t", Dark)).await.unwrap();
+            looks("l2", Light).await;
+            seen.push(h.drawn(&id));
+            let system = ChooseThemeRequest {
+                idempotency_key: "s".to_owned(),
+                theme: Theme::System,
+            };
+            h.shells.choose_theme(&system).await.unwrap();
+            seen.push(h.drawn(&id));
+            looks("l3", Light).await;
+            seen.push(h.drawn(&id));
+            let shown = [Light, Dark, Dark, Light].map(|look| (Some(look), Some(look)));
+            assert_eq!(seen, shown);
+        });
+    }
+
+    #[test]
+    fn starts_a_shell_still_opening_in_the_look_chosen_meanwhile() {
+        let h = setup(100);
+        let held = Held::shut();
+        let shells = h.again(None).holding_opens(held.clone());
+        runtime().block_on(async {
+            let opened = opening("a");
+            let chosen = async {
+                held.reached().await;
+                let chosen = shells.choose_theme(&choosing("t", Light)).await;
+                held.go.add_permits(1);
+                chosen
+            };
+            let (opened, chosen) = tokio::join!(shells.open(&opened, None), chosen);
+            let id = opened.unwrap().terminal_id;
+            assert_eq!(h.drawn(id.as_str()), (Some(Light), Some(Light)));
+            assert_eq!(chosen.unwrap().kept.len(), 0);
+        });
+    }
+
+    #[test]
+    fn has_the_views_show_the_theme_chosen_with_no_shell_to_draw() {
+        let nudge = crate::views::Nudge::default();
+        let h = setup(100);
+        let shells = h.again(None).nudging(nudge.clone());
+        runtime().block_on(async {
+            shells.choose_theme(&choosing("t", Light)).await.unwrap();
+            let reader = h.store.reader().unwrap();
+            let inputs = crate::views::Inputs::bare(h.store.kinds());
+            let shown = crate::views::built(&reader, "theme", &inputs, &serde_json::json!({}));
+            let expected = serde_json::json!({
+                "fields": { "theme": "light", "look": "light" }, "lists": {}
+            });
+            assert_eq!(serde_json::to_value(shown.unwrap()).unwrap(), expected);
+            assert!(nudge.was_nudged());
         });
     }
 }

@@ -4,7 +4,6 @@ import { createDeviceStore, type DevicePage } from "./device-settings.ts";
 export function fakePage(stored: Record<string, string> = {}, { blocked = false } = {}) {
   const items = new Map(Object.entries(stored));
   const listeners: Parameters<DevicePage["events"]["addEventListener"]>[1][] = [];
-  const root: { dataset: Record<string, string> } = { dataset: {} };
   const page: DevicePage = {
     storage: {
       read: (key) => items.get(key) ?? null,
@@ -14,7 +13,6 @@ export function fakePage(stored: Record<string, string> = {}, { blocked = false 
         else items.set(key, value);
       },
     },
-    root,
     events: { addEventListener: (_, listener) => void listeners.push(listener) },
   };
   /** Another tab of the device stores `value`, or forgets the key for null; a null key is them all. */
@@ -23,7 +21,7 @@ export function fakePage(stored: Record<string, string> = {}, { blocked = false 
     else if (key !== null && value !== null) items.set(key, value);
     for (const listener of listeners) listener({ key, newValue: value });
   };
-  return { page, items, root, otherTab };
+  return { page, items, otherTab };
 }
 
 /** A store over a `fakePage`. */

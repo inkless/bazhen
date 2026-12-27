@@ -804,13 +804,6 @@ pub struct LaunchAgentRequest {
     )]
     #[cfg_attr(feature = "schema", schemars(with = "NameOrNone"))]
     pub project: Option<NameOrNone>,
-    #[serde(
-        default,
-        deserialize_with = "crate::nullable::optional",
-        skip_serializing_if = "Option::is_none"
-    )]
-    #[cfg_attr(feature = "schema", schemars(with = "TuiTheme"))]
-    pub theme: Option<TuiTheme>,
     /// The columns its terminal starts with, 120 when absent: the first view to open it still sizes it.
     #[serde(
         default,
@@ -1171,13 +1164,6 @@ pub struct RespawnAgentRequest {
     pub idempotency_key: String,
     #[serde(deserialize_with = "crate::js_number::whole")]
     pub generation: u64,
-    #[serde(
-        default,
-        deserialize_with = "crate::nullable::optional",
-        skip_serializing_if = "Option::is_none"
-    )]
-    #[cfg_attr(feature = "schema", schemars(with = "TuiTheme"))]
-    pub theme: Option<TuiTheme>,
     /// The digest of the agent's launcher as the person asking was shown it. The start is refused
     /// if the launcher is another now, or, with none given, if no person has started it as it is. Nothing
     /// is read from an agent's.
@@ -1203,13 +1189,6 @@ pub struct RestartAgentRequest {
     pub idempotency_key: String,
     #[serde(deserialize_with = "crate::js_number::whole")]
     pub generation: u64,
-    #[serde(
-        default,
-        deserialize_with = "crate::nullable::optional",
-        skip_serializing_if = "Option::is_none"
-    )]
-    #[cfg_attr(feature = "schema", schemars(with = "TuiTheme"))]
-    pub theme: Option<TuiTheme>,
     /// As a respawn's.
     #[serde(
         default,
@@ -1240,13 +1219,6 @@ pub struct RelaunchAgentRequest {
     pub idempotency_key: String,
     #[serde(deserialize_with = "crate::js_number::whole")]
     pub generation: u64,
-    #[serde(
-        default,
-        deserialize_with = "crate::nullable::optional",
-        skip_serializing_if = "Option::is_none"
-    )]
-    #[cfg_attr(feature = "schema", schemars(with = "TuiTheme"))]
-    pub theme: Option<TuiTheme>,
     #[serde(
         default,
         deserialize_with = "crate::nullable::optional",

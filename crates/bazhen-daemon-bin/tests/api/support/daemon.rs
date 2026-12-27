@@ -18,6 +18,7 @@ use bazhen_protocol::notices::{PairRequest, PairingCodeResponse};
 use bazhen_protocol::shells::{Shell, ShellCommandResponse};
 use bazhen_protocol::stream::AttachmentMode;
 use bazhen_protocol::terminals::TerminalScreen;
+use bazhen_protocol::theme::ThemeResponse;
 use bazhen_test_signal::Signal;
 use bazhen_testkit::port::{self, Start};
 use serde::Serialize;
@@ -1094,6 +1095,21 @@ impl Daemon {
             .json::<ShellCommandResponse>()?
             .terminal_id
             .to_string())
+    }
+
+    /// Chooses `theme` for the page, the shells and what starts from now on, as Settings does.
+    pub(crate) fn choose_theme(&self, theme: &str) -> Res<ThemeResponse> {
+        let request = serde_json::json!({ "idempotencyKey": key("theme"), "theme": theme });
+        let reply = self.call("POST", "/v1/theme", Some(&request))?;
+        if reply.status != 200 {
+            return Err(format!(
+                "choosing {theme} answered {}: {}",
+                reply.status,
+                reply.text()
+            )
+            .into());
+        }
+        reply.json()
     }
 
     /// Asks to close the shell of `terminal`, with `body`'s fields over the request's.

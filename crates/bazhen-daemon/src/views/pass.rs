@@ -179,7 +179,7 @@ mod tests {
     use std::time::Duration;
 
     use axum::extract::ws::Message;
-    use bazhen_protocol::views::{AGENT, CONFIG, JsonObject, KEYS, SHELL, ViewBody};
+    use bazhen_protocol::views::{AGENT, CONFIG, JsonObject, KEYS, SHELL, THEME, ViewBody};
     use bazhen_store::{Reads, Store, ViewerClass};
     use serde_json::json;
     use tokio::sync::watch;
@@ -592,7 +592,7 @@ mod tests {
     const SHELL_ID: &str = "term_01900000000070008000000000000001";
 
     /// The views that show no row `secret_agents` seeds, so hold no secret.
-    const ROWLESS: [&str; 2] = [KEYS, CONFIG];
+    const ROWLESS: [&str; 3] = [KEYS, CONFIG, THEME];
 
     /// Each view `views` serves, opened by the owner as `peer` from sub 1 in the order
     /// `Views::names` gives, `agent`'s page and the seeded shell's for the views that name one:

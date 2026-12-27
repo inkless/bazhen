@@ -270,7 +270,6 @@ struct Asking<'a> {
     /// The whole request, as its key records it.
     request: &'a str,
     by: Option<&'a AgentId>,
-    theme: Option<TuiTheme>,
     /// The digest of the launcher the person asking was shown.
     shown: Option<&'a str>,
 }
@@ -354,7 +353,6 @@ impl Agents {
             key: &req.idempotency_key,
             request: &request,
             by,
-            theme: req.theme,
             shown: req.launcher_digest.as_deref(),
         };
         let _turn = self.deps.turns.take(id).await;
@@ -391,7 +389,6 @@ impl Agents {
             key: &req.idempotency_key,
             request: &request,
             by,
-            theme: req.theme,
             shown: req.launcher_digest.as_deref(),
         };
         // The agent's own turn is given back while it stops, as recording its exit takes it. This
@@ -565,8 +562,7 @@ impl Agents {
             generation: generation + 1,
             prompt,
             prompt_file,
-            // Drawn as it was last, unless it is asked otherwise.
-            theme: asking.theme.or(launch.theme),
+            theme: Some(self.look().await?),
             launcher,
         };
         let prompt_hash = again.prompt.hash.clone();
@@ -679,7 +675,7 @@ impl Agents {
             generation,
             prompt,
             prompt_file,
-            theme: req.theme.or(launch.theme),
+            theme: Some(self.look().await?),
             launcher,
         };
         let prompt_hash = again.prompt.hash.clone();
@@ -1146,7 +1142,7 @@ pub(crate) mod tests {
     use crate::testing::runtime;
     use crate::testing::stub_harness::{STUB_RESUME_ARGV, STUB_SESSION, StubHarness, pull};
 
-    /// An agent launched on `stub` asking for a light theme, which it draws dark, whose process
+    /// An agent launched on `stub` as terminals look light, which it draws dark, whose process
     /// has since exited; and its generation.
     pub(crate) fn exited(stub: &StubHarness) -> (Fixture, AgentId, u64) {
         exited_on(stubbed(stub))
@@ -1178,11 +1174,9 @@ pub(crate) mod tests {
     }
 
     fn launched_on(f: Fixture) -> (Fixture, AgentId) {
-        let launch = LaunchAgentRequest {
-            theme: Some(TuiTheme::Light),
-            ..request("k-1")
-        };
-        let agent = runtime().block_on(f.launch(launch)).unwrap().agent_id;
+        f.looks(TuiTheme::Light);
+        let agent = runtime().block_on(f.launch(request("k-1"))).unwrap();
+        let agent = agent.agent_id;
         (f, agent)
     }
 
@@ -1225,7 +1219,6 @@ pub(crate) mod tests {
         RespawnAgentRequest {
             idempotency_key: key.to_owned(),
             generation,
-            theme: None,
             launcher_digest: None,
         }
     }
@@ -1292,7 +1285,6 @@ pub(crate) mod tests {
         RestartAgentRequest {
             idempotency_key: key.to_owned(),
             generation,
-            theme: None,
             launcher_digest: None,
             confirm_busy: None,
         }
@@ -1352,12 +1344,20 @@ pub(crate) mod tests {
         let (f, agent, generation) = running_on(stubbed(&stub), Some(ActivityValue::Idle));
         let terminal = f.terminal_of(agent.as_str());
         let before = f.types().len();
+        f.looks(TuiTheme::Light);
         let req = restarting("r-1", generation);
         let [first, again] = [(); 2].map(|()| restarted(&f, &agent, &req, unknown_exit()));
         let now = found(&f, &agent);
         let started: Vec<(String, Vec<String>, u64)> = respawned(&f)
             .into_iter()
             .map(|(terminal, restart)| (terminal, restart.argv, restart.generation))
+            .collect();
+        let asked: Vec<Option<TuiTheme>> = stub
+            .resumes_asked
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|(request, _)| request.theme)
             .collect();
         let mut argv: Vec<String> = STUB_RESUME_ARGV.map(str::to_owned).to_vec();
         argv.push(STUB_SESSION.to_owned());
@@ -1368,6 +1368,7 @@ pub(crate) mod tests {
                 first == again,
                 f.fake_signalled(),
                 started,
+                asked,
                 (now.state, now.generation),
             ),
             (
@@ -1383,6 +1384,7 @@ pub(crate) mod tests {
                 true,
                 vec![(terminal.clone(), Signal::Sigterm)],
                 vec![(terminal, argv, generation + 1)],
+                vec![Some(TuiTheme::Light)],
                 (AgentState::Starting, Some(generation + 1)),
             )
         );
@@ -1733,7 +1735,7 @@ pub(crate) mod tests {
                 Ok(2),
                 true,
                 vec![(agent.clone(), Some("agent.respawn_requested".to_owned()))],
-                vec![Some(TuiTheme::Dark)],
+                vec![Some(TuiTheme::Light)],
                 vec![(terminal.clone(), argv, generation + 1, Some(id.to_owned()))],
                 (AgentState::Starting, Some(generation + 1), Some(terminal)),
             )
@@ -1963,7 +1965,6 @@ pub(crate) mod tests {
         RelaunchAgentRequest {
             idempotency_key: key.to_owned(),
             generation,
-            theme: None,
             fresh,
             launcher_digest: None,
         }
@@ -2027,7 +2028,7 @@ pub(crate) mod tests {
                 Ok(2),
                 true,
                 vec![(agent.clone(), Some("agent.relaunch_requested".to_owned()))],
-                vec![Some(TuiTheme::Dark)],
+                vec![Some(TuiTheme::Light)],
                 Some((true, resumed, generation + 1, Some(id.to_owned()))),
                 (AgentState::Starting, Some(generation + 1)),
             )

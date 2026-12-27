@@ -1,11 +1,4 @@
-import {
-  applyTheme,
-  loadTheme,
-  parseTheme,
-  saveTheme,
-  THEME_KEY,
-  type ThemeHost,
-} from "@bazhen/web-ui/theme.ts";
+import type { ThemeHost } from "@bazhen/web-ui/theme.ts";
 import { parseJson } from "@bazhen/protocol/web";
 import { createContext, use, useSyncExternalStore } from "react";
 import { brief } from "../terminal/keymap.ts";
@@ -17,18 +10,11 @@ import {
 } from "../terminal/settings.ts";
 
 /** Each setting a device keeps for itself, and the key it is stored under. */
-export const STORED_AS = { theme: THEME_KEY, ...SETTINGS_KEYS } as const;
+export const STORED_AS = SETTINGS_KEYS;
 
 export type SettingName = keyof typeof STORED_AS;
 
-const NAMES: readonly SettingName[] = [
-  "theme",
-  "terminalTheme",
-  "fontFamily",
-  "fontSize",
-  "keyMap",
-  "optionIsMeta",
-];
+const NAMES: readonly SettingName[] = ["fontFamily", "fontSize", "keyMap", "optionIsMeta"];
 
 /** A setting as this device has it. */
 export interface StoredSetting {
@@ -58,14 +44,13 @@ export interface DeviceStore {
 }
 
 /** What the store needs of the page. */
-export type DevicePage = Pick<ThemeHost, "storage" | "root" | "events">;
+export type DevicePage = Pick<ThemeHost, "storage" | "events">;
 
 const oneOf = (values: readonly string[], text: string) =>
   values.includes(text) ? null : `${JSON.stringify(brief(text))} is not ${values.join(" or ")}`;
 
 /** Why `text` can't be used for a setting, by the checks it is loaded with; null where it can. */
 function whyNot(name: SettingName, text: string): string | null {
-  if (name === "theme") return text === "system" ? null : oneOf(["light", "dark"], text);
   if (name === "optionIsMeta") return oneOf(["true", "false"], text);
   return whyUnusable(name, text);
 }
@@ -99,13 +84,7 @@ function heldOver(storage: ThemeHost["storage"], wrote: () => void) {
   };
 }
 
-/** What `win` gives the store, but for what a host does: its storage. */
-export const windowPage = (win: Window): Pick<ThemeHost, "root" | "events"> => ({
-  root: win.document.documentElement,
-  events: win,
-});
-
-export function createDeviceStore({ storage, root, events }: DevicePage): DeviceStore {
+export function createDeviceStore({ storage, events }: DevicePage): DeviceStore {
   const wakes = new Set<() => void>();
   const held = heldOver(storage, () => change());
   const readAll = (): DeviceState => {
@@ -116,8 +95,6 @@ export function createDeviceStore({ storage, root, events }: DevicePage): Device
     return {
       settings: loadSettings(held),
       stored: {
-        theme: setting("theme"),
-        terminalTheme: setting("terminalTheme"),
         fontFamily: setting("fontFamily"),
         fontSize: setting("fontSize"),
         keyMap: setting("keyMap"),
@@ -129,7 +106,6 @@ export function createDeviceStore({ storage, root, events }: DevicePage): Device
   let state = readAll();
   const change = () => {
     state = readAll();
-    applyTheme(loadTheme(held), root);
     for (const wake of wakes) wake();
   };
   events.addEventListener("storage", ({ key }) => {
@@ -139,8 +115,7 @@ export function createDeviceStore({ storage, root, events }: DevicePage): Device
     change();
   });
   const put = (name: SettingName, text: string | null) => {
-    if (name === "theme") saveTheme(parseTheme(text), held);
-    else held.write(STORED_AS[name], text);
+    held.write(STORED_AS[name], text);
   };
   return {
     current: () => state,

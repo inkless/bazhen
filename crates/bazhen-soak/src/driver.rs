@@ -566,7 +566,6 @@ impl Soak {
             idempotency_key: format!("soak-{name}"),
             linked_agent_id: None,
             cwd: Some(self.daemon.work()),
-            theme: None,
             cols: None,
             rows: None,
         };
@@ -625,7 +624,6 @@ impl Soak {
             harness: HarnessId::ClaudeCode,
             cwd: self.daemon.work(),
             project: None,
-            theme: None,
             cols: None,
             rows: None,
             name: None,
@@ -777,7 +775,6 @@ impl Soak {
         self.command_agent(&id, "respawn", |key| RespawnAgentRequest {
             idempotency_key: key,
             generation,
-            theme: None,
             launcher_digest: None,
         })
         .await?;

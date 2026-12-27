@@ -150,6 +150,10 @@ const PAST_THE_GOLDEN: &[(&str, &str)] = &[
         "2026-12-26-agent-prompts-parts",
         "keeps_a_prompt_from_before_parts_were_kept_whole",
     ),
+    (
+        "2026-12-26-theme",
+        "leaves_each_device_its_own_look_in_a_database_from_before_the_one_theme",
+    ),
 ];
 
 const MIGRATION_TESTS: &str = include_str!("migrations/tests.rs");

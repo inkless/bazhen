@@ -22,7 +22,8 @@ use std::time::Duration;
 use bazhen_protocol::views::{
     AGENT, AGENT_LIST, AgentArgs, AgentListArgs, BodyError, CONFIG, ConfigArgs, JsonObject, KEYS,
     KeysArgs, NEEDS_YOU, NeedsYouArgs, PROGRAMS, ProgramsArgs, RECENT_FOLDERS, RecentFoldersArgs,
-    SHELL, SHELL_LIST, ShellArgs, ShellListArgs, ViewBody,
+    SHELL, SHELL_LIST, ShellArgs, ShellListArgs, THEME, ThemeArgs, ThemeFields, ThemeLists,
+    ThemeView, ViewBody,
 };
 use bazhen_store::{AgentSources, AgentView, Kinds, Owner, Reader, Reads, ViewError, ViewerClass};
 use serde::Serialize;
@@ -151,6 +152,11 @@ const CORE: &[Spec] = &[
         name: RECENT_FOLDERS,
         args: canonical::<RecentFoldersArgs>,
         build: Build::Core(recent_folders),
+    },
+    Spec {
+        name: THEME,
+        args: canonical::<ThemeArgs>,
+        build: Build::Core(theme),
     },
 ];
 
@@ -425,6 +431,22 @@ fn shell(
             .shell_page(&args, &snapshot)?
             .ok_or(BuildError::NotFound)?,
     )
+}
+
+fn theme(
+    reads: Reads<'_>,
+    _: &Inputs,
+    _: &JsonObject,
+    _: ViewerClass,
+) -> Result<ViewBody, BuildError> {
+    let themed = reads.themed()?;
+    body_of(&ThemeView {
+        fields: ThemeFields {
+            theme: themed.chosen,
+            look: themed.look,
+        },
+        lists: ThemeLists {},
+    })
 }
 
 /// What starts a pass when state a view shows changes with no event: one the pass waits on, which

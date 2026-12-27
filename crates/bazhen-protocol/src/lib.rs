@@ -37,6 +37,7 @@ pub mod task_events;
 pub mod tasks;
 pub mod terminals;
 pub mod text;
+pub mod theme;
 pub mod time;
 pub mod told;
 pub mod tools;

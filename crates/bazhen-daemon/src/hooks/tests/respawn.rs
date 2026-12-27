@@ -47,7 +47,6 @@ fn respawning(generation: u64) -> RespawnAgentRequest {
     RespawnAgentRequest {
         idempotency_key: "r-1".to_owned(),
         generation,
-        theme: None,
         launcher_digest: None,
     }
 }

@@ -321,19 +321,18 @@ Only the human reads the bindings through the daemon: an agent is refused `GET /
 
 ### On each device
 
-The web app's own settings stay in the browser that sets them, in its local storage, and nothing
+The theme is one for everything: System, Light or Dark in Settings, for the page on every device, the
+shells and the agents. Every page and running shell changes at once, and what starts later starts in
+it; a running agent keeps its theme until it is started again. With System each device's page follows
+that device, and terminals look as the page you last used does.
+
+The web app's other settings stay in the browser that sets them, in its local storage, and nothing
 syncs them. Only the projects' order, set there too, is the daemon's and the same on every device. Open Settings from the gear in the top bar, from a phone's Fleet tab or from Go to. A
 change there applies at once, in the browser's other tabs too, and each setting can go back to its
-default. A terminal already open takes a new font, text size, key map or Option key as it is. Light or
-Dark as the terminal theme also changes every running shell, on every device; a running agent keeps
-its theme until it is started again.
+default. A terminal already open takes a new font, text size, key map or Option key as it is.
 
 Each is stored under a key of its own:
 
-- `bazhen.theme`: `light` or `dark` for the page, rather than the system's.
-- `bazhen.terminalTheme`: `light` or `dark` for the terminals of the agents and standalone shells
-  this device starts, and of the agents it respawns or relaunches. Without it a new one is dark, and
-  an agent started again keeps the theme it had.
 - `bazhen.fontFamily`: a CSS family list, such as `"Iosevka Term"`, to draw terminals in a font
   installed on that device. Quote a name that isn't only letters, digits, `-` and `_`.
   Terminals are drawn in JetBrainsMono Nerd Font Mono, which the page bundles, so Nerd Font icons
@@ -349,7 +348,7 @@ Each is stored under a key of its own:
 - `bazhen.optionIsMeta`: `true` for a Mac's Option key to send Alt+letter rather than type the
   characters it puts on keys.
 
-The page goes on without a terminal theme, font, text size or key map it can't use, and says which
+The page goes on without a font, text size or key map it can't use, and says which
 and why in a notice that stays until you close it or none is left. A value it can't use stays stored
 until you replace it or go back to the default. A browser that keeps no site data keeps no settings
 either: Settings says so, and a change lasts until the page reloads.

@@ -22,16 +22,16 @@ export type OfferedShell = Pick<ShellLineRow, "id" | "state" | "label"> & SeenSh
 const CHANGED = Symbol("changed");
 
 /**
- * How to open `shell` again, if it is still the failed shell the person saw: in its own theme, beside
- * its agent if it has one, whose folder the daemon takes, or in its own folder.
+ * How to open `shell` again, if it is still the failed shell the person saw: beside its
+ * agent if it has one, whose folder the daemon takes, or in its own folder.
  */
 async function howToRetry(actions: ShellActions, shell: OfferedShell): Promise<HowOpened> {
   const read = await actions.read(shell.id);
   const facts = { ...read, needsRestart: read.needsRestart !== null };
   const { offers } = shellStanding(facts, Date.now());
   if (read.generation !== shell.generation || !offers.includes("try-again")) throw CHANGED;
-  const { linkedAgentId, theme, cwd } = read;
-  return linkedAgentId === null ? { cwd, theme } : { linkedAgentId, theme };
+  const { linkedAgentId, cwd } = read;
+  return linkedAgentId === null ? { cwd } : { linkedAgentId };
 }
 
 /** Shows a shell's own page, unless the person has moved on since this was called. */

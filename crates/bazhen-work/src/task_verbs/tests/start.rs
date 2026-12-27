@@ -639,7 +639,6 @@ fn launches_the_humans_agent_anywhere_recorded_as_asked() {
             cwd: cwd.to_owned(),
             project: None,
             name: None,
-            theme: None,
             cols: None,
             rows: None,
             compact_window_tokens: None,

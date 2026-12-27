@@ -28,13 +28,6 @@
       "maximum": 1000,
       "minimum": 2,
       "type": "integer"
-    },
-    "theme": {
-      "enum": [
-        "light",
-        "dark"
-      ],
-      "type": "string"
     }
   },
   "required": [

@@ -1,4 +1,5 @@
-import { type ReactNode, useMemo } from "react";
+import { themeStore } from "@bazhen/web-ui/theme.ts";
+import type { ReactNode } from "react";
 import type { Client } from "./client/client.ts";
 import type { StreamEnv } from "./client/terminal-stream.ts";
 import { HostContext } from "./host/hooks.ts";
@@ -29,8 +30,8 @@ import {
   DeviceContext,
   type DeviceStore,
   useDeviceState,
-  windowPage,
 } from "./shell/device-settings.ts";
+import { PageTheme } from "./shell/PageTheme.tsx";
 import { type Screens, Shell } from "./shell/Shell.tsx";
 import { createCloseTimes } from "./store/close-times.ts";
 import { createComments } from "./store/comments.ts";
@@ -41,6 +42,7 @@ import { createPresets } from "./store/presets.ts";
 import { createShellTries } from "./store/shell-tries.ts";
 import { createConnection } from "./store/connection.ts";
 import { type Stores, StoresContext } from "./store/hooks.ts";
+import { createThemeChoice } from "./store/theme.ts";
 import { createViewStores } from "./store/views.ts";
 import { useConnection } from "./subjects/connection.ts";
 import { offersInstall, thisPlatform } from "./terminal/install.ts";
@@ -120,6 +122,7 @@ function PairedPage({ device }: { device: DeviceStore }) {
   if (link === "unpaired") return <PairBrowser />;
   return (
     <>
+      <PageTheme />
       <NeedsYouSignals />
       <BoardChoicesProvider>
         <NotebookChoicesProvider>
@@ -157,8 +160,17 @@ export function createApp(client: Client, host: Host, streams: StreamEnv): App {
   const copy = host.capabilities.has("copy")
     ? (text: string | Promise<string>) => host.copy(text)
     : null;
-  const device = createDeviceStore({ ...windowPage(window), storage: host.storage });
-  const stores: Omit<Stores, "startTheme"> = {
+  const device = createDeviceStore({ storage: host.storage, events: window });
+  // A device kept a theme of its own for terminals once.
+  host.storage.write("bazhen.terminalTheme", null);
+  const page = themeStore({
+    storage: host.storage,
+    root: document.documentElement,
+    // The one query a theme store asks, as a literal the lint can read.
+    matchMedia: () => window.matchMedia("(prefers-color-scheme: dark)"),
+    events: window,
+  });
+  const stores: Stores = {
     client,
     views,
     connection,
@@ -169,15 +181,15 @@ export function createApp(client: Client, host: Host, streams: StreamEnv): App {
     changes: createChanges(client),
     comments: createComments(host.storage, window, client),
     drafts: createDrafts(client, (run, ms) => void window.setTimeout(run, ms)),
+    theme: createThemeChoice(client, page, log),
     log,
   };
   const Root = ({ children }: { children?: ReactNode }) => {
-    const { keys, startTheme, terminal } = useDeviceState(device).settings;
-    const current = useMemo(() => ({ ...stores, startTheme }), [startTheme]);
+    const { keys, terminal } = useDeviceState(device).settings;
     return (
       <HostContext value={host}>
         <DeviceContext value={device}>
-          <StoresContext value={current}>
+          <StoresContext value={stores}>
             <StreamsContext value={streams}>
               <GuardsCloseContext value={guardsClose}>
                 <SettingsContext value={terminal}>

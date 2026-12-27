@@ -52,7 +52,8 @@ const ROUTES: &[(&str, &str, bool)] = &[
         false,
     ),
     ("OpenShellRequest", "/v1/shells", false),
-    ("ShellsThemeRequest", "/v1/shells/theme", false),
+    ("ChooseThemeRequest", "/v1/theme", false),
+    ("PageLookRequest", "/v1/theme/look", false),
     ("CloseShellRequest", "/v1/shells/term_1/close", false),
     ("RestartShellRequest", "/v1/shells/term_1/restart", false),
     ("RenameShellRequest", "/v1/shells/term_1/rename", false),
@@ -281,7 +282,7 @@ fn launched_with(extra: &str) -> (bool, u16, Value) {
 
 #[test]
 fn a_launch_naming_an_optional_field_null_is_refused_as_invalid() {
-    for field in ["project", "theme", "name", "preset", "compactWindowTokens"] {
+    for field in ["project", "name", "preset", "compactWindowTokens"] {
         let (invalid, status, message) = launched_with(&format!(r#","{field}":null"#));
         assert_eq!((invalid, status), (true, 400), "{field}: {message}");
     }

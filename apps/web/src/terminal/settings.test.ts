@@ -10,31 +10,28 @@ const notAName = (entry: string) =>
   `${entry} is not a family name; put a name in quotes, as "Iosevka Term"`;
 
 describe("a device's terminal settings", () => {
-  it("are the built-in ones on a device that stored nothing, with no theme chosen", () => {
+  it("are the built-in ones on a device that stored nothing", () => {
     expect(load({})).toEqual({
       keys: NO_CHANGES,
       terminal: BUILT_IN,
-      startTheme: null,
       problems: [],
     });
   });
 
   it("are read from the keys the old app kept them under", () => {
-    const { keys, terminal, startTheme, problems } = load({
+    const { keys, terminal, problems } = load({
       "bazhen.keyMap": '{"ctrl+enter":"\\n"}',
       "bazhen.optionIsMeta": "true",
       "bazhen.fontFamily": "Iosevka",
       "bazhen.fontSize": "16",
-      "bazhen.terminalTheme": "light",
     });
     expect([
       keys.get("ctrl+enter"),
       terminal.optionIsMeta,
       terminal.fontFamily,
       terminal.fontSize,
-      startTheme,
       problems,
-    ]).toEqual(["\n", true, '"Iosevka"', 16, "light", []]);
+    ]).toEqual(["\n", true, '"Iosevka"', 16, []]);
   });
 
   it("hold the device's own keys alone, those it unbinds as null", () => {
@@ -114,26 +111,18 @@ describe("a device's terminal settings", () => {
     },
   );
 
-  it("choose no theme, saying why, for a stored one that is neither light nor dark", () => {
-    const { startTheme, problems } = load({ [SETTINGS_KEYS.terminalTheme]: "solarized" });
-    expect([startTheme, problems]).toEqual([
-      null,
-      ['bazhen.terminalTheme: "solarized" is not light or dark'],
-    ]);
-  });
-
   it("cut a long stored value short where a problem repeats it", () => {
     const long = "w".repeat(41);
     const cut = `${"w".repeat(39)}…`;
     const { problems } = load({
       [SETTINGS_KEYS.keyMap]: JSON.stringify({ [long]: "x" }),
       [SETTINGS_KEYS.fontFamily]: `${"(".repeat(41)}, Iosevka`,
-      [SETTINGS_KEYS.terminalTheme]: long,
+      [SETTINGS_KEYS.fontSize]: long,
     });
     expect(problems).toEqual([
       `bazhen.keyMap: unknown chord "${cut}"`,
       `bazhen.fontFamily: ${notAName(`${"(".repeat(39)}…`)}`,
-      `bazhen.terminalTheme: "${cut}" is not light or dark`,
+      `bazhen.fontSize: "${cut}" is not a whole number from 10 to 20`,
     ]);
   });
 

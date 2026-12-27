@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use bazhen_holder_proto::body::Theme;
 use bazhen_protocol::agents::AgentState;
-use bazhen_protocol::shells::{ShellsThemeResponse, TuiTheme};
+use bazhen_protocol::shells::TuiTheme;
 use bazhen_protocol::stream::AttachmentMode;
 use serde_json::json;
 
@@ -265,17 +265,9 @@ fn tells_a_running_shell_s_programs_the_colours_of_the_theme_chosen_and_still_do
 {
     bazhen_test_signal::require_sandbox().unwrap();
     let mut daemon = Daemon::start().unwrap();
-    let terminal = daemon.open_shell(json!({ "theme": "dark" })).unwrap();
+    let terminal = daemon.open_shell(json!({})).unwrap();
     let before = told_background(&daemon, &terminal, 1).unwrap();
-    let chosen = daemon
-        .call(
-            "POST",
-            "/v1/shells/theme",
-            Some(&json!({ "idempotencyKey": "light", "theme": "light" })),
-        )
-        .unwrap()
-        .json::<ShellsThemeResponse>()
-        .unwrap();
+    let chosen = daemon.choose_theme("light").unwrap();
     let after = told_background(&daemon, &terminal, 2).unwrap();
     daemon.crash().unwrap();
     daemon.restart().unwrap();
@@ -296,16 +288,16 @@ fn tells_a_running_shell_s_programs_the_colours_of_the_theme_chosen_and_still_do
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn changes_the_shells_theme_only_to_one_there_is_and_never_for_an_agent() {
+fn changes_the_theme_only_to_one_there_is_and_never_for_an_agent() {
     bazhen_test_signal::require_sandbox().unwrap();
     let daemon = Daemon::start().unwrap();
-    let terminal = daemon.open_shell(json!({ "theme": "dark" })).unwrap();
+    let terminal = daemon.open_shell(json!({})).unwrap();
     let (agent, _) = daemon.running_program(&["sleep", "300"]).unwrap();
     let token = daemon.token_of(&agent).unwrap();
     let refused = |headers: &[(&str, &str)], theme: &str| {
         let body = json!({ "idempotencyKey": theme, "theme": theme });
         let reply = daemon
-            .call_with("POST", "/v1/shells/theme", headers, Some(&body))
+            .call_with("POST", "/v1/theme", headers, Some(&body))
             .unwrap();
         let error = reply.error().unwrap().error;
         (reply.status, serde_json::to_value(error).unwrap())

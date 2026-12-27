@@ -983,7 +983,6 @@ pub struct Launch {
     pub project: Option<NameOrNone>,
     /// Its name, the next default name of its project, or of its directory in none, when none.
     pub name: Option<AgentName>,
-    pub theme: Option<TuiTheme>,
     /// The size its terminal starts at, until a view sizes it.
     pub cols: Option<u16>,
     pub rows: Option<u16>,
@@ -1079,7 +1078,6 @@ impl fmt::Debug for Launch {
             .field("cwd", &self.cwd)
             .field("project", &self.project)
             .field("name", &self.name)
-            .field("theme", &self.theme)
             .field("cols", &self.cols)
             .field("rows", &self.rows)
             .field("compact_window_tokens", &self.compact_window_tokens)
@@ -1327,7 +1325,6 @@ impl Handle {
             harness: launch.harness,
             cwd: launch.cwd,
             project: launch.project,
-            theme: launch.theme,
             cols: launch.cols,
             rows: launch.rows,
             name: launch.name,
@@ -4411,7 +4408,6 @@ mod tests {
             cwd: "~/repo".to_owned(),
             project: None,
             name: None,
-            theme: None,
             cols: None,
             rows: None,
             compact_window_tokens: None,

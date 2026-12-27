@@ -147,30 +147,41 @@ describe("the settings screen", () => {
     expect(ways).toEqual([["Back"], ["Back"], ["Back"], []]);
   });
 
-  it("applies a choice as it is picked, and forgets it for the default", () => {
-    const { items } = open();
-    const before = picked("Page theme");
-    pick("Page theme", "Dark");
-    pick("Terminal theme", "Light");
-    const chosen = [picked("Page theme"), picked("Terminal theme"), Object.fromEntries(items)];
-    pick("Page theme", "System");
-    pick("Terminal theme", "Default");
-    expect([before, chosen, items.size]).toEqual([
+  it("shows the daemon's theme, and asks for another as it is picked", async () => {
+    const { sent } = open();
+    const before = picked("Theme");
+    await act(async () => pick("Theme", "Dark"));
+    const asked = { type: "act", path: "/v1/theme", body: { theme: "dark" } };
+    expect([before, picked("Theme"), sent.filter((s) => s.type === "act"), problems()]).toEqual([
       ["System"],
-      [["Dark"], ["Light"], { "bazhen.theme": "dark", "bazhen.terminalTheme": "light" }],
-      0,
+      ["Dark"],
+      [expect.objectContaining(asked)],
+      [],
     ]);
   });
 
-  it("draws the running shells in a terminal theme as it is picked, and again when asked", async () => {
-    const { sent } = open({}, { answer: { kept: [wireId("term", 1)] } });
-    await act(async () => pick("Terminal theme", "Light"));
-    const said = problems();
-    await act(async () => press("Apply to running shells"));
-    const asked = { type: "act", path: "/v1/shells/theme", body: { theme: "light" } };
-    expect([said, sent.filter((s) => s.type === "act")]).toEqual([
-      ["1 shell kept its old colors."],
-      [expect.objectContaining(asked), expect.objectContaining(asked)],
+  it.each([
+    [1, "1 shell kept its old colors."],
+    [2, "2 shells kept their old colors."],
+  ])("says how many shells kept their old colors, for %i, and tries again", async (count, said) => {
+    const answer = { kept: Array.from({ length: count }, (_, n) => wireId("term", n + 1)) };
+    const { sent } = open({}, { answer });
+    await act(async () => pick("Theme", "Light"));
+    const seen = problems();
+    await act(async () => press("Try again"));
+    const light = expect.objectContaining({ path: "/v1/theme", body: { theme: "light" } });
+    expect([seen, sent.filter((s) => s.type === "act")]).toEqual([[said], [light, light]]);
+  });
+
+  it("goes back to the theme there was, and says why, when a pick isn't done", async () => {
+    const shut = Object.assign(new Error("shut"), {
+      problem: { code: "unavailable", message: "The store is shut." },
+    });
+    open({}, { answer: Promise.reject(shut) });
+    await act(async () => pick("Theme", "Dark"));
+    expect([picked("Theme"), problems()]).toEqual([
+      ["System"],
+      ["The theme wasn't changed. The store is shut."],
     ]);
   });
 
@@ -279,19 +290,18 @@ describe("the settings screen", () => {
   });
 
   it("shows stored values it can't use and why, and leaves them until they are replaced", () => {
-    const bad = { "bazhen.terminalTheme": "blue", "bazhen.fontFamily": "a,,b" };
+    const bad = { "bazhen.fontSize": "huge", "bazhen.fontFamily": "a,,b" };
     const { items } = open(bad);
-    const opened = [Object.fromEntries(items), picked("Terminal theme"), font().value, problems()];
-    pick("Terminal theme", "Default");
+    const opened = [Object.fromEntries(items), font().value, problems()];
+    press(DEFAULT);
     press("Use the default");
     expect([opened, items.size, problems()]).toEqual([
       [
         bad,
-        [],
         "a,,b",
         [
-          'What is stored can\'t be used, so the default applies: "blue" is not light or dark. Pick one to replace it.',
           "What is stored can't be used, so the default applies: an empty name between its commas.",
+          'What is stored can\'t be used, so the default applies: "huge" is not a whole number from 10 to 20. Change the size or use the default to replace it.',
         ],
       ],
       0,
@@ -395,10 +405,10 @@ describe("the settings screen", () => {
   it("says when the browser keeps none of it, though it applies", () => {
     open({}, { blocked: true });
     const before = problems();
-    pick("Page theme", "Dark");
-    expect([before, picked("Page theme"), problems()]).toEqual([
+    textSize().press(LARGER);
+    expect([before, textSize().words, problems()]).toEqual([
       [],
-      ["Dark"],
+      "15 px",
       [expect.stringContaining("This browser isn't keeping your changes")],
     ]);
   });

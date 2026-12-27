@@ -154,8 +154,10 @@ A theme is a mode: a file that overrides some semantic tokens, picked by a modif
   `muted`, the banners' tones) follow its own theme, not the page's scheme.
 
 In the CSS a colour that differs by scheme is one `light-dark()` line, and the system's light or
-dark preference picks the side. A device can pin one in Settings, which stores `bazhen.theme` (`light` or
-`dark`) in local storage and sets `data-theme` on `<html>`, as the gallery's theme switch does. More contrast, coarse input and
+dark preference picks the side. Light or Dark chosen in Settings sets `data-theme` on `<html>`, as the
+gallery's theme switch does. The choice is the daemon's, one for every device (`POST /v1/theme`, the
+`theme` view); the page keeps the last one it knew as `bazhen.theme` in local storage, for its first
+paint alone. More contrast, coarse input and
 reduced motion are media blocks with only the tokens they change; more contrast draws every
 `border` as `border.strong`. Forced colours (Windows High
 Contrast) replace backgrounds with system colours, so anything a background alone marks also gets
@@ -280,17 +282,18 @@ for sits at the top left as if it drove, so that taking it over moves nothing. T
 for is always measured in its own font, which it draws in again once it drives. A change of theme
 repaints a terminal in place, on the same stream, as a new one would give up the lease.
 
+Terminals follow the one theme too: every running shell, on every device that shows it, and every
+agent and shell that starts, whoever starts it. A terminal looks the same on every device, so under
+System it looks as the page in use does. A page says how it looks (`POST /v1/theme/look`) when it is
+opened, shown, focused, touched or typed in, or its device turns dark or light while it is in sight,
+and only where terminals look otherwise; one that only stays open says nothing, so two devices don't
+take turns. A shell whose holder doesn't take the change keeps its old colours, and Settings says how
+many did and offers to try again. A shell's prompt and programs in the terminal's own colours follow
+at once; one that draws colours of its own, as nvim does, keeps them until it asks again.
+
 An agent's TUI picks its colours once, as it starts, so its terminal is drawn in the theme it
-was started for, whatever the page's: a TUI drawn for dark is unreadable on a light terminal. A
-device can choose one in Settings (`bazhen.terminalTheme`), which it sends as it starts an agent or a
-standalone shell, or respawns or relaunches an agent; a shell beside an agent opens in the agent's.
-Choosing Light or Dark there also changes every running shell, an agent's among them, on every device
-that shows it (`POST /v1/shells/theme`): a terminal has one theme, and the last choice wins. A shell
-whose holder doesn't take it keeps its old one, and Settings says how many did. Picking the theme
-already picked does nothing, so "Apply to running shells" is there for those, and for a theme another
-device has chosen since. A shell's prompt and programs in the terminal's own colours follow at once;
-one that draws colours of its own, as nvim does, keeps them until it asks again.
-The daemon passes an agent's to its harness:
+was started for, whatever the page's, until it is started again: a TUI drawn for dark is unreadable on
+a light terminal. The daemon passes the theme to its harness:
 
 - Claude Code gets `theme` in the settings it is started with, over the user's own.
 - Codex has no light or dark of its own: its colours follow the background the terminal reports,
@@ -302,11 +305,8 @@ theme its terminal is in, from its first query, before any view has attached: it
 answers, in the colours `Theme::colours` in `crates/bazhen-holder-proto` gives that theme. The
 web reads them as the generated `TERMINAL_COLOURS` in `@bazhen/protocol/web`, which a test holds to
 `terminalTheme()`. Each agent says
-which themes its harness can start in. The page itself, and a terminal's contrast preference,
-still follow the device live.
-
-With no theme sent, as from the CLI, a daemon restart or a device that chose none, a new agent is
-drawn dark and keeps the user's own setting, and one started again keeps the theme it had.
+which themes its harness can start in. A terminal's contrast preference follows the device live.
+Until a page is first used, terminals are dark.
 
 ## Icons
 
@@ -782,8 +782,8 @@ page ready for a policy that allows only its own scripts:
 
 - No `eval`, `new Function` or string timers, and no HTML built from strings (`innerHTML`,
   `dangerouslySetInnerHTML`): terminal output and agent text are text nodes.
-- No script from another origin, and no new inline script. `index.html` has one, which pins the
-  device's theme: only an inline script runs before the first paint, and a policy can name its hash.
+- No script from another origin, and no new inline script. `index.html` has one, which draws the
+  last theme known: only an inline script runs before the first paint, and a policy can name its hash.
 - Widening `script-src` (`'unsafe-inline'`, a host or `https:` allowlist) needs its reason in the
   commit: an allowlisted host's open redirect is a way past it.
 

@@ -1,100 +1,113 @@
-import type { Page } from "@playwright/test";
-import { workDir } from "./env.ts";
-import { appPage, expect, post, test } from "./page.ts";
-import { closeOpenedShells, openShell } from "./shell-page.ts";
+import type { Locator, Page } from "@playwright/test";
+import { appPage, chooseTheme, expect, startAgent, test } from "./page.ts";
 
-// The controls over a terminal are readable with the app in the other theme.
+// The controls over a terminal are readable with the app in the other theme, as they are over an
+// agent that started before the theme was chosen.
 
-test.afterEach(({ page }) => closeOpenedShells(page));
+test.afterEach(() => chooseTheme("system"));
 
 const MIXES = [
   { app: "light", terminal: "dark" },
   { app: "dark", terminal: "light" },
 ] as const;
 
-const wearing = (page: Page, theme: string) =>
-  page.addInitScript({ content: `localStorage.setItem("bazhen.theme", "${theme}");` });
+/** Opens the page of an agent that started in the theme `terminal`, with `app` chosen since. */
+async function openMixed(
+  page: Page,
+  { app, terminal }: Record<"app" | "terminal", "light" | "dark">,
+) {
+  await chooseTheme(terminal);
+  const agentId = await startAgent(page);
+  await chooseTheme(app);
+  await page.goto(appPage(`/agents/${agentId}`));
+  await expect(page.locator("html")).toHaveAttribute("data-theme", app);
+}
 
 /**
  * A token of the page's as words over the terminal are drawn in it, then as the page's own are.
  * They are one colour in the build, which settles a token on the root: a dev server that left it
  * to the browser would settle it by the terminal's theme, and the contrast below would say nothing.
  */
-const pageText = (page: Page) =>
-  page.evaluate<string[]>(`[".terminal-head", "body"].map((where) => {
-    const probe = document.querySelector(where).appendChild(document.createElement("i"));
-    probe.style.color = "var(--color-text)";
-    const { color } = getComputedStyle(probe);
-    probe.remove();
-    return color;
-  })`);
+const pageText = (strip: Locator) =>
+  strip.evaluate((el) =>
+    [el, el.ownerDocument.body].map((where) => {
+      const probe = where.appendChild(el.ownerDocument.createElement("i"));
+      probe.style.color = "var(--color-text)";
+      const color = el.ownerDocument.defaultView?.getComputedStyle(probe).color;
+      probe.remove();
+      return color;
+    }),
+  );
 
 /** The contrast of the words of the button over the terminal with what is drawn behind them. */
-const contrast = (page: Page) =>
-  page.evaluate<number>(`(() => {
-    const context = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+const contrast = (over: Locator) =>
+  over.evaluate((button) => {
+    const doc = button.ownerDocument;
+    const context = doc.createElement("canvas").getContext("2d", { willReadFrequently: true });
+    const view = doc.defaultView;
+    if (!context || !view) throw new Error("no page to read colours in");
     // Read as drawn, as a style may give a colour in any notation.
-    const pixel = (color) => {
+    const pixel = (color: string) => {
       context.clearRect(0, 0, 1, 1);
       context.fillStyle = color;
       context.fillRect(0, 0, 1, 1);
       return [...context.getImageData(0, 0, 1, 1).data];
     };
-    const luminance = (color) => {
-      const [r, g, b] = pixel(color).map((byte) => {
+    const luminance = (color: string) => {
+      const [r = 0, g = 0, b = 0] = pixel(color).map((byte) => {
         const c = byte / 255;
         return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
       });
       return 0.2126 * r + 0.7152 * g + 0.0722 * b;
     };
-    const button = document.querySelector(".terminal-head .button");
     let behind = button;
-    while (pixel(getComputedStyle(behind).backgroundColor)[3] === 0) behind = behind.parentElement;
-    const words = luminance(getComputedStyle(button).color);
-    const under = luminance(getComputedStyle(behind).backgroundColor);
+    while (pixel(view.getComputedStyle(behind).backgroundColor)[3] === 0) {
+      if (!behind.parentElement) throw new Error("nothing is drawn behind the button");
+      behind = behind.parentElement;
+    }
+    const words = luminance(view.getComputedStyle(button).color);
+    const under = luminance(view.getComputedStyle(behind).backgroundColor);
     return (Math.max(words, under) + 0.05) / (Math.min(words, under) + 0.05);
-  })()`);
+  });
 
 for (const { app, terminal } of MIXES) {
   test(`a phone's Details button is readable over a ${terminal} terminal in a ${app} app`, async ({
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await wearing(page, app);
-    const id = await openShell(page, { cwd: workDir(), theme: terminal });
-    await page.goto(appPage(`/shells/${id}`));
-    const head = page.locator(`[data-terminal="${terminal}"] .terminal-head`);
-    const details = head.getByRole("button", { name: "Details", exact: true });
+    await openMixed(page, { app, terminal });
+    // On a phone an agent's terminal has its tabs over it, and no line of its own.
+    const strip = page.locator(`.agent-tabs[data-terminal="${terminal}"] > .tabs > .tab-bar`);
+    const details = strip.getByRole("button", { name: "Details", exact: true });
     await expect(details).toBeVisible();
-    const [over, own] = await pageText(page);
+    const [over, own] = await pageText(strip);
+    expect(over).toMatch(/\d/);
     expect(over).toBe(own);
-    await expect.poll(() => contrast(page)).toBeGreaterThanOrEqual(4.5);
+    await expect.poll(() => contrast(details)).toBeGreaterThanOrEqual(4.5);
     await details.hover();
     await expect(details).toHaveAttribute("data-hovered", "true");
-    await expect.poll(() => contrast(page)).toBeGreaterThanOrEqual(4.5);
+    await expect.poll(() => contrast(details)).toBeGreaterThanOrEqual(4.5);
   });
 
   test(`an agent's Shells button is readable over a ${terminal} terminal in a ${app} app, on, off and under a pointer`, async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
-    await wearing(page, app);
-    const body = { harness: "claude-code", cwd: workDir(), theme: terminal };
-    const agentId = String(Reflect.get(await post(page, "/v1/agents", body), "agentId"));
-    await page.goto(appPage(`/agents/${agentId}`));
+    await openMixed(page, { app, terminal });
     const head = page.locator(`[data-terminal="${terminal}"] .terminal-head`);
     const shells = head.getByRole("button", { name: /^Shells \d+$/ });
     await expect(shells).toBeVisible();
-    const [over, own] = await pageText(page);
+    const [over, own] = await pageText(head);
+    expect(over).toMatch(/\d/);
     expect(over).toBe(own);
     for (const on of [false, true]) {
       await page.mouse.move(0, 0);
       await expect(shells).toHaveAttribute("aria-pressed", String(!on));
-      await expect.poll(() => contrast(page)).toBeGreaterThanOrEqual(4.5);
+      await expect.poll(() => contrast(shells)).toBeGreaterThanOrEqual(4.5);
       await shells.click();
       await expect(shells).toHaveAttribute("aria-pressed", String(on));
       await expect(shells).toHaveAttribute("data-hovered", "true");
-      await expect.poll(() => contrast(page)).toBeGreaterThanOrEqual(4.5);
+      await expect.poll(() => contrast(shells)).toBeGreaterThanOrEqual(4.5);
     }
   });
 }

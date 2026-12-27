@@ -5,6 +5,7 @@ import {
   type ViewBody,
   type ViewOp,
 } from "@bazhen/protocol/web";
+import { themeStore } from "@bazhen/web-ui/theme.ts";
 import type { Client, ReadOptions, ViewFrame, ViewRequest } from "../client/client.ts";
 import { readFile } from "../client/http.ts";
 import { createChanges } from "./changes.ts";
@@ -16,6 +17,7 @@ import { createDrafts } from "./drafts.ts";
 import type { Stores } from "./hooks.ts";
 import { createPresets } from "./presets.ts";
 import { createShellTries } from "./shell-tries.ts";
+import { createThemeChoice } from "./theme.ts";
 import { createViewStores } from "./views.ts";
 
 /** What a fake client was asked: a view opened or closed, a path read, an action posted, or a pairing. */
@@ -155,6 +157,13 @@ export function fakeStores(
   });
   const connection = createConnection(client);
   const stored = new Map<string, string>();
+  /** What the page draws its theme on: a light device's, which keeps nothing. */
+  const page = themeStore({
+    storage: { read: () => null, write: () => undefined },
+    root: { dataset: {} },
+    matchMedia: () => ({ matches: false, addEventListener: () => undefined }),
+    events: { addEventListener: () => undefined },
+  });
   const stores: Stores = {
     client,
     views,
@@ -176,7 +185,7 @@ export function fakeStores(
       client,
     ),
     drafts: createDrafts(client, (run, ms) => void globalThis.setTimeout(run, ms)),
-    startTheme: null,
+    theme: createThemeChoice(client, page, log),
     log,
   };
 

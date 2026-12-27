@@ -1,0 +1,38 @@
+{
+  "$id": "ThemeView",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "fields": {
+      "properties": {
+        "look": {
+          "enum": [
+            "light",
+            "dark"
+          ],
+          "type": "string"
+        },
+        "theme": {
+          "enum": [
+            "system",
+            "light",
+            "dark"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "theme",
+        "look"
+      ],
+      "type": "object"
+    },
+    "lists": {
+      "type": "object"
+    }
+  },
+  "required": [
+    "fields",
+    "lists"
+  ],
+  "type": "object"
+}

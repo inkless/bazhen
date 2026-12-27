@@ -17,11 +17,12 @@ use bazhen_protocol::notices::{DismissNoticeRequest, PairRequest};
 use bazhen_protocol::programs::{ConfirmProgramRequest, SwitchApproverRequest};
 use bazhen_protocol::shells::{
     CloseShellRequest, OpenShellRequest, RenameShellRequest, RestartShellRequest, ShellDecline,
-    ShellPrompt, ShellReport, ShellsThemeRequest, UnlinkShellRequest,
+    ShellPrompt, ShellReport, UnlinkShellRequest,
 };
 use bazhen_protocol::tasks::{
     AddTaskNoteRequest, CreateTaskRequest, EscalateRequest, FinishTaskRequest,
 };
+use bazhen_protocol::theme::{ChooseThemeRequest, PageLookRequest};
 use bazhen_protocol::views::ReopenNeedRequest;
 use bazhen_protocol::waits::{
     LAYER_WAIT_MAX_BYTES, LAYER_WAIT_MAX_DEPTH, LAYER_WAIT_MAX_FIELDS, WaitCondition, WaitRequest,
@@ -101,7 +102,8 @@ fuzz_target!(|body: &[u8]| {
     settled::<RestartShellRequest>(body);
     settled::<RenameShellRequest>(body);
     settled::<RemoveWorktreeRequest>(body);
-    settled::<ShellsThemeRequest>(body);
+    settled::<ChooseThemeRequest>(body);
+    settled::<PageLookRequest>(body);
     settled::<UnlinkShellRequest>(body);
     settled::<CloseAgentRequest>(body);
     settled::<SignalAgentRequest>(body);

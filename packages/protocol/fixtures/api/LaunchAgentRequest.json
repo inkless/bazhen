@@ -19,7 +19,6 @@
       "harness": "codex",
       "cwd": "~/w",
       "project": "bazhen",
-      "theme": "light",
       "name": "reviewer",
       "compactWindowTokens": 300000
     },
@@ -28,7 +27,6 @@
       "harness": "codex",
       "cwd": "~/w",
       "project": "bazhen",
-      "theme": "light",
       "name": "reviewer",
       "compactWindowTokens": 300000
     }
@@ -79,7 +77,6 @@
       "harness": "codex",
       "cwd": "~/w",
       "project": "bazhen",
-      "theme": "light",
       "name": "reviewer",
       "compactWindowTokens": 300000
     },
@@ -88,7 +85,6 @@
       "harness": "codex",
       "cwd": "~/w",
       "project": "bazhen",
-      "theme": "light",
       "name": "reviewer",
       "compactWindowTokens": 300000
     }
@@ -100,7 +96,6 @@
       "harness": "codex",
       "cwd": "~/w",
       "project": "bazhen",
-      "theme": "dark",
       "name": "reviewer",
       "compactWindowTokens": 300000
     },
@@ -109,7 +104,6 @@
       "harness": "codex",
       "cwd": "~/w",
       "project": "bazhen",
-      "theme": "dark",
       "name": "reviewer",
       "compactWindowTokens": 300000
     }
@@ -139,7 +133,6 @@
       "harness": "codex",
       "cwd": "~/w",
       "project": "bazhen",
-      "theme": "light",
       "name": "reviewer",
       "compactWindowTokens": 300000,
       "fieldFromANewerDaemon": {
@@ -153,7 +146,6 @@
       "harness": "codex",
       "cwd": "~/w",
       "project": "bazhen",
-      "theme": "light",
       "name": "reviewer",
       "compactWindowTokens": 300000
     }

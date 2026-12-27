@@ -15,9 +15,9 @@ use bazhen_protocol::ids::DeviceId;
 use bazhen_protocol::nullable::Nullable;
 use bazhen_protocol::shells::{
     CloseShellRequest, OpenShellRequest, RenameShellRequest, RestartShellRequest,
-    ShellCommandResponse, ShellDecline, ShellPrompt, ShellReport, ShellsThemeRequest,
-    UnlinkShellRequest,
+    ShellCommandResponse, ShellDecline, ShellPrompt, ShellReport, UnlinkShellRequest,
 };
+use bazhen_protocol::theme::{ChooseThemeRequest, PageLookRequest, ThemeResponse};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
@@ -88,8 +88,12 @@ fn unlink_request(body: &[u8]) -> Result<UnlinkShellRequest, ShellError> {
     checked(parsed::<UnlinkShellRequest>(body, "shell's unlink")?)
 }
 
-fn theme_request(body: &[u8]) -> Result<ShellsThemeRequest, ShellError> {
-    checked(parsed::<ShellsThemeRequest>(body, "shells' theme")?)
+fn theme_request(body: &[u8]) -> Result<ChooseThemeRequest, ShellError> {
+    checked(parsed::<ChooseThemeRequest>(body, "theme")?)
+}
+
+fn look_request(body: &[u8]) -> Result<PageLookRequest, ShellError> {
+    checked(parsed::<PageLookRequest>(body, "page's look")?)
 }
 
 /// A rename as sent: its name may be null, but must be there.
@@ -218,14 +222,29 @@ pub(crate) async fn rename(
     answer(renamed.await)
 }
 
-pub(crate) async fn theme(State(shared): State<Shared>, body: Bytes) -> Response {
+pub(crate) async fn choose_theme(State(shared): State<Shared>, body: Bytes) -> Response {
     let drawn = async {
         let req = theme_request(&body)?;
         shells_of(&shared)?
-            .completing(move |shells| async move { shells.draw_in(&req).await })
+            .completing(move |shells| async move { shells.choose_theme(&req).await })
             .await
     };
-    match drawn.await {
+    themed(drawn.await)
+}
+
+/// `POST /v1/theme/look`.
+pub(crate) async fn use_page_look(State(shared): State<Shared>, body: Bytes) -> Response {
+    let drawn = async {
+        let req = look_request(&body)?;
+        shells_of(&shared)?
+            .completing(move |shells| async move { shells.use_page_look(&req).await })
+            .await
+    };
+    themed(drawn.await)
+}
+
+fn themed(drawn: Result<ThemeResponse, ShellError>) -> Response {
+    match drawn {
         Ok(response) => axum::Json(response).into_response(),
         Err(err) => refusal(&err),
     }
@@ -394,9 +413,9 @@ mod tests {
     }
 
     #[test]
-    fn takes_a_theme_for_the_shells_only_by_one_of_its_names_and_under_a_key() {
+    fn takes_a_theme_only_by_one_of_its_names_and_under_a_key() {
         let taken = theme_request(br#"{"idempotencyKey":"t","theme":"light"}"#).unwrap();
-        assert_eq!(taken.theme, bazhen_protocol::shells::TuiTheme::Light);
+        assert_eq!(taken.theme, bazhen_protocol::theme::Theme::Light);
         for refused in [
             r#"{"idempotencyKey":"t","theme":"blue"}"#,
             r#"{"idempotencyKey":"t","theme":null}"#,
@@ -418,7 +437,6 @@ mod tests {
         for refused in [
             r#"{"idempotencyKey":"o","cwd":"/","linkedAgentId":"agent_01900000000070008000000000000001"}"#,
             r#"{"idempotencyKey":"o","cwd":""}"#,
-            r#"{"idempotencyKey":"o","theme":"blue"}"#,
             "[]",
         ] {
             assert!(
@@ -429,7 +447,7 @@ mod tests {
                 "{refused}"
             );
         }
-        assert!(open_request(br#"{"idempotencyKey":"o","cwd":"~/x","theme":"dark"}"#).is_ok());
+        assert!(open_request(br#"{"idempotencyKey":"o","cwd":"~/x"}"#).is_ok());
     }
 
     #[test]
@@ -502,11 +520,11 @@ mod tests {
 
     #[test]
     fn refuses_null_for_a_field_a_request_may_only_leave_out() {
-        let opens = ["linkedAgentId", "cwd", "theme"]
+        let opens = ["linkedAgentId", "cwd"]
             .map(|field| format!(r#"{{"idempotencyKey":"o","{field}":null}}"#));
         let closes = ["confirmBusy", "confirmedProgram", "force"]
             .map(|field| format!(r#"{{"idempotencyKey":"c","generation":0,"{field}":null}}"#));
-        let restarts = ["theme", "retype"]
+        let restarts = ["retype"]
             .map(|field| format!(r#"{{"idempotencyKey":"r","generation":0,"{field}":null}}"#));
         let refused = |r: &Result<_, ShellError>| matches!(r, Err(ShellError::Invalid(_)));
         for body in &opens {

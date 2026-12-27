@@ -597,9 +597,6 @@ export type ShellPrompt = z.infer<typeof ShellPrompt>;
 export const ShellReport = z.object({ at: z.number().int().min(0).max(9007199254740991), command: z.string().max(2048).nullable(), token: z.string().min(1).max(128) });
 export type ShellReport = z.infer<typeof ShellReport>;
 
-export const ShellsThemeResponse = z.object({ kept: z.array(z.string().regex(new RegExp("^term_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$"))) });
-export type ShellsThemeResponse = z.infer<typeof ShellsThemeResponse>;
-
 export const Signal = z.enum(["SIGINT", "SIGTERM", "SIGHUP", "SIGKILL"]);
 export type Signal = z.infer<typeof Signal>;
 
@@ -693,6 +690,18 @@ export type TerminalScreen = z.infer<typeof TerminalScreen>;
 export const TerminalState = z.enum(["creating", "running", "exited", "unknown", "lost", "closing", "closed", "failed"]);
 export type TerminalState = z.infer<typeof TerminalState>;
 
+export const Theme = z.enum(["system", "light", "dark"]);
+export type Theme = z.infer<typeof Theme>;
+
+export const ThemeArgs = z.object({});
+export type ThemeArgs = z.infer<typeof ThemeArgs>;
+
+export const ThemeLists = z.object({});
+export type ThemeLists = z.infer<typeof ThemeLists>;
+
+export const ThemeResponse = z.object({ kept: z.array(z.string().regex(new RegExp("^term_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$"))) });
+export type ThemeResponse = z.infer<typeof ThemeResponse>;
+
 export const Timestamp = z.string().regex(new RegExp("^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"));
 export type Timestamp = z.infer<typeof Timestamp>;
 
@@ -782,6 +791,9 @@ export type CapturedEnv = z.infer<typeof CapturedEnv>;
 
 export const ChangedFile = z.object({ added: z.number().int().min(0).max(9007199254740991).optional(), change: FileChange, from: z.string().optional(), path: z.string(), removed: z.number().int().min(0).max(9007199254740991).optional(), text: z.string().optional() });
 export type ChangedFile = z.infer<typeof ChangedFile>;
+
+export const ChooseThemeRequest = z.object({ idempotencyKey: IdempotencyKey, theme: Theme });
+export type ChooseThemeRequest = z.infer<typeof ChooseThemeRequest>;
 
 export const CloseAgentRequest = z.object({ confirmBusy: z.boolean().optional(), confirmedBusy: z.array(BusyShell).optional(), force: z.boolean().optional(), generation: z.number().int().min(0).max(9007199254740991), idempotencyKey: IdempotencyKey, keepShells: z.array(z.string().regex(new RegExp("^term_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$"))).optional() });
 export type CloseAgentRequest = z.infer<typeof CloseAgentRequest>;
@@ -918,7 +930,7 @@ export type KeysResponse = z.infer<typeof KeysResponse>;
 export const Launch = z.object({ cwd: z.string().min(1).optional(), harness: HarnessId, launcher: LauncherName.optional(), launcherDigest: z.string().regex(new RegExp("^[0-9a-f]{64}$")).optional(), preset: Preset.optional(), worktree: z.boolean().optional(), worktreeFrom: z.string().regex(new RegExp("^(?:task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}|[A-Za-z]{1,4}-[1-9][0-9]{0,8})$")).optional(), worktreeOf: z.string().regex(new RegExp("^(?:task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}|[A-Za-z]{1,4}-[1-9][0-9]{0,8})$")).optional() });
 export type Launch = z.infer<typeof Launch>;
 
-export const LaunchAgentRequest = z.object({ cols: z.number().int().min(2).max(1000).optional(), compactWindowTokens: CompactWindowTokens.optional(), cwd: z.string().min(1), harness: HarnessId, idempotencyKey: IdempotencyKey, instructions: LaunchInstructions.optional(), launcher: LauncherName.optional(), launcherDigest: z.string().regex(new RegExp("^[0-9a-f]{64}$")).optional(), model: ModelName.optional(), name: AgentName.optional(), permissionMode: PermissionMode.optional(), project: NameOrNone.optional(), rows: z.number().int().min(2).max(1000).optional(), session: PastSessionId.optional(), theme: TuiTheme.optional() }).refine(checks.permissionModeFitsHarness, checks.permissionModeFitsHarness.message);
+export const LaunchAgentRequest = z.object({ cols: z.number().int().min(2).max(1000).optional(), compactWindowTokens: CompactWindowTokens.optional(), cwd: z.string().min(1), harness: HarnessId, idempotencyKey: IdempotencyKey, instructions: LaunchInstructions.optional(), launcher: LauncherName.optional(), launcherDigest: z.string().regex(new RegExp("^[0-9a-f]{64}$")).optional(), model: ModelName.optional(), name: AgentName.optional(), permissionMode: PermissionMode.optional(), project: NameOrNone.optional(), rows: z.number().int().min(2).max(1000).optional(), session: PastSessionId.optional() }).refine(checks.permissionModeFitsHarness, checks.permissionModeFitsHarness.message);
 export type LaunchAgentRequest = z.infer<typeof LaunchAgentRequest>;
 
 export const LaunchAgentResponse = z.object({ agentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), eventIds: z.array(EventId), terminalId: z.string().regex(new RegExp("^term_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable() });
@@ -951,8 +963,11 @@ export type ObservedMessage = z.infer<typeof ObservedMessage>;
 export const ObservedRow = z.object({ accepted: z.boolean(), at: Timestamp, direction: ObservedDirection, id: z.string().regex(new RegExp("^obs_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), otherId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), otherLabel: z.string(), summary: z.string() });
 export type ObservedRow = z.infer<typeof ObservedRow>;
 
-export const OpenShellRequest = z.object({ cols: z.number().int().min(2).max(1000).optional(), cwd: z.string().min(1).optional(), idempotencyKey: IdempotencyKey, linkedAgentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).optional(), rows: z.number().int().min(2).max(1000).optional(), theme: TuiTheme.optional() }).refine(checks.linkedShellTakesNoCwd, checks.linkedShellTakesNoCwd.message);
+export const OpenShellRequest = z.object({ cols: z.number().int().min(2).max(1000).optional(), cwd: z.string().min(1).optional(), idempotencyKey: IdempotencyKey, linkedAgentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).optional(), rows: z.number().int().min(2).max(1000).optional() }).refine(checks.linkedShellTakesNoCwd, checks.linkedShellTakesNoCwd.message);
 export type OpenShellRequest = z.infer<typeof OpenShellRequest>;
+
+export const PageLookRequest = z.object({ idempotencyKey: IdempotencyKey, look: TuiTheme });
+export type PageLookRequest = z.infer<typeof PageLookRequest>;
 
 export const Pairing = z.object({ mode: PairingMode, required: z.boolean() });
 export type Pairing = z.infer<typeof Pairing>;
@@ -987,7 +1002,7 @@ export type ProjectsLists = z.infer<typeof ProjectsLists>;
 export const RecentFolder = z.object({ folder: z.string(), id: z.string(), usedAt: Timestamp });
 export type RecentFolder = z.infer<typeof RecentFolder>;
 
-export const RelaunchAgentRequest = z.object({ fresh: z.boolean().optional(), generation: z.number().int().min(0).max(9007199254740991), idempotencyKey: IdempotencyKey, launcherDigest: z.string().regex(new RegExp("^[0-9a-f]{64}$")).optional(), theme: TuiTheme.optional() });
+export const RelaunchAgentRequest = z.object({ fresh: z.boolean().optional(), generation: z.number().int().min(0).max(9007199254740991), idempotencyKey: IdempotencyKey, launcherDigest: z.string().regex(new RegExp("^[0-9a-f]{64}$")).optional() });
 export type RelaunchAgentRequest = z.infer<typeof RelaunchAgentRequest>;
 
 export const Reminders = z.object({ nearlyFull: ReminderText, shortened: ReminderText });
@@ -1017,13 +1032,13 @@ export type ResendAttentionRequest = z.infer<typeof ResendAttentionRequest>;
 export const ResendAttentionResponse = z.object({ eventIds: z.array(EventId), messageId: z.string().regex(new RegExp("^msg_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")) });
 export type ResendAttentionResponse = z.infer<typeof ResendAttentionResponse>;
 
-export const RespawnAgentRequest = z.object({ generation: z.number().int().min(0).max(9007199254740991), idempotencyKey: IdempotencyKey, launcherDigest: z.string().regex(new RegExp("^[0-9a-f]{64}$")).optional(), theme: TuiTheme.optional() });
+export const RespawnAgentRequest = z.object({ generation: z.number().int().min(0).max(9007199254740991), idempotencyKey: IdempotencyKey, launcherDigest: z.string().regex(new RegExp("^[0-9a-f]{64}$")).optional() });
 export type RespawnAgentRequest = z.infer<typeof RespawnAgentRequest>;
 
-export const RestartAgentRequest = z.object({ confirmBusy: z.boolean().optional(), generation: z.number().int().min(0).max(9007199254740991), idempotencyKey: IdempotencyKey, launcherDigest: z.string().regex(new RegExp("^[0-9a-f]{64}$")).optional(), theme: TuiTheme.optional() });
+export const RestartAgentRequest = z.object({ confirmBusy: z.boolean().optional(), generation: z.number().int().min(0).max(9007199254740991), idempotencyKey: IdempotencyKey, launcherDigest: z.string().regex(new RegExp("^[0-9a-f]{64}$")).optional() });
 export type RestartAgentRequest = z.infer<typeof RestartAgentRequest>;
 
-export const RestartShellRequest = z.object({ generation: z.number().int().min(0).max(9007199254740991), idempotencyKey: IdempotencyKey, retype: z.literal(true).optional(), theme: TuiTheme.optional() });
+export const RestartShellRequest = z.object({ generation: z.number().int().min(0).max(9007199254740991), idempotencyKey: IdempotencyKey, retype: z.literal(true).optional() });
 export type RestartShellRequest = z.infer<typeof RestartShellRequest>;
 
 export const RunningHolder = z.object({ build: z.string().nullable(), contained: z.boolean().nullable().optional(), holderPid: z.number().int().min(1).max(9007199254740991).nullable().optional(), protocol: z.array(z.string()), socket: z.string().optional(), stats: DaemonHolderStats.nullable().optional(), terminalId: z.string() });
@@ -1046,9 +1061,6 @@ export type ShellFailure = z.infer<typeof ShellFailure>;
 
 export const ShellListRow = z.object({ busy: z.boolean(), creatingSince: Timestamp.nullable(), currentCwd: z.string().nullable(), cwd: z.string(), environmentId: z.string().regex(new RegExp("^env_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), generation: z.number().int().min(0).max(9007199254740991), givenUp: z.boolean(), id: z.string().regex(new RegExp("^term_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), label: z.string(), linkedAgentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable(), name: z.string().nullable(), needsRestart: z.boolean(), openedAt: Timestamp.nullable(), retypeable: z.boolean(), started: z.boolean().nullable(), state: TerminalState });
 export type ShellListRow = z.infer<typeof ShellListRow>;
-
-export const ShellsThemeRequest = z.object({ idempotencyKey: IdempotencyKey, theme: TuiTheme });
-export type ShellsThemeRequest = z.infer<typeof ShellsThemeRequest>;
 
 export const SignalAgentRequest = z.object({ generation: z.number().int().min(0).max(9007199254740991), idempotencyKey: IdempotencyKey, signal: Signal });
 export type SignalAgentRequest = z.infer<typeof SignalAgentRequest>;
@@ -1085,6 +1097,9 @@ export type Terminals = z.infer<typeof Terminals>;
 
 export const TextPiece = z.discriminatedUnion("kind", [z.object({ kind: z.literal("words"), text: z.string() }), z.object({ kind: z.literal("filled"), with: FilledIn })]);
 export type TextPiece = z.infer<typeof TextPiece>;
+
+export const ThemeFields = z.object({ look: TuiTheme, theme: Theme });
+export type ThemeFields = z.infer<typeof ThemeFields>;
 
 export const ToldPart = z.object({ of: ToldOf, text: z.string() });
 export type ToldPart = z.infer<typeof ToldPart>;
@@ -1214,6 +1229,9 @@ export type TaskPageLists = z.infer<typeof TaskPageLists>;
 
 export const TextPart = z.object({ of: PartOf, pieces: z.array(TextPiece) });
 export type TextPart = z.infer<typeof TextPart>;
+
+export const ThemeView = z.object({ fields: ThemeFields, lists: ThemeLists });
+export type ThemeView = z.infer<typeof ThemeView>;
 
 export const Usage = z.object({ contextUsedPercent: z.number().min(0).max(100).optional(), contextUsedTokens: z.number().int().min(0).max(9007199254740991).optional(), contextWindowTokens: z.number().int().min(1).max(9007199254740991).optional(), limits: z.array(UsageLimit).max(20).optional(), model: z.string().max(200).optional() });
 export type Usage = z.infer<typeof Usage>;

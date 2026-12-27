@@ -1574,7 +1574,6 @@ mod tests {
                     cwd: String::new(),
                     project: None,
                     name: None,
-                    theme: None,
                     cols: None,
                     rows: None,
                     compact_window_tokens: None,
@@ -1701,7 +1700,6 @@ mod tests {
                     idempotency_key: key.to_owned(),
                     linked_agent_id: None,
                     cwd: None,
-                    theme: None,
                     cols: None,
                     rows: None,
                 };
@@ -2066,7 +2064,6 @@ mod tests {
                 idempotency_key: "a".to_owned(),
                 linked_agent_id: None,
                 cwd: None,
-                theme: None,
                 cols: None,
                 rows: None,
             };

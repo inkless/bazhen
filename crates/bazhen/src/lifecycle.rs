@@ -190,7 +190,6 @@ impl Command {
                 &RespawnAgentRequest {
                     idempotency_key,
                     generation,
-                    theme: None,
                     launcher_digest,
                 },
                 within,
@@ -200,7 +199,6 @@ impl Command {
                 &RestartAgentRequest {
                     idempotency_key,
                     generation,
-                    theme: None,
                     launcher_digest,
                     confirm_busy: confirm_busy.then_some(true),
                 },
@@ -211,7 +209,6 @@ impl Command {
                 &RelaunchAgentRequest {
                     idempotency_key,
                     generation,
-                    theme: None,
                     fresh: fresh.then_some(true),
                     launcher_digest,
                 },
@@ -558,7 +555,6 @@ fn launch(p: &Parsed, daemon: &Daemon, out: &mut Out) -> Step<Said> {
         project: p
             .value("project")
             .map(|name| NameOrNone::Name(name.to_owned())),
-        theme: None,
         cols: None,
         rows: None,
         name: name.clone(),

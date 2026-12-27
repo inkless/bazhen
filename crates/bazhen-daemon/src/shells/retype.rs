@@ -284,7 +284,6 @@ mod tests {
         RestartShellRequest {
             idempotency_key: key.to_owned(),
             generation: 0,
-            theme: None,
             retype: retype.then_some(true),
         }
     }

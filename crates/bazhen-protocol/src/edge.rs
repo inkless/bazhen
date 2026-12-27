@@ -29,8 +29,7 @@ use crate::notices::{DEVICE_NAME_MAX, DismissNoticeRequest, PAIRING_CODE_TYPED_M
 use crate::programs::{ConfirmProgramRequest, SwitchApproverRequest, is_digest};
 use crate::shells::{
     CloseShellRequest, OpenShellRequest, RenameShellRequest, RestartShellRequest,
-    SHELL_NAME_MAX_CHARS, ShellDecline, ShellPrompt, ShellReport, ShellsThemeRequest,
-    UnlinkShellRequest,
+    SHELL_NAME_MAX_CHARS, ShellDecline, ShellPrompt, ShellReport, UnlinkShellRequest,
 };
 use crate::short_ids::Named;
 use crate::stream::VIEW_SIDE;
@@ -41,6 +40,7 @@ use crate::text::{
     MESSAGE_BODY_MAX_CHARS, TASK_BRIEF_MAX_CHARS, TASK_TITLE_MAX_CHARS, note_safe, showable,
     task_note_text, title_safe, trim,
 };
+use crate::theme::{ChooseThemeRequest, PageLookRequest};
 use crate::views::ReopenNeedRequest;
 use crate::waits::WaitRequest;
 use crate::worktrees::RemoveWorktreeRequest;
@@ -614,7 +614,14 @@ impl EdgeCheck for UnlinkShellRequest {
     }
 }
 
-impl EdgeCheck for ShellsThemeRequest {
+impl EdgeCheck for ChooseThemeRequest {
+    fn checked(self) -> Result<Self, Refused> {
+        keyed(&self.idempotency_key)?;
+        Ok(self)
+    }
+}
+
+impl EdgeCheck for PageLookRequest {
     fn checked(self) -> Result<Self, Refused> {
         keyed(&self.idempotency_key)?;
         Ok(self)
@@ -1414,7 +1421,7 @@ mod tests {
         assert!(refused::<LaunchAgentRequest>(&json!({
             "idempotencyKey": KEY, "harness": "vim", "cwd": "/"
         })));
-        for field in ["project", "theme", "name", "compactWindowTokens"] {
+        for field in ["project", "name", "compactWindowTokens"] {
             assert!(launch(json!({ field: null })).is_some(), "{field}: null");
         }
         assert_eq!(

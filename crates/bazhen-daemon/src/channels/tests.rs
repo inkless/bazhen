@@ -197,7 +197,6 @@ fn fixture_serving(
             harness: HarnessId::Codex,
             cwd: "~/repo".to_owned(),
             project: None,
-            theme: None,
             cols: None,
             rows: None,
             name: Some(bazhen_protocol::names::AgentName::parse("rev").unwrap()),
@@ -294,7 +293,6 @@ impl Fixture {
                 harness: HarnessId::Codex,
                 cwd: "~/repo".to_owned(),
                 project: None,
-                theme: None,
                 cols: None,
                 rows: None,
                 name: Some(bazhen_protocol::names::AgentName::parse(name).unwrap()),
@@ -445,7 +443,6 @@ impl Fixture {
             harness: HarnessId::Codex,
             cwd: "~/repo".to_owned(),
             project: None,
-            theme: None,
             cols: None,
             rows: None,
             name: None,
@@ -1299,7 +1296,7 @@ fn picks_up_each_served_agent_on_its_session_with_what_its_launch_set() {
             STUB_SESSION.to_owned(),
             LaunchRequest {
                 cwd: format!("{}/repo", f.home),
-                theme: None,
+                theme: Some(bazhen_protocol::shells::TuiTheme::Dark),
                 instructions: None,
                 instructions_file: None,
                 instructions_changed: false,
@@ -1463,7 +1460,6 @@ fn respawns_a_codex_agent_on_its_thread_resumed_over_the_channel() {
         let respawn = RespawnAgentRequest {
             idempotency_key: "k-3".to_owned(),
             generation,
-            theme: None,
             launcher_digest: None,
         };
         let mut respawned = f.tracker.spawn(async move {
@@ -1500,7 +1496,6 @@ fn relaunches_a_lost_codex_agent_on_its_thread_resumed_over_the_channel() {
         let relaunch = RelaunchAgentRequest {
             idempotency_key: "k-3".to_owned(),
             generation,
-            theme: None,
             fresh: None,
             launcher_digest: None,
         };
@@ -4093,7 +4088,6 @@ fn starts_an_agent_again_on_its_thread_only_once_what_it_left_running_there_is_e
         let relaunch = RelaunchAgentRequest {
             idempotency_key: "k-3".to_owned(),
             generation,
-            theme: None,
             fresh: None,
             launcher_digest: None,
         };
@@ -4931,7 +4925,6 @@ fn relaunched_fresh(f: &Fixture) -> (bool, BTreeMap<String, bool>) {
         let relaunch = RelaunchAgentRequest {
             idempotency_key: "k-3".to_owned(),
             generation,
-            theme: None,
             fresh: Some(true),
             launcher_digest: None,
         };
@@ -4996,7 +4989,6 @@ fn asks_again_for_the_thread_of_a_respawn_its_server_was_still_unloading() {
         let respawn = RespawnAgentRequest {
             idempotency_key: "k-3".to_owned(),
             generation,
-            theme: None,
             launcher_digest: None,
         };
         let respawned = f.tracker.spawn(async move {

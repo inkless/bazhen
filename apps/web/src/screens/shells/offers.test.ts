@@ -133,7 +133,7 @@ describe("useOffers", () => {
     const before = posts().map(([path, body]) => [path, body]);
     await act(async () => opened.resolve(done()));
     expect([before, posts().map(([path]) => path)]).toEqual([
-      [["/v1/shells", { cwd: "/srv", theme: "dark" }]],
+      [["/v1/shells", { cwd: "/srv" }]],
       ["/v1/shells", "/v1/shells/s1/close"],
     ]);
   });
@@ -143,17 +143,17 @@ describe("useOffers", () => {
     const { press, posts } = offering(shell("failed"), answers(read, done(), done()));
     await press("try-again");
     expect(posts().map(([path, body]) => [path, body])).toEqual([
-      ["/v1/shells", { cwd: "/srv/whole", theme: "dark" }],
+      ["/v1/shells", { cwd: "/srv/whole" }],
       ["/v1/shells/s1/close", { generation: 3 }],
     ]);
   });
 
-  it("tries a shell opened beside an agent again beside it, in its theme", async () => {
+  it("tries a shell opened beside an agent again beside it", async () => {
     const linkedAgentId = wireId("agent", 1);
-    const read = shellRead({ linkedAgentId, theme: "light" });
+    const read = shellRead({ linkedAgentId });
     const { press, posts } = offering(shell("failed"), answers(read, done(), done()));
     await press("try-again");
-    expect(posts()[0]?.slice(0, 2)).toEqual(["/v1/shells", { linkedAgentId, theme: "light" }]);
+    expect(posts()[0]?.slice(0, 2)).toEqual(["/v1/shells", { linkedAgentId }]);
   });
 
   it.each([

@@ -432,7 +432,6 @@ impl Starting {
             cwd: place.cwd,
             project: place.project,
             name: None,
-            theme: None,
             cols: None,
             rows: None,
             compact_window_tokens: None,

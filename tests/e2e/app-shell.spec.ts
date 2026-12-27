@@ -1,6 +1,8 @@
 import type { Page } from "@playwright/test";
-import { appPage, expect, startAgent, test, uniqueName, withConfig } from "./page.ts";
+import { appPage, chooseTheme, expect, startAgent, test, uniqueName, withConfig } from "./page.ts";
 import { launchProbe } from "./probe.ts";
+
+test.afterEach(() => chooseTheme("system"));
 
 /** Starts an agent and opens its page, which has Details; one that is but a message has none. */
 async function openAgent(page: Page): Promise<void> {
@@ -31,11 +33,11 @@ test("a long stored value that can't be used wraps inside its toast on a phone",
 }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await page.addInitScript({
-    content: `localStorage.setItem("bazhen.terminalTheme", "W".repeat(500));`,
+    content: `localStorage.setItem("bazhen.fontSize", "W".repeat(500));`,
   });
   await page.goto(appPage());
   const toast = page.locator(".toasts .toast");
-  await expect(toast).toContainText("bazhen.terminalTheme");
+  await expect(toast).toContainText("bazhen.fontSize");
   expect(await toast.evaluate((e) => e.scrollWidth - e.clientWidth)).toBe(0);
 });
 
@@ -51,10 +53,10 @@ test("the new app opens on Needs you, and its bar's link goes back there", async
   await expect(page).toHaveURL(/\/needs-you$/);
 });
 
-test("a page theme picked in Settings applies at once and outlives a reload", async ({ page }) => {
+test("a theme picked in Settings applies at once and outlives a reload", async ({ page }) => {
   await page.goto(appPage());
   await page.getByRole("link", { name: "Settings" }).click();
-  await page.getByRole("radiogroup", { name: "Page theme" }).getByText("Dark").click();
+  await page.getByRole("radiogroup", { name: "Theme" }).getByText("Dark").click();
   const html = page.locator("html");
   await expect(html).toHaveAttribute("data-theme", "dark");
   await page.reload();
@@ -62,12 +64,16 @@ test("a page theme picked in Settings applies at once and outlives a reload", as
   await expect(page.getByRole("radio", { name: "Dark" }).first()).toBeChecked();
 });
 
-test("a theme picked low in Settings doesn't scroll the app out of view", async ({ page }) => {
+test("a choice picked low in Settings doesn't scroll the app out of view", async ({ page }) => {
+  // An Apple device's, which has the Option key to choose for, last of all.
+  await page.addInitScript({
+    content: `Object.defineProperty(navigator, "userAgent", { get: () => "Macintosh" });`,
+  });
   // Short, so the choice is further down the page than the window is tall.
   await page.setViewportSize({ width: 1280, height: 400 });
   await page.goto(`${appPage()}/settings`);
-  await page.getByRole("radiogroup", { name: "Page theme" }).getByText("Light").click();
-  await expect(page.getByRole("radio", { name: "Light" }).first()).toBeFocused();
+  await page.getByRole("radiogroup", { name: "Option key" }).getByText("Sends Alt").click();
+  await expect(page.getByRole("radio", { name: "Sends Alt" })).toBeFocused();
   expect(await page.locator(".bz-shell").evaluate((shell) => shell.scrollTop)).toBe(0);
 });
 

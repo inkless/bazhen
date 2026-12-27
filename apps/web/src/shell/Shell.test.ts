@@ -8,7 +8,7 @@ import { fakeHost } from "../host/host.fixture.ts";
 import { HostContext } from "../host/hooks.ts";
 import { useBeginning } from "./beginning.ts";
 import { DetailsButton } from "./DetailsButton.tsx";
-import { DeviceContext, createDeviceStore, windowPage } from "./device-settings.ts";
+import { DeviceContext, createDeviceStore } from "./device-settings.ts";
 import { programRow, programsBody } from "../subjects/programs.fixture.ts";
 import { fakeSubjects, wireId } from "../subjects/subjects.fixture.ts";
 import { LeaveDetails } from "./frame.ts";
@@ -120,7 +120,7 @@ function openShell(
     null,
     createElement(Shell, { screens, rail, startAgent, newProject }),
   );
-  const device = createDeviceStore({ storage: host.storage, ...windowPage(window) });
+  const device = createDeviceStore({ storage: host.storage, events: window });
   act(() =>
     root.render(
       createElement(
