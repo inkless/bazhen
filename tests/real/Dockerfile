@@ -221,6 +221,14 @@ WORKDIR /home/node/bazhen
 COPY --chown=node pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
 RUN pnpm fetch
 
+# The opencode that make test-opencode runs, from a lockfile of its own, by the command its make
+# target runs, which then finds it here: a source change doesn't download its 130 MB again.
+COPY --chown=node crates/bazhen/tests/opencode/package.json \
+  crates/bazhen/tests/opencode/pnpm-lock.yaml crates/bazhen/tests/opencode/
+RUN cd crates/bazhen/tests/opencode \
+  && pnpm install --ignore-workspace --ignore-scripts --frozen-lockfile \
+    --store-dir node_modules/.store
+
 # The suites build the hook client (crates/bazhen-hook) with cargo, in containers with no network,
 # so the pinned toolchain is installed here, and the crates fetched, before the rest of the tree,
 # which changes on every run. rustup keeps the toolchain in ~/.rustup, where it looks by default:

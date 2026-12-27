@@ -257,8 +257,8 @@ test-containment: ## Holders and capped in real systemd scopes: CI's containment
 # CI's api job runs this, and so does test-real's api suite: the shell-integration tests run after
 # a red make dev suite all the same, as they test something else.
 .PHONY: test-api
-test-api: ## CI's api job: make dev's suite, then the shell-integration tests, red if either is, no ARGS: a sandbox only
-	exec scripts/check.sh test-make-dev test-shell-integration -- $(value ARGS)
+test-api: ## CI's api job: make dev's suite, the shell-integration tests and opencode's, red if any is, no ARGS: a sandbox only
+	exec scripts/check.sh test-make-dev test-shell-integration test-opencode -- $(value ARGS)
 
 # make dev's suite: the daemon's make_dev tests, which run the release daemon built here first.
 # nextest's make-dev profile runs them, and every other profile leaves them out.
@@ -272,6 +272,19 @@ test-make-dev: ## make dev's suite: a sandbox only
 .PHONY: test-shell-integration
 test-shell-integration: ## The daemon's shell-integration tests, of its api tests: a sandbox only
 	exec scripts/xtask.sh capped --memory 6G --time 30m -- scripts/xtask.sh xtask gate test-all shell_integration $(value ARGS)
+
+# The opencode that test-opencode runs, pinned by a lockfile of its own outside the workspace, so no
+# other job downloads its 130 MB, nor finds it in the pnpm store that CI's jobs share: its store is in
+# its own folder. test-real's image holds it already, and has no network to fetch it.
+.PHONY: opencode-program
+opencode-program:
+	cd crates/bazhen/tests/opencode && exec pnpm install --ignore-workspace --ignore-scripts --frozen-lockfile --store-dir node_modules/.store $(value ARGS)
+
+# nextest's opencode profile runs them, and every other profile leaves them out.
+.PHONY: test-opencode
+test-opencode: ## The tests of the real opencode, on a fake model: a sandbox only
+	$(MAKE) opencode-program
+	exec scripts/xtask.sh capped --memory 6G --time 20m -- scripts/xtask.sh xtask gate test-opencode $(value ARGS)
 
 .PHONY: test-soak
 test-soak: ## A clean smoke soak that must pass and a faulty one that must fail: a sandbox only

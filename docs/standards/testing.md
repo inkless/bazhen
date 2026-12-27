@@ -64,7 +64,7 @@ starts it on a home it must refuse, or only to check its config file, so it exit
 serves. The Rust tests that start a holder, close a child or sweep the ledger do signal such
 processes, as a closing holder signals its child's session, so they run only on a disposable host: `make test-real ARGS=holder` (the holder's
 tests and the stand-in daemon's chaos tests, `make test-holder`) and `make test-real ARGS=rust`
-(all of them but `make dev`'s and the fleet, which have suites of their own), or CI. Either suite
+(all of them but `make dev`'s, the real opencode's and the fleet, which have suites of their own), or CI. Either suite
 takes `--test <name>,…` to run only the tests whose paths
 contain a name, `make test-real ARGS='rust --test a_test'`; names no test has fail the run.
 With both suites named, each takes every name, so names only one of them has tests for fail the
@@ -76,8 +76,11 @@ alone, and CI runs them on Linux and
 macOS; for the e2e tests and `make dev`'s suite the host must also be Linux. Each refuses to
 start anywhere else. Never create that file on a machine you work on. Inside a container or CI
 they are the `make test-rust-all` and `make test-e2e` targets, `make test-make-dev` for the suite
-of `make dev`, `make test-fleet` for the fleet, and `make test-api` for what CI's api job runs:
-`make dev`'s suite, then the api tests of shell integration.
+of `make dev`, `make test-opencode` for the tests of the real opencode, `make test-fleet` for the
+fleet, and `make test-api` for what CI's api job runs: `make dev`'s suite, the api tests of shell
+integration, then the tests of the real opencode. That opencode is pinned in
+`crates/bazhen/tests/opencode`, with a lockfile of its own outside the workspace, so only
+`make test-opencode` and the test container's image download it.
 
 `make test-real ARGS=desktop` drives the desktop window (`tests/desktop`) on an X server and a
 Wayland compositor that draw to no screen, with Chromium's sandbox on. Its image is a stage of its
