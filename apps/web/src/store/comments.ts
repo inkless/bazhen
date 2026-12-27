@@ -1,4 +1,5 @@
 import type { Client } from "../client/client.ts";
+import { ProblemError } from "../client/http.ts";
 
 /** A line of a file's diff: old and new lines are numbered apart. An unchanged one is new. */
 export interface LinePlace {
@@ -62,6 +63,12 @@ export interface CommentsStore {
   readonly add: (agentId: string) => void;
   readonly cancel: (agentId: string) => void;
   readonly remove: (agentId: string, id: number) => void;
+  /** Takes out those of `sent` whose words are still as they were sent. */
+  readonly take: (agentId: string, sent: readonly Comment[]) => void;
+  /** The agents with comments, or with one being written. */
+  readonly agents: () => readonly string[];
+  /** Drops all of an agent that is no more. */
+  readonly forget: (agentId: string) => void;
   /** Puts each comment, and the one being written, on the lines that `to` gives for its own. */
   readonly follow: (agentId: string, to: (at: Quoted) => Quoted) => void;
   /** Whether the agent's, if any, are stored: they aren't where the device has no room for them. */
@@ -220,6 +227,15 @@ export function createComments(
         comments: comments.filter((comment) => comment.id !== id),
         draft,
       })),
+    take: (agentId, sent) =>
+      change(agentId, ({ comments, draft }) => ({
+        comments: comments.filter(
+          ({ id, text }) => !sent.some((one) => one.id === id && one.text === text),
+        ),
+        draft,
+      })),
+    agents: () => [...state.keys()],
+    forget: (agentId) => change(agentId, () => NO_COMMENTS),
     follow: (agentId, to) =>
       change(agentId, (was) => {
         const comments = was.comments.map((one) => movedBy(one, to));
@@ -236,4 +252,29 @@ export function createComments(
       };
     },
   };
+}
+
+/** Takes any answer: that there is one is all that is asked. */
+const ANY = { parse: (value: unknown) => value };
+
+/**
+ * Forgets the comments on agents the daemon no longer has, each time the page reaches it, until the
+ * returned stop. Any other failure says nothing of the agent.
+ */
+export function forgetGone(
+  comments: Pick<CommentsStore, "agents" | "forget">,
+  client: Pick<Client, "get" | "onUp">,
+): () => void {
+  const ask = async (agentId: string) => {
+    try {
+      await client.get(`/v1/views/agent?id=${encodeURIComponent(agentId)}`, ANY);
+    } catch (error) {
+      if (error instanceof ProblemError && error.problem.code === "not_found") {
+        comments.forget(agentId);
+      }
+    }
+  };
+  return client.onUp(() => {
+    for (const agentId of comments.agents()) void ask(agentId);
+  });
 }

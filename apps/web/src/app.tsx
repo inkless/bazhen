@@ -34,12 +34,13 @@ import {
 import { PageTheme } from "./shell/PageTheme.tsx";
 import { type Screens, Shell } from "./shell/Shell.tsx";
 import { createCloseTimes } from "./store/close-times.ts";
-import { createComments } from "./store/comments.ts";
+import { createComments, forgetGone } from "./store/comments.ts";
 import { createDock } from "./store/dock.ts";
 import { createPanels } from "./store/panels.ts";
 import { createChanges } from "./store/changes.ts";
 import { createDrafts } from "./store/drafts.ts";
 import { createPresets } from "./store/presets.ts";
+import { createSends } from "./store/sends.ts";
 import { createShellTries } from "./store/shell-tries.ts";
 import { createConnection } from "./store/connection.ts";
 import { type Stores, StoresContext } from "./store/hooks.ts";
@@ -182,10 +183,12 @@ export function createApp(client: Client, host: Host, streams: StreamEnv): App {
     panels: createPanels(host.storage),
     changes: createChanges(client),
     comments: createComments(host.storage, window, client),
+    sends: createSends(),
     drafts: createDrafts(client, (run, ms) => void window.setTimeout(run, ms)),
     theme: createThemeChoice(client, page, log),
     log,
   };
+  const keepForgetting = forgetGone(stores.comments, client);
   const Root = ({ children }: { children?: ReactNode }) => {
     const { keys, terminal } = useDeviceState(device).settings;
     return (
@@ -214,6 +217,7 @@ export function createApp(client: Client, host: Host, streams: StreamEnv): App {
       </Root>
     ),
     dispose: () => {
+      keepForgetting();
       views.dispose();
       connection.dispose();
       presets.dispose();

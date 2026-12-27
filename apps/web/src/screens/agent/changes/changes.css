@@ -307,16 +307,36 @@
 .changes-bar {
   display: flex;
   flex: none;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-12);
+  justify-content: end;
+  gap: var(--space-8) var(--space-12);
   box-sizing: border-box;
-  min-block-size: 56px;
+  min-block-size: 40px;
   padding: var(--space-8) var(--space-12) var(--space-8) var(--space-16);
   border-block-start: var(--stroke-hairline) solid var(--color-border);
   background: var(--color-surface);
   font: var(--typography-body);
   letter-spacing: var(--typography-body-letter-spacing);
+}
+
+.changes-bar:has(> button) {
+  min-block-size: 56px;
+}
+
+/* Where a long name leaves the words less than this, its button goes under them. */
+.changes-bar-said {
+  display: flex;
+  flex: 1 1 160px;
+  flex-direction: column;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.changes-bar-why {
+  color: var(--color-text-muted);
+  font: var(--typography-body-sm);
+  letter-spacing: var(--typography-body-sm-letter-spacing);
 }
 
 .changes-count {

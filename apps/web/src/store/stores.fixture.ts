@@ -17,6 +17,7 @@ import { createDrafts } from "./drafts.ts";
 import type { Stores } from "./hooks.ts";
 import { createPanels } from "./panels.ts";
 import { createPresets } from "./presets.ts";
+import { createSends } from "./sends.ts";
 import { createShellTries } from "./shell-tries.ts";
 import { createThemeChoice } from "./theme.ts";
 import { createViewStores } from "./views.ts";
@@ -175,6 +176,7 @@ export function fakeStores(
     dock: createDock({ read: () => null, write: () => undefined }),
     panels: createPanels({ read: () => null, write: () => undefined }),
     changes: createChanges(client),
+    sends: createSends(),
     comments: createComments(
       {
         read: (key) => stored.get(key) ?? null,

@@ -288,7 +288,13 @@ function SizedRoom({ agent, size, now }: AgentRoomProps) {
   const changesPanel = (
     <ChangesPanel
       agentId={card.id}
-      agent={summary.label}
+      agent={summary}
+      terminalId={openTerminal(card)?.id ?? null}
+      onTerminal={() => {
+        uncover();
+        if (tabbed) pick(null);
+        focusIn(null);
+      }}
       data={changes.data}
       failure={changes.failure}
       isReading={changes.isReading}

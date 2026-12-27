@@ -14,6 +14,7 @@ import {
 import { type BarKey, barBytes, withCtrl } from "./bar-keys.ts";
 import { type BufferText, bufferText } from "./buffer-text.ts";
 import { type Copy, type Uncopied, takeWrites } from "./clipboard-write.ts";
+import { readPrompt } from "./claude-prompt.ts";
 import { guardClose } from "./close-guard.ts";
 import { isDeliberate } from "./deliberate.ts";
 import { keepF6, xtermPlatform } from "./f6.ts";
@@ -30,6 +31,7 @@ import { FOCUS_IN, trackPresence } from "./presence.ts";
 import { swallowAnswered } from "./queries.ts";
 import { followRoom } from "./room.ts";
 import { attachScrollInput } from "./scroll-input.ts";
+import type { ClaudeTerminal } from "./say-to-claude.ts";
 import type { TerminalSettings } from "./settings.ts";
 import { EDGE_PX, type Sight, attachSight } from "./sight.ts";
 import { scrollbackFor, startSnapshot } from "./snapshot.ts";
@@ -89,6 +91,8 @@ export interface Session {
   /** Has a long press on the cursor's line paste, or not, as the device has one or lost it. */
   holdToPaste(on: boolean): void;
   focus(): void;
+  /** For a message to the Claude Code that runs in it. */
+  readonly claude: ClaudeTerminal;
   /** Types a key of the key bar. */
   press(key: BarKey): void;
   /** Holds Ctrl for the next key sent, or lets it go. */
@@ -307,13 +311,16 @@ export function openSession(
     ctrl = on;
     events.ctrl(on);
   };
-  /** Sends what the person did, which was what Ctrl was held for, unless it couldn't be sent. */
-  const send = (bytes: Uint8Array<ArrayBuffer>) => {
+  /**
+   * Sends what the person did, which was what Ctrl was held for, and says whether it could be sent.
+   */
+  const send = (bytes: Uint8Array<ArrayBuffer>): boolean => {
     scroll.stopGlide();
     takeOver();
-    if (!stream.type(bytes)) return;
+    if (!stream.type(bytes)) return false;
     holdCtrl(false);
     taking.drop();
+    return true;
   };
   /**
    * Sends a key the person pressed that xterm.js didn't encode, which scrolls to the bottom as
@@ -442,6 +449,17 @@ export function openSession(
     },
     holdToPaste: (on) => hold?.want(on),
     focus: () => term.focus(),
+    claude: {
+      prompt: () => readPrompt(term),
+      type: (text) => send(encoder.encode(text)),
+      // Only so does it arrive as one piece of text.
+      paste: (text) =>
+        term.modes.bracketedPasteMode && send(encoder.encode(`\u001B[200~${text}\u001B[201~`)),
+      onDrawn(drawn) {
+        const parsed = term.onWriteParsed(drawn);
+        return () => parsed.dispose();
+      },
+    },
     press: (key) =>
       press(
         barBytes(key, { keyMap: keyMap(), ctrl, appCursor: term.modes.applicationCursorKeysMode }),

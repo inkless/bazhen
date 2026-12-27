@@ -1,8 +1,11 @@
 import { Button } from "@bazhen/web-ui/Button.tsx";
 import { TextArea } from "@bazhen/web-ui/TextArea.tsx";
 import { type KeyboardEvent, useEffectEvent, useLayoutEffect, useRef } from "react";
+import { AgentLabel } from "../../../subjects/agent-name.tsx";
 import type { Comment, CommentDraft, Quoted } from "../../../subjects/comments.ts";
 import { linesWord } from "./diff-lines.ts";
+import { commentsWord, sentWords } from "./send-words.tsx";
+import type { Sending } from "./sending.ts";
 
 type Lines = Pick<Quoted, "first" | "last">;
 
@@ -132,16 +135,38 @@ export function CommentNote({
   );
 }
 
-/** Under the changes: how many comments wait, and that this device doesn't store them. */
-export const CommentsBar = ({ count, isKept }: { count: number; isKept: boolean }) => (
-  <div className="changes-bar" role="status">
-    {count > 0 && (
-      <span className="changes-count">{count === 1 ? "1 comment" : `${count} comments`}</span>
-    )}
-    {!isKept && (
-      <span>
-        This browser couldn’t save your comments. They are lost when you close or reload this page.
-      </span>
-    )}
-  </div>
-);
+/** Under the changes: how many comments wait, Send, and what came of the last send. */
+export function CommentsBar({
+  count,
+  isKept,
+  sending: { label, send, isOff, why, onSend },
+}: {
+  count: number;
+  /** Whether this device stores them. */
+  isKept: boolean;
+  sending: Sending;
+}) {
+  const isSending = send?.status === "sending";
+  return (
+    <div className="changes-bar">
+      <div className="changes-bar-said" role="status">
+        {count > 0 && <span className="changes-count">{commentsWord(count)}</span>}
+        {count === 0 && send?.status === "sent" && (
+          <span className="changes-bar-why">{sentWords(send)}</span>
+        )}
+        {count > 0 && why !== null && <span className="changes-bar-why">{why}</span>}
+        {!isKept && (
+          <span className="changes-bar-why">
+            This browser couldn't save your comments. They are lost when you close or reload this
+            page.
+          </span>
+        )}
+      </div>
+      {count > 0 && (
+        <Button variant="primary" isDisabled={isOff} isPending={isSending} onPress={onSend}>
+          Send to <AgentLabel label={label} />
+        </Button>
+      )}
+    </div>
+  );
+}

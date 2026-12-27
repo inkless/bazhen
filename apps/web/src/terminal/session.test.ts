@@ -937,3 +937,32 @@ it("opens a copy at a press only for a mouse, a program that has it, and Safari"
   elsewhere.close();
   expect([t.held, plain.held, copy.mock.calls]).toEqual([[], [], []]);
 });
+
+const EDGE = "─".repeat(100);
+
+it("reads Claude Code's prompt, and tells of each change of its screen", async () => {
+  const { host } = box(100, 30);
+  const { claude } = open(fakeStreams({ screen: `${EDGE}\r\n❯ \r\n${EDGE}\u001B[2;3H` }), host);
+  await expect.poll(() => claude.prompt()).toBe("");
+  const seen: (string | null)[] = [];
+  const stop = claude.onDrawn(() => seen.push(claude.prompt()));
+  const isSent = claude.type("Look");
+  await expect.poll(() => seen).toEqual(["Look"]);
+  stop();
+  claude.type(" twice");
+  await expect.poll(() => claude.prompt()).toBe("Look twice");
+  expect([isSent, seen]).toEqual([true, ["Look"]]);
+});
+
+it("pastes only where the program takes a paste as one", async () => {
+  const { host } = box(100, 30);
+  const { claude } = open(fakeStreams({ screen: "$ " }), host);
+  await expect.poll(() => claude.type("a")).toBe(true);
+  const before = claude.paste("b\nc");
+  Reflect.apply(Reflect.get(globalThis, "storyPrints"), undefined, ["\u001B[?2004h"]);
+  await expect.poll(() => claude.paste("b\nc")).toBe(true);
+  expect([before, sent().filter((data) => data !== "<engage>")]).toEqual([
+    false,
+    ["a", "\u001B[200~b\nc\u001B[201~"],
+  ]);
+});
