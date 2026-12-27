@@ -356,7 +356,7 @@ a fainter one:
   `color.tone.attention.solid-current`.
 - In a terminal, whose theme may not be the page's, the grey is `color.terminal.selected` and the
   fill `color.terminal.tone.accent`.
-- The button that shows and hides a panel (Fleet, Shells, Details) is a `Button` with `aria-pressed`,
+- The button that shows and hides a panel (Fleet, Changes, Shells, Details) has `aria-pressed`,
   and takes the grey while its panel is open.
 - Forced colours drop fills and shadows, so there a selection is an outline in `Highlight` within
   its edge, and with the focus on it a double one, whose outer line is the ring.
@@ -709,8 +709,10 @@ below the fold. So:
   tabs nor from them, as drawing the terminals anew would close it: a dock with room for one shows
   only the terminal typed in, and tabs stay tabs, until it goes.
 - A panel beside a terminal (the fleet, an agent's shells, Details) opens and closes by one button,
-  `PanelButton` (`apps/web/src/shell/PanelButton.tsx`), and its key. The dock of an agent's shells
-  also has a ×, last in its row, that hides it as the button does and closes no shell. The button
+  `PanelButton` (`apps/web/src/shell/PanelButton.tsx`), and its key: an icon with its word and no
+  frame, muted while the panel is out of view. Its head ends in its corner, `PanelCorner`: icons
+  that move it, size it and hide it, in that order, each only where the panel does that. The × hides
+  as the button does, and closes no shell. The fleet has no corner. The button
   stays where it is as the panel comes and goes, says by its grey that it is open, and leaves focus
   where it was, at every size: a terminal goes on being typed in as Details open. Closing Details
   gives focus only from inside them, to the terminal or, with none, to the button. An agent's shells

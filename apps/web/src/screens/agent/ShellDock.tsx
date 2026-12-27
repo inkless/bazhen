@@ -4,7 +4,7 @@ import { Landmark } from "@bazhen/web-ui/Landmark.tsx";
 import { Tabs } from "@bazhen/web-ui/Tabs.tsx";
 import type { TuiTheme } from "@bazhen/protocol/web";
 import { useEffect, useRef } from "react";
-import { HidePanel } from "../../shell/PanelButton.tsx";
+import { PanelCorner } from "../../shell/PanelCorner.tsx";
 import { inTabs, useShellClosing } from "../shells/closing.tsx";
 import { closes, shellClose } from "../shells/shell-close.ts";
 import { ShellPane, type ShellPaneProps, standingOf } from "../shells/ShellPane.tsx";
@@ -179,17 +179,13 @@ export function ShellDock({
                 <span className="dock-unlisted">{`${unlisted} more not shown`}</span>
               )}
               <span className="dock-gap" />
-              {onMove !== undefined && (
-                <span className="dock-move">
-                  <Button size="sm" onPress={onMove}>
-                    {position === "right" ? "Move to bottom" : "Move right"}
-                  </Button>
-                </span>
-              )}
-              <Button size="sm" onPress={onExpand}>
-                {expanded ? "Restore" : "Expand"}
-              </Button>
-              <HidePanel panel="Shells" action="dock.toggle" onHide={onHide} />
+              <PanelCorner
+                panel="Shells"
+                action="dock.toggle"
+                move={onMove && { to: position === "right" ? "bottom" : "right", onMove }}
+                size={{ isFull: expanded, onToggle: onExpand, words: ["Expand", "Restore"] }}
+                onHide={onHide}
+              />
             </>
           }
         >

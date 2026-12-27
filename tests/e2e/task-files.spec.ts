@@ -241,7 +241,7 @@ for (const { on, use } of [
       // A sheet that slides in can be scrolled off by the press that waits for it.
       await page.emulateMedia({ reducedMotion: "reduce" });
       await page.goto(appPage(`/agents/${agentId}`));
-      if (on === "a phone") await page.getByRole("button", { name: "Details" }).tap();
+      if (on === "a phone") await page.getByRole("button", { name: "Details", exact: true }).tap();
       // Dragged as wide as they go, what is said of the file takes one line under its name.
       if (on === "a large touch screen") {
         const edge = await page.getByRole("separator", { name: "Width of Details" }).boundingBox();

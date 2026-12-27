@@ -107,7 +107,7 @@
   display: none;
 }
 
-.dock-move {
+.dock .panel-corner-move {
   display: none;
 }
 
@@ -120,7 +120,7 @@
 
 /* Beside each other, neither terminal is usable in less. */
 @container docked-room (width >= 600px) {
-  .dock-move {
+  .dock .panel-corner-move {
     display: contents;
   }
 

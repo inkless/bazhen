@@ -59,7 +59,7 @@ async function eachRegion(page: Page, path: string, look: (region: string) => Pr
     await look("the fleet");
     if ((await page.getByRole("tab", { name: "Agent", exact: true }).count()) > 0) {
       await page.goto(appPage(path));
-      await page.getByRole("button", { name: "Details" }).click();
+      await page.getByRole("button", { name: "Details", exact: true }).click();
       await expect(page.getByRole("complementary", { name: "Details" })).toBeVisible();
       await look("Details");
     }

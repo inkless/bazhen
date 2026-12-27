@@ -96,7 +96,7 @@ function room(
 const press = (name: string) =>
   act(async () => {
     const all = [...document.querySelectorAll("button")];
-    const button = all.find((b) => b.textContent === name);
+    const button = all.find((b) => (b.getAttribute("aria-label") ?? b.textContent) === name);
     if (button === undefined) throw new Error(`No button "${name}"`);
     button.focus();
     button.click();
@@ -312,7 +312,7 @@ describe("AgentRoom", () => {
   it("sets the dock beside the terminal, and gives it more room, as asked", async () => {
     room([shell(1)]);
     const before = layout();
-    await press("Move right");
+    await press("Move to the right");
     await press("Expand");
     expect([before, layout()]).toEqual([
       ["bottom", "false"],
@@ -375,9 +375,7 @@ function tallRoom(shells: ShellRow[]) {
 
 const only = () => document.querySelector<HTMLElement>(".docked-room-panes")?.dataset["only"];
 const isTabbed = () => document.querySelector(".agent-tabs") !== null;
-const moves = () =>
-  [...document.querySelectorAll(".dock button")].filter((b) => b.textContent.startsWith("Move"))
-    .length;
+const moves = () => document.querySelectorAll(".dock button[aria-label^='Move']").length;
 
 /** What the agent's line has on it: its heading, and the buttons of the panels beside its terminal. */
 const line = () =>

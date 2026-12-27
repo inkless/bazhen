@@ -64,7 +64,7 @@ for (const { app, terminal } of MIXES) {
     const id = await openShell(page, { cwd: workDir(), theme: terminal });
     await page.goto(appPage(`/shells/${id}`));
     const head = page.locator(`[data-terminal="${terminal}"] .terminal-head`);
-    const details = head.getByRole("button", { name: "Details" });
+    const details = head.getByRole("button", { name: "Details", exact: true });
     await expect(details).toBeVisible();
     const [over, own] = await pageText(page);
     expect(over).toBe(own);

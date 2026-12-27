@@ -23,10 +23,10 @@ export function draw<P extends object>(component: FunctionComponent<P>, props: P
 
 export const buttons = () => [...document.querySelectorAll<HTMLElement>("button")];
 
-/** Presses the first button whose words start with `label`. */
+/** Presses the first button whose words, or name if it is an icon, start with `label`. */
 export const press = (label: string) =>
   act(() =>
     buttons()
-      .find((button) => button.textContent?.startsWith(label))
+      .find((button) => (button.getAttribute("aria-label") ?? button.textContent).startsWith(label))
       ?.click(),
   );

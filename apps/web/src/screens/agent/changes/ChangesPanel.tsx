@@ -4,6 +4,7 @@ import { ErrorState } from "@bazhen/web-ui/ErrorState.tsx";
 import { Landmark } from "@bazhen/web-ui/Landmark.tsx";
 import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
 import { lazy, type RefObject, Suspense, useMemo, useRef, useState } from "react";
+import { PanelCorner } from "../../../shell/PanelCorner.tsx";
 import { AgentLabel } from "../../../subjects/agent-name.tsx";
 import type { AgentChangesResponse, ChangesState } from "../../../subjects/changes.ts";
 import type { ChangesCode as Lines, ChangesCodeHandle } from "./ChangesCode.tsx";
@@ -111,6 +112,8 @@ export type ChangesPanelProps = Pick<ChangesState, "data" | "failure" | "isReadi
   onReload: () => void;
   /** Gives it the whole room, or gives the terminal its half back; left out where it is a tab. */
   onResize?: (() => void) | undefined;
+  /** Puts it away; left out where it is a tab. */
+  onHide?: (() => void) | undefined;
   ref?: RefObject<HTMLElement | null>;
 };
 
@@ -123,6 +126,7 @@ export function ChangesPanel({
   isFull,
   onReload,
   onResize,
+  onHide,
   ref,
 }: ChangesPanelProps) {
   const rows = useMemo(() => (data === null ? [] : rowsOf(data)), [data]);
@@ -149,10 +153,13 @@ export function ChangesPanel({
         <Button size="sm" variant="quiet" isPending={isReading && data !== null} onPress={onReload}>
           Reload
         </Button>
-        {onResize !== undefined && rows.length > 0 && (
-          <Button size="sm" onPress={onResize}>
-            {isFull ? "Restore" : "Expand"}
-          </Button>
+        {onHide !== undefined && (
+          <PanelCorner
+            panel="Changes"
+            action="changes.toggle"
+            size={onResize && rows.length > 0 ? { isFull, onToggle: onResize } : undefined}
+            onHide={onHide}
+          />
         )}
       </div>
       {(failure !== null || failed.length > 0) && (

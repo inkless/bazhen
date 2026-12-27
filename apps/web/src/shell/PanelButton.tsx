@@ -10,10 +10,9 @@ import type { AppAction } from "./keys/table.ts";
 export interface PanelButtonProps {
   /** What the panel is called. */
   readonly panel: string;
-  /** What the button says, where that is more than the panel's name. */
-  readonly label?: string;
-  /** Drawn alone, with the name for a reader. */
-  readonly icon?: IconName;
+  readonly icon: IconName;
+  /** The words beside the icon; without them it is drawn alone, with the panel's name for a reader. */
+  readonly label?: string | undefined;
   readonly isOpen: boolean;
   /** Shows or hides it, as its key does. */
   readonly onToggle: () => void;
@@ -44,7 +43,7 @@ function useKeyHint(does: string, action: AppAction) {
  */
 export function PanelButton({
   panel,
-  label = panel,
+  label,
   icon,
   isOpen,
   onToggle,
@@ -62,10 +61,12 @@ export function PanelButton({
   return (
     <>
       <Tooltip text={text} placement="bottom">
-        {icon === undefined ? (
-          <Button {...shared}>{label}</Button>
+        {label === undefined ? (
+          <IconButton {...shared} icon={icon} aria-label={panel} />
         ) : (
-          <IconButton {...shared} icon={icon} aria-label={label} />
+          <Button {...shared} variant="quiet" icon={icon}>
+            {label}
+          </Button>
         )}
       </Tooltip>
       {spoken}

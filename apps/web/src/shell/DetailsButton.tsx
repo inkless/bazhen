@@ -29,6 +29,8 @@ export function DetailsButton() {
   return (
     <PanelButton
       panel="Details"
+      label="Details"
+      icon="info"
       action="details.toggle"
       isOpen={isOpen}
       onToggle={press}

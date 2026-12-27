@@ -126,7 +126,9 @@ const panel = () => document.querySelector<HTMLElement>(".changes");
 const press = (name: string, region = ".terminal-head") =>
   act(async () => {
     const all = [...document.querySelectorAll(`${region} button`)];
-    const button = all.find((b) => b.textContent.startsWith(name));
+    const button = all.find((b) =>
+      (b.getAttribute("aria-label") ?? b.textContent).startsWith(name),
+    );
     if (!(button instanceof HTMLElement)) throw new Error(`No button "${name}"`);
     button.click();
   });
@@ -168,9 +170,9 @@ describe("AgentRoom's changes", () => {
   it("take the whole room and give the terminal's half back", async () => {
     room(WIDE);
     await press("Changes");
-    await press("Expand", ".changes-head");
+    await press("Full size", ".changes-head");
     const full = shown();
-    await press("Restore", ".changes-head");
+    await press("Back to its size", ".changes-head");
     expect([full, shown()]).toEqual(["full", "half"]);
   });
 
@@ -188,7 +190,7 @@ describe("AgentRoom's changes", () => {
   it("stay in the terminal's place as the room grows, where that was asked for", async () => {
     room(WIDE);
     await press("Changes");
-    await press("Expand", ".changes-head");
+    await press("Full size", ".changes-head");
     setWidth(WIDE + 300);
     expect(shown()).toBe("full");
   });
@@ -196,7 +198,7 @@ describe("AgentRoom's changes", () => {
   it("bring the terminal back beside them where there isn't the room, once asked to", async () => {
     room(NARROW);
     await press("Changes");
-    await press("Restore", ".changes-head");
+    await press("Back to its size", ".changes-head");
     expect(shown()).toBe("half");
   });
 
@@ -223,6 +225,18 @@ describe("AgentRoom's changes", () => {
   });
 
   it.each([
+    ["beside the terminal", WIDE],
+    ["in its place", NARROW],
+  ])("go by their × %s, and focus goes to the agent's terminal", async (_, width) => {
+    room(width);
+    const agents = typeIn(".docked-room-main");
+    await press("Changes");
+    panel()?.focus();
+    await press("Hide Changes", ".changes-head");
+    expect([shown(), document.activeElement === agents]).toEqual(["hidden", true]);
+  });
+
+  it.each([
     ["their button", () => press("Shells")],
     ["their key", () => chord("KeyJ")],
     ["the next one's key", () => chord("BracketRight")],
@@ -238,7 +252,7 @@ describe("AgentRoom's changes", () => {
   it("go back beside the terminal, where there is the room, as a shell is asked for", async () => {
     room(WIDE);
     await press("Changes");
-    await press("Expand", ".changes-head");
+    await press("Full size", ".changes-head");
     await press("Shells");
     expect([shown(), hasDock()]).toEqual(["half", true]);
   });

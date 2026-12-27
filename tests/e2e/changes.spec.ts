@@ -106,15 +106,31 @@ test("changes shown where Details leave no room for both give the terminal its h
   expect(await roomLeft(page)).toBeGreaterThanOrEqual(0);
 });
 
-test("Restore brings the terminal back beside the changes with no room for both", async ({
+test("the changes' size button brings the terminal back beside them with no room for both", async ({
   page,
 }) => {
   await opened(page);
   await button(page, /^Changes/).click();
   await expect(well(page)).toBeHidden();
-  await changes(page).getByRole("button", { name: "Restore" }).click();
+  await changes(page).getByRole("button", { name: "Back to its size" }).click();
   await expect(well(page)).toBeVisible();
   await expect(changes(page)).toBeVisible();
   await settled(page);
   expect(await roomLeft(page)).toBeGreaterThanOrEqual(0);
 });
+
+for (const panel of ["Changes", "Details"]) {
+  test(`the × of ${panel} hides it, and typing goes to the agent's terminal`, async ({ page }) => {
+    await opened(page);
+    const toggle = button(page, new RegExp(`^${panel}`));
+    if ((await toggle.getAttribute("aria-pressed")) === "false") await toggle.click();
+    const hide = page.getByRole("button", { name: `Hide ${panel}` });
+    for (const press of [() => hide.click(), () => hide.press("Enter")]) {
+      await expect(toggle).toHaveAttribute("aria-pressed", "true");
+      await press();
+      await expect(hide).toHaveCount(0);
+      await expect(well(page).getByRole("textbox")).toBeFocused();
+      await toggle.click();
+    }
+  });
+}

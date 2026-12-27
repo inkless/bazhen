@@ -49,6 +49,7 @@ import { NewProjectContext } from "./new-project.ts";
 import { type Project, ProjectsProvider, useProjects } from "./project.tsx";
 import { firstWayIn, PageLink, PageMessage } from "./PageMessage.tsx";
 import { PanelButton } from "./PanelButton.tsx";
+import { PanelCorner } from "./PanelCorner.tsx";
 import { ProjectSwitcher } from "./ProjectSwitcher.tsx";
 import { RailLists } from "./RailLists.tsx";
 import { LineContext } from "./ScreenLine.tsx";
@@ -933,6 +934,7 @@ function Frame({
                   {!detailsOver && <DetailsEdge {...detailsWidth} />}
                   <div className="bz-shell-details-head">
                     <h2 className="bz-shell-details-title">Details</h2>
+                    <PanelCorner panel="Details" action="details.toggle" onHide={toggleDetails} />
                   </div>
                   <div className="bz-shell-details-body">{detailsBody}</div>
                 </Landmark>

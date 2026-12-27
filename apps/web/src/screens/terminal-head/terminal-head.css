@@ -72,6 +72,11 @@
   border-color: transparent;
 }
 
+[data-terminal] .terminal-head .button-quiet[aria-pressed="false"]:not([data-hovered]),
+[data-terminal] .tab-bar .panel-corner .button:not([data-hovered]) {
+  color: var(--color-terminal-muted);
+}
+
 [data-terminal] :is(.terminal-head, .tab-bar) .button[data-hovered] {
   background: var(--color-terminal-hover);
 }

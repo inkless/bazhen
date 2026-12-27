@@ -65,6 +65,21 @@ export const Small = () =>
     </Case>
   ));
 
+/** Buttons that show and hide a panel each, the middle one's shown. */
+export const ShowsAndHides = () => (
+  <Case label="quiet">
+    <Button variant="quiet" icon="file-diff" aria-pressed={false}>
+      Changes
+    </Button>
+    <Button variant="quiet" icon="square-terminal" aria-pressed>
+      Shells
+    </Button>
+    <Button variant="quiet" icon="info" aria-pressed={false}>
+      Details
+    </Button>
+  </Case>
+);
+
 export const Busy = () => (
   <>
     <Case label="icon">
