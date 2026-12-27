@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
+use crate::answers;
 use crate::api::{Api, ApiError};
 use crate::events::watch;
 use crate::report::{Hook, Teller};
@@ -31,7 +32,7 @@ pub(crate) struct State {
     /// Every session at work, a subagent's too, and one that waits for an answer.
     active: Vec<String>,
     /// The permission requests of those that wait, as opencode gives them.
-    permissions: Vec<Value>,
+    pub(crate) permissions: Vec<Value>,
     /// The questions of those that wait, as opencode gives them.
     forms: Vec<Value>,
 }
@@ -118,8 +119,11 @@ pub(crate) fn follow(
     hook: &Hook,
     session: &str,
 ) -> impl Fn(Vec<String>) + Send + use<> {
-    let teller = Arc::new(Teller::new(hook.clone(), State::idle(session)));
     let (to_tell, changes) = channel();
+    let (to_ask, states) = channel();
+    let teller = Arc::new(Teller::new(hook.clone(), State::idle(session), to_ask));
+    let (asking, hook) = (Arc::clone(api), hook.clone());
+    thread::spawn(move || answers::pass_on(&asking, &hook, &states));
     let (lacking, tell_lacking) = (Arc::clone(&teller), to_tell.clone());
     let (waiting, api, latest) = (Arc::clone(api), Arc::clone(api), Arc::clone(&teller));
     thread::spawn(move || {

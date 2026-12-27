@@ -103,7 +103,10 @@ export type ApprovalFiles = z.infer<typeof ApprovalFiles>;
  * its own, and `cut` names those that were.
  */
 export const ApprovalDetail = z.object({
-  /** Claude Code's tool name, or Codex's kind of request: `commandExecution` or `fileChange`. */
+  /**
+   * Claude Code's tool name, Codex's kind of request, `commandExecution` or `fileChange`, or
+   * opencode's action, such as `shell` or `edit`.
+   */
   tool: z.string(),
   command: z.string().nullable(),
   /**

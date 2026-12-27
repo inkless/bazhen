@@ -1,7 +1,10 @@
 //! What the starter tells the daemon, through the hook client, as the agent's own terminal.
 
 use std::io::{self, Read as _, Write as _};
+use std::os::fd::OwnedFd;
+use std::os::unix::net::UnixStream;
 use std::process::{Command, Stdio};
+use std::sync::mpsc::Sender;
 use std::sync::{Mutex, PoisonError};
 use std::thread;
 use std::time::Duration;
@@ -24,10 +27,21 @@ impl Hook {
     /// Tells `event` with `said` on its input, and gives back what the daemon answers. Empty when
     /// it answered nothing: the hook client says no more of a daemon that is gone.
     pub(crate) fn tell(&self, event: &str, said: &str) -> io::Result<Vec<u8>> {
+        self.ask(event, said, UnixStream::pair()?)
+    }
+
+    /// The same, its answer read from the first of `ends` and written to the second. Shutting the
+    /// first down lets go of the hook client before it answers.
+    pub(crate) fn ask(
+        &self,
+        event: &str,
+        said: &str,
+        (mut ours, theirs): (UnixStream, UnixStream),
+    ) -> io::Result<Vec<u8>> {
         let mut child = Command::new("sh")
             .args(["-c", &format!("{} {event}", self.0)])
             .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
+            .stdout(OwnedFd::from(theirs))
             .stderr(Stdio::null())
             .spawn()?;
         if let Some(mut to) = child.stdin.take() {
@@ -35,9 +49,7 @@ impl Hook {
             let _ = to.write_all(said.as_bytes());
         }
         let mut answer = Vec::new();
-        if let Some(mut from) = child.stdout.take() {
-            from.read_to_end(&mut answer)?;
-        }
+        ours.read_to_end(&mut answer)?;
         child.wait()?;
         Ok(answer)
     }
@@ -60,6 +72,8 @@ pub(crate) struct Teller {
     latest: Mutex<State>,
     /// The sessions the server hasn't let have the agent's mode and instructions.
     lacking: Mutex<Vec<String>>,
+    /// Where each state goes that is another than the one before, for its permission requests.
+    asks: Sender<State>,
     /// Held while the state is read, so an older one is never kept over a newer one.
     reading: Mutex<()>,
     /// The messages opencode took that the daemon wasn't told of yet. Held while a state is told,
@@ -68,11 +82,12 @@ pub(crate) struct Teller {
 }
 
 impl Teller {
-    pub(crate) fn new(hook: Hook, state: State) -> Self {
+    pub(crate) fn new(hook: Hook, state: State, asks: Sender<State>) -> Self {
         Self {
             hook,
             latest: Mutex::new(state),
             lacking: Mutex::new(Vec::new()),
+            asks,
             reading: Mutex::new(()),
             took: Mutex::new(Vec::new()),
         }
@@ -90,6 +105,9 @@ impl Teller {
         let latest = self.latest();
         let next = latest.next(api, started)?;
         let changed = next != latest;
+        if changed {
+            let _ = self.asks.send(next.clone());
+        }
         *self.latest.lock().unwrap_or_else(PoisonError::into_inner) = next;
         Ok(changed)
     }

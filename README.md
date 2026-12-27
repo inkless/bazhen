@@ -242,10 +242,12 @@ alternate_screen = "never"
 opencode agents run the `opencode` on your `PATH`, version 2.6 or a later 2, on your own settings
 and sign-in: `bazhen agents launch opencode`. Bazhen starts them, starts them again on their
 conversation, says what they are doing, and sends them messages and tasks, which one at work reads
-before its turn ends. What one asks is answered on its own screen. With no `--permission-mode` your
-opencode settings decide what it does unasked; with one, what you chose to always allow in opencode
-still holds. Bazhen's own commands don't ask, except one with a `>` in it, as when its output goes
-to a file. Each session on the agent's screen has the agent's mode and instructions: an older one of
+before its turn ends. Its permission requests are in Needs you, where you or the approver can answer
+them, and on its own screen; its questions are on its own screen only. A yes is for that one
+request: Bazhen never has opencode always allow anything. With no `--permission-mode` your opencode
+settings decide what it does unasked; with one, what you chose to always allow in opencode still
+holds. Bazhen's own commands don't ask, except one with a `>` in it, as when its output goes to a
+file. Each session on the agent's screen has the agent's mode and instructions: an older one of
 yours that you go on with there gets them with its next turn, and keeps them. An agent in `auto`
 starts an opencode agent with no mode too, since opencode has no `auto`: your own opencode settings
 stand, which may allow more than Claude Code's `auto` does. Name a model with `--model`, or set one
