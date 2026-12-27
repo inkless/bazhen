@@ -24,8 +24,10 @@ Keep plan.md and handoff.md then in your own folder, named below: make it if it 
   another lead, --as lead, and then deal with that lead, not with its agents.
 - Keep to about five agents at a time, unless you were told otherwise. For each, leave
   bazhen agents wait <agent> idle --timeout 86400 running. When it exits and the task isn't done, send
-  the agent what it needs and wait again; if it only waits for something, such as its tests, leave it
-  alone: a message comes when the task is done or has lost its agent.
+  the agent what it needs and wait again: if you are both Claude Code, with SendMessage and its
+  notify_when_idle, which tells you when the agent is next idle, else with
+  bazhen agents send <agent> "<text>" and the same wait. If it only waits for something, such as its
+  tests, leave it alone: a message comes when the task is done or has lost its agent.
 - Answer your agents soon. Read each plan.md against your brief, and say yes or what to change; how to
   build it is theirs to decide. Pass on what the human decides, and tell agents whose files or work
   meet.

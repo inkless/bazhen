@@ -1043,12 +1043,13 @@ asking either. An agent starts others (`--launch` on `tasks create` and `tasks s
 folder, as you do, and in its own when it names none. The new agent is in its task's project,
 whatever its folder is called: a task an agent makes is in that agent's project, or else in its
 parent's. For a task in no project, it is in the project of the agent that starts it, or, when you
-do, in the project whose folder it starts in or under. An agent that messages another with Claude
-Code's own SendMessage instead of `bazhen agents send` shows the message on both agents' pages, as
-sent and with delivery not tracked: Bazhen sees it leave, never arrive. It is matched to the agent
-whose session answers to the name it was sent to, the name that agent was last started with. The web
-app lists both kinds under Agent messages in an agent's Details, with what Bazhen told it, but not
-what you sent it.
+do, in the project whose folder it starts in or under. Claude Code agents are told to message each
+other with Claude Code's own SendMessage, and with `bazhen agents send` where that doesn't reach the
+agent, or to wait for the reply with `--reply`. A message sent with SendMessage shows on both
+agents' pages, as sent and with delivery not tracked: Bazhen sees it leave, never arrive. It is
+matched to the agent whose session answers to the name it was sent to, the name that agent was last
+started with. The web app lists both kinds under Agent messages in an agent's Details, with what
+Bazhen told it, but not what you sent it.
 
 Codex keeps the messages sent to its agent in a queue of the conversation's, and takes the next one
 as each turn completes. It holds that queue after a turn that was interrupted. When a Codex agent
