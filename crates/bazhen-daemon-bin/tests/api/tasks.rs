@@ -702,7 +702,7 @@ fn finds_a_finished_task_by_its_words_for_the_human_and_for_an_agent_that_never_
         let find = ["tasks", "list", "--find", "AGE sort"];
         let found = [daemon.bazhen(&find)?, daemon.as_agent(&agent, &find)?];
         let listed = daemon.as_agent(&agent, &["tasks", "list", "--all"])?;
-        let refused = daemon.call("GET", "/v1/tasks?list=held", None::<&()>)?;
+        let refused = daemon.call("GET", "/v1/tasks?list=open", None::<&()>)?;
         Ok((
             task,
             done.code,
