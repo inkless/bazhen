@@ -1421,6 +1421,21 @@ describe("the shell's layout", () => {
       ]);
     });
 
+    it.each([390, 700, 1000, 1280])(
+      "goes where the person goes from it, and not back to its agent, %i wide",
+      (width) => {
+        resize(width, 800);
+        openShell(at, TERMINALS);
+        act(() => navigate({ name: "agent", id: "a2", file: "y.md" }));
+        const other = besideNow();
+        act(() => navigate({ name: "tasks" }));
+        expect([other, window.location.pathname]).toEqual([
+          ["own", "/agents/a2/files/y.md"],
+          "/tasks",
+        ]);
+      },
+    );
+
     it("leaves its address as Escape brings the terminal it covers back, and not where it covers none", () => {
       const paths = [1000, 1280].map((width) => {
         resize(width, 800);
