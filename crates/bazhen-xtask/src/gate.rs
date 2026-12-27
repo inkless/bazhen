@@ -272,11 +272,10 @@ const MAKE_DEV_SCOPE: [&str; 6] = [
     "make_dev",
 ];
 /// What `test-opencode` adds to `test-all`: the profile `.config/nextest.toml` gives the tests of
-/// the real opencode, which are ignored as signalling processes: they end the one they started.
+/// the real opencode, which are ignored as signalling processes: they end what they started. Those
+/// on a real daemon start the workspace's other binaries too, so it builds all that `test-all` does,
+/// which CI's api job has built by then.
 const OPENCODE_PROFILE: [&str; 2] = ["--profile", "opencode"];
-/// What `test-opencode` builds in place of `test-all`'s whole workspace: the one binary its profile
-/// runs, which starts the CLI and no holder.
-const OPENCODE_SCOPE: [&str; 4] = ["-p", "bazhen", "--test", "opencode"];
 /// What `test-fleet` adds to `test-all`: the profile `.config/nextest.toml` gives the fleet, which is
 /// ignored as signalling processes, as every test that starts a daemon is.
 const FLEET_PROFILE: [&str; 2] = ["--profile", "fleet"];
@@ -369,7 +368,7 @@ impl Gate {
             Self::TestNamespace => vec![[TEST, &NAMESPACE_PROFILE[..]].concat()],
             Self::TestContainment => vec![test_all_in(&CONTAINMENT_SCOPE, &CONTAINMENT_PROFILE)],
             Self::TestMakeDev => vec![test_all_in(&MAKE_DEV_SCOPE, &MAKE_DEV_PROFILE)],
-            Self::TestOpencode => vec![test_all_in(&OPENCODE_SCOPE, &OPENCODE_PROFILE)],
+            Self::TestOpencode => vec![[TEST_ALL, &OPENCODE_PROFILE[..]].concat()],
             Self::TestFleet => vec![test_all_in(&FLEET_SCOPE, &FLEET_PROFILE)],
             Self::TestHolder => vec![test_all_in(&HOLDER_SCOPE, &[])],
             Self::Coverage => vec![COVERAGE.to_vec()],
@@ -1636,11 +1635,8 @@ mod tests {
     }
 
     #[test]
-    fn runs_test_opencode_as_test_all_built_for_the_opencode_binary_alone_in_its_profile() {
-        let want = test_all_for(
-            &["-p", "bazhen", "--test", "opencode"],
-            &["--profile", "opencode"],
-        );
+    fn runs_test_opencode_as_test_all_in_its_profile() {
+        let want = test_all_for(&["--workspace"], &["--profile", "opencode"]);
         assert_eq!(Gate::TestOpencode.commands(), [want]);
     }
 

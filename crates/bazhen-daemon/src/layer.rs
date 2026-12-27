@@ -5397,14 +5397,15 @@ mod tests {
         );
     }
 
-    /// An agent in each mode a harness takes starts one on another harness, naming no mode: the
-    /// mode that one is in. None would leave it to the person's own settings, which may be looser.
+    /// An agent in each mode a harness takes starts one on another harness, naming no mode or `auto`:
+    /// the mode that one is in. None leaves it to the person's own settings, which may be looser, so
+    /// only an agent in `auto` starts one so.
     #[test]
-    fn launches_by_an_agent_in_a_mode_are_never_in_none_on_a_harness_that_lacks_it() {
+    fn launches_by_an_agent_in_auto_alone_are_in_no_mode_on_a_harness_that_lacks_it() {
         use HarnessId::{ClaudeCode, Codex};
         use PermissionMode::{AcceptEdits, Ask, Auto, Plan, ReadOnly};
 
-        let by_mode = |on: HarnessId, mode: PermissionMode| {
+        let by_mode = |on: HarnessId, mode: PermissionMode, names: Option<PermissionMode>| {
             let stub = StubHarness::new(pull());
             let f = setup_with(Setup {
                 harnesses: [HarnessId::Codex, HarnessId::Opencode].into_iter().fold(
@@ -5431,6 +5432,7 @@ mod tests {
             let by = runtime().block_on(f.launch(by)).unwrap().agent_id;
             let asked = Launch {
                 harness: HarnessId::Opencode,
+                permission_mode: names,
                 by: Some(by),
                 ..launch("k-1")
             };
@@ -5439,15 +5441,24 @@ mod tests {
         };
         assert_eq!(
             [
-                (ClaudeCode, Auto),
-                (Codex, Auto),
-                (Codex, ReadOnly),
-                (ClaudeCode, AcceptEdits),
-                (ClaudeCode, Plan),
-                (Codex, Ask),
+                (ClaudeCode, Auto, None),
+                (Codex, Auto, None),
+                (ClaudeCode, Auto, Some(Auto)),
+                (Codex, ReadOnly, None),
+                (ClaudeCode, AcceptEdits, None),
+                (ClaudeCode, Plan, None),
+                (Codex, Ask, None),
             ]
-            .map(|(on, mode)| by_mode(on, mode)),
-            [Ask, Ask, Plan, AcceptEdits, Plan, Ask].map(Some)
+            .map(|(on, mode, names)| by_mode(on, mode, names)),
+            [
+                None,
+                None,
+                None,
+                Some(Plan),
+                Some(AcceptEdits),
+                Some(Plan),
+                Some(Ask)
+            ]
         );
     }
 

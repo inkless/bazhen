@@ -143,11 +143,13 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-harness/src/codex/mod.rs::Codex::route" = "codex_ingest"
 "crates/bazhen-harness/src/codex/session.rs::CodexSession::started" = "launcher_started"
 "crates/bazhen-harness/src/codex/session.rs::CodexSession::kept" = "launcher_started"
+"crates/bazhen-harness/src/opencode/mod.rs::Opencode::ingest" = "opencode_ingest"
 "crates/bazhen-harness/src/one_answer.rs::read_one_answer" = "one_answer"
 "crates/bazhen-hook/src/lib.rs::parse_reply" = "parse_reply"
 "crates/bazhen-json/src/lib.rs::from_slice" = "read"
 "crates/bazhen-opencode/src/api.rs::answer" = "server_says"
 "crates/bazhen-opencode/src/server.rs::address_in" = "server_says"
+"crates/bazhen-opencode/src/events.rs::session_in" = "server_says"
 "crates/bazhen-soak/src/worker.rs::take_replies" = "replies"
 "crates/bazhen-soak/src/worker.rs::Replies::then" = "replies"
 "crates/bazhen-soak/src/worker.rs::printable" = "replies"
@@ -1563,6 +1565,16 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-opencode/src/api.rs::Api::exchange" = """\
   writes a request and reads its reply to where bazhen-client's Framing says it ends; the reply \
   goes to answer"""
+"crates/bazhen-opencode/src/api.rs::Api::send" = "writes a request; reads nothing"
+"crates/bazhen-opencode/src/api.rs::Api::stream" = """\
+  writes a request and reads its reply's head, up to a limit, comparing its first line alone; the \
+  events after it go to events::watch"""
+"crates/bazhen-opencode/src/events.rs::watch" = """\
+  splits the server's events into lines, each cut at a limit, for session_in, which the server_says \
+  target fuzzes"""
+"crates/bazhen-opencode/src/session.rs::open" = """\
+  makes a session and compares what the server gives back with what it was given; each reply was \
+  read by answer, which the server_says target fuzzes"""
 "crates/bazhen-opencode/src/server.rs::lines" = """\
   splits what opencode prints into lines, each cut at a limit; a line goes to address_in, or is \
   shown to the person"""

@@ -2,10 +2,11 @@
 
 use std::collections::VecDeque;
 use std::fmt::Write as _;
-use std::fs::{File, OpenOptions, TryLockError};
+use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{BufRead as _, BufReader, Read};
 use std::net::SocketAddr;
 use std::os::unix::fs::OpenOptionsExt as _;
+use std::path::Path;
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc;
 use std::thread;
@@ -157,19 +158,41 @@ fn gone(child: &mut Child, by: Instant) {
     }
 }
 
+/// The file at `path` to lock, made with its folder where they are missing.
+fn open(path: &Path) -> std::io::Result<File> {
+    if let Some(folder) = path.parent() {
+        fs::create_dir_all(folder)?;
+    }
+    OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .mode(0o600)
+        .open(path)
+}
+
+/// The lock at `path` that opencode's servers start under, held for as long as the file is; none
+/// while a start holds it.
+///
+/// # Errors
+///
+/// The file can't be made or locked.
+pub fn claim(path: &Path) -> std::io::Result<Option<File>> {
+    let lock = open(path)?;
+    match lock.try_lock() {
+        Ok(()) => Ok(Some(lock)),
+        Err(TryLockError::WouldBlock) => Ok(None),
+        Err(TryLockError::Error(source)) => Err(source),
+    }
+}
+
 /// The lock at `path`, once no other start holds it, telling the person when that takes a while.
 fn turn(path: &str, waits: Waits, tell: &mut dyn FnMut(&str)) -> Result<File, StartError> {
     let locked = |source| StartError::Lock {
         path: path.to_owned(),
         source,
     };
-    let lock = OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .write(true)
-        .mode(0o600)
-        .open(path)
-        .map_err(locked)?;
+    let lock = open(Path::new(path)).map_err(locked)?;
     let began = Instant::now();
     let mut told = false;
     loop {
@@ -264,7 +287,6 @@ pub fn address_in(line: &str) -> Option<(String, SocketAddr)> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::fs;
     use std::path::PathBuf;
 
     #[test]
@@ -315,6 +337,10 @@ mod tests {
                 resume: false,
                 title: String::new(),
                 rules: None,
+                model: None,
+                agent: None,
+                instructions: None,
+                hook: None,
             }
         }
     }
@@ -390,6 +416,7 @@ mod tests {
         let gave_up = turn(&plan.lock, waits, &mut |line| told.push(line.to_owned()));
         assert!(matches!(gave_up, Err(StartError::Busy)));
         assert_eq!(told, ["Waiting for another opencode to start…"]);
+        assert!(claim(Path::new(&plan.lock)).unwrap().is_none());
         drop(held);
         assert!(turn(&plan.lock, waits, &mut |_| {}).is_ok());
     }

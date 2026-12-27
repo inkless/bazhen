@@ -567,7 +567,7 @@ impl Agents {
         };
         let prompt_hash = again.prompt.hash.clone();
         let started = self.start_again(&agent, terminal, again).await;
-        match started.map_err(|failed| self.worded(&launch.server(), failed)) {
+        match started {
             // Left requested, for the daemon to settle once it can tell.
             Err(failed) if failed.unknown() => Err(failed.answer(id)),
             Err(failed) => {
@@ -682,7 +682,7 @@ impl Agents {
         let started = self
             .start_new(&agent, recorded(&found), terminal, size, again)
             .await;
-        match started.map_err(|failed| self.worded(&launch.server(), failed)) {
+        match started {
             // Left requested, for the daemon to settle once it can tell.
             Err(failed) if failed.unknown() => Err(failed.answer(id)),
             Err(failed) => {
@@ -713,19 +713,16 @@ impl Agents {
         }
     }
 
-    /// `failed`, a start on `server`, saying so where it is for want of the harness's program. A
-    /// launcher's command is the person's own, and keeps its error.
-    pub(super) fn worded(&self, server: &ServerId, failed: Failed) -> Failed {
-        let why = match &failed {
-            Failed::Harness(LaunchError::Unavailable(_))
-            | Failed::Terminal(TerminalError::Other(_))
-                if server.launcher.is_none() =>
-            {
-                self.in_force().launchers.unfound(server.harness)
-            }
-            _ => None,
-        };
-        why.map_or(failed, |why| Failed::Harness(LaunchError::Unavailable(why)))
+    /// Refuses a start on `server` whose harness's own program is nowhere to be found, before
+    /// anything is started. A launcher's command is the person's own, and is left to fail itself.
+    pub(super) fn installed(&self, server: &ServerId) -> Result<(), LaunchError> {
+        if server.launcher.is_some() {
+            return Ok(());
+        }
+        match self.in_force().launchers.unfound(server.harness) {
+            Some(why) => Err(LaunchError::Unavailable(why)),
+            None => Ok(()),
+        }
     }
 
     /// Lets go of the session an agent relaunched `fresh` was on. It was bound to it while it
@@ -1013,6 +1010,7 @@ impl Agents {
                 "this environment cannot run {server}"
             )))
         })?;
+        self.installed(&server).map_err(Failed::Harness)?;
         let instructions_changed =
             again.launch.prompt_hash.as_deref() != Some(again.prompt.hash.as_str());
         let (instructions, instructions_file) = again.prompt.handed(again.prompt_file);
@@ -2036,7 +2034,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn says_a_relaunch_failed_for_want_of_its_program_as_a_launch_does() {
+    fn relaunches_nothing_where_its_program_is_missing() {
         let (_bin, env) = no_claude();
         let stub = StubHarness::new(pull()).resuming();
         let unfound = |refused| {
@@ -2057,7 +2055,7 @@ pub(crate) mod tests {
                 unfound(TerminalError::Other("no holder".to_owned())),
                 unfound(TerminalError::Gone("no terminal".to_owned())),
             ],
-            [[true, true], [false, false]]
+            [[true, true], [true, true]]
         );
     }
 

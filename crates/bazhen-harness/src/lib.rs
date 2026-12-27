@@ -13,6 +13,7 @@ mod js;
 mod launch;
 mod models;
 mod one_answer;
+mod opencode;
 mod past;
 #[cfg(test)]
 mod redaction;
@@ -790,13 +791,19 @@ pub const fn takes_launcher(harness: HarnessId) -> bool {
 
 /// The harnesses this build serves, each on its own server.
 pub fn production(deps: HarnessDeps) -> Harnesses {
+    let mut deps = deps;
     let codex = codex_on(&deps);
+    let ids: Arc<dyn Fn() -> String + Send + Sync> = Arc::from(deps.new_session_id);
+    let shared = Arc::clone(&ids);
+    deps.new_session_id = Box::new(move || shared());
+    let opencode = opencode::Opencode::new(&deps, Box::new(move || ids()));
     Harnesses::new(vec![
         (
             HarnessId::ClaudeCode,
             Box::new(claude_code::ClaudeCode::new(deps)),
         ),
         (HarnessId::Codex, codex),
+        (HarnessId::Opencode, Box::new(opencode)),
     ])
 }
 

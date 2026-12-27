@@ -1,16 +1,17 @@
 //! The agent's session on its server.
 
-use std::path::Path;
-
 use serde_json::{Value, json};
 
 use crate::api::{Api, ApiError};
 use crate::{Plan, StartError};
 
-/// Makes the plan's session, or finds the one it goes on with, and checks that it is in the
-/// folder this runs in and holds the plan's rules, or none where the plan has none.
+/// The name Bazhen's own entry among a session's instructions goes by.
+const ENTRY: &str = "bazhen";
+
+/// Makes the plan's session, or finds the one it goes on with, and gives it the plan's rules and
+/// instructions. It must hold those rules, or none where the plan has none. It may be in another
+/// folder than it was made in: opencode's agents move theirs, into a worktree for one.
 pub(crate) fn open(api: &Api, plan: &Plan) -> Result<(), StartError> {
-    let cwd = std::env::current_dir().map_err(|e| ApiError::Failed(e.to_string()))?;
     let path = format!("/api/session/{}", plan.session);
     if !plan.resume {
         // Making one whose id is taken gives the old one back as it was, and says nothing of it.
@@ -19,6 +20,7 @@ pub(crate) fn open(api: &Api, plan: &Plan) -> Result<(), StartError> {
             Ok(_) => return Err(StartError::Taken(plan.session.clone())),
             Err(error) => return Err(error.into()),
         }
+        let cwd = std::env::current_dir().map_err(|e| ApiError::Failed(e.to_string()))?;
         let mut session = json!({
             "id": plan.session,
             "title": plan.title,
@@ -27,33 +29,58 @@ pub(crate) fn open(api: &Api, plan: &Plan) -> Result<(), StartError> {
         if let (Some(rules), Some(fields)) = (&plan.rules, session.as_object_mut()) {
             fields.insert("permissions".to_owned(), json!(rules));
         }
+        if let (Some(model), Some(fields)) = (&plan.model, session.as_object_mut()) {
+            let model = json!({ "providerID": model.provider, "id": model.id });
+            fields.insert("model".to_owned(), model);
+        }
+        if let (Some(agent), Some(fields)) = (&plan.agent, session.as_object_mut()) {
+            fields.insert("agent".to_owned(), json!(agent));
+        }
         api.post("/api/session", &session)?;
     }
-    let read = api.get(&path).map_err(|error| match error {
-        ApiError::Status { status: 404, .. } => StartError::NoSession(plan.session.clone()),
-        other => other.into(),
-    })?;
-    let folder = read
-        .pointer("/data/location/directory")
-        .and_then(Value::as_str);
-    if !folder.is_some_and(|folder| same(Path::new(folder), &cwd)) {
-        return Err(StartError::Folder {
-            session: folder.unwrap_or("no folder").to_owned(),
-            here: cwd.display().to_string(),
-        });
+    let read = || {
+        api.get(&path).map_err(|error| match error {
+            ApiError::Status { status: 404, .. } => StartError::NoSession(plan.session.clone()),
+            other => other.into(),
+        })
+    };
+    let mut session = read()?;
+    if plan.resume {
+        // They may have changed since the session was made.
+        give_rules(api, plan, &plan.session)?;
+        session = read()?;
     }
-    let held = read.pointer("/data/permissions");
+    let held = session.pointer("/data/permissions");
     match &plan.rules {
-        Some(rules) if held != Some(&json!(rules)) => Err(StartError::Rules),
-        None if !unruled(held) => Err(StartError::Unasked),
-        _ => Ok(()),
+        Some(rules) if held != Some(&json!(rules)) => return Err(StartError::Rules),
+        None if !unruled(held) => return Err(StartError::Unasked),
+        _ => {}
     }
+    give_instructions(api, plan, &plan.session)?;
+    Ok(())
 }
 
-/// Whether both name one folder, by whatever links.
-fn same(one: &Path, other: &Path) -> bool {
-    let real = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_owned());
-    one == other || real(one) == real(other)
+/// Gives `session`, which a person began or went over to on the screen, what a restart on it would:
+/// the plan's rules and instructions.
+pub(crate) fn give(api: &Api, plan: &Plan, session: &str) -> Result<(), ApiError> {
+    give_rules(api, plan, session)?;
+    give_instructions(api, plan, session)
+}
+
+fn give_rules(api: &Api, plan: &Plan, session: &str) -> Result<(), ApiError> {
+    let Some(rules) = &plan.rules else {
+        return Ok(());
+    };
+    let path = format!("/api/session/{session}");
+    api.patch(&path, &json!({ "permissions": rules })).map(drop)
+}
+
+fn give_instructions(api: &Api, plan: &Plan, session: &str) -> Result<(), ApiError> {
+    let Some(instructions) = &plan.instructions else {
+        return Ok(());
+    };
+    let entry = format!("/api/experimental/session/{session}/instructions/entries/{ENTRY}");
+    api.put(&entry, &json!({ "value": instructions })).map(drop)
 }
 
 /// Whether a session's rules, as the server gives them, are none.

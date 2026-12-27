@@ -113,6 +113,7 @@ pub struct AgentRunning {
 pub enum ReadySign {
     ClaudeHook,
     CodexTitle,
+    OpencodeStarter,
 }
 
 /// The payload of `agent.ready`.

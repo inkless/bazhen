@@ -252,10 +252,10 @@ mod tests {
     }
 
     #[test]
-    fn serves_claude_code_and_codex_and_no_opencode_yet() {
+    fn serves_every_harness_there_is() {
         let served = served(world(), &NamedLaunchers::default());
         let ids = bazhen_protocol::agents::HarnessId::ALL.map(|id| served.get(id).is_some());
-        assert_eq!(ids, [true, true, false]);
+        assert_eq!(ids, [true, true, true]);
     }
 
     #[test]

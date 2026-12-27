@@ -131,7 +131,7 @@ test-group = "xtask-builds"
 filter = "binary_id(bazhen-stand-in-daemon::chaos)"
 test-group = "chaos"
 [profile.default]
-default-filter = "not (binary_id(bazhen-capped::namespace) | binary_id(bazhen-capped::scope) | binary_id(bazhen-host-guard::containment) | binary_id(bazhen-daemon-bin::make_dev) | binary_id(bazhen::opencode) | (binary_id(bazhen-daemon-bin::api) & test(/^fleet::/)))"
+default-filter = "not (binary_id(bazhen-capped::namespace) | binary_id(bazhen-capped::scope) | binary_id(bazhen-host-guard::containment) | binary_id(bazhen-daemon-bin::make_dev) | binary_id(bazhen::opencode) | (binary_id(bazhen-daemon-bin::api) & test(/^(fleet|opencode)::/)))"
 [profile.default.junit]
 path = "junit.xml"
 [profile.namespace]
@@ -145,7 +145,7 @@ success-output = "final"
 filter = "binary_id(bazhen-daemon-bin::make_dev)"
 test-group = "make-dev"
 [profile.opencode]
-default-filter = "binary_id(bazhen::opencode)"
+default-filter = "binary_id(bazhen::opencode) | (binary_id(bazhen-daemon-bin::api) & test(/^opencode::/))"
 [profile.fleet]
 default-filter = "binary_id(bazhen-daemon-bin::api) & test(/^fleet::/)"
 success-output = "final"

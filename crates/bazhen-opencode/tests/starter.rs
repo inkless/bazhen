@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use bazhen_opencode::{Effect, Plan, Rule, StartError};
+use bazhen_opencode::{Effect, Model, Plan, Rule, StartError};
 use serde_json::{Map, Value, json};
 
 const STAND_IN: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/stand-in.sh");
@@ -60,8 +60,11 @@ impl Scene {
         let held = Arc::clone(&sessions);
         thread::spawn(move || {
             for stream in listener.incoming().flatten() {
+                let (held, says) = (Arc::clone(&held), says.clone());
                 // A request cut short is the starter's to report.
-                let _ = answer(&stream, &held, &says);
+                thread::spawn(move || {
+                    let _ = answer(&stream, &held, &says);
+                });
             }
         });
         fs::write(dir.join("port"), port.to_string())?;
@@ -73,7 +76,8 @@ impl Scene {
     fn plan(&self, session: &str) -> Plan {
         Plan {
             program: self.dir.join("opencode").display().to_string(),
-            lock: self.dir.join("lock").display().to_string(),
+            // Its folder isn't there on a new home.
+            lock: self.dir.join("data/lock").display().to_string(),
             session: session.to_owned(),
             resume: false,
             title: "a title".to_owned(),
@@ -82,6 +86,27 @@ impl Scene {
                 resource: "*".to_owned(),
                 effect: Effect::Ask,
             }]),
+            model: None,
+            agent: None,
+            instructions: None,
+            hook: None,
+        }
+    }
+
+    /// Has the server hold `session` as one that `parent` started, or a person.
+    fn holds(&self, session: &str, parent: Option<&str>) {
+        let mut held = self.sessions.lock().unwrap_or_else(PoisonError::into_inner);
+        let session = (session.to_owned(), json!({ "parentID": parent }));
+        held.extend([session]);
+    }
+
+    /// Sends an event of `kind` about `session` to whoever follows them.
+    fn event(&self, kind: &str, session: &str) {
+        let mut held = self.sessions.lock().unwrap_or_else(PoisonError::into_inner);
+        let event = json!({ "type": kind, "data": { "sessionID": session } });
+        let sent = held.entry("events".to_owned()).or_insert(json!([]));
+        if let Some(sent) = sent.as_array_mut() {
+            sent.push(event);
         }
     }
 
@@ -94,6 +119,23 @@ impl Scene {
 
     fn wrote(&self, file: &str) -> Option<String> {
         fs::read_to_string(self.dir.join(file)).ok()
+    }
+}
+
+/// Sends each event of the test's, for as long as one is there to read them.
+fn events(mut to: &TcpStream, sessions: &Sessions) -> Res<()> {
+    let mut count = 0;
+    to.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\n")?;
+    loop {
+        let held = sessions.lock().unwrap_or_else(PoisonError::into_inner);
+        let all = held.get("events").and_then(Value::as_array);
+        let next = all.and_then(|all| all.get(count)).cloned();
+        drop(held);
+        if let Some(event) = next {
+            count += 1;
+            write!(to, "data: {event}\n\n")?;
+        }
+        thread::sleep(Duration::from_millis(5));
     }
 }
 
@@ -118,6 +160,10 @@ fn answer(stream: &TcpStream, sessions: &Sessions, says: &Says) -> Res<()> {
     from.read_exact(&mut body)?;
     let mut held = sessions.lock().unwrap_or_else(PoisonError::into_inner);
     let path = first.split(' ').nth(1).ok_or("no path")?;
+    if known && path.starts_with("/api/event?types=session.created&types=") {
+        drop(held);
+        return events(stream, sessions);
+    }
     let (status, said) = match path {
         _ if !known => ("401 Unauthorized", json!({})),
         "/api/info" => ("200 OK", json!({ "version": says.version })),
@@ -130,12 +176,43 @@ fn answer(stream: &TcpStream, sessions: &Sessions, says: &Says) -> Res<()> {
             held.insert(id.to_owned(), json!(made));
             ("200 OK", json!({ "data": made }))
         }
-        other => match other.rsplit('/').next().and_then(|id| held.get(id)) {
-            Some(session) => ("200 OK", json!({ "data": session })),
-            None => ("404 Not Found", json!({})),
-        },
+        "/api/session/active" => {
+            let active = held.get("active").cloned();
+            let active = active.unwrap_or_else(|| json!({}));
+            ("200 OK", json!({ "data": active }))
+        }
+        other => {
+            let mut parts = other.split('/').skip_while(|part| *part != "session");
+            let session = parts.nth(1).and_then(|id| held.get_mut(id));
+            match (
+                session.and_then(Value::as_object_mut),
+                first.split(' ').next(),
+            ) {
+                (None, _) => ("404 Not Found", json!({})),
+                (Some(session), _) if session.contains_key("refused") => {
+                    let count = session["refused"].as_u64().unwrap_or_default() + 1;
+                    session.insert("refused".to_owned(), json!(count));
+                    ("503 Service Unavailable", json!({}))
+                }
+                (Some(session), Some("PATCH")) => {
+                    let given: Map<String, Value> = serde_json::from_slice(&body)?;
+                    session.extend(given);
+                    ("204 No Content", Value::Null)
+                }
+                (Some(session), Some("PUT")) => {
+                    let given: Value = serde_json::from_slice(&body)?;
+                    session.insert(parts.collect::<Vec<_>>().join("/"), given);
+                    ("204 No Content", Value::Null)
+                }
+                (Some(session), _) => ("200 OK", json!({ "data": session })),
+            }
+        }
     };
-    let said = said.to_string();
+    let said = if said.is_null() {
+        String::new()
+    } else {
+        said.to_string()
+    };
     let length = said.len();
     let mut to = stream;
     write!(
@@ -310,40 +387,238 @@ fn shows_no_session_that_has_rules_where_none_were_asked_for() -> Res<()> {
 }
 
 #[test]
-fn shows_no_session_of_another_folder_and_names_both() -> Res<()> {
-    let scene = Scene::new("folder", AS_ASKED)?;
-    let here = std::env::current_dir()?;
-    let resumed = Plan {
+fn goes_on_with_a_session_its_agent_moved_to_another_folder_and_leaves_it_there() -> Res<()> {
+    let scene = Scene::new("moved", AS_ASKED)?;
+    run(&scene.plan("ses_one"))?;
+    let place = json!({ "directory": scene.dir });
+    if let Some(session) = scene
+        .sessions
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get_mut("ses_one")
+        .and_then(Value::as_object_mut)
+    {
+        session.insert("location".to_owned(), place.clone());
+    }
+    let ended = run(&Plan {
         resume: true,
         ..scene.plan("ses_one")
+    })?;
+    assert_eq!(ended.code(), Some(7), "the screen's own code");
+    assert_eq!(scene.sessions()["ses_one"]["location"], place);
+    Ok(())
+}
+
+#[test]
+fn makes_the_session_on_the_model_and_agent_named_and_tells_it_its_instructions() -> Res<()> {
+    let scene = Scene::new("named", AS_ASKED)?;
+    let named = Plan {
+        model: Model::parse("fake/two/large"),
+        agent: Some("plan".to_owned()),
+        instructions: Some("what Bazhen says".to_owned()),
+        ..scene.plan("ses_named")
     };
-    let is_in = |folder: &std::path::Path| {
-        let session = json!({
-            "id": "ses_one",
-            "location": { "directory": folder },
-            "permissions": resumed.rules,
-        });
-        scene
-            .sessions
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .insert("ses_one".to_owned(), session);
-    };
-    is_in(&scene.dir);
-    let refused = run(&resumed).err().ok_or("it started")?;
+    run(&named)?;
+    let made = scene.sessions().remove("ses_named").ok_or("no session")?;
     assert_eq!(
-        refused.to_string(),
-        format!(
-            "this opencode session is in {}, not in {}, so it was not started",
-            scene.dir.display(),
-            here.display()
-        )
+        [
+            &made["model"],
+            &made["agent"],
+            &made["instructions/entries/bazhen"]
+        ],
+        [
+            &json!({ "providerID": "fake", "id": "two/large" }),
+            &json!("plan"),
+            &json!({ "value": "what Bazhen says" }),
+        ]
     );
+    assert_eq!(
+        scene.wrote("listed").as_deref(),
+        Some("models --standalone\n")
+    );
+    Ok(())
+}
+
+#[test]
+fn asks_for_no_list_of_models_and_names_nothing_where_the_plan_names_none() -> Res<()> {
+    let scene = Scene::new("unnamed", AS_ASKED)?;
+    run(&scene.plan("ses_unnamed"))?;
+    let made = scene.sessions().remove("ses_unnamed").ok_or("no session")?;
+    let mut fields: Vec<&str> = made
+        .as_object()
+        .ok_or("no object")?
+        .keys()
+        .map(String::as_str)
+        .collect();
+    fields.sort_unstable();
+    assert_eq!(fields, ["id", "location", "permissions", "title"]);
+    assert_eq!(scene.wrote("listed"), None);
+    Ok(())
+}
+
+#[test]
+fn shows_no_screen_on_a_model_opencode_does_not_list_or_when_it_lists_none() -> Res<()> {
+    let scene = Scene::new("models", AS_ASKED)?;
+    let on = |name: &str| Plan {
+        model: Model::parse(name),
+        ..scene.plan("ses_model")
+    };
+    let missing = run(&on("fake/tw")).map_err(|error| error.to_string());
+    assert_eq!(
+        missing.err().as_deref(),
+        Some("opencode has no model fake/tw; `opencode models` lists those it has")
+    );
+    fs::write(scene.dir.join("unlisted"), "")?;
+    assert!(matches!(run(&on("fake/one")), Err(StartError::NoModels)));
+    assert!(scene.sessions().is_empty());
     assert_eq!(scene.wrote("shown"), None);
-    // By a link it is the same folder.
-    let link = scene.dir.join("link");
-    symlink(&here, &link)?;
-    is_in(&link);
-    run(&resumed)?;
+    Ok(())
+}
+
+#[test]
+fn puts_the_rules_it_is_given_on_a_session_it_goes_on_with() -> Res<()> {
+    let scene = Scene::new("rules-again", AS_ASKED)?;
+    run(&scene.plan("ses_again"))?;
+    let looser = Plan {
+        resume: true,
+        rules: Some(vec![Rule {
+            action: "edit".to_owned(),
+            resource: "*".to_owned(),
+            effect: Effect::Allow,
+        }]),
+        ..scene.plan("ses_again")
+    };
+    run(&looser)?;
+    let held = scene.sessions().remove("ses_again").ok_or("no session")?;
+    assert_eq!(held["permissions"], json!(looser.rules));
+    Ok(())
+}
+
+#[test]
+fn reports_the_session_through_the_hook_client_once_it_is_open() -> Res<()> {
+    let scene = Scene::new("reports", AS_ASKED)?;
+    let hook = format!(
+        "f() {{ cat >'{0}/said'; echo \"$1\" >'{0}/event'; }}; f",
+        scene.dir.display()
+    );
+    let reporting = |session: &str, resume| Plan {
+        hook: Some(hook.clone()),
+        resume,
+        ..scene.plan(session)
+    };
+    assert!(run(&reporting("ses_gone", true)).is_err());
+    assert_eq!(scene.wrote("said"), None);
+    run(&reporting("ses_one", false))?;
+    let started = Instant::now();
+    while scene.wrote("event").is_none_or(|event| event.is_empty()) {
+        assert!(started.elapsed() < Duration::from_secs(30), "no report");
+        thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(scene.wrote("event").as_deref(), Some("SessionStart\n"));
+    assert_eq!(
+        scene.wrote("said").as_deref(),
+        Some(r#"{"session_id":"ses_one"}"#)
+    );
+    Ok(())
+}
+
+/// Runs `with` while an opencode agent as `plan` says runs, whose screen then ends.
+fn while_it_runs(scene: &Scene, plan: Plan, with: impl FnOnce() -> Res<()>) -> Res<()> {
+    fs::write(scene.dir.join("stays"), "")?;
+    let running = thread::spawn(move || run(&plan).map(|_| ()));
+    let done = with();
+    fs::remove_file(scene.dir.join("stays"))?;
+    running.join().map_err(|_| "the starter panicked")??;
+    done
+}
+
+/// Waits until `session` has the rules and the instructions of `plan`.
+fn is_given(scene: &Scene, session: &str, plan: &Plan) -> Res<()> {
+    let started = Instant::now();
+    loop {
+        let held = scene.sessions().remove(session).unwrap_or_default();
+        let told = plan
+            .instructions
+            .as_ref()
+            .map(|told| json!({ "value": told }));
+        if held.get("instructions/entries/bazhen") == told.as_ref()
+            && held.get("permissions") == Some(&json!(plan.rules))
+        {
+            return Ok(());
+        }
+        if started.elapsed() > Duration::from_secs(30) {
+            return Err(format!("{session} was never given them: {held}").into());
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[test]
+fn gives_each_session_of_its_screen_the_rules_and_instructions_but_not_a_subagents() -> Res<()> {
+    let scene = Scene::new("screen", AS_ASKED)?;
+    scene.holds("ses_missed", None);
+    scene.holds("ses_child", Some("ses_one"));
+    scene.holds("ses_made", None);
+    scene.holds("ses_older", None);
+    scene.holds("ses_untouched", None);
+    let running = json!({ "ses_missed": { "type": "running" } });
+    let first = [("active".to_owned(), running)];
+    scene
+        .sessions
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .extend(first);
+    let plan = Plan {
+        instructions: Some("who it is".to_owned()),
+        ..scene.plan("ses_one")
+    };
+    while_it_runs(&scene, plan.clone(), || {
+        // One at work before the events are followed.
+        is_given(&scene, "ses_missed", &plan)?;
+        scene.event("session.created", "ses_gone");
+        scene.event("session.created", "ses_child");
+        scene.event("session.created", "ses_made");
+        is_given(&scene, "ses_made", &plan)?;
+        scene.event("session.renamed", "ses_untouched");
+        scene.event("session.execution.started", "ses_older");
+        is_given(&scene, "ses_older", &plan)
+    })?;
+    let held = scene.sessions();
+    assert_eq!(held["ses_child"], json!({ "parentID": "ses_one" }));
+    assert_eq!(held["ses_untouched"], json!({ "parentID": null }));
+    Ok(())
+}
+
+#[test]
+fn gives_the_other_sessions_theirs_while_the_server_fails_on_one_and_that_one_later() -> Res<()> {
+    let scene = Scene::new("busy", AS_ASKED)?;
+    let put = |id: &str, value: Value| {
+        let held = scene.sessions.lock();
+        held.unwrap_or_else(PoisonError::into_inner)
+            .insert(id.to_owned(), value);
+    };
+    put("ses_a", json!({ "refused": 0 }));
+    put("ses_b", json!({}));
+    put("ses_c", json!({ "refused": 0 }));
+    put("active", json!({ "ses_a": {}, "ses_b": {}, "ses_c": {} }));
+    let plan = scene.plan("ses_one");
+    let mut meanwhile = Value::Null;
+    while_it_runs(&scene, plan.clone(), || {
+        // Asked for again only once all three were tried.
+        let started = Instant::now();
+        while scene.sessions()["ses_a"]["refused"].as_u64() < Some(2) {
+            if started.elapsed() > Duration::from_secs(30) {
+                return Err("ses_a was not tried again".into());
+            }
+            thread::sleep(Duration::from_millis(10));
+        }
+        meanwhile = scene.sessions()["ses_b"]["permissions"].clone();
+        put("active", json!({}));
+        put("ses_a", json!({}));
+        put("ses_c", json!({}));
+        is_given(&scene, "ses_a", &plan)?;
+        is_given(&scene, "ses_c", &plan)
+    })?;
+    assert_eq!(meanwhile, json!(plan.rules));
     Ok(())
 }

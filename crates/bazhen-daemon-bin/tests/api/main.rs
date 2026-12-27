@@ -41,6 +41,8 @@ mod models;
 mod notes;
 mod one_answer;
 mod one_answer_codex;
+#[cfg(target_os = "linux")]
+mod opencode;
 mod pairing;
 mod programs;
 mod prompt;

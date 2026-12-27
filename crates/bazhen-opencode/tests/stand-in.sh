@@ -7,8 +7,15 @@ if [ "$1" = --version ]; then
   cat version 2>/dev/null || echo 2.6.6
   exit
 fi
+if [ "$1" = models ]; then
+  echo "$*" >>listed
+  [ -e unlisted ] && exit 1
+  printf 'fake/one\nfake/two/large\n'
+  exit 0
+fi
 if [ "$1" != serve ]; then
   echo "$* $OPENCODE_PASSWORD" >>shown
+  while [ -e stays ]; do sleep 0.05; done
   exit 7
 fi
 if [ -e broken ]; then

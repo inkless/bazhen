@@ -6,7 +6,11 @@
 //! HTTP stack, and so its reading of what opencode answers can be fuzzed.
 
 mod api;
+mod events;
+mod models;
 mod plan;
+mod report;
+mod screen;
 mod server;
 mod session;
 mod version;
@@ -14,11 +18,13 @@ mod version;
 use std::fmt;
 use std::io;
 use std::process::{Command, ExitStatus};
+use std::sync::Arc;
 
 pub use api::{ApiError, answer};
-pub use plan::{Effect, Plan, Rule};
+pub use events::session_in;
+pub use plan::{Effect, Model, Plan, Rule};
 use server::Server;
-pub use server::address_in;
+pub use server::{address_in, claim};
 pub use version::fits;
 
 /// Why an agent's opencode didn't start.
@@ -43,11 +49,13 @@ pub enum StartError {
     NoSession(String),
     /// There is a session of the id a new one was to have.
     Taken(String),
-    /// The session to show is in another folder, where its commands and edits would land.
-    Folder { session: String, here: String },
     /// The session holds rules where none were asked for, so it isn't the person's own settings
     /// that stand.
     Unasked,
+    /// opencode's command that lists its models failed.
+    NoModels,
+    /// opencode doesn't list the model it was to start on.
+    NoModel(Model),
     /// The session doesn't hold the rules it was given, so what it may do unasked isn't known.
     Rules,
 }
@@ -73,13 +81,14 @@ impl fmt::Display for StartError {
             Self::Api(error) => error.fmt(f),
             Self::NoSession(id) => write!(f, "opencode has no session {id}"),
             Self::Taken(id) => write!(f, "opencode has a session {id} already"),
-            Self::Folder { session, here } => write!(
-                f,
-                "this opencode session is in {session}, not in {here}, so it was not started"
-            ),
             Self::Unasked => f.write_str(
                 "this opencode session has permission rules it was not given here, so it was not \
                  started",
+            ),
+            Self::NoModels => f.write_str("opencode did not list its models"),
+            Self::NoModel(model) => write!(
+                f,
+                "opencode has no model {model}; `opencode models` lists those it has"
             ),
             Self::Rules => f.write_str(
                 "opencode did not keep the permission rules it was given, so it was not started",
@@ -100,8 +109,9 @@ impl std::error::Error for StartError {
             | Self::Version(_)
             | Self::NoSession(_)
             | Self::Taken(_)
-            | Self::Folder { .. }
             | Self::Unasked
+            | Self::NoModels
+            | Self::NoModel(_)
             | Self::Rules => None,
         }
     }
@@ -121,9 +131,12 @@ impl From<ApiError> for StartError {
 /// [`StartError`] when the screen was never shown.
 pub fn run(plan: &Plan, tell: &mut dyn FnMut(&str)) -> Result<ExitStatus, StartError> {
     let server = Server::start(plan, tell)?;
-    let api = server.api();
+    let api = Arc::new(server.api());
     version::check(&api)?;
+    models::check(plan, &server)?;
     session::open(&api, plan)?;
+    report::opened(plan);
+    screen::follow(&api, plan);
     server
         .with_password(Command::new(&plan.program))
         .args(["--server", server.address(), "--session", &plan.session])

@@ -87,7 +87,7 @@ pub(crate) const AGENTS_USAGE: &str = "usage:
   bazhen agents whoami
   bazhen agents rename <agent> <name>
   bazhen agents send <agent> (<text> | --file <path>) [--wait | --reply] [--timeout <seconds>] [--json]
-  bazhen agents launch claude-code|codex|<launcher> [--dir <dir>] [--name <name>] [--project <project>] [--as <preset>] [--compact-window <tokens>] [--model <model>] [--permission-mode <mode>] [--session <id>] [--json]
+  bazhen agents launch claude-code|codex|opencode|<launcher> [--dir <dir>] [--name <name>] [--project <project>] [--as <preset>] [--compact-window <tokens>] [--model <model>] [--permission-mode <mode>] [--session <id>] [--json]
   bazhen agents sessions claude-code|codex [--dir <dir>] [--json]
   bazhen agents close <agent> [--confirm-busy] [--force] [--json]
   bazhen agents respawn <agent> [--json]
@@ -108,9 +108,9 @@ folder it starts in or under: one started in a git worktree outside that folder 
 unless --project says which. --compact-window sets the tokens of context the harness compacts at, on every start of the
 agent. --model names the harness's model, and
 --permission-mode what the agent may do unasked: ask, acceptEdits, auto or plan for claude-code,
-ask, auto or readOnly for codex; each holds on every start of the agent. --session starts it on a copy
-of one of the folder's past sessions, which agents sessions lists, newest first, with the agent
-that holds each; the original is left as it was. close --confirm-busy ends what runs in the agent's
+ask, auto or readOnly for codex, ask, acceptEdits or plan for opencode; each holds on every start of
+the agent. --session starts it on a copy of one of the folder's past sessions, which agents sessions
+lists, newest first, with the agent that holds each; the original is left as it was. close --confirm-busy ends what runs in the agent's
 shells; --force records closed an agent whose terminal's server can't be shown gone, though it
 may still run. An agent may close any agent, with neither option. restart stops a running agent and
 starts it again on its conversation: text typed in its prompt and not sent is lost, and one at work,

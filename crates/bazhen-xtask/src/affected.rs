@@ -563,7 +563,7 @@ pub(crate) const TESTED_WITH: [(&str, &str); 9] = [
 /// Pairs the source scan finds that are no edge, each with why: the name is data, and a never
 /// runs or reads b.
 #[cfg(test)]
-const NOT_EDGES: [(&str, &str, &str); 21] = [
+const NOT_EDGES: [(&str, &str, &str); 22] = [
     ("bazhen-falsify", "bazhen", FALSIFY_FIXTURES),
     ("bazhen-falsify", "bazhen-daemon-bin", FALSIFY_FIXTURES),
     ("bazhen-falsify", "bazhen-hook", FALSIFY_FIXTURES),
@@ -579,6 +579,11 @@ const NOT_EDGES: [(&str, &str, &str); 21] = [
         "the binary it is built into, which its tests stand in for",
     ),
     ("bazhen-harness", "bazhen", "the client name it gives codex"),
+    (
+        "bazhen-opencode",
+        "bazhen",
+        "the name its entry among a session's instructions goes by",
+    ),
     (
         "bazhen-holder",
         "bazhen",

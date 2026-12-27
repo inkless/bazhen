@@ -468,12 +468,18 @@ fn check_past(
     )))
 }
 
-/// Whether an agent in permission mode `own` may start one in `asked`. One with no mode recorded
-/// runs in its harness's default, which nothing here knows, so it may pick only the strictest.
-fn may_start_in(own: Option<PermissionMode>, asked: Option<PermissionMode>) -> bool {
-    asked.map_or(own.is_none(), |asked| {
-        own.unwrap_or(PermissionMode::Plan).allows(asked)
-    })
+/// Whether an agent in permission mode `own` may start one on `harness` in `asked`. One with no
+/// mode recorded runs in its harness's default, which nothing here knows, so it may pick only the
+/// strictest.
+fn may_start_in(
+    own: Option<PermissionMode>,
+    harness: HarnessId,
+    asked: Option<PermissionMode>,
+) -> bool {
+    asked.map_or_else(
+        || own.and_then(|own| own.on(harness)).is_none(),
+        |asked| own.unwrap_or(PermissionMode::Plan).allows(asked),
+    )
 }
 
 /// Holds what the checks before the write settled for a launch by `by`: that its permission mode
@@ -488,7 +494,7 @@ fn check_launchers_mode(
         .agent_launch(by.as_str())?
         .ok_or_else(|| AgentError::Unknown(by.as_str().to_owned()))?
         .permission_mode;
-    if !may_start_in(mode, launch.permission_mode) {
+    if !may_start_in(mode, launch.harness, launch.permission_mode) {
         return Err(AgentError::Internal(format!(
             "a launch by {by} was asked outside its permission mode"
         )));
@@ -1050,11 +1056,13 @@ impl Agents {
             })??
             .ok_or_else(|| AgentError::Unknown(by.as_str().to_owned()))?
             .permission_mode;
+        let auto = Some(PermissionMode::Auto);
         let permission_mode = req
             .permission_mode
-            .or_else(|| own.map(|own| own.on(req.harness)));
+            .filter(|asked| own != auto || Some(*asked) != auto)
+            .or_else(|| own.and_then(|own| own.on(req.harness)));
         if let Some(asked) = permission_mode
-            && !may_start_in(own, permission_mode)
+            && !may_start_in(own, req.harness, permission_mode)
         {
             let asked = asked.as_str();
             return Err(AgentError::Invalid(own.map_or_else(
@@ -1756,6 +1764,8 @@ impl Agents {
             folder,
             session: past,
         } = launching;
+        self.installed(&server)
+            .map_err(|err| StartFailed::Refused(Failed::Harness(err).why()))?;
         let token = self
             .deps
             .tokens
@@ -1782,8 +1792,7 @@ impl Agents {
             Ok(spec) => spec,
             Err(err) => {
                 token.abandoned().await;
-                let failed = self.worded(&server, Failed::Harness(err));
-                return Err(StartFailed::Refused(failed.why()));
+                return Err(StartFailed::Refused(Failed::Harness(err).why()));
             }
         };
         let theme = given.theme;
@@ -1829,8 +1838,7 @@ impl Agents {
                 }
                 token.abandoned().await;
                 self.unused(&server, external_ref);
-                let failed = self.worded(&server, Failed::Terminal(err));
-                Err(StartFailed::Refused(failed.why()))
+                Err(StartFailed::Refused(Failed::Terminal(err).why()))
             }
         }
     }
@@ -3456,7 +3464,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn says_a_launch_failed_for_want_of_its_program_only_where_that_can_be_why() {
+    fn starts_nothing_where_its_program_is_missing_and_leaves_a_launcher_to_fail_itself() {
         let (_bin, env) = no_claude();
         let why = |stub: &StubHarness, terminal: Option<TerminalError>, launch| {
             let f = setup_with(Setup {
@@ -3471,30 +3479,29 @@ pub(crate) mod tests {
                 panic!("launched");
             };
             assert_eq!(f.last("agent.failed")["detail"], why.as_str());
-            why.split_inclusive(": ").next().unwrap().to_owned()
+            let why = why.split_inclusive(": ").next().unwrap().to_owned();
+            (why, stub.launches.lock().unwrap().len())
         };
         let works = StubHarness::new(pull());
         let down = StubHarness::refusing(LaunchError::Unavailable("no server".to_owned()));
         let refuses = StubHarness::refusing(LaunchError::Refused("no such model".to_owned()));
         let other = || Some(TerminalError::Other("no holder".to_owned()));
-        let gone = || Some(TerminalError::Gone("no terminal".to_owned()));
         assert_eq!(
             [
                 why(&works, other(), request("k-1")),
                 why(&down, None, request("k-1")),
                 why(&refuses, None, request("k-1")),
-                why(&works, gone(), request("k-1")),
                 why(&works, other(), through_gateway("k-1")),
                 why(&down, None, through_gateway("k-1")),
             ],
             [
-                UNFOUND,
-                UNFOUND,
-                "no such model",
-                "no terminal",
-                "no holder",
-                "no server"
+                (UNFOUND, 0),
+                (UNFOUND, 0),
+                (UNFOUND, 0),
+                ("no holder", 1),
+                ("no server", 1),
             ]
+            .map(|(why, asked)| (why.to_owned(), asked))
         );
     }
 

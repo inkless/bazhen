@@ -300,6 +300,7 @@ name = "bazhen-harness"
 version = "0.1.0"
 dependencies = [
  "bazhen-core",
+ "bazhen-opencode",
  "bazhen-protocol",
  "jiff",
  "proptest",

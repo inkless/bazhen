@@ -1,0 +1,363 @@
+use std::fs::File;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use bazhen_opencode::{Effect, Rule};
+use bazhen_protocol::agents::PermissionMode;
+use bazhen_protocol::ids::{AgentId, EnvironmentId};
+use bazhen_protocol::names::ModelName;
+use serde_json::{Value, json};
+
+use super::*;
+use crate::{Output, RunError};
+
+const AGENT: &str = "agent_01900000000070008000000000000001";
+
+fn deps(data: Option<&str>) -> HarnessDeps {
+    let data = data.map(str::to_owned);
+    HarnessDeps {
+        new_session_id: Box::new(String::new),
+        hook_command: "'/run/bazhen hook'".to_owned(),
+        daemon_env: Box::new(|_| None),
+        user_env: Box::new(move |name| (name == "XDG_DATA_HOME").then(|| data.clone()).flatten()),
+        home: "/home/u".to_owned(),
+        read_file: Box::new(|_| None),
+        scan_transcript: Box::new(|_, _| false),
+        list_dir: Box::new(|_| Vec::new()),
+        now_ms: Box::new(|| 0),
+        daemon_socket: "/run/bazhen.sock".to_owned(),
+        real_path: Arc::new(|_| None),
+        agent_cli: Some("/opt/bazhen".to_owned()),
+    }
+}
+
+fn harness() -> Opencode {
+    Opencode::new(&deps(None), Box::new(|| "new".to_owned()))
+}
+
+fn asked() -> LaunchRequest {
+    LaunchRequest {
+        cwd: "/work".to_owned(),
+        theme: None,
+        instructions: None,
+        instructions_file: None,
+        instructions_changed: false,
+        name: None,
+        compact_window_tokens: None,
+        model: None,
+        permission_mode: None,
+        agent: None,
+        launcher: None,
+        folder: None,
+    }
+}
+
+fn ready<T>(mut future: BoxFuture<'_, T>) -> T {
+    let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+    match future.as_mut().poll(&mut cx) {
+        std::task::Poll::Ready(value) => value,
+        std::task::Poll::Pending => panic!("nothing here waits"),
+    }
+}
+
+/// The plan in `spec`, which must be the starter's command, and the session it says it starts on.
+fn plan_of(spec: LaunchSpec) -> (Plan, String) {
+    let [program, command, plan] = spec.argv.as_slice() else {
+        panic!("not the starter's command: {:?}", spec.argv);
+    };
+    assert_eq!([program, command], ["/opt/bazhen", "opencode"]);
+    let session = spec.session.unwrap();
+    assert_eq!(session.kind, ExternalRefKind::OpencodeSession);
+    (serde_json::from_str(plan).unwrap(), session.id)
+}
+
+#[test]
+fn starts_the_starter_on_a_new_session_with_what_the_launch_asked() {
+    let request = LaunchRequest {
+        instructions: Some("be kind".to_owned()),
+        name: Some("lead".to_owned()),
+        model: ModelName::parse("fake/two/large"),
+        ..asked()
+    };
+    let (plan, session) = plan_of(ready(harness().launch(&request, None)).unwrap());
+    assert_eq!(session, "ses_new");
+    assert_eq!(
+        plan,
+        Plan {
+            program: "opencode".to_owned(),
+            lock: "/home/u/.local/share/opencode/bazhen-start.lock".to_owned(),
+            session,
+            resume: false,
+            title: "lead".to_owned(),
+            rules: Some(rules::of(None, None)),
+            model: bazhen_opencode::Model::parse("fake/two/large"),
+            agent: None,
+            instructions: Some(format!("be kind\n\n{ON_OPENCODE}")),
+            hook: Some("'/run/bazhen hook'".to_owned()),
+        }
+    );
+}
+
+#[test]
+fn goes_on_with_the_session_an_agent_is_bound_to() {
+    let session = ExternalRef {
+        environment_id: EnvironmentId::parse("env_01900000000070008000000000000001").unwrap(),
+        kind: ExternalRefKind::OpencodeSession,
+        id: "ses_old".to_owned(),
+    };
+    let harness = harness();
+    let resumed = ready(harness.resume(&asked(), &session, None).unwrap()).unwrap();
+    let (plan, bound) = plan_of(resumed);
+    assert_eq!(
+        (plan.session.as_str(), plan.resume, bound.as_str()),
+        ("ses_old", true, "ses_old")
+    );
+    assert!(harness.can_resume(&Evidence { transcript: None }));
+    assert!(harness.session_held_alone());
+}
+
+#[test]
+fn takes_one_lock_for_each_folder_opencode_keeps_its_database_in() {
+    let lock = |data| Opencode::new(&deps(data), Box::new(String::new)).lock;
+    let own = "/home/u/.local/share/opencode/bazhen-start.lock";
+    assert_eq!(
+        [lock(None), lock(Some("/srv/data")), lock(Some(""))],
+        [own, "/srv/data/opencode/bazhen-start.lock", own]
+    );
+}
+
+#[test]
+fn refuses_in_words_what_opencode_cannot_be_started_with() {
+    let why = |request: &LaunchRequest| ready(harness().launch(request, None)).unwrap_err();
+    let refused = |words: &str| LaunchError::Refused(words.to_owned());
+    for mode in [PermissionMode::Auto, PermissionMode::ReadOnly] {
+        let request = LaunchRequest {
+            permission_mode: Some(mode),
+            ..asked()
+        };
+        assert_eq!(
+            why(&request),
+            refused(&format!(
+                "opencode has no permission mode {}",
+                mode.as_str()
+            ))
+        );
+    }
+    let unsplit = LaunchRequest {
+        model: ModelName::parse("large"),
+        ..asked()
+    };
+    assert_eq!(
+        why(&unsplit),
+        refused("opencode has no model large: it names each as <provider>/<model>")
+    );
+    let alone = HarnessDeps {
+        agent_cli: None,
+        ..deps(None)
+    };
+    let alone = Opencode::new(&alone, Box::new(String::new));
+    assert!(matches!(
+        ready(alone.launch(&asked(), None)),
+        Err(LaunchError::Unavailable(_))
+    ));
+    let past = refused("Bazhen can't start opencode from a past conversation yet");
+    assert_eq!(
+        ready(harness().fork(&asked(), "ses_old", None)),
+        Err(past.clone())
+    );
+    assert_eq!(ready(harness().past_sessions("/work", None)), Err(past));
+}
+
+/// Whether opencode's wildcard `pattern` matches `text`: its `*` is any run of characters.
+fn matches(pattern: &str, text: &str) -> bool {
+    match pattern.split_once('*') {
+        None => pattern == text,
+        Some((before, after)) => text.strip_prefix(before).is_some_and(|rest| {
+            (0..=rest.len())
+                .filter_map(|at| rest.get(at..))
+                .any(|rest| matches(after, rest))
+        }),
+    }
+}
+
+/// What `rules` say of `action` on `resource`: the last that matches; none, and the person's own
+/// settings decide.
+fn decided(rules: &[Rule], action: &str, resource: &str) -> Option<Effect> {
+    rules
+        .iter()
+        .rev()
+        .find(|rule| matches(&rule.action, action) && matches(&rule.resource, resource))
+        .map(|rule| rule.effect)
+}
+
+#[test]
+fn lets_an_agent_do_unasked_what_its_mode_says_and_bazhens_own_commands_in_every_one() {
+    use Effect::{Allow, Ask, Deny};
+    let said = |mode| {
+        let rules = rules::of(mode, Some("/notes"));
+        [
+            ("read", "src/main.rs"),
+            ("read", "app/.env"),
+            ("read", ".env.local"),
+            ("edit", "src/main.rs"),
+            ("shell", "rm -r build"),
+            ("webfetch", "https://example.com"),
+            ("external_directory", "/etc/*"),
+            ("external_directory", "/notes/plans/*"),
+            ("shell", "bazhen agents list --json"),
+            ("shell", "bazhen agents list >agents.txt"),
+        ]
+        .map(|(action, resource)| decided(&rules, action, resource))
+    };
+    let mode = |edit| [Allow, Ask, Ask, edit, Ask, Ask, Ask, Allow, Allow, Ask].map(Some);
+    assert_eq!(said(Some(PermissionMode::Ask)), mode(Ask));
+    assert_eq!(said(Some(PermissionMode::AcceptEdits)), mode(Allow));
+    assert_eq!(said(Some(PermissionMode::Plan)), mode(Deny));
+    let own = [
+        None,
+        None,
+        None,
+        None,
+        None,
+        None,
+        None,
+        Some(Allow),
+        Some(Allow),
+        Some(Ask),
+    ];
+    assert_eq!(said(None), own, "the person's own settings decide the rest");
+}
+
+#[test]
+fn gives_no_rule_for_a_folder_whose_path_would_name_others() {
+    for folder in ["/notes*", "/note?"] {
+        assert_eq!(rules::of(None, Some(folder)), rules::of(None, None));
+    }
+}
+
+#[test]
+fn plans_as_opencodes_own_plan_agent_and_leaves_the_others_to_the_person() {
+    let agents = [
+        None,
+        Some(PermissionMode::Ask),
+        Some(PermissionMode::AcceptEdits),
+        Some(PermissionMode::Plan),
+    ]
+    .map(rules::agent);
+    assert_eq!(agents, [None, None, None, Some("plan".to_owned())]);
+}
+
+#[test]
+fn takes_the_starters_report_for_the_sign_that_the_agent_is_up_and_no_other() {
+    let agent = AgentId::parse(AGENT).unwrap();
+    let harness = harness();
+    let read = |event: &str, payload: &Value| {
+        let payload = payload.to_string();
+        harness.ingest(
+            Report::Hook {
+                event,
+                payload: payload.as_bytes(),
+            },
+            &IngestContext {
+                agent: Some(&agent),
+                offered: &[],
+                session: None,
+            },
+        )
+    };
+    let opened = read("SessionStart", &json!({ "session_id": "ses_one" }));
+    let origin = opened.origin.unwrap();
+    assert_eq!(
+        origin.session,
+        Some(SessionRef {
+            kind: ExternalRefKind::OpencodeSession,
+            id: "ses_one".to_owned(),
+        })
+    );
+    let ready = Observed::Ready {
+        sign: ReadySign::OpencodeStarter,
+    };
+    assert_eq!(opened.observed, [Keyed::agent(&agent, Gate::Owner, ready)]);
+    for (event, payload) in [
+        ("Stop", json!({ "session_id": "ses_one" })),
+        ("SessionStart", json!({ "session_id": "" })),
+        ("SessionStart", json!({})),
+    ] {
+        let other = read(event, &payload);
+        assert!(
+            other.observed.is_empty() && other.origin.is_none(),
+            "{event}"
+        );
+    }
+}
+
+/// A run port that holds what it was given, and prints `answer`.
+struct Holding {
+    answer: Result<Output, RunError>,
+    lock: PathBuf,
+    asked: Mutex<Vec<(Vec<String>, bool)>>,
+}
+
+impl RunPort for Holding {
+    fn run<'a>(
+        &'a self,
+        _argv: &'a [String],
+        _timeout: Duration,
+    ) -> BoxFuture<'a, Result<Output, RunError>> {
+        panic!("it is asked under the lock")
+    }
+
+    fn run_holding<'a>(
+        &'a self,
+        argv: &'a [String],
+        held: File,
+        _timeout: Duration,
+    ) -> BoxFuture<'a, Result<Output, RunError>> {
+        let alone = bazhen_opencode::claim(&self.lock).unwrap().is_none();
+        drop(held);
+        self.asked.lock().unwrap().push((argv.to_vec(), alone));
+        Box::pin(std::future::ready(self.answer.clone()))
+    }
+}
+
+#[test]
+fn lists_the_models_opencode_prints_asking_it_under_the_lock_its_servers_start_under() {
+    let folder = std::env::temp_dir().join(format!("bazhen-models-{}", std::process::id()));
+    let lock = folder.join("lock");
+    let port = |code, stdout: &str| Holding {
+        answer: Ok(Output {
+            code,
+            stdout: stdout.to_owned(),
+            stderr: String::new(),
+        }),
+        lock: lock.clone(),
+        asked: Mutex::default(),
+    };
+    let list = |port: &Holding| ready(Box::pin(models::list(port, lock.to_str().unwrap())));
+
+    let prints = port(Some(0), "fake/one\n\nnothing\nfake/two/large\nfake/one\n");
+    let ids: Vec<String> = list(&prints)
+        .unwrap()
+        .iter()
+        .map(|model| model.id.as_str().to_owned())
+        .collect();
+    assert_eq!(ids, ["fake/one", "fake/two/large"]);
+    let command = ["opencode", "models", "--standalone"].map(str::to_owned);
+    assert_eq!(*prints.asked.lock().unwrap(), [(command.to_vec(), true)]);
+
+    let failed = |port: &Holding| list(port).unwrap_err();
+    let unlisted =
+        |why: &str| LaunchError::Unavailable(format!("opencode didn't list its models: {why}"));
+    assert_eq!(failed(&port(Some(3), "")), unlisted("it exited with 3"));
+    assert_eq!(failed(&port(None, "")), unlisted("a signal ended it"));
+    let starting = bazhen_opencode::claim(&lock).unwrap().unwrap();
+    let refused = port(Some(0), "fake/one\n");
+    assert_eq!(
+        failed(&refused),
+        unlisted("another opencode is starting; ask again in a moment")
+    );
+    assert!(refused.asked.lock().unwrap().is_empty());
+    drop(starting);
+    std::fs::remove_dir_all(folder).unwrap();
+}

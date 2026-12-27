@@ -8,6 +8,7 @@ license.workspace = true
 
 [dependencies]
 bazhen-core = { workspace = true }
+bazhen-opencode = { workspace = true }
 bazhen-protocol = { workspace = true }
 jiff = { workspace = true }
 serde = { workspace = true }

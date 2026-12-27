@@ -80,13 +80,42 @@ impl Api {
         self.ask("POST", path, body.to_string().as_bytes())
     }
 
+    pub(crate) fn put(&self, path: &str, body: &Value) -> Result<Value, ApiError> {
+        self.ask("PUT", path, body.to_string().as_bytes())
+    }
+
+    pub(crate) fn patch(&self, path: &str, body: &Value) -> Result<Value, ApiError> {
+        self.ask("PATCH", path, body.to_string().as_bytes())
+    }
+
     fn ask(&self, method: &str, path: &str, body: &[u8]) -> Result<Value, ApiError> {
         let response = self.exchange(method, path, body).map_err(ApiError::Io)?;
         answer(path, &response)
     }
 
-    fn exchange(&self, method: &str, path: &str, body: &[u8]) -> io::Result<Vec<u8>> {
-        let by = Instant::now() + ANSWERED;
+    /// Opens the stream at `path`, read as far as its head: what comes after is events.
+    pub(crate) fn stream(&self, path: &str) -> Result<TcpStream, ApiError> {
+        let mut stream = self.send("GET", path, &[]).map_err(ApiError::Io)?;
+        stream
+            .set_read_timeout(Some(ANSWERED))
+            .map_err(ApiError::Io)?;
+        let mut head = Vec::new();
+        let mut byte = [0];
+        while !head.ends_with(b"\r\n\r\n") && head.len() < LIMITS.head {
+            stream.read_exact(&mut byte).map_err(ApiError::Io)?;
+            head.extend_from_slice(&byte);
+        }
+        if head.starts_with(b"HTTP/1.1 200 ") {
+            // Nothing may happen for hours.
+            stream.set_read_timeout(None).map_err(ApiError::Io)?;
+            return Ok(stream);
+        }
+        Err(ApiError::Failed(format!(
+            "opencode gave no events at {path}"
+        )))
+    }
+
+    fn send(&self, method: &str, path: &str, body: &[u8]) -> io::Result<TcpStream> {
         let mut stream = TcpStream::connect_timeout(&self.at, ANSWERED)?;
         stream.set_write_timeout(Some(ANSWERED))?;
         let head = format!(
@@ -98,6 +127,12 @@ impl Api {
         );
         stream.write_all(head.as_bytes())?;
         stream.write_all(body)?;
+        Ok(stream)
+    }
+
+    fn exchange(&self, method: &str, path: &str, body: &[u8]) -> io::Result<Vec<u8>> {
+        let by = Instant::now() + ANSWERED;
+        let mut stream = self.send(method, path, body)?;
         let mut framing = Framing::new(LIMITS);
         let mut response = Vec::new();
         let mut chunk = vec![0; 64 << 10];
