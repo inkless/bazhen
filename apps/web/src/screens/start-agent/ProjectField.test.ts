@@ -34,15 +34,15 @@ const filter = (text: string) =>
   });
 
 /** The field in a form, and what a person does with it. */
-function draw() {
+function draw(choices = CHOICES) {
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   roots.push(root);
   const chosen: string[] = [];
   /** What reached the page around the field. */
   const heard: string[] = [];
   const field = createElement(ProjectField, {
-    choices: CHOICES,
-    current: CHOICES[3],
+    choices,
+    current: choices.at(-1),
     isDisabled: false,
     onChoose: ({ name }) => void chosen.push(name),
   });
@@ -102,6 +102,15 @@ describe("ProjectField", () => {
     const found = rows().length;
     key("Enter");
     expect([found, chosen, heard]).toEqual([2, ["lark"], ["Enter", "Enter stopped"]]);
+  });
+
+  it("chooses the project named so on Enter, its dash left out, before others that have the name", () => {
+    const { chosen, key } = draw([aProject("old-lark-web"), aProject("lark-web")]);
+    toggle();
+    filter("larkweb");
+    const found = rows().length;
+    key("Enter");
+    expect([found, chosen]).toEqual([2, ["lark-web"]]);
   });
 
   it("closes on Escape, which goes no further", () => {

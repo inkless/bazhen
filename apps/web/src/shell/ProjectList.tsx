@@ -1,5 +1,6 @@
 import { SearchField } from "@bazhen/web-ui/SearchField.tsx";
 import { type KeyboardEvent, type ReactNode, useState } from "react";
+import { foundByName } from "../subjects/place.ts";
 import "./project-switcher.css";
 
 const STEPS = new Map([
@@ -45,8 +46,7 @@ export function ProjectList<P extends { readonly id: string; readonly name: stri
   aside,
 }: ProjectListProps<P>) {
   const [filter, setFilter] = useState("");
-  const wanted = filter.trim().toLowerCase();
-  const found = projects.filter(({ name }) => name.toLowerCase().includes(wanted));
+  const found = foundByName(projects, filter, ({ name }) => name);
   return (
     <div onKeyDownCapture={step}>
       <form

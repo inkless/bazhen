@@ -3,6 +3,7 @@ import { Icon } from "@bazhen/web-ui/Icon.tsx";
 import { type KeyboardEvent, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { type Project, projectName } from "../../shell/project.tsx";
+import { foundByName } from "../../subjects/place.ts";
 
 /** What choosing `project` means: a folder to give, or the agents it has. */
 function noteOf({ isNone, agents }: Project): string {
@@ -70,8 +71,7 @@ interface ProjectListProps extends Pick<ProjectFieldProps, "choices" | "current"
 /** Drawn only while it is open, so each opening starts with no filter. */
 function ProjectList({ id, choices, current, onChoose, onClose }: ProjectListProps) {
   const [filter, setFilter] = useState("");
-  const wanted = filter.trim().toLowerCase();
-  const found = choices.filter(({ name }) => name.toLowerCase().includes(wanted));
+  const found = foundByName(choices, filter, ({ name }) => name);
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key !== "Escape") return;
     // Escape closes the list alone, and not the dialog it is in.

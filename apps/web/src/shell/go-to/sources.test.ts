@@ -356,6 +356,72 @@ describe("goToResults", () => {
     ]);
   });
 
+  it("finds an agent by its name with its dash, spaces and case aside, and by its parts in any order", () => {
+    const sources = goToSources({
+      agents: ["LK-214", "mac-lead", "LK-lead"].map((id) => goToAgent(id)),
+    });
+    const found = (query: string) =>
+      goToResults(sources, query, scope("agents"))[0]?.items.map(({ label }) => label);
+    expect(["lk214", "lk 214", "LK_214", "maclead", "mac lead", "lead lk"].map(found)).toEqual([
+      ["@LK-214"],
+      ["@LK-214"],
+      ["@LK-214"],
+      ["@mac-lead"],
+      ["@mac-lead"],
+      ["@LK-lead"],
+    ]);
+  });
+
+  it("puts the agent named so first, then names that begin so, other names, and what else has it", () => {
+    const sources = goToSources({
+      agents: [
+        goToAgent("fern", { headline: { text: "Asks lk-21" } }),
+        goToAgent("old-LK-21"),
+        goToAgent("LK-214"),
+        goToAgent("LK-21"),
+        goToAgent("LK-210"),
+      ],
+    });
+    const found = (query: string) => shown(goToResults(sources, query, scope("agents")));
+    expect([found("lk-21"), found("lk21")]).toEqual([
+      [["agents", ["@LK-21", "@LK-214", "@LK-210", "@old-LK-21", "@fern"]]],
+      [["agents", ["@LK-21", "@LK-214", "@LK-210", "@old-LK-21"]]],
+    ]);
+  });
+
+  it("finds projects and shells by their names in the same way, a shell's folder after", () => {
+    const sources = goToSources({
+      agents: [],
+      projects: [goToProject("old-lark-web", 0), goToProject("lark-web", 0)],
+      shells: [
+        goToShell("term_a", { label: "notes", cwd: "/srv/lark web" }),
+        goToShell("term_b", { label: "Lark_web" }),
+      ],
+    });
+    const found = ["projects", "shells"].map((key) =>
+      shown(goToResults(sources, "lark web", scope(key))),
+    );
+    expect(found).toEqual([
+      [["projects", ["lark-web", "old-lark-web"]]],
+      [["shells", ["Lark_web", "notes"]]],
+    ]);
+  });
+
+  it("puts a task before the agent of its name however the name is typed, and shows both", () => {
+    const sources = goToSources({
+      agents: [goToAgent("LK-21")],
+      tasks: [goToTask(21)],
+      projects: [goToProject("lk-21-tools", 1)],
+    });
+    const found = (query: string) => shown(goToResults(sources, query, undefined)).slice(0, 3);
+    const both = [
+      ["tasks", ["LK-21"]],
+      ["projects", ["lk-21-tools"]],
+      ["agents", ["@LK-21"]],
+    ];
+    expect(["LK-21", "lk21", "lk 21"].map(found)).toEqual([both, both, both]);
+  });
+
   it("gives an action its key", () => {
     const [actions] = goToResults(goToSources(), "shortcuts", scope("actions"));
     expect(actions?.items).toEqual([
