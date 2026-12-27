@@ -1,0 +1,17 @@
+[
+  {
+    "name": "example 1",
+    "wire": {
+      "ticket": "q7Yw2m0sVt5nZ1xKc8LrHd3GfBj6PaEuTiOv4RyNwXk"
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "wire": {
+      "ticket": "q7Yw2m0sVt5nZ1xKc8LrHd3GfBj6PaEuTiOv4RyNwXk",
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  }
+]

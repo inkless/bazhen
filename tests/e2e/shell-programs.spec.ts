@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { HISTORY_LINES } from "@bazhen/protocol/web";
-import { atBottom, expect, onAlternateScreen, screen, test, viewportTop } from "./page.ts";
+import { get, atBottom, expect, onAlternateScreen, screen, test, viewportTop } from "./page.ts";
 import { closeOpenedShells, PROMPT, run, shell } from "./shell-page.ts";
 
 // What a person runs in a shell, on its page, end to end: the page, the daemon and a holder, with
@@ -26,15 +26,14 @@ const topLine = async (page: Page, shellId: string) => {
 async function idle(page: Page, shellId: string): Promise<void> {
   await expect
     .poll(
-      () =>
-        page.evaluate(async (id) => {
-          const state: unknown = await (await fetch("/v1/state")).json();
-          const listed: unknown = Reflect.get(Object(state), "shells");
-          const found: unknown = Array.isArray(listed)
-            ? listed.find((s: unknown) => Reflect.get(Object(s), "id") === id)
-            : undefined;
-          return Reflect.get(Object(found), "foreground") === null;
-        }, shellId),
+      async () => {
+        const state: unknown = await (await get(page, "/v1/state")).json();
+        const listed: unknown = Reflect.get(Object(state), "shells");
+        const found: unknown = Array.isArray(listed)
+          ? listed.find((s: unknown) => Reflect.get(Object(s), "id") === shellId)
+          : undefined;
+        return Reflect.get(Object(found), "foreground") === null;
+      },
       { timeout: 15_000 },
     )
     .toBe(true);
@@ -75,18 +74,13 @@ async function programScrolls(page: Page, shellId: string): Promise<void> {
  * daemon reads it: each row ends in a newline, and `history` says how many rows are history.
  */
 async function holderScreen(page: Page, terminalId: string, history: number) {
-  return page.evaluate(
-    async ([terminal, rows]) => {
-      const response = await fetch(`/v1/terminals/${terminal}/screen?history=${rows}`);
-      if (!response.ok) throw new Error(`screen of ${terminal}: ${response.status}`);
-      const body: unknown = await response.json();
-      return {
-        text: String(Reflect.get(Object(body), "text")),
-        history: Number(Reflect.get(Object(body), "history")),
-      };
-    },
-    [terminalId, history] as const,
-  );
+  const response = await get(page, `/v1/terminals/${terminalId}/screen?history=${history}`);
+  if (!response.ok()) throw new Error(`screen of ${terminalId}: ${response.status()}`);
+  const body: unknown = await response.json();
+  return {
+    text: String(Reflect.get(Object(body), "text")),
+    history: Number(Reflect.get(Object(body), "history")),
+  };
 }
 
 /** How many rows tall the holder has the shell's terminal: the size its program draws for. */

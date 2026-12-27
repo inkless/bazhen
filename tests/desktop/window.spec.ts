@@ -46,38 +46,46 @@ test("shows the daemon's page, with nothing of the program's in it", async ({ de
 const answered = ({ page }: Desktop) =>
   page.evaluate(async () => (await fetch("/v1/state")).status);
 
-test("pairs over the socket before it opens the page, which can't read what it got", async ({
+/** Whether the page's API lets a socket of the page's in. */
+const opened = ({ page }: Desktop) =>
+  page.evaluate(
+    () =>
+      new Promise<boolean>((resolve) => {
+        const socket = new WebSocket(`ws://${location.host}/v1/views`);
+        socket.addEventListener("open", () => resolve(true));
+        socket.addEventListener("error", () => resolve(false));
+      }),
+  );
+
+test("gets a pass over the socket before it opens the page, and shows it on all the page asks", async ({
   desktop,
 }) => {
   const server = await serve();
-  server.admit("bazhen_device=one");
-  desktop.pairsWith("bazhen_device=one");
+  server.admit("one");
+  desktop.gives("one");
+  const running = await desktop.launch(server.origin);
+  expect([await answered(running), await opened(running)]).toEqual([200, true]);
+  expect(desktop.asks()).toBe(1);
+});
+
+test("gets another pass once the page is refused", async ({ desktop }) => {
+  const server = await serve();
+  desktop.gives("one");
   const running = await desktop.launch(server.origin);
   expect(await answered(running)).toBe(200);
-  expect(await running.page.evaluate(() => document.cookie)).toBe("");
-  expect(desktop.pairings()).toBe(1);
-});
-
-test("pairs again once the page is refused, and keeps that over a restart", async ({ desktop }) => {
-  const server = await serve();
-  const running = await desktop.launch(server.origin);
-  expect([await answered(running), desktop.pairings()]).toEqual([200, 0]);
-  server.admit("bazhen_device=two");
-  desktop.pairsWith("bazhen_device=two");
+  server.admit("two");
+  desktop.gives("two");
   expect(await answered(running)).toBe(401);
   await expect.poll(() => answered(running)).toBe(200);
-  await running.app.close();
-  expect(await answered(await desktop.launch(server.origin))).toBe(200);
-  expect(desktop.pairings()).toBe(1);
+  expect(await opened(running)).toBe(true);
 });
 
-test("asks once and leaves the page be where the daemon can't pair it", async ({ desktop }) => {
+test("leaves the page be where the daemon gives no pass", async ({ desktop }) => {
   const server = await serve();
-  server.admit("bazhen_device=none");
+  server.admit("none");
   const running = await desktop.launch(server.origin);
   expect([await answered(running), await answered(running)]).toEqual([401, 401]);
   await expect(running.page.getByRole("heading", { name: "Stand-in" })).toBeVisible();
-  expect(desktop.pairings()).toBe(1);
 });
 
 test("keeps the page in Chromium's sandbox", async ({ desktop }) => {

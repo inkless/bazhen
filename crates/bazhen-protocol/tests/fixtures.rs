@@ -43,9 +43,9 @@ use bazhen_protocol::names::{
     AGENT_NAME_MAX, AgentName, AgentRef, Effort, ModelName, PastSessionId, Preset,
 };
 use bazhen_protocol::notices::{
-    DEVICE_NAME_MAX, DevicesResponse, DismissNoticeRequest, DismissNoticeResponse,
-    PAIRING_ALPHABET, PAIRING_CODE_LENGTH, PairRequest, PairResponse, PairingCodeResponse,
-    RevokeDeviceResponse,
+    ChallengeResponse, DEVICE_NAME_MAX, DevicesResponse, DismissNoticeRequest,
+    DismissNoticeResponse, FileTicketResponse, PAIRING_ALPHABET, PAIRING_CODE_LENGTH, PairRequest,
+    PairResponse, PairingCodeResponse, PassResponse, RevokeDeviceResponse,
 };
 use bazhen_protocol::presets::{PresetsResponse, StartTextsResponse};
 use bazhen_protocol::programs::{
@@ -456,6 +456,9 @@ const MESSAGES: &[(&str, RoundTrip)] = &[
     ("ObservedTextResponse", round_trips::<ObservedTextResponse>),
     ("OpenShellRequest", round_trips_at_edge::<OpenShellRequest>),
     ("PairRequest", round_trips_at_edge::<PairRequest>),
+    ("ChallengeResponse", round_trips::<ChallengeResponse>),
+    ("PassResponse", round_trips::<PassResponse>),
+    ("FileTicketResponse", round_trips::<FileTicketResponse>),
     ("PairResponse", round_trips::<PairResponse>),
     ("PairingCodeResponse", round_trips::<PairingCodeResponse>),
     ("RelaunchAgentRequest", round_trips::<RelaunchAgentRequest>),

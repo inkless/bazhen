@@ -163,15 +163,14 @@ export const shipLicences = (): Plugin => ({
 });
 
 /**
- * The proxy to the daemon on `daemonPort`. xfwd passes on the chain of who a request came from,
- * which the daemon reads to ask one from another machine to pair (§9.2), should anything ever
- * reach it past `loopbackOnly`.
+ * The proxy to the daemon on `daemonPort`. It says nothing of who a request came from: the daemon
+ * would take one marked as forwarded for a request from elsewhere, which must show a pass, and
+ * `loopbackOnly` lets none from elsewhere in.
  */
 export const daemonProxy = (daemonPort: string | undefined) => ({
   "/v1": {
     target: `http://127.0.0.1:${daemonPort ?? 7900}`,
     changeOrigin: true,
     ws: true,
-    xfwd: true,
   },
 });

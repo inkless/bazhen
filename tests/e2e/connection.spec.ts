@@ -7,7 +7,7 @@ import { pair, thenStopped } from "./restartable.ts";
 const DOWN = "Can't reach Bazhen. Showing what it last said.";
 
 test.describe("an unpaired browser", () => {
-  test.use({ storageState: { cookies: [], origins: [] } });
+  test.use({ paired: false });
 
   test("pairs with a code in the new app, lands on the page it asked for, and stays paired", async ({
     page,
@@ -16,7 +16,7 @@ test.describe("an unpaired browser", () => {
     const code = page.getByLabel("Code");
     const pairs = page.getByRole("button", { name: "Pair" });
     await expect(code).toBeFocused();
-    await code.fill("AAAA-AAAA");
+    await code.fill("AAAAA-AAAAA");
     await pairs.click();
     await expect(page.getByRole("alert")).toContainText("wrong, used or expired");
 
@@ -32,9 +32,6 @@ test.describe("an unpaired browser", () => {
 });
 
 test.describe("when the daemon goes and comes back", () => {
-  // Cookies aren't kept apart by port, so the run's own pairing would be sent to this daemon too.
-  test.use({ storageState: { cookies: [], origins: [] } });
-
   test("the new app says it can't reach Bazhen while its daemon is stopped, and stops saying so once it's back", async ({
     page,
   }) => {

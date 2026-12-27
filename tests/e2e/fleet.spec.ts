@@ -15,6 +15,8 @@ import {
   test,
   uniqueName,
   post,
+  get,
+  newContext,
 } from "./page.ts";
 import { launchProbe, launchProbeIn } from "./probe.ts";
 import { closeOpenedShells, input, openShell, PROMPT, run } from "./shell-page.ts";
@@ -60,7 +62,7 @@ test("an agent is listed in the rail, opened and renamed from there, and leaves 
 
 /** The shells the daemon has, by id, each with what runs in it. */
 async function shellsNow(page: Page): Promise<Map<string, unknown>> {
-  const state: unknown = await (await page.request.get("/v1/state")).json();
+  const state: unknown = await (await get(page, "/v1/state")).json();
   const listed: unknown = Reflect.get(Object(state), "shells");
   return new Map(
     (Array.isArray(listed) ? listed : []).map((shell: unknown) => [
@@ -113,7 +115,7 @@ test("an agent isn't closed over a program started in its shell since the dialog
   const { agentId } = await launchProbe(page);
   const shellId = await openShell(page, { linkedAgentId: agentId });
   // Another device's view, whose shell is at its prompt before the dialog reads what runs in it.
-  const other = await (await browser.newContext()).newPage();
+  const other = await (await newContext(browser)).newPage();
   await other.goto(appPage(`/shells/${shellId}`));
   await expect.poll(() => screen(other, shellId), { timeout: 15_000 }).toMatch(PROMPT);
   const { details, confirm } = await openClose(page, agentId, 1);
@@ -143,9 +145,9 @@ test("an agent whose process ended is respawned from its page, onto a fresh term
   page,
 }) => {
   const agentId = await launch(page, uniqueName("respawn"));
-  expect(await kill(page, agentId)).toBe(200);
+  await kill(page, agentId);
   const stateOf = async () => {
-    const state: unknown = await (await page.request.get("/v1/state")).json();
+    const state: unknown = await (await get(page, "/v1/state")).json();
     const agents: unknown = Reflect.get(Object(state), "agents");
     const found: unknown = Array.isArray(agents)
       ? agents.find((agent: unknown) => Reflect.get(Object(agent), "id") === agentId)

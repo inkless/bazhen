@@ -13,3 +13,17 @@ export const Empty = () => (
     <PairBrowser />
   </FakeApp>
 );
+
+/** One that was paired on Bazhen's own computer, opened from another. */
+export const PairedThere = () => (
+  <FakeApp unpaired="here">
+    <PairBrowser />
+  </FakeApp>
+);
+
+/** One whose pairing was removed. */
+export const Removed = () => (
+  <FakeApp unpaired="removed">
+    <PairBrowser />
+  </FakeApp>
+);

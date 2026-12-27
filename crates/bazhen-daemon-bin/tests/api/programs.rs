@@ -22,7 +22,7 @@ const TWO: &str = "#!/bin/sh\necho two\n";
 /// Past the seconds a daemon that starts holds its first alert back.
 const ALERTED: Duration = Duration::from_secs(30);
 
-/// A daemon whose `config.toml` is `toml`, its home's `alert.sh` holding [`ONE`], and the cookie
+/// A daemon whose `config.toml` is `toml`, its home's `alert.sh` holding [`ONE`], and what
 /// of a phone paired with it.
 fn named(toml: &str) -> Res<(Daemon, String)> {
     let mut daemon = Daemon::unstarted()?;
@@ -44,50 +44,50 @@ fn write(daemon: &Daemon, text: &str) -> Res<()> {
     Ok(fs::write(daemon.home.join("alert.sh"), text)?)
 }
 
-/// What `/v1/programs/notify/{verb}` answers the browser holding `cookie`.
+/// What `/v1/programs/notify/{verb}` answers the browser that shows `pass`.
 fn ask(
     daemon: &Daemon,
-    cookie: &str,
+    pass: &str,
     method: &str,
     verb: &str,
     body: Option<&impl Serialize>,
 ) -> Res<Reply> {
-    ask_of(daemon, cookie, method, &format!("notify/{verb}"), body)
+    ask_of(daemon, pass, method, &format!("notify/{verb}"), body)
 }
 
-/// What `/v1/programs/{path}` answers the browser holding `cookie`.
+/// What `/v1/programs/{path}` answers the browser that shows `pass`.
 fn ask_of(
     daemon: &Daemon,
-    cookie: &str,
+    pass: &str,
     method: &str,
     path: &str,
     body: Option<&impl Serialize>,
 ) -> Res<Reply> {
     let url = daemon.url();
     let path = format!("/v1/programs/{path}");
-    let headers = [("Origin", url.as_str()), ("cookie", cookie)];
+    let headers = [("Origin", url.as_str()), ("authorization", pass)];
     daemon.browser(method, &path, &headers, body)
 }
 
-fn post(daemon: &Daemon, cookie: &str, verb: &str) -> Res<Reply> {
-    ask(daemon, cookie, "POST", verb, None::<&()>)
+fn post(daemon: &Daemon, pass: &str, verb: &str) -> Res<Reply> {
+    ask(daemon, pass, "POST", verb, None::<&()>)
 }
 
-fn offer(daemon: &Daemon, cookie: &str) -> Res<ProgramOffer> {
-    ask(daemon, cookie, "GET", "offer", None::<&()>)?.json()
+fn offer(daemon: &Daemon, pass: &str) -> Res<ProgramOffer> {
+    ask(daemon, pass, "GET", "offer", None::<&()>)?.json()
 }
 
 /// The status of confirming what `digest` names.
-fn confirm(daemon: &Daemon, cookie: &str, digest: &str) -> Res<u16> {
+fn confirm(daemon: &Daemon, pass: &str, digest: &str) -> Res<u16> {
     let body = ConfirmProgramRequest {
         digest: digest.to_owned(),
     };
-    Ok(ask(daemon, cookie, "POST", "confirm", Some(&body))?.status)
+    Ok(ask(daemon, pass, "POST", "confirm", Some(&body))?.status)
 }
 
 /// What trying it printed, or the status that refused.
-fn tried(daemon: &Daemon, cookie: &str) -> Res<Result<String, u16>> {
-    let reply = post(daemon, cookie, "try")?;
+fn tried(daemon: &Daemon, pass: &str) -> Res<Result<String, u16>> {
+    let reply = post(daemon, pass, "try")?;
     if reply.status != 200 {
         return Ok(Err(reply.status));
     }
@@ -279,7 +279,7 @@ fn only_a_paired_device_confirms_stops_or_tries_a_program_and_no_agent_reads_one
         let path = format!("/v1/programs/notify/{verb}");
         let as_agent = [
             ("Origin", url.as_str()),
-            ("cookie", phone.as_str()),
+            ("authorization", phone.as_str()),
             ("bazhen-agent-token", token.as_str()),
         ];
         refused.push((
@@ -314,7 +314,7 @@ fn a_phone_is_told_of_a_confirmation_alone_and_dismisses_it_but_only_the_owner_o
     let (daemon, phone) = named(CONFIG)?;
     confirm(&daemon, &phone, &offer(&daemon, &phone)?.digest)?;
     let url = daemon.url();
-    let headers = [("Origin", url.as_str()), ("cookie", phone.as_str())];
+    let headers = [("Origin", url.as_str()), ("authorization", phone.as_str())];
     let seen = || -> Res<Vec<(String, String, NoticeState)>> {
         let state: StateSnapshot = daemon
             .browser("GET", "/v1/state", &headers, None::<&()>)?
@@ -437,7 +437,7 @@ fn claude_code_answers_by_the_users_rules_from_the_switch_on_until_the_switch_of
         asks_the_human(agent.as_str(), "before-it")?;
         let phone = daemon.pair_browser("Phone", &daemon.url())?;
         let url = daemon.url();
-        let headers = [("Origin", url.as_str()), ("cookie", phone.as_str())];
+        let headers = [("Origin", url.as_str()), ("authorization", phone.as_str())];
         let switch = |on: bool| SwitchApproverRequest { on };
         let on_from_the_socket = daemon.call("POST", "/v1/approver", Some(&switch(true)))?;
         let on = daemon.browser("POST", "/v1/approver", &headers, Some(&switch(true)))?;

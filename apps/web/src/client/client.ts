@@ -1,4 +1,5 @@
 import {
+  FileTicketResponse,
   HealthResponse,
   type PairRequest,
   PairResponse,
@@ -19,6 +20,7 @@ import {
   readRefusal,
   refusal,
 } from "./http.ts";
+import type { Unpaired } from "./pass.ts";
 
 /** What a socket carries: a text frame, or a binary one. */
 export type SocketData = string | Uint8Array<ArrayBuffer>;
@@ -44,6 +46,10 @@ export interface ClientEnv {
   fetch(path: string, init?: RequestInit): Promise<Response>;
   /** Opens a WebSocket to `path` on the daemon, telling `events` what happens to it. */
   socket(path: string, events: SocketEvents): Socket;
+  /** Whether what is asked shows the daemon a pass, as a link can't. */
+  showsPass(): boolean;
+  /** Why the daemon refuses this browser, once it does. */
+  unpairedAs(): Unpaired;
   now(): number;
   /** A number from 0 up to 1, by chance. */
   random(): number;
@@ -96,6 +102,11 @@ export interface Client {
    */
   act<T>(path: string, body: object, key: string, schema: Schema<T>): Promise<T>;
   /**
+   * What a link to the file at `address` needs to open: a ticket where this page shows a pass, or
+   * where `elsewhere` says another browser opens it, good for a minute; null where it needs none.
+   */
+  ticket(address: string, elsewhere: boolean): Promise<string | null>;
+  /**
    * Pairs this browser with a code, which works once, so it takes no key; rejects with a
    * ProblemError. Once paired it starts a fresh socket at once, as the daemon refused the old one.
    */
@@ -115,7 +126,7 @@ export interface Client {
    */
   onDown(listener: () => void): () => void;
   /** The daemon says this browser isn't paired, to a request or once a socket it refused closes. */
-  onUnpaired(listener: () => void): () => void;
+  onUnpaired(listener: (why: Unpaired) => void): () => void;
   /** This browser was just paired, before its fresh socket opens. */
   onPaired(listener: () => void): () => void;
   /** Whether the daemon speaks another protocol than this page's, each time its health answers. */
@@ -189,7 +200,7 @@ export function createClient(env: ClientEnv): Client {
   const frames: Listeners<ViewFrame> = new Set();
   const ups: Listeners<void> = new Set();
   const downs: Listeners<void> = new Set();
-  const unpaired: Listeners<void> = new Set();
+  const unpaired: Listeners<Unpaired> = new Set();
   const paired: Listeners<void> = new Set();
   const anotherBuild: Listeners<boolean> = new Set();
   const served: Listeners<string> = new Set();
@@ -230,12 +241,15 @@ export function createClient(env: ClientEnv): Client {
     let res: Response;
     try {
       res = await env.fetch(path, init);
-    } catch {
+    } catch (err) {
       init?.signal?.throwIfAborted();
-      throw new ProblemError(UNREACHABLE);
+      throw err instanceof ProblemError ? err : new ProblemError(UNREACHABLE);
     }
-    if (res.status === 401) tell(unpaired, undefined);
-    if (!res.ok) throw new ProblemError(refused(res, await res.text()));
+    if (!res.ok) {
+      const problem = refused(res, await res.text());
+      if (problem.code === "unpaired") tell(unpaired, env.unpairedAs());
+      throw new ProblemError(problem);
+    }
     return read(res);
   }
 
@@ -297,8 +311,8 @@ export function createClient(env: ClientEnv): Client {
     );
 
   /**
-   * Asks the daemon's health: tells whether it is another build, and through `request` of a 401, which a
-   * socket's upgrade gets but the page can't see.
+   * Asks the daemon's health: tells whether it is another build, and through `request` that this browser
+   * isn't paired, which a socket's upgrade is told but the page can't see.
    */
   function probe(down = false): void {
     /** A probe while the socket is down counts once it reached the daemon, whatever it said. */
@@ -450,6 +464,12 @@ export function createClient(env: ClientEnv): Client {
     get,
     file: (path, most, options) => reading(path, (res) => readFile(res, most), options),
     act,
+    async ticket(address, elsewhere) {
+      if (!elsewhere && !env.showsPass()) return null;
+      const path = `/v1/files/${address}`;
+      const { ticket } = await request(path, { method: "POST" }, bodyOf(FileTicketResponse));
+      return ticket;
+    },
     async pair(asked) {
       await request(
         "/v1/pairing",

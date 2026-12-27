@@ -1,18 +1,13 @@
-import { expect, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { stopDaemon } from "./daemon-process.ts";
 import { appOrigin, type RestartableDaemon } from "./daemons.ts";
-import { issueCode } from "./pairing.ts";
+import { giveKey, type PairedKey, pairKey } from "./pairing.ts";
 
-/**
- * Pairs `page`'s browser with `daemon` through its app's origin, as global setup pairs the run's.
- */
-export async function pair(page: Page, daemon: RestartableDaemon): Promise<void> {
-  const origin = appOrigin(daemon);
-  const res = await page.context().request.post(`${origin}/v1/pairing`, {
-    headers: { origin },
-    data: { code: await issueCode(daemon.home), name: "e2e restartable" },
-  });
-  expect(res.ok(), await res.text()).toBe(true);
+/** Makes `page`'s browser one paired with `daemon` at its app's address, and answers its key. */
+export async function pair(page: Page, daemon: RestartableDaemon): Promise<PairedKey> {
+  const key = await pairKey(daemon.home, appOrigin(daemon), "e2e restartable");
+  await giveKey(page.context(), key);
+  return key;
 }
 
 const said = (error: unknown) => (error instanceof Error ? error.message : String(error));

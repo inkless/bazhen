@@ -323,10 +323,9 @@ fn pairs_and_revokes_as_the_typescript_daemon_writes_it_events_and_rows() {
         let paired = store
             .pair_device(&NewDevice {
                 name: text(&pairing["name"]),
-                token_hash: text(&pairing["tokenHash"]),
-                secure: pairing["secure"] == true,
+                public_key: [u8::try_from(swaps.len()).unwrap(); 65],
                 origin: text(&pairing["origin"]),
-                forwarded: false,
+                here: false,
             })
             .unwrap();
         assert_eq!(paired.name, text(&pairing["name"]));
@@ -344,8 +343,7 @@ fn pairs_and_revokes_as_the_typescript_daemon_writes_it_events_and_rows() {
     for sql in [
         "SELECT host_id, type, entity_type, entity_id, actor, causation_id, correlation_id, payload
            FROM events WHERE type LIKE 'device.%' ORDER BY id",
-        "SELECT id, name, token_hash, revoked_at IS NULL, secure, origin FROM devices
-           ORDER BY paired_at, name",
+        "SELECT id, name, origin FROM devices ORDER BY paired_at, name",
     ] {
         assert_eq!(
             swapped(&row(&store, sql), &swaps),

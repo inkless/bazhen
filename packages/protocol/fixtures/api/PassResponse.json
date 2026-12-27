@@ -1,0 +1,29 @@
+[
+  {
+    "name": "example 1",
+    "wire": {
+      "pass": "q7Yw2m0sVt5nZ1xKc8LrHd3GfBj6PaEuTiOv4RyNwXk",
+      "expiresInMs": 600000
+    },
+    "parsed": {
+      "pass": "q7Yw2m0sVt5nZ1xKc8LrHd3GfBj6PaEuTiOv4RyNwXk",
+      "expiresInMs": 600000
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "wire": {
+      "pass": "q7Yw2m0sVt5nZ1xKc8LrHd3GfBj6PaEuTiOv4RyNwXk",
+      "expiresInMs": 600000,
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "pass": "q7Yw2m0sVt5nZ1xKc8LrHd3GfBj6PaEuTiOv4RyNwXk",
+      "expiresInMs": 600000
+    }
+  }
+]

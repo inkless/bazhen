@@ -1,6 +1,12 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
-import type { Page } from "@playwright/test";
+import type {
+  APIResponse,
+  Browser,
+  BrowserContext,
+  BrowserContextOptions,
+  Page,
+} from "@playwright/test";
 import { expect, test as routedTest } from "./page-base.ts";
 import { giveTranscript } from "../support/transcript.ts";
 import { workDir } from "./env.ts";
@@ -15,6 +21,7 @@ import {
   socketCall,
   type Runtime,
 } from "./daemons.ts";
+import { giveKey, keyAt, passOf } from "./pairing.ts";
 
 /** The options each project gives its tests: `home`, its daemon's. */
 export interface DaemonOptions {
@@ -25,13 +32,19 @@ export interface DaemonOptions {
  * Playwright's test, closing the agents each test opened once it ends, and when its worker stops,
  * every agent still open on its daemon: those a `beforeAll` opened, and all of its project's
  * before the next project starts.
+ * Its browser is a paired one, unless the test turns `paired` off.
  * Its page's routes stop before the test's context closes (page-base.ts).
  */
 export const test = routedTest.extend<
-  { closesItsAgents: void },
+  { closesItsAgents: void; paired: boolean },
   DaemonOptions & { closesAgentsLeft: void }
 >({
   home: ["", { scope: "worker", option: true }],
+  paired: [true, { option: true }],
+  context: async ({ context, home, paired }, use) => {
+    if (paired) await giveKey(context, await keyAt(home));
+    await use(context);
+  },
   closesAgentsLeft: [
     async ({ home }, use) => {
       await use();
@@ -107,25 +120,36 @@ export async function screen(page: Page, terminalId?: string): Promise<string> {
 /** A name no other agent of this run holds, so a retried test doesn't find its last one's. */
 export const uniqueName = (base: string) => `${base}-${Date.now().toString(36)}`;
 
-/**
- * Posts to the daemon's API, and answers its body. It sends the page's Origin, as a browser does: a
- * paired browser's action without one is refused.
- */
+/** Another browser of the run's, paired as the test's own is. */
+export async function newContext(
+  browser: Browser,
+  options?: BrowserContextOptions,
+): Promise<BrowserContext> {
+  const context = await browser.newContext(options);
+  await giveKey(context, await keyAt(daemonHome()));
+  return context;
+}
+
+/** Posts to the daemon's API as a paired browser does, and answers its body. */
 export async function post(page: Page, path: string, body: object): Promise<object> {
   const res = await page.request.post(appPage(path), {
-    headers: { origin: new URL(appPage()).origin },
+    headers: await passOf(await keyAt(daemonHome())),
     data: { idempotencyKey: crypto.randomUUID(), ...body },
   });
   expect(res.ok(), await res.text()).toBe(true);
   return Object(await res.json());
 }
 
+/** Reads the daemon's API as a paired browser does. */
+export const get = async (page: Page, path: string): Promise<APIResponse> =>
+  page.request.get(appPage(path), { headers: await passOf(await keyAt(daemonHome())) });
+
 /** No project's id, which every daemon's order has. */
 export const NO_PROJECT = "proj_01900000000070008000000000000000";
 
 /** The ids of the projects and No project, in their order. */
 export async function projectIds(page: Page): Promise<string[]> {
-  const view: unknown = await (await page.request.get("/v1/views/work.projects")).json();
+  const view: unknown = await (await get(page, "/v1/views/work.projects")).json();
   const lists: unknown = Reflect.get(Object(Reflect.get(Object(view), "body")), "lists");
   const projects: unknown = Reflect.get(Object(lists), "projects");
   const rows: unknown[] = Array.isArray(projects) ? projects : [];
@@ -212,38 +236,26 @@ export async function foregrounds(page: Page): Promise<string[]> {
   return Array.isArray(colours) ? colours.filter((c) => typeof c === "string") : [];
 }
 
+/** The agent of `agentId`, as the daemon's state says. */
+async function agentOf(page: Page, agentId: string): Promise<unknown> {
+  const state: unknown = await (await get(page, "/v1/state")).json();
+  const agents: unknown = Reflect.get(Object(state), "agents");
+  return Array.isArray(agents)
+    ? agents.find((agent: unknown) => Reflect.get(Object(agent), "id") === agentId)
+    : undefined;
+}
+
 /** Ends the agent's process from outside, as a crash would, through the daemon's signal command. */
-export function kill(page: Page, agentId: string): Promise<number> {
-  return page.evaluate(async (id) => {
-    const state: unknown = await (await fetch("/v1/state")).json();
-    const agents: unknown = Reflect.get(Object(state), "agents");
-    const agent: unknown = Array.isArray(agents)
-      ? agents.find((a: unknown) => Reflect.get(Object(a), "id") === id)
-      : undefined;
-    const res = await fetch(`/v1/agents/${id}/signal`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        idempotencyKey: crypto.randomUUID(),
-        generation: Reflect.get(Object(agent), "generation"),
-        signal: "SIGKILL",
-      }),
-    });
-    return res.status;
-  }, agentId);
+export async function kill(page: Page, agentId: string): Promise<void> {
+  await post(page, `/v1/agents/${agentId}/signal`, {
+    generation: await generationOf(page, agentId),
+    signal: "SIGKILL",
+  });
 }
 
 /** The agent's terminal's generation, as the daemon's state says. */
-export function generationOf(page: Page, agentId: string): Promise<unknown> {
-  return page.evaluate(async (id) => {
-    const state: unknown = await (await fetch("/v1/state")).json();
-    const agents: unknown = Reflect.get(Object(state), "agents");
-    const agent: unknown = Array.isArray(agents)
-      ? agents.find((a: unknown) => Reflect.get(Object(a), "id") === id)
-      : undefined;
-    return Reflect.get(Object(agent), "generation");
-  }, agentId);
-}
+export const generationOf = async (page: Page, agentId: string): Promise<unknown> =>
+  Reflect.get(Object(await agentOf(page, agentId)), "generation");
 
 /**
  * Runs `run` with `toml` at the end of the daemon's config.toml, applied, and then has the daemon as

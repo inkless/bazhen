@@ -46,6 +46,7 @@ mod notifier;
 mod notify;
 mod paired;
 mod pairing;
+mod passes;
 mod peer;
 mod presence;
 mod private_dir;

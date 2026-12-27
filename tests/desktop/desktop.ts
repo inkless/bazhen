@@ -1,8 +1,10 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
-import { type Server, createServer } from "node:http";
+import { createHash } from "node:crypto";
+import { type IncomingMessage, type Server, createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { Duplex } from "node:stream";
 import { fileURLToPath } from "node:url";
 import {
   type ElectronApplication,
@@ -34,8 +36,8 @@ export interface StandIn {
   readonly origin: string;
   readonly host: string;
   readonly asked: string[];
-  /** Has its API refuse whoever doesn't send `cookie`; null lets all in. */
-  admit(cookie: string | null): void;
+  /** Has its API refuse whoever doesn't show `pass`; null lets all in. */
+  admit(pass: string | null): void;
   close(): Promise<void>;
 }
 
@@ -43,10 +45,11 @@ export interface StandIn {
 export async function standIn(options: { port?: number; away?: string } = {}): Promise<StandIn> {
   const asked: string[] = [];
   let admitted: string | null = null;
+  const isLetIn = ({ headers }: IncomingMessage) =>
+    admitted === null || headers.authorization === `Bearer ${admitted}`;
   const server = createServer((request, response) => {
     if (request.url?.startsWith("/v1/") === true) {
-      const isLetIn = admitted === null || request.headers.cookie === admitted;
-      response.writeHead(isLetIn ? 200 : 401).end();
+      response.writeHead(isLetIn(request) ? 200 : 401).end();
       return;
     }
     asked.push(request.url ?? "");
@@ -57,13 +60,23 @@ export async function standIn(options: { port?: number; away?: string } = {}): P
     response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
     response.end(PAGE);
   });
+  server.on("upgrade", (request: IncomingMessage, socket: Duplex) => {
+    const accept = createHash("sha1")
+      .update(`${request.headers["sec-websocket-key"]}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`)
+      .digest("base64");
+    socket.end(
+      isLetIn(request)
+        ? `HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`
+        : "HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n",
+    );
+  });
   const port = await listening(server, options.port ?? 0);
   return {
     origin: `http://127.0.0.1:${port}`,
     host: `127.0.0.1:${port}`,
     asked,
-    admit(cookie) {
-      admitted = cookie;
+    admit(pass) {
+      admitted = pass;
     },
     close: () => closed(server),
   };
@@ -81,9 +94,6 @@ const closed = (server: Server) =>
     server.close(() => resolve());
     server.closeAllConnections();
   });
-
-/** As the daemon sets a pairing's cookie. */
-const PAIRED_FOR = "Path=/v1; HttpOnly; SameSite=Strict; Max-Age=86400";
 
 const PAGE = `<!doctype html>
 <meta charset="utf-8">
@@ -118,10 +128,10 @@ export interface Launcher {
   launch(page?: string, program?: string): Promise<Desktop>;
   /** Has a daemon run whose page is at `page`, in place of one before it; "older" names no page. */
   daemon(page: string): Promise<void>;
-  /** Has the daemon's socket pair whoever asks with this cookie; before, it has no such route. */
-  pairsWith(cookie: string): void;
-  /** How often its socket was asked to pair. */
-  pairings(): number;
+  /** Has the daemon's socket give this pass; before, it has no such route. */
+  gives(pass: string): void;
+  /** How often its socket was asked for one. */
+  asks(): number;
   /** Stops that daemon. */
   stopDaemon(): Promise<void>;
   /** Installs the app for the test's own home, or removes it, and gives that home's data folder. */
@@ -151,20 +161,19 @@ export const test = playwrightTest.extend<DesktopOptions & { desktop: Launcher }
     mkdirSync(join(run, "bazhen"), { recursive: true });
     let health = "";
     let daemon: Server | null = null;
-    let cookie: string | null = null;
-    let pairings = 0;
+    let pass: string | null = null;
+    let asks = 0;
     const startDaemon = async (page: string) => {
       health = JSON.stringify({ status: "ok", protocolId: "a", ...(page !== "older" && { page }) });
       if (daemon !== null) return;
       const started = createServer((asked, answer) => {
-        if (asked.url !== "/v1/pairing/desktop") {
+        if (asked.url !== "/v1/pass/desktop") {
           answer.end(health);
           return;
         }
-        pairings += 1;
-        if (cookie === null) answer.writeHead(404);
-        else answer.setHeader("set-cookie", `${cookie}; ${PAIRED_FOR}`);
-        answer.end();
+        asks += 1;
+        if (pass === null) answer.writeHead(404).end();
+        else answer.end(JSON.stringify({ pass, expiresInMs: 600_000 }));
       });
       daemon = started;
       await new Promise<void>((resolve) => {
@@ -188,10 +197,10 @@ export const test = playwrightTest.extend<DesktopOptions & { desktop: Launcher }
     const started: ElectronApplication[] = [];
     await use({
       daemon: startDaemon,
-      pairsWith(next) {
-        cookie = next;
+      gives(next) {
+        pass = next;
       },
-      pairings: () => pairings,
+      asks: () => asks,
       stopDaemon,
       async launch(page, program) {
         if (page !== undefined) await startDaemon(page);

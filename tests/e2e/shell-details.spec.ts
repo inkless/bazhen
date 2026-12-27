@@ -1,4 +1,4 @@
-import { expect, screen, test } from "./page.ts";
+import { expect, screen, test, get } from "./page.ts";
 import { closeOpenedShells, input, run, shell } from "./shell-page.ts";
 import { resizesSent } from "./soft-keyboard.ts";
 
@@ -43,7 +43,7 @@ test("a shell asks before closing over a program, by its name, and closes once t
   const confirm = page.getByRole("alertdialog");
   await expect(confirm).toContainText("sleep is running in it, and ends with it.");
   await confirm.getByRole("button", { name: "Close shell" }).click();
-  const state = async () => (await page.request.get("/v1/state")).text();
+  const state = async () => (await get(page, "/v1/state")).text();
   await expect.poll(state, { timeout: 15_000 }).not.toContain(id);
 });
 

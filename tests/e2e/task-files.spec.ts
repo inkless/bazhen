@@ -4,7 +4,7 @@ import { createServer } from "node:http";
 import { dirname, join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { workDir } from "./env.ts";
-import { appPage, expect, test, uniqueName } from "./page.ts";
+import { appPage, expect, test, uniqueName, get } from "./page.ts";
 import { actOf, startOn } from "./tasks.ts";
 
 type Files = Readonly<Record<string, string | Uint8Array>>;
@@ -34,7 +34,7 @@ async function taskWith(page: Page, files: Files) {
   const act = actOf(page);
   const { taskId, shortId } = await act("/v1/tasks", { title, brief: "Write it down." });
   const agentId = await startOn(page, taskId, name);
-  const shown: unknown = await (await page.request.get(appPage(`/v1/tasks/${taskId}`))).json();
+  const shown: unknown = await (await get(page, `/v1/tasks/${taskId}`)).json();
   const folder = String(Reflect.get(Object(shown), "folder"));
   write(folder, files);
   // Every spec shares the daemon, and one of them expects no open task.

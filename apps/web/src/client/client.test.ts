@@ -380,6 +380,32 @@ describe("createClient's requests", () => {
     expect(told).toBe(1);
   });
 
+  it("takes no other 401 for being unpaired, nor a pass that ran out", async () => {
+    const fake = fakePage();
+    const client = createClient(fake.env);
+    let told = 0;
+    client.onUnpaired(() => told++);
+    for (const answer of [
+      () => Response.json({ error: "pass_expired", message: "ask again" }, { status: 401 }),
+      () => new Response("a proxy's own sign-in", { status: 401 }),
+    ]) {
+      fake.page.routes.set("/v1/a", answer);
+      await problemOf(client.get("/v1/a", HealthStatus));
+    }
+    expect(told).toBe(0);
+  });
+
+  it("asks for a file's ticket only where the page shows a pass, or another browser opens it", async () => {
+    const fake = fakePage();
+    fake.page.routes.set("/v1/files/a.html", () => Response.json({ ticket: "t" }));
+    const client = createClient(fake.env);
+    const without = await client.ticket("a.html", false);
+    const elsewhere = await client.ticket("a.html", true);
+    fake.page.showsPass = true;
+    expect([without, elsewhere, await client.ticket("a.html", false)]).toEqual([null, "t", "t"]);
+    expect(fake.requests.map(({ init }) => init?.method)).toEqual(["POST", "POST"]);
+  });
+
   it("asks the daemon's health once a down period, when a socket closes on policy or never opens, to hear of a 401", async () => {
     const fake = fakePage(unpaired);
     const client = createClient(fake.env);

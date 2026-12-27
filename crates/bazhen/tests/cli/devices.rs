@@ -69,13 +69,13 @@ fn devices_pair_shows_a_code_to_enter_until_when_it_works_and_where_to_open() ->
     let s = Scene::new()?;
     s.daemon.answer::<notices::PairingCodeResponse>(
         "POST /v1/pairing/codes",
-        json!({ "code": "ABCD2345", "expiresAt": "2026-11-16T12:05:00.000Z", "origins": ["https://box.tail.ts.net"] }),
+        json!({ "code": "ABCDE23456", "expiresAt": "2026-11-16T12:05:00.000Z", "origins": ["https://box.tail.ts.net"] }),
     )?;
     let ran = s.bazhen(&["devices", "pair"])?;
     let out: Vec<&str> = ran.stdout.lines().collect();
     assert_eq!(ran.code, 0, "{}", ran.stderr);
     assert_eq!(out.len(), 3, "{}", ran.stdout);
-    assert_eq!(out[0], "pairing code: ABCD-2345");
+    assert_eq!(out[0], "pairing code: ABCDE-23456");
     assert!(
         out[1].starts_with("enter it in the browser to pair; it works once, until ")
             && !out[1].ends_with("until "),

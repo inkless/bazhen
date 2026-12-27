@@ -3,6 +3,8 @@ import type { Connection } from "../store/connection.ts";
 import { useStores } from "../store/hooks.ts";
 
 export type { Connection };
+/** Why the daemon refuses this browser. */
+export type Unpaired = Connection["unpairedAs"];
 
 /**
  * What to do about a daemon of another build. The page can't tell which of the two is older: a

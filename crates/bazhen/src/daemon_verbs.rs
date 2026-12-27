@@ -379,7 +379,10 @@ pub(crate) fn env_refresh(daemon: &Daemon, out: &mut Out) -> Result<Exit, Failed
 /// A code for pairing a browser: shown to whoever ran this, and nowhere else.
 pub(crate) fn pair(daemon: &Daemon, out: &mut Out) -> Result<Exit, Failed> {
     let r: PairingCodeResponse = daemon.post_empty("/v1/pairing/codes", CALL)?;
-    let (first, second) = r.code.split_at_checked(4).unwrap_or((r.code.as_str(), ""));
+    let (first, second) = r
+        .code
+        .split_at_checked(r.code.len() / 2)
+        .unwrap_or((r.code.as_str(), ""));
     out.line(&format!("pairing code: {first}-{second}"));
     out.line(&format!(
         "enter it in the browser to pair; it works once, until {}",

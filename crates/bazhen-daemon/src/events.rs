@@ -877,7 +877,7 @@ mod tests {
             appended(&store, 1).await;
             let holds = crate::devices::Holds::default();
             holds.revoke("dev_1");
-            let hold = holds.hold("dev_1", &CancellationToken::new(), true);
+            let hold = holds.hold("dev_1", &CancellationToken::new());
             let mut peer = peer_of(&store, Some(hold.cut().clone()), ROOMY);
             peer.ended.await.unwrap();
             let mut got = Vec::new();
@@ -900,7 +900,7 @@ mod tests {
             // revoked.
             let mut streams: Vec<_> = (0..16)
                 .map(|_| {
-                    let hold = holds.hold("dev_1", &daemon, true);
+                    let hold = holds.hold("dev_1", &daemon);
                     let peer = peer_of(&store, Some(hold.cut().clone()), ROOMY);
                     (hold, peer)
                 })
@@ -929,7 +929,7 @@ mod tests {
                 appended(&store, n).await;
             }
             let holds = crate::devices::Holds::default();
-            let hold = holds.hold("dev_1", &CancellationToken::new(), true);
+            let hold = holds.hold("dev_1", &CancellationToken::new());
             let mut peer = peer_of(&store, Some(hold.cut().clone()), 1);
             // On a paused clock, a sleep ends only once every other task has nothing left to do.
             let idle = || tokio::time::sleep(std::time::Duration::from_millis(1));

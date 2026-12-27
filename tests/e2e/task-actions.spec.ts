@@ -1,9 +1,9 @@
 import type { Page } from "@playwright/test";
-import { appPage, expect, test } from "./page.ts";
+import { appPage, expect, test, get } from "./page.ts";
 import { actOf } from "./tasks.ts";
 
 const stateOf = async (page: Page, taskId: string) =>
-  Reflect.get(Object(await (await page.request.get(`/v1/tasks/${taskId}`)).json()), "state");
+  Reflect.get(Object(await (await get(page, `/v1/tasks/${taskId}`)).json()), "state");
 
 test("cancels a task with every open subtask below it, listed first and only on confirm", async ({
   page,

@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { dragEdge, edgeOf } from "./panel-edge.ts";
-import { expect, terminalFontSize, test, twoFrames } from "./page.ts";
+import { expect, terminalFontSize, test, twoFrames, newContext } from "./page.ts";
 import { launchProbe } from "./probe.ts";
 import { resizesSent } from "./soft-keyboard.ts";
 
@@ -143,7 +143,7 @@ test("an upright iPad has Details beside a terminal of 60 columns, until it has 
   page,
 }) => {
   await launchProbe(page);
-  const context = await browser.newContext({
+  const context = await newContext(browser, {
     hasTouch: true,
     isMobile: true,
     viewport: { width: 834, height: 1194 },

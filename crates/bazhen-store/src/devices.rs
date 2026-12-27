@@ -12,15 +12,15 @@ use serde::Serialize;
 use crate::events::Reads;
 use crate::{AppendError, NewEvent, OnceError, Store};
 
-/// How long a device paired over HTTPS stays paired without being used.
-pub const SECURE_IDLE: Duration = Duration::from_hours(30 * 24);
-/// The same for one paired over plain HTTP, whose cookie other local ports can read.
-pub const LOOPBACK_IDLE: Duration = Duration::from_hours(24);
-/// How stale a device's last use may get before a request records it, and sets the cookie again.
+/// How long a paired browser stays paired without being used.
+pub const BROWSER_IDLE: Duration = Duration::from_hours(30 * 24);
+/// How stale a device's last use may get before a request records it.
 pub const TOUCH_EVERY: Duration = Duration::from_hours(1);
 
-/// The id of the desktop app on this computer: always the one device, so each time the app pairs, its
-/// new token replaces the one before.
+/// A device's public key: a P-256 point, uncompressed.
+pub type PublicKey = [u8; 65];
+
+/// The id of the desktop app on this computer: always the one device.
 const DESKTOP: &str = "dev_00000000000070008000000000000000";
 const DESKTOP_NAME: &str = "Desktop app";
 
@@ -29,19 +29,15 @@ pub fn is_desktop(id: &str) -> bool {
     id == DESKTOP
 }
 
-/// A device to pair: its name as it may be stored, the hash of its token (never the token), and
-/// where it paired from.
+/// A browser to pair: its name as it may be stored, its public key, and where it paired from.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NewDevice {
     pub name: String,
-    pub token_hash: String,
-    /// Paired over HTTPS.
-    pub secure: bool,
+    pub public_key: PublicKey,
     /// The allowed origin it paired from.
     pub origin: String,
-    /// Paired through a forwarder: over loopback TCP from a socket no readable process holds,
-    /// each process that may hold it the human's.
-    pub forwarded: bool,
+    /// Paired by a caller seen on this computer, and so counting only from there.
+    pub here: bool,
 }
 
 /// A device just paired.
@@ -60,7 +56,7 @@ pub enum Revoked {
     Already,
 }
 
-/// What the cookie gate needs of a device, revoked or not.
+/// What the gate needs of a device, revoked or not.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DeviceRow {
     pub id: DeviceId,
@@ -68,21 +64,19 @@ pub struct DeviceRow {
     /// When it was last used, in milliseconds since the epoch.
     pub last_seen_at_ms: i64,
     pub revoked: bool,
-    /// Paired over HTTPS.
-    pub secure: bool,
-    /// Paired through a forwarder.
-    pub forwarded: bool,
+    /// The origin it paired from; none for the desktop app.
+    pub origin: Option<String>,
+    /// It counts only from this computer.
+    pub here: bool,
 }
 
 impl DeviceRow {
-    /// How long it stays paired unused.
-    pub fn idle_limit(&self) -> Duration {
-        idle_limit(self.secure)
+    /// Whether it went unused too long by `now`, in milliseconds since the epoch. The desktop app
+    /// never does: the socket lets it in each time.
+    pub fn has_lapsed(&self, now: i64) -> bool {
+        let idle = i64::try_from(BROWSER_IDLE.as_millis()).unwrap_or(i64::MAX);
+        !is_desktop(self.id.as_str()) && now.saturating_sub(self.last_seen_at_ms) >= idle
     }
-}
-
-fn idle_limit(secure: bool) -> Duration {
-    if secure { SECURE_IDLE } else { LOOPBACK_IDLE }
 }
 
 /// Who asks to dismiss a notice: the owner on this machine, by the Unix socket or from a loopback
@@ -185,27 +179,26 @@ impl From<serde_json::Error> for DismissError {
 }
 
 impl Store {
-    /// Records a newly paired device under the hash of its token.
+    /// Records a newly paired browser under its key.
     ///
     /// # Errors
     ///
-    /// [`PairError`], a token hash already paired among them; nothing is recorded then.
+    /// [`PairError`], a key already paired among them; nothing is recorded then.
     pub fn pair_device(&mut self, device: &NewDevice) -> Result<Paired, PairError> {
         self.write(|w| {
             let id = DeviceId::mint(crate::now_ms(), crate::urandom()?);
             let at = crate::now();
             w.connection().execute(
                 "INSERT INTO devices
-                   (id, name, token_hash, paired_at, last_seen_at, secure, forwarded, origin)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                   (id, name, kind, public_key, here, paired_at, last_seen_at, origin)
+                 VALUES (?, ?, 'browser', ?, ?, ?, ?, ?)",
                 (
                     id.as_str(),
                     &device.name,
-                    &device.token_hash,
+                    &device.public_key[..],
+                    i64::from(device.here),
                     &at,
                     &at,
-                    i64::from(device.secure),
-                    i64::from(device.forwarded),
                     &device.origin,
                 ),
             )?;
@@ -222,35 +215,21 @@ impl Store {
         })
     }
 
-    /// Pairs the desktop app on this computer under the hash of a new token, in place of any it had.
+    /// The desktop app on this computer as a device, made the first time it is asked for. No event
+    /// says so: the app asks every few minutes, and nobody paired it.
     ///
     /// # Errors
     ///
-    /// [`PairError`], a token hash already paired among them; nothing is recorded then.
-    pub fn pair_desktop(&mut self, token_hash: &str) -> Result<Paired, PairError> {
-        self.write(|w| {
-            let id = DeviceId::parse(DESKTOP)
-                .ok_or_else(|| malformed(0, format!("not a device id: {DESKTOP}")))?;
-            let at = crate::now();
-            w.connection().execute(
-                "INSERT INTO devices
-                   (id, name, token_hash, paired_at, last_seen_at, secure, forwarded)
-                 VALUES (?1, ?2, ?3, ?4, ?4, 0, 0)
-                 ON CONFLICT (id) DO UPDATE SET token_hash = ?3, paired_at = ?4,
-                   last_seen_at = ?4, revoked_at = NULL",
-                (id.as_str(), DESKTOP_NAME, token_hash, &at),
-            )?;
-            w.append(&NewEvent::DevicePaired {
-                device: id.clone(),
-                payload: DevicePaired {
-                    name: DESKTOP_NAME.to_owned(),
-                },
-            })?;
-            Ok(Paired {
-                device_id: id,
-                name: DESKTOP_NAME.to_owned(),
-            })
-        })
+    /// `SQLite`'s.
+    pub fn desktop_device(&mut self) -> rusqlite::Result<DeviceId> {
+        let id = DeviceId::parse(DESKTOP)
+            .ok_or_else(|| malformed(0, format!("not a device id: {DESKTOP}")))?;
+        self.db.execute(
+            "INSERT INTO devices (id, name, kind, here, paired_at, last_seen_at)
+             VALUES (?1, ?2, 'desktop', 1, ?3, ?3) ON CONFLICT (id) DO NOTHING",
+            (id.as_str(), DESKTOP_NAME, crate::now()),
+        )?;
+        Ok(id)
     }
 
     /// Revokes a device, flushed to disk as it commits: lost to a crash, a revocation would let the
@@ -366,33 +345,53 @@ fn millis(row: &rusqlite::Row<'_>, column: usize) -> rusqlite::Result<i64> {
 }
 
 impl Reads<'_> {
-    /// The device whose token hashes to `token_hash`, revoked or not.
+    /// The device `id` names, revoked or not.
     ///
     /// # Errors
     ///
     /// `SQLite`'s, or a stored id or time that isn't one.
-    pub fn device_by_token(self, token_hash: &str) -> rusqlite::Result<Option<DeviceRow>> {
+    pub fn device(self, id: &DeviceId) -> rusqlite::Result<Option<DeviceRow>> {
+        self.device_where("id = ?", id.as_str())
+    }
+
+    /// The device whose key is `key`, revoked or not.
+    ///
+    /// # Errors
+    ///
+    /// `SQLite`'s, or a stored id or time that isn't one.
+    pub fn device_by_key(self, key: &PublicKey) -> rusqlite::Result<Option<DeviceRow>> {
+        self.device_where("public_key = ?", &key[..])
+    }
+
+    fn device_where(
+        self,
+        clause: &str,
+        value: impl rusqlite::ToSql,
+    ) -> rusqlite::Result<Option<DeviceRow>> {
         self.0
             .query_row(
-                "SELECT id, name, last_seen_at, revoked_at IS NOT NULL, secure, forwarded
-                 FROM devices WHERE token_hash = ?",
-                [token_hash],
+                &format!(
+                    "SELECT id, name, last_seen_at, revoked_at IS NOT NULL, origin, here
+                     FROM devices WHERE {clause}"
+                ),
+                [value],
                 |row| {
                     Ok(DeviceRow {
                         id: device_id(row, 0)?,
                         name: row.get(1)?,
                         last_seen_at_ms: millis(row, 2)?,
                         revoked: row.get(3)?,
-                        secure: row.get::<_, i64>(4)? == 1,
-                        forwarded: row.get::<_, i64>(5)? == 1,
+                        origin: row.get(4)?,
+                        here: row.get(5)?,
                     })
                 },
             )
             .optional()
     }
 
-    /// Every device not revoked, oldest first, expired ones too, each with when it lapses unless
-    /// it is used before then.
+    /// Every browser not revoked, oldest first, lapsed ones too, each with when it lapses unless
+    /// it is used before then. The desktop app isn't among them: nobody paired it, and it can't be
+    /// kept out.
     ///
     /// # Errors
     ///
@@ -400,12 +399,11 @@ impl Reads<'_> {
     pub fn devices(self) -> rusqlite::Result<Vec<Device>> {
         self.0
             .prepare(
-                "SELECT id, name, paired_at, last_seen_at, secure, origin FROM devices
-                 WHERE revoked_at IS NULL ORDER BY paired_at, id",
+                "SELECT id, name, paired_at, last_seen_at, origin FROM devices
+                 WHERE revoked_at IS NULL AND kind = 'browser' ORDER BY paired_at, id",
             )?
             .query_map((), |row| {
-                let secure = row.get::<_, i64>(4)? == 1;
-                let limit = i64::try_from(idle_limit(secure).as_millis()).unwrap_or(i64::MAX);
+                let limit = i64::try_from(BROWSER_IDLE.as_millis()).unwrap_or(i64::MAX);
                 let lapses = millis(row, 3)?.saturating_add(limit);
                 let expires_at = jiff::Timestamp::from_millisecond(lapses)
                     .map_err(|_| malformed(3, format!("lapses past any time: {lapses}")))?;
@@ -415,7 +413,7 @@ impl Reads<'_> {
                     paired_at: row.get(2)?,
                     last_seen_at: row.get(3)?,
                     expires_at: crate::iso(expires_at),
-                    origin: row.get(5)?,
+                    origin: row.get(4)?,
                 })
             })?
             .collect()
@@ -438,13 +436,12 @@ mod tests {
     use super::*;
     use crate::testing::{TempDir, notice};
 
-    fn device(name: &str, token: char, secure: bool) -> NewDevice {
+    fn device(name: &str, key: u8) -> NewDevice {
         NewDevice {
             name: name.to_owned(),
-            token_hash: token.to_string().repeat(64),
-            secure,
+            public_key: [key; 65],
             origin: "http://127.0.0.1:7900".to_owned(),
-            forwarded: false,
+            here: false,
         }
     }
 
@@ -469,44 +466,41 @@ mod tests {
     }
 
     #[test]
-    fn pairs_nothing_when_its_token_hash_is_already_paired() {
+    fn pairs_nothing_when_its_key_is_already_paired() {
         let dir = TempDir::new("pair-twice");
         let mut store = Store::open(&dir.db("a.db")).unwrap();
-        store.pair_device(&device("Laptop", 'a', false)).unwrap();
-        let again = store.pair_device(&device("Phone", 'a', true));
+        let first = store.pair_device(&device("Laptop", 1)).unwrap();
+        // A removed one keeps its key, so the same can't come back under another name.
+        store.revoke_device(first.device_id.as_str()).unwrap();
+        let again = store.pair_device(&device("Phone", 1));
         assert!(matches!(again, Err(PairError::Sqlite(_))), "{again:?}");
         let kept: i64 = store
             .db
             .query_row("SELECT count(*) FROM devices", (), |row| row.get(0))
             .unwrap();
-        assert_eq!((store.reads().latest_event_id().unwrap(), kept), (1, 1));
+        assert_eq!((store.reads().latest_event_id().unwrap(), kept), (2, 1));
     }
 
     #[test]
-    fn pairs_the_desktop_app_as_one_device_whose_newest_token_alone_is_known() {
-        let dir = TempDir::new("pair-desktop");
+    fn knows_the_desktop_app_as_one_device_that_never_lapses_and_that_no_event_or_list_names() {
+        let dir = TempDir::new("desktop");
         let mut store = Store::open(&dir.db("a.db")).unwrap();
-        let [old, new] = ["a", "b"].map(|token| token.repeat(64));
-        let first = store.pair_desktop(&old).unwrap();
-        store.revoke_device(first.device_id.as_str()).unwrap();
-        let again = store.pair_desktop(&new).unwrap();
-        let known = |hash: &str| store.reads().device_by_token(hash).unwrap();
+        let first = store.desktop_device().unwrap();
+        let again = store.desktop_device().unwrap();
         assert_eq!(first, again);
-        assert!(is_desktop(again.device_id.as_str()));
-        assert_eq!(known(&old), None);
-        assert_eq!(
-            known(&new).map(|d| (d.id, d.revoked, d.secure, d.forwarded)),
-            Some((again.device_id, false, false, false))
-        );
-        assert_eq!(store.reads().devices().unwrap().len(), 1);
+        assert!(is_desktop(again.as_str()));
+        let row = store.reads().device(&again).unwrap().unwrap();
+        assert!(row.here && !row.revoked && !row.has_lapsed(i64::MAX));
+        assert_eq!(store.reads().latest_event_id().unwrap(), 0);
+        assert_eq!(store.reads().devices().unwrap(), []);
     }
 
     #[test]
     fn revokes_a_device_once_and_refuses_one_never_paired() {
         let dir = TempDir::new("revoke");
         let mut store = Store::open(&dir.db("a.db")).unwrap();
-        let [laptop, phone] = [("Laptop", 'a'), ("Phone", 'b')].map(|(name, token)| {
-            let paired = store.pair_device(&device(name, token, true)).unwrap();
+        let [laptop, phone] = [("Laptop", 1), ("Phone", 2)].map(|(name, key)| {
+            let paired = store.pair_device(&device(name, key)).unwrap();
             paired.device_id
         });
         assert_eq!(store.revoke_device(phone.as_str()).unwrap(), Revoked::Now);
@@ -532,7 +526,7 @@ mod tests {
     fn dismisses_a_notice_once_for_the_owner_or_a_paired_device_and_refuses_one_not_open() {
         let dir = TempDir::new("dismiss");
         let mut store = Store::open(&dir.db("a.db")).unwrap();
-        let phone = store.pair_device(&device("Phone", 'a', true)).unwrap();
+        let phone = store.pair_device(&device("Phone", 1)).unwrap();
         let (first, second) = (notice(&mut store), notice(&mut store));
         let unknown = NoticeId::mint(1, [7; 16]);
         for id in [unknown.as_str(), "ntc_nope"] {
@@ -578,9 +572,9 @@ mod tests {
     fn records_the_device_a_dismissal_came_from_only_from_the_socket_and_only_one_ever_paired() {
         let dir = TempDir::new("dismiss-from");
         let mut store = Store::open(&dir.db("a.db")).unwrap();
-        let paired: Vec<DeviceId> = ['a', 'b', 'c', 'd']
+        let paired: Vec<DeviceId> = [1, 2, 3, 4]
             .into_iter()
-            .map(|t| store.pair_device(&device("D", t, true)).unwrap().device_id)
+            .map(|key| store.pair_device(&device("D", key)).unwrap().device_id)
             .collect();
         let revoked = paired[3].clone();
         store.revoke_device(revoked.as_str()).unwrap();
@@ -635,17 +629,12 @@ mod tests {
     }
 
     #[test]
-    fn lists_devices_not_revoked_oldest_first_each_lapsing_by_how_it_paired() {
+    fn lists_devices_not_revoked_oldest_first_each_lapsing_30_days_after_its_last_use() {
         let dir = TempDir::new("devices");
         let mut store = Store::open(&dir.db("a.db")).unwrap();
-        let ids: Vec<DeviceId> = [('a', false), ('b', true), ('c', true)]
+        let ids: Vec<DeviceId> = [1, 2, 3]
             .into_iter()
-            .map(|(t, secure)| {
-                store
-                    .pair_device(&device("D", t, secure))
-                    .unwrap()
-                    .device_id
-            })
+            .map(|key| store.pair_device(&device("D", key)).unwrap().device_id)
             .collect();
         store.revoke_device(ids[2].as_str()).unwrap();
         // The later device paired first, so the list is by when, not by id.
@@ -688,7 +677,7 @@ mod tests {
                 (
                     ids[0].as_str().to_owned(),
                     "2026-11-02T00:00:00.000Z".to_owned(),
-                    "2026-11-11T12:30:00.250Z".to_owned(),
+                    "2026-12-10T12:30:00.250Z".to_owned(),
                     Some("http://127.0.0.1:7900".to_owned())
                 ),
             ]
@@ -696,18 +685,14 @@ mod tests {
     }
 
     #[test]
-    fn finds_a_device_by_its_tokens_hash_revoked_or_not_with_when_it_was_last_used_and_how_it_paired()
-     {
-        let dir = TempDir::new("by-token");
+    fn finds_a_device_by_its_key_or_id_revoked_or_not_with_where_it_paired_and_when_it_was_used() {
+        let dir = TempDir::new("by-key");
         let mut store = Store::open(&dir.db("a.db")).unwrap();
-        let laptop = store
-            .pair_device(&device("Laptop", 'a', false))
-            .unwrap()
-            .device_id;
+        let laptop = store.pair_device(&device("Laptop", 1)).unwrap().device_id;
         let phone = store
             .pair_device(&NewDevice {
-                forwarded: true,
-                ..device("Phone", 'b', true)
+                here: true,
+                ..device("Phone", 2)
             })
             .unwrap()
             .device_id;
@@ -719,37 +704,51 @@ mod tests {
                 [laptop.as_str()],
             )
             .unwrap();
-        let by = |token: char| store.reads().device_by_token(&token.to_string().repeat(64));
-        let found = by('a').unwrap().unwrap();
+        let by = |key: u8| store.reads().device_by_key(&[key; 65]).unwrap();
+        let found = by(1).unwrap();
         assert_eq!(
             found,
             DeviceRow {
-                id: laptop,
+                id: laptop.clone(),
                 name: "Laptop".to_owned(),
                 last_seen_at_ms: 1_794_268_800_007,
                 revoked: false,
-                secure: false,
-                forwarded: false,
+                origin: Some("http://127.0.0.1:7900".to_owned()),
+                here: false,
             }
         );
-        assert_eq!(found.idle_limit(), LOOPBACK_IDLE);
-        let revoked = by('b').unwrap().unwrap();
+        assert_eq!(store.reads().device(&laptop).unwrap(), Some(found));
+        let revoked = by(2).unwrap();
         assert_eq!(
-            (revoked.revoked, revoked.secure, revoked.forwarded),
-            (true, true, true)
+            (revoked.id, revoked.revoked, revoked.here),
+            (phone, true, true)
         );
-        assert_eq!(revoked.idle_limit(), SECURE_IDLE);
-        assert_eq!(by('c').unwrap(), None);
+        assert_eq!(by(3), None);
+    }
+
+    #[test]
+    fn lapses_a_browser_30_days_after_its_last_use() {
+        let used = 1_794_268_800_000;
+        let month = 30 * 24 * 60 * 60 * 1000;
+        let row = DeviceRow {
+            id: DeviceId::mint(1, [7; 16]),
+            name: String::new(),
+            last_seen_at_ms: used,
+            revoked: false,
+            origin: None,
+            here: false,
+        };
+        assert_eq!(
+            [used + month - 1, used + month].map(|now| row.has_lapsed(now)),
+            [false, true]
+        );
     }
 
     #[test]
     fn records_a_use_of_a_device_as_now() {
         let dir = TempDir::new("touch");
         let mut store = Store::open(&dir.db("a.db")).unwrap();
-        let laptop = store
-            .pair_device(&device("Laptop", 'a', false))
-            .unwrap()
-            .device_id;
+        let laptop = store.pair_device(&device("Laptop", 1)).unwrap().device_id;
         store
             .db
             .execute(
@@ -761,7 +760,7 @@ mod tests {
         store.touch_device(&laptop).unwrap();
         let seen = store
             .reads()
-            .device_by_token(&"a".repeat(64))
+            .device(&laptop)
             .unwrap()
             .unwrap()
             .last_seen_at_ms;
@@ -772,10 +771,7 @@ mod tests {
     fn knows_a_device_it_paired_revoked_or_not_and_no_other() {
         let dir = TempDir::new("paired-ever");
         let mut store = Store::open(&dir.db("a.db")).unwrap();
-        let laptop = store
-            .pair_device(&device("Laptop", 'a', false))
-            .unwrap()
-            .device_id;
+        let laptop = store.pair_device(&device("Laptop", 1)).unwrap().device_id;
         store.revoke_device(laptop.as_str()).unwrap();
         let reads = store.reads();
         assert_eq!(

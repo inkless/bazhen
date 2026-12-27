@@ -11,7 +11,7 @@ use bazhen_protocol::ids::AgentId;
 use bazhen_store::LiveTerminal;
 use rustix::process::Pid;
 
-use crate::paired::{ThroughForwarder, Viewer};
+use crate::paired::{SeenHere, Settled, UNPAIRED, UNPAIRED_FROM_HERE, Viewer};
 use crate::peer::{self, PeerRead, PeerSocket, Reading, Via};
 use crate::routes::{
     Shared, closed_if_refusing, fail, header, refuse_upgrade, retry_soon, upgrading,
@@ -48,9 +48,8 @@ impl CallerProcess {
 pub(crate) enum Identity {
     Human,
     Agent(AgentId),
-    /// A TCP caller whose socket no readable process holds, each one that may hold it unseen the
-    /// human's, presenting no agent's credential: the human only where its request carries a
-    /// device paired the same way (`http_guard`).
+    /// A TCP caller nobody was seen to be, as one through a tunnel or a proxy, presenting no agent's
+    /// credential. It may pair, and no more.
     Unheld,
     Refused {
         reason: String,
@@ -471,7 +470,7 @@ pub(crate) const AGENT_OPEN: &[(&str, &str)] = &[
 /// The human's routes, on any method, each with what an agent is told it can't do.
 pub(crate) const HUMANS_ONLY: &[(&str, &str)] = &[
     ("/v1/pairing/codes", "pair a device"),
-    ("/v1/pairing/desktop", "pair a device"),
+    ("/v1/pass/desktop", "use the desktop app's pass"),
     ("/v1/pairing", "pair a browser"),
     ("/v1/devices", "list paired devices"),
     ("/v1/keys", "read the human's key bindings"),
@@ -702,30 +701,29 @@ fn unplaced(why: &str) -> Response {
     )
 }
 
-/// Why a caller whose socket no readable process holds is told it is unpaired, as the pairing gate
-/// tells one, until it carries a device paired the same way: only a forwarder, as `ssh -L` is,
-/// leaves its socket so, and a browser behind one pairs through it once.
-pub(crate) const UNHELD: &str = "no process holding the caller's socket can be read: pair this browser \
-                      through the forwarder it uses (`bazhen devices pair`)";
-
-/// `unpaired`, to a caller through a forwarder with no device paired through one, and said.
-fn unpaired(warned: &peer::Warned, upgrade: bool) -> Response {
-    warned.unpaired(UNHELD);
+/// `unpaired`, to a caller nobody was seen to be, for `why`, and said.
+fn unpaired(warned: &peer::Warned, why: &str, upgrade: bool) -> Response {
+    warned.unpaired(why);
     if upgrade {
         refuse_upgrade(StatusCode::UNAUTHORIZED)
     } else {
-        fail(StatusCode::UNAUTHORIZED, ErrorCode::Unpaired, UNHELD)
+        fail(StatusCode::UNAUTHORIZED, ErrorCode::Unpaired, why)
     }
 }
 
 /// `guard` for the loopback HTTP listener, whose every connection carries its two addresses
 /// (`accept::Connected`): a request under `/v1`, or an upgrade, that carries none can't be
-/// identified, so it is refused rather than taken for the human's.
+/// identified, so it is refused rather than taken for the human's. One the pairing gate settled is
+/// the human's by its proof: nobody looks at what process sent it.
 pub(crate) async fn http_guard(
     State(shared): State<Shared>,
-    request: Request,
+    mut request: Request,
     next: Next,
 ) -> Response {
+    if request.extensions().get::<Settled>().is_some() {
+        request.extensions_mut().insert(Caller(None));
+        return next.run(request).await;
+    }
     if request.extensions().get::<PeerSocket>().is_none() {
         let why = "the caller's connection can't be read";
         shared.peers.warned().unconnected(why);
@@ -775,24 +773,15 @@ async fn decide(shared: Shared, mut request: Request, next: Next, upgrade: bool)
             retry: true,
         } => return retry_soon(&reason),
         Identity::Refused { reason, .. } => (None, Some(reason)),
-        Identity::Human => (Some(None), None),
+        Identity::Human => {
+            request.extensions_mut().insert(SeenHere);
+            (Some(None), None)
+        }
         Identity::Agent(agent) => (Some(Some(agent)), None),
         Identity::Unheld if request.method() == Method::POST && path == "/v1/pairing" => {
-            request.extensions_mut().insert(ThroughForwarder);
             (Some(None), None)
         }
-        Identity::Unheld
-            if matches!(
-                request.extensions().get::<Viewer>(),
-                Some(Viewer::Device {
-                    forwarded: true,
-                    ..
-                })
-            ) =>
-        {
-            (Some(None), None)
-        }
-        Identity::Unheld => return unpaired(&warned, upgrade),
+        Identity::Unheld => return unseen(&warned, &request, upgrade),
     };
     // An agent's refusal says how its process is the agent's, where its reading says.
     let because = |why: Option<&String>| why.map_or_else(String::new, |why| format!(": {why}"));
@@ -847,6 +836,21 @@ async fn decide(shared: Shared, mut request: Request, next: Next, upgrade: bool)
         request.extensions_mut().insert(process);
     }
     next.run(request).await
+}
+
+/// Refuses `request`, whose caller nobody on this computer was seen to be. A device that got as far
+/// as this is one paired here, whose pass counts only from here.
+fn unseen(warned: &peer::Warned, request: &Request, upgrade: bool) -> Response {
+    let paired_here = matches!(
+        request.extensions().get::<Viewer>(),
+        Some(Viewer::Device { .. })
+    );
+    let why = if paired_here {
+        UNPAIRED_FROM_HERE
+    } else {
+        UNPAIRED
+    };
+    unpaired(warned, why, upgrade)
 }
 
 /// Holds an agent the guard let through, by its path's shape, to the routes opened to agents: the
@@ -1713,6 +1717,7 @@ mod tests {
 
         use super::{HUMANS_ONLY, THREAD, TOKEN, agent};
         use crate::callers::{Stored, identify_from};
+        use crate::passes::Passes;
         use crate::peer::{PeerRead, PeerSocket, Peers, READ, UNPROBED, Warned};
         use crate::routes::{
             Shared, Stop, http_router, http_router_with, socket_router, socket_router_with,
@@ -2672,8 +2677,18 @@ mod tests {
 
         /// The loopback listener's routes over `store`, its callers read by `peers`.
         fn http(store: &Writer, peers: Peers, pairing_required: bool) -> Router {
+            http_with(store, peers, pairing_required, Passes::default())
+        }
+
+        fn http_with(
+            store: &Writer,
+            peers: Peers,
+            pairing_required: bool,
+            passes: Passes,
+        ) -> Router {
             let mut shared = Shared::new("f".repeat(64).as_str(), Stop::default(), store.clone());
             shared.peers = peers;
+            shared.pairing.passes = passes;
             let gate = crate::routes::Gate {
                 allow: crate::guard::allowlists(7900, &[], &[]),
                 pairing_required,
@@ -3082,18 +3097,36 @@ mod tests {
             thread.finish();
         }
 
+        /// Passes of which one is `phone`'s, and the `Authorization` header that shows it.
+        fn a_pass_of(phone: &bazhen_protocol::ids::DeviceId) -> (Passes, String) {
+            let passes = Passes::default();
+            let held = crate::passes::Held {
+                device: phone.clone(),
+                origin: Some(ORIGIN.1.to_owned()),
+            };
+            let pass = passes.give(held, 0).unwrap();
+            (passes, format!("Bearer {pass}"))
+        }
+
         /// An agent runs as the same person, so it reaches the socket as the desktop app does.
         #[test]
-        fn refuses_an_agent_the_desktop_apps_pairing_by_its_process_and_by_its_token() {
+        fn refuses_an_agent_the_desktop_apps_pass_by_its_process_and_by_its_token() {
             let (_dir, store, thread) = daemon();
             let pair = |peer: Option<Peer>, headers: &[(&str, &str)]| {
                 let peered = peer.is_some();
                 let router = router(&store, peer.map(|peer| reading(Ok(peer))));
-                ask(router, "POST", "/v1/pairing/desktop", headers, None, peered)
+                ask(router, "POST", "/v1/pass/desktop", headers, None, peered)
             };
-            let paired = || store.reader().unwrap().reads().devices().unwrap().len();
+            let desktop =
+                bazhen_protocol::ids::DeviceId::parse("dev_00000000000070008000000000000000")
+                    .unwrap();
+            let paired = || {
+                let reader = store.reader().unwrap();
+                reader.reads().device(&desktop).unwrap().is_some()
+            };
             let started = format!(
-                "an agent can't pair a device: the caller, pid 150, was started from {}'s terminal",
+                "an agent can't use the desktop app's pass: the caller, pid 150, was started from \
+                 {}'s terminal",
                 agent('1').as_str()
             );
             assert_eq!(
@@ -3103,11 +3136,11 @@ mod tests {
                 ],
                 [
                     refused("forbidden", &started),
-                    refused("forbidden", "an agent can't pair a device"),
+                    refused("forbidden", "an agent can't use the desktop app's pass"),
                 ]
             );
-            assert_eq!(paired(), 0);
-            assert_eq!((pair(None, &[]).0, paired()), (200, 1));
+            assert!(!paired());
+            assert_eq!((pair(None, &[]).0, paired()), (200, true));
             thread.finish();
         }
 
@@ -3152,32 +3185,30 @@ mod tests {
         }
 
         #[test]
-        fn lets_an_agent_turn_the_approver_off_but_never_on_though_it_holds_a_device_s_cookie() {
+        fn lets_an_agent_turn_the_approver_off_but_never_on_though_it_holds_a_device_s_pass() {
             let (_dir, store, thread) = daemon();
-            let token = crate::devices::token_of([7; 32]);
-            let cookie = format!("bazhen_device={token}");
             let device = bazhen_store::NewDevice {
                 name: "Phone".to_owned(),
-                token_hash: crate::devices::hash_token(&token),
-                secure: false,
+                public_key: crate::testing::a_key(),
                 origin: ORIGIN.1.to_owned(),
-                forwarded: false,
+                here: true,
             };
             let paired = store.run(move |store| {
                 let phone = store.pair_device(&device).unwrap().device_id;
                 store.switch_approver(Some(&phone)).unwrap();
+                phone
             });
             let runtime = crate::testing::try_runtime().unwrap();
-            runtime.block_on(paired).unwrap();
+            let (passes, pass) = a_pass_of(&runtime.block_on(paired).unwrap());
             let on = || {
                 let reader = store.reader().unwrap();
                 reader.reads().approver_on().unwrap()
             };
             let switch = |to: bool| {
                 let agent = reading(Ok(peer(150, &[100, 10, 1], None)));
-                let headers = [HOST, ORIGIN, ("cookie", cookie.as_str())];
+                let headers = [HOST, ORIGIN, ("authorization", pass.as_str())];
                 let body = Some(json!({ "on": to }));
-                let router = http(&store, agent, true);
+                let router = http_with(&store, agent, true, passes.clone());
                 ask(router, "POST", "/v1/approver", &headers, body, true)
             };
             assert_eq!((switch(false), on()), ((200, json!({})), false));
@@ -3187,26 +3218,24 @@ mod tests {
         }
 
         #[test]
-        fn an_agent_neither_lists_nor_removes_devices_though_it_holds_a_device_s_cookie() {
+        fn an_agent_neither_lists_nor_removes_devices_though_it_holds_a_device_s_pass() {
             let (_dir, store, thread) = daemon();
-            let token = crate::devices::token_of([7; 32]);
-            let cookie = format!("bazhen_device={token}");
             let device = bazhen_store::NewDevice {
                 name: "Phone".to_owned(),
-                token_hash: crate::devices::hash_token(&token),
-                secure: false,
+                public_key: crate::testing::a_key(),
                 origin: ORIGIN.1.to_owned(),
-                forwarded: false,
+                here: true,
             };
             let runtime = crate::testing::try_runtime().unwrap();
             let paired = runtime.block_on(store.run(move |store| store.pair_device(&device)));
             let phone = paired.unwrap().unwrap().device_id;
+            let (passes, pass) = a_pass_of(&phone);
             let revoke = format!("/v1/devices/{}/revoke", phone.as_str());
             let asks = |method, path: &str| {
                 let agent = reading(Ok(peer(150, &[100, 10, 1], None)));
-                let headers = [HOST, ORIGIN, ("cookie", cookie.as_str())];
+                let headers = [HOST, ORIGIN, ("authorization", pass.as_str())];
                 ask(
-                    http(&store, agent, true),
+                    http_with(&store, agent, true, passes.clone()),
                     method,
                     path,
                     &headers,

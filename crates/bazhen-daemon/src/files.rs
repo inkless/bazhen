@@ -1,8 +1,9 @@
-//! One folder's files, read-only, for the human: `GET /v1/files/<path>` answers a file's bytes.
+//! One folder's files, read-only, for the human: `GET /v1/files/<path>` answers a file's bytes, and
+//! `POST` a ticket that opens that one file by a link, which carries no pass.
 //! What the folder holds and how it is laid out is not the daemon's to know: a path is a path.
 //!
 //! Agents write this folder, and an HTML or SVG file opened at its address would run on the
-//! daemon's origin, where the human's cookie drives every agent. So every answer is sandboxed
+//! daemon's origin, where the human's key is kept. So every answer is sandboxed
 //! with no scripts: that is the line that keeps a file from acting as the human. The trust check
 //! is only a sanity line beside it. It refuses a file another user could have changed, but the
 //! user's private group can have other members (a sync daemon, say), and an agent is the user.
@@ -171,10 +172,11 @@ fn decoded(segment: &str) -> Option<String> {
     String::from_utf8(bytes).ok()
 }
 
-/// The route: `GET` (and so `HEAD`) served, any other method answered as no route, and every
-/// answer, whichever, refused to another site's page and carrying `HEADERS`.
+/// The route: `GET` (and so `HEAD`) served, `POST` answered with a ticket, any other method as no
+/// route, and every answer, whichever, refused to another site's page and carrying `HEADERS`.
 pub(crate) fn route() -> MethodRouter<crate::routes::Shared> {
     get(serve)
+        .post(crate::paired::ticket)
         .fallback(crate::routes::unrouted)
         .layer(middleware::from_fn(fenced))
 }
@@ -187,12 +189,26 @@ async fn fenced(request: Request, next: Next) -> Response {
     } else {
         next.run(request).await
     };
+    with_headers(&mut answer);
+    answer
+}
+
+fn with_headers(answer: &mut Response) {
     for (name, value) in HEADERS {
         answer.headers_mut().insert(
             HeaderName::from_static(name),
             HeaderValue::from_static(value),
         );
     }
+}
+
+/// What a link whose ticket has run out opens, as a reload of it does.
+pub(crate) fn run_out() -> Response {
+    let page = "<!doctype html><meta charset=\"utf-8\">\
+        <meta name=\"viewport\" content=\"width=device-width\"><title>Bazhen</title>\
+        <p style=\"font: 16px system-ui; margin: 2rem\">Open it again from Bazhen.</p>";
+    let mut answer = (StatusCode::UNAUTHORIZED, axum::response::Html(page)).into_response();
+    with_headers(&mut answer);
     answer
 }
 
@@ -214,6 +230,11 @@ async fn serve(State(shared): State<Shared>, uri: Uri) -> Response {
         Ok(Err(refusal)) => refused(&refusal),
         Err(err) => crate::routes::internal(&crate::joined::said(&err)),
     }
+}
+
+/// The answer to a path that names no file.
+pub(crate) fn missing() -> Response {
+    refused(&Refusal::Missing)
 }
 
 fn refused(refusal: &Refusal) -> Response {
@@ -372,6 +393,37 @@ mod tests {
 
     const MISSING: &str = r#"{"error":"not_found","message":"no such file"}"#;
 
+    /// A link carries no pass, so a ticket opens its one file to whoever has it, as often as a
+    /// browser fetches it, and nothing else.
+    #[test]
+    fn opens_the_one_file_a_ticket_names_to_a_caller_nobody_was_seen_to_be() {
+        let dir = TempDir::new("files-ticket");
+        let router = daemon(tree(&folder(&dir), Writers::Owner));
+        let given = ask(&router, "POST", "/v1/files/a%20b.md");
+        let given: serde_json::Value = serde_json::from_str(&given.body).unwrap();
+        let ticket = given["ticket"].as_str().unwrap();
+        let through = |method, address: &str, ticket: &str| {
+            let path = format!("/v1/files/{address}?ticket={ticket}");
+            ask_with(&router, method, &path, &[("via", "1.1 proxy")])
+        };
+        for (method, body) in [("GET", "SPACED"), ("HEAD", ""), ("GET", "SPACED")] {
+            let answer = through(method, "a%20b.md", ticket);
+            assert_eq!((answer.status, answer.body.as_str()), (200, body));
+            assert_eq!(answer.headers[1..], sandboxed("")[1..]);
+        }
+        let run_out = through("GET", "a%20b.md", "another");
+        assert_eq!(run_out.status, 401);
+        assert!(run_out.body.contains("Open it again from Bazhen"));
+        assert_eq!(run_out.headers, sandboxed("text/html; charset=utf-8"));
+        assert_eq!(through("GET", "notes/plan.md", ticket), run_out);
+        // Neither another ticket, nor any other route.
+        assert_eq!(through("POST", "a%20b.md", ticket).status, 401);
+        let state = format!("/v1/state?ticket={ticket}");
+        let state = ask_with(&router, "GET", &state, &[("via", "1.1 proxy")]);
+        assert_eq!(state.status, 401);
+        assert_eq!(ask(&router, "POST", "/v1/files/../secret.txt").status, 404);
+    }
+
     #[test]
     fn serves_a_file_s_bytes_by_its_type_sandboxed_so_no_page_of_it_runs_as_the_human() {
         let dir = TempDir::new("files");
@@ -450,7 +502,7 @@ mod tests {
     fn sandboxes_the_answer_to_a_method_it_doesnt_serve() {
         let dir = TempDir::new("files");
         let router = daemon(tree(&folder(&dir), Writers::Owner));
-        let answer = ask(&router, "POST", "/v1/files/notes/plan.md");
+        let answer = ask(&router, "PUT", "/v1/files/notes/plan.md");
         assert_eq!(
             (
                 answer.status,

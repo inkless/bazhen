@@ -1,5 +1,14 @@
 import type { Page } from "@playwright/test";
-import { appPage, chooseTheme, expect, startAgent, test, uniqueName, withConfig } from "./page.ts";
+import {
+  appPage,
+  chooseTheme,
+  expect,
+  startAgent,
+  test,
+  uniqueName,
+  withConfig,
+  newContext,
+} from "./page.ts";
 import { launchProbe } from "./probe.ts";
 
 test.afterEach(() => chooseTheme("system"));
@@ -140,7 +149,7 @@ test("the new app offers itself as an app on a desktop that isn't a Mac", async 
 test("the new app has no manifest on a Mac, so Add to Home Screen is as it was", async ({
   browser,
 }) => {
-  const page = await (await browser.newContext()).newPage();
+  const page = await (await newContext(browser)).newPage();
   await page.addInitScript('Object.defineProperty(navigator, "platform", { value: "MacIntel" })');
   await page.goto(appPage());
   await expect(page.getByRole("main")).toBeVisible();
@@ -241,7 +250,7 @@ test("a phone's agent line has no gap under its title, and opens from a tap anyw
   page,
 }) => {
   const agentId = await startAgent(page, uniqueName("snug"));
-  const context = await browser.newContext({
+  const context = await newContext(browser, {
     hasTouch: true,
     isMobile: true,
     viewport: { width: 390, height: 844 },

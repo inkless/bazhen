@@ -1,6 +1,6 @@
 import type { Browser, BrowserContextOptions, Page } from "@playwright/test";
 import { workDir } from "./env.ts";
-import { appPage, expect, startAgent, test, uniqueName } from "./page.ts";
+import { appPage, expect, startAgent, test, uniqueName, newContext } from "./page.ts";
 import { launchProbe } from "./probe.ts";
 import { drawnOutside, fillPanes, gapsOf, type Insets, setInsets } from "./safe-area.ts";
 import { closeOpenedShells, input, openShell, shell, size } from "./shell-page.ts";
@@ -37,10 +37,16 @@ const DEVICES = [
 
 test.afterEach(({ page }) => closeOpenedShells(page));
 
-const newPage = async (browser: Browser, options: BrowserContextOptions, insets: Insets) => {
+const newPage = async (
+  browser: Browser,
+  options: BrowserContextOptions,
+  insets: Insets,
+  paired = true,
+) => {
   // A sheet is then at its edge as it opens: on its way in, it has less to draw outside.
   const still = { ...options, reducedMotion: "reduce" } as const;
-  const page = await (await browser.newContext(still)).newPage();
+  const context = await (paired ? newContext(browser, still) : browser.newContext(still));
+  const page = await context.newPage();
   await setInsets(page, insets);
   return page;
 };
@@ -364,8 +370,7 @@ for (const { name, options, insets } of DEVICES.slice(0, 2)) {
   });
 
   test(`pairing keeps clear of the screen's edges on ${name}`, async ({ browser }) => {
-    const unpaired = { ...options, storageState: { cookies: [], origins: [] } };
-    const page = await newPage(browser, unpaired, insets);
+    const page = await newPage(browser, options, insets, false);
     await page.goto(appPage("/needs-you"));
     await expect(page.getByRole("heading", { name: "Pair this browser" })).toBeVisible();
     expect(await drawnOutside(page, insets)).toEqual([]);

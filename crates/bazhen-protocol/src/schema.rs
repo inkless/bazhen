@@ -32,8 +32,9 @@ use crate::mail::{
     WaitMessagesResponse,
 };
 use crate::notices::{
-    DevicesResponse, DismissNoticeRequest, DismissNoticeResponse, PairRequest, PairResponse,
-    PairingCodeResponse, RevokeDeviceResponse,
+    ChallengeResponse, DevicesResponse, DismissNoticeRequest, DismissNoticeResponse,
+    FileTicketResponse, PairRequest, PairResponse, PairingCodeResponse, PassResponse,
+    RevokeDeviceResponse,
 };
 use crate::presets::{AgentColor, AgentIcon, PresetsResponse, StartTextsResponse};
 use crate::programs::{
@@ -163,6 +164,9 @@ pub fn add_messages(generator: &mut SchemaGenerator) -> Result<Vec<String>, Stri
         generator.subschema_for::<LaunchersResponse>(),
         generator.subschema_for::<OpenShellRequest>(),
         generator.subschema_for::<PairRequest>(),
+        generator.subschema_for::<ChallengeResponse>(),
+        generator.subschema_for::<PassResponse>(),
+        generator.subschema_for::<FileTicketResponse>(),
         generator.subschema_for::<PairResponse>(),
         generator.subschema_for::<PairingCodeResponse>(),
         generator.subschema_for::<RelaunchAgentRequest>(),

@@ -14,6 +14,8 @@ import {
   test,
   viewportTop,
   withConfig,
+  get,
+  newContext,
 } from "./page.ts";
 import {
   closeLater,
@@ -412,7 +414,7 @@ for (const { how, hide, show } of [
 
 /** Opens the shell on a phone, whose swipes stop where the finger lifts, and says what it sends. */
 async function phoneView(browser: Browser, id: string) {
-  const context = await browser.newContext({
+  const context = await newContext(browser, {
     hasTouch: true,
     isMobile: true,
     viewport: { width: 390, height: 844 },
@@ -438,7 +440,7 @@ async function phoneView(browser: Browser, id: string) {
 test("a phone copies a line its shell wrapped as one line, from output it saw and from a snapshot", async ({
   browser,
 }) => {
-  const context = await browser.newContext({
+  const context = await newContext(browser, {
     hasTouch: true,
     isMobile: true,
     viewport: { width: 390, height: 844 },
@@ -666,7 +668,7 @@ const rows = (text: string) =>
 
 /** The terminal's screen as its holder has it. */
 async function held(page: Page, id: string): Promise<string> {
-  const response = await page.request.get(`/v1/terminals/${id}/screen`);
+  const response = await get(page, `/v1/terminals/${id}/screen`);
   return rows(String(Reflect.get(Object(await response.json()), "text")));
 }
 

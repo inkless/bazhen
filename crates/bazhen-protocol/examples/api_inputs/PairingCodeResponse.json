@@ -2,7 +2,7 @@
   {
     "name": "example 1",
     "wire": {
-      "code": "ABCD2345",
+      "code": "ABCDE23456",
       "expiresAt": "2026-11-16T12:00:00.000Z",
       "origins": []
     }
@@ -10,7 +10,7 @@
   {
     "name": "example 2",
     "wire": {
-      "code": "ABCD2345",
+      "code": "ABCDE23456",
       "expiresAt": "2026-11-16T12:00:00.000Z",
       "origins": ["https://box.ts.net"]
     }
@@ -18,7 +18,7 @@
   {
     "name": "example 1, with a field no version defines in each of its objects",
     "wire": {
-      "code": "ABCD2345",
+      "code": "ABCDE23456",
       "expiresAt": "2026-11-16T12:00:00.000Z",
       "origins": [],
       "fieldFromANewerDaemon": {
@@ -29,7 +29,7 @@
   {
     "name": "example 2, with a field no version defines in each of its objects",
     "wire": {
-      "code": "ABCD2345",
+      "code": "ABCDE23456",
       "expiresAt": "2026-11-16T12:00:00.000Z",
       "origins": ["https://box.ts.net"],
       "fieldFromANewerDaemon": {

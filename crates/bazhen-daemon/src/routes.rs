@@ -31,7 +31,7 @@ use crate::accept::Held;
 use crate::agent_routes;
 use crate::callers;
 use crate::events::{self, Streaming};
-use crate::guard::{self, Allowlists, Arrival, Refusal};
+use crate::guard::{self, Allowlists, Arrival, Refusal, Wants};
 use crate::heartbeat::{HEARTBEAT, Heartbeat};
 use crate::in_force::Live;
 use crate::keys::Keys;
@@ -556,11 +556,9 @@ async fn stream(
     };
     // A device's stream is held, to close when the device is revoked or lapses.
     let device = match viewer {
-        Some(Extension(Viewer::Device { id, required, .. })) => Some(shared.pairing.holds.hold(
-            id.as_str(),
-            shared.stop.token(),
-            required,
-        )),
+        Some(Extension(Viewer::Device { id, .. })) => {
+            Some(shared.pairing.holds.hold(id.as_str(), shared.stop.token()))
+        }
         _ => None,
     };
     let how = Streaming {
@@ -571,6 +569,7 @@ async fn stream(
         presence: shared.presence,
     };
     upgrade
+        .protocols([paired::SUBPROTOCOL])
         .max_message_size(EVENT_FRAME_MAX_BYTES)
         .max_frame_size(EVENT_FRAME_MAX_BYTES)
         .on_upgrade(move |socket| async move {
@@ -753,12 +752,15 @@ fn core_routes(on: On) -> Listed {
         // A new device takes a code made at this machine: over HTTP, a paired one could let in
         // another.
         .socket_only("/pairing/codes", post(paired::issue))
-        // The desktop app has a pairing of its own because it can ask here, where no page can.
-        .socket_only("/pairing/desktop", post(paired::pair_desktop))
+        // The desktop app needs no key because it can ask here, where no page can.
+        .socket_only("/pass/desktop", post(paired::desktop_pass))
         .both("/devices", get(paired::list))
         .both("/devices/{id}/revoke", post(paired::revoke))
         // How a browser pairs. A caller on the socket is the owner already.
         .http_only("/pairing", post(paired::pair))
+        // How a paired one proves itself, for the same reason.
+        .http_only("/pass/challenge", post(paired::challenge))
+        .http_only("/pass", post(paired::pass))
         // A program is confirmed on the paired device that showed its text, which only HTTP has.
         .http_only("/programs/{name}/offer", get(program_routes::offer))
         .http_only("/programs/{name}/confirm", post(program_routes::confirm))
@@ -941,19 +943,28 @@ fn is_safe(method: &Method) -> bool {
 }
 
 /// The Host and Origin allowlists: 421 for a Host the daemon isn't, 403 for an action from an
-/// origin it doesn't admit. A refused upgrade is told the status alone.
+/// origin it doesn't admit, 401 for one that must prove itself. A refused upgrade is told the status alone.
 async fn guarded(State(gate): State<Arc<Gate>>, request: Request, next: Next) -> Response {
     let headers = request.headers();
     let host = header(headers, "host");
     let origin = header(headers, "origin");
     let upgrade = upgrading(headers);
     let acting = !is_safe(request.method()) || upgrade;
+    let path = request.uri().path();
+    let wants = if path != "/v1" && !path.starts_with("/v1/") {
+        Wants::Page
+    } else if paired::proves_itself(&request) {
+        Wants::Proven
+    } else {
+        Wants::Api
+    };
     let Some(refusal) = guard::refusal(
         &gate.allow,
         Arrival {
             host: host.as_deref(),
             origin: origin.as_deref(),
             acting,
+            wants,
         },
     ) else {
         return next.run(request).await;
@@ -965,6 +976,11 @@ async fn guarded(State(gate): State<Arc<Gate>>, request: Request, next: Next) ->
             host,
         ),
         Refusal::OriginNotAllowed => (StatusCode::FORBIDDEN, ErrorCode::OriginNotAllowed, origin),
+        Refusal::Unpaired => (
+            StatusCode::UNAUTHORIZED,
+            ErrorCode::Unpaired,
+            Some(paired::UNPAIRED.to_owned()),
+        ),
     };
     if upgrade {
         return refuse_upgrade(status);
@@ -2006,7 +2022,7 @@ mod tests {
             reaching(Reach::SocketOnly),
             [
                 "/pairing/codes",
-                "/pairing/desktop",
+                "/pass/desktop",
                 "/hooks",
                 "/hooks/ack",
                 "/shells/{id}/report",
@@ -2022,6 +2038,8 @@ mod tests {
             reaching(Reach::HttpOnly),
             [
                 "/pairing",
+                "/pass/challenge",
+                "/pass",
                 "/programs/{name}/offer",
                 "/programs/{name}/confirm",
                 "/programs/{name}/stop",
@@ -2360,7 +2378,7 @@ mod tests {
         );
     }
 
-    /// Where pairing is required, an upgrade with no device's cookie is told 401 alone, and the
+    /// Where pairing is required, an upgrade with no device's pass is told 401 alone, and the
     /// same request that doesn't upgrade is still told to pair.
     #[test]
     fn refuses_an_unpaired_upgrade_with_401_alone_and_tells_a_request_to_pair() {
@@ -2434,11 +2452,11 @@ mod tests {
                 send(http(false), request("GET", "/v1/health", &evil)).0,
                 send(http(true), request("GET", "/v1/health", &evil)).0,
             ],
-            [200, 403]
+            [200, 401]
         );
     }
 
-    /// Wherever pairing is required, an API request with no device's cookie is refused, but the
+    /// Wherever pairing is required, an API request with no device's pass is refused, but the
     /// one that pairs a device, which the gate lets by to be read.
     #[test]
     fn where_pairing_is_required_refuses_every_api_request_but_pairing_as_unpaired() {

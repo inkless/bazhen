@@ -3,6 +3,7 @@ import { startDaemon, stopDaemon } from "./daemon-process.ts";
 import { appOrigin, closableAgents, closeAgents, restartableDaemon } from "./daemons.ts";
 import { workDir } from "./env.ts";
 import { expect, test } from "./page.ts";
+import { passOf } from "./pairing.ts";
 import { pair, thenStopped } from "./restartable.ts";
 
 /** A config.toml whose launcher `gateway` runs `command`, which ends as Claude Code. */
@@ -18,9 +19,6 @@ async function startThroughGateway(page: Page) {
   return dialog;
 }
 
-// Cookies aren't kept apart by port, so the run's own pairing would be sent to this daemon too.
-test.use({ storageState: { cookies: [], origins: [] } });
-
 test("a launcher whose command has changed runs only once the page has shown the new one", async ({
   page,
 }) => {
@@ -28,7 +26,7 @@ test("a launcher whose command has changed runs only once the page has shown the
   const daemon = restartableDaemon();
   startDaemon({ ...daemon, config: gateway("env", "claude") });
   await thenStopped(daemon, async () => {
-    await pair(page, daemon);
+    const key = await pair(page, daemon);
     const needsYou = `${appOrigin(daemon)}/needs-you`;
     await page.goto(needsYou);
     const first = await startThroughGateway(page);
@@ -37,7 +35,7 @@ test("a launcher whose command has changed runs only once the page has shown the
     await expect(page).toHaveURL(/\/agents\/agent_[0-9a-f]+$/, { timeout: 30_000 });
     const started = page.url();
     const launchers = `${appOrigin(daemon)}/v1/launchers`;
-    const shown = await (await page.request.get(launchers)).text();
+    const shown = await (await page.request.get(launchers, { headers: await passOf(key) })).text();
     expect(shown).toContain('"started":"yes"');
 
     stopDaemon(daemon);

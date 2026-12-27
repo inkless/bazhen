@@ -1,3 +1,4 @@
+import type { Unpaired } from "../client/pass.ts";
 import {
   type GoneReason,
   PairResponse,
@@ -22,12 +23,13 @@ import { createShellTries } from "./shell-tries.ts";
 import { createThemeChoice } from "./theme.ts";
 import { createViewStores } from "./views.ts";
 
-/** What a fake client was asked: a view opened or closed, a path read, an action posted, or a pairing. */
+/** What a fake client was asked: a view opened or closed, a path read, an action posted, a ticket, or a pairing. */
 export type Sent =
   | ({ type: "open" } & ViewRequest)
   | { type: "close"; sub: number }
   | { type: "get" | "file"; path: string }
   | { type: "act"; path: string; body: object; key: string }
+  | { type: "ticket"; address: string; elsewhere: boolean }
   | { type: "pair"; body: object };
 
 /** What a fake client answers a view's open with: its body, or why it's gone. */
@@ -72,7 +74,7 @@ export function fakeStores(
   const frames = new Set<(frame: ViewFrame) => void>();
   const ups = new Set<() => void>();
   const downs = new Set<() => void>();
-  const unpaireds = new Set<() => void>();
+  const unpaireds = new Set<(why: Unpaired) => void>();
   const paireds = new Set<() => void>();
   const builds = new Set<(another: boolean) => void>();
   const serveds = new Set<(address: string) => void>();
@@ -97,6 +99,10 @@ export function fakeStores(
       return Promise.resolve()
         .then(() => reply(path))
         .then((made) => schema.parse(made));
+    },
+    ticket: (address, elsewhere) => {
+      sent.push({ type: "ticket", address, elsewhere });
+      return Promise.resolve(elsewhere ? "a-ticket" : null);
     },
     pair: async (body) => {
       sent.push({ type: "pair", body });
@@ -216,7 +222,9 @@ export function fakeStores(
     /** The socket drops, as the client tells. */
     down: say(downs),
     /** The daemon refuses this browser, as the client tells. */
-    unpair: say(unpaireds),
+    unpair: (why: Unpaired = "new") => {
+      for (const listener of unpaireds) listener(why);
+    },
     /** This browser was just paired, as the client tells. */
     pair: say(paireds),
     /** The daemon's health answers, from `another` build than the page's or its own, as the client tells. */

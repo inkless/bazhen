@@ -200,11 +200,9 @@ pub(crate) async fn stream(
     let seen_on = seen_on(viewer.as_ref());
     // A device's view is held, to close when the device is revoked or lapses.
     let device = match viewer {
-        Some(paired::Viewer::Device { id, required, .. }) => Some(shared.pairing.holds.hold(
-            id.as_str(),
-            shared.stop.token(),
-            required,
-        )),
+        Some(paired::Viewer::Device { id, .. }) => {
+            Some(shared.pairing.holds.hold(id.as_str(), shared.stop.token()))
+        }
         _ => None,
     };
     let how = How {
@@ -214,6 +212,7 @@ pub(crate) async fn stream(
         heartbeat: shared.heartbeat,
     };
     upgrade
+        .protocols([crate::paired::SUBPROTOCOL])
         .max_message_size(STREAM_FRAME_MAX_BYTES)
         .max_frame_size(STREAM_FRAME_MAX_BYTES)
         .on_upgrade(move |socket| async move {
@@ -1154,8 +1153,6 @@ mod tests {
         let phone = paired::Viewer::Device {
             id: bazhen_protocol::ids::DeviceId::mint(1, [1; 16]),
             name: "Phone".to_owned(),
-            required: true,
-            forwarded: false,
         };
         assert_eq!(
             [Some(&phone), Some(&paired::Viewer::OwnerLoopback), None].map(seen_on),
@@ -1435,7 +1432,7 @@ mod tests {
             let served = Served::running();
             let holds = crate::devices::Holds::default();
             let stop = CancellationToken::new();
-            let hold = holds.hold("dev_1", &stop, true);
+            let hold = holds.hold("dev_1", &stop);
             let mut client = served.open(
                 terminal().as_str(),
                 How {
@@ -1465,7 +1462,7 @@ mod tests {
             let served = Served::running();
             let holds = crate::devices::Holds::default();
             let stop = CancellationToken::new();
-            let hold = holds.hold("dev_1", &stop, true);
+            let hold = holds.hold("dev_1", &stop);
             let mut client = served.open(
                 terminal().as_str(),
                 How {
@@ -1529,7 +1526,7 @@ mod tests {
             let served = Served::running();
             let holds = crate::devices::Holds::default();
             let stop = CancellationToken::new();
-            let hold = holds.hold("dev_1", &stop, true);
+            let hold = holds.hold("dev_1", &stop);
             let how = How {
                 device: Some(hold.cut().clone()),
                 seen_on: "phone".to_owned(),
@@ -1557,7 +1554,7 @@ mod tests {
             let served = Served::running();
             let holds = crate::devices::Holds::default();
             let stop = CancellationToken::new();
-            let hold = holds.hold("dev_1", &stop, true);
+            let hold = holds.hold("dev_1", &stop);
             let how = How {
                 device: Some(hold.cut().clone()),
                 seen_on: "phone".to_owned(),
@@ -1646,7 +1643,7 @@ mod tests {
                 .fake
                 .print("a screen the revoked device must not see\r\n");
             let holds = crate::devices::Holds::default();
-            let hold = holds.hold("dev_1", &CancellationToken::new(), true);
+            let hold = holds.hold("dev_1", &CancellationToken::new());
             let how = How {
                 device: Some(hold.cut().clone()),
                 seen_on: "phone".to_owned(),
@@ -1995,7 +1992,7 @@ mod tests {
         runtime().block_on(async {
             let holds = crate::devices::Holds::default();
             let stop = CancellationToken::new();
-            let hold = holds.hold("dev_1", &stop, true);
+            let hold = holds.hold("dev_1", &stop);
             let (ours, mine) = own_queue();
             let (outbox, inbox) = view::queue(MOST_UNSENT);
             outbox.send(b"one".to_vec()).unwrap();
@@ -2019,7 +2016,7 @@ mod tests {
     fn sends_a_revoked_device_s_view_nothing_queued_for_it_but_the_route_s_close() {
         runtime().block_on(async {
             let holds = crate::devices::Holds::default();
-            let hold = holds.hold("dev_1", &CancellationToken::new(), true);
+            let hold = holds.hold("dev_1", &CancellationToken::new());
             let (ours, mine) = own_queue();
             let (outbox, inbox) = view::queue(MOST_UNSENT);
             let writing =
@@ -2214,7 +2211,7 @@ mod tests {
     #[test]
     fn hears_nothing_more_from_a_revoked_device_s_view_it_can_t_send_to() {
         let holds = crate::devices::Holds::default();
-        let hold = holds.hold("dev_1", &CancellationToken::new(), true);
+        let hold = holds.hold("dev_1", &CancellationToken::new());
         let how = How {
             device: Some(hold.cut().clone()),
             ..quiet()

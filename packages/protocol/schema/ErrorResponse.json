@@ -39,6 +39,7 @@
         "host_not_allowed",
         "forbidden",
         "unpaired",
+        "pass_expired",
         "pairing_failed",
         "rate_limited",
         "terminal_limit",

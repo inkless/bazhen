@@ -1,5 +1,6 @@
 import type { NeedRow } from "@bazhen/protocol/web";
 import { describe, expect, it } from "vitest";
+import type { Unpaired } from "../client/pass.ts";
 import { DISMISSED_MS, type Drafts, createDrafts } from "./drafts.ts";
 
 const asked = (id: string): NeedRow => ({
@@ -30,7 +31,7 @@ const b = asked("b");
 
 /** The drafts over a client that `unpair` has refused, with what they left for later. */
 function made() {
-  const refused: (() => void)[] = [];
+  const refused: ((why: Unpaired) => void)[] = [];
   const waits: { run: () => void; ms: number }[] = [];
   const drafts = createDrafts(
     {
@@ -44,7 +45,7 @@ function made() {
   return {
     drafts,
     waits,
-    unpair: () => refused.forEach((listener) => listener()),
+    unpair: (why: Unpaired = "removed") => refused.forEach((listener) => listener(why)),
     /** The oldest wait ends. */
     pass: () => waits.shift()?.run(),
   };
@@ -135,6 +136,13 @@ describe("createDrafts", () => {
     drafts.enter(b);
     unpair();
     expect([drafts.of("a"), drafts.of("b"), drafts.held()]).toEqual([undefined, undefined, []]);
+  });
+
+  it.each(["new", "here"] as const)("keeps every word of a browser that pairs again: %s", (why) => {
+    const { drafts, unpair } = made();
+    drafts.write(a, "main");
+    unpair(why);
+    expect(drafts.of("a")?.text).toBe("main");
   });
 
   it("frees a dismissed item's words after a while, unless its box has shown again", () => {

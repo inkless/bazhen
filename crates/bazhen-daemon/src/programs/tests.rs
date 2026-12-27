@@ -142,10 +142,9 @@ impl Fixture {
 async fn paired(store: &Writer, name: &str) -> DeviceId {
     let device = bazhen_store::NewDevice {
         name: name.to_owned(),
-        token_hash: name.to_owned(),
-        secure: true,
+        public_key: crate::testing::a_key(),
         origin: "https://h".to_owned(),
-        forwarded: false,
+        here: false,
     };
     store
         .run(move |store| store.pair_device(&device).unwrap().device_id)

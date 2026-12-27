@@ -76,10 +76,9 @@ fn paired(store: &mut Store) -> (DeviceId, String) {
     let device = store
         .pair_device(&NewDevice {
             name: "Phone".to_owned(),
-            token_hash: "a".repeat(64),
-            secure: true,
+            public_key: [7; 65],
             origin: "http://127.0.0.1:7900".to_owned(),
-            forwarded: false,
+            here: false,
         })
         .unwrap()
         .device_id;

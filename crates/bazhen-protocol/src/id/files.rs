@@ -271,6 +271,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/CapturedEnv.json"),
     ),
     (
+        "ChallengeResponse.json",
+        include_str!("../../../../packages/protocol/schema/ChallengeResponse.json"),
+    ),
+    (
         "ChangeProjectFolderRequest.json",
         include_str!("../../../../packages/protocol/schema/ChangeProjectFolderRequest.json"),
     ),
@@ -501,6 +505,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
     (
         "FileChange.json",
         include_str!("../../../../packages/protocol/schema/FileChange.json"),
+    ),
+    (
+        "FileTicketResponse.json",
+        include_str!("../../../../packages/protocol/schema/FileTicketResponse.json"),
     ),
     (
         "FilledIn.json",
@@ -1065,6 +1073,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
     (
         "PartOf.json",
         include_str!("../../../../packages/protocol/schema/PartOf.json"),
+    ),
+    (
+        "PassResponse.json",
+        include_str!("../../../../packages/protocol/schema/PassResponse.json"),
     ),
     (
         "PastSession.json",

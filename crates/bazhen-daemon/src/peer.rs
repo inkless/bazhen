@@ -718,7 +718,7 @@ impl Peers {
                 Arc::new(tcp::Proc),
                 rustix::process::geteuid().as_raw(),
                 bazhen_peer::of_pid,
-                Some(Arc::new(bazhen_peer::candidate_of)),
+                None,
             )),
             #[cfg(target_os = "macos")]
             tcp: Arc::new(Tcp::new(
@@ -840,7 +840,7 @@ impl Peers {
                     }
                     Ok(Found::Held(peers)) => return PeerRead::Held(peers),
                     Ok(Found::Unheld(peers)) => return PeerRead::Unheld(peers),
-                    Err(Missed { why, again: false }) => return unread(&why),
+                    Err(Missed { why, again: false }) => return unseen(&why),
                     Err(Missed { why, again: true }) => raced = Some(unread(&why)),
                 }
                 tokio::time::sleep(pause).await;
@@ -853,6 +853,18 @@ impl Peers {
         };
         let read = tokio::time::timeout(self.deadline, reading).await;
         read.unwrap_or_else(|_| raced.unwrap_or(PeerRead::Late))
+    }
+}
+
+/// What a TCP caller refused for `why` reads as: held by nobody that was seen, as a tunnel's or a
+/// proxy's end is, where its socket is another user's, or no process that can be read holds it, or,
+/// as on macOS, none is found at all.
+fn unseen(why: &Refused) -> PeerRead {
+    match why {
+        Refused::NoEnd | Refused::NoReadableHolder { .. } | Refused::Foreign { .. } => {
+            PeerRead::Unheld(Vec::new())
+        }
+        why => unread(why),
     }
 }
 
@@ -2732,7 +2744,7 @@ mod tests {
             }),
             [
                 HttpCallers::Unidentified {
-                    why: "no socket on this host is the caller's end of the connection".to_owned()
+                    why: "no process holding its own call's socket can be read".to_owned()
                 },
                 HttpCallers::Identified,
             ]
@@ -2825,11 +2837,10 @@ mod tests {
         );
     }
 
-    /// Where no candidate is read, as on macOS, a caller whose socket no readable process holds
-    /// is refused, however many may hold it unseen: never read as unheld, which a forwarded
-    /// device's request is let through as.
+    /// Where no candidate is read, a caller whose socket no readable process holds is held by
+    /// nobody that was seen, however many may hold it unseen: as a tunnel's end is.
     #[test]
-    fn refuses_a_tcp_caller_no_readable_process_holds_where_no_candidate_is_read() {
+    fn reads_a_tcp_caller_no_readable_process_holds_as_held_by_nobody_where_no_candidate_is_read() {
         let (unread, _) = readers(Arc::new(View::of(1).unheld(vec![vec![960]], vec![])), None);
         let (read, _) = tcp_readers(View::of(1).unheld(vec![vec![960]], vec![]));
         let [unread, read] = runtime().block_on(async {
@@ -2841,7 +2852,7 @@ mod tests {
         assert_eq!(
             [unread, read],
             [
-                PeerRead::Unread(Refused::NoReadableHolder { unreadable: 1 }.to_string()),
+                PeerRead::Unheld(vec![]),
                 PeerRead::Unheld(vec![chain(960, 960, &[1])]),
             ]
         );
@@ -2945,11 +2956,7 @@ mod tests {
                     }
                     .of(&id(AGENT))
                 ))),
-                Ok(Reading::Refused(
-                    "the caller's process can't be read for sure: no process holding the \
-                     caller's socket can be read (0 of this user's processes can't be)"
-                        .to_owned()
-                )),
+                Ok(Reading::Unheld),
             ]
         );
         assert_eq!(

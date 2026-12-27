@@ -6,10 +6,10 @@ use serde_json::{Value, json};
 
 use crate::support::{Daemon, Reply, Res};
 
-/// What `POST /v1/config/reload` answers the browser that sends `cookies`.
-fn reload(daemon: &Daemon, cookies: &[(&str, &str)]) -> Res<Reply> {
+/// What `POST /v1/config/reload` answers the browser that sends `shows`.
+fn reload(daemon: &Daemon, shows: &[(&str, &str)]) -> Res<Reply> {
     let url = daemon.url();
-    let headers = [&[("Origin", url.as_str())], cookies].concat();
+    let headers = [&[("Origin", url.as_str())], shows].concat();
     daemon.browser("POST", "/v1/config/reload", &headers, Some(&json!({})))
 }
 
@@ -36,7 +36,7 @@ fn a_paired_phone_alone_reloads_the_file_which_counts_only_once_it_has_no_mistak
     };
     let good = "[agents]\nstart_deadline_seconds = 90\n[programs.one]\nfile = \"~/one.sh\"\n";
     daemon.write_config(good)?;
-    let phones = ("cookie", phone.as_str());
+    let phones = ("authorization", phone.as_str());
     let refused = [
         daemon
             .call("POST", "/v1/config/reload", Some(&json!({})))?

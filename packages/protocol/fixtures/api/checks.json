@@ -5,7 +5,7 @@
     "agentNameMax": 40,
     "streamFrameMaxBytes": 1048576,
     "pairingAlphabet": "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567",
-    "pairingCodeLength": 8,
+    "pairingCodeLength": 10,
     "deviceNameMax": 64,
     "hookProtocolVersion": "1.0",
     "hookReplyType": "application/vnd.bazhen.hook-reply",

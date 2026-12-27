@@ -1294,6 +1294,7 @@ mod tests {
                     host: Some("127.0.0.1:7900"),
                     origin: Some(origin),
                     acting: true,
+                    wants: guard::Wants::Api,
                 },
             )
         };
