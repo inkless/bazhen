@@ -30,7 +30,13 @@ const standing = ({ busy, rows }: Found, now: readonly ShellRow[]) =>
   );
 
 /** What is asked of the agent, by the name its button has, under a key a try again repeats. */
-type Command = { label: string; key: string; run: (key: string) => Promise<void> };
+type Command = {
+  label: string;
+  key: string;
+  run: (key: string) => Promise<void>;
+  /** It would be refused if it stops something, which the person wasn't asked about. */
+  isUnasked: boolean;
+};
 
 /**
  * Commands one agent, once at a time: `pending` lasts until the agent has moved, as a second press
@@ -39,6 +45,8 @@ type Command = { label: string; key: string; run: (key: string) => Promise<void>
  * refused for programs the person wasn't shown has no try again, as it would be refused again:
  * `found` has them, for the next close to show and confirm. Neither has a start refused as its
  * launcher wasn't as the person saw it: `onLauncherChanged` is told, to read it and show it again.
+ * A restart refused as the agent went to work since is no failure while the panel stands:
+ * `restartRefused` has it asked there.
  */
 export function useAgentCommands(
   agent: Commanded,
@@ -51,12 +59,21 @@ export function useAgentCommands(
   const [sent, setSent] = useState<{ from: string; state: "flying" | "landed" } | null>(null);
   const [unconfirmed, setUnconfirmed] = useState<number | null>(null);
   const [found, setFound] = useState<Found | null>(null);
+  const [refused, setRefused] = useState<string | null>(null);
+  const isShown = useRef(false);
   const flying = useRef(false);
   const said = useRef<string | null>(null);
   const latest = useRef({ agent, shells, onLauncherChanged });
   useEffect(() => {
     latest.current = { agent, shells, onLauncherChanged };
   }, [agent, shells, onLauncherChanged]);
+
+  useEffect(() => {
+    isShown.current = true;
+    return () => {
+      isShown.current = false;
+    };
+  }, []);
 
   const begin = useCallback(
     function start(command: Command) {
@@ -104,6 +121,17 @@ export function useAgentCommands(
             });
             return;
           }
+          if (code === "busy" && command.isUnasked) {
+            if (isShown.current && placeOf(latest.current.agent) === from) {
+              setRefused(from);
+              return;
+            }
+            said.current = show(failed, {
+              failure: true,
+              detail: "It is at work, or may be. Restart it again to stop what it is doing.",
+            });
+            return;
+          }
           said.current = show(failed, {
             failure: true,
             detail: failureOf(error),
@@ -115,19 +143,31 @@ export function useAgentCommands(
     [show, close],
   );
 
-  const command = (label: string, run: (seen: SeenAgent, key: string) => Promise<void>) => {
+  const command = (
+    label: string,
+    run: (seen: SeenAgent, key: string) => Promise<void>,
+    isUnasked = false,
+  ) => {
     const { id, generation } = agent;
     if (generation === null) return;
-    begin({ label, key: actions.newKey(), run: (key) => run({ id, generation }, key) });
+    begin({ label, key: actions.newKey(), run: (key) => run({ id, generation }, key), isUnasked });
   };
 
   return {
     pending: sent !== null && (sent.state === "flying" || sent.from === placeOf(agent)),
     closeUnconfirmed: unconfirmed !== null && unconfirmed === agent.generation,
     found: found !== null && found.generation === agent.generation ? standing(found, shells) : [],
+    restartRefused: refused === placeOf(agent),
     onRename: (name: string) => rename(agent.id, agentLabel(agent, false), name),
     onRespawn: (launcher: SeenLauncher) =>
       command("Respawn", (seen, key) => actions.respawn(seen, launcher, key)),
+    onRestart: (launcher: SeenLauncher, confirmed: boolean) =>
+      command(
+        "Restart",
+        (seen, key) => actions.restart(seen, launcher, confirmed, key),
+        !confirmed,
+      ),
+    onRestartAnswered: () => setRefused(null),
     onRelaunch: (launcher: SeenLauncher, fresh: boolean) =>
       command("Relaunch", (seen, key) => actions.relaunch(seen, launcher, fresh, key)),
     onClose: (request: CloseRequest) =>

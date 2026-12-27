@@ -164,6 +164,24 @@ test("an agent whose process ended is respawned from its page, onto a fresh term
   await expect.poll(() => screen(page), { timeout: 20_000 }).toContain("Claude Code");
 });
 
+test("a running agent at work is restarted from its page once that is confirmed", async ({
+  page,
+}) => {
+  const agentId = await launch(page, uniqueName("restart"));
+  // The hook that gives it a conversation to resume starts a turn that never ends.
+  await giveAgentTranscript(agentId);
+  await page.goto(appPage(`/agents/${agentId}`));
+  const details = page.getByRole("complementary", { name: "Details" });
+  await details.getByRole("button", { name: "Restart…" }).click();
+  const confirm = page.getByRole("alertdialog", { name: /^Restart .*\?$/ });
+  await expect(confirm).toContainText("It is at work. What it is doing stops");
+  expect(await generationOf(page, agentId)).toBe(0);
+  const answer = page.waitForResponse((r) => r.url().endsWith(`/v1/agents/${agentId}/restart`));
+  await confirm.getByRole("button", { name: "Restart" }).click();
+  expect((await answer).status()).toBe(200);
+  await expect.poll(() => generationOf(page, agentId), { timeout: 20_000 }).toBe(1);
+});
+
 /** A folder of its own for a project, its name `name` and then what no other test's has. */
 function projectDir(name: string): string {
   const dir = join(workDir(), uniqueName(name));

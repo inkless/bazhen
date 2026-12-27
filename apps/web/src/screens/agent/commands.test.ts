@@ -105,6 +105,44 @@ describe("useAgentCommands", () => {
     ]).toEqual([1, true, false]);
   });
 
+  it("has a restart refused as the agent went to work since asked, not said, until that is answered", async () => {
+    const { last, posts } = commanding(() => refused("busy", "agent_1 is at work"));
+    const seen: boolean[] = [last().restartRefused];
+    await act(async () => last().onRestart("d1", false));
+    seen.push(last().restartRefused);
+    const said = toasts();
+    await act(async () => {
+      last().onRestart("d1", true);
+      last().onRestartAnswered();
+    });
+    seen.push(last().restartRefused);
+    expect([seen, said, posts().map(({ body }) => body)]).toEqual([
+      [false, true, false],
+      [],
+      [
+        { generation: 3, launcherDigest: "d1" },
+        { generation: 3, launcherDigest: "d1", confirmBusy: true },
+      ],
+    ]);
+  });
+
+  it.each([
+    ["put away", (on: ReturnType<typeof commanding>) => on.render(null)],
+    ["started again", (on: ReturnType<typeof commanding>) => on.show({ generation: 4 })],
+  ])("says that refusal in a toast, with no try again, once its panel is %s", async (_, leave) => {
+    const reply = Promise.withResolvers<unknown>();
+    const on = commanding(() => reply.promise);
+    await act(async () => on.last().onRestart("d1", false));
+    leave(on);
+    await act(async () =>
+      reply.reject(Object.assign(new Error("at work"), { problem: { code: "busy" } })),
+    );
+    expect([
+      toasts().map((said) => [said.includes("Restart it again"), said.includes("Try again")]),
+      on.last().restartRefused,
+    ]).toEqual([[[true, false]], false]);
+  });
+
   it("still says a refusal that comes once the panel is put away", async () => {
     const reply = Promise.withResolvers<unknown>();
     const { render, last } = commanding(() => reply.promise);

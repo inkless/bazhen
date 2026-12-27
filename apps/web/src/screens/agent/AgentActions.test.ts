@@ -94,6 +94,28 @@ describe("AgentActions", () => {
     ]);
   });
 
+  it("says what a restart through a changed launcher runs, by the button or in its dialog", () => {
+    const said = (["idle", "working"] as const).map((activity) => {
+      const { box } = draw(
+        AgentActions,
+        agentDetails({
+          commands: ["restart"],
+          activity,
+          launcher: listedLauncher({ started: "changed" }),
+        }),
+      );
+      const beside = box.querySelector(".agent-actions p")?.textContent;
+      press("Restart…");
+      const inDialog = document.querySelector("[role=alertdialog]")?.textContent;
+      clear();
+      return [beside, inDialog?.includes(changed("Restart"))];
+    });
+    expect(said).toEqual([
+      [changed("Restart"), undefined],
+      [undefined, true],
+    ]);
+  });
+
   it("offers a force close only once a close couldn't be confirmed", () => {
     const { again } = draw(AgentActions, agentDetails());
     const seen = [forceOffered()];
