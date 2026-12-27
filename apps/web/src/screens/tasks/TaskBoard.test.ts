@@ -307,6 +307,46 @@ describe("TaskBoard", () => {
     ]);
   });
 
+  it("says in words what a task nobody works on is part of, even under its parent", () => {
+    const under = { parentTaskId: "free", parentShortId: "LK-1" };
+    const { element, texts } = board({
+      isAll: true,
+      tasks: {
+        available: [
+          availableTask("free", { shortId: "LK-1" }),
+          availableTask("next", under),
+          availableTask("nameless", { parentTaskId: "next" }),
+        ],
+        putOff: [availableTask("later", under)],
+        finished: [
+          finishedTask("over", under),
+          finishedTask("not", { ...under, outcome: "cancelled" }),
+        ],
+      },
+      project: "lark",
+    });
+    const labels = [...element.querySelectorAll(TITLE)].map((a) => a.getAttribute("aria-label"));
+    expect([texts(".task-row-under"), labels, element.querySelectorAll("ul ul").length]).toEqual([
+      [
+        "ready to start",
+        "Part of LK-1 · ready to start",
+        "Part of Task next · ready to start",
+        "Part of LK-1 · done 2h ago",
+        "Part of LK-1",
+        "Part of LK-1 · cancelled 2h ago",
+      ],
+      [
+        "LK-1 Task free",
+        "Task next, part of LK-1",
+        "Task nameless, part of Task next",
+        "Task over, part of LK-1",
+        "Task later, part of LK-1",
+        "Task not, part of LK-1",
+      ],
+      0,
+    ]);
+  });
+
   it("keeps focus on a task as it moves to another group, and in the pane once it has gone", () => {
     const { element, render } = board(two);
     element.querySelector<HTMLElement>('a[href="/tasks/lark"]')?.focus();

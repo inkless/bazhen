@@ -48,6 +48,10 @@ export type RowGroup = {
 /** How many levels of subtasks are set in, each with lines from its parent, as `tasks.css` draws them. */
 const LEVELS_LINED = 3;
 
+/** The task that `row` says it is a subtask of. */
+const parentOf = ({ parentTaskId: id, parentShortId }: ListedTask["task"]): BoardRow["parent"] =>
+  id === undefined ? undefined : { id, shortId: parentShortId ?? null };
+
 /** What holds a task when no listed agent does. The fleet may be unread, or lack the agent. */
 function unnamed(count: number, fleetRead: boolean): string {
   if (!fleetRead) return count === 1 ? "An agent" : `${count} agents`;
@@ -61,9 +65,8 @@ function heldRow(
 ): BoardRow {
   const labels = task.holders.flatMap(({ agentId }) => agents.get(agentId)?.label ?? []);
   const { id, shortId, title, project, holderCount, heldSince } = task;
-  const { links, linkCount, parentTaskId, parentShortId } = task;
-  const parent =
-    parentTaskId === undefined ? undefined : { id: parentTaskId, shortId: parentShortId };
+  const { links, linkCount } = task;
+  const parent = parentOf(task);
   const rest = holderCount - labels.length;
   const listed = (names: readonly string[]) =>
     names.length === 0
@@ -99,6 +102,7 @@ const freeRow = (task: AvailableTaskRow, says: string | null): BoardRow => ({
   project: task.project,
   links: task.links,
   linkCount: task.linkCount,
+  parent: parentOf(task),
 });
 
 const finishedRow = (task: FinishedTaskRow): BoardRow => ({
@@ -112,6 +116,7 @@ const finishedRow = (task: FinishedTaskRow): BoardRow => ({
   project: task.project,
   links: task.links,
   linkCount: task.linkCount,
+  parent: parentOf(task),
 });
 
 /** The rows of `tasks`. `agents` is undefined while the fleet can't be read. */
@@ -128,11 +133,14 @@ export function rowsOf(
   });
 }
 
-/** `rows` with each subtask under its parent, where that is among them, and by itself otherwise. */
-export function groupsOf(rows: readonly BoardRow[]): readonly RowGroup[] {
+/**
+ * `rows` with each subtask under its parent, where that is among them, and by itself otherwise; each
+ * by itself where `isTree` is false.
+ */
+export function groupsOf(rows: readonly BoardRow[], isTree: boolean): readonly RowGroup[] {
   const listed = new Map(rows.map((row) => [row.id, row]));
   const byParent = Map.groupBy(rows, ({ parent }) =>
-    parent !== undefined && listed.has(parent.id) ? parent.id : null,
+    isTree && parent !== undefined && listed.has(parent.id) ? parent.id : null,
   );
   const called = ({ id, shortId }: NonNullable<BoardRow["parent"]>) =>
     shortId ?? listed.get(id)?.title ?? "another task";

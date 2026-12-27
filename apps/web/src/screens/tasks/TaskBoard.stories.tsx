@@ -1,6 +1,5 @@
 import { ErrorState } from "@bazhen/web-ui/ErrorState.tsx";
 import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
-import type { HeldTaskRow } from "@bazhen/protocol/web";
 import type { StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
 import { useMemo } from "react";
 import { NOW, ago } from "../fleet/fleet.fixture.ts";
@@ -288,7 +287,7 @@ export const Links = () => (
 export const Empty = () => <Board tasks={{}} agents={[]} />;
 
 /** `row` as a subtask of the story's task `id`. */
-const partOf = <T extends HeldTaskRow>(id: string, row: T): T => ({
+const partOf = <T extends { project: string | null }>(id: string, row: T) => ({
   ...row,
   parentTaskId: id,
   parentShortId: shortIdOf(id, row.project),
@@ -329,6 +328,46 @@ export const Subtasks = () => (
         },
         partOf("90", titled("Say which window won", heldTask("12", ["LK-203"]))),
       ],
+    }}
+    agents={AGENTS}
+  />
+);
+
+/** Subtasks nobody works on, which say what they are part of, under that task or not. */
+export const SubtasksInOtherLists = () => (
+  <Board
+    isAll
+    tasks={{
+      held: [titled("Sync works offline", heldTask("2", ["LK-202"]))],
+      available: [
+        titled("Document the sync protocol", availableTask("3", { project: "lark" })),
+        partOf("3", titled("Draw its states", availableTask("4", { project: "lark" }))),
+        partOf(
+          "2",
+          titled(
+            "Say on every device when it was last in step, and what it still waits for before it is again",
+            availableTask("5", { project: "lark" }),
+          ),
+        ),
+      ],
+      finished: [
+        partOf("2", titled("Drop the old tables", finishedTask("6", { project: "lark" }))),
+        partOf(
+          "2",
+          linked(titled("Move the sync tables", finishedTask("7", { project: "lark" })), [
+            pullChip(419, "merged", "positive"),
+          ]),
+        ),
+        titled("Bump prost to 0.13", finishedTask("8", { project: "lark" })),
+        partOf(
+          "2",
+          titled(
+            "Lock the note while it syncs",
+            finishedTask("9", { project: "lark", outcome: "cancelled" }),
+          ),
+        ),
+      ],
+      putOff: [partOf("2", titled("Try it on a train", availableTask("10", { project: "lark" })))],
     }}
     agents={AGENTS}
   />

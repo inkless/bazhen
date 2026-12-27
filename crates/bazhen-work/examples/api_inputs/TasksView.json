@@ -128,6 +128,8 @@
             "title": "Test the build",
             "createdBy": "agent_01a29b14fb5f740a94032adf71c37177",
             "createdAt": "2026-12-22T11:29:30.000Z",
+            "parentTaskId": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
+            "parentShortId": "LK-1",
             "project": "lark",
             "waitsOn": [
               {
@@ -214,6 +216,8 @@
             "title": "Rename the build",
             "createdBy": "agent_01a29b14fb5f740a94032adf71c37177",
             "createdAt": "2026-12-22T11:29:31.000Z",
+            "parentTaskId": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
+            "parentShortId": "LK-1",
             "project": null,
             "waitsOn": [
               {
@@ -276,6 +280,8 @@
             "title": "Bump the version",
             "outcome": "done",
             "finishedAt": "2026-12-22T11:40:00.000Z",
+            "parentTaskId": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
+            "parentShortId": "LK-1",
             "project": "lark",
             "links": [
               {
@@ -308,6 +314,7 @@
             "title": "Try the other way",
             "outcome": "cancelled",
             "finishedAt": "2026-12-22T11:30:00.000Z",
+            "parentTaskId": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
             "project": null,
             "links": [
               {
@@ -492,6 +499,8 @@
             "title": "Test the build",
             "createdBy": "agent_01a29b14fb5f740a94032adf71c37177",
             "createdAt": "2026-12-22T11:29:30.000Z",
+            "parentTaskId": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
+            "parentShortId": "LK-1",
             "project": "lark",
             "waitsOn": [
               {
@@ -626,6 +635,8 @@
             "title": "Rename the build",
             "createdBy": "agent_01a29b14fb5f740a94032adf71c37177",
             "createdAt": "2026-12-22T11:29:31.000Z",
+            "parentTaskId": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
+            "parentShortId": "LK-1",
             "project": null,
             "waitsOn": [
               {
@@ -758,6 +769,8 @@
             "title": "Try the other way",
             "outcome": "cancelled",
             "finishedAt": "2026-12-22T11:30:00.000Z",
+            "parentTaskId": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
+            "parentShortId": "LK-1",
             "project": null,
             "fieldFromANewerDaemon": {
               "any": [1]

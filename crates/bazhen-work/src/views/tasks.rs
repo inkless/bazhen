@@ -40,9 +40,9 @@ pub const FINISHED_SHOWN: usize = 60;
 /// What each list's rows may take, as JSON writes them, so long rows in one leave the others
 /// theirs: together what a view may hold, less what is around the rows.
 const HELD_MAX_BYTES: usize = 39 * 1024;
-const AVAILABLE_MAX_BYTES: usize = 40 * 1024;
-const PUT_OFF_MAX_BYTES: usize = 31 * 1024;
-const FINISHED_MAX_BYTES: usize = 17 * 1024;
+const AVAILABLE_MAX_BYTES: usize = 37 * 1024;
+const PUT_OFF_MAX_BYTES: usize = 32 * 1024;
+const FINISHED_MAX_BYTES: usize = 19 * 1024;
 const _: () = assert!(
     HELD_MAX_BYTES + AVAILABLE_MAX_BYTES + PUT_OFF_MAX_BYTES + FINISHED_MAX_BYTES + 1024
         <= VIEW_BUDGET_BYTES
@@ -178,6 +178,17 @@ pub struct AvailableTaskRow {
     /// When it was made.
     #[cfg_attr(feature = "schema", schemars(schema_with = "timestamp_schema"))]
     pub created_at: String,
+    /// The task it is a subtask of; left out for a task that is no subtask.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(
+        feature = "schema",
+        schemars(schema_with = "super::id_schema::<bazhen_protocol::ids::kind::Task>")
+    )]
+    pub parent_task_id: Option<TaskId>,
+    /// That task's short id; left out where it has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(with = "ShortId"))]
+    pub parent_short_id: Option<ShortId>,
     /// The project it is part of, its name cut as a title is; none for one in no project.
     #[cfg_attr(feature = "schema", schemars(schema_with = "project_schema"))]
     pub project: Option<String>,
@@ -255,6 +266,17 @@ pub struct FinishedTaskRow {
         schemars(schema_with = "super::task::finished_at_schema")
     )]
     pub finished_at: Option<String>,
+    /// The task it is a subtask of; left out for a task that is no subtask.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(
+        feature = "schema",
+        schemars(schema_with = "super::id_schema::<bazhen_protocol::ids::kind::Task>")
+    )]
+    pub parent_task_id: Option<TaskId>,
+    /// That task's short id; left out where it has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(with = "ShortId"))]
+    pub parent_short_id: Option<ShortId>,
     /// The project it is part of, its name cut as a title is; none for one in no project.
     #[cfg_attr(feature = "schema", schemars(schema_with = "project_schema"))]
     pub project: Option<String>,
@@ -392,15 +414,13 @@ pub(super) fn held<P: rusqlite::Params>(
                 agent_id: id_at(row, 2)?,
                 preset: row.get(3)?,
             };
-            let parent = row.get::<_, Option<String>>(4)?;
-            let parent: Option<TaskId> = parent.is_some().then(|| id_at(row, 4)).transpose()?;
             let given: AssignmentId = id_at(row, 10)?;
             let since = minted_at(&given).ok_or_else(|| unreadable(10, "minted at no time"))?;
             Ok((
                 id,
                 row.get::<_, String>(1)?,
                 (holder, since),
-                (parent, project_at(row, 5)?),
+                (parent_at(row, 4)?, project_at(row, 5)?),
                 (short_id_at(row, 6)?, short_id_at(row, 8)?),
             ))
         },
@@ -435,6 +455,12 @@ pub(super) fn held<P: rusqlite::Params>(
     Ok(rows)
 }
 
+/// The id in `row`'s column `at` of the task it is a subtask of; none for a null.
+fn parent_at(row: &rusqlite::Row<'_>, at: usize) -> rusqlite::Result<Option<TaskId>> {
+    let parent: Option<String> = row.get(at)?;
+    parent.is_some().then(|| id_at(row, at)).transpose()
+}
+
 /// The project's name in `row`'s column `at`, cut as a title is.
 pub(super) fn project_at(row: &rusqlite::Row<'_>, at: usize) -> rusqlite::Result<Option<String>> {
     let name: Option<String> = row.get(at)?;
@@ -452,8 +478,10 @@ pub(super) fn unheld<P: rusqlite::Params>(
     let mut links = links_of(gated, picked, with())?;
     gated.query_map(
         &format!(
-            "SELECT t.id, t.title, nullif(t.created_by, 'human'), t.project, t.short_prefix, t.short_number
-               FROM tasks t WHERE t.id IN ({picked}) AND t.state = 'open' AND NOT ({HELD})
+            "SELECT t.id, t.title, nullif(t.created_by, 'human'), t.project, t.short_prefix,
+                    t.short_number, t.parent_task_id, p.short_prefix, p.short_number
+               FROM tasks t LEFT JOIN tasks p ON p.id = t.parent_task_id
+              WHERE t.id IN ({picked}) AND t.state = 'open' AND NOT ({HELD})
               ORDER BY {order}"
         ),
         with(),
@@ -468,6 +496,8 @@ pub(super) fn unheld<P: rusqlite::Params>(
                 short_id: short_id_at(row, 4)?,
                 title: row_text(&row.get::<_, String>(1)?, TITLE_MAX_BYTES),
                 created_by: maker.is_some().then(|| id_at(row, 2)).transpose()?,
+                parent_task_id: parent_at(row, 6)?,
+                parent_short_id: short_id_at(row, 7)?,
                 project: project_at(row, 3)?,
                 waits_on,
                 waits_on_count,
@@ -525,8 +555,10 @@ pub(super) fn finished<P: rusqlite::Params>(
     let mut links = links_of(gated, picked, with())?;
     gated.query_map(
         &format!(
-            "SELECT t.id, t.title, t.state, t.finished_at, t.project, t.short_prefix, t.short_number
-               FROM tasks t WHERE t.id IN ({picked}) AND t.state <> 'open'
+            "SELECT t.id, t.title, t.state, t.finished_at, t.project, t.short_prefix,
+                    t.short_number, t.parent_task_id, p.short_prefix, p.short_number
+               FROM tasks t LEFT JOIN tasks p ON p.id = t.parent_task_id
+              WHERE t.id IN ({picked}) AND t.state <> 'open'
               ORDER BY {NEWEST_FINISHED}"
         ),
         with(),
@@ -543,6 +575,8 @@ pub(super) fn finished<P: rusqlite::Params>(
                     .find(|outcome| outcome.as_str() == state)
                     .ok_or_else(|| unreadable(2, "not an outcome"))?,
                 finished_at: row.get(3)?,
+                parent_task_id: parent_at(row, 7)?,
+                parent_short_id: short_id_at(row, 8)?,
                 project: project_at(row, 4)?,
                 links,
                 link_count,
