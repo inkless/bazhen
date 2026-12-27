@@ -211,9 +211,9 @@ export function ChangesPanel({
       </div>
       {(failure !== null || failed.length > 0) && (
         <div className="changes-failed">
-          {failure !== null && <ErrorState message={failure} />}
+          {failure !== null && <ErrorState message={`Couldn't read what changed: ${failure}`} />}
           {failed.map(({ folder, name, failed: why }) => (
-            <ErrorState key={folder} message={`What changed in ${name} can't be read: ${why}`} />
+            <ErrorState key={folder} message={`Couldn't read what changed in ${name}: ${why}`} />
           ))}
         </div>
       )}
