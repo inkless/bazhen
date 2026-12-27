@@ -316,12 +316,20 @@ export function newerRunListed(id: string, runs: unknown): boolean {
   return String(at(at(at(runs, "workflow_runs"), 0), "id")) !== id;
 }
 
-async function superseded(api: Api, id: string, run: ApiRun): Promise<boolean> {
-  if (run.event !== "pull_request") return false;
-  if (run.pull !== undefined) return pullMovedOn(run.headSha, await api(`pulls/${run.pull}`));
+/** Whether a rerun of the run would be stale, or, a push's run joining its branch's concurrency
+ * group, would cancel the newer push's run waiting there. */
+export async function isSuperseded(
+  api: Api,
+  id: string,
+  run: Pick<ApiRun, "event" | "pull" | "branch" | "headSha" | "workflow">,
+): Promise<boolean> {
+  if (run.event !== "pull_request" && run.event !== "push") return false;
+  if (run.event === "pull_request" && run.pull !== undefined) {
+    return pullMovedOn(run.headSha, await api(`pulls/${run.pull}`));
+  }
   // A fork's pull request is missing from its run, so the run is found by its branch's name.
   if (run.branch === null) return true;
-  const query = new URLSearchParams({ branch: run.branch, event: "pull_request", per_page: "1" });
+  const query = new URLSearchParams({ branch: run.branch, event: run.event, per_page: "1" });
   return newerRunListed(id, await api(`actions/workflows/${run.workflow}/runs?${query}`));
 }
 
@@ -364,7 +372,7 @@ async function facts(api: Api, id: string, run: ApiRun): Promise<RunFacts> {
   return {
     conclusion: run.conclusion,
     attempt: run.attempt,
-    superseded: await superseded(api, id, run),
+    superseded: await isSuperseded(api, id, run),
     required: await mustPass(api, run),
     jobs: await Promise.all(
       jobs.map(async (job) => ({

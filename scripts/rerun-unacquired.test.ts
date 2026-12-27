@@ -6,6 +6,7 @@ import {
   checksOf,
   decide,
   gateNames,
+  isSuperseded,
   mayBeUnacquired,
   mustPass,
   newerRunListed,
@@ -380,5 +381,30 @@ describe("newerRunListed", () => {
       newerRunListed("47359843982", { workflow_runs: [{ id: 47368421648 }] }),
       newerRunListed("47359843982", { workflow_runs: [] }),
     ]).toEqual([false, true, true]);
+  });
+});
+
+/** An API that lists run `id` as the newest of a branch, whichever event it is asked about. */
+const newest = (id: number) => {
+  const listed = { workflow_runs: [{ id }] };
+  return answering({
+    "actions/workflows/9/runs?branch=main&event=push&per_page=1": listed,
+    "actions/workflows/9/runs?branch=main&event=schedule&per_page=1": listed,
+  });
+};
+
+describe("isSuperseded", () => {
+  const push = { event: "push", branch: "main", workflow: 9, headSha: "abc", pull: undefined };
+
+  it("leaves a push run once a newer push of its branch has one, which a rerun would cancel", async () => {
+    expect(await isSuperseded(newest(12), "11", push)).toBe(true);
+  });
+
+  it("holds the newest push run of a branch current", async () => {
+    expect(await isSuperseded(newest(11), "11", push)).toBe(false);
+  });
+
+  it("holds a nightly run current whatever was pushed since, as no push shares its group", async () => {
+    expect(await isSuperseded(newest(12), "11", { ...push, event: "schedule" })).toBe(false);
   });
 });
