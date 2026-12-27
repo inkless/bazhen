@@ -240,20 +240,29 @@ alternate_screen = "never"
 ```
 
 opencode agents run the `opencode` on your `PATH`, version 2.6 or a later 2, on your own settings
-and sign-in: `bazhen agents launch opencode`. Bazhen starts them, starts them again on their
-conversation, says what they are doing, and sends them messages and tasks, which one at work reads
-before its turn ends. What it asks is on its own screen and in Needs you, where you or the approver
-can answer its permission requests, and you a single question, in your own words. Several questions
-at once, or one with several answers, are answered on its screen only. A yes is for that one
-request: Bazhen never has opencode always allow anything. With no `--permission-mode` your opencode
-settings decide what it does unasked; with one, what you chose to always allow in opencode still
-holds. Bazhen's own commands don't ask, except one with a `>` in it, as when its output goes to a
-file. Each session on the agent's screen has the agent's mode and instructions: an older one of
-yours that you go on with there gets them with its next turn, and keeps them. An agent in `auto`
-starts an opencode agent with no mode too, since opencode has no `auto`: your own opencode settings
-stand, which may allow more than Claude Code's `auto` does. Name a model with `--model`, or set one
-in opencode's settings, before the first message you type: until opencode has read its settings it
-can pick one of its own.
+and sign-in. Start one from the app or with `bazhen agents launch opencode`. Bazhen starts them
+again on their conversation, says what they are doing, and sends them messages and tasks, which one
+at work reads before its turn ends. It can't start one on a past conversation or through a launcher
+yet. What it asks is on its own screen and in Needs you, where you or the approver can answer its
+permission requests, and you a single question, in your own words. Several questions at once, or one
+with several answers, are answered on its screen only.
+
+A yes in Needs you is for that one request: Bazhen never has opencode always allow anything. An
+answer of "always" on its screen is saved by opencode for the whole project: every opencode of yours
+in it, agent or not, does that unasked from then on. With no `--permission-mode` your opencode
+settings decide what an agent does unasked; with one, what you chose to always allow still holds.
+Bazhen's own commands don't ask, except one with a `>` in it, as when its output goes to a file.
+
+Each session on the agent's screen has the agent's mode and instructions: an older one of yours that
+you go on with there gets them with its next turn, and keeps them. An agent in `auto` starts an
+opencode agent with no mode too, since opencode has no `auto`: your own opencode settings stand,
+which may allow more than Claude Code's `auto` does. Name a model with `--model`, or set one in
+opencode's settings, before the first message you type: until opencode has read its settings it can
+pick one of its own.
+
+Don't work on an agent's conversation from a second opencode while the agent runs: each runs turns
+without knowing of the other's, and Bazhen sees only the agent's. Each agent has an opencode server
+and screen of its own, which take about 500 MB of memory. None of this has been tried on macOS.
 
 Terminals run on holders only, and need no tmux. A terminal an earlier Bazhen left on tmux is
 marked lost the first time the daemon starts, and its tmux server is left alone: stop it yourself.
