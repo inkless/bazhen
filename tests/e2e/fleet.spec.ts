@@ -293,7 +293,7 @@ test("a key switches to the project at its place, typing nothing in the terminal
 for (const { width, hints } of [
   { width: 600, hints: 0 },
   { width: 840, hints: 1 },
-  { width: 1200, hints: 4 },
+  { width: 1200, hints: 5 },
 ]) {
   test(`a long project name is cut to fit a top bar ${width}px wide, with ${hints} of its keys`, async ({
     page,
