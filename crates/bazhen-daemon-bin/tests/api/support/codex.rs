@@ -189,7 +189,6 @@ impl Daemon {
 
     /// As `codex_on`, on a Codex home as a new user's is: its first launch has Codex install its
     /// app-server's package there.
-    #[cfg(target_os = "linux")]
     pub(crate) fn codex_on_new_home(model: &FakeResponses, toml: &str) -> Res<Self> {
         Self::prepared(&[])?.started_on(model, toml)
     }
