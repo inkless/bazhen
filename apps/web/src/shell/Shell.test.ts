@@ -1365,24 +1365,26 @@ describe("the shell's layout", () => {
     const FILE = { ...AGENT, file: "x.md" };
     const at = "/agents/a1/files/x.md";
 
-    it.each([390, 700, 1000, 1280])(
-      "shows it at its address, however come by, %i wide",
-      (width) => {
-        resize(width, 800);
-        openShell(at, TERMINALS);
-        const shown = [besideNow()];
-        act(() => navigate({ name: "tasks" }));
-        act(() => navigate(FILE));
-        shown.push(besideNow());
-        act(() => navigate({ name: "agent", id: "a2" }));
-        byHistory(at);
-        expect([...shown, besideNow()]).toEqual([
-          ["own", at],
-          ["own", at],
-          ["own", at],
-        ]);
-      },
-    );
+    it.each([
+      [390, "own"],
+      [700, "full"],
+      [1000, "full"],
+      [1280, "own"],
+    ])("shows it at its address, however come by, %i wide", (width, shown) => {
+      resize(width, 800);
+      openShell(at, TERMINALS);
+      const seen = [besideNow()];
+      act(() => navigate({ name: "tasks" }));
+      act(() => navigate(FILE));
+      seen.push(besideNow());
+      act(() => navigate({ name: "agent", id: "a2" }));
+      byHistory(at);
+      expect([...seen, besideNow()]).toEqual([
+        [shown, at],
+        [shown, at],
+        [shown, at],
+      ]);
+    });
 
     it.each([
       [700, null],
@@ -1409,7 +1411,10 @@ describe("the shell's layout", () => {
       },
     );
 
-    it.each([700, 1280])("leaves its address as Details are hidden, %i wide", (width) => {
+    it.each([
+      [700, "full"],
+      [1280, "own"],
+    ])("leaves its address as Details are hidden, %i wide", (width, shown) => {
       resize(width, 800);
       openShell(at, TERMINALS);
       flipDetails();
@@ -1417,24 +1422,26 @@ describe("the shell's layout", () => {
       byHistory(at);
       expect([hidden, besideNow()]).toEqual([
         [null, "/agents/a1"],
-        ["own", at],
+        [shown, at],
       ]);
     });
 
-    it.each([390, 700, 1000, 1280])(
-      "goes where the person goes from it, and not back to its agent, %i wide",
-      (width) => {
-        resize(width, 800);
-        openShell(at, TERMINALS);
-        act(() => navigate({ name: "agent", id: "a2", file: "y.md" }));
-        const other = besideNow();
-        act(() => navigate({ name: "tasks" }));
-        expect([other, window.location.pathname]).toEqual([
-          ["own", "/agents/a2/files/y.md"],
-          "/tasks",
-        ]);
-      },
-    );
+    it.each([
+      [390, "own"],
+      [700, "full"],
+      [1000, "full"],
+      [1280, "own"],
+    ])("goes where the person goes from it, and not back to its agent, %i wide", (width, shown) => {
+      resize(width, 800);
+      openShell(at, TERMINALS);
+      act(() => navigate({ name: "agent", id: "a2", file: "y.md" }));
+      const other = besideNow();
+      act(() => navigate({ name: "tasks" }));
+      expect([other, window.location.pathname]).toEqual([
+        [shown, "/agents/a2/files/y.md"],
+        "/tasks",
+      ]);
+    });
 
     it("leaves its address as Escape brings the terminal it covers back, and not where it covers none", () => {
       const paths = [1000, 1280].map((width) => {
