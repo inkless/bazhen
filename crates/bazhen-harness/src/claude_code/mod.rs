@@ -244,6 +244,7 @@ impl ClaudeCode {
     /// own to give, and a plugin can set neither a theme nor a status line.
     fn spec(&self, id: &str, session: &[&str], request: &LaunchRequest) -> LaunchSpec {
         let launcher = request.launcher.as_ref();
+        let theme = request.theme.filter(|_| launcher.is_none());
         let mut argv = launcher.map_or_else(|| vec!["claude".to_owned()], |l| l.command.clone());
         argv.extend(session.iter().map(|&word| word.to_owned()));
         if let Some(name) = &request.name {
@@ -284,8 +285,8 @@ impl ClaudeCode {
         }
         LaunchSpec {
             argv,
-            env: Vec::new(),
-            theme: request.theme.filter(|_| launcher.is_none()),
+            env: theme.map(background).into_iter().collect(),
+            theme,
             session: Some(SessionRef {
                 kind: ExternalRefKind::ClaudeSession,
                 id: id.to_owned(),
@@ -319,8 +320,9 @@ impl ClaudeCode {
                 wrapped_status_line(&self.deps.hook_command, user.as_ref()),
             ));
         }
-        if let Some(theme) = request.theme {
-            settings.push(("theme".to_owned(), string(theme.as_str())));
+        // The one that follows the terminal's, as it turns too.
+        if request.theme.is_some() {
+            settings.push(("theme".to_owned(), string("auto")));
         }
         Js::Object(settings)
     }
@@ -467,6 +469,16 @@ fn is_conversation_entry(line: &str) -> bool {
 }
 
 const THEMES: [TuiTheme; 2] = [TuiTheme::Light, TuiTheme::Dark];
+
+/// What names the terminal's text and background to it: its theme `auto` draws its first frames
+/// for a dark one until the terminal has answered, seen on a light one.
+fn background(theme: TuiTheme) -> (String, String) {
+    let colours = match theme {
+        TuiTheme::Light => "0;15",
+        TuiTheme::Dark => "15;0",
+    };
+    ("COLORFGBG".to_owned(), colours.to_owned())
+}
 
 impl Harness for ClaudeCode {
     /// Its permission rules hold in every mode.

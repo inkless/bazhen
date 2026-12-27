@@ -63,7 +63,7 @@ pub struct PageLookRequest {
     pub look: TuiTheme,
 }
 
-/// The shells that kept their old look, as what runs them didn't take the new one.
+/// The terminals that kept their old look, as what runs them didn't take the new one.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "ThemeResponse", rename_all = "camelCase")]

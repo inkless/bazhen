@@ -393,10 +393,10 @@ impl<O: Output> Holder<O> {
         }
     }
 
-    /// Queues what the terminal answers the output just written, whether or not anyone is
-    /// connected: a program that asks waits for the answer. Once the child's exit is published,
-    /// nothing more reaches the terminal, answers included.
-    fn reply(&mut self) {
+    /// Queues what the terminal answers the output just written, or says of a theme just set,
+    /// whether or not anyone is connected: a program that asks waits for the answer. Once the
+    /// child's exit is published, nothing more reaches the terminal, answers included.
+    pub fn reply(&mut self) {
         let replies = self.output.take_replies();
         if !replies.is_empty() && self.exit.is_none() {
             self.input.offer_replies(&replies);

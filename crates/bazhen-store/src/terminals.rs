@@ -235,7 +235,7 @@ fn describe(
             set_shell(tx, at, change, id, &[("name", &payload.name)])?;
         }
         TerminalChange::ThemeChanged(payload) => {
-            set_shell(tx, at, change, id, &[("theme", &payload.theme.as_str())])?;
+            set_terminal(tx, at, change, id, &[("theme", &payload.theme.as_str())])?;
         }
         TerminalChange::NeedsRestart(payload) => {
             let protocol = serde_json::to_string(&payload.protocol)?;
@@ -419,15 +419,15 @@ pub struct RuntimeRow {
 /// The states of a terminal that holds, or may yet hold, a PTY.
 pub(crate) const OPEN_STATES: &str = "('creating', 'running', 'unknown', 'exited', 'closing')";
 
-/// What a `ShellRow` is read from, for a `WHERE` to follow.
-const SHELL_ROW: &str = "SELECT id, state, generation, runtime, locator, runtime_kind, cwd,
+/// What a `ShellRow` is read from, an agent's terminal too, for a `WHERE` to follow.
+const TERMINAL_ROW: &str = "SELECT id, state, generation, runtime, locator, runtime_kind, cwd,
        coalesce(current_cwd, cwd), linked_agent_id, theme, json_extract(foreground, '$.command')
-     FROM terminals WHERE kind = 'shell'";
+     FROM terminals";
 
 /// The shells of this machine's environment not yet lost, closed or failed, oldest first.
 fn recoverable_shells() -> String {
     format!(
-        "{SHELL_ROW} AND environment_id = (
+        "{TERMINAL_ROW} WHERE kind = 'shell' AND environment_id = (
            SELECT id FROM environments WHERE kind = 'local'
            ORDER BY created_event_id LIMIT 1)
          AND state NOT IN ('lost', 'closed', 'failed') ORDER BY created_event_id"
@@ -669,7 +669,41 @@ impl Reads<'_> {
     /// `SQLite`'s.
     pub fn shell(self, id: &str) -> rusqlite::Result<Option<ShellRow>> {
         self.0
-            .query_row(&format!("{SHELL_ROW} AND id = ?"), [id], shell_row)
+            .query_row(
+                &format!("{TERMINAL_ROW} WHERE kind = 'shell' AND id = ?"),
+                [id],
+                shell_row,
+            )
+            .optional()
+    }
+
+    /// The terminals a change of the theme reaches, oldest first, each with whose turn it is
+    /// changed in: its agent's, else its own. An agent's that was started in no theme, as through
+    /// a launcher, keeps the one of the user's own settings; one still being created has none yet.
+    ///
+    /// # Errors
+    ///
+    /// `SQLite`'s.
+    pub fn themed_terminals(self) -> rusqlite::Result<Vec<(String, String)>> {
+        self.0
+            .prepare(
+                "SELECT id, coalesce(agent_session_id, id) FROM terminals
+                 WHERE state = 'creating'
+                   OR (state = 'running' AND (kind = 'shell' OR theme IS NOT NULL))
+                 ORDER BY created_event_id",
+            )?
+            .query_map((), |row| Ok((row.get(0)?, row.get(1)?)))?
+            .collect()
+    }
+
+    /// The terminal `id`, an agent's too, as [`Self::shell`] reads a shell.
+    ///
+    /// # Errors
+    ///
+    /// As `shell`'s.
+    pub fn terminal(self, id: &str) -> rusqlite::Result<Option<ShellRow>> {
+        self.0
+            .query_row(&format!("{TERMINAL_ROW} WHERE id = ?"), [id], shell_row)
             .optional()
     }
 
@@ -682,8 +716,8 @@ impl Reads<'_> {
     pub fn linked_shells(self, agent: &str) -> rusqlite::Result<Vec<ShellRow>> {
         self.0
             .prepare(&format!(
-                "{SHELL_ROW} AND linked_agent_id = ? AND state NOT IN ('closed', 'failed')
-                 ORDER BY created_event_id"
+                "{TERMINAL_ROW} WHERE kind = 'shell' AND linked_agent_id = ?
+                 AND state NOT IN ('closed', 'failed') ORDER BY created_event_id"
             ))?
             .query_map([agent], shell_row)?
             .collect()

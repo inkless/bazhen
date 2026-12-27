@@ -161,17 +161,20 @@ describe("the settings screen", () => {
   });
 
   it.each([
-    [1, "1 shell kept its old colors."],
-    [2, "2 shells kept their old colors."],
-  ])("says how many shells kept their old colors, for %i, and tries again", async (count, said) => {
-    const answer = { kept: Array.from({ length: count }, (_, n) => wireId("term", n + 1)) };
-    const { sent } = open({}, { answer });
-    await act(async () => pick("Theme", "Light"));
-    const seen = problems();
-    await act(async () => press("Try again"));
-    const light = expect.objectContaining({ path: "/v1/theme", body: { theme: "light" } });
-    expect([seen, sent.filter((s) => s.type === "act")]).toEqual([[said], [light, light]]);
-  });
+    [1, "1 terminal kept its old colors."],
+    [2, "2 terminals kept their old colors."],
+  ])(
+    "says how many terminals kept their old colors, for %i, and tries again",
+    async (count, said) => {
+      const answer = { kept: Array.from({ length: count }, (_, n) => wireId("term", n + 1)) };
+      const { sent } = open({}, { answer });
+      await act(async () => pick("Theme", "Light"));
+      const seen = problems();
+      await act(async () => press("Try again"));
+      const light = expect.objectContaining({ path: "/v1/theme", body: { theme: "light" } });
+      expect([seen, sent.filter((s) => s.type === "act")]).toEqual([[said], [light, light]]);
+    },
+  );
 
   it("goes back to the theme there was, and says why, when a pick isn't done", async () => {
     const shut = Object.assign(new Error("shut"), {

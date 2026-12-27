@@ -857,6 +857,7 @@ fn answer(
         }
         Request::SetTheme { id, body } => {
             holder.output_mut().engine_mut().set_theme(body.theme);
+            holder.reply();
             ok(conn, id, "set-theme");
         }
         Request::Stats { id } => {

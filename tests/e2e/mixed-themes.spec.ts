@@ -1,26 +1,25 @@
 import type { Locator, Page } from "@playwright/test";
-import { appPage, chooseTheme, expect, startAgent, test } from "./page.ts";
+import { appPage, expect, post, startAgent, test } from "./page.ts";
 
-// The controls over a terminal are readable with the app in the other theme, as they are over an
-// agent that started before the theme was chosen.
-
-test.afterEach(() => chooseTheme("system"));
+// The controls over a terminal are readable with the app in the other theme, as it is on a device
+// that isn't the one in use, whose theme terminals take.
 
 const MIXES = [
   { app: "light", terminal: "dark" },
   { app: "dark", terminal: "light" },
 ] as const;
 
-/** Opens the page of an agent that started in the theme `terminal`, with `app` chosen since. */
+/** Opens an agent's page on a device in the theme `app`, while the one in use is in `terminal`. */
 async function openMixed(
   page: Page,
   { app, terminal }: Record<"app" | "terminal", "light" | "dark">,
 ) {
-  await chooseTheme(terminal);
   const agentId = await startAgent(page);
-  await chooseTheme(app);
+  await post(page, "/v1/theme/look", { look: terminal });
+  // The other device stays the one in use, though this page is clicked.
+  await page.route("**/v1/theme/look", (route) => route.fulfill({ json: { kept: [] } }));
+  await page.emulateMedia({ colorScheme: app });
   await page.goto(appPage(`/agents/${agentId}`));
-  await expect(page.locator("html")).toHaveAttribute("data-theme", app);
 }
 
 /**

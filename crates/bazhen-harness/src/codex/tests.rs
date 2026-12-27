@@ -2110,6 +2110,61 @@ fn without_inline(want: &mut Value) -> usize {
     had - argv.len()
 }
 
+/// Takes out of the command in `want` the light or dark colours of code the TypeScript adapter gave.
+/// The Rust adapter gives the terminal's own, and only once Codex has said that the user set none,
+/// which no recorded answers do.
+fn without_code_theme(want: &mut Value) {
+    if let Some(argv) = want.pointer_mut("/spec/argv").and_then(Value::as_array_mut)
+        && let Some(at) = argv.iter().position(|arg| {
+            arg.as_str()
+                .is_some_and(|arg| arg.starts_with("tui.theme="))
+        })
+    {
+        argv.drain(at - 1..=at);
+    }
+}
+
+/// Whether a launch and a resume where Codex answers the read of its config with `read` name the
+/// colours of code.
+fn colours_code(read: Option<Value>) -> [bool; 2] {
+    let codex = Codex::on(launch::Starts {
+        home: home(),
+        socket: Some("/run/b.sock".to_owned()),
+        cli: None,
+    });
+    let mut answers = fixture("starts.json")[0]["answers"].clone();
+    match read {
+        Some(read) => answers["config/read"] = read,
+        None => drop(answers.as_object_mut().unwrap().remove("config/read")),
+    }
+    let session = ExternalRef {
+        environment_id: EnvironmentId::parse("env_0190a1b2c3d47abc8def0123456789ab").unwrap(),
+        kind: ExternalRefKind::CodexThread,
+        id: THREAD.to_owned(),
+    };
+    let request = launch_request(&json!({ "theme": "light" }));
+    let server = Server::new(answers);
+    let resumed = codex.resume(&request, &session, Some(&server)).unwrap();
+    [codex.launch(&request, Some(&server)), resumed]
+        .map(|spec| ready(spec).unwrap().argv)
+        .map(|argv| argv.iter().any(|arg| arg.starts_with("tui.theme=")))
+}
+
+#[test]
+fn colours_code_as_the_terminal_does_unless_the_user_set_a_theme_or_codex_doesnt_say() {
+    let set = |tui: Value| Some(json!({ "config": { "tui": tui }, "origins": {} }));
+    let given = [
+        set(json!({})),
+        set(json!({ "theme": null })),
+        set(json!({ "theme": "dracula" })),
+        None,
+    ];
+    assert_eq!(
+        given.map(colours_code),
+        [[true; 2], [true; 2], [false; 2], [false; 2]]
+    );
+}
+
 #[test]
 fn launches_and_resumes_as_the_typescript_adapter_did() {
     let cases = fixture("starts.json");
@@ -2131,6 +2186,7 @@ fn launches_and_resumes_as_the_typescript_adapter_did() {
         let mut want = case["launch"].clone();
         let requests = want.as_object_mut().unwrap().remove("requests").unwrap();
         inline += without_inline(&mut want);
+        without_code_theme(&mut want);
         assert_eq!(
             after_config_read(&case["socket"], &server),
             requests,
@@ -2149,6 +2205,7 @@ fn launches_and_resumes_as_the_typescript_adapter_did() {
         let mut want = case["resume"].clone();
         let mut requests = want.as_object_mut().unwrap().remove("requests").unwrap();
         inline += without_inline(&mut want);
+        without_code_theme(&mut want);
         if name == TOLD_THEY_ARE_GONE {
             requests.as_array_mut().unwrap().push(json!({
                 "method": "thread/inject_items",
@@ -2437,7 +2494,10 @@ fn reads_an_answer_it_cant_make_out_as_unread() {
         assert_eq!(policy::admission(&answer), unread, "{answer}");
     }
     let refused = Server::new(json!({}));
-    assert_eq!(ready(Box::pin(policy::read(&refused, None))), unread);
+    assert_eq!(
+        ready(Box::pin(policy::read(&refused, None))),
+        (unread.clone(), false)
+    );
     assert_eq!(unread.socket(), CommandSocket::Unread);
     assert_eq!(unread.config(), Vec::new());
 }

@@ -59,6 +59,14 @@ pub struct Colours {
     pub background: Rgb,
 }
 
+impl Colours {
+    /// Whether they are a dark theme's: the text is the lighter of the two.
+    fn dark(self) -> bool {
+        let light = |c: Rgb| 299 * u32::from(c.r) + 587 * u32::from(c.g) + 114 * u32::from(c.b);
+        light(self.text) > light(self.background)
+    }
+}
+
 #[derive(Default)]
 struct Replies {
     text: String,
@@ -108,8 +116,12 @@ impl Sink {
         self.0.borrow().dropped
     }
 
-    pub(crate) fn set_colours(&self, colours: Option<Colours>) {
-        self.0.borrow_mut().colours = colours;
+    /// Answers colour queries with `colours` from now on, and returns whether they are dark when
+    /// that turned: from dark to light or back, not from none.
+    pub(crate) fn set_colours(&self, colours: Option<Colours>) -> Option<bool> {
+        let old = std::mem::replace(&mut self.0.borrow_mut().colours, colours);
+        let dark = colours?.dark();
+        (old?.dark() != dark).then_some(dark)
     }
 
     /// Answers a colour query for `index`, alacritty's colour table index, in the form alacritty
@@ -184,6 +196,11 @@ mod tests {
         },
     };
 
+    const LIGHT: Colours = Colours {
+        text: DARK.background,
+        background: DARK.text,
+    };
+
     fn engine() -> Engine {
         Engine::new(Size { cols: 20, rows: 5 }, HistoryRows(100))
     }
@@ -231,6 +248,62 @@ mod tests {
         assert_eq!(replies(&mut engine, &["\x1b]4;1;?\x07\x1b]12;?\x07"]), "");
         engine.set_colours(None);
         assert_eq!(replies(&mut engine, &["\x1b]11;?\x07"]), "");
+    }
+
+    /// What a program is told as the colours turn light, light again and dark, having written
+    /// `wrote` while they were dark.
+    fn told(wrote: &str) -> [String; 3] {
+        let mut engine = engine();
+        engine.set_colours(Some(DARK));
+        engine.advance(wrote.as_bytes());
+        [LIGHT, LIGHT, DARK].map(|colours| {
+            engine.set_colours(Some(colours));
+            replies(&mut engine, &[])
+        })
+    }
+
+    #[test]
+    fn a_program_that_asked_to_be_told_is_when_the_colours_turn_dark_or_light() {
+        assert_eq!(
+            told("\x1b[?2031h"),
+            ["\x1b[?997;2n", "", "\x1b[?997;1n"].map(str::to_owned)
+        );
+    }
+
+    #[test]
+    fn a_program_that_didnt_ask_or_no_longer_does_is_told_nothing_of_the_colours() {
+        for wrote in ["", "\x1b[?2031h\x1b[?2031l", "\x1b[?2031h\x1bc"] {
+            assert_eq!(told(wrote), ["", "", ""].map(str::to_owned), "{wrote:?}");
+        }
+    }
+
+    #[test]
+    fn a_respawned_program_isnt_told_for_the_one_before_it() {
+        let mut engine = engine();
+        engine.set_colours(Some(DARK));
+        engine.advance(b"\x1b[?2031h");
+        engine.respawned();
+        engine.set_colours(Some(LIGHT));
+        assert_eq!(replies(&mut engine, &[]), "");
+    }
+
+    #[test]
+    fn the_first_colours_given_are_no_turn() {
+        let mut engine = engine();
+        engine.advance(b"\x1b[?2031h");
+        engine.set_colours(Some(LIGHT));
+        assert_eq!(replies(&mut engine, &[]), "");
+    }
+
+    #[test]
+    fn whether_it_tells_of_the_theme_is_answered_as_it_is() {
+        assert_eq!(
+            replies(
+                &mut engine(),
+                &["\x1b[?2031$p\x1b[?2031h\x1b[?2031$p\x1b[?2031l\x1b[?2031$p"]
+            ),
+            "\x1b[?2031;2$y\x1b[?2031;1$y\x1b[?2031;2$y"
+        );
     }
 
     #[test]

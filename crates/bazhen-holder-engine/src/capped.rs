@@ -57,7 +57,7 @@ use alacritty_terminal::vte::ansi::{
 };
 use unicode_width::UnicodeWidthChar as _;
 
-use crate::modes::Tracker;
+use crate::modes::{THEME_UPDATES, Tracker};
 use crate::replies::Sink;
 
 /// The most bytes of UTF-8 one cell holds, its char and the zero-width chars on it, as tmux's
@@ -220,8 +220,13 @@ impl Capped<'_> {
 
     /// What a private mode set or reset changes that alacritty keeps to itself.
     fn track_private_mode(&mut self, mode: PrivateMode, set: bool) {
-        let PrivateMode::Named(mode) = mode else {
-            return;
+        let mode = match mode {
+            PrivateMode::Unknown(THEME_UPDATES) => {
+                self.1.theme_updates = set;
+                return;
+            }
+            PrivateMode::Unknown(_) => return,
+            PrivateMode::Named(mode) => mode,
         };
         match mode {
             // DECCOLM sets the region to the whole screen as DECSTBM would: a 1-row screen keeps it.
@@ -561,6 +566,11 @@ impl Handler for Capped<'_> {
     }
 
     fn report_private_mode(&mut self, a: PrivateMode) {
+        if a == PrivateMode::Unknown(THEME_UPDATES) {
+            let state = if self.1.theme_updates { 1 } else { 2 };
+            self.2.push(&format!("\x1b[?{THEME_UPDATES};{state}$y"));
+            return;
+        }
         <Term<Sink> as Handler>::report_private_mode(self.0, a);
     }
 

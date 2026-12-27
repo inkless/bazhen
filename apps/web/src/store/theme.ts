@@ -8,7 +8,7 @@ export interface Themed {
   readonly look: TuiTheme;
 }
 
-/** What came of the last choice made here: how many shells kept their old colors, or why it failed. */
+/** What came of the last choice made here: how many terminals kept their old colors, or why it failed. */
 export type ThemeOutcome = { readonly kept: number } | { readonly error: unknown };
 
 /**
@@ -23,6 +23,9 @@ export interface ThemeChoice extends ThemeStore {
   /** Has terminals look as this page does, now that it is in use, where the choice is the system's. */
   readonly used: () => void;
 }
+
+/** How long a page whose look wasn't taken waits before its next use tells it again. */
+const PAUSE_MS = 5000;
 
 /** The choice over `client`, drawn and remembered for the next first paint by `page`. */
 export function createThemeChoice(
@@ -55,6 +58,7 @@ export function createThemeChoice(
       await client.act("/v1/theme/look", body, client.newKey(), ThemeResponse);
     } catch (error) {
       log("terminals weren't told how this page looks; its next use tells them", error);
+      await new Promise((done) => setTimeout(done, PAUSE_MS));
     } finally {
       isTelling = false;
     }

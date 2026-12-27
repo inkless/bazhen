@@ -1,5 +1,5 @@
 import { themeStore, type Theme } from "@bazhen/web-ui/theme.ts";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { fakeStores } from "./stores.fixture.ts";
 import { createThemeChoice } from "./theme.ts";
 
@@ -47,6 +47,8 @@ function open(
 const theme = (chosen: Theme) => ["/v1/theme", { theme: chosen }];
 const look = (looks: "light" | "dark") => ["/v1/theme/look", { look: looks }];
 const refused = () => Promise.reject(new Error("shut"));
+
+afterEach(() => vi.useRealTimers());
 
 describe("the theme choice", () => {
   it("draws the page as the daemon tells, and remembers it for the next first paint", () => {
@@ -163,12 +165,20 @@ describe("the look of terminals under the system's theme", () => {
     expect(page.asked()).toEqual([theme("system"), look("light")]);
   });
 
-  it("is asked for again at the next use, where asking failed", async () => {
+  it("is asked for again at the next use a while after asking failed, and not before", async () => {
+    vi.useFakeTimers();
     const page = open({ device: "dark" }, refused, () => kept(0));
     page.choice.told({ theme: "system", look: "light" });
     page.choice.used();
-    await settle();
+    await vi.advanceTimersByTimeAsync(4999);
     page.choice.used();
-    expect([page.asked(), page.logged.length]).toEqual([[look("dark"), look("dark")], 1]);
+    const soon = page.asked();
+    await vi.advanceTimersByTimeAsync(1);
+    page.choice.used();
+    expect([soon, page.asked(), page.logged.length]).toEqual([
+      [look("dark")],
+      [look("dark"), look("dark")],
+      1,
+    ]);
   });
 });

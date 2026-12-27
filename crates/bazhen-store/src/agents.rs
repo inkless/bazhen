@@ -1137,6 +1137,40 @@ mod tests {
     }
 
     #[test]
+    fn a_change_of_theme_reaches_shells_and_agents_but_those_started_in_none() {
+        let dir = TempDir::new("themed-terminals");
+        let store = store(&dir);
+        for id in ["agent_01", "agent_02", "agent_03", "agent_04"] {
+            seed(&store, &Agent { id, ..AGENT });
+        }
+        for (id, kind, state, agent) in [
+            ("term_1", "agent", "running", Some("agent_01")),
+            ("term_2", "agent", "running", Some("agent_02")),
+            ("term_3", "agent", "exited", Some("agent_03")),
+            ("term_6", "agent", "creating", Some("agent_04")),
+            ("term_4", "shell", "running", None),
+            ("term_5", "shell", "closed", None),
+        ] {
+            terminal(&store, id, kind, state, agent, None);
+        }
+        store
+            .db
+            .execute_batch("UPDATE terminals SET theme = 'dark' WHERE id IN ('term_1', 'term_3')")
+            .unwrap();
+        let mut reached = store.reads().themed_terminals().unwrap();
+        reached.sort();
+        assert_eq!(
+            reached,
+            [
+                ("term_1", "agent_01"),
+                ("term_4", "term_4"),
+                ("term_6", "agent_04")
+            ]
+            .map(|(id, turn)| (id.to_owned(), turn.to_owned()))
+        );
+    }
+
+    #[test]
     fn reads_what_an_agent_was_launched_with_and_the_session_its_on_and_none_for_an_unknown_one() {
         use std::collections::BTreeMap;
 

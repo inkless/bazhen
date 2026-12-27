@@ -220,7 +220,7 @@ impl CodexSession {
         if let Some(admission) = read.get(cwd) {
             return admission.clone();
         }
-        let admission = match policy::read(channel, Some(cwd)).await {
+        let admission = match policy::read(channel, Some(cwd)).await.0 {
             unread @ Admission::Withheld(CommandSocket::Unread) => {
                 self.admissions.get(cwd).cloned().unwrap_or(unread)
             }

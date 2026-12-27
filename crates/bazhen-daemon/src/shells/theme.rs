@@ -1,6 +1,7 @@
-//! The one theme, on the shells that are running: what the human chose, or the look of the page
-//! they are using, is recorded, then each shell's holder answers its programs in it and the store
-//! records it, which has every page showing the shell repaint.
+//! The one theme, on the terminals that are running, shells' and agents': what the human chose, or
+//! the look of the page they are using, is recorded, then each terminal's holder answers its
+//! programs in it, telling one that asked, and the store records it, which has every page showing
+//! the terminal repaint.
 
 use bazhen_protocol::events::TerminalThemeChanged;
 use bazhen_protocol::ids::TerminalId;
@@ -15,7 +16,8 @@ use super::{ShellError, Shells, asked, recorded};
 const THEME: &str = "the theme";
 
 impl Shells {
-    /// Holds every page and terminal to the theme chosen, and says which shells kept their old look.
+    /// Holds every page and terminal to the theme chosen, and says which terminals kept their old
+    /// look.
     pub(crate) async fn choose_theme(
         &self,
         req: &ChooseThemeRequest,
@@ -25,7 +27,7 @@ impl Shells {
         self.draw_in(&req.idempotency_key, &request, change).await
     }
 
-    /// Has the shells look as the page in use does, unless a light or dark is chosen, and says
+    /// Has the terminals look as the page in use does, unless a light or dark is chosen, and says
     /// which kept their old look.
     pub(crate) async fn use_page_look(
         &self,
@@ -36,10 +38,10 @@ impl Shells {
         self.draw_in(&req.idempotency_key, &request, change).await
     }
 
-    /// Records `change`, then draws every shell in the look it left. Changes are made one at a time,
-    /// in the order they came, so the last one is what every shell ends in; one repeated under its
-    /// key changes nothing. The look is recorded before the shells are read, so a shell opened
-    /// meanwhile either is among them or starts in it.
+    /// Records `change`, then draws every terminal in the look it left. Changes are made one at a
+    /// time, in the order they came, so the last one is what every terminal ends in; one repeated
+    /// under its key changes nothing. The look is recorded before the terminals are read, so a shell
+    /// opened meanwhile either is among them or starts in it.
     async fn draw_in(
         &self,
         key: &str,
@@ -53,14 +55,15 @@ impl Shells {
                 return Ok(Err(prior));
             }
             let look = change(w)?.look;
-            Ok(Ok((look, w.reads().recoverable_shells()?)))
+            Ok(Ok((look, w.reads().themed_terminals()?)))
         });
-        let (look, shells) = match begun.await? {
+        let (look, terminals) = match begun.await? {
             Ok(begun) => begun,
             Err(prior) => return Ok(prior),
         };
         self.nudge.nudge();
-        let kept = try_join_all(shells.iter().map(|shell| self.draw(&shell.id, look)));
+        let drawn = terminals.iter().map(|(id, turn)| self.draw(id, turn, look));
+        let kept = try_join_all(drawn);
         let kept = kept.await?.into_iter().flatten().collect();
         let response = ThemeResponse { kept };
         let (key, request, answer) = (key.to_owned(), request.to_owned(), response.clone());
@@ -69,18 +72,25 @@ impl Shells {
         Ok(response)
     }
 
-    /// Draws one shell in `theme`, in its turn: its id if it kept its old one. One still opening is
+    /// Draws one terminal in `theme`, in `turn`: its id if it kept its old one. One still opening is
     /// started in what is recorded here. A running one's holder is told even when the record has the
     /// theme already, as an earlier try may have reached one and not the other.
     async fn draw(
         &self,
-        id: &TerminalId,
+        id: &str,
+        turn: &str,
         theme: TuiTheme,
     ) -> Result<Option<TerminalId>, ShellError> {
-        let _turn = self.deps.turns.take(id.as_str()).await;
-        let Some(found) = self.shell(id.as_str()).await? else {
+        let _turn = self.deps.turns.take(turn).await;
+        let read = id.to_owned();
+        let found = self.deps.store.run(move |s| s.reads().terminal(&read));
+        let Some(found) = found.await?? else {
             return Ok(None);
         };
+        // An agent's that was still starting when the terminals were read, and started in none.
+        if turn != id && found.theme.is_none() {
+            return Ok(None);
+        }
         match found.state {
             TerminalState::Creating => {}
             TerminalState::Running => {
@@ -88,7 +98,7 @@ impl Shells {
                     return Ok(Some(found.id));
                 };
                 if let Err(cause) = self.deps.terminals.set_theme(&terminal, theme).await {
-                    tracing::warn!("bazhen: shell {id} keeps its theme: {cause}");
+                    tracing::warn!("bazhen: terminal {id} keeps its theme: {cause}");
                     return Ok(Some(found.id));
                 }
             }
@@ -96,7 +106,7 @@ impl Shells {
         }
         if found.theme != Some(theme) {
             let change = TerminalChange::ThemeChanged(TerminalThemeChanged { theme });
-            self.record(id, Actor::User, change).await?;
+            self.record(&found.id, Actor::User, change).await?;
         }
         Ok(None)
     }

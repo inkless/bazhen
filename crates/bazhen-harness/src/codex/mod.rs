@@ -743,7 +743,7 @@ impl Harness for Codex {
                 Ok(_) | Err(_) => None,
             };
             let command_socket = match channel {
-                Some(channel) => Some(policy::read(channel, None).await.socket()),
+                Some(channel) => Some(policy::read(channel, None).await.0.socket()),
                 None => None,
             };
             Some(HarnessDoctor {

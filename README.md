@@ -322,8 +322,8 @@ Only the human reads the bindings through the daemon: an agent is refused `GET /
 ### On each device
 
 The theme is one for everything: System, Light or Dark in Settings, for the page on every device, the
-shells and the agents. Every page and running shell changes at once, and what starts later starts in
-it; a running agent keeps its theme until it is started again. With System each device's page follows
+shells and the agents. Every page and terminal changes at once, though a running Codex keeps some of
+its colors until it is started again. With System each device's page follows
 that device, and terminals look as the page you last used does.
 
 The web app's other settings stay in the browser that sets them, in its local storage, and nothing
