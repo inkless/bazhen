@@ -145,6 +145,7 @@ export function fakeStreams(scene: Scene): StreamEnv {
     },
     // Each look at the clock finds a stuck view's wait over, so a story needn't sit it out.
     now: () => (clock += SAY_WHY_AFTER_MS),
+    random: () => 0,
     setTimeout: (run, ms) => window.setTimeout(run, ms),
     clearTimeout: (timer) => window.clearTimeout(timer),
     visible: () => true,

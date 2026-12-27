@@ -21,6 +21,8 @@ const PING = { type: "ping" };
 const HIDDEN = { type: "shown", shown: false };
 const SHOWN = { type: "shown", shown: true };
 
+const LAST_TWO = [LAST_REATTACH_MS, LAST_REATTACH_MS];
+
 const bytes = (text: string) => new TextEncoder().encode(text);
 
 const lease = (driver: boolean, epoch: number, device?: string): StreamServerFrame => ({
@@ -327,13 +329,13 @@ describe("a terminal's stream that is lost", () => {
     ]);
   });
 
-  it("waits longer after each failure up to a limit, and starts over once it has its screen", () => {
+  it("tries every second for half a minute, then waits up to a limit, and starts over once it has its screen", () => {
     const { fake, attach } = view();
     const wait = () => waitAfterLoss(fake);
-    const waits = Array.from({ length: 6 }, wait);
+    const waits = Array.from({ length: 36 }, wait);
     attach();
     expect([waits, wait()]).toEqual([
-      [250, 500, 1000, 2000, 4000, LAST_REATTACH_MS],
+      [250, 500, ...Array.from({ length: 30 }, () => 1000), 2000, 4000, ...LAST_TWO],
       FIRST_REATTACH_MS,
     ]);
   });
@@ -394,10 +396,10 @@ describe("a terminal's stream the daemon can't open just now", () => {
     ]);
   });
 
-  it("is asked for less often after each refusal, up to a limit", () => {
+  it("is asked for as often as one that was lost, up to the same limit", () => {
     const { fake, say } = view();
-    const waits = Array.from({ length: 6 }, () => waitAfterLoss(fake, () => say(LATE)));
-    expect(waits).toEqual([250, 500, 1000, 2000, 4000, LAST_REATTACH_MS]);
+    const waits = Array.from({ length: 36 }, () => waitAfterLoss(fake, () => say(LATE)));
+    expect([waits.slice(0, 5), waits.slice(-2)]).toEqual([[250, 500, 1000, 1000, 1000], LAST_TWO]);
   });
 
   it("isn't asked for again once the view closes while it waits to", () => {

@@ -6,11 +6,13 @@ import {
 } from "@bazhen/protocol/web";
 import { type ClientEnv, LAST_RETRY_MS, POLICY_CLOSE, type Socket } from "./client.ts";
 import { Heartbeat } from "./heartbeat.ts";
+import { createRetry } from "./retry.ts";
 
 export interface StreamEnv extends Pick<
   ClientEnv,
   | "socket"
   | "now"
+  | "random"
   | "setTimeout"
   | "clearTimeout"
   | "visible"
@@ -108,7 +110,7 @@ export function openTerminalStream(
   /** Counts sockets, so a late event of an old one is ignored. */
   let socketId = 0;
   let over = false;
-  let delay = FIRST_REATTACH_MS;
+  const retries = createRetry(FIRST_REATTACH_MS, () => env.random());
   /**
    * Whether the daemon cut this browser off since the view last had its screen. It goes on trying,
    * as the browser may be paired again, but as rarely as the client does.
@@ -182,8 +184,8 @@ export function openTerminalStream(
     failingSince ??= env.now();
     const long = env.now() - failingSince >= SAY_WHY_AFTER_MS;
     events.status({ kind: "reconnecting", why: long ? why : null });
-    retry = arm(connect, delay);
-    delay = Math.min(delay * 2, cut ? LAST_RETRY_MS : LAST_REATTACH_MS);
+    const how = { often: !cut && env.visible(), last: cut ? LAST_RETRY_MS : LAST_REATTACH_MS };
+    retry = arm(connect, retries.wait(env.now(), how));
   }
 
   function stop(): void {
@@ -230,7 +232,7 @@ export function openTerminalStream(
       case "snapshot_start":
         return events.snapshot(frame.historyLines ?? null);
       case "snapshot_end":
-        delay = FIRST_REATTACH_MS;
+        retries.reset();
         cut = false;
         failingSince = null;
         return;
@@ -320,7 +322,7 @@ export function openTerminalStream(
   /** Something says the daemon may be reachable now: try at once if waiting to. */
   const now = () => {
     if (retry === null) return;
-    delay = FIRST_REATTACH_MS;
+    retries.reset();
     connect();
   };
 

@@ -19,6 +19,7 @@ import {
   readRefusal,
   refusal,
 } from "./http.ts";
+import { createRetry } from "./retry.ts";
 
 /** What a socket carries: a text frame, or a binary one. */
 export type SocketData = string | Uint8Array<ArrayBuffer>;
@@ -199,7 +200,7 @@ export function createClient(env: ClientEnv): Client {
   let saidDown = false;
   let running = false;
   let stopped = false;
-  let delay = FIRST_RETRY_MS;
+  const retries = createRetry(FIRST_RETRY_MS, () => env.random());
   let retry: number | null = null;
   let heartbeat: number | null = null;
   let steady: number | null = null;
@@ -356,7 +357,7 @@ export function createClient(env: ClientEnv): Client {
         saidDown = probedDown = false;
         steady = env.setTimeout(() => {
           steady = null;
-          delay = FIRST_RETRY_MS;
+          retries.reset();
         }, STEADY_MS);
         sendVisibility();
         beat();
@@ -368,14 +369,17 @@ export function createClient(env: ClientEnv): Client {
       },
       close(code) {
         if (!mine()) return;
-        lost();
+        lost(code !== POLICY_CLOSE);
         if ((!opened || code === POLICY_CLOSE) && !probedDown) probe(true);
       },
     });
   }
 
-  /** The socket closed or was dropped: tell the store, and try again after the backoff. */
-  function lost(): void {
+  /**
+   * The socket closed or was dropped: tell the store, and try again, `often` at first while the
+   * page is shown, unless the daemon closed it on purpose.
+   */
+  function lost(often = true): void {
     socket = null;
     for (const timer of [heartbeat, steady]) if (timer !== null) env.clearTimeout(timer);
     heartbeat = steady = null;
@@ -384,14 +388,14 @@ export function createClient(env: ClientEnv): Client {
       saidDown = true;
       tell(downs, undefined);
     }
-    retry = env.setTimeout(connect, delay);
-    delay = Math.min(delay * 2, LAST_RETRY_MS);
+    const how = { often: often && env.visible(), last: LAST_RETRY_MS };
+    retry = env.setTimeout(connect, retries.wait(env.now(), how));
   }
 
   /** Something says the daemon may be reachable now: try at once, unless the socket is up. */
   function now(): void {
     if (!running || up) return;
-    delay = FIRST_RETRY_MS;
+    retries.reset();
     connect();
   }
 
@@ -459,7 +463,7 @@ export function createClient(env: ClientEnv): Client {
       if (!running) return;
       dropOpen();
       saidDown = probedDown = false;
-      delay = FIRST_RETRY_MS;
+      retries.reset();
       tell(paired, undefined);
       connect();
     },
@@ -482,7 +486,7 @@ export function createClient(env: ClientEnv): Client {
       running = true;
       stopped = false;
       saidDown = probedDown = false;
-      delay = FIRST_RETRY_MS;
+      retries.reset();
       unlisten = [env.onOnline(now), env.onVisibility(seen)];
       look();
       connect();

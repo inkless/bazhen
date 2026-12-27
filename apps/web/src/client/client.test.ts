@@ -628,7 +628,7 @@ describe("createClient's views socket", () => {
 });
 
 describe("createClient's reconnect", () => {
-  it("backs off from 500 ms, doubling to 30 s, and starts again from 500 ms once up for a while", () => {
+  it("tries every second for half a minute, then backs off to 30 s, and starts over once up for a while", () => {
     const fake = fakePage();
     const client = createClient(fake.env);
     const events: string[] = [];
@@ -646,14 +646,23 @@ describe("createClient's reconnect", () => {
       }
       return waited;
     };
-    const waits = Array.from({ length: 9 }, waitAfterClose);
+    const waits = Array.from({ length: 37 }, waitAfterClose);
     fake.last().events.open();
     const briefly = waitAfterClose();
     fake.last().events.open();
     fake.advance(STEADY_MS);
     const steadily = waitAfterClose();
     expect([waits, briefly, steadily, events]).toEqual([
-      [500, 1000, 2000, 4000, 8000, 16000, LAST_RETRY_MS, LAST_RETRY_MS, LAST_RETRY_MS],
+      [
+        500,
+        ...Array.from({ length: 30 }, () => 1000),
+        2000,
+        4000,
+        8000,
+        16000,
+        LAST_RETRY_MS,
+        LAST_RETRY_MS,
+      ],
       LAST_RETRY_MS,
       FIRST_RETRY_MS,
       ["down", "up", "down", "up", "down"],
@@ -684,6 +693,7 @@ describe("createClient's reconnect", () => {
     client.start();
     fake.last().events.open();
     fake.advance(STEADY_MS / 10);
+    fake.show(false);
     const waits: number[] = [];
     for (let attempt = 0; attempt < 6; attempt++) {
       const before = fake.sockets.length;
@@ -696,6 +706,27 @@ describe("createClient's reconnect", () => {
       waits.push(waited);
     }
     expect(waits).toEqual([500, 1000, 2000, 4000, 8000, 16000]);
+  });
+
+  it("tries a socket the daemon closed on purpose less and less often, unlike one that failed", () => {
+    const waits = [POLICY_CLOSE, FAILED].map((code) => {
+      const fake = fakePage();
+      createClient(fake.env).start();
+      return Array.from({ length: 4 }, () => {
+        const before = fake.sockets.length;
+        fake.last().events.close(code);
+        let waited = 0;
+        while (fake.sockets.length === before) {
+          fake.advance(100);
+          waited += 100;
+        }
+        return waited;
+      });
+    });
+    expect(waits).toEqual([
+      [500, 1000, 2000, 4000],
+      [500, 1000, 1000, 1000],
+    ]);
   });
 
   it("starts its backoff again from 500 ms when started again", () => {
