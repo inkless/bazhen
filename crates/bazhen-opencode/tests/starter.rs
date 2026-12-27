@@ -30,11 +30,15 @@ struct Says {
     version: &'static str,
     /// Whether a session keeps the rules it is made with.
     keeps_rules: bool,
+    /// How often it is asked for its plugins before they are loaded. Until then it names models of
+    /// its own alone, as opencode does.
+    loads_after: u64,
 }
 
 const AS_ASKED: Says = Says {
     version: "2.6.6",
     keeps_rules: true,
+    loads_after: 0,
 };
 
 type Sessions = Arc<Mutex<HashMap<String, Value>>>;
@@ -180,6 +184,44 @@ fn prompted(held: &mut HashMap<String, Value>, path: &str, given: &Value) -> Res
     Ok(())
 }
 
+/// The plugins that are loaded, which is all of them or none.
+fn plugins(held: &mut HashMap<String, Value>, says: &Says) -> Value {
+    let asked = held.get("asked").and_then(Value::as_u64);
+    let asked = asked.unwrap_or_default() + 1;
+    held.insert("asked".to_owned(), json!(asked));
+    if asked > says.loads_after {
+        held.insert("loaded".to_owned(), json!(true));
+        return json!([{ "id": "a" }]);
+    }
+    json!([])
+}
+
+/// The models named now, not in the order of their names.
+fn models(held: &HashMap<String, Value>) -> Value {
+    if held.contains_key("loaded") {
+        return json!([
+            { "providerID": "fake", "id": "two/large" },
+            { "providerID": "fake", "id": "one" },
+        ]);
+    }
+    json!([{ "providerID": "opencode", "id": "its-own" }])
+}
+
+/// Writes an answer, with no body where `said` is null.
+fn reply(mut to: &TcpStream, status: &str, said: &Value) -> Res<()> {
+    let said = if said.is_null() {
+        String::new()
+    } else {
+        said.to_string()
+    };
+    let length = said.len();
+    write!(
+        to,
+        "HTTP/1.1 {status}\r\nContent-Length: {length}\r\n\r\n{said}"
+    )?;
+    Ok(())
+}
+
 /// Answers one request as opencode's server would, to a caller that gives a password.
 fn answer(stream: &TcpStream, sessions: &Sessions, says: &Says) -> Res<()> {
     let mut from = BufReader::new(stream);
@@ -208,6 +250,8 @@ fn answer(stream: &TcpStream, sessions: &Sessions, says: &Says) -> Res<()> {
     let (status, said) = match path {
         _ if !known => ("401 Unauthorized", json!({})),
         "/api/info" => ("200 OK", json!({ "version": says.version })),
+        "/api/plugin" => ("200 OK", json!({ "data": plugins(&mut held, says) })),
+        "/api/model" => ("200 OK", json!({ "data": models(&held) })),
         "/api/session" => {
             let mut made: Map<String, Value> = serde_json::from_slice(&body)?;
             if !says.keeps_rules {
@@ -269,18 +313,7 @@ fn answer(stream: &TcpStream, sessions: &Sessions, says: &Says) -> Res<()> {
             }
         }
     };
-    let said = if said.is_null() {
-        String::new()
-    } else {
-        said.to_string()
-    };
-    let length = said.len();
-    let mut to = stream;
-    write!(
-        to,
-        "HTTP/1.1 {status}\r\nContent-Length: {length}\r\n\r\n{said}"
-    )?;
-    Ok(())
+    reply(stream, status, &said)
 }
 
 #[test]
@@ -493,9 +526,61 @@ fn makes_the_session_on_the_model_and_agent_named_and_tells_it_its_instructions(
             &json!({ "value": "what Bazhen says" }),
         ]
     );
-    assert_eq!(
-        scene.wrote("listed").as_deref(),
-        Some("models --standalone\n")
+    let served = scene.wrote("served").ok_or("no server ran")?;
+    assert_eq!(served.lines().count(), 1, "a server more than its own");
+    Ok(())
+}
+
+#[test]
+fn starts_on_a_model_the_server_names_only_once_its_plugins_are_loaded() -> Res<()> {
+    let says = Says {
+        loads_after: 3,
+        ..AS_ASKED
+    };
+    let scene = Scene::new("late", says)?;
+    let named = Plan {
+        model: Model::parse("fake/one"),
+        ..scene.plan("ses_late")
+    };
+    let ended = run(&named).map(|ended| ended.code());
+    assert!(matches!(ended, Ok(Some(7))), "{ended:?}");
+    Ok(())
+}
+
+/// The models the scene's opencode lists.
+fn listed(scene: &Scene) -> Result<Vec<String>, StartError> {
+    let plan = scene.plan("ses_none");
+    bazhen_opencode::models(&plan.program, &plan.lock)
+}
+
+#[test]
+fn lists_the_models_by_name_once_the_plugins_are_loaded_on_a_server_it_ends() -> Res<()> {
+    let says = Says {
+        loads_after: 3,
+        ..AS_ASKED
+    };
+    let scene = Scene::new("lists", says)?;
+    assert_eq!(listed(&scene)?, ["fake/one", "fake/two/large"]);
+    let started = Instant::now();
+    while scene.wrote("ended").is_none() {
+        assert!(started.elapsed() < Duration::from_secs(30), "it still ran");
+        thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!((scene.wrote("shown"), scene.wrote("clashed")), (None, None));
+    Ok(())
+}
+
+#[test]
+fn lists_no_models_of_an_opencode_it_does_not_know() -> Res<()> {
+    let says = Says {
+        version: "3.0.0",
+        ..AS_ASKED
+    };
+    let scene = Scene::new("lists-version", says)?;
+    let refused = listed(&scene);
+    assert!(
+        matches!(refused, Err(StartError::Version(_))),
+        "{refused:?}"
     );
     Ok(())
 }
@@ -513,12 +598,12 @@ fn asks_for_no_list_of_models_and_names_nothing_where_the_plan_names_none() -> R
         .collect();
     fields.sort_unstable();
     assert_eq!(fields, ["id", "location", "permissions", "title"]);
-    assert_eq!(scene.wrote("listed"), None);
+    assert_eq!(scene.sessions().get("asked"), None);
     Ok(())
 }
 
 #[test]
-fn shows_no_screen_on_a_model_opencode_does_not_list_or_when_it_lists_none() -> Res<()> {
+fn shows_no_screen_on_a_model_opencode_does_not_list() -> Res<()> {
     let scene = Scene::new("models", AS_ASKED)?;
     let on = |name: &str| Plan {
         model: Model::parse(name),
@@ -529,9 +614,7 @@ fn shows_no_screen_on_a_model_opencode_does_not_list_or_when_it_lists_none() -> 
         missing.err().as_deref(),
         Some("opencode has no model fake/tw; `opencode models` lists those it has")
     );
-    fs::write(scene.dir.join("unlisted"), "")?;
-    assert!(matches!(run(&on("fake/one")), Err(StartError::NoModels)));
-    assert!(scene.sessions().is_empty());
+    assert_eq!(scene.sessions().get("ses_model"), None);
     assert_eq!(scene.wrote("shown"), None);
     Ok(())
 }

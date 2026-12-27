@@ -1,5 +1,3 @@
-use std::fs::File;
-use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -767,72 +765,69 @@ fn hands_over_the_oldest_mail_that_fits_one_reply_and_leaves_the_rest() {
     assert_eq!(prompts.len(), fit);
 }
 
-/// A run port that holds what it was given, and prints `answer`.
-struct Holding {
+/// A run port that answers each command with `answer`, and keeps what it was asked.
+struct Answers {
     answer: Result<Output, RunError>,
-    lock: PathBuf,
-    asked: Mutex<Vec<(Vec<String>, bool)>>,
+    asked: Mutex<Vec<(Vec<String>, Duration)>>,
 }
 
-impl RunPort for Holding {
+impl RunPort for Answers {
     fn run<'a>(
         &'a self,
-        _argv: &'a [String],
-        _timeout: Duration,
-    ) -> BoxFuture<'a, Result<Output, RunError>> {
-        panic!("it is asked under the lock")
-    }
-
-    fn run_holding<'a>(
-        &'a self,
         argv: &'a [String],
-        held: File,
-        _timeout: Duration,
+        timeout: Duration,
     ) -> BoxFuture<'a, Result<Output, RunError>> {
-        let alone = bazhen_opencode::claim(&self.lock).unwrap().is_none();
-        drop(held);
-        self.asked.lock().unwrap().push((argv.to_vec(), alone));
+        self.asked.lock().unwrap().push((argv.to_vec(), timeout));
         Box::pin(std::future::ready(self.answer.clone()))
     }
 }
 
 #[test]
-fn lists_the_models_opencode_prints_asking_it_under_the_lock_its_servers_start_under() {
-    let folder = std::env::temp_dir().join(format!("bazhen-models-{}", std::process::id()));
-    let lock = folder.join("lock");
-    let port = |code, stdout: &str| Holding {
-        answer: Ok(Output {
-            code,
-            stdout: stdout.to_owned(),
-            stderr: String::new(),
-        }),
-        lock: lock.clone(),
+fn lists_the_models_the_starter_prints_and_tells_why_it_printed_none() {
+    let of = |answer| Answers {
+        answer,
         asked: Mutex::default(),
     };
-    let list = |port: &Holding| ready(Box::pin(models::list(port, lock.to_str().unwrap())));
+    let port = |code, stdout: &str, stderr: &str| {
+        of(Ok(Output {
+            code,
+            stdout: stdout.to_owned(),
+            stderr: stderr.to_owned(),
+        }))
+    };
+    let opencode = Opencode::new(&deps(Some("/data")), Box::new(String::new));
+    let list = |port: &Answers| ready(opencode.models(None, port));
 
-    let prints = port(Some(0), "fake/one\n\nnothing\nfake/two/large\nfake/one\n");
+    let prints = port(
+        Some(0),
+        "fake/one\n\nnothing\nfake/two/large\nfake/one\n",
+        "",
+    );
     let ids: Vec<String> = list(&prints)
         .unwrap()
         .iter()
         .map(|model| model.id.as_str().to_owned())
         .collect();
     assert_eq!(ids, ["fake/one", "fake/two/large"]);
-    let command = ["opencode", "models", "--standalone"].map(str::to_owned);
-    assert_eq!(*prints.asked.lock().unwrap(), [(command.to_vec(), true)]);
+    let asked = prints.asked.lock().unwrap().pop().unwrap();
+    let lock = "/data/opencode/bazhen-start.lock";
+    assert_eq!(
+        asked.0,
+        ["/opt/bazhen", "opencode", "models", "opencode", lock]
+    );
+    assert!(asked.1 < opencode.models_within(), "{asked:?}");
 
-    let failed = |port: &Holding| list(port).unwrap_err();
+    let failed = |port: &Answers| list(port).unwrap_err();
     let unlisted =
         |why: &str| LaunchError::Unavailable(format!("opencode didn't list its models: {why}"));
-    assert_eq!(failed(&port(Some(3), "")), unlisted("it exited with 3"));
-    assert_eq!(failed(&port(None, "")), unlisted("a signal ended it"));
-    let starting = bazhen_opencode::claim(&lock).unwrap().unwrap();
-    let refused = port(Some(0), "fake/one\n");
+    assert_eq!(failed(&port(Some(3), "", "")), unlisted("it exited with 3"));
     assert_eq!(
-        failed(&refused),
-        unlisted("another opencode is starting; ask again in a moment")
+        failed(&port(Some(1), "", "cannot run opencode\n")),
+        unlisted("cannot run opencode")
     );
-    assert!(refused.asked.lock().unwrap().is_empty());
-    drop(starting);
-    std::fs::remove_dir_all(folder).unwrap();
+    assert_eq!(failed(&port(None, "", "")), unlisted("a signal ended it"));
+    let late = of(Err(RunError {
+        message: "it didn't end within 30s".to_owned(),
+    }));
+    assert_eq!(failed(&late), unlisted("it didn't end within 30s"));
 }

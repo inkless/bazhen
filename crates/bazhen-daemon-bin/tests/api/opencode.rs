@@ -49,6 +49,9 @@ fn daemon(model: &FakeChat) -> Res<Daemon> {
 /// its provider's. Until then keys are lost, or go to a model of opencode's own choice.
 const READY: &str = "One Fake";
 
+/// Longer than the daemon gives opencode to list its models.
+const LISTED: Duration = Duration::from_secs(40);
+
 /// An opencode agent launched with `fields`, which may not be up yet.
 fn begin(daemon: &Daemon, key: &str, fields: Value) -> Res<LaunchAgentResponse> {
     let mut asked = json!({ "idempotencyKey": key, "harness": "opencode" });
@@ -596,7 +599,8 @@ fn lists_the_models_of_its_own_settings_starts_on_one_and_says_which_is_not_ther
     let model = FakeChat::start().unwrap();
     let daemon = daemon(&model).unwrap();
     let run = || -> Res<_> {
-        let listed = daemon.call("GET", "/v1/harnesses/opencode/models", None::<&()>)?;
+        let models = "/v1/harnesses/opencode/models";
+        let listed = daemon.call_within("GET", models, None::<&()>, LISTED)?;
         let listed = (listed.status, listed.text());
         launch(&daemon, "there", json!({ "model": "fake/one" }))?;
         let gone = daemon.launch_agent_with(json!({

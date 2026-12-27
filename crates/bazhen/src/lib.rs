@@ -403,7 +403,7 @@ fn most_words(handler: Handler, p: &args::Parsed) -> Option<(usize, &'static str
     };
     match handler {
         Mcp => Some((1, mcp::MCP_USAGE)),
-        Opencode => Some((2, opencode::OPENCODE_USAGE)),
+        Opencode => Some((opencode::most_words(p), opencode::OPENCODE_USAGE)),
         Start | Stop | Status | Doctor => Some((1, DAEMON_USAGE)),
         EnvRefresh => Some((2, DAEMON_USAGE)),
         ApproverOff => Some((2, APPROVER_USAGE)),

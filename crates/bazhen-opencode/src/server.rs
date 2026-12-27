@@ -13,7 +13,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::api::Api;
-use crate::{Plan, StartError, version};
+use crate::{StartError, version};
 
 /// How long the parts of one start may take, each from the start's own beginning but `silent`.
 #[derive(Clone, Copy)]
@@ -70,21 +70,30 @@ pub(crate) struct Server {
 }
 
 impl Server {
-    /// Starts a server under the plan's lock, which is held until the server says where it listens.
-    /// `tell` is given a line for the person when that takes a while.
-    pub(crate) fn start(plan: &Plan, tell: &mut dyn FnMut(&str)) -> Result<Self, StartError> {
-        Self::within(WAITS, plan, tell)
+    /// Starts `program`'s server under the lock at `lock`, which is held until the server says where
+    /// it listens. `tell` is given a line for the person when that takes a while.
+    pub(crate) fn start(
+        program: &str,
+        lock: &str,
+        tell: &mut dyn FnMut(&str),
+    ) -> Result<Self, StartError> {
+        Self::within(WAITS, program, lock, tell)
     }
 
-    fn within(waits: Waits, plan: &Plan, tell: &mut dyn FnMut(&str)) -> Result<Self, StartError> {
+    fn within(
+        waits: Waits,
+        program: &str,
+        lock: &str,
+        tell: &mut dyn FnMut(&str),
+    ) -> Result<Self, StartError> {
         let began = Instant::now();
-        let lock = turn(&plan.lock, waits, tell)?;
+        let lock = turn(lock, waits, tell)?;
         let password = password().map_err(StartError::Password)?;
         let failed = |source| StartError::Program {
-            program: plan.program.clone(),
+            program: program.to_owned(),
             source,
         };
-        let mut child = given(Command::new(&plan.program), &password)
+        let mut child = given(Command::new(program), &password)
             .args(["serve", "--stdio", "--port", "0"])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -103,7 +112,7 @@ impl Server {
         let mut unfit = None;
         let by = began + waits.said;
         let heard = listening(&printed, by.min(Instant::now() + waits.silent)).or_else(|| {
-            unfit = version::unfit(&plan.program, waits.version);
+            unfit = version::unfit(program, waits.version);
             if unfit.is_some() {
                 return None;
             }
@@ -169,21 +178,6 @@ fn open(path: &Path) -> std::io::Result<File> {
         .write(true)
         .mode(0o600)
         .open(path)
-}
-
-/// The lock at `path` that opencode's servers start under, held for as long as the file is; none
-/// while a start holds it.
-///
-/// # Errors
-///
-/// The file can't be made or locked.
-pub fn claim(path: &Path) -> std::io::Result<Option<File>> {
-    let lock = open(path)?;
-    match lock.try_lock() {
-        Ok(()) => Ok(Some(lock)),
-        Err(TryLockError::WouldBlock) => Ok(None),
-        Err(TryLockError::Error(source)) => Err(source),
-    }
 }
 
 /// The lock at `path`, once no other start holds it, telling the person when that takes a while.
@@ -329,18 +323,16 @@ mod tests {
             Self(dir)
         }
 
-        fn plan(&self) -> Plan {
-            Plan {
-                program: self.0.join("opencode").display().to_string(),
-                lock: self.0.join("lock").display().to_string(),
-                session: "ses_one".to_owned(),
-                resume: false,
-                title: String::new(),
-                rules: None,
-                model: None,
-                agent: None,
-                instructions: None,
-                hook: None,
+        fn lock(&self) -> String {
+            self.0.join("lock").display().to_string()
+        }
+
+        /// Why its server didn't start.
+        fn why(&self, waits: Waits) -> String {
+            let program = self.0.join("opencode").display().to_string();
+            match Server::within(waits, &program, &self.lock(), &mut |_| {}) {
+                Ok(_) => "it started".to_owned(),
+                Err(error) => error.to_string(),
             }
         }
     }
@@ -351,23 +343,13 @@ mod tests {
         }
     }
 
-    fn why(waits: Waits, plan: &Plan) -> String {
-        match Server::within(waits, plan, &mut |_| {}) {
-            Ok(_) => "it started".to_owned(),
-            Err(error) => error.to_string(),
-        }
-    }
-
     #[test]
     fn asks_the_program_of_a_silent_server_its_version_and_blames_an_old_one() {
         let silent = Silent::new("old");
-        assert_eq!(
-            why(QUICK, &silent.plan()),
-            "opencode's server did not start"
-        );
+        assert_eq!(silent.why(QUICK), "opencode's server did not start");
         fs::write(silent.0.join("version"), "1.19.6").unwrap();
         assert_eq!(
-            why(QUICK, &silent.plan()),
+            silent.why(QUICK),
             "this is opencode 1.19.6; Bazhen works with opencode 2 from 2.6 on"
         );
     }
@@ -381,10 +363,7 @@ mod tests {
             ..QUICK
         };
         let began = Instant::now();
-        assert_eq!(
-            why(waits, &silent.plan()),
-            "opencode's server did not start"
-        );
+        assert_eq!(silent.why(waits), "opencode's server did not start");
         assert!(began.elapsed() < Duration::from_secs(20));
     }
 
@@ -393,7 +372,7 @@ mod tests {
         let silent = Silent::new("going");
         thread::scope(|s| {
             for _ in 0..3 {
-                s.spawn(|| why(QUICK, &silent.plan()));
+                s.spawn(|| silent.why(QUICK));
             }
         });
         let served = fs::read_to_string(silent.0.join("served")).unwrap();
@@ -404,20 +383,21 @@ mod tests {
     #[test]
     fn tells_that_it_waits_for_another_start_and_gives_up_in_time() {
         let silent = Silent::new("turn");
-        let plan = silent.plan();
+        let path = silent.lock();
         let mut quiet = Vec::new();
-        let held = turn(&plan.lock, QUICK, &mut |line| quiet.push(line.to_owned())).unwrap();
+        let held = turn(&path, QUICK, &mut |line| quiet.push(line.to_owned())).unwrap();
         assert_eq!(quiet, [""; 0]);
         let mut told = Vec::new();
         let waits = Waits {
             turn: Duration::from_millis(100),
             ..QUICK
         };
-        let gave_up = turn(&plan.lock, waits, &mut |line| told.push(line.to_owned()));
+        let gave_up = turn(&path, waits, &mut |line| told.push(line.to_owned()));
         assert!(matches!(gave_up, Err(StartError::Busy)));
         assert_eq!(told, ["Waiting for another opencode to start…"]);
-        assert!(claim(Path::new(&plan.lock)).unwrap().is_none());
+        let taken = open(Path::new(&path)).unwrap();
+        assert!(matches!(taken.try_lock(), Err(TryLockError::WouldBlock)));
         drop(held);
-        assert!(turn(&plan.lock, waits, &mut |_| {}).is_ok());
+        assert!(turn(&path, waits, &mut |_| {}).is_ok());
     }
 }
