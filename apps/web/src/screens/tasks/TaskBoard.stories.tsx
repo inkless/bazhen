@@ -1,5 +1,6 @@
 import { ErrorState } from "@bazhen/web-ui/ErrorState.tsx";
 import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
+import type { HeldTaskRow } from "@bazhen/protocol/web";
 import type { StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
 import { useMemo } from "react";
 import { NOW, ago } from "../fleet/fleet.fixture.ts";
@@ -286,19 +287,47 @@ export const Links = () => (
 /** No task at all. */
 export const Empty = () => <Board tasks={{}} agents={[]} />;
 
-/** Subtasks under their parent. */
+/** `row` as a subtask of the story's task `id`. */
+const partOf = <T extends HeldTaskRow>(id: string, row: T): T => ({
+  ...row,
+  parentTaskId: id,
+  parentShortId: shortIdOf(id, row.project),
+});
+
+/**
+ * Subtasks under their parent, to the fifth level, in rows of every height; one whose parent has no
+ * number, and one whose parent isn't in the list.
+ */
 export const Subtasks = () => (
   <Board
     tasks={{
       held: [
         titled("The rail keeps its width", heldTask("1", ["lark-rev"])),
-        titled("Sync works offline", heldTask("2", ["LK-202"])),
-        titled("Resolve conflicts without a reload", {
-          ...heldTask("3", ["LK-203"]),
-          parentTaskId: "2",
-        }),
-        titled("Move the sync tables", { ...heldTask("4", ["LK-201"]), parentTaskId: "2" }),
-        titled("Try it on a copy of staging", { ...heldTask("5", ["LK-201"]), parentTaskId: "4" }),
+        linked(titled("Sync works offline", heldTask("2", ["LK-202"])), [
+          pullChip(431, "CI running", "accent"),
+        ]),
+        partOf("2", titled("Resolve conflicts without a reload", heldTask("3", ["LK-203"]))),
+        partOf(
+          "2",
+          linked(
+            titled(
+              "Move the sync tables to the new schema, and say plainly on every device which of them have moved and which are still to come",
+              heldTask("4", ["LK-201"]),
+            ),
+            [pullChip(440, "needs a rebase", "caution")],
+          ),
+        ),
+        partOf("4", titled("Try it on a copy of staging", heldTask("5", ["LK-201"]))),
+        partOf("5", titled("Count the rows before and after", heldTask("6", ["LK-201"]))),
+        partOf("6", titled("Count them on a phone", heldTask("7", ["LK-201"]))),
+        partOf("4", titled("Drop the old tables", heldTask("8", ["LK-203"]))),
+        partOf("2", titled("Say when it was last in step", heldTask("9", ["LK-202"]))),
+        { ...heldTask("10", ["lark-rev"]), title: "A task without a number" },
+        {
+          ...partOf("10", titled("A part of it", heldTask("11", ["lark-rev"]))),
+          parentShortId: null,
+        },
+        partOf("90", titled("Say which window won", heldTask("12", ["LK-203"]))),
       ],
     }}
     agents={AGENTS}

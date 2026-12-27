@@ -68,6 +68,13 @@ function press(key: string) {
   return document.activeElement?.textContent;
 }
 
+/** `row` as a subtask of the task `id`, whose short id is `shortId`. */
+const partOf = <T extends object>(id: string, shortId: string | null, row: T) => ({
+  ...row,
+  parentTaskId: id,
+  parentShortId: shortId,
+});
+
 const TITLE = ".task-row-title";
 const NOTE = ".list-page-body > p";
 
@@ -242,6 +249,61 @@ describe("TaskBoard", () => {
     expect([all, [texts(TITLE), element.querySelectorAll("ul ul").length]]).toEqual([
       [["Task lost", "Task lark", "Task fern"], 1],
       [["Task lost", "Task fern"], 0],
+    ]);
+  });
+
+  it("tells a screen reader what a subtask is part of, after who is on it", () => {
+    const { element } = board({
+      tasks: {
+        held: [
+          { ...heldTask("lead", ["lark-1"]), shortId: "LK-7" },
+          partOf("lead", "LK-7", heldTask("asks", ["fern-1"])),
+          partOf("asks", null, heldTask("deep", ["fern-1"])),
+          partOf("gone", "LK-3", heldTask("lost", ["fern-1"])),
+          partOf("gone", null, heldTask("nameless", ["fern-1"])),
+        ],
+      },
+      agents: two.agents,
+    });
+    const said = [...element.querySelectorAll(TITLE)].map((link) =>
+      link.getAttribute("aria-label"),
+    );
+    expect(said).toEqual([
+      "LK-7 Task lead, agent lark-1",
+      "Task asks, agent fern-1, part of LK-7",
+      "Task deep, agent fern-1, part of Task asks",
+      "Task lost, agent fern-1, part of LK-3",
+      "Task nameless, agent fern-1, part of another task",
+    ]);
+  });
+
+  it("says in words what a subtask is part of where no line leads to it from its parent", () => {
+    const chain = [2, 3, 4, 5, 6].map((n) =>
+      partOf(`${n - 1}`, `LK-${n - 1}`, { ...heldTask(`${n}`, ["fern-1"]), shortId: `LK-${n}` }),
+    );
+    const { element, texts } = board({
+      tasks: {
+        held: [
+          { ...heldTask("1", ["lark-1"]), shortId: "LK-1" },
+          ...chain,
+          partOf("gone", "LK-90", heldTask("lost", ["fern-1"])),
+        ],
+      },
+      agents: two.agents,
+      project: "lark",
+    });
+    const lined = [...element.querySelectorAll("ul ul")].map((l) => l.getAttribute("data-lined"));
+    expect([texts(".task-row-under"), lined]).toEqual([
+      [
+        "@lark-1",
+        "@fern-1",
+        "@fern-1",
+        "@fern-1",
+        "@fern-1Part of LK-4",
+        "@fern-1Part of LK-5",
+        "@fern-1Part of LK-90",
+      ],
+      ["true", "true", "true", "false", "false"],
     ]);
   });
 

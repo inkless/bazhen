@@ -205,11 +205,21 @@ type GroupsProps = {
 
 /** Not drawn again as the fleet changes, which it does all the time: there may be thousands. */
 const Groups = memo(function Groups({ groups, now, named }: GroupsProps) {
-  return groups.map(({ row, under }) => (
+  return groups.map(({ row, partOf, isLined, under }) => (
     <li key={row.id}>
-      <TaskRow row={row} now={now} project={named && projectSaid(row, named)} />
+      <TaskRow
+        row={row}
+        now={now}
+        project={named && projectSaid(row, named)}
+        partOf={partOf}
+        isLined={isLined}
+      />
       {under.length > 0 && (
-        <ul className="task-subrows" aria-label={`Subtasks of ${taskName(row)}`}>
+        <ul
+          className="task-subrows"
+          aria-label={`Subtasks of ${taskName(row)}`}
+          data-lined={under.every((part) => part.isLined)}
+        >
           <Groups groups={under} now={now} named={named} />
         </ul>
       )}
