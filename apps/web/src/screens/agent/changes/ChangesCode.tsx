@@ -64,6 +64,33 @@ const FOCUSED = `[data-line]:focus-visible {
   outline-offset: calc(-1 * var(--focus-ring-width));
 }`;
 
+/** The number of the line that shows a +. */
+const OFFERS = "data-offers-comment";
+
+/**
+ * The + is drawn in the number's own cell, so a press or a drag that begins on it begins on the
+ * number. It is as wide as the room the library leaves before the digits, however many they are.
+ * The library's own + stays at the picked lines for as long as a field is open.
+ */
+const PLUS = `[data-column-number] { padding-inline-start: calc(var(--changes-edge) + 2ch); }
+[data-column-number][${OFFERS}]::after {
+  content: "";
+  position: absolute;
+  inset-block-start: calc((1lh - 2ch) / 2);
+  inset-inline-start: var(--changes-edge);
+  box-sizing: border-box;
+  inline-size: 2ch;
+  block-size: 2ch;
+  border: var(--stroke-hairline) solid var(--color-border);
+  border-radius: var(--radius-xs);
+  background:
+    linear-gradient(var(--color-text) 0 0) center / 7px 1px no-repeat,
+    linear-gradient(var(--color-text) 0 0) center / 1px 7px no-repeat,
+    var(--color-surface-raised);
+}
+[data-column-number][${OFFERS}]:hover::after { background-color: var(--color-surface-hover); }
+[data-interactive-lines] [data-line] { cursor: auto; }`;
+
 const OPTIONS = {
   theme: THEME,
   overflow: "wrap",
@@ -72,7 +99,7 @@ const OPTIONS = {
   hunkSeparators: "simple",
   stickyHeaders: true,
   itemMetrics: METRICS,
-  unsafeCSS: UNMIXED + FOCUSED,
+  unsafeCSS: UNMIXED + FOCUSED + PLUS,
   enableLineSelection: true,
   layout: { gap: 0, paddingTop: 0, paddingBottom: 0 },
 } as const;
@@ -223,6 +250,16 @@ function useBusy(element: RefObject<HTMLDivElement | null>, rows: readonly FileR
   }, [element, rows]);
 }
 
+/** Has one line at a time offer a comment: that of `number`, or none. */
+function useOffer() {
+  const offering = useRef<HTMLElement>(null);
+  return useCallback((number: HTMLElement | null) => {
+    offering.current?.removeAttribute(OFFERS);
+    number?.setAttribute(OFFERS, "");
+    offering.current = number;
+  }, []);
+}
+
 /** Brings a file's head to the top. */
 export type ChangesCodeHandle = { readonly goTo: (id: string) => void };
 
@@ -250,7 +287,8 @@ function rangeOf(lines: readonly DiffLine[], { from, to }: Span) {
 
 /**
  * The lines of every file that changed, one under another, drawn only as they are scrolled to, with
- * the comments on them. Pressing a line's number, or dragging over several, opens a field under them.
+ * the comments on them. Pressing a line's number or the + beside it, or dragging over several, opens
+ * a field under them.
  */
 export function ChangesCode({ rows, comments, draft, act, onRead, ref }: ChangesCodeProps) {
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
@@ -408,14 +446,19 @@ export function ChangesCode({ rows, comments, draft, act, onRead, ref }: Changes
   useLayoutEffect(() => {
     latestPick.current = pick;
   });
+  const offer = useOffer();
   // The library draws every file anew for options that aren't the same object.
   const options = useMemo(
     (): CodeViewOptions<Noted, undefined> => ({
       ...OPTIONS,
       onPostRender: onDrawn,
       onLineSelected: (range, { item }) => latestPick.current(item.id, range),
+      onLineEnter: ({ numberElement }) => offer(numberElement),
+      onLineLeave: () => offer(null),
+      // A finger points at nothing, so the line it taps offers one.
+      onLineClick: ({ numberElement }) => offer(numberElement),
     }),
-    [onDrawn],
+    [onDrawn, offer],
   );
   const shownSpan =
     picked === null ? draftSpan : spanOf(linesIn(picked.id), picked.from, picked.to);
