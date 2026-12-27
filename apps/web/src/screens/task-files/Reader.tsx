@@ -79,8 +79,8 @@ export function Reader(props: ReaderProps) {
   const named = JSON.stringify(list.files.map((one) => [placeOf(one), one.kept]));
   const { has, routeTo } = useMemo(() => linksOf(JSON.parse(named), list.more), [named, list.more]);
   const frame = useMemo(
-    () => (isFramed ? marked(text, place, has) : undefined),
-    [isFramed, text, place, has],
+    () => (isFramed ? marked(text, place, has, routeTo) : undefined),
+    [isFramed, text, place, has, routeTo],
   );
   const wanted = useMemo(
     () => frame?.wanted ?? (page === undefined ? NO_PICTURES : picturesOf(page, place)),

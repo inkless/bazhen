@@ -116,7 +116,8 @@ export const PAGE = `<!doctype html>
 </head>
 <body>
 <h1>Two ways to keep the cart</h1>
-<p>Both keep it when a card is refused. <a href="https://example.com/">Where this is from</a>,
+<p>Both keep it when a card is refused. <a href="../plan.md">The plan</a> has the steps.
+See also <a href="https://example.com/">where this is from</a>
 and <a href="#pick">what I'd pick</a>.</p>
 <div class="ways">
   <section class="way"><h2>Clear it later</h2><div class="bar" style="width: 35%"></div>

@@ -2204,7 +2204,7 @@ mod tests {
     /// Where a crate's source may name `apps/web`, `packages/web-ui`, `design/` or
     /// `"apps"`: `(file, what the line holds, why)`. Each reads nothing of `WEB_PATHS` that
     /// `WEB_READ_BY` doesn't name.
-    const WEB_MENTIONS: [(&str, &str, &str); 38] = [
+    const WEB_MENTIONS: [(&str, &str, &str); 39] = [
         (
             "crates/bazhen-harness/src/codex/one_answer.rs",
             "\"apps\",",
@@ -2260,6 +2260,12 @@ mod tests {
             "crates/bazhen-xtask/tests/pins.rs",
             "\"packages/web-ui/\",",
             "what its scan skips, and reads none of",
+        ),
+        (
+            "crates/bazhen-falsify/tests/census.rs",
+            "\"apps/web/src/screens/task-files/framed.ts\",",
+            "a file with a quoted `target` that is no path; the census reads it, and runs for \
+             every change to a TypeScript file",
         ),
         (
             "crates/bazhen-falsify/src/binaries.rs",

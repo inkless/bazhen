@@ -2,6 +2,8 @@
 import { act, createElement } from "react";
 import { type Root, createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { LinksTaken } from "../../shell/router.tsx";
+import { fileRoute } from "./folder.ts";
 import { Frame } from "./Frame.tsx";
 import { type InPage, type InPages, marked } from "./pictures.ts";
 
@@ -16,12 +18,30 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   vi.unstubAllGlobals();
+  window.history.replaceState(null, "", "/");
 });
 
-const page = (text: string) => {
-  const made = marked(text, "x.html", (path) => path.endsWith(".png"));
+const ROUTES = new Map([["tasks/b/two.html", fileRoute({ address: "tasks/b/two.html" })]]);
+const page = (text: string, path = "x.html") => {
+  const made = marked(
+    text,
+    path,
+    (one) => one.endsWith(".png"),
+    (to) => ROUTES.get(to),
+  );
   if (made === undefined) throw new Error("it isn't drawn");
   return made;
+};
+const LINKED = page('<a href="b/two.html#end">two</a><a href="gone.html">gone</a>', "tasks/x.html");
+const TWO_AT = `${window.location.origin}/notebook/tasks/b/two.html`;
+/** Tells the app the browser blocked a frame's way to `blockedURI`, and gives it time to go on. */
+const block = async (blockedURI: string) => {
+  const event = Object.assign(new Event("securitypolicyviolation"), { blockedURI });
+  await act(async () => {
+    document.dispatchEvent(event);
+    await new Promise((done) => setTimeout(done, 150));
+  });
+  return window.location.pathname;
 };
 const TWO = page('<img src="a.png"><img src="b.png">');
 const shown = (text: string, type = "image/png"): InPage => ({
@@ -121,5 +141,40 @@ describe("Frame", () => {
       ]),
     );
     expect(element.textContent).toBe("2 pictures aren't shown. They are in the list of files.");
+  });
+
+  it("goes to a file its page links to once the browser says it blocked the way there", async () => {
+    expect(LINKED.html).toContain(`<a href="${TWO_AT}">two</a><a>gone</a>`);
+    await draw(LINKED, new Map());
+    const { origin } = window.location;
+    const others = [`${origin}/notebook/tasks/gone.html`, `${origin}/settings`, `${TWO_AT}?x`];
+    for (const address of [...others, "https://e.example"]) expect(await block(address)).toBe("/");
+    expect(await block(TWO_AT)).toBe("/notebook/tasks/b/two.html");
+  });
+
+  it("draws its page anew only where the browser emptied the frame as it blocked it", async () => {
+    await draw(LINKED, new Map());
+    const before = frame();
+    const load = () => act(() => void before?.dispatchEvent(new Event("load")));
+    load();
+    await block(TWO_AT);
+    expect(frame()).toBe(before);
+    load();
+    window.history.pushState(null, "", window.location.pathname);
+    load();
+    const going = block(TWO_AT);
+    load();
+    await going;
+    expect(frame()?.getAttribute("srcdoc")).toBe(before?.getAttribute("srcdoc"));
+    expect(frame()).not.toBe(before);
+  });
+
+  it("leaves a link to who takes the links around it", async () => {
+    const took: unknown[] = [];
+    const take = (to: unknown) => took.push(to) > 0;
+    const drawn = createElement(Frame, { page: LINKED, path: "x.html", pictures: undefined });
+    await act(async () => root.render(createElement(LinksTaken, { value: take }, drawn)));
+    expect(await block(TWO_AT)).toBe("/");
+    expect(took).toEqual([{ name: "notebook-file", path: "tasks/b/two.html" }]);
   });
 });

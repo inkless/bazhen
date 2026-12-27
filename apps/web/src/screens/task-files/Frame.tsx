@@ -1,4 +1,7 @@
-import { useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
+import { useGoTo } from "../../shell/router.tsx";
+import type { Route } from "../../shell/routes.ts";
+import { leavingBy } from "./leaving.ts";
 import {
   type InPage,
   type InPages,
@@ -16,6 +19,8 @@ export type FrameProps = {
   pictures: InPages | undefined;
 };
 
+const watchLeaving = leavingBy(window.history);
+
 /** What is drawn of the file at `path`, with its pictures in it, and what is said of the others. */
 type Ready = { readonly path: string; readonly html: string; readonly without: string | null };
 
@@ -26,6 +31,18 @@ type Ready = { readonly path: string; readonly html: string; readonly without: s
 export function Frame({ page, path, pictures }: FrameProps) {
   const [drawn, setDrawn] = useState<Ready | null>(null);
   const isStill = useLessMotion();
+  const goTo = useGoTo();
+  /** How often the browser emptied the frame. */
+  const [emptied, setEmptied] = useState(0);
+  const follow = useCallback(
+    (to: Route, wasEmptied: boolean) => {
+      goTo(to);
+      // For a link to the page itself. Another frame in place of one that still holds the page has
+      // Safari's Back leave the app after a jump in it.
+      if (wasEmptied) setEmptied((n) => n + 1);
+    },
+    [goTo],
+  );
   useEffect(() => {
     if (pictures === undefined) return undefined;
     let isGone = false;
@@ -55,14 +72,54 @@ export function Frame({ page, path, pictures }: FrameProps) {
     <>
       {without !== null && <p className="reader-said reader-waits">{without}</p>}
       {/* A frame given another page in place adds a step to the way back; a new one doesn't. */}
-      <iframe
-        key={html}
-        className="reader-frame"
-        title={`${path}, as a page`}
-        sandbox=""
-        srcDoc={html}
-      />
+      <Fragment key={emptied}>
+        <Closed
+          key={html}
+          html={html}
+          title={`${path}, as a page`}
+          links={page.links}
+          onFollow={follow}
+        />
+      </Fragment>
     </>
+  );
+}
+
+type ClosedProps = {
+  html: string;
+  title: string;
+  links: ReadonlyMap<string, Route>;
+  onFollow: (to: Route, wasEmptied: boolean) => void;
+};
+
+/**
+ * A page in a frame that may do nothing. A click on one of its links has the frame go to an address
+ * of the app's, which `index.html`'s `frame-src 'none'` blocks: the browser tells the app so, and
+ * `onFollow` takes the person there. Only an address the app gave a link of this page counts.
+ */
+function Closed({ html, title, links, onFollow }: ClosedProps) {
+  const [leaving] = useState(watchLeaving);
+  useEffect(() => {
+    const onBlocked = ({ blockedURI }: SecurityPolicyViolationEvent) => {
+      const to = links.get(blockedURI);
+      if (to !== undefined) leaving.leave((wasEmptied) => onFollow(to, wasEmptied));
+    };
+    document.addEventListener("securitypolicyviolation", onBlocked);
+    window.addEventListener("popstate", leaving.onMove);
+    return () => {
+      document.removeEventListener("securitypolicyviolation", onBlocked);
+      window.removeEventListener("popstate", leaving.onMove);
+      leaving.stop();
+    };
+  }, [links, leaving, onFollow]);
+  return (
+    <iframe
+      className="reader-frame"
+      title={title}
+      sandbox=""
+      srcDoc={html}
+      onLoad={leaving.onLoad}
+    />
   );
 }
 
