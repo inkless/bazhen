@@ -679,7 +679,10 @@ fn gives_the_other_sessions_theirs_while_the_server_fails_on_one_and_that_one_la
 
 /// A state as it is told, of an agent on `session`.
 fn state(session: &str, active: &[&str], permissions: &[&str], forms: &[&str]) -> Value {
-    json!({ "session_id": session, "active": active, "permissions": permissions, "forms": forms })
+    json!({
+        "session_id": session, "active": active, "permissions": permissions, "forms": forms,
+        "lacking": [],
+    })
 }
 
 #[test]
@@ -778,6 +781,29 @@ fn tells_the_latest_state_again_until_it_is_answered_and_after_a_restart_of_the_
         let again = told(&scene, "State", before)?;
         assert!(again[1..].iter().all(|state| *state == asks));
         told(&scene, "wait once", 2)?;
+        Ok(())
+    })
+}
+
+#[test]
+fn tells_of_a_session_that_goes_on_without_its_rules_and_once_it_has_them() -> Res<()> {
+    let scene = Scene::new("lacks", AS_ASKED)?;
+    let put = |id: &str, value: Value| {
+        let held = scene.sessions.lock();
+        held.unwrap_or_else(PoisonError::into_inner)
+            .insert(id.to_owned(), value);
+    };
+    put("ses_busy", json!({ "refused": 0 }));
+    while_it_runs(&scene, reporting(&scene, "ses_one"), || {
+        told(&scene, "State", 1)?;
+        scene.event("session.created", "ses_busy");
+        let lacking = |state: &Value| state.get("lacking").cloned();
+        assert_eq!(
+            lacking(&told(&scene, "State", 2)?[1]),
+            Some(json!(["ses_busy"]))
+        );
+        put("ses_busy", json!({}));
+        assert_eq!(lacking(&told(&scene, "State", 3)?[2]), Some(json!([])));
         Ok(())
     })
 }

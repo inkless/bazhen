@@ -348,6 +348,14 @@ fn says_what_the_agent_does_and_that_it_went_over_to_another_session() {
         assert!(matches!(said.reply, Reply::Now(ref answer) if !answer.stdout.is_empty()));
         assert_eq!(said.reply_gate, Gate::Owner);
     }
+    let state = json!({
+        "session_id": "ses_one", "active": ["ses_one"], "permissions": [], "forms": [],
+        "lacking": ["ses_one"],
+    });
+    let mut lacks = HarnessActivity::of(ActivityValue::WaitingInput);
+    lacks.detail = Some(LACKING.to_owned());
+    let lacks = Keyed::agent(&agent, Gate::Owner, Observed::Activity(lacks));
+    assert_eq!(read("State", &state).observed, [lacks]);
     let moved = read(
         "State",
         &json!({ "session_id": "ses_two", "active": ["ses_two"] }),

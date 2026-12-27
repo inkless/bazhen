@@ -137,11 +137,16 @@ pub fn run(plan: &Plan, tell: &mut dyn FnMut(&str)) -> Result<ExitStatus, StartE
     version::check(&api)?;
     models::check(plan, &server)?;
     session::open(&api, plan)?;
-    screen::follow(&api, plan);
-    if let Some(hook) = plan.hook.as_deref().map(Hook::new) {
+    let hook = plan.hook.as_deref().map(Hook::new);
+    let lack = hook.map(|hook| {
         report::opened(hook.clone(), &plan.session);
-        state::follow(&api, &hook, &plan.session);
-    }
+        state::follow(&api, &hook, &plan.session)
+    });
+    screen::follow(&api, plan, move |sessions| {
+        if let Some(lack) = &lack {
+            lack(sessions);
+        }
+    });
     server
         .with_password(Command::new(&plan.program))
         .args(["--server", server.address(), "--session", &plan.session])

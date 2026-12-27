@@ -2,7 +2,6 @@
 //! so an event missed costs little. One is read only for the session it says began a turn, which
 //! may be over before the state is read.
 
-use std::fmt;
 use std::sync::Arc;
 use std::sync::mpsc::channel;
 use std::thread;
@@ -79,11 +78,10 @@ impl State {
         }
         Ok(next)
     }
-}
 
-/// As the daemon is told it: which sessions, and which requests of theirs, by their ids.
-impl fmt::Display for State {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    /// As the daemon is told it: which sessions, and which requests of theirs, by their ids, and
+    /// the sessions `lacking` the agent's mode and instructions.
+    pub(crate) fn said(&self, lacking: &[String]) -> String {
         let ids = |all: &[Value]| -> Vec<Value> {
             all.iter()
                 .filter_map(|one| one.get("id").cloned())
@@ -94,16 +92,23 @@ impl fmt::Display for State {
             "active": self.active,
             "permissions": ids(&self.permissions),
             "forms": ids(&self.forms),
+            "lacking": lacking,
         });
-        said.fmt(f)
+        said.to_string()
     }
 }
 
 /// Tells the daemon each state of the agent on `session`, from now until this program ends.
-pub(crate) fn follow(api: &Arc<Api>, hook: &Hook, session: &str) {
+/// Gives back what tells it which sessions lack the agent's mode and instructions.
+pub(crate) fn follow(
+    api: &Arc<Api>,
+    hook: &Hook,
+    session: &str,
+) -> impl Fn(Vec<String>) + Send + use<> {
     let mut state = State::idle(session);
     let teller = Arc::new(Teller::new(hook.clone(), state.clone()));
     let (to_tell, changes) = channel();
+    let (lacking, tell_lacking) = (Arc::clone(&teller), to_tell.clone());
     let (api, latest) = (Arc::clone(api), Arc::clone(&teller));
     thread::spawn(move || {
         loop {
@@ -130,4 +135,8 @@ pub(crate) fn follow(api: &Arc<Api>, hook: &Hook, session: &str) {
         }
     });
     thread::spawn(move || teller.hold());
+    move |sessions| {
+        lacking.lack(sessions);
+        let _ = tell_lacking.send(());
+    }
 }

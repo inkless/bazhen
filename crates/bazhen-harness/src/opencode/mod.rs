@@ -27,6 +27,11 @@ use crate::{
 const ON_OPENCODE: &str = "A `bazhen` command with a `>` anywhere in it waits until your person \
     allows it. Write messages and tasks without that character.";
 
+/// What a person is told of a session that the agent's mode and instructions don't hold in.
+const LACKING: &str = "A session on its screen doesn't have this agent's mode and instructions yet. \
+    Bazhen keeps trying. Until then your own opencode settings decide there, or the mode it had \
+    before.";
+
 /// opencode's screen asks its terminal for its colours, so it is shown on either.
 const THEMES: [TuiTheme; 2] = [TuiTheme::Light, TuiTheme::Dark];
 
@@ -132,16 +137,24 @@ fn now<'a, T: Send + 'a>(value: T) -> BoxFuture<'a, T> {
 }
 
 /// What an agent whose starter tells `state` is doing. One that waits for a person is at work too.
-fn doing(state: &Js) -> ActivityValue {
+fn doing(state: &Js) -> HarnessActivity {
     let some = |what: &str| matches!(state.field(what), Some(Js::Array(all)) if !all.is_empty());
-    if some("permissions") {
+    let mut detail = None;
+    let value = if some("permissions") {
         ActivityValue::NeedsApproval
     } else if some("forms") {
+        ActivityValue::WaitingInput
+    } else if some("lacking") {
+        detail = Some(LACKING.to_owned());
         ActivityValue::WaitingInput
     } else if some("active") {
         ActivityValue::Working
     } else {
         ActivityValue::Idle
+    };
+    HarnessActivity {
+        detail,
+        ..HarnessActivity::of(value)
     }
 }
 
@@ -266,7 +279,7 @@ impl Harness for Opencode {
             "State" => {
                 let moved = context.session.is_some_and(|bound| *bound != session);
                 let started = moved.then_some(Observed::SessionStarted { compacted: false });
-                let doing = Observed::Activity(HarnessActivity::of(doing(&said)));
+                let doing = Observed::Activity(doing(&said));
                 let facts = started.into_iter().chain([doing]).collect();
                 (facts, Reply::Now(taken()), Gate::Owner)
             }

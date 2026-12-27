@@ -56,6 +56,8 @@ const AGAIN: [Duration; 2] = [Duration::from_secs(1), Duration::from_secs(8)];
 pub(crate) struct Teller {
     hook: Hook,
     latest: Mutex<State>,
+    /// The sessions the server hasn't let have the agent's mode and instructions.
+    lacking: Mutex<Vec<String>>,
     /// Held while one is told, so an older state never lands after a newer one.
     turn: Mutex<()>,
 }
@@ -65,6 +67,7 @@ impl Teller {
         Self {
             hook,
             latest: Mutex::new(state),
+            lacking: Mutex::new(Vec::new()),
             turn: Mutex::new(()),
         }
     }
@@ -78,12 +81,22 @@ impl Teller {
         *self.latest.lock().unwrap_or_else(PoisonError::into_inner) = state;
     }
 
+    /// Sets which sessions lack the agent's mode and instructions.
+    pub(crate) fn lack(&self, sessions: Vec<String>) {
+        *self.lacking.lock().unwrap_or_else(PoisonError::into_inner) = sessions;
+    }
+
+    fn said(&self) -> String {
+        let lacking = self.lacking.lock().unwrap_or_else(PoisonError::into_inner);
+        self.latest().said(&lacking)
+    }
+
     /// Tells the latest state, and whichever is the latest by then until one is answered.
     pub(crate) fn tell(&self) {
         let _turn = self.turn.lock().unwrap_or_else(PoisonError::into_inner);
         let [mut pause, longest] = AGAIN;
         loop {
-            let answer = self.hook.tell("State", &self.latest().to_string());
+            let answer = self.hook.tell("State", &self.said());
             if answer.is_ok_and(|answer| !answer.is_empty()) {
                 return;
             }
