@@ -436,6 +436,23 @@ impl Reads<'_> {
         )
     }
 
+    /// Whether `agent_id` was told Bazhen's words: all but one launched with none of them.
+    ///
+    /// # Errors
+    ///
+    /// `SQLite`'s.
+    pub fn told_words(self, agent_id: &str) -> rusqlite::Result<bool> {
+        let told = self
+            .0
+            .query_row(
+                "SELECT told FROM agent_prompts WHERE agent_id = ?",
+                [agent_id],
+                |row| row.get(0),
+            )
+            .optional()?;
+        Ok(told.unwrap_or(true))
+    }
+
     /// The prompt `agent_id` was given at its launch, when the core didn't compose it.
     ///
     /// # Errors
@@ -700,6 +717,19 @@ impl Writer<'_> {
         self.connection().execute(
             "INSERT INTO agent_prompts (agent_id, text) VALUES (?, ?)",
             (agent_id, text),
+        )?;
+        Ok(())
+    }
+
+    /// Records that `agent_id`, its prompt kept, was told none of Bazhen's words at its launch.
+    ///
+    /// # Errors
+    ///
+    /// `SQLite`'s.
+    pub fn told_nothing(&self, agent_id: &str) -> rusqlite::Result<()> {
+        self.connection().execute(
+            "UPDATE agent_prompts SET told = 0 WHERE agent_id = ?",
+            [agent_id],
         )?;
         Ok(())
     }

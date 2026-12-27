@@ -56,7 +56,7 @@
             "holders": [
               {
                 "agentId": "agent_01a29b14fb5f740a94032adf71c37177",
-                "preset": "worker"
+                "preset": null
               }
             ],
             "holderCount": 1,

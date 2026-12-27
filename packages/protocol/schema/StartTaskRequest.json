@@ -22,7 +22,6 @@
       "type": "string"
     },
     "preset": {
-      "default": "worker",
       "type": "string"
     },
     "worktree": {

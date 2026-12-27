@@ -897,8 +897,8 @@ sqlite3 -readonly ~/.local/share/bazhen/bazhen.db "SELECT day, agent_name, harne
 
 ## Tasks
 
-A task is a title and a brief. It is started on a new agent, launched for it as its lead, worker or
-reviewer, which is mailed the brief and the commands to answer with. An agent that is already running is
+A task is a title and a brief. It is started on a new agent, launched for it from the preset `--as`
+names, or from none, which is mailed the brief and the commands to answer with. An agent that is already running is
 never given another task: send it a message, or start a new agent on the new work.
 
 | Command                                                                          | Does                                                                                             |
@@ -1114,7 +1114,7 @@ the agents, which Bazhen doesn't enforce. Nothing in them counts as an answer to
 Bazhen keeps the older versions of `standing-decisions.md`, so a wrong change can be seen; see "Old
 versions of files".
 
-Bazhen also reminds an agent launched from a preset as its memory runs out, with two texts it ships:
+Bazhen also reminds an agent it told its instructions as its memory runs out, with two texts it ships:
 
 - `nearly-full.md` is sent once the agent's memory is `remind_at` full, as `[memory]` in
   `config.toml` sets it, and again only after its memory was shortened, or it began a new
@@ -1155,7 +1155,8 @@ on the reminder. For agents shortened at a small size, such as 100k, 70% may be 
 `remind_at`, such as `"50%"`.
 
 An agent launched from a preset starts with Bazhen's fleet instructions, then `## You were started as: <title>`
-and the preset's prompt, and last, where its preset has a `notesFolder`, the line `Your own folder: <path>`. `tasks create --launch` and `tasks start` launch from the preset the agent has on the task; a request to
+and the preset's prompt, and last, where its preset has a `notesFolder`, the line `Your own folder: <path>`. `tasks create --launch` and `tasks start` launch from the preset `--as` names, and without it the
+agent has the fleet instructions alone and no preset on the task; a request to
 `POST /v1/presets/{preset}/agents` launches from the preset its path names, and `POST /v1/agents` refuses a
 body with a `preset`. Claude Code reads the prompt from a file only you can read, in the daemon's
 run directory (`--append-system-prompt-file`), so it is never in a process's arguments; Codex gets

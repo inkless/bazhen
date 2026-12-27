@@ -1106,8 +1106,15 @@
           "type": "string"
         },
         "role": {
-          "pattern": "^[a-z][a-z0-9-]{0,31}$",
-          "type": "string"
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9-]{0,31}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "taskId": {
           "pattern": "^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",

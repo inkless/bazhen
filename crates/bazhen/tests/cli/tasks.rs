@@ -117,7 +117,7 @@ fn create_reads_a_brief_file_and_starts_an_agent_under_a_parent_saying_its_name(
 /// A person's new agent starts where they run the command, an agent's where the daemon knows that
 /// agent to be; `--dir` is from where the command runs for both.
 #[test]
-fn start_asks_for_a_worker_unless_told_in_the_directory_of_whoever_asks() -> Res<()> {
+fn start_asks_for_no_preset_unless_told_in_the_directory_of_whoever_asks() -> Res<()> {
     let s = Scene::new()?;
     let answer = starts(&s, None)?;
     s.daemon
@@ -151,10 +151,10 @@ fn start_asks_for_a_worker_unless_told_in_the_directory_of_whoever_asks() -> Res
     assert_eq!(
         bodies,
         [
-            json!({ "idempotencyKey": KEY, "harness": "codex", "preset": "worker", "cwd": s.dir }),
-            json!({ "idempotencyKey": KEY, "harness": "codex", "preset": "worker" }),
+            json!({ "idempotencyKey": KEY, "harness": "codex", "cwd": s.dir }),
+            json!({ "idempotencyKey": KEY, "harness": "codex" }),
             json!({ "idempotencyKey": KEY, "harness": "codex", "preset": "reviewer", "cwd": s.dir.join("work") }),
-            json!({ "idempotencyKey": KEY, "harness": "codex", "preset": "worker", "cwd": "~/proj", "launcher": "gateway" }),
+            json!({ "idempotencyKey": KEY, "harness": "codex", "cwd": "~/proj", "launcher": "gateway" }),
         ]
     );
     Ok(())
@@ -785,6 +785,28 @@ fn show_prints_each_note_after_the_brief_by_its_writer() -> Res<()> {
              note from dev-27, its worker, {at}:\n> Halfway.\n>\n> End.\n\n\
              note from the human, {at}:\n> Try CI.\n"
         )
+    );
+    Ok(())
+}
+
+#[test]
+fn show_names_an_agent_with_no_preset_by_itself() -> Res<()> {
+    let s = Scene::new()?;
+    let held = json!({ "id": ASGN, "taskId": TASK, "agentId": AGENT, "preset": null, "state": "active", "endReason": null });
+    s.daemon
+        .answer::<tasks::TaskDetail>(
+            &format!("GET /v1/tasks/{TASK}"),
+            detail(json!({ "assignments": [held] })),
+        )?
+        .answer::<agents::StateSnapshot>(
+            "GET /v1/state",
+            snapshot(json!({ "agents": [agent(AGENT, "dev-27", json!({}))] })),
+        )?;
+    let ran = s.bazhen(&["tasks", "show", TASK])?;
+    assert!(
+        ran.stdout.contains("\n  dev-27  active\n"),
+        "{}",
+        ran.stdout
     );
     Ok(())
 }

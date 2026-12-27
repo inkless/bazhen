@@ -247,6 +247,10 @@ pub const MIGRATIONS: &[Migration] = &[
         "2026-12-26-agent-pins",
         include_str!("migrations/2026-12-26-agent-pins.sql"),
     ),
+    sql(
+        "2026-12-26-agent-prompts-told",
+        include_str!("migrations/2026-12-26-agent-prompts-told.sql"),
+    ),
 ];
 
 /// The migrations the runner that numbered them knew, in its order: a database it left at version

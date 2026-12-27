@@ -277,7 +277,7 @@ impl TaskReads<'_, '_> {
             ),
             [task.as_str(), agent.as_str()],
         )?;
-        Ok(held.into_iter().next().map(|a| a.preset))
+        Ok(held.into_iter().next().and_then(|a| a.preset))
     }
 
     /// The project `task` is in, if there is such a task and it is in one.

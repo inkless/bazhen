@@ -196,12 +196,12 @@ fn reads_a_task_with_only_its_active_assignments_and_none_for_no_task() {
                 ActiveAssignment {
                     id: asgn(1),
                     agent_id: agent(2),
-                    preset: preset("worker"),
+                    preset: Some(preset("worker")),
                 },
                 ActiveAssignment {
                     id: asgn(3),
                     agent_id: agent(4),
-                    preset: preset("lead"),
+                    preset: Some(preset("lead")),
                 },
             ],
         })

@@ -12,6 +12,7 @@ use bazhen_protocol::agents::ListedLauncher;
 use bazhen_protocol::agents::{
     AgentCommandResponse, CallerResponse, HarnessId, RenameAgentRequest, StateSnapshot,
 };
+use bazhen_protocol::ids::AssignmentId;
 use bazhen_protocol::ids::{AgentId, MessageId, is_id, kind};
 use bazhen_protocol::mail::{
     DismissAttentionRequest, DismissAttentionResponse, MESSAGE_WAIT_MAX_MS, MailboxState,
@@ -158,6 +159,7 @@ struct Linking<'a> {
 #[serde(rename_all = "camelCase")]
 struct Reopened {
     /// None when the task is open with nobody on it.
+    assignment_id: Option<AssignmentId>,
     preset: Option<Preset>,
 }
 
@@ -316,17 +318,18 @@ impl Verb<'_> {
         })
     }
 
-    /// The preset `--as` names, else `fallback`.
-    fn preset(&self, fallback: &str) -> Step<Preset> {
-        let given = self.value("as");
-        Preset::parse(given.unwrap_or(fallback)).map_or_else(
+    /// The preset `--as` names, if it names one.
+    fn preset(&self) -> Step<Option<Preset>> {
+        let Some(given) = self.value("as") else {
+            return Ok(None);
+        };
+        Preset::parse(given).map_or_else(
             || {
                 usage(format!(
-                    "--as is a preset bazhen presets lists, not {}",
-                    given.unwrap_or("")
+                    "--as is a preset bazhen presets lists, not {given}"
                 ))
             },
-            Ok,
+            |preset| Ok(Some(preset)),
         )
     }
 
@@ -723,7 +726,7 @@ impl Verb<'_> {
             return usage("--in starts the agent in that task's worktree, so it takes no --dir");
         }
         let (worktree_of, worktree_from) = (self.other_task("in")?, self.other_task("from")?);
-        let preset = self.preset("worker")?;
+        let preset = self.preset()?;
         let through = self.value("launcher").map(launcher).transpose()?;
         // Another build's daemon could make the task and drop the launch, or its launcher.
         if !self.daemon.is_this_build()? {
@@ -929,11 +932,12 @@ impl Verb<'_> {
             },
             CALL,
         )?;
-        Ok(match r.preset {
-            Some(preset) => {
-                format!("{task} is open again, and its agent has it back as its {preset}")
+        Ok(match (r.assignment_id, r.preset) {
+            (Some(_), preset) => {
+                let held = preset.map_or_else(String::new, |preset| format!(" as its {preset}"));
+                format!("{task} is open again, and its agent has it back{held}")
             }
-            None => format!(
+            (None, _) => format!(
                 "{task} is open again with nobody on it: bazhen tasks start {task} --launch \
                  <harness> starts a new agent on it"
             ),

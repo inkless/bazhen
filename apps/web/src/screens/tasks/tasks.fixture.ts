@@ -175,7 +175,7 @@ export const linkRow = (n: number, over: Partial<TaskLinkRow> = {}): TaskLinkRow
 });
 
 /** Agent `n` on a task, by its `n`th assignment. */
-export const holderRow = (n: number, preset = "worker"): TaskHolderRow => ({
+export const holderRow = (n: number, preset: string | null = "worker"): TaskHolderRow => ({
   id: wireId("asgn", n),
   agentId: wireId("agent", n),
   preset,

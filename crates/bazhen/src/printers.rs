@@ -5,6 +5,7 @@ use bazhen_protocol::agents::{
 };
 use bazhen_protocol::ids::{AgentId, TaskId};
 use bazhen_protocol::mail::AttentionState;
+use bazhen_protocol::names::Preset;
 use bazhen_protocol::presets::PresetsResponse;
 use bazhen_protocol::short_ids::{ShortId, called};
 use bazhen_protocol::tasks::{Assignment, AssignmentState, Task, TaskDetail, TaskNote, TaskState};
@@ -182,10 +183,13 @@ pub(crate) fn whoami(s: &StateSnapshot, agent: &str) -> Result<String, NoSuchAge
             let task = s.tasks.iter().find(|t| t.id == a.task_id);
             let to = who(s, task.and_then(|t| told_of(s, t)));
             let title = task.map_or_else(String::new, |t| literal(&t.title));
+            let held = a
+                .preset
+                .as_ref()
+                .map_or_else(String::new, |preset| format!("as {preset}, "));
             format!(
-                "  {}  {title}  as {}, reporting to {to}",
-                task_shown(s, &a.task_id),
-                a.preset
+                "  {}  {title}  {held}reporting to {to}",
+                task_shown(s, &a.task_id)
             )
         })
         .collect();
@@ -272,7 +276,7 @@ pub(crate) fn list_tasks(s: &StateSnapshot, agent: Option<&str>) -> String {
             let who: Vec<String> = active
                 .iter()
                 .filter(|a| a.task_id == t.id)
-                .map(|a| format!("{} {}", a.preset, shown(s, &a.agent_id)))
+                .map(|a| held_by(a.preset.as_ref(), &shown(s, &a.agent_id)))
                 .collect();
             let who = if who.is_empty() {
                 "unassigned".to_owned()
@@ -287,6 +291,11 @@ pub(crate) fn list_tasks(s: &StateSnapshot, agent: Option<&str>) -> String {
         })
         .collect();
     lines.join("\n")
+}
+
+/// An agent on a task, after the preset it holds the task under, if it has one.
+fn held_by(preset: Option<&Preset>, agent: &str) -> String {
+    preset.map_or_else(|| agent.to_owned(), |preset| format!("{preset} {agent}"))
 }
 
 fn note_writer(s: &StateSnapshot, n: &TaskNote) -> String {
@@ -356,7 +365,8 @@ pub(crate) fn show_task(d: &TaskDetail, s: &StateSnapshot) -> String {
             let reason = a.end_reason.map_or("?", |r| r.as_str());
             format!("ended ({reason})")
         };
-        lines.push(format!("  {} {}  {state}", a.preset, shown(s, &a.agent_id)));
+        let holder = held_by(a.preset.as_ref(), &shown(s, &a.agent_id));
+        lines.push(format!("  {holder}  {state}"));
     }
     for t in &d.subtasks {
         lines.push(format!(

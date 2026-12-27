@@ -226,6 +226,8 @@ impl Daemon {
                 "Pin Node 24 in CI.",
                 "--launch",
                 harness,
+                "--as",
+                "worker",
             ],
         )?;
         if ran.code != Some(0) {

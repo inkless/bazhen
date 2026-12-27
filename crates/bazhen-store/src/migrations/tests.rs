@@ -865,3 +865,32 @@ fn reads_agents_from_before_pins_as_not_pinned() {
     let pinned: Vec<bool> = view.lists.agents.iter().map(|agent| agent.pinned).collect();
     assert_eq!(pinned, [false]);
 }
+
+#[test]
+fn takes_an_agent_whose_kept_prompt_is_empty_as_told_nothing() {
+    let upgrade = "2026-12-26-agent-prompts-told";
+    crate::fixture::upgrades_through("2026-12-26-agent-prompts-told");
+    let dir = crate::testing::TempDir::new("agent-prompts-told");
+    let path = dir.db("bazhen.db");
+    let before = MIGRATIONS.iter().position(|m| m.name == upgrade).unwrap();
+    drop(crate::Store::open_with(&path, MIGRATIONS.get(..before).unwrap()).unwrap());
+    let db = Connection::open(&path).unwrap();
+    db.execute_batch(
+        "INSERT INTO events (id, host_id, ts, type, entity_type, entity_id, actor, payload)
+           SELECT 1, id, '2026-11-01T00:00:00.000Z', 'x', 'x', 'x', 'system', '{}' FROM host;
+         INSERT INTO environments (id, kind, created_event_id) VALUES ('env_1', 'local', 1);
+         INSERT INTO agent_sessions
+           (id, environment_id, harness, project, cwd, state, created_event_id, updated_event_id)
+         VALUES ('agent_1', 'env_1', 'codex', 'p', '/', 'running', 1, 1),
+                ('agent_2', 'env_1', 'codex', 'p', '/', 'running', 1, 1);
+         INSERT INTO agent_prompts (agent_id, text) VALUES ('agent_1', ''), ('agent_2', 'words');",
+    )
+    .unwrap();
+    drop(db);
+    let store = crate::Store::open(&path).unwrap();
+    let reads = store.reads();
+    assert_eq!(
+        ["agent_1", "agent_2", "agent_3"].map(|agent| reads.told_words(agent).unwrap()),
+        [false, true, true]
+    );
+}

@@ -29,8 +29,7 @@
       "brief": "b",
       "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
       "launch": {
-        "harness": "claude-code",
-        "preset": "worker"
+        "harness": "claude-code"
       }
     }
   },
@@ -108,8 +107,7 @@
       "brief": "b",
       "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
       "launch": {
-        "harness": "claude-code",
-        "preset": "worker"
+        "harness": "claude-code"
       }
     }
   },
@@ -170,7 +168,6 @@
       "brief": "b",
       "launch": {
         "harness": "claude-code",
-        "preset": "worker",
         "cwd": "/w",
         "worktree": false
       }
@@ -204,7 +201,6 @@
       "brief": "b",
       "launch": {
         "harness": "claude-code",
-        "preset": "worker",
         "cwd": "/w",
         "worktree": false
       }
@@ -227,7 +223,6 @@
       "brief": "b",
       "launch": {
         "harness": "claude-code",
-        "preset": "worker",
         "worktreeOf": "LK-214"
       }
     }
@@ -259,7 +254,6 @@
       "brief": "b",
       "launch": {
         "harness": "claude-code",
-        "preset": "worker",
         "worktreeOf": "LK-214"
       }
     }
@@ -282,7 +276,6 @@
       "brief": "b",
       "launch": {
         "harness": "claude-code",
-        "preset": "worker",
         "cwd": "/w",
         "worktreeFrom": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
       }
@@ -316,7 +309,6 @@
       "brief": "b",
       "launch": {
         "harness": "claude-code",
-        "preset": "worker",
         "cwd": "/w",
         "worktreeFrom": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
       }

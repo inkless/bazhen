@@ -259,7 +259,7 @@ pub(super) fn assign_as(
                     caller: by.as_ref(),
                     task: &task,
                     agent: &agent,
-                    preset: &preset,
+                    preset: Some(&preset),
                     key: &key,
                     reopening: None,
                     folders: &folders,
@@ -354,8 +354,16 @@ fn mails_an_assignee_the_brief_alone_handed_over_once_committed() {
     let detail = f.detail(&task);
     let held = &detail.assignments[0];
     assert_eq!(
-        (held.id.as_str(), &held.agent_id, held.preset.as_str()),
-        (answer.1["assignmentId"].as_str().unwrap(), &f.to, "worker")
+        (
+            held.id.as_str(),
+            &held.agent_id,
+            held.preset.as_ref().map(Preset::as_str)
+        ),
+        (
+            answer.1["assignmentId"].as_str().unwrap(),
+            &f.to,
+            Some("worker")
+        )
     );
     assert_eq!(answer.1["eventIds"].as_array().unwrap().len(), 2);
 }

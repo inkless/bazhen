@@ -640,7 +640,8 @@ pub struct FleetTask {
     #[cfg_attr(feature = "schema", schemars(with = "ShortId"))]
     pub short_id: Option<ShortId>,
     pub assignment_id: AssignmentId,
-    pub preset: Preset,
+    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<Preset>"))]
+    pub preset: Option<Preset>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

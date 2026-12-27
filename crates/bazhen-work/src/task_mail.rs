@@ -69,7 +69,7 @@ fn by(who: Who<'_>) -> String {
 /// given.
 pub(crate) fn assigned_mail(
     task: &TaskDetail,
-    preset: &Preset,
+    preset: Option<&Preset>,
     from: Who<'_>,
     brief_by: Who<'_>,
 ) -> String {
@@ -81,7 +81,7 @@ pub(crate) fn assigned_mail(
 /// with.
 pub(crate) fn opened_mail(
     task: &TaskDetail,
-    preset: &Preset,
+    preset: Option<&Preset>,
     brief_by: Who<'_>,
     opened: Opened<'_>,
 ) -> String {
@@ -90,7 +90,7 @@ pub(crate) fn opened_mail(
 
 fn brief_mail(
     task: &TaskDetail,
-    preset: &Preset,
+    preset: Option<&Preset>,
     (from, brief_by): (Who<'_>, Who<'_>),
     opened: Option<Opened<'_>>,
 ) -> String {
@@ -208,7 +208,7 @@ fn brief(task: &TaskDetail, by: Who<'_>, kept: Option<usize>) -> String {
 
 fn assigned(
     task: &TaskDetail,
-    preset: &Preset,
+    preset: Option<&Preset>,
     from: Who<'_>,
     brief_by: Who<'_>,
     before: &[String],
@@ -222,9 +222,10 @@ fn assigned(
             let parent = called(task.parent_short_id.as_ref(), parent);
             format!(" It is part of task {parent}.")
         });
+    let held = preset.map_or_else(String::new, |preset| format!(" as its {preset}"));
     let mut lines = vec![
         format!(
-            "You are assigned to task {id} as its {preset}, by {}.{part}",
+            "You are assigned to task {id}{held}, by {}.{part}",
             by(from)
         ),
         format!("Title: {}", literal(&task.title)),

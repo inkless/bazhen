@@ -150,7 +150,11 @@ pub struct TaskHolder {
         schemars(schema_with = "super::id_schema::<bazhen_protocol::ids::kind::Agent>")
     )]
     pub agent_id: AgentId,
-    pub preset: String,
+    #[cfg_attr(
+        feature = "schema",
+        schemars(schema_with = "super::nullable_string_schema")
+    )]
+    pub preset: Option<String>,
 }
 
 /// An open task no agent holds, put off or not.

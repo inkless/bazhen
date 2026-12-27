@@ -368,7 +368,7 @@ pub(crate) fn grant_assignment(
             id,
             granted.task_id.as_str(),
             granted.agent_id.as_str(),
-            granted.preset.as_str(),
+            granted.preset.as_ref().map(Preset::as_str),
             int(event)?,
             int(event)?,
         ),

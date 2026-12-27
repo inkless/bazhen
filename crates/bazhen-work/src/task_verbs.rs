@@ -787,7 +787,7 @@ pub(crate) struct Grant<'a> {
     pub(crate) caller: Option<&'a AgentId>,
     pub(crate) task: &'a TaskId,
     pub(crate) agent: &'a AgentId,
-    pub(crate) preset: &'a Preset,
+    pub(crate) preset: Option<&'a Preset>,
     /// The verb's key, which the mail's keys are derived from.
     pub(crate) key: &'a str,
     /// Set when the task is given back.
@@ -942,7 +942,7 @@ pub(crate) struct Granted {
 fn brief_of(
     gated: &Gated<'_>,
     detail: &TaskDetail,
-    preset: &Preset,
+    preset: Option<&Preset>,
     (caller, author): (Option<&AgentId>, Option<&AgentId>),
     reopening: Option<Reopening<'_>>,
 ) -> Result<String, Granting> {

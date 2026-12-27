@@ -265,7 +265,7 @@ pub(crate) fn reminding(at: crate::config::RemindAt) -> crate::in_force::Live {
 /// `live` says.
 pub(crate) fn reminders(live: crate::in_force::Live) -> crate::reminders::Reminders {
     use crate::layer::{MemoryMoment, Reminder, Reminds};
-    let words = |_: &_, moment| {
+    let words = |moment| {
         let (text, name) = match moment {
             MemoryMoment::NearlyFull => ("write it down", "nearly.md"),
             MemoryMoment::Shortened => ("read it again", "shortened.md"),

@@ -277,7 +277,7 @@ pub struct StartText {
     pub parts: Vec<TextPart>,
 }
 
-/// What an agent of a preset is sent at a moment of its memory.
+/// What an agent told Bazhen's words is sent at a moment of its memory.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "ReminderText", tag = "kind", rename_all = "lowercase")]
@@ -304,7 +304,7 @@ impl std::fmt::Debug for ReminderText {
     }
 }
 
-/// The reminders an agent of any preset is sent.
+/// The reminders an agent told Bazhen's words is sent.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "Reminders", rename_all = "camelCase")]

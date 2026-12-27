@@ -142,6 +142,10 @@ const PAST_THE_GOLDEN: &[(&str, &str)] = &[
         "2026-12-26-agent-pins",
         "reads_agents_from_before_pins_as_not_pinned",
     ),
+    (
+        "2026-12-26-agent-prompts-told",
+        "takes_an_agent_whose_kept_prompt_is_empty_as_told_nothing",
+    ),
 ];
 
 const MIGRATION_TESTS: &str = include_str!("migrations/tests.rs");

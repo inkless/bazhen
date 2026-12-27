@@ -237,13 +237,11 @@ function Holder({ row, agents, now }: { row: TaskHolderRow; agents: ById; now: n
         <RouteLink
           to={{ name: "agent", id: row.agentId }}
           className="task-row-title"
-          label={[saidAgent(label), row.preset, state?.word]
-            .filter((part) => part !== undefined)
-            .join(", ")}
+          label={[saidAgent(label), row.preset, state?.word].filter(Boolean).join(", ")}
         >
           {label}
         </RouteLink>
-        <span>{row.preset}</span>
+        {row.preset !== null && <span>{row.preset}</span>}
       </span>
       {agent?.headline && <span className="task-age">{since(agent.headline.at, now)}</span>}
       {state && (
@@ -258,17 +256,18 @@ function Holder({ row, agents, now }: { row: TaskHolderRow; agents: ById; now: n
 /** An agent that was on the task, and why it no longer is: the row opens it. */
 function Earlier({ row, agents }: { row: TaskPastRow; agents: ById }) {
   const label = nameOf(row.agentId, agents);
-  const says = row.endReason === null ? row.preset : `${row.preset}, ${LEFT[row.endReason]}`;
+  const left = row.endReason === null ? null : LEFT[row.endReason];
+  const says = [row.preset, left].filter(Boolean).join(", ");
   return (
     <div className="task-row task-line">
       <RouteLink
         to={{ name: "agent", id: row.agentId }}
         className="task-row-title"
-        label={`${saidAgent(label)}, ${says}`}
+        label={[saidAgent(label), says].filter(Boolean).join(", ")}
       >
         {label}
       </RouteLink>
-      <span className="task-line-says">{says}</span>
+      {says !== "" && <span className="task-line-says">{says}</span>}
     </div>
   );
 }

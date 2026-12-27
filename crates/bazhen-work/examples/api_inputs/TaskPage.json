@@ -99,6 +99,11 @@
             "id": "asgn_01a29b14fb607e3f8a7c9e1b3d5f7a9c",
             "agentId": "agent_01a29b14fb5f740a94032adf71c37177",
             "preset": "lead"
+          },
+          {
+            "id": "asgn_01a29b14fb6f7e3f8a7c9e1b3d5f7a9c",
+            "agentId": "agent_01a29b14fb5f740a94032adf71c37177",
+            "preset": null
           }
         ],
         "past": [
@@ -123,7 +128,7 @@
           {
             "id": "asgn_01a29b14fb647e3f8a7c9e1b3d5f7a9c",
             "agentId": "agent_01a29b14fb5f740a94032adf71c37177",
-            "preset": "worker",
+            "preset": null,
             "endReason": "agent_closed"
           },
           {

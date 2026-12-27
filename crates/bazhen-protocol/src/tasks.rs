@@ -136,7 +136,9 @@ pub struct Assignment {
     pub id: AssignmentId,
     pub task_id: TaskId,
     pub agent_id: AgentId,
-    pub preset: Preset,
+    /// The preset it holds the task under; null for none.
+    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<Preset>"))]
+    pub preset: Option<Preset>,
     pub state: AssignmentState,
     #[cfg_attr(
         feature = "schema",
@@ -513,9 +515,14 @@ pub struct TaskCommandResponse {
 #[serde(remote = "Launch", rename_all = "camelCase")]
 pub struct Launch {
     pub harness: HarnessId,
-    /// Its preset on the task, and the one it is launched from.
-    #[serde(default)]
-    pub preset: Preset,
+    /// Its preset on the task, and the one it is launched from; without it, it has none.
+    #[serde(
+        default,
+        deserialize_with = "crate::nullable::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "Preset"))]
+    pub preset: Option<Preset>,
     /// Where the agent starts; without it, one an agent starts runs in that agent's own directory.
     /// A person's start names it.
     #[serde(

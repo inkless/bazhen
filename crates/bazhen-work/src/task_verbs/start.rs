@@ -63,10 +63,14 @@ pub struct StartTaskRequest {
     pub idempotency_key: String,
     #[cfg_attr(feature = "schema", schemars(with = "String"))]
     pub harness: HarnessId,
-    /// Its preset on the task, and the one it is launched from.
-    #[serde(default)]
+    /// Its preset on the task, and the one it is launched from; without it, it has none.
+    #[serde(
+        default,
+        deserialize_with = "bazhen_protocol::nullable::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
     #[cfg_attr(feature = "schema", schemars(with = "String"))]
-    pub preset: Preset,
+    pub preset: Option<Preset>,
     #[serde(
         default,
         deserialize_with = "bazhen_protocol::nullable::optional",
@@ -268,7 +272,9 @@ impl Starting {
                 {
                     return Ok::<_, Granting>(Err(prior));
                 }
-                check_preset(words.book(), &start.launch.preset)?;
+                if let Some(preset) = &start.launch.preset {
+                    check_preset(words.book(), preset)?;
+                }
                 Ok(Ok(start.place(tx)?))
             })
             .await??;
@@ -419,7 +425,7 @@ impl Starting {
     }
 
     fn agent(&self, place: Place, presets: &Snapshot) -> Result<Launch, Granting> {
-        let preset = &self.launch.preset;
+        let preset = self.launch.preset.as_ref();
         Ok(Launch {
             idempotency_key: format!("start:{}", self.key),
             harness: self.launch.harness,
@@ -435,8 +441,12 @@ impl Starting {
             session: None,
             launcher: self.launch.launcher.clone(),
             launcher_digest: self.launch.launcher_digest.clone(),
-            prompt: presets.launch_prompt(Some(preset)),
-            labels: preset_labels(preset).map_err(|err| Granting::Internal(err.to_owned()))?,
+            prompt: presets.launch_prompt(preset),
+            labels: preset
+                .map(preset_labels)
+                .transpose()
+                .map_err(|err| Granting::Internal(err.to_owned()))?
+                .unwrap_or_default(),
             by: None,
             worktree: place.worktree,
         })
@@ -510,7 +520,7 @@ impl Starting {
             caller: self.caller.as_ref(),
             task: &task,
             agent,
-            preset: &self.launch.preset,
+            preset: self.launch.preset.as_ref(),
             key: &self.key,
             reopening: None,
             folders,
