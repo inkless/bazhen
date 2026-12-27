@@ -55,12 +55,14 @@ export interface AppKeyRow {
   readonly repeats?: true;
   /** When its key is bound, as "while …", for one bound only while there is something to act on. */
   readonly boundWhile?: string;
-  /** Why its default may not reach the page on Apple's keyboards or the others', to be tried there. */
+  /** Why a default may not reach the page on Apple's keyboards or the others', to be tried there. */
   readonly caveats?: readonly KeyCaveat[];
 }
 
 /** A default key something before the page may take on one platform: a browser or an extension. */
 export interface KeyCaveat {
+  /** Which of the action's default keys, as `chords` has it. */
+  readonly chord: string;
   readonly apple: boolean;
   readonly reason: string;
 }
@@ -73,8 +75,8 @@ export const APP_KEY_TABLE: readonly AppKeyRow[] = [
     group: "Go",
     chords: ["mod+k"],
     caveats: [
-      { apple: false, reason: "Firefox opens its web console on Ctrl+Shift+K." },
-      { apple: true, reason: "Firefox puts focus in its search bar on ⌘K." },
+      { chord: "mod+k", apple: false, reason: "Firefox opens its web console on Ctrl+Shift+K." },
+      { chord: "mod+k", apple: true, reason: "Firefox puts focus in its search bar on ⌘K." },
     ],
   },
   {
@@ -83,7 +85,11 @@ export const APP_KEY_TABLE: readonly AppKeyRow[] = [
     group: "Go",
     chords: ["mod+i"],
     caveats: [
-      { apple: false, reason: "Chrome and Firefox open their developer tools on Ctrl+Shift+I." },
+      {
+        chord: "mod+i",
+        apple: false,
+        reason: "Chrome and Firefox open their developer tools on Ctrl+Shift+I.",
+      },
     ],
   },
   {
@@ -93,6 +99,7 @@ export const APP_KEY_TABLE: readonly AppKeyRow[] = [
     chords: ["mod+o"],
     caveats: [
       {
+        chord: "mod+o",
         apple: false,
         reason: "Chrome opens its bookmarks on Ctrl+Shift+O, and Firefox its library.",
       },
@@ -105,7 +112,11 @@ export const APP_KEY_TABLE: readonly AppKeyRow[] = [
     chords: [`mod+${place}`],
     offAppleDesktopChords: [`alt+${place}`],
     caveats: [
-      { apple: true, reason: "In a tab, a browser may go to another of its tabs on ⌘1 to ⌘9." },
+      {
+        chord: `mod+${place}`,
+        apple: true,
+        reason: "In a tab, a browser may go to another of its tabs on ⌘1 to ⌘9.",
+      },
     ],
   })),
   { action: "shortcuts", label: "Keyboard shortcuts", group: "Go", chords: ["mod+/", "?"] },
@@ -153,7 +164,7 @@ export const APP_KEY_TABLE: readonly AppKeyRow[] = [
     chords: ["mod+["],
     repeats: true,
     boundWhile: "while an agent has another shell to show",
-    caveats: [{ apple: true, reason: "Every browser goes back a page on ⌘[." }],
+    caveats: [{ chord: "mod+[", apple: true, reason: "Every browser goes back a page on ⌘[." }],
   },
   {
     action: "shell.next",
@@ -162,7 +173,7 @@ export const APP_KEY_TABLE: readonly AppKeyRow[] = [
     chords: ["mod+]"],
     repeats: true,
     boundWhile: "while an agent has another shell to show",
-    caveats: [{ apple: true, reason: "Every browser goes forward a page on ⌘]." }],
+    caveats: [{ chord: "mod+]", apple: true, reason: "Every browser goes forward a page on ⌘]." }],
   },
   {
     action: "shell.new",
@@ -171,7 +182,13 @@ export const APP_KEY_TABLE: readonly AppKeyRow[] = [
     chords: ["mod+\\"],
     desktopChords: ["mod+t"],
     boundWhile: "while the agent shown can open a shell",
-    caveats: [{ apple: true, reason: "1Password fills a form on ⌘\\ while it is installed." }],
+    caveats: [
+      {
+        chord: "mod+\\",
+        apple: true,
+        reason: "1Password fills a form on ⌘\\ while it is installed.",
+      },
+    ],
   },
   {
     action: "shell.close",
@@ -185,10 +202,11 @@ export const APP_KEY_TABLE: readonly AppKeyRow[] = [
     action: "dock.toggle",
     label: "Show or hide the shell dock",
     group: "Shells",
-    chords: ["mod+j"],
+    chords: ["ctrl+`", "mod+j"],
     boundWhile: "while an agent's shells sit beside it",
     caveats: [
       {
+        chord: "mod+j",
         apple: false,
         reason: "Chrome opens its console on Ctrl+Shift+J, and Firefox its browser console.",
       },
@@ -201,6 +219,7 @@ export const APP_KEY_TABLE: readonly AppKeyRow[] = [
     chords: ["mod+b"],
     caveats: [
       {
+        chord: "mod+b",
         apple: false,
         reason: "Chrome and Firefox show or hide their bookmarks bar on Ctrl+Shift+B.",
       },
@@ -211,7 +230,9 @@ export const APP_KEY_TABLE: readonly AppKeyRow[] = [
     label: "Show or hide Details",
     group: "View",
     chords: ["mod+alt+b"],
-    caveats: [{ apple: true, reason: "Chrome opens its bookmark manager on ⌘⌥B." }],
+    caveats: [
+      { chord: "mod+alt+b", apple: true, reason: "Chrome opens its bookmark manager on ⌘⌥B." },
+    ],
   },
   {
     action: "changes.toggle",
@@ -226,7 +247,9 @@ export const APP_KEY_TABLE: readonly AppKeyRow[] = [
     label: "Settings",
     group: "Go",
     chords: ["mod+,"],
-    caveats: [{ apple: true, reason: "Chrome and Firefox open their own settings on ⌘,." }],
+    caveats: [
+      { chord: "mod+,", apple: true, reason: "Chrome and Firefox open their own settings on ⌘,." },
+    ],
   },
 ];
 

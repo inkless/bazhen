@@ -61,6 +61,7 @@ function dock(
       onMove: nothing,
       expanded: false,
       onExpand: nothing,
+      onHide: nothing,
       ...over,
     });
   };

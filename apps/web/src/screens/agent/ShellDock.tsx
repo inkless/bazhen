@@ -4,6 +4,7 @@ import { Landmark } from "@bazhen/web-ui/Landmark.tsx";
 import { Tabs } from "@bazhen/web-ui/Tabs.tsx";
 import type { TuiTheme } from "@bazhen/protocol/web";
 import { useEffect, useRef } from "react";
+import { HidePanel } from "../../shell/PanelButton.tsx";
 import { inTabs, useShellClosing } from "../shells/closing.tsx";
 import { closes, shellClose } from "../shells/shell-close.ts";
 import { ShellPane, type ShellPaneProps, standingOf } from "../shells/ShellPane.tsx";
@@ -45,6 +46,8 @@ export type ShellDockProps = AgentShellsProps & {
   onMove: (() => void) | undefined;
   expanded: boolean;
   onExpand: () => void;
+  /** Puts the dock away; its shells go on. */
+  onHide: () => void;
 };
 
 /** A shell's tab: its lamp and its name, with how it stands in words. */
@@ -116,6 +119,7 @@ export function ShellDock({
   onMove,
   expanded,
   onExpand,
+  onHide,
 }: ShellDockProps) {
   const { row, land, onFocus, onBlur } = useKeptFocus();
   const names = tabNames(shells);
@@ -185,6 +189,7 @@ export function ShellDock({
               <Button size="sm" onPress={onExpand}>
                 {expanded ? "Restore" : "Expand"}
               </Button>
+              <HidePanel panel="Shells" action="dock.toggle" onHide={onHide} />
             </>
           }
         >

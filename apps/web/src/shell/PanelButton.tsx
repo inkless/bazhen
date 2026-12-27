@@ -21,6 +21,23 @@ export interface PanelButtonProps {
   readonly ref?: Ref<HTMLButtonElement> | undefined;
 }
 
+/** The hint of a button that `does` what `action`'s key does: its tooltip, and the key for a reader. */
+function useKeyHint(does: string, action: AppAction) {
+  const id = useId();
+  const { kbd } = useHintFor()(action);
+  const isKey = kbd !== undefined && canonical(kbd, "app") !== null;
+  const key = isKey ? chordLabel(kbd, isApple(navigator.userAgent)) : undefined;
+  return {
+    text: key ? `${does} (${key.shown})` : does,
+    described: key ? { "aria-describedby": id } : {},
+    spoken: key && (
+      <span id={id} hidden>
+        {key.spoken}
+      </span>
+    ),
+  };
+}
+
 /**
  * Shows and hides a panel: pressed while it is open, with its key in its tooltip. A press leaves
  * focus where it was, so someone typing in a terminal goes on.
@@ -34,32 +51,45 @@ export function PanelButton({
   action,
   ref,
 }: PanelButtonProps) {
-  const id = useId();
-  const { kbd } = useHintFor()(action);
-  const isKey = kbd !== undefined && canonical(kbd, "app") !== null;
-  const key = isKey ? chordLabel(kbd, isApple(navigator.userAgent)) : undefined;
+  const { text, described, spoken } = useKeyHint(`${isOpen ? "Hide" : "Show"} ${panel}`, action);
   const shared = {
     ...(ref !== undefined && { ref }),
     onPress: onToggle,
     preventFocusOnPress: true,
     "aria-pressed": isOpen,
-    ...(key && { "aria-describedby": id }),
+    ...described,
   };
-  const does = `${isOpen ? "Hide" : "Show"} ${panel}`;
   return (
     <>
-      <Tooltip text={key ? `${does} (${key.shown})` : does} placement="bottom">
+      <Tooltip text={text} placement="bottom">
         {icon === undefined ? (
           <Button {...shared}>{label}</Button>
         ) : (
           <IconButton {...shared} icon={icon} aria-label={label} />
         )}
       </Tooltip>
-      {key && (
-        <span id={id} hidden>
-          {key.spoken}
-        </span>
-      )}
+      {spoken}
+    </>
+  );
+}
+
+export type HidePanelProps = Pick<PanelButtonProps, "panel" | "action"> & { onHide: () => void };
+
+/** The × in a panel's own head, which hides it as its button does. */
+export function HidePanel({ panel, action, onHide }: HidePanelProps) {
+  const { text, described, spoken } = useKeyHint(`Hide ${panel}`, action);
+  return (
+    <>
+      <Tooltip text={text}>
+        <IconButton
+          {...described}
+          size="sm"
+          icon="x"
+          aria-label={`Hide ${panel}`}
+          onPress={onHide}
+        />
+      </Tooltip>
+      {spoken}
     </>
   );
 }

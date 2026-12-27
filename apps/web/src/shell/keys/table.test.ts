@@ -32,6 +32,13 @@ describe("the app keys table", () => {
     expect(chords.filter(({ chord }) => canonical(chord, "app") === null)).toEqual([]);
   });
 
+  it("warns only of a key that is one of its action's defaults", () => {
+    const strays = APP_KEY_TABLE.flatMap(({ chords: own, caveats = [] }) =>
+      caveats.filter(({ chord }) => !own.includes(chord)),
+    );
+    expect(strays).toEqual([]);
+  });
+
   it("gives no two actions the same keys, on a Mac or elsewhere, in a tab or the desktop window", () => {
     expect([pressedTwice(true), pressedTwice(false)]).toEqual([[], []]);
   });

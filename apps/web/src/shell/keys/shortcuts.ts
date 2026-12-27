@@ -66,23 +66,20 @@ function appRows(
   bindings: readonly AppKey[],
   desktop: boolean,
 ): ShortcutRow[] {
-  return APP_KEY_TABLE.filter((row) => row.group === group).map(
-    ({ action, label, chords: defaults, caveats }) => {
-      const chords = bindings.find((b) => b.action === action)?.chords ?? [];
-      // Each is of a browser or its extensions, which the desktop window hasn't.
-      const caveat =
-        !desktop && chords.some((chord) => chord === defaults[0])
-          ? caveats?.find((c) => c.apple === apple)?.reason
-          : undefined;
-      return {
-        id: action,
-        label,
-        chords,
-        ...(caveat !== undefined && { caveat }),
-        unreachable: chords.flatMap((chord) => unreachable(chord, apple, desktop) ?? []),
-      };
-    },
-  );
+  return APP_KEY_TABLE.filter((row) => row.group === group).map(({ action, label, caveats }) => {
+    const chords = bindings.find((b) => b.action === action)?.chords ?? [];
+    // Each is of a browser or its extensions, which the desktop window hasn't.
+    const caveat = !desktop
+      ? caveats?.find((c) => c.apple === apple && chords.includes(c.chord))?.reason
+      : undefined;
+    return {
+      id: action,
+      label,
+      chords,
+      ...(caveat !== undefined && { caveat }),
+      unreachable: chords.flatMap((chord) => unreachable(chord, apple, desktop) ?? []),
+    };
+  });
 }
 
 /** `rows` with the projects' in one, if each has its default keys on the platform shown. */

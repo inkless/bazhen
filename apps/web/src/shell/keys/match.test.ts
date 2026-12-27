@@ -96,6 +96,22 @@ describe("matchAppKey", () => {
     ]);
   });
 
+  it("takes the shells' Ctrl and backtick by where the key sits, on a Mac and elsewhere", () => {
+    const presses: [AppKeyEvent, boolean][] = [
+      [press("`", "Backquote", { ctrl: true }), LINUX],
+      [press("`", "Backquote", { ctrl: true }), MAC],
+      // A German layout has its circumflex there, as a dead key.
+      [press("Dead", "Backquote", { ctrl: true }), LINUX],
+      // A Mac's ⌘` goes to its next window, and Ctrl+Shift+` is a program's.
+      [press("`", "Backquote", MAC_MOD), MAC],
+      [press("~", "Backquote", LINUX_MOD), LINUX],
+      [press("`", "Backquote"), LINUX],
+    ];
+    expect(
+      presses.map(([event, apple]) => matchAppKey(event, DEFAULT_BINDINGS, apple, true)),
+    ).toEqual(["dock.toggle", "dock.toggle", "dock.toggle", null, null, null]);
+  });
+
   it("never matches a chord an app's key map refuses, such as Mod with Shift", () => {
     const refused = [{ action: "needs-you", chords: ["mod+shift+i"] }];
     expect(matchAppKey(press("I", "KeyI", LINUX_MOD), refused, LINUX, false)).toBeNull();

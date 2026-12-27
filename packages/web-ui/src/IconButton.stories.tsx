@@ -13,6 +13,14 @@ export const Variants = () =>
     </Case>
   ));
 
+export const Small = () =>
+  VARIANTS.map((variant) => (
+    <Case key={variant} label={variant}>
+      <IconButton variant={variant} size="sm" icon="x" aria-label="Close" />
+      <IconButton variant={variant} size="sm" icon="ellipsis" aria-label="More actions" />
+    </Case>
+  ));
+
 export const Disabled = () =>
   VARIANTS.map((variant) => (
     <Case key={variant} label={variant}>

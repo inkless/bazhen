@@ -127,6 +127,15 @@ describe("shortcutGroups", () => {
     ]);
   });
 
+  it("keeps a caveat with the default it is about, where an action has two", () => {
+    const console = "Chrome opens its console on Ctrl+Shift+J, and Firefox its browser console.";
+    expect([
+      boundRow("dock.toggle", ["ctrl+`"])?.caveat,
+      boundRow("dock.toggle", ["mod+j"])?.caveat,
+      caveat(false, "dock.toggle"),
+    ]).toEqual([undefined, console, console]);
+  });
+
   it("says why a key the browser keeps, or F6, never reaches the app", () => {
     expect([
       boundRow("goto", ["mod+t"])?.unreachable,

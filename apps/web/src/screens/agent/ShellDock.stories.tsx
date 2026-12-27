@@ -81,6 +81,7 @@ function Room({
       onMove={() => setPosition((was) => (was === "right" ? "bottom" : "right"))}
       expanded={expanded}
       onExpand={() => setExpanded((was) => !was)}
+      onHide={() => setShown(false)}
     />
   );
   return (

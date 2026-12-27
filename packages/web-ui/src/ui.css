@@ -217,6 +217,11 @@ pre {
   padding: 0;
 }
 
+.icon-button.button-sm {
+  width: var(--size-control-sm);
+  height: var(--size-control-sm);
+}
+
 .button[data-hovered] {
   background: var(--color-surface-hover);
 }

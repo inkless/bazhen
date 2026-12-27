@@ -298,6 +298,17 @@ describe("AgentRoom", () => {
     expect([hasDock(), document.activeElement === own]).toEqual([false, true]);
   });
 
+  it("hides the dock from its ×, closing no shell, and goes back to the agent's terminal", async () => {
+    const { posts } = room([shell(1), shell(2)]);
+    const own = terminalIn(".docked-room-main");
+    terminalIn(".dock").focus();
+    const hide = document.querySelector<HTMLElement>('.dock [aria-label="Hide Shells"]');
+    await act(async () => hide?.click());
+    const hidden = [hasDock(), document.activeElement === own];
+    await press("Shells 2");
+    expect([hidden, tabs().length, posts()]).toEqual([[false, true], 2, []]);
+  });
+
   it("sets the dock beside the terminal, and gives it more room, as asked", async () => {
     room([shell(1)]);
     const before = layout();
