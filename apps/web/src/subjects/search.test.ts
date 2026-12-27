@@ -299,6 +299,18 @@ describe("useWider", () => {
     expect(asked().map(query)).toEqual([{ find: "one", project: "p" }]);
   });
 
+  it("counts tasks alone where they alone are sought, in any state", async () => {
+    const { draw, last, asked } = drawn(
+      (sought) => useWider(sought),
+      () => named("a"),
+    );
+    await draw({ find: "one", of: "tasks" });
+    expect(asked()).toEqual([]);
+    await draw({ find: "one", of: "tasks", state: "held" });
+    await pass(0);
+    expect([last(), asked().map(query)]).toEqual([1, [{ find: "one", of: "tasks" }]]);
+  });
+
   it("offers nothing it can't read, nor what was counted for other words", async () => {
     const { draw, last } = drawn(
       (sought) => useWider(sought),

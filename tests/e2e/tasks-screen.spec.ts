@@ -46,11 +46,50 @@ test("the Tasks screen moves a task as an agent takes it and it is finished, and
   await expect(held).toHaveCount(0);
 });
 
-test("a tap on a phone leads from what goes on now to every task", async ({ browser, page }) => {
+test("a finished task is found by a word of its brief and by its number, whatever state is chosen", async ({
+  page,
+}) => {
+  const word = uniqueName("found");
+  const title = `Water the plants of ${uniqueName("sill")}`;
+  await launch(page);
+  const act = actOf(page);
+  const { taskId, shortId } = await act("/v1/tasks", { title, brief: `The word is ${word}.` });
+  await act(`/v1/tasks/${taskId}/finish`, { outcome: "done" });
+  await page.goto(appPage("/tasks"));
+  const tasks = page.getByRole("main");
+  const box = tasks.getByRole("searchbox", { name: "Search tasks and their pages" });
+
+  await tasks.getByRole("button", { name: "State: Any state" }).click();
+  await page.getByRole("menuitemradio", { name: "Available" }).click();
+  await box.fill(word.toUpperCase());
+  await expect(tasks).toContainText(/No task in that state .*has/);
+  await tasks.getByRole("button", { name: "1 of any state and time" }).click();
+  const found = tasks
+    .getByRole("region", { name: "In the text" })
+    .getByRole("link", { name: title });
+  await expect(found).toBeVisible();
+  await box.press("ArrowDown");
+  await expect(found).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(new RegExp(`/tasks/${shortId}$`));
+  await page.goBack();
+  await expect(found).toBeVisible();
+  await expect(box).toHaveValue(word.toUpperCase());
+
+  await box.fill(String(shortId));
+  await expect(
+    tasks.getByRole("region", { name: "In the name" }).getByRole("link", { name: title }),
+  ).toBeVisible();
+});
+
+test("a tap on a phone leads from what goes on now to every task, and to one found", async ({
+  browser,
+  page,
+}) => {
   const title = `Sort the notes for ${uniqueName("later")}`;
   await launch(page);
   const act = actOf(page);
-  const { taskId } = await act("/v1/tasks", { title, brief: "By their last change." });
+  const { taskId, shortId } = await act("/v1/tasks", { title, brief: "By their last change." });
   await act(`/v1/tasks/${taskId}/set`, { putOff: true });
   const context = await browser.newContext({
     hasTouch: true,
@@ -62,5 +101,9 @@ test("a tap on a phone leads from what goes on now to every task", async ({ brow
   await phone.getByRole("button", { name: /^All .+ tasks?$/ }).tap();
   const putOff = phone.getByRole("region", { name: "Put off" });
   await expect(putOff.getByRole("link", { name: title })).toBeVisible();
+  await phone.getByRole("searchbox", { name: "Search tasks and their pages" }).fill(title);
+  const found = phone.getByRole("region", { name: "In the name" });
+  await found.getByRole("link", { name: title }).tap();
+  await expect(phone).toHaveURL(new RegExp(`/tasks/${shortId}$`));
   await context.close();
 });

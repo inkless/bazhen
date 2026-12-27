@@ -146,7 +146,7 @@
   }
 
   /* Within words it is as easy to hit, and their lines stay as near. */
-  .list-section > p > .button-link {
+  :is(.list-section, .search-results) > p > .button-link {
     margin-block: calc(-1 * var(--space-14));
   }
 }

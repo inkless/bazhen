@@ -21,8 +21,11 @@ export type { Search, SearchFile, SearchHit, SearchPart, SearchResult };
 export type Narrowed = {
   /** A project's name, null for what is in none. */
   readonly project?: string | null | undefined;
+  /** Tasks alone, each by the time it was made, taken or finished, and not when a file was written. */
+  readonly of?: "tasks" | undefined;
+  readonly state?: TaskStands | undefined;
   readonly kind?: FileKind | undefined;
-  /** What was written from `since` on, and before `before`. */
+  /** What is from `since` on, and before `before`. */
   readonly since?: string | undefined;
   readonly before?: string | undefined;
 };
@@ -31,6 +34,8 @@ export type Narrowed = {
 export type Sought = Narrowed & { readonly find: string };
 
 export type FileKind = "web" | "text" | "picture";
+
+export type TaskStands = NonNullable<SearchResult["task"]>["stands"];
 
 /** What was found last: for what, when, and at which turn of the page that asked. */
 export type HeldSearch = {
@@ -90,6 +95,24 @@ export const wordsOf = (find: string): readonly string[] => [
   ).values(),
 ];
 
+/** What is typed in a page's box, and what was found for it, for as long as the page is to keep them. */
+export type SearchBox = {
+  readonly query: string;
+  readonly find: (query: string) => void;
+  readonly searched: HeldSearch | null;
+  readonly keepSearched: Dispatch<SetStateAction<HeldSearch | null>>;
+};
+
+export function useSearchBox(): SearchBox {
+  const [query, setQuery] = useState("");
+  const [searched, keepSearched] = useState<HeldSearch | null>(null);
+  const find = useCallback((typed: string) => {
+    setQuery(typed);
+    if (typed.trim() === "") keepSearched(null);
+  }, []);
+  return useMemo(() => ({ query, find, searched, keepSearched }), [query, find, searched]);
+}
+
 export type Searching = {
   /** What was found last, which is for what was sought before while the next is searched for. */
   readonly held: HeldSearch | null;
@@ -105,10 +128,10 @@ export type Searching = {
 
 /** `sought` as one object for as long as it asks for the same. */
 function useSteady(sought: Sought | null): Sought | null {
-  const { find, project, kind, since, before } = sought ?? {};
+  const { find, project, of, state, kind, since, before } = sought ?? {};
   return useMemo(
-    () => (find === undefined ? null : { find, project, kind, since, before }),
-    [find, project, kind, since, before],
+    () => (find === undefined ? null : { find, project, of, state, kind, since, before }),
+    [find, project, of, state, kind, since, before],
   );
 }
 
@@ -256,15 +279,19 @@ export function useFewer(sought: Sought | null): readonly Fewer[] | null {
   return read !== null && read.path === path ? read.fewer : null;
 }
 
-/** Whether `sought` leaves out some kinds of files or some time. */
-export const isPicky = ({ kind, since, before }: Narrowed): boolean =>
-  [kind, since, before].some((value) => value !== undefined);
+/** Whether `sought` leaves out some states of tasks, some kinds of files or some time. */
+export const isPicky = ({ state, kind, since, before }: Narrowed): boolean =>
+  [state, kind, since, before].some((value) => value !== undefined);
 
-/** How many `sought` would find of any kind and time; null until it is known, and where it is that. */
+/**
+ * How many `sought` would find of any state, kind and time; null until it is known, and where it is
+ * that already.
+ */
 export function useWider(sought: Sought | null): number | null {
   const { client } = useStores();
   const latest = useSteady(sought !== null && isPicky(sought) ? sought : null);
-  const path = latest === null ? null : searchPath({ find: latest.find, project: latest.project });
+  const { find, project, of } = latest ?? {};
+  const path = find === undefined ? null : searchPath({ find, project, of });
   const [read, setRead] = useState<{ path: string; count: number } | null>(null);
   useEffect(() => {
     if (path === null) return undefined;

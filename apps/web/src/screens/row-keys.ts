@@ -30,21 +30,22 @@ export function rowAfter(steps: Steps, key: string, at: number, count: number): 
 
 /**
  * Moves focus by J, K and the arrows among the rows `selector` finds in the screen `event` is
- * handled on, from the row holding focus. A key with a modifier, typed in a text field, taken
- * already, or pressed in an overlay the screen opened is left alone.
+ * handled on, from the row holding focus. The arrows also lead from the screen's search box down to
+ * the first row, and back up. A key with a modifier, typed in a text field, taken already, or
+ * pressed in an overlay the screen opened is left alone.
  */
 export function stepRows(event: KeyboardEvent<HTMLElement>, selector: string): void {
   const { target, currentTarget: screen, key } = event;
   if (event.defaultPrevented || !alone(event)) return;
-  if (!(target instanceof HTMLElement) || !screen.contains(target) || typesText(target)) return;
+  if (!(target instanceof HTMLElement) || !screen.contains(target)) return;
+  const box = screen.querySelector<HTMLElement>("[type=search]");
+  const isInBox = target === box && key === "ArrowDown";
+  if (typesText(target) && !isInBox) return;
   const rows = [...screen.querySelectorAll<HTMLElement>(selector)];
-  const to = rowAfter(
-    SCREEN_STEPS,
-    key,
-    rows.findIndex((row) => row.contains(target)),
-    rows.length,
-  );
+  const at = rows.findIndex((row) => row.contains(target));
+  const to = rowAfter(SCREEN_STEPS, key, at, rows.length);
   if (to === undefined) return;
   event.preventDefault();
-  rows[to]?.focus();
+  const next = box !== null && at === 0 && key === "ArrowUp" ? box : rows[to];
+  next?.focus();
 }
