@@ -91,8 +91,9 @@ fn task_schema(generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
     })
 }
 
+/// A short id, as the protocol writes it.
 #[cfg(feature = "schema")]
-fn short_id_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+pub(crate) fn short_id_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
     schemars::json_schema!({
         "type": "string",
         "pattern": bazhen_protocol::short_ids::SHORT_ID_PATTERN,

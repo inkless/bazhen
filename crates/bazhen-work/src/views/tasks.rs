@@ -187,7 +187,10 @@ pub struct AvailableTaskRow {
     pub parent_task_id: Option<TaskId>,
     /// That task's short id; left out where it has none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(feature = "schema", schemars(with = "ShortId"))]
+    #[cfg_attr(
+        feature = "schema",
+        schemars(schema_with = "crate::notebook_file::short_id_schema")
+    )]
     pub parent_short_id: Option<ShortId>,
     /// The project it is part of, its name cut as a title is; none for one in no project.
     #[cfg_attr(feature = "schema", schemars(schema_with = "project_schema"))]
@@ -275,7 +278,10 @@ pub struct FinishedTaskRow {
     pub parent_task_id: Option<TaskId>,
     /// That task's short id; left out where it has none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(feature = "schema", schemars(with = "ShortId"))]
+    #[cfg_attr(
+        feature = "schema",
+        schemars(schema_with = "crate::notebook_file::short_id_schema")
+    )]
     pub parent_short_id: Option<ShortId>,
     /// The project it is part of, its name cut as a title is; none for one in no project.
     #[cfg_attr(feature = "schema", schemars(schema_with = "project_schema"))]
