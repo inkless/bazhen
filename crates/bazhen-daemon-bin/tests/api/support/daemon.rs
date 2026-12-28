@@ -1107,12 +1107,6 @@ impl Daemon {
     /// `bazhen terminals attach` with `args`, in a terminal of its own, reaching this daemon.
     #[cfg(target_os = "linux")]
     pub(crate) fn attach(&self, args: &[&str]) -> Res<Attached> {
-        self.bazhen_in_a_terminal(&[&["terminals", "attach"], args].concat())
-    }
-
-    /// The CLI with `args`, in a terminal of its own, reaching this daemon.
-    #[cfg(target_os = "linux")]
-    pub(crate) fn bazhen_in_a_terminal(&self, args: &[&str]) -> Res<Attached> {
         let mut command = Command::new("script");
         command
             .env_clear()

@@ -21,7 +21,7 @@ use rustix::fs::{FlockOperation, flock};
 pub(crate) use daemon::{Calls, EventStream, FakeDaemon, Received, Serve};
 pub(crate) use holder::{FakeHolder, Heard};
 pub(crate) use matching::{KEY, contains, masked};
-pub(crate) use running::Running;
+pub(crate) use running::{Running, Terminal};
 
 pub(crate) type Res<T> = Result<T, Box<dyn std::error::Error + Send + Sync>>;
 
@@ -122,11 +122,11 @@ impl Scene {
         Running::start(args, &all, &self.dir, &self.calls)
     }
 
-    /// As `start`, with a terminal as the CLI's stderr.
-    pub(crate) fn start_at_terminal(&self, args: &[&str]) -> Res<Running> {
+    /// As `start`, with a terminal as the CLI's stream `which` is.
+    pub(crate) fn start_at_terminal(&self, which: Terminal, args: &[&str]) -> Res<Running> {
         let mut all = self.base_env();
         all.push(("BAZHEN_HOME".into(), self.home.display().to_string()));
-        Running::start_at_terminal(args, &all, &self.dir, &self.calls)
+        Running::start_at_terminal(which, args, &all, &self.dir, &self.calls)
     }
 
     /// As `start_with`, with a stdin the test feeds and closes.

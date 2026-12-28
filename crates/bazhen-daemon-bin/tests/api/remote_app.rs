@@ -107,21 +107,6 @@ fn ends_another_computers_passes_streams_and_command_as_it_is_revoked_and_refuse
     );
 }
 
-#[test]
-#[cfg(target_os = "linux")]
-#[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn refuses_to_run_in_a_terminal_where_a_pass_would_stay_on_the_screen() {
-    bazhen_test_signal::require_sandbox().unwrap();
-    let daemon = daemon().unwrap();
-    let mut shown = daemon.bazhen_in_a_terminal(&["remote", "app"]).unwrap();
-    assert_eq!(shown.exited().unwrap(), Some(1));
-    let shown = shown.shown();
-    assert!(
-        shown.contains("\"code\":\"terminal\"") && !shown.contains("greeting"),
-        "{shown:?}"
-    );
-}
-
 /// What every process this user may read was started with: its command line and environment.
 #[cfg(target_os = "linux")]
 fn processes() -> Res<Vec<(String, Vec<u8>)>> {

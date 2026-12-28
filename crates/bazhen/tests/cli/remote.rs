@@ -5,7 +5,7 @@ use bazhen::bazhen_protocol::daemon;
 use bazhen::bazhen_protocol::remote::RemoteLine;
 use serde_json::{Value, json};
 
-use crate::support::{Ran, Res, Running, Scene, Serve};
+use crate::support::{Ran, Res, Running, Scene, Serve, Terminal};
 
 const ID: &str = "0123456789abcdef0123456789abcdef";
 const DAEMON: &str = "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d";
@@ -195,6 +195,21 @@ fn remote_app_refuses_a_line_of_another_version_or_app_and_one_it_cant_read() ->
         run.feed(&said)?;
         run.printed("refused")?;
         assert_eq!(refusal(&run.ended()?)?, (1, code.to_owned()), "{said}");
+    }
+    Ok(())
+}
+
+#[test]
+fn remote_app_gives_no_greeting_in_a_terminal_where_a_pass_would_stay_on_the_screen() -> Res<()> {
+    for which in [Terminal::Stdin, Terminal::Stdout] {
+        let s = scene(vec![])?;
+        let ran = s.start_at_terminal(which, &["remote", "app"])?.ended()?;
+        assert_eq!(
+            (ran.stdout.lines().count(), refusal(&ran)?),
+            (1, (1, "terminal".to_owned())),
+            "{which:?}"
+        );
+        assert_eq!(s.daemon.routes(), Vec::<String>::new());
     }
     Ok(())
 }
