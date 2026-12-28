@@ -385,7 +385,7 @@ fn one_that_cant_be_disconnected_holds_back_no_other_and_is_disconnected_once_it
     connect(&dialler.f, "gone");
     let is_there = || {
         let links = dialler.f.shared.store.reader().unwrap();
-        let links = links.reads().computers().unwrap().links;
+        let links = links.reads().computer_links().unwrap();
         links.iter().any(|link| link.name.is(&name("gone")))
     };
     sql(
@@ -606,7 +606,7 @@ fn connect_counts_from_a_paired_device_for_the_very_entry_it_showed() {
     dialler.names([entry("mac", "my-host"), entry("lab", "me@lab")]);
     let connected = || {
         let reader = dialler.f.shared.store.reader().unwrap();
-        let links = reader.reads().computers().unwrap().links;
+        let links = reader.reads().computer_links().unwrap();
         links.iter().any(|link| link.name.is(&name("lab")))
     };
     let shown = || json!({ "ssh": "me@lab" });

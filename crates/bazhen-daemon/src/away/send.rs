@@ -44,11 +44,12 @@ pub(crate) async fn send(
         return Err(Sending::Unnamed(reference));
     };
     let lines = shared.lines.clone();
+    let here = super::called(shared);
     shared
         .store
         .run(move |store| {
             // Flushed as it commits: once the agent is told it is sent, a power cut can't lose it.
-            store.write_durable(|w| sent(w, &lines, &caller, &to, &on, &request))
+            store.write_durable(|w| sent(w, &lines, here, &caller, (&to, &on), &request))
         })
         .await
         .map_err(|err| Sending::Internal(err.to_string()))?
@@ -57,9 +58,9 @@ pub(crate) async fn send(
 fn sent(
     w: &StoreWriter<'_>,
     lines: &Lines,
+    here: Option<ComputerName>,
     caller: &AgentId,
-    to: &AgentRef,
-    on: &ComputerName,
+    (to, on): (&AgentRef, &ComputerName),
     request: &SendMessageRequest,
 ) -> Result<SendMessageResponse, Sending> {
     let key = &request.idempotency_key;
@@ -80,7 +81,7 @@ fn sent(
     if !open {
         return Err(Sending::NoAgent(format!("no agent {caller} that is open")));
     }
-    let (computer, on) = match w.reads().computers()?.named(on) {
+    let (computer, on) = match w.reads().computers_named(here)?.named(on) {
         Named::Computer(computer, on) => (computer, on),
         // Answering one that dialled in and goes by that name, while its line stands.
         Named::NeverReached {
@@ -105,11 +106,14 @@ fn sent(
             )));
         }
     };
-    // With no line up nobody can say who is open there, so the message is kept, and its sender told
-    // later if it isn't taken.
+    // With no line up nobody can say who is open there, so the message is kept, for the agent that
+    // had the name last where that is known, and its sender told later if it isn't taken.
     let agent = match lines.agents(&computer) {
         Some(agents) => known(&agents, to, &on)?,
-        None => None,
+        None => lines.last_said(&computer).and_then(|agents| {
+            let mut agents = agents.iter();
+            agents.find(|agent| super::is(agent, to)).cloned()
+        }),
     };
     let (message_id, event) = w.send_away(&NewAway {
         from: caller,

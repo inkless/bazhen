@@ -3,7 +3,6 @@
 
 use std::collections::HashMap;
 
-use bazhen_protocol::away::computer_name;
 use bazhen_protocol::ids::HostId;
 use bazhen_protocol::mail::AwayHeld;
 use bazhen_protocol::views::{
@@ -13,7 +12,7 @@ use bazhen_protocol::views::{
 use bazhen_store::{ComputerLink, Computers, OtherComputer, Reads, ViewerClass};
 
 use super::{BuildError, Inputs, body_of, row_text};
-use crate::away::{Connected, Lines};
+use crate::away::{Connected, Lines, called_here};
 use crate::config::NamedComputer;
 use crate::in_force::InForce;
 
@@ -24,13 +23,14 @@ pub(super) fn build(
     viewer: ViewerClass,
 ) -> Result<ViewBody, BuildError> {
     // Read before the store, as a wait reads it: a line that stands is of a computer it knows.
+    let now = inputs.live.now();
     let known = Known {
         connected: inputs.lines.connected(),
         lines: &inputs.lines,
-        computers: reads.computers()?,
+        computers: reads.computers_named(called_here(&now, &inputs.host))?,
         waits: reads.away_waits()?,
     };
-    body_of(&view(&known, &inputs.live.now(), &inputs.host, viewer))
+    body_of(&view(&known, &now, viewer))
 }
 
 /// What is known of the other computers.
@@ -41,7 +41,7 @@ struct Known<'a> {
     waits: HashMap<HostId, u64>,
 }
 
-fn view(known: &Known<'_>, now: &InForce, host: &str, viewer: ViewerClass) -> ComputersView {
+fn view(known: &Known<'_>, now: &InForce, viewer: ViewerClass) -> ComputersView {
     let named = &now.computers.named;
     let mut rows: Vec<ComputerRow> = named
         .iter()
@@ -63,11 +63,7 @@ fn view(known: &Known<'_>, now: &InForce, host: &str, viewer: ViewerClass) -> Co
         fields: ComputersFields {
             problem: now.computers.problem.clone(),
             may_act: viewer == ViewerClass::Device,
-            called_there: now
-                .computer_name
-                .as_deref()
-                .and_then(computer_name)
-                .or_else(|| computer_name(host.split('.').next().unwrap_or_default())),
+            called_there: known.computers.here.clone(),
         },
         lists: ComputersLists {
             computers: rows,
@@ -128,7 +124,7 @@ impl Known<'_> {
                 .as_ref()
                 .and_then(|dialled| dialled.said.as_deref().map(shown)),
             since: dialled.and_then(|dialled| dialled.since),
-            waiting: self.waiting(id),
+            waiting: self.waiting(link.and_then(ComputerLink::led_to)),
             instead: link
                 .and_then(|link| link.instead.as_ref())
                 .map(|instead| ComputerInstead {

@@ -474,6 +474,7 @@ fn computers(known: &[OtherComputer], links: &[(&str, Option<u8>)]) -> Computers
         instead: None,
     });
     Computers {
+        here: None,
         known: known.to_vec(),
         links: links.collect(),
     }
@@ -553,6 +554,20 @@ fn a_computer_keeps_the_name_it_had_first_but_for_one_the_human_gave_an_entry() 
 }
 
 #[test]
+fn a_computer_that_says_this_ones_name_goes_by_what_it_was_connected_as_or_by_none() {
+    let mac = a_computer(1, Some("PC"), "mac");
+    let called = |links: &[(&str, Option<u8>)]| {
+        let known = Computers {
+            here: Some(name("pc")),
+            ..computers(std::slice::from_ref(&mac), links)
+        };
+        known.called(&mac)
+    };
+    assert_eq!(called(&[("mac", Some(1))]), Ok(name("mac")));
+    assert_eq!(called(&[]), Err(Unnamed::Taken));
+}
+
+#[test]
 fn lists_each_computer_that_can_be_written_to_once_by_the_name_it_goes_by() {
     let known = [
         a_computer(1, Some("Mac"), "a"),
@@ -617,7 +632,7 @@ fn a_link_takes_the_computer_that_answers_there_instead_only_as_the_human_accept
     let dir = TempDir::new("away-instead");
     let mut store = store(&dir);
     let link = |store: &Store| {
-        let [link] = store.reads().computers().unwrap().links.try_into().unwrap();
+        let [link] = store.reads().computer_links().unwrap().try_into().unwrap();
         (link.computer, link.instead)
     };
     let refuses = |store: &mut Store, n: u8| {
@@ -680,11 +695,12 @@ fn a_link_remembers_who_answered_there_through_new_destinations_until_one_answer
     store
         .write(|w| w.link_answered(&name("mac"), &host_id(2)))
         .unwrap();
-    let before = |store: &Store| store.reads().computers().unwrap().links[0].before.clone();
+    let before = |store: &Store| store.reads().computer_links().unwrap()[0].before.clone();
     assert_eq!(before(&store), None);
     connect(&mut store, "mac", "third", None);
     assert_eq!(before(&store), Some(host_id(2)));
-    assert_eq!(known_elsewhere(&store), [true, false, false]);
+    // 1 was let go as 2 took its place.
+    assert_eq!(known_elsewhere(&store), [false; 3]);
 }
 
 #[test]
@@ -692,7 +708,7 @@ fn a_link_connected_elsewhere_names_no_computer_until_one_answers_there() {
     let dir = TempDir::new("away-link");
     let mut store = store(&dir);
     let link = |store: &Store| {
-        let [link] = store.reads().computers().unwrap().links.try_into().unwrap();
+        let [link] = store.reads().computer_links().unwrap().try_into().unwrap();
         let ComputerLink {
             destination,
             computer,
@@ -859,6 +875,39 @@ fn a_computer_connected_by_two_names_keeps_its_messages_until_the_last_is_discon
     assert_eq!(disconnect(&mut store, "mac"), Some(vec![]));
     assert_eq!(ended(&store, &id), (AwayState::Waiting, None));
     assert_eq!(disconnect(&mut store, "laptop"), Some(vec![id]));
+}
+
+#[test]
+fn what_waits_for_the_computer_before_a_new_destination_ends_as_another_answers_or_it_is_disconnected()
+ {
+    for answers in [None, Some(1), Some(2)] {
+        let dir = TempDir::new("away-new-destination");
+        let mut store = store(&dir);
+        link(&mut store, "mac", 1);
+        let id = send(&mut store, 1, "bob", "hi");
+        connect(&mut store, "mac", "elsewhere", None);
+        assert_eq!(ended(&store, &id), (AwayState::Waiting, None));
+        let (gave_up, ends) = match answers {
+            None => {
+                let gave_up = disconnect(&mut store, "mac").unwrap();
+                (
+                    gave_up,
+                    (AwayState::Refused, Some(AwayRefused::Disconnected)),
+                )
+            }
+            Some(n) => {
+                let gave_up = store.write(|w| w.link_answered(&name("mac"), &host_id(n)));
+                let ends = match n {
+                    1 => (AwayState::Waiting, None),
+                    _ => (AwayState::Refused, Some(AwayRefused::Replaced)),
+                };
+                (gave_up.unwrap(), ends)
+            }
+        };
+        let is_given_up = answers != Some(1);
+        assert_eq!(gave_up.contains(&id), is_given_up, "{answers:?}");
+        assert_eq!(ended(&store, &id), ends, "{answers:?}");
+    }
 }
 
 #[test]

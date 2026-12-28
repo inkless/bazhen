@@ -83,15 +83,18 @@ pub(crate) async fn connect(
         };
         let name = entry.name.clone();
         let replaced = told::giving_up(&shared, AwayRefused::Replaced, move |w| {
-            let links = w.reads().computers()?.links;
-            let link = links.into_iter().find(|link| link.name.is(&entry.name));
-            let before = link.and_then(|link| link.computer);
             let accepts = asked.accepts.as_ref();
+            let computers = w.reads().computers()?;
+            let link = computers
+                .links
+                .iter()
+                .find(|link| link.name.is(&entry.name));
+            let left = link
+                .zip(accepts)
+                .and_then(|(link, id)| computers.left_by(link, id));
             Ok(
                 match w.connect_computer(&entry.name, &entry.ssh, accepts)? {
-                    bazhen_store::Connected::Yes { gave_up } => {
-                        (Some(before.filter(|_| accepts.is_some())), gave_up)
-                    }
+                    bazhen_store::Connected::Yes { gave_up } => (Some(left.cloned()), gave_up),
                     bazhen_store::Connected::NotShown => (None, Vec::new()),
                 },
             )
@@ -151,11 +154,15 @@ pub(crate) async fn forget(
         if shared.lines.connected().has(&id) {
             return Err(NotDone::Stands);
         }
+        let of = id.clone();
         let known = told::giving_up(&shared, AwayRefused::Disconnected, move |w| {
-            let gave_up = w.forget_computer(&id)?;
+            let gave_up = w.forget_computer(&of)?;
             Ok((gave_up.is_some(), gave_up.unwrap_or_default()))
         });
         let known = known.await.map_err(NotDone::Internal)?;
+        if known {
+            shared.lines.end(&id, Over::Disconnected);
+        }
         shared.lines.settle();
         known.then_some(()).ok_or(NotDone::Unknown)
     };

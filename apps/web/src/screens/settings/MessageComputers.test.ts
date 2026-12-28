@@ -189,7 +189,7 @@ describe("the other computers in Settings", () => {
     const [row] = said();
     for (const part of [
       "none of your keys is let in there",
-      "ssh said: Permission denied (publickey).",
+      "ssh, or that computer, said: Permission denied (publickey).",
       "ssh-copy-id my-mac",
       "1 message waits for it.",
       "every 15 minutes, and at once when you press Try again",

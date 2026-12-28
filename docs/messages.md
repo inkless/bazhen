@@ -55,7 +55,9 @@ computer goes by the `[computer] name` of its own `config.toml`, else by what yo
 host's name.
 
 A name you gave in `config.toml` always counts. Of the names computers give themselves, the first to have one
-here keeps it: a computer you connect that says the same later goes by what you named it.
+here keeps it: a computer you connect that says the same later goes by what you named it. What this computer
+is called counts as taken too, so one that connects by itself under that name isn't let in: give one of the two
+its own.
 
 An entry leads to one computer, and one computer to one entry. Where a computer answers at a new entry that this
 one knows already, as another entry leads to it or it connects by itself, Settings says which one it says it is.
@@ -71,10 +73,14 @@ bazhen agents send ada --on mac "It builds here."
 has it, or after 5 s: with the agent, on its way, or waiting here, and why. One that waits goes by itself
 later, so don't send it again. Where it waits for you, as `ssh` isn't let in there or one of the two Bazhens is
 older, its sender is told so once. One the other computer won't take is refused
-with the reason, and exits 4. Only messages cross: every other command refuses `--on`.
+with the reason, and exits 4. A message to an agent's name is for the agent that had it when that computer was
+last connected: if that one closed since, its sender is told, though another may have the name. Only messages
+cross: every other command refuses `--on`.
+
+There is no limit on how many messages another computer may send here.
 
 An agent sees the names of the other computers and of the agents open there, not how a computer is reached.
-What `ssh` said when it failed is in Settings alone. You see such messages under Agent messages like any
+What `ssh`, or that computer through it, said as it failed is in Settings alone. You see such messages under Agent messages like any
 other, as from or to ada on mac, with whether one waits here or arrived there.
 
 **When it tries again.** At once when Bazhen starts, when this computer wakes, when you press Try again, and,
@@ -92,10 +98,14 @@ but where the table says otherwise, when an agent writes to one there. After tha
 [Remote](remote.md#how-bazhen-runs-your-ssh) has how `ssh` is run and what it needs.
 
 **Taking it back.** Disconnect in Settings, or taking the entry out of `config.toml`, ends the connection and gives
-up the messages that wait for that computer; each sender is told. So does accepting another Bazhen in its
-place. A computer that connects to this one by itself is listed there too, and can be forgotten while it isn't
-connected; to keep it out, take its key off this computer. Of two that say the same name only one gets in: give
-the other its own, or forget the one that is gone.
+up the messages that wait for that computer; each sender is told. After a new `ssh` in the entry that is the
+computer from before it, until one answers there. Accepting another Bazhen in a computer's place does the same,
+and so does a new `ssh` at which another computer answers: the one before is let go, and where it also connects
+to this one by itself, it is back at its next try.
+
+A computer that connects to this one by itself is listed there too, and can be forgotten while it isn't connected;
+to keep it out, take its key off this computer. Of two that say the same name only one gets in: give the other its
+own, or forget the one that is gone.
 
 ## Claude Code
 

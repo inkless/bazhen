@@ -55,10 +55,14 @@ fn seen(
     let known = Known {
         connected,
         lines: &Lines::default(),
-        computers: Computers { known, links },
+        computers: Computers {
+            here: called_here(&now, "desk.home"),
+            known,
+            links,
+        },
         waits: waits.iter().map(|(n, count)| (id(*n), *count)).collect(),
     };
-    view(&known, &now, "desk.home", ViewerClass::Device)
+    view(&known, &now, ViewerClass::Device)
 }
 
 fn row<'a>(view: &'a ComputersView, id: &str) -> &'a ComputerRow {

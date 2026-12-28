@@ -14,7 +14,7 @@ const HELD: Readonly<Record<Exclude<Held, "another_computer">, (name: string) =>
   host_unknown: () => "ssh can't log in: it doesn't know that computer's key, or the key changed.",
   older_here: () => "Its Bazhen is newer: update the one here.",
   older_there: () => "Its Bazhen is older: update it there.",
-  name_taken: () => "Another computer goes by this one's name there.",
+  name_taken: () => "This computer's name is taken there, by that one or another.",
   refused: () => "The Bazhen there doesn't take the connection.",
   not_connected: () => "Not connected: its entry in config.toml changed.",
 };
@@ -105,7 +105,7 @@ export const givenUp = (count: number) =>
 /** Why one that connected by itself wasn't let in, and what the person can do about it. */
 export const TURNED_AWAY: Readonly<Record<TurnedAwayRow["why"], string>> = {
   name_taken:
-    "Another computer goes by its name here. Forget or disconnect that one if it is gone, else give one of the two another name in its config.toml.",
+    "Its name is taken here, by this computer or another. Forget or disconnect that other one if it is gone, else give one of the two another name in its config.toml.",
   no_name: "It has no name agents can write to. Give it one in its config.toml, under [computer].",
 };
 

@@ -1177,7 +1177,7 @@ pub enum AwayHeld {
     OlderThere,
     /// Another Bazhen answers there than the one that was connected.
     AnotherComputer,
-    /// Another computer goes by this one's name there.
+    /// This computer's name is taken there, by that one itself or by another.
     NameTaken,
     /// That Bazhen refused the line, or what it says can't be read.
     Refused,
@@ -1224,7 +1224,7 @@ impl AwayHeld {
             Self::AnotherComputer => {
                 format!("another Bazhen answers there than the {on} that was connected")
             }
-            Self::NameTaken => format!("another computer goes by this one's name on {on}"),
+            Self::NameTaken => format!("this computer's name is taken on {on}"),
             Self::Refused => format!("Bazhen on {on} doesn't take the line"),
             Self::NotConnected => {
                 format!("{on} isn't connected: its entry in config.toml changed")

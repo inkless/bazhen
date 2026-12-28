@@ -43,8 +43,8 @@ fn computer(name: ComputerName, id: Option<&HostId>, connected: &Connected) -> C
 
 /// Every other computer by its name here, with its id where one has answered.
 async fn all(shared: &Shared) -> Result<Vec<(ComputerName, Option<HostId>)>, String> {
-    let store = shared.store.clone();
-    let read = move || Ok(store.reader()?.reads().computers()?.all());
+    let (store, here) = (shared.store.clone(), super::called(shared));
+    let read = move || Ok(store.reader()?.reads().computers_named(here)?.all());
     tokio::task::spawn_blocking(read)
         .await
         .map_err(|err| crate::joined::said(&err))?
