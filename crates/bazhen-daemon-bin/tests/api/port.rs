@@ -152,3 +152,20 @@ fn a_first_start_on_a_named_port_in_use_refuses_and_makes_no_database() {
         assert!(!daemon.home.join("data/bazhen.db").exists());
     }
 }
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn a_start_on_a_data_folder_in_use_speaks_of_the_folder_and_not_of_the_port_in_use_with_it() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let mut first = Daemon::by_cli("").unwrap();
+    let mut second = Daemon::by_cli("").unwrap();
+    second.link_data_of(&first).unwrap();
+    let started = first.cli_start_unnamed().unwrap();
+    assert_eq!(started.code, Some(0), "{started:?}");
+    let start = second.cli_start_unnamed().unwrap();
+    assert_eq!(start.code, Some(1), "{start:?}");
+    let says = "another Bazhen uses the data folder ";
+    assert!(start.stderr.contains(says), "{start:?}");
+    assert!(!port::taken(&start.out(), USUAL), "{start:?}");
+    assert!(!kept(&second).exists());
+}

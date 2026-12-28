@@ -74,6 +74,14 @@ BAZHEN_SOCKET= bazhen status --home <dir>
 
 `start` starts the one that `--home` or `BAZHEN_HOME` names, else the usual one.
 
+If another Bazhen already uses that one's data folder, `start` refuses and exits 1. The other may have its
+socket elsewhere, as under another `XDG_RUNTIME_DIR`, where a plain `bazhen stop` doesn't look. So `start`
+prints the command that reaches it:
+
+```sh
+BAZHEN_SOCKET='/run/user/1000/bazhen/bazhen.sock' bazhen stop
+```
+
 ## When no daemon answers
 
 A command says what it saw and exits 3. "Not running" means that nothing is at the socket and no daemon
