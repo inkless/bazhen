@@ -28,26 +28,30 @@ const NONE_OPEN: ReadonlySet<string> = new Set();
 
 /**
  * What the folders of what is `picked` are of, null until it is known: a project's folder may have
- * another name than the project.
+ * another name than the project. With it, what finds it again.
  */
-function useTop(picked: Picked): Top | null {
+function useTop(picked: Picked): { top: Top | null; findAgain: () => void } {
   const project = typeof picked === "object" ? picked.project : null;
-  const { levels } = useLevels(project === null ? NO_LEVELS : PROJECTS);
+  const { levels, readAgain: findAgain } = useLevels(project === null ? NO_LEVELS : PROJECTS);
   const read = levels.get("projects");
-  if (project === null) return picked === "none" ? { at: "", without: "projects" } : { at: "" };
-  if (read === undefined || read.status === "reading") return null;
+  if (project === null) {
+    return { top: picked === "none" ? { at: "", without: "projects" } : { at: "" }, findAgain };
+  }
+  if (read === undefined || read.status === "reading") return { top: null, findAgain };
   const row = read.data?.rows.find((one) => one.project === project);
-  return { at: row === undefined ? `projects/${project}` : placeOf(row) };
+  return { top: { at: row === undefined ? `projects/${project}` : placeOf(row) }, findAgain };
 }
 
 /** The notebook by its folders: a tree, or on a phone the rows of one folder, each with its own page. */
 export function ByFolder(props: ByFolderProps) {
-  const top = useTop(props.picked);
+  const { top, findAgain } = useTop(props.picked);
   if (top === null) return <Skeleton label="Loading the folders" />;
-  return <FoldersOf key={JSON.stringify(top)} {...props} top={top} />;
+  return <FoldersOf key={JSON.stringify(top)} {...props} top={top} findAgain={findAgain} />;
 }
 
-function FoldersOf({ top, picked, size, now, nothing, onRead }: ByFolderProps & { top: Top }) {
+type FoldersOfProps = ByFolderProps & { top: Top; findAgain: () => void };
+
+function FoldersOf({ top, findAgain, picked, size, now, nothing, onRead }: FoldersOfProps) {
   const isPhone = size === "compact";
   const view = useNotebookView();
   const id = idOf(picked);
@@ -59,14 +63,19 @@ function FoldersOf({ top, picked, size, now, nothing, onRead }: ByFolderProps & 
     [keep, id],
   );
   const tree = useTree({ top, open, now });
-  const { standing, isRead } = tree;
+  const { standing, isRead, readAgain } = tree;
   useLayoutEffect(() => {
     if (isRead) onRead();
   }, [isRead, onRead]);
   if (standing === "reading") return <Skeleton label="Loading the folders" />;
   if (standing === "nothing") return nothing;
   if (typeof standing === "object") {
-    return <ErrorState message={`Couldn't list the notebook: ${standing.why}`} />;
+    const message = `Couldn't list the notebook: ${standing.why}`;
+    const retry = () => {
+      findAgain();
+      readAgain();
+    };
+    return <ErrorState message={message} onRetry={retry} />;
   }
   if (isPhone) return <FolderRows tree={tree} />;
   return (

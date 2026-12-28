@@ -80,6 +80,24 @@ describe("createNotebookView", () => {
     expect([view.of("all").open.length, view.of("all").open[0]]).toEqual([500, "1/"]);
   });
 
+  it("changes one part of what another window keeps too, and nothing that this one shows", () => {
+    const storage = memory();
+    const [one, other] = [createNotebookView(storage), createNotebookView(storage)];
+    one.size(320);
+    one.show("all", "folders");
+    one.open("project:quince", ["projects/quince/"]);
+    other.open("all", ["reading/"]);
+    expect([other.current().width, other.of("all").shows]).toEqual([null, "latest"]);
+    const { width, views } = createNotebookView(storage).current();
+    expect([width, views]).toEqual([
+      320,
+      {
+        "project:quince": { shows: "latest", open: ["projects/quince/"] },
+        all: { shows: "folders", open: ["reading/"] },
+      },
+    ]);
+  });
+
   it("tells those who watch of each change, and of nothing else", () => {
     const view = createNotebookView(memory());
     const wake = vi.fn<() => void>();

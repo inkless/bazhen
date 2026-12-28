@@ -3,6 +3,7 @@ import { useLevels } from "../../subjects/notebook-level.ts";
 import { isMissing } from "../agent/agent.ts";
 import { since } from "../fleet/line.ts";
 import { sizeOf } from "../task-files/files.ts";
+import { useNotebookChoices } from "./choices.tsx";
 import { folderId, foldersRead, standingOf, type Top, type TreeOf, treeRows } from "./tree.ts";
 
 export type TreeAsked = {
@@ -21,7 +22,7 @@ export type TreeAsked = {
 export function useTree({ top: { at, without }, open, place, now }: TreeAsked) {
   const top = useMemo((): Top => ({ at, ...(without && { without }) }), [at, without]);
   const asked = useMemo(() => foldersRead(top, open), [top, open]);
-  const { levels, showMore } = useLevels(asked);
+  const { levels, ...ways } = useLevels(asked, useNotebookChoices().parts);
   const say = useMemo(
     (): TreeOf["say"] =>
       now === undefined
@@ -41,7 +42,7 @@ export function useTree({ top: { at, without }, open, place, now }: TreeAsked) {
     };
     return asked.map(folderId).filter((id) => open.has(id) && isGone(id.slice(0, -1)));
   }, [asked, open, levels]);
-  return { rows, standing: standingOf(top, levels), own: levels.get(at), isRead, gone, showMore };
+  return { rows, standing: standingOf(top, levels), own: levels.get(at), isRead, gone, ...ways };
 }
 
 export type LiveTree = ReturnType<typeof useTree>;

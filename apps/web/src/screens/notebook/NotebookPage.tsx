@@ -103,8 +103,11 @@ export function NotebookPage({
     isSearch && query.trim(),
   ]);
   const isDrawn = isSearch || (list !== undefined && !isFolders);
+  /** What was put at its place: until it is, its rows are missing, and its place says nothing. */
+  const placed = useRef<string>(undefined);
   const toTop = useCallback(() => {
     const pane = page.current && scrollPaneIn(page.current);
+    placed.current = of;
     pane?.scrollTo(0, topOf(of));
   }, [topOf, of]);
   useLayoutEffect(() => {
@@ -154,7 +157,7 @@ export function NotebookPage({
       onKeyDown={(event) => stepRows(event, ROWS)}
       onScrollCapture={({ target, currentTarget }: UIEvent) => {
         const pane = scrollPaneIn(currentTarget);
-        if (pane !== null && target === pane) scrolled(of, pane.scrollTop);
+        if (pane !== null && target === pane && placed.current === of) scrolled(of, pane.scrollTop);
       }}
     >
       {size === "compact" && !isWaiting && !isSearch && (

@@ -10,6 +10,8 @@ export interface Levels {
   readonly levels: ReadonlyMap<string, Read<NotebookLevel>>;
   /** Shows the next part of the folder at `path` too. */
   readonly showMore: (path: string) => void;
+  /** Reads every one of them again. */
+  readonly readAgain: () => void;
 }
 
 const levelPath = (at: string, after: string | null) =>
@@ -31,16 +33,22 @@ async function readLevel(client: Client, at: string, parts: number, signal: Abor
 
 const READING = { status: "reading" } as const;
 
+/** How many parts of a folder are shown, by its path; one where it isn't said. */
+export type Parts = Map<string, number>;
+
 /**
  * What is directly in each of the folders at `wanted`, paths in the notebook: read at once, then
  * every so often while the page is in sight. What was read of one stands once it isn't wanted, for
- * when it is again.
+ * when it is again. How far each is shown is kept in `kept`, where that is given.
  */
-export function useLevels(wanted: readonly string[]): Levels {
+export function useLevels(wanted: readonly string[], kept?: Parts): Levels {
   const { client } = useStores();
   const [levels, setLevels] = useState<ReadonlyMap<string, Read<NotebookLevel>>>(new Map());
   const [reading] = useState(() => new Map<string, AbortController>());
-  const [parts] = useState(() => new Map<string, number>());
+  const [own] = useState((): Parts => new Map());
+  const parts = kept ?? own;
+  /** As `parts`, of what was read. */
+  const [read] = useState((): Parts => new Map());
   const ask = useCallback(
     (path: string) => {
       reading.get(path)?.abort();
@@ -54,12 +62,16 @@ export function useLevels(wanted: readonly string[]): Levels {
           return JSON.stringify(now) === JSON.stringify(last) ? all : new Map(all).set(path, now);
         });
       };
-      readLevel(client, path, parts.get(path) ?? 1, turn.signal).then(
-        (data) => land(() => ({ status: "ready", data })),
+      const wants = parts.get(path) ?? 1;
+      readLevel(client, path, wants, turn.signal).then(
+        (data) => {
+          if (!turn.signal.aborted) read.set(path, wants);
+          land(() => ({ status: "ready", data }));
+        },
         (error: unknown) => land((last) => failed(error, last)),
       );
     },
-    [client, reading, parts],
+    [client, reading, parts, read],
   );
   // The same while the same are wanted, as they may be named anew each time.
   const key = JSON.stringify(wanted);
@@ -84,22 +96,24 @@ export function useLevels(wanted: readonly string[]): Levels {
     }
     for (const path of paths) if (!reading.has(path)) ask(path);
   }, [paths, ask, reading]);
+  const readAgain = useCallback(() => {
+    for (const path of latest.current) ask(path);
+  }, [ask]);
   useEffect(() => {
-    const stop = keepAsking(client, () => {
-      for (const path of latest.current) ask(path);
-    });
+    const stop = keepAsking(client, readAgain);
     return () => {
       stop();
       for (const turn of reading.values()) turn.abort();
       reading.clear();
     };
-  }, [client, ask, reading]);
+  }, [client, readAgain, reading]);
   const showMore = useCallback(
     (path: string) => {
-      parts.set(path, (parts.get(path) ?? 1) + 1);
+      // One more than is shown, also where the last time it was asked for it couldn't be read.
+      parts.set(path, (read.get(path) ?? 1) + 1);
       ask(path);
     },
-    [ask, parts],
+    [ask, parts, read],
   );
-  return useMemo(() => ({ levels, showMore }), [levels, showMore]);
+  return useMemo(() => ({ levels, showMore, readAgain }), [levels, showMore, readAgain]);
 }

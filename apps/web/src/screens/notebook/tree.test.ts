@@ -145,6 +145,19 @@ describe("treeRows beside a page", () => {
   });
 });
 
+describe("the rows of a folder that can't be read again", () => {
+  it("stand with why after them, and with what shows more of them", () => {
+    const data = levelAt({ p: [fileRow("p/a.md"), fileRow("p/b.md")] }, "p", null, 1);
+    const levels = new Map([["p", { status: "failed", message: "why", data } as const]]);
+    const rows = treeRows({ top: { at: "p" }, levels, open: new Set() });
+    expect(rows.map(({ is, label }) => [is, label])).toEqual([
+      ["page", "a.md"],
+      ["action", "Show 1 more"],
+      ["note", "Couldn't read it again: why"],
+    ]);
+  });
+});
+
 describe("foldersRead", () => {
   it("are the top, and each open folder all of whose folders above are open too", () => {
     const open = ["p/tasks/", "p/tasks/LK-9/", "p/notes/deep/", "q/"];

@@ -32,6 +32,15 @@ export function stepsTo({
 /** The path of the folder that what is at `path` is in. */
 export const folderOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf("/")));
 
+/**
+ * The folder that a list of the one at `path` leads up to, a folder at a time: every project stands in
+ * the notebook's own, so the folder they are in is passed over.
+ */
+export function above(path: string): string {
+  const up = folderOf(path);
+  return up === "projects" ? "" : up;
+}
+
 /** Whether `path` is in the folder at `top`, however deep. */
 export const isIn = (path: string, top: string) => top === "" || path.startsWith(folderId(top));
 

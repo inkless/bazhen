@@ -2,6 +2,7 @@
 import { act, createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ProjectsProvider } from "../../shell/project.tsx";
+import { scrollPaneIn } from "../../shell/ScrollPane.tsx";
 import { type Groups, type Listed, projectsBody, rowsBody } from "../../shell/projects.fixture.ts";
 import { NOW } from "../../subjects/notebook.fixture.ts";
 import { answerOf, foundFile, foundTask, lineIn } from "../../subjects/search.fixture.ts";
@@ -63,6 +64,8 @@ type Given = {
   /** The projects the person made; null while they aren't read. */
   projects?: readonly Listed[] | null;
   size?: SizeClass;
+  /** What is answered for a folder. */
+  levels?: (path: string) => unknown;
 };
 
 /** The page over what is `written`, with the person in the first project that has an agent. */
@@ -73,9 +76,10 @@ async function open({
   fleet = FLEET,
   projects = PROJECTS,
   size = "large",
+  levels = (path) => levelsOf(shelf)(path),
 }: Given = {}) {
   const page = mount((path) => {
-    if (asksLevel(path)) return levelsOf(shelf)(path);
+    if (asksLevel(path)) return levels(path);
     const { pathname, searchParams } = new URL(path, "http://a");
     if (pathname !== "/v1/search") return undefined;
     const query = Object.fromEntries(searchParams);
@@ -450,6 +454,45 @@ describe("NotebookScreen", () => {
     expect([rowsOf(), texts(".task-row-title")]).toEqual([[], ["A size"]]);
     await typeIn("");
     expect(rowsOf()).toEqual(tree);
+  });
+
+  it("brings the tree back at its place without the kind or the word", async () => {
+    const { element } = await open({
+      searched: () => answerOf([foundTask(9, "A size", "name")]),
+    });
+    await showing("Folders");
+    const pane = scrollPaneIn(element);
+    const scrollTo = (top: number) => {
+      act(() => {
+        pane?.scrollTo(0, top);
+        pane?.dispatchEvent(new Event("scroll"));
+      });
+    };
+    scrollTo(900);
+    await typeIn("size");
+    scrollTo(0);
+    await typeIn("");
+    expect(pane?.scrollTop).toBe(900);
+    await choose("Kind: Everything", "Pictures");
+    scrollTo(0);
+    await choose("Kind: Pictures", "Everything");
+    expect(pane?.scrollTop).toBe(900);
+  });
+
+  it("offers to list the folders again where it couldn't", async () => {
+    const { element, fake } = await open({
+      levels: () => Promise.reject(new Error("the disk is gone")),
+    });
+    await showing("Folders");
+    expect(element.querySelector(".error-state")?.textContent).toBe(
+      "Couldn't list the notebook: the disk is goneRetry",
+    );
+    const before = fake.sent.length;
+    await press("Retry");
+    expect(fake.sent.slice(before)).toMatchObject([
+      { path: "/v1/notebook-level?at=projects" },
+      { path: "/v1/notebook-level?at=projects%2Flarkspur" },
+    ]);
   });
 
   it("goes to a file's page by its row", async () => {

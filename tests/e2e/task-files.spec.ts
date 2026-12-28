@@ -633,6 +633,76 @@ test("goes through the notebook by its folders, which are as they were left afte
   await finish();
 });
 
+/** So many files that they are shown in two parts, and stand many windows high. */
+const MANY: Files = Object.fromEntries(
+  Array.from({ length: 230 }, (_, i) => [`many/${i}.md`, `# Page ${i}\n`]),
+);
+
+test("comes back to the folders at their place, with all that was shown, and marks an open file far down in sight", async ({
+  page,
+}) => {
+  const { shortId, title, finish } = await taskWith(page, MANY);
+  await page.goto(appPage("/notebook"));
+  await showAllProjects(page);
+  await page.getByRole("radio", { name: "Folders" }).check({ force: true });
+  const tree = page.getByRole("treegrid", { name: "Folders" });
+  const row = (name: string) => tree.getByRole("row", { name: new RegExp(`^${name}`) });
+  /** Brings a row into sight by the keys, which is drawn only there. */
+  const to = async (name: string) => {
+    await expect(async () => {
+      await page.keyboard.press("PageDown");
+      await expect(row(name)).toBeInViewport({ timeout: 200 });
+    }).toPass();
+  };
+  // Every other test's projects stand before what is in none.
+  await tree.getByRole("row").first().focus();
+  await to("tasks");
+  await row("tasks").click();
+  await to(`${shortId} ${title}`);
+  await row(`${shortId} ${title}`).click();
+  await row("many").click();
+  await expect(row("0.md")).toBeVisible();
+  await to("Show 30 more");
+  await row("Show 30 more").press("Enter");
+  // The keys go on from the first of those that came.
+  await expect(row("200.md")).toBeFocused();
+  await to("220.md");
+  const top = async () => (await row("220.md").boundingBox())?.y;
+  const before = await top();
+  await row("220.md").click();
+  await expect(page).toHaveURL(pageOf(shortId, "many/220.md"));
+
+  const files = page.getByRole("navigation", { name: "Files beside it" });
+  const open = files.getByRole("row", { name: /^220/ });
+  await expect(open).toBeInViewport();
+  await page.goBack();
+  await expect.poll(top).toBe(before);
+  await finish();
+});
+
+test("keeps the files beside a page as the person left them, for a page of another task too", async ({
+  page,
+}) => {
+  const other = await taskWith(page, { "theirs.md": "# Theirs\n" });
+  const { shortId, taskId, finish } = await taskWith(page, { "ours.md": "# Ours\n" });
+  await page.setViewportSize({ width: 1280, height: 2400 });
+  await page.goto(appPage(`/tasks/${taskId}/files/ours.md`));
+  await expect(page).toHaveURL(pageOf(shortId, "ours.md"));
+  const files = page.getByRole("navigation", { name: "Files beside it" });
+  const row = (name: string) => files.getByRole("row", { name });
+  await files.getByRole("button", { name: "Notebook" }).click();
+  await row("tasks").click();
+  await row(`${other.shortId} `).click();
+  await row("theirs.md").focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { name: "Theirs" })).toBeVisible();
+  await expect(files.getByRole("button", { name: "Notebook" })).toHaveAttribute("aria-current");
+  await expect(row(`${shortId} `)).toBeVisible();
+  await expect(row("theirs.md").locator(":focus")).toHaveCount(1);
+  await other.finish();
+  await finish();
+});
+
 test("has the files beside a page as wide as they were dragged, after a reload too", async ({
   page,
 }) => {

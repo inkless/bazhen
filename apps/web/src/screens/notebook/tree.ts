@@ -130,6 +130,9 @@ export function treeRows({ top, levels, open, place, say }: TreeOf): readonly Pa
       ...rows.map(rowOf),
       ...(rest > 0 ? [more] : []),
       ...(rest === 0 && cut ? [note(path, "There may be more than these.")] : []),
+      ...(read.status === "failed"
+        ? [note(`${path}//again`, `Couldn't read it again: ${read.message}`)]
+        : []),
     ];
   };
   const own = rowsIn(top.at);

@@ -10,6 +10,7 @@ import { useClock } from "../live.ts";
 import { fileName, useNameOf } from "../page-name.ts";
 import { useNotebookChoices } from "./choices.tsx";
 import { FolderRows } from "./FolderRows.tsx";
+import { above } from "./steps.ts";
 import { folderId } from "./tree.ts";
 import { useTree } from "./use-tree.ts";
 import "../list/list-page.css";
@@ -20,10 +21,9 @@ const TICK_MS = 30_000;
 const NONE_OPEN: ReadonlySet<string> = new Set();
 
 /** What leads up from the folder at `path`: the one it is in, or the first page, where projects stand. */
-function above(path: string): Route {
-  const up = path.slice(0, Math.max(0, path.lastIndexOf("/")));
-  if (up === "" || up === "projects") return { name: "notebook" };
-  return { name: "notebook-folder", path: up };
+function wayUp(path: string): Route {
+  const up = above(path);
+  return up === "" ? { name: "notebook" } : { name: "notebook-folder", path: up };
 }
 
 /** One folder of the notebook as a page: what is directly in it, each folder leading to its own. */
@@ -32,7 +32,7 @@ export function FolderScreen({ path, now }: { path: string; now?: number }) {
   const tree = useTree({ top: { at: path }, open: NONE_OPEN, now: clock });
   const { own, isRead } = tree;
   const from = useCameFrom();
-  const to = from ?? above(path);
+  const to = from ?? wayUp(path);
   const back = useNameOf(to);
   const page = useRef<HTMLElement>(null);
   const { leaveAt, backAt } = useNotebookChoices();

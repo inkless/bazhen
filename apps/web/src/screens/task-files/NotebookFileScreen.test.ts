@@ -4,6 +4,7 @@ import { act, createElement, type ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { framed } from "../../shell/frame.fixture.ts";
 import { FrameContext } from "../../shell/frame.ts";
+import { asksLevel, fileRow, levelsOf, shelfOf } from "../../subjects/notebook-level.fixture.ts";
 import { wireId } from "../../subjects/subjects.fixture.ts";
 import { NOW, ago, fleetBody, wireAgent } from "../fleet/fleet.fixture.ts";
 import {
@@ -111,6 +112,52 @@ async function pressRow(region: Element | null, name: string) {
   const found = names.find(({ textContent }) => textContent === name);
   act(() => void found?.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 })));
   await settle();
+}
+
+const rowNamed = (region: Element, name: string) =>
+  [...region.querySelectorAll<HTMLElement>(".page-tree-row")].find(
+    (row) => row.querySelector(".page-tree-name")?.textContent === name,
+  );
+
+/** Where an element is that has only what is current far down in it. */
+function farDown(this: Element) {
+  return new DOMRect(0, this.matches("[aria-current]") ? 5_000 : 0);
+}
+
+const title = (region: Element) => region.querySelector("h1 .reader-wide")?.textContent;
+
+/** The page of a file of LK-214 or of LK-9, which are both in the notebook; one of LK-9's waits for `answers`. */
+function twoTasks() {
+  const theirs = {
+    path: "tasks/LK-9",
+    task: { id: wireId("task", 9), shortId: "LK-9", title: "Else" },
+  };
+  const other = [fileAt("x.txt", { address: "tasks/LK-9/x.txt" })];
+  const both = levelsOf(
+    shelfOf([fileRow("tasks/LK-9/x.txt"), fileRow("tasks/LK-214/a.txt")], {
+      "tasks/LK-9": { task: theirs.task },
+      "tasks/LK-214": {
+        task: { id: wireId("task", 1), shortId: "LK-214", title: "Keep the cart" },
+      },
+    }),
+  );
+  const waiting = Promise.withResolvers<void>();
+  const there: Answer = async (path) => {
+    await waiting.promise;
+    return shelving(other, { "x.txt": "theirs" }, theirs)(path);
+  };
+  const files = eitherFolder("LK-9/", there, shelving([fileAt("a.txt")], { "a.txt": "ours" }));
+  const page = mount((path) => (asksLevel(path) ? both(path) : files(path)));
+  const at = async (path: string) => {
+    window.history.replaceState(null, "", `/notebook/${path}`);
+    page.render(createElement(NotebookFileScreen, { path, size: "large", now: NOW }));
+    await settle();
+  };
+  const answers = async () => {
+    waiting.resolve();
+    await settle();
+  };
+  return { page, at, answers };
 }
 
 async function goUp(region: Element | null, name: string) {
@@ -252,6 +299,60 @@ describe("NotebookFileScreen", () => {
     ]);
     await goUp(page.element, "LK-214");
     expect(await at("tasks/LK-9/x.txt")).toEqual([["Notebook", "*LK-9", "Else"], ["*x.txt"]]);
+  });
+
+  it("keeps the files beside it, what is open in them and focus while another task's page is read", async () => {
+    const { page, at, answers } = twoTasks();
+    await at("tasks/LK-214/a.txt");
+    const { element } = page;
+    await goUp(element, "Notebook");
+    await pressRow(element, "tasks");
+    await pressRow(element, "LK-9 Else");
+    const open = rowsOf(element);
+    expect(open).toEqual(["tasks", "LK-9 Else", "x.txt", "*LK-214 Keep the cart"]);
+    const row = rowNamed(element, "x.txt");
+    act(() => row?.focus());
+    await at("tasks/LK-9/x.txt");
+    // It isn't answered yet.
+    expect([title(element), rowsOf(element)]).toEqual([
+      "x.txt",
+      ["tasks", "LK-9 Else", "*x.txt", "LK-214 Keep the cart"],
+    ]);
+    expect(element.querySelector(".reader-text")).toBeNull();
+    await answers();
+    expect([above(element), rowsOf(element).length]).toEqual([["*Notebook", "LK-9"], 4]);
+    expect(element.querySelector(".reader-text")?.textContent).toBe("theirs");
+    expect(row?.contains(document.activeElement)).toBe(true);
+  });
+
+  it("has its files as they were once the window is wide again", async () => {
+    const measures: ((entries: readonly unknown[]) => void)[] = [];
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(measure: (entries: readonly unknown[]) => void) {
+          measures.push(measure);
+        }
+        observe = () => undefined;
+        unobserve = () => undefined;
+        disconnect = () => undefined;
+      },
+    );
+    const { element } = await reader("a.txt", shelving([fileAt("a.txt"), fileAt("img/b.txt")]));
+    await goUp(element, "Notebook");
+    await pressRow(element, "tasks");
+    const before = rowsOf(element);
+    const room = element.querySelector(".reader-room");
+    const measured = async (width: number) => {
+      Object.defineProperty(room, "clientWidth", { configurable: true, value: width });
+      act(() => {
+        for (const measure of measures) measure([]);
+      });
+      await settle();
+      return rowsOf(element);
+    };
+    expect([before.length, await measured(500)]).toEqual([2, []]);
+    expect(await measured(1_400)).toEqual(before);
   });
 
   it("has its files as wide as they were dragged, and no wider than leaves the page its room", async () => {
@@ -513,6 +614,38 @@ describe("NotebookFileScreen", () => {
     act(() => row?.click());
     expect(window.location.pathname).toBe("/notebook/tasks/LK-214/b.txt");
     expect(document.activeElement).toBe(document.body);
+  });
+
+  it("leads on a phone from a project's folder to the notebook, where every project stands", async () => {
+    const of = { project: "larkspur", path: "projects/lark-20a2", below: "", task: null };
+    const files = [fileAt("a.txt", { address: `${of.path}/a.txt` })];
+    const { element } = await reader("a.txt", shelving(files, {}, of), "compact", of.path);
+    act(() => element.querySelector<HTMLElement>("h1 button")?.click());
+    await settle();
+    const sheet = document.querySelector(".reader-files-sheet");
+    await goUp(sheet, "Notebook");
+    act(() => sheet?.querySelector<HTMLElement>("button.folder-row")?.click());
+    await settle();
+    const back = sheet?.querySelector<HTMLElement>(".beside-into button");
+    expect(back?.textContent).toBe("Notebook");
+    act(() => back?.click());
+    await settle();
+    expect(marked(sheet, ".folder-row")).toEqual(["*larkspur"]);
+  });
+
+  it("brings the open file into sight in the sheet on a phone", async () => {
+    const files = Array.from({ length: 30 }, (_, i) => fileAt(`${i}.txt`));
+    const { element } = await reader("20.txt", shelving(files), "compact");
+    const scrolledTo = vi.spyOn(Element.prototype, "scrollTo").mockReturnValue(undefined);
+    const sheets = document.head.appendChild(document.createElement("style"));
+    sheets.textContent = ".reader-files-sheet { overflow-y: auto; }";
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(farDown);
+    act(() => element.querySelector<HTMLElement>("h1 button")?.click());
+    await settle();
+    sheets.remove();
+    // The row's top, with the pane's 4,000 px and the row's about it.
+    expect(scrolledTo).toHaveBeenLastCalledWith(0, 5_000);
+    vi.restoreAllMocks();
   });
 
   it("lists the folder's files over the one that was opened to see them all, once", async () => {

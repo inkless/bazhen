@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
+import type { Parts } from "../../subjects/notebook-level.ts";
 import type { ReadLists } from "../../subjects/paged.ts";
 import { type FileKind, type SearchBox, useSearchBox } from "../../subjects/search.ts";
 import type { Written } from "../../subjects/written.ts";
@@ -34,9 +35,11 @@ export interface NotebookChoices extends Narrowed, SearchBox {
   readonly showAll: (isAll: boolean) => void;
   /** What was read of what is written. */
   readonly kept: RefObject<ReadLists<"written", Written> | null>;
-  /** How far it was scrolled when it last showed what `of` says; its top if that wasn't last. */
+  /** How far it was scrolled when it last showed what `of` says; its top if it never did. */
   readonly topOf: (of: string) => number;
   readonly scrolled: (of: string, top: number) => void;
+  /** How many parts of each folder are shown. */
+  readonly parts: Parts;
   /** Keeps how far the file at `place` is scrolled as the person follows a link in it. */
   readonly leaveAt: (place: string, top: number) => void;
   /** How far the file at `place` was scrolled then, told once, for when they come back; null if they didn't. */
@@ -55,7 +58,8 @@ type Chosen = Narrowed & { readonly picked: Picked | null; readonly isAll: boole
 function useOwnChoices(): NotebookChoices {
   const [chosen, choose] = useState<Chosen>(FIRST);
   const kept = useRef<ReadLists<"written", Written> | null>(null);
-  const place = useRef({ of: "", top: 0 });
+  const [places] = useState(() => new Map<string, number>());
+  const [parts] = useState((): Parts => new Map());
   const [tops] = useState(() => new Map<string, number>());
   const leaveAt = useCallback((at: string, top: number) => void tops.set(at, top), [tops]);
   const backAt = useCallback(
@@ -86,15 +90,14 @@ function useOwnChoices(): NotebookChoices {
       kept,
       leaveAt,
       backAt,
-      topOf: (of) => (place.current.of === of ? place.current.top : 0),
-      scrolled: (of, top) => {
-        place.current = { of, top };
-      },
+      parts,
+      topOf: (of) => places.get(of) ?? 0,
+      scrolled: (of, top) => void places.set(of, top),
       pick: (picked) => choose((last) => ({ ...last, picked, isAll: false })),
       narrow: (to) => choose((last) => ({ ...last, ...to, isAll: false })),
       showAll: (isAll) => choose((last) => ({ ...last, isAll })),
     }),
-    [chosen, seen, see, box, listing, leaveAt, backAt],
+    [chosen, seen, see, box, listing, leaveAt, backAt, parts, places],
   );
 }
 

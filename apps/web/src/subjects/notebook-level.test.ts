@@ -3,7 +3,7 @@ import { act, createElement } from "react";
 import { type Root, createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import { fileRow, folderRow, levelsOf } from "./notebook-level.fixture.ts";
-import { type Levels, useLevels } from "./notebook-level.ts";
+import { type Levels, type Parts, useLevels } from "./notebook-level.ts";
 import { fakeSubjects } from "./subjects.fixture.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -16,13 +16,13 @@ afterEach(() => {
 const settle = () => act(() => new Promise<void>((resolve) => void setTimeout(resolve, 0)));
 
 /** The levels at `first`, read of what `answer` answers, and what they are later. */
-async function reading(answer: (path: string) => unknown, first: readonly string[]) {
+async function reading(answer: (path: string) => unknown, first: readonly string[], kept?: Parts) {
   const fake = fakeSubjects(answer);
   const root = createRoot(document.createElement("div"));
   roots.push(root);
   let seen: Levels | undefined;
   const Reads = ({ paths }: { paths: readonly string[] }) => {
-    seen = useLevels(paths);
+    seen = useLevels(paths, kept);
     return null;
   };
   const want = async (paths: readonly string[]) => {
@@ -64,6 +64,30 @@ describe("useLevels", () => {
     act(() => fake.up());
     await settle();
     expect(names("")).toEqual(["1.md", "2.md", "3.md", "4.md"]);
+  });
+
+  it("shows as much of a folder as was shown before, where that is kept", async () => {
+    const rows = Array.from({ length: 5 }, (_, i) => fileRow(`${i}.md`));
+    const kept: Parts = new Map();
+    const first = await reading(levelsOf({ "": rows }, 2), [""], kept);
+    act(() => first.levels()?.showMore(""));
+    await settle();
+    const { names } = await reading(levelsOf({ "": rows }, 2), [""], kept);
+    expect(names("")).toEqual(["0.md", "1.md", "2.md", "3.md"]);
+  });
+
+  it("asks for the same part again where it couldn't be read, not for one more", async () => {
+    const rows = Array.from({ length: 9 }, (_, i) => fileRow(`${i}.md`));
+    const there = levelsOf({ "": rows }, 2);
+    let answer: (path: string) => unknown = there;
+    const { names, levels } = await reading((path) => answer(path), [""]);
+    answer = () => Promise.reject(new Error("the disk is gone"));
+    act(() => levels()?.showMore(""));
+    await settle();
+    answer = there;
+    act(() => levels()?.showMore(""));
+    await settle();
+    expect(names("")).toEqual(["0.md", "1.md", "2.md", "3.md"]);
   });
 
   it("keeps what was read of a folder where it can't be read again, with why", async () => {

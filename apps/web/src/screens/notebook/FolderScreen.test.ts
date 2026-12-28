@@ -1,11 +1,12 @@
 // @vitest-environment happy-dom
-import { act, createElement } from "react";
+import { act, createElement, type ReactElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { fileRow, levelsOf, shelfOf } from "../../subjects/notebook-level.fixture.ts";
 import { NOW } from "../../subjects/notebook.fixture.ts";
 import { wireId } from "../../subjects/subjects.fixture.ts";
 import { mounted } from "../needs-you/needs.fixture.ts";
 import { settle } from "../tasks/forms.fixture.ts";
+import { NotebookChoicesProvider } from "./choices.tsx";
 import { FolderScreen } from "./FolderScreen.tsx";
 
 const { mount, unmount } = mounted();
@@ -75,6 +76,21 @@ describe("FolderScreen", () => {
       "/notebook/projects/lark-20a2/tasks/LK-9/pages/",
       { from: "/notebook/projects/lark-20a2/tasks/LK-9/", before: ["/tasks/LK-9"] },
     ]);
+  });
+
+  it("shows as many of its files as before when the person comes back to it", async () => {
+    const files = Array.from({ length: 201 }, (_, i) => fileRow(`many/${i}.md`));
+    const { element, render } = mount(levelsOf(shelfOf(files)));
+    const screen = createElement(FolderScreen, { path: "many", now: NOW });
+    const rowsOf = async (shown: ReactElement | null) => {
+      render(createElement(NotebookChoicesProvider, null, shown));
+      await settle();
+      return element.querySelectorAll(".folder-row").length;
+    };
+    expect(await rowsOf(screen)).toBe(200);
+    act(() => element.querySelector<HTMLElement>(".folder-says button")?.click());
+    await settle();
+    expect([await rowsOf(null), await rowsOf(screen)]).toEqual([0, 201]);
   });
 
   it("says that there is no such folder", async () => {

@@ -78,28 +78,34 @@ function kept(stored: string | null): NotebookViewState {
 export function createNotebookView(storage: ViewStorage): NotebookViewStore {
   let state = kept(storage.read(NOTEBOOK_VIEW_KEY));
   const wakes = new Set<() => void>();
-  const change = (next: Partial<NotebookViewState>) => {
-    const now = { ...state, ...next };
-    const text = JSON.stringify(now);
-    if (text === JSON.stringify(state)) return;
+  /**
+   * Makes the one change, here and in what is stored now: another window may have changed another part
+   * since. What this window shows stays as it is, whatever that one did.
+   */
+  const change = (made: (last: NotebookViewState) => NotebookViewState) => {
+    const now = made(state);
+    if (JSON.stringify(now) === JSON.stringify(state)) return;
     state = now;
-    storage.write(NOTEBOOK_VIEW_KEY, text);
+    const stored = made(kept(storage.read(NOTEBOOK_VIEW_KEY)));
+    storage.write(NOTEBOOK_VIEW_KEY, JSON.stringify(stored));
     for (const wake of wakes) wake();
   };
   const of = (picked: string) => state.views[picked] ?? NEW;
   const changeView = (picked: string, next: Partial<ProjectView>) => {
-    const { [picked]: before = NEW, ...others } = state.views;
-    const now = { ...before, ...next };
-    if (JSON.stringify(now) === JSON.stringify(before)) return;
-    const all = [...Object.entries(others), [picked, now] as const];
-    change({ views: Object.fromEntries(all.slice(-MOST_VIEWS)) });
+    const { shows, open } = of(picked);
+    if (JSON.stringify({ shows, open, ...next }) === JSON.stringify({ shows, open })) return;
+    change(({ views, ...last }) => {
+      const { [picked]: before = NEW, ...others } = views;
+      const all = [...Object.entries(others), [picked, { ...before, ...next }] as const];
+      return { ...last, views: Object.fromEntries(all.slice(-MOST_VIEWS)) };
+    });
   };
   return {
     current: () => state,
     of,
     show: (picked, shows) => changeView(picked, { shows }),
     open: (picked, folders) => changeView(picked, { open: folders.slice(-MOST_OPEN) }),
-    size: (width) => change({ width }),
+    size: (width) => change((last) => ({ ...last, width })),
     watch(wake) {
       wakes.add(wake);
       return () => {
