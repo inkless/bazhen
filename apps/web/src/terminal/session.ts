@@ -278,6 +278,17 @@ export function openSession(
     inTurn,
     take: takeOver,
   });
+  /**
+   * A press on the ground beside the grid is one on the terminal, but xterm.js hears only those on
+   * its own element. Selected text would keep the view from taking the terminal over.
+   */
+  const onGround = (press: MouseEvent) => {
+    if (press.target !== host) return;
+    press.preventDefault();
+    if (!driving) term.clearSelection();
+    term.focus();
+  };
+  host.addEventListener("mousedown", onGround);
   stream = openTerminalStream(env, terminalId, first, {
     status(status) {
       // The snapshot is still being drawn as the view attaches.
@@ -435,6 +446,7 @@ export function openSession(
     releaseClose();
     writes.release();
     host.removeEventListener("focusout", left);
+    host.removeEventListener("mousedown", onGround);
     releaseInput();
     typed.dispose();
     binary.dispose();

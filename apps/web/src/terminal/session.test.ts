@@ -350,13 +350,16 @@ async function openHere(scene: Partial<Parameters<typeof fakeStreams>[0]> = {}) 
     const at = { clientX: 25, clientY: 30, bubbles: true, cancelable: true };
     host.querySelector(".xterm-screen")?.dispatchEvent(new MouseEvent(type, { ...at, ...init }));
   };
+  /** Does `type` on the ground beside the grid, and says whether the page kept it from the browser. */
+  const onGround = (type: string, init: MouseEventInit = {}) =>
+    !host.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, ...init }));
   const close = () => {
     // xterm.js listens on the document until the button is up, past its terminal's close.
     mouse("mouseup");
     session.close();
     vi.useRealTimers();
   };
-  return { session, resize, frames, mouse, close };
+  return { session, resize, frames, mouse, onGround, close };
 }
 
 it("takes a terminal over once focus has stayed in it, telling its program of focus once", async () => {
@@ -577,6 +580,46 @@ it("tells a program of focus that came with a press which only takes its termina
   const all = [...sent()];
   close();
   expect(all).toEqual(["<engage>", "\x1b[I"]);
+});
+
+/** Whether the keys typed now go to a terminal. */
+const isTerminalFocused = () => document.activeElement?.matches(".xterm-helper-textarea");
+
+it("takes a terminal over with a click on the ground beside its grid, once released, telling its program only of focus", async () => {
+  const { onGround, close } = await openHere({ screen: `\x1b[?1004h${WITH_MOUSE.screen}` });
+  const kept = onGround("mousedown", { buttons: 1 });
+  const focused = isTerminalFocused();
+  await pass(CLICK_SETTLES_MS * 2);
+  const down = [...sent()];
+  onGround("mouseup");
+  await pass(CLICK_SETTLES_MS * 2);
+  const all = [...sent()];
+  close();
+  expect([kept, focused, down, all]).toEqual([true, true, [], ["<engage>", "\x1b[I"]]);
+});
+
+it("doesn't take a terminal over with the right button on the ground beside its grid", async () => {
+  const { onGround, close } = await openHere(WITH_MOUSE);
+  onGround("mousedown", { button: 2, buttons: 2 });
+  onGround("mouseup", { button: 2 });
+  await pass(CLICK_SETTLES_MS * 2);
+  const all = [isTerminalFocused(), ...sent()];
+  close();
+  expect(all).toEqual([true]);
+});
+
+it("keeps focus in a terminal this view drives as the ground beside its grid is clicked", async () => {
+  const { session, onGround, close } = await openHere(WITH_MOUSE);
+  session.focus();
+  session.press("tab");
+  await pass(GRID_ARRIVES_MS);
+  const before = sent().length;
+  const kept = onGround("mousedown", { buttons: 1 });
+  onGround("mouseup");
+  await pass(CLICK_SETTLES_MS * 2);
+  const after = [kept, isTerminalFocused(), sent().slice(before)];
+  close();
+  expect(after).toEqual([true, true, []]);
 });
 
 /** The listeners put on `emitter` from now on, by type, that are still on it. */
