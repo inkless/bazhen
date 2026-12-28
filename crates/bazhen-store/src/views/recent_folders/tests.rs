@@ -116,6 +116,20 @@ fn leaves_out_the_folders_agents_started_agents_in_and_of_agents_own_shells() {
 }
 
 #[test]
+fn leaves_out_the_folder_here_of_an_agent_on_another_computer() {
+    let f = unused("recent-elsewhere");
+    agent(&f, 2, "/home/ada", (1, "running"), false);
+    agent(&f, 3, "/repo", (2, "running"), false);
+    f.sql(r#"UPDATE agent_sessions SET remote = '{"folder":"/w"}' WHERE cwd = '/home/ada'"#);
+    let view = view(&f, 10);
+    let shown: Vec<_> = folders(&view)
+        .into_iter()
+        .map(|(folder, _)| folder)
+        .collect();
+    assert_eq!(shown, ["/repo"]);
+}
+
+#[test]
 fn takes_a_folder_with_a_trailing_slash_for_the_same_one_and_keeps_the_root() {
     let f = unused("recent-slash");
     agent(&f, 2, "/w/a", (1, "running"), false);

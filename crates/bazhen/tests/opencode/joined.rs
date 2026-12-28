@@ -4,265 +4,24 @@
 //! silent.
 
 use std::fs;
-use std::io::{BufRead as _, BufReader, Read as _, Write as _};
-use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
-use std::process::{Command, Stdio};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::io::Write as _;
+use std::process::Command;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use bazhen_host_guard::{Leads, SpawnedGroup};
-use bazhen_opencode::{address_in, answer};
+use bazhen_testkit::far_server::{Far, Way};
 use rustix::process::Signal;
 use serde_json::{Value, json};
 
-use super::{GONE, Home, OPENCODE, Res, Screen, UP, within};
-
-/// The login of every server here, `opencode:far`, which only the way to it knows.
-const LOGIN: &str = "Authorization: Basic b3BlbmNvZGU6ZmFy";
+use super::{GONE, Home, OPENCODE, Res, Screen, UP, laid_out, within};
 
 /// Longer than the silence after which a server counts as gone, and a look for it again.
 const NOTICED: Duration = Duration::from_secs(45);
 
 /// An opencode server that others use too, on a home of its own.
-struct Far {
-    home: Home,
-    at: SocketAddr,
-    /// Held open: the server ends when it closes.
-    _input: std::process::ChildStdin,
-    _server: SpawnedGroup,
-}
-
-impl Far {
-    fn start(name: &str) -> Res<Self> {
-        let home = Home::new(name)?;
-        let mut command = Command::new(OPENCODE);
-        let (out, out_in) = std::io::pipe()?;
-        let (input_out, input) = std::io::pipe()?;
-        command
-            .args(["serve", "--stdio", "--port", "0"])
-            .current_dir(home.dir.join("project"))
-            .env_clear()
-            .env("PATH", std::env::var_os("PATH").ok_or("no PATH")?)
-            .env("HOME", &home.dir)
-            .env("LANG", "C.UTF-8")
-            .env("SHELL", "/bin/sh")
-            .env("OPENCODE_PASSWORD", "far")
-            .env("OPENCODE_SERVER_PASSWORD", "far")
-            .stdin(input_out)
-            .stdout(out_in)
-            .stderr(Stdio::null());
-        let server = SpawnedGroup::spawn(&mut command, Leads::Session)?;
-        drop(command);
-        let mut lines = BufReader::new(out).lines();
-        let at = loop {
-            let line = lines.next().ok_or("the server never said where it is")??;
-            if let Some((_, at)) = address_in(&line) {
-                break at;
-            }
-        };
-        thread::spawn(move || lines.for_each(drop));
-        Ok(Self {
-            home,
-            at,
-            _input: std::process::ChildStdin::from(std::os::fd::OwnedFd::from(input)),
-            _server: server,
-        })
-    }
-
-    fn call(&self, method: &str, path: &str, body: &Value) -> Res<Value> {
-        let body = if body.is_null() {
-            String::new()
-        } else {
-            body.to_string()
-        };
-        let mut to = TcpStream::connect(self.at)?;
-        to.set_read_timeout(Some(UP))?;
-        let length = body.len();
-        write!(
-            to,
-            "{method} {path} HTTP/1.1\r\nHost: far\r\n{LOGIN}\r\nContent-Type: application/json\r\n\
-             Content-Length: {length}\r\nConnection: close\r\n\r\n{body}"
-        )?;
-        let mut response = Vec::new();
-        to.read_to_end(&mut response)?;
-        Ok(answer(path, &response)?)
-    }
-
-    fn get(&self, path: &str) -> Res<Value> {
-        self.call("GET", path, &Value::Null)
-    }
-
-    /// Makes a session in this server's project, as a person there does.
-    fn makes(&self, id: &str) -> Res<()> {
-        let session = json!({
-            "id": id,
-            "title": format!("title of {id}"),
-            "location": { "directory": self.home.dir.join("project") },
-        });
-        self.call("POST", "/api/session", &session).map(drop)
-    }
-
-    fn sessions(&self) -> Res<Vec<String>> {
-        let all = self.get("/api/session")?;
-        let all = all.get("data").and_then(Value::as_array).cloned();
-        let ids = all.unwrap_or_default().into_iter();
-        let mut ids: Vec<String> = ids
-            .filter_map(|one| Some(one.get("id")?.as_str()?.to_owned()))
-            .collect();
-        ids.sort_unstable();
-        Ok(ids)
-    }
-}
-
-/// Longer than the 5 seconds opencode's screen gives its server to say what it is.
-const SLOW: Duration = Duration::from_secs(7);
-
-#[derive(Default)]
-struct Leading {
-    to: Option<SocketAddr>,
-    silent: bool,
-    /// Whether what the server is waits, once its events are asked for.
-    slow: bool,
-    begun: bool,
-    links: Vec<TcpStream>,
-}
-
-/// The way to a server: a port here that adds the login to each request.
-#[derive(Clone)]
-struct Way {
-    at: SocketAddr,
-    leads: Arc<Mutex<Leading>>,
-}
-
-impl Way {
-    fn to(server: &Far) -> Res<Self> {
-        let door = TcpListener::bind("127.0.0.1:0")?;
-        let way = Self {
-            at: door.local_addr()?,
-            leads: Arc::default(),
-        };
-        way.lead(server);
-        let serving = way.clone();
-        thread::spawn(move || {
-            for caller in door.incoming().flatten() {
-                let serving = serving.clone();
-                thread::spawn(move || {
-                    let _ = serving.pass(&caller);
-                    let _ = caller.shutdown(Shutdown::Both);
-                });
-            }
-        });
-        Ok(way)
-    }
-
-    fn leads(&self) -> MutexGuard<'_, Leading> {
-        self.leads.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    fn lead(&self, server: &Far) {
-        self.leads().to = Some(server.at);
-    }
-
-    /// Ends every connection, and leads nowhere until it is led somewhere again.
-    fn cut(&self) {
-        let mut leads = self.leads();
-        leads.to = None;
-        for link in leads.links.drain(..) {
-            let _ = link.shutdown(Shutdown::Both);
-        }
-    }
-
-    /// Has the server take longer to say what it is than opencode's screen waits, from the time its
-    /// screen is started.
-    fn slow(&self) {
-        self.leads().slow = true;
-    }
-
-    /// Whether nothing is said any more, on connections that stay open.
-    fn silent(&self, silent: bool) {
-        self.leads().silent = silent;
-    }
-
-    fn pass(&self, caller: &TcpStream) -> Res<()> {
-        let to = self.leads().to.ok_or("it leads nowhere")?;
-        let far = TcpStream::connect(to)?;
-        self.leads()
-            .links
-            .extend([caller.try_clone()?, far.try_clone()?]);
-        thread::scope(|both| {
-            both.spawn(|| {
-                let _ = self.back(&far, caller);
-                let _ = far.shutdown(Shutdown::Both);
-                let _ = caller.shutdown(Shutdown::Both);
-            });
-            let _ = self.forth(caller, &far);
-            let _ = far.shutdown(Shutdown::Write);
-        });
-        Ok(())
-    }
-
-    fn is_slow(&self) -> bool {
-        let leads = self.leads();
-        leads.slow && leads.begun
-    }
-
-    /// Waits while nothing may be said.
-    fn hold(&self) {
-        while self.leads().silent {
-            thread::sleep(Duration::from_millis(20));
-        }
-    }
-
-    fn back(&self, mut far: &TcpStream, mut caller: &TcpStream) -> Res<()> {
-        let mut some = [0; 4096];
-        loop {
-            let count = far.read(&mut some)?;
-            if count == 0 {
-                return Ok(());
-            }
-            self.hold();
-            caller.write_all(some.get(..count).unwrap_or_default())?;
-        }
-    }
-
-    /// Passes each request on with the login in its head.
-    fn forth(&self, caller: &TcpStream, mut far: &TcpStream) -> Res<()> {
-        let mut from = BufReader::new(caller);
-        loop {
-            let (mut head, mut length, mut socket) = (String::new(), 0, false);
-            loop {
-                let mut line = String::new();
-                if from.read_line(&mut line)? == 0 {
-                    return Ok(());
-                }
-                if line == "\r\n" {
-                    break;
-                }
-                let lower = line.trim_end().to_ascii_lowercase();
-                if let Some(value) = lower.strip_prefix("content-length:") {
-                    length = value.trim().parse()?;
-                }
-                socket |= lower.starts_with("upgrade:");
-                head.push_str(&line);
-            }
-            self.hold();
-            if head.starts_with("GET /api/event") {
-                self.leads().begun = true;
-            }
-            if head.starts_with("GET /api/info ") && self.is_slow() {
-                thread::sleep(SLOW);
-            }
-            let mut body = vec![0; length];
-            from.read_exact(&mut body)?;
-            far.write_all(format!("{head}{LOGIN}\r\n\r\n").as_bytes())?;
-            far.write_all(&body)?;
-            if socket {
-                std::io::copy(&mut from, &mut far)?;
-                return Ok(());
-            }
-        }
-    }
+fn server_of(name: &str) -> Res<Far> {
+    let (dir, model) = laid_out(name)?;
+    Far::start(OPENCODE, dir, model)
 }
 
 /// The computer the screen is on, with what its launcher's command says.
@@ -322,7 +81,7 @@ impl Near {
 
 /// Whether some request asked of the model of `far` holds all of `words`.
 fn asked(far: &Far, words: &[&str]) -> bool {
-    let requests = far.home.model.requests();
+    let requests = far.model.requests();
     requests.iter().any(|r| words.iter().all(|w| r.contains(w)))
 }
 
@@ -330,7 +89,7 @@ fn asked(far: &Far, words: &[&str]) -> bool {
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn goes_on_with_a_session_there_and_leaves_the_others_and_their_settings_as_they_were() {
     bazhen_test_signal::require_sandbox().unwrap();
-    let (far, near) = (Far::start("own-far").unwrap(), Near::new("own").unwrap());
+    let (far, near) = (server_of("own-far").unwrap(), Near::new("own").unwrap());
     let way = Way::to(&far).unwrap();
     near.found(&way, "a").unwrap();
     far.makes("ses_ours").unwrap();
@@ -380,10 +139,10 @@ fn goes_on_with_a_session_there_and_leaves_the_others_and_their_settings_as_they
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn makes_a_session_in_a_folder_there_and_goes_on_with_it_at_another_port() {
     bazhen_test_signal::require_sandbox().unwrap();
-    let (far, near) = (Far::start("port-far").unwrap(), Near::new("port").unwrap());
+    let (far, near) = (server_of("port-far").unwrap(), Near::new("port").unwrap());
     let way = Way::to(&far).unwrap();
     near.found(&way, "a").unwrap();
-    let folder = far.home.dir.join("project");
+    let folder = far.dir.join("project");
     let mut screen = near.joins(None, Some(&folder)).unwrap();
     screen
         .ask("the first words", || asked(&far, &["the first words"]))
@@ -425,8 +184,8 @@ fn makes_a_session_in_a_folder_there_and_goes_on_with_it_at_another_port() {
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn gives_no_word_and_no_session_to_another_server_behind_the_same_port() {
     bazhen_test_signal::require_sandbox().unwrap();
-    let (far, near) = (Far::start("twin-far").unwrap(), Near::new("twin").unwrap());
-    let twin = Far::start("twin-other").unwrap();
+    let (far, near) = (server_of("twin-far").unwrap(), Near::new("twin").unwrap());
+    let twin = server_of("twin-other").unwrap();
     let way = Way::to(&far).unwrap();
     near.found(&way, "a").unwrap();
     far.makes("ses_ours").unwrap();
@@ -449,7 +208,7 @@ fn gives_no_word_and_no_session_to_another_server_behind_the_same_port() {
     assert_eq!(twin.sessions().unwrap(), ["ses_ours"]);
     let messages = twin.get("/api/session/ses_ours/message").unwrap();
     assert_eq!(messages["data"], json!([]));
-    assert_eq!(twin.home.model.requests(), [""; 0]);
+    assert_eq!(twin.model.requests(), [""; 0]);
 
     way.cut();
     way.lead(&far);
@@ -467,7 +226,7 @@ fn gives_no_word_and_no_session_to_another_server_behind_the_same_port() {
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn shows_its_screen_though_the_server_takes_long_to_say_what_it_is() {
     bazhen_test_signal::require_sandbox().unwrap();
-    let (far, near) = (Far::start("slow-far").unwrap(), Near::new("slow").unwrap());
+    let (far, near) = (server_of("slow-far").unwrap(), Near::new("slow").unwrap());
     let way = Way::to(&far).unwrap();
     way.slow();
     near.found(&way, "a").unwrap();
@@ -482,7 +241,7 @@ fn shows_its_screen_though_the_server_takes_long_to_say_what_it_is() {
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn finds_out_that_a_connection_died_in_silence_and_goes_on_once_it_speaks_again() {
     bazhen_test_signal::require_sandbox().unwrap();
-    let (far, near) = (Far::start("mute-far").unwrap(), Near::new("mute").unwrap());
+    let (far, near) = (server_of("mute-far").unwrap(), Near::new("mute").unwrap());
     let way = Way::to(&far).unwrap();
     near.found(&way, "a").unwrap();
     far.makes("ses_ours").unwrap();
@@ -512,7 +271,7 @@ fn finds_out_that_a_connection_died_in_silence_and_goes_on_once_it_speaks_again(
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn waits_for_a_server_that_is_away_and_ends_its_screen_with_itself_but_not_the_turn_there() {
     bazhen_test_signal::require_sandbox().unwrap();
-    let (far, near) = (Far::start("wait-far").unwrap(), Near::new("wait").unwrap());
+    let (far, near) = (server_of("wait-far").unwrap(), Near::new("wait").unwrap());
     let way = Way::to(&far).unwrap();
     near.found(&way, "a").unwrap();
     far.makes("ses_ours").unwrap();
@@ -564,7 +323,7 @@ fn looks(near: &Near, more: &[(&str, Value)]) -> Res<Result<Value, String>> {
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn looks_at_what_is_there_also_where_there_is_no_session_yet() {
     bazhen_test_signal::require_sandbox().unwrap();
-    let (far, near) = (Far::start("look-far").unwrap(), Near::new("look").unwrap());
+    let (far, near) = (server_of("look-far").unwrap(), Near::new("look").unwrap());
     let way = Way::to(&far).unwrap();
     near.found(&way, "a").unwrap();
     let empty = json!({
@@ -573,7 +332,7 @@ fn looks_at_what_is_there_also_where_there_is_no_session_yet() {
     assert_eq!(looks(&near, &[("models", json!(true))]).unwrap(), Ok(empty));
 
     // The sessions of a repository's folder and of its worktree are in that one repository.
-    let repository = far.home.dir.join("repository");
+    let repository = far.dir.join("repository");
     let git = |words: &[&str]| {
         let mut git = Command::new("git");
         git.arg("-C").arg(&repository);
@@ -588,7 +347,7 @@ fn looks_at_what_is_there_also_where_there_is_no_session_yet() {
     git(&["commit", "-q", "--allow-empty", "-m", "first"]);
     git(&["worktree", "add", "-q", "../tree"]);
     for (id, folder) in [("ses_part", "repository/part"), ("ses_tree", "tree")] {
-        let at = json!({ "directory": far.home.dir.join(folder) });
+        let at = json!({ "directory": far.dir.join(folder) });
         let session = json!({ "id": id, "title": "a\u{1b}[2J title", "location": at });
         far.call("POST", "/api/session", &session).unwrap();
     }
@@ -606,7 +365,7 @@ fn looks_at_what_is_there_also_where_there_is_no_session_yet() {
     assert_eq!(part["folder"], json!(repository.join("part")));
     assert_eq!(part["working"], false);
 
-    let nowhere = far.home.dir.join("nowhere");
+    let nowhere = far.dir.join("nowhere");
     let refused = looks(&near, &[("folder", json!(nowhere))]).unwrap();
     let why = format!("there is no folder {} there", nowhere.display());
     assert_eq!(refused, Err(why));

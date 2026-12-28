@@ -45,6 +45,7 @@ fuzz_target!(|input: (&str, &[u8])| {
         agent: Some(&agent),
         offered: &[],
         session: None,
+        elsewhere: false,
     };
     let read = opencode.ingest(Report::Hook { event, payload }, &context);
     if read == Ingested::nothing() {

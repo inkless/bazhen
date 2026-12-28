@@ -309,6 +309,7 @@ impl Daemon {
                 instructions: None,
                 launcher: None,
                 launcher_digest: None,
+                remote: None,
             };
             let launched = runtime
                 .block_on(agents.launch(&request))

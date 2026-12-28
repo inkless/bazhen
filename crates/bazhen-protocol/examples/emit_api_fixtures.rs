@@ -22,8 +22,8 @@ use bazhen_protocol::agents::{
     AgentCommandResponse, CallerResponse, CloseAgentRequest, DefaultAgentNameRequest,
     DefaultAgentNameResponse, FleetAgent, HarnessId, HarnessModelsResponse, LaunchAgentRequest,
     LaunchAgentResponse, LaunchersResponse, PastSessionsResponse, PinAgentRequest,
-    RelaunchAgentRequest, RenameAgentRequest, RespawnAgentRequest, RestartAgentRequest,
-    SignalAgentRequest, StateSnapshot,
+    RelaunchAgentRequest, RemoteSessionsResponse, RenameAgentRequest, RespawnAgentRequest,
+    RestartAgentRequest, SignalAgentRequest, StateSnapshot,
 };
 use bazhen_protocol::changes::AgentChangesResponse;
 use bazhen_protocol::computers::ComputersResponse;
@@ -179,6 +179,7 @@ const MESSAGES: &[Message] = &[
     message("PastSessionsResponse", read::<PastSessionsResponse>),
     message("HarnessModelsResponse", read::<HarnessModelsResponse>),
     message("LaunchersResponse", read::<LaunchersResponse>),
+    message("RemoteSessionsResponse", read::<RemoteSessionsResponse>),
     message("ObservedTextResponse", read::<ObservedTextResponse>),
     message("OpenShellRequest", at_edge::<OpenShellRequest>),
     message("PairRequest", at_edge::<PairRequest>),

@@ -3,7 +3,9 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::agents::{ExitStatus, ExternalRef, HarnessId, PermissionMode, Signal, Usage};
+use crate::agents::{
+    ExitStatus, ExternalRef, HarnessId, PermissionMode, RemoteWork, Signal, Usage,
+};
 use crate::events::RuntimeRefPayload;
 use crate::ids::{AgentId, EnvironmentId, TerminalId};
 use crate::names::{Effort, LauncherName, ModelName};
@@ -73,6 +75,11 @@ pub struct AgentLaunched {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(with = "String"))]
     pub launcher_digest: Option<String>,
+    /// Where it works, when that isn't this computer. Kept from its launch, so that a launcher
+    /// changed or taken away later doesn't make it an agent of this computer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(with = "RemoteWork"))]
+    pub remote: Option<Box<RemoteWork>>,
 }
 
 /// The payload of `agent.renamed`.

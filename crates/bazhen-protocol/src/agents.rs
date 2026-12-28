@@ -273,6 +273,25 @@ pub struct ExternalRef {
     pub id: String,
 }
 
+/// Where an agent works whose session is on an opencode server elsewhere: its folder and its box
+/// are there, not on this computer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "RemoteWork", rename_all = "camelCase")]
+pub struct RemoteWork {
+    /// The session's folder there.
+    #[cfg_attr(feature = "schema", schemars(length(min = 1)))]
+    pub folder: String,
+    /// The computer it is on, where the launcher's command names one: no other is taken for it.
+    #[serde(rename = "box", default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(with = "String", length(min = 1)))]
+    pub on: Option<String>,
+    /// The session its launch picked; absent when it began one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(with = "String", length(min = 1)))]
+    pub session: Option<String>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
@@ -521,6 +540,9 @@ pub struct Agent {
     /// harness's own command.
     #[serde(default)]
     pub launcher: Option<LauncherName>,
+    /// Where it works, when that isn't this computer; null when it is, where `cwd` is its folder.
+    #[serde(default)]
+    pub remote: Option<RemoteWork>,
     /// What the layer that launched it labelled it with, each label's value by its key; none for
     /// one launched through no layer.
     #[serde(default)]
@@ -693,6 +715,12 @@ pub struct FleetAgent {
     pub state: AgentState,
     pub project: String,
     pub cwd: String,
+    /// Where it works, when that isn't this computer: `cwd` is then only its folder here.
+    #[cfg_attr(
+        feature = "schema",
+        schemars(with = "crate::schema::Required<RemoteWork>")
+    )]
+    pub remote: Option<RemoteWork>,
     #[cfg_attr(
         feature = "schema",
         schemars(with = "crate::schema::Required<AgentId>")
@@ -930,6 +958,63 @@ pub struct LaunchAgentRequest {
         schemars(with = "String", regex(pattern = "^[0-9a-f]{64}$"))
     )]
     pub launcher_digest: Option<String>,
+    /// Where on the launcher's own computer to start, for one that is `remote`, and only for one:
+    /// `cwd` says nothing of a folder there. Absent, on a new session in the one repository its
+    /// sessions are in; with several, or none, the launch is refused and names them.
+    #[serde(
+        default,
+        deserialize_with = "crate::nullable::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "RemoteStart"))]
+    pub remote: Option<RemoteStart>,
+}
+
+/// The most code points a folder on a launcher's own computer has.
+pub const REMOTE_FOLDER_MAX: usize = 4096;
+
+/// The most characters the id of a session there has.
+pub const REMOTE_SESSION_ID_MAX: usize = 128;
+
+/// Whether `id` can be a session's on an opencode server.
+#[must_use]
+pub fn is_remote_session(id: &str) -> bool {
+    (1..=REMOTE_SESSION_ID_MAX).contains(&id.len())
+        && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+}
+
+/// Where a launch through a `remote` launcher starts: on a session that is there, or on a new one
+/// in a folder that is.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "RemoteStart", rename_all = "camelCase")]
+pub struct RemoteStart {
+    /// The folder there of a new session, a path from `/`.
+    #[serde(
+        default,
+        deserialize_with = "crate::nullable::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(
+        feature = "schema",
+        schemars(
+            with = "String",
+            length(max = REMOTE_FOLDER_MAX),
+            regex(pattern = r"^\/.*")
+        )
+    )]
+    pub folder: Option<String>,
+    /// The session to go on with, itself and not a copy.
+    #[serde(
+        default,
+        deserialize_with = "crate::nullable::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(
+        feature = "schema",
+        schemars(with = "String", regex(pattern = "^[0-9A-Za-z_]{1,128}$"))
+    )]
+    pub session: Option<String>,
 }
 
 /// What a launch produced: the agent, its terminal once it has one, and the events recorded.
@@ -1094,6 +1179,10 @@ pub struct ListedLauncher {
     /// The models `config.toml` offers for it, which `GET /v1/harnesses/:harness/models` doesn't
     /// know of.
     pub models: Vec<ModelName>,
+    /// Whether its sessions are on another computer, where its command says a server is: a launch
+    /// through it says where in `remote`, and `GET /v1/launchers/:name/sessions` lists them.
+    #[serde(default)]
+    pub remote: bool,
     /// Whether a person has started it as it is now.
     pub started: LauncherStarted,
     /// Of its name, harness and command: a person's start through it carries it back. Null when
@@ -1121,6 +1210,7 @@ impl std::fmt::Debug for ListedLauncher {
             .field("harness", &self.harness)
             .field("command", &self.command.len())
             .field("models", &self.models)
+            .field("remote", &self.remote)
             .field("started", &self.started)
             .field("digest", &self.digest)
             .field("problem", &self.problem)
@@ -1138,6 +1228,60 @@ pub struct LaunchersResponse {
     #[serde(deserialize_with = "Option::deserialize")]
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
     pub problem: Option<String>,
+}
+
+/// A session on a launcher's own computer, which a launch may go on with.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "RemoteSession", rename_all = "camelCase")]
+pub struct RemoteSession {
+    #[cfg_attr(feature = "schema", schemars(regex(pattern = "^[0-9A-Za-z_]{1,128}$")))]
+    pub id: String,
+    /// Its title there, on one line; empty for one without.
+    pub title: String,
+    /// Its folder there.
+    pub folder: String,
+    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Timestamp"))]
+    pub updated_at: String,
+    /// Whether a turn of it runs there now.
+    pub working: bool,
+    /// The agent not ended that is on it, or null.
+    #[serde(deserialize_with = "Option::deserialize")]
+    #[cfg_attr(
+        feature = "schema",
+        schemars(with = "crate::schema::Required<AgentId>")
+    )]
+    pub held_by: Option<AgentId>,
+}
+
+/// A title is a person's text: it shows only its length.
+impl std::fmt::Debug for RemoteSession {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RemoteSession")
+            .field("id", &self.id)
+            .field("title_len", &self.title.len())
+            .field("folder", &self.folder)
+            .field("updated_at", &self.updated_at)
+            .field("working", &self.working)
+            .field("held_by", &self.held_by)
+            .finish()
+    }
+}
+
+/// `GET /v1/launchers/:name/sessions?search=<words>&digest=<digest>`: up to 100 of the sessions on
+/// the computer of a `remote` launcher that a person began there, newest first. Asking runs the
+/// launcher's command, so a person's is refused as their launch through it would be.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "RemoteSessionsResponse", rename_all = "camelCase")]
+pub struct RemoteSessionsResponse {
+    /// The computer, where the launcher's command names it, else null.
+    #[serde(rename = "box", deserialize_with = "Option::deserialize")]
+    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
+    pub on: Option<String>,
+    pub sessions: Vec<RemoteSession>,
+    /// The repositories those sessions are in, that of the newest first.
+    pub repositories: Vec<String>,
 }
 
 /// `POST /v1/agents/:id/close`.
@@ -1281,6 +1425,7 @@ crate::object::objects!(
     Environment,
     ExitStatus,
     ExternalRef,
+    RemoteWork,
     Activity,
     UsageLimit,
     Usage,
@@ -1298,6 +1443,7 @@ crate::object::objects!(
     CallerResponse,
     AgentCommandResponse,
     LaunchAgentRequest,
+    RemoteStart,
     LaunchAgentResponse,
     DefaultAgentNameRequest,
     DefaultAgentNameResponse,
@@ -1307,6 +1453,8 @@ crate::object::objects!(
     HarnessModelsResponse,
     ListedLauncher,
     LaunchersResponse,
+    RemoteSession,
+    RemoteSessionsResponse,
     CloseAgentRequest,
     RespawnAgentRequest,
     RestartAgentRequest,

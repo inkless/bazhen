@@ -8,6 +8,11 @@
       "state": "running",
       "project": "bazhen",
       "cwd": "/work",
+      "remote": {
+        "folder": "/workspace/app",
+        "box": "one",
+        "session": "ses_1"
+      },
       "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
       "signal": {
         "value": "limited",
@@ -44,6 +49,11 @@
       "state": "running",
       "project": "bazhen",
       "cwd": "/work",
+      "remote": {
+        "folder": "/workspace/app",
+        "box": "one",
+        "session": "ses_1"
+      },
       "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
       "signal": {
         "value": "limited",
@@ -73,7 +83,7 @@
         }
       ]
     },
-    "text": "{\"id\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"name\":\"dev-27\",\"harness\":\"codex\",\"state\":\"running\",\"project\":\"bazhen\",\"cwd\":\"/work\",\"launchedBy\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d\",\"signal\":{\"value\":\"limited\",\"source\":\"native\",\"ageSeconds\":125,\"resetsAt\":\"2026-11-16T12:00:00.000Z\"},\"listening\":true,\"headline\":{\"text\":\"Halfway.\",\"taskId\":\"task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"shortId\":\"LK-214\",\"ageSeconds\":30},\"tasks\":[{\"taskId\":\"task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"shortId\":\"LK-214\",\"assignmentId\":\"asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"preset\":\"worker\"}],\"attention\":[{\"id\":\"attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"kind\":\"approval\"}]}"
+    "text": "{\"id\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"name\":\"dev-27\",\"harness\":\"codex\",\"state\":\"running\",\"project\":\"bazhen\",\"cwd\":\"/work\",\"remote\":{\"folder\":\"/workspace/app\",\"box\":\"one\",\"session\":\"ses_1\"},\"launchedBy\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d\",\"signal\":{\"value\":\"limited\",\"source\":\"native\",\"ageSeconds\":125,\"resetsAt\":\"2026-11-16T12:00:00.000Z\"},\"listening\":true,\"headline\":{\"text\":\"Halfway.\",\"taskId\":\"task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"shortId\":\"LK-214\",\"ageSeconds\":30},\"tasks\":[{\"taskId\":\"task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"shortId\":\"LK-214\",\"assignmentId\":\"asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"preset\":\"worker\"}],\"attention\":[{\"id\":\"attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"kind\":\"approval\"}]}"
   },
   {
     "name": "example 2",
@@ -84,6 +94,10 @@
       "state": "starting",
       "project": "p",
       "cwd": "/w",
+      "remote": {
+        "folder": "/workspace/app",
+        "later": 1
+      },
       "launchedBy": null,
       "signal": null,
       "listening": false,
@@ -98,6 +112,9 @@
       "state": "starting",
       "project": "p",
       "cwd": "/w",
+      "remote": {
+        "folder": "/workspace/app"
+      },
       "launchedBy": null,
       "signal": null,
       "listening": false,
@@ -105,7 +122,7 @@
       "tasks": [],
       "attention": []
     },
-    "text": "{\"id\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"name\":\"\",\"harness\":\"claude-code\",\"state\":\"starting\",\"project\":\"p\",\"cwd\":\"/w\",\"launchedBy\":null,\"signal\":null,\"listening\":false,\"headline\":null,\"tasks\":[],\"attention\":[]}"
+    "text": "{\"id\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"name\":\"\",\"harness\":\"claude-code\",\"state\":\"starting\",\"project\":\"p\",\"cwd\":\"/w\",\"remote\":{\"folder\":\"/workspace/app\"},\"launchedBy\":null,\"signal\":null,\"listening\":false,\"headline\":null,\"tasks\":[],\"attention\":[]}"
   },
   {
     "name": "example 3",
@@ -116,6 +133,7 @@
       "state": "running",
       "project": "p",
       "cwd": "/w",
+      "remote": null,
       "launchedBy": null,
       "signal": {
         "value": "working",
@@ -134,6 +152,7 @@
       "state": "running",
       "project": "p",
       "cwd": "/w",
+      "remote": null,
       "launchedBy": null,
       "signal": {
         "value": "working",
@@ -145,7 +164,7 @@
       "tasks": [],
       "attention": []
     },
-    "text": "{\"id\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d\",\"name\":\"\",\"harness\":\"claude-code\",\"state\":\"running\",\"project\":\"p\",\"cwd\":\"/w\",\"launchedBy\":null,\"signal\":{\"value\":\"working\",\"source\":\"native\",\"ageSeconds\":4},\"listening\":false,\"headline\":null,\"tasks\":[],\"attention\":[]}"
+    "text": "{\"id\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d\",\"name\":\"\",\"harness\":\"claude-code\",\"state\":\"running\",\"project\":\"p\",\"cwd\":\"/w\",\"remote\":null,\"launchedBy\":null,\"signal\":{\"value\":\"working\",\"source\":\"native\",\"ageSeconds\":4},\"listening\":false,\"headline\":null,\"tasks\":[],\"attention\":[]}"
   },
   {
     "name": "harness = \"claude-code\"",
@@ -156,6 +175,7 @@
       "state": "starting",
       "project": "p",
       "cwd": "/w",
+      "remote": null,
       "launchedBy": null,
       "signal": null,
       "listening": false,
@@ -170,6 +190,7 @@
       "state": "starting",
       "project": "p",
       "cwd": "/w",
+      "remote": null,
       "launchedBy": null,
       "signal": null,
       "listening": false,
@@ -177,7 +198,7 @@
       "tasks": [],
       "attention": []
     },
-    "text": "{\"id\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"name\":\"\",\"harness\":\"claude-code\",\"state\":\"starting\",\"project\":\"p\",\"cwd\":\"/w\",\"launchedBy\":null,\"signal\":null,\"listening\":false,\"headline\":null,\"tasks\":[],\"attention\":[]}"
+    "text": "{\"id\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"name\":\"\",\"harness\":\"claude-code\",\"state\":\"starting\",\"project\":\"p\",\"cwd\":\"/w\",\"remote\":null,\"launchedBy\":null,\"signal\":null,\"listening\":false,\"headline\":null,\"tasks\":[],\"attention\":[]}"
   },
   {
     "name": "harness = \"codex\"",
@@ -188,6 +209,7 @@
       "state": "starting",
       "project": "p",
       "cwd": "/w",
+      "remote": null,
       "launchedBy": null,
       "signal": null,
       "listening": false,
@@ -202,6 +224,7 @@
       "state": "starting",
       "project": "p",
       "cwd": "/w",
+      "remote": null,
       "launchedBy": null,
       "signal": null,
       "listening": false,
@@ -209,7 +232,7 @@
       "tasks": [],
       "attention": []
     },
-    "text": "{\"id\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"name\":\"\",\"harness\":\"codex\",\"state\":\"starting\",\"project\":\"p\",\"cwd\":\"/w\",\"launchedBy\":null,\"signal\":null,\"listening\":false,\"headline\":null,\"tasks\":[],\"attention\":[]}"
+    "text": "{\"id\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"name\":\"\",\"harness\":\"codex\",\"state\":\"starting\",\"project\":\"p\",\"cwd\":\"/w\",\"remote\":null,\"launchedBy\":null,\"signal\":null,\"listening\":false,\"headline\":null,\"tasks\":[],\"attention\":[]}"
   },
   {
     "name": "harness = \"opencode\"",
@@ -220,6 +243,7 @@
       "state": "starting",
       "project": "p",
       "cwd": "/w",
+      "remote": null,
       "launchedBy": null,
       "signal": null,
       "listening": false,
@@ -234,6 +258,7 @@
       "state": "starting",
       "project": "p",
       "cwd": "/w",
+      "remote": null,
       "launchedBy": null,
       "signal": null,
       "listening": false,
@@ -241,7 +266,7 @@
       "tasks": [],
       "attention": []
     },
-    "text": "{\"id\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"name\":\"\",\"harness\":\"opencode\",\"state\":\"starting\",\"project\":\"p\",\"cwd\":\"/w\",\"launchedBy\":null,\"signal\":null,\"listening\":false,\"headline\":null,\"tasks\":[],\"attention\":[]}"
+    "text": "{\"id\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"name\":\"\",\"harness\":\"opencode\",\"state\":\"starting\",\"project\":\"p\",\"cwd\":\"/w\",\"remote\":null,\"launchedBy\":null,\"signal\":null,\"listening\":false,\"headline\":null,\"tasks\":[],\"attention\":[]}"
   },
   {
     "name": "state = \"starting\"",
@@ -252,6 +277,7 @@
       "state": "starting",
       "project": "p",
       "cwd": "/w",
+      "remote": null,
       "launchedBy": null,
       "signal": null,
       "listening": false,
@@ -266,6 +292,7 @@
       "state": "starting",
       "project": "p",
       "cwd": "/w",
+      "remote": null,
       "launchedBy": null,
       "signal": null,
       "listening": false,
@@ -273,7 +300,7 @@
       "tasks": [],
       "attention": []
     },
-    "text": "{\"id\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"name\":\"\",\"harness\":\"claude-code\",\"state\":\"starting\",\"project\":\"p\",\"cwd\":\"/w\",\"launchedBy\":null,\"signal\":null,\"listening\":false,\"headline\":null,\"tasks\":[],\"attention\":[]}"
+    "text": "{\"id\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"name\":\"\",\"harness\":\"claude-code\",\"state\":\"starting\",\"project\":\"p\",\"cwd\":\"/w\",\"remote\":null,\"launchedBy\":null,\"signal\":null,\"listening\":false,\"headline\":null,\"tasks\":[],\"attention\":[]}"
   },
   {
     "name": "state = \"running\"",
@@ -284,6 +311,7 @@
       "state": "running",
       "project": "p",
       "cwd": "/w",
+      "remote": null,
       "launchedBy": null,
       "signal": null,
       "listening": false,
@@ -298,6 +326,7 @@
       "state": "running",
       "project": "p",
       "cwd": "/w",
+      "remote": null,
       "launchedBy": null,
       "signal": null,
       "listening": false,
@@ -305,7 +334,7 @@
       "tasks": [],
       "attention": []
     },
-    "text": "{\"id\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"name\":\"\",\"harness\":\"claude-code\",\"state\":\"running\",\"project\":\"p\",\"cwd\":\"/w\",\"launchedBy\":null,\"signal\":null,\"listening\":false,\"headline\":null,\"tasks\":[],\"attention\":[]}"
+    "text": "{\"id\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"name\":\"\",\"harness\":\"claude-code\",\"state\":\"running\",\"project\":\"p\",\"cwd\":\"/w\",\"remote\":null,\"launchedBy\":null,\"signal\":null,\"listening\":false,\"headline\":null,\"tasks\":[],\"attention\":[]}"
   },
   {
     "name": "state = \"exited\"",
@@ -316,6 +345,7 @@
       "state": "exited",
       "project": "p",
       "cwd": "/w",
+      "remote": null,
       "launchedBy": null,
       "signal": null,
       "listening": false,
@@ -330,6 +360,7 @@
       "state": "exited",
       "project": "p",
       "cwd": "/w",
+      "remote": null,
       "launchedBy": null,
       "signal": null,
       "listening": false,
@@ -337,7 +368,7 @@
       "tasks": [],
       "attention": []
     },
-    "text": "{\"id\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"name\":\"\",\"harness\":\"claude-code\",\"state\":\"exited\",\"project\":\"p\",\"cwd\":\"/w\",\"launchedBy\":null,\"signal\":null,\"listening\":false,\"headline\":null,\"tasks\":[],\"attention\":[]}"
+    "text": "{\"id\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"name\":\"\",\"harness\":\"claude-code\",\"state\":\"exited\",\"project\":\"p\",\"cwd\":\"/w\",\"remote\":null,\"launchedBy\":null,\"signal\":null,\"listening\":false,\"headline\":null,\"tasks\":[],\"attention\":[]}"
   },
   {
     "name": "state = \"unknown\"",
@@ -348,6 +379,7 @@
       "state": "unknown",
       "project": "p",
       "cwd": "/w",
+      "remote": null,
       "launchedBy": null,
       "signal": null,
       "listening": false,
@@ -362,6 +394,7 @@
       "state": "unknown",
       "project": "p",
       "cwd": "/w",
+      "remote": null,
       "launchedBy": null,
       "signal": null,
       "listening": false,
@@ -369,7 +402,7 @@
       "tasks": [],
       "attention": []
     },
-    "text": "{\"id\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"name\":\"\",\"harness\":\"claude-code\",\"state\":\"unknown\",\"project\":\"p\",\"cwd\":\"/w\",\"launchedBy\":null,\"signal\":null,\"listening\":false,\"headline\":null,\"tasks\":[],\"attention\":[]}"
+    "text": "{\"id\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"name\":\"\",\"harness\":\"claude-code\",\"state\":\"unknown\",\"project\":\"p\",\"cwd\":\"/w\",\"remote\":null,\"launchedBy\":null,\"signal\":null,\"listening\":false,\"headline\":null,\"tasks\":[],\"attention\":[]}"
   },
   {
     "name": "state = \"lost\"",
@@ -380,6 +413,7 @@
       "state": "lost",
       "project": "p",
       "cwd": "/w",
+      "remote": null,
       "launchedBy": null,
       "signal": null,
       "listening": false,
@@ -394,6 +428,7 @@
       "state": "lost",
       "project": "p",
       "cwd": "/w",
+      "remote": null,
       "launchedBy": null,
       "signal": null,
       "listening": false,
@@ -401,7 +436,7 @@
       "tasks": [],
       "attention": []
     },
-    "text": "{\"id\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"name\":\"\",\"harness\":\"claude-code\",\"state\":\"lost\",\"project\":\"p\",\"cwd\":\"/w\",\"launchedBy\":null,\"signal\":null,\"listening\":false,\"headline\":null,\"tasks\":[],\"attention\":[]}"
+    "text": "{\"id\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"name\":\"\",\"harness\":\"claude-code\",\"state\":\"lost\",\"project\":\"p\",\"cwd\":\"/w\",\"remote\":null,\"launchedBy\":null,\"signal\":null,\"listening\":false,\"headline\":null,\"tasks\":[],\"attention\":[]}"
   },
   {
     "name": "state = \"closing\"",
@@ -412,6 +447,7 @@
       "state": "closing",
       "project": "p",
       "cwd": "/w",
+      "remote": null,
       "launchedBy": null,
       "signal": null,
       "listening": false,
@@ -426,6 +462,7 @@
       "state": "closing",
       "project": "p",
       "cwd": "/w",
+      "remote": null,
       "launchedBy": null,
       "signal": null,
       "listening": false,
@@ -433,7 +470,7 @@
       "tasks": [],
       "attention": []
     },
-    "text": "{\"id\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"name\":\"\",\"harness\":\"claude-code\",\"state\":\"closing\",\"project\":\"p\",\"cwd\":\"/w\",\"launchedBy\":null,\"signal\":null,\"listening\":false,\"headline\":null,\"tasks\":[],\"attention\":[]}"
+    "text": "{\"id\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"name\":\"\",\"harness\":\"claude-code\",\"state\":\"closing\",\"project\":\"p\",\"cwd\":\"/w\",\"remote\":null,\"launchedBy\":null,\"signal\":null,\"listening\":false,\"headline\":null,\"tasks\":[],\"attention\":[]}"
   },
   {
     "name": "state = \"closed\"",
@@ -444,6 +481,7 @@
       "state": "closed",
       "project": "p",
       "cwd": "/w",
+      "remote": null,
       "launchedBy": null,
       "signal": null,
       "listening": false,
@@ -458,6 +496,7 @@
       "state": "closed",
       "project": "p",
       "cwd": "/w",
+      "remote": null,
       "launchedBy": null,
       "signal": null,
       "listening": false,
@@ -465,7 +504,7 @@
       "tasks": [],
       "attention": []
     },
-    "text": "{\"id\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"name\":\"\",\"harness\":\"claude-code\",\"state\":\"closed\",\"project\":\"p\",\"cwd\":\"/w\",\"launchedBy\":null,\"signal\":null,\"listening\":false,\"headline\":null,\"tasks\":[],\"attention\":[]}"
+    "text": "{\"id\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"name\":\"\",\"harness\":\"claude-code\",\"state\":\"closed\",\"project\":\"p\",\"cwd\":\"/w\",\"remote\":null,\"launchedBy\":null,\"signal\":null,\"listening\":false,\"headline\":null,\"tasks\":[],\"attention\":[]}"
   },
   {
     "name": "state = \"failed\"",
@@ -476,6 +515,7 @@
       "state": "failed",
       "project": "p",
       "cwd": "/w",
+      "remote": null,
       "launchedBy": null,
       "signal": null,
       "listening": false,
@@ -490,6 +530,7 @@
       "state": "failed",
       "project": "p",
       "cwd": "/w",
+      "remote": null,
       "launchedBy": null,
       "signal": null,
       "listening": false,
@@ -497,7 +538,7 @@
       "tasks": [],
       "attention": []
     },
-    "text": "{\"id\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"name\":\"\",\"harness\":\"claude-code\",\"state\":\"failed\",\"project\":\"p\",\"cwd\":\"/w\",\"launchedBy\":null,\"signal\":null,\"listening\":false,\"headline\":null,\"tasks\":[],\"attention\":[]}"
+    "text": "{\"id\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"name\":\"\",\"harness\":\"claude-code\",\"state\":\"failed\",\"project\":\"p\",\"cwd\":\"/w\",\"remote\":null,\"launchedBy\":null,\"signal\":null,\"listening\":false,\"headline\":null,\"tasks\":[],\"attention\":[]}"
   },
   {
     "name": "signal.value = \"working\"",
@@ -508,6 +549,7 @@
       "state": "running",
       "project": "p",
       "cwd": "/w",
+      "remote": null,
       "launchedBy": null,
       "signal": {
         "value": "working",
@@ -526,6 +568,7 @@
       "state": "running",
       "project": "p",
       "cwd": "/w",
+      "remote": null,
       "launchedBy": null,
       "signal": {
         "value": "working",
@@ -537,7 +580,7 @@
       "tasks": [],
       "attention": []
     },
-    "text": "{\"id\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d\",\"name\":\"\",\"harness\":\"claude-code\",\"state\":\"running\",\"project\":\"p\",\"cwd\":\"/w\",\"launchedBy\":null,\"signal\":{\"value\":\"working\",\"source\":\"native\",\"ageSeconds\":4},\"listening\":false,\"headline\":null,\"tasks\":[],\"attention\":[]}"
+    "text": "{\"id\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d\",\"name\":\"\",\"harness\":\"claude-code\",\"state\":\"running\",\"project\":\"p\",\"cwd\":\"/w\",\"remote\":null,\"launchedBy\":null,\"signal\":{\"value\":\"working\",\"source\":\"native\",\"ageSeconds\":4},\"listening\":false,\"headline\":null,\"tasks\":[],\"attention\":[]}"
   },
   {
     "name": "signal.value = \"waiting_input\"",
@@ -548,6 +591,7 @@
       "state": "running",
       "project": "p",
       "cwd": "/w",
+      "remote": null,
       "launchedBy": null,
       "signal": {
         "value": "waiting_input",
@@ -566,6 +610,7 @@
       "state": "running",
       "project": "p",
       "cwd": "/w",
+      "remote": null,
       "launchedBy": null,
       "signal": {
         "value": "waiting_input",
@@ -577,7 +622,7 @@
       "tasks": [],
       "attention": []
     },
-    "text": "{\"id\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d\",\"name\":\"\",\"harness\":\"claude-code\",\"state\":\"running\",\"project\":\"p\",\"cwd\":\"/w\",\"launchedBy\":null,\"signal\":{\"value\":\"waiting_input\",\"source\":\"native\",\"ageSeconds\":4},\"listening\":false,\"headline\":null,\"tasks\":[],\"attention\":[]}"
+    "text": "{\"id\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d\",\"name\":\"\",\"harness\":\"claude-code\",\"state\":\"running\",\"project\":\"p\",\"cwd\":\"/w\",\"remote\":null,\"launchedBy\":null,\"signal\":{\"value\":\"waiting_input\",\"source\":\"native\",\"ageSeconds\":4},\"listening\":false,\"headline\":null,\"tasks\":[],\"attention\":[]}"
   },
   {
     "name": "signal.value = \"needs_approval\"",
@@ -588,6 +633,7 @@
       "state": "running",
       "project": "p",
       "cwd": "/w",
+      "remote": null,
       "launchedBy": null,
       "signal": {
         "value": "needs_approval",
@@ -606,6 +652,7 @@
       "state": "running",
       "project": "p",
       "cwd": "/w",
+      "remote": null,
       "launchedBy": null,
       "signal": {
         "value": "needs_approval",
@@ -617,7 +664,7 @@
       "tasks": [],
       "attention": []
     },
-    "text": "{\"id\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d\",\"name\":\"\",\"harness\":\"claude-code\",\"state\":\"running\",\"project\":\"p\",\"cwd\":\"/w\",\"launchedBy\":null,\"signal\":{\"value\":\"needs_approval\",\"source\":\"native\",\"ageSeconds\":4},\"listening\":false,\"headline\":null,\"tasks\":[],\"attention\":[]}"
+    "text": "{\"id\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d\",\"name\":\"\",\"harness\":\"claude-code\",\"state\":\"running\",\"project\":\"p\",\"cwd\":\"/w\",\"remote\":null,\"launchedBy\":null,\"signal\":{\"value\":\"needs_approval\",\"source\":\"native\",\"ageSeconds\":4},\"listening\":false,\"headline\":null,\"tasks\":[],\"attention\":[]}"
   },
   {
     "name": "signal.value = \"idle\"",
@@ -628,6 +675,7 @@
       "state": "running",
       "project": "p",
       "cwd": "/w",
+      "remote": null,
       "launchedBy": null,
       "signal": {
         "value": "idle",
@@ -646,6 +694,7 @@
       "state": "running",
       "project": "p",
       "cwd": "/w",
+      "remote": null,
       "launchedBy": null,
       "signal": {
         "value": "idle",
@@ -657,7 +706,7 @@
       "tasks": [],
       "attention": []
     },
-    "text": "{\"id\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d\",\"name\":\"\",\"harness\":\"claude-code\",\"state\":\"running\",\"project\":\"p\",\"cwd\":\"/w\",\"launchedBy\":null,\"signal\":{\"value\":\"idle\",\"source\":\"native\",\"ageSeconds\":4},\"listening\":false,\"headline\":null,\"tasks\":[],\"attention\":[]}"
+    "text": "{\"id\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d\",\"name\":\"\",\"harness\":\"claude-code\",\"state\":\"running\",\"project\":\"p\",\"cwd\":\"/w\",\"remote\":null,\"launchedBy\":null,\"signal\":{\"value\":\"idle\",\"source\":\"native\",\"ageSeconds\":4},\"listening\":false,\"headline\":null,\"tasks\":[],\"attention\":[]}"
   },
   {
     "name": "signal.value = \"done\"",
@@ -668,6 +717,7 @@
       "state": "running",
       "project": "p",
       "cwd": "/w",
+      "remote": null,
       "launchedBy": null,
       "signal": {
         "value": "done",
@@ -686,6 +736,7 @@
       "state": "running",
       "project": "p",
       "cwd": "/w",
+      "remote": null,
       "launchedBy": null,
       "signal": {
         "value": "done",
@@ -697,7 +748,7 @@
       "tasks": [],
       "attention": []
     },
-    "text": "{\"id\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d\",\"name\":\"\",\"harness\":\"claude-code\",\"state\":\"running\",\"project\":\"p\",\"cwd\":\"/w\",\"launchedBy\":null,\"signal\":{\"value\":\"done\",\"source\":\"native\",\"ageSeconds\":4},\"listening\":false,\"headline\":null,\"tasks\":[],\"attention\":[]}"
+    "text": "{\"id\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d\",\"name\":\"\",\"harness\":\"claude-code\",\"state\":\"running\",\"project\":\"p\",\"cwd\":\"/w\",\"remote\":null,\"launchedBy\":null,\"signal\":{\"value\":\"done\",\"source\":\"native\",\"ageSeconds\":4},\"listening\":false,\"headline\":null,\"tasks\":[],\"attention\":[]}"
   },
   {
     "name": "signal.value = \"failed\"",
@@ -708,6 +759,7 @@
       "state": "running",
       "project": "p",
       "cwd": "/w",
+      "remote": null,
       "launchedBy": null,
       "signal": {
         "value": "failed",
@@ -726,6 +778,7 @@
       "state": "running",
       "project": "p",
       "cwd": "/w",
+      "remote": null,
       "launchedBy": null,
       "signal": {
         "value": "failed",
@@ -737,7 +790,7 @@
       "tasks": [],
       "attention": []
     },
-    "text": "{\"id\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d\",\"name\":\"\",\"harness\":\"claude-code\",\"state\":\"running\",\"project\":\"p\",\"cwd\":\"/w\",\"launchedBy\":null,\"signal\":{\"value\":\"failed\",\"source\":\"native\",\"ageSeconds\":4},\"listening\":false,\"headline\":null,\"tasks\":[],\"attention\":[]}"
+    "text": "{\"id\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d\",\"name\":\"\",\"harness\":\"claude-code\",\"state\":\"running\",\"project\":\"p\",\"cwd\":\"/w\",\"remote\":null,\"launchedBy\":null,\"signal\":{\"value\":\"failed\",\"source\":\"native\",\"ageSeconds\":4},\"listening\":false,\"headline\":null,\"tasks\":[],\"attention\":[]}"
   },
   {
     "name": "signal.value = \"limited\"",
@@ -748,6 +801,7 @@
       "state": "running",
       "project": "p",
       "cwd": "/w",
+      "remote": null,
       "launchedBy": null,
       "signal": {
         "value": "limited",
@@ -766,6 +820,7 @@
       "state": "running",
       "project": "p",
       "cwd": "/w",
+      "remote": null,
       "launchedBy": null,
       "signal": {
         "value": "limited",
@@ -777,7 +832,7 @@
       "tasks": [],
       "attention": []
     },
-    "text": "{\"id\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d\",\"name\":\"\",\"harness\":\"claude-code\",\"state\":\"running\",\"project\":\"p\",\"cwd\":\"/w\",\"launchedBy\":null,\"signal\":{\"value\":\"limited\",\"source\":\"native\",\"ageSeconds\":4},\"listening\":false,\"headline\":null,\"tasks\":[],\"attention\":[]}"
+    "text": "{\"id\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d\",\"name\":\"\",\"harness\":\"claude-code\",\"state\":\"running\",\"project\":\"p\",\"cwd\":\"/w\",\"remote\":null,\"launchedBy\":null,\"signal\":{\"value\":\"limited\",\"source\":\"native\",\"ageSeconds\":4},\"listening\":false,\"headline\":null,\"tasks\":[],\"attention\":[]}"
   },
   {
     "name": "signal.value = \"unknown\"",
@@ -788,6 +843,7 @@
       "state": "running",
       "project": "p",
       "cwd": "/w",
+      "remote": null,
       "launchedBy": null,
       "signal": {
         "value": "unknown",
@@ -806,6 +862,7 @@
       "state": "running",
       "project": "p",
       "cwd": "/w",
+      "remote": null,
       "launchedBy": null,
       "signal": {
         "value": "unknown",
@@ -817,7 +874,7 @@
       "tasks": [],
       "attention": []
     },
-    "text": "{\"id\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d\",\"name\":\"\",\"harness\":\"claude-code\",\"state\":\"running\",\"project\":\"p\",\"cwd\":\"/w\",\"launchedBy\":null,\"signal\":{\"value\":\"unknown\",\"source\":\"native\",\"ageSeconds\":4},\"listening\":false,\"headline\":null,\"tasks\":[],\"attention\":[]}"
+    "text": "{\"id\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d\",\"name\":\"\",\"harness\":\"claude-code\",\"state\":\"running\",\"project\":\"p\",\"cwd\":\"/w\",\"remote\":null,\"launchedBy\":null,\"signal\":{\"value\":\"unknown\",\"source\":\"native\",\"ageSeconds\":4},\"listening\":false,\"headline\":null,\"tasks\":[],\"attention\":[]}"
   },
   {
     "name": "signal.source = \"native\"",
@@ -828,6 +885,7 @@
       "state": "running",
       "project": "p",
       "cwd": "/w",
+      "remote": null,
       "launchedBy": null,
       "signal": {
         "value": "working",
@@ -846,6 +904,7 @@
       "state": "running",
       "project": "p",
       "cwd": "/w",
+      "remote": null,
       "launchedBy": null,
       "signal": {
         "value": "working",
@@ -857,7 +916,7 @@
       "tasks": [],
       "attention": []
     },
-    "text": "{\"id\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d\",\"name\":\"\",\"harness\":\"claude-code\",\"state\":\"running\",\"project\":\"p\",\"cwd\":\"/w\",\"launchedBy\":null,\"signal\":{\"value\":\"working\",\"source\":\"native\",\"ageSeconds\":4},\"listening\":false,\"headline\":null,\"tasks\":[],\"attention\":[]}"
+    "text": "{\"id\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d\",\"name\":\"\",\"harness\":\"claude-code\",\"state\":\"running\",\"project\":\"p\",\"cwd\":\"/w\",\"remote\":null,\"launchedBy\":null,\"signal\":{\"value\":\"working\",\"source\":\"native\",\"ageSeconds\":4},\"listening\":false,\"headline\":null,\"tasks\":[],\"attention\":[]}"
   },
   {
     "name": "signal.source = \"heuristic\"",
@@ -868,6 +927,7 @@
       "state": "running",
       "project": "p",
       "cwd": "/w",
+      "remote": null,
       "launchedBy": null,
       "signal": {
         "value": "working",
@@ -886,6 +946,7 @@
       "state": "running",
       "project": "p",
       "cwd": "/w",
+      "remote": null,
       "launchedBy": null,
       "signal": {
         "value": "working",
@@ -897,7 +958,7 @@
       "tasks": [],
       "attention": []
     },
-    "text": "{\"id\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d\",\"name\":\"\",\"harness\":\"claude-code\",\"state\":\"running\",\"project\":\"p\",\"cwd\":\"/w\",\"launchedBy\":null,\"signal\":{\"value\":\"working\",\"source\":\"heuristic\",\"ageSeconds\":4},\"listening\":false,\"headline\":null,\"tasks\":[],\"attention\":[]}"
+    "text": "{\"id\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d\",\"name\":\"\",\"harness\":\"claude-code\",\"state\":\"running\",\"project\":\"p\",\"cwd\":\"/w\",\"remote\":null,\"launchedBy\":null,\"signal\":{\"value\":\"working\",\"source\":\"heuristic\",\"ageSeconds\":4},\"listening\":false,\"headline\":null,\"tasks\":[],\"attention\":[]}"
   },
   {
     "name": "attention[].kind = \"approval\"",
@@ -908,6 +969,7 @@
       "state": "running",
       "project": "bazhen",
       "cwd": "/work",
+      "remote": null,
       "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
       "signal": {
         "value": "limited",
@@ -942,6 +1004,7 @@
       "state": "running",
       "project": "bazhen",
       "cwd": "/work",
+      "remote": null,
       "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
       "signal": {
         "value": "limited",
@@ -969,7 +1032,7 @@
         }
       ]
     },
-    "text": "{\"id\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"name\":\"dev-27\",\"harness\":\"codex\",\"state\":\"running\",\"project\":\"bazhen\",\"cwd\":\"/work\",\"launchedBy\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d\",\"signal\":{\"value\":\"limited\",\"source\":\"native\",\"ageSeconds\":125,\"resetsAt\":\"2026-11-16T12:00:00.000Z\"},\"listening\":true,\"headline\":{\"text\":\"Halfway.\",\"taskId\":\"task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"ageSeconds\":30},\"tasks\":[{\"taskId\":\"task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"assignmentId\":\"asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"preset\":null}],\"attention\":[{\"id\":\"attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"kind\":\"approval\"}]}"
+    "text": "{\"id\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"name\":\"dev-27\",\"harness\":\"codex\",\"state\":\"running\",\"project\":\"bazhen\",\"cwd\":\"/work\",\"remote\":null,\"launchedBy\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d\",\"signal\":{\"value\":\"limited\",\"source\":\"native\",\"ageSeconds\":125,\"resetsAt\":\"2026-11-16T12:00:00.000Z\"},\"listening\":true,\"headline\":{\"text\":\"Halfway.\",\"taskId\":\"task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"ageSeconds\":30},\"tasks\":[{\"taskId\":\"task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"assignmentId\":\"asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"preset\":null}],\"attention\":[{\"id\":\"attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"kind\":\"approval\"}]}"
   },
   {
     "name": "attention[].kind = \"question\"",
@@ -980,6 +1043,7 @@
       "state": "running",
       "project": "bazhen",
       "cwd": "/work",
+      "remote": null,
       "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
       "signal": {
         "value": "limited",
@@ -1014,6 +1078,7 @@
       "state": "running",
       "project": "bazhen",
       "cwd": "/work",
+      "remote": null,
       "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
       "signal": {
         "value": "limited",
@@ -1041,7 +1106,7 @@
         }
       ]
     },
-    "text": "{\"id\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"name\":\"dev-27\",\"harness\":\"codex\",\"state\":\"running\",\"project\":\"bazhen\",\"cwd\":\"/work\",\"launchedBy\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d\",\"signal\":{\"value\":\"limited\",\"source\":\"native\",\"ageSeconds\":125,\"resetsAt\":\"2026-11-16T12:00:00.000Z\"},\"listening\":true,\"headline\":{\"text\":\"Halfway.\",\"taskId\":\"task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"ageSeconds\":30},\"tasks\":[{\"taskId\":\"task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"assignmentId\":\"asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"preset\":\"worker\"}],\"attention\":[{\"id\":\"attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"kind\":\"question\"}]}"
+    "text": "{\"id\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"name\":\"dev-27\",\"harness\":\"codex\",\"state\":\"running\",\"project\":\"bazhen\",\"cwd\":\"/work\",\"remote\":null,\"launchedBy\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d\",\"signal\":{\"value\":\"limited\",\"source\":\"native\",\"ageSeconds\":125,\"resetsAt\":\"2026-11-16T12:00:00.000Z\"},\"listening\":true,\"headline\":{\"text\":\"Halfway.\",\"taskId\":\"task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"ageSeconds\":30},\"tasks\":[{\"taskId\":\"task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"assignmentId\":\"asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"preset\":\"worker\"}],\"attention\":[{\"id\":\"attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"kind\":\"question\"}]}"
   },
   {
     "name": "attention[].kind = \"failed\"",
@@ -1052,6 +1117,7 @@
       "state": "running",
       "project": "bazhen",
       "cwd": "/work",
+      "remote": null,
       "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
       "signal": {
         "value": "limited",
@@ -1086,6 +1152,7 @@
       "state": "running",
       "project": "bazhen",
       "cwd": "/work",
+      "remote": null,
       "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
       "signal": {
         "value": "limited",
@@ -1113,7 +1180,7 @@
         }
       ]
     },
-    "text": "{\"id\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"name\":\"dev-27\",\"harness\":\"codex\",\"state\":\"running\",\"project\":\"bazhen\",\"cwd\":\"/work\",\"launchedBy\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d\",\"signal\":{\"value\":\"limited\",\"source\":\"native\",\"ageSeconds\":125,\"resetsAt\":\"2026-11-16T12:00:00.000Z\"},\"listening\":true,\"headline\":{\"text\":\"Halfway.\",\"taskId\":\"task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"ageSeconds\":30},\"tasks\":[{\"taskId\":\"task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"assignmentId\":\"asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"preset\":\"worker\"}],\"attention\":[{\"id\":\"attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"kind\":\"failed\"}]}"
+    "text": "{\"id\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"name\":\"dev-27\",\"harness\":\"codex\",\"state\":\"running\",\"project\":\"bazhen\",\"cwd\":\"/work\",\"remote\":null,\"launchedBy\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d\",\"signal\":{\"value\":\"limited\",\"source\":\"native\",\"ageSeconds\":125,\"resetsAt\":\"2026-11-16T12:00:00.000Z\"},\"listening\":true,\"headline\":{\"text\":\"Halfway.\",\"taskId\":\"task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"ageSeconds\":30},\"tasks\":[{\"taskId\":\"task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"assignmentId\":\"asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"preset\":\"worker\"}],\"attention\":[{\"id\":\"attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"kind\":\"failed\"}]}"
   },
   {
     "name": "attention[].kind = \"undeliverable\"",
@@ -1124,6 +1191,7 @@
       "state": "running",
       "project": "bazhen",
       "cwd": "/work",
+      "remote": null,
       "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
       "signal": {
         "value": "limited",
@@ -1158,6 +1226,7 @@
       "state": "running",
       "project": "bazhen",
       "cwd": "/work",
+      "remote": null,
       "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
       "signal": {
         "value": "limited",
@@ -1185,7 +1254,7 @@
         }
       ]
     },
-    "text": "{\"id\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"name\":\"dev-27\",\"harness\":\"codex\",\"state\":\"running\",\"project\":\"bazhen\",\"cwd\":\"/work\",\"launchedBy\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d\",\"signal\":{\"value\":\"limited\",\"source\":\"native\",\"ageSeconds\":125,\"resetsAt\":\"2026-11-16T12:00:00.000Z\"},\"listening\":true,\"headline\":{\"text\":\"Halfway.\",\"taskId\":\"task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"ageSeconds\":30},\"tasks\":[{\"taskId\":\"task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"assignmentId\":\"asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"preset\":\"worker\"}],\"attention\":[{\"id\":\"attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"kind\":\"undeliverable\"}]}"
+    "text": "{\"id\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"name\":\"dev-27\",\"harness\":\"codex\",\"state\":\"running\",\"project\":\"bazhen\",\"cwd\":\"/work\",\"remote\":null,\"launchedBy\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d\",\"signal\":{\"value\":\"limited\",\"source\":\"native\",\"ageSeconds\":125,\"resetsAt\":\"2026-11-16T12:00:00.000Z\"},\"listening\":true,\"headline\":{\"text\":\"Halfway.\",\"taskId\":\"task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"ageSeconds\":30},\"tasks\":[{\"taskId\":\"task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"assignmentId\":\"asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"preset\":\"worker\"}],\"attention\":[{\"id\":\"attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"kind\":\"undeliverable\"}]}"
   },
   {
     "name": "attention[].kind = \"escalation\"",
@@ -1196,6 +1265,7 @@
       "state": "running",
       "project": "bazhen",
       "cwd": "/work",
+      "remote": null,
       "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
       "signal": {
         "value": "limited",
@@ -1230,6 +1300,7 @@
       "state": "running",
       "project": "bazhen",
       "cwd": "/work",
+      "remote": null,
       "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
       "signal": {
         "value": "limited",
@@ -1257,7 +1328,7 @@
         }
       ]
     },
-    "text": "{\"id\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"name\":\"dev-27\",\"harness\":\"codex\",\"state\":\"running\",\"project\":\"bazhen\",\"cwd\":\"/work\",\"launchedBy\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d\",\"signal\":{\"value\":\"limited\",\"source\":\"native\",\"ageSeconds\":125,\"resetsAt\":\"2026-11-16T12:00:00.000Z\"},\"listening\":true,\"headline\":{\"text\":\"Halfway.\",\"taskId\":\"task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"ageSeconds\":30},\"tasks\":[{\"taskId\":\"task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"assignmentId\":\"asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"preset\":\"worker\"}],\"attention\":[{\"id\":\"attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"kind\":\"escalation\"}]}"
+    "text": "{\"id\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"name\":\"dev-27\",\"harness\":\"codex\",\"state\":\"running\",\"project\":\"bazhen\",\"cwd\":\"/work\",\"remote\":null,\"launchedBy\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d\",\"signal\":{\"value\":\"limited\",\"source\":\"native\",\"ageSeconds\":125,\"resetsAt\":\"2026-11-16T12:00:00.000Z\"},\"listening\":true,\"headline\":{\"text\":\"Halfway.\",\"taskId\":\"task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"ageSeconds\":30},\"tasks\":[{\"taskId\":\"task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"assignmentId\":\"asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"preset\":\"worker\"}],\"attention\":[{\"id\":\"attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"kind\":\"escalation\"}]}"
   },
   {
     "name": "attention[].kind = \"task_done\"",
@@ -1268,6 +1339,7 @@
       "state": "running",
       "project": "bazhen",
       "cwd": "/work",
+      "remote": null,
       "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
       "signal": {
         "value": "limited",
@@ -1302,6 +1374,7 @@
       "state": "running",
       "project": "bazhen",
       "cwd": "/work",
+      "remote": null,
       "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
       "signal": {
         "value": "limited",
@@ -1329,7 +1402,7 @@
         }
       ]
     },
-    "text": "{\"id\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"name\":\"dev-27\",\"harness\":\"codex\",\"state\":\"running\",\"project\":\"bazhen\",\"cwd\":\"/work\",\"launchedBy\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d\",\"signal\":{\"value\":\"limited\",\"source\":\"native\",\"ageSeconds\":125,\"resetsAt\":\"2026-11-16T12:00:00.000Z\"},\"listening\":true,\"headline\":{\"text\":\"Halfway.\",\"taskId\":\"task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"ageSeconds\":30},\"tasks\":[{\"taskId\":\"task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"assignmentId\":\"asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"preset\":\"worker\"}],\"attention\":[{\"id\":\"attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"kind\":\"task_done\"}]}"
+    "text": "{\"id\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"name\":\"dev-27\",\"harness\":\"codex\",\"state\":\"running\",\"project\":\"bazhen\",\"cwd\":\"/work\",\"remote\":null,\"launchedBy\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d\",\"signal\":{\"value\":\"limited\",\"source\":\"native\",\"ageSeconds\":125,\"resetsAt\":\"2026-11-16T12:00:00.000Z\"},\"listening\":true,\"headline\":{\"text\":\"Halfway.\",\"taskId\":\"task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"ageSeconds\":30},\"tasks\":[{\"taskId\":\"task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"assignmentId\":\"asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"preset\":\"worker\"}],\"attention\":[{\"id\":\"attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"kind\":\"task_done\"}]}"
   },
   {
     "name": "attention[].kind = \"stuck_starting\"",
@@ -1340,6 +1413,7 @@
       "state": "running",
       "project": "bazhen",
       "cwd": "/work",
+      "remote": null,
       "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
       "signal": {
         "value": "limited",
@@ -1374,6 +1448,7 @@
       "state": "running",
       "project": "bazhen",
       "cwd": "/work",
+      "remote": null,
       "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
       "signal": {
         "value": "limited",
@@ -1401,7 +1476,7 @@
         }
       ]
     },
-    "text": "{\"id\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"name\":\"dev-27\",\"harness\":\"codex\",\"state\":\"running\",\"project\":\"bazhen\",\"cwd\":\"/work\",\"launchedBy\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d\",\"signal\":{\"value\":\"limited\",\"source\":\"native\",\"ageSeconds\":125,\"resetsAt\":\"2026-11-16T12:00:00.000Z\"},\"listening\":true,\"headline\":{\"text\":\"Halfway.\",\"taskId\":\"task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"ageSeconds\":30},\"tasks\":[{\"taskId\":\"task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"assignmentId\":\"asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"preset\":\"worker\"}],\"attention\":[{\"id\":\"attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"kind\":\"stuck_starting\"}]}"
+    "text": "{\"id\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"name\":\"dev-27\",\"harness\":\"codex\",\"state\":\"running\",\"project\":\"bazhen\",\"cwd\":\"/work\",\"remote\":null,\"launchedBy\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d\",\"signal\":{\"value\":\"limited\",\"source\":\"native\",\"ageSeconds\":125,\"resetsAt\":\"2026-11-16T12:00:00.000Z\"},\"listening\":true,\"headline\":{\"text\":\"Halfway.\",\"taskId\":\"task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"ageSeconds\":30},\"tasks\":[{\"taskId\":\"task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"assignmentId\":\"asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"preset\":\"worker\"}],\"attention\":[{\"id\":\"attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"kind\":\"stuck_starting\"}]}"
   },
   {
     "name": "example 1, with a field no version defines in each of its objects",
@@ -1412,6 +1487,7 @@
       "state": "running",
       "project": "bazhen",
       "cwd": "/work",
+      "remote": null,
       "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
       "signal": {
         "value": "limited",
@@ -1471,6 +1547,7 @@
       "state": "running",
       "project": "bazhen",
       "cwd": "/work",
+      "remote": null,
       "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
       "signal": {
         "value": "limited",
@@ -1498,7 +1575,7 @@
         }
       ]
     },
-    "text": "{\"id\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"name\":\"dev-27\",\"harness\":\"codex\",\"state\":\"running\",\"project\":\"bazhen\",\"cwd\":\"/work\",\"launchedBy\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d\",\"signal\":{\"value\":\"limited\",\"source\":\"native\",\"ageSeconds\":125,\"resetsAt\":\"2026-11-16T12:00:00.000Z\"},\"listening\":true,\"headline\":{\"text\":\"Halfway.\",\"taskId\":\"task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"ageSeconds\":30},\"tasks\":[{\"taskId\":\"task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"assignmentId\":\"asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"preset\":\"worker\"}],\"attention\":[{\"id\":\"attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"kind\":\"approval\"}]}"
+    "text": "{\"id\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"name\":\"dev-27\",\"harness\":\"codex\",\"state\":\"running\",\"project\":\"bazhen\",\"cwd\":\"/work\",\"remote\":null,\"launchedBy\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d\",\"signal\":{\"value\":\"limited\",\"source\":\"native\",\"ageSeconds\":125,\"resetsAt\":\"2026-11-16T12:00:00.000Z\"},\"listening\":true,\"headline\":{\"text\":\"Halfway.\",\"taskId\":\"task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"ageSeconds\":30},\"tasks\":[{\"taskId\":\"task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"assignmentId\":\"asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"preset\":\"worker\"}],\"attention\":[{\"id\":\"attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"kind\":\"approval\"}]}"
   },
   {
     "name": "example 2, with a field no version defines in each of its objects",
@@ -1509,6 +1586,7 @@
       "state": "starting",
       "project": "p",
       "cwd": "/w",
+      "remote": null,
       "launchedBy": null,
       "signal": null,
       "listening": false,
@@ -1528,6 +1606,7 @@
       "state": "starting",
       "project": "p",
       "cwd": "/w",
+      "remote": null,
       "launchedBy": null,
       "signal": null,
       "listening": false,
@@ -1535,7 +1614,7 @@
       "tasks": [],
       "attention": []
     },
-    "text": "{\"id\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"name\":\"\",\"harness\":\"claude-code\",\"state\":\"starting\",\"project\":\"p\",\"cwd\":\"/w\",\"launchedBy\":null,\"signal\":null,\"listening\":false,\"headline\":null,\"tasks\":[],\"attention\":[]}"
+    "text": "{\"id\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d\",\"name\":\"\",\"harness\":\"claude-code\",\"state\":\"starting\",\"project\":\"p\",\"cwd\":\"/w\",\"remote\":null,\"launchedBy\":null,\"signal\":null,\"listening\":false,\"headline\":null,\"tasks\":[],\"attention\":[]}"
   },
   {
     "name": "example 3, with a field no version defines in each of its objects",
@@ -1546,6 +1625,7 @@
       "state": "running",
       "project": "p",
       "cwd": "/w",
+      "remote": null,
       "launchedBy": null,
       "signal": {
         "value": "working",
@@ -1574,6 +1654,7 @@
       "state": "running",
       "project": "p",
       "cwd": "/w",
+      "remote": null,
       "launchedBy": null,
       "signal": {
         "value": "working",
@@ -1585,6 +1666,6 @@
       "tasks": [],
       "attention": []
     },
-    "text": "{\"id\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d\",\"name\":\"\",\"harness\":\"claude-code\",\"state\":\"running\",\"project\":\"p\",\"cwd\":\"/w\",\"launchedBy\":null,\"signal\":{\"value\":\"working\",\"source\":\"native\",\"ageSeconds\":4},\"listening\":false,\"headline\":null,\"tasks\":[],\"attention\":[]}"
+    "text": "{\"id\":\"agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d\",\"name\":\"\",\"harness\":\"claude-code\",\"state\":\"running\",\"project\":\"p\",\"cwd\":\"/w\",\"remote\":null,\"launchedBy\":null,\"signal\":{\"value\":\"working\",\"source\":\"native\",\"ageSeconds\":4},\"listening\":false,\"headline\":null,\"tasks\":[],\"attention\":[]}"
   }
 ]

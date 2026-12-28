@@ -101,6 +101,9 @@
           "project": {
             "type": "string"
           },
+          "remote": {
+            "type": "boolean"
+          },
           "shells": {
             "properties": {
               "busy": {
@@ -176,6 +179,7 @@
           "name",
           "project",
           "harness",
+          "remote",
           "state",
           "activity",
           "needsYou",

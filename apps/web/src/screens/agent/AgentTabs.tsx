@@ -5,6 +5,7 @@ import { Tabs } from "@bazhen/web-ui/Tabs.tsx";
 import { type ReactNode, use, useRef } from "react";
 import { DetailsTabContext } from "../../shell/DetailsButton.tsx";
 import { AgentLabel } from "../../subjects/agent-name.tsx";
+import { RemoteTag } from "../../subjects/RemoteTag.tsx";
 import { lampOf } from "../fleet/line.ts";
 import { inTabs, useShellClosing } from "../shells/closing.tsx";
 import { closes } from "../shells/shell-close.ts";
@@ -96,6 +97,7 @@ export function AgentTabs({
       <span className="tab-label">
         <AgentLabel label={agent.label} />
       </span>
+      {agent.remote && <RemoteTag />}
       {isAlone ? (
         <>
           <span className="visually-hidden">, </span>

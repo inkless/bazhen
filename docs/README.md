@@ -8,6 +8,7 @@ New here? Start with the [README](../README.md).
 - [The Notebook](notebook.md): read what agents write, and keep old versions of it
 - [Terminals](terminals.md): copy, paste pictures, sizes, history
 - [Claude Code, Codex and opencode](harnesses.md): what differs between them
+- [opencode on another computer](opencode-elsewhere.md): its sessions, as agents of yours
 - [The desktop app](desktop-app.md): a window of its own, and its keys
 
 **Making it yours**

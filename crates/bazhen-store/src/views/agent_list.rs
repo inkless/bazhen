@@ -38,7 +38,8 @@ const AGENTS: &str = "SELECT a.id, coalesce(a.name, ''), a.environment_id, a.har
           SELECT max(id) FROM events WHERE entity_type = 'agent' AND entity_id = a.id
             AND type IN ('agent.launched', 'agent.respawn_requested',
                          'agent.relaunch_requested'))) END,
-       a.launcher, coalesce(json_extract(a.usage, '$.model'), a.model), a.pinned
+       a.launcher, coalesce(json_extract(a.usage, '$.model'), a.model), a.pinned,
+       a.remote IS NOT NULL
      FROM agent_sessions a LEFT JOIN terminals t ON t.id = a.terminal_id
      LEFT JOIN activity_latest s ON s.agent_session_id = a.id
      LEFT JOIN agent_notes n ON n.event_id = (
@@ -177,6 +178,7 @@ impl Reads<'_> {
                     launcher: row.get(15)?,
                     model: row.get(16)?,
                     pinned: row.get(17)?,
+                    remote: row.get(18)?,
                 })
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -222,6 +224,7 @@ struct Columns {
     launcher: Option<String>,
     model: Option<String>,
     pinned: bool,
+    remote: bool,
 }
 
 impl Columns {
@@ -266,6 +269,7 @@ impl Columns {
                 name: self.name,
                 project,
                 harness,
+                remote: self.remote,
                 state,
                 activity: self.activity.map(word).transpose()?,
                 needs_you: self.needs_you,

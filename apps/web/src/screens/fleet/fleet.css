@@ -259,6 +259,12 @@
   white-space: pre;
 }
 
+/* With the word remote there isn't room for all: the preset stays, and the model goes whole. */
+.agent-line-foot:has(.remote-tag) .agent-line-sub,
+.agent-line-figures > .agent-line-part > span {
+  flex: none;
+}
+
 .agent-line-figures {
   display: flex;
   align-items: center;

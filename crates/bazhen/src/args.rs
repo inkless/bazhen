@@ -8,7 +8,7 @@ use clap::parser::ValueSource;
 use clap::{Arg, ArgAction, ArgMatches, Command};
 
 /// The options that take a value.
-const VALUED: [&str; 31] = [
+const VALUED: &[&str] = &[
     "title",
     "brief",
     "brief-file",
@@ -31,6 +31,7 @@ const VALUED: [&str; 31] = [
     "effort",
     "permission-mode",
     "session",
+    "search",
     "history",
     "detach-keys",
     "waits-on",
@@ -119,7 +120,7 @@ fn command() -> Command {
             Arg::new(name)
                 .long(name)
                 .num_args(1)
-                .action(if REPEATED.contains(&name) {
+                .action(if REPEATED.contains(name) {
                     ArgAction::Append
                 } else {
                     ArgAction::Set

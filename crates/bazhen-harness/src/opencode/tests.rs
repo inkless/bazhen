@@ -1,3 +1,5 @@
+mod remote;
+
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -54,6 +56,7 @@ fn asked() -> LaunchRequest {
         agent: None,
         launcher: None,
         folder: None,
+        remote: None,
     }
 }
 
@@ -284,6 +287,7 @@ fn read(event: &str, payload: &Value) -> Ingested {
             agent: Some(&agent),
             offered: &[],
             session: None,
+            elsewhere: false,
         },
     )
 }
@@ -352,6 +356,7 @@ fn says_what_the_agent_does_and_that_it_went_over_to_another_session() {
             agent: Some(&agent),
             offered: &[],
             session: Some(&bound),
+            elsewhere: false,
         };
         harness.ingest(report, &context)
     };
@@ -414,6 +419,63 @@ fn says_what_the_agent_does_and_that_it_went_over_to_another_session() {
         (waits.observed, waits.reply, waits.reply_gate),
         (Vec::new(), Reply::Hold(Held::Waiter), Gate::Owner)
     );
+}
+
+/// The daemon is given nothing to decide for one: what it asks is answered on its own screen, and
+/// while that can't be reached, what it asked may wait still.
+#[test]
+fn says_what_an_agent_elsewhere_asks_on_its_screen_and_hands_over_no_request() {
+    let agent = AgentId::parse(AGENT).unwrap();
+    let read = |event: &str, payload: &Value| {
+        let payload = payload.to_string();
+        let report = Report::Hook {
+            event,
+            payload: payload.as_bytes(),
+        };
+        let context = IngestContext {
+            agent: Some(&agent),
+            elsewhere: true,
+            ..IngestContext::default()
+        };
+        harness().ingest(report, &context)
+    };
+    let asks = |state: &Value| {
+        let facts = read("State", state).observed.into_iter();
+        let asks = facts.filter_map(|keyed| match keyed.fact {
+            Observed::AskedOnScreen(asked) => Some(asked),
+            _ => None,
+        });
+        let asks = asks.map(|asked| {
+            let asked = asked.into_iter();
+            asked
+                .map(|(key, summary)| (key.key, summary))
+                .collect::<Vec<_>>()
+        });
+        asks.collect::<Vec<_>>()
+    };
+    let state = |permissions: Value, forms: Value| json!({ "session_id": "ses_one", "active": ["ses_one"], "permissions": permissions, "forms": forms });
+    let of = |id: &str, summary: &str| (id.to_owned(), summary.to_owned());
+    assert_eq!(
+        asks(&state(json!(["per_a"]), json!(["frm_a"]))),
+        [[
+            of("per_a", "It asks for permission"),
+            of("frm_a", "It asks you a question")
+        ]]
+    );
+    assert_eq!(asks(&state(json!([]), json!([]))), [[]]);
+    let away = json!({ "session_id": "ses_one", "active": [], "permissions": [], "away": "gone" });
+    assert_eq!(asks(&away), Vec::<Vec<_>>::new());
+    let one = |kind: &str, custom: bool| field("Which?", kind, custom);
+    let forms = [
+        json!([one("string", true)]),
+        json!([one("string", false)]),
+        json!([one("multiselect", true)]),
+        json!([one("string", true), one("multiselect", false)]),
+    ];
+    let forms = forms.iter().map(form);
+    for request in forms.chain([permission("shell", &["ls"], None)]) {
+        assert_eq!(read("PermissionRequest", &request), Ingested::nothing());
+    }
 }
 
 #[test]
@@ -847,6 +909,16 @@ struct Answers {
 }
 
 impl RunPort for Answers {
+    fn run_fed<'a>(
+        &'a self,
+        argv: &'a [String],
+        _input: &'a str,
+        _keep: usize,
+        timeout: Duration,
+    ) -> BoxFuture<'a, Result<Output, RunError>> {
+        self.run(argv, timeout)
+    }
+
     fn run<'a>(
         &'a self,
         argv: &'a [String],

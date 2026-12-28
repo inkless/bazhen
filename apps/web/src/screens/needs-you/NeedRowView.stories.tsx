@@ -133,6 +133,7 @@ export const Approvals = () => (
         ...agentOf("docs", "docs"),
         summary: "Edit README.md",
         answersInTerminal: true,
+        agentPlace: "here",
       }),
       needRow("long", {
         actions: ["allow", "deny"],
@@ -535,6 +536,23 @@ export const Questions = () => (
         ...ASKED,
         ...agentOf("n".repeat(64), "lark"),
         summary: "May I delete the old build folder?",
+      }),
+    ]}
+  />
+);
+
+/** What an agent on another computer asks, which only its own screen can answer. */
+export const Remote = () => (
+  <Rows
+    rows={[
+      needRow("there", {
+        kind: "question",
+        label: "Question",
+        ...agentOf("lark-3", "lark"),
+        summary: "It asks for permission",
+        actions: [],
+        answersInTerminal: true,
+        agentPlace: "elsewhere",
       }),
     ]}
   />

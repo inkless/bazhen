@@ -27,5 +27,5 @@ export const agentOf = (
 export function endOf(id: string, known: Known): string | null {
   const state = agentOf(id, known)?.state;
   if (state === undefined || !ended(state)) return null;
-  return lampOf({ state, activity: null, needsYou: false, startPhase: null }).word;
+  return lampOf({ state, activity: null, needsYou: false, startPhase: null, remote: false }).word;
 }

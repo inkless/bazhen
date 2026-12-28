@@ -982,6 +982,33 @@ fn opens_two_at_once_whether_the_command_lets_them_join_or_refuses_the_second() 
     Ok(())
 }
 
+/// What is told of a picked session's folder is recorded, and a new session may be made in it.
+#[test]
+fn tells_the_folder_of_a_session_whole_or_as_no_path() -> Res<()> {
+    let (scene, server) = (Scene::new("folders")?, Server::start()?);
+    server.holds("ses_a", None);
+    scene.leads_to(&server, None)?;
+    let ask = Ask {
+        server: scene.server(),
+        search: None,
+        session: Some("ses_a".to_owned()),
+        models: false,
+        folder: None,
+    };
+    let long = format!("/work/{}", "a".repeat(400));
+    let told = |folder: &str| -> Res<String> {
+        let mut held = server.held();
+        held.sessions.get_mut("ses_a").ok_or("none")?["location"]["directory"] = json!(folder);
+        drop(held);
+        let session = look(&ask, &mut |_| {})?.session;
+        Ok(session.ok_or("no session")?.folder)
+    };
+    assert_eq!(told("/work/an app")?, "/work/an app");
+    assert_eq!(told(&long)?, long);
+    assert_eq!(told("/work/two\nlines")?, "…/work/two lines");
+    Ok(())
+}
+
 #[test]
 fn looks_once_at_the_sessions_repositories_and_models_and_tells_them_in_plain_lines() -> Res<()> {
     let (scene, server) = (Scene::new("look")?, Server::start()?);

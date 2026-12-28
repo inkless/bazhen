@@ -1,7 +1,9 @@
 //! What starting a harness's TUI takes and gives.
 
 use crate::{ChannelError, ChannelErrorKind};
-use bazhen_protocol::agents::{ExternalRefKind, HarnessId, PermissionMode};
+use bazhen_protocol::agents::{
+    ExternalRef, ExternalRefKind, HarnessId, PermissionMode, RemoteWork,
+};
 use bazhen_protocol::ids::AgentId;
 use bazhen_protocol::names::{Effort, ModelName};
 use bazhen_protocol::shells::TuiTheme;
@@ -40,11 +42,17 @@ pub struct LaunchRequest {
     pub launcher: Option<Launcher>,
     /// A folder beyond `cwd` whose files the agent may read, and write as its permissions let it.
     pub folder: Option<String>,
+    /// Where its work is, for one whose session is on a server elsewhere, which `launcher`'s command
+    /// finds; none, and the harness runs here.
+    pub remote: Option<RemoteWork>,
 }
 
-/// A command of the user's that ends as the harness, given the harness's arguments after its own.
+/// A command of the user's that ends as the harness, given the harness's arguments after its own;
+/// or, for a session on a server elsewhere, that says where that server is.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Launcher {
+    /// What `config.toml` calls it.
+    pub name: String,
     /// The program and its first arguments.
     pub command: Vec<String>,
     /// The folder holding what [`crate::Harness::launcher_files`] names.
@@ -73,6 +81,7 @@ impl std::fmt::Debug for LauncherFile {
 impl std::fmt::Debug for Launcher {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Launcher")
+            .field("name", &self.name)
             .field("command", &self.command.len())
             .field("files", &self.files)
             .finish()
@@ -96,6 +105,7 @@ impl std::fmt::Debug for LaunchRequest {
             .field("agent", &self.agent)
             .field("launcher", &self.launcher)
             .field("folder", &self.folder)
+            .field("remote", &self.remote)
             .finish()
     }
 }
@@ -105,6 +115,15 @@ impl std::fmt::Debug for LaunchRequest {
 pub struct SessionRef {
     pub kind: ExternalRefKind,
     pub id: String,
+}
+
+impl From<&ExternalRef> for SessionRef {
+    fn from(bound: &ExternalRef) -> Self {
+        Self {
+            kind: bound.kind,
+            id: bound.id.clone(),
+        }
+    }
 }
 
 /// The model a session is on, by the harness's name for it, and the effort it runs at, where the
@@ -262,6 +281,7 @@ mod tests {
     #[test]
     fn a_launcher_shows_how_many_words_its_command_has_but_never_one() {
         let launcher = Launcher {
+            name: "gateway".to_owned(),
             command: vec!["wrapper".to_owned(), "--key=s3cret".to_owned()],
             files: "/state/files".to_owned(),
         };

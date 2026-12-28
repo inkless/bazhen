@@ -26,6 +26,8 @@ export type CloseAgentProps = {
   unlisted: number;
   /** What refused closes found running that they didn't confirm, in any of its shells. */
   found: readonly BusyShell[];
+  /** Its session is on another computer, and stays there. */
+  isRemote: boolean;
   isDisabled: boolean;
   onClose: (request: CloseRequest) => void;
 };
@@ -40,6 +42,7 @@ export function CloseAgent({
   shells,
   unlisted,
   found,
+  isRemote,
   isDisabled,
   onClose,
 }: CloseAgentProps) {
@@ -93,7 +96,9 @@ export function CloseAgent({
           <p>
             {removing
               ? "Its terminal is already gone. This takes it off the fleet."
-              : "Its process and its terminal end, and messages still on their way to it are dropped."}
+              : isRemote
+                ? "Its terminal here ends. Its session stays on the other computer, and what it is doing there goes on."
+                : "Its process and its terminal end, and messages still on their way to it are dropped."}
           </p>
           {shells.length > 0 && (
             <fieldset className="agent-close-shells">

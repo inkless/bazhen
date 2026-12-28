@@ -156,6 +156,7 @@ fn fixture() -> Fixture {
             instructions: None,
             launcher: None,
             launcher_digest: None,
+            remote: None,
         }))
         .unwrap()
         .agent_id;

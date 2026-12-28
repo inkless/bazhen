@@ -87,6 +87,7 @@ pub(crate) fn agent(id: &str, name: &str, over: Value) -> Value {
             "compactWindowTokens": null,
             "permissionMode": null,
             "promptChanged": false,
+            "remote": null,
             "labels": {},
             "startRequestedAt": null,
             "starting": null,

@@ -1,5 +1,5 @@
 //! `recent_folders`: the folders the human last started an agent or opened a shell in, the latest
-//! first, each once.
+//! first, each once. An agent on another computer started in none of this one's.
 
 use bazhen_protocol::views::{
     RECENT_FOLDER_MAX_BYTES, RecentFolder, RecentFoldersArgs, RecentFoldersFields,
@@ -17,7 +17,7 @@ use crate::events::{Reads, unsigned};
 const USED: &str = "
     WITH started AS (
       SELECT cwd, coalesce(last_started_event_id, created_event_id) AS event_id
-        FROM agent_sessions WHERE launched_by IS NULL
+        FROM agent_sessions WHERE launched_by IS NULL AND remote IS NULL
       UNION ALL
       SELECT cwd, created_event_id FROM terminals
         WHERE kind = 'shell' AND linked_agent_id IS NULL AND cwd IS NOT NULL

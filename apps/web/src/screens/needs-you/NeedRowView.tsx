@@ -41,6 +41,7 @@ import {
 } from "../../subjects/needs-you.ts";
 import { refusalOf } from "../../subjects/refusal.ts";
 import type { HeldTask } from "../../subjects/fleet.ts";
+import { RemoteTag } from "../../subjects/RemoteTag.tsx";
 import { AgentLabel, saidAgent } from "../../subjects/agent-name.tsx";
 import { taskName } from "../../subjects/tasks.ts";
 import { typesText } from "../../shell/keys/match.ts";
@@ -768,6 +769,7 @@ export const NeedRowView = memo(function NeedRowView({
             {dotted(where)}
           </span>
         )}
+        {row.agentPlace === "elsewhere" && <RemoteTag />}
         <span className="need-waited">{waited(row.openedAt, now)}</span>
       </p>
       {!several && <Said row={row} />}

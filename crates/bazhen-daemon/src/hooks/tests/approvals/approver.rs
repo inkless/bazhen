@@ -362,6 +362,27 @@ fn starts_the_humans_time_as_the_item_opens_and_not_as_the_approver_is_asked() {
 }
 
 #[test]
+fn leaves_what_only_the_screen_can_answer_to_it_whatever_answers_other_requests() {
+    let mut f = fixture();
+    f.deny_after(1);
+    let refused = runtime().block_on(async {
+        f.answers(&f.waits(&prints("no\nx"))).await;
+        f.go();
+        f.asks_on_screen(&["a"]).await;
+        let [id] = open_items(&f).try_into().expect("one is open");
+        super::unanswered::passed(&f, Duration::from_mins(2)).await;
+        let picked = json!({ "idempotencyKey": "p", "body": "A", "answers": [{ "picks": ["A"] }] });
+        [
+            told(&f, &id, "w", "in words").await.0,
+            replied(&f, &id, &picked).await.0,
+        ]
+    });
+    assert_eq!(refused, [409, 409]);
+    assert_eq!((open_items(&f).len(), reasons(&f)), (1, Vec::new()));
+    assert!(!f.file("asked").exists(), "the approver was asked");
+}
+
+#[test]
 fn gives_claude_code_what_the_request_asks_and_who_asks_it() {
     let mut f = fixture();
     let given = runtime().block_on(async {

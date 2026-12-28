@@ -68,6 +68,7 @@ mod tests {
     #[test]
     fn asks_through_the_launcher_s_command_where_one_is_named() {
         let launcher = Launcher {
+            name: "gateway".to_owned(),
             command: vec!["my-wrapper".to_owned(), "claude".to_owned()],
             files: String::new(),
         };

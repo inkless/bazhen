@@ -11,6 +11,7 @@ const renaming = (over: Partial<RenameAgentProps> = {}): Parameters<typeof Renam
   name: "lark-3",
   called: "@lark-3",
   harness: "claude-code",
+  isRemote: false,
   onRename: () => Promise.resolve(null),
   pinned: undefined,
   onPin: () => undefined,

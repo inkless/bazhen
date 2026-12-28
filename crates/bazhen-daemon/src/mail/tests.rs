@@ -387,6 +387,36 @@ fn refuses_mail_for_an_agent_gone_or_whose_harness_takes_none_for_it_with_its_re
     );
 }
 
+/// Its launch says so before it has a session, so what is sent while it starts isn't held for it.
+#[test]
+fn refuses_mail_for_an_agent_on_another_computer_running_or_still_starting() {
+    for state in ["starting", "running"] {
+        let f = fixture(pull());
+        f.set_state(&f.to.clone(), state);
+        let agent = f.to.as_str().to_owned();
+        f.runtime
+            .block_on(f.shared.store.run(move |store| {
+                store.write(|w| {
+                    let sql =
+                        r#"UPDATE agent_sessions SET remote = '{"folder":"/w"}' WHERE id = ?"#;
+                    w.connection().execute(sql, [agent])?;
+                    Ok::<_, AppendError>(())
+                })
+            }))
+            .unwrap()
+            .unwrap();
+        let refused = [None, Some(&f.peer)].map(|by| f.send(by, &f.to, "k", "hi"));
+        let words = format!(
+            "agent {} works on another computer, where it takes no messages or tasks from Bazhen \
+             yet: write to it on its own screen",
+            f.to
+        );
+        let refusal = (409, json!({ "error": "conflict", "message": words }));
+        assert_eq!(refused, [refusal.clone(), refusal], "{state}");
+        assert_eq!(f.mail(), []);
+    }
+}
+
 pub(crate) fn push(answers: impl IntoIterator<Item = Pushed>) -> StubHarness {
     StubHarness::new(taking(Delivery::Push)).pushing(answers)
 }

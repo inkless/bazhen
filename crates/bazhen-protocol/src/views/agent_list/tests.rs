@@ -20,6 +20,7 @@ fn shows_of_an_agents_body_its_ids_states_and_counts_never_what_was_written() {
                 "name": "s3cret",
                 "project": "s3cret",
                 "harness": "claude-code",
+                "remote": false,
                 "state": "running",
                 "activity": "working",
                 "needsYou": true,

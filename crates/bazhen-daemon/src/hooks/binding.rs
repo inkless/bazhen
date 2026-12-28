@@ -159,6 +159,7 @@ pub(super) mod tests {
             transcript: None,
             terminal_state: terminal.map(str::to_owned),
             locator: None,
+            elsewhere: false,
         }
     }
 

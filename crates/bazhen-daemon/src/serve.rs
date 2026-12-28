@@ -2283,6 +2283,7 @@ mod tests {
                     "harness": "claude-code",
                     "command": ["bazhen", "claude"],
                     "models": [],
+                    "remote": false,
                     "started": "no",
                     "digest": crate::agents::tests::gateway_digest(&["bazhen", "claude"]),
                     "problem": problem,

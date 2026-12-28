@@ -134,6 +134,22 @@ export const OnAPhone = () => (
   />
 );
 
+const THERE = wireCard({
+  harness: "opencode",
+  launcher: "devbox",
+  model: "some-provider/some-model",
+  remote: { folder: "/workspace/app" },
+  canOpenShell: false,
+});
+
+/** On another computer: with no changes and no shells. */
+export const Remote = () => <Shown serve={() => ({ body: agentBody({ card: THERE }) })} />;
+
+/** The same in a compact window. */
+export const RemoteOnAPhone = () => (
+  <Shown serve={() => ({ body: agentBody({ card: THERE }) })} size="compact" />
+);
+
 const OWN = [
   fileAt("plan.md", { modifiedAt: ago(5_400) }),
   fileAt("handoff.md", { bytes: 3_080, modifiedAt: ago(660) }),

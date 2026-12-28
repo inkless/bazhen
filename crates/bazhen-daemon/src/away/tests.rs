@@ -645,6 +645,24 @@ fn a_message_to_an_agent_that_closed_is_refused_as_one_that_closed() {
     assert!(note.ends_with(&format!("{to} on mac is closed.")), "{note}");
 }
 
+#[test]
+fn a_message_to_an_agent_at_work_on_a_third_computer_is_refused_and_the_next_one_arrives() {
+    let p = pair();
+    let to = p.mac.to.clone();
+    let remote = r#"UPDATE agent_sessions SET remote = '{"folder":"/w"}' WHERE id = "#;
+    sql(&p.mac, &format!("{remote}'{to}'"));
+    let id = p.sent(to.as_str(), "hello");
+    let next = p.sent("mac-peer", "after");
+    p.until_state(&next, AwayState::Arrived);
+    assert_eq!(sent_state(&p.pc, &id), AwayState::Refused);
+    let [note] = words(&p.pc, &p.pc.peer).try_into().unwrap();
+    assert!(
+        note.ends_with(&format!("{to} on mac takes no messages.")),
+        "{note}"
+    );
+    assert_eq!(words(&p.mac, &to), [""; 0]);
+}
+
 /// The other end of a line to one daemon, its lines said and heard by hand.
 struct ByHand {
     says: mpsc::UnboundedSender<String>,

@@ -12,7 +12,7 @@ const JUST_SHORT: Duration = Duration::from_secs(30 * 60 - 1);
 /// Moves the clock on by `time`, then has the store's writer do what that began. The clock is paused
 /// for the move alone: paused, it would jump to the next deadline each time only the writer has
 /// work.
-async fn passed(f: &Fixture, time: Duration) {
+pub(super) async fn passed(f: &Fixture, time: Duration) {
     tokio::time::pause();
     tokio::time::advance(time).await;
     tokio::time::resume();

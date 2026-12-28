@@ -1,5 +1,6 @@
 import { AgentName, type HarnessId } from "@bazhen/protocol/web";
 import { Button } from "@bazhen/web-ui/Button.tsx";
+import { RemoteTag } from "../../subjects/RemoteTag.tsx";
 import { AgentLabel } from "../../subjects/agent-name.tsx";
 import { type Checked, Rename, RenameForm, type RenameProps } from "../rename/Rename.tsx";
 
@@ -28,13 +29,14 @@ const formOf = ({ name, harness, onRename }: RenameAgentProps) => ({
 
 export type PinProps = { pinned: boolean | undefined; onPin: (pinned: boolean) => void };
 
-/** What an agent is called, its Rename, and its Pin or Unpin. */
+/** What an agent is called, whether it works on another computer, its Rename, and its Pin or Unpin. */
 export function RenameAgent({
   called,
   pinned,
   onPin,
+  isRemote,
   ...props
-}: RenameAgentProps & PinProps & { called: string }) {
+}: RenameAgentProps & PinProps & { called: string; isRemote: boolean }) {
   const pin = pinned !== undefined && (
     <Button size="sm" onPress={() => onPin(!pinned)}>
       {pinned ? "Unpin" : "Pin"}
@@ -45,6 +47,7 @@ export function RenameAgent({
       <span className="agent-name-shown">
         <AgentLabel label={called} />
       </span>
+      {isRemote && <RemoteTag />}
     </Rename>
   );
 }

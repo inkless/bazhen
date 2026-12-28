@@ -217,9 +217,15 @@ function SizedRoom({ agent, size, now }: AgentRoomProps) {
   });
   const room = use(RoomContext);
   const { hasHeight = false, only = null } = fit ?? {};
-  const inRight = usePanel("changes", room, { hasHeight });
+  // One on another computer has neither here: its folder isn't this computer's.
+  const isRemote = card.remote !== null;
+  const inRight = usePanel("changes", room, { hasHeight, isOff: isRemote });
   const { hasRoom, uncover } = inRight;
-  const dock = usePanel("shells", room, { hasHeight, isUsual: size !== "medium" });
+  const dock = usePanel("shells", room, {
+    hasHeight,
+    isUsual: size !== "medium",
+    isOff: isRemote,
+  });
   const changes = useChanges(card.id, agent.live?.activity?.value === "working", inRight.isShown);
   const panel = useRef<HTMLElement>(null);
   const reveal = () => {
@@ -294,8 +300,8 @@ function SizedRoom({ agent, size, now }: AgentRoomProps) {
   useAppKey("shell.previous", tabs.length > 1 ? step(-1) : undefined);
   useAppKey("shell.next", tabs.length > 1 ? step(1) : undefined);
   useAppKey("shell.new", onNew);
-  useAppKey("dock.toggle", compact ? undefined : () => toggle(false));
-  useAppKey("changes.toggle", toggleChanges);
+  useAppKey("dock.toggle", compact || isRemote ? undefined : () => toggle(false));
+  useAppKey("changes.toggle", isRemote ? undefined : toggleChanges);
 
   const projectNameOf = useProjectName();
   const summary = summaryOf(agent, projectNameOf(agent.card.project));
@@ -346,12 +352,16 @@ function SizedRoom({ agent, size, now }: AgentRoomProps) {
       onClose={onClose}
       onLeave={(id) => focusNext(element.current, id)}
       terminal={<AgentWell {...well} />}
-      changes={{
-        label: changesLabel(changes.data),
-        isPicked: inRight.isShown,
-        onPick: inRight.open,
-        panel: changesPanel,
-      }}
+      changes={
+        isRemote
+          ? undefined
+          : {
+              label: changesLabel(changes.data),
+              isPicked: inRight.isShown,
+              onPick: inRight.open,
+              panel: changesPanel,
+            }
+      }
     />
   );
   const inDock = () => (
@@ -388,18 +398,22 @@ function SizedRoom({ agent, size, now }: AgentRoomProps) {
         drivenRef={setDrivenAt}
         action={
           <>
-            <ChangesButton
-              data={changes.data}
-              isShown={inRight.isSeen}
-              onToggle={toggleChanges}
-              ref={changesButton}
-            />
-            <ShellsButton
-              count={count}
-              shown={dock.isSeen}
-              onToggle={() => toggle(true)}
-              ref={shellsButton}
-            />
+            {!isRemote && (
+              <>
+                <ChangesButton
+                  data={changes.data}
+                  isShown={inRight.isSeen}
+                  onToggle={toggleChanges}
+                  ref={changesButton}
+                />
+                <ShellsButton
+                  count={count}
+                  shown={dock.isSeen}
+                  onToggle={() => toggle(true)}
+                  ref={shellsButton}
+                />
+              </>
+            )}
             <DetailsButton />
           </>
         }

@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use bazhen_core::text::hidden;
-use bazhen_harness::takes_launcher;
+use bazhen_harness::{ELSEWHERE, takes_launcher};
 use bazhen_protocol::agents::HarnessId;
 use bazhen_protocol::names::{LAUNCHER_NAME_RULE, LauncherName, MODEL_NAME_RULE, ModelName};
 use toml::de::DeValue;
@@ -20,6 +20,7 @@ const WORD_MAX: usize = 1024;
 const MODELS_MAX: usize = 32;
 
 const KEYS: [&str; 3] = ["tool", "command", "models"];
+const REMOTE_KEYS: [&str; 4] = ["tool", "server", "remote", "model"];
 
 /// What `[launchers]` says: each entry, or why it can't be used, by name.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -29,14 +30,19 @@ pub struct NamedLaunchers {
     pub problem: Option<String>,
 }
 
-/// A harness, and the command run in place of its own.
+/// A harness, and the command run in place of its own; or the one that finds the harness's server on
+/// another computer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NamedLauncher {
     pub tool: HarnessId,
     /// The program, by its name or absolute path, then its arguments. No shell reads them.
     pub command: Vec<String>,
-    /// The models offered for it, in the file's order.
+    /// The models offered for it, in the file's order. For a server elsewhere at most one, that of
+    /// its new sessions.
     pub models: Vec<ModelName>,
+    /// Whether its agents work on another computer: `command` then starts none, and says where
+    /// their server is.
+    pub remote: bool,
 }
 
 /// `[launchers]`, whatever it holds.
@@ -84,29 +90,72 @@ fn launcher(name: &str, entry: &DeValue<'_>) -> Result<NamedLauncher, String> {
     let DeValue::Table(entry) = entry else {
         return Err("it is a table, with tool, command and models".to_owned());
     };
-    if entry
-        .keys()
-        .any(|key| !KEYS.contains(&key.get_ref().as_ref()))
-    {
-        return Err("it takes tool, command and models alone".to_owned());
-    }
     let get = |key: &str| entry.get(key).map(toml::Spanned::get_ref);
     let tool = match get("tool") {
-        Some(DeValue::String(tool)) => HarnessId::parse(tool).filter(|tool| takes_launcher(*tool)),
+        Some(DeValue::String(tool)) => HarnessId::parse(tool).filter(|tool| may_name(*tool)),
         _ => None,
     }
     .ok_or_else(|| {
         let tools: Vec<_> = HarnessId::ALL
             .iter()
-            .filter(|tool| takes_launcher(**tool))
+            .filter(|tool| may_name(**tool))
             .map(|h| format!("\"{}\"", h.as_str()))
             .collect();
         format!("its tool is one of {}", tools.join(", "))
     })?;
+    let only = |keys: &[&str]| {
+        entry
+            .keys()
+            .all(|key| keys.contains(&key.get_ref().as_ref()))
+    };
+    if tool == ELSEWHERE {
+        if !only(&REMOTE_KEYS) {
+            return Err(format!(
+                "for {} it takes tool, server, remote and model alone",
+                tool.as_str()
+            ));
+        }
+        if !matches!(get("remote"), Some(DeValue::Boolean(true))) {
+            return Err(format!(
+                "for {} it needs remote = true: its server is another computer's",
+                tool.as_str()
+            ));
+        }
+        return Ok(NamedLauncher {
+            tool,
+            command: command("server", get("server"))?,
+            models: get("model").map(model).transpose()?.into_iter().collect(),
+            remote: true,
+        });
+    }
+    if !only(&KEYS) {
+        return Err("it takes tool, command and models alone".to_owned());
+    }
     Ok(NamedLauncher {
         tool,
-        command: command(get("command"))?,
+        command: command("command", get("command"))?,
         models: get("models").map_or_else(|| Ok(Vec::new()), models)?,
+        remote: false,
+    })
+}
+
+/// Whether an entry may name `tool`: opencode only where its server is another computer's.
+fn may_name(tool: HarnessId) -> bool {
+    takes_launcher(tool) || tool == ELSEWHERE
+}
+
+/// The model of an opencode's new sessions, which names its provider too.
+fn model(value: &DeValue<'_>) -> Result<ModelName, String> {
+    let named = match value {
+        DeValue::String(name) => ModelName::parse(name),
+        _ => None,
+    };
+    let whole = |name: &ModelName| {
+        let parts = name.as_str().split_once('/');
+        parts.is_some_and(|(provider, model)| !provider.is_empty() && !model.is_empty())
+    };
+    named.filter(whole).ok_or_else(|| {
+        "its model is named with its provider, such as \"provider/model\"".to_owned()
     })
 }
 
@@ -123,33 +172,32 @@ fn texts<'a>(value: &'a DeValue<'_>) -> Option<Vec<&'a str>> {
         .collect()
 }
 
-fn command(value: Option<&DeValue<'_>>) -> Result<Vec<String>, String> {
+/// The words of the command under `key`.
+fn command(key: &str, value: Option<&DeValue<'_>>) -> Result<Vec<String>, String> {
     let words = value
         .and_then(texts)
         .filter(|words| (1..=WORDS_MAX).contains(&words.len()))
         .ok_or_else(|| {
-            format!(
-                "its command is a list of 1 to {WORDS_MAX} words, such as [\"wrapper\", \"run\"]"
-            )
+            format!("its {key} is a list of 1 to {WORDS_MAX} words, such as [\"wrapper\", \"run\"]")
         })?;
     if words
         .iter()
         .any(|word| word.is_empty() || word.len() > WORD_MAX)
     {
-        return Err(format!("each word of its command is 1 to {WORD_MAX} bytes"));
+        return Err(format!("each word of its {key} is 1 to {WORD_MAX} bytes"));
     }
     if let Some(c) = words
         .iter()
         .flat_map(|word| word.chars())
         .find(|c| hidden(*c))
     {
-        return Err(format!("a word of its command {}", holds_hidden(c)));
+        return Err(format!("a word of its {key} {}", holds_hidden(c)));
     }
     let program = words.first().copied().unwrap_or_default();
     if program.starts_with(['-', '~']) || (program.contains('/') && !program.starts_with('/')) {
-        return Err(
-            "its command starts with a program's name, or its whole path from /".to_owned(),
-        );
+        return Err(format!(
+            "its {key} starts with a program's name, or its whole path from /"
+        ));
     }
     Ok(words.into_iter().map(str::to_owned).collect())
 }
@@ -203,6 +251,7 @@ mod tests {
                 .iter()
                 .map(|m| ModelName::parse(m).unwrap())
                 .collect(),
+            remote: false,
         }
     }
 
@@ -234,12 +283,11 @@ mod tests {
         let word = "each word of its command is 1 to 1024 bytes";
         let shown = "a word of its command holds a character that doesn't show: U+";
         let program = "its command starts with a program's name, or its whole path from /";
-        let tools = "its tool is one of \"claude-code\", \"codex\"";
+        let tools = "its tool is one of \"claude-code\", \"codex\", \"opencode\"";
         let long = format!("{tool}\ncommand = [\"{}\"]", "x".repeat(1025));
         let many = format!("{tool}\ncommand = [{}]", "\"x\",".repeat(33));
-        let cases: [(&str, &str); 17] = [
+        let cases: [(&str, &str); 16] = [
             (COMMAND, tools),
-            (&format!("tool = \"opencode\"\n{COMMAND}"), tools),
             (&format!("tool = \"vim\"\n{COMMAND}"), tools),
             (&format!("tool = 3\n{COMMAND}"), tools),
             (tool, words),
@@ -272,6 +320,64 @@ mod tests {
                 "{body}"
             );
         }
+    }
+
+    #[test]
+    fn reads_what_finds_an_opencode_elsewhere_and_the_model_of_its_new_sessions() {
+        let elsewhere = |models: &[&str]| NamedLauncher {
+            tool: HarnessId::Opencode,
+            command: vec!["devbox".to_owned(), "connect".to_owned()],
+            remote: true,
+            ..wrapped(models)
+        };
+        let body = "tool = \"opencode\"\nserver = [\"devbox\", \"connect\"]\nremote = true";
+        assert_eq!(
+            read(&one(body)),
+            Ok(with(&[("mine", Ok(elsewhere(&[])))], None))
+        );
+        assert_eq!(
+            read(&one(&format!("{body}\nmodel = \"maker/big\""))),
+            Ok(with(&[("mine", Ok(elsewhere(&["maker/big"])))], None))
+        );
+    }
+
+    #[test]
+    fn keeps_an_opencode_it_cant_use_with_why() {
+        let server = "server = [\"devbox\"]";
+        let keys = "for opencode it takes tool, server, remote and model alone";
+        let remote = "for opencode it needs remote = true: its server is another computer's";
+        let model = "its model is named with its provider, such as \"provider/model\"";
+        let words = "its server is a list of 1 to 32 words, such as [\"wrapper\", \"run\"]";
+        for (body, why) in [
+            (format!("{COMMAND}\nremote = true"), keys),
+            (format!("{server}\nremote = true\nmodels = [\"a/b\"]"), keys),
+            (server.to_owned(), remote),
+            (format!("{server}\nremote = false"), remote),
+            (format!("{server}\nremote = \"true\""), remote),
+            ("remote = true".to_owned(), words),
+            ("server = \"devbox\"\nremote = true".to_owned(), words),
+            (
+                "server = [\"~/devbox\"]\nremote = true".to_owned(),
+                "its server starts with a program's name, or its whole path from /",
+            ),
+            (format!("{server}\nremote = true\nmodel = \"big\""), model),
+            (format!("{server}\nremote = true\nmodel = \"/big\""), model),
+            (format!("{server}\nremote = true\nmodel = [\"a/b\"]"), model),
+        ] {
+            assert_eq!(
+                read(&one(&format!("tool = \"opencode\"\n{body}"))),
+                Ok(with(&[("mine", Err(why))], None)),
+                "{body}"
+            );
+        }
+        // What an opencode elsewhere is found by is nothing to another tool.
+        assert_eq!(
+            read(&one(&format!("tool = \"codex\"\n{COMMAND}\nremote = true"))),
+            Ok(with(
+                &[("mine", Err("it takes tool, command and models alone"))],
+                None
+            ))
+        );
     }
 
     #[test]

@@ -28,6 +28,24 @@ impl Fixture {
         });
     }
 
+    /// Has the agent's screen wait for an answer to the requests `ids`, and to no other.
+    async fn asks_on_screen(&self, ids: &[&str]) {
+        let all = ids.iter().map(|id| {
+            let key = ToolKey {
+                key: (*id).to_owned(),
+                caller: None,
+                prompt_id: None,
+            };
+            (key, format!("asks {id}"))
+        });
+        let fact = Observed::AskedOnScreen(all.collect());
+        let of = (&fact, Some("session-1"), None);
+        let mut held = None;
+        let hooks = &self.shared.hooks;
+        let applied = hooks.requests(&self.shared, &self.agent, of, &mut held);
+        applied.await.unwrap();
+    }
+
     /// Sets the agent's state as its row records it, as a close would, from a test's runtime.
     async fn set_state_now(&self, state: &'static str) {
         let agent = self.agent.clone();
@@ -41,6 +59,38 @@ impl Fixture {
         .await
         .unwrap();
     }
+}
+
+/// What an agent on another computer asks is answered there, so each stays open for as long as its
+/// screen asks it, and no longer.
+#[test]
+fn opens_what_only_the_screen_can_answer_once_and_closes_it_when_that_asks_no_more() {
+    let f = fixture();
+    let asked = |ids: &[&str]| {
+        runtime().block_on(f.asks_on_screen(ids));
+        let reader = f.shared.store.reader().unwrap();
+        let open = reader.reads().open_attention(f.agent.as_str()).unwrap();
+        let open = open.into_iter().map(|item| {
+            let answerable = f.shared.hooks.approvals.held(&item.id);
+            (item.kind, answerable)
+        });
+        open.collect::<Vec<_>>()
+    };
+    let one = || (AttentionKind::Question, false);
+    assert_eq!(asked(&["a"]), [one()]);
+    assert_eq!(asked(&["a", "b"]), [one(), one()]);
+    assert_eq!(asked(&["b"]), [one()]);
+    assert_eq!(asked(&[]), []);
+    let opened = f.of("attention.opened");
+    let summaries: Vec<_> = opened.iter().map(|item| &item["summary"]).collect();
+    assert_eq!(summaries, ["asks a", "asks b"]);
+    let why = f.of("attention.closed");
+    assert_eq!(
+        why.iter()
+            .map(|closed| &closed["reason"])
+            .collect::<Vec<_>>(),
+        ["answered_in_tui", "answered_in_tui"]
+    );
 }
 
 /// Polls until `done`, or for as long as the deadline on the wall clock allows: a paused clock

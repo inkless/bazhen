@@ -161,6 +161,11 @@
   letter-spacing: var(--typography-body-sm-letter-spacing);
 }
 
+/* The ground of the picked tab is too near the muted colour to read it on. */
+[data-terminal] .tab[data-selected] .agent-tabs-word {
+  color: var(--color-terminal-text);
+}
+
 /* A compact window has height for one line over a terminal, and the agent's tab has its lamp and
    name. The head is still read out, as `.visually-hidden` is, for the page's heading. */
 @media (width < 600px), (height < 500px) {

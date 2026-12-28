@@ -1094,6 +1094,7 @@ fn retitled(codex: &Codex, title: &str) {
         &IngestContext {
             agent: Some(&agent()),
             session: Some(&own),
+            elsewhere: false,
             ..IngestContext::default()
         },
     );

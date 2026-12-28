@@ -121,6 +121,9 @@ the file. An agent that starts others gets the plain harness unless it names the
 A Claude Code agent started through a launcher doesn't report its cost or how full its memory is, and
 isn't given Bazhen's light or dark theme.
 
+With `tool = "opencode"`, a launcher leads to an opencode server on another computer instead, and has
+settings of its own: see [opencode on another computer](opencode-elsewhere.md).
+
 ### For Codex
 
 With `tool = "codex"`, your command starts only Codex's server, which holds the sign-in and talks to the

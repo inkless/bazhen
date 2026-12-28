@@ -1268,7 +1268,10 @@ impl Undelivered {
     /// layer that tells agents what it did passes over: what it did happened all the same.
     #[must_use]
     pub const fn to_no_one(&self) -> bool {
-        matches!(self.0, Sending::NoAgent(_) | Sending::Gone { .. })
+        matches!(
+            self.0,
+            Sending::NoAgent(_) | Sending::Gone { .. } | Sending::Remote(_)
+        )
     }
 
     /// Refuses mail `body` past the mailbox's limit, as a verb checks what it will tell before it
@@ -1455,6 +1458,7 @@ impl Handle {
             instructions: None,
             launcher: launch.launcher,
             launcher_digest: launch.launcher_digest,
+            remote: None,
         };
         let (owner, layer) = (self.owner, self.layer);
         let given = Given {

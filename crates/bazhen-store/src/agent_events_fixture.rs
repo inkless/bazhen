@@ -85,6 +85,7 @@ const COLUMNS_SINCE: &[(&str, &str)] = &[
     ("terminals", "rows"),
     ("agent_sessions", "launcher"),
     ("agent_sessions", "launcher_digest"),
+    ("agent_sessions", "remote"),
 ];
 const AGENT_FIELDS_SINCE: &[&str] = &[
     "labels",
@@ -94,6 +95,7 @@ const AGENT_FIELDS_SINCE: &[&str] = &[
     "effort",
     "compactWindowTokens",
     "permissionMode",
+    "remote",
     "starting",
 ];
 const ATTENTION_FIELDS_SINCE: &[&str] = &["detail"];

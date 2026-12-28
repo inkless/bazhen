@@ -57,6 +57,13 @@ describe("AgentLine", () => {
     expect(markup).toContain(`<span hidden="" id="${context}">Context 41% used</span>`);
   });
 
+  it("says that it works on another computer after its role, and in its description", () => {
+    const markup = draw(fleetLine("lark-3", { remote: true }));
+    const [, remote] = String(attribute(markup, "aria-describedby")).split(" ");
+    expect(markup).toContain(`<span class="remote-tag" id="${remote}">remote</span>`);
+    expect(draw(fleetLine("lark-3"))).not.toContain("remote");
+  });
+
   it("draws a pin, which its description says first, while it is pinned", () => {
     const markup = draw(fleetLine("lark-3", { pinned: true }));
     const [pin] = String(attribute(markup, "aria-describedby")).split(" ");

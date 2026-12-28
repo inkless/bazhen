@@ -2607,6 +2607,7 @@
             "harness": "claude-code",
             "command": ["wrapper", "claude"],
             "models": ["big[1m]"],
+            "remote": false,
             "started": "yes",
             "digest": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
             "problem": null

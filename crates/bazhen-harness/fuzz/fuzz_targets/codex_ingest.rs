@@ -37,6 +37,7 @@ fuzz_target!(|input: (u8, &str, &[u8], &str)| {
         agent: (kind & 4 == 0).then_some(&agent),
         offered: &[],
         session: None,
+        elsewhere: false,
     };
     let report = match kind % 4 {
         0 => Report::Notification { method, params },

@@ -8,7 +8,7 @@ use bazhen_core::agent::offered_commands;
 use bazhen_core::server::ServerId;
 use bazhen_protocol::agents::{
     Activity, ActivityValue, Agent, AgentState, ExitStatus, ExternalRef, HarnessId, Headline,
-    StartDetail, Usage,
+    RemoteWork, StartDetail, Usage,
 };
 use bazhen_protocol::ids::{AgentId, AttentionId};
 use bazhen_protocol::mail::{Attention, AttentionAction, AttentionKind, AttentionState};
@@ -102,6 +102,7 @@ struct AgentRow {
     compact_window: Option<u32>,
     permission_mode: Option<String>,
     launcher: Option<String>,
+    remote: Option<String>,
     terminal_id: Option<String>,
     generation: Option<u64>,
     external_ref: Option<String>,
@@ -129,7 +130,7 @@ pub(crate) const AGENT_ROWS: &str =
                 AND type IN ('agent.launched', 'agent.respawn_requested',
                              'agent.relaunch_requested'))) END,
            (SELECT ts FROM events WHERE id = a.last_started_event_id), a.model,
-           a.permission_mode, a.launcher, a.compact_window, a.effort
+           a.permission_mode, a.launcher, a.compact_window, a.effort, a.remote
          FROM agent_sessions a LEFT JOIN terminals t ON t.id = a.terminal_id
          LEFT JOIN activity_latest s ON s.agent_session_id = a.id
          LEFT JOIN agent_notes n ON n.event_id = (
@@ -210,6 +211,7 @@ fn agents_where(
                 launcher: row.get(26)?,
                 compact_window: row.get(27)?,
                 effort: row.get(28)?,
+                remote: row.get(29)?,
             })
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -279,12 +281,17 @@ fn agent(
     };
     let id: AgentId = word(row.id)?;
     let listening = state == AgentState::Running
+        && row.remote.is_none()
         && agents.listening(&Listener {
             id: &id,
             harness,
             activity: activity.as_ref().map(|a| a.value),
             bound: external_ref.is_some(),
         });
+    let remote: Option<RemoteWork> = json(row.remote.as_deref())?;
+    let elsewhere = remote.is_some();
+    // One elsewhere that has made no session starts again as it first did.
+    let resumes = || (elsewhere && external_ref.is_none()) || agents.resumes(&evidence);
     let headline = row
         .note
         .map(|(text, task, at)| {
@@ -314,14 +321,13 @@ fn agent(
         activity,
         usage,
         attach_command,
-        commands: offered_commands(state, terminal_state, generation, || {
-            agents.resumes(&evidence)
-        }),
-        resumable: agents.resumes(&evidence),
-        can_open_shell: matches!(
-            state,
-            AgentState::Starting | AgentState::Running | AgentState::Exited
-        ),
+        commands: offered_commands(state, terminal_state, generation, resumes),
+        resumable: resumes(),
+        can_open_shell: !elsewhere
+            && matches!(
+                state,
+                AgentState::Starting | AgentState::Running | AgentState::Exited
+            ),
         launched_by: row.launched_by.map(word).transpose()?,
         listening,
         headline,
@@ -331,6 +337,7 @@ fn agent(
         compact_window_tokens: row.compact_window,
         permission_mode: row.permission_mode.map(word).transpose()?,
         launcher: launcher.clone(),
+        remote,
         labels,
         // A restart files again the prompt the agent was launched with, so none differs.
         prompt_changed: false,

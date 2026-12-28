@@ -151,6 +151,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "bazhen-opencode"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "bazhen-client",
+ "bazhen-json",
+ "bazhen-protocol",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "bazhen-panic"
 version = "0.1.0"
 dependencies = [
@@ -256,6 +268,8 @@ version = "0.1.0"
 dependencies = [
  "bazhen-client",
  "bazhen-holder-proto",
+ "bazhen-host-guard",
+ "bazhen-opencode",
  "bazhen-rails",
  "rustix",
  "serde_json",

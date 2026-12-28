@@ -101,7 +101,12 @@ export function usePanelRoomStyle(room: Room): PanelRoomStyle {
   };
 }
 
+/** Where a panel stands that there is none of. */
+const NOWHERE = { isShown: false, isFull: false };
+
 export interface PanelRoomFit {
+  /** Whether there is no such panel here, whatever was opened elsewhere. */
+  isOff?: boolean;
   /** Whether the panel is open until the person has said. */
   readonly isUsual?: boolean;
   /** Whether Shells fit under the terminal; where that isn't known, they are taken not to. */
@@ -115,7 +120,7 @@ export interface PanelRoomFit {
 export function usePanel(
   panel: Panel,
   room: Room | null,
-  { isUsual = false, hasHeight = false }: PanelRoomFit = {},
+  { isUsual = false, hasHeight = false, isOff = false }: PanelRoomFit = {},
 ) {
   const { over, right, shells, ...panels } = usePanels();
   const state = { over, right, shells };
@@ -127,14 +132,16 @@ export function usePanel(
     other,
     useOfWidth(room, (_, most) => most >= LEAST_WIDTH[other]),
   );
-  const { isShown, isFull } = standing(state, panel, { hasRoom, isUsual });
+  const { isShown, isFull } = isOff ? NOWHERE : standing(state, panel, { hasRoom, isUsual });
   // Shells asked for without the height for them are over the terminal until there is. Only what
   // knows the height can say so, for the shell to know that they aren't over its Details.
   const isSettled = isAtBottom(state, panel) && hasRoom && over?.panel === panel && !isFull;
+  // Left over the terminal by another agent, which had one.
+  const isLeftOver = isOff && over?.panel === panel;
   const { uncover } = panels;
   useEffect(() => {
-    if (isSettled) uncover();
-  }, [isSettled, uncover]);
+    if (isSettled || isLeftOver) uncover();
+  }, [isSettled, isLeftOver, uncover]);
   /** Whether an open panel, this or another, is over the terminal. */
   const isCovering = standing(state, other, { hasRoom: hasOther }).isFull && over !== null;
   return {

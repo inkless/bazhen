@@ -13,8 +13,8 @@ use serde_json::error::Category;
 
 use crate::agents::{
     COMPACT_WINDOW_TOKENS, CloseAgentRequest, DefaultAgentNameRequest, LaunchAgentRequest,
-    PinAgentRequest, RelaunchAgentRequest, RenameAgentRequest, RespawnAgentRequest,
-    RestartAgentRequest, SignalAgentRequest,
+    PinAgentRequest, REMOTE_FOLDER_MAX, RelaunchAgentRequest, RenameAgentRequest,
+    RespawnAgentRequest, RestartAgentRequest, SignalAgentRequest, is_remote_session,
 };
 use crate::daemon::EnvRefreshRequest;
 use crate::ids::kind::Task;
@@ -548,8 +548,24 @@ impl EdgeCheck for LaunchAgentRequest {
         )?;
         starts_at(self.cols, self.rows)?;
         launcher_digest(self.launcher_digest.as_deref())?;
+        if let Some(remote) = &self.remote {
+            let folder = remote.folder.as_deref();
+            holds(folder.is_none_or(remote_folder), REMOTE_FOLDER_RULE)?;
+            let session = remote.session.as_deref();
+            holds(
+                session.is_none_or(is_remote_session),
+                "remote.session is an opencode session's id",
+            )?;
+        }
         Ok(self)
     }
+}
+
+/// What a folder on a launcher's own computer is.
+const REMOTE_FOLDER_RULE: &str = "remote.folder is a path from /, of at most 4096 characters";
+
+fn remote_folder(folder: &str) -> bool {
+    folder.starts_with('/') && folder.chars().count() <= REMOTE_FOLDER_MAX
 }
 
 impl EdgeCheck for DefaultAgentNameRequest {

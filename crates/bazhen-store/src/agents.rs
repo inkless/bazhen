@@ -9,6 +9,7 @@ use bazhen_core::server::ServerId;
 use bazhen_protocol::agent_events::AgentRenamed;
 use bazhen_protocol::agents::{
     AgentCommandResponse, ExternalRef, ExternalRefKind, HarnessId, LauncherStarted, PermissionMode,
+    RemoteWork,
 };
 use bazhen_protocol::ids::AgentId;
 use bazhen_protocol::names::{
@@ -51,6 +52,8 @@ pub struct AgentLaunch {
     pub permission_mode: Option<PermissionMode>,
     /// The launcher every start goes through; none for the harness's own command.
     pub launcher: Option<LauncherName>,
+    /// Where it works, when that isn't this computer.
+    pub remote: Option<RemoteWork>,
     /// The harness session it is bound to, once one is.
     pub external_ref: Option<ExternalRef>,
     /// Where that session keeps its conversation, as one of its hooks reported it.
@@ -203,7 +206,8 @@ impl Reads<'_> {
 
     /// The agents that hold the harness session `session` names, by id: each bound to it that
     /// isn't closed or failed, since an exited or lost agent is started again on the session it
-    /// is bound to.
+    /// is bound to. One whose launch picked a session on another computer holds that one before it
+    /// is bound to any.
     ///
     /// # Errors
     ///
@@ -222,8 +226,9 @@ impl Reads<'_> {
             .map_err(|e| rusqlite::Error::ToSqlConversionFailure(e.into()))?;
         let mut rows = self.0.prepare(
             "SELECT id FROM agent_sessions WHERE state NOT IN ('closed', 'failed')
-               AND json_extract(external_ref, '$.kind') = ?
-               AND json_extract(external_ref, '$.id') = ? ORDER BY id",
+               AND ((json_extract(external_ref, '$.kind') = ?1
+                   AND json_extract(external_ref, '$.id') = ?2)
+                 OR (external_ref IS NULL AND json_extract(remote, '$.session') = ?2)) ORDER BY id",
         )?;
         rows.query_map((kind.as_str(), id), |row| row.get(0))?
             .collect()
@@ -274,7 +279,7 @@ impl Reads<'_> {
                    (SELECT json_group_object(key, value) FROM agent_labels WHERE agent_id = a.id),
                    a.prompt_hash,
                    a.compact_window, a.external_ref, a.transcript, t.theme, a.model,
-                   a.permission_mode, a.launcher, a.effort
+                   a.permission_mode, a.launcher, a.effort, a.remote
                  FROM agent_sessions a LEFT JOIN terminals t ON t.id = a.terminal_id
                  WHERE a.id = ?",
                 [agent_id],
@@ -327,6 +332,13 @@ impl Reads<'_> {
                                     .ok_or_else(|| unreadable(13, Type::Text, "its effort"))
                             })
                             .transpose()?,
+                        remote: row
+                            .get::<_, Option<String>>(14)?
+                            .map(|text| {
+                                serde_json::from_str(&text)
+                                    .map_err(|_| unreadable(14, Type::Text, "where it works"))
+                            })
+                            .transpose()?,
                         permission_mode: row
                             .get::<_, Option<String>>(11)?
                             .map(|m| {
@@ -356,6 +368,17 @@ impl Reads<'_> {
                 },
             )
             .optional()
+    }
+
+    /// Whether the agent works on another computer, so its folder here says nothing of its work;
+    /// `false` for one the store doesn't know.
+    ///
+    /// # Errors
+    ///
+    /// `SQLite`'s.
+    pub fn works_elsewhere(self, agent_id: &str) -> rusqlite::Result<bool> {
+        let sql = "SELECT remote IS NOT NULL FROM agent_sessions WHERE id = ?";
+        Ok(self.first(sql, agent_id)?.unwrap_or(false))
     }
 
     /// The directory the agent was launched in, as resolved: where a shell linked to it opens.
@@ -1259,6 +1282,7 @@ mod tests {
                     effort: Effort::parse("high"),
                     permission_mode: Some(PermissionMode::Plan),
                     launcher: bazhen_protocol::names::LauncherName::parse("gateway"),
+                    remote: None,
                 })),
                 true,
                 Some(None),
@@ -1277,8 +1301,32 @@ mod tests {
                     effort: None,
                     permission_mode: None,
                     launcher: None,
+                    remote: None,
                 })),
             )
+        );
+    }
+
+    #[test]
+    fn reads_where_an_agent_works_that_is_not_on_this_computer() {
+        let dir = TempDir::new("agents-remote");
+        let store = store(&dir);
+        seed(&store, &AGENT);
+        store
+            .db
+            .execute(
+                r#"UPDATE agent_sessions SET remote = '{"folder":"/work/app","box":"a","session":"ses_1"}'"#,
+                (),
+            )
+            .unwrap();
+        let launch = store.reads().agent_launch(AGENT.id).unwrap().unwrap();
+        assert_eq!(
+            launch.remote,
+            Some(bazhen_protocol::agents::RemoteWork {
+                folder: "/work/app".to_owned(),
+                on: Some("a".to_owned()),
+                session: Some("ses_1".to_owned()),
+            })
         );
     }
 
@@ -1389,12 +1437,13 @@ mod tests {
     }
 
     #[test]
-    fn refuses_to_read_a_launch_whose_model_mode_or_launcher_no_launch_could_record() {
+    fn refuses_to_read_a_launch_whose_model_mode_launcher_or_place_no_launch_could_record() {
         for broken in [
             "model = '-x'",
             "effort = '-x'",
             "permission_mode = 'bypassPermissions'",
             "launcher = '-x'",
+            "remote = '{}'",
         ] {
             let dir = TempDir::new("agent-launch-broken");
             let store = store(&dir);
@@ -1816,6 +1865,37 @@ mod tests {
                 Vec::<String>::new(),
             )
         );
+    }
+
+    /// Until its harness says which session it is on, the one its launch goes on with is its own.
+    #[test]
+    fn names_the_agent_whose_launch_goes_on_with_a_session_elsewhere_before_it_is_on_it() {
+        let dir = TempDir::new("holders-elsewhere");
+        let store = store(&dir);
+        for (id, state, session) in [
+            ("agent_01", "starting", "ses_1"),
+            ("agent_02", "failed", "ses_1"),
+            ("agent_03", "starting", "ses_2"),
+        ] {
+            let remote = format!(r#"{{"folder":"/w","session":"{session}"}}"#);
+            store
+                .db
+                .execute(
+                    "INSERT INTO agent_sessions (id, environment_id, harness, project, cwd, state,
+                       remote, untokened, created_event_id, updated_event_id)
+                     VALUES (?, 'env_local', 'opencode', 'p', '/', ?, ?, 0, 1, 1)",
+                    (id, state, remote),
+                )
+                .unwrap();
+        }
+        let holders = store
+            .reads()
+            .holders_of(
+                bazhen_protocol::agents::ExternalRefKind::OpencodeSession,
+                "ses_1",
+            )
+            .unwrap();
+        assert_eq!(holders, ["agent_01"]);
     }
 
     #[test]

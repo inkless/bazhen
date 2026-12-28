@@ -2,6 +2,7 @@
 //! mints every id and records the launch before anything starts (foundation-design §8.1), and the
 //! request's key makes a retry answer as the first did instead of launching twice (§5.1).
 
+pub(crate) mod elsewhere;
 pub(crate) mod lifecycle;
 pub(crate) mod prompts;
 pub(crate) mod reconcile;
@@ -18,14 +19,14 @@ use std::path::Path;
 use std::sync::{Arc, OnceLock};
 
 use bazhen_harness::{
-    ChannelPort, Harness, Harnesses, LaunchError, LaunchRequest, LaunchSpec, Launcher, ModelInUse,
-    ServerId, SessionRef,
+    ChannelPort, ELSEWHERE, Harness, Harnesses, LaunchError, LaunchRequest, LaunchSpec, Launcher,
+    ModelInUse, ServerId, SessionRef,
 };
 use bazhen_protocol::agent_events::{AgentFailed, AgentFailedReason, AgentLaunched, AgentRunning};
 use bazhen_protocol::agents::{
     DefaultAgentNameRequest, DefaultAgentNameResponse, ExternalRef, ExternalRefKind, HarnessId,
     HarnessModel, LaunchAgentRequest, LaunchAgentResponse, LaunchInstructions, PastSession,
-    PermissionMode, typed,
+    PermissionMode, RemoteStart, RemoteWork, typed,
 };
 use bazhen_protocol::events::RuntimeRefPayload;
 use bazhen_protocol::ids::{AgentId, EnvironmentId, TerminalId};
@@ -42,6 +43,7 @@ use serde::{Deserialize, Serialize};
 use tokio::time::Instant;
 use tokio_util::task::TaskTracker;
 
+use self::elsewhere::may_go;
 use self::lifecycle::{Doing, from_runtime};
 use self::prompts::{Composed, Prompts};
 use self::restart::Failed;
@@ -206,6 +208,8 @@ struct Asked {
     instructions: Option<LaunchInstructions>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     launcher: Option<LauncherName>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    remote: Option<RemoteStart>,
     #[serde(default, skip_serializing_if = "Worktree::is_folder")]
     worktree: Worktree,
 }
@@ -237,6 +241,7 @@ impl Asked {
             session: req.session.as_ref().map(|s| s.as_str().to_owned()),
             instructions: req.instructions,
             launcher: req.launcher.clone(),
+            remote: req.remote.clone(),
             worktree: given.map_or(Worktree::Folder, |given| given.worktree.clone()),
         }
     }
@@ -531,7 +536,11 @@ fn check_launchers_mode(
         .agent_launch(by.as_str())?
         .ok_or_else(|| AgentError::Unknown(by.as_str().to_owned()))?
         .permission_mode;
-    if !may_start_in(mode, launch.harness, launch.permission_mode) {
+    let may = match &launch.remote {
+        Some(_) => may_go(mode),
+        None => may_start_in(mode, launch.harness, launch.permission_mode),
+    };
+    if !may {
         return Err(AgentError::Internal(format!(
             "a launch by {by} was asked outside its permission mode"
         )));
@@ -581,6 +590,30 @@ impl Through {
     }
 }
 
+/// Why a start with a task or a preset is refused through the launcher `name`: what they tell an
+/// agent of its work names files and commands of this computer, which it has none of.
+fn only_plain(name: &LauncherName) -> AgentError {
+    AgentError::Invalid(format!(
+        "an agent through {name} works on another computer, where it can't be given a task or a \
+         preset yet: bazhen agents launch {name} starts one with neither"
+    ))
+}
+
+/// Refuses a launch on a session another agent is on, in the write that records it, so of two at
+/// once only one gets it.
+fn check_free(reads: bazhen_store::Reads<'_>, work: &RemoteWork) -> Result<(), AgentError> {
+    let Some(session) = &work.session else {
+        return Ok(());
+    };
+    let on = reads.holders_of(ELSEWHERE.session_kind(), session)?;
+    let Some(on) = on.first() else {
+        return Ok(());
+    };
+    Err(AgentError::SessionTaken(format!(
+        "session {session} is {on}'s: go on in that agent, or close it first"
+    )))
+}
+
 /// What a launch records of itself before anything starts.
 struct Recording {
     agent: AgentId,
@@ -605,6 +638,23 @@ struct Recording {
     /// What a layer labels it with.
     labels: BTreeMap<LabelWord, LabelWord>,
     worktree: Option<Site>,
+    /// Where it works, for one on another computer.
+    remote: Option<RemoteWork>,
+}
+
+/// What a launch settles before it is recorded.
+struct Settled {
+    /// As resolved.
+    cwd: String,
+    worktree: Option<Site>,
+    project: String,
+    /// The folder it may use beyond `cwd`.
+    folder: Option<String>,
+    prompt: Composed,
+    compact_window_tokens: Option<u32>,
+    model: Option<ModelName>,
+    /// Where it works, for one on another computer.
+    remote: Option<RemoteWork>,
 }
 
 /// What a recorded launch goes on to start with.
@@ -632,6 +682,8 @@ struct Launching<'a> {
     folder: Option<String>,
     /// The past session it starts on a copy of, or none for a new one.
     session: Option<PastSessionId>,
+    /// Where it works, for one on another computer.
+    remote: Option<RemoteWork>,
 }
 
 /// A launch that started no agent.
@@ -1080,22 +1132,13 @@ impl Agents {
         req: &LaunchAgentRequest,
         by: &AgentId,
     ) -> Result<LaunchAgentRequest, AgentError> {
-        let (store, id) = (self.deps.store.clone(), by.clone());
-        let own = self
-            .deps
-            .tracker
-            .spawn_blocking(move || -> Result<_, AgentError> {
-                Ok(store.reader()?.reads().agent_launch(id.as_str())?)
-            })
-            .await
-            .map_err(|err| {
-                AgentError::Internal(format!(
-                    "a launcher's permission mode's read {}",
-                    crate::joined::ended(&err)
-                ))
-            })??
-            .ok_or_else(|| AgentError::Unknown(by.as_str().to_owned()))?
-            .permission_mode;
+        let own = self.mode_of(by).await?;
+        let through = self.launcher(req.launcher.as_ref(), req.harness);
+        // What it may do there no mode here says: whether `by` may start one is asked where the
+        // launch settles where it works.
+        if through.is_ok_and(|found| found.is_some_and(|found| found.remote)) {
+            return Ok(req.clone());
+        }
         let auto = Some(PermissionMode::Auto);
         let permission_mode = req
             .permission_mode
@@ -1182,6 +1225,59 @@ impl Agents {
         Ok(cwd)
     }
 
+    /// What the launch `req` settles before it is recorded: where its agent works, in which
+    /// project, and what it is told and starts on.
+    async fn settle_first(
+        &self,
+        req: &LaunchAgentRequest,
+        by: Option<&AgentId>,
+        given: Option<&Given>,
+        found: Option<&Found>,
+        harness: &dyn Harness,
+    ) -> Result<Settled, AgentError> {
+        if let Some(found) = found.filter(|found| found.remote) {
+            if given.is_some() {
+                return Err(only_plain(&found.name));
+            }
+            return self.settle_elsewhere(req, by, found).await;
+        }
+        if req.remote.is_some() {
+            return Err(AgentError::Invalid(
+                "only a launcher whose sessions are on another computer takes a folder or a \
+                 session there"
+                    .to_owned(),
+            ));
+        }
+        let asked = given.map_or(&Worktree::Folder, |given| &given.worktree);
+        let cwd = self.launch_folder(req, asked).await?;
+        self.takes_effort(req, harness).await?;
+        let worktree = self.deps.worktrees.found(asked, &cwd).await;
+        let project = self.project(req.project.clone(), by, &cwd).await?;
+        // A given prompt is the launch's instructions, so a request with one can't also ask for none.
+        debug_assert!(
+            given.is_none() || req.instructions.is_none(),
+            "a launch given its prompt names no instructions"
+        );
+        let folder = self.folder_beyond(&project).await?;
+        let prompt = match (given, req.instructions) {
+            (Some(given), _) => Composed::naming(&given.prompt, folder.as_deref()),
+            (None, Some(LaunchInstructions::None)) => Composed::given(""),
+            (None, None) => {
+                Composed::naming(&self.told(BTreeMap::new()).await?.prompt, folder.as_deref())
+            }
+        };
+        Ok(Settled {
+            cwd,
+            worktree,
+            project,
+            folder,
+            prompt,
+            compact_window_tokens: req.compact_window_tokens.or(self.in_force().shorten_at),
+            model: req.model.clone(),
+            remote: None,
+        })
+    }
+
     /// Launches one agent, as `launch_as` does, its prompt `given` or else what it is told,
     /// answering whether the launch has settled, one this call started has, and one its key
     /// replays may still be starting, and what the write `naming` answers wrote, none for a replay.
@@ -1212,28 +1308,23 @@ impl Agents {
         let harness = self.harness_at(&server)?;
         check_past(harness, &server, req.session.as_ref())?;
         let channel = self.channel(&server)?;
-        let cwd = self.launch_folder(req, &asked.worktree).await?;
-        self.takes_effort(req, harness).await?;
-        let worktree = self.deps.worktrees.found(&asked.worktree, &cwd).await;
-        let project = self.project(req.project.clone(), by, &cwd).await?;
+        let settled = self
+            .settle_first(req, by, given.as_ref(), found.as_ref(), harness)
+            .await?;
+        let Settled {
+            cwd,
+            worktree,
+            project,
+            folder,
+            prompt,
+            compact_window_tokens,
+            model,
+            remote,
+        } = settled;
         let agent: AgentId = minted()?;
         let terminal: TerminalId = minted()?;
-        // A given prompt is the launch's instructions, so a request with one can't also ask for none.
-        debug_assert!(
-            given.is_none() || req.instructions.is_none(),
-            "a launch given its prompt names no instructions"
-        );
-        let folder = self.folder_beyond(&project).await?;
-        let prompt = match (&given, req.instructions) {
-            (Some(given), _) => Composed::naming(&given.prompt, folder.as_deref()),
-            (None, Some(LaunchInstructions::None)) => Composed::given(""),
-            (None, None) => {
-                Composed::naming(&self.told(BTreeMap::new()).await?.prompt, folder.as_deref())
-            }
-        };
         // Taken before the agent is recorded, so nothing else settles it while it starts.
         let _turn = self.deps.turns.take(agent.as_str()).await;
-        let compact_window_tokens = req.compact_window_tokens.or(now.shorten_at);
         let recording = Recording {
             agent: agent.clone(),
             terminal: terminal.clone(),
@@ -1242,7 +1333,7 @@ impl Agents {
             cwd: cwd.clone(),
             prompt,
             compact_window_tokens,
-            model: req.model.clone(),
+            model: model.clone(),
             effort: req.effort.clone(),
             permission_mode: req.permission_mode,
             launcher: found
@@ -1254,6 +1345,7 @@ impl Agents {
             launched_by: by.cloned(),
             labels: given.map_or_else(BTreeMap::new, |given| given.labels),
             worktree,
+            remote: remote.clone(),
         };
         let recorded = self
             .record_launch(&key, asked.clone(), recording, naming)
@@ -1281,12 +1373,13 @@ impl Agents {
             cols: req.cols,
             rows: req.rows,
             compact_window_tokens,
-            model: req.model.clone(),
+            model,
             effort: req.effort.clone(),
             permission_mode: req.permission_mode,
             launcher: found.map(|found| found.launcher),
             folder,
             session: req.session.clone(),
+            remote,
         };
         let (answer, said) = self
             .settle_start(&key, asked, recorded.answer, launching, recorded.step)
@@ -1596,7 +1689,8 @@ impl Agents {
             move |w: &StoreWriter<'_>| -> Result<Result<(Recorded, T), Replayed>, Refusal<E>> {
                 let agent = launch.agent.clone();
                 let labels = launch.labels.clone();
-                let untold = asked.instructions == Some(LaunchInstructions::None);
+                let untold =
+                    asked.instructions == Some(LaunchInstructions::None) || launch.remote.is_some();
                 let (recorded, also) =
                     match record(w, &key, asked, launch, &budget, &prompts, naming)? {
                         Ok(recorded) => recorded,
@@ -1732,6 +1826,9 @@ fn record<A, E>(
     {
         check_launcher_shown(reads, through)?;
     }
+    if let Some(work) = &launch.remote {
+        check_free(reads, work)?;
+    }
     let (launcher, launcher_digest) = launch
         .launcher
         .map(|through| (through.name, through.digest))
@@ -1744,7 +1841,9 @@ fn record<A, E>(
     let named = named.map(|name| name.as_str().to_owned());
     let (name, name_ordinal) = match named.as_ref().or(asked.name.as_ref()) {
         None => {
-            let (name, ordinal) = reads.next_default_name(&launch.project, &launch.cwd)?;
+            let at = launch.remote.as_ref().map(|work| &work.folder);
+            let at = at.unwrap_or(&launch.cwd);
+            let (name, ordinal) = reads.next_default_name(&launch.project, at)?;
             (name, Some(ordinal))
         }
         Some(name) if reads.live_agent_named(name)?.is_some() => {
@@ -1785,6 +1884,7 @@ fn record<A, E>(
                 permission_mode: launch.permission_mode,
                 launcher,
                 launcher_digest: launcher_digest.filter(|_| launch.by_person),
+                remote: launch.remote.map(Box::new),
             }),
         })
         .map_err(AgentError::from)?;
@@ -1842,15 +1942,12 @@ impl Agents {
             launcher,
             folder,
             session: past,
+            remote,
         } = launching;
         self.installed(&server)
             .map_err(|err| StartFailed::Refused(Failed::Harness(err).why()))?;
-        let token = self
-            .deps
-            .tokens
-            .mint(&agent)
-            .await
-            .map_err(|err| StartFailed::Refused(err.to_string()))?;
+        let token = self.deps.tokens.mint(&agent).await;
+        let token = token.map_err(|err| StartFailed::Refused(err.to_string()))?;
         let (instructions, instructions_file) = prompt.handed(prompt_file);
         let request = LaunchRequest {
             cwd: cwd.clone(),
@@ -1867,6 +1964,7 @@ impl Agents {
             agent: Some(agent.clone()),
             launcher,
             folder,
+            remote,
         };
         let given = match spec_of(harness, &request, past.as_ref(), channel).await {
             Ok(spec) => spec,
@@ -2286,6 +2384,8 @@ pub(crate) mod tests {
             instructions: None,
             launcher: None,
             launcher_digest: None,
+
+            remote: None,
         }
     }
 

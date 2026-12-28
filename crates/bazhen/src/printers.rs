@@ -1,7 +1,8 @@
 //! The task verbs' answers as plain lines, which a model reads as easily as a person.
 
 use bazhen_protocol::agents::{
-    Agent, FleetAgent, FleetAttention, FleetHeadline, FleetSignal, FleetTask, StateSnapshot,
+    ActivityValue, Agent, FleetAgent, FleetAttention, FleetHeadline, FleetSignal, FleetTask,
+    StateSnapshot,
 };
 use bazhen_protocol::computers::{Computer, ComputerAgent};
 use bazhen_protocol::ids::{AgentId, TaskId};
@@ -51,7 +52,11 @@ pub(crate) fn list_agents(s: &StateSnapshot, now_ms: i64) -> String {
                         |s| format!(", resets in {}", ago(s)),
                     )
                 });
-            format!("{} {age}{reset}", activity.value.as_str())
+            let value = match activity.value {
+                ActivityValue::Unknown if a.remote.is_some() => "no connection",
+                value => value.as_str(),
+            };
+            format!("{value} {age}{reset}")
         });
         let state = match &a.starting {
             Some(starting) => format!("{} ({})", a.state.as_str(), starting.phase.as_str()),
@@ -64,7 +69,10 @@ pub(crate) fn list_agents(s: &StateSnapshot, now_ms: i64) -> String {
             state.as_str(),
             signal.as_str(),
             named(&a.project),
-            a.cwd.as_str(),
+            a.remote
+                .as_ref()
+                .map_or(a.cwd.as_str(), |remote| remote.folder.as_str()),
+            if a.remote.is_some() { "remote" } else { "" },
         ];
         let given: Vec<&str> = fields.into_iter().filter(|f| !f.is_empty()).collect();
         lines.push(given.join("  "));
@@ -132,6 +140,7 @@ pub(crate) fn fleet(s: &StateSnapshot, now_ms: i64) -> Vec<FleetAgent> {
             state: a.state,
             project: a.project.clone(),
             cwd: a.cwd.clone(),
+            remote: a.remote.clone(),
             launched_by: a.launched_by.clone(),
             signal: a.activity.as_ref().map(|activity| FleetSignal {
                 value: activity.value,

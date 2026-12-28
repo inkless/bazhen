@@ -1,0 +1,16 @@
+{
+  "$id": "RemoteStart",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "folder": {
+      "maxLength": 4096,
+      "pattern": "^\\/.*",
+      "type": "string"
+    },
+    "session": {
+      "pattern": "^[0-9A-Za-z_]{1,128}$",
+      "type": "string"
+    }
+  },
+  "type": "object"
+}

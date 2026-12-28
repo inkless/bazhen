@@ -18,7 +18,7 @@ import { AgentDetails } from "./AgentDetails.tsx";
 import { AgentTask } from "./AgentTask.tsx";
 import { FilesInPlace } from "./FilesInPlace.tsx";
 import { OwnFiles } from "./LatestFiles.tsx";
-import { type ReadAgent, isMissing, waitsOn } from "./agent.ts";
+import { type ReadAgent, awayFrom, isMissing, waitsOn } from "./agent.ts";
 import type { LinkedShell } from "./CloseAgent.tsx";
 import { useAgentCommands } from "./commands.ts";
 import { usePinAgent } from "../../shell/pin-agent.ts";
@@ -112,6 +112,8 @@ function Panel({ agent, tasks: { held, last }, now, gone }: PanelProps) {
         context: contextOf(card, live?.usage),
         lastStartedAt: card.lastStartedAt,
         cwd: card.cwd,
+        remote: card.remote,
+        away: awayFrom(card, live?.activity),
         attachCommand: gone ? null : card.attachCommand,
       }}
       now={clock}
@@ -126,6 +128,7 @@ function Panel({ agent, tasks: { held, last }, now, gone }: PanelProps) {
       isReadingLauncher={card.launcher !== null && read.status === "reading"}
       launcherUnread={read.status === "failed" ? failureOf(read.error) : null}
       resumable={card.resumable}
+      isRemote={card.remote !== null}
       mail={{
         ...mail,
         isReading: isReading && !gone,

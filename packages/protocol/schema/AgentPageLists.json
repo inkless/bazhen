@@ -311,6 +311,34 @@
           "promptChanged": {
             "type": "boolean"
           },
+          "remote": {
+            "anyOf": [
+              {
+                "properties": {
+                  "box": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "folder": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "session": {
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "folder"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
           "resumable": {
             "type": "boolean"
           },
@@ -478,6 +506,20 @@
             "type": [
               "string",
               "null"
+            ]
+          },
+          "agentPlace": {
+            "anyOf": [
+              {
+                "enum": [
+                  "here",
+                  "elsewhere"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "agentShortLabel": {
@@ -756,6 +798,7 @@
           "agentId",
           "agentLabel",
           "agentShortLabel",
+          "agentPlace",
           "project",
           "summary",
           "summaryCut",

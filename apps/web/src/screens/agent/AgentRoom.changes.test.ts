@@ -89,7 +89,7 @@ function setWidth(width: number) {
 }
 
 /** The room of an agent with two shells, `width` wide. */
-function room(width: number, size: AgentRoomProps["size"] = "large") {
+function room(width: number, size: AgentRoomProps["size"] = "large", remote = false) {
   const page = mount(answer);
   page.render(
     createElement(
@@ -98,7 +98,12 @@ function room(width: number, size: AgentRoomProps["size"] = "large") {
       createElement(AppKeysProvider, { served: SERVED }, placed(size)),
     ),
   );
-  const card = wireCard({ state: "starting", terminalId: null, harness: "codex" });
+  const card = wireCard({
+    state: "starting",
+    terminalId: null,
+    harness: "codex",
+    ...(remote && { remote: { folder: "/workspace/app" }, canOpenShell: false }),
+  });
   act(() =>
     page.fake.view(1, agentBody({ card, shells: [1, 2].map((n) => wireShell(n, null, UNSERVED)) })),
   );
@@ -187,6 +192,25 @@ describe("AgentRoom's changes", () => {
     seen.push(shown());
     await press("Changes");
     expect([...seen, shown()]).toEqual(["hidden", as, "hidden"]);
+  });
+
+  it("are neither offered nor read for an agent on another computer, nor are its shells", async () => {
+    const { reads, stores } = room(WIDE, "large", true);
+    act(() => stores.panels.open("changes", false));
+    await chord("KeyE");
+    const buttons = [...document.querySelectorAll(".terminal-head button")];
+    expect([
+      shown(),
+      hasDock(),
+      reads(),
+      buttons.filter((b) => /Changes|Shells/u.test(b.textContent)).length,
+      stores.panels.current().over,
+    ]).toEqual(["hidden", false, 0, 0, null]);
+  });
+
+  it("are no tab of an agent on another computer in a compact window", () => {
+    room(NARROW, "compact", true);
+    expect(tabs().some((tab) => tab.textContent.startsWith("Changes"))).toBe(false);
   });
 
   it("count the files on their button once they are read, and not before they are shown", async () => {

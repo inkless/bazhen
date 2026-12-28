@@ -1,0 +1,111 @@
+[
+  {
+    "name": "example 1",
+    "wire": {
+      "box": "a",
+      "sessions": [
+        {
+          "id": "ses_4b8a3c21",
+          "title": "Fix the login",
+          "folder": "/work/app",
+          "updatedAt": "2026-12-01T09:30:00.000Z",
+          "working": true,
+          "heldBy": "agent_01900000000070008000000000000001"
+        },
+        {
+          "id": "ses_019a8f3c",
+          "title": "",
+          "folder": "/work/app/web",
+          "updatedAt": "2026-11-30T17:05:12.250Z",
+          "working": false,
+          "heldBy": null
+        }
+      ],
+      "repositories": [
+        "/work/app"
+      ]
+    },
+    "parsed": {
+      "box": "a",
+      "sessions": [
+        {
+          "id": "ses_4b8a3c21",
+          "title": "Fix the login",
+          "folder": "/work/app",
+          "updatedAt": "2026-12-01T09:30:00.000Z",
+          "working": true,
+          "heldBy": "agent_01900000000070008000000000000001"
+        },
+        {
+          "id": "ses_019a8f3c",
+          "title": "",
+          "folder": "/work/app/web",
+          "updatedAt": "2026-11-30T17:05:12.250Z",
+          "working": false,
+          "heldBy": null
+        }
+      ],
+      "repositories": [
+        "/work/app"
+      ]
+    }
+  },
+  {
+    "name": "none, on a computer that has no name",
+    "wire": {
+      "box": null,
+      "sessions": [],
+      "repositories": []
+    },
+    "parsed": {
+      "box": null,
+      "sessions": [],
+      "repositories": []
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "wire": {
+      "box": "a",
+      "sessions": [
+        {
+          "id": "ses_4b8a3c21",
+          "title": "Fix the login",
+          "folder": "/work/app",
+          "updatedAt": "2026-12-01T09:30:00.000Z",
+          "working": true,
+          "heldBy": "agent_01900000000070008000000000000001",
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
+        }
+      ],
+      "repositories": [
+        "/work/app"
+      ],
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "box": "a",
+      "sessions": [
+        {
+          "id": "ses_4b8a3c21",
+          "title": "Fix the login",
+          "folder": "/work/app",
+          "updatedAt": "2026-12-01T09:30:00.000Z",
+          "working": true,
+          "heldBy": "agent_01900000000070008000000000000001"
+        }
+      ],
+      "repositories": [
+        "/work/app"
+      ]
+    }
+  }
+]

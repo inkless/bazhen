@@ -28,6 +28,7 @@ function Sending({ other }: { other: boolean }) {
   return createElement(RestartAgent, {
     label: "@lark-3",
     activity: "idle",
+    isRemote: false,
     launcher: null,
     isDisabled: [isSent, other].includes(true),
     isRefused: false,
@@ -43,6 +44,7 @@ describe("RestartAgent", () => {
       draw(RestartAgent, {
         label: "@lark-3",
         activity,
+        isRemote: false,
         launcher: null,
         isDisabled: false,
         isRefused: false,
@@ -69,6 +71,25 @@ describe("RestartAgent", () => {
     ]);
   });
 
+  it("restarts one on another computer at once, as what it is doing there goes on", () => {
+    const asked: boolean[] = [];
+    for (const activity of ["working", "unknown"] as const) {
+      draw(RestartAgent, {
+        label: "@lark-3",
+        activity,
+        isRemote: true,
+        launcher: null,
+        isDisabled: false,
+        isRefused: false,
+        onRestart: (confirmed) => asked.push(confirmed),
+        onAnswered: () => undefined,
+      });
+      press("Restart");
+      clear();
+    }
+    expect(asked).toEqual([false, false]);
+  });
+
   it("asks once a restart is refused, by what the agent says by then, and tells either answer", () => {
     const answered = (["idle", "working"] as const).map((activity) =>
       ["Restart", "Cancel"].map((answer) => {
@@ -77,6 +98,7 @@ describe("RestartAgent", () => {
         draw(RestartAgent, {
           label: "@lark-3",
           activity,
+          isRemote: false,
           launcher: null,
           isDisabled: false,
           isRefused: true,

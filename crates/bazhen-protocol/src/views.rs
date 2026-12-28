@@ -101,7 +101,7 @@ pub const CLOSED_SUMMARY_MAX_BYTES: usize = 240;
 /// names of the files a request would change are what it decides on too, and take the room the
 /// command leaves: each is shown whole or left out.
 pub const DETAIL_TOOL_MAX_BYTES: usize = 64;
-pub const DETAIL_COMMAND_MAX_BYTES: usize = 6144;
+pub const DETAIL_COMMAND_MAX_BYTES: usize = 6080;
 pub const DETAIL_PATH_MAX_BYTES: usize = 256;
 /// What else a tool is called with takes the room the command and the files leave. They leave it
 /// this much, where it takes as much, so that a long command hides no flag.
@@ -683,6 +683,15 @@ pub enum NeedSource {
     Notice,
 }
 
+/// Where an agent works: on the daemon's own computer, or on another, where only its session is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum AgentPlace {
+    Here,
+    Elsewhere,
+}
+
 /// One thing that needs the human, or did, as an app draws it.
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -709,6 +718,12 @@ pub struct NeedRow {
     /// says; for an agent the store no longer has, as `agent_label`.
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
     pub agent_short_label: Option<String>,
+    /// Where the agent works; none for a notice.
+    #[cfg_attr(
+        feature = "schema",
+        schemars(with = "crate::schema::Required<AgentPlace>")
+    )]
+    pub agent_place: Option<AgentPlace>,
     /// The agent's project, cut as [`ROW_TEXT_MAX_BYTES`] says; none for a notice, for an agent in
     /// no project and for one the store no longer has.
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]

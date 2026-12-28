@@ -132,6 +132,8 @@ fn launch() -> LaunchAgentRequest {
         instructions: None,
         launcher: None,
         launcher_digest: None,
+
+        remote: None,
     }
 }
 
@@ -1794,6 +1796,7 @@ fn with_bob(f: &Fixture) -> AgentId {
             instructions: None,
             launcher: None,
             launcher_digest: None,
+            remote: None,
         }))
         .unwrap()
         .agent_id;
@@ -1995,6 +1998,7 @@ fn says_which_launcher_an_agent_whose_hooks_nothing_takes_was_started_through() 
             transcript: None,
             terminal_state: None,
             locator: None,
+            elsewhere: false,
         })
     };
     assert_eq!(

@@ -635,6 +635,7 @@ impl Soak {
             instructions: None,
             launcher: None,
             launcher_digest: None,
+            remote: None,
         };
         let launched: LaunchAgentResponse = self
             .on_daemon(move |d| d.call(Method::Post, "/v1/agents", Some(&request)))
