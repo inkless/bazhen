@@ -13,6 +13,7 @@ use bazhen_protocol::ids::{AgentId, EnvironmentId};
 use bazhen_protocol::mail::{ApprovalDetail, HOOK_REPLY_MAX_BYTES};
 use bazhen_protocol::mail_events::ApprovalDecision;
 use bazhen_protocol::names::{Effort, ModelName};
+use bazhen_protocol::views::NEED_QUESTION_MAX_BYTES;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
 
@@ -1065,6 +1066,19 @@ fn reads_a_question_for_the_human_as_one_only_the_tui_can_answer() {
     assert!(
         matches!(facts(&bare).pop(), Some(Observed::QuestionAsked { summary, .. }) if summary == "The agent asks you a question")
     );
+}
+
+#[test]
+fn keeps_more_of_a_long_question_than_the_inbox_shows() {
+    let long = "q".repeat(9000);
+    let asked = format!(
+        r#"{{"tool_name":"AskUserQuestion","tool_input":{{"questions":[{{"question":"{long}"}}]}}}}"#
+    );
+    let kept = match facts(&ingest("PermissionRequest", &asked)).pop() {
+        Some(Observed::QuestionAsked { summary, .. }) => summary.len(),
+        other => panic!("no question: {other:?}"),
+    };
+    assert_eq!(kept, NEED_QUESTION_MAX_BYTES + 1);
 }
 
 #[test]

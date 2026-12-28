@@ -885,7 +885,7 @@ export type Environment = z.infer<typeof Environment>;
 export const ErrorResponse = z.object({ busy: z.array(BusyShell).optional(), error: ErrorCode, fields: z.array(FieldRefused).optional(), message: z.string() });
 export type ErrorResponse = z.infer<typeof ErrorResponse>;
 
-export const EscalateRequest = z.object({ idempotencyKey: IdempotencyKey, summary: z.string().trim().min(1).max(2000) });
+export const EscalateRequest = z.object({ idempotencyKey: IdempotencyKey, summary: z.string().trim().min(1) });
 export type EscalateRequest = z.infer<typeof EscalateRequest>;
 
 export const EventEnvelope = z.object({ actor: z.string(), causationId: EventId.nullable(), correlationId: z.string().nullable(), entityId: z.string(), entityType: z.string(), id: EventId, payload: z.unknown(), ts: z.string(), type: z.string() });

@@ -522,7 +522,6 @@ fleet = "the fleet: its prompt, and agents seen as a team on tasks"
   "EscalateRequest",
   "EscalateResponse",
   "Escalation",
-  "ESCALATION_SUMMARY_MAX_CHARS",
   "ESCALATION_SUMMARY_RULE",
   "FinishTaskRequest",
   "FleetAgent",

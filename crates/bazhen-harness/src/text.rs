@@ -1,5 +1,7 @@
 //! Text as the TypeScript daemon cut and dated it.
 
+use bazhen_protocol::views::NEED_QUESTION_MAX_BYTES;
+
 /// At most `max` UTF-16 units of `text`, never half a surrogate pair.
 pub(crate) fn whole(text: &str, max: usize) -> &str {
     let mut units = 0;
@@ -10,6 +12,12 @@ pub(crate) fn whole(text: &str, max: usize) -> &str {
         }
     }
     text
+}
+
+/// What is kept of a question a harness asks the human: more than the inbox shows of one, so that
+/// where any of it is left out here, the inbox leaves some out too, and says so.
+pub(crate) fn question(text: &str) -> String {
+    whole(text, NEED_QUESTION_MAX_BYTES + 1).to_owned()
 }
 
 /// The text's length as JavaScript counts it, in UTF-16 units.

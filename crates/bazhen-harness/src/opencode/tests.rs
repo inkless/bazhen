@@ -614,6 +614,20 @@ fn field(question: &str, kind: &str, custom: bool) -> Value {
 }
 
 #[test]
+fn keeps_more_of_a_long_question_than_the_inbox_shows() {
+    let long = [field(&"q".repeat(9000), "string", true)];
+    let kept: Vec<_> = read("PermissionRequest", &form(&json!(long)))
+        .observed
+        .iter()
+        .filter_map(|read| match &read.fact {
+            Observed::ApprovalAsked { summary, .. } => Some(summary.len()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(kept, [bazhen_protocol::views::NEED_QUESTION_MAX_BYTES + 1]);
+}
+
+#[test]
 fn takes_any_text_for_one_question_that_does_and_leaves_any_other_form_to_opencodes_screen() {
     let key = ToolKey {
         key: "frm_1".to_owned(),

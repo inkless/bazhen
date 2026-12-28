@@ -89,6 +89,10 @@ pub const CLOSED_MAX: u32 = 100;
 /// How long an open row's summary may be, in bytes as JSON writes it, and a closed one's, which
 /// nobody decides on any more.
 pub const NEED_SUMMARY_MAX_BYTES: usize = 300;
+/// The same of an open question, which has to be read whole to be answered: the 500 characters an
+/// agent may ask in, each at the six bytes JSON writes the longest as. Its row has no detail, so it
+/// stays shorter than an approval's.
+pub const NEED_QUESTION_MAX_BYTES: usize = 3000;
 pub const CLOSED_SUMMARY_MAX_BYTES: usize = 240;
 
 /// How long each field of a row's detail may be, in bytes as JSON writes it: the tool's name, the
@@ -693,7 +697,8 @@ pub struct NeedRow {
     /// no project and for one the store no longer has.
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
     pub project: Option<String>,
-    /// Cut as [`NEED_SUMMARY_MAX_BYTES`] and [`CLOSED_SUMMARY_MAX_BYTES`] say.
+    /// Cut as [`NEED_SUMMARY_MAX_BYTES`], [`NEED_QUESTION_MAX_BYTES`] and
+    /// [`CLOSED_SUMMARY_MAX_BYTES`] say, a closed one never within an address it could end before.
     pub summary: String,
     /// The summary here is only the start of it.
     pub summary_cut: bool,

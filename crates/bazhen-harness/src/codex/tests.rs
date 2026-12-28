@@ -146,6 +146,28 @@ fn kept_without_reset() -> Vec<(&'static str, Value)> {
     ]
 }
 
+/// The recorded cases whose question the Rust adapter keeps whole, where the TypeScript adapter cut
+/// it to 300 characters and nobody was told.
+const KEPT_WHOLE: [&str; 3] = [
+    "a long question",
+    "a question cut in a surrogate pair",
+    "an elicitation with a long message",
+];
+
+/// The question `recorded` of a case of `KEPT_WHOLE`, asked by `params`, with all it asks.
+fn uncut(recorded: &Value, params: &Value) -> Value {
+    let asked = match params["message"].as_str() {
+        Some(message) => format!("{} asks: {message}", params["serverName"].as_str().unwrap()),
+        None => params["questions"][0]["question"]
+            .as_str()
+            .unwrap()
+            .to_owned(),
+    };
+    let mut now = recorded.clone();
+    now["summary"] = json!(asked);
+    now
+}
+
 #[test]
 fn reads_every_recorded_message_as_the_typescript_adapter_did() {
     let cases = fixture("messages.json");
@@ -160,21 +182,25 @@ fn reads_every_recorded_message_as_the_typescript_adapter_did() {
         let params = js(case.get("params").unwrap_or(&Value::Null));
         for (key, got) in reads(method, &params) {
             let recorded = &case["read"][key];
-            let divergence = kept.iter().find(|(kept, _)| *kept == name);
-            let want = match divergence {
-                Some((_, now)) if key == "rateLimits" => {
-                    assert!(!same(now, recorded), "{name}: reads as recorded");
-                    diverged += 1;
-                    now
-                }
-                _ => recorded,
+            let now = match key {
+                "rateLimits" => kept
+                    .iter()
+                    .find(|(kept, _)| *kept == name)
+                    .map(|(_, now)| now.clone()),
+                "question" if KEPT_WHOLE.contains(&name) => Some(uncut(recorded, &case["params"])),
+                _ => None,
             };
+            if let Some(now) = &now {
+                assert!(!same(now, recorded), "{name}: reads as recorded");
+                diverged += 1;
+            }
+            let want = now.as_ref().unwrap_or(recorded);
             assert!(same(&got, want), "{name} {key}: got {got}, want {want}");
             checked += 1;
         }
     }
     assert_eq!(checked, cases.len() * 10);
-    assert_eq!(diverged, kept.len());
+    assert_eq!(diverged, kept.len() + KEPT_WHOLE.len());
 }
 
 #[test]
@@ -1270,6 +1296,25 @@ fn a_request_answered_in_the_tui_is_settled_by_its_id() {
         notify(&codex, None, "serverRequest/resolved", &text),
         settled("call-2")
     );
+}
+
+#[test]
+fn keeps_more_of_a_long_question_than_the_inbox_shows() {
+    let codex = harness();
+    let a = agent();
+    let long = "q".repeat(9000);
+    let params = json!({ "threadId": THREAD, "turnId": "t1", "itemId": "call-3",
+        "questions": [{ "id": "q1", "header": "Name", "question": long }] });
+    let got = ask(&codex, Some(&a), "item/tool/requestUserInput", &params, "9");
+    let kept: Vec<_> = got
+        .observed
+        .iter()
+        .filter_map(|read| match &read.fact {
+            Observed::ApprovalAsked { summary, .. } => Some(summary.len()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(kept, [bazhen_protocol::views::NEED_QUESTION_MAX_BYTES + 1]);
 }
 
 #[test]

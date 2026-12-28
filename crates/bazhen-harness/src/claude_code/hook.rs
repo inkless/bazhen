@@ -4,7 +4,7 @@
 use super::APPROVAL_WAIT_MS;
 use crate::detail::ToolInput;
 use crate::js::Js;
-use crate::text::{count, iso_of_unix_seconds, utf16_len, whole};
+use crate::text::{count, iso_of_unix_seconds, question, utf16_len, whole};
 use crate::{
     Gate, HarnessActivity, Held, Ingested, Keyed, LimitStop, Observed, Origin, Reply, SentMessage,
     SessionRef, ToolKey,
@@ -616,7 +616,7 @@ fn question_summary(payload: &Js) -> String {
     if asked.is_empty() {
         "The agent asks you a question".to_owned()
     } else {
-        whole(&asked.join(" / "), 300).to_owned()
+        question(&asked.join(" / "))
     }
 }
 

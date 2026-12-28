@@ -10,7 +10,6 @@
       "x-bazhen-message": "idempotencyKey is 1 to 200 characters, and doesn't start with layer:"
     },
     "summary": {
-      "maxLength": 2000,
       "minLength": 1,
       "type": "string",
       "x-bazhen-transform": "trim"

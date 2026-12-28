@@ -665,7 +665,7 @@ fn each_refinement_the_protocol_makes_is_named_where_it_makes_it() {
     );
     assert_eq!(
         tagged::<EscalateRequest>(Some("summary"), &keys),
-        serde_json::json!({ "x-bazhen-transform": "trim", "minLength": 1, "maxLength": 2000 })
+        serde_json::json!({ "x-bazhen-transform": "trim", "minLength": 1 })
     );
     assert_eq!(
         tagged::<OpenShellRequest>(None, &keys),
