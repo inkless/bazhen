@@ -633,6 +633,27 @@ test("goes through the notebook by its folders, which are as they were left afte
   await finish();
 });
 
+test.describe("on a tablet held upright", () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 820, height: 1180 } });
+
+  test("a page tapped in the sheet's tree has focus in its text once the sheet is gone", async ({
+    page,
+  }) => {
+    const { taskId, finish } = await taskWith(page, {
+      "plan.md": "# The plan\n",
+      "handoff.md": "# Where it stands\n",
+    });
+    await page.goto(appPage(`/tasks/${taskId}/files/plan.md`));
+    await page.getByRole("button", { name: "plan.md, choose another file" }).tap();
+    const files = page.getByRole("dialog", { name: "Files" });
+    await toRest(files, 1180);
+    await files.getByRole("row", { name: "handoff.md" }).tap();
+    await expect(files).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "handoff.md" })).toBeFocused();
+    await finish();
+  });
+});
+
 /** So many files that they are shown in two parts, and stand many windows high. */
 const MANY: Files = Object.fromEntries(
   Array.from({ length: 230 }, (_, i) => [`many/${i}.md`, `# Page ${i}\n`]),
@@ -664,8 +685,8 @@ test("comes back to the folders at their place, with all that was shown, and mar
   await expect(row("0.md")).toBeVisible();
   await to("Show 30 more");
   await row("Show 30 more").press("Enter");
-  // The keys go on from the first of those that came.
-  await expect(row("200.md")).toBeFocused();
+  // The keys go on from the first of those that came, whose link has focus.
+  await expect(row("200.md").locator(":focus")).toHaveCount(1);
   await to("220.md");
   const top = async () => (await row("220.md").boundingBox())?.y;
   const before = await top();
