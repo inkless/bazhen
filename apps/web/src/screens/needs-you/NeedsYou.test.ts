@@ -1127,6 +1127,48 @@ const CLOSED_ELSEWHERE =
 const linksIn = (within: ParentNode) =>
   [...within.querySelectorAll("a")].map((a) => a.getAttribute("href"));
 
+describe("what an agent asks", () => {
+  const summary = "Ship it on Monday?\n\nIt is ready.\n\n- one\n- two";
+
+  it("names its card by its first line, with the rest as text and lists below", () => {
+    const { fake, sub, row } = screen();
+    act(() => fake.view(sub(1), needsBody([question("a", { summary })])));
+    const parts = ["h2", ".need-text p", "li"].map((part) =>
+      [...row("a").querySelectorAll(part)].map((e) => e.textContent),
+    );
+    expect([row("a").getAttribute("aria-label"), ...parts]).toEqual([
+      "Question: Ship it on Monday?",
+      ["Ship it on Monday?"],
+      ["It is ready."],
+      ["one", "two"],
+    ]);
+  });
+
+  it("is normal text without a title where its first line is as long as they once were", () => {
+    const { fake, sub, row } = screen();
+    const long = "word ".repeat(40).trim();
+    act(() => fake.view(sub(1), needsBody([question("a", { summary: long })])));
+    expect([
+      row("a").querySelector("h2"),
+      row("a").querySelector(".need-text")?.textContent,
+      row("a").getAttribute("aria-label"),
+    ]).toEqual([null, long, `Question: ${long}`]);
+  });
+
+  it("is its first line once closed, and nothing an approval says is taken apart", async () => {
+    const { fake, sub, row, element, press } = screen();
+    act(() => fake.view(sub(1), needsBody([needRow("b", { summary })], [], 1)));
+    expect([row("b").querySelector("h2")?.textContent, row("b").querySelector("ul")]).toEqual([
+      summary,
+      null,
+    ]);
+    await press("Show closed");
+    act(() => fake.view(sub(2), needsBody([], [question("a", { summary })])));
+    const said = closedIn(element, "a").querySelector(".need-closed-what")?.textContent;
+    expect(said).toBe("Ship it on Monday?");
+  });
+});
+
 describe("the addresses in what an agent asks", () => {
   const PAGE = `${window.location.origin}/tasks/LK-1`;
   const summary = `Merge ${PAGE}? See https://a.example/x.`;
@@ -1170,6 +1212,19 @@ describe("the addresses in what an agent asks", () => {
     const asked = [question("whole", asks), question("cut", { ...asks, summaryCut: true })];
     act(() => fake.view(sub(1), needsBody(asked)));
     expect(["whole", "cut"].map((id) => linksIn(row(id)))).toEqual([["/tasks/LK-1"], []]);
+  });
+
+  it("are links in the title and in the text below it, a path in the notebook among them", () => {
+    const { fake, sub, row } = screen();
+    const lines = `Merge ${PAGE}?\n\n- Why: /home/dev/notebook/projects/lark/plan.md\n- See ${PAGE}`;
+    const body = needsBody([question("a", { summary: lines })]);
+    act(() =>
+      fake.view(sub(1), { ...body, fields: { ...body.fields, filesFolder: "/home/dev/notebook" } }),
+    );
+    const linked = ["h2 a", "ul a"].map((part) =>
+      [...row("a").querySelectorAll(part)].map((a) => a.getAttribute("href")),
+    );
+    expect(linked).toEqual([["/tasks/LK-1"], ["/notebook/projects/lark/plan.md", "/tasks/LK-1"]]);
   });
 
   it("open their page by a press, which answers and dismisses nothing", () => {

@@ -18,6 +18,9 @@ use serde::Serialize;
 use super::{Granting, answer, check_caller, once_in};
 use crate::attention::{ESCALATION, fell};
 
+/// The most UTF-16 units the first line of a question may be: it is the question's title.
+const TITLE_MAX: usize = 120;
+
 /// The escalation as the TypeScript daemon kept it under its key.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -76,8 +79,9 @@ impl Escalating<'_> {
         let length = length(self.summary);
         if length > SUMMARY_MAX {
             return Err(Undelivered::invalid(format!(
-                "the question is {length} characters, over the {SUMMARY_MAX} one may be: put it in \
-                 a note on the task (bazhen tasks note) and ask about that"
+                "the question is {length} characters, over the {SUMMARY_MAX} one may be: put \
+                 the rest in a file of your task's folder, or your project's, and give the file's \
+                 whole path, which is a link there"
             ))
             .into());
         }
@@ -86,6 +90,15 @@ impl Escalating<'_> {
             return Err(Undelivered::invalid(
                 "the summary has nothing printable: say what the human should know".to_owned(),
             )
+            .into());
+        }
+        let title = self::length(text.split('\n').next().unwrap_or_default());
+        if title > TITLE_MAX {
+            return Err(Undelivered::invalid(format!(
+                "the first line is {title} characters, over the {TITLE_MAX} it may be, as it is \
+                 the title: put the question alone there, and below it, after a line break, only \
+                 what they need to decide. Two decisions are two questions"
+            ))
             .into());
         }
         let attention_id = tx.raise(ESCALATION, caller, &text)?;

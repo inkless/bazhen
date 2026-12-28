@@ -118,6 +118,38 @@
   overflow-wrap: anywhere;
 }
 
+.need-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  font: var(--typography-body-prose);
+  letter-spacing: var(--typography-body-prose-letter-spacing);
+  overflow-wrap: anywhere;
+}
+
+.need-text p,
+.need-text li {
+  margin: 0;
+  white-space: pre-line;
+}
+
+.need-text ul,
+.need-text ol {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin: 0;
+  padding-inline-start: var(--space-20);
+}
+
+.need-text ul {
+  list-style: disc;
+}
+
+.need-text li::marker {
+  color: var(--color-text-muted);
+}
+
 .need-detail {
   margin: 0;
   padding: var(--space-10) var(--space-12);

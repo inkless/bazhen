@@ -427,9 +427,16 @@ desktop app would open in the app's place. `terminal/` takes the answer through 
 no route. Where an address in a plain text begins and ends is one rule too (`addressesIn`,
 `terminal/addresses-in.ts`), which the terminal reads its rows by and `Addressed`
 (`shell/Addressed.tsx`) what an agent wrote: a question in Needs you, open or answered, and an opened
-message. There a file or a task of Bazhen's goes by a short name and a site by its whole address, as
-the browser reads it. An address that a cut text ends in stays words, as half of one leads elsewhere,
+message. There a file or a task of Bazhen's goes by a short name, what is in a task's folder from the
+task on, and a site by its whole address, as the browser reads it. In Needs you the whole path of a
+file or a folder in the notebook is a link too (`shell/notebook-paths.ts`): the view says where the
+notebook is, which the page can't know, and its health doesn't, as that is told without a pass. An address that a cut text ends in stays words, as half of one leads elsewhere,
 and so does everything a permission request shows: a person reads there what they allow.
+
+**A question.** What an agent asks has a title, its first line, and below it paragraphs and simple
+lists (`screens/needs-you/asked-text.ts`), and nothing else in it is markup. The daemon refuses an
+agent a first line over 120 characters; one that long, as in questions from before that, is drawn as
+text with no title.
 
 **The notebook's files.** Each file of the notebook has one page, at its path there, whichever task or
 agent it is of: `NotebookFileScreen.tsx`, in the centre, with the files it is among beside it. The

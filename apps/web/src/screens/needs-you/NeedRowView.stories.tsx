@@ -3,6 +3,7 @@ import { Overlaid, Pressed, ShownOnce, type StoryMeta } from "@bazhen/web-ui/sto
 import { type ReactNode, useEffect } from "react";
 import { useDraft } from "../../subjects/needs-you.ts";
 import type { HeldTask } from "../../subjects/fleet.ts";
+import { NotebookContext } from "../../shell/addresses.ts";
 import { FakeApp } from "../app.fixture.tsx";
 import { ClosedRowView, NeedRowView } from "./NeedRowView.tsx";
 import { NOTICE, agentOf, answered, needRow } from "./needs.fixture.ts";
@@ -68,6 +69,9 @@ function Written({
   }, [drafts, row, words, untold]);
   return draft === undefined ? null : children;
 }
+
+/** Where the notebook is for the stories, as the daemon says it. */
+const NOTEBOOK = "/home/dev/notebook";
 
 /** Rows as the screen lists them, each answering its actions as `answer` says, its task by its id. */
 function Rows({
@@ -208,6 +212,30 @@ export const Tasks = () => (
       [QUESTION.id]: { taskId: "task_198", shortId: "LK-198", title: "x".repeat(200) },
     }}
   />
+);
+
+/**
+ * What agents ask: a title with text and a list below it, links among them; and one from before
+ * titles were, all in one line.
+ */
+export const TitleAndText = () => (
+  <NotebookContext value={NOTEBOOK}>
+    <Rows
+      rows={[
+        needRow("asked", {
+          ...ASKED,
+          ...agentOf("LK-214", "lark"),
+          summary: `May I take the old search page away on Monday?\n\nNobody opened it last month, and it is an hour's work to bring back.\n\n- What it could do, and where that is now: ${NOTEBOOK}/projects/lark/tasks/LK-214/search.html\n- Until Monday I go on with the new page.\n\nI recommend yes.`,
+        }),
+        needRow("asked-before", {
+          ...ASKED,
+          ...agentOf("LK-198", "lark"),
+          summary:
+            "The invoice totals are off by a cent in 3 of 200 files: do I round each line, or only the sum? Each line is what the old program did, the sum is what the law asks for. I would take the sum. And may I mend the old files too?",
+        }),
+      ]}
+    />
+  </NotebookContext>
 );
 
 /** A command too long to show whole, and a summary cut short with nothing else to go by. */

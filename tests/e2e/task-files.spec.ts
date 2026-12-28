@@ -158,6 +158,29 @@ test("opens in place the page a question under Needs you names, by its daemon's 
   await finish();
 });
 
+test("opens the file whose whole path stands below a question's title, and goes back to the question", async ({
+  page,
+}) => {
+  const { shortId, folder, finish } = await taskWith(page, {
+    "pictures/why.md": "# The reasons\n",
+  });
+  const agentId = await launch(page, uniqueName("asks"));
+  const asks = `Is ${shortId} right?\n\nIn short:\n- Why: ${folder}/pictures/why.md.`;
+  const { id } = await raiseQuestion(daemonHome(), agentId, asks);
+  await page.goto(appPage("/needs-you"));
+  const row = page.locator(`[data-need="${id}"]`);
+  await expect(row.getByRole("heading")).toHaveText(`Is ${shortId} right?`);
+  await expect(row.getByRole("listitem")).toHaveText(`Why: ${shortId}/pictures/why.md.`);
+  await row.getByRole("link", { name: `${shortId}/pictures/why.md` }).click();
+
+  await expect(page.getByRole("heading", { name: "The reasons" })).toBeVisible();
+  await expect(page).toHaveURL(pageOf(shortId, "pictures/why.md"));
+  await page.getByRole("link", { name: "Back to Needs you" }).click();
+  await expect(page).toHaveURL(/\/needs-you$/);
+  await expect(row).toBeVisible();
+  await finish();
+});
+
 test("reads what an agent was asked for, and a file of its task, beside its terminal", async ({
   page,
 }) => {

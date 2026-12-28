@@ -37,6 +37,9 @@
           "minimum": 0,
           "type": "integer"
         },
+        "filesFolder": {
+          "type": "string"
+        },
         "openCount": {
           "format": "uint64",
           "maximum": 9007199254740991,

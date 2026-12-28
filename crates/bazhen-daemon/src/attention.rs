@@ -732,15 +732,16 @@ pub(crate) async fn reply(
     respond(replied.await)
 }
 
-/// The most code points of an item's text that an answer to it repeats.
+/// The most code points of an item's first line that an answer to it repeats.
 const ANSWERED_MAX: usize = 120;
 
 /// What the agent of item `id` reads once the human answers it with `words`. An agent wrote
 /// `summary`, or its harness did, so it stays inside one pair of quotes; each line of `words` is
 /// led by `> `. So neither can pass for a line of Bazhen's own that names a sender.
 fn human_answered(id: &AttentionId, summary: &str, words: &str) -> String {
-    let mut about: String = summary.chars().take(ANSWERED_MAX).collect();
-    if about.len() < summary.len() {
+    let asked = summary.split('\n').next().unwrap_or(summary);
+    let mut about: String = asked.chars().take(ANSWERED_MAX).collect();
+    if about.len() < asked.len() {
         about.push('…');
     }
     format!(
@@ -939,13 +940,32 @@ fn respond<T: serde::Serialize>(answer: Result<T, Refusal>) -> Response {
 /// The most UTF-16 units an item for the human sums its news in.
 pub const SUMMARY_MAX: usize = 500;
 
-/// `text` as one line the inbox can show: each run of control and format characters, and of the
-/// line and paragraph separators, a space, trimmed, and cut short with an ellipsis past
-/// [`SUMMARY_MAX`]. TypeScript's `printable` kept the separators.
+/// `text` as the inbox can show it: its lines as they are, but for what ends them blank and all but
+/// one of several empty ones, each run of control and format characters, and of the line and
+/// paragraph separators, a space, trimmed, and cut short with an ellipsis past [`SUMMARY_MAX`].
 pub fn printable(text: &str) -> String {
     let mut clean = String::with_capacity(text.len());
+    for line in text.split('\n').map(printable_line) {
+        let line = line.trim_end();
+        if line.is_empty() && (clean.is_empty() || clean.ends_with("\n\n")) {
+            continue;
+        }
+        clean.push_str(line);
+        clean.push('\n');
+    }
+    let clean = trim(&clean);
+    if length(clean) > SUMMARY_MAX {
+        format!("{}…", whole(clean, SUMMARY_MAX - 1))
+    } else {
+        clean.to_owned()
+    }
+}
+
+/// `line`, which has no line break, with each run of what [`printable`] doesn't show a space.
+fn printable_line(line: &str) -> String {
+    let mut clean = String::with_capacity(line.len());
     let mut run = false;
-    for c in text.chars() {
+    for c in line.chars() {
         if control_or_format(c) || matches!(c, '\u{2028}' | '\u{2029}') {
             if !run {
                 clean.push(' ');
@@ -956,12 +976,7 @@ pub fn printable(text: &str) -> String {
             run = false;
         }
     }
-    let clean = trim(&clean);
-    if length(clean) > SUMMARY_MAX {
-        format!("{}…", whole(clean, SUMMARY_MAX - 1))
-    } else {
-        clean.to_owned()
-    }
+    clean
 }
 
 #[cfg(test)]

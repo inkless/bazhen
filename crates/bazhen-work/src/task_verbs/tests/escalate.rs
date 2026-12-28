@@ -239,8 +239,9 @@ fn refuses_a_question_longer_than_the_inbox_shows_whole_saying_where_to_put_it()
     };
     let says = |length: usize| {
         let why = format!(
-            "the question is {length} characters, over the 500 one may be: put it in a note on the \
-             task (bazhen tasks note) and ask about that"
+            "the question is {length} characters, over the 500 one may be: put the rest in a file \
+             of your task's folder, or your project's, and give the file's whole path, which is a \
+             link there"
         );
         (400, why)
     };
@@ -275,7 +276,25 @@ fn answers_a_replayed_escalation_as_it_first_did_and_refuses_its_key_for_another
 }
 
 #[test]
-fn shows_the_human_an_escalation_on_one_line_without_control_characters_and_refuses_none_left() {
+fn asks_in_a_first_line_of_at_most_120_characters_and_keeps_the_lines_below_it() {
+    let f = fixture();
+    let ask = |key: &str, summary: &str| escalate_as(&f, Some(&f.to), key, summary);
+    let title = "é".repeat(120);
+    let below = format!("{title}\n\nWhy:\n- {}\n- b", "x".repeat(300));
+    raised_id(&ask("whole", &below));
+    let long = format!("{title}?\n\nWhy");
+    let says = "the first line is 121 characters, over the 120 it may be, as it is the title: put the \
+                question alone there, and below it, after a line break, only what they need to \
+                decide. Two decisions are two questions";
+    let asked: Vec<String> = escalations(&f).into_iter().map(|e| e.3).collect();
+    assert_eq!(
+        (refused(&ask("long", &long)), asked),
+        ((400, says.to_owned()), vec![below])
+    );
+}
+
+#[test]
+fn shows_the_human_an_escalation_without_control_characters_and_refuses_none_left() {
     let f = fixture();
     raised_id(&escalate_as(
         &f,
@@ -283,7 +302,12 @@ fn shows_the_human_an_escalation_on_one_line_without_control_characters_and_refu
         "e1",
         "red\u{1b}[31m alert\u{7}\u{2028}now",
     ));
-    raised_id(&escalate_as(&f, Some(&f.peer), "e2", &"x".repeat(500)));
+    raised_id(&escalate_as(
+        &f,
+        Some(&f.peer),
+        "e2",
+        &format!("Why?\n{}", "x".repeat(495)),
+    ));
     let summaries: Vec<String> = escalations(&f).into_iter().map(|e| e.3).collect();
     assert_eq!(
         (
@@ -291,7 +315,10 @@ fn shows_the_human_an_escalation_on_one_line_without_control_characters_and_refu
             refused(&escalate_as(&f, Some(&f.to), "e3", "\u{7}\u{1b}",))
         ),
         (
-            vec!["red [31m alert now".to_owned(), "x".repeat(500)],
+            vec![
+                "red [31m alert now".to_owned(),
+                format!("Why?\n{}", "x".repeat(495))
+            ],
             (
                 400,
                 "the summary has nothing printable: say what the human should know".to_owned()

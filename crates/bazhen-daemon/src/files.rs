@@ -77,6 +77,12 @@ impl Tree {
         Self { root, uid, writers }
     }
 
+    /// Where the folder is, as the config or the environment names it; none for a path that isn't
+    /// text.
+    pub(crate) fn folder(&self) -> Option<&str> {
+        self.root.to_str()
+    }
+
     /// The file at `below`, opened once and checked by its handle.
     fn open(&self, below: &Path) -> Result<File, Refusal> {
         let root = std::fs::canonicalize(&self.root).map_err(|_| Refusal::Missing)?;

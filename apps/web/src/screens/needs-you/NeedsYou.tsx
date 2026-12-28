@@ -5,6 +5,7 @@ import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
 import { useState } from "react";
 import { useHost } from "../../host/hooks.ts";
 import type { NotifyPermission } from "../../host/host.ts";
+import { NotebookContext } from "../../shell/addresses.ts";
 import { useBeginning } from "../../shell/beginning.ts";
 import { Mark } from "../../shell/Mark.tsx";
 import { PageHead } from "../../shell/PageHead.tsx";
@@ -102,7 +103,7 @@ export function NeedsYouScreen({ now, link }: { now?: number; link?: string }) {
           {shown === undefined || drawn === undefined || !isKnown ? (
             needs.status !== "error" && <Skeleton label="Loading what needs you" />
           ) : (
-            <>
+            <NotebookContext value={shown.notebook}>
               {isMissing && (
                 <p className="need-note" role="status">
                   {shown.openCount > shown.open.length
@@ -133,7 +134,7 @@ export function NeedsYouScreen({ now, link }: { now?: number; link?: string }) {
                 <More count={shown.openCount - shown.open.length} />
                 <Closed needs={shown} asked={closed} ask={setClosed} now={clock} />
               </div>
-            </>
+            </NotebookContext>
           )}
         </div>
       </ScrollPane>

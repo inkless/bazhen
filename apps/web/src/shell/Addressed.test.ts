@@ -3,7 +3,7 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import { Addressed, type AddressedProps } from "./Addressed.tsx";
-import { DestinationContext, destinationOf } from "./addresses.ts";
+import { DestinationContext, NotebookContext, destinationOf } from "./addresses.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -16,14 +16,20 @@ const DESIGN = "/notebook/projects/lark/tasks/LK-1/design.html";
 const leadsTo = (address: string) =>
   destinationOf(address, { origin: "https://tunnel.example", served: SERVED });
 
-/** `props` drawn on a page opened through a tunnel. */
-function draw(props: AddressedProps) {
+const NOTEBOOK = "/home/dev/my notebook";
+
+/** `props` drawn on a page opened through a tunnel, which knows where the `notebook` is or not. */
+function draw(props: AddressedProps, notebook: string | null = NOTEBOOK) {
   window.history.replaceState(null, "", "/needs-you");
   const element = document.body.appendChild(document.createElement("p"));
   const root = createRoot(element);
   act(() =>
     root.render(
-      createElement(DestinationContext, { value: leadsTo }, createElement(Addressed, props)),
+      createElement(
+        NotebookContext,
+        { value: notebook },
+        createElement(DestinationContext, { value: leadsTo }, createElement(Addressed, props)),
+      ),
     ),
   );
   unmount = () => {
@@ -67,10 +73,30 @@ describe("the addresses in what someone wrote", () => {
     expect([element.innerHTML.includes("<a"), element.textContent]).toEqual([false, text]);
   });
 
+  it("are links where they are a file's whole path in the notebook, or a folder's", () => {
+    const at = `${NOTEBOOK}/projects/lark`;
+    const text = `See ${at}/tasks/LK-1/a/é.html:12, "${at}/plan.md". (${at}/tasks/LK-1/a/) https://a.example/x`;
+    const element = draw({ text });
+    expect(element.textContent).toBe(
+      'See LK-1/a/é.html:12, "lark/plan.md". (LK-1/a/) https://a.example/x',
+    );
+    expect(linksIn(element)).toEqual([
+      ["LK-1/a/é.html", "/notebook/projects/lark/tasks/LK-1/a/%C3%A9.html", ""],
+      ["lark/plan.md", "/notebook/projects/lark/plan.md", ""],
+      ["LK-1/a/", "/notebook/projects/lark/tasks/LK-1/a/", ""],
+      ["https://a.example/x", "https://a.example/x", "_blank"],
+    ]);
+  });
+
+  it("are only words where they are a path and nobody said where the notebook is", () => {
+    expect(linksIn(draw({ text: `${NOTEBOOK}/plan.md` }, null))).toEqual([]);
+  });
+
   it("are only words where the text is cut within one, or may be", () => {
     const start = "https://a.example/x or";
     const cut = [`${start} https://b.example/tas`, `${start} https://b.example/design.`];
     expect(cut.map((text) => linksIn(draw({ text, isCut: true })).length)).toEqual([1, 1]);
     expect(cut.map((text) => linksIn(draw({ text })).length)).toEqual([2, 2]);
+    expect(linksIn(draw({ text: `See ${NOTEBOOK}/plan.md`, isCut: true }))).toEqual([]);
   });
 });

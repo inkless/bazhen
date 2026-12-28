@@ -69,12 +69,22 @@ function namedBy(route: Route): string | undefined {
   return route.name === "task" ? route.id : undefined;
 }
 
+/** What is in a task's folder, by its path in the notebook: the task and its path from there. */
+const IN_TASK = /^(?:projects\/[^/]+\/)?tasks\/([^/]+\/.*)$/;
+
 /**
- * What a link to the file or the task whose page `route` is says of it: a file by its folder and its
- * name, as `LK-1/design.html`. Undefined for any other page.
+ * What a link to the file, the folder or the task whose page `route` is says of it: what is in a
+ * task's folder from the task on, as `LK-1/pictures/index.html`, so that files of one name are told
+ * apart, and any other by its folder and its name. Undefined for any other page.
  */
-export const shortName = (route: Route): string | undefined =>
-  namedBy(route)?.split("/").slice(-2).join("/");
+export function shortName(route: Route): string | undefined {
+  if (route.name === "task-file") return namedBy(route);
+  const slash = route.name === "notebook-folder" ? "/" : "";
+  const path = route.name === "notebook-folder" ? route.path : namedBy(route);
+  if (path === undefined) return undefined;
+  const short = IN_TASK.exec(`${path}${slash}`)?.[1];
+  return short ?? `${path.split("/").slice(-2).join("/")}${slash}`;
+}
 
 /**
  * What to look for when `typed` is searched: the file or the task whose page's address it is, as
@@ -84,6 +94,9 @@ export function soughtBy(typed: string, leadsTo: (address: string) => Destinatio
   const to = leadsTo(typed.trim());
   return (to !== null && "route" in to ? namedBy(to.route) : undefined) ?? typed;
 }
+
+/** Where the notebook is on the daemon's computer, where the daemon said so: a whole path in it is a link. */
+export const NotebookContext = createContext<string | null>(null);
 
 /** `destinationOf` for the page as it stands. */
 export const DestinationContext = createContext((address: string): Destination | null =>
