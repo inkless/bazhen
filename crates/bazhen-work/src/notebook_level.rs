@@ -26,6 +26,12 @@ use crate::store::task_reads::TaskReadError;
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct NotebookLevel {
+    /// The project it is the folder of, as [`NotebookRow::project`]; null for any other.
+    #[cfg_attr(feature = "schema", schemars(schema_with = "next_schema"))]
+    pub project: Option<String>,
+    /// The task it is the folder of, as [`NotebookRow::task`]; null for any other.
+    #[cfg_attr(feature = "schema", schemars(schema_with = "task_schema"))]
+    pub task: Option<FolderTask>,
     /// At most 200, folders first. Names stand as a person counts, `2` before `10`, but the folders of
     /// tasks by their numbers, the newest first.
     pub rows: Vec<NotebookRow>,
@@ -192,11 +198,15 @@ fn told(gated: &Gated<'_>, dir: &Path, level: Level) -> Result<NotebookLevel, Ta
         LevelKind::Folder { .. } => format!("{}/", row.name),
         LevelKind::File { .. } => row.name.clone(),
     });
-    let projects = if dir == Path::new("projects") {
+    let all = Path::new("projects");
+    let mut projects = if dir == all || dir.parent() == Some(all) {
         projects(gated)?
     } else {
         Projects::new()
     };
+    let own = (dir.file_name().filter(|_| dir != all)).and_then(std::ffi::OsStr::to_str);
+    let project = own.and_then(|name| projects.remove(name));
+    let task = task_at(gated, dir)?;
     let mut tasks = tasks_of(gated, dir, &level.rows)?;
     let row = |row: LevelRow| {
         let (kind, file) = match row.kind {
@@ -222,6 +232,8 @@ fn told(gated: &Gated<'_>, dir: &Path, level: Level) -> Result<NotebookLevel, Ta
         }
     };
     Ok(NotebookLevel {
+        project,
+        task,
         rows: level.rows.into_iter().map(row).collect(),
         rest: u32::try_from(level.rest).unwrap_or(u32::MAX),
         next,

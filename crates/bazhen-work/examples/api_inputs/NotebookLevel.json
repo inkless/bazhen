@@ -2,6 +2,12 @@
   {
     "name": "example 1",
     "wire": {
+      "project": null,
+      "task": {
+        "id": "task_01900000000070008000000000000001",
+        "shortId": "LK-214",
+        "title": "Let people sort the list"
+      },
       "rows": [
         {
           "name": "LK-214",
@@ -44,6 +50,15 @@
   {
     "name": "example 1, with a field no version defines in each of its objects",
     "wire": {
+      "project": null,
+      "task": {
+        "id": "task_01900000000070008000000000000001",
+        "shortId": "LK-214",
+        "title": "Let people sort the list",
+        "fieldFromANewerDaemon": {
+          "any": [1]
+        }
+      },
       "rows": [
         {
           "name": "LK-214",
@@ -104,6 +119,11 @@
   {
     "name": "example 2",
     "wire": {
+      "project": "larkspur",
+      "task": {
+        "id": "task_01900000000070008000000000000001",
+        "title": "Let people sort the list"
+      },
       "rows": [
         {
           "name": "larkspur",
@@ -134,6 +154,14 @@
   {
     "name": "example 2, with a field no version defines in each of its objects",
     "wire": {
+      "project": "larkspur",
+      "task": {
+        "id": "task_01900000000070008000000000000001",
+        "title": "Let people sort the list",
+        "fieldFromANewerDaemon": {
+          "any": [1]
+        }
+      },
       "rows": [
         {
           "name": "larkspur",
@@ -168,6 +196,33 @@
       "next": null,
       "cut": true,
       "hidden": false,
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "example 3",
+    "wire": {
+      "project": null,
+      "task": null,
+      "rows": [],
+      "rest": 0,
+      "next": null,
+      "cut": false,
+      "hidden": true
+    }
+  },
+  {
+    "name": "example 3, with a field no version defines in each of its objects",
+    "wire": {
+      "project": null,
+      "task": null,
+      "rows": [],
+      "rest": 0,
+      "next": null,
+      "cut": false,
+      "hidden": true,
       "fieldFromANewerDaemon": {
         "any": [1]
       }

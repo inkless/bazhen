@@ -5,6 +5,7 @@
       "cut": false,
       "hidden": true,
       "next": "a plan.md",
+      "project": null,
       "rest": 12,
       "rows": [
         {
@@ -38,12 +39,18 @@
           "project": null,
           "task": null
         }
-      ]
+      ],
+      "task": {
+        "id": "task_01900000000070008000000000000001",
+        "shortId": "LK-214",
+        "title": "Let people sort the list"
+      }
     },
     "wire": {
       "cut": false,
       "hidden": true,
       "next": "a plan.md",
+      "project": null,
       "rest": 12,
       "rows": [
         {
@@ -77,7 +84,12 @@
           "project": null,
           "task": null
         }
-      ]
+      ],
+      "task": {
+        "id": "task_01900000000070008000000000000001",
+        "shortId": "LK-214",
+        "title": "Let people sort the list"
+      }
     }
   },
   {
@@ -86,6 +98,7 @@
       "cut": false,
       "hidden": true,
       "next": "a plan.md",
+      "project": null,
       "rest": 12,
       "rows": [
         {
@@ -119,7 +132,12 @@
           "project": null,
           "task": null
         }
-      ]
+      ],
+      "task": {
+        "id": "task_01900000000070008000000000000001",
+        "shortId": "LK-214",
+        "title": "Let people sort the list"
+      }
     },
     "wire": {
       "cut": false,
@@ -130,6 +148,7 @@
       },
       "hidden": true,
       "next": "a plan.md",
+      "project": null,
       "rest": 12,
       "rows": [
         {
@@ -188,7 +207,17 @@
           "project": null,
           "task": null
         }
-      ]
+      ],
+      "task": {
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        },
+        "id": "task_01900000000070008000000000000001",
+        "shortId": "LK-214",
+        "title": "Let people sort the list"
+      }
     }
   },
   {
@@ -197,6 +226,7 @@
       "cut": true,
       "hidden": false,
       "next": null,
+      "project": "larkspur",
       "rest": 0,
       "rows": [
         {
@@ -218,12 +248,17 @@
             "title": "Let people sort the list"
           }
         }
-      ]
+      ],
+      "task": {
+        "id": "task_01900000000070008000000000000001",
+        "title": "Let people sort the list"
+      }
     },
     "wire": {
       "cut": true,
       "hidden": false,
       "next": null,
+      "project": "larkspur",
       "rest": 0,
       "rows": [
         {
@@ -245,7 +280,11 @@
             "title": "Let people sort the list"
           }
         }
-      ]
+      ],
+      "task": {
+        "id": "task_01900000000070008000000000000001",
+        "title": "Let people sort the list"
+      }
     }
   },
   {
@@ -254,6 +293,7 @@
       "cut": true,
       "hidden": false,
       "next": null,
+      "project": "larkspur",
       "rest": 0,
       "rows": [
         {
@@ -275,7 +315,11 @@
             "title": "Let people sort the list"
           }
         }
-      ]
+      ],
+      "task": {
+        "id": "task_01900000000070008000000000000001",
+        "title": "Let people sort the list"
+      }
     },
     "wire": {
       "cut": true,
@@ -286,6 +330,7 @@
       },
       "hidden": false,
       "next": null,
+      "project": "larkspur",
       "rest": 0,
       "rows": [
         {
@@ -322,7 +367,63 @@
             "title": "Let people sort the list"
           }
         }
-      ]
+      ],
+      "task": {
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        },
+        "id": "task_01900000000070008000000000000001",
+        "title": "Let people sort the list"
+      }
+    }
+  },
+  {
+    "name": "example 3",
+    "parsed": {
+      "cut": false,
+      "hidden": true,
+      "next": null,
+      "project": null,
+      "rest": 0,
+      "rows": [],
+      "task": null
+    },
+    "wire": {
+      "cut": false,
+      "hidden": true,
+      "next": null,
+      "project": null,
+      "rest": 0,
+      "rows": [],
+      "task": null
+    }
+  },
+  {
+    "name": "example 3, with a field no version defines in each of its objects",
+    "parsed": {
+      "cut": false,
+      "hidden": true,
+      "next": null,
+      "project": null,
+      "rest": 0,
+      "rows": [],
+      "task": null
+    },
+    "wire": {
+      "cut": false,
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      },
+      "hidden": true,
+      "next": null,
+      "project": null,
+      "rest": 0,
+      "rows": [],
+      "task": null
     }
   }
 ]

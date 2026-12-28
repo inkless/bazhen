@@ -70,6 +70,39 @@ fn goes_through_the_notebook_a_folder_at_a_time_with_the_names_of_projects_and_t
 }
 
 #[test]
+fn says_whose_folder_it_is_where_that_is_a_project_s_or_a_task_s_own() {
+    let f = fixture();
+    with_project(&f, "Ann's blog", "/nowhere");
+    made(&f, "c1", "b");
+    write(&f, "projects/Ann-s-blog-20a2e3ab", "playbook.md");
+    write(&f, "projects/repo/tasks/T-1/pages", "a.html");
+    let of = |at: &str| {
+        let (status, level) = read(&f, &format!("at={at}"));
+        assert_eq!(status, 200, "{at}: {level}");
+        json!([level["project"], level["task"]["title"]])
+    };
+    assert_eq!(
+        [
+            "projects/Ann-s-blog-20a2e3ab",
+            "projects/repo/tasks/T-1",
+            "projects/repo/tasks/T-1/pages",
+            "projects/repo/tasks",
+            "projects",
+            "",
+        ]
+        .map(of),
+        [
+            json!(["Ann's blog", null]),
+            json!([null, "Fix the build"]),
+            json!([null, null]),
+            json!([null, null]),
+            json!([null, null]),
+            json!([null, null]),
+        ]
+    );
+}
+
+#[test]
 fn says_how_many_rows_are_left_and_what_asks_for_them_until_none_are() {
     let f = fixture();
     let root = notebook(&f);

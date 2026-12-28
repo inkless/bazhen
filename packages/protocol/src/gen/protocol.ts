@@ -1263,7 +1263,7 @@ export type Notebook = z.infer<typeof Notebook>;
 export const NotebookFile = z.object({ address: z.string(), folder: NotebookFolder });
 export type NotebookFile = z.infer<typeof NotebookFile>;
 
-export const NotebookLevel = z.object({ cut: z.boolean(), hidden: z.boolean(), next: z.string().nullable(), rest: z.number().int().min(0).max(4294967295), rows: z.array(NotebookRow) });
+export const NotebookLevel = z.object({ cut: z.boolean(), hidden: z.boolean(), next: z.string().nullable(), project: z.string().nullable(), rest: z.number().int().min(0).max(4294967295), rows: z.array(NotebookRow), task: FolderTask.nullable() });
 export type NotebookLevel = z.infer<typeof NotebookLevel>;
 
 export const PastSessionsResponse = z.object({ sessions: z.array(PastSession) });
