@@ -14,7 +14,7 @@ use bazhen_testkit::fake_chat::FakeChat;
 use bazhen_testkit::far_opencode::{Far, Way};
 use serde_json::{Value, json};
 
-use super::{OPENCODE, asked, begin, closes, daemon, opens, say, shown};
+use super::{OPENCODE, asked, begin, closes, opens, say, shown, unstarted};
 use crate::support::{Daemon, Reply, Res, UP, terminal, wait_within};
 
 /// What the foot of the screen shows for the other computer's own model, and for the launcher's.
@@ -61,7 +61,7 @@ impl There {
         let far = Far::start(OPENCODE, dir, model)?;
         let way = Way::to(&far)?;
         let here = FakeChat::start()?;
-        let mut daemon = daemon(&here)?;
+        let mut daemon = unstarted(&here)?;
         let found = daemon.home.join("found");
         let says = json!({ "url": format!("http://{}", way.at), "box": "one" });
         fs::write(&found, says.to_string())?;

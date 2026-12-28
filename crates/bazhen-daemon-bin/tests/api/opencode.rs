@@ -34,7 +34,14 @@ const REVIEWER: &str = "## You were started as: Reviewer";
 
 /// A daemon that finds opencode, on a home where none has run, whose settings name `model`.
 fn daemon(model: &FakeChat) -> Res<Daemon> {
-    let mut daemon = Daemon::unstarted()?;
+    let mut daemon = unstarted(model)?;
+    daemon.restart()?;
+    Ok(daemon)
+}
+
+/// The same before its first start, so a test can write its settings.
+fn unstarted(model: &FakeChat) -> Res<Daemon> {
+    let daemon = Daemon::unstarted()?;
     daemon.link_cli_beside()?;
     symlink(OPENCODE, daemon.home.join("cli/opencode"))?;
     let settings = daemon.home.join(".config/opencode");
@@ -43,7 +50,6 @@ fn daemon(model: &FakeChat) -> Res<Daemon> {
         settings.join("opencode.json"),
         model.opencode_settings().to_string(),
     )?;
-    daemon.restart()?;
     Ok(daemon)
 }
 
