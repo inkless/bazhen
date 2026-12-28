@@ -357,6 +357,42 @@ test("a medium window's fleet drawer opens from the top bar at the window's edge
     .toEqual({ atEdge: true, width: 344 });
 });
 
+test("the fleet's drawer opens again by touch once an agent was picked in it, over its terminal", async ({
+  browser,
+}) => {
+  const context = await newContext(browser, {
+    hasTouch: true,
+    isMobile: true,
+    viewport: { width: 820, height: 1180 },
+  });
+  const page = await context.newPage();
+  const { agentId } = await launchProbe(page);
+  await launchProbe(page);
+  const fleet = page.getByRole("banner").getByRole("button", { name: "Fleet" });
+  const drawer = page.getByRole("dialog", { name: "Fleet" });
+  // Focus is given to it once it has slid in, so at its edge without focus it isn't open yet.
+  const open = () =>
+    expect
+      .poll(() =>
+        page.evaluate(`(() => {
+          const sheet = document.querySelector(".sheet");
+          return sheet !== null && Math.abs(sheet.getBoundingClientRect().left) < 0.5 &&
+            sheet.contains(document.activeElement);
+        })()`),
+      )
+      .toBe(true);
+  await fleet.tap();
+  await open();
+  await drawer.locator(`[data-agent="${agentId}"]`).getByRole("button").first().tap();
+  await expect(drawer).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`/agents/${agentId}$`));
+  await expect(page.locator(".docked-room-main").getByRole("textbox")).toBeFocused();
+  // At once, while the page still waits for a touch keyboard to come.
+  await fleet.tap();
+  await open();
+  await context.close();
+});
+
 for (const { size, width } of LAYOUTS.filter((layout) => layout.size !== "compact")) {
   test(`each panel's one button shows and hides it from the same place, with the terminal typed in keeping focus, when ${size}`, async ({
     page,

@@ -96,3 +96,42 @@ describe("a Sheet that is still sliding in", () => {
     expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false);
   });
 });
+
+/** A drawer opened from a touch device's text field, drawn off its edge, and each slide it is given. */
+function openedByTouch() {
+  vi.spyOn(navigator, "maxTouchPoints", "get").mockReturnValue(5);
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
+    new DOMRect(-300, 0, 300, 600),
+  );
+  const slides = vi.spyOn(Element.prototype, "scrollBy").mockImplementation(() => undefined);
+  document.body.appendChild(document.createElement("textarea")).focus();
+  const root = createRoot(document.body.appendChild(document.createElement("div")));
+  roots.push(root);
+  const props: SheetProps = {
+    title: "Fleet",
+    side: "start",
+    isOpen: true,
+    onOpenChange: () => undefined,
+    children: "Agents",
+  };
+  act(() => root.render(createElement(Sheet, props)));
+  const scroller = document.querySelector("[data-sheet-scroll]");
+  return { slides, endScroll: () => scroller?.dispatchEvent(new Event("scrollend")) };
+}
+
+describe("a Sheet whose scroll ends off its edge", () => {
+  it("is slid on only once its slide has started, not as it waits for a touch keyboard", async () => {
+    const { slides, endScroll } = openedByTouch();
+    endScroll();
+    expect(slides.mock.calls).toEqual([]);
+    await vi.waitFor(
+      async () => {
+        // What React Aria's timers set is drawn as each act ends.
+        await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+        endScroll();
+        expect(slides).toHaveBeenCalledWith({ left: -300, top: 0, behavior: "smooth" });
+      },
+      { timeout: 3000 },
+    );
+  });
+});

@@ -73,7 +73,11 @@ export function Sheet({ trigger, isOpen, onOpenChange, title, children, side }: 
  * as it slides, or any other scroll, cuts that slide short: it stopped open off the window, with
  * focus in a modal no one could see, or closed and still on it. So while it moves, a slide cut
  * short is taken on to where it was going: its edge as it opens, off it as it closes. React Aria
- * doesn't mark every sheet that enters, so entering lasts until it first reaches its edge.
+ * may end its mark of entering before the slide, so entering lasts until it first reaches its edge.
+ *
+ * Nothing is taken on before React Aria starts the slide. It first jumps the sheet off its edge, and
+ * waits there while a touch keyboard may come, then jumps again. A sheet brought in between was
+ * jumped off as if swiped away, which closed it, or in Chromium never slid at all.
  */
 function KeepSliding({
   sheet,
@@ -84,6 +88,11 @@ function KeepSliding({
   isEntering: boolean;
   isExiting: boolean;
 }) {
+  const started = useRef(false);
+  useEffect(() => {
+    // React Aria asked for its slide on the next frame before this did, so that is first.
+    if (isEntering) requestAnimationFrame(() => (started.current = true));
+  }, [isEntering]);
   useEffect(() => {
     const element = sheet.current;
     const scroller = element?.closest<HTMLElement>("[data-sheet-scroll]");
@@ -99,7 +108,7 @@ function KeepSliding({
     };
     if (!isExiting) watch();
     const resume = () => {
-      if (!isExiting && !isEntering && reached) return;
+      if (!isExiting && (!started.current || (!isEntering && reached))) return;
       const left = toEdge(element, isExiting ? "out" : "in");
       if (Math.abs(left.left) <= 1 && Math.abs(left.top) <= 1) return;
       const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
