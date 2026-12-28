@@ -712,7 +712,8 @@ impl schemars::JsonSchema for NameOrNone {
 }
 
 /// The longest base a default name keeps, leaving room within a name's 40 characters for `-` and
-/// a seven-digit number.
+/// a seven-digit number. A fixed length, rather than one that shrinks as the number grows, keeps
+/// one base per project, so two long projects can't share a counter's numbers.
 const BASE_MAX: usize = 32;
 
 /// The most letters a base of nothing else has when it is given `-agent`.
@@ -738,10 +739,10 @@ pub fn in_name_characters(project: &str) -> String {
     if base.is_empty() { "agent" } else { base }.to_owned()
 }
 
-/// A project made into the start of a default name, as `nameBase` makes it: `project` in the
-/// characters of a name, a few letters alone given `-agent`, as a few letters and a number is the
-/// form of short ids a layer may give what it keeps, and a name can be one. The daemon keys its
-/// never-reused name counters by this, so it must match the TypeScript one's exactly.
+/// A project made into the start of a default name: `project` in the characters of a name, a few
+/// letters alone given `-agent`, as a few letters and a number is the form of short ids a layer may
+/// give what it keeps, and a name can be one. A default name ends `-<n>`, which no id does. The
+/// daemon keys its never-reused name counters by this, so a change to it moves them.
 pub fn name_base(project: &str) -> String {
     let base = in_name_characters(project);
     if base.len() <= FEW_LETTERS && base.bytes().all(|b| b.is_ascii_alphabetic()) {
@@ -769,7 +770,9 @@ pub fn folder_name(path: &str) -> &str {
 
 #[cfg(test)]
 mod name_base_tests {
-    use super::{default_name_base, name_base};
+    use proptest::prelude::*;
+
+    use super::{AgentName, default_name_base, name_base};
 
     #[test]
     fn starts_the_default_name_of_an_agent_in_no_project_with_its_folders() {
@@ -784,7 +787,7 @@ mod name_base_tests {
     }
 
     #[test]
-    fn makes_a_project_the_start_of_a_default_name_as_typescript_does() {
+    fn makes_a_project_the_start_of_a_default_name() {
         for (project, base) in [
             ("bazhen", "bazhen"),
             ("my project!", "my-project"),
@@ -792,6 +795,15 @@ mod name_base_tests {
             ("repo", "repo-agent"),
             ("pulse", "pulse"),
             ("k8s", "k8s"),
+            ("t", "t-agent"),
+            ("ux", "ux-agent"),
+            ("bazhen_web-2", "bazhen_web-2"),
+            (" my.app (copy) ", "my-app-copy"),
+            ("..·..", "agent"),
+            ("agent_tools", "agent_tools"),
+            (".agent_tools", "agent_tools"),
+            ("-x", "x-agent"),
+            ("(x)", "x-agent"),
             ("", "agent"),
             ("--", "agent"),
             ("a  b", "a-b"),
@@ -801,6 +813,19 @@ mod name_base_tests {
             (&format!("{}-y", "x".repeat(31)), &"x".repeat(31)),
         ] {
             assert_eq!(name_base(project), base, "{project}");
+        }
+    }
+
+    proptest! {
+        #[test]
+        fn makes_a_valid_name_with_a_seven_digit_number_from_any_project(
+            project in prop_oneof![
+                "\\PC{0,60}",
+                "(agent_|019a7b2c3d4e7f00a1b2c3d4e5f60718|-|_|\\.| |a|Z|7|é){0,30}",
+            ],
+        ) {
+            let name = format!("{}-9999999", name_base(&project));
+            prop_assert!(AgentName::parse(&name).is_ok(), "{}", name);
         }
     }
 }

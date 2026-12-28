@@ -8,7 +8,6 @@ export * from "./gen/constants.ts";
 /** The ranges of code points the holder's terminal gives no cell and two; any other takes one. */
 export { default as HOLDER_CELLS } from "../widths/cells.json" with { type: "json" };
 export { chordCases, type ChordCase } from "./chords.ts";
-export { nameBase } from "./agent-name.ts";
 export { withoutEventReports } from "./input.ts";
 export { parseJson } from "./json.ts";
 export {
