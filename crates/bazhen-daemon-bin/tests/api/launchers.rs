@@ -207,18 +207,31 @@ fn an_agent_started_through_a_wrapper_says_how_full_it_is_and_is_mailed_the_firs
         let agent = launched.agent_id.as_str();
         assert_eq!(started(&daemon, agent)?, AgentState::Running);
         daemon.doing_becomes(agent, ActivityValue::Idle, UP)?;
-        daemon.prompt(&launched, "hello there")?;
+        // A turn's end may come before its answer is in the transcript, which is read again only
+        // as the next one ends: so each turn waits for its answer to be there, and the size it
+        // brings is looked for after one turn more.
+        let turn = |text: &str, asks: &str| -> Res<()> {
+            daemon.prompt(&launched, &format!("{text}{asks}"))?;
+            wait_within(
+                &format!("the answer to {text:?} in the transcript"),
+                UP,
+                || {
+                    let kept = daemon.transcript(agent)?;
+                    Ok(kept
+                        .split_once(text)
+                        .is_some_and(|(_, after)| after.contains(r#""type":"assistant""#)))
+                },
+            )?;
+            daemon.doing_becomes(agent, ActivityValue::Idle, UP)
+        };
+        turn("hello there", "")?;
+        turn("and once more", "")?;
         wait_within("the first answer's size", UP, || {
             let usage = daemon.shown_agent(agent)?.usage;
             Ok(usage.is_some_and(|usage| usage.context_used_percent == Some(0.0)))
         })?;
-        // Twice, as a turn's end may come before its answer is in the transcript.
-        for fill in ["fill up", "fill up more"] {
-            daemon.prompt(&launched, &format!("{fill} [[fake:holds:40000]]"))?;
-            wait_within(&format!("the turn of {fill:?}"), UP, || {
-                Ok(model.requests().iter().any(|r| r.contains(fill)))
-            })?;
-            daemon.doing_becomes(agent, ActivityValue::Idle, UP)?;
+        for fill in ["fill up", "top it up"] {
+            turn(fill, " [[fake:holds:40000]]")?;
         }
         wait_within("the model sent the first reminder", UP, || {
             Ok(model.requests().iter().any(|r| r.contains(NEARLY_FULL)))

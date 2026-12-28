@@ -111,6 +111,8 @@ needs some to act on the reminder. With a small size, such as 100k, set a lower 
   models Claude Code shortens there. For any other model a share has nothing to be of, so the agent gets
   only the second reminder: set `shorten_at`, or a `remind_at` in tokens. If you gave Claude Code another
   size yourself, set the same `shorten_at`, or the first reminder comes at the wrong time.
+- Claude Code may write an answer to that file just after the turn's end. Then the size is one
+  answer old, and after a first turn without a tool call there is none until the next turn ends.
 
 **To change a text,** write `nearly-full.md` or `shortened.md` in `~/.config/bazhen/reminders/`, up to
 8,000 characters. An empty file turns that reminder off. Claude Code gets a reminder as a message from
