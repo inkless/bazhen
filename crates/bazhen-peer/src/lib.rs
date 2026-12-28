@@ -19,7 +19,6 @@
 //! Codex, and the daemon takes the thread the call presents instead.
 
 pub mod listener;
-pub mod tcp;
 
 use std::cell::Cell;
 use std::ffi::{OsStr, OsString};
@@ -36,10 +35,6 @@ use bazhen_holder::{process, start_time};
 use rustix::process::{Pid, geteuid};
 
 pub use bazhen_pid::MAX_ANCESTORS;
-
-/// The most processes read as holders of one TCP caller's socket. A socket is shared only by
-/// inheritance or by passing it on, so a real caller's is held by one or a few.
-pub const MAX_HOLDERS: usize = 16;
 
 /// How many times `line_of` reads a caller's line before it refuses one that keeps changing.
 pub const LINE_TRIES: usize = 8;
@@ -155,26 +150,6 @@ pub enum Refused {
     /// The walk went past `MAX_ANCESTORS` without reaching a process with no parent.
     #[error("the caller's ancestors go past {MAX_ANCESTORS} processes")]
     Endless,
-    /// No socket in the connection tables is the caller's end: it has closed, or the connection
-    /// isn't on this host's loopback.
-    #[error("no socket on this host is the caller's end of the connection")]
-    NoEnd,
-    /// More than one socket in the tables is the caller's end, which can't be told apart.
-    #[error("more than one socket on this host is listed as the caller's end of the connection")]
-    Ambiguous,
-    /// No process that holds the caller's socket can be read: only one this user can't read can
-    /// hold it, or none does any more.
-    #[error(
-        "no process holding the caller's socket can be read ({unreadable} of this user's processes \
-         can't be)"
-    )]
-    NoReadableHolder { unreadable: usize },
-    /// More processes hold the caller's socket than are read for one request.
-    #[error("{holders} processes hold the caller's socket, past the {MAX_HOLDERS} read")]
-    TooManyHolders { holders: usize },
-    /// A process that held the caller's socket didn't hold it any more once its line was read.
-    #[error("the caller's socket changed hands while its holder was read")]
-    HolderChanged,
     /// The caller's line didn't hold still while it was read, or its pid was taken meanwhile.
     #[error("a process on the caller's line can't be read: {0}")]
     Changed(&'static str),
@@ -190,7 +165,6 @@ impl Refused {
             Self::Replaced { .. }
                 | Self::NotConnector { .. }
                 | Self::PinnedLate { .. }
-                | Self::HolderChanged
                 | Self::Changed(_)
         )
     }
@@ -353,70 +327,6 @@ fn of_pinned(pid: Pid, accepted: u64, pinned: Option<u64>) -> Result<Peer, Refus
         return Err(replaced());
     }
     Ok(peer)
-}
-
-/// Who `candidate` is, a process that may hold a loopback caller's socket unseen: its session, its
-/// line and what that says of Codex, as `of_pid` reads them, with its start pinned to the one the
-/// scan read. Its environment, which the kernel hides for a process that isn't dumpable, is taken
-/// as withheld where it is denied; its arguments are still read.
-///
-/// # Errors
-///
-/// `Changed` when it went, or is exiting, or another process took its pid, after the scan read it,
-/// which another reading may read for sure; else as `Refused` says, a process on its line that can't
-/// be read included.
-#[cfg(target_os = "linux")]
-pub fn candidate_of(candidate: tcp::Candidate) -> Result<Peer, Refused> {
-    candidate_by(candidate, stat_of)
-}
-
-/// `candidate_of`, each process's `stat` read by `stat`. An exiting process shows no arguments, for
-/// as long as it takes to give up its memory, so it is refused at once rather than read until its
-/// line holds still.
-#[cfg(target_os = "linux")]
-fn candidate_by(
-    candidate: tcp::Candidate,
-    stat: impl Fn(Pid) -> io::Result<Vec<u8>>,
-) -> Result<Peer, Refused> {
-    let pid = candidate.pid;
-    let moved = Cell::new(false);
-    let step = |at: Pid| {
-        let stat = stat(at)?;
-        if at == pid && start_time::is_exiting(&stat) {
-            return Err(io::Error::other(format!("process {at:?} is exiting")));
-        }
-        step_in(at, &stat)
-    };
-    let pinned = |at: Pid| {
-        let read = step(at);
-        if at == pid && !matches!(&read, Ok(read) if read.started == candidate.started) {
-            moved.set(true);
-        }
-        read
-    };
-    let environ = |at: Pid| match own_environ(at) {
-        Err(denied) if at == pid && denied.kind() == io::ErrorKind::PermissionDenied => Ok(None),
-        read => read,
-    };
-    let line = line_of(pid, pinned, own_args, environ, own_session, thread::sleep);
-    let session = bazhen_pid::session(Some(pid));
-    let name = name_of(pid);
-    if moved.get() || !step(pid).is_ok_and(|now| now.started == candidate.started) {
-        return Err(Refused::Changed(
-            "a process that may hold the caller's socket went while it was read",
-        ));
-    }
-    let (ancestors, names, codex) = line?;
-    Ok(Peer {
-        pid,
-        name: name?,
-        session: session?,
-        codex_server: codex.server,
-        codex_server_session: codex.server_session,
-        environment_withheld: codex.environment_withheld,
-        ancestors,
-        names,
-    })
 }
 
 /// `accepted`, in epoch microseconds, in the unit a process's start is compared with it: whole
@@ -601,18 +511,64 @@ pub fn codex_server(
 /// `Unreadable` when the processes can't be listed, or one of this user's can't be read: it might
 /// have been the server.
 pub fn codex_server_in(leader: Pid) -> Result<bool, Refused> {
-    use tcp::ProcView as _;
     #[cfg(target_os = "linux")]
-    let (view, gone) = (tcp::Proc, tcp::gone_from_proc);
+    let gone = gone_from_proc;
     #[cfg(target_os = "macos")]
-    let (view, gone) = (tcp::Libproc, tcp::gone_from_libproc);
+    let gone = gone_from_libproc;
     server_in_session(
         leader,
-        view.processes()?,
+        own_processes()?,
         |pid| bazhen_pid::session(Some(pid)),
         own_args,
         gone,
     )
+}
+
+/// This user's processes, as `/proc` lists them.
+#[cfg(target_os = "linux")]
+fn own_processes() -> io::Result<Vec<Pid>> {
+    use std::os::unix::fs::MetadataExt as _;
+    let uid = geteuid().as_raw();
+    let mut pids = Vec::new();
+    for entry in std::fs::read_dir("/proc")? {
+        let entry = entry?;
+        let Some(pid) = entry
+            .file_name()
+            .to_str()
+            .and_then(|name| name.parse().ok())
+            .and_then(Pid::from_raw)
+        else {
+            continue;
+        };
+        match entry.metadata() {
+            Ok(meta) if meta.uid() == uid => pids.push(pid),
+            Ok(_) => {}
+            Err(e) if gone_from_proc(&e) => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(pids)
+}
+
+/// This user's processes, as libproc lists them.
+#[cfg(target_os = "macos")]
+fn own_processes() -> io::Result<Vec<Pid>> {
+    process::uid_pids(geteuid().as_raw())
+}
+
+/// Whether reading a process through `/proc` failed because it has gone: its directory is no
+/// longer there, or `ESRCH`.
+#[must_use]
+pub fn gone_from_proc(error: &io::Error) -> bool {
+    error.kind() == io::ErrorKind::NotFound
+        || error.raw_os_error() == Some(rustix::io::Errno::SRCH.raw_os_error())
+}
+
+/// Whether libproc failed to read a process because it has gone: `ESRCH` alone, as it answers for
+/// a zombie too. Anything else, `ENOENT` included, says nothing of it.
+#[must_use]
+pub fn gone_from_libproc(error: &io::Error) -> bool {
+    error.raw_os_error() == Some(rustix::io::Errno::SRCH.raw_os_error())
 }
 
 /// `codex_server_in`, over `pids` as `session` and `args` read each, `gone` telling a process that
@@ -908,22 +864,15 @@ mod tests {
                 started: 2,
                 pinned: 1,
             },
-            Refused::HolderChanged,
             Refused::Changed("moved"),
             Refused::Unreadable(io::Error::other("denied")),
             Refused::PinnedLate { after_ms: 501 },
             Refused::Foreign { uid: 0 },
             Refused::Endless,
-            Refused::NoEnd,
-            Refused::Ambiguous,
-            Refused::NoReadableHolder { unreadable: 1 },
-            Refused::TooManyHolders { holders: 17 },
         ];
         assert_eq!(
             refusals.map(|r| r.is_race()),
-            [
-                true, true, true, true, false, true, false, false, false, false, false, false
-            ]
+            [true, true, true, false, true, false, false]
         );
     }
     #[test]
@@ -1669,7 +1618,7 @@ mod tests {
         args: impl Fn(Pid) -> io::Result<Option<Vec<OsString>>>,
     ) -> Result<bool, Refused> {
         let pids = pids.iter().copied().map(pid).collect();
-        server_in_session(pid(30), pids, sessions(), args, tcp::gone_from_proc)
+        server_in_session(pid(30), pids, sessions(), args, gone_from_proc)
     }
 
     #[test]
@@ -1691,6 +1640,19 @@ mod tests {
     fn skips_a_process_gone_or_exited_while_the_session_was_read() {
         let exited = argv(&[(30, Some(&["claude"])), (40, Some(&[])), (1, None)]);
         assert!(!in_session(&[1, 30, 40, 99], exited).unwrap());
+    }
+
+    #[test]
+    fn takes_only_esrch_as_gone_where_libproc_reads_a_process_and_keeps_proc_as_it_was() {
+        use rustix::io::Errno;
+        let errors = [Errno::SRCH, Errno::NOENT, Errno::ACCESS].map(io::Error::from);
+        assert_eq!(
+            [
+                errors.each_ref().map(gone_from_libproc),
+                errors.each_ref().map(gone_from_proc),
+            ],
+            [[true, false, false], [true, true, false]]
+        );
     }
 
     #[test]

@@ -20,8 +20,6 @@ use std::path::Path;
 #[cfg(target_os = "macos")]
 use rustix::process::Pid;
 
-use crate::tcp::SOCKET_FDINFO_SIZE;
-
 /// A Unix stream socket listening under one of the names asked for, as `unix_listener` reads
 /// one: how many connections wait in its accept queue, and how many it takes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -102,6 +100,10 @@ const VST_MODE_AT: usize = 28;
 const VST_INO_AT: usize = 32;
 const S_IFMT: u16 = 0o170_000;
 const S_IFREG: u16 = 0o100_000;
+
+/// `sizeof(struct socket_fdinfo)`: the same on arm64 and `x86_64` macOS. A record of another size is
+/// refused rather than read as the wrong layout.
+pub const SOCKET_FDINFO_SIZE: usize = 792;
 
 /// Where `unix_listener` reads each field of a `struct socket_fdinfo`: `soi_type`, `soi_family`,
 /// `soi_options`, `soi_qlen`, `soi_qlimit`, `soi_kind`, and `pri_un.unsi_addr`, a `sockaddr_un`

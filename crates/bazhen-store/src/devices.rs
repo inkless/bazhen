@@ -141,6 +141,9 @@ impl Dismissal {
 /// Why a device wasn't paired.
 #[derive(Debug, thiserror::Error)]
 pub enum PairError {
+    /// Its key was paired before, by a device still paired or one that no longer is.
+    #[error("this browser's key was paired before, and a key pairs once: pair with a new one")]
+    KeyPaired,
     #[error(transparent)]
     Append(#[from] AppendError),
     #[error("can't mint an id: {0}")]
@@ -190,6 +193,14 @@ impl Store {
     /// [`PairError`], a key already paired among them; nothing is recorded then.
     pub fn pair_device(&mut self, device: &NewDevice) -> Result<Paired, PairError> {
         self.write(|w| {
+            let known: bool = w.connection().query_row(
+                "SELECT EXISTS (SELECT 1 FROM devices WHERE public_key = ?)",
+                (&device.public_key[..],),
+                |row| row.get(0),
+            )?;
+            if known {
+                return Err(PairError::KeyPaired);
+            }
             let id = DeviceId::mint(crate::now_ms(), crate::urandom()?);
             let at = crate::now();
             w.connection().execute(
@@ -541,7 +552,7 @@ mod tests {
         // A removed one keeps its key, so the same can't come back under another name.
         store.revoke_device(first.device_id.as_str()).unwrap();
         let again = store.pair_device(&device("Phone", 1));
-        assert!(matches!(again, Err(PairError::Sqlite(_))), "{again:?}");
+        assert!(matches!(again, Err(PairError::KeyPaired)), "{again:?}");
         let kept: i64 = store
             .db
             .query_row("SELECT count(*) FROM devices", (), |row| row.get(0))

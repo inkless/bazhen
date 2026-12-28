@@ -16,16 +16,12 @@ pub(super) fn build(
     reads: Reads<'_>,
     inputs: &Inputs,
     _: &JsonObject,
-    viewer: ViewerClass,
+    _: ViewerClass,
 ) -> Result<ViewBody, BuildError> {
-    body_of(&view(reads, &inputs.programs, viewer)?)
+    body_of(&view(reads, &inputs.programs)?)
 }
 
-fn view(
-    reads: Reads<'_>,
-    programs: &Programs,
-    viewer: ViewerClass,
-) -> Result<ProgramsView, BuildError> {
+fn view(reads: Reads<'_>, programs: &Programs) -> Result<ProgramsView, BuildError> {
     let newest = reads.newest_program_changes()?;
     let of = |name: &str| newest.iter().find(|change| change.name == name);
     let (entries, problem) = programs.read();
@@ -63,7 +59,6 @@ fn view(
     Ok(ProgramsView {
         fields: ProgramsFields {
             problem,
-            may_act: viewer == ViewerClass::Device,
             approver_file: programs.approver_file(),
         },
         lists: ProgramsLists {

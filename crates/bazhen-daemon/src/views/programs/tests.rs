@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use bazhen_protocol::views::{
     ProgramConfirmation, ProgramPart, ProgramRow, ProgramState, ProgramsView,
 };
-use bazhen_store::{Confirmation, NewDevice, Store, ViewerClass};
+use bazhen_store::{Confirmation, NewDevice, Store};
 
 use super::view;
 use crate::config::{NamedProgram, NamedPrograms};
@@ -68,7 +68,7 @@ fn seen(
             ..World::default()
         },
     );
-    view(store.reads(), &programs, ViewerClass::Device).unwrap()
+    view(store.reads(), &programs).unwrap()
 }
 
 fn states(view: &ProgramsView) -> Vec<(&str, ProgramState, bool)> {
@@ -315,21 +315,5 @@ fn says_where_the_user_s_rules_for_the_approver_go() {
     assert_eq!(
         view.fields.approver_file.as_deref(),
         Some("~/prompts/approver.md")
-    );
-}
-
-#[test]
-fn only_a_paired_device_is_told_that_it_may_act() {
-    let dir = TempDir::new("programs-view-may-act");
-    let store = Store::open(&dir.path().join("a.db")).unwrap();
-    let may_act = |viewer| {
-        view(store.reads(), &Programs::default(), viewer)
-            .unwrap()
-            .fields
-            .may_act
-    };
-    assert_eq!(
-        (may_act(ViewerClass::Device), may_act(ViewerClass::Owner)),
-        (true, false)
     );
 }

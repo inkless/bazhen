@@ -4,7 +4,6 @@
     "wire": {
       "fields": {
         "problem": null,
-        "mayAct": true,
         "approverFile": "~/.config/bazhen/prompts/approver.md"
       },
       "lists": {
@@ -106,7 +105,6 @@
     "parsed": {
       "fields": {
         "problem": null,
-        "mayAct": true,
         "approverFile": "~/.config/bazhen/prompts/approver.md"
       },
       "lists": {
@@ -231,7 +229,6 @@
     "parsed": {
       "fields": {
         "problem": "programs is a table: write [programs.<name>]",
-        "mayAct": false,
         "approverFile": null
       },
       "lists": {
@@ -245,7 +242,6 @@
     "wire": {
       "fields": {
         "problem": null,
-        "mayAct": true,
         "fieldFromANewerDaemon": {
           "any": [
             1
@@ -415,7 +411,6 @@
     "parsed": {
       "fields": {
         "problem": null,
-        "mayAct": true,
         "approverFile": null
       },
       "lists": {
@@ -554,7 +549,6 @@
     "parsed": {
       "fields": {
         "problem": "programs is a table: write [programs.<name>]",
-        "mayAct": false,
         "approverFile": null
       },
       "lists": {

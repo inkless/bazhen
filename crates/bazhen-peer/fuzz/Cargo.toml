@@ -15,13 +15,6 @@ bazhen-peer = { path = ".." }
 libfuzzer-sys = "=0.4.13"
 
 [[bin]]
-name = "proc_net_tcp"
-path = "fuzz_targets/proc_net_tcp.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
 name = "socket_fdinfo"
 path = "fuzz_targets/socket_fdinfo.rs"
 test = false

@@ -51,7 +51,7 @@ export const programsBody = (
   changes: readonly ProgramChangeRow[] = [],
   { problem = null }: { problem?: string | null } = {},
 ) => ({
-  fields: { problem, mayAct: true, approverFile: "~/.config/bazhen/prompts/approver.md" },
+  fields: { problem, approverFile: "~/.config/bazhen/prompts/approver.md" },
   lists: { programs: programs.map((row) => ({ ...row })), changes: changes.map((c) => ({ ...c })) },
 });
 

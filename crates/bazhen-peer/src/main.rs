@@ -72,11 +72,6 @@ fn main() -> ExitCode {
                 | Refused::NotConnector { .. }
                 | Refused::PinnedLate { .. }
                 | Refused::Endless
-                | Refused::NoEnd
-                | Refused::Ambiguous
-                | Refused::NoReadableHolder { .. }
-                | Refused::TooManyHolders { .. }
-                | Refused::HolderChanged
                 | Refused::Changed(_) => 1,
             })
         }

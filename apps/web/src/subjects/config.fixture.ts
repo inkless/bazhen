@@ -13,7 +13,6 @@ export function configBody(
 ): ViewBody {
   return {
     fields: {
-      mayReload: true,
       unread: false,
       mistakeCount: places.length,
       waitingCount: waiting.length,

@@ -16,21 +16,20 @@ pub(super) fn build(
     _: Reads<'_>,
     inputs: &Inputs,
     _: &JsonObject,
-    viewer: ViewerClass,
+    _: ViewerClass,
 ) -> Result<ViewBody, BuildError> {
     let Some(applier) = &inputs.applier else {
-        return body_of(&view(&Pending::default(), false));
+        return body_of(&view(&Pending::default()));
     };
-    body_of(&view(&applier.pending(), viewer == ViewerClass::Device))
+    body_of(&view(&applier.pending()))
 }
 
-fn view(pending: &Pending, may_reload: bool) -> ConfigView {
+fn view(pending: &Pending) -> ConfigView {
     let setting = |name: &String| super::row_text(name, SETTING_MAX_BYTES);
     let mistakes = pending.mistakes.iter().enumerate();
     let waiting = pending.after_restart.iter().enumerate();
     ConfigView {
         fields: ConfigFields {
-            may_reload,
             unread: pending.unread,
             mistake_count: pending.mistakes.len() as u64,
             waiting_count: pending.after_restart.len() as u64,
@@ -77,23 +76,19 @@ mod tests {
 
     #[test]
     fn says_where_each_mistake_is_and_what_waits_for_a_restart() {
-        let shown = view(
-            &Pending {
-                mistakes: vec![
-                    place(Some(12), Some("memory.remind_at")),
-                    place(Some(14), None),
-                    place(None, None),
-                ],
-                after_restart: vec!["daemon.port".to_owned()],
-                unread: false,
-            },
-            true,
-        );
+        let shown = view(&Pending {
+            mistakes: vec![
+                place(Some(12), Some("memory.remind_at")),
+                place(Some(14), None),
+                place(None, None),
+            ],
+            after_restart: vec!["daemon.port".to_owned()],
+            unread: false,
+        });
         assert_eq!(
             serde_json::to_value(shown).unwrap(),
             json!({
                 "fields": {
-                    "mayReload": true,
                     "unread": false,
                     "mistakeCount": 3,
                     "waitingCount": 1,
@@ -118,7 +113,7 @@ mod tests {
             after_restart: vec![long; CONFIG_SHOWN + 2],
             unread: false,
         };
-        let shown = view(&pending, true);
+        let shown = view(&pending);
         let counts = (shown.fields.mistake_count, shown.fields.waiting_count);
         assert_eq!(counts, (CONFIG_SHOWN as u64 + 1, CONFIG_SHOWN as u64 + 2));
         let lists = shown.lists;
@@ -131,30 +126,22 @@ mod tests {
         assert_eq!(lists.waiting[0].setting, cut);
     }
 
-    /// What the view's fields say to `viewer` over a daemon that has `applier`.
-    fn fields(applier: Option<Applier>, viewer: ViewerClass) -> Value {
+    /// What the view's fields say over a daemon that has `applier`.
+    fn fields(applier: Applier) -> Value {
         let dir = TempDir::new("views-config");
         let store = Store::open(&dir.path().join("bazhen.db")).unwrap();
         let inputs = Inputs {
-            applier: applier.map(Arc::new),
+            applier: Some(Arc::new(applier)),
             ..Inputs::bare(store.kinds())
         };
-        let body = build(store.reads(), &inputs, &JsonObject::new(), viewer).unwrap();
+        let body = build(
+            store.reads(),
+            &inputs,
+            &JsonObject::new(),
+            ViewerClass::Owner,
+        )
+        .unwrap();
         serde_json::to_value(body).unwrap()["fields"].clone()
-    }
-
-    #[test]
-    fn lets_only_a_paired_device_reload_the_file_and_only_where_the_daemon_can() {
-        let may = |applier, viewer| fields(applier, viewer)["mayReload"].clone();
-        let applier = || Some(applier_on("views-config-may", ""));
-        assert_eq!(
-            [
-                may(applier(), ViewerClass::Device),
-                may(applier(), ViewerClass::Owner),
-                may(None, ViewerClass::Device),
-            ],
-            [true, false, false]
-        );
     }
 
     #[test]
@@ -164,10 +151,10 @@ mod tests {
             unread: true,
             ..Pending::default()
         };
-        let shown = fields(Some(applier), ViewerClass::Device);
+        let shown = fields(applier);
         assert_eq!(
             shown,
-            json!({ "mayReload": true, "unread": true, "mistakeCount": 0, "waitingCount": 0 })
+            json!({ "unread": true, "mistakeCount": 0, "waitingCount": 0 })
         );
     }
 }

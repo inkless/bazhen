@@ -4,7 +4,6 @@
     "wire": {
       "fields": {
         "problem": null,
-        "mayAct": true,
         "approverFile": "~/.config/bazhen/prompts/approver.md"
       },
       "lists": {
@@ -118,7 +117,6 @@
     "wire": {
       "fields": {
         "problem": null,
-        "mayAct": true,
         "fieldFromANewerDaemon": {
           "any": [1]
         }

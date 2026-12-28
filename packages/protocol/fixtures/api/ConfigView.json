@@ -3,7 +3,6 @@
     "name": "mistakes",
     "wire": {
       "fields": {
-        "mayReload": true,
         "unread": false,
         "mistakeCount": 3,
         "waitingCount": 0
@@ -31,7 +30,6 @@
     },
     "parsed": {
       "fields": {
-        "mayReload": true,
         "unread": false,
         "mistakeCount": 3,
         "waitingCount": 0
@@ -62,7 +60,6 @@
     "name": "settings that wait",
     "wire": {
       "fields": {
-        "mayReload": true,
         "unread": false,
         "mistakeCount": 0,
         "waitingCount": 21
@@ -79,7 +76,6 @@
     },
     "parsed": {
       "fields": {
-        "mayReload": true,
         "unread": false,
         "mistakeCount": 0,
         "waitingCount": 21
@@ -99,7 +95,6 @@
     "name": "a file that can't be read",
     "wire": {
       "fields": {
-        "mayReload": false,
         "unread": true,
         "mistakeCount": 0,
         "waitingCount": 0
@@ -111,7 +106,6 @@
     },
     "parsed": {
       "fields": {
-        "mayReload": false,
         "unread": true,
         "mistakeCount": 0,
         "waitingCount": 0
@@ -126,7 +120,6 @@
     "name": "nothing to say",
     "wire": {
       "fields": {
-        "mayReload": true,
         "unread": false,
         "mistakeCount": 0,
         "waitingCount": 0
@@ -138,7 +131,6 @@
     },
     "parsed": {
       "fields": {
-        "mayReload": true,
         "unread": false,
         "mistakeCount": 0,
         "waitingCount": 0
@@ -153,7 +145,6 @@
     "name": "with a field no version defines in each of its objects",
     "wire": {
       "fields": {
-        "mayReload": true,
         "unread": false,
         "mistakeCount": 3,
         "waitingCount": 0,
@@ -221,7 +212,6 @@
     },
     "parsed": {
       "fields": {
-        "mayReload": true,
         "unread": false,
         "mistakeCount": 3,
         "waitingCount": 0

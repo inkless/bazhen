@@ -11,10 +11,6 @@
             "null"
           ]
         },
-        "mayAct": {
-          "default": false,
-          "type": "boolean"
-        },
         "problem": {
           "type": [
             "string",

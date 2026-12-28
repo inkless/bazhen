@@ -32,9 +32,6 @@ pub struct ProgramsFields {
     /// What is wrong with `[programs]` itself, rather than with one of its entries.
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
     pub problem: Option<String>,
-    /// Whether the viewer may confirm, stop and try a program, as only a paired device may.
-    #[serde(default)]
-    pub may_act: bool,
     /// Where the user's rules for the approver are, or would be: `prompts/approver.md` in the config
     /// folder.
     #[serde(default)]
