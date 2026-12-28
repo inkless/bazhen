@@ -4,6 +4,7 @@ import {
   badged,
   clickNotification,
   dropRaised,
+  escalate,
   failTurn,
   notificationsAsMade,
   notificationsMade,
@@ -152,6 +153,38 @@ test("denies with a reason from a phone, which the agent is given, and lets the 
     "deny",
     "Not on main.\nUse a branch.",
   ]);
+  await expect(card).toHaveCount(0);
+});
+
+test("picks an answer by its number, keeps it over a visit elsewhere, and sends it with words as one", async ({
+  page,
+}) => {
+  const home = daemonHome();
+  const agentId = await launch(page, uniqueName("needs"));
+  const { id } = await escalate(home, agentId, "Ship it on Monday?", [
+    "Yes: it is ready (recommended)",
+    "Not yet: I ask again",
+  ]);
+  await page.goto(appPage("/needs-you"));
+  const card = page.locator(`[data-need="${id}"]`);
+  const send = card.getByRole("button", { name: "Send" });
+  const answer = (name: RegExp) => card.getByRole("radio", { name });
+  await expect(answer(/^Yes.*Recommended.*it is ready$/)).not.toBeChecked();
+  await expect(send).toBeDisabled();
+  await card.focus();
+  await page.keyboard.press("2");
+  await expect(send).toBeFocused();
+  await page.keyboard.press("1");
+  await page.keyboard.press("2");
+
+  await card.getByRole("button", { name: /^Open terminal/ }).click();
+  await expect(page).toHaveURL(new RegExp(`/agents/${agentId}`));
+  await page.goBack();
+  await expect(answer(/^Not yet/)).toBeChecked();
+  await card.getByRole("textbox").fill("Ask me on Tuesday.");
+  const posted = page.waitForRequest((request) => request.url().includes(`${id}/reply`));
+  await send.click();
+  expect((await posted).postDataJSON()).toMatchObject({ body: "Not yet\n\nAsk me on Tuesday." });
   await expect(card).toHaveCount(0);
 });
 

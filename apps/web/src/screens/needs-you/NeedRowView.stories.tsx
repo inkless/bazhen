@@ -238,6 +238,58 @@ export const TitleAndText = () => (
   </NotebookContext>
 );
 
+/** Questions with answers to pick from, beside a permission request. */
+export const AnswersToPick = () => (
+  <NotebookContext value={NOTEBOOK}>
+    <Rows
+      rows={[
+        needRow("allowed", {
+          actions: ["allow", "deny"],
+          ...agentOf("LK-207", "lark"),
+          summary: "Run the tests",
+          detail: bash("make test"),
+        }),
+        needRow("picks", {
+          ...ASKED,
+          ...agentOf("LK-214", "lark"),
+          summary: `May I take the old search page away on Monday?\n\nNobody opened it last month, and it is an hour's work to bring back.\n\n- What it could do, and where that is now: ${NOTEBOOK}/projects/lark/tasks/LK-214/search.html\n- Until Monday I go on with the new page.`,
+          asks: [
+            {
+              question: null,
+              options: [
+                { label: "Yes", why: "I take it away on Monday", recommended: true },
+                { label: "Not yet", why: "I ask again in a month", recommended: false },
+                {
+                  label: "Keep it",
+                  why: "I put a link to it on the new page",
+                  recommended: false,
+                },
+              ],
+              many: false,
+            },
+          ],
+        }),
+        needRow("picks-short", {
+          ...ASKED,
+          ...agentOf("LK-198", "lark"),
+          summary: "Tabs or spaces in the new files?",
+          asks: [
+            {
+              question: null,
+              options: ["Tabs", "Spaces"].map((label) => ({
+                label,
+                why: null,
+                recommended: false,
+              })),
+              many: false,
+            },
+          ],
+        }),
+      ]}
+    />
+  </NotebookContext>
+);
+
 /** A command too long to show whole, and a summary cut short with nothing else to go by. */
 export const CutShort = () => (
   <Rows

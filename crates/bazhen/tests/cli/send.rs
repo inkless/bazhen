@@ -344,11 +344,11 @@ fn refuses_a_send_without_one_text_or_with_another_verbs_option_as_usage() -> Re
         ),
         (
             &["inbox", "escalate", "Pin it?", "--task", TASK],
-            "inbox escalate takes no --task, only the question",
+            "inbox escalate takes no --task, only the question and --option",
         ),
         (
             &["inbox", "escalate", "Pin it?", "--name", "dev-27"],
-            "inbox escalate takes no --name, only the question",
+            "inbox escalate takes no --name, only the question and --option",
         ),
         (
             &["inbox", "withdraw"],

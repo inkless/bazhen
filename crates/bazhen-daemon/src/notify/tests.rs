@@ -237,6 +237,8 @@ fn opens(store: &Writer, kind: &'static str, payload: String) {
 fn item(agent: &str, kind: &str, summary: &str) -> String {
     json!({
         "agentId": agent, "summary": summary, "kind": kind, "toolUseId": null, "mainAgent": true,
+        "asks": [{ "question": summary, "many": false,
+            "options": [{ "label": summary, "why": summary, "recommended": true }] }],
     })
     .to_string()
 }

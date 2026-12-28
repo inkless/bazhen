@@ -596,6 +596,55 @@ pub enum AttentionAction {
     Dismiss,
 }
 
+/// A question of an item, with the answers its asker offers the human to pick from.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "AskedQuestion", rename_all = "camelCase")]
+pub struct AskedQuestion {
+    /// The question itself; null where the item's summary is it.
+    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
+    pub question: Option<String>,
+    pub options: Vec<AnswerOption>,
+    /// Whether more than one may be picked.
+    pub many: bool,
+}
+
+/// An answer the human may pick.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "AnswerOption", rename_all = "camelCase")]
+pub struct AnswerOption {
+    /// The answer, as its asker is told it was picked.
+    pub label: String,
+    /// What picking it means, where the asker says.
+    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
+    pub why: Option<String>,
+    /// The one the asker recommends.
+    pub recommended: bool,
+}
+
+/// A question may quote what an agent works on: it shows only how long its texts are.
+impl fmt::Debug for AskedQuestion {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("AskedQuestion")
+            .field("question", &self.question.as_ref().map(String::len))
+            .field("options", &self.options)
+            .field("many", &self.many)
+            .finish()
+    }
+}
+
+/// As [`AskedQuestion`]'s.
+impl fmt::Debug for AnswerOption {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("AnswerOption")
+            .field("label", &self.label.len())
+            .field("why", &self.why.as_ref().map(String::len))
+            .field("recommended", &self.recommended)
+            .finish()
+    }
+}
+
 /// A field of an [`ApprovalDetail`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -918,6 +967,8 @@ crate::object::objects!(
     ObservedMessage,
     ObservedTextResponse,
     ApprovalDetail,
+    AskedQuestion,
+    AnswerOption,
     ApprovalFiles,
     Attention,
     SendMessageRequest,

@@ -290,7 +290,8 @@ export interface ListKeyRow {
     | "page.terminal"
     | "need.allow"
     | "need.deny"
-    | "need.reply";
+    | "need.reply"
+    | "need.pick";
   readonly label: string;
   readonly group: KeyGroup;
   readonly chords: readonly string[];
@@ -314,6 +315,7 @@ export const LIST_KEY_TABLE: readonly ListKeyRow[] = [
   },
   { id: "need.deny", label: "Deny", group: "In Needs you", chords: ["d"] },
   { id: "need.reply", label: "Reply, or ask for changes", group: "In Needs you", chords: ["r"] },
+  { id: "need.pick", label: "Pick answer 1 to 4", group: "In Needs you", chords: ["1"] },
 ];
 
 export const isProjectAction = (action: string): action is ProjectAction =>

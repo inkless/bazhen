@@ -506,7 +506,14 @@ fn raised_by_notes(f: &Fixture, kind: &'static str) -> String {
         .block_on(f.shared.store.run(move |store| {
             let notes = store.owner("notes").unwrap();
             store.write(|w| {
-                w.raise_layer_attention(notes, &bazhen_store::LayerActor::System, kind, &agent, "s")
+                w.raise_layer_attention(
+                    notes,
+                    &bazhen_store::LayerActor::System,
+                    kind,
+                    &agent,
+                    "s",
+                    Vec::new(),
+                )
             })
         }))
         .unwrap()

@@ -59,7 +59,9 @@ describe("NeedsYouSignals", () => {
 
   it("notifies of an item opened after the first body, by its agent and kind only", () => {
     const { show, host } = signals();
-    show([[needRow("a")]], [[needRow("a"), needRow("b", { label: "Question" })]]);
+    const options = [{ label: "Yes", why: "now", recommended: true }];
+    const asks = [{ question: "Go?", options, many: false }];
+    show([[needRow("a")]], [[needRow("a"), needRow("b", { label: "Question", asks })]]);
     expect(host.notified).toEqual([
       { title: "@api", body: "Question: needs you", route: NEEDS_YOU_ROUTE },
     ]);

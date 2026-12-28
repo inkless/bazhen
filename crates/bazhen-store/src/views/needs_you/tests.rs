@@ -1122,6 +1122,55 @@ fn ends_a_closed_summary_before_an_address_it_would_end_within() {
     );
 }
 
+#[test]
+fn shows_what_an_open_question_offers_and_nothing_once_closed_or_where_it_does_not_read() {
+    let f = Fixture::new("asks");
+    let agent = f.agent(1, Some("lead"), "running");
+    let asks = serde_json::json!([{
+        "question": null,
+        "options": [
+            { "label": "Yes", "why": "it is ready", "recommended": true },
+            { "label": "No", "why": null, "recommended": false },
+        ],
+        "many": false,
+    }]);
+    let offering = |n: u16, stored: &str| {
+        let item = f.item(n, &agent, "escalation", 1);
+        f.store
+            .db
+            .execute(
+                "UPDATE events SET payload = json_object('asks', json(?1))
+                 WHERE id = (SELECT created_event_id FROM attention_items WHERE id = ?2)",
+                [stored, &item],
+            )
+            .unwrap();
+        item
+    };
+    let [open, closed, odd] = [
+        offering(1, &asks.to_string()),
+        offering(2, &asks.to_string()),
+        offering(3, r#"[{"question":null}]"#),
+    ];
+    let plain = f.item(4, &agent, "escalation", 1);
+    f.close_item(&closed, Some("dismissed"), 2);
+    let lists = f.owner(20).lists;
+    let shown = |rows: &[NeedRow], id: &str| serde_json::to_value(&row(rows, id).asks).unwrap();
+    assert_eq!(
+        [
+            shown(&lists.open, &open),
+            shown(&lists.closed, &closed),
+            shown(&lists.open, &odd),
+            shown(&lists.open, &plain),
+        ],
+        [
+            asks,
+            serde_json::json!([]),
+            serde_json::json!([]),
+            serde_json::json!([])
+        ]
+    );
+}
+
 /// The most a body may come to: an app gets it whole as it opens the view, over a phone's link too.
 const BODY_BUDGET: usize = 512 * 1024;
 
@@ -1189,6 +1238,18 @@ fn keeps_a_body_with_both_lists_full_and_every_field_at_its_longest_within_its_b
     }
 
     f.sql("UPDATE attention_items SET kind = 'escalation', detail = NULL");
+    // An option is at most 200 characters, and one the inbox can print, so none is escaped longer.
+    let option = serde_json::json!({
+        "label": "界".repeat(80), "why": "界".repeat(118), "recommended": false
+    });
+    let asks = serde_json::json!([{ "question": null, "options": vec![option; 4], "many": false }]);
+    f.store
+        .db
+        .execute(
+            "UPDATE events SET payload = json_object('asks', json(?1))",
+            [asks.to_string()],
+        )
+        .unwrap();
     let view = f.owner(CLOSED_MAX);
     let questions = serde_json::to_vec(&view).unwrap().len();
     assert_eq!(view.lists.open.len(), 50);

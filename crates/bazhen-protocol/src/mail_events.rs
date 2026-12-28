@@ -199,6 +199,9 @@ pub struct AttentionOpened {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(with = "crate::mail::ApprovalDetail"))]
     pub detail: Option<crate::mail::ApprovalDetail>,
+    /// The questions with answers to pick from, where it has any.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub asks: Vec<crate::mail::AskedQuestion>,
 }
 
 /// A summary may quote a tool's input or the mail that raised it: it shows only how long it is.
@@ -213,6 +216,7 @@ impl std::fmt::Debug for AttentionOpened {
             .field("tool_use_id", &self.tool_use_id)
             .field("main_agent", &self.main_agent)
             .field("detail", &self.detail)
+            .field("asks", &self.asks)
             .finish()
     }
 }

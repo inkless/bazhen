@@ -23,7 +23,7 @@ use bazhen_protocol::views::{
 };
 
 use super::{ViewError, ViewerClass, cut, cut_exact, json_bytes};
-use crate::agent_snapshot::kept_detail;
+use crate::agent_snapshot::{kept_asks, kept_detail};
 use crate::agents::{ENDED, word};
 use crate::events::{Kinds, Reads};
 use crate::{AttentionView, OpenAttention, needs};
@@ -43,7 +43,8 @@ enum Urgency {
 const ITEM_COLUMNS: &str = "SELECT i.id, i.agent_session_id, i.state, i.close_reason,
      i.summary, i.kind, i.task_id, i.message_id, i.tool_use_id, i.main_agent = 1, i.detail,
      opened.ts, i.created_event_id, shut.ts, i.updated_event_id, a.state, a.name, a.project,
-     CASE shut.actor WHEN 'approver' THEN shut.payload END
+     CASE shut.actor WHEN 'approver' THEN shut.payload END,
+     CASE i.state WHEN 'open' THEN json_extract(opened.payload, '$.asks') END
    FROM attention_items i JOIN events opened ON opened.id = i.created_event_id
      JOIN events shut ON shut.id = i.updated_event_id
      LEFT JOIN agent_sessions a ON a.id = i.agent_session_id
@@ -55,7 +56,8 @@ const AGENT_OPEN: &str = "WHERE i.agent_session_id = ?1 AND i.state = 'open'";
 pub(crate) const ITEM_NEEDS: &str = "SELECT i.id, i.agent_session_id, i.state, i.close_reason,
      i.summary, i.kind, i.task_id, i.message_id, i.tool_use_id, i.main_agent = 1, i.detail,
      opened.ts, i.created_event_id, shut.ts, i.updated_event_id, a.state, a.name, a.project,
-     CASE shut.actor WHEN 'approver' THEN shut.payload END
+     CASE shut.actor WHEN 'approver' THEN shut.payload END,
+     CASE i.state WHEN 'open' THEN json_extract(opened.payload, '$.asks') END
    FROM attention_items i JOIN events opened ON opened.id = i.created_event_id
      JOIN events shut ON shut.id = i.updated_event_id
      LEFT JOIN agent_sessions a ON a.id = i.agent_session_id
@@ -209,6 +211,7 @@ impl Reads<'_> {
                     },
                     agent_state: row.get(15)?,
                     approver_said: row.get(18)?,
+                    asks: row.get(19)?,
                 })
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -274,6 +277,8 @@ struct ItemRow {
     agent: Option<KnownAgent>,
     /// The answer's payload, where the approver gave it.
     approver_said: Option<String>,
+    /// What an open item offers to pick from, as the event that opened it has it.
+    asks: Option<String>,
 }
 
 /// An item's agent, as the store has it.
@@ -362,6 +367,7 @@ fn item_need(row: ItemRow, kinds: &Kinds, view: &dyn AttentionView) -> Result<Ne
                 .then(|| kept_detail(row.detail.as_deref()))
                 .flatten()
                 .map(shown_detail),
+            asks: kept_asks(row.asks.as_deref()),
         },
     })
 }
@@ -589,6 +595,7 @@ fn notice_need(row: NoticeRow, viewer: ViewerClass) -> Result<Need, ViewError> {
             refuses_at: None,
             unanswered: false,
             detail: None,
+            asks: Vec::new(),
         },
     })
 }

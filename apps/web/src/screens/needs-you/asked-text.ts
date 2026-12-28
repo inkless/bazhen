@@ -1,3 +1,5 @@
+import type { AskedQuestion } from "@bazhen/protocol/web";
+
 /** The longest first line that is a title, in characters: the daemon refuses an agent a longer one. */
 const TITLE_MAX = 120;
 
@@ -63,3 +65,20 @@ export function askedOf(summary: string): Asked {
 
 /** The first line of `summary`, which names it where all of it has no room. */
 export const firstLineOf = (summary: string): string => summary.trim().split("\n", 1)[0] ?? "";
+
+/** What is picked of `ask` once `label` is pressed, with `picks` picked before. */
+export function pickedAfter(
+  { options, many }: AskedQuestion,
+  picks: readonly string[],
+  label: string,
+): readonly string[] {
+  if (!many) return [label];
+  const isOn = (one: string) => (one === label ? !picks.includes(one) : picks.includes(one));
+  return options.map((option) => option.label).filter(isOn);
+}
+
+/** The one text that answers a question: what was picked, a line each, then the person's words. */
+export const answerOf = (picks: readonly string[], words: string): string =>
+  picks.length === 0
+    ? words
+    : [picks.join("\n"), words.trim()].filter((part) => part !== "").join("\n\n");

@@ -105,11 +105,30 @@ describe("createDrafts", () => {
   it("drops the words sent, but not those written since", () => {
     const { drafts } = made();
     drafts.write(a, "main");
-    drafts.land(a, "main");
+    drafts.land(a, "main", []);
     drafts.write(b, "both");
     drafts.write(b, "both, marked");
-    drafts.land(b, "both");
+    drafts.land(b, "both", []);
     expect([drafts.of("a"), drafts.of("b")?.text]).toEqual([undefined, "both, marked"]);
+  });
+
+  it("keeps an answer picked as it keeps words, and drops what was sent but not what came since", () => {
+    const { drafts } = made();
+    const [first, next] = [["Tabs"], ["Spaces"]];
+    drafts.pick(a, first);
+    const before = [drafts.of("a")?.picks, held(drafts)];
+    drafts.write(a, "in Go");
+    drafts.land(a, "in Go", first);
+    const landed = drafts.of("a");
+    drafts.pick(b, first);
+    drafts.pick(b, next);
+    drafts.land(b, "", first);
+    expect([before, landed, drafts.of("b")?.picks, held(drafts)]).toEqual([
+      [["Tabs"], ["a"]],
+      undefined,
+      ["Spaces"],
+      ["b"],
+    ]);
   });
 
   it("lets a denial's reason go once the agent has it, and keeps it where it may not", () => {
@@ -175,7 +194,7 @@ describe("createDrafts", () => {
     expect([kept, drafts.of("a"), drafts.of("b")]).toEqual([
       ["main", [], [DISMISSED_MS]],
       undefined,
-      { row: b, text: "both", typing: false, outcome: "none", putAway: false },
+      { row: b, text: "both", picks: [], typing: false, outcome: "none", putAway: false },
     ]);
   });
 
@@ -247,10 +266,29 @@ describe("the words of a page that goes", () => {
       after: 0,
     });
     expect([next.drafts.of("a"), next.drafts.of("b"), held(next.drafts)]).toEqual([
-      { row: a, text: "main, please", typing: false, outcome: "none", putAway: false },
-      { row: b, text: "the second", typing: false, outcome: "none", putAway: true },
+      { row: a, text: "main, please", picks: [], typing: false, outcome: "none", putAway: false },
+      { row: b, text: "the second", picks: [], typing: false, outcome: "none", putAway: true },
       ["a"],
     ]);
+  });
+
+  it("go over with what was picked, of the answers the item offers alone", () => {
+    const { storage } = tab();
+    const before = made(storage);
+    const options = [{ label: "Tabs", why: null, recommended: false }];
+    const offering = { ...a, asks: [{ question: null, options, many: false }] };
+    before.drafts.pick(offering, ["Tabs", "Rows"]);
+    before.drafts.carry();
+    before.leave();
+    const { drafts } = made(storage);
+    expect([drafts.of("a")?.picks, held(drafts)]).toEqual([["Tabs"], ["a"]]);
+  });
+
+  it("are read from a page that knew of no answers to pick", () => {
+    const { items, storage } = tab();
+    items.set(CARRIED_KEY, JSON.stringify([{ row: b, text: "both", outcome: "none" }]));
+    const { drafts } = made(storage);
+    expect([drafts.of("b")?.text, drafts.of("b")?.picks]).toEqual(["both", []]);
   });
 
   it("go with it where nothing asked to carry them, or there are none", () => {

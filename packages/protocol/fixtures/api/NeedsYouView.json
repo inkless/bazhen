@@ -122,7 +122,25 @@
               "path": null,
               "cwd": null,
               "cut": []
-            }
+            },
+            "asks": [
+              {
+                "question": null,
+                "options": [
+                  {
+                    "label": "Yes",
+                    "why": "now",
+                    "recommended": true
+                  },
+                  {
+                    "label": "No",
+                    "why": null,
+                    "recommended": false
+                  }
+                ],
+                "many": false
+              }
+            ]
           },
           {
             "id": "attn_01900000000070008000000000000004",
@@ -218,7 +236,41 @@
             "refusesAt": null,
             "unanswered": false,
             "reopenable": true,
-            "detail": null
+            "detail": null,
+            "asks": [
+              {
+                "question": null,
+                "options": [
+                  {
+                    "label": "Yes",
+                    "why": "it is ready",
+                    "recommended": true
+                  },
+                  {
+                    "label": "No",
+                    "why": null,
+                    "recommended": false
+                  }
+                ],
+                "many": false
+              },
+              {
+                "question": "Which day?",
+                "options": [
+                  {
+                    "label": "Yes",
+                    "why": "it is ready",
+                    "recommended": true
+                  },
+                  {
+                    "label": "No",
+                    "why": null,
+                    "recommended": false
+                  }
+                ],
+                "many": true
+              }
+            ]
           }
         ],
         "closed": [
@@ -423,7 +475,41 @@
             "refusesAt": null,
             "unanswered": false,
             "reopenable": false,
-            "detail": null
+            "detail": null,
+            "asks": [
+              {
+                "question": null,
+                "options": [
+                  {
+                    "label": "Yes",
+                    "why": "it is ready",
+                    "recommended": true
+                  },
+                  {
+                    "label": "No",
+                    "why": null,
+                    "recommended": false
+                  }
+                ],
+                "many": false
+              },
+              {
+                "question": "Which day?",
+                "options": [
+                  {
+                    "label": "Yes",
+                    "why": "it is ready",
+                    "recommended": true
+                  },
+                  {
+                    "label": "No",
+                    "why": null,
+                    "recommended": false
+                  }
+                ],
+                "many": true
+              }
+            ]
           }
         ]
       }
@@ -550,7 +636,25 @@
               "cwd": null,
               "files": null,
               "cut": []
-            }
+            },
+            "asks": [
+              {
+                "question": null,
+                "options": [
+                  {
+                    "label": "Yes",
+                    "why": "now",
+                    "recommended": true
+                  },
+                  {
+                    "label": "No",
+                    "why": null,
+                    "recommended": false
+                  }
+                ],
+                "many": false
+              }
+            ]
           },
           {
             "id": "attn_01900000000070008000000000000004",
@@ -646,7 +750,41 @@
             "answersInTerminal": false,
             "refusesAt": null,
             "unanswered": false,
-            "detail": null
+            "detail": null,
+            "asks": [
+              {
+                "question": null,
+                "options": [
+                  {
+                    "label": "Yes",
+                    "why": "it is ready",
+                    "recommended": true
+                  },
+                  {
+                    "label": "No",
+                    "why": null,
+                    "recommended": false
+                  }
+                ],
+                "many": false
+              },
+              {
+                "question": "Which day?",
+                "options": [
+                  {
+                    "label": "Yes",
+                    "why": "it is ready",
+                    "recommended": true
+                  },
+                  {
+                    "label": "No",
+                    "why": null,
+                    "recommended": false
+                  }
+                ],
+                "many": true
+              }
+            ]
           }
         ],
         "closed": [
@@ -852,7 +990,41 @@
             "answersInTerminal": false,
             "refusesAt": null,
             "unanswered": false,
-            "detail": null
+            "detail": null,
+            "asks": [
+              {
+                "question": null,
+                "options": [
+                  {
+                    "label": "Yes",
+                    "why": "it is ready",
+                    "recommended": true
+                  },
+                  {
+                    "label": "No",
+                    "why": null,
+                    "recommended": false
+                  }
+                ],
+                "many": false
+              },
+              {
+                "question": "Which day?",
+                "options": [
+                  {
+                    "label": "Yes",
+                    "why": "it is ready",
+                    "recommended": true
+                  },
+                  {
+                    "label": "No",
+                    "why": null,
+                    "recommended": false
+                  }
+                ],
+                "many": true
+              }
+            ]
           }
         ]
       }
@@ -962,7 +1134,71 @@
               "any": [
                 1
               ]
-            }
+            },
+            "asks": [
+              {
+                "question": null,
+                "options": [
+                  {
+                    "label": "Yes",
+                    "why": "it is ready",
+                    "recommended": true,
+                    "fieldFromANewerDaemon": {
+                      "any": [
+                        1
+                      ]
+                    }
+                  },
+                  {
+                    "label": "No",
+                    "why": null,
+                    "recommended": false,
+                    "fieldFromANewerDaemon": {
+                      "any": [
+                        1
+                      ]
+                    }
+                  }
+                ],
+                "many": false,
+                "fieldFromANewerDaemon": {
+                  "any": [
+                    1
+                  ]
+                }
+              },
+              {
+                "question": "Which day?",
+                "options": [
+                  {
+                    "label": "Yes",
+                    "why": "it is ready",
+                    "recommended": true,
+                    "fieldFromANewerDaemon": {
+                      "any": [
+                        1
+                      ]
+                    }
+                  },
+                  {
+                    "label": "No",
+                    "why": null,
+                    "recommended": false,
+                    "fieldFromANewerDaemon": {
+                      "any": [
+                        1
+                      ]
+                    }
+                  }
+                ],
+                "many": true,
+                "fieldFromANewerDaemon": {
+                  "any": [
+                    1
+                  ]
+                }
+              }
+            ]
           }
         ],
         "closed": [
@@ -1051,7 +1287,71 @@
               "any": [
                 1
               ]
-            }
+            },
+            "asks": [
+              {
+                "question": null,
+                "options": [
+                  {
+                    "label": "Yes",
+                    "why": "it is ready",
+                    "recommended": true,
+                    "fieldFromANewerDaemon": {
+                      "any": [
+                        1
+                      ]
+                    }
+                  },
+                  {
+                    "label": "No",
+                    "why": null,
+                    "recommended": false,
+                    "fieldFromANewerDaemon": {
+                      "any": [
+                        1
+                      ]
+                    }
+                  }
+                ],
+                "many": false,
+                "fieldFromANewerDaemon": {
+                  "any": [
+                    1
+                  ]
+                }
+              },
+              {
+                "question": "Which day?",
+                "options": [
+                  {
+                    "label": "Yes",
+                    "why": "it is ready",
+                    "recommended": true,
+                    "fieldFromANewerDaemon": {
+                      "any": [
+                        1
+                      ]
+                    }
+                  },
+                  {
+                    "label": "No",
+                    "why": null,
+                    "recommended": false,
+                    "fieldFromANewerDaemon": {
+                      "any": [
+                        1
+                      ]
+                    }
+                  }
+                ],
+                "many": true,
+                "fieldFromANewerDaemon": {
+                  "any": [
+                    1
+                  ]
+                }
+              }
+            ]
           }
         ],
         "fieldFromANewerDaemon": {
@@ -1144,7 +1444,41 @@
             "answersInTerminal": false,
             "refusesAt": null,
             "unanswered": false,
-            "detail": null
+            "detail": null,
+            "asks": [
+              {
+                "question": null,
+                "options": [
+                  {
+                    "label": "Yes",
+                    "why": "it is ready",
+                    "recommended": true
+                  },
+                  {
+                    "label": "No",
+                    "why": null,
+                    "recommended": false
+                  }
+                ],
+                "many": false
+              },
+              {
+                "question": "Which day?",
+                "options": [
+                  {
+                    "label": "Yes",
+                    "why": "it is ready",
+                    "recommended": true
+                  },
+                  {
+                    "label": "No",
+                    "why": null,
+                    "recommended": false
+                  }
+                ],
+                "many": true
+              }
+            ]
           }
         ],
         "closed": [
@@ -1213,7 +1547,41 @@
             "answersInTerminal": false,
             "refusesAt": null,
             "unanswered": false,
-            "detail": null
+            "detail": null,
+            "asks": [
+              {
+                "question": null,
+                "options": [
+                  {
+                    "label": "Yes",
+                    "why": "it is ready",
+                    "recommended": true
+                  },
+                  {
+                    "label": "No",
+                    "why": null,
+                    "recommended": false
+                  }
+                ],
+                "many": false
+              },
+              {
+                "question": "Which day?",
+                "options": [
+                  {
+                    "label": "Yes",
+                    "why": "it is ready",
+                    "recommended": true
+                  },
+                  {
+                    "label": "No",
+                    "why": null,
+                    "recommended": false
+                  }
+                ],
+                "many": true
+              }
+            ]
           }
         ]
       }

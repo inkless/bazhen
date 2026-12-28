@@ -163,6 +163,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/AnswerAttentionResponse.json"),
     ),
     (
+        "AnswerOption.json",
+        include_str!("../../../../packages/protocol/schema/AnswerOption.json"),
+    ),
+    (
         "AppKey.json",
         include_str!("../../../../packages/protocol/schema/AppKey.json"),
     ),
@@ -189,6 +193,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
     (
         "ApproverBy.json",
         include_str!("../../../../packages/protocol/schema/ApproverBy.json"),
+    ),
+    (
+        "AskedQuestion.json",
+        include_str!("../../../../packages/protocol/schema/AskedQuestion.json"),
     ),
     (
         "AskedShell.json",

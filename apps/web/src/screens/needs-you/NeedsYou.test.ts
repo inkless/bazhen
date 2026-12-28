@@ -1630,6 +1630,114 @@ const told = (reasonGiven?: boolean) => () => ({
 const buttonsOf = (row: Element) =>
   [...row.querySelectorAll("button")].map((button) => button.textContent);
 
+/** The screen with `rows` open, and what is picked in a row's card. */
+function choosing(rows: Parameters<typeof needsBody>[0], answer?: (path: string) => unknown) {
+  const page = screen(answer);
+  act(() => page.fake.view(page.sub(1), needsBody(rows)));
+  const inputs = (id: string) => [...page.row(id).querySelectorAll("input")];
+  return {
+    ...page,
+    inputs,
+    focus: (id: string) => act(() => page.row(id).focus()),
+    picked: (id: string) => inputs(id).map(({ checked }) => checked),
+    sends: (id: string) => buttonIn(page.row(id), "Send"),
+  };
+}
+
+describe("the answers a question offers", () => {
+  const YES = { label: "Yes", why: "it is ready", recommended: true };
+  const NO = { label: "Not yet", why: null, recommended: false };
+  const offering = (id: string) =>
+    question(id, { asks: [{ question: null, options: [YES, NO], many: false }] });
+
+  it("are sent by Send alone, one picked with the words beside it, as one message", async () => {
+    const { fake, row, inputs, picked, sends } = choosing([offering("a")]);
+    const before = [picked("a"), sends("a").disabled];
+    await act(async () => inputs("a")[1]?.click());
+    const after = [picked("a"), sends("a").disabled, posted(fake.sent)];
+    typeInto(row("a"), "Ask me on Monday.");
+    await act(async () => sends("a").click());
+    expect([before, after, posted(fake.sent)]).toEqual([
+      [[false, false], true],
+      [[false, true], false, []],
+      [["/v1/attention/a/reply", { body: "Not yet\n\nAsk me on Monday." }]],
+    ]);
+  });
+
+  it("are picked by their number, which goes on to Send and answers nothing by itself", async () => {
+    const { fake, focus, picked, sends } = choosing([offering("a")]);
+    focus("a");
+    for (const key of ["3", "2", "1", "2"]) await act(async () => void pressKey(key));
+    const onSend = document.activeElement === sends("a");
+    pressKey("1", { repeat: true });
+    expect([picked("a"), onSend, posted(fake.sent)]).toEqual([[false, true], true, []]);
+  });
+
+  it("leave a number typed in the box beside them a word, and one on another card nothing", () => {
+    const { row, focus, picked } = choosing([offering("a"), question("b")]);
+    act(() => fieldOf(row("a")).focus());
+    pressKey("1");
+    focus("b");
+    pressKey("1");
+    expect([picked("a"), document.activeElement === row("b")]).toEqual([[false, false], true]);
+  });
+
+  it("keep the arrows to themselves, and leave J to go from card to card", () => {
+    const { row, inputs } = choosing([offering("a"), question("b")]);
+    act(() => inputs("a")[0]?.focus());
+    pressKey("ArrowDown");
+    const stayed = document.activeElement === inputs("a")[0];
+    pressKey("j");
+    expect([stayed, document.activeElement === row("b")]).toEqual([true, true]);
+  });
+
+  it("take no tap or number meant for the card that was there before", async () => {
+    const { fake, sub, inputs, focus, picked } = choosing([approval("a"), offering("b")]);
+    focus("a");
+    act(() => fake.view(sub(1), needsBody([offering("b")])));
+    await act(async () => inputs("b")[0]?.click());
+    pressKey("1");
+    expect(picked("b")).toEqual([false, false]);
+  });
+
+  it("stay picked as the person leaves the page and comes back", () => {
+    const { fake, sub, focus, picked, render } = choosing([offering("a")]);
+    focus("a");
+    pressKey("2");
+    render(null);
+    render(createElement(NeedsYouScreen, { now: 0 }));
+    act(() => fake.view(sub(2), needsBody([offering("a")])));
+    expect(picked("a")).toEqual([false, true]);
+  });
+
+  it("say that what was picked wasn't sent, as the question closes elsewhere", async () => {
+    const { fake, sub, row, focus, picked, inputs, press, host } = choosing([offering("a")]);
+    focus("a");
+    pressKey("1");
+    act(() => fake.view(sub(1), needsBody([])));
+    const said = row("a").querySelector(".need-over")?.textContent;
+    await press("Copy");
+    expect([said, picked("a"), inputs("a").map((i) => i.disabled), host.copied]).toEqual([
+      "This was closed or answered elsewhere, so your answer wasn't sent. Copy it if you still need it.",
+      [true, false],
+      [true, true],
+      ["Yes"],
+    ]);
+  });
+
+  it("let their card go as the answer lands", async () => {
+    const { fake, sub, focus, sends, element } = choosing([offering("a")]);
+    focus("a");
+    pressKey("1");
+    await act(async () => sends("a").click());
+    act(() => fake.view(sub(1), needsBody([])));
+    expect([posted(fake.sent), element.querySelector("[data-need]")]).toEqual([
+      [["/v1/attention/a/reply", { body: "Yes" }]],
+      null,
+    ]);
+  });
+});
+
 describe("a denial's reason", () => {
   it("has a box of its own beside Deny, which stays one press", async () => {
     const { fake, sub, row, press } = screen();

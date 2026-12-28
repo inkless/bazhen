@@ -30,7 +30,7 @@ fn prints_every_verbs_usage_for_no_verb_one_it_doesnt_know_or_one_with_no_namesp
         "  bazhen tasks create --title <title> (--brief <text> | --brief-file <path>) [--project <project>] [--parent <task>] [--launch claude-code|codex|opencode [--launcher <launcher>] [--model <model>] [--effort <effort>] [--dir <dir>] [--as <preset>] [--worktree | --no-worktree | --in <task> | --from <task>]]",
         "  bazhen tasks start <task> --launch claude-code|codex|opencode [--launcher <launcher>] [--model <model>] [--effort <effort>] [--dir <dir>] [--as <preset>] [--worktree | --no-worktree | --in <task> | --from <task>]",
         "  bazhen tasks wait <task> done [--timeout <seconds>] [--json]",
-        "  bazhen inbox escalate <question>",
+        "  bazhen inbox escalate <question> [--option <answer>]...",
         "  bazhen inbox withdraw <question's id>",
         "  bazhen shells open [<agent> | --dir <dir>] [--json]",
         "  bazhen shells wait <shell> <state>|ended [--timeout <seconds>] [--json]",
@@ -146,7 +146,7 @@ fn refuses_a_verb_a_namespace_hasnt_and_a_word_after_a_verb_that_takes_none_send
             &[
                 "inbox needs a verb",
                 "usage:",
-                "  bazhen inbox escalate <question>",
+                "  bazhen inbox escalate <question> [--option <answer>]...",
             ],
         ),
         (

@@ -1014,7 +1014,7 @@ never given another task: send it a message, or start a new agent on the new wor
 | `bazhen agents wait <agent> idle\|ready\|ended\|<state>`                                                  | Wait until the agent is idle, running, closed or failed, or in a lifecycle state                 |
 | `bazhen agents send <agent> <text>\|--file …`                                                             | Message an agent; inside an agent, also itself, as a note                                        |
 | `bazhen agents send <agent> <text> --reply`                                                               | Inside an agent: send, then wait for that agent's reply                                          |
-| `bazhen inbox escalate <question>`                                                                        | Inside an agent: ask you a question                                                              |
+| `bazhen inbox escalate <question> [--option <answer>]…`                                                   | Inside an agent: ask you a question, with answers to pick from                                   |
 | `bazhen inbox withdraw <question's id>`                                                                   | Inside an agent: take back a question it asked that is still open                                |
 
 `<task>` is a task's short id, as `LK-214`, in capitals or not, or its long one. Each task gets one
@@ -1076,8 +1076,11 @@ of a name: one typed before a name you give an agent is dropped.
 
 An agent's question to you, with `bazhen inbox escalate`, is in your inbox at once, and your answer
 reaches it as a message. Its first line is the title, at most 120 characters, with text and simple
-lists below it; an address in it, or the whole path of a file in the notebook, is a link. What it asks another agent, such as the one that gave it the task, is an
-ordinary message.
+lists below it; an address in it, or the whole path of a file in the notebook, is a link. With
+`--option`, given two to four times, it offers answers to pick from: a label, what it means after a
+colon, and `(recommended)` at the end of the one it recommends. You pick one and press Send, or answer
+in your own words, or both; the agent gets one message. What it asks another agent, such as the one
+that gave it the task, is an ordinary message.
 
 An agent whose turn is over is woken by its mail: the answer to a question it escalated, word that
 you dismissed that question or opened it again, another agent's message, or a note it sends itself.

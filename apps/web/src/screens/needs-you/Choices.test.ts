@@ -1,0 +1,63 @@
+// @vitest-environment happy-dom
+import type { AskedQuestion } from "@bazhen/protocol/web";
+import { act, createElement } from "react";
+import { createRoot } from "react-dom/client";
+import { expect, it } from "vitest";
+import { Choices } from "./Choices.tsx";
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+const ASK: AskedQuestion = {
+  question: null,
+  options: [
+    { label: "Tabs", why: "<b>as</b> now", recommended: true },
+    { label: "Spaces", why: null, recommended: false },
+  ],
+  many: false,
+};
+
+/** The list `ask` is drawn as with `picks` picked, and what is picked in it since. */
+function drawn(ask: AskedQuestion, picks: readonly string[], isDisabled = false) {
+  const element = document.createElement("div");
+  const onPick: (readonly string[])[] = [];
+  const list = createElement(Choices, {
+    ask,
+    name: "Tabs or spaces?",
+    picks,
+    isDisabled,
+    onPick: (next) => onPick.push(next),
+  });
+  act(() => createRoot(element).render(list));
+  const inputs = [...element.querySelectorAll("input")];
+  return { element, inputs, onPick, press: (at: number) => act(() => inputs[at]?.click()) };
+}
+
+it("draws each answer as it was written, with what it means and which is recommended", () => {
+  const { element, inputs } = drawn(ASK, ["Spaces"]);
+  expect([...element.querySelectorAll("label")].map((label) => label.textContent)).toEqual([
+    "TabsRecommended<b>as</b> now",
+    "Spaces",
+  ]);
+  expect(inputs.map(({ type, checked }) => [type, checked])).toEqual([
+    ["radio", false],
+    ["radio", true],
+  ]);
+  expect(element.querySelector("[role=radiogroup]")?.getAttribute("aria-label")).toBe(
+    "Tabs or spaces?",
+  );
+});
+
+it("picks one in place of another, or one more where the question takes several", () => {
+  const one = drawn(ASK, ["Spaces"]);
+  one.press(0);
+  const several = drawn({ ...ASK, many: true }, ["Spaces"]);
+  several.press(0);
+  several.press(1);
+  const off = drawn(ASK, [], true);
+  off.press(0);
+  expect([one.onPick, several.onPick, off.onPick]).toEqual([
+    [["Tabs"]],
+    [["Tabs", "Spaces"], []],
+    [],
+  ]);
+});

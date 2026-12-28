@@ -115,6 +115,13 @@ pub(crate) const KNOWN_MISMATCHES: Known<'static> = &[
     ),
     (
         "EscalateRequest",
+        "/options/0",
+        "loneSurrogate",
+        OWNER_STRINGS,
+        LONE,
+    ),
+    (
+        "EscalateRequest",
         "/summary",
         "loneSurrogate",
         OWNER_STRINGS,

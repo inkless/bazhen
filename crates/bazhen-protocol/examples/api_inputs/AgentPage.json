@@ -152,7 +152,41 @@
                 "total": 3
               },
               "cut": ["tool", "command", "path", "cwd", "files"]
-            }
+            },
+            "asks": [
+              {
+                "question": null,
+                "options": [
+                  {
+                    "label": "Yes",
+                    "why": "it is ready",
+                    "recommended": true
+                  },
+                  {
+                    "label": "No",
+                    "why": null,
+                    "recommended": false
+                  }
+                ],
+                "many": false
+              },
+              {
+                "question": "Which day?",
+                "options": [
+                  {
+                    "label": "Yes",
+                    "why": "it is ready",
+                    "recommended": true
+                  },
+                  {
+                    "label": "No",
+                    "why": null,
+                    "recommended": false
+                  }
+                ],
+                "many": true
+              }
+            ]
           }
         ],
         "observed": [
@@ -4029,7 +4063,59 @@
             },
             "fieldFromANewerDaemon": {
               "any": [1]
-            }
+            },
+            "asks": [
+              {
+                "question": null,
+                "options": [
+                  {
+                    "label": "Yes",
+                    "why": "it is ready",
+                    "recommended": true,
+                    "fieldFromANewerDaemon": {
+                      "any": [1]
+                    }
+                  },
+                  {
+                    "label": "No",
+                    "why": null,
+                    "recommended": false,
+                    "fieldFromANewerDaemon": {
+                      "any": [1]
+                    }
+                  }
+                ],
+                "many": false,
+                "fieldFromANewerDaemon": {
+                  "any": [1]
+                }
+              },
+              {
+                "question": "Which day?",
+                "options": [
+                  {
+                    "label": "Yes",
+                    "why": "it is ready",
+                    "recommended": true,
+                    "fieldFromANewerDaemon": {
+                      "any": [1]
+                    }
+                  },
+                  {
+                    "label": "No",
+                    "why": null,
+                    "recommended": false,
+                    "fieldFromANewerDaemon": {
+                      "any": [1]
+                    }
+                  }
+                ],
+                "many": true,
+                "fieldFromANewerDaemon": {
+                  "any": [1]
+                }
+              }
+            ]
           }
         ],
         "observed": [

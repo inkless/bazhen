@@ -27,7 +27,7 @@ pub(crate) fn ask(tx: &StartTx<'_, '_>) -> Result<(), HookError> {
         if let Some(agent) = AgentId::parse(&agent)
             && reachable(tx, &agent)?
         {
-            tx.raise_asked(ESCALATION, &agent, &text)?;
+            tx.raise_asked(ESCALATION, &agent, &text, Vec::new())?;
         }
     }
     tx.execute(

@@ -453,19 +453,19 @@ fn composes_each_shipped_prompt_byte_for_byte_as_it_is_recorded_here() {
     let recorded = [
         (
             "launch",
-            "a5a0eb9a3685bd2f5de624106e839f35035157f8bd0e6494ae955cfd9fae7d4f",
+            "7ee8142c729ffc511a270ec9b4470b6774ca5c70513c2087f4cea4ce08d1253f",
         ),
         (
             "launch lead",
-            "2a333e038e43b9be7a3e0d8adbed0c998b35fe58ac9ebf5b39aa643c9e48d037",
+            "dd20236d6b665fe070546869f6a91ea043f15eb43254f64cf4c10e4e4d0776bb",
         ),
         (
             "launch worker",
-            "1f2c793b1940f5a74b2344a5189608c92022d647456fb145a494998688a2a7aa",
+            "d1de39bccb137c68dc96881fb21c516fb504b6f15b4181e62ade619fb72ff369",
         ),
         (
             "launch reviewer",
-            "acca05e2c680690e7f1fcc3d23dc80fb034fa5a1b4999be728de312f471a75c2",
+            "bf5d0562bd3f6ab726989bea1f5de3995a961510df4ca602896677617ad045a7",
         ),
     ]
     .map(|(what, sha)| (what.to_owned(), sha.to_owned()));

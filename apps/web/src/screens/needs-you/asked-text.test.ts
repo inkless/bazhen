@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { askedOf } from "./asked-text.ts";
+import { answerOf, askedOf } from "./asked-text.ts";
 
 describe("what an agent asks, as a card draws it", () => {
   it("has its first line as the title, and paragraphs and lists below it", () => {
@@ -44,5 +44,16 @@ describe("what an agent asks, as a card draws it", () => {
     expect(askedOf(text).blocks).toEqual([
       { kind: "text", text: "-5 degrees\n*bold*\n2.5 GB\n1.Go" },
     ]);
+  });
+});
+
+describe("what answers a question", () => {
+  it("is one text: what was picked, a line each, then the words under it", () => {
+    expect([
+      answerOf(["Tabs"], ""),
+      answerOf(["Tabs", "Spaces"], "  In Go.\nElse none. "),
+      answerOf([], " my own words "),
+      answerOf(["Tabs"], " \n"),
+    ]).toEqual(["Tabs", "Tabs\nSpaces\n\nIn Go.\nElse none.", " my own words ", "Tabs"]);
   });
 });

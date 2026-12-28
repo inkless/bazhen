@@ -7,11 +7,14 @@ use axum::extract::State;
 use axum::response::Response;
 use bazhen_core::task::{Refusal, TaskRefused};
 use bazhen_daemon::layer::{
-    Caller, LayerTx, PathId, RouteCore, SUMMARY_MAX, Undelivered, length, printable_lines,
+    Caller, LayerTx, PathId, RouteCore, SUMMARY_MAX, Undelivered, length, printable,
+    printable_lines,
 };
 use bazhen_protocol::edge::edge;
 use bazhen_protocol::ids::AgentId;
-use bazhen_protocol::mail::{DismissAttentionRequest, DismissAttentionResponse};
+use bazhen_protocol::mail::{
+    AnswerOption, AskedQuestion, DismissAttentionRequest, DismissAttentionResponse,
+};
 use bazhen_protocol::tasks::{EscalateRequest, EscalateResponse};
 use serde::Serialize;
 
@@ -21,12 +24,25 @@ use crate::attention::{ESCALATION, fell};
 /// The most UTF-16 units the first line of a question may be: it is the question's title.
 const TITLE_MAX: usize = 120;
 
+/// How many answers a question that offers any may offer.
+const OPTIONS: std::ops::RangeInclusive<usize> = 2..=4;
+
+/// The most UTF-16 units an answer to pick may be, and its label, what stands before the colon.
+const OPTION_MAX: usize = 200;
+const LABEL_MAX: usize = 80;
+
+/// What ends the option an agent recommends.
+const RECOMMENDED: &str = "(recommended)";
+
 /// The escalation as the TypeScript daemon kept it under its key.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct KeptEscalate<'a> {
     caller: Option<&'a str>,
     summary: &'a str,
+    /// Left out where there are none, as in every question kept before there were any.
+    #[serde(skip_serializing_if = "<[String]>::is_empty")]
+    options: &'a [String],
 }
 
 /// `POST /v1/escalations`: puts an agent's question in the human's inbox. Only an agent escalates; the human has nobody to escalate to. It sends
@@ -51,11 +67,13 @@ async fn escalated(
             let kept = serde_json::to_string(&KeptEscalate {
                 caller: by.as_ref().map(AgentId::as_str),
                 summary: &req.summary,
+                options: &req.options,
             })?;
             once_in(tx, &req.idempotency_key, &kept, || {
                 Escalating {
                     caller: by.as_ref(),
                     summary: &req.summary,
+                    options: &req.options,
                 }
                 .record(tx)
             })
@@ -67,6 +85,87 @@ async fn escalated(
 struct Escalating<'a> {
     caller: Option<&'a AgentId>,
     summary: &'a str,
+    options: &'a [String],
+}
+
+/// `text` without the `(recommended)` at its end, and whether it had one.
+fn recommended(text: &str) -> (&str, bool) {
+    let at = text.len().saturating_sub(RECOMMENDED.len());
+    match (text.get(..at), text.get(at..)) {
+        (Some(rest), Some(end)) if end.eq_ignore_ascii_case(RECOMMENDED) => (rest.trim_end(), true),
+        _ => (text, false),
+    }
+}
+
+/// The answer to pick that an agent wrote as `written`: its label, and after a colon and a space
+/// what it means, with `(recommended)` at the end of either.
+fn option_of(written: &str) -> Result<AnswerOption, Undelivered> {
+    let written = printable(written);
+    let long = length(&written);
+    if long > OPTION_MAX {
+        return Err(Undelivered::invalid(format!(
+            "an option is {long} characters, over the {OPTION_MAX} it may be: put what it takes to \
+             choose in the question's text"
+        )));
+    }
+    let (rest, whole) = recommended(&written);
+    let (label, why) = rest.split_once(": ").unwrap_or((rest, ""));
+    let (label, ahead) = recommended(label.trim_end().trim_end_matches(':').trim_end());
+    if label.is_empty() {
+        return Err(Undelivered::invalid(
+            "an option has no words to pick: write the answer, then what it means after a colon"
+                .to_owned(),
+        ));
+    }
+    let long = length(label);
+    if long > LABEL_MAX {
+        return Err(Undelivered::invalid(format!(
+            "an option's answer is {long} characters, over the {LABEL_MAX} it may be: make it \
+             short, and say what it means after a colon"
+        )));
+    }
+    Ok(AnswerOption {
+        label: label.to_owned(),
+        why: Some(why.trim().to_owned()).filter(|why| !why.is_empty()),
+        recommended: whole || ahead,
+    })
+}
+
+/// The answers to pick that an agent wrote as `written`, as the item keeps them; nothing for none.
+fn offered(written: &[String]) -> Result<Vec<AskedQuestion>, Undelivered> {
+    if written.is_empty() {
+        return Ok(Vec::new());
+    }
+    if !OPTIONS.contains(&written.len()) {
+        return Err(Undelivered::invalid(format!(
+            "a question has from {} to {} options, or none, not {}: the human can always answer in \
+             their own words",
+            OPTIONS.start(),
+            OPTIONS.end(),
+            written.len()
+        )));
+    }
+    let mut options: Vec<AnswerOption> = Vec::with_capacity(written.len());
+    for written in written {
+        let option = option_of(written)?;
+        if options.iter().any(|other| other.label == option.label) {
+            return Err(Undelivered::invalid(
+                "two options have the same answer: the human couldn't tell which they pick"
+                    .to_owned(),
+            ));
+        }
+        options.push(option);
+    }
+    if options.iter().filter(|option| option.recommended).count() > 1 {
+        return Err(Undelivered::invalid(format!(
+            "more than one option ends with {RECOMMENDED}: recommend one, or none"
+        )));
+    }
+    Ok(vec![AskedQuestion {
+        question: None,
+        options,
+        many: false,
+    }])
 }
 
 impl Escalating<'_> {
@@ -101,7 +200,8 @@ impl Escalating<'_> {
             ))
             .into());
         }
-        let attention_id = tx.raise_asked(ESCALATION, caller, &text)?;
+        let asks = offered(self.options)?;
+        let attention_id = tx.raise_asked(ESCALATION, caller, &text, asks)?;
         Ok(EscalateResponse { attention_id })
     }
 }

@@ -943,7 +943,7 @@ pub const SUMMARY_MAX: usize = 500;
 /// `text` as one line the inbox can show: each run of control and format characters, and of the
 /// line and paragraph separators, a space, trimmed, and cut short with an ellipsis past
 /// [`SUMMARY_MAX`]. TypeScript's `printable` kept the separators.
-pub(crate) fn printable(text: &str) -> String {
+pub fn printable(text: &str) -> String {
     cut_short(&shown(text))
 }
 
