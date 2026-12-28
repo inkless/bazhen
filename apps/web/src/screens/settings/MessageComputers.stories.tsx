@@ -81,7 +81,9 @@ export const NotLetIn = () => (
 
 /** On a device that may only look. */
 export const NotPaired = () => (
-  <Served body={computersBody([computerRow(), connected], [], { mayAct: false })} />
+  <Served
+    body={computersBody([computerRow({ name: "devbox" }), connected], [], { mayAct: false })}
+  />
 );
 
 export const TableProblem = () => (
