@@ -2,6 +2,8 @@
 //! would, and brought back. They run only in nextest's `opencode` profile (`make test-opencode`,
 //! which installs the opencode they run).
 
+mod elsewhere;
+
 use std::fs;
 use std::os::unix::fs::symlink;
 use std::thread;

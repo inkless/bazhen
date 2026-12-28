@@ -65,16 +65,22 @@ struct Home {
     model: FakeChat,
 }
 
+/// The folder of a home that no opencode has run on, and the model its settings name.
+fn laid_out(name: &str) -> Res<(PathBuf, FakeChat)> {
+    let dir = std::env::temp_dir().join(format!("bz-opencode-{name}-{}", std::process::id()));
+    fs::create_dir_all(dir.join(".config/opencode"))?;
+    fs::create_dir_all(dir.join("project"))?;
+    let model = FakeChat::start()?;
+    fs::write(
+        dir.join(".config/opencode/opencode.json"),
+        model.opencode_settings().to_string(),
+    )?;
+    Ok((dir, model))
+}
+
 impl Home {
     fn new(name: &str) -> Res<Self> {
-        let dir = std::env::temp_dir().join(format!("bz-opencode-{name}-{}", std::process::id()));
-        fs::create_dir_all(dir.join(".config/opencode"))?;
-        fs::create_dir_all(dir.join("project"))?;
-        let model = FakeChat::start()?;
-        fs::write(
-            dir.join(".config/opencode/opencode.json"),
-            model.opencode_settings().to_string(),
-        )?;
+        let (dir, model) = laid_out(name)?;
         Ok(Self { dir, model })
     }
 
