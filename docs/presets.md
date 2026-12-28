@@ -8,8 +8,9 @@ bazhen agents launch claude-code --as reviewer
 bazhen presets  # lists them, and any file of yours that can't be used
 ```
 
-A preset limits nothing: any agent may do what any other may. An agent started without one has no preset
-at all. To read a preset's text, press **Read** beside it in Settings.
+A preset limits nothing: any agent may do what any other may. Without one, an agent started from a shell
+gets only [what every agent is told](#what-every-agent-is-told). **Plain**, in the page's form, gives it no
+instructions from Bazhen at all. To read a preset's text, press **Read** beside it in Settings.
 
 ## Write your own
 
@@ -64,7 +65,7 @@ the file says.
 
 ## Instructions for one project
 
-Every agent is told to read two files in its project's folder in the notebook, `projects/<name>/`, before
+Every agent but a Plain one is told to read two files in its project's folder in the notebook, `projects/<name>/`, before
 it starts and after its memory was shortened:
 
 - `standing-decisions.md`: your instructions, and what was decided

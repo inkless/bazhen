@@ -45,7 +45,8 @@ An agent started on a task in a git repository gets a git worktree of its own, s
 other's way. Nothing keeps an agent in it, though.
 
 - It is `~/.bazhen/worktrees/LK-214/<repository>` (in `$BAZHEN_HOME` when that is set), on a new branch
-  `LK-214`, from the repository's main branch as its origin has it now.
+  `LK-214`, from the repository's main branch as its origin has it now, or, with no origin, from the commit
+  checked out there.
 - The task's next agent goes on in the same one.
 - **Files git ignores aren't in it,** but for those that `.worktreeinclude`, in the repository's own
   folder, names in `.gitignore`'s form.

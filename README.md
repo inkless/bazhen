@@ -53,7 +53,8 @@ bazhen start
 ## Your first agent
 
 On the page, press **Start an agent**, choose a folder and Claude Code, Codex or opencode, and press
-**Start**. Its terminal opens; type what you want done. Make a **project** when you want to keep the
+**Start**. Its terminal opens; type what you want done. (In a folder that is new to it, Claude Code or
+Codex first asks there whether you trust it.) Make a **project** when you want to keep the
 agents and tasks of one piece of work together.
 
 The same from a shell, in the folder the agent should work in:
