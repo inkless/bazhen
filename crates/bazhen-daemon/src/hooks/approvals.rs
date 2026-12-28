@@ -77,9 +77,11 @@ pub(crate) enum Hold {
 }
 
 impl Hold {
-    /// The same for a request only the TUI answers: a hook's, as a server keeps its own.
-    pub(crate) fn on_screen(self) -> Option<Self> {
+    /// The same for a request the inbox answers, `here`, or only the TUI: then a hook's alone, as a
+    /// server keeps its own.
+    pub(crate) fn answered(self, here: bool) -> Option<Self> {
         match self {
+            held if here => Some(held),
             Self::Server(_) => None,
             Self::Hook {
                 wait, store, stop, ..

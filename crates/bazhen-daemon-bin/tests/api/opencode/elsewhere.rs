@@ -14,7 +14,7 @@ use bazhen_testkit::fake_chat::FakeChat;
 use bazhen_testkit::far_server::{Far, Way};
 use serde_json::{Value, json};
 
-use super::{OPENCODE, asked, begin, closes, opens, say, shown, unstarted};
+use super::{OPENCODE, asked, begin, closes, opens, prints, say, shown, unstarted};
 use crate::support::{Daemon, Reply, Res, UP, terminal, wait_within};
 
 /// What the foot of the screen shows for the other computer's own model, and for the launcher's.
@@ -285,6 +285,42 @@ fn shows_in_needs_you_what_it_asks_and_leaves_the_answer_to_its_own_screen() {
     };
     let (kind, actions, unasked, why) = shown(&there.daemon, run()).unwrap();
     assert_eq!((kind, unasked), (AttentionKind::Question, false));
+    assert_eq!(actions, []);
+    assert_eq!(why, Some(AttentionCloseReason::AnsweredInTui));
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn leaves_a_question_that_offers_answers_to_its_own_screen() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let there = There::new("offers", json!({})).unwrap();
+    let run = || -> Res<_> {
+        there.far.makes("ses_a")?;
+        let launched = there.goes_on("ses_a")?;
+        there
+            .daemon
+            .prompt(&launched, "[[fake:question:Which way?]]")?;
+        let item = opens(&there.daemon, "It asks you a question")?;
+        there
+            .daemon
+            .agent_shows(&launched, "Type your own answer")?;
+        let picked = json!({
+            "idempotencyKey": "pick", "body": "No", "answers": [{ "picks": ["No"] }],
+        });
+        let reply = format!("/v1/attention/{}/reply", item.id);
+        let refused = there.daemon.call("POST", &reply, Some(&picked))?.status;
+        let view = there
+            .daemon
+            .view(&terminal(&launched)?, AttachmentMode::Interactive)?;
+        view.drive()?;
+        view.type_text("\r")?;
+        view.close();
+        let why = closes(&there.daemon, &item)?;
+        prints(&there.far.model, "Yes")?;
+        Ok((item.kind, item.actions, refused, why))
+    };
+    let (kind, actions, refused, why) = shown(&there.daemon, run()).unwrap();
+    assert_eq!((kind, refused), (AttentionKind::Question, 409));
     assert_eq!(actions, []);
     assert_eq!(why, Some(AttentionCloseReason::AnsweredInTui));
 }

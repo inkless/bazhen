@@ -465,8 +465,15 @@ fn says_what_an_agent_elsewhere_asks_on_its_screen_and_hands_over_no_request() {
     assert_eq!(asks(&state(json!([]), json!([]))), [[]]);
     let away = json!({ "session_id": "ses_one", "active": [], "permissions": [], "away": "gone" });
     assert_eq!(asks(&away), Vec::<Vec<_>>::new());
-    let questions = form(&json!([field("Which?", "string", true)]));
-    for request in [permission("shell", &["ls"], None), questions] {
+    let one = |kind: &str, custom: bool| field("Which?", kind, custom);
+    let forms = [
+        json!([one("string", true)]),
+        json!([one("string", false)]),
+        json!([one("multiselect", true)]),
+        json!([one("string", true), one("multiselect", false)]),
+    ];
+    let forms = forms.iter().map(form);
+    for request in forms.chain([permission("shell", &["ls"], None)]) {
         assert_eq!(read("PermissionRequest", &request), Ingested::nothing());
     }
 }

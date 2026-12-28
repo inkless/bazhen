@@ -1251,7 +1251,6 @@ impl Hooks {
                 asks,
                 here,
             } => {
-                let holding = held.take();
                 let asking = Asking {
                     key,
                     summary,
@@ -1261,11 +1260,7 @@ impl Hooks {
                     kind: AttentionKind::Question,
                     session,
                     served,
-                    hold: if *here {
-                        holding
-                    } else {
-                        holding.and_then(Hold::on_screen)
-                    },
+                    hold: held.take().and_then(|hold| hold.answered(*here)),
                 };
                 let opened = self.ask(shared, agent, asking).await?;
                 return Ok(Some(opened.and_then(|(_, holding)| holding)));
