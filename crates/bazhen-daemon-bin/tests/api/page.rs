@@ -77,7 +77,9 @@ fn serves_the_build(daemon: &Daemon, program: &Path) -> Res<()> {
     }
     let script = files
         .keys()
-        .find(|name| name.starts_with("assets/") && name.ends_with(".js"))
+        .find(|name| {
+            name.starts_with("assets/") && Path::new(name).extension() == Some("js".as_ref())
+        })
         .ok_or("the build has no script")?;
     let asset = get(daemon, "GET", &format!("/{script}"))?;
     assert_eq!(

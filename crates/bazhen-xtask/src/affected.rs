@@ -172,11 +172,11 @@ fn spec_beside_the_gallery(path: &str) -> bool {
 /// `(path, reach)`: each script under `scripts/` that runs less than everything, by its path, or
 /// a folder's, ending `/`. One not here runs everything, as `xtask.sh` and `capped-runner.sh`
 /// do, which every job runs through; but a test of vitest's in `scripts/` itself
-/// (`vitest_test`), which only `check` runs, reaches `CHECK` unless it is here. The token
+/// (`vitest_test`), which only `check` runs, reaches `CHECK` unless it is here. The check of the
+/// page a release carries (`page-check.ts`) isn't, nor what it imports: the api job runs it. The token
 /// scripts are of `WEB_PATHS`. Kept so by `places_each_script_by_what_reads_it`.
-pub(crate) const SCRIPTS: [(&str, Reach); 32] = [
+pub(crate) const SCRIPTS: [(&str, Reach); 27] = [
     ("scripts/check-standards.ts", FALSIFY),
-    ("scripts/child-process.ts", FALSIFY),
     ("scripts/e2e-job-limits.ts", CHECK),
     ("scripts/e2e-shards.ts", E2E),
     ("scripts/e2e-time-limit.ts", E2E),
@@ -196,7 +196,6 @@ pub(crate) const SCRIPTS: [(&str, Reach); 32] = [
     ("scripts/falsify-serve.ts", FALSIFY),
     ("scripts/fonts.ts", CHECK),
     ("scripts/icons.ts", CHECK),
-    ("scripts/is-main.ts", FALSIFY),
     ("scripts/lint-config.medium.test.ts", FALSIFY),
     ("scripts/lint-config.ts", FALSIFY),
     ("scripts/lint-plugin.ts", FALSIFY),
@@ -205,14 +204,11 @@ pub(crate) const SCRIPTS: [(&str, Reach); 32] = [
     ("scripts/number-fixtures.ts", FALSIFY),
     ("scripts/protocol-schema.ts", FALSIFY),
     ("scripts/rerun-unacquired.ts", CHECK),
-    ("scripts/signal-paths.ts", FALSIFY),
     ("scripts/site-check.ts", CHECK),
     ("scripts/standards-corpus-cases.ts", FALSIFY),
     ("scripts/standards-corpus.test.ts", FALSIFY),
     ("scripts/standards-corpus.ts", FALSIFY),
-    ("scripts/standards-lists.ts", FALSIFY),
     ("scripts/standards-walk.ts", CHECK),
-    ("scripts/standards.ts", FALSIFY),
     ("scripts/terminal-font.ts", CHECK),
     ("scripts/test-calls.ts", FALSIFY),
 ];
@@ -2204,7 +2200,7 @@ mod tests {
         // Controls: a script something places, a test of vitest's, one in a folder of its own,
         // and the client's own modules, which run no api.
         for spec in [
-            "../../scripts/is-main.ts",
+            "../../scripts/icons.ts",
             "../../scripts/vite-loopback.test.ts",
             "../../scripts/engine-snapshot/a.ts",
             "./src/dev/gallery.ts",

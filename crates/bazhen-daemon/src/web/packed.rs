@@ -128,6 +128,7 @@ fn files(packed: &[u8]) -> Option<Vec<(String, Range<usize>)>> {
 
 #[cfg(test)]
 pub(super) mod tests {
+    use std::fmt::Write as _;
     use std::io::Write as _;
 
     use flate2::Compression;
@@ -143,7 +144,7 @@ pub(super) mod tests {
             let mut gzip = GzEncoder::new(Vec::new(), Compression::fast());
             gzip.write_all(file).unwrap();
             let file = gzip.finish().unwrap();
-            list.push_str(&format!("\n{} {name}", file.len()));
+            write!(list, "\n{} {name}", file.len()).unwrap();
             held.extend(file);
         }
         [list.as_bytes(), b"\n\n", &held].concat()
