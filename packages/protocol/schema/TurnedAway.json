@@ -1,0 +1,9 @@
+{
+  "$id": "TurnedAway",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "enum": [
+    "name_taken",
+    "no_name"
+  ],
+  "type": "string"
+}

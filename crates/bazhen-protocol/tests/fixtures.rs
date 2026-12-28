@@ -17,7 +17,7 @@ use bazhen_protocol::agents::{
     RestartAgentRequest, SignalAgentRequest, StateSnapshot, Usage, UsageLimit,
 };
 use bazhen_protocol::changes::AgentChangesResponse;
-use bazhen_protocol::computers::ComputersResponse;
+use bazhen_protocol::computers::{ComputersResponse, ConnectComputerRequest};
 use bazhen_protocol::daemon::{
     ApplyConfigResponse, DoctorResponse, EnvRefreshRequest, EnvRefreshResponse, ErrorResponse,
     HealthResponse, ReloadConfigResponse, StopResponse,
@@ -73,11 +73,11 @@ use bazhen_protocol::theme::{
 use bazhen_protocol::time::timestamp_ms;
 use bazhen_protocol::told::AgentToldResponse;
 use bazhen_protocol::views::{
-    AgentArgs, AgentListArgs, AgentListView, AgentNamesArgs, AgentNamesView, AgentPage, ConfigArgs,
-    ConfigView, KeysArgs, KeysView, NeedsYouArgs, NeedsYouView, ProgramsArgs, ProgramsView,
-    RecentFoldersArgs, RecentFoldersView, ReopenNeedRequest, ReopenNeedResponse, ShellArgs,
-    ShellListArgs, ShellListView, ShellPage, ThemeArgs, ThemeView, ViewClientFrame, ViewResponse,
-    ViewServerFrame,
+    AgentArgs, AgentListArgs, AgentListView, AgentNamesArgs, AgentNamesView, AgentPage,
+    ComputersArgs, ComputersView, ConfigArgs, ConfigView, KeysArgs, KeysView, NeedsYouArgs,
+    NeedsYouView, ProgramsArgs, ProgramsView, RecentFoldersArgs, RecentFoldersView,
+    ReopenNeedRequest, ReopenNeedResponse, ShellArgs, ShellListArgs, ShellListView, ShellPage,
+    ThemeArgs, ThemeView, ViewClientFrame, ViewResponse, ViewServerFrame,
 };
 use bazhen_protocol::waits::{AgentCondition, ShellCondition, WaitRequest, WaitResponse};
 use bazhen_protocol::wire;
@@ -404,6 +404,10 @@ const MESSAGES: &[(&str, RoundTrip)] = &[
         round_trips_at_edge::<ConfirmProgramRequest>,
     ),
     (
+        "ConnectComputerRequest",
+        round_trips_at_edge::<ConnectComputerRequest>,
+    ),
+    (
         "SwitchApproverRequest",
         round_trips_at_edge::<SwitchApproverRequest>,
     ),
@@ -571,6 +575,8 @@ const MESSAGES: &[(&str, RoundTrip)] = &[
     ("ComputersResponse", round_trips::<ComputersResponse>),
     ("ConfigArgs", round_trips::<ConfigArgs>),
     ("ConfigView", round_trips::<ConfigView>),
+    ("ComputersArgs", round_trips::<ComputersArgs>),
+    ("ComputersView", round_trips::<ComputersView>),
     ("ProgramsArgs", round_trips::<ProgramsArgs>),
     ("ProgramsView", round_trips::<ProgramsView>),
     ("RecentFoldersArgs", round_trips::<RecentFoldersArgs>),

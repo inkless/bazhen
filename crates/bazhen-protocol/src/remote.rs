@@ -5,7 +5,11 @@
 //! grows only where a reader of the version before would misread a line, and the prefix, `v` and
 //! `refused` with its `message` never change, so either side can always say why it goes no further.
 
+mod printed;
+
 use serde::{Deserialize, Serialize};
+
+pub use self::printed::{PRINTED_BEFORE_MAX, Printed, TooMuch};
 
 use crate::ids::HostId;
 use crate::notices::PassResponse;

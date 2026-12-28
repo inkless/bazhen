@@ -29,6 +29,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::accept::Held;
 use crate::agent_routes;
+use crate::away::settings as computers;
 use crate::callers;
 use crate::events::{self, Streaming};
 use crate::guard::{self, Allowlists, Arrival, Refusal, Wants};
@@ -730,6 +731,25 @@ impl Listed {
         self.route(path, Reach::HttpOnly, route)
     }
 
+    /// What the human decides in Settings, from a paired device alone.
+    fn humans_settings(self) -> Self {
+        self
+            // A program is confirmed on the paired device that showed its text, which only HTTP has.
+            .http_only("/programs/{name}/offer", get(program_routes::offer))
+            .http_only("/programs/{name}/confirm", post(program_routes::confirm))
+            .http_only("/programs/{name}/stop", post(program_routes::stop))
+            .http_only("/programs/{name}/try", post(program_routes::try_now))
+            .http_only("/approver/try", post(program_routes::try_approver))
+            // The human connects one from the paired device that showed what ssh gets.
+            .http_only("/computers/{computer}/connect", post(computers::connect))
+            .http_only(
+                "/computers/{computer}/disconnect",
+                post(computers::disconnect),
+            )
+            .http_only("/computers/{computer}/retry", post(computers::retry))
+            .http_only("/computers/{computer}/forget", post(computers::forget))
+    }
+
     fn route(mut self, path: &'static str, reach: Reach, route: MethodRouter<Shared>) -> Self {
         if reach.serves(self.on) {
             self.router = self.router.route(path, route);
@@ -778,12 +798,7 @@ fn core_routes(on: On) -> Listed {
         // How a paired one proves itself, for the same reason.
         .http_only("/pass/challenge", post(paired::challenge))
         .http_only("/pass", post(paired::pass))
-        // A program is confirmed on the paired device that showed its text, which only HTTP has.
-        .http_only("/programs/{name}/offer", get(program_routes::offer))
-        .http_only("/programs/{name}/confirm", post(program_routes::confirm))
-        .http_only("/programs/{name}/stop", post(program_routes::stop))
-        .http_only("/programs/{name}/try", post(program_routes::try_now))
-        .http_only("/approver/try", post(program_routes::try_approver))
+        .humans_settings()
         .both("/approver", post(program_routes::switch_approver))
         .both("/notices/{id}/dismiss", post(paired::dismiss))
         .both("/agents", post(agent_routes::launch))
@@ -2055,6 +2070,10 @@ mod tests {
                 "/programs/{name}/stop",
                 "/programs/{name}/try",
                 "/approver/try",
+                "/computers/{computer}/connect",
+                "/computers/{computer}/disconnect",
+                "/computers/{computer}/retry",
+                "/computers/{computer}/forget",
                 "/config/reload",
             ]
         );

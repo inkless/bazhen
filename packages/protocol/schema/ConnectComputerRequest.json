@@ -1,0 +1,19 @@
+{
+  "$id": "ConnectComputerRequest",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "accepts": {
+      "pattern": "^host_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
+      "type": "string"
+    },
+    "ssh": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+    }
+  },
+  "required": [
+    "ssh"
+  ],
+  "type": "object"
+}

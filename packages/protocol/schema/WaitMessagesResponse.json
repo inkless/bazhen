@@ -8,6 +8,62 @@
           "connected": {
             "type": "boolean"
           },
+          "held": {
+            "oneOf": [
+              {
+                "const": "connecting",
+                "type": "string"
+              },
+              {
+                "const": "unreachable",
+                "type": "string"
+              },
+              {
+                "const": "not_running",
+                "type": "string"
+              },
+              {
+                "const": "no_bazhen",
+                "type": "string"
+              },
+              {
+                "const": "no_ssh",
+                "type": "string"
+              },
+              {
+                "const": "not_let_in",
+                "type": "string"
+              },
+              {
+                "const": "host_unknown",
+                "type": "string"
+              },
+              {
+                "const": "older_here",
+                "type": "string"
+              },
+              {
+                "const": "older_there",
+                "type": "string"
+              },
+              {
+                "const": "another_computer",
+                "type": "string"
+              },
+              {
+                "const": "name_taken",
+                "type": "string"
+              },
+              {
+                "const": "refused",
+                "type": "string"
+              },
+              {
+                "const": "not_connected",
+                "type": "string"
+              }
+            ]
+          },
           "id": {
             "pattern": "^msg_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
             "type": "string"

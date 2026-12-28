@@ -13,6 +13,8 @@ use bazhen_testkit::port;
 use crate::support::{BOUND, Ran, RemoteApp, Res, fresh_id, ran, request, wait_until};
 use crate::support::{Reply, Via};
 
+mod messages;
+
 /// Past a start of the other computer's daemon.
 const START: Duration = Duration::from_secs(60);
 

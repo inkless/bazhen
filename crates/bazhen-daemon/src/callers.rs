@@ -461,6 +461,19 @@ pub(crate) const HUMANS_ONLY: &[(&str, &str)] = &[
         "get another computer's desktop app a pass",
     ),
     ("/v1/computers/line", "speak for another computer"),
+    (
+        "/v1/computers/:computer/connect",
+        "connect another computer",
+    ),
+    (
+        "/v1/computers/:computer/disconnect",
+        "disconnect another computer",
+    ),
+    (
+        "/v1/computers/:computer/retry",
+        "try another computer again",
+    ),
+    ("/v1/computers/:computer/forget", "forget another computer"),
     ("/v1/pairing", "pair a browser"),
     ("/v1/devices", "list paired devices"),
     ("/v1/keys", "read the human's key bindings"),

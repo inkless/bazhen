@@ -16,8 +16,8 @@ use bazhen_protocol::computers::{Computer, ComputersResponse};
 use bazhen_protocol::ids::AssignmentId;
 use bazhen_protocol::ids::{AgentId, MessageId, TaskId, is_id, kind};
 use bazhen_protocol::mail::{
-    AwayMail, DismissAttentionRequest, DismissAttentionResponse, MESSAGE_WAIT_MAX_MS, MailboxState,
-    MessageCondition, SendMessageRequest, SendMessageResponse, WaitMessagesRequest,
+    AwayHeld, AwayMail, DismissAttentionRequest, DismissAttentionResponse, MESSAGE_WAIT_MAX_MS,
+    MailboxState, MessageCondition, SendMessageRequest, SendMessageResponse, WaitMessagesRequest,
     WaitMessagesResponse,
 };
 use bazhen_protocol::mail_events::{AwayRefused, AwayState};
@@ -386,10 +386,10 @@ fn stands(m: &AwayMail) -> (String, Exit) {
     let (id, to, on) = (&m.id, &m.to, m.on.as_str());
     match m.state {
         AwayState::Waiting if m.connected => (format!("{id} is on its way to {on}"), Exit::Queued),
-        AwayState::Waiting => (
-            format!("{id} waits here: {on} can't be reached. It goes by itself once it can."),
-            Exit::Queued,
-        ),
+        AwayState::Waiting => {
+            let why = m.held.unwrap_or(AwayHeld::Unreachable).why(&m.on);
+            (format!("{id} waits here: {why}"), Exit::Queued)
+        }
         AwayState::Arrived => (format!("{id} is with {to} on {on}"), Exit::Queued),
         AwayState::Read | AwayState::Delivered => {
             (format!("{id} was read by {to} on {on}"), Exit::Done)
@@ -399,7 +399,13 @@ fn stands(m: &AwayMail) -> (String, Exit) {
                 .refused
                 .unwrap_or(AwayRefused::Other)
                 .why(to.as_str(), &m.on);
-            (format!("{id} wasn't taken: {why}"), Exit::Bounced)
+            let given_up = m.refused.is_some_and(AwayRefused::given_up);
+            let end = if given_up {
+                "was given up"
+            } else {
+                "wasn't taken"
+            };
+            (format!("{id} {end}: {why}"), Exit::Bounced)
         }
         AwayState::Gone => (format!("{id} to {to} on {on} bounced"), Exit::Bounced),
     }

@@ -85,6 +85,41 @@ fn send_on_says_where_the_message_is_once_it_arrived_or_can_t_for_now() -> Res<(
 }
 
 #[test]
+fn send_on_says_why_the_message_waits_here_and_that_one_was_given_up() -> Res<()> {
+    let s = scene()?;
+    let ssh = "waits here: ssh can't log in to mac, as none of its keys is let in there. Only the \
+               human can mend that.";
+    let connecting =
+        "waits here: Bazhen is still connecting to mac. It goes by itself once it has.";
+    for (what, code, said) in [
+        (
+            json!({ "state": "waiting", "held": "connecting" }),
+            0,
+            connecting,
+        ),
+        (json!({ "state": "waiting", "held": "not_let_in" }), 0, ssh),
+        (
+            json!({ "state": "refused", "refused": "disconnected" }),
+            4,
+            "was given up: the human disconnected mac",
+        ),
+    ] {
+        let mut away = json!({ "id": MSG, "on": "mac", "to": "bob", "connected": false });
+        if let (Some(away), Value::Object(what)) = (away.as_object_mut(), what) {
+            away.extend(what);
+        }
+        let answer = json!({ "messages": [], "away": [away] });
+        s.daemon
+            .answer::<mail::WaitMessagesResponse>(WAIT, answer)?;
+        assert_eq!(
+            to_bob(&s, &[])?,
+            (code, format!("{MSG} {said}\n"), String::new())
+        );
+    }
+    Ok(())
+}
+
+#[test]
 fn send_on_says_it_was_sent_though_the_daemon_can_t_say_where_it_is() -> Res<()> {
     let s = scene()?;
     s.daemon.cut(WAIT);

@@ -1040,6 +1040,11 @@ async fn let_go(
     ));
     if let Some(commands) = commands {
         crate::channels::start(shared, commands, tracker, shared.stop.token());
+        tracker.spawn(crate::away::follow(
+            shared.clone(),
+            commands.env().clone(),
+            shared.stop.token().clone(),
+        ));
     }
     crate::mail::resume_queued(shared).await;
 }

@@ -1,0 +1,13 @@
+{
+  "$id": "ComputerState",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "enum": [
+    "unusable",
+    "unconfirmed",
+    "changed",
+    "connecting",
+    "connected",
+    "away"
+  ],
+  "type": "string"
+}

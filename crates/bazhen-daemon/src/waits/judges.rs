@@ -7,8 +7,8 @@ use bazhen_protocol::agents::{
     Activity, ActivitySource, ActivityValue, Agent, AgentState, StateSnapshot,
 };
 use bazhen_protocol::ids::{AgentId, MessageId, TerminalId};
-use bazhen_protocol::mail::MailboxState;
-use bazhen_protocol::mail_events::AwayState;
+use bazhen_protocol::mail::{AwayHeld, MailboxState};
+use bazhen_protocol::mail_events::{AwayRefused, AwayState};
 use bazhen_protocol::waits::{AgentCondition, ShellCondition, WaitResponse, WaitVerdict};
 use bazhen_store::{AwaySent, Sent, TurnAfterMail};
 
@@ -344,16 +344,23 @@ pub(crate) fn away_reply(
                 .refused
                 .map(|why| format!(": {}", why.why(to.as_str(), on)));
             let why = why.unwrap_or_default();
-            bounced(format!("the message to {label} wasn't taken{why}"))
+            let given_up = sent.refused.is_some_and(AwayRefused::given_up);
+            let end = if given_up {
+                "was given up"
+            } else {
+                "wasn't taken"
+            };
+            bounced(format!("the message to {label} {end}{why}"))
         }
         AwayState::Gone => bounced(format!("the message to {label} bounced")),
-        AwayState::Waiting if away => pending(
-            format!(
-                "the message to {label} waits here: {} can't be reached",
-                on.as_str()
-            ),
-            On::default(),
-        ),
+        AwayState::Waiting if away => {
+            let held = connected.held(&sent.computer);
+            let why = held.unwrap_or(AwayHeld::Unreachable).reason(on);
+            pending(
+                format!("the message to {label} waits here: {why}"),
+                On::default(),
+            )
+        }
         AwayState::Waiting => pending(
             format!("the message is on its way to {label}"),
             On::default(),

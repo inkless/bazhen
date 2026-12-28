@@ -16,7 +16,7 @@ use crate::agents::{
     RestartAgentRequest, SignalAgentRequest, StateSnapshot,
 };
 use crate::changes::AgentChangesResponse;
-use crate::computers::ComputersResponse;
+use crate::computers::{ComputersResponse, ConnectComputerRequest};
 use crate::daemon::{
     ApplyConfigResponse, DoctorResponse, EnvRefreshRequest, EnvRefreshResponse, ErrorResponse,
     HealthResponse, ReloadConfigResponse, StopResponse,
@@ -57,11 +57,11 @@ use crate::theme::{ChooseColoursRequest, ChooseThemeRequest, PageLookRequest, Th
 use crate::time::TIMESTAMP_PATTERN;
 use crate::told::AgentToldResponse;
 use crate::views::{
-    AgentArgs, AgentListArgs, AgentListView, AgentNamesArgs, AgentNamesView, AgentPage, ConfigArgs,
-    ConfigView, KeysArgs, KeysView, NeedsYouArgs, NeedsYouView, ProgramsArgs, ProgramsView,
-    RecentFoldersArgs, RecentFoldersView, ReopenNeedRequest, ReopenNeedResponse, ShellArgs,
-    ShellListArgs, ShellListView, ShellPage, ThemeArgs, ThemeView, ViewClientFrame, ViewResponse,
-    ViewServerFrame,
+    AgentArgs, AgentListArgs, AgentListView, AgentNamesArgs, AgentNamesView, AgentPage,
+    ComputersArgs, ComputersView, ConfigArgs, ConfigView, KeysArgs, KeysView, NeedsYouArgs,
+    NeedsYouView, ProgramsArgs, ProgramsView, RecentFoldersArgs, RecentFoldersView,
+    ReopenNeedRequest, ReopenNeedResponse, ShellArgs, ShellListArgs, ShellListView, ShellPage,
+    ThemeArgs, ThemeView, ViewClientFrame, ViewResponse, ViewServerFrame,
 };
 use crate::waits::{WaitRequest, WaitResponse};
 use crate::worktrees::{
@@ -133,6 +133,7 @@ pub fn add_messages(generator: &mut SchemaGenerator) -> Result<Vec<String>, Stri
         generator.subschema_for::<DismissAttentionResponse>(),
         generator.subschema_for::<DismissNoticeRequest>(),
         generator.subschema_for::<ConfirmProgramRequest>(),
+        generator.subschema_for::<ConnectComputerRequest>(),
         generator.subschema_for::<SwitchApproverRequest>(),
         generator.subschema_for::<SwitchApproverResponse>(),
         generator.subschema_for::<ProgramOffer>(),
@@ -260,7 +261,7 @@ fn task_messages(generator: &mut SchemaGenerator) -> [Schema; 6] {
 }
 
 /// Adds the views' messages: each view's args and body, and the frames that carry them.
-fn view_messages(generator: &mut SchemaGenerator) -> [Schema; 25] {
+fn view_messages(generator: &mut SchemaGenerator) -> [Schema; 27] {
     [
         generator.subschema_for::<AgentArgs>(),
         generator.subschema_for::<AgentPage>(),
@@ -272,6 +273,8 @@ fn view_messages(generator: &mut SchemaGenerator) -> [Schema; 25] {
         generator.subschema_for::<KeysView>(),
         generator.subschema_for::<ConfigArgs>(),
         generator.subschema_for::<ConfigView>(),
+        generator.subschema_for::<ComputersArgs>(),
+        generator.subschema_for::<ComputersView>(),
         generator.subschema_for::<ProgramsArgs>(),
         generator.subschema_for::<ProgramsView>(),
         generator.subschema_for::<RecentFoldersArgs>(),
@@ -780,6 +783,7 @@ pub fn verdict(name: &str, body: &[u8]) -> Option<Result<serde_json::Value, Stri
         "CreateTaskRequest" => given(edge::<CreateTaskRequest>(body)),
         "DismissAttentionRequest" => given(edge::<DismissAttentionRequest>(body)),
         "ConfirmProgramRequest" => given(edge::<ConfirmProgramRequest>(body)),
+        "ConnectComputerRequest" => given(edge::<ConnectComputerRequest>(body)),
         "SwitchApproverRequest" => given(edge::<SwitchApproverRequest>(body)),
         "DismissNoticeRequest" => given(edge::<DismissNoticeRequest>(body)),
         "ReopenNeedRequest" => given(edge::<ReopenNeedRequest>(body)),

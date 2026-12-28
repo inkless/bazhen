@@ -1106,6 +1106,92 @@ pub struct AwayMail {
     pub refused: Option<AwayRefused>,
     /// Whether that computer is connected now.
     pub connected: bool,
+    /// Why not, where this computer is the one that connects to it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(with = "AwayHeld"))]
+    pub held: Option<AwayHeld>,
+}
+
+/// Why this computer isn't connected to another that it connects to over ssh. Agents read it, so it
+/// is one of these and never ssh's own words, which name a host, a user or a file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum AwayHeld {
+    /// A try is under way, or about to be.
+    Connecting,
+    /// It is off, asleep or out of reach, or ssh failed for another reason.
+    Unreachable,
+    /// No Bazhen runs there now.
+    NotRunning,
+    /// No `bazhen` was found there.
+    NoBazhen,
+    /// This computer has no `ssh`.
+    NoSsh,
+    /// ssh has no key that is let in there.
+    NotLetIn,
+    /// ssh doesn't know that computer's key, or it changed.
+    HostUnknown,
+    /// This Bazhen is the older of two whose messages differ.
+    OlderHere,
+    /// That Bazhen is the older of two whose messages differ.
+    OlderThere,
+    /// Another Bazhen answers there than the one that was connected.
+    AnotherComputer,
+    /// Another computer goes by this one's name there.
+    NameTaken,
+    /// That Bazhen refused the line, or what it says can't be read.
+    Refused,
+    /// The human hasn't pressed Connect since its entry in `config.toml` changed.
+    NotConnected,
+}
+
+impl AwayHeld {
+    /// Why a message to `on` waits, as a reader is told it, with what has it go on: it goes by itself,
+    /// or the human must do something first.
+    #[must_use]
+    pub fn why(self, on: &ComputerName) -> String {
+        let goes = match self {
+            Self::Connecting => "It goes by itself once it has.",
+            Self::Unreachable => "It goes by itself once it can.",
+            Self::NotRunning => "It goes by itself once it is.",
+            _ => "Only the human can mend that.",
+        };
+        format!("{}. {goes}", self.reason(on))
+    }
+
+    /// Why a message to `on` waits, alone.
+    #[must_use]
+    pub fn reason(self, on: &ComputerName) -> String {
+        let on = on.as_str();
+        match self {
+            Self::Connecting => format!("Bazhen is still connecting to {on}"),
+            Self::Unreachable => format!("{on} can't be reached"),
+            Self::NotRunning => format!("Bazhen isn't running on {on}"),
+            Self::NoBazhen => format!("no Bazhen was found on {on}"),
+            Self::NoSsh => format!("this computer has no ssh to reach {on} by"),
+            Self::NotLetIn => {
+                format!("ssh can't log in to {on}, as none of its keys is let in there")
+            }
+            Self::HostUnknown => {
+                format!("ssh can't log in to {on}, as it doesn't know that computer's key")
+            }
+            Self::OlderHere => {
+                format!("Bazhen here is older than the one on {on}, and must be updated")
+            }
+            Self::OlderThere => {
+                format!("Bazhen on {on} is older than the one here, and must be updated")
+            }
+            Self::AnotherComputer => {
+                format!("another Bazhen answers there than the {on} that was connected")
+            }
+            Self::NameTaken => format!("another computer goes by this one's name on {on}"),
+            Self::Refused => format!("Bazhen on {on} doesn't take the line"),
+            Self::NotConnected => {
+                format!("{on} isn't connected: its entry in config.toml changed")
+            }
+        }
+    }
 }
 
 crate::object::objects!(
@@ -1156,6 +1242,43 @@ mod tests {
         );
         let known: AttentionKind = serde_json::from_str(r#""stuck_starting""#).unwrap();
         assert_eq!(known, AttentionKind::StuckStarting);
+    }
+
+    #[test]
+    fn a_message_that_waits_goes_by_itself_or_only_once_the_human_has_done_something() {
+        let mac = ComputerName::parse("mac").unwrap();
+        let why = |held: AwayHeld| held.why(&mac);
+        assert_eq!(
+            [
+                AwayHeld::Connecting,
+                AwayHeld::Unreachable,
+                AwayHeld::NotRunning,
+                AwayHeld::NotLetIn
+            ]
+            .map(why),
+            [
+                "Bazhen is still connecting to mac. It goes by itself once it has.",
+                "mac can't be reached. It goes by itself once it can.",
+                "Bazhen isn't running on mac. It goes by itself once it is.",
+                "ssh can't log in to mac, as none of its keys is let in there. Only the human can \
+                 mend that.",
+            ]
+        );
+        for held in [
+            AwayHeld::NoBazhen,
+            AwayHeld::NoSsh,
+            AwayHeld::HostUnknown,
+            AwayHeld::OlderHere,
+            AwayHeld::OlderThere,
+            AwayHeld::AnotherComputer,
+            AwayHeld::NameTaken,
+            AwayHeld::Refused,
+            AwayHeld::NotConnected,
+        ] {
+            let why = why(held);
+            assert!(why.ends_with(". Only the human can mend that."), "{why}");
+            assert!(why.contains("mac"), "{why}");
+        }
     }
 
     #[test]

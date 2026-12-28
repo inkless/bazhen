@@ -26,6 +26,7 @@ use crate::shells::tests::Said;
 use crate::testing::pull;
 
 mod asked;
+mod dials;
 
 type Fixture = crate::testing::Daemon;
 
@@ -1061,11 +1062,11 @@ fn keeps_one_line_the_dialler_s_newest_and_of_two_diallers_the_lower_id_s() {
         let lines = Lines::default();
         let first = lines.stand(me, other, !lower_is_ours).unwrap();
         let again = lines.stand(me, other, !lower_is_ours).unwrap();
-        assert!(first.over.is_cancelled() && !again.over.is_cancelled());
+        assert!(first.over.is_told() && !again.over.is_told());
         let lowers = lines.stand(me, other, lower_is_ours).unwrap();
-        assert!(again.over.is_cancelled());
+        assert!(again.over.is_told());
         assert!(lines.stand(me, other, !lower_is_ours).is_none());
-        assert!(!lowers.over.is_cancelled());
+        assert!(!lowers.over.is_told());
         // One that lost its place leaves the one that has it alone.
         lowers.has(Vec::new());
         first.has(vec![AwayAgent {

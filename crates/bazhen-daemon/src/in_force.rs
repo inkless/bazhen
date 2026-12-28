@@ -431,6 +431,8 @@ async fn applied(shared: Shared) -> Result<ApplyConfigResponse, String> {
         .map_err(|err| crate::joined::said(&err))?;
     // No event says it, and the open pages show the programs and what of the file doesn't count.
     shared.hooks.approvals.nudge.nudge();
+    // Nor what dials the computers it names.
+    shared.lines.settle();
     Ok(answer)
 }
 

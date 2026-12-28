@@ -630,7 +630,7 @@ fn computers(value: &DeValue<'_>) -> NamedComputers {
             ..NamedComputers::default()
         };
     };
-    let names: Vec<ComputerName> = entries
+    let all: Vec<ComputerName> = entries
         .keys()
         .filter_map(|name| ComputerName::parse(name.get_ref()).ok())
         .collect();
@@ -639,7 +639,7 @@ fn computers(value: &DeValue<'_>) -> NamedComputers {
         .filter_map(|(name, entry)| {
             let name = ComputerName::parse(name.get_ref()).ok()?;
             let written = name.as_str().to_owned();
-            let entry = if names.iter().filter(|other| other.is(&name)).count() > 1 {
+            let entry = if all.iter().filter(|other| other.is(&name)).count() > 1 {
                 Err("another entry has this name, and capitals don't tell two apart".to_owned())
             } else {
                 computer(name, entry.get_ref())
