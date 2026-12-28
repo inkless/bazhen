@@ -157,11 +157,15 @@ fn leaves_no_pass_of_another_computers_app_nor_its_id_in_a_log_an_event_a_file_o
         )
         .unwrap();
     assert_eq!((near.status, state(&daemon, &pass).unwrap()), (401, 200));
-    let mut read = processes().unwrap();
-    assert!(
-        read.iter()
-            .any(|(_, bytes)| bytes.starts_with(b"/bin/sleep\x0060"))
-    );
+    // The stand-in says it runs before it becomes the program.
+    let mut read = Vec::new();
+    wait_until("the program among the processes", || {
+        read = processes()?;
+        Ok(read
+            .iter()
+            .any(|(_, bytes)| bytes.starts_with(b"/bin/sleep\x0060")))
+    })
+    .unwrap();
     read.push(("the answer to a wrong one".into(), near.text().into()));
     read.push(("the log".into(), daemon.log().into()));
     daemon.crash().unwrap();
