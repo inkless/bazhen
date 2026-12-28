@@ -53,6 +53,20 @@ impl fmt::Debug for Ask {
     }
 }
 
+/// What the program of a look exits with when the server was reached, and what was asked for isn't
+/// to be had there: trying again won't help.
+pub const REACHED: u8 = 10;
+
+/// Why a look failed, for a person: its words, and whether the server was reached.
+#[must_use]
+pub fn why_not(error: &JoinError) -> (String, bool) {
+    match error {
+        JoinError::Command(words) => (format!("its command said: {words}"), false),
+        JoinError::Away(why) => (why.clone(), false),
+        other => (other.to_string(), true),
+    }
+}
+
 /// What was seen.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

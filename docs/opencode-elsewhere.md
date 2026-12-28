@@ -37,6 +37,13 @@ It takes opencode 2 from 2.5.1 on there, and the `opencode` on your `PATH` here 
 
 ## Its sessions
 
+In the app, press "+ Agent" and choose the launcher under "Start with". "New session" asks for a
+repository there, a model and an effort, and "Existing session" lists those that are there. The
+first time, and again when its entry has changed, the form shows the command, and runs it only once
+you press "Connect".
+
+By command:
+
 | Command                                                      | Does                                                               |
 | ------------------------------------------------------------ | ------------------------------------------------------------------ |
 | `bazhen agents sessions devbox [--search <words>]`           | Lists the sessions there, newest first, with the agent on each     |

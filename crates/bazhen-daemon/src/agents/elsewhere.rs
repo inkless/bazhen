@@ -3,7 +3,8 @@
 
 use bazhen_harness::{Ask, ELSEWHERE, LaunchError, Looked, Offered, Seen, ServerId};
 use bazhen_protocol::agents::{
-    LaunchAgentRequest, PermissionMode, RemoteSession, RemoteSessionsResponse, RemoteWork,
+    HarnessModel, LaunchAgentRequest, PermissionMode, RemoteSession, RemoteSessionsResponse,
+    RemoteWork,
 };
 use bazhen_protocol::ids::AgentId;
 use bazhen_protocol::names::{Effort, LauncherName, ModelName, NameOrNone};
@@ -125,6 +126,24 @@ pub(super) fn held_here(by: &AgentId, own: Option<PermissionMode>) -> AgentError
     ))
 }
 
+/// `words` with a capital first, to stand after a full stop.
+fn sentence(words: &str) -> String {
+    let mut rest = words.chars();
+    let first = rest.next().map(|c| c.to_ascii_uppercase());
+    first.into_iter().chain(rest).collect()
+}
+
+/// A model `offered` there, as a form lists it; none for one whose name a launch couldn't give.
+fn as_listed(offered: Offered) -> Option<HarnessModel> {
+    let efforts = offered.efforts.iter();
+    Some(HarnessModel {
+        id: ModelName::parse(&offered.name)?,
+        name: offered.name,
+        description: None,
+        efforts: efforts.filter_map(|effort| Effort::parse(effort)).collect(),
+    })
+}
+
 impl Agents {
     /// The permission mode the agent `by` was launched in, none where none was recorded.
     pub(super) async fn mode_of(&self, by: &AgentId) -> Result<Option<PermissionMode>, AgentError> {
@@ -173,14 +192,15 @@ impl Agents {
         let harness = self.harness_at(&server)?;
         let looked = harness.look(ask, self.deps.run.as_ref()).await;
         looked.map_err(|err| {
-            let (LaunchError::Refused(why)
-            | LaunchError::Unavailable(why)
-            | LaunchError::Unloading(why)) = err;
-            AgentError::Unavailable(format!(
-                "the launcher {} found nothing to start on: {}",
-                found.name,
-                failure_detail(&why)
-            ))
+            let name = &found.name;
+            AgentError::Unavailable(match err {
+                LaunchError::Refused(why) => {
+                    format!("reached {name}, but {}", failure_detail(&why))
+                }
+                LaunchError::Unavailable(why) | LaunchError::Unloading(why) => {
+                    format!("couldn't reach {name}. {}", sentence(&failure_detail(&why)))
+                }
+            })
         })
     }
 
@@ -208,6 +228,29 @@ impl Agents {
             sessions,
             repositories: looked.repositories,
         })
+    }
+
+    /// The models a new session may start on in `folder` on the computer of the launcher `name`,
+    /// for a person who was `shown` it. A folder that isn't there is refused in words.
+    pub(crate) async fn remote_models(
+        &self,
+        name: &LauncherName,
+        folder: String,
+        shown: Option<&str>,
+    ) -> Result<Vec<HarnessModel>, AgentError> {
+        let found = self.in_force().launchers.elsewhere(name);
+        let found = found.map_err(AgentError::Invalid)?;
+        self.may_run(&found, None, shown).await?;
+        let ask = Ask {
+            server: found.launcher.command.clone(),
+            search: None,
+            session: None,
+            models: true,
+            folder: Some(folder),
+        };
+        let looked = self.look(&found, &ask).await?;
+        let models = looked.models.unwrap_or_default().into_iter();
+        Ok(models.filter_map(as_listed).collect())
     }
 
     /// `seen`, each with the agent on it.

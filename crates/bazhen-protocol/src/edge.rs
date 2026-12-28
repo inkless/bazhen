@@ -568,6 +568,13 @@ fn remote_folder(folder: &str) -> bool {
     folder.starts_with('/') && folder.chars().count() <= REMOTE_FOLDER_MAX
 }
 
+/// Whether `folder` can be asked about on a launcher's own computer: what a launch takes, on one
+/// plain line.
+#[must_use]
+pub fn is_remote_folder(folder: &str) -> bool {
+    remote_folder(folder) && !folder.contains(char::is_control)
+}
+
 impl EdgeCheck for DefaultAgentNameRequest {
     fn checked(self) -> Result<Self, Refused> {
         holds(!self.cwd.is_empty(), "cwd is a path")?;

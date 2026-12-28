@@ -1,3 +1,6 @@
+import { writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { startDaemon, stopDaemon } from "./daemon-process.ts";
 import { appOrigin, closableAgents, closeAgents, restartableDaemon } from "./daemons.ts";
@@ -66,4 +69,80 @@ test("a launcher whose command has changed runs only once the page has shown the
     // Left to the teardown when the test fails, as its daemon may be stopped then.
     await closeAgents(daemon.home, await closableAgents(daemon.home));
   });
+});
+
+/** What an opencode server on another computer says, by the path it is asked for. */
+const FAR: Readonly<Record<string, unknown>> = {
+  "/api/info": { version: "2.5.1" },
+  "/api/session/active": { data: { ses_2: {} } },
+  "/api/session": {
+    data: [
+      {
+        id: "ses_2",
+        title: "Fix the login page",
+        location: { directory: "/work/lark/web" },
+        time: { updated: Date.now() - 3_600_000 },
+        projectID: "p1",
+      },
+    ],
+  },
+  "/api/project": [{ id: "p1", canonical: "/work/lark" }],
+  "/api/location": { data: {} },
+  "/api/plugin": { data: [{ id: "one" }] },
+  "/api/model": {
+    data: [{ providerID: "maker", id: "big", variants: [{ id: "low" }, { id: "high" }] }],
+  },
+};
+
+test("a launcher of another computer is asked for nothing before Connect, then shows what is there", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const asked: string[] = [];
+  const far = createServer((request, response) => {
+    const { pathname } = new URL(request.url ?? "/", "http://far");
+    asked.push(pathname);
+    const body = FAR[pathname];
+    response.writeHead(body === undefined ? 404 : 200, { "content-type": "application/json" });
+    response.end(JSON.stringify(body ?? {}));
+  });
+  await new Promise<void>((resolve) => far.listen(0, "127.0.0.1", resolve));
+  const at = far.address();
+  if (typeof at !== "object" || at === null) throw new Error("no port");
+  const found = join(workDir(), "found.json");
+  writeFileSync(found, JSON.stringify({ url: `http://127.0.0.1:${at.port}` }));
+  const daemon = restartableDaemon();
+  const config = `[launchers.devbox]\ntool = "opencode"\nserver = ${JSON.stringify(["cat", found])}\nremote = true\n`;
+  try {
+    startDaemon({ ...daemon, config });
+    await thenStopped(daemon, async () => {
+      await pair(page, daemon);
+      await page.goto(`${appOrigin(daemon)}/needs-you`);
+      await page.getByRole("button", { name: "Start an agent" }).click();
+      const dialog = page.getByRole("dialog", { name: "Start an agent" });
+      await dialog.getByRole("button", { name: "Start with" }).click();
+      await dialog.getByRole("button", { name: "devbox remote opencode" }).click();
+      await expect(dialog).toContainText(`Connect runs cat ${found}.`);
+      expect(asked).toEqual([]);
+
+      await dialog.getByRole("button", { name: "Connect" }).click();
+      const repository = dialog.getByRole("textbox", { name: "Repository on devbox" });
+      await expect(repository).toHaveValue("/work/lark", { timeout: 30_000 });
+      const model = dialog.getByRole("combobox", { name: "Model" });
+      await expect(model.getByRole("option")).toHaveText(["Default", "maker/big"]);
+      await model.selectOption("maker/big");
+      const effort = dialog.getByRole("combobox", { name: "Effort" });
+      await expect(effort.getByRole("option")).toHaveText(["Default", "low", "high"]);
+
+      await dialog.getByRole("tab", { name: "Existing session" }).click();
+      const session = dialog.getByRole("button", { name: "Fix the login page" });
+      await expect(session).toContainText("/work/lark/web · working");
+      await expect(dialog.getByRole("button", { name: "Open", exact: true })).toBeDisabled();
+      await session.click();
+      await expect(dialog.getByRole("button", { name: "Open", exact: true })).toBeEnabled();
+    });
+  } finally {
+    far.closeAllConnections();
+    far.close();
+  }
 });

@@ -235,6 +235,13 @@ fn says_the_last_thing_a_look_that_failed_said() {
         said(&answers(Some(1), "", connecting)),
         "sign in first: devbox login"
     );
+    let reached = answers(Some(10), "", "connecting\nthere is no folder /x there\n");
+    assert_eq!(
+        ready(harness().look(&ask(), &reached)),
+        Err(LaunchError::Refused(
+            "there is no folder /x there".to_owned()
+        ))
+    );
     assert_eq!(said(&answers(Some(3), "", " \n")), "it exited with 3");
     assert_eq!(said(&answers(None, "", "")), "a signal ended it");
     let garbled = said(&answers(Some(0), "{}", ""));

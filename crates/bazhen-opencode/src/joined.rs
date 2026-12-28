@@ -21,7 +21,7 @@ use crate::api::{Api, ApiError, encoded, info};
 use crate::children;
 use crate::door;
 use crate::events::watch;
-use crate::find::{LINE_MAX, Word, find};
+use crate::find::{LINE_MAX, Unfound, Word, find};
 use crate::gate::Gate;
 use crate::kin::Kin;
 use crate::models::{Offered, offered};
@@ -108,6 +108,8 @@ impl fmt::Debug for Join {
 pub enum JoinError {
     /// The server can't be reached now, or isn't known to be the right one, for this reason.
     Away(String),
+    /// The server isn't known, as the launcher's command failed, with these last words.
+    Command(String),
     /// The session was deleted there.
     Gone(String),
     /// The version there isn't one this works with.
@@ -143,7 +145,7 @@ impl fmt::Display for JoinError {
             all => all.join(", "),
         };
         match self {
-            Self::Away(why) | Self::NotMade(why) => f.write_str(why),
+            Self::Away(why) | Self::Command(why) | Self::NotMade(why) => f.write_str(why),
             Self::Gone(id) => write!(f, "the session {id} was deleted there"),
             Self::Version(found) => write!(
                 f,
@@ -214,7 +216,10 @@ pub(crate) fn seek(
     apart: bool,
     tell: &mut dyn FnMut(Word<'_>),
 ) -> Result<There, JoinError> {
-    let found = find(server, apart, tell).map_err(JoinError::Away)?;
+    let found = find(server, apart, tell).map_err(|unfound| match unfound {
+        Unfound::Said(words) => JoinError::Command(words),
+        Unfound::Other(why) => JoinError::Away(why),
+    })?;
     if on.is_some() && on != found.on.as_deref() {
         return Err(JoinError::Away(
             "its command leads to another box now".to_owned(),
@@ -382,7 +387,8 @@ struct Opened {
 ///
 /// # Errors
 ///
-/// [`JoinError`] when the screen was never shown; never [`JoinError::Away`].
+/// [`JoinError`] when the screen was never shown; never [`JoinError::Away`] or
+/// [`JoinError::Command`].
 pub fn join(plan: &Join, tell: &mut dyn FnMut(&str)) -> Result<ExitStatus, JoinError> {
     let word = password().map_err(JoinError::Door)?;
     let hook = plan.hook.as_deref();
@@ -447,7 +453,7 @@ fn first(plan: &Join, report: &Report, tell: &mut dyn FnMut(&str)) -> Result<Ope
     tell(&format!("Connecting to {}…", plan.launcher));
     loop {
         let why = match once(plan, &mut makes, tell) {
-            Err(JoinError::Away(why)) => why,
+            Err(JoinError::Away(why) | JoinError::Command(why)) => why,
             ended => return ended,
         };
         if makes >= MAKES {

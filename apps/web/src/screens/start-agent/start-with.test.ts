@@ -6,8 +6,6 @@ import { CLAUDE_CODE, currentOf, HARNESSES, modelsOf, startsWith } from "./start
 const read = (...launchers: ListedLauncher[]) =>
   ({ status: "ready", launchers, problem: null }) as const;
 const withLaunchers = (...launchers: ListedLauncher[]) => startsWith(read(...launchers));
-const remote = (more: Partial<ListedLauncher> = {}) =>
-  withLaunchers(listedLauncher({ name: "devbox", harness: "opencode", remote: true, ...more }));
 
 describe("startsWith", () => {
   it("offers the harnesses alone until the launchers are read", () => {
@@ -26,16 +24,6 @@ describe("startsWith", () => {
     expect(withLaunchers(unread).at(-1)).toEqual(
       expect.objectContaining({ name: "claude-gateway", problem: "its tool is missing" }),
     );
-  });
-});
-
-describe("startsWith a launcher of another computer", () => {
-  it("lists it as one the form can't use, with the command that does, or what is wrong with it", () => {
-    const wrong = "devbox-server isn't there";
-    expect([remote(), remote({ problem: wrong })].map((all) => all.at(-1)?.problem)).toEqual([
-      "it starts agents on another computer, so start it with bazhen agents launch devbox",
-      wrong,
-    ]);
   });
 });
 

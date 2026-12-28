@@ -5,7 +5,8 @@ use std::fs;
 use std::path::PathBuf;
 
 use bazhen_protocol::agents::{
-    ActivityValue, AgentState, LaunchAgentResponse, LaunchersResponse, RemoteSessionsResponse,
+    ActivityValue, AgentState, HarnessModelsResponse, LaunchAgentResponse, LaunchersResponse,
+    RemoteSessionsResponse,
 };
 use bazhen_protocol::ids::AgentId;
 use bazhen_protocol::mail::{AttentionCloseReason, AttentionKind};
@@ -116,6 +117,13 @@ impl There {
         self.daemon.agent_running(launched.agent_id.as_str())?;
         self.daemon.agent_shows(&launched, ready)?;
         Ok(launched)
+    }
+
+    /// What a form is answered that asks for the models of `folder` there.
+    fn models(&self, folder: &str) -> Res<Reply> {
+        let digest = self.digest()?;
+        let path = format!("/v1/launchers/devbox/models?folder={folder}&digest={digest}");
+        self.daemon.call_within("GET", &path, None::<&()>, UP)
     }
 
     /// Each session there, with the agent on it.
@@ -247,9 +255,20 @@ fn begins_one_on_the_launchers_model_or_the_one_it_is_told_and_on_none_that_isnt
         say(&there.daemon, &there.far.model, &told, "on the one told")?;
         let refused = there.answers("three", &folder, json!({ "model": "fake/three" }))?;
         let sessions = there.far.sessions()?.len();
-        Ok((refused.error()?.message, there.agents()?, sessions))
+        let offered = there
+            .models(&there.project().display().to_string())?
+            .json::<HarnessModelsResponse>()?;
+        let offered: Vec<_> = offered.models.into_iter().map(|one| one.name).collect();
+        let nowhere = there.models("/nowhere/at/all")?.status;
+        Ok((
+            refused.error()?.message,
+            there.agents()?,
+            sessions,
+            offered,
+            nowhere,
+        ))
     };
-    let (refused, agents, sessions) = shown(&there.daemon, run()).unwrap();
+    let (refused, agents, sessions, offered, nowhere) = shown(&there.daemon, run()).unwrap();
     let on = |words: &str, model: &str| {
         let model = format!("\"model\":\"{model}\"");
         !asked(&there.far.model, &[words, &model]).is_empty()
@@ -257,6 +276,8 @@ fn begins_one_on_the_launchers_model_or_the_one_it_is_told_and_on_none_that_isnt
     assert!(on("on the launcher's", "two") && on("on the one told", "one"));
     assert!(refused.contains("doesn't offer fake/three"), "{refused}");
     assert_eq!((agents, sessions), (2, 2));
+    assert_eq!(offered, ["fake/one", "fake/two"]);
+    assert_eq!(nowhere, 503);
 }
 
 #[test]

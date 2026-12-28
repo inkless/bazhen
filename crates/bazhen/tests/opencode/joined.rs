@@ -300,9 +300,9 @@ fn waits_for_a_server_that_is_away_and_ends_its_screen_with_itself_but_not_the_t
     assert!(active.pointer("/data/ses_ours").is_some(), "{active}");
 }
 
-/// What `bazhen opencode look` prints when `more` is asked for too, or else the last line of why it
-/// can't.
-fn looks(near: &Near, more: &[(&str, Value)]) -> Res<Result<Value, String>> {
+/// What `bazhen opencode look` prints when `more` is asked for too, or else what it exits with and
+/// the last line of why it can't.
+fn looks(near: &Near, more: &[(&str, Value)]) -> Res<Result<Value, (Option<i32>, String)>> {
     let server = json!(["cat", near.0.dir.join("found")]);
     let mut ask = serde_json::Map::from_iter([("server".to_owned(), server)]);
     ask.extend(
@@ -316,7 +316,8 @@ fn looks(near: &Near, more: &[(&str, Value)]) -> Res<Result<Value, String>> {
         return Ok(Ok(serde_json::from_slice(&looked.stdout)?));
     }
     let said = String::from_utf8_lossy(&looked.stderr).into_owned();
-    Ok(Err(said.lines().last().unwrap_or_default().to_owned()))
+    let last = said.lines().last().unwrap_or_default().to_owned();
+    Ok(Err((looked.status.code(), last)))
 }
 
 #[test]
@@ -368,7 +369,11 @@ fn looks_at_what_is_there_also_where_there_is_no_session_yet() {
     let nowhere = far.dir.join("nowhere");
     let refused = looks(&near, &[("folder", json!(nowhere))]).unwrap();
     let why = format!("there is no folder {} there", nowhere.display());
-    assert_eq!(refused, Err(why));
+    assert_eq!(refused, Err((Some(10), why)), "the server was reached");
+    let signs_in = json!(["sh", "-c", "echo sign in first >&2; exit 1"]);
+    let away = looks(&near, &[("server", signs_in)]).unwrap();
+    let why = "its command said: sign in first".to_owned();
+    assert_eq!(away, Err((Some(1), why)), "it was not");
 }
 
 /// The programs with `mark` in their environment whose words hold all of `words`.

@@ -3,9 +3,9 @@ import { type Project, projectName } from "../../shell/project.tsx";
 import { foundByName } from "../../subjects/place.ts";
 import { PickField, usePick } from "./PickField.tsx";
 
-/** What choosing `project` means: a folder to give, or the agents it has. */
-function noteOf({ isNone, agents }: Project): string {
-  if (isNone) return "Pick a directory";
+/** What choosing `project` means: a folder of this computer to give, or the agents it has. */
+function noteOf({ isNone, agents }: Project, isRemote: boolean): string | null {
+  if (isNone) return isRemote ? null : "Pick a directory";
   if (agents.length === 0) return "No agents running";
   return `${agents.length} agent${agents.length === 1 ? "" : "s"}`;
 }
@@ -17,6 +17,8 @@ export interface ProjectFieldProps {
   readonly current: Project | undefined;
   /** Whether the person is asked for it: its list is open at first. */
   readonly isAsked?: boolean;
+  /** Whether the agent is to work on another computer, so in no folder of this one. */
+  readonly isRemote?: boolean;
   readonly isDisabled: boolean;
   readonly onChoose: (choice: Project) => void;
 }
@@ -26,6 +28,7 @@ export function ProjectField({
   choices,
   current,
   isAsked = false,
+  isRemote = false,
   isDisabled,
   onChoose,
 }: ProjectFieldProps) {
@@ -41,6 +44,7 @@ export function ProjectField({
         <ProjectList
           choices={choices}
           current={current}
+          isRemote={isRemote}
           onChoose={(choice) => {
             pick.close();
             onChoose(choice);
@@ -51,10 +55,12 @@ export function ProjectField({
   );
 }
 
-type ProjectListProps = Pick<ProjectFieldProps, "choices" | "current" | "onChoose">;
+type ProjectListProps = Pick<ProjectFieldProps, "choices" | "current" | "onChoose"> & {
+  readonly isRemote: boolean;
+};
 
 /** Drawn only while it is open, so each opening starts with no filter. */
-function ProjectList({ choices, current, onChoose }: ProjectListProps) {
+function ProjectList({ choices, current, isRemote, onChoose }: ProjectListProps) {
   const [filter, setFilter] = useState("");
   const found = foundByName(choices, filter, ({ name }) => name);
   const onFilterKeyDown = (event: KeyboardEvent) => {
@@ -90,7 +96,7 @@ function ProjectList({ choices, current, onChoose }: ProjectListProps) {
                 onClick={() => onChoose(choice)}
               >
                 <span className="start-agent-choice">{choice.name}</span>{" "}
-                <span className="start-agent-choice-note">{noteOf(choice)}</span>
+                <span className="start-agent-choice-note">{noteOf(choice, isRemote)}</span>
               </button>
             </li>
           ))}

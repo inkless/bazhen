@@ -41,7 +41,7 @@ pub use door::{Folders, makes_terminal, passed_on};
 pub use events::session_in;
 pub use find::{Found, found_in};
 pub use joined::{Join, JoinError, join};
-pub use look::{Ask, Looked, Seen, look};
+pub use look::{Ask, Looked, REACHED, Seen, look, why_not};
 pub use models::{Offered, models};
 pub use plan::{Effect, Model, Plan, Rule};
 use report::Hook;

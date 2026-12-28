@@ -19,7 +19,7 @@ export function usePick(opens = false) {
 export interface PickFieldProps {
   readonly label: string;
   /** What is chosen, as the button says it. */
-  readonly chosen: string;
+  readonly chosen: ReactNode;
   /** The id of what is said under the field. */
   readonly describedBy?: string;
   readonly isDisabled: boolean;

@@ -73,6 +73,21 @@ pub fn found_in(printed: &[u8]) -> Option<Found> {
     Some(Found { at, on })
 }
 
+/// Why a launcher's command didn't lead to a server.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Unfound {
+    /// It failed, and these are its own last words.
+    Said(String),
+    /// It couldn't be run, said nothing or not what it has to; this says which.
+    Other(String),
+}
+
+impl<T: Into<String>> From<T> for Unfound {
+    fn from(why: T) -> Self {
+        Self::Other(why.into())
+    }
+}
+
 /// Runs `server` and waits until it ends, however long that takes: nothing here may end it. With
 /// `apart` it can't read from the terminal, which opencode's screen has by then.
 ///
@@ -81,7 +96,7 @@ pub(crate) fn find(
     server: &[String],
     apart: bool,
     tell: &mut dyn FnMut(Word<'_>),
-) -> Result<Found, String> {
+) -> Result<Found, Unfound> {
     find_within(server, apart, LATE, tell)
 }
 
@@ -90,7 +105,7 @@ fn find_within(
     apart: bool,
     late: Duration,
     tell: &mut dyn FnMut(Word<'_>),
-) -> Result<Found, String> {
+) -> Result<Found, Unfound> {
     let (program, words) = server.split_first().ok_or("its command is empty")?;
     let mut command = Command::new(program);
     command
@@ -104,7 +119,7 @@ fn find_within(
     let mut child = children::start(&mut command)
         .map_err(|error| format!("its command could not be started: {error}"))?;
     let (Some(out), Some(err)) = (child.stdout.take(), child.stderr.take()) else {
-        return Err("its command could not be read".to_owned());
+        return Err("its command could not be read".into());
     };
     let (printed, said) = (chunks(out), words_of(err));
     let began = Instant::now();
@@ -146,7 +161,10 @@ fn find_within(
         }
     };
     if !ended.success() && !last.is_empty() {
-        return Err(one_line(&Vec::from(last).join(" "), LINE_MAX));
+        return Err(Unfound::Said(one_line(
+            &Vec::from(last).join(" "),
+            LINE_MAX,
+        )));
     }
     let printed = whole(&printed);
     if !ended.success() {
@@ -155,17 +173,17 @@ fn find_within(
     found_in(&printed).ok_or_else(|| {
         "its command did not print one JSON object whose `url` is http://127.0.0.1:<port> or \
          http://[::1]:<port>"
-            .to_owned()
+            .into()
     })
 }
 
 /// Why a command failed that said nothing to a person: what it `printed` may tell.
-fn why(ended: ExitStatus, printed: &[u8]) -> String {
+fn why(ended: ExitStatus, printed: &[u8]) -> Unfound {
     let printed = one_line(&String::from_utf8_lossy(printed), LINE_MAX);
     if printed.trim().is_empty() {
-        return format!("its command failed and said nothing ({ended})");
+        return format!("its command failed and said nothing ({ended})").into();
     }
-    printed
+    Unfound::Said(printed)
 }
 
 /// The lines the command says, no more of them held than [`WAITING`].
@@ -227,7 +245,7 @@ mod tests {
     use super::*;
 
     /// What `script` leads to, and what it said meanwhile.
-    fn asked(script: &str) -> (Result<Found, String>, Vec<String>) {
+    fn asked(script: &str) -> (Result<Found, Unfound>, Vec<String>) {
         let server = ["sh", "-c", script].map(str::to_owned);
         let mut told = Vec::new();
         let found = find_within(&server, false, Duration::from_millis(300), &mut |word| {
@@ -287,16 +305,19 @@ mod tests {
     #[test]
     fn gives_the_commands_last_words_as_the_reason_it_failed() {
         let (found, _) = asked("for n in 1 2 3 4; do echo word $n >&2; done; exit 3");
-        assert_eq!(found, Err("word 2 word 3 word 4".to_owned()));
+        assert_eq!(found, Err(Unfound::Said("word 2 word 3 word 4".to_owned())));
         let (found, _) = asked("echo; exit 3");
         assert_eq!(
             found,
-            Err("its command failed and said nothing (exit status: 3)".to_owned())
+            Err("its command failed and said nothing (exit status: 3)".into())
         );
         let none = find(&["/nowhere/at-all".to_owned()], false, &mut |_| {});
+        let Err(Unfound::Other(why)) = none else {
+            panic!("not told as Bazhen's own words: {none:?}");
+        };
         assert!(
-            none.unwrap_err()
-                .starts_with("its command could not be started: ")
+            why.starts_with("its command could not be started: "),
+            "{why}"
         );
     }
 
@@ -304,16 +325,21 @@ mod tests {
     fn gives_what_a_command_printed_as_the_reason_where_it_said_nothing_else() {
         let printed = r#"printf '{"error":"ran\033[31m out"}\n'"#;
         let (found, told) = asked(&format!("{printed}; exit 1"));
-        assert_eq!(found, Err(r#"{"error":"ran [31m out"}"#.to_owned()));
+        assert_eq!(
+            found,
+            Err(Unfound::Said(r#"{"error":"ran [31m out"}"#.to_owned()))
+        );
         assert_eq!(told, [""; 0]);
         let (found, _) = asked(&format!("{printed}; echo asleep >&2; exit 1"));
-        assert_eq!(found, Err("asleep".to_owned()));
+        assert_eq!(found, Err(Unfound::Said("asleep".to_owned())));
     }
 
     #[test]
     fn says_which_addresses_it_takes() {
         let (found, _) = asked(r#"echo '{"url":"http://localhost:5"}'"#);
-        let why = found.unwrap_err();
+        let Err(Unfound::Other(why)) = found else {
+            panic!("not told as Bazhen's own words: {found:?}");
+        };
         assert!(why.contains("http://127.0.0.1:<port>"), "{why}");
     }
 

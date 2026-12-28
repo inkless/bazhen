@@ -1,7 +1,8 @@
 import { useId } from "react";
 import type { ReadLaunchers } from "../../subjects/launchers.ts";
+import { RemoteTag } from "../../subjects/RemoteTag.tsx";
 import { harnessName } from "../agent/agent.ts";
-import { CommandOf } from "../agent/LauncherWords.tsx";
+import { CommandOf, isFirstStart } from "../agent/LauncherWords.tsx";
 import { failureOf } from "../needs-you/NeedRowView.tsx";
 import { stepRows } from "../row-keys.ts";
 import { PickField, usePick } from "./PickField.tsx";
@@ -19,6 +20,14 @@ export interface StartWithFieldProps {
 /** What a start through a launcher runs, and whether that changed since a person last started it. */
 function LauncherHint({ startWith: { harness, launcher, problem } }: { startWith: StartWith }) {
   if (launcher === null || problem !== null) return null;
+  // The first time, its form shows the command beside the button that runs it.
+  if (launcher.remote) {
+    return isFirstStart(launcher) ? null : (
+      <>
+        {harnessName(harness)} on another computer, found by <CommandOf launcher={launcher} />.
+      </>
+    );
+  }
   return (
     <>
       {harnessName(harness)}, started with <CommandOf launcher={launcher} />.
@@ -47,7 +56,17 @@ export function StartWithField(props: StartWithFieldProps) {
     <div className="start-agent-field start-agent-group start-agent-pick start-agent-with">
       <PickField
         label="Start with"
-        chosen={startWith.name}
+        chosen={
+          <>
+            {startWith.name}
+            {startWith.launcher?.remote === true && (
+              <>
+                {" "}
+                <RemoteTag />
+              </>
+            )}
+          </>
+        }
         {...(says ? { describedBy: id } : {})}
         isDisabled={isDisabled}
         pick={pick}
@@ -103,6 +122,11 @@ function StartWithList({
               }}
             >
               <span className="start-agent-choice">{choice.name}</span>{" "}
+              {choice.launcher?.remote === true && (
+                <>
+                  <RemoteTag />{" "}
+                </>
+              )}
               {note !== null && <span className="start-agent-choice-note">{note}</span>}
             </button>
           </li>

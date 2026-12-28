@@ -192,6 +192,37 @@
   letter-spacing: var(--typography-caption-letter-spacing);
 }
 
+/* The tabs of a start on another computer, and what the chosen one asks. */
+.start-agent-remote-fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  padding-block-start: var(--space-14);
+}
+
+.start-agent-remote-fields > .start-agent-hint + .start-agent-field {
+  margin-block-start: var(--space-8);
+}
+
+.start-agent-remote-fields > .button,
+.start-agent-connect > .button {
+  align-self: start;
+}
+
+/* A session's title and age, and under them where it is and what it does. */
+.start-agent-sessions li > button > .start-agent-choice {
+  flex: 1;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.start-agent-sessions .start-agent-session-where {
+  flex-basis: 100%;
+  overflow-wrap: anywhere;
+}
+.start-agent-sessions > ul {
+  max-block-size: 320px;
+}
+
 .start-agent-where {
   display: flex;
   align-items: center;
@@ -291,6 +322,7 @@
 }
 
 .start-agent-problem {
+  overflow-wrap: anywhere;
   color: var(--color-tone-danger-fg);
   font: var(--typography-caption);
   letter-spacing: var(--typography-caption-letter-spacing);

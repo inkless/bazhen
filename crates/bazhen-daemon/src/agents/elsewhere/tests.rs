@@ -348,12 +348,20 @@ fn says_in_words_what_is_not_there_to_start_on() {
         matches!(&refused_gone, AgentError::NoSession(why) if why.contains("has no session ses_9")),
         "{refused_gone:?}"
     );
-    let away = LaunchError::Unavailable("sign in first: devbox login".to_owned());
-    let refused_away = refused(Err(away), new());
-    let AgentError::Unavailable(why) = &refused_away else {
-        panic!("not unavailable: {refused_away:?}");
+    let unavailable = |error: LaunchError| match refused(Err(error), new()) {
+        AgentError::Unavailable(why) => why,
+        other => panic!("not unavailable: {other:?}"),
     };
-    assert!(why.ends_with("sign in first: devbox login"), "{why}");
+    let said = "its command said: sign in first: devbox login";
+    assert_eq!(
+        unavailable(LaunchError::Unavailable(said.to_owned())),
+        "couldn't reach devbox. Its command said: sign in first: devbox login"
+    );
+    let nowhere = LaunchError::Refused("there is no folder /x there".to_owned());
+    assert_eq!(
+        unavailable(nowhere),
+        "reached devbox, but there is no folder /x there"
+    );
 }
 
 #[test]
@@ -530,6 +538,54 @@ fn refuses_a_task_or_a_preset_there_and_a_place_there_for_one_that_works_here() 
     );
     assert_eq!(f.types(), before, "nothing recorded");
     assert!(stub.looks.lock().unwrap().is_empty(), "nothing has run");
+}
+
+#[test]
+fn lists_the_models_of_a_folder_there_with_the_efforts_each_takes_once_a_person_was_shown_it() {
+    let mut there = found_there();
+    let models = there.models.get_or_insert_default();
+    models.push(Offered {
+        name: String::new(),
+        efforts: Vec::new(),
+    });
+    let stub = finding(there);
+    let f = beside_devbox(&stub);
+    let launcher = name();
+    let asked = |shown: Option<&str>| {
+        let models = f
+            .agents
+            .remote_models(&launcher, "/work/app".to_owned(), shown);
+        runtime().block_on(models)
+    };
+    let refused = asked(None).unwrap_err();
+    assert!(
+        matches!(refused, AgentError::LauncherChanged(_)),
+        "{refused:?}"
+    );
+    assert_eq!(stub.looks.lock().unwrap().len(), 0, "its command ran");
+    let listed = asked(digest().as_deref()).unwrap();
+    let listed: Vec<_> = listed
+        .iter()
+        .map(|one| {
+            let efforts: Vec<_> = one.efforts.iter().map(Effort::as_str).collect();
+            (one.id.as_str(), efforts)
+        })
+        .collect();
+    assert_eq!(
+        listed,
+        [
+            ("maker/big", vec!["low", "high"]),
+            ("maker/small", Vec::new())
+        ]
+    );
+    let looks = stub.looks.lock().unwrap();
+    let [look] = looks.as_slice() else {
+        panic!("not one look: {looks:?}");
+    };
+    assert_eq!(
+        (look.models, look.folder.as_deref()),
+        (true, Some("/work/app"))
+    );
 }
 
 #[test]

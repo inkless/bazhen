@@ -484,6 +484,7 @@ gallery-preview: ## Build the gallery, then serve it on 127.0.0.1 (default port 
 test-e2e: ## The browser suite: a sandbox only
 	$(MAKE) build-hook
 	$(MAKE) build-daemon
+	$(MAKE) build-cli
 	$(MAKE) build-holder-release
 	$(MAKE) build-testkit
 	cd tests/e2e && exec ../../scripts/xtask.sh capped --memory 10G --time 30m -- node_modules/.bin/playwright test $(value ARGS)
