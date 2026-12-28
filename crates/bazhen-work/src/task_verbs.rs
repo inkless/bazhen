@@ -867,7 +867,7 @@ fn names_no_agent(body: &[u8], key: &str) -> Result<(), Undelivered> {
 pub(crate) fn named_agent_rule(key: &str) -> String {
     format!(
         "{key} names an agent, and a task is only started on a new one: make or open the task \
-         without it, then run bazhen tasks start <task> --launch <harness>"
+         without it, then run bazhen tasks start <task> --launch <harness or launcher>"
     )
 }
 

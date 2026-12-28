@@ -319,7 +319,7 @@ OpencodeStarter.why = "a readiness sign, recorded as the adapter gives it"
 ]
 "crates/bazhen/src/opencode.rs".why = """\
   the command Bazhen starts in an opencode agent's terminal, whose work bazhen-opencode does"""
-"crates/bazhen-work/src/task_mail.rs".names = ["\"claude-code", "\"codex"]
+"crates/bazhen-work/src/task_mail.rs".names = ["\"claude-code", "\"codex", "\"opencode"]
 "crates/bazhen-work/src/task_mail.rs".why = """\
   the commands a task's mail and refusals give to start an agent on one, which name the harnesses \
   --launch takes"""

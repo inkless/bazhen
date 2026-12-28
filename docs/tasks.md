@@ -15,6 +15,9 @@ bazhen tasks wait LK-214 done  # waits until it is done
 bazhen tasks reopen LK-214 --note "Also run it on macOS."
 ```
 
+`--launch` takes `claude-code`, `codex`, `opencode` or the name of a [launcher](configuration.md#launchers)
+of yours.
+
 `bazhen tasks --help` has every command and option. You and any running agent may do each of them to any
 task. Who should is for the [presets](presets.md) to say: as shipped, a lead starts workers, reviewers or
 other leads on parts of its task, and those keep to their own.

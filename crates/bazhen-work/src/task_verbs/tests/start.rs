@@ -1087,7 +1087,7 @@ fn answers_a_persons_start_repeated_while_its_launch_fails_as_failed_too_naming_
     let task = f.called(&task);
     let left = format!(
         "Task {task} is open with nobody on it: start another agent on it with bazhen tasks start \
-         {task} --launch <claude-code or codex>"
+         {task} --launch <claude-code, codex, opencode or a launcher>"
     );
     let failed = |why: &str| (502, json!("launch_failed"), format!("{why}. {left}"));
     let said = both.map(|answer| {

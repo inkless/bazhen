@@ -457,7 +457,7 @@ fn composes_each_shipped_prompt_byte_for_byte_as_it_is_recorded_here() {
         ),
         (
             "launch lead",
-            "dd20236d6b665fe070546869f6a91ea043f15eb43254f64cf4c10e4e4d0776bb",
+            "212d861e97b2934f87aaa8d42b417e4e83d431ca4e70aec6eb7996dc33cdc576",
         ),
         (
             "launch worker",

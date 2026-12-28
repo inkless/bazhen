@@ -452,19 +452,16 @@ fn takes_no_task_and_no_message_and_leaves_nothing_of_them() {
     let run = || -> Res<_> {
         there.far.makes("ses_a")?;
         let launched = there.goes_on("ses_a")?;
-        let create = [
-            "tasks",
-            "create",
-            "--title",
-            "t",
-            "--brief",
-            "b",
-            "--launch",
-            "opencode",
-            "--launcher",
-            "devbox",
+        let create = ["tasks", "create", "--title", "t", "--brief", "b"];
+        let through: [&[&str]; 3] = [
+            &["--launch", "devbox"],
+            &["--launcher", "devbox"],
+            &["--launch", "opencode", "--launcher", "devbox"],
         ];
-        let task = there.daemon.bazhen(&create)?;
+        let task: Vec<_> = through
+            .iter()
+            .map(|through| there.daemon.bazhen(&[&create[..], through].concat()))
+            .collect::<Res<_>>()?;
         let words = [
             "agents",
             "send",
@@ -477,9 +474,11 @@ fn takes_no_task_and_no_message_and_leaves_nothing_of_them() {
     };
     let (task, sent, tasks, agents) = shown(&there.daemon, run()).unwrap();
     assert!(
-        task.code != Some(0) && sent.code != Some(0),
-        "{task:?} {sent:?}"
+        task.iter()
+            .all(|one| one.code != Some(0) && one.stderr.contains("can't be given a task")),
+        "{task:?}"
     );
+    assert_ne!(sent.code, Some(0), "{sent:?}");
     assert!(
         sent.stderr.contains("works on another computer"),
         "{sent:?}"
