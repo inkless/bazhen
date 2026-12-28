@@ -1046,8 +1046,12 @@ impl Hooks {
         let subagent = origin.subagent.as_deref();
         let session = origin.session.as_ref().map(|session| session.id.as_str());
         let mut asked = None;
+        let waits_on = self.waits_on(agent, observed);
         for keyed in observed {
             if !matches!(&keyed.key, Key::Agent(id) if id == agent) {
+                continue;
+            }
+            if waits_on && matches!(keyed.fact, Observed::Activity(_)) {
                 continue;
             }
             if let (Observed::Usage { usage, spent }, Gate::InSession) = (&keyed.fact, keyed.gate) {
@@ -1138,6 +1142,15 @@ impl Hooks {
             self.doing(shared, agent, doing).await?;
         }
         Ok(asked)
+    }
+
+    /// Whether `observed` has a prompt sent beside a request that still waits, which leaves `agent`
+    /// waiting.
+    fn waits_on(&self, agent: &AgentId, observed: &[bazhen_harness::Keyed]) -> bool {
+        observed.iter().any(|keyed| {
+            matches!(&keyed.fact, Observed::PromptStarted { prompt_id, .. }
+                if self.approvals.asks_in_turn(agent, prompt_id.as_deref()))
+        })
     }
 
     /// Applies a fact that says which of `agent`'s mail it read: a prompt that carries some, the end
@@ -1269,10 +1282,15 @@ impl Hooks {
                 let its = |entry: &Entry| entry.key.caller.as_ref() == Some(id);
                 self.settle(shared, agent, its, answered).await?;
             }
-            Observed::PromptStarted { .. } => {
-                let same = |entry: &Entry| entry.session.as_deref() == session;
-                self.settle(shared, agent, same, answered).await?;
-                self.approvals.forget_tools(agent);
+            // A message sent beside an open request is a prompt of the turn that asked it, and the
+            // request still waits. After a "No" or an Esc, the next prompt is of a turn of its own.
+            Observed::PromptStarted { prompt_id, .. } => {
+                let prompt = prompt_id.as_deref();
+                let over = |entry: &Entry| {
+                    entry.session.as_deref() == session && !approvals::of_turn(&entry.key, prompt)
+                };
+                self.settle(shared, agent, over, answered).await?;
+                self.approvals.forget_tools_before(agent, prompt);
                 return Ok(None);
             }
             Observed::SessionStarted { compacted: false } => {
