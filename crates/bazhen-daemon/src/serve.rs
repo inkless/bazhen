@@ -171,12 +171,14 @@ fn in_use(folder: &str, by: &InUse) -> String {
             socket: Some(socket),
         } => format!(
             "{used}, and doesn't answer: it may be starting, stopping or stuck. Try again in a \
-             moment. To see how it is: {}",
+             moment. To see how it is: {}. If that still says it isn't running, its socket was \
+             removed: end its `bazhen-daemon` process, then start again. Its agents and shells keep \
+             running, and a start with the same socket finds them",
             reach(socket, "doctor")
         ),
         InUse::Held { socket: None } => format!(
-            "{used}, and doesn't say on which socket: it may be starting or stopping. Try again in \
-             a moment"
+            "{used}, and doesn't say on which socket: it may be starting or stopping, or it couldn't \
+             write that down. Try again in a moment"
         ),
         InUse::Io(err) => {
             format!("bazhen won't start: it can't lock the data folder {folder}: {err}")
@@ -3433,13 +3435,35 @@ mod tests {
             ],
             [
                 r"bazhen won't start: another Bazhen uses the data folder /d. It has a socket of its own, so a plain `bazhen stop` may not reach it. To stop it: BAZHEN_SOCKET='/run/it'\''s $me/bazhen.sock' bazhen stop".to_owned(),
-                r"bazhen won't start: another Bazhen uses the data folder /d, and doesn't answer: it may be starting, stopping or stuck. Try again in a moment. To see how it is: BAZHEN_SOCKET='/run/it'\''s $me/bazhen.sock' bazhen doctor".to_owned(),
-                "bazhen won't start: another Bazhen uses the data folder /d, and doesn't say on which socket: it may be starting or stopping. Try again in a moment".to_owned(),
+                r"bazhen won't start: another Bazhen uses the data folder /d, and doesn't answer: it may be starting, stopping or stuck. Try again in a moment. To see how it is: BAZHEN_SOCKET='/run/it'\''s $me/bazhen.sock' bazhen doctor. If that still says it isn't running, its socket was removed: end its `bazhen-daemon` process, then start again. Its agents and shells keep running, and a start with the same socket finds them".to_owned(),
+                "bazhen won't start: another Bazhen uses the data folder /d, and doesn't say on which socket: it may be starting or stopping, or it couldn't write that down. Try again in a moment".to_owned(),
                 format!(
                     "bazhen won't start: it can't lock the data folder /d: {}",
                     std::io::Error::from(rustix::io::Errno::NOTSUP)
                 ),
             ]
+        );
+    }
+
+    #[test]
+    fn a_start_beside_a_daemon_whose_socket_was_removed_says_to_end_its_process() {
+        let home = TempDir::new("folder-socketless");
+        let startup = startup(home.path());
+        let _locks = hold(&startup, QUICK.drain).unwrap();
+        // The lock beside the socket goes with it, so the next start takes one of its own there.
+        std::fs::remove_dir_all(&startup.paths.run).unwrap();
+        let refused = prepare(&startup, QUICK.drain).map(|_| ());
+        let said = refused.map_err(|err| err.to_string()).unwrap_err();
+        let (_, helps) = said.split_once("To see how it is: ").unwrap_or_default();
+        assert_eq!(
+            helps,
+            format!(
+                "BAZHEN_SOCKET='{}' bazhen doctor. If that still says it isn't running, its socket \
+                 was removed: end its `bazhen-daemon` process, then start again. Its agents and \
+                 shells keep running, and a start with the same socket finds them",
+                startup.paths.socket
+            ),
+            "{said}"
         );
     }
 

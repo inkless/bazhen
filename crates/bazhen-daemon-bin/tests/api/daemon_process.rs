@@ -1,10 +1,12 @@
 //! The daemon as a process: one to a home and to a data folder, and stopping one that isn't running succeeds.
 
+use std::fs::DirBuilder;
+use std::os::unix::fs::DirBuilderExt as _;
 use std::process::Command;
 
 use bazhen_test_signal::Signal;
 
-use crate::support::{BOUND, Daemon, Res, ran};
+use crate::support::{BOUND, Daemon, Res, ran, wait_until};
 
 /// The names of what is in the data folder of `daemon`, placed by the XDG variables, sorted.
 fn in_data(daemon: &Daemon) -> Res<Vec<String>> {
@@ -98,6 +100,36 @@ fn refuses_a_data_folder_a_bazhen_on_another_socket_uses_and_prints_the_command_
         let started = daemon.cli_start(&[]).unwrap();
         assert_eq!(started.code, Some(0), "{started:?}");
     }
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn finds_the_shells_of_a_daemon_whose_socket_was_removed_once_that_is_ended_as_the_refusal_says() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let mut daemon = Daemon::by_cli_on_xdg(None).unwrap();
+    daemon.restart().unwrap();
+    let shell = daemon.open_shell(serde_json::json!({})).unwrap();
+    // As a logout removes `$XDG_RUNTIME_DIR` and a login makes it anew.
+    let runtime = daemon.home.join("run time");
+    std::fs::remove_dir_all(&runtime).unwrap();
+    DirBuilder::new().mode(0o700).create(&runtime).unwrap();
+
+    let refused = daemon.cli_start(&[]).unwrap();
+    assert_eq!(refused.code, Some(1), "{refused:?}");
+    let says = "end its `bazhen-daemon` process, then start again.";
+    assert!(refused.stderr.contains(says), "{refused:?}");
+
+    daemon.crash().unwrap();
+    let started = daemon.cli_start(&[]).unwrap();
+    assert_eq!(started.code, Some(0), "{started:?}");
+    wait_until("the shell to be found again", || {
+        Ok(daemon
+            .screen_found(&shell, 0)
+            .is_ok_and(|screen| screen.is_some()))
+    })
+    .unwrap();
+    let closed = daemon.close_shell(&shell, serde_json::json!({})).unwrap();
+    assert_eq!(closed.status, 200, "{}", closed.text());
 }
 
 #[test]

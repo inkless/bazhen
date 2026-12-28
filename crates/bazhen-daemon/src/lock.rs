@@ -1,9 +1,9 @@
 //! The start-up locks, each an exclusive `flock` on a file, held for the daemon's whole life: one
 //! beside the socket, then one in the data folder, as daemons on two sockets may share that. The
-//! first tells whether a daemon is there. A daemon holds it while it starts, serves, drains and is stuck, so start-up never
-//! takes over a socket whose daemon lives, whatever a probe of the socket says. On macOS a stuck
-//! daemon's full backlog refuses a connect as a stale socket does, and two starts can both probe
-//! before either binds; only the lock tells those apart.
+//! first tells whether a daemon is there. A daemon holds it while it starts, serves, drains and is
+//! stuck, so start-up never takes over a socket whose daemon lives, whatever a probe of the socket
+//! says. On macOS a stuck daemon's full backlog refuses a connect as a stale socket does, and two
+//! starts can both probe before either binds; only the lock tells those apart.
 
 use std::fs::{File, OpenOptions};
 use std::io::Write as _;
