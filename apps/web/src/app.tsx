@@ -33,6 +33,7 @@ import {
   type DeviceStore,
   useDeviceState,
 } from "./shell/device-settings.ts";
+import { openFiles } from "./shell/open-files.ts";
 import { PageTheme } from "./shell/PageTheme.tsx";
 import { navigate } from "./shell/router.tsx";
 import { type Screens, Shell } from "./shell/Shell.tsx";
@@ -196,7 +197,7 @@ export function createApp(client: Client, host: Host, streams: StreamEnv): App {
     theme: createThemeChoice(client, page, log),
     log,
   };
-  const keepForgetting = forgetGone(stores.comments, client);
+  const forgetting = [stores.comments, openFiles].map((kept) => forgetGone(kept, client));
   const watchServed = (wake: () => void) => connection.watch(wake);
   const servedNow = () => connection.current().served;
   const Root = ({ children }: { children?: ReactNode }) => {
@@ -248,7 +249,7 @@ export function createApp(client: Client, host: Host, streams: StreamEnv): App {
       </Root>
     ),
     dispose: () => {
-      keepForgetting();
+      for (const stop of forgetting) stop();
       views.dispose();
       connection.dispose();
       presets.dispose();

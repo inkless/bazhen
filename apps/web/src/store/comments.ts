@@ -260,11 +260,11 @@ export function createComments(
 const ANY = { parse: (value: unknown) => value };
 
 /**
- * Forgets the comments on agents the daemon no longer has, each time the page reaches it, until the
+ * Forgets what is `kept` of agents the daemon no longer has, each time the page reaches it, until the
  * returned stop. Any other failure says nothing of the agent.
  */
 export function forgetGone(
-  comments: Pick<CommentsStore, "agents" | "forget">,
+  kept: Pick<CommentsStore, "agents" | "forget">,
   client: Pick<Client, "get" | "onUp">,
 ): () => void {
   const ask = async (agentId: string) => {
@@ -272,11 +272,11 @@ export function forgetGone(
       await client.get(`/v1/views/agent?id=${encodeURIComponent(agentId)}`, ANY);
     } catch (error) {
       if (error instanceof ProblemError && error.problem.code === "not_found") {
-        comments.forget(agentId);
+        kept.forget(agentId);
       }
     }
   };
   return client.onUp(() => {
-    for (const agentId of comments.agents()) void ask(agentId);
+    for (const agentId of kept.agents()) void ask(agentId);
   });
 }

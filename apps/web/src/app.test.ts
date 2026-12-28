@@ -3,10 +3,12 @@ import { act, createElement, use } from "react";
 import { type Root, createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "./app.tsx";
+import { ProblemError } from "./client/http.ts";
 import { useHost } from "./host/hooks.ts";
 import { fakeHost } from "./host/host.fixture.ts";
 import { type Host, browserHost } from "./host/host.ts";
 import { DeviceContext } from "./shell/device-settings.ts";
+import { followOpenFiles, openFiles } from "./shell/open-files.ts";
 import { navigate } from "./shell/router.tsx";
 import type { Route } from "./shell/routes.ts";
 import { fakeStores } from "./store/stores.fixture.ts";
@@ -34,9 +36,15 @@ function Screen({ seen }: { seen: unknown[] }) {
   return null;
 }
 
-/** An app over a fake client of its own and `host`, rendering `Screen`. */
-function start(host: Host = browserHost()) {
-  const fake = fakeStores();
+/** What a daemon that has no agent answers of one. */
+const noAgent = () =>
+  Promise.reject(
+    new ProblemError({ code: "not_found", message: "no such agent", retryable: false }),
+  );
+
+/** An app over a fake client of its own, which `answer` answers, and `host`, rendering `Screen`. */
+function start(host: Host = browserHost(), answer?: (path: string) => unknown) {
+  const fake = fakeStores(answer);
   const app = createApp(fake.stores.client, host, STREAMS);
   const seen: unknown[] = [];
   const root = createRoot(document.createElement("div"));
@@ -57,6 +65,18 @@ describe("createApp", () => {
       [["open"], true],
       [["open"], true],
     ]);
+  });
+
+  it("forgets the file last open at an agent the daemon has no more, as the page reaches it", async () => {
+    const stop = followOpenFiles();
+    const { fake } = start(browserHost(), noAgent);
+    navigate({ name: "agent", id: "gone", file: "x.md" });
+    const before = openFiles.agents();
+    fake.up();
+    await act(async () => {});
+    const after = openFiles.agents();
+    stop();
+    expect([before, after]).toEqual([["gone"], []]);
   });
 
   it("clears its badge when disposed", () => {

@@ -486,11 +486,19 @@ the notebook, and Back there to the agent with the file still open.
 **A file open beside a terminal.** The address names the file, by its whole path in the notebook as an
 agent's task and the agent each have a folder, so a reload, a link and the browser's Back show the same
 (`screens/agent/FilesInPlace.tsx`). It says what is seen: coming to it opens Details, and hiding them, or
-showing another panel in their place, goes to the agent's own address and closes the file. Details that
+showing another panel in their place, goes to the agent's own address. Details that
 only give way to a narrower window keep it. To the shell it is the same place as the agent
 (`useMove`), so opening a file or going back from it leaves Details at full size, and puts away nothing
 that is open over the page; `navigateWithin` makes such a move. Going to the agent itself, from the fleet
-say, brings its terminal in view.
+say, brings its terminal in view, and leaves a file that is open there open.
+
+Details show what they last did: the page remembers, until it is loaded again, the file last open in each
+agent's, and the files whose links led to it (`shell/open-files.ts`). Going to the agent by its own address makes an entry
+marked `waits`, and once its Details are seen, at once or as they are opened, the file's address takes that
+entry's place, marked `recalled` (`recallFile`). So it is one step of the browser's, whose Back leads on past
+it. The terminal has the cursor meanwhile. The file is forgotten once the agent's own Details are gone back
+to: by the file's way back, or by the browser's to an entry that isn't marked. A recalled file that is gone
+by then gives way to them too. Hiding Details isn't going back, so the file waits.
 
 **An agent's task.** An agent's Details have the task it is on over its own facts
 (`screens/agent/AgentTask.tsx`), or the one whose work it finished last where it is on none. They

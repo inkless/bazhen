@@ -56,7 +56,15 @@ import { PanelRoom } from "./PanelRoom.tsx";
 import { ProjectSwitcher } from "./ProjectSwitcher.tsx";
 import { RailLists } from "./RailLists.tsx";
 import { PanelEdge, usePanel, useRoom } from "./right-panel.tsx";
-import { navigate, navigateWithin, RouteLink, useMove, usePath, useRoute } from "./router.tsx";
+import {
+  hideFile,
+  navigate,
+  recallFile,
+  RouteLink,
+  useMove,
+  usePath,
+  useRoute,
+} from "./router.tsx";
 import { HOME, parseRoute, pathOf, type Route, type RouteName } from "./routes.ts";
 import { scrollPaneIn } from "./ScrollPane.tsx";
 import { useSizeClass } from "./size.ts";
@@ -481,6 +489,8 @@ interface FileInAddress {
   readonly place: "alone" | "beside" | "over" | null;
   /** Whether the person has Details open. */
   readonly isShown: boolean;
+  /** Whether they are open once what a move hides is hidden. */
+  readonly isOpenNow: () => boolean;
   /** Opens Details, if they aren't, once what a move hides is hidden. */
   readonly show: () => void;
 }
@@ -488,19 +498,22 @@ interface FileInAddress {
 /**
  * Has the address of a file in an agent's Details say what is seen: coming to it opens Details, and
  * hiding them leaves it for the agent's own, so that a reload shows the same. Details that only give
- * way to a narrower room keep it, as they come back with it.
+ * way to a narrower room keep it, as they come back with it. At the agent's own address, the file
+ * last open in them is open again once they are.
  */
-function useFileInAddress({ route, place, isShown, show }: FileInAddress) {
+function useFileInAddress({ route, place, isShown, isOpenNow, show }: FileInAddress) {
   const path = route && pathOf(route);
   const seen = useRef<{ path?: string | undefined; place?: string; isShown?: boolean }>({});
   useLayoutEffect(() => {
     if (place === null) return;
     const was = seen.current;
     seen.current = { path, place, isShown };
-    if (route?.name !== "agent" || route.file === undefined) return;
-    if (was.path !== path || (was.place === "alone") !== (place === "alone")) show();
+    if (route?.name !== "agent") return;
+    if (route.file === undefined) {
+      if (isOpenNow()) recallFile(route.id);
+    } else if (was.path !== path || (was.place === "alone") !== (place === "alone")) show();
     else if (was.place === place && was.isShown === true && !isShown) {
-      navigateWithin({ name: "agent", id: route.id });
+      hideFile(route.id);
     }
   });
 }
@@ -627,16 +640,19 @@ function Frame({
   const detailsShown = hasDetails && inRight.isShown;
   const detailsSeen = detailsShown && inRight.isSeen;
   const beside = inRight.hasRoom ? "beside" : "over";
+  const isOpenNow = () => {
+    const { hasRoom } = inRight;
+    return standing(panelsNow(), "details", { hasRoom, isUsual: size === "large" }).isShown;
+  };
   useFileInAddress({
     route,
     place: compact ? "alone" : filled && beside,
     isShown: inRight.isShown,
+    isOpenNow,
     show: () => {
-      const { hasRoom } = inRight;
-      const now = panelsNow();
-      const { isShown } = standing(now, "details", { hasRoom, isUsual: size === "large" });
-      const isUnder = now.over !== null && now.over.panel !== "details";
-      if (!isShown || isUnder) inRight.open();
+      const { over } = panelsNow();
+      const isUnder = over !== null && over.panel !== "details";
+      if (!isOpenNow() || isUnder) inRight.open();
     },
   });
   // One that grows doesn't cover the screen with what filled a phone's.

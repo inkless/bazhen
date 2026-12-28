@@ -200,6 +200,20 @@ describe("navigate", () => {
     expect([opened, isIn(own)]).toEqual([true, true]);
   });
 
+  it("still focuses a terminal drawn after a file has opened beside it, but none of a page left", async () => {
+    const opened = [];
+    for (const path of ["/agents/a/files/x.md", "/tasks"]) {
+      document.body.replaceChildren();
+      navigate(agent);
+      window.history.replaceState(null, "", path);
+      window.dispatchEvent(new PopStateEvent("popstate"));
+      const own = draw("own", { agent: "a" });
+      await told();
+      opened.push(isIn(own));
+    }
+    expect(opened).toEqual([true, false]);
+  });
+
   it("takes no focus when it replaces, nor when the browser goes back", () => {
     const own = draw("own", { agent: "a" });
     navigate(agent, { replace: true });

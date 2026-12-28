@@ -1,6 +1,6 @@
 import { inTerminal, terminalInput } from "../terminal/focus.ts";
 import { behindModal } from "./keys/listen.ts";
-import type { Route } from "./routes.ts";
+import { type Route, placeAt } from "./routes.ts";
 
 /** How long a terminal may take to be drawn and still be given focus. */
 const DRAWN_WITHIN_MS = 10_000;
@@ -80,7 +80,7 @@ export function focusTerminal(
   if (since !== count) return;
   giveUp();
   for (const code of down) kept.add(code);
-  const path = window.location.pathname;
+  const place = placeAt(window.location.pathname);
   const giving = new AbortController();
   const stop = () => giving.abort();
   const look = () => {
@@ -96,7 +96,7 @@ export function focusTerminal(
     clearTimeout(late);
   });
   const moved = () => {
-    if (window.location.pathname !== path) stop();
+    if (placeAt(window.location.pathname) !== place) stop();
   };
   window.addEventListener("popstate", moved, { signal: giving.signal });
   giveUp = stop;

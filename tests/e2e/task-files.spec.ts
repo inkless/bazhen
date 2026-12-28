@@ -76,6 +76,9 @@ const pageOf = (shortId: string, path: string) =>
 const besideAgent = (agentId: string, folder: string, path: string) =>
   new RegExp(`/agents/${agentId}/files/(.+/)?${folder}/${path.replaceAll(".", "\\.")}$`);
 
+/** The address of an agent with no file open. */
+const agentPage = (id: string) => new RegExp(`/agents/${id}$`);
+
 const LONG = Array.from({ length: 80 }, (_, i) => `Line ${i}.`).join("\n\n");
 
 test("opens a task's file from its page, goes about in it, and back", async ({ page }) => {
@@ -292,6 +295,59 @@ test("lists a folder's files over one of them in a narrow window, from the noteb
   await expect(list).toHaveCount(0);
   await finish();
 });
+
+for (const { on, viewport } of [
+  { on: "a computer", viewport: { width: 1600, height: 900 } },
+  { on: "a phone", viewport: { width: 390, height: 844 } },
+]) {
+  test(`finds the file open in an agent's Details as it was left, on ${on}, and Back leads to its Details for good`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport);
+    const other = await taskWith(page, { "plan.md": "# Another plan\n" });
+    const { agentId, shortId, title, finish } = await taskWith(page, {
+      "status.html": "<h1>How it stands</h1>",
+      "plan.md": "# The plan\n",
+    });
+    const isPhone = on === "a phone";
+    const file = page.getByRole("article", { name: "status.html" });
+    const listed = page.getByRole("region", { name: title }).getByRole("region", { name: "Files" });
+    /** Comes to the agent by its line in the list, and finds the cursor in its terminal. */
+    const come = async (id: string) => {
+      if (isPhone) await page.getByRole("tab", { name: "Fleet" }).click();
+      await page.locator(`.agent-line[data-agent="${id}"] .agent-line-open`).click();
+      const terminal = page.locator(`.agent-room[data-agent="${id}"] .xterm-helper-textarea`);
+      await expect(terminal).toBeFocused();
+    };
+    /** Opens Details where they don't stand beside the terminal. */
+    const look = async () => {
+      if (isPhone) await page.getByRole("tab", { name: "Details", exact: true }).click();
+    };
+
+    await page.goto(appPage(`/agents/${agentId}`));
+    await look();
+    await listed.getByRole("link", { name: "status.html" }).click();
+    await expect(file).toBeVisible();
+    await come(other.agentId);
+    await expect(page).toHaveURL(agentPage(other.agentId));
+    await come(agentId);
+    await look();
+    await expect(page).toHaveURL(besideAgent(agentId, shortId, "status.html"));
+    const drawn = file.frameLocator("iframe").getByRole("heading", { name: "How it stands" });
+    await expect(drawn).toBeVisible();
+
+    await file.getByRole("link", { name: "Back", exact: true }).click();
+    await expect(page).toHaveURL(agentPage(agentId));
+    await expect(listed).toBeVisible();
+    await come(other.agentId);
+    await come(agentId);
+    await look();
+    await expect(listed).toBeVisible();
+    await expect(page).toHaveURL(agentPage(agentId));
+    await finish();
+    await other.finish();
+  });
+}
 
 test("reads what an agent without a task wrote in its own folder, beside its terminal", async ({
   page,
