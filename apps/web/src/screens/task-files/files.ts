@@ -13,6 +13,9 @@ export function kindOf(path: string): { readonly tag: string; readonly shown: Sh
   return { tag: /^[A-Z\d]{1,4}$/.test(end) ? end : "FILE", shown: "text" };
 }
 
+/** Whether the file at `path` is a picture the app draws, by its name's end. */
+export const isPicture = (path: string): boolean => /\.(png|jpe?g|gif|webp)$/i.test(path);
+
 /** A file's size in words: `640 B`, `2.1 KB`, `48 KB`, `1.4 MB`. */
 export function sizeOf(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;

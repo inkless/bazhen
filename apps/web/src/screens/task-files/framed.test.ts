@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { framed } from "./framed.ts";
+import { framed, startingAt } from "./framed.ts";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -55,8 +55,11 @@ describe("a page to be framed", () => {
         `<a href="data:image/svg+xml,x">data</a><a href="javascript:x">js</a>`,
     );
     const left = [...page.querySelectorAll("base, link, script, iframe, object, embed")];
-    // The one base is ours.
-    expect(left.map((e) => e.getAttribute("href"))).toEqual(["about:srcdoc"]);
+    // The base is ours, and so is the empty frame.
+    expect(left.map((e) => e.outerHTML)).toEqual([
+      '<base href="about:srcdoc" target="_self">',
+      '<iframe hidden=""></iframe>',
+    ]);
     expect([...page.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual([
       null,
       "#in",
@@ -64,6 +67,24 @@ describe("a page to be framed", () => {
       null,
       null,
     ]);
+  });
+
+  it("holds one frame, ours, but where the page's last words would take it for theirs", () => {
+    const pages = [
+      "<p>Hi</p>",
+      "<iframe hidden></iframe><iframe src=x></iframe><p>Hi</p>",
+      "<iframe hidden src=x></iframe>",
+      "<!-- Hi",
+    ].map((text) => drawn(text).page);
+    expect(pages.map((page) => page.querySelectorAll("iframe").length)).toEqual([1, 1, 1, 0]);
+  });
+
+  it("starts where its link to an address is, with nothing of the page's own changed", () => {
+    const html = String(framed(`<p>Hi</p><a href="b.html">b</a>`, undefined, hrefOf));
+    const [before, rule, after] = startingAt(html, given).split(/(<style>[^<]*<\/style>)/);
+    expect(rule).toContain("scroll-initial-target: nearest");
+    expect(`${before}${after}`).toBe(html);
+    expect(startingAt("<p>not ours</p>", given)).toBe("<p>not ours</p>");
   });
 
   it("keeps a link that is given an address, with nothing that would take it elsewhere", () => {

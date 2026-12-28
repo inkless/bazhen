@@ -134,13 +134,15 @@ const FRAMED: ReadonlyMap<string, string> = new Map([
   ["file-in-the-notebook--html-pictures", "As the page is now."],
 ]);
 /**
- * What the browser says of a script such a frame doesn't run. Playwright and axe add some to every
- * frame, an empty one too, so it doesn't fail those stories, which are held to have no script of
- * their own.
+ * What the browser says of a script such a frame doesn't run, nor the empty one the app ends its page
+ * with. Playwright and axe add some to every frame, an empty one too, so it doesn't fail those
+ * stories, which are held to have no script of their own in either.
  */
-const SCRIPT_KEPT_OUT =
-  "Blocked script execution in 'about:srcdoc' because the document's frame is sandboxed and the " +
-  "'allow-scripts' permission is not set.";
+const SCRIPT_KEPT_OUT = ["about:srcdoc", "about:blank"].map(
+  (address) =>
+    `Blocked script execution in '${address}' because the document's frame is sandboxed and the ` +
+    "'allow-scripts' permission is not set.",
+);
 
 /**
  * The one test of `id` in one scheme at one size, which opens it once for every check. Once the
@@ -161,7 +163,7 @@ function holds(id: string, scheme: Scheme, size: Size): void {
     // A widget reports a misuse it survives, such as an icon button's blank label, on the console.
     page.on("console", (message) => {
       if (message.type() !== "error") return;
-      if (FRAMED.has(id) && message.text() === SCRIPT_KEPT_OUT) return;
+      if (FRAMED.has(id) && SCRIPT_KEPT_OUT.includes(message.text())) return;
       errors.push(message.text());
     });
     // No fade is sampled half-way: axe reads colours as they end.
@@ -184,6 +186,9 @@ function holds(id: string, scheme: Scheme, size: Size): void {
         const framed = page.frameLocator("iframe");
         await expect(framed.getByText(words)).toBeVisible();
         await expect.soft(framed.locator("script"), "the frame's scripts").toHaveCount(0);
+        await expect.soft(framed.locator("iframe"), "the app's empty frame").toHaveCount(1);
+        const empty = framed.frameLocator("iframe").locator("head > *, body > *");
+        await expect.soft(empty, "what the app's empty frame holds").toHaveCount(0);
       }
       await passesAxe(page);
     } finally {

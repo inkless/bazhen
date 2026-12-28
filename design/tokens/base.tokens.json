@@ -78,6 +78,15 @@
         "hex": "#141618"
       }
     },
+    "backdrop-picture": {
+      "$description": "Over the page behind a picture opened large, dark in every theme: a picture of a page would run into the page itself under the usual backdrop.",
+      "$value": {
+        "colorSpace": "oklch",
+        "components": [0.199, 0.005, 248.1],
+        "alpha": 0.8,
+        "hex": "#141618"
+      }
+    },
     "paper": {
       "$description": "The ground a picture of a file stands on, white in every theme: a drawing with no ground of its own is most often dark.",
       "$value": "{color.white}"

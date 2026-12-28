@@ -4,10 +4,13 @@ import { type Root, createRoot } from "react-dom/client";
 import { array, assert, constantFrom, property, tuple } from "fast-check";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+  closeOver,
+  currentOver,
   LinksTaken,
   navigate,
   navigateInstead,
   navigateWithin,
+  openOver,
   RouteLink,
   useCameFrom,
   useMove,
@@ -271,5 +274,36 @@ describe("a route link", () => {
     });
     // Not taken in place, the browser follows it as it would any link.
     expect(taken).toEqual([false, false, false, false, false]);
+  });
+});
+
+describe("a picture over the page", () => {
+  it("is one step of the page's own address, which closing it takes back", async () => {
+    navigate({ name: "settings" });
+    navigate({ name: "tasks" });
+    const steps = window.history.length;
+    openOver("tasks/LK-1/cart.png");
+    const open = [currentOver(), window.location.pathname, cameFromNow(), window.history.length];
+    expect(open).toEqual(["tasks/LK-1/cart.png", "/tasks", { name: "settings" }, steps + 1]);
+    const back = new Promise((done) => window.addEventListener("popstate", done, { once: true }));
+    closeOver();
+    await back;
+    expect([currentOver(), window.location.pathname, cameFromNow()]).toEqual([
+      undefined,
+      "/tasks",
+      { name: "settings" },
+    ]);
+  });
+
+  it("is on no page gone to from it, and there is nothing to close where none is open", () => {
+    openOver("tasks/LK-1/cart.png");
+    navigate({ name: "tasks" });
+    const steps = window.history.length;
+    closeOver();
+    expect([currentOver(), window.location.pathname, window.history.length]).toEqual([
+      undefined,
+      "/tasks",
+      steps,
+    ]);
   });
 });

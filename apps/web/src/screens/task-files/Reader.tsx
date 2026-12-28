@@ -4,7 +4,6 @@ import { Icon } from "@bazhen/web-ui/Icon.tsx";
 import { Sheet } from "@bazhen/web-ui/Sheet.tsx";
 import {
   Fragment,
-  type MouseEvent,
   type ReactNode,
   use,
   useCallback,
@@ -16,7 +15,15 @@ import {
 } from "react";
 import { useHost } from "../../host/hooks.ts";
 import { DestinationContext } from "../../shell/addresses.ts";
-import { RouteLink } from "../../shell/router.tsx";
+import {
+  type Going,
+  LinksTaken,
+  openOver,
+  RouteLink,
+  useLinksTaken,
+  useOver,
+} from "../../shell/router.tsx";
+import type { Route } from "../../shell/routes.ts";
 import { ScrollPane, scrollPaneIn } from "../../shell/ScrollPane.tsx";
 import {
   type FileContent,
@@ -31,7 +38,7 @@ import { useFileLink } from "../../subjects/file-link.ts";
 import { ago } from "../fleet/line.ts";
 import { useNotebookChoices } from "../notebook/choices.tsx";
 import { FileKind, MORE } from "./FilesSection.tsx";
-import { kindOf, sizeOf } from "./files.ts";
+import { isPicture, kindOf, sizeOf } from "./files.ts";
 import { fileRoute } from "./folder.ts";
 import { Markdown } from "./Markdown.tsx";
 import { Frame } from "./Frame.tsx";
@@ -39,6 +46,7 @@ import { useHeadings } from "./headings.ts";
 import { linksOf } from "./links.ts";
 import { type Heading, readMarkdown } from "./page.ts";
 import { Picture } from "./Picture.tsx";
+import { PictureOver } from "./PictureOver.tsx";
 import { PicturesContext, marked, picturesOf, usePictures } from "./pictures.ts";
 import "./files.css";
 import "../tasks/task-page.css";
@@ -122,12 +130,21 @@ export function Reader(props: ReaderProps) {
     const top = isDrawn ? backAt(place) : null;
     if (top !== null && article.current !== null) scrollPaneIn(article.current)?.scrollTo(0, top);
   }, [isDrawn, place, backAt]);
-  const onFollowed = ({ target, currentTarget }: MouseEvent<HTMLElement>) => {
-    if (!(target instanceof Element) || target.closest(".md a") === null) return;
-    leaveAt(place, scrollPaneIn(currentTarget)?.scrollTop ?? 0);
+  const isTaken = useLinksTaken();
+  const over = useOver();
+  /** Opens a picture that what is read links to over it, and keeps its place as another link leads on. */
+  const take = (to: Route, going: Going) => {
+    if (going === "into" && to.name === "notebook-file" && isPicture(to.path)) {
+      openOver(to.path);
+      return true;
+    }
+    if (going === "into" && article.current !== null) {
+      leaveAt(place, scrollPaneIn(article.current)?.scrollTop ?? 0);
+    }
+    return isTaken(to, going);
   };
   return (
-    <article ref={article} className="reader" aria-label={path} onClickCapture={onFollowed}>
+    <article ref={article} className="reader" aria-label={path}>
       <header className="reader-head">
         {back}
         <div className="reader-title">
@@ -168,76 +185,85 @@ export function Reader(props: ReaderProps) {
           </ul>
           {list.more && <p>{MORE}</p>}
         </nav>
-        <ScrollPane key={place} label={path}>
-          <div className="reader-page">
-            {problem !== null && <ErrorState message={problem} />}
-            {read.status === "failed" && (
-              <p className="reader-said">{`Couldn't read the file: ${read.message}`}</p>
-            )}
-          </div>
-          {frame !== undefined && (
-            <Frame
-              page={frame}
-              path={path}
-              pictures={areRead ? pictures : undefined}
-              isListed={has}
-            />
-          )}
-          <div className="reader-page">
-            {"data" in read && read.data?.is === "too-large" && (
-              <>
-                <p className="reader-said">
-                  It is too large to show here: 1 MB is the most, or 10 MB for a web page or a
-                  picture.
-                </p>
-                {shown === "html" && <InBrowser address={file.address} />}
-              </>
-            )}
-            {"data" in read && read.data?.is === "neither" && (
-              <p className="reader-said">
-                It is neither text nor a kind of picture that can be shown here.
-              </p>
-            )}
-            {text === "" && <p className="reader-said">The file is empty.</p>}
-            {page !== undefined && (
-              <PicturesContext value={pictures}>
-                <Markdown page={page} path={place} idOf={idOf} routeTo={routeTo} onHeading={goTo} />
-              </PicturesContext>
-            )}
-            {isPageOnly && frame === undefined && (
-              <>
-                <p className="reader-said">
-                  It can't be drawn here as a page, and is too large to show as its text: 1 MB is
-                  the most.
-                </p>
-                <InBrowser address={file.address} />
-              </>
-            )}
-            {text !== undefined && page === undefined && frame === undefined && !isPageOnly && (
-              <>
-                {shown === "markdown" && (
-                  <p className="reader-said">
-                    It is too much to draw as a page, so this is its text.
-                  </p>
-                )}
-                {isFramed && (
-                  <>
-                    <p className="reader-said">
-                      It can't be drawn here as a page, so this is its text.
-                    </p>
-                    <InBrowser address={file.address} />
-                  </>
-                )}
-                <pre className="reader-text">{text}</pre>
-              </>
-            )}
-          </div>
-          {"data" in read && read.data?.is === "picture" && (
-            <div className="reader-picture">
-              <Picture blob={read.data.blob} name={path} />
+        <LinksTaken value={take}>
+          <ScrollPane key={place} label={path}>
+            <div className="reader-page">
+              {problem !== null && <ErrorState message={problem} />}
+              {read.status === "failed" && (
+                <p className="reader-said">{`Couldn't read the file: ${read.message}`}</p>
+              )}
             </div>
-          )}
-        </ScrollPane>
+            {frame !== undefined && (
+              <Frame
+                page={frame}
+                path={path}
+                pictures={areRead ? pictures : undefined}
+                isListed={has}
+              />
+            )}
+            <div className="reader-page">
+              {"data" in read && read.data?.is === "too-large" && (
+                <>
+                  <p className="reader-said">
+                    It is too large to show here: 1 MB is the most, or 10 MB for a web page or a
+                    picture.
+                  </p>
+                  {shown === "html" && <InBrowser address={file.address} />}
+                </>
+              )}
+              {"data" in read && read.data?.is === "neither" && (
+                <p className="reader-said">
+                  It is neither text nor a kind of picture that can be shown here.
+                </p>
+              )}
+              {text === "" && <p className="reader-said">The file is empty.</p>}
+              {page !== undefined && (
+                <PicturesContext value={pictures}>
+                  <Markdown
+                    page={page}
+                    path={place}
+                    idOf={idOf}
+                    routeTo={routeTo}
+                    onHeading={goTo}
+                  />
+                </PicturesContext>
+              )}
+              {isPageOnly && frame === undefined && (
+                <>
+                  <p className="reader-said">
+                    It can't be drawn here as a page, and is too large to show as its text: 1 MB is
+                    the most.
+                  </p>
+                  <InBrowser address={file.address} />
+                </>
+              )}
+              {text !== undefined && page === undefined && frame === undefined && !isPageOnly && (
+                <>
+                  {shown === "markdown" && (
+                    <p className="reader-said">
+                      It is too much to draw as a page, so this is its text.
+                    </p>
+                  )}
+                  {isFramed && (
+                    <>
+                      <p className="reader-said">
+                        It can't be drawn here as a page, so this is its text.
+                      </p>
+                      <InBrowser address={file.address} />
+                    </>
+                  )}
+                  <pre className="reader-text">{text}</pre>
+                </>
+              )}
+            </div>
+            {"data" in read && read.data?.is === "picture" && (
+              <div className="reader-picture">
+                <Picture blob={read.data.blob} name={path} />
+              </div>
+            )}
+          </ScrollPane>
+        </LinksTaken>
+        {over !== undefined && <PictureOver key={over} path={over} known={pictures.get(over)} />}
         {headings.length > 0 && (
           <nav className="reader-outline" aria-label="On this page">
             <p>On this page</p>

@@ -608,6 +608,99 @@ pre {
   width: min(100%, 35rem);
 }
 
+.lightbox-overlay {
+  background: var(--color-backdrop-picture);
+}
+
+/* A press on neither its head nor its stage is one beside it, as on the backdrop. */
+.lightbox {
+  inline-size: 100%;
+  block-size: 100%;
+  pointer-events: none;
+}
+
+.lightbox-head > *,
+.lightbox-stage {
+  pointer-events: auto;
+}
+
+.lightbox-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  block-size: 100%;
+  outline: none;
+}
+
+.lightbox-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+}
+
+.lightbox-head > * {
+  border: var(--stroke-hairline) solid var(--elevation-3-border);
+  border-radius: var(--radius-m);
+  background: var(--elevation-3-surface);
+}
+
+.lightbox-name {
+  overflow: hidden;
+  padding: var(--space-8) var(--space-12);
+  font: var(--typography-label);
+  letter-spacing: var(--typography-label-letter-spacing);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Two fingers are the picture's own to zoom by; one scrolls it. */
+.lightbox-stage {
+  display: flex;
+  flex: 1;
+  min-block-size: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-x pan-y;
+}
+
+/* Centred by its margins, which leave the start of one larger than the stage in reach. */
+.lightbox-picture {
+  display: block;
+  flex: none;
+  margin: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: var(--color-paper);
+  cursor: zoom-in;
+}
+
+.lightbox-picture[data-larger] {
+  cursor: zoom-out;
+}
+
+.lightbox-picture:disabled {
+  cursor: default;
+}
+
+.lightbox-picture > * {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+.lightbox-words > p {
+  margin: 0;
+}
+
+.lightbox-words {
+  margin: auto;
+  padding: var(--space-16);
+  border-radius: var(--radius-xl);
+  background: var(--elevation-3-surface);
+}
+
 .dialog {
   display: flex;
   flex-direction: column;

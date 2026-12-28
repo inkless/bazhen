@@ -540,6 +540,88 @@ test("shows a picture on its own, and takes no page for one by its name", async 
   await finish();
 });
 
+/** How far down its window `link` stands. */
+const top = async (link: Locator) => (await link.boundingBox())?.y;
+
+/** A picture `width` by `height` pixels, in one colour. */
+const pictureOf = (page: Page, width: number, height: number) =>
+  page
+    .evaluate<string>(
+      `(() => { const c = document.createElement("canvas"); c.width = ${width}; c.height = ${height};` +
+        ` const d = c.getContext("2d"); d.fillStyle = "teal"; d.fillRect(0, 0, ${width}, ${height});` +
+        ` return c.toDataURL("image/png").split(",")[1]; })()`,
+    )
+    .then((text) => Buffer.from(text, "base64"));
+
+test("opens a picture a page links to over that page, which one step back leaves as it was", async ({
+  page,
+}) => {
+  const { shortId, folder, finish } = await taskWith(page, {
+    "page.html":
+      `<h1>The page</h1><a href="#end">Down</a>${TALL}<p id="end">End</p>` +
+      `<a href="shot.png">The shot</a>${TALL}`,
+    "notes.md": `# Notes\n\n${"A line.\n\n".repeat(80)}See [the shot](shot.png).\n\n${"A line.\n\n".repeat(80)}`,
+  });
+  write(folder, { "shot.png": await pictureOf(page, 3000, 1500) });
+  const over = page.getByRole("dialog", { name: "shot.png" });
+  await page.goto(appPage(`/tasks/${shortId}`));
+  await page.getByRole("link", { name: "page.html" }).click();
+  const drawn = page.frameLocator("iframe");
+  const shot = drawn.getByRole("link", { name: "The shot" });
+  await shot.scrollIntoViewIfNeeded();
+  const before = await top(shot);
+
+  // Whole in the window first, then as large as it is, by the picture itself.
+  await shot.click();
+  await expect(over).toBeVisible();
+  await expect(page).toHaveURL(pageOf(shortId, "page.html"));
+  const picture = over.getByRole("button", { name: "shot.png" });
+  await expect(picture).toBeInViewport({ ratio: 1 });
+  await picture.click();
+  await expect(picture).toHaveCSS("width", "3000px");
+
+  await page.goBack();
+  await expect(over).toHaveCount(0);
+  await expect(page).toHaveURL(pageOf(shortId, "page.html"));
+  expect(await top(shot)).toBe(before);
+  await expect(page.locator("iframe")).toBeFocused();
+
+  const closings = [
+    () => page.keyboard.press("Escape"),
+    () => over.getByRole("button", { name: "Close" }).click(),
+    () => page.mouse.click(4, 300),
+  ];
+  for (const close of closings) {
+    await shot.click();
+    await expect(over).toBeVisible();
+    await close();
+    await expect(over).toHaveCount(0);
+    expect(await top(shot)).toBe(before);
+  }
+
+  // Chromium leaves the frame empty after a jump, so it is drawn anew where the link is.
+  await drawn.getByRole("link", { name: "Down" }).click();
+  await shot.click();
+  await expect(over).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(over).toHaveCount(0);
+  await expect(shot).toBeInViewport();
+  await page.getByRole("link", { name: `Back to ${shortId}` }).click();
+  await expect(page).toHaveURL(/\/tasks\/[^/]+$/);
+
+  await page.getByRole("link", { name: "notes.md" }).click();
+  const link = page.getByRole("link", { name: "the shot" });
+  await link.scrollIntoViewIfNeeded();
+  const at = await top(link);
+  await link.click();
+  await expect(over).toBeVisible();
+  await page.goBack();
+  await expect(over).toHaveCount(0);
+  expect(await top(link)).toBe(at);
+  await expect(link).toBeFocused();
+  await finish();
+});
+
 /** A server outside the app, at `url`, and what it was asked for. */
 async function outside() {
   const asked: string[] = [];
@@ -596,9 +678,10 @@ test("shows the pictures beside a page in it, and asks no one outside for any", 
   expect(server.asked().asked).toEqual(["/heard"]);
   server.close();
   await look.click();
-  await expect(page.getByText("2 × 1 pixels")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Back to page.html" })).toBeVisible();
+  const over = page.getByRole("dialog", { name: "look.png" });
+  await expect(over.getByRole("button", { name: "look.png" })).toBeVisible();
   await page.goBack();
+  await expect(over).toHaveCount(0);
   await expect(look).toBeVisible();
   await page.goBack();
   await plan.getByRole("link", { name: "Cut short" }).click();
@@ -691,7 +774,10 @@ test("draws an HTML file that can run nothing, load nothing and take no one anyw
     await expect(drawn.locator("body")).toContainText("Drawn");
     await expect(page).toHaveURL(pageOf(shortId, path));
     const address = page.url();
-    await expect(drawn.locator("script, link, iframe, object, embed")).toHaveCount(0);
+    // The app's own empty frame alone, where the page's last words leave it one.
+    const ours = await drawn.locator("//iframe[@hidden and count(@*) = 1 and not(node())]").count();
+    expect(ours).toBeLessThanOrEqual(1);
+    await expect(drawn.locator("script, link, iframe, object, embed")).toHaveCount(ours);
     for (const go of await drawn.locator("#go:not(a[href], a[href] *)").all()) {
       for (const how of [...WAYS_TO_CLICK, { modifiers: ["Alt" as const] }]) {
         await go.click({ ...how, force: true });

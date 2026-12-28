@@ -543,6 +543,10 @@ press leaves fewer and no two pages lead to each other. Pages looked through sid
 agents start with, the notebook's files and one agent's, aren't behind each other, but for a file
 opened by a link in one (`going: "into"`).
 
+A picture that a notebook file links to opens over that file (`openOver`): an entry of the same address
+that keeps the picture's path as `over`, so one step back closes it, and so do its button, Escape and a
+press beside it, and the desktop window's Back key, which any other modal holds. The list of files, a shared link and a new tab open the picture's own page.
+
 **Focus, keys and overlays.** `shell/` owns the app's key registry (`shell/keys/`), names the regions (top bar, rail,
 centre, Details, dock, toasts) as landmarks F6 moves between, and mounts one overlay root and the
 `Toasts` region. Every overlay mounts in the page's `#overlays`, beside the app's `#root`, so

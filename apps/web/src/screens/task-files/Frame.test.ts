@@ -21,7 +21,9 @@ afterEach(() => {
   window.history.replaceState(null, "", "/");
 });
 
-const ROUTES = new Map([["tasks/b/two.html", fileRoute({ address: "tasks/b/two.html" })]]);
+const ROUTES = new Map(
+  ["tasks/b/two.html", "tasks/b/cart.png"].map((address) => [address, fileRoute({ address })]),
+);
 const page = (text: string, path = "x.html") => {
   const made = marked(
     text,
@@ -170,6 +172,36 @@ describe("Frame", () => {
     await going;
     expect(frame()?.getAttribute("srcdoc")).toBe(before?.getAttribute("srcdoc"));
     expect(frame()).not.toBe(before);
+  });
+
+  it("leaves its page as it is under a picture the browser brought it back for, else draws it at the link", async () => {
+    const at = `${window.location.origin}/notebook/tasks/b/cart.png`;
+    const made = page('<a href="b/cart.png">cart</a>', "tasks/x.html");
+    const drawn = createElement(Frame, { page: made, path: "x.html", pictures: undefined });
+    document.body.append(element);
+    await act(async () => root.render(createElement(LinksTaken, { value: () => true }, drawn)));
+    const before = frame();
+    let frames = 1;
+    Object.defineProperty(before, "contentWindow", {
+      get: () => ({ length: frames }),
+    });
+    const load = () => act(() => void before?.dispatchEvent(new Event("load")));
+    /** A click the browser empties the frame for, and brings back as `then` many frames. */
+    const emptied = async (then: number) => {
+      load();
+      window.history.pushState(null, "", window.location.pathname);
+      load();
+      frames = then;
+      const going = block(at);
+      load();
+      await going;
+    };
+    await emptied(1);
+    expect(frame()).toBe(before);
+    await emptied(0);
+    expect(frame()).not.toBe(before);
+    expect(frame()?.getAttribute("srcdoc")).toContain("scroll-initial-target");
+    element.remove();
   });
 
   it("leaves a link to who takes the links around it", async () => {

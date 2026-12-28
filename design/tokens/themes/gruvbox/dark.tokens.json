@@ -553,6 +553,14 @@
         "hex": "#000000"
       }
     },
+    "backdrop-picture": {
+      "$value": {
+        "colorSpace": "oklch",
+        "components": [0.2408, 0.0049, 219.67],
+        "alpha": 0.8,
+        "hex": "#1d2021"
+      }
+    },
     "paper": {
       "$value": "{color.white}"
     }
