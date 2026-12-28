@@ -326,6 +326,10 @@ fn an_agent_starts_on_its_launchers_model_and_effort_and_restarts_on_them_though
         let task = printed_after(&made.out(), "created ")?;
         let on = daemon.task_detail(&task)?.assignments.into_iter().next();
         let agent = on.ok_or("nobody is on it")?.agent_id.to_string();
+        // A session with no turn on disk has nothing to resume, and a respawn is refused.
+        wait_within("a turn in its transcript", UP, || {
+            Ok(daemon.transcript(&agent)?.contains(r#""type":"assistant""#))
+        })?;
         daemon.doing_becomes(&agent, ActivityValue::Idle, UP)?;
 
         applied("claude-second-1")?;
@@ -333,7 +337,9 @@ fn an_agent_starts_on_its_launchers_model_and_effort_and_restarts_on_them_though
         daemon.agent_becomes(&agent, AgentState::Exited)?;
         let generation = daemon.shown_agent(&agent)?.generation;
         let generation = json!({ "generation": generation });
-        daemon.agent_verb(&agent, "respawn", "respawn", generation)?;
+        fs::remove_file(&asked)?;
+        let respawned = daemon.agent_verb(&agent, "respawn", "respawn", generation)?;
+        assert_eq!(respawned, 200);
         daemon.doing_becomes(&agent, ActivityValue::Idle, UP)?;
         Ok((made.out(), first, fs::read_to_string(&asked)?))
     };
