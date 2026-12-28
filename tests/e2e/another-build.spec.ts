@@ -76,19 +76,29 @@ test("a page asks to be reloaded when the restarted daemon refuses its terminal'
 });
 
 /**
- * Serves the page as the build `served()` names, which its health names too, as a built one's is:
- * the dev server's page is of none.
+ * Has the page be of the build `first`, as a built one's meta says and the dev server's doesn't, and
+ * the daemon's health name the same; the answer has both be of another from then on. A script puts
+ * the meta in: Chromium keeps a page that a test answers itself from the machine's own sockets.
  */
-async function serveBuild(page: Page, served: () => string): Promise<void> {
-  await page.route("**/*", async (route) => {
-    if (route.request().resourceType() !== "document") return route.fallback();
-    const response = await route.fetch();
-    const meta = `<head><meta name="bazhen-build" content="${served()}" />`;
-    return route.fulfill({ response, body: (await response.text()).replace("<head>", meta) });
-  });
+async function serveBuild(page: Page, first: string): Promise<(build: string) => Promise<void>> {
+  let served = first;
+  const loadAs = (build: string) =>
+    page.addInitScript(`globalThis.bazhenBuild = ${JSON.stringify(build)};`);
+  await loadAs(first);
+  await page.addInitScript(`new MutationObserver((_, observer) => {
+    if (document.head === null) return;
+    observer.disconnect();
+    const meta = document.createElement("meta");
+    Object.assign(meta, { name: "bazhen-build", content: globalThis.bazhenBuild });
+    document.head.append(meta);
+  }).observe(document, { childList: true, subtree: true });`);
   await page.route("**/v1/health", (route) =>
-    answerPatched(route, (health) => ({ ...health, build: served() })),
+    answerPatched(route, (health) => ({ ...health, build: served })),
   );
+  return async (build) => {
+    await loadAs(build);
+    served = build;
+  };
 }
 
 const line = (page: Page) =>
@@ -110,14 +120,13 @@ for (const size of [
   test(`a page says in one row that Bazhen was updated once it is back, in the place of the banner before it, and leaves focus in the terminal, ${String(size.width)} wide`, async ({
     page,
   }) => {
-    let served = "one";
     await page.setViewportSize(size);
-    await serveBuild(page, () => served);
+    const update = await serveBuild(page, "one");
     const sockets = await passSockets(page);
     const id = await shell(page);
     await watchHeights(page);
     await expect.poll(() => heightsOf(page)).toEqual([0]);
-    served = "two";
+    await update("two");
     await Promise.all(sockets.map((ws) => ws.close()));
     await expect(line(page)).toBeVisible();
     await expect(input(page)).toBeFocused();
@@ -141,14 +150,13 @@ test("the reload of an updated Bazhen brings half-written words in Needs you to 
   const agentId = await launch(page, uniqueName("needs"));
   const question = uniqueName("Which region?");
   await raiseQuestion(daemonHome(), agentId, question);
-  let served = "one";
-  await serveBuild(page, () => served);
+  const update = await serveBuild(page, "one");
   const sockets = await passSockets(page);
   await page.goto(appPage("/needs-you"));
   const row = page.getByRole("listitem").filter({ hasText: question });
   const box = row.getByRole("textbox");
   await box.fill("the one in the no");
-  served = "two";
+  await update("two");
   await Promise.all(sockets.map((ws) => ws.close()));
   const loaded = page.waitForEvent("load");
   await line(page).getByRole("button", { name: "Reload" }).click();
