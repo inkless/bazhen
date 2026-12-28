@@ -150,22 +150,20 @@ describe("the way back from what agents start with", () => {
 });
 
 describe("the way back from a file of the notebook", () => {
-  it("is the page whose link opened it, by its name, and from there where that page's went", async () => {
+  it("is the page whose link opened it, and for one picked in the list where that page's went", async () => {
     await load(WIDE);
     await go(AGENT);
     await go(file("design.md"));
     await follow("the shot");
     await load(WIDE);
-    expect(await backToTheEnd()).toEqual(["Back to design.md", "Back to @ada", `/agents/${ID}`]);
-  });
-
-  it("is where the person came to the notebook from, for a file picked in the list", async () => {
-    await load(WIDE);
-    await go(AGENT);
+    const byLink = await backToTheEnd();
     await go(file("design.md"));
     await follow("the shot");
     await follow("MDnotes.md");
-    expect(await backToTheEnd()).toEqual(["Back to @ada", `/agents/${ID}`]);
+    expect([byLink, await backToTheEnd()]).toEqual([
+      ["Back to design.md", "Back to @ada", `/agents/${ID}`],
+      ["Back to @ada", `/agents/${ID}`],
+    ]);
   });
 
   it("has the page scrolled to where its link was followed, once", async () => {
