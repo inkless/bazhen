@@ -45,7 +45,7 @@ export function Addressed({ text, isCut = false }: AddressedProps) {
 function Address({ to }: { to: Destination }) {
   if ("route" in to) {
     return (
-      <RouteLink to={to.route} going="into" className="addressed">
+      <RouteLink to={to.route} going="into" className="addressed addressed-short">
         <bdi dir="ltr">{shortName(to.route) ?? to.address}</bdi>
       </RouteLink>
     );
