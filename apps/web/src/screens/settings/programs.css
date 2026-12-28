@@ -212,7 +212,3 @@
 .program-foot > .settings-problem {
   color: var(--color-tone-danger-fg);
 }
-
-.program-foot > .button {
-  flex: none;
-}

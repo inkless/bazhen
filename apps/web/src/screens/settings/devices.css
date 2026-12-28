@@ -38,10 +38,6 @@
   gap: var(--space-12);
 }
 
-.devices li > .button {
-  flex: none;
-}
-
 .device-about {
   min-inline-size: 0;
 }

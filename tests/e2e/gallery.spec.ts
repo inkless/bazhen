@@ -506,6 +506,46 @@ for (const { device, size } of [
   });
 }
 
+for (const size of [...SIZES, { width: 820, height: 1180 }]) {
+  test(`Change keeps its size beside a folder too long for its line, which is read whole, ${String(size.width)} wide`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(size);
+    const change = page.getByRole("button", { name: "Change the directory" });
+    const sizeBeside = async (story: string) => {
+      await drawn(page, `start-an-agent--${story}`, "light");
+      return change.evaluate((button) => {
+        const { width, height } = button.getBoundingClientRect();
+        return { width, height };
+      });
+    };
+    const short = await sizeBeside("more");
+    expect(await sizeBeside("long-folder")).toEqual(short);
+    const folder = page.locator(".start-agent-folder");
+    // Over more lines than one, and none of it past the words' own box, which ends before the button.
+    expect(await folder.evaluate((path) => path.getClientRects().length)).toBeGreaterThan(1);
+    const words = page.locator(".start-agent-where > p");
+    expect(await words.evaluate((p) => p.scrollWidth - p.clientWidth)).toBe(0);
+    const [text, button] = [await words.boundingBox(), await change.boundingBox()];
+    expect((text?.x ?? Infinity) + (text?.width ?? 0)).toBeLessThanOrEqual(button?.x ?? 0);
+  });
+}
+
+test("a list's choices go under each other on a phone whose text is three times as large", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await drawn(page, "notebook--all-projects", "light");
+  const choices = page.locator(".list-page-choices .button");
+  await expect(choices).toHaveCount(2);
+  await page.addStyleTag({ content: "html { font-size: 300%; }" });
+  // How far each reaches past the window's right edge, in whole pixels.
+  const past = await choices.evaluateAll((all) =>
+    all.map((one) => Math.max(0, Math.ceil(one.getBoundingClientRect().right - 390))),
+  );
+  expect(past).toEqual([0, 0]);
+});
+
 test("a story that draws an overlay open waits for its button on the index", async ({ page }) => {
   await page.goto("/gallery.html#dialog--form");
   const form = page.getByRole("region", { name: "Dialog, Form" });
