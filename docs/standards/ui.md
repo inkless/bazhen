@@ -471,8 +471,14 @@ and one filled with a tone of its own in `TONED` there.
   Escape closes it and still reaches what it was pressed in, as an agent in a terminal takes it too.
 - `Popover` for content anchored to a button that isn't a list of actions: focus moves in, and
   Escape or a press outside closes it.
-- `Menu` for a short list of actions, or a choice of one, anchored to a button, each item with
-  an optional icon, key and description.
+- `Menu` for a short list of actions, anchored to a button, each item with an optional icon, key
+  and description.
+- `Select` for choosing one of a list, in a form or a page's head, never the browser's own
+  `<select>`: a button that says what is chosen, and a list with an optional note, tag and line
+  between groups. One that can't be used stays in it and says why (`problem`). A list too long to
+  look through gets a `filter`. **A list to choose from floats over the page, never in its flow**, and
+  a dialog whose fields come and go keeps one height (`Dialog`'s `keepsHeight`), so nothing moves
+  under the pointer.
 - `Toasts` for the app's one queue of short notices, at the bottom of the page, each read out as
   it appears. A screen adds one with `toast()`, never a queue of its own. A failure's message is
   bold in the danger tone, and an optional `detail` follows it in the toast's own colour.

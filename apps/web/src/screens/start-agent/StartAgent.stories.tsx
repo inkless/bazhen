@@ -138,7 +138,7 @@ const serveFolders = serving(PROJECTS);
 
 /** With the list of projects open, No project in its place among them. */
 export const Projects = () => (
-  <Pressed selectors=".start-agent-project > button">
+  <Pressed selectors=".start-agent-project button">
     <Opened serve={serveFolders} />
   </Pressed>
 );
@@ -226,7 +226,7 @@ const LAUNCHERS = {
 
 /** With the list of what to start with open: the harnesses, then launchers, one of which can't be. */
 export const StartsWith = () => (
-  <Pressed selectors=".start-agent-with > button">
+  <Pressed selectors=".start-agent-with button">
     <Opened
       serve={serveFolders}
       answer={(path) => (path === "/v1/launchers" ? LAUNCHERS : answer(path))}
@@ -235,8 +235,7 @@ export const StartsWith = () => (
 );
 
 /** What opens the list of what to start with, and picks its row `n`. */
-const picks = (n: number) =>
-  `.start-agent-with > button, .start-agent-with li:nth-child(${n}) > button`;
+const picks = (n: number) => `.start-agent-with button, .select-item:nth-child(${n})`;
 
 /** With a launcher picked that nobody has started an agent through. */
 export const Launcher = () => (

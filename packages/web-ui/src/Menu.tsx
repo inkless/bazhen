@@ -6,7 +6,6 @@ import {
   Popover,
   Separator,
   Text,
-  type Key,
   type PopoverProps,
 } from "react-aria-components";
 import { canonical } from "./keys.ts";
@@ -35,12 +34,6 @@ export type MenuProps = {
   trigger: ReactElement;
   items: readonly MenuEntry[];
   onAction?: (id: string) => void;
-  /**
-   * Makes it a choice of one: the chosen item is checked, and picking another reports it. Left
-   * out, the items are actions.
-   */
-  selectedKey?: string;
-  onSelectionChange?: (id: string) => void;
   placement?: PopoverProps["placement"];
   /** Open from the first draw, as a story shows it. */
   defaultOpen?: boolean;
@@ -51,11 +44,8 @@ export type MenuProps = {
 const isSeparator = (entry: MenuEntry): entry is Extract<MenuEntry, { separator: true }> =>
   "separator" in entry;
 
-const firstKey = (keys: "all" | Set<Key>) =>
-  keys === "all" ? undefined : [...keys].find((k) => typeof k === "string");
-
 /**
- * A short list of actions, or a choice of one, anchored to a button. React Aria moves focus
+ * A short list of actions, anchored to a button; to choose one of a list there is `Select`. React Aria moves focus
  * through it with the arrows and by typing an item's first letters, picks with Enter, and closes
  * with Escape, giving focus back to the trigger.
  */
@@ -63,13 +53,10 @@ export function Menu({
   trigger,
   items,
   onAction,
-  selectedKey,
-  onSelectionChange,
   placement = "bottom start",
   defaultOpen = false,
   apple,
 }: MenuProps) {
-  const choosing = selectedKey !== undefined;
   return (
     <MenuTrigger defaultOpen={defaultOpen}>
       {trigger}
@@ -79,17 +66,6 @@ export function Menu({
           onAction={(key) => {
             if (typeof key === "string") onAction?.(key);
           }}
-          {...(choosing
-            ? {
-                selectionMode: "single" as const,
-                selectedKeys: [selectedKey],
-                disallowEmptySelection: true,
-                onSelectionChange: (keys: "all" | Set<Key>) => {
-                  const id = firstKey(keys);
-                  if (id !== undefined) onSelectionChange?.(id);
-                },
-              }
-            : {})}
         >
           {items.map((entry) =>
             isSeparator(entry) ? (
@@ -102,28 +78,19 @@ export function Menu({
                 isDisabled={entry.isDisabled ?? false}
                 className="menu-item"
               >
-                {({ isSelected }) => (
-                  <>
-                    {choosing && (
-                      <span className="menu-item-check">
-                        {isSelected && <Icon name="check" size="sm" />}
-                      </span>
-                    )}
-                    {entry.icon !== undefined && <Icon name={entry.icon} size="sm" />}
-                    <span className="menu-item-text">
-                      <Text slot="label" className="menu-item-label">
-                        {entry.label}
-                      </Text>
-                      {entry.description !== undefined && (
-                        <Text slot="description" className="menu-item-description">
-                          {entry.description}
-                        </Text>
-                      )}
-                    </span>
-                    {entry.chord !== undefined && canonical(entry.chord, "app") !== null && (
-                      <Kbd chord={entry.chord} apple={apple} />
-                    )}
-                  </>
+                {entry.icon !== undefined && <Icon name={entry.icon} size="sm" />}
+                <span className="menu-item-text">
+                  <Text slot="label" className="menu-item-label">
+                    {entry.label}
+                  </Text>
+                  {entry.description !== undefined && (
+                    <Text slot="description" className="menu-item-description">
+                      {entry.description}
+                    </Text>
+                  )}
+                </span>
+                {entry.chord !== undefined && canonical(entry.chord, "app") !== null && (
+                  <Kbd chord={entry.chord} apple={apple} />
                 )}
               </MenuItem>
             ),

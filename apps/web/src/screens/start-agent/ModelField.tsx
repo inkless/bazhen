@@ -3,6 +3,7 @@ import { Button } from "@bazhen/web-ui/Button.tsx";
 import { useEffect, useId, useRef } from "react";
 import type { ModelLists, OfferedModels } from "../../subjects/models.ts";
 import { failureOf } from "../needs-you/NeedRowView.tsx";
+import { OrDefault } from "./fields.tsx";
 import { modelsOf, ownDefault, type StartWith } from "./start-with.ts";
 
 /** The models of `found`, none until they are read. */
@@ -56,7 +57,7 @@ export function ModelField(props: ModelFieldProps) {
   const { startWith, models, model, isDisabled, onModel } = props;
   const { harness, launcher } = startWith;
   const id = useId();
-  const select = useRef<HTMLSelectElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
   const { ask } = models;
   const isAsked = launcher === null;
   useEffect(() => {
@@ -69,25 +70,20 @@ export function ModelField(props: ModelFieldProps) {
   const offered = isListed ? listed : [model, ...listed];
   return (
     <div className="start-agent-field">
-      <label className="start-agent-field">
-        <span className="start-agent-label">Model</span>
-        <select
-          ref={select}
-          value={model?.id ?? ""}
-          disabled={isDisabled}
-          aria-describedby={id}
-          onChange={(event) =>
-            onModel(offered.find((one) => one.id === event.target.value) ?? null)
-          }
-        >
-          <option value="">Default</option>
-          {offered.map((one) => (
-            <option key={one.id} value={one.id}>
-              {modelLabel(one, found)}
-            </option>
-          ))}
-        </select>
-      </label>
+      <OrDefault
+        ref={button}
+        label="Model"
+        choices={offered.map((one) => ({
+          id: one.id,
+          label: modelLabel(one, found),
+          note: one.description,
+        }))}
+        chosen={model?.id ?? null}
+        onChoose={(chosen) => onModel(offered.find((one) => one.id === chosen) ?? null)}
+        isReading={found.status === "reading"}
+        describedBy={id}
+        isDisabled={isDisabled}
+      />
       <p id={id} role="status" className="start-agent-hint">
         {[choiceWords(props), listWords(props, found)].filter(Boolean).join(" ")}
       </p>
@@ -97,7 +93,7 @@ export function ModelField(props: ModelFieldProps) {
           isDisabled={isDisabled}
           onPress={() => {
             // The button goes as the harness is asked, so focus goes to what it asks for.
-            select.current?.focus();
+            button.current?.focus();
             ask(harness);
           }}
         >

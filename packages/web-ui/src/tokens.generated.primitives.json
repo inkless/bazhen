@@ -798,7 +798,10 @@
       "elevation-2-surface": "white",
       "elevation-2-border": "neutral.6",
       "elevation-3-surface": "white",
-      "elevation-3-border": "neutral.6"
+      "elevation-3-border": "neutral.6",
+      "elevation-over-dialog-surface": "white",
+      "elevation-over-dialog-border": "neutral.6",
+      "elevation-over-dialog-focused": "neutral.4"
     },
     "dark": {
       "color-bg": "neutral-dark.1",
@@ -845,7 +848,9 @@
       "elevation-2-surface": "neutral-dark.3",
       "elevation-2-border": "neutral-dark.6",
       "elevation-3-surface": "neutral-dark.3",
-      "elevation-3-border": "neutral-dark.6"
+      "elevation-3-border": "neutral-dark.6",
+      "elevation-over-dialog-surface": "neutral-dark.4",
+      "elevation-over-dialog-border": "neutral-dark.9"
     }
   },
   "terminal": {

@@ -56,23 +56,3 @@ export const RefusedChord = () => {
     </Case>
   );
 };
-
-const SORTS = [
-  { id: "recent", label: "Recent" },
-  { id: "name", label: "Name" },
-  { id: "status", label: "Status" },
-] as const;
-
-export const Choice = () => {
-  const [sort, setSort] = useState<string>("recent");
-  const label = SORTS.find((s) => s.id === sort)?.label ?? sort;
-  return (
-    <Menu
-      trigger={<Button>Sort: {label}</Button>}
-      items={SORTS}
-      selectedKey={sort}
-      onSelectionChange={setSort}
-      defaultOpen
-    />
-  );
-};

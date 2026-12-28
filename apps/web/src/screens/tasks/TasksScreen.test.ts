@@ -80,7 +80,7 @@ const viewOf = ({ held = [], available = [], putOff = [], finished = [] }: Stood
 /** Presses the button, or picks the choice, that ends with `says`. */
 const press = (says: string) =>
   act(async () => {
-    const buttons = [...document.querySelectorAll<HTMLElement>("button, [role^=menuitem]")];
+    const buttons = [...document.querySelectorAll<HTMLElement>("button, [role=option]")];
     const button = buttons.find((e) => e.textContent?.endsWith(says));
     if (button === undefined) throw new Error(`nothing says "${says}"`);
     button.click();

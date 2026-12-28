@@ -1,5 +1,5 @@
 import { SearchField } from "@bazhen/web-ui/SearchField.tsx";
-import { type KeyboardEvent, type ReactNode, useState } from "react";
+import { type KeyboardEvent, type ReactNode, useRef, useState } from "react";
 import { foundByName } from "../subjects/place.ts";
 import "./project-switcher.css";
 
@@ -46,6 +46,9 @@ export function ProjectList<P extends { readonly id: string; readonly name: stri
   aside,
 }: ProjectListProps<P>) {
   const [filter, setFilter] = useState("");
+  const list = useRef<HTMLDivElement>(null);
+  /** The list's height before anything was typed, so what is around it stays put as it narrows. */
+  const [height, setHeight] = useState(0);
   const found = foundByName(projects, filter, ({ name }) => name);
   return (
     <div onKeyDownCapture={step}>
@@ -62,32 +65,37 @@ export function ProjectList<P extends { readonly id: string; readonly name: stri
           hideLabel
           placeholder="Filter projects"
           value={filter}
-          onChange={setFilter}
+          onChange={(typed) => {
+            if (filter === "") setHeight(list.current?.offsetHeight ?? 0);
+            setFilter(typed);
+          }}
           {...(isFilterFocused && { autoFocus: true })}
         />
       </form>
-      {found.length === 0 ? (
-        <p className="project-none">No project matches.</p>
-      ) : (
-        <ul className="project-list">
-          {found.map((project) => (
-            <li key={project.id}>
-              <button
-                type="button"
-                className="project-row picks"
-                aria-current={project.id === current ? "true" : undefined}
-                onClick={() => onChoose(project)}
-              >
-                <span className="project-row-name">
-                  {project.name}
-                  {under && <> {under(project)}</>}
-                </span>
-                {aside && <> {aside(project)}</>}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+      <div ref={list} style={{ minBlockSize: height }}>
+        {found.length === 0 ? (
+          <p className="project-none">No project matches.</p>
+        ) : (
+          <ul className="project-list">
+            {found.map((project) => (
+              <li key={project.id}>
+                <button
+                  type="button"
+                  className="project-row picks"
+                  aria-current={project.id === current ? "true" : undefined}
+                  onClick={() => onChoose(project)}
+                >
+                  <span className="project-row-name">
+                    {project.name}
+                    {under && <> {under(project)}</>}
+                  </span>
+                  {aside && <> {aside(project)}</>}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
     </div>
   );
 }

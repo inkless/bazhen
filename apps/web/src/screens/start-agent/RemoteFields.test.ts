@@ -8,6 +8,7 @@ import { StreamsContext } from "../../terminal/streams.ts";
 import { fakeStreams } from "../../terminal/terminal.fixture.ts";
 import { listedLauncher, wireId } from "../agent/agent.fixture.ts";
 import { mounted } from "../needs-you/needs.fixture.ts";
+import { choiceWords, choose, saidUnder, selectButton } from "../select.fixture.ts";
 import { StartAgent } from "./StartAgent.tsx";
 
 const { mount, unmount } = mounted();
@@ -57,10 +58,6 @@ const refusal = (code: string, message: string) =>
 const SETTLED_MS = 350;
 const settled = (ms = 0) => act(async () => new Promise((resolve) => setTimeout(resolve, ms)));
 
-/** What stands under Model. */
-const says = () =>
-  document.getElementById(labelled("Model")?.getAttribute("aria-describedby") ?? "")?.textContent;
-
 /** The dialog, which closes once it has started an agent or led to one. */
 function Form({ asksProject }: { asksProject: boolean }) {
   const [isOpen, onOpenChange] = useState(true);
@@ -107,8 +104,7 @@ async function pick({
     if (sent.view === "agents") act(() => fake.view(sent.sub, projectsBody([["lark", [1]]])));
   }
   await settled();
-  await press("Start with: ");
-  await press("devbox");
+  await choose("Start with", "devbox");
   const asked = () =>
     fake.sent.flatMap((s) =>
       s.type === "get" && s.path.startsWith("/v1/launchers/") ? [s.path] : [],
@@ -144,10 +140,8 @@ const searchBox = () => document.querySelector<HTMLInputElement>('input[type="se
 /** Gives `field` the value `text`, as React hears it. */
 const give = (field: HTMLElement | null | undefined, text: string) =>
   act(() => {
-    const kind = field instanceof HTMLSelectElement ? HTMLSelectElement : HTMLInputElement;
-    Reflect.set(kind.prototype, "value", text, field);
-    const heard = kind === HTMLSelectElement ? "change" : "input";
-    field?.dispatchEvent(new Event(heard, { bubbles: true }));
+    Reflect.set(HTMLInputElement.prototype, "value", text, field);
+    field?.dispatchEvent(new Event("input", { bubbles: true }));
   });
 
 const toExisting = async () => {
@@ -189,8 +183,10 @@ describe("RemoteFields", () => {
   it("starts a new session in the newest one's repository, with nothing of a start here", async () => {
     const { asked, launched } = await pick();
     await settled(SETTLED_MS);
-    const fields = [...document.querySelectorAll("form :is(label, legend)")];
-    const labels = fields.map((e) => e.textContent.replace(/Default.*/u, ""));
+    const fields = [
+      ...document.querySelectorAll(".start-agent-group :is(.start-agent-label, .select-label)"),
+    ];
+    const labels = fields.map((e) => e.textContent).filter((label) => label !== "Start with");
     await press("Start");
     expect([labels, query(asked()[1]), launched()]).toEqual([
       ["Repository on devbox", "Model", "Effort", "Name"],
@@ -203,7 +199,7 @@ describe("RemoteFields", () => {
   it("waits for the project where the form asks for one, and starts in it there", async () => {
     const { launched } = await pick({ asksProject: true });
     const before = waitsForProject();
-    await press("lark");
+    await choose("Project", "lark");
     const after = waitsForProject();
     await press("Start");
     expect([before, after, launched()]).toEqual([
@@ -215,13 +211,13 @@ describe("RemoteFields", () => {
 
   it("starts in no project with no word of a directory here", async () => {
     const { launched } = await pick({ asksProject: true });
-    const offered = button("No project")?.textContent.trim();
-    await press("No project");
+    const offered = choiceWords().at(-1);
+    await choose("Project", "No project");
     const waits = waitsForProject();
     const directory = labelled("Directory");
     await press("Start");
     expect([offered, waits, directory, launched()]).toEqual([
-      "No project",
+      ["No project"],
       [false, false],
       undefined,
       [expect.objectContaining({ ...COMMON, remote: { folder: "/work/app" } })],
@@ -232,10 +228,10 @@ describe("RemoteFields", () => {
     const { launched } = await pick();
     await press("/work/api");
     await settled(SETTLED_MS);
-    give(labelled("Model"), "maker/small");
-    const without = labelled("Effort");
-    give(labelled("Model"), "maker/big");
-    give(labelled("Effort"), "high");
+    await choose("Model", "maker/small");
+    const without = selectButton("Effort");
+    await choose("Model", "maker/big");
+    await choose("Effort", "high");
     await press("Start");
     expect([without, launched()]).toEqual([
       undefined,
@@ -252,11 +248,11 @@ describe("RemoteFields", () => {
   it("speaks of the launcher's effort until another effort or another model is picked", async () => {
     await pick({ launcher: devbox({ effort: "high" }) });
     await settled(SETTLED_MS);
-    const byDefault = says();
-    give(labelled("Effort"), "low");
-    const atLow = says();
-    give(labelled("Model"), "maker/small");
-    expect([byDefault, atLow, says()]).toEqual([
+    const byDefault = saidUnder("Model");
+    await choose("Effort", "low");
+    const atLow = saidUnder("Model");
+    await choose("Model", "maker/small");
+    expect([byDefault, atLow, saidUnder("Model")]).toEqual([
       "Default is maker/big at high effort, as config.toml says for devbox.",
       "Default is maker/big, as config.toml says for devbox.",
       "",
@@ -273,7 +269,7 @@ describe("RemoteFields", () => {
   it("opens the session picked, whatever was picked for a new one", async () => {
     const { launched } = await pick();
     await settled(SETTLED_MS);
-    give(labelled("Model"), "maker/small");
+    await choose("Model", "maker/small");
     await toExisting();
     const said = rows().map((row) => row.lastElementChild?.textContent);
     const before = button("Open")?.disabled;

@@ -46,7 +46,7 @@
   letter-spacing: var(--typography-caption-bold-letter-spacing);
 }
 
-.start-agent-field :is(input, select) {
+.start-agent-field input {
   box-sizing: border-box;
   inline-size: 100%;
   block-size: var(--size-control);
@@ -58,36 +58,13 @@
   border-color: var(--color-tone-danger-fg);
 }
 
-.start-agent-field select {
-  border: var(--stroke-hairline) solid var(--color-border-strong);
-  border-radius: var(--radius-xs);
-  padding-inline: var(--space-6);
-  background: var(--color-bg);
-  color: var(--color-text);
-}
-
 /* A path, in the code face at a field's own size, as a phone zooms in on smaller text. */
 .start-agent-field .start-agent-path {
   font-family: var(--font-family-mono);
   font-variant-ligatures: none;
 }
 
-.start-agent-pick .button-label {
-  display: flex;
-  align-items: center;
-  gap: var(--space-8);
-  min-inline-size: 0;
-}
-
-.start-agent-chosen {
-  flex: 1;
-  overflow: hidden;
-  text-align: start;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* The list of a field that opens one, under its button in the form, as the mockup has it. */
+/* The sessions on another computer, a list that is part of the form. */
 .start-agent-choices {
   overflow: hidden;
   border: var(--stroke-hairline) solid var(--color-border);
@@ -141,27 +118,7 @@
   cursor: pointer;
 }
 
-/* It has no filter, so a few launchers under the harnesses are seen without scrolling. */
-.start-agent-with .start-agent-choices > ul {
-  max-block-size: 320px;
-}
-
-/* The harnesses above the line, and the launchers under it. */
-.start-agent-choices li.start-agent-under-line {
-  margin-block-start: var(--space-4);
-  border-block-start: var(--stroke-hairline) solid var(--color-border);
-  padding-block-start: var(--space-4);
-}
-
-/* Its name is off, and its reason stays readable. */
-.start-agent-choices li > button[aria-disabled="true"] {
-  cursor: default;
-}
-.start-agent-choices li > button[aria-disabled="true"] > .start-agent-choice {
-  color: var(--color-text-muted);
-}
-
-.start-agent-choices li > button:not([aria-disabled="true"]):hover {
+.start-agent-choices li > button:hover {
   background: var(--color-surface-hover);
 }
 
@@ -200,7 +157,8 @@
   padding-block-start: var(--space-14);
 }
 
-.start-agent-remote-fields > .start-agent-hint + .start-agent-field {
+/* Not right after it: React Aria keeps an element that isn't drawn before a list's button. */
+.start-agent-remote-fields > .start-agent-hint ~ .select {
   margin-block-start: var(--space-8);
 }
 
@@ -333,6 +291,11 @@
   color: var(--color-text-muted);
   font: var(--typography-caption);
   letter-spacing: var(--typography-caption-letter-spacing);
+}
+
+/* Room for a line that comes and goes, so the fields under it stay where they are. */
+.start-agent-kept {
+  min-block-size: 1lh;
 }
 
 /* Room for a title of two lines, which is read after the fold has been scrolled to. */

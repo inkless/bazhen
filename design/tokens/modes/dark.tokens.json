@@ -258,5 +258,18 @@
         "$value": { "colorSpace": "oklch", "components": [0.9, 0.08, 197.8], "hex": "#9deff1" }
       }
     }
+  },
+  "elevation": {
+    "over-dialog": {
+      "surface": {
+        "$value": "{color.surface.hover}"
+      },
+      "border": {
+        "$value": "{color.border.strong}"
+      },
+      "focused": {
+        "$value": "{color.surface.selected}"
+      }
+    }
   }
 }

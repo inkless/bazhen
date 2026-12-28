@@ -19,7 +19,7 @@ async function startThroughGateway(page: Page) {
   const dialog = page.getByRole("dialog", { name: "Start an agent" });
   await dialog.getByRole("textbox", { name: "Directory" }).fill(workDir());
   await dialog.getByRole("button", { name: "Start with" }).click();
-  await dialog.getByRole("button", { name: "gateway Claude Code" }).click();
+  await page.getByRole("option", { name: "gateway" }).click();
   return dialog;
 }
 
@@ -121,18 +121,19 @@ test("a launcher of another computer is asked for nothing before Connect, then s
       await page.getByRole("button", { name: "Start an agent" }).click();
       const dialog = page.getByRole("dialog", { name: "Start an agent" });
       await dialog.getByRole("button", { name: "Start with" }).click();
-      await dialog.getByRole("button", { name: "devbox remote opencode" }).click();
+      await page.getByRole("option", { name: "devbox remote" }).click();
       await expect(dialog).toContainText(`Connect runs cat ${found}.`);
       expect(asked).toEqual([]);
 
       await dialog.getByRole("button", { name: "Connect" }).click();
       const repository = dialog.getByRole("textbox", { name: "Repository on devbox" });
       await expect(repository).toHaveValue("/work/lark", { timeout: 30_000 });
-      const model = dialog.getByRole("combobox", { name: "Model" });
-      await expect(model.getByRole("option")).toHaveText(["Default", "maker/big"]);
-      await model.selectOption("maker/big");
-      const effort = dialog.getByRole("combobox", { name: "Effort" });
-      await expect(effort.getByRole("option")).toHaveText(["Default", "low", "high"]);
+      await dialog.getByRole("button", { name: /^Model:/ }).click();
+      await expect(page.getByRole("option")).toHaveText(["Default", "maker/big"]);
+      await page.getByRole("option", { name: "maker/big" }).click();
+      await dialog.getByRole("button", { name: /^Effort:/ }).click();
+      await expect(page.getByRole("option")).toHaveText(["Default", "low", "high"]);
+      await page.keyboard.press("Escape");
 
       await dialog.getByRole("tab", { name: "Existing session" }).click();
       const session = dialog.getByRole("button", { name: "Fix the login page" });

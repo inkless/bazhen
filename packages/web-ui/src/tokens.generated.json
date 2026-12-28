@@ -494,6 +494,24 @@
         "c": 0.01,
         "h": 119.6,
         "hex": "#dcded7"
+      },
+      "elevation-over-dialog-surface": {
+        "l": 1,
+        "c": 0,
+        "h": 0,
+        "hex": "#ffffff"
+      },
+      "elevation-over-dialog-border": {
+        "l": 0.897,
+        "c": 0.01,
+        "h": 119.6,
+        "hex": "#dcded7"
+      },
+      "elevation-over-dialog-focused": {
+        "l": 0.931,
+        "c": 0.008,
+        "h": 121.6,
+        "hex": "#e7e9e3"
       }
     },
     "dark": {
@@ -990,6 +1008,24 @@
         "c": 0.01,
         "h": 242,
         "hex": "#2c3135"
+      },
+      "elevation-over-dialog-surface": {
+        "l": 0.282,
+        "c": 0.01,
+        "h": 242.1,
+        "hex": "#252a2e"
+      },
+      "elevation-over-dialog-border": {
+        "l": 0.616,
+        "c": 0.008,
+        "h": 166.2,
+        "hex": "#818784"
+      },
+      "elevation-over-dialog-focused": {
+        "l": 0.375,
+        "c": 0.012,
+        "h": 250,
+        "hex": "#3c4247"
       }
     },
     "light-more-contrast": {
@@ -1486,6 +1522,24 @@
         "c": 0.009,
         "h": 248.4,
         "hex": "#74787d"
+      },
+      "elevation-over-dialog-surface": {
+        "l": 1,
+        "c": 0,
+        "h": 0,
+        "hex": "#ffffff"
+      },
+      "elevation-over-dialog-border": {
+        "l": 0.571,
+        "c": 0.009,
+        "h": 248.4,
+        "hex": "#74787d"
+      },
+      "elevation-over-dialog-focused": {
+        "l": 0.931,
+        "c": 0.008,
+        "h": 121.6,
+        "hex": "#e7e9e3"
       }
     },
     "dark-more-contrast": {
@@ -1982,6 +2036,24 @@
         "c": 0.008,
         "h": 166.2,
         "hex": "#818784"
+      },
+      "elevation-over-dialog-surface": {
+        "l": 0.282,
+        "c": 0.01,
+        "h": 242.1,
+        "hex": "#252a2e"
+      },
+      "elevation-over-dialog-border": {
+        "l": 0.616,
+        "c": 0.008,
+        "h": 166.2,
+        "hex": "#818784"
+      },
+      "elevation-over-dialog-focused": {
+        "l": 0.375,
+        "c": 0.012,
+        "h": 250,
+        "hex": "#3c4247"
       }
     },
     "gruvbox-light": {
@@ -2478,6 +2550,24 @@
         "c": 0.0507,
         "h": 85.12,
         "hex": "#d5c4a1"
+      },
+      "elevation-over-dialog-surface": {
+        "l": 0.9655,
+        "c": 0.0394,
+        "h": 100.86,
+        "hex": "#f9f5d7"
+      },
+      "elevation-over-dialog-border": {
+        "l": 0.8255,
+        "c": 0.0507,
+        "h": 85.12,
+        "hex": "#d5c4a1"
+      },
+      "elevation-over-dialog-focused": {
+        "l": 0.8941,
+        "c": 0.0566,
+        "h": 89.24,
+        "hex": "#ebdbb2"
       }
     },
     "gruvbox-dark": {
@@ -2974,6 +3064,24 @@
         "c": 0.0066,
         "h": 48.52,
         "hex": "#3c3836"
+      },
+      "elevation-over-dialog-surface": {
+        "l": 0.3058,
+        "c": 0.0023,
+        "h": 67.74,
+        "hex": "#302f2e"
+      },
+      "elevation-over-dialog-border": {
+        "l": 0.6192,
+        "c": 0.0286,
+        "h": 67.26,
+        "hex": "#928374"
+      },
+      "elevation-over-dialog-focused": {
+        "l": 0.3981,
+        "c": 0.0084,
+        "h": 53.26,
+        "hex": "#4b4643"
       }
     },
     "gruvbox-light-more-contrast": {
@@ -3470,6 +3578,24 @@
         "c": 0.0234,
         "h": 62.57,
         "hex": "#7c6f64"
+      },
+      "elevation-over-dialog-surface": {
+        "l": 0.9655,
+        "c": 0.0394,
+        "h": 100.86,
+        "hex": "#f9f5d7"
+      },
+      "elevation-over-dialog-border": {
+        "l": 0.5505,
+        "c": 0.0234,
+        "h": 62.57,
+        "hex": "#7c6f64"
+      },
+      "elevation-over-dialog-focused": {
+        "l": 0.8941,
+        "c": 0.0566,
+        "h": 89.24,
+        "hex": "#ebdbb2"
       }
     },
     "gruvbox-dark-more-contrast": {
@@ -3966,6 +4092,24 @@
         "c": 0.0286,
         "h": 67.26,
         "hex": "#928374"
+      },
+      "elevation-over-dialog-surface": {
+        "l": 0.3058,
+        "c": 0.0023,
+        "h": 67.74,
+        "hex": "#302f2e"
+      },
+      "elevation-over-dialog-border": {
+        "l": 0.6192,
+        "c": 0.0286,
+        "h": 67.26,
+        "hex": "#928374"
+      },
+      "elevation-over-dialog-focused": {
+        "l": 0.3981,
+        "c": 0.0084,
+        "h": 53.26,
+        "hex": "#4b4643"
       }
     },
     "everforest-light": {
@@ -4462,6 +4606,24 @@
         "c": 0.0244,
         "h": 109.49,
         "hex": "#cfd0be"
+      },
+      "elevation-over-dialog-surface": {
+        "l": 0.9877,
+        "c": 0.0135,
+        "h": 92.98,
+        "hex": "#fefbf1"
+      },
+      "elevation-over-dialog-border": {
+        "l": 0.8519,
+        "c": 0.0244,
+        "h": 109.49,
+        "hex": "#cfd0be"
+      },
+      "elevation-over-dialog-focused": {
+        "l": 0.9171,
+        "c": 0.0244,
+        "h": 96.59,
+        "hex": "#e8e4d2"
       }
     },
     "everforest-dark": {
@@ -4958,6 +5120,24 @@
         "c": 0.011,
         "h": 214.43,
         "hex": "#3e4648"
+      },
+      "elevation-over-dialog-surface": {
+        "l": 0.3499,
+        "c": 0.0119,
+        "h": 222.34,
+        "hex": "#343c3f"
+      },
+      "elevation-over-dialog-border": {
+        "l": 0.6467,
+        "c": 0.02,
+        "h": 155.58,
+        "hex": "#859289"
+      },
+      "elevation-over-dialog-focused": {
+        "l": 0.4379,
+        "c": 0.0114,
+        "h": 196.74,
+        "hex": "#4b5454"
       }
     },
     "everforest-light-more-contrast": {
@@ -5454,6 +5634,24 @@
         "c": 0.0296,
         "h": 143.49,
         "hex": "#768575"
+      },
+      "elevation-over-dialog-surface": {
+        "l": 0.9877,
+        "c": 0.0135,
+        "h": 92.98,
+        "hex": "#fefbf1"
+      },
+      "elevation-over-dialog-border": {
+        "l": 0.5997,
+        "c": 0.0296,
+        "h": 143.49,
+        "hex": "#768575"
+      },
+      "elevation-over-dialog-focused": {
+        "l": 0.9171,
+        "c": 0.0244,
+        "h": 96.59,
+        "hex": "#e8e4d2"
       }
     },
     "everforest-dark-more-contrast": {
@@ -5950,6 +6148,24 @@
         "c": 0.02,
         "h": 155.58,
         "hex": "#859289"
+      },
+      "elevation-over-dialog-surface": {
+        "l": 0.3499,
+        "c": 0.0119,
+        "h": 222.34,
+        "hex": "#343c3f"
+      },
+      "elevation-over-dialog-border": {
+        "l": 0.6467,
+        "c": 0.02,
+        "h": 155.58,
+        "hex": "#859289"
+      },
+      "elevation-over-dialog-focused": {
+        "l": 0.4379,
+        "c": 0.0114,
+        "h": 196.74,
+        "hex": "#4b5454"
       }
     },
     "solarized-light": {
@@ -6446,6 +6662,24 @@
         "c": 0.0153,
         "h": 119.15,
         "hex": "#cdd0c5"
+      },
+      "elevation-over-dialog-surface": {
+        "l": 0.9877,
+        "c": 0.0135,
+        "h": 92.98,
+        "hex": "#fefbf1"
+      },
+      "elevation-over-dialog-border": {
+        "l": 0.8522,
+        "c": 0.0153,
+        "h": 119.15,
+        "hex": "#cdd0c5"
+      },
+      "elevation-over-dialog-focused": {
+        "l": 0.9171,
+        "c": 0.0203,
+        "h": 97.54,
+        "hex": "#e7e4d5"
       }
     },
     "solarized-dark": {
@@ -6942,6 +7176,24 @@
         "c": 0.0443,
         "h": 213.6,
         "hex": "#1f444c"
+      },
+      "elevation-over-dialog-surface": {
+        "l": 0.3248,
+        "c": 0.0466,
+        "h": 215.29,
+        "hex": "#123a43"
+      },
+      "elevation-over-dialog-border": {
+        "l": 0.5912,
+        "c": 0.0293,
+        "h": 220.92,
+        "hex": "#6b828a"
+      },
+      "elevation-over-dialog-focused": {
+        "l": 0.4156,
+        "c": 0.0412,
+        "h": 212.18,
+        "hex": "#305259"
       }
     },
     "solarized-light-more-contrast": {
@@ -7438,6 +7690,24 @@
         "c": 0.0201,
         "h": 205.25,
         "hex": "#748587"
+      },
+      "elevation-over-dialog-surface": {
+        "l": 0.9877,
+        "c": 0.0135,
+        "h": 92.98,
+        "hex": "#fefbf1"
+      },
+      "elevation-over-dialog-border": {
+        "l": 0.6037,
+        "c": 0.0201,
+        "h": 205.25,
+        "hex": "#748587"
+      },
+      "elevation-over-dialog-focused": {
+        "l": 0.9171,
+        "c": 0.0203,
+        "h": 97.54,
+        "hex": "#e7e4d5"
       }
     },
     "solarized-dark-more-contrast": {
@@ -7934,6 +8204,24 @@
         "c": 0.0293,
         "h": 220.92,
         "hex": "#6b828a"
+      },
+      "elevation-over-dialog-surface": {
+        "l": 0.3248,
+        "c": 0.0466,
+        "h": 215.29,
+        "hex": "#123a43"
+      },
+      "elevation-over-dialog-border": {
+        "l": 0.5912,
+        "c": 0.0293,
+        "h": 220.92,
+        "hex": "#6b828a"
+      },
+      "elevation-over-dialog-focused": {
+        "l": 0.4156,
+        "c": 0.0412,
+        "h": 212.18,
+        "hex": "#305259"
       }
     },
     "catppuccin-light": {
@@ -8430,6 +8718,24 @@
         "c": 0.014,
         "h": 277.02,
         "hex": "#c7c9d3"
+      },
+      "elevation-over-dialog-surface": {
+        "l": 0.9789,
+        "c": 0.0029,
+        "h": 264.54,
+        "hex": "#f7f8fa"
+      },
+      "elevation-over-dialog-border": {
+        "l": 0.8373,
+        "c": 0.014,
+        "h": 277.02,
+        "hex": "#c7c9d3"
+      },
+      "elevation-over-dialog-focused": {
+        "l": 0.9031,
+        "c": 0.0088,
+        "h": 264.52,
+        "hex": "#dcdfe5"
       }
     },
     "catppuccin-dark": {
@@ -8926,6 +9232,24 @@
         "c": 0.0298,
         "h": 279.47,
         "hex": "#363849"
+      },
+      "elevation-over-dialog-surface": {
+        "l": 0.3037,
+        "c": 0.0306,
+        "h": 281.78,
+        "hex": "#2c2d3e"
+      },
+      "elevation-over-dialog-border": {
+        "l": 0.6176,
+        "c": 0.0367,
+        "h": 276,
+        "hex": "#7f849c"
+      },
+      "elevation-over-dialog-focused": {
+        "l": 0.4,
+        "c": 0.032,
+        "h": 280.13,
+        "hex": "#444659"
       }
     },
     "catppuccin-light-more-contrast": {
@@ -9422,6 +9746,24 @@
         "c": 0.0306,
         "h": 278.68,
         "hex": "#7a7d91"
+      },
+      "elevation-over-dialog-surface": {
+        "l": 0.9789,
+        "c": 0.0029,
+        "h": 264.54,
+        "hex": "#f7f8fa"
+      },
+      "elevation-over-dialog-border": {
+        "l": 0.5941,
+        "c": 0.0306,
+        "h": 278.68,
+        "hex": "#7a7d91"
+      },
+      "elevation-over-dialog-focused": {
+        "l": 0.9031,
+        "c": 0.0088,
+        "h": 264.52,
+        "hex": "#dcdfe5"
       }
     },
     "catppuccin-dark-more-contrast": {
@@ -9918,6 +10260,24 @@
         "c": 0.0367,
         "h": 276,
         "hex": "#7f849c"
+      },
+      "elevation-over-dialog-surface": {
+        "l": 0.3037,
+        "c": 0.0306,
+        "h": 281.78,
+        "hex": "#2c2d3e"
+      },
+      "elevation-over-dialog-border": {
+        "l": 0.6176,
+        "c": 0.0367,
+        "h": 276,
+        "hex": "#7f849c"
+      },
+      "elevation-over-dialog-focused": {
+        "l": 0.4,
+        "c": 0.032,
+        "h": 280.13,
+        "hex": "#444659"
       }
     },
     "rose-pine-light": {
@@ -10414,6 +10774,24 @@
         "c": 0.0068,
         "h": 340.42,
         "hex": "#d1cccf"
+      },
+      "elevation-over-dialog-surface": {
+        "l": 0.9855,
+        "c": 0.0057,
+        "h": 84.57,
+        "hex": "#fcfaf6"
+      },
+      "elevation-over-dialog-border": {
+        "l": 0.8501,
+        "c": 0.0068,
+        "h": 340.42,
+        "hex": "#d1cccf"
+      },
+      "elevation-over-dialog-focused": {
+        "l": 0.9139,
+        "c": 0.0071,
+        "h": 39.46,
+        "hex": "#e7e1df"
       }
     },
     "rose-pine-dark": {
@@ -10910,6 +11288,24 @@
         "c": 0.0299,
         "h": 290.02,
         "hex": "#343243"
+      },
+      "elevation-over-dialog-surface": {
+        "l": 0.2831,
+        "c": 0.0293,
+        "h": 293.03,
+        "hex": "#2a2737"
+      },
+      "elevation-over-dialog-border": {
+        "l": 0.5555,
+        "c": 0.0432,
+        "h": 291.48,
+        "hex": "#736f8b"
+      },
+      "elevation-over-dialog-focused": {
+        "l": 0.3849,
+        "c": 0.0321,
+        "h": 289.62,
+        "hex": "#434154"
       }
     },
     "rose-pine-light-more-contrast": {
@@ -11406,6 +11802,24 @@
         "c": 0.0458,
         "h": 291,
         "hex": "#797593"
+      },
+      "elevation-over-dialog-surface": {
+        "l": 0.9855,
+        "c": 0.0057,
+        "h": 84.57,
+        "hex": "#fcfaf6"
+      },
+      "elevation-over-dialog-border": {
+        "l": 0.5768,
+        "c": 0.0458,
+        "h": 291,
+        "hex": "#797593"
+      },
+      "elevation-over-dialog-focused": {
+        "l": 0.9139,
+        "c": 0.0071,
+        "h": 39.46,
+        "hex": "#e7e1df"
       }
     },
     "rose-pine-dark-more-contrast": {
@@ -11902,6 +12316,24 @@
         "c": 0.0432,
         "h": 291.48,
         "hex": "#736f8b"
+      },
+      "elevation-over-dialog-surface": {
+        "l": 0.2831,
+        "c": 0.0293,
+        "h": 293.03,
+        "hex": "#2a2737"
+      },
+      "elevation-over-dialog-border": {
+        "l": 0.5555,
+        "c": 0.0432,
+        "h": 291.48,
+        "hex": "#736f8b"
+      },
+      "elevation-over-dialog-focused": {
+        "l": 0.3849,
+        "c": 0.0321,
+        "h": 289.62,
+        "hex": "#434154"
       }
     },
     "tokyo-night-light": {
@@ -12398,6 +12830,24 @@
         "c": 0.0269,
         "h": 278.63,
         "hex": "#b9bccf"
+      },
+      "elevation-over-dialog-surface": {
+        "l": 0.956,
+        "c": 0.004,
+        "h": 286.32,
+        "hex": "#f0f0f3"
+      },
+      "elevation-over-dialog-border": {
+        "l": 0.7988,
+        "c": 0.0269,
+        "h": 278.63,
+        "hex": "#b9bccf"
+      },
+      "elevation-over-dialog-focused": {
+        "l": 0.8596,
+        "c": 0.0167,
+        "h": 278.47,
+        "hex": "#ced0dc"
       }
     },
     "tokyo-night-dark": {
@@ -12894,6 +13344,24 @@
         "c": 0.032,
         "h": 277.16,
         "hex": "#323547"
+      },
+      "elevation-over-dialog-surface": {
+        "l": 0.2938,
+        "c": 0.0274,
+        "h": 278.65,
+        "hex": "#292b3a"
+      },
+      "elevation-over-dialog-border": {
+        "l": 0.589,
+        "c": 0.0618,
+        "h": 276.63,
+        "hex": "#737aa2"
+      },
+      "elevation-over-dialog-focused": {
+        "l": 0.3902,
+        "c": 0.0409,
+        "h": 278.79,
+        "hex": "#40435b"
       }
     },
     "tokyo-night-light-more-contrast": {
@@ -13390,6 +13858,24 @@
         "c": 0.0661,
         "h": 275.71,
         "hex": "#68709a"
+      },
+      "elevation-over-dialog-surface": {
+        "l": 0.956,
+        "c": 0.004,
+        "h": 286.32,
+        "hex": "#f0f0f3"
+      },
+      "elevation-over-dialog-border": {
+        "l": 0.5551,
+        "c": 0.0661,
+        "h": 275.71,
+        "hex": "#68709a"
+      },
+      "elevation-over-dialog-focused": {
+        "l": 0.8596,
+        "c": 0.0167,
+        "h": 278.47,
+        "hex": "#ced0dc"
       }
     },
     "tokyo-night-dark-more-contrast": {
@@ -13886,6 +14372,24 @@
         "c": 0.0618,
         "h": 276.63,
         "hex": "#737aa2"
+      },
+      "elevation-over-dialog-surface": {
+        "l": 0.2938,
+        "c": 0.0274,
+        "h": 278.65,
+        "hex": "#292b3a"
+      },
+      "elevation-over-dialog-border": {
+        "l": 0.589,
+        "c": 0.0618,
+        "h": 276.63,
+        "hex": "#737aa2"
+      },
+      "elevation-over-dialog-focused": {
+        "l": 0.3902,
+        "c": 0.0409,
+        "h": 278.79,
+        "hex": "#40435b"
       }
     }
   }

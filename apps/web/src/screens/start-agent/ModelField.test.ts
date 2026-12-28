@@ -5,6 +5,7 @@ import { type Root, createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import type { OfferedModels } from "../../subjects/models.ts";
 import { listedLauncher } from "../agent/agent.fixture.ts";
+import { choiceWords, openSelect, saidUnder, selectButton } from "../select.fixture.ts";
 import { ModelField } from "./ModelField.tsx";
 import { CLAUDE_CODE, type StartWith, startsWith } from "./start-with.ts";
 
@@ -20,7 +21,7 @@ const OPUS = { id: "opus", name: "Opus", description: "For complex work" };
 const SONNET = { id: "sonnet", name: "Sonnet", description: null };
 
 /** Draws the field with `model` chosen, over the harness's answer `found`. */
-function draw(
+async function draw(
   model: HarnessModel | null,
   found: OfferedModels,
   isContinued = false,
@@ -38,10 +39,11 @@ function draw(
     onModel: () => undefined,
   });
   act(() => root.render(field));
-  const select = document.querySelector("select");
-  const offered = [...document.querySelectorAll("option")].map((option) => option.textContent);
-  const says = document.getElementById(select?.getAttribute("aria-describedby") ?? "")?.textContent;
-  const chosen = select?.selectedOptions[0]?.textContent;
+  const says = saidUnder("Model");
+  const chosen = selectButton("Model")?.textContent.replace("Model: ", "");
+  await openSelect("Model");
+  const offered = choiceWords().map(([name]) => name);
+  act(() => root.render(null));
   document.body.replaceChildren();
   return { offered, chosen, says, asked };
 }
@@ -61,8 +63,8 @@ const through = (models: string[], isContinued = false, own: Partial<ListedLaunc
 };
 
 describe("ModelField", () => {
-  it("offers the harness's models after Default, which it says the settings pick", () => {
-    expect(draw(null, listing(OPUS, SONNET))).toEqual({
+  it("offers the harness's models after Default, which it says the settings pick", async () => {
+    expect(await draw(null, listing(OPUS, SONNET))).toEqual({
       offered: ["Default", "Opus", "Sonnet"],
       chosen: "Default",
       says: BY_DEFAULT,
@@ -70,47 +72,59 @@ describe("ModelField", () => {
     });
   });
 
-  it("names the model and effort config.toml gives a launcher as Default, but not for a past conversation", () => {
+  it("names the model and effort config.toml gives a launcher as Default, but not for a past conversation", async () => {
     const own = { model: "big", effort: "high" };
-    expect(
-      [through([], false, own), through([], false, { effort: "high" }), through([], true, own)].map(
-        ({ says }) => says,
-      ),
-    ).toEqual([
+    expect([
+      (await through([], false, own)).says,
+      (await through([], false, { effort: "high" })).says,
+      (await through([], true, own)).says,
+    ]).toEqual([
       "Default is big at high effort, as config.toml says for claude-gateway.",
       "Default is the model that claude-gateway picks at high effort, as config.toml says for claude-gateway.",
       "Default leaves the model to claude-gateway, which may keep the conversation's own.",
     ]);
   });
 
-  it("speaks of a launcher's effort under Default alone, as another model goes without it", () => {
+  it("speaks of a launcher's effort under Default alone, as another model goes without it", async () => {
     const launchers = [listedLauncher({ models: ["big", "small"], model: "big", effort: "high" })];
     const [startWith] = startsWith({ status: "ready", launchers, problem: null }).slice(-1);
     const small = { id: "small", name: "small", description: null };
-    expect([null, small].map((model) => draw(model, listing(), false, startWith).says)).toEqual([
-      "Default is big at high effort, as config.toml says for claude-gateway.",
-      "",
-    ]);
+    expect([
+      (await draw(null, listing(), false, startWith)).says,
+      (await draw(small, listing(), false, startWith)).says,
+    ]).toEqual(["Default is big at high effort, as config.toml says for claude-gateway.", ""]);
   });
 
-  it("offers a launcher's own models, asking no harness, and leaves Default to the launcher", () => {
+  it("offers a launcher's own models, asking no harness, and leaves Default to the launcher", async () => {
     const byDefault = "Default is the model that claude-gateway picks.";
-    expect([through(["big", "small"]), through([]), through([], true).says]).toEqual([
+    expect([
+      await through(["big", "small"]),
+      await through([]),
+      (await through([], true)).says,
+    ]).toEqual([
       { offered: ["Default", "big", "small"], chosen: "Default", says: byDefault, asked: [] },
       { offered: ["Default"], chosen: "Default", says: byDefault, asked: [] },
       "Default leaves the model to claude-gateway, which may keep the conversation's own.",
     ]);
   });
 
-  it("says that Default may keep the model of a conversation gone on from", () => {
-    expect(draw(null, listing(OPUS), true).says).toBe(
+  it("says that Default may keep the model of a conversation gone on from", async () => {
+    expect((await draw(null, listing(OPUS), true)).says).toBe(
       "Default leaves the model to Claude Code, which may keep the conversation's own.",
     );
   });
 
-  it("says that the list is being read, or why it can't be, whatever is chosen", () => {
+  it("says that the list is being read, or why it can't be, whatever is chosen", async () => {
     const reading: OfferedModels = { status: "reading" };
-    const all = [draw(null, reading), draw(OPUS, reading), draw(null, failed), draw(OPUS, failed)];
+    const all = [];
+    for (const [model, found] of [
+      [null, reading],
+      [OPUS, reading],
+      [null, failed],
+      [OPUS, failed],
+    ] as const) {
+      all.push(await draw(model, found));
+    }
     expect(all.map(({ says }) => says)).toEqual([
       `${BY_DEFAULT} Asking Claude Code for its models…`,
       "For complex work. Asking Claude Code for its models…",
@@ -119,8 +133,8 @@ describe("ModelField", () => {
     ]);
   });
 
-  it("shows the model chosen even when the list no longer has it, and says so", () => {
-    expect(draw(OPUS, listing(SONNET))).toEqual(
+  it("shows the model chosen even when the list no longer has it, and says so", async () => {
+    expect(await draw(OPUS, listing(SONNET))).toEqual(
       expect.objectContaining({
         offered: ["Default", "Opus", "Sonnet"],
         chosen: "Opus",
@@ -129,9 +143,9 @@ describe("ModelField", () => {
     );
   });
 
-  it("tells models of one name apart by their ids", () => {
+  it("tells models of one name apart by their ids", async () => {
     const other = { ...OPUS, id: "opus-1m" };
-    expect(draw(other, listing(OPUS, other, SONNET))).toEqual(
+    expect(await draw(other, listing(OPUS, other, SONNET))).toEqual(
       expect.objectContaining({
         offered: ["Default", "Opus (opus)", "Opus (opus-1m)", "Sonnet"],
         chosen: "Opus (opus-1m)",
@@ -139,12 +153,12 @@ describe("ModelField", () => {
     );
   });
 
-  it("adds no stop to a description that ends in an ellipsis", () => {
+  it("adds no stop to a description that ends in an ellipsis", async () => {
     const more = { ...OPUS, description: "For complex work…" };
-    expect(draw(more, listing(more)).says).toBe("For complex work…");
+    expect((await draw(more, listing(more))).says).toBe("For complex work…");
   });
 
-  it("says when no models were offered", () => {
-    expect(draw(null, listing()).says).toBe(`${BY_DEFAULT} Claude Code offered no models.`);
+  it("says when no models were offered", async () => {
+    expect((await draw(null, listing())).says).toBe(`${BY_DEFAULT} Claude Code offered no models.`);
   });
 });

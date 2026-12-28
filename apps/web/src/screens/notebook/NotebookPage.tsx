@@ -1,6 +1,7 @@
 import { Button } from "@bazhen/web-ui/Button.tsx";
 import { EmptyState } from "@bazhen/web-ui/EmptyState.tsx";
 import { SegmentedControl } from "@bazhen/web-ui/SegmentedControl.tsx";
+import { Select } from "@bazhen/web-ui/Select.tsx";
 import {
   type ReactNode,
   type RefObject,
@@ -17,7 +18,6 @@ import type { OpenedLast as OpenedLastPages } from "../../subjects/notebook-open
 import type { Shows } from "../../subjects/notebook-view.ts";
 import type { Paged } from "../../subjects/paged.ts";
 import type { Written } from "../../subjects/written.ts";
-import { Choice } from "../list/Choice.tsx";
 import { ListEnd } from "../list/ListEnd.tsx";
 import { ListPage } from "../list/ListPage.tsx";
 import { ProjectSwitch } from "../list/ProjectSwitch.tsx";
@@ -157,17 +157,17 @@ export function NotebookPage({
           />
           {size !== "compact" && !isWaiting && change}
           <div className="list-page-choices">
-            <Choice
+            <Select
               label="Kind"
-              options={KINDS}
+              choices={KINDS}
               selected={kind}
-              onSelect={(to) => narrow({ kind: to })}
+              onSelect={({ id }) => narrow({ kind: id })}
             />
-            <Choice
+            <Select
               label="Time"
-              options={WHENS}
+              choices={WHENS}
               selected={when}
-              onSelect={(to) => narrow({ when: to })}
+              onSelect={({ id }) => narrow({ when: id })}
             />
           </div>
         </>
