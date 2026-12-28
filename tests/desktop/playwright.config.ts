@@ -15,7 +15,8 @@ export default defineConfig<DesktopOptions>({
   // The two ways a Linux desktop shows a window; the app picks by the session it is started in.
   projects: [
     { name: "x11", use: { session: "x11" } },
-    { name: "wayland", use: { session: "wayland" } },
+    // Its desktop has no keyboard, so no window there ever has the keys.
+    { name: "wayland", use: { session: "wayland" }, grepInvert: /@keyboard/ },
   ],
   webServer: [
     {

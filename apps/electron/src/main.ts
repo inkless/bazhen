@@ -1,5 +1,5 @@
 import { tmpdir, userInfo } from "node:os";
-import { type BrowserWindow, Menu, app } from "electron";
+import { type BaseWindow, Menu, app } from "electron";
 import { APP_ID } from "./app-id.ts";
 import { manners } from "./platform.ts";
 import { socketPath } from "./socket.ts";
@@ -11,7 +11,7 @@ const DESKTOP_NAME = `${APP_ID}.desktop`;
 const { menu, hidesOnClose, spellcheck } = manners(process.platform);
 
 /** Has closing `window` hide it, until the app quits. */
-function hideOnClose(window: BrowserWindow): void {
+function hideOnClose(window: BaseWindow): void {
   let quits = false;
   app.on("before-quit", () => {
     quits = true;
