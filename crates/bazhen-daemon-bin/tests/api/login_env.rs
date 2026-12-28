@@ -83,9 +83,13 @@ fn has_nothing_of_the_app(daemon: &Daemon, helper: &Path) -> Res<()> {
     wait_until("the shell's terminal", || daemon.terminal_open(&shell))?;
     let agent = lines(daemon.agent_env(&agent)?);
     let shell = lines(daemon.terminal_env(&shell)?);
-    let persons = format!("XDG_DATA_DIRS={DATA_DIRS}");
+    // Beside what this computer's own login files add to it.
+    let persons = |line: &String| {
+        line.strip_prefix("XDG_DATA_DIRS=")
+            .is_some_and(|dirs| dirs.split(':').any(|dir| dir == DATA_DIRS))
+    };
     for (what, env) in [("agent", &agent), ("shell", &shell)] {
-        assert!(env.contains(&persons), "{what}: {env:?}");
+        assert!(env.iter().any(persons), "{what}: {env:?}");
     }
     let written = std::fs::read_to_string(helper)?;
     assert!(written.contains("PATH="), "no helper ran: {written}");
@@ -171,6 +175,27 @@ struct Terminal {
 }
 
 impl Terminal {
+    /// On `daemon`'s folder, with no Bazhen started yet.
+    fn on(daemon: &Daemon) -> Res<Self> {
+        let run = daemon.home.join("rt");
+        std::fs::create_dir(&run)?;
+        Ok(Self {
+            cli: daemon.cli.clone(),
+            home: daemon.home.clone(),
+            path: daemon.path()?.to_owned(),
+            run: run.display().to_string(),
+        })
+    }
+
+    /// Has the login files keep Bazhen's data under `data`, and say no more.
+    fn keeps_data_in(&self, data: &str) -> Res<()> {
+        let line = format!("export XDG_DATA_HOME='{data}'\n");
+        for file in [".profile", ".zprofile"] {
+            std::fs::write(self.home.join(file), &line)?;
+        }
+        Ok(())
+    }
+
     fn runs(&self, port: u16, args: &[&str]) -> Res<Ran> {
         let mut command = Command::new("/bin/sh");
         command
@@ -199,21 +224,10 @@ fn keeps_one_store_with_a_terminal_where_an_rc_file_moves_the_data_folder() -> R
     let mut daemon = Daemon::by_cli("")?;
     let home = daemon.home.clone();
     let at = |name: &str| home.join(name).display().to_string();
-    let (moved, elsewhere, run) = (at("moved"), at("elsewhere"), at("rt"));
-    std::fs::create_dir(&run)?;
-    let names = |data: &str| {
-        [".profile", ".zprofile"].into_iter().try_for_each(|file| {
-            let line = format!("export XDG_DATA_HOME='{data}'\n");
-            std::fs::write(home.join(file), line)
-        })
-    };
-    let terminal = Terminal {
-        cli: daemon.cli.clone(),
-        home: home.clone(),
-        path: daemon.path()?.to_owned(),
-        run: run.clone(),
-    };
-    names(&moved)?;
+    let (moved, elsewhere) = (at("moved"), at("elsewhere"));
+    let terminal = Terminal::on(&daemon)?;
+    let run = terminal.run.clone();
+    terminal.keeps_data_in(&moved)?;
     let first = told(&daemon.app_start(&[("XDG_RUNTIME_DIR", &run)])?)?;
     assert_eq!(first.data_folder, Some(format!("{moved}/bazhen")));
     assert_eq!(first.socket, format!("{run}/bazhen/bazhen.sock"));
@@ -222,7 +236,7 @@ fn keeps_one_store_with_a_terminal_where_an_rc_file_moves_the_data_folder() -> R
     assert_eq!(made.code, Some(0), "{made:?}");
 
     // Another folder, on the same socket: it is the Bazhen that runs, and no second one.
-    names(&elsewhere)?;
+    terminal.keeps_data_in(&elsewhere)?;
     let again = told(&daemon.app_start(&[("XDG_RUNTIME_DIR", &run)])?)?;
     assert_eq!(
         (again.already, again.data_folder, again.socket),
@@ -230,7 +244,7 @@ fn keeps_one_store_with_a_terminal_where_an_rc_file_moves_the_data_folder() -> R
     );
     assert!(!Path::new(&elsewhere).exists());
 
-    names(&moved)?;
+    terminal.keeps_data_in(&moved)?;
     for verb in ["stop", "start"] {
         let ran = terminal.runs(daemon.port, &[verb])?;
         assert_eq!(ran.code, Some(0), "{ran:?}");
@@ -239,6 +253,41 @@ fn keeps_one_store_with_a_terminal_where_an_rc_file_moves_the_data_folder() -> R
     assert!(listed.stdout.contains("Kept"), "{listed:?}");
     assert!(!home.join(".local/share/bazhen").exists());
     Ok(())
+}
+
+/// Starts Bazhen with `program`, typed in a terminal by someone whose login shell is `shell`, and
+/// fails where it isn't on the data folder that shell's files name.
+fn starts_in_a_terminal(program: impl Fn(&Daemon) -> PathBuf, shell: &str) -> Res<()> {
+    let mut daemon = Daemon::by_cli("")?;
+    let moved = daemon.home.join("moved").display().to_string();
+    let terminal = Terminal::on(&daemon)?;
+    terminal.keeps_data_in(&moved)?;
+    let env = [("XDG_RUNTIME_DIR", terminal.run.as_str()), ("SHELL", shell)];
+    let ran = daemon.app_start_in_terminal(&program(&daemon), &env)?;
+    let told = told(&ran)?;
+    assert_eq!(
+        (told.shell.as_str(), told.failed, told.data_folder),
+        (shell, None, Some(format!("{moved}/bazhen"))),
+        "{}",
+        ran.stderr
+    );
+    Ok(())
+}
+
+/// A shell with job control stops itself where it finds itself in a terminal's background.
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn asks_the_login_shell_away_from_the_terminal_it_is_typed_in() -> Res<()> {
+    bazhen_test_signal::require_sandbox()?;
+    starts_in_a_terminal(|daemon| daemon.cli.clone(), "/bin/bash")
+}
+
+/// The daemon's program then leads the terminal's session, so it can't leave that itself.
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn asks_the_login_shell_away_from_a_terminal_whose_session_it_leads() -> Res<()> {
+    bazhen_test_signal::require_sandbox()?;
+    starts_in_a_terminal(|daemon| daemon.binary.clone(), "/bin/sh")
 }
 
 #[test]

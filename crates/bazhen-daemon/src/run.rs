@@ -4,7 +4,7 @@
 use std::ffi::{OsStr, OsString};
 use std::io::Write;
 use std::path::Path;
-use std::process::ExitCode;
+use std::process::{Command, ExitCode, ExitStatus};
 
 use bazhen_client::paths::Inputs;
 use bazhen_host_guard::Kept;
@@ -17,7 +17,7 @@ use crate::env::{Env, Here, on_login};
 use crate::layer::Layer;
 use crate::private_dir::ensure_private_dir;
 use crate::serve::{Startup, serve};
-use crate::session::leads_own_session;
+use crate::session::{in_own_session, leads_own_session, left_terminal};
 
 const USAGE: &str = "usage: bazhen-daemon [start [--login-env] | check]";
 /// Has `start` look for the home by what the login shell says, for the desktop app.
@@ -163,6 +163,13 @@ fn start_on_login(uid: u32, err: &mut dyn Write) -> Result<ExitCode, String> {
     let _: Kept = bazhen_host_guard::keep_exited_children()
         .map_err(|e| format!("bazhen can't keep its exited children: {e}"))?;
     let printer = std::env::current_exe().map_err(|e| format!("bazhen can't find itself: {e}"))?;
+    if !left_terminal() {
+        let mut again = Command::new(&printer);
+        return in_own_session(again.args(["start", LOGIN_ENV_ARG]))
+            .status()
+            .map(exits_as)
+            .map_err(|e| format!("bazhen can't run itself away from the terminal: {e}"));
+    }
     let found = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -178,6 +185,12 @@ fn start_on_login(uid: u32, err: &mut dyn Write) -> Result<ExitCode, String> {
         data_folder: &settings.paths.data,
     };
     Ok(start(&settings, uid, &found.env, Some(app), err))
+}
+
+/// As `status` says, or a failure where a signal ended it.
+fn exits_as(status: ExitStatus) -> ExitCode {
+    let code = status.code().and_then(|code| u8::try_from(code).ok());
+    code.map_or(ExitCode::FAILURE, ExitCode::from)
 }
 
 fn start(

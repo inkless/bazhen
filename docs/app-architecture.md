@@ -371,9 +371,10 @@ directories, `XDG_RUNTIME_DIR`, macOS's `TMPDIR`). So the app starts Bazhen with
   that starts afterwards starts from there.
 - The daemon's program asks the login shell (`crates/bazhen-daemon/src/env/login.rs`), and takes from
   its answer where Bazhen's home is and the daemon's own `BAZHEN_*` settings. A value that isn't a
-  full path is refused, as in a terminal. The shell runs in a process group of its own, for 10 s at
-  most; then the group is ended through `bazhen-host-guard`, the one chokepoint allowed to signal it
-  (`standards/signals.toml`).
+  full path is refused, as in a terminal. The start leaves its terminal first, if it has one: a
+  shell with job control would stop itself there. The shell runs in a process group of its own, for
+  10 s at most; then the group is ended through `bazhen-host-guard`, the one chokepoint allowed to
+  signal it (`standards/signals.toml`).
 - A shell that gives no answer doesn't keep Bazhen from starting. It starts on the environment the
   app has, and the daemon doesn't wait for the shell again. If the shell's files name another home,
   that is a second one, so the warning names the data folder in use and says so.

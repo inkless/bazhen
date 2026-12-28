@@ -278,7 +278,8 @@ impl Failed {
 }
 
 /// The environment `shell` has as a login shell over `env`, once its rc files have run, by having
-/// it run `printer`. The shell is given no input and no terminal, and `limit` to end in.
+/// it run `printer`. The shell is given no input, and `limit` to end in. The caller has no
+/// terminal: a shell with job control would stop itself in that one's background.
 pub(crate) async fn ask(
     shell: &str,
     env: &Env,

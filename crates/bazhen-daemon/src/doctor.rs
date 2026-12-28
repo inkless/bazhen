@@ -72,7 +72,8 @@ pub(crate) struct Current {
     live: Live,
     /// What Bazhen was started in, which the login shell is asked over again.
     starter: Starter,
-    /// Held while it is, so the answer that counts is to the question asked last.
+    /// Held while a login shell is asked, over that or for a refresh, so the answer that counts is to
+    /// the question asked last.
     asking: tokio::sync::Mutex<()>,
     shown: StdMutex<Shown>,
 }
@@ -157,7 +158,6 @@ impl Current {
     /// The same for the person, who has Bazhen look again from where it was started. One at a time:
     /// they may have changed an rc file since the one before.
     async fn ask_again(&self, terminals: &dyn Terminals) -> Result<Refresh, String> {
-        let _turn = self.asking.lock().await;
         self.replaced(&self.starter, terminals).await
     }
 
@@ -166,6 +166,7 @@ impl Current {
         Starter { env, whence }: &Starter,
         terminals: &dyn Terminals,
     ) -> Result<Refresh, String> {
+        let _turn = self.asking.lock().await;
         let Answered { shell, base, env } = self.asks.ask(env, *whence, &self.rules).await;
         match env {
             Ok(refreshed) => Ok(self.replace(shell, &base, refreshed, terminals)),
