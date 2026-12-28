@@ -27,7 +27,8 @@ In scope:
   stands where an agent can read it, or that counts after the device was removed.
 - The desktop app's window onto another computer: that computer's page, or what `ssh` prints, reaching
   this computer's Bazhen, another computer's, the app itself or an address that isn't its own, or
-  getting what the person types while it isn't shown. Looking up a name isn't reaching it.
+  getting what the person types while it isn't shown, or once it came up by itself. Looking up a
+  name isn't reaching it.
 - The web client, including escape sequences from a terminal reaching the page.
 - The Rust binaries: the `bazhen` CLI, the hook, the holder and the peer.
 - Anything that makes Bazhen signal, write to or end a process it didn't start.

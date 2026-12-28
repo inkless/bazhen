@@ -101,6 +101,18 @@ computers, this one first, and `+` for the next. A click switches; each page sta
 One that can't be reached is dimmed, and its page says why, in `ssh`'s own words. Point at one to see
 what you type after `ssh` for it; where two names look alike, that stands under them too.
 
+Ctrl+Alt+1 to 9 go to the computer at that place, on a Mac ⌘⌥1 to 9. To change the order, drag one
+up or down, or right-click it for Move up and Move down. This computer stays the first. Moving and
+removing take a mouse for now.
+
+A red number counts what needs you on that computer, and the app's icon counts all of it. One that
+can't be reached has no number.
+
+Click a notification, and the app shows the computer it came from. The app can't tell such a click
+from a page that comes up by itself, so another computer's page doesn't get what you type until you
+click in it or in the strip, or press its key. Leave it within 10 seconds, and it can't come up
+again for a minute.
+
 To remove one, right-click it in the strip. The app forgets it, with all its page kept here, and
 takes itself off the list of devices there if that computer is reached just then. If it isn't, remove
 the app there too, in Settings under Devices.

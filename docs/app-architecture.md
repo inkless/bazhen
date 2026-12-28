@@ -295,6 +295,13 @@ and no message from the page:
   Main adds a sandbox policy to its page's headers (`page-rules.ts`), gives the keyboard only to the
   page shown, never from another program unless the person asked, and takes its title and colour ten
   times a second at most.
+- Main reads how many things need the person from the start of each page's title, 999 at most. The
+  strip shows each number, and the badge their sum, without those of a computer that can't be
+  reached. Of a click on a notification main sees only that the page goes to `/needs-you`, other
+  than from `/`, where each page begins. It then shows that computer, but the keyboard stays with
+  the strip until the person presses in either or uses the place's key, as a page can go there by
+  itself. One left within 10 seconds of that can't come up again for a minute (`pushes.ts`). Main
+  takes Ctrl+Alt+1 to 9, or ⌘⌥1 to 9, before any page gets them (`places.ts`).
 - The strip that switches between them, the form that adds one and the notices are pages of main's
   own, with no script and nothing to load. What a person presses there is a link of the scheme
   `bazhen-app:`, which main follows and lets no page go to. This computer's page may ask by one for the

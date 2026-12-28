@@ -15,10 +15,13 @@ import { type Kept, NAME_MAX, computersIn } from "./computers.ts";
 import type { Home } from "./find.ts";
 import { groundIn } from "./ground.ts";
 import { LOOK } from "./look.ts";
+import { dragging, movedTo } from "./dragging.ts";
 import { type Other, openOther } from "./other.ts";
 import { askedBy } from "./own-page.ts";
 import { type OwnView, ownView } from "./own-view.ts";
 import { openHome } from "./page.ts";
+import { keyOf, placeOf } from "./places.ts";
+import { type Pushes, pushes } from "./pushes.ts";
 import { greetingOf } from "./remote/line.ts";
 import { shownLine } from "./remote/lines.ts";
 import { isDestination } from "./remote/ssh.ts";
@@ -29,6 +32,7 @@ import { countIn } from "./title.ts";
 /** What this computer goes by in the strip's links. */
 const HOME = "home";
 const TITLE_MAX = 200;
+const MAC = process.platform === "darwin";
 const HEX = /^#[0-9a-f]{6}$/i;
 
 /** Brings `window` up from wherever it is: hidden, minimised or behind others. */
@@ -48,6 +52,9 @@ interface Seat {
   isAway: boolean;
   title: string;
   ground: string | null;
+  /** How many things need the person there, as its page last said. */
+  count: number;
+  readonly pushes: Pushes;
   isGone: boolean;
 }
 
@@ -77,8 +84,11 @@ export function openWindow(socket: string, uid: number, spellcheck: boolean): Ba
   let home: Home | null = null;
   let homeTitle = "Bazhen";
   let homeGround = ground.opening(scheme());
+  let homeCount = 0;
   /** Whose page is shown. */
   let shown = HOME;
+  /** Whether the page shown came up by itself, and hasn't the keyboard until the person gives it. */
+  let isPushed = false;
   /** Where adding a computer stands; null while no one is adding one. */
   let adding: Adding | null = null;
   let tried = 0;
@@ -95,7 +105,8 @@ export function openWindow(socket: string, uid: number, spellcheck: boolean): Ba
       },
       titled(title) {
         homeTitle = title;
-        app.setBadgeCount(countIn(title));
+        homeCount = countIn(title);
+        recount();
         retitle();
       },
       came: () => came(HOME),
@@ -104,6 +115,7 @@ export function openWindow(socket: string, uid: number, spellcheck: boolean): Ba
         paint();
       },
       notified() {
+        if (shown !== HOME || adding !== null) show(HOME);
         if (!window.isFocused()) raise(window);
       },
       asked({ what }) {
@@ -153,28 +165,43 @@ export function openWindow(socket: string, uid: number, spellcheck: boolean): Ba
     window.setTitle(shownLine(seats.get(shown)?.title ?? homeTitle, TITLE_MAX));
   };
   const draw = () => {
+    const tiles = [
+      { id: HOME, name: homeName(), destination: null, isAway: false, count: homeCount },
+      ...[...seats].map(([id, seat]) => ({
+        id,
+        name: seat.kept.name,
+        destination: seat.kept.destination,
+        isAway: seat.isAway,
+        count: countOf(seat),
+      })),
+    ];
     strip?.put(
-      stripBody([
-        {
-          id: HOME,
-          name: homeName(),
-          destination: null,
-          isShown: shown === HOME && adding === null,
-          isAway: false,
-        },
-        ...[...seats].map(([id, { kept, isAway }]) => ({
-          id,
-          name: kept.name,
-          destination: kept.destination,
-          isShown: shown === id && adding === null,
-          isAway,
+      stripBody(
+        tiles.map((one, at) => ({
+          ...one,
+          isShown: shown === one.id && adding === null,
+          key: keyOf(at + 1, MAC),
         })),
-      ]),
+      ),
     );
+  };
+  /** An old count would mislead, so one that can't be reached has none. */
+  const countOf = ({ isAway, count }: Seat) => (isAway ? 0 : count);
+  /** The icon counts what needs the person on all of them. */
+  const recount = () => {
+    let sum = homeCount;
+    for (const seat of seats.values()) sum += countOf(seat);
+    app.setBadgeCount(sum);
+    draw();
   };
   /** Gives the keyboard to the page in sight, which also takes it from any other program. */
   const aim = () => {
-    if (adding === null) seen()?.webContents.focus();
+    if (adding !== null) return;
+    if (!isPushed) seen()?.webContents.focus();
+    else if (strip !== null) {
+      strip.view.webContents.focus();
+      strip.blur();
+    }
   };
   /**
    * The page of `id` came by itself. If it is the one in sight it gets the keyboard, while the
@@ -196,14 +223,44 @@ export function openWindow(socket: string, uid: number, spellcheck: boolean): Ba
     paint();
     retitle();
   };
-  /** Shows the page of `id` as the person asked, with the keyboard in it. */
-  const show = (id: string) => {
-    if (id !== HOME && !seats.has(id)) return;
+  const turnTo = (id: string) => {
+    if (id !== shown) left();
     shown = id;
     adding = null;
     tried += 1;
     settle();
+  };
+  /** The person has the page shown no longer before them. */
+  const left = () => seats.get(shown)?.pushes.left();
+  /** Shows the page of `id` as the person asked, with the keyboard in it. */
+  const show = (id: string) => {
+    if (id !== HOME && !seats.has(id)) return;
+    isPushed = false;
+    turnTo(id);
     aim();
+  };
+  /**
+   * The page of `id` went where a click on its notification takes it, and comes up. It may have done
+   * so by itself, so it doesn't get what the person types until they press something in it.
+   */
+  const push = (id: string) => {
+    if (shown === id && adding === null && window.isFocused()) return;
+    if (seats.get(id)?.pushes.take() !== true) return;
+    isPushed = true;
+    turnTo(id);
+    raise(window);
+    aim();
+  };
+  /** Takes the keys of the strip's places in `view`, before what is in it gets them. */
+  const takeKeys = ({ webContents }: WebContentsView) => {
+    webContents.on("before-input-event", (event, press) => {
+      const place = placeOf(press, MAC);
+      if (place === null || seats.size === 0) return;
+      const id = [HOME, ...seats.keys()][place - 1];
+      if (id === undefined) return;
+      event.preventDefault();
+      if (!press.isAutoRepeat) show(id);
+    });
   };
 
   const forget = (id: string) => {
@@ -212,6 +269,7 @@ export function openWindow(socket: string, uid: number, spellcheck: boolean): Ba
     seat.isGone = true;
     seats.delete(id);
     computers.forget(id);
+    recount();
     if (seat.other !== null) {
       contentView.removeChildView(seat.other.view());
       void seat.other.forget();
@@ -221,7 +279,12 @@ export function openWindow(socket: string, uid: number, spellcheck: boolean): Ba
   };
   /** Puts the page of `id` in the window, in sight if that is the one shown. */
   const place = (id: string, other: Other) => {
-    contentView.addChildView(other.view());
+    const view = other.view();
+    contentView.addChildView(view);
+    takeKeys(view);
+    view.webContents.on("input-event", (_event, { type }) => {
+      if (shown === id && (type === "mouseDown" || type === "gestureTap")) isPushed = false;
+    });
     settle();
     came(id);
   };
@@ -233,6 +296,8 @@ export function openWindow(socket: string, uid: number, spellcheck: boolean): Ba
       isAway: false,
       title: kept.name,
       ground: null,
+      count: 0,
+      pushes: pushes(() => performance.now()),
       isGone: false,
     };
     seats.set(id, made);
@@ -250,11 +315,14 @@ export function openWindow(socket: string, uid: number, spellcheck: boolean): Ba
         stands({ kind }) {
           // One that is only being called again isn't back yet.
           if (kind !== "connecting") made.isAway = kind !== "up";
-          if (isCurrent()) draw();
+          if (isCurrent()) recount();
         },
         titled(title) {
           made.title = title;
-          if (isCurrent()) retitle();
+          made.count = countIn(title);
+          if (!isCurrent()) return;
+          recount();
+          retitle();
         },
         came() {
           if (isCurrent()) came(id);
@@ -263,7 +331,9 @@ export function openWindow(socket: string, uid: number, spellcheck: boolean): Ba
           made.ground = colour !== null && HEX.test(colour) ? colour : null;
           if (isCurrent() && shown === id) paint();
         },
-        notified: () => undefined,
+        notified() {
+          if (isCurrent()) push(id);
+        },
         moved(from) {
           if (made.other === null || !isCurrent()) return;
           contentView.removeChildView(from);
@@ -303,6 +373,16 @@ export function openWindow(socket: string, uid: number, spellcheck: boolean): Ba
     computers.keep(kept);
     seat(kept);
     settle();
+  };
+
+  /** Puts the computer `id` at the place `to` among the others. */
+  const move = (id: string, to: number) => {
+    const from = [...seats.keys()].indexOf(id);
+    const all = movedTo([...seats], from, to);
+    seats.clear();
+    for (const [at, one] of all) seats.set(at, one);
+    computers.move(id, to);
+    draw();
   };
 
   const startAdding = () => {
@@ -364,9 +444,40 @@ export function openWindow(socket: string, uid: number, spellcheck: boolean): Ba
       const id = askedBy(linkURL)?.fields.get("whom") ?? "";
       const name = seats.get(id)?.kept.name;
       if (name === undefined) return;
-      const remove = { label: `Remove ${name}…`, click: () => void confirm(id) };
-      Menu.buildFromTemplate([remove]).popup({ window, x, y });
+      const at = [...seats.keys()].indexOf(id);
+      Menu.buildFromTemplate([
+        { label: "Move up", enabled: at > 0, click: () => move(id, at - 1) },
+        { label: "Move down", enabled: at < seats.size - 1, click: () => move(id, at + 1) },
+        { type: "separator" },
+        { label: `Remove ${name}…`, click: () => void confirm(id) },
+      ]).popup({ window, x, y });
     });
+    // The strip has no script, so main moves its tiles. The one you sit at stays the first.
+    const drag = dragging(move);
+    let presses = 0;
+    made.view.webContents.on("before-mouse-event", (_event, { type, button, y }) => {
+      if (type === "mouseDown" && button === "left") {
+        const press = (presses += 1);
+        drag.up();
+        void made.boxes().then((boxes) => {
+          if (press === presses) {
+            drag.down(
+              y,
+              boxes.filter(({ id }) => seats.has(id)),
+            );
+          }
+        });
+      }
+      if (type === "mouseMove") drag.to(y);
+      if (type === "mouseUp") {
+        presses += 1;
+        // It would be a click on what is under it now.
+        drag.up();
+        // The press gave the strip the keyboard, which is of use in the page alone.
+        aim();
+      }
+    });
+    takeKeys(made.view);
     contentView.addChildView(made.view);
     return made;
   };
@@ -382,6 +493,7 @@ export function openWindow(socket: string, uid: number, spellcheck: boolean): Ba
       event.preventDefault();
       show(shown);
     });
+    takeKeys(made.view);
     contentView.addChildView(made.view);
     return made;
   };
@@ -403,11 +515,13 @@ export function openWindow(socket: string, uid: number, spellcheck: boolean): Ba
 
   const { contentView } = window;
   contentView.addChildView(homeView);
+  takeKeys(homeView);
   contentView.on("bounds-changed", fit);
   for (const kept of computers.all()) seat(kept);
   settle();
 
   window.on("focus", aim);
+  window.on("blur", left);
   powerMonitor.on("resume", () => {
     for (const other of others()) other.check();
   });

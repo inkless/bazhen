@@ -44,6 +44,15 @@ describe("the other computers", () => {
     expect(computersIn(file).all()).toEqual([MAC]);
   });
 
+  it("are in the order they were moved to, at the next start too", () => {
+    const first = computersIn(file);
+    first.keep(BOX);
+    first.keep(MAC);
+    first.move(MAC.daemonId, 0);
+    expect(first.all()).toEqual([MAC, BOX]);
+    expect(computersIn(file).all()).toEqual([MAC, BOX]);
+  });
+
   it("are none where nothing is kept, or nothing of use", () => {
     const none = computersIn(file).all();
     writeFileSync(file, "{ not JSON");

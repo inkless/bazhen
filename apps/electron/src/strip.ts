@@ -15,6 +15,10 @@ export interface Tile {
   readonly isShown: boolean;
   /** It can't be reached now. */
   readonly isAway: boolean;
+  /** How many things need the person there. */
+  readonly count: number;
+  /** The key that goes to it, where it has one. */
+  readonly key: string | null;
 }
 
 /** What stands for a computer called `name`: its first letter, or the whole of a name as short as PC. */
@@ -23,15 +27,24 @@ export function letterOf(name: string): string {
   return letters.length <= 2 ? letters.join("") : (letters[0] ?? "").toUpperCase();
 }
 
+/** What a tile says of `count` things, at a glance and in full. */
+const counted = (count: number) => (count > 99 ? "99+" : String(count));
+const needs = (count: number) => (count === 1 ? "1 needs you" : `${count} need you`);
+
 /** `hasTwin` where another computer's name looks like this one's, so more than that tells it apart. */
-const tile = ({ id, name, destination, isShown, isAway }: Tile, hasTwin: boolean) => {
+const tile = (
+  { id, name, destination, isShown, isAway, count, key }: Tile,
+  hasTwin: boolean,
+): string => {
   const place = destination === null ? "this computer" : `ssh ${destination}`;
-  const title = `${name} (${place})${isAway ? ": can't be reached" : ""}`;
+  const title = `${name} (${place})${isAway ? ": can't be reached" : ""}${
+    count > 0 ? `, ${needs(count)}` : ""
+  }${key === null ? "" : `. ${key}`}`;
   return `<a id="${escaped(id)}" href="${escaped(asking("show", id))}" title="${escaped(title)}"${
     isShown ? ' aria-current="page"' : ""
-  }${isAway ? ' class="away"' : ""}><b>${escaped(letterOf(name))}</b><span>${escaped(name)}</span>${
+  }${isAway ? ' class="away"' : ""} draggable="false"><b>${escaped(letterOf(name))}</b><span>${escaped(name)}</span>${
     hasTwin ? `<small>${escaped(destination ?? "here")}</small>` : ""
-  }</a>`;
+  }${count > 0 ? `<i aria-label="${needs(count)}">${counted(count)}</i>` : ""}</a>`;
 };
 
 /** What the strip holds: a link for each computer, and one to add another. */
@@ -63,14 +76,15 @@ export function onGround(ground: string): string {
   --sunk: color-mix(in oklab, ${ground}, ${scheme === "light" ? "#000 7%" : "#fff 8%"});
   --raised: color-mix(in oklab, ${ground}, #fff ${scheme === "light" ? 60 : 14}%);
   --line: color-mix(in oklab, ${ground}, ${LOOK[scheme].text} 14%);
-  --shown: color-mix(in oklab, ${ground}, ${LOOK[scheme].text} 20%); }`;
+  --shown: color-mix(in oklab, ${ground}, ${LOOK[scheme].text} 20%);
+  --attention: ${LOOK[scheme].attention}; --on-attention: ${LOOK[scheme].onAttention}; }`;
 }
 
 const STYLE = `
 body { background: var(--sunk); color: var(--text); overflow: hidden auto; scrollbar-width: none;
   border-right: 1px solid var(--line); box-sizing: border-box; user-select: none; }
 nav { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 10px 0; }
-a { box-sizing: border-box; width: 54px; padding: 5px 2px; border-radius: 9px; color: inherit;
+a { position: relative; box-sizing: border-box; width: 54px; padding: 5px 2px; border-radius: 9px; color: inherit;
   font: var(--caption); text-align: center; text-decoration: none; }
 a:hover { background: color-mix(in srgb, var(--shown) 45%, transparent); }
 a[aria-current] { background: var(--shown); font: var(--label-sm); }
@@ -78,6 +92,9 @@ b { display: grid; place-items: center; box-sizing: border-box; width: 32px; hei
   margin: 0 auto 3px; border: 1px solid var(--line); border-radius: 8px;
   background: var(--raised); font: var(--label); }
 small { font: var(--caption); opacity: .75; }
+i { position: absolute; top: -3px; right: 2px; box-sizing: border-box; min-width: 18px; padding: 0 4px;
+  border-radius: 999px; background: var(--attention); color: var(--on-attention);
+  font: var(--caption); font-variant-numeric: tabular-nums; }
 span, small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
   overflow-wrap: anywhere; }
 .away:not([aria-current]) { opacity: .5; }

@@ -6,6 +6,10 @@ describe("countIn", () => {
     expect([countIn("(2) Bazhen"), countIn("(14) Bazhen")]).toEqual([2, 14]);
   });
 
+  it("counts no more than 999", () => {
+    expect([countIn("(999) Bazhen"), countIn(`(${"9".repeat(400)}) Bazhen`)]).toEqual([999, 999]);
+  });
+
   it.each(["Bazhen", "", "Bazhen (2)", "(two) Bazhen", "(2)Bazhen", "(-2) Bazhen", "() Bazhen"])(
     "counts nothing in %j",
     (title) => {

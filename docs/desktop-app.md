@@ -23,11 +23,14 @@ Other computers, and a strip at the left switches between them:
 | Start an agent              | Ctrl+Shift+N             | ⌘N                 |
 | New shell                   | Ctrl+Shift+T             | ⌘T                 |
 | Close the shell you're in   | Ctrl+Shift+W             | ⌘W                 |
+| The computer at that place  | Ctrl+Alt+1 to 9          | ⌘⌥1 to 9           |
 | Zoom in, out, back to plain | Ctrl with +, - or 0      | ⌘ with +, - or 0   |
 | Closing the window          | Quits; what runs goes on | Hides it; ⌘Q quits |
 
 - **New shell** opens one beside the agent shown, and on any other page a standalone one. In a tab it is
   Ctrl+Shift+\ or ⌘\. Ctrl+Alt+Shift+T or ⌘⌥T opens a standalone one from any page, in a tab too.
+- **The computers' keys** go by the strip's order, which you change by dragging. They count once you
+  added one; until then a terminal's program gets them. Moving and removing one take a mouse for now.
 - **Closing a shell** asks first while a program runs in it, and never closes an agent.
 - **On Linux**, Alt+K also opens Go to, and Alt+1 to 9 switch to the project at that place and
   Alt+0 to all projects, so a terminal's program no longer gets them. In a vi mode, where Alt+K is Esc then k, press the two one
