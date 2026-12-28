@@ -7,7 +7,9 @@ import {
   useMemo,
   useSyncExternalStore,
 } from "react";
-import { parseRoute, pathOf, type Route, type RouteOf, withoutFile } from "./routes.ts";
+import { currentBehind, entryOf, fileStands } from "./history-entry.ts";
+import { openFiles } from "./open-files.ts";
+import { parseRoute, pathOf, type Route, placeAt, type RouteOf } from "./routes.ts";
 import { focusOpened, pressesNow } from "./terminal-focus.ts";
 
 /** Calls `listener` whenever the page's path changes: back, forward, or `navigate`. */
@@ -21,12 +23,7 @@ const currentPath = () => window.location.pathname;
 /** The page's path, as the address bar shows it. */
 export const usePath = (): string => useSyncExternalStore(subscribe, currentPath);
 
-/** The path of the place the page is at: an agent's is the same whichever file is open there. */
-function currentPlace(): string {
-  const path = currentPath();
-  const route = parseRoute(path);
-  return route === undefined ? path : pathOf(withoutFile(route));
-}
+const currentPlace = () => placeAt(currentPath());
 
 /** How many times `navigate` was asked for the place the page was at already. */
 let reopened = 0;
@@ -44,42 +41,7 @@ export function useRoute(): Route | undefined {
   return useMemo(() => parseRoute(path), [path]);
 }
 
-/**
- * What a history entry keeps: the paths behind its page, which its way back and those after it lead
- * through. Its own is never among them, and none is twice, so ways back always come to an end.
- */
-interface Entry {
-  /** The last of them, where its way back leads. */
-  readonly from: string;
-  /** Those before it, the last one last; an entry of a page loaded before they were kept has none. */
-  readonly before?: readonly string[];
-}
-
-/** The most paths an entry keeps. */
-const MOST_BEHIND = 20;
-
-const isEntry = (state: unknown): state is Entry =>
-  typeof state === "object" && state !== null && "from" in state && typeof state.from === "string";
-
-const isPath = (path: unknown): path is string => typeof path === "string";
-
-/** The paths behind the page, the last one last. */
-function currentBehind(): readonly string[] {
-  const state: unknown = window.history.state;
-  if (!isEntry(state)) return [];
-  const before: unknown = state.before;
-  return [...(Array.isArray(before) ? before.filter(isPath) : []), state.from];
-}
-
 const currentFrom = () => currentBehind().at(-1);
-
-/** What an entry with `behind` behind its page keeps. */
-function entryOf(behind: readonly string[]): Entry | null {
-  const from = behind.at(-1);
-  if (from === undefined) return null;
-  const before = behind.slice(-MOST_BEHIND, -1);
-  return before.length === 0 ? { from } : { from, before };
-}
 
 /**
  * The route the person opened this page from, a reload or a move through history later too, or
@@ -147,10 +109,26 @@ function behindOf(route: Route, going: Going): readonly string[] {
   return others.slice(0, last + 1);
 }
 
-/** Puts `to` in place of the page, with the same behind it but itself. */
-function replacePath(to: string): void {
+/** Whether a file waits to be open again in the Details of the agent `route` names alone. */
+const hasWaiting = (route: Route) =>
+  route.name === "agent" && route.file === undefined && openFiles.of(route.id) !== undefined;
+
+/** What an entry of `route` with `behind` behind it keeps, a file that waits there included. */
+const entryAt = (route: Route, behind: readonly string[]) =>
+  entryOf(behind, hasWaiting(route) ? "waits" : undefined);
+
+/** Puts `route` in place of the page, with the same behind it but itself. */
+function replaceWith(route: Route): void {
+  const to = pathOf(route);
   const behind = currentBehind().filter((path) => path !== to);
-  window.history.replaceState(entryOf(behind), "", to);
+  window.history.replaceState(entryAt(route, behind), "", to);
+}
+
+/** Whether the page is at the agent `route` names alone, with a file open in its Details. */
+function isWithFile(route: Route): boolean {
+  if (route.name !== "agent" || route.file !== undefined) return false;
+  const here = parseRoute(currentPath());
+  return here?.name === "agent" && here.id === route.id && here.file !== undefined;
 }
 
 /**
@@ -158,6 +136,9 @@ function replacePath(to: string): void {
  * `replace`, and tells every `useRoute`. `pushState` fires no `popstate`, so this does. Unless it
  * replaces, focus goes to the terminal `route` opens, on the page already or not: every way of
  * opening an agent or a shell comes through here. `since` is when the person asked, if not now.
+ *
+ * An agent named alone is come to with the file last open in its Details, which stays open where the
+ * page is there already: only going back within them closes it (`navigateWithin`).
  */
 export function navigate(
   route: Route,
@@ -169,9 +150,9 @@ export function navigate(
 ): void {
   const to = pathOf(route);
   const place = currentPlace();
-  if (replace) replacePath(to);
-  else if (window.location.pathname !== to) {
-    window.history.pushState(entryOf(behindOf(route, going)), "", to);
+  if (replace) replaceWith(route);
+  else if (window.location.pathname !== to && (going === "back" || !isWithFile(route))) {
+    window.history.pushState(entryAt(route, behindOf(route, going)), "", to);
   }
   if (!replace && currentPlace() === place) reopened += 1;
   window.dispatchEvent(new PopStateEvent("popstate"));
@@ -184,6 +165,44 @@ export function navigate(
  */
 export function navigateWithin(route: RouteOf<"agent">, going: Going = "on"): void {
   window.history.pushState(entryOf(behindOf(route, going)), "", pathOf(route));
+  window.dispatchEvent(new PopStateEvent("popstate"));
+}
+
+const isRecalled = () => fileStands("recalled");
+
+/** Whether the file open in the agent's Details is there because it was the last time. */
+export const useRecalled = (): boolean => useSyncExternalStore(subscribe, isRecalled);
+
+/**
+ * Opens the file last open in the Details of the agent the page is at, in place of the agent's own
+ * entry, with the files that led to it behind it again; nothing where none was.
+ */
+export function recallFile(id: string): void {
+  const { file, openers = [] } = openFiles.of(id) ?? {};
+  if (file === undefined) return;
+  const to = pathOf({ name: "agent", id, file });
+  const others = currentBehind().filter((path) => path !== to && !openers.includes(path));
+  window.history.replaceState(entryOf([...others, ...openers], "recalled"), "", to);
+  window.dispatchEvent(new PopStateEvent("popstate"));
+}
+
+/**
+ * Leaves the file open in the agent's Details for the agent's own address as they are hidden. It
+ * waits there to be open again once they are seen. One that was recalled leaves no entry of its own,
+ * so that hiding and showing them doesn't fill the history.
+ */
+export function hideFile(id: string): void {
+  const agent: Route = { name: "agent", id };
+  const entry = entryAt(agent, behindOf(agent, "on"));
+  if (isRecalled()) window.history.replaceState(entry, "", pathOf(agent));
+  else window.history.pushState(entry, "", pathOf(agent));
+  window.dispatchEvent(new PopStateEvent("popstate"));
+}
+
+/** Has the agent's own Details in place of a recalled file that is no longer there, and forgets it. */
+export function dropFile(id: string): void {
+  const agent: Route = { name: "agent", id };
+  window.history.replaceState(entryOf(behindOf(agent, "on")), "", pathOf(agent));
   window.dispatchEvent(new PopStateEvent("popstate"));
 }
 
@@ -205,7 +224,7 @@ export function navigateFromHere(): (route: Route) => void {
  * Focus goes to the terminal `route` opens.
  */
 export function navigateInstead(route: Route): void {
-  replacePath(pathOf(route));
+  replaceWith(route);
   window.dispatchEvent(new PopStateEvent("popstate"));
   focusOpened(route);
 }

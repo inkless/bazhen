@@ -185,3 +185,9 @@ export function pathOf(route: Route): string {
   if (route.name !== "task-file") return own;
   return `${own}/files/${escaped(route.path)}`;
 }
+
+/** The path of the place `path` is at: an agent's is the same whichever file is open there. */
+export function placeAt(path: string): string {
+  const route = parseRoute(path);
+  return route === undefined ? path : pathOf(withoutFile(route));
+}

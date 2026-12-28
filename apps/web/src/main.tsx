@@ -8,6 +8,7 @@ import { type ClientEnv, createClient } from "./client/client.ts";
 import { browserKeys } from "./client/key.ts";
 import { type Bare, type Shown, showingPass } from "./client/pass.ts";
 import { browserHost } from "./host/host.ts";
+import { followOpenFiles } from "./shell/open-files.ts";
 import { followPresses } from "./shell/terminal-focus.ts";
 import { followVisits } from "./shell/visits.ts";
 import { linkManifest, thisPlatform } from "./terminal/install.ts";
@@ -50,6 +51,7 @@ followFocusRing({ window, root: document.documentElement });
 startPageFaces();
 followPresses();
 followVisits();
+followOpenFiles();
 
 const bare = browserEnv();
 const env = { ...bare, ...showingPass(bare, browserKeys()) };

@@ -16,6 +16,7 @@ import { LeaveDetails } from "./frame.ts";
 import { FleetWay, PageLink, PageMessage, WayOut } from "./PageMessage.tsx";
 import { type Listed, rowsBody } from "./projects.fixture.ts";
 import { RailHead, useStartFirst } from "./RailLists.tsx";
+import { followOpenFiles } from "./open-files.ts";
 import { navigate, navigateWithin } from "./router.tsx";
 import { useNewProject } from "./new-project.ts";
 import type { Route } from "./routes.ts";
@@ -1467,11 +1468,11 @@ describe("the shell's layout", () => {
     });
 
     it.each([
-      [700, null],
-      [1280, "own"],
+      [700, null, "/agents/a1"],
+      [1280, "own", at],
     ])(
       "keeps full size as one opens and closes, but not for the agent asked for, %i wide",
-      (width, asked) => {
+      (width, asked, address) => {
         const container = openBeside(width, { details: true });
         pressMark(container, "Full size");
         const steps = [
@@ -1487,7 +1488,7 @@ describe("the shell's layout", () => {
         });
         expect(sizes).toEqual(steps.map(() => "full"));
         act(() => navigate(AGENT));
-        expect(besideNow()).toEqual([asked, "/agents/a1"]);
+        expect(besideNow()).toEqual([asked, address]);
       },
     );
 
@@ -1576,6 +1577,27 @@ describe("the shell's layout", () => {
       byHistory(at);
       expect([before, covering(), besideNow()]).toEqual(["shells", "none", ["own", at]]);
     });
+
+    it.each([
+      { width: 390, come: [null, "/agents/a1"], shown: ["full", at] },
+      { width: 1000, come: [null, "/agents/a1"], shown: ["full", at] },
+      { width: 1280, come: ["own", at], shown: [null, "/agents/a1"] },
+    ])(
+      "is there again as its agent is come back to, the terminal in view and typed in, $width wide",
+      async ({ width, come, shown }) => {
+        const stop = followOpenFiles();
+        resize(width, 800);
+        openShell("/tasks", TERMINALS);
+        act(() => navigate(FILE));
+        act(() => navigate({ name: "tasks" }));
+        act(() => navigate(AGENT));
+        await act(async () => {});
+        const seen = [besideNow(), place()[1]];
+        flipDetails();
+        stop();
+        expect([...seen, besideNow()]).toEqual([come, true, shown]);
+      },
+    );
 
     it("keeps its address while a narrower window has no room for it, and shows it once there is", () => {
       resize(1280, 800);

@@ -3,11 +3,13 @@ import { ErrorState } from "@bazhen/web-ui/ErrorState.tsx";
 import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
 import { type ReactNode, useLayoutEffect, useRef } from "react";
 import {
+  dropFile,
   type Going,
   LinksTaken,
   navigateWithin,
   RouteLink,
   useCameFrom,
+  useRecalled,
   useRoute,
 } from "../../shell/router.tsx";
 import type { Route, RouteOf } from "../../shell/routes.ts";
@@ -47,7 +49,14 @@ export function FilesInPlace({ agentId, folders, now, children }: FilesInPlacePr
   const from = useCameFrom();
   /** The file whose link opened this one, which is behind it. */
   const opener = from?.name === "agent" && from.id === agentId ? from.file : undefined;
-  const { box, openerRef } = useFocusMoved(path, found !== undefined);
+  const isRecalled = useRecalled();
+  useGoneDropped({
+    agentId,
+    recalled: isRecalled ? path : undefined,
+    isFound: found !== undefined,
+    areListed: folders.every(({ files }) => files.status === "ready"),
+  });
+  const { box, openerRef } = useFocusMoved(path, { isDrawn: found !== undefined, isRecalled });
   const take = (to: Route, going: Going) => {
     if (to.name === "notebook-file" && fileAt(to.path, folders) !== undefined) {
       if (path === undefined) openerRef.current = document.activeElement;
@@ -142,11 +151,36 @@ function fileAt(path: string, folders: readonly ShownFolder[]) {
   return undefined;
 }
 
+type Recalled = {
+  agentId: string;
+  /** The path of the open file where it is there because it was the last time. */
+  recalled: string | undefined;
+  isFound: boolean;
+  areListed: boolean;
+};
+
+/**
+ * Leads to Details themselves in place of a recalled file that was gone by the time the person came
+ * back. One that goes later, as they have it open, is said to be.
+ */
+function useGoneDropped({ agentId, recalled, isFound, areListed }: Recalled) {
+  const seen = useRef<string | undefined>(undefined);
+  useLayoutEffect(() => {
+    if (recalled === undefined) return;
+    if (isFound) seen.current = recalled;
+    else if (areListed && seen.current !== recalled) dropFile(agentId);
+  }, [agentId, recalled, isFound, areListed]);
+}
+
 /**
  * Focus goes to the file at `path` once it `isDrawn`, and back to its `opener` as it closes, unless
- * the person is elsewhere by then: typing in the terminal, or gone to it.
+ * the person is elsewhere by then: typing in the terminal, or gone to it. A file that `isRecalled`
+ * as they come to the agent takes none, as that goes to its terminal.
  */
-function useFocusMoved(path: string | undefined, isDrawn: boolean) {
+function useFocusMoved(
+  path: string | undefined,
+  { isDrawn, isRecalled }: { isDrawn: boolean; isRecalled: boolean },
+) {
   const box = useRef<HTMLDivElement>(null);
   const openerRef = useRef<Element | null>(null);
   const moved = useRef<string | undefined>(undefined);
@@ -155,8 +189,9 @@ function useFocusMoved(path: string | undefined, isDrawn: boolean) {
     const held = document.activeElement;
     if (path !== undefined) {
       if (!isDrawn) return;
+      const isComing = isRecalled && moved.current === undefined;
       moved.current = path;
-      if (!inTerminal(held)) scrollPaneIn(box.current)?.focus();
+      if (!isComing && !inTerminal(held)) scrollPaneIn(box.current)?.focus();
       return;
     }
     moved.current = path;
@@ -164,6 +199,6 @@ function useFocusMoved(path: string | undefined, isDrawn: boolean) {
     const { current: opened } = openerRef;
     const back = opened instanceof HTMLElement && opened.isConnected ? opened : null;
     (back ?? box.current.querySelector("a"))?.focus();
-  }, [path, isDrawn]);
+  }, [path, isDrawn, isRecalled]);
   return { box, openerRef };
 }

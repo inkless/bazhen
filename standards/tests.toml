@@ -86,6 +86,7 @@ COUNTED_KILLS_TARGETS = ["test-falsify", "test-falsify-base", "test-mutants-hold
 "apps/web/src/screens/shells/OtherFolder.tsx" = "apps/web/src/screens/shells/RailShells.test.ts"
 "apps/web/src/screens/shells/new-shell.ts" = "apps/web/src/screens/shells/RailShells.test.ts"
 "apps/web/src/screens/shells/leave.ts" = "apps/web/src/screens/shells/ShellPage.test.ts"
+"apps/web/src/shell/history-entry.ts" = "apps/web/src/shell/router.test.ts"
 "apps/web/src/shell/visits.ts" = "apps/web/src/screens/shells/ShellPage.test.ts"
 "apps/web/src/screens/terminal-head/TerminalHead.tsx" = "apps/web/src/screens/shells/ShellScreen.test.ts"
 "apps/web/src/subjects/dock.ts" = "apps/web/src/screens/agent/AgentRoom.test.ts"
