@@ -32,6 +32,8 @@ Other computers, and a strip at the left switches between them:
 - **On Linux**, Alt+K also opens Go to, and Alt+1 to 9 switch to the project at that place and
   Alt+0 to all projects, so a terminal's program no longer gets them. In a vi mode, where Alt+K is Esc then k, press the two one
   after the other, or give `goto` another key.
+- **A zoom key you give to an action** no longer zooms. On a Mac, `"project.all" = ["meta+0"]` under
+  `[keys.app]` has ⌘0 show all projects. Each computer in the window goes by its own `config.toml`.
 - Ctrl+N, Ctrl+T and Ctrl+W reach the terminal.
 
 To change the first three, see `agent.start`, `shell.new` and `shell.close` in [Keys](keys.md).

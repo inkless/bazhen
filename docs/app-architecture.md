@@ -313,7 +313,9 @@ and no message from the page:
   a tab keeps for itself: start an agent, open a shell, and close the shell the focus is in, Ctrl+Shift
   with N, T and W on Linux and ⌘ with them on a Mac. The plain Ctrl chords go to the terminal.
 - Main takes the zoom keys ahead of the page, Ctrl or ⌘ with +, - and 0, and Chromium keeps the
-  level for the next start.
+  level for the next start. One that `config.toml` gives to an action is the page's: main asks the
+  page's own Bazhen for `/v1/keys` as the page comes and as Ctrl or ⌘ goes down (`keys.ts`), and
+  zooms where it gets no answer.
 - Electron itself keeps the window's size, its place, and whether it was maximized or full screen
   (`windowStatePersistence`, which it still calls experimental), and fits them to the screens there
   are at the next start. On Wayland no app knows its window's place, so the desktop chooses it. On a
