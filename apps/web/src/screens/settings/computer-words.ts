@@ -4,7 +4,7 @@ import { messageOf } from "./program-words.ts";
 
 type Held = NonNullable<ComputerRow["held"]>;
 
-const HELD: Readonly<Record<Held, (name: string) => string>> = {
+const HELD: Readonly<Record<Exclude<Held, "another_computer">, (name: string) => string>> = {
   connecting: () => "Connecting…",
   unreachable: () => "Can't be reached. It may be off or asleep.",
   not_running: (name) => `Bazhen isn't running on ${name}.`,
@@ -14,7 +14,6 @@ const HELD: Readonly<Record<Held, (name: string) => string>> = {
   host_unknown: () => "ssh can't log in: it doesn't know that computer's key, or the key changed.",
   older_here: () => "Its Bazhen is newer: update the one here.",
   older_there: () => "Its Bazhen is older: update it there.",
-  another_computer: () => "Another Bazhen answers there now than the one you connected.",
   name_taken: () => "Another computer goes by this one's name there.",
   refused: () => "The Bazhen there doesn't take the connection.",
   not_connected: () => "Not connected: its entry in config.toml changed.",
@@ -24,15 +23,39 @@ const HELD: Readonly<Record<Held, (name: string) => string>> = {
 export const nameOf = ({ name, host }: Pick<ComputerRow, "name" | "host">) =>
   name ?? host ?? "A computer with no name";
 
+/**
+ * The other computer of these that the one answering for `row` says it is; null where it is none of
+ * them. An entry of config.toml comes before one that connects by itself.
+ */
+export const saysItIs = (
+  { id, instead }: Pick<ComputerRow, "id" | "instead">,
+  computers: readonly ComputerRow[],
+): ComputerRow | null =>
+  computers.find((other) => other.id !== id && other.computerId === instead?.id) ?? null;
+
+/** Who answers for `row` in place of the one connected, or of none yet, where that needs a yes. */
+function answersInstead(row: ComputerRow, is: ComputerRow | null): string {
+  const known =
+    is === null
+      ? "one Bazhen here knew already"
+      : `${nameOf(is)}, which ${is.isConnectedTo ? "you connected already" : "connects to this one by itself"}`;
+  if (row.computerId === null) return `The computer that answers there says it is ${known}.`;
+  const another = "Another Bazhen answers there now than the one you connected.";
+  return is === null ? another : `${another} It says it is ${known}.`;
+}
+
 /** How one stands that isn't connected, though the person connected it or it connects by itself. */
-function awayOf(row: ComputerRow): string {
+function awayOf(row: ComputerRow, is: ComputerRow | null): string {
+  if (row.held === "another_computer") return answersInstead(row, is);
   if (row.held !== null) return HELD[row.held](nameOf(row));
   return row.ssh === null
     ? "Not connected now. It connects to this computer by itself."
     : "Not connected.";
 }
 
-const STANDING: Readonly<Record<ComputerRow["state"], (row: ComputerRow) => string>> = {
+const STANDING: Readonly<
+  Record<ComputerRow["state"], (row: ComputerRow, is: ComputerRow | null) => string>
+> = {
   unusable: ({ problem }) => `Can't be connected: ${problem ?? "its entry can't be read"}.`,
   unconfirmed: () => "Not connected. Bazhen connects to it once you press Connect.",
   changed: () =>
@@ -42,8 +65,9 @@ const STANDING: Readonly<Record<ComputerRow["state"], (row: ComputerRow) => stri
   away: awayOf,
 };
 
-/** How this computer stands with another. */
-export const standingOf = (row: ComputerRow): string => STANDING[row.state](row);
+/** How this computer stands with another; `is` is what `saysItIs` finds for it. */
+export const standingOf = (row: ComputerRow, is: ComputerRow | null = null): string =>
+  STANDING[row.state](row, is);
 
 const SOON =
   "While this page is open Bazhen tries again at least every minute, and at once when you press Try again.";

@@ -14,6 +14,7 @@ import {
   givenUp,
   nameOf,
   notDone,
+  saysItIs,
   standingOf,
   triesOf,
   waitingOf,
@@ -70,6 +71,7 @@ export function MessageComputers() {
             <Computer
               key={row.id}
               row={row}
+              is={saysItIs(row, computers)}
               mayAct={mayAct}
               calledThere={calledThere}
               heading={heading}
@@ -84,13 +86,15 @@ export function MessageComputers() {
 
 interface ComputerProps {
   readonly row: ComputerRow;
+  /** The other one here that the computer answering in its place says it is. */
+  readonly is: ComputerRow | null;
   readonly mayAct: boolean;
   readonly calledThere: string | null;
   /** Takes the focus from a button that goes once it has done its work. */
   readonly heading: RefObject<HTMLElement | null>;
 }
 
-function Computer({ row, mayAct, calledThere, heading }: ComputerProps) {
+function Computer({ row, is, mayAct, calledThere, heading }: ComputerProps) {
   const { called, ssh, host, said, since, waiting } = row;
   const name = nameOf(row);
   const tries = triesOf(row);
@@ -98,10 +102,10 @@ function Computer({ row, mayAct, calledThere, heading }: ComputerProps) {
     <li className="program">
       <h3>{name}</h3>
       <p className="program-said">
-        {standingOf(row)}
+        {standingOf(row, is)}
         {waiting > 0 && ` ${waitingOf(waiting)}`}
       </p>
-      <Help row={row} calledThere={calledThere} />
+      <Help row={row} is={is} calledThere={calledThere} />
       {said !== null && (
         <p>
           ssh said: <code>{said}</code>
@@ -126,7 +130,7 @@ function Computer({ row, mayAct, calledThere, heading }: ComputerProps) {
 }
 
 /** What the person can do where only they can have it go on. */
-function Help({ row, calledThere }: Pick<ComputerProps, "row" | "calledThere">) {
+function Help({ row, is, calledThere }: Pick<ComputerProps, "row" | "is" | "calledThere">) {
   const { held, ssh, instead } = row;
   if (held === "not_let_in") {
     return (
@@ -154,12 +158,24 @@ function Help({ row, calledThere }: Pick<ComputerProps, "row" | "calledThere">) 
     );
   }
   if (held === "another_computer" && instead !== null) {
+    const gaveUp =
+      row.waiting > 0 && " Then what waits for the old one is given up, and each sender is told.";
+    if (is !== null) {
+      return (
+        <p>
+          If they are one computer, press Accept
+          {is.isConnectedTo && ", or take one of the two out of config.toml"}. If they are two,
+          don&apos;t: this one would then get {nameOf(is)}&apos;s messages.{gaveUp}
+        </p>
+      );
+    }
     return (
       <p>
-        That one is {instead.name === null ? instead.host : `${instead.name}, on ${instead.host}`}.
-        Accept it if you installed Bazhen anew there.
-        {row.waiting > 0 &&
-          " Then what waits for the old one is given up, and each sender is told."}
+        That one is {instead.name === null ? instead.host : `${instead.name}, on ${instead.host}`}.{" "}
+        {row.computerId === null
+          ? "Accept it if it is the one you mean."
+          : "Accept it if you installed Bazhen anew there."}
+        {gaveUp}
       </p>
     );
   }

@@ -127,14 +127,19 @@ fn connect(f: &Fixture, link: &str) {
 }
 
 fn connects(f: &Fixture, link: &str, accepts: Option<HostId>) -> bool {
+    connects_by(f, link, "my-host", accepts)
+}
+
+/// Whether the human's press counts for `link`, which `ssh` reaches.
+fn connects_by(f: &Fixture, link: &str, ssh: &'static str, accepts: Option<HostId>) -> bool {
     let link = name(link);
-    let connected = f
-        .runtime
-        .block_on(f.shared.store.run(move |s| {
-            s.write_durable(|w| w.connect_computer(&link, "my-host", accepts.as_ref()))
-        }))
-        .unwrap()
-        .unwrap();
+    let connected =
+        f.runtime
+            .block_on(f.shared.store.run(move |s| {
+                s.write_durable(|w| w.connect_computer(&link, ssh, accepts.as_ref()))
+            }))
+            .unwrap()
+            .unwrap();
     matches!(connected, bazhen_store::Connected::Yes { .. })
 }
 
@@ -957,7 +962,10 @@ fn an_entry_nothing_answered_at_keeps_no_computer_of_that_name_out_and_one_that_
     let f = daemon("pc");
     connect(&f, "mac");
     assert_eq!(begins(&f, Side::dialled(), &host(1), "Mac"), Ok(()));
-    // The human's own line gets through, to the same computer.
+    // The human's own line gets through, to the same computer, once they say that it is.
+    let other = Err("another_computer".to_owned());
+    assert_eq!(begins(&f, dialling("mac"), &host(1), "Mac"), other);
+    assert!(connects(&f, "mac", Some(host(1))));
     assert_eq!(begins(&f, dialling("mac"), &host(1), "Mac"), Ok(()));
     let taken = Err("name_taken".to_owned());
     assert_eq!(begins(&f, Side::dialled(), &host(2), "Mac"), taken);
@@ -1040,6 +1048,87 @@ fn lets_in_a_new_bazhen_where_one_was_connected_only_once_the_human_accepts_that
     assert_eq!(begins(&f, dialling("mac"), &host(2), "Mac"), Ok(()));
     let id = kept(f.runtime.block_on(send_on(&f, "k", "bob", "mac", "hi")));
     assert_eq!(goes_to(&f, &id), host(2));
+}
+
+#[test]
+fn an_entry_keeps_to_one_computer_and_one_computer_to_one_entry_until_the_human_accepts_it() {
+    let f = daemon("pc");
+    connect(&f, "dev");
+    connect(&f, "mac");
+    let other = Err("another_computer".to_owned());
+    let ended = scripted(&f, dialling("dev"), |mut dev| {
+        let (f, other) = (&f, &other);
+        async move {
+            dev.greet(&host(5), Some("dev"));
+            dev.say(|line| line.agents = Some(vec![bob()]));
+            eventually(|| greeted(f)).await;
+            let (serving, mut mac) = by_hand(f, dialling("mac"));
+            let refused = async {
+                mac.greet(&host(5), Some("mac"));
+                let answered = mac.next(|line| match (line.agents, line.refused) {
+                    (_, Some(why)) => Some(Err(why.code)),
+                    (Some(_), None) => Some(Ok(())),
+                    (None, None) => None,
+                });
+                assert_eq!(answered.await, *other);
+                drop(mac);
+            };
+            tokio::join!(serving, refused);
+            // The line that stands goes on.
+            let id = kept(send_on(f, "k", "bob", "dev", "hi").await);
+            assert_eq!(dev.next(|line| line.message).await.id, id.as_str());
+        }
+    });
+    assert!(matches!(ended, Ended::Gone), "{ended:?}");
+    connect(&f, "mac");
+    assert_eq!(begins(&f, dialling("mac"), &host(5), "mac"), other);
+    assert!(connects(&f, "mac", Some(host(5))));
+    for link in ["mac", "dev"] {
+        assert_eq!(
+            begins(&f, dialling(link), &host(5), "dev"),
+            Ok(()),
+            "{link}"
+        );
+    }
+}
+
+#[test]
+fn a_computer_that_connects_by_itself_answers_at_an_entry_only_once_the_human_accepts_it() {
+    let f = daemon("pc");
+    assert_eq!(begins(&f, Side::dialled(), &host(5), "dev"), Ok(()));
+    let id = kept(f.runtime.block_on(send_on(&f, "k", "bob", "dev", "hi")));
+    connect(&f, "mac");
+    let other = Err("another_computer".to_owned());
+    assert_eq!(begins(&f, dialling("mac"), &host(5), "mac"), other);
+    assert_eq!(sent_state(&f, &id), AwayState::Waiting);
+    assert!(connects(&f, "mac", Some(host(5))));
+    assert_eq!(begins(&f, dialling("mac"), &host(5), "dev"), Ok(()));
+}
+
+#[test]
+fn an_entry_whose_ssh_leads_to_the_same_computer_again_needs_no_second_press() {
+    let f = daemon("pc");
+    connect(&f, "mac");
+    assert_eq!(begins(&f, dialling("mac"), &host(1), "Mac"), Ok(()));
+    for ssh in ["new-host", "newer-host"] {
+        assert!(connects_by(&f, "mac", ssh, None));
+    }
+    assert_eq!(begins(&f, dialling("mac"), &host(1), "Mac"), Ok(()));
+}
+
+#[test]
+fn a_name_a_computer_dialled_in_with_stays_its_own_as_a_connected_one_says_it() {
+    let f = daemon("pc");
+    connect(&f, "mac");
+    assert_eq!(begins(&f, Side::dialled(), &host(5), "dev"), Ok(()));
+    assert_eq!(begins(&f, dialling("mac"), &host(6), "dev"), Ok(()));
+    let goes = |on: &'static str| {
+        let sent = f.runtime.block_on(send_on(&f, on, "bob", on, "hi"));
+        goes_to(&f, &kept(sent))
+    };
+    assert_eq!([goes("dev"), goes("mac")], [host(5), host(6)]);
+    // It isn't kept out by that name either.
+    assert_eq!(begins(&f, Side::dialled(), &host(5), "dev"), Ok(()));
 }
 
 #[test]

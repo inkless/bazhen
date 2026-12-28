@@ -54,6 +54,14 @@ entry is enough for both ways: the other computer needs `ssh` to let this one in
 computer goes by the `[computer] name` of its own `config.toml`, else by what you named it here, else by its
 host's name.
 
+A name you gave in `config.toml` always counts. Of the names computers give themselves, the first to have one
+here keeps it: a computer you connect that says the same later goes by what you named it.
+
+An entry leads to one computer, and one computer to one entry. Where a computer answers at a new entry that this
+one knows already, as another entry leads to it or it connects by itself, Settings says which one it says it is.
+Press Accept if it is. So where both computers have an entry for each other, the second Connect takes that
+press too. A new `ssh` for the same computer doesn't.
+
 ```sh
 bazhen agents --on mac                          # who is open there
 bazhen agents send ada --on mac "It builds here."
@@ -79,6 +87,7 @@ but where the table says otherwise, when an agent writes to one there. After tha
 | doesn't let `ssh` in, has a key `ssh` doesn't know, or has no `bazhen`    | every 15 minutes; for a new message only where the last try is over a minute old                                                |
 | has a Bazhen of another version, or refuses this one                      | every 15 minutes, also when a new message is written                                                                            |
 | answers as another Bazhen than you connected, as after a new installation | not before you accept that one in Settings                                                                                      |
+| says it is one known here already, at a new entry                         | not before you accept it in Settings                                                                                            |
 
 [Remote](remote.md#how-bazhen-runs-your-ssh) has how `ssh` is run and what it needs.
 
