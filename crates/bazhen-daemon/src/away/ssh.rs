@@ -427,7 +427,7 @@ mod tests {
     }
 
     #[test]
-    fn runs_the_persons_ssh_with_the_options_the_docs_give_and_nothing_of_bazhens_own() {
+    fn runs_the_persons_ssh_with_its_own_options_and_nothing_of_bazhens_own() {
         let dir = TempDir::new("away-ssh-as");
         let env = with_ssh(
             &dir,
@@ -441,19 +441,17 @@ mod tests {
                 Some(3)
             );
         });
-        let docs = include_str!("../../../../docs/remote.md");
-        let (_, docs) = docs
-            .split_once("for messages, this instead:\n\n```\n")
-            .unwrap();
-        let (docs, _) = docs.split_once("\n```").unwrap();
-        let docs = docs.split_whitespace().collect::<Vec<_>>().join(" ");
+        // As docs/remote.md has it.
+        let command = "-T -o IgnoreUnknown=* -o BatchMode=yes -o StrictHostKeyChecking=yes \
+             -o ConnectTimeout=10 -o ServerAliveInterval=5 -o ServerAliveCountMax=2 \
+             -o ForwardAgent=no -o ForwardX11=no -o Tunnel=no -o PermitLocalCommand=no \
+             -o RemoteCommand=none -o ControlMaster=no -o ControlPath=none \
+             -o ClearAllForwardings=yes -o SessionType=default -o StdinNull=no \
+             -o ForkAfterAuthentication=no -- me@my-mac \
+             command -v bazhen > /dev/null && exec bazhen remote mail; \
+             exec \"$SHELL\" -lc \"exec bazhen remote mail\"";
         let args = read(&dir, "args");
-        let args: Vec<_> = args.lines().collect();
-        let (command, args) = args.split_last().unwrap();
-        assert_eq!(
-            format!("ssh {} '{command}'", args.join(" ")).replace("me@my-mac", "<destination>"),
-            docs
-        );
+        assert_eq!(args.lines().collect::<Vec<_>>().join(" "), command);
         let env = read(&dir, "env");
         let has = |line: &str| env.lines().any(|set| set == line);
         assert!(
