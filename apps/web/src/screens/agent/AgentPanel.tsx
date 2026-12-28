@@ -110,6 +110,7 @@ function Panel({ agent, tasks: { held, last }, now, gone }: PanelProps) {
         tasks: held.filter((task) => task !== newest),
         project: projectNameOf(card.project),
         context: contextOf(card, live?.usage),
+        tokensHeld: live?.usage?.contextUsedTokens ?? null,
         lastStartedAt: card.lastStartedAt,
         cwd: card.cwd,
         remote: card.remote,

@@ -60,6 +60,13 @@ export function contextOf(
   };
 }
 
+/** Why there is no percent of an agent's context to show, by the tokens it was last said to hold. */
+export function noPercentSaid(harness: HarnessId, tokensHeld: number | null): string {
+  if (harness === "opencode") return "Not reported by opencode";
+  if (tokensHeld !== null) return `${short(tokensHeld)} tokens, of a size Bazhen doesn't know`;
+  return "Not known yet";
+}
+
 /** The words for an agent's context: its figure, and the sizes behind it where there is more to say. */
 export function contextSaid(use: ContextUse): { figure: string; sizes: string | null } {
   const percent = `${Math.round(use.percent)}%`;

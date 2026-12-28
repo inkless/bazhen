@@ -9,7 +9,7 @@ import { AttachCommand } from "../attach/AttachCommand.tsx";
 import { RemoteTag } from "../../subjects/RemoteTag.tsx";
 import { contextTone, since } from "../fleet/line.ts";
 import { harnessName, presetName } from "./agent.ts";
-import { type ContextUse, contextSaid } from "./context.ts";
+import { type ContextUse, contextSaid, noPercentSaid } from "./context.ts";
 import { type PinProps, RenameAgent, type RenameAgentProps } from "./RenameAgent.tsx";
 import "../tasks/task-page.css";
 
@@ -42,6 +42,8 @@ export type AgentFactsProps = {
     waitsOn: string | null;
     /** Null until its harness reports how full it is. */
     context: ContextUse | null;
+    /** The tokens its context was last said to hold, a percent told or not; null for none said. */
+    tokensHeld: number | null;
     lastStartedAt: string | null;
     cwd: string;
     /** Where it works, when that isn't this computer. */
@@ -165,7 +167,7 @@ export function AgentFacts({ agent, now, onRename, onPin }: AgentFactsProps) {
       </Fact>
       {context !== null && <ContextFact use={context} />}
       {context === null && agent.launcher !== null && (
-        <Fact name="Context">Not reported through a launcher</Fact>
+        <Fact name="Context">{noPercentSaid(agent.harness, agent.tokensHeld)}</Fact>
       )}
       {agent.state === "running" && lastStartedAt !== null && (
         <Fact name="Running">{since(lastStartedAt, now)}</Fact>
