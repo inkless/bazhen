@@ -639,7 +639,7 @@ pub enum ErrorCode {
     /// A pass that ran out, or that this daemon never gave: the device, still paired, asks for
     /// another.
     PassExpired,
-    /// The code was wrong, expired or used; which one is not said.
+    /// The code pairs nothing: the message says why, in words for whoever typed it.
     PairingFailed,
     RateLimited,
     /// A new agent or shell refused: as many terminals are open as the daemon allows.

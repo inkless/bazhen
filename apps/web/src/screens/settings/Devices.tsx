@@ -31,7 +31,13 @@ export function Devices() {
       <h2 ref={heading} id="devices-heading" tabIndex={-1}>
         Devices
       </h2>
-      {failed === "unpaired" ? (
+      {failed === "unpaired" && isDesktop ? (
+        <p>
+          Bazhen didn&apos;t let this app in by itself, so your devices can&apos;t be shown here.
+          The app may be older than Bazhen: quit it and open it again. In a terminal,{" "}
+          <code>bazhen devices</code> lists them too.
+        </p>
+      ) : failed === "unpaired" ? (
         <p>
           Only a paired browser can see and remove paired devices here, and this one isn&apos;t
           paired. In a terminal, <code>bazhen devices</code> lists them and{" "}

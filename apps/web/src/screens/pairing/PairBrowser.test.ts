@@ -59,9 +59,11 @@ async function submit(...values: string[]) {
 const WORDS = "the daemon's own words";
 
 /** An answer that fails with the daemon's `code`, as the client's problems carry it. */
-const refuse = (code: string | null) => () => {
-  throw Object.assign(new Error(WORDS), { problem: { code } });
-};
+const refuse =
+  (code: string | null, words = WORDS) =>
+  () => {
+    throw Object.assign(new Error(words), { problem: { code } });
+  };
 
 const STILL_REFUSED =
   "Bazhen took that code but still refuses this browser. Reload this page before you use another code.";
@@ -101,20 +103,32 @@ describe("the pairing form", () => {
     expect(asked()).toEqual([{ code: "abcd-efgh", name: "Phone" }, { code: "abcd-efgh" }]);
   });
 
-  it.each([
-    [
-      "pairing_failed",
-      "That code is wrong, used or expired. Run bazhen devices pair again for a new one.",
-    ],
-    ["origin_not_allowed", "Bazhen doesn't accept pairing from this address."],
-  ] as const)(
-    "says what to do about a %s refusal, and keeps what was typed",
-    async (code, said) => {
-      open(refuse(code));
-      await submit("WRONG", "Phone");
-      expect([problem(), fields().map((input) => input.value)]).toEqual([said, ["WRONG", "Phone"]]);
-    },
-  );
+  it("says that pairing isn't taken from this address, and keeps what was typed", async () => {
+    open(refuse("origin_not_allowed"));
+    await submit("WRONG", "Phone");
+    expect([problem(), fields().map((input) => input.value)]).toEqual([
+      "Bazhen doesn't accept pairing from this address.",
+      ["WRONG", "Phone"],
+    ]);
+  });
+
+  it("says why a code wasn't taken in the daemon's words, its commands set as code", async () => {
+    open(refuse("pairing_failed", "That code ran out. Run `bazhen devices pair`."));
+    await submit("WRONG", "Phone");
+    const commands = [...document.querySelectorAll("[role=alert] code")].map((c) => c.textContent);
+    expect([problem(), commands, fields().map((input) => input.value)]).toEqual([
+      "That code ran out. Run bazhen devices pair.",
+      ["bazhen devices pair"],
+      ["WRONG", "Phone"],
+    ]);
+  });
+
+  it("asks for a code of the computer this page comes from, not of another", () => {
+    open();
+    expect(document.querySelector("form > p")?.textContent).toBe(
+      "Run bazhen devices pair in a terminal on the computer this page comes from, then enter the code it prints. A code from another computer doesn't work here.",
+    );
+  });
 
   it("says any other failure in its own words", async () => {
     open(refuse(null));

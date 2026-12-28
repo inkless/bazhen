@@ -161,6 +161,19 @@ describe("the paired devices in Settings", () => {
     ]);
   });
 
+  it("has the desktop app opened again where it isn't let in, as an older one isn't", async () => {
+    await open([], {
+      list: () => Promise.reject(refused("forbidden", "not paired")),
+      where: "desktop",
+    });
+    expect([texts(".devices p"), texts("[role=alert]")]).toEqual([
+      [
+        "Bazhen didn't let this app in by itself, so your devices can't be shown here. The app may be older than Bazhen: quit it and open it again. In a terminal, bazhen devices lists them too.",
+      ],
+      [],
+    ]);
+  });
+
   it("says that none is paired, and how to pair one", async () => {
     await open([]);
     expect(texts(".devices p")).toEqual([

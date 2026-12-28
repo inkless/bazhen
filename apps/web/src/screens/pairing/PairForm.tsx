@@ -19,22 +19,16 @@ const AGAIN = {
   here: "This browser was paired on Bazhen's own computer, which counts only there. Pair it again from here.",
 } as const;
 
-/** Why the daemon didn't pair this browser, in words that say what to do next. */
+/** Why the daemon didn't pair this browser, in words that say what to do next: mostly its own. */
 function whyNot(error: unknown): ReactNode {
-  switch (refusalOf(error).code) {
-    case "pairing_failed":
-      return (
-        <>
-          That code is wrong, used or expired. Run <code>bazhen devices pair</code> again for a new
-          one.
-        </>
-      );
-    case "origin_not_allowed":
-      return "Bazhen doesn't accept pairing from this address.";
-    default:
-      return error instanceof Error ? error.message : String(error);
-  }
+  if (refusalOf(error).code === "origin_not_allowed")
+    return "Bazhen doesn't accept pairing from this address.";
+  return withCommands(error instanceof Error ? error.message : String(error));
 }
+
+/** `said` with each command in it, which stands between backticks, set as code. */
+const withCommands = (said: string): ReactNode =>
+  said.split("`").map((part, index) => (index % 2 === 1 ? <code key={index}>{part}</code> : part));
 
 export interface PairFormProps {
   /** The element its title is: `h1` where it is the page. */
@@ -70,8 +64,8 @@ export function PairForm({ title: Title, onPaired }: PairFormProps) {
       <Title id={`${id}-title`}>Pair this browser</Title>
       {again !== null && <p>{again}</p>}
       <p>
-        Run <code>bazhen devices pair</code> in a terminal on the computer Bazhen runs on, then
-        enter the code it prints.
+        Run <code>bazhen devices pair</code> in a terminal on the computer this page comes from,
+        then enter the code it prints. A code from another computer doesn&apos;t work here.
       </p>
       <label className="pairing-field">
         Code

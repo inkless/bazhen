@@ -45,7 +45,11 @@ pub(crate) const UNPAIRED: &str = "pair this browser: run `bazhen devices pair`"
 pub(crate) const UNPAIRED_FROM_HERE: &str = "this browser was paired on Bazhen's own computer, and \
      counts only there: pair it again from here, with a code from `bazhen devices pair`";
 /// Why nothing pairs, nor gets a pass, on a computer whose processor can't check a proof.
-const TOO_OLD: &str = "This computer's processor is too old to pair browsers";
+const TOO_OLD: Unproven = Unproven(
+    StatusCode::UNPROCESSABLE_ENTITY,
+    ErrorCode::Unsupported,
+    "This computer's processor is too old to pair browsers",
+);
 const DPOP: HeaderName = HeaderName::from_static("dpop");
 const DPOP_NONCE: HeaderName = HeaderName::from_static("dpop-nonce");
 
@@ -274,6 +278,8 @@ async fn pair_or_refuse(gated: Gated, mut request: Request, next: Next, upgrade:
         if path == "/v1/pairing" {
             // Such a key would lie on this computer, and nothing would say so.
             if forwarded && says_it_is_from_here(headers) {
+                let warned = gated.shared.peers.warned();
+                warned.not_paired("a proxy on this computer names this computer as its sender");
                 return fail(
                     StatusCode::FORBIDDEN,
                     ErrorCode::Forbidden,
@@ -388,8 +394,19 @@ fn open_it_directly(allow: &guard::Allowlists) -> String {
     format!("On Bazhen's computer open http://{own}. From another, forward to that port instead.")
 }
 
-fn refused_proof(why: &str) -> Response {
-    fail(StatusCode::BAD_REQUEST, ErrorCode::InvalidRequest, why)
+/// Why a request proves no key, in words that hold nothing of what it sent.
+struct Unproven(StatusCode, ErrorCode, &'static str);
+
+impl Unproven {
+    const fn bad(why: &'static str) -> Self {
+        Self(StatusCode::BAD_REQUEST, ErrorCode::InvalidRequest, why)
+    }
+}
+
+impl IntoResponse for Unproven {
+    fn into_response(self) -> Response {
+        fail(self.0, self.1, self.2)
+    }
 }
 
 /// The key that signed a request's proof, for a `POST` to `path` from the page of `origin`. The
@@ -399,36 +416,28 @@ fn proven(
     headers: &HeaderMap,
     origin: &str,
     path: &str,
-) -> Result<[u8; 65], Box<Response>> {
+) -> Result<[u8; 65], Unproven> {
     if !shared.pairing.can_check {
-        return Err(Box::new(too_old()));
+        return Err(TOO_OLD);
     }
     let mut proofs = headers.get_all(DPOP).iter();
     let (Some(sent), None) = (proofs.next(), proofs.next()) else {
-        return Err(Box::new(refused_proof("the request needs one DPoP header")));
+        return Err(Unproven::bad("the request needs one DPoP header"));
     };
     let checked = sent
         .to_str()
         .map_err(|_| proof::Refused::Malformed)
         .and_then(|sent| proof::check(sent, &format!("{origin}{path}")))
-        .map_err(|refused| Box::new(refused_proof(&refused.to_string())))?;
+        .map_err(|refused| Unproven::bad(refused.why()))?;
     if shared.pairing.passes.spend(&checked.nonce, steady_ms()) {
         Ok(checked.key)
     } else {
-        Err(Box::new(fail(
+        Err(Unproven(
             StatusCode::UNAUTHORIZED,
             ErrorCode::PassExpired,
             "the proof's nonce is used up: ask for another",
-        )))
+        ))
     }
-}
-
-fn too_old() -> Response {
-    fail(
-        StatusCode::UNPROCESSABLE_ENTITY,
-        ErrorCode::Unsupported,
-        TOO_OLD,
-    )
 }
 
 fn no_origin() -> Response {
@@ -438,7 +447,7 @@ fn no_origin() -> Response {
 /// `POST /v1/pass/challenge`: a nonce to prove a key with, and which daemon asks.
 pub(crate) async fn challenge(State(shared): State<Shared>) -> Response {
     if !shared.pairing.can_check {
-        return too_old();
+        return TOO_OLD.into_response();
     }
     let daemon_id = match shared.store.run(|store| store.host_id().cloned()).await {
         Ok(Some(id)) => id,
@@ -464,7 +473,7 @@ pub(crate) async fn pass(State(shared): State<Shared>, headers: HeaderMap) -> Re
     };
     let key = match proven(&shared, &headers, &origin, "/v1/pass") {
         Ok(key) => key,
-        Err(refused) => return *refused,
+        Err(unproven) => return unproven.into_response(),
     };
     let found = match from_store(&shared, move |reads| reads.device_by_key(&key)).await {
         Ok(found) => found.filter(|device| device.origin.as_deref() == Some(&origin)),
@@ -521,25 +530,32 @@ pub(crate) async fn issue(State(shared): State<Shared>) -> Response {
         .unwrap_or_else(PoisonError::into_inner)
         .issue(steady_ms());
     match issued {
-        Ok(code) => Json(PairingCodeResponse {
-            code,
-            expires_at: iso(now_ms() + crate::pairing::CODE_LIFETIME_MS),
-            origins: shared.pairing.origins.to_vec(),
-        })
-        .into_response(),
+        Ok(code) => {
+            tracing::info!("bazhen: gave out a pairing code, in place of any before it");
+            Json(PairingCodeResponse {
+                code,
+                expires_at: iso(now_ms() + crate::pairing::CODE_LIFETIME_MS),
+                origins: shared.pairing.origins.to_vec(),
+            })
+            .into_response()
+        }
         Err(err) => internal(&err),
     }
 }
 
 /// A pairing code traded for a device under the key that signed the request's proof. The code is
-/// tried last, so that a request refused for anything else leaves it good.
+/// tried last, so that a request refused for anything else leaves it good. The log says why one is
+/// refused, and nothing it sent.
 pub(crate) async fn pair(State(shared): State<Shared>, request: Request) -> Response {
+    let warned = shared.peers.warned();
     let Some(origin) = header(request.headers(), "origin") else {
+        warned.not_paired("its request named no origin");
         return no_origin();
     };
     let here = request.extensions().get::<SeenHere>().is_some() && !is_forwarded(request.headers());
     let (parts, body) = request.into_parts();
     let Ok(body) = axum::body::to_bytes(body, 64 * 1024).await else {
+        warned.not_paired("its request couldn't be read");
         return fail(
             StatusCode::BAD_REQUEST,
             ErrorCode::InvalidRequest,
@@ -549,10 +565,13 @@ pub(crate) async fn pair(State(shared): State<Shared>, request: Request) -> Resp
     let PairRequest { code, name } = match edge::<PairRequest>(&body) {
         Ok(asked) => asked,
         Err(Refused(rule)) => {
+            // The rule may quote what was sent.
+            warned.not_paired("its request isn't one the pairing form sends");
             return fail(StatusCode::BAD_REQUEST, ErrorCode::InvalidRequest, &rule);
         }
     };
     if !parts.headers.contains_key(DPOP) {
+        warned.not_paired("its page is of an older build, which pairs without a key");
         // A page of the build before pairs without a key, and shows these words.
         return fail(
             StatusCode::UNPROCESSABLE_ENTITY,
@@ -562,7 +581,10 @@ pub(crate) async fn pair(State(shared): State<Shared>, request: Request) -> Resp
     }
     let public_key = match proven(&shared, &parts.headers, &origin, "/v1/pairing") {
         Ok(key) => key,
-        Err(refused) => return *refused,
+        Err(unproven) => {
+            warned.not_paired(unproven.2);
+            return unproven.into_response();
+        }
     };
     let taken = shared
         .pairing
@@ -570,11 +592,12 @@ pub(crate) async fn pair(State(shared): State<Shared>, request: Request) -> Resp
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .take(&code, steady_ms());
-    if !taken {
+    if let Err(why) = taken {
+        warned.not_paired(why.logged());
         return fail(
             StatusCode::UNAUTHORIZED,
             ErrorCode::PairingFailed,
-            "that code is wrong or has expired",
+            &why.to_string(),
         );
     }
     let device = NewDevice {
@@ -1199,13 +1222,53 @@ mod tests {
                 Some(true),
                 (
                     401,
-                    json!({"error": "pairing_failed", "message": "that code is wrong or has expired"})
+                    json!({"error": "pairing_failed", "message": "That code was used already. Run `bazhen devices pair` again for a new one."})
                 ),
                 &json!(600_000),
                 200,
                 unpaired(),
             )
         );
+    }
+
+    #[test]
+    fn logs_why_a_browser_was_not_paired_once_a_minute_and_never_what_it_sent() {
+        let said = crate::shells::tests::Said::default();
+        let _logging = said.logging();
+        let daemon = over_a_store(true);
+        let page = daemon.here();
+        for _ in 0..3 {
+            page.pair(&Browser::new(), "SECRE-TCODE");
+        }
+        let code = daemon.code();
+        page.pair(&Browser::new(), "SECRE-TCODE");
+        page.post("/v1/pairing", &[], Some(json!({"code": code})));
+        page.post(
+            "/v1/pairing",
+            &[("dpop", "SECRETPROOF")],
+            Some(json!({"code": code})),
+        );
+        page.post("/v1/pairing", &[], Some(json!({"code": 987_654})));
+        let why = [
+            "no code is waiting here, so its code may be another computer's",
+            "its code isn't the one given here",
+            "its page is of an older build, which pairs without a key",
+            "the proof can't be read",
+            "its request isn't one the pairing form sends",
+        ];
+        assert_eq!(
+            (
+                why.map(|why| said.times(&format!("didn't pair a browser: {why}"))),
+                said.times("didn't pair a browser: "),
+                said.times("gave out a pairing code"),
+            ),
+            ([1; 5], 5, 1),
+            "{}",
+            said.text()
+        );
+        for sent in ["SECRE", "TCODE", "SECRETPROOF", "987654", code.as_str()] {
+            assert_eq!(said.times(sent), 0, "{sent}: {}", said.text());
+        }
     }
 
     /// A browser paired by the build before has a cookie that lets nothing in any more.
@@ -1503,7 +1566,7 @@ mod tests {
         ] {
             assert_eq!(
                 (answer.status, &answer.body["message"]),
-                (422, &json!(TOO_OLD))
+                (422, &json!(TOO_OLD.2))
             );
         }
         assert_eq!(page.state(""), IN);
@@ -1592,7 +1655,7 @@ mod tests {
             [
                 (
                     401,
-                    json!({"error": "pairing_failed", "message": "that code is wrong or has expired"})
+                    json!({"error": "pairing_failed", "message": "No code is waiting at this Bazhen. Yours may be from another computer: run `bazhen devices pair` on the one this page comes from, and enter the code it prints."})
                 ),
                 invalid("code is at most 32 characters"),
                 invalid("name is at most 64 characters"),

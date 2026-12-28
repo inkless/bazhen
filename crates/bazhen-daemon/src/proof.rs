@@ -30,19 +30,29 @@ impl fmt::Debug for Proof {
     }
 }
 
-/// Why a proof isn't taken. It quotes nothing of the proof.
+/// Why a proof isn't taken.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("{}", self.why())]
 pub enum Refused {
-    #[error("the proof is too long")]
     TooLong,
-    #[error("the proof can't be read")]
     Malformed,
-    #[error("the proof is of a kind Bazhen doesn't take")]
     AnotherKind,
-    #[error("the proof's signature doesn't hold")]
     Unsigned,
-    #[error("the proof is for another request")]
     AnotherRequest,
+}
+
+impl Refused {
+    /// The same in words, which quote nothing of the proof.
+    #[must_use]
+    pub const fn why(self) -> &'static str {
+        match self {
+            Self::TooLong => "the proof is too long",
+            Self::Malformed => "the proof can't be read",
+            Self::AnotherKind => "the proof is of a kind Bazhen doesn't take",
+            Self::Unsigned => "the proof's signature doesn't hold",
+            Self::AnotherRequest => "the proof is for another request",
+        }
+    }
 }
 
 #[derive(Deserialize)]
