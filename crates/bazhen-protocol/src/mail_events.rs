@@ -139,10 +139,17 @@ pub enum AwayRefused {
     /// The agent takes no messages.
     NoMail,
     Other,
+    /// Given up here while it waited: the human disconnected that computer, or forgot it.
+    Disconnected,
+    /// Given up here while it waited: that computer was taken out of `config.toml`.
+    Removed,
+    /// Given up here while it waited: the human connected another Bazhen in that one's place.
+    Replaced,
 }
 
 impl AwayRefused {
-    /// What the code `code` of another computer's says.
+    /// What the code `code` of another computer's says. Never that a message was given up, which only
+    /// this computer can say.
     #[must_use]
     pub fn of(code: &str) -> Self {
         match code {
@@ -152,6 +159,13 @@ impl AwayRefused {
             "no_mail" => Self::NoMail,
             _ => Self::Other,
         }
+    }
+
+    /// Whether it was given up here, where that computer may not have had it, or lost only its word
+    /// that it did.
+    #[must_use]
+    pub const fn given_up(self) -> bool {
+        matches!(self, Self::Disconnected | Self::Removed | Self::Replaced)
     }
 
     /// Why a message to `to` on the computer `on` wasn't taken, for whoever sent it.
@@ -164,6 +178,9 @@ impl AwayRefused {
             Self::AgentGone => format!("{to} on {on} is closed"),
             Self::NoMail => format!("{to} on {on} takes no messages"),
             Self::Other => format!("{on} didn't take it"),
+            Self::Disconnected => format!("the human disconnected {on}"),
+            Self::Removed => format!("{on} was taken out of config.toml"),
+            Self::Replaced => format!("the human connected another Bazhen in the place of {on}"),
         }
     }
 }
@@ -473,6 +490,35 @@ mod tests {
         )
         .unwrap();
         hides_the_secret(&value, &["summary: 19", "text: 19", "toolu_01"]);
+    }
+
+    #[test]
+    fn another_computer_can_say_every_reason_but_that_a_message_was_given_up_here() {
+        let code = |why: AwayRefused| {
+            let json = serde_json::to_value(why).unwrap();
+            json.as_str().unwrap().to_owned()
+        };
+        let theirs = [
+            AwayRefused::BadMessage,
+            AwayRefused::NoAgent,
+            AwayRefused::AgentGone,
+            AwayRefused::NoMail,
+            AwayRefused::Other,
+        ];
+        for why in theirs {
+            assert_eq!((AwayRefused::of(&code(why)), why.given_up()), (why, false));
+        }
+        let ours = [
+            AwayRefused::Disconnected,
+            AwayRefused::Removed,
+            AwayRefused::Replaced,
+        ];
+        for why in ours {
+            assert_eq!(
+                (AwayRefused::of(&code(why)), why.given_up()),
+                (AwayRefused::Other, true)
+            );
+        }
     }
 
     #[test]

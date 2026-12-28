@@ -117,7 +117,7 @@ export type AttentionKind = z.infer<typeof AttentionKind>;
 export const AttentionState = z.enum(["open", "closed"]);
 export type AttentionState = z.infer<typeof AttentionState>;
 
-export const AwayRefused = z.enum(["agent_gone", "other", "bad_message", "no_agent", "no_mail"]);
+export const AwayRefused = z.enum(["agent_gone", "other", "bad_message", "no_agent", "no_mail", "disconnected", "removed", "replaced"]);
 export type AwayRefused = z.infer<typeof AwayRefused>;
 
 export const AwayState = z.enum(["delivered", "waiting", "arrived", "read", "gone", "refused"]);

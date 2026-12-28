@@ -3,6 +3,8 @@
 //! computer took is known there by the sender's id for it, so it is sent until it is taken and taken
 //! once.
 
+use std::collections::HashMap;
+
 use bazhen_protocol::away::{AwayAgent, HeldMessage, computer_name};
 use bazhen_protocol::ids::{AgentId, HostId, MessageId};
 use bazhen_protocol::mail::MailboxState;
@@ -12,7 +14,7 @@ use rusqlite::types::Type;
 use rusqlite::{OptionalExtension, Row};
 
 use crate::events::{AppendError, NewEvent, int};
-use crate::{Reads, Store, Writer};
+use crate::{Reads, Writer};
 
 /// A change to a message sent to another computer.
 #[derive(Debug, Clone, PartialEq)]
@@ -54,7 +56,7 @@ pub struct ComputerLink {
     /// The computer that answered; none until one has.
     pub computer: Option<HostId>,
     /// Another that answered there since and was refused, as its Bazhen may be a new one: the
-    /// human can accept it ([`Store::connect_computer`]).
+    /// human can accept it ([`Writer::connect_computer`]).
     pub instead: Option<OtherComputer>,
 }
 
@@ -329,7 +331,8 @@ impl Reads<'_> {
             .query_row("SELECT id FROM host", (), |row| host(row, 0))
     }
 
-    /// Every other computer that ever greeted this one, and all the human connected.
+    /// Every other computer that greeted this one and wasn't forgotten since, and all the human
+    /// connected.
     ///
     /// # Errors
     ///
@@ -337,7 +340,7 @@ impl Reads<'_> {
     pub fn computers(self) -> rusqlite::Result<Computers> {
         let known = self
             .0
-            .prepare("SELECT id, name, host FROM computers ORDER BY id")?
+            .prepare("SELECT id, name, host FROM computers WHERE forgotten_at IS NULL ORDER BY id")?
             .query_map((), |row| {
                 Ok(OtherComputer {
                     id: host(row, 0)?,
@@ -496,6 +499,35 @@ impl Reads<'_> {
             .collect()
     }
 
+    /// Every message that waits for `computer`, the oldest first.
+    fn away_unsaid(self, computer: &HostId) -> rusqlite::Result<Vec<MessageId>> {
+        self.0
+            .prepare(
+                "SELECT id FROM away_sent WHERE computer_id = ? AND state = 'waiting'
+                 ORDER BY created_event_id",
+            )?
+            .query_map([computer.as_str()], |row| message(row, 0))?
+            .collect()
+    }
+
+    /// How many messages wait for each computer that any waits for.
+    ///
+    /// # Errors
+    ///
+    /// `SQLite`'s, or an id the protocol doesn't name.
+    pub fn away_waits(self) -> rusqlite::Result<HashMap<HostId, u64>> {
+        self.0
+            .prepare(
+                "SELECT computer_id, count(*) FROM away_sent WHERE state = 'waiting'
+                 GROUP BY computer_id",
+            )?
+            .query_map((), |row| {
+                let count: i64 = row.get(1)?;
+                Ok((host(row, 0)?, u64::try_from(count).unwrap_or(0)))
+            })?
+            .collect()
+    }
+
     /// What `computer`'s message `id` became here; none for one never taken.
     ///
     /// # Errors
@@ -573,58 +605,148 @@ impl Reads<'_> {
     }
 }
 
-impl Store {
-    /// Records that the human connected `destination` as `name`, flushed to disk as it commits. One
-    /// connected elsewhere before is another computer now, until something answers there. With
-    /// `accepts`, the link is to that computer from now on, which was refused there and which the
-    /// human was shown: answers false, and records nothing, where it isn't the one refused there
-    /// last.
-    ///
-    /// # Errors
-    ///
-    /// `SQLite`'s.
-    pub fn connect_computer(
-        &mut self,
-        name: &ComputerName,
-        destination: &str,
-        accepts: Option<&HostId>,
-    ) -> rusqlite::Result<bool> {
-        self.write_durable(|w| {
-            let accepted = match accepts {
-                None => None,
-                Some(id) => {
-                    let links = w.reads().computers()?.links;
-                    let refused = links
-                        .into_iter()
-                        .find(|link| link.name.is(name) && link.destination == destination)
-                        .and_then(|link| link.instead)
-                        .filter(|refused| refused.id == *id);
-                    let Some(refused) = refused else {
-                        return Ok(false);
-                    };
-                    Some(refused)
-                }
-            };
-            w.connection().execute(
-                "INSERT INTO computer_links (name, destination, connected_at) VALUES (?1, ?2, ?3)
-                 ON CONFLICT (name) DO UPDATE SET connected_at = excluded.connected_at,
-                   computer_id = iif(destination = excluded.destination, computer_id, NULL),
-                   instead_id = iif(destination = excluded.destination, instead_id, NULL),
-                   instead_name = iif(destination = excluded.destination, instead_name, NULL),
-                   instead_host = iif(destination = excluded.destination, instead_host, NULL),
-                   destination = excluded.destination",
-                (name.as_str(), destination, crate::now()),
-            )?;
-            if let Some(computer) = accepted {
-                w.computer_greeted(&computer)?;
-                w.link_answered(name, &computer.id)?;
-            }
-            Ok(true)
-        })
-    }
+/// What the human's press of Connect came to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Connected {
+    /// It counts. `gave_up`: the messages that waited for the computer connected before, which
+    /// another took the place of.
+    Yes { gave_up: Vec<MessageId> },
+    /// Another computer was refused there last than the one the human was shown, or none.
+    NotShown,
 }
 
 impl Writer<'_> {
+    /// Records that the human connected `destination` as `name`. One connected elsewhere before is
+    /// another computer now, until something answers there. With `accepts`, the link is to that
+    /// computer from now on, which was refused there and which the human was shown, and what waits
+    /// for the one before is given up: that one's agents were others.
+    ///
+    /// # Errors
+    ///
+    /// The append's.
+    pub fn connect_computer(
+        &self,
+        name: &ComputerName,
+        destination: &str,
+        accepts: Option<&HostId>,
+    ) -> Result<Connected, AppendError> {
+        let links = self.reads().computers()?.links;
+        let before = links
+            .into_iter()
+            .find(|link| link.name.is(name) && link.destination == destination);
+        let accepted = match accepts {
+            None => None,
+            Some(id) => {
+                let refused = before.as_ref().and_then(|link| link.instead.clone());
+                match refused.filter(|refused| refused.id == *id) {
+                    None => return Ok(Connected::NotShown),
+                    refused => refused,
+                }
+            }
+        };
+        self.connection().execute(
+            "INSERT INTO computer_links (name, destination, connected_at) VALUES (?1, ?2, ?3)
+             ON CONFLICT (name) DO UPDATE SET connected_at = excluded.connected_at,
+               name = excluded.name,
+               computer_id = iif(destination = excluded.destination, computer_id, NULL),
+               instead_id = iif(destination = excluded.destination, instead_id, NULL),
+               instead_name = iif(destination = excluded.destination, instead_name, NULL),
+               instead_host = iif(destination = excluded.destination, instead_host, NULL),
+               destination = excluded.destination",
+            (name.as_str(), destination, crate::now()),
+        )?;
+        let mut gave_up = Vec::new();
+        if let Some(computer) = accepted {
+            self.computer_greeted(&computer)?;
+            self.link_answered(name, &computer.id)?;
+            if let Some(replaced) = before.and_then(|link| link.computer) {
+                gave_up = self.leave(&replaced, AwayRefused::Replaced)?;
+            }
+        }
+        Ok(Connected::Yes { gave_up })
+    }
+
+    /// Takes back that the human connected `name`, and gives up what waits for the computer that
+    /// answered there, for `why`; answers those messages, or none where nothing was connected so.
+    ///
+    /// # Errors
+    ///
+    /// The append's.
+    pub fn disconnect_computer(
+        &self,
+        name: &ComputerName,
+        why: AwayRefused,
+    ) -> Result<Option<Vec<MessageId>>, AppendError> {
+        let links = self.reads().computers()?.links;
+        let Some(link) = links.into_iter().find(|link| link.name.is(name)) else {
+            return Ok(None);
+        };
+        self.connection().execute(
+            "DELETE FROM computer_links WHERE name = ?",
+            [link.name.as_str()],
+        )?;
+        let computer = link.computer.as_ref();
+        let gave_up = computer.map_or_else(|| Ok(Vec::new()), |id| self.leave(id, why))?;
+        Ok(Some(gave_up))
+    }
+
+    /// Forgets the computer `id`, which dialled in by itself, and gives up what waits for it;
+    /// answers those messages, or none for one that isn't known, or that the human connected.
+    ///
+    /// # Errors
+    ///
+    /// The append's.
+    pub fn forget_computer(&self, id: &HostId) -> Result<Option<Vec<MessageId>>, AppendError> {
+        let computers = self.reads().computers()?;
+        let is_known = computers.known.iter().any(|computer| computer.id == *id);
+        if !is_known || computers.link_to(id).is_some() {
+            return Ok(None);
+        }
+        self.leave(id, AwayRefused::Disconnected).map(Some)
+    }
+
+    /// Has the computer `id` go by no name here until it greets again, and gives up each message
+    /// that waits for it, for `why`. One the human connected by another name too stays as it is.
+    fn leave(&self, id: &HostId, why: AwayRefused) -> Result<Vec<MessageId>, AppendError> {
+        if self.reads().computers()?.link_to(id).is_some() {
+            return Ok(Vec::new());
+        }
+        self.connection().execute(
+            "UPDATE computers SET forgotten_at = ? WHERE id = ?",
+            (crate::now(), id.as_str()),
+        )?;
+        let waiting = self.reads().away_unsaid(id)?;
+        for message in &waiting {
+            self.away_untaken(id, message, why)?;
+        }
+        Ok(waiting)
+    }
+
+    /// The messages that wait for `computer`, were written before `before`, and whose senders
+    /// weren't told of it yet, oldest first: each is named once, whoever asks.
+    ///
+    /// # Errors
+    ///
+    /// `SQLite`'s, or a stored id the protocol doesn't name.
+    pub fn away_to_tell(
+        &self,
+        computer: &HostId,
+        before: &str,
+    ) -> rusqlite::Result<Vec<MessageId>> {
+        let mut untold = self.connection().prepare(
+            "UPDATE away_sent SET told = 1
+             WHERE computer_id = ?1 AND state = 'waiting' AND told = 0
+               AND (SELECT ts FROM events WHERE id = created_event_id) < ?2
+             RETURNING id",
+        )?;
+        let mut told = untold
+            .query_map((computer.as_str(), before), |row| message(row, 0))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        // An id begins with the time it was made at.
+        told.sort_by(|a, b| a.as_str().cmp(b.as_str()));
+        Ok(told)
+    }
+
     /// Records what another computer says it is.
     ///
     /// # Errors
@@ -634,7 +756,7 @@ impl Writer<'_> {
         self.connection().execute(
             "INSERT INTO computers (id, name, host, greeted_at) VALUES (?, ?, ?, ?)
              ON CONFLICT (id) DO UPDATE SET name = excluded.name, host = excluded.host,
-               greeted_at = excluded.greeted_at",
+               greeted_at = excluded.greeted_at, forgotten_at = NULL",
             (
                 computer.id.as_str(),
                 &computer.name,

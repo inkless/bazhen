@@ -65,7 +65,8 @@ pub use agents::{
 pub use approver::{Approver, Because};
 pub use attention::{Asked, AttentionItem, AttentionKindSpec, Unanswered, mint as mint_attention};
 pub use away::{
-    AwayChange, AwaySent, ComputerLink, Computers, Named, NewAway, OtherComputer, Taken, Unnamed,
+    AwayChange, AwaySent, ComputerLink, Computers, Connected, Named, NewAway, OtherComputer, Taken,
+    Unnamed,
 };
 /// Every event type, with the payload keys a frame of it keeps.
 pub use bazhen_protocol::events::{EVENT_KINDS, EventKind, HumanActor};

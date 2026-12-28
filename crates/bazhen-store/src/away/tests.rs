@@ -4,7 +4,7 @@ use bazhen_protocol::mail_events::{MailAccepted, MailOffered};
 use super::*;
 use crate::redaction::hides_the_secret;
 use crate::testing::TempDir;
-use crate::{MailChange, NewMail};
+use crate::{MailChange, NewMail, Store};
 
 const AGENT: &str = "agent_01900000000070008000000000000001";
 const PEER: &str = "agent_01900000000070008000000000000002";
@@ -82,6 +82,48 @@ fn send(store: &mut Store, computer: u8, to: &str, text: &str) -> MessageId {
         text,
     };
     store.write_durable(|w| w.send_away(&new)).unwrap().0
+}
+
+/// What connecting `called` at `to` came to, `accepts` being the computer the human was shown.
+fn connect(store: &mut Store, called: &str, to: &str, accepts: Option<u8>) -> Connected {
+    let accepts = accepts.map(host_id);
+    store
+        .write_durable(|w| w.connect_computer(&name(called), to, accepts.as_ref()))
+        .unwrap()
+}
+
+/// Connects `called`, where the computer `n` answers.
+fn link(store: &mut Store, called: &str, n: u8) {
+    connect(store, called, called, None);
+    store
+        .write(|w| w.link_answered(&name(called), &host_id(n)))
+        .unwrap();
+}
+
+fn disconnect(store: &mut Store, called: &str) -> Option<Vec<MessageId>> {
+    store
+        .write_durable(|w| w.disconnect_computer(&name(called), AwayRefused::Disconnected))
+        .unwrap()
+}
+
+fn forget(store: &mut Store, n: u8) -> Option<Vec<MessageId>> {
+    store
+        .write_durable(|w| w.forget_computer(&host_id(n)))
+        .unwrap()
+}
+
+/// The names there are to write to a computer by.
+fn names(store: &Store) -> Vec<String> {
+    let all = store.reads().computers().unwrap().all();
+    all.into_iter()
+        .map(|(name, _)| name.as_str().to_owned())
+        .collect()
+}
+
+/// Where the message `id` stands, and why it wasn't taken.
+fn ended(store: &Store, id: &MessageId) -> (AwayState, Option<AwayRefused>) {
+    let sent = store.reads().away_sent(id).unwrap().unwrap();
+    (sent.state, sent.refused)
 }
 
 /// Takes the message `n` of `from`, an agent of the computer 1, as mail for `AGENT`.
@@ -561,12 +603,6 @@ fn a_link_takes_the_computer_that_answers_there_instead_only_as_the_human_accept
         let [link] = store.reads().computers().unwrap().links.try_into().unwrap();
         (link.computer, link.instead)
     };
-    let connect = |store: &mut Store, to: &str, accepts: Option<u8>| {
-        let accepts = accepts.map(host_id);
-        store
-            .connect_computer(&name("mac"), to, accepts.as_ref())
-            .unwrap()
-    };
     let refuses = |store: &mut Store, n: u8| {
         let computer = a_computer(n, Some("New"), "mac.local");
         store
@@ -575,19 +611,29 @@ fn a_link_takes_the_computer_that_answers_there_instead_only_as_the_human_accept
         Some(computer)
     };
     let one = Some(host_id(1));
-    assert!(connect(&mut store, "my-mac", None));
+    let yes = Connected::Yes { gave_up: vec![] };
+    assert_eq!(connect(&mut store, "mac", "my-mac", None), yes);
     store
         .write(|w| w.link_answered(&name("mac"), &host_id(1)))
         .unwrap();
-    assert!(!connect(&mut store, "my-mac", Some(3)));
+    assert_eq!(
+        connect(&mut store, "mac", "my-mac", Some(3)),
+        Connected::NotShown
+    );
     refuses(&mut store, 3);
     let four = refuses(&mut store, 4);
     // Another was shown than the one refused last; or none, or elsewhere.
-    assert!(!connect(&mut store, "my-mac", Some(3)));
-    assert!(!connect(&mut store, "elsewhere", Some(4)));
-    assert!(connect(&mut store, "my-mac", None));
+    assert_eq!(
+        connect(&mut store, "mac", "my-mac", Some(3)),
+        Connected::NotShown
+    );
+    assert_eq!(
+        connect(&mut store, "mac", "elsewhere", Some(4)),
+        Connected::NotShown
+    );
+    assert_eq!(connect(&mut store, "mac", "my-mac", None), yes);
     assert_eq!(link(&store), (one.clone(), four));
-    assert!(connect(&mut store, "my-mac", Some(4)));
+    assert_eq!(connect(&mut store, "mac", "my-mac", Some(4)), yes);
     assert_eq!(link(&store), (Some(host_id(4)), None));
     // The right one answers again: nothing is left to accept.
     refuses(&mut store, 3);
@@ -596,7 +642,7 @@ fn a_link_takes_the_computer_that_answers_there_instead_only_as_the_human_accept
         .unwrap();
     assert_eq!(link(&store), (Some(host_id(4)), None));
     refuses(&mut store, 3);
-    assert!(connect(&mut store, "elsewhere", None));
+    assert_eq!(connect(&mut store, "mac", "elsewhere", None), yes);
     assert_eq!(link(&store), (None, None));
 }
 
@@ -613,18 +659,14 @@ fn a_link_connected_elsewhere_names_no_computer_until_one_answers_there() {
         } = link;
         (destination, computer)
     };
-    store
-        .connect_computer(&name("mac"), "my-mac", None)
-        .unwrap();
+    connect(&mut store, "mac", "my-mac", None);
     assert_eq!(link(&store), ("my-mac".to_owned(), None));
     store
         .write(|w| w.link_answered(&name("mac"), &host_id(1)))
         .unwrap();
-    store
-        .connect_computer(&name("Mac"), "my-mac", None)
-        .unwrap();
+    connect(&mut store, "Mac", "my-mac", None);
     assert_eq!(link(&store), ("my-mac".to_owned(), Some(host_id(1))));
-    store.connect_computer(&name("mac"), "other", None).unwrap();
+    connect(&mut store, "mac", "other", None);
     assert_eq!(link(&store), ("other".to_owned(), None));
 }
 
@@ -669,4 +711,133 @@ fn a_new_message_shows_how_long_its_text_is_but_never_the_text() {
         text: "export TOKEN=s3cret",
     };
     hides_the_secret(&new, &["text: 19"]);
+}
+
+#[test]
+fn disconnecting_a_computer_gives_up_what_waits_for_it_alone_and_leaves_it_no_name() {
+    let dir = TempDir::new("away-disconnect");
+    let mut store = store(&dir);
+    link(&mut store, "mac", 1);
+    let first = send(&mut store, 1, "bob", "first");
+    let second = send(&mut store, 1, "bob", "second");
+    let other = send(&mut store, 2, "bob", "to the box");
+    let there = send(&mut store, 1, "bob", "there");
+    moved(&mut store, 1, &there, AwayState::Arrived);
+    assert_eq!(disconnect(&mut store, "nas"), None);
+    assert_eq!(
+        disconnect(&mut store, "MAC"),
+        Some(vec![first.clone(), second])
+    );
+    let given_up = (AwayState::Refused, Some(AwayRefused::Disconnected));
+    assert_eq!(
+        [&first, &other, &there].map(|id| ended(&store, id)),
+        [
+            given_up,
+            (AwayState::Waiting, None),
+            (AwayState::Arrived, None)
+        ]
+    );
+    assert_eq!(names(&store), ["box"]);
+    assert_eq!(disconnect(&mut store, "mac"), None);
+    // It greets again by itself, and is known again.
+    store
+        .write(|w| w.computer_greeted(&a_computer(1, Some("Mac"), "mac.local")))
+        .unwrap();
+    assert_eq!(names(&store), ["mac", "box"]);
+}
+
+#[test]
+fn a_computer_connected_by_two_names_keeps_its_messages_until_the_last_is_disconnected() {
+    let dir = TempDir::new("away-two-links");
+    let mut store = store(&dir);
+    link(&mut store, "mac", 1);
+    link(&mut store, "laptop", 1);
+    let id = send(&mut store, 1, "bob", "hi");
+    assert_eq!(disconnect(&mut store, "mac"), Some(vec![]));
+    assert_eq!(ended(&store, &id), (AwayState::Waiting, None));
+    assert_eq!(disconnect(&mut store, "laptop"), Some(vec![id]));
+}
+
+#[test]
+fn forgets_a_computer_that_dialled_in_and_never_one_the_human_connected() {
+    let dir = TempDir::new("away-forget");
+    let mut store = store(&dir);
+    link(&mut store, "mac", 1);
+    let id = send(&mut store, 2, "bob", "hi");
+    assert_eq!(
+        [
+            forget(&mut store, 1),
+            forget(&mut store, 3),
+            forget(&mut store, 2)
+        ],
+        [None, None, Some(vec![id.clone()])]
+    );
+    assert_eq!(
+        ended(&store, &id),
+        (AwayState::Refused, Some(AwayRefused::Disconnected))
+    );
+    assert_eq!(names(&store), ["mac"]);
+    // One that is installed anew may take the name the old one had.
+    let anew = a_computer(4, None, "box");
+    let computers = store.reads().computers().unwrap();
+    assert_eq!(computers.called(&anew), Ok(name("box")));
+}
+
+#[test]
+fn accepting_another_bazhen_in_a_computers_place_gives_up_what_waited_for_the_one_before() {
+    let dir = TempDir::new("away-replaced");
+    let mut store = store(&dir);
+    link(&mut store, "mac", 1);
+    let id = send(&mut store, 1, "bob", "hi");
+    let anew = a_computer(3, Some("Mac"), "mac.local");
+    store
+        .write(|w| w.link_answered_by_another(&name("mac"), &anew))
+        .unwrap();
+    assert_eq!(
+        connect(&mut store, "mac", "mac", Some(3)),
+        Connected::Yes {
+            gave_up: vec![id.clone()]
+        }
+    );
+    assert_eq!(
+        ended(&store, &id),
+        (AwayState::Refused, Some(AwayRefused::Replaced))
+    );
+    assert_eq!(
+        store.reads().computers().unwrap().named(&name("mac")),
+        Named::Computer(host_id(3), name("mac"))
+    );
+}
+
+#[test]
+fn names_a_message_whose_sender_is_to_be_told_that_it_waits_once_and_only_an_older_one() {
+    let dir = TempDir::new("away-told");
+    let mut store = store(&dir);
+    let first = send(&mut store, 1, "bob", "first");
+    let there = send(&mut store, 1, "bob", "there");
+    moved(&mut store, 1, &there, AwayState::Arrived);
+    send(&mut store, 2, "bob", "to the box");
+    let mut tell = |before: &str| {
+        store
+            .write(|w| w.away_to_tell(&host_id(1), before))
+            .unwrap()
+    };
+    assert_eq!(tell("2000-01-01T00:00:00.000Z"), []);
+    assert_eq!(tell("9999-01-01T00:00:00.000Z"), [first]);
+    assert_eq!(tell("9999-01-01T00:00:00.000Z"), []);
+}
+
+#[test]
+fn counts_what_waits_for_each_computer() {
+    let dir = TempDir::new("away-waits");
+    let mut store = store(&dir);
+    for text in ["one", "two"] {
+        send(&mut store, 1, "bob", text);
+    }
+    let there = send(&mut store, 2, "bob", "there");
+    moved(&mut store, 2, &there, AwayState::Arrived);
+    assert_eq!(
+        store.reads().away_waits().unwrap(),
+        [(host_id(1), 2)].into()
+    );
 }

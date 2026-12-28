@@ -127,14 +127,14 @@ fn connect(f: &Fixture, link: &str) {
 
 fn connects(f: &Fixture, link: &str, accepts: Option<HostId>) -> bool {
     let link = name(link);
-    f.runtime
-        .block_on(
-            f.shared
-                .store
-                .run(move |s| s.connect_computer(&link, "my-host", accepts.as_ref())),
-        )
+    let connected = f
+        .runtime
+        .block_on(f.shared.store.run(move |s| {
+            s.write_durable(|w| w.connect_computer(&link, "my-host", accepts.as_ref()))
+        }))
         .unwrap()
-        .unwrap()
+        .unwrap();
+    matches!(connected, bazhen_store::Connected::Yes { .. })
 }
 
 fn dialling(link: &str) -> Side {

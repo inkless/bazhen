@@ -34,6 +34,18 @@
         {
           "const": "no_mail",
           "type": "string"
+        },
+        {
+          "const": "disconnected",
+          "type": "string"
+        },
+        {
+          "const": "removed",
+          "type": "string"
+        },
+        {
+          "const": "replaced",
+          "type": "string"
         }
       ]
     },

@@ -186,6 +186,10 @@ const PAST_THE_GOLDEN: &[(&str, &str)] = &[
         "2026-12-28-agent-remote",
         "reads_agents_from_before_remote_ones_as_at_work_on_this_computer",
     ),
+    (
+        "2026-12-28-computers-forgotten",
+        "keeps_every_computer_known_and_no_sender_told_from_before_either_was_kept",
+    ),
 ];
 
 const MIGRATION_TESTS: &str = include_str!("migrations/tests.rs");
