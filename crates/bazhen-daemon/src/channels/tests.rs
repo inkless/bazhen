@@ -45,6 +45,7 @@ use crate::writer::Thread;
 
 mod denials;
 mod servers;
+mod slow_starts;
 
 /// Long enough for any step here, which comes at once or never.
 const LIMIT: Duration = Duration::from_secs(10);
@@ -442,6 +443,15 @@ impl Fixture {
 
     /// A launch of another Codex agent, as the human asks for it, on a task of its own.
     fn launching(&self, key: &str) -> JoinHandle<Result<LaunchAgentResponse, AgentError>> {
+        self.launching_at(key, None)
+    }
+
+    /// The same, at `effort`.
+    fn launching_at(
+        &self,
+        key: &str,
+        effort: Option<bazhen_protocol::names::Effort>,
+    ) -> JoinHandle<Result<LaunchAgentResponse, AgentError>> {
         let agents = Arc::clone(self.shared.agents.as_ref().unwrap());
         let request = LaunchAgentRequest {
             idempotency_key: key.to_owned(),
@@ -453,7 +463,7 @@ impl Fixture {
             name: None,
             compact_window_tokens: None,
             model: None,
-            effort: None,
+            effort,
             permission_mode: None,
             session: None,
             instructions: None,

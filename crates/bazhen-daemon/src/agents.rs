@@ -26,7 +26,7 @@ use bazhen_protocol::agent_events::{AgentFailed, AgentFailedReason, AgentLaunche
 use bazhen_protocol::agents::{
     DefaultAgentNameRequest, DefaultAgentNameResponse, ExternalRef, ExternalRefKind, HarnessId,
     HarnessModel, LaunchAgentRequest, LaunchAgentResponse, LaunchInstructions, PastSession,
-    PermissionMode, RemoteStart, RemoteWork, typed,
+    PermissionMode, RemoteStart, RemoteWork, StartDetail, typed,
 };
 use bazhen_protocol::events::RuntimeRefPayload;
 use bazhen_protocol::ids::{AgentId, EnvironmentId, TerminalId};
@@ -653,6 +653,8 @@ struct Settled {
     prompt: Composed,
     compact_window_tokens: Option<u32>,
     model: Option<ModelName>,
+    /// Whether its effort is still to be checked, once the harness's server is up.
+    effort_unchecked: bool,
     /// Where it works, for one on another computer.
     remote: Option<RemoteWork>,
 }
@@ -676,6 +678,8 @@ struct Launching<'a> {
     compact_window_tokens: Option<u32>,
     model: Option<ModelName>,
     effort: Option<Effort>,
+    /// Whether `effort` is still to be checked, once the harness's server is up.
+    effort_unchecked: bool,
     permission_mode: Option<PermissionMode>,
     launcher: Option<Launcher>,
     /// The folder it may use beyond `cwd`.
@@ -1250,7 +1254,7 @@ impl Agents {
         }
         let asked = given.map_or(&Worktree::Folder, |given| &given.worktree);
         let cwd = self.launch_folder(req, asked).await?;
-        self.takes_effort(req, harness).await?;
+        let effort_unchecked = !self.takes_effort(req, harness).await?;
         let worktree = self.deps.worktrees.found(asked, &cwd).await;
         let project = self.project(req.project.clone(), by, &cwd).await?;
         // A given prompt is the launch's instructions, so a request with one can't also ask for none.
@@ -1274,6 +1278,7 @@ impl Agents {
             prompt,
             compact_window_tokens: req.compact_window_tokens.or(self.in_force().shorten_at),
             model: req.model.clone(),
+            effort_unchecked,
             remote: None,
         })
     }
@@ -1319,6 +1324,7 @@ impl Agents {
             prompt,
             compact_window_tokens,
             model,
+            effort_unchecked,
             remote,
         } = settled;
         let agent: AgentId = minted()?;
@@ -1375,6 +1381,7 @@ impl Agents {
             compact_window_tokens,
             model,
             effort: req.effort.clone(),
+            effort_unchecked,
             permission_mode: req.permission_mode,
             launcher: found.map(|found| found.launcher),
             folder,
@@ -1516,11 +1523,19 @@ impl Agents {
         let listed = tokio::time::timeout(within, harness.models(port, run))
             .await
             .map_err(|_| {
-                AgentError::Unavailable(format!(
-                    "{} didn't list its models in {} seconds",
-                    id.as_str(),
-                    within.as_secs()
-                ))
+                let installing = channel.as_ref().and_then(Channel::installing);
+                AgentError::Unavailable(match installing {
+                    Some(StartDetail { doing, .. }) => format!(
+                        "{} is {doing}, which it does once: ask for its models again when that is \
+                         done",
+                        id.as_str()
+                    ),
+                    None => format!(
+                        "{} didn't list its models in {} seconds",
+                        id.as_str(),
+                        within.as_secs()
+                    ),
+                })
             })?;
         let models = listed
             .map_err(|err| AgentError::Unavailable(failure_detail(&err.to_string()).clone()))?;
@@ -1547,27 +1562,78 @@ impl Agents {
     /// names none or one the harness doesn't list, such as another name of one it does. Harnesses
     /// take a wrong word without one of their own, and go on as if none were given.
     ///
+    /// False when the harness's server, which lists them, is still starting after the time a list
+    /// may take, as one that is installed first can be for minutes: the launch goes on, to show
+    /// that, and the effort is checked once the server is up.
+    ///
     /// A launcher's models aren't the harness's own, and asking for them would run the user's
     /// command, which may want a sign-in, so its effort goes to the harness as it is.
     async fn takes_effort(
         &self,
         req: &LaunchAgentRequest,
         harness: &dyn Harness,
-    ) -> Result<(), AgentError> {
+    ) -> Result<bool, AgentError> {
         let (Some(effort), None) = (&req.effort, &req.launcher) else {
-            return Ok(());
+            return Ok(true);
         };
         if req.model.is_none() {
             harness.lone_effort().map_err(AgentError::Invalid)?;
         }
-        let models = self.models(req.harness, self.deps.run.as_ref()).await;
-        let models = models.map_err(|err| match err {
-            AgentError::Unavailable(why) => AgentError::Unavailable(format!(
+        let not_started = |why: &str| {
+            AgentError::Unavailable(format!(
                 "no agent was started, as its effort can't be checked: {why}"
-            )),
+            ))
+        };
+        if let Some(channel) = self.channel(&ServerId::own(req.harness))? {
+            let up = tokio::time::timeout(harness.models_within(), channel.connect_to_launch());
+            match up.await {
+                Ok(up) => up.map_err(|err| not_started(&failure_detail(&err.message)))?,
+                Err(_) => return Ok(false),
+            }
+        }
+        let fits = self.fits(req.harness, req.model.as_ref(), effort).await;
+        fits.map_err(|err| match err {
+            AgentError::Unavailable(why) => not_started(&why),
             other => other,
         })?;
-        effort_fits(req.harness, req.model.as_ref(), effort, &models).map_err(AgentError::Invalid)
+        Ok(true)
+    }
+
+    /// Refuses an `effort` that `harness`, asked now, doesn't list for `model`.
+    async fn fits(
+        &self,
+        harness: HarnessId,
+        model: Option<&ModelName>,
+        effort: &Effort,
+    ) -> Result<(), AgentError> {
+        let models = self.models(harness, self.deps.run.as_ref()).await?;
+        effort_fits(harness, model, effort, &models).map_err(AgentError::Invalid)
+    }
+
+    /// Why nothing can be started for `launching`, for a person: its harness's program is missing, or
+    /// takes no such effort.
+    async fn startable(&self, launching: &Launching<'_>) -> Result<(), String> {
+        self.installed(&launching.server)
+            .map_err(|err| Failed::Harness(err).why())?;
+        self.takes_effort_late(launching).await
+    }
+
+    /// Checks the effort of a launch whose harness's server took too long to start for
+    /// [`Self::takes_effort`], once that is up: why the agent can't start at it, for a person.
+    async fn takes_effort_late(&self, launching: &Launching<'_>) -> Result<(), String> {
+        let (true, Some(effort)) = (launching.effort_unchecked, &launching.effort) else {
+            return Ok(());
+        };
+        if let Some(channel) = launching.channel {
+            let up = channel.connect_to_launch().await;
+            up.map_err(|err| Failed::Harness(err.into()).why())?;
+        }
+        let (harness, model) = (launching.server.harness, launching.model.as_ref());
+        let fits = self.fits(harness, model, effort).await;
+        fits.map_err(|err| match err {
+            AgentError::Invalid(why) => why,
+            other => format!("its effort can't be checked: {other}"),
+        })
     }
 
     /// Has the folder `launching` starts in there, as `step` says, and tells the agent what there is
@@ -1628,7 +1694,13 @@ impl Agents {
         let channel = launching.channel;
         let prepared = self.prepared(&mut launching, step).await;
         let (started, said) = match prepared {
-            Ok(said) => (self.start(launching).await, said),
+            Ok(said) => {
+                let started = match self.startable(&launching).await {
+                    Ok(()) => self.start(launching).await,
+                    Err(why) => Err(StartFailed::Refused(why)),
+                };
+                (started, said)
+            }
             Err(err) => (Err(err), None),
         };
         if let Ok(mut preparing) = self.preparing.lock() {
@@ -1938,14 +2010,13 @@ impl Agents {
             compact_window_tokens,
             model,
             effort,
+            effort_unchecked: _,
             permission_mode,
             launcher,
             folder,
             session: past,
             remote,
         } = launching;
-        self.installed(&server)
-            .map_err(|err| StartFailed::Refused(Failed::Harness(err).why()))?;
         let token = self.deps.tokens.mint(&agent).await;
         let token = token.map_err(|err| StartFailed::Refused(err.to_string()))?;
         let (instructions, instructions_file) = prompt.handed(prompt_file);
