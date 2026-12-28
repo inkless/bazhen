@@ -365,19 +365,13 @@ fn starts_the_humans_time_as_the_item_opens_and_not_as_the_approver_is_asked() {
 fn leaves_what_only_the_screen_can_answer_to_it_whatever_answers_other_requests() {
     let mut f = fixture();
     f.deny_after(1);
-    let refused_at = runtime().block_on(async {
+    runtime().block_on(async {
         f.answers(&f.waits(&prints("no\nx"))).await;
         f.go();
         f.asks_on_screen(&["a"]).await;
-        let inbox = Inbox(
-            Arc::clone(&f.shared.hooks.approvals),
-            f.shared.store.kinds(),
-        );
-        let [id] = open_items(&f).try_into().expect("one is open");
-        flushed(&f).await;
-        inbox.refuses_at(&id)
+        super::unanswered::passed(&f, Duration::from_mins(2)).await;
     });
-    assert_eq!((refused_at, open_items(&f).len()), (None, 1));
+    assert_eq!((open_items(&f).len(), reasons(&f)), (1, Vec::new()));
     assert!(!f.file("asked").exists(), "the approver was asked");
 }
 

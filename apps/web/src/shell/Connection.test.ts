@@ -22,6 +22,7 @@ const QUESTION: NeedRow = {
   actions: ["reply", "dismiss"],
   agentId: null,
   agentLabel: null,
+  agentPlace: null,
   agentShortLabel: null,
   answersInTerminal: false,
   refusesAt: null,
