@@ -897,6 +897,9 @@ export type AssignmentsLists = z.infer<typeof AssignmentsLists>;
 export const AwayMail = z.object({ connected: z.boolean(), held: AwayHeld.optional(), id: z.string().regex(new RegExp("^msg_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), on: ComputerName, refused: AwayRefused.optional(), state: AwayState, to: z.string() });
 export type AwayMail = z.infer<typeof AwayMail>;
 
+export const AwayMessage = z.object({ id: z.string().regex(new RegExp("^msg_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), on: ComputerName, refused: AwayRefused.optional(), sentAt: Timestamp, state: AwayState, text: z.string(), to: z.string() });
+export type AwayMessage = z.infer<typeof AwayMessage>;
+
 export const AwaySender = z.object({ agentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), computer: z.string().regex(new RegExp("^host_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), name: AgentName.optional(), on: ComputerName });
 export type AwaySender = z.infer<typeof AwaySender>;
 
@@ -1452,7 +1455,7 @@ export type Event = z.infer<typeof Event>;
 export const FleetAgents = z.array(FleetAgent);
 export type FleetAgents = z.infer<typeof FleetAgents>;
 
-export const ListedMessage = z.discriminatedUnion("went", [z.object({ message: AgentMessage, went: z.literal("mailed") }), z.object({ message: ObservedRow, went: z.literal("observed") })]);
+export const ListedMessage = z.discriminatedUnion("went", [z.object({ message: AgentMessage, went: z.literal("mailed") }), z.object({ message: ObservedRow, went: z.literal("observed") }), z.object({ message: AwayMessage, went: z.literal("away") })]);
 export type ListedMessage = z.infer<typeof ListedMessage>;
 
 export const ListedTask = z.discriminatedUnion("stands", [z.object({ stands: z.literal("held"), task: HeldTaskRow }), z.object({ stands: z.literal("available"), task: AvailableTaskRow }), z.object({ stands: z.literal("put_off"), task: AvailableTaskRow }), z.object({ stands: z.literal("finished"), task: FinishedTaskRow })]);

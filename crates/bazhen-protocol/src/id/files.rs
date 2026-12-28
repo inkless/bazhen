@@ -287,6 +287,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/AwayMail.json"),
     ),
     (
+        "AwayMessage.json",
+        include_str!("../../../../packages/protocol/schema/AwayMessage.json"),
+    ),
+    (
         "AwayRefused.json",
         include_str!("../../../../packages/protocol/schema/AwayRefused.json"),
     ),

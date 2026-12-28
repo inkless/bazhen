@@ -1362,3 +1362,51 @@ fn keeps_every_computer_known_and_no_sender_told_from_before_either_was_kept() {
         [serde_json::json!({ "name": "Mac", "forgotten_at": null, "text": "hi", "told": 0 })]
     );
 }
+
+#[test]
+fn lists_what_was_sent_to_other_computers_before_it_was_read_by_agent() {
+    let upgrade = "2026-12-28-away-sent-by-agent";
+    crate::fixture::upgrades_through("2026-12-28-away-sent-by-agent");
+    let before = MIGRATIONS.iter().position(|m| m.name == upgrade).unwrap();
+    let dir = crate::testing::TempDir::new("away-sent-by-agent");
+    let path = dir.db("bazhen.db");
+    drop(crate::Store::open_with(&path, MIGRATIONS.get(..before).unwrap()).unwrap());
+    let db = Connection::open(&path).unwrap();
+    db.execute_batch(
+        "INSERT INTO events (host_id, ts, type, entity_type, entity_id, actor, payload)
+           SELECT id, 't', 'x', 'x', 'x', 'system', '{}' FROM host;
+         INSERT INTO environments (id, kind, created_event_id) VALUES ('env_1', 'local', 1);
+         INSERT INTO agent_sessions (id, environment_id, harness, project, cwd, state, name,
+             created_event_id, updated_event_id)
+           VALUES ('agent_01900000000070008000000000000001', 'env_1', 'codex', 'p', '/w', 'running', 'ada', 1, 1);
+         INSERT INTO computers (id, name, host, greeted_at) VALUES
+           ('host_01900000000070008000000000000001', 'Mac', 'mac', 't');
+         INSERT INTO away_sent (id, computer_id, computer_name, from_agent_id, sent_to, text,
+             state, created_event_id, updated_event_id)
+           VALUES ('msg_01900000000070008000000000000001', 'host_01900000000070008000000000000001',
+             'mac', 'agent_01900000000070008000000000000001', 'bob', 'hi', 'waiting', 1, 1);",
+    )
+    .unwrap();
+    drop(db);
+    let store = crate::Store::open(&path).unwrap();
+    let plan = crate::fixture::rows(
+        &store.db,
+        "EXPLAIN QUERY PLAN SELECT text FROM away_sent
+         WHERE from_agent_id = 'agent_01900000000070008000000000000001' AND created_event_id < 9 ORDER BY created_event_id DESC",
+        (),
+    );
+    let page = store
+        .reads()
+        .message_page("agent_01900000000070008000000000000001", None, 9);
+    let found: Vec<_> = plan.iter().map(|step| step["detail"].as_str()).collect();
+    assert_eq!(
+        (page.unwrap().messages.len(), found),
+        (
+            1,
+            vec![Some(
+                "SEARCH away_sent USING INDEX away_sent_from \
+                 (from_agent_id=? AND created_event_id<?)"
+            )]
+        )
+    );
+}
