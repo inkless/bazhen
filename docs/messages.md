@@ -13,6 +13,14 @@ in Needs you. Agents can't read these texts back from Bazhen; only you can.
 with text and simple lists below. An address in it, or the whole path of a file in the notebook, is a
 link. It stands in [Needs you](needs-you.md) at once, and your answer reaches the agent as a message.
 
+With `--option`, given two to four times, it offers answers to pick from. What an answer means stands
+after a colon, and `(recommended)` at the end of the one the agent would take:
+
+```sh
+bazhen inbox escalate "May I delete the old backups?" \
+  --option "Yes: I delete all but the newest five (recommended)" --option "No: they stay"
+```
+
 **Names.** `ada` and `@ada` are the same agent. An agent has the name it was launched with (`--name`), its
 task's short id, or `<project>-<n>`, unique among the agents running. Messages follow the agent, also when
 it is renamed. Claude Code goes on showing the old name until the agent next starts.
@@ -41,6 +49,10 @@ A Claude Code agent runs these without asking you: every `bazhen tasks` command,
 `bazhen inbox escalate` and `withdraw`, `bazhen terminals screen`, and of `bazhen agents` the commands
 `list`, `whoami`, `rename`, `send`, `wait` and `close`. So it can send any file it can read, up to 1 MiB,
 with `--file` or `--brief-file`. Other `bazhen` commands ask.
+
+What comes in the first 2.5 seconds after an agent's start, or after its turn, reaches it together. If an
+`asyncRewake` hook of your own wakes Claude Code at once 8 times in a row, Claude Code stops waking for a
+while, and a message can wait until the agent's next turn.
 
 ## Codex
 

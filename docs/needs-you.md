@@ -35,7 +35,7 @@ A model can answer these for you while you are away: see [The approver](approver
 
 | Who asks                               | Where you answer                                                                  |
 | -------------------------------------- | --------------------------------------------------------------------------------- |
-| An agent, with `bazhen inbox escalate` | In the list; your answer reaches it as a message                                  |
+| An agent, with `bazhen inbox escalate` | In the list: pick an answer it offers, or use your own words, or both, then Send  |
 | Claude Code (`AskUserQuestion`)        | In its terminal; the list links to it                                             |
 | Codex (`request_user_input`)           | In the list, when it is one question and not a secret                             |
 | opencode                               | In the list, when it is one question that takes any text; otherwise on its screen |

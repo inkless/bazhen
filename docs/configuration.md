@@ -160,7 +160,8 @@ the harnesses' own sessions are left out.
   `SSH_AUTH_SOCK`, which name one SSH login and end with it. It wins over your desktop session's own
 
 **Your rc files get 10 seconds,** no terminal and no input. `BAZHEN_ENV_CAPTURE` is set meanwhile, so you
-can skip a line then, such as one that starts tmux. If your login shell gives no answer, Bazhen starts on
+can skip a line then, such as one that starts tmux: `[ -z "$BAZHEN_ENV_CAPTURE" ] && exec tmux` (fish:
+`set -q BAZHEN_ENV_CAPTURE`). A program they leave in the background runs on. If your login shell gives no answer, Bazhen starts on
 the environment `bazhen start` ran in, and `bazhen start` and `bazhen doctor` say so.
 
 **On a Mac** your ssh-agent comes from launchd. If you start Bazhen there over SSH and agents have none,

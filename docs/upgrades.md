@@ -11,9 +11,9 @@ bazhen stop
 bazhen start
 ```
 
-Agents and shells run on. Reload each Bazhen page left open. If you use the desktop app, run
-`make desktop-app` again, close it and open it anew. Terminals already open keep the build they started on
-until they close.
+Agents and shells run on. A Bazhen page left open says that Bazhen was updated: press Reload there. If you
+use the desktop app, run `make desktop-app` again, close it and open it anew. Terminals already open keep
+the build they started on until they close.
 
 If the new build changes the database, it first saves a copy beside it,
 `bazhen-before-upgrade-<UTC time>.db`, readable by you alone. If it can't, as on a full disk, it changes

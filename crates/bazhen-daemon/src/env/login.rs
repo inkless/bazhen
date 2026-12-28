@@ -720,7 +720,7 @@ mod tests {
         );
     }
 
-    /// The lines README.md tells people to guard tmux with, word for word: keep the two the same.
+    /// The lines docs/configuration.md tells people to guard tmux with, word for word: keep the two the same.
     #[test]
     fn answers_past_each_line_the_readme_guards_tmux_with() {
         for guard in [
