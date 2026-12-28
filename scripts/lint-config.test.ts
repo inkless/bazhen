@@ -86,6 +86,18 @@ describe("the guards' exemptions", () => {
   });
 });
 
+const ruled = (value: string) =>
+  config.overrides.filter((o) => o.rules["bazhen/stdio-guard"] === value).flatMap((o) => o.files);
+
+describe("the ban on async child processes", () => {
+  it("is on for all product source, and lifts for no file of it but the app's own ssh", () => {
+    expect([ruled("error"), ruled("off")]).toEqual([
+      ["apps/*/src/**", "packages/*/src/**"],
+      ["**/*.test.ts", "**/*.test.tsx", "**/testing/**", "apps/electron/src/remote/ssh.ts"],
+    ]);
+  });
+});
+
 describe("the web app's storage ban", () => {
   it("covers the app's and the design system's source, and lifts only for the app's one storage module", () => {
     const banning = config.overrides.filter((o) => Array.isArray(o.rules["no-restricted-globals"]));

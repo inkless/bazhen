@@ -312,10 +312,16 @@ other-programs:
 	$(MAKE) build-holder-release
 	exec tests/computers/programs.sh $(value ARGS)
 
+# ARGS reach both of its suites, so they suit neither: with ARGS, run the one they are for.
 .PHONY: test-computers
 test-computers: ## Another computer's Bazhen over ssh, in tests/computers/other.sh: a sandbox only
 	$(MAKE) other-programs
+	$(MAKE) test-line
 	exec scripts/xtask.sh capped --memory 6G --time 30m -- scripts/xtask.sh xtask gate test-computers $(value ARGS)
+
+.PHONY: test-line
+test-line: ## The desktop app's line to that computer, over ssh: a sandbox only, under tests/computers/other.sh
+	exec scripts/xtask.sh capped --memory 4G --time 15m -- node_modules/.bin/vitest run --config tests/computers/vitest.config.ts $(value ARGS)
 
 .PHONY: test-real
 test-real: ## The sandbox suites in a throwaway container: ARGS='[suite...] [--base <ref>] [--test <name>,...] [-- <playwright args>]'

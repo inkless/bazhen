@@ -227,6 +227,11 @@ type Restriction = ["error", { patterns: Pattern[] }];
 const STORAGES = ["localStorage", "sessionStorage"];
 /** The one module of the web that reaches the browser's storage. */
 export const DEVICE_STORAGE = "apps/web/src/host/device-storage.ts";
+/**
+ * The one product module that starts an async child process: the person's own ssh, which holds the
+ * desktop app's line to another computer for as long as it stands. It hears every stream's error.
+ */
+export const RUNS_SSH = "apps/electron/src/remote/ssh.ts";
 
 /** The web's source: what the page runs, its app's and its design system's. */
 const WEB_SOURCES = ["apps/web/src", "packages/web-ui/src"];
@@ -547,6 +552,7 @@ function overrides(): Override[] {
       files: ["**/*.test.ts", "**/*.test.tsx", "**/testing/**"],
       rules: { "bazhen/stdio-guard": "off" },
     },
+    { files: [RUNS_SSH], rules: { "bazhen/stdio-guard": "off" } },
     // Icons are drawn in one component: no other code in the web app makes an svg of its own.
     {
       files: WEB_SOURCES.flatMap((dir) => [`${dir}/**/*.ts`, `${dir}/**/*.tsx`]),

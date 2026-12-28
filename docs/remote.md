@@ -99,6 +99,48 @@ name = "Mac"
 
 Its page then says the name in its title and its notifications, and on a phone before the project.
 
+### How Bazhen runs your ssh
+
+The app has no screen to add a computer yet. This is how it will reach one.
+
+It runs the `ssh` you have, with your own `~/.ssh/config`, keys and agent, which Bazhen neither reads
+nor changes. So a computer can be added once `ssh <name>` gets in from a terminal without asking
+anything:
+
+- **It never asks.** A key with a passphrase must be held by your agent (`ssh-add`), and a computer
+  you never connected to is refused until you ran `ssh <name>` once and said yes to its key.
+- **What you name** is what you type after `ssh`: a name from your config, `host`, `user@host`, or
+  `ssh://user@host:port`. No options: those go in your config.
+- **Your own forwards open too.** If your config has `LocalForward` or `RemoteForward` lines for that
+  computer, they open as in a terminal, for as long as the app is connected. One whose port is taken
+  already is left out.
+- **Nothing of yours is lent** to the other computer: no agent, no X11, no tunnel. No master
+  connection is made or used, as any program here could then log in there through it.
+- **Finding `bazhen` there.** It is run by name, and where the short `PATH` of a command over `ssh`
+  lacks it, once more by your login shell there.
+- **A lost connection** is noticed within about 15 seconds, and `ssh` ends by itself. The computer you
+  look at is then tried again after 1 second, and up to every 30. One you don't look at and that fell
+  silent is tried every 15 minutes, as a try may wake it, and at once when you switch to it or when
+  this computer wakes.
+
+<details>
+<summary>The options, for whoever builds on them</summary>
+
+```
+ssh -T -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10
+    -o ServerAliveInterval=5 -o ServerAliveCountMax=2
+    -o ForwardAgent=no -o ForwardX11=no -o Tunnel=no
+    -o PermitLocalCommand=no -o RemoteCommand=none
+    -o ControlMaster=no -o ControlPath=none -o ExitOnForwardFailure=no
+    -L <a socket of the app's own>:127.0.0.1:<the port of that Bazhen> -- <destination>
+    'command -v bazhen > /dev/null && exec bazhen remote app; exec "$SHELL" -lc "exec bazhen remote app"'
+```
+
+A destination has letters, digits and `._-%:[]` alone, with one `@` at most, and no part of it begins
+with `-`. The command ends as its input is closed, and `ssh` with it: nothing sends it a signal.
+
+</details>
+
 <details>
 <summary>What the command and the app say to each other</summary>
 
