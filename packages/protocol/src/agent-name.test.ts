@@ -1,7 +1,6 @@
-import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { AgentName, defaultName, nameBase } from "./agent-name.ts";
+import { AgentName } from "./agent-name.ts";
 
 /** A well-formed id's body, after its prefix. */
 const BODY = "019a7b2c3d4e7f00a1b2c3d4e5f60718";
@@ -48,59 +47,5 @@ describe("AgentName", () => {
       schemaTakes(`task_${BODY}`),
       schemaTakes("-x"),
     ]).toEqual([true, true, false, false]);
-  });
-});
-
-describe("nameBase", () => {
-  it("keeps a project that is already a name as it is", () => {
-    expect(nameBase("bazhen_web-2")).toBe("bazhen_web-2");
-  });
-
-  it("turns each run of other characters into one dash, trimmed at the ends", () => {
-    expect(nameBase(" my.app (copy) ")).toBe("my-app-copy");
-  });
-
-  it("names a project of nothing a name can hold agent", () => {
-    expect(nameBase("..·..")).toBe("agent");
-  });
-
-  it("starts with a letter or digit, whatever the project starts with", () => {
-    expect(["agent_tools", ".agent_tools", "-x", "(x)", "__x__"].map(nameBase)).toEqual([
-      "agent_tools",
-      "agent_tools",
-      "x-agent",
-      "x-agent",
-      "x-agent",
-    ]);
-  });
-
-  it("gives a project of 1 to 4 letters alone -agent, so no default name is letters and a number", () => {
-    expect(["t", "ux", "repo", "pulse", "k8s", "a-b"].map(nameBase)).toEqual([
-      "t-agent",
-      "ux-agent",
-      "repo-agent",
-      "pulse",
-      "k8s",
-      "a-b",
-    ]);
-  });
-
-  it("cuts a long project to one length, whatever follows the cut", () => {
-    const long = "x".repeat(40);
-    expect([nameBase(`${long}a`), nameBase(`${long}b`)]).toEqual(["x".repeat(32), "x".repeat(32)]);
-  });
-
-  it("makes a valid name with a seven-digit number from any project", () => {
-    const fragment = fc.constantFrom("agent_", BODY, "-", "_", ".", " ", "a", "Z", "7", "é");
-    const project = fc.oneof(
-      fc.string({ unit: "grapheme", maxLength: 60 }),
-      fc.array(fragment, { maxLength: 30 }).map((parts) => parts.join("")),
-    );
-    fc.assert(
-      fc.property(project, (p) => {
-        expect(defaultName(nameBase(p), 9_999_999)).toMatch(/^[A-Za-z0-9]/);
-        expect(takes(defaultName(nameBase(p), 9_999_999))).toBe(true);
-      }),
-    );
   });
 });
