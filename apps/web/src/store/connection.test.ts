@@ -21,6 +21,7 @@ const at = (link: string, anotherBuild = false) => ({
   unpairedAs: "new",
   anotherBuild,
   served: null,
+  computer: null,
 });
 
 describe("createConnection", () => {
@@ -33,6 +34,15 @@ describe("createConnection", () => {
       seen.push(connection.current());
     }
     expect(seen).toEqual([at("connecting"), at("unreached"), at("up"), at("down")]);
+  });
+
+  it("keeps what the person calls the computer through a drop, until its health says otherwise", () => {
+    const named = steps(
+      (f) => f.computer("Mac"),
+      (f) => f.down(),
+      (f) => f.computer(null),
+    );
+    expect(named.map(({ computer }) => computer)).toEqual([null, "Mac", "Mac", null]);
   });
 
   it("goes down when the socket drops, and up when it opens again", () => {

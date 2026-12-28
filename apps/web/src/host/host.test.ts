@@ -66,6 +66,21 @@ describe("browserHost", () => {
     expect([counted, win.document.title]).toEqual(["(3) Bazhen", "Bazhen"]);
   });
 
+  it("names the computer in the title after the count, until it has no name", () => {
+    const win = page();
+    const host = browserHost(win);
+    const titles = [
+      () => host.named("Mac"),
+      () => host.badge(2),
+      () => host.named(null),
+      () => host.badge(0),
+    ].map((step) => {
+      step();
+      return win.document.title;
+    });
+    expect(titles).toEqual(["Mac · Bazhen", "(2) Mac · Bazhen", "(2) Bazhen", "Bazhen"]);
+  });
+
   it("opens only an http(s) link outside the app, with no way back to the page", () => {
     const win = page();
     const opened = vi.spyOn(win, "open").mockReturnValue(null);

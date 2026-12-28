@@ -7,7 +7,10 @@ import { refusalOf } from "../../subjects/refusal.ts";
 import { messageOf, when } from "./program-words.ts";
 import "./devices.css";
 
-/** The browsers let in with a code, each until it is removed here or expires. */
+/**
+ * The browsers let in with a code, each until it is removed here or expires, and the desktop apps on
+ * other computers, each until it is removed.
+ */
 export function Devices() {
   const { devices, failed, remove } = useDevices();
   const isDesktop = useHost().platform.host === "desktop";
@@ -87,7 +90,7 @@ interface RowProps {
 function Row({ device, isThis, remove, heading }: RowProps) {
   const [isRemoving, setRemoving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const { id, name, origin, pairedAt, lastSeenAt } = device;
+  const { id, kind, name, origin, pairedAt, lastSeenAt } = device;
   const press = () => {
     setRemoving(true);
     setProblem(null);
@@ -106,6 +109,7 @@ function Row({ device, isThis, remove, heading }: RowProps) {
           {name}
           {isThis && <span className="device-this"> This device</span>}
         </h3>
+        {kind === "computer" && <p>Desktop app on another computer</p>}
         <p>Last used {when(lastSeenAt)}</p>
         <p>
           Paired {when(pairedAt)}
@@ -124,11 +128,7 @@ function Row({ device, isThis, remove, heading }: RowProps) {
           </Button>
         }
         title={isThis ? "Remove the device you are on?" : `Remove ${name}?`}
-        message={
-          isThis
-            ? `This is ${name}, the browser you are using now. It is signed out at once, and you need a new code from the computer Bazhen runs on to get back in.`
-            : "It is signed out at once, and needs a new code to pair again."
-        }
+        message={removalOf(device, isThis)}
         confirm={isThis ? "Sign out and remove" : "Remove"}
         destructive
         isDisabled={isRemoving}
@@ -136,6 +136,18 @@ function Row({ device, isThis, remove, heading }: RowProps) {
       />
     </li>
   );
+}
+
+/** What the removal of `device` does, `isThis` being the one the person is on. */
+function removalOf({ kind, name }: Device, isThis: boolean): string {
+  if (kind === "computer") {
+    return isThis
+      ? `This is the desktop app on ${name}, which you are using now. It is signed out at once. To get back in, add this computer to it again.`
+      : "Its desktop app is signed out at once. To get back in, this computer must be added to it again.";
+  }
+  return isThis
+    ? `This is ${name}, the browser you are using now. It is signed out at once, and you need a new code from the computer Bazhen runs on to get back in.`
+    : "It is signed out at once, and needs a new code to pair again.";
 }
 
 /** Why a removal failed, or that nobody knows: a lost answer has no code of the daemon's. */

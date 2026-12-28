@@ -54,6 +54,7 @@ function open(groups = FLEET, isCompact = false, onNew?: () => void) {
   const button = () => container.querySelector<HTMLElement>("button");
   return {
     list,
+    computer: (name: string) => act(() => fake.computer(name)),
     label: () => button()?.textContent.trim(),
     focused: () => document.activeElement === button(),
     press: () => act(() => button()?.click()),
@@ -104,6 +105,19 @@ const hold = (type: "keydown" | "keyup") =>
   });
 
 describe("the project switcher", () => {
+  it("says which computer it is of before the project in a compact window alone, once that has a name", () => {
+    const labels = [true, false].map((isCompact) => {
+      const { computer, label } = open(FLEET, isCompact);
+      const unnamed = label();
+      computer("Mac");
+      return [unnamed, label()];
+    });
+    expect(labels).toEqual([
+      ["Project: lark 2 agents 1 needs you", "Project: Mac: lark 2 agents 1 needs you"],
+      ["Project: lark 2 agents 1 needs you", "Project: lark 2 agents 1 needs you"],
+    ]);
+  });
+
   it("is the way to make the first project once it is known that there is none", () => {
     let asked = 0;
     const { label, list, press } = open([], false, () => asked++);

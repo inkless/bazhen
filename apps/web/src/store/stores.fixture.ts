@@ -78,6 +78,7 @@ export function fakeStores(
   const paireds = new Set<() => void>();
   const builds = new Set<(another: boolean) => void>();
   const serveds = new Set<(address: string) => void>();
+  const computers = new Set<(name: string | null) => void>();
   let keys = 0;
   const client: Client = {
     get: (path, schema, options) => {
@@ -131,6 +132,7 @@ export function fakeStores(
     onPaired: listen(paireds),
     onAnotherBuild: listen(builds),
     onServed: listen(serveds),
+    onComputer: listen(computers),
     checkPairing: () => undefined,
     tryNow: () => {
       tried.count += 1;
@@ -234,6 +236,10 @@ export function fakeStores(
     /** The daemon's health says where it serves the app, as the client tells. */
     served: (address: string) => {
       for (const listener of serveds) listener(address);
+    },
+    /** The daemon's health says what the person calls its computer, as the client tells. */
+    computer: (name: string | null) => {
+      for (const listener of computers) listener(name);
     },
     /** Sends `ops` for `sub`'s latest open. */
     changes: (sub: number, ops: ViewOp[]) =>

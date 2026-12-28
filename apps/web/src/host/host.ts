@@ -37,6 +37,11 @@ export interface Host {
    * path of this page's origin. Any other route throws.
    */
   notify(title: string, body: string, route: string): void;
+  /**
+   * Names the computer the page is of, which the page's title then says first after the count; null
+   * for one the person gave no name.
+   */
+  named(computer: string | null): void;
   /** Shows how many items need the person; 0 clears it. */
   badge(count: number): void;
   /** Opens an http(s) link outside the app; any other link throws. */
@@ -75,6 +80,12 @@ export function browserHost(win: Window & typeof globalThis = window): Host {
     .Notification;
   const clipboard: Clipboard | undefined = win.navigator.clipboard;
   const title = win.document.title;
+  const says = { count: 0, computer: null as string | null };
+  // The count first: the desktop app reads it from there.
+  const retitle = () => {
+    const named = says.computer === null ? title : `${says.computer} · ${title}`;
+    win.document.title = says.count > 0 ? `(${says.count}) ${named}` : named;
+  };
   const capabilities = new Set<Capability>(["badge", "openExternal", "download"]);
   if (notifications !== undefined) capabilities.add("notify");
   if (clipboard !== undefined) capabilities.add("copy");
@@ -119,8 +130,13 @@ export function browserHost(win: Window & typeof globalThis = window): Host {
         go(route);
       });
     },
+    named(computer) {
+      says.computer = computer;
+      retitle();
+    },
     badge(count) {
-      win.document.title = count > 0 ? `(${count}) ${title}` : title;
+      says.count = count;
+      retitle();
     },
     openExternal(url) {
       const link = new URL(url);
