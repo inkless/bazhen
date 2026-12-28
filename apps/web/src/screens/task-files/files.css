@@ -24,6 +24,13 @@
   border-block-end: var(--stroke-hairline) solid var(--color-border);
 }
 
+/* The reader has three sizes: 14 px for all but the page's title, which is larger, and what stands
+   beside a name, code and buttons, which are smaller. Weight and room tell the rest apart. */
+.reader-head > .bz-way-back {
+  font: var(--typography-body);
+  letter-spacing: var(--typography-body-letter-spacing);
+}
+
 /* The name and what is said of the file share a line where both fit. */
 .reader-title {
   position: relative;
@@ -42,8 +49,8 @@
   max-inline-size: 100%;
   margin: 0;
   overflow-wrap: anywhere;
-  font: var(--typography-display);
-  letter-spacing: var(--typography-display-letter-spacing);
+  font: var(--typography-body-bold);
+  letter-spacing: var(--typography-body-bold-letter-spacing);
 }
 
 .reader-choice {
@@ -100,8 +107,8 @@
   column-gap: var(--space-8);
   margin: 0;
   color: var(--color-text-muted);
-  font: var(--typography-caption);
-  letter-spacing: var(--typography-caption-letter-spacing);
+  font: var(--typography-body);
+  letter-spacing: var(--typography-body-letter-spacing);
 }
 
 .reader-title p > span {
@@ -145,9 +152,14 @@
   padding: var(--space-4) var(--space-8);
   border-radius: var(--radius-m);
   color: var(--color-text);
-  font: var(--typography-label);
-  letter-spacing: var(--typography-label-letter-spacing);
+  font: var(--typography-body);
+  letter-spacing: var(--typography-body-letter-spacing);
   text-decoration: none;
+}
+
+.reader-file > .file-kind {
+  font: var(--typography-body-sm);
+  letter-spacing: var(--typography-body-sm-letter-spacing);
 }
 
 button.reader-file {
@@ -169,6 +181,8 @@ button.reader-file {
 
 .reader-file[aria-current="page"] {
   background: var(--selection-ground);
+  font: var(--typography-body-strong);
+  letter-spacing: var(--typography-body-strong-letter-spacing);
 }
 
 .reader-file[aria-current="page"]:hover {
@@ -179,23 +193,23 @@ button.reader-file {
   margin: 0;
   padding: var(--space-8);
   color: var(--color-text-muted);
-  font: var(--typography-caption-bold);
-  letter-spacing: var(--typography-caption-bold-letter-spacing);
+  font: var(--typography-body);
+  letter-spacing: var(--typography-body-letter-spacing);
 }
 
 :is(.reader-files, .reader-files-sheet) p {
   margin: 0;
   padding: var(--space-8);
   color: var(--color-text-muted);
-  font: var(--typography-caption);
-  letter-spacing: var(--typography-caption-letter-spacing);
+  font: var(--typography-body);
+  letter-spacing: var(--typography-body-letter-spacing);
 }
 
 .reader-up {
   position: relative;
   color: var(--color-link);
-  font: var(--typography-caption-bold);
-  letter-spacing: var(--typography-caption-bold-letter-spacing);
+  font: var(--typography-body);
+  letter-spacing: var(--typography-body-letter-spacing);
   text-decoration: none;
 }
 
@@ -210,8 +224,8 @@ button.reader-file {
   justify-content: space-between;
   gap: var(--space-8);
   padding: var(--space-8);
-  font: var(--typography-label);
-  letter-spacing: var(--typography-label-letter-spacing);
+  font: var(--typography-body-strong);
+  letter-spacing: var(--typography-body-strong-letter-spacing);
 }
 
 .reader-of > span {
@@ -221,6 +235,8 @@ button.reader-file {
 
 .reader-of > a {
   flex: none;
+  font: var(--typography-body);
+  letter-spacing: var(--typography-body-letter-spacing);
 }
 
 /* A finger needs the height, and the line stays as high as it was. */
@@ -240,8 +256,8 @@ button.reader-file {
   border-radius: var(--radius-m);
   background: none;
   color: var(--color-text-secondary);
-  font: var(--typography-body-sm);
-  letter-spacing: var(--typography-body-sm-letter-spacing);
+  font: var(--typography-body);
+  letter-spacing: var(--typography-body-letter-spacing);
   text-align: start;
   overflow-wrap: anywhere;
   cursor: pointer;
@@ -253,8 +269,6 @@ button.reader-file {
 
 [data-level="1"] > .reader-heading {
   color: var(--color-text);
-  font: var(--typography-label);
-  letter-spacing: var(--typography-label-letter-spacing);
 }
 
 [data-level="2"] > .reader-heading {
@@ -304,16 +318,16 @@ button.reader-file {
 .reader-picture figcaption {
   margin-block-start: var(--space-8);
   color: var(--color-text-muted);
-  font: var(--typography-caption);
+  font: var(--typography-body);
   font-variant-numeric: tabular-nums;
-  letter-spacing: var(--typography-caption-letter-spacing);
+  letter-spacing: var(--typography-body-letter-spacing);
 }
 
 .reader-said {
   margin: 0 0 var(--space-12);
   color: var(--color-text-muted);
-  font: var(--typography-body-sm);
-  letter-spacing: var(--typography-body-sm-letter-spacing);
+  font: var(--typography-body);
+  letter-spacing: var(--typography-body-letter-spacing);
 }
 
 .reader-text {

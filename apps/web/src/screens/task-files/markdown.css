@@ -174,3 +174,25 @@
   block-size: auto;
   background: var(--color-paper);
 }
+
+/* A page in the reader has one size but for its title: its other headings go by weight and room. */
+.reader-page > .md [data-level="2"] {
+  margin-block-start: var(--space-24);
+  font: var(--typography-body-bold);
+  letter-spacing: var(--typography-body-bold-letter-spacing);
+}
+
+.reader-page > .md :is(h2, h3, h4, h5, h6):not([data-level="1"], [data-level="2"]) {
+  font: var(--typography-body-strong);
+  letter-spacing: var(--typography-body-strong-letter-spacing);
+}
+
+.reader-page > .md th {
+  font: var(--typography-body-strong);
+  letter-spacing: var(--typography-body-strong-letter-spacing);
+}
+
+.reader-page > .md table {
+  font: var(--typography-body);
+  letter-spacing: var(--typography-body-letter-spacing);
+}
