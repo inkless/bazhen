@@ -4,7 +4,6 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt as _;
 use std::time::Duration;
 
-use bazhen_daemon::testing::Browser;
 use bazhen_protocol::agents::{ActivityValue, StateSnapshot};
 use bazhen_protocol::notices::NoticeState;
 use bazhen_protocol::programs::{
@@ -26,26 +25,21 @@ const ALERTED: Duration = Duration::from_secs(30);
 /// A daemon whose `config.toml` is `toml`, its home's `alert.sh` holding [`ONE`], and what
 /// of a phone paired with it.
 fn named(toml: &str) -> Res<(Daemon, String)> {
-    named_for(&Browser::try_new()?, toml)
-}
-
-/// The same, where the phone is `browser`.
-fn named_for(browser: &Browser, toml: &str) -> Res<(Daemon, String)> {
     let mut daemon = Daemon::unstarted()?;
     daemon.write_config(toml)?;
     write(&daemon, ONE)?;
     daemon.restart()?;
-    let phone = daemon.pair_as(browser, "Phone", &daemon.url())?;
+    let phone = daemon.pair_browser("Phone", &daemon.url())?;
     Ok((daemon, phone))
 }
 
-/// Kills the daemon as a crash would, and starts it again on `toml`. What `browser` shows from
-/// then on: a daemon that starts takes no pass from before.
-fn started_again(daemon: &mut Daemon, browser: &Browser, toml: &str) -> Res<String> {
+/// Kills the daemon as a crash would, and starts it again on `toml`. What a phone shows from then
+/// on, paired anew: each start takes another port, and a browser counts only where it paired.
+fn started_again(daemon: &mut Daemon, toml: &str) -> Res<String> {
     daemon.crash()?;
     daemon.write_config(toml)?;
     daemon.restart()?;
-    daemon.pass_of(browser, &daemon.url())
+    daemon.pair_browser("Phone", &daemon.url())
 }
 
 fn write(daemon: &Daemon, text: &str) -> Res<()> {
@@ -215,18 +209,15 @@ fn an_apply_runs_no_program_whose_entry_or_file_changed_until_the_phone_confirms
 fn keeps_what_was_confirmed_or_stopped_when_started_again_with_another_config_after_a_crash()
 -> Res<()> {
     bazhen_test_signal::require_sandbox()?;
-    let browser = Browser::try_new()?;
-    let (mut daemon, phone) = named_for(&browser, CONFIG)?;
+    let (mut daemon, phone) = named(CONFIG)?;
     confirm(&daemon, &phone, &offer(&daemon, &phone)?.digest)?;
     let phone = started_again(
         &mut daemon,
-        &browser,
         "[programs.notify]\nfile = \"~/alert.sh\"\ntime_limit_seconds = 20\n",
     )?;
     let limited = (states(&daemon)?, tried(&daemon, &phone)?);
     let phone = started_again(
         &mut daemon,
-        &browser,
         "[programs.\"No Good\"]\nfile = \"~/alert.sh\"\n",
     )?;
     let unnamed = (
@@ -234,7 +225,7 @@ fn keeps_what_was_confirmed_or_stopped_when_started_again_with_another_config_af
         tried(&daemon, &phone)?,
     );
     let stopped = post(&daemon, &phone, "stop")?.status;
-    let phone = started_again(&mut daemon, &browser, CONFIG)?;
+    let phone = started_again(&mut daemon, CONFIG)?;
     let after = (states(&daemon)?, tried(&daemon, &phone)?);
     confirm(&daemon, &phone, &offer(&daemon, &phone)?.digest)?;
     assert_eq!(
@@ -513,14 +504,13 @@ fn confirm_links(daemon: &Daemon, phone: &str) -> Res<()> {
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn a_task_s_link_shows_what_the_links_script_says_once_a_phone_confirmed_it() -> Res<()> {
     bazhen_test_signal::require_sandbox()?;
-    let browser = Browser::try_new()?;
-    let (mut daemon, _) = named_for(&browser, LINKS)?;
+    let (mut daemon, _) = named(LINKS)?;
     let task = linked(&daemon)?;
     // A daemon asks as it starts, so each start is a look.
-    let phone = started_again(&mut daemon, &browser, LINKS)?;
+    let phone = started_again(&mut daemon, LINKS)?;
     let unconfirmed = label(&daemon, &task, Duration::from_secs(3))?;
     confirm_links(&daemon, &phone)?;
-    started_again(&mut daemon, &browser, LINKS)?;
+    started_again(&mut daemon, LINKS)?;
     let said = label(&daemon, &task, Duration::from_secs(10))?;
     assert_eq!(
         (unconfirmed, said),

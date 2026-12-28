@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { appPage, expect, screen, terminalGrid, test, viewportTop } from "./page.ts";
+import { appPage, expect, get, screen, terminalGrid, test, viewportTop } from "./page.ts";
 import { closeOpenedShells, input, probe, run, shell, toCell } from "./shell-page.ts";
 
 // Addresses in a shell's output, opened from its page: the page, the daemon and a holder. The page
@@ -24,7 +24,7 @@ test.afterEach(({ page }) => closeOpenedShells(page));
 
 /** The address the daemon says it serves the app at, on its own computer. */
 async function served(page: Page): Promise<string> {
-  const health: unknown = await (await page.request.get(appPage("/v1/health"))).json();
+  const health: unknown = await (await get(page, "/v1/health")).json();
   return String(Reflect.get(Object(health), "page"));
 }
 
