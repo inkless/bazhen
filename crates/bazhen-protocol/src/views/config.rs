@@ -30,8 +30,6 @@ pub struct ConfigView {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "ConfigFields", rename_all = "camelCase")]
 pub struct ConfigFields {
-    /// Whether this viewer may have the daemon read the file again, as only a paired device may.
-    pub may_reload: bool,
     /// Whether there is a file that couldn't be read, which has no mistakes to show.
     pub unread: bool,
     /// How many mistakes the file has, any of which keeps all of it from counting.

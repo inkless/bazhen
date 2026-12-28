@@ -4,9 +4,6 @@
   "properties": {
     "fields": {
       "properties": {
-        "mayReload": {
-          "type": "boolean"
-        },
         "mistakeCount": {
           "format": "uint64",
           "maximum": 9007199254740991,
@@ -24,7 +21,6 @@
         }
       },
       "required": [
-        "mayReload",
         "unread",
         "mistakeCount",
         "waitingCount"

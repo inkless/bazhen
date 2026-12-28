@@ -162,7 +162,7 @@ export type ComputerPassRequest = z.infer<typeof ComputerPassRequest>;
 export const ConfigArgs = z.object({});
 export type ConfigArgs = z.infer<typeof ConfigArgs>;
 
-export const ConfigFields = z.object({ mayReload: z.boolean(), mistakeCount: z.number().int().min(0).max(9007199254740991), unread: z.boolean(), waitingCount: z.number().int().min(0).max(9007199254740991) });
+export const ConfigFields = z.object({ mistakeCount: z.number().int().min(0).max(9007199254740991), unread: z.boolean(), waitingCount: z.number().int().min(0).max(9007199254740991) });
 export type ConfigFields = z.infer<typeof ConfigFields>;
 
 export const ConfigFile = z.object({ found: z.boolean(), path: z.string() });
@@ -525,7 +525,7 @@ export type ProgramText = z.infer<typeof ProgramText>;
 export const ProgramsArgs = z.object({});
 export type ProgramsArgs = z.infer<typeof ProgramsArgs>;
 
-export const ProgramsFields = z.object({ approverFile: z.string().nullable().default(null), mayAct: z.boolean().default(false), problem: z.string().nullable() });
+export const ProgramsFields = z.object({ approverFile: z.string().nullable().default(null), problem: z.string().nullable() });
 export type ProgramsFields = z.infer<typeof ProgramsFields>;
 
 export const ProjectCommandResponse = z.object({ eventIds: z.array(z.number().int().min(0).max(9007199254740991)), folder: z.string(), name: z.string(), prefix: z.string().optional(), projectId: z.string(), worktrees: z.boolean().default(true) });
