@@ -1,6 +1,7 @@
 import { type RequestListener, createServer } from "node:http";
 import { afterEach, describe, expect, it } from "vitest";
-import { ANSWER_MAX, leave } from "./leave.ts";
+import { ANSWER_MAX } from "./ask.ts";
+import { leave } from "./leave.ts";
 
 const ends: (() => void)[] = [];
 afterEach(() => {

@@ -58,6 +58,8 @@ export interface StandIn {
   admit(pass: string | null): void;
   /** Has its pages end with `html` from now on. */
   adds(html: string): void;
+  /** Has config.toml give the action that shows all projects these keys from now on. */
+  binds(...chords: string[]): void;
   /** Has what takes a device off its list send whoever asks on to `url`. */
   sendsOn(url: string): void;
   close(): Promise<void>;
@@ -70,6 +72,7 @@ export async function standIn(options: { port?: number; away?: string } = {}): P
   let admitted: string | null = null;
   let added = "";
   let elsewhere: string | null = null;
+  let chords: string[] = [];
   const isLetIn = ({ headers }: IncomingMessage) =>
     admitted === null || headers.authorization === `Bearer ${admitted}`;
   const server = createServer((request, response) => {
@@ -84,7 +87,9 @@ export async function standIn(options: { port?: number; away?: string } = {}): P
         response.end(JSON.stringify({ devices: [], thisDevice: "dev_app" }));
         return;
       }
-      response.writeHead(isLetIn(request) ? 200 : 401).end();
+      const app = [{ action: "project.all", chords }];
+      response.writeHead(isLetIn(request) ? 200 : 401);
+      response.end(request.url === "/v1/keys" ? JSON.stringify({ app }) : undefined);
       return;
     }
     asked.push(request.url ?? "");
@@ -116,6 +121,9 @@ export async function standIn(options: { port?: number; away?: string } = {}): P
     },
     adds(html) {
       added = html;
+    },
+    binds(...given) {
+      chords = given;
     },
     sendsOn(url) {
       elsewhere = url;

@@ -1,6 +1,7 @@
 import { type Session, WebContentsView, shell } from "electron";
 import { type Home, findPage } from "./find.ts";
 import { follow } from "./follow.ts";
+import { keysOf } from "./keys.ts";
 import { whereTo } from "./navigation.ts";
 import { noticePage } from "./notice.ts";
 import { type Asked, askedBy, isOwn } from "./own-page.ts";
@@ -100,6 +101,10 @@ export function pageView(side: Side, tells: Tells) {
     // A load that fails is `did-fail-load`'s to answer, below.
     page.loadURL(url).catch(() => undefined);
   };
+  const keys = keysOf(() => CLOCK.now());
+  const lookAtKeys = () => {
+    if (origin !== NOWHERE) void keys.look(origin, side.pass());
+  };
   const outside = (url: string) => {
     if (side.mayOpenOutside()) openOutside(url);
   };
@@ -159,6 +164,7 @@ export function pageView(side: Side, tells: Tells) {
   };
   page.on("did-navigate", (_event, url) => {
     cameTo(url);
+    lookAtKeys();
     tells.came();
     if (!leavesNotice || isOwn(url)) return;
     leavesNotice = false;
@@ -176,7 +182,10 @@ export function pageView(side: Side, tells: Tells) {
   // Here and in no menu, so they are the same on every system. Chromium keeps the level itself, for
   // the next start too.
   page.on("before-input-event", (event, press) => {
-    const level = zoomedBy(press, page.getZoomLevel(), process.platform === "darwin");
+    // Ctrl or Cmd goes down before its key, so a change of config.toml counts from the next chord on.
+    if (press.type === "keyDown" && /^(?:Control|Meta)$/.test(press.key)) lookAtKeys();
+    const mac = process.platform === "darwin";
+    const level = zoomedBy(press, page.getZoomLevel(), mac, keys.given(origin));
     if (level === null) return;
     event.preventDefault();
     page.setZoomLevel(level);

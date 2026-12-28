@@ -261,6 +261,29 @@ test("zooms the page on Ctrl with + and -, keeps it for the next start, and undo
   await expect.poll(await pressed(second, "0")).toBeCloseTo(near(0), 2);
 });
 
+test("leaves a zoom key that config.toml gives to an action to the page, and has it back once it doesn't", async ({
+  desktop,
+  session,
+}) => {
+  const server = await serve();
+  desktop.gives("one");
+  server.binds("ctrl+0");
+  const running = await desktop.launch(server.origin);
+  const near = (levels: number) => SCALE[session] * 1.2 ** levels;
+  const got = () => running.page.evaluate(() => globalThis.keys);
+  await running.page.getByRole("textbox", { name: "Terminal" }).click();
+  await expect.poll(await pressed(running, "=", "=")).toBeCloseTo(near(1), 2);
+  await pressed(running, "0");
+  await expect.poll(got).toEqual(["Control+0"]);
+  expect(await (await pressed(running))()).toBeCloseTo(near(1), 2);
+
+  server.binds();
+  // Main asks again as Ctrl goes down, once it is a while since it did.
+  await expect
+    .poll(async () => (await pressed(running, "Control", "0"))(), { intervals: [500] })
+    .toBeCloseTo(near(0), 2);
+});
+
 /** Where the window is and how large. */
 const bounds = ({ app }: Desktop) =>
   app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows()[0]?.getBounds());
