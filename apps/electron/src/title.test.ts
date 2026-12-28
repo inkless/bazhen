@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countIn } from "./title.ts";
+import { countIn, titleOf } from "./title.ts";
 
 describe("countIn", () => {
   it("reads the count the page puts ahead of its title", () => {
@@ -16,4 +16,14 @@ describe("countIn", () => {
       expect(countIn(title)).toBe(0);
     },
   );
+});
+
+describe("the title of a computer the person renamed", () => {
+  it("has the name it goes by here, and a count that is read as the page's is", () => {
+    expect([titleOf("Work", 0), titleOf("Work", 2)]).toEqual([
+      "Work · Bazhen",
+      "(2) Work · Bazhen",
+    ]);
+    expect(countIn(titleOf("Work", 2))).toBe(2);
+  });
 });

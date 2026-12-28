@@ -131,8 +131,7 @@ interface Try {
  * so there are never more than two.
  */
 export function lineTo(computer: Computer, appName: () => string, world: World, tells: Tells) {
-  let { port } = computer;
-  const { name } = computer;
+  let { port, name } = computer;
   /** The call that is up. */
   let up: Try | null = null;
   /** The call that is being made. */
@@ -330,6 +329,10 @@ export function lineTo(computer: Computer, appName: () => string, world: World, 
     call() {
       afresh();
       dial(true);
+    },
+    /** What to call it from now on. */
+    rename(called: string) {
+      name = called;
     },
     /** The pass to add to what its page asks; null while there is none. */
     pass: () => up?.pass ?? null,

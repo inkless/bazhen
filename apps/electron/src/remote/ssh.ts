@@ -21,6 +21,8 @@ const OPTIONS: readonly string[] = [
   // An older ssh doesn't know the last three. Any, as this takes the place of the person's own list.
   "IgnoreUnknown=*",
   "BatchMode=yes",
+  // Or a config that keeps ssh quiet keeps from the person why it wasn't let in.
+  "LogLevel=INFO",
   "StrictHostKeyChecking=yes",
   "ConnectTimeout=10",
   "ServerAliveInterval=5",

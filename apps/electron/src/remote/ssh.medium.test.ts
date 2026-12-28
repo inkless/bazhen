@@ -146,6 +146,7 @@ describe("what ssh is given", () => {
     const options = [
       "IgnoreUnknown=*",
       "BatchMode=yes",
+      "LogLevel=INFO",
       "StrictHostKeyChecking=yes",
       "ConnectTimeout=10",
       "ServerAliveInterval=5",

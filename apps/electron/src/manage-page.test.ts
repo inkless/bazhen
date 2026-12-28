@@ -44,9 +44,11 @@ describe("the page to manage computers", () => {
     expect(buttons(listBody(HOME, three.slice(0, 2)))).toEqual([
       ["Move the mac up, place 1 of 2", true],
       ["Move the mac down, place 1 of 2", false],
+      ["Edit the mac", false],
       ["Remove, the mac", false],
       ["Move the box up, place 2 of 2", false],
       ["Move the box down, place 2 of 2", true],
+      ["Edit the box", false],
       ["Remove, the box", false],
       ["Add a computer", false],
       ["Done", false],

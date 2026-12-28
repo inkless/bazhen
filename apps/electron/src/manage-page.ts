@@ -1,3 +1,4 @@
+import { FIELDS } from "./add-form.ts";
 import { asking, escaped, ownPage } from "./own-page.ts";
 
 /** Another computer the person added, as the page to manage them shows it. */
@@ -21,10 +22,13 @@ const mover = (way: Way, { id, name }: Managed, at: number, count: number) =>
     at === (way === "up" ? 0 : count - 1) ? " disabled" : ""
   }><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${CHEVRONS[way]}"/></svg></button>`;
 
+const asks = (what: string, { id }: Managed, called: string, says: string) =>
+  `<button id="${what}-${escaped(id)}" class="button" formaction="${asking(what)}" name="whom" value="${escaped(id)}" aria-label="${escaped(called)}">${says}</button>`;
+
 const row = (one: Managed, at: number, { length }: readonly Managed[]) =>
   `<li><div><h2>${escaped(one.name)}</h2><p>ssh ${escaped(one.destination)}</p>${
     one.isAway ? '<p class="problem">Can\'t be reached now</p>' : ""
-  }</div><div class="ways">${mover("up", one, at, length)}${mover("down", one, at, length)}<button id="remove-${escaped(one.id)}" class="button" formaction="${asking("remove")}" name="whom" value="${escaped(one.id)}" aria-label="Remove, ${escaped(one.name)}">Remove…</button></div></li>`;
+  }</div><div class="ways">${mover("up", one, at, length)}${mover("down", one, at, length)}${asks("edit", one, `Edit ${one.name}`, "Edit")}${asks("remove", one, `Remove, ${one.name}`, "Remove…")}</div></li>`;
 
 /**
  * What the page holds: the computer the person sits at, called `name`, which is its own name where
@@ -55,9 +59,11 @@ export function focusAfter(way: Way, id: string, to: number, count: number): str
   return `${way}-${id}`;
 }
 
-const STYLE = `
+const STYLE = `${FIELDS}
 body { background: var(--ground); color: var(--text); }
 main { box-sizing: border-box; width: min(600px, 100vw); margin: 0 auto; padding: 48px 24px; }
+.narrow { width: min(428px, 100vw); }
+.narrow h1 { margin-bottom: 12px; overflow-wrap: anywhere; }
 h1 { margin-bottom: 4px; }
 h1:focus { outline: none; }
 h2 { margin: 0; font: var(--label); overflow-wrap: anywhere; }

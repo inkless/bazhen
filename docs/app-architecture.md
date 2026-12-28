@@ -313,8 +313,9 @@ and no message from the page:
   is a link of the scheme `bazhen-app:`, which main follows and lets no page go to. This computer's
   page may ask by one for the form, and by another for the page to manage them (`manage-page.ts`),
   and for nothing else: it learns of no computer there, and what is moved or removed is asked for in
-  main's page alone. It knows what it may ask by a mark in its user agent, `BazhenComputers/1` for
-  the form and `1.1` for both. No other computer's page may ask.
+  main's page alone, and so is what is changed of it (`edit-form.ts`). It knows what it may ask by a
+  mark in its user agent, `BazhenComputers/1` for the form and `1.1` for both. No other computer's
+  page may ask.
 - The page runs in Chromium's sandbox, in an isolated context, held to that origin. Links and pages
   elsewhere go to the browser, http(s) only, and a redirect elsewhere is refused. A file of the
   notebook at its own address goes to the browser too, as it would take Bazhen's place. The page may

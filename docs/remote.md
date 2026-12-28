@@ -105,8 +105,18 @@ Ctrl+Alt+1 to 9 go to the computer at that place, on a Mac ⌘⌥1 to 9. To chan
 up or down, or right-click it for Move up and Move down. This computer stays the first.
 
 **Manage computers**, in this computer's Settings under Other computers, lists them all in the app:
-what you type after `ssh` for each, whether it can't be reached now, and buttons to move and to
-remove it. It all works by keyboard. Escape goes back.
+what you type after `ssh` for each, whether it can't be reached now, and buttons to move, to edit and
+to remove it. It all works by keyboard. Escape goes back.
+
+Edit, which a right click in the strip has too, changes two things:
+
+- **Name.** What this app calls that computer, in the strip, the window's title and its own notices.
+  The computer isn't told: its page, its notifications and the messages between computers go by the
+  `name` in its own `config.toml`. Leave it empty, and the app goes by that one again from the next
+  connection on. A computer you never renamed follows its own name by itself.
+- **What you type after `ssh`.** The app connects first, and changes it only if the same Bazhen
+  answers there. Then its page stays paired and keeps its settings, and is loaded again. If another
+  Bazhen answers, or none, the app says so and changes nothing.
 
 A red number counts what needs you on that computer, and the app's icon counts all of it. One that
 can't be reached has no number.
@@ -149,9 +159,10 @@ listens on; if another program has taken that port, the app opens the page at a 
 settings start afresh. While the app is connected, other programs on this computer can reach that
 port too, but Bazhen there lets none in without a pass.
 
-`computers.json` in the app's data folder keeps what you added: the name, what you type after `ssh`,
-the ports and the ids. It holds no pass and no key. Should the app not be able to read all of it, it
-puts the file aside as `computers.json.unread` before it writes a new one.
+`computers.json` in the app's data folder keeps what you added: the name and whether you gave it,
+what you type after `ssh`, the ports and the ids. It holds no pass and no key. Should the app not be
+able to read all of it, it puts the file aside as `computers.json.unread` before it writes a new
+one.
 
 ### How Bazhen runs your ssh
 
@@ -180,6 +191,8 @@ anything:
   know. That holds for your config too: a misspelt line there, which a terminal would name, is passed
   over. The oldest `ssh` the app works with is OpenSSH 6.7, of 2014, and it knows every option that
   keeps `ssh` from asking, from trusting a new host and from lending anything.
+- **It says why.** The app shows what `ssh` complains of, so it sets `LogLevel` too, as with `QUIET`
+  in your config `ssh` wouldn't tell why it wasn't let in.
 - **Nothing of yours is lent** to the other computer: no agent, no X11, no tunnel. No master
   connection is made or used, as any program here could then log in there through it.
 - **Finding `bazhen` there.** It is run by name, and where the short `PATH` of a command over `ssh`
@@ -196,8 +209,8 @@ anything:
 <summary>The options, for whoever builds on them</summary>
 
 ```
-ssh -T -o IgnoreUnknown=* -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10
-    -o ServerAliveInterval=5 -o ServerAliveCountMax=2
+ssh -T -o IgnoreUnknown=* -o BatchMode=yes -o LogLevel=INFO -o StrictHostKeyChecking=yes
+    -o ConnectTimeout=10 -o ServerAliveInterval=5 -o ServerAliveCountMax=2
     -o ForwardAgent=no -o ForwardX11=no -o Tunnel=no
     -o PermitLocalCommand=no -o RemoteCommand=none
     -o ControlMaster=no -o ControlPath=none -o ExitOnForwardFailure=no
