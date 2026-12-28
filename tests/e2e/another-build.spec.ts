@@ -1,5 +1,5 @@
 import type { Page, WebSocketRoute } from "@playwright/test";
-import { raiseQuestion } from "./needs.ts";
+import { dropRaised, raiseApproval } from "./needs.ts";
 import { appPage, daemonHome, expect, launch, screen, test, uniqueName } from "./page.ts";
 import { closeOpenedShells, input, run, shell } from "./shell-page.ts";
 import { answerPatched } from "./support/state-route.ts";
@@ -10,6 +10,7 @@ const MISMATCH = "This page and Bazhen are different builds.";
 const mismatch = (page: Page) => page.getByText(MISMATCH);
 
 test.afterEach(({ page }) => closeOpenedShells(page));
+test.afterEach(() => dropRaised());
 
 /** Answers `/v1/health` as the daemon does, but as another build's once `upgraded()`. */
 async function answerHealth(page: Page, upgraded: () => boolean): Promise<void> {
@@ -148,20 +149,20 @@ test("the reload of an updated Bazhen brings half-written words in Needs you to 
 }) => {
   test.slow();
   const agentId = await launch(page, uniqueName("needs"));
-  const question = uniqueName("Which region?");
-  await raiseQuestion(daemonHome(), agentId, question);
+  const { id } = await raiseApproval(daemonHome(), agentId, "ship carried");
   const update = await serveBuild(page, "one");
   const sockets = await passSockets(page);
   await page.goto(appPage("/needs-you"));
-  const row = page.getByRole("listitem").filter({ hasText: question });
-  const box = row.getByRole("textbox");
-  await box.fill("the one in the no");
+  const card = page.locator(`[data-need="${id}"]`);
+  await card.getByRole("button", { name: "Deny with a reason" }).click();
+  const box = card.getByRole("textbox", { name: "Your reason" });
+  await box.fill("Not on ma");
   await update("two");
   await Promise.all(sockets.map((ws) => ws.close()));
   const loaded = page.waitForEvent("load");
   await line(page).getByRole("button", { name: "Reload" }).click();
   await loaded;
-  await expect(box).toHaveValue("the one in the no");
+  await expect(box).toHaveValue("Not on ma");
   await expect(line(page)).toHaveCount(0);
   expect(await page.evaluate("sessionStorage.length")).toBe(0);
 });
