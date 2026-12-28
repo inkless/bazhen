@@ -178,6 +178,7 @@ pub(crate) struct Inputs {
     host: Arc<str>,
     shells: Option<Arc<crate::shells::Shells>>,
     agents: Option<Arc<crate::agents::Agents>>,
+    files: Option<Arc<crate::files::Tree>>,
 }
 
 /// The inputs by what they are, not what they hold.
@@ -201,6 +202,7 @@ impl Inputs {
             host: Arc::from("testhost"),
             shells: None,
             agents: None,
+            files: None,
         }
     }
 
@@ -216,6 +218,7 @@ impl Inputs {
             host: Arc::clone(&shared.host),
             shells: shared.shells.clone(),
             agents: shared.agents.clone(),
+            files: shared.files.clone(),
         }
     }
 }
@@ -359,6 +362,8 @@ pub(crate) fn needs_you(
     (view.fields.approver_by, view.fields.approver_problem) =
         crate::approver::shown(inputs.own.as_ref());
     view.fields.approver_harness = inputs.own.as_ref().map(|own| own.harness());
+    let served = inputs.files.as_deref().and_then(crate::files::Tree::folder);
+    view.fields.files_folder = served.map(str::to_owned);
     body_of(&view)
 }
 
@@ -522,6 +527,26 @@ mod tests {
             matches!(built, Err(super::BuildError::NoAgents)),
             "{built:?}"
         );
+    }
+
+    #[test]
+    fn names_the_folder_whose_files_are_served_in_what_needs_the_human_and_none_where_none_is() {
+        let dir = crate::testing::TempDir::new("views-files");
+        let store = bazhen_store::Store::open(&dir.path().join("bazhen.db")).unwrap();
+        let bare = || super::Inputs::bare(store.kinds());
+        let writers = bazhen_fs_trust::Writers::Owner;
+        let tree = crate::files::Tree::new("/home/dev/files".into(), 1000, writers);
+        let served = super::Inputs {
+            files: Some(std::sync::Arc::new(tree)),
+            ..bare()
+        };
+        let said = [served, bare()].map(|inputs| {
+            let owner = bazhen_store::ViewerClass::Owner;
+            let built = super::needs_you(store.reads(), &inputs, &JsonObject::new(), owner);
+            let body = serde_json::to_value(built.unwrap()).unwrap();
+            body.pointer("/fields/filesFolder").cloned()
+        });
+        assert_eq!(said, [Some(json!("/home/dev/files")), None]);
     }
 
     #[test]

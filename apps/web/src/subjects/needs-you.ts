@@ -46,6 +46,8 @@ export interface NeedsYou {
   readonly unansweredAt: readonly string[];
   /** Null when this build can't read it: it may be on. */
   readonly approver: ApproverState | null;
+  /** The notebook's folder on the daemon's computer; null where the daemon doesn't say. */
+  readonly notebook: string | null;
   readonly open: readonly NeedRow[];
   readonly closed: readonly NeedRow[];
 }
@@ -78,6 +80,7 @@ function needsYou(body: ViewBody, read: Read<NeedRow>, fields: Read<NeedsYouFiel
     closedCount: counts?.closedCount ?? null,
     unansweredAt: counts?.unansweredAt ?? [],
     approver: counts === null ? null : approverOf(counts),
+    notebook: counts?.filesFolder ?? null,
     open,
     closed: rows("closed"),
   };

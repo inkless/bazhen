@@ -12,7 +12,8 @@
         "unansweredAt": [
           "2026-12-14T09:10:00.000Z"
         ],
-        "approverOn": true
+        "approverOn": true,
+        "filesFolder": "/home/someone/files"
       },
       "lists": {
         "open": [
@@ -438,7 +439,8 @@
         "unansweredAt": [
           "2026-12-14T09:10:00.000Z"
         ],
-        "approverOn": true
+        "approverOn": true,
+        "filesFolder": "/home/someone/files"
       },
       "lists": {
         "open": [

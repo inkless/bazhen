@@ -111,7 +111,15 @@ describe("what a link to a page says of it", () => {
     ["/tasks/LK-1/files/plan.md", "LK-1/plan.md"],
     ["/tasks/LK-1", "LK-1"],
     ["/settings", undefined],
-  ])("is short for a file and a task, and nothing for another: %s", (path, name) => {
-    expect(nameAt(path)).toBe(name);
-  });
+    ["/notebook/projects/lark/notes/deep/a.md", "deep/a.md"],
+    ["/notebook/projects/lark/tasks/LK-1/pictures/index.html", "LK-1/pictures/index.html"],
+    ["/tasks/LK-1/files/pictures/index.html", "LK-1/pictures/index.html"],
+    ["/agents/agent_1/files/tasks/LK-1/pictures/index.html", "LK-1/pictures/index.html"],
+    ["/notebook/projects/lark/tasks/LK-1/pictures/", "LK-1/pictures/"],
+  ])(
+    "is short for a file, a folder and a task, whose files are named from it on, and nothing for another: %s",
+    (path, name) => {
+      expect(nameAt(path)).toBe(name);
+    },
+  );
 });

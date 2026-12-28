@@ -42,6 +42,8 @@ import { AgentLabel, saidAgent } from "../../subjects/agent-name.tsx";
 import { taskName } from "../../subjects/tasks.ts";
 import { typesText } from "../../shell/keys/match.ts";
 import { alone } from "../row-keys.ts";
+import { AskedText } from "./AskedText.tsx";
+import { firstLineOf } from "./asked-text.ts";
 import { ago, becomesNo, waited } from "./waited.ts";
 import "../tasks/task-page.css";
 
@@ -96,11 +98,14 @@ export function failureOf(error: unknown): string {
  */
 const saidNo = (error: unknown) => typeof refusalOf(error).code === "string";
 
+/** What names a row: what an agent asks by its title, where it has one, and any other whole. */
+const titleOf = ({ kind, summary }: NeedRow) => (ASKS.has(kind) ? firstLineOf(summary) : summary);
+
 /** Whom a row is about, for words away from it: its agent, else what it says, quoted. */
 const whose = (row: NeedRow): ReactNode =>
   row.agentLabel === null ? quoted(row) : <AgentLabel label={row.agentLabel} />;
 
-const quoted = (row: NeedRow) => `\u201c${row.summary}\u201d`;
+const quoted = (row: NeedRow) => `\u201c${titleOf(row)}\u201d`;
 
 /**
  * One try of an action on a row, kept under its key so trying again can't do it twice. It is
@@ -215,11 +220,22 @@ function moreFiles(count: number, named: boolean): string {
 }
 
 /**
- * What a row is about. Only in what an agent asks in its own words is an address a link: what a
- * person allows is read, not followed.
+ * What an open row is about. Only what an agent asks in its own words is drawn as text, with its
+ * addresses links: what a person allows is read as it is, and not followed.
  */
 const Said = ({ row: { kind, summary, summaryCut } }: { row: NeedRow }) =>
-  ASKS.has(kind) ? <Addressed text={summary} isCut={summaryCut} /> : summary;
+  ASKS.has(kind) ? (
+    <AskedText text={summary} isCut={summaryCut} />
+  ) : (
+    <h2 className="need-summary">{summary}</h2>
+  );
+
+/** What a closed row was about, on its one line. */
+function SaidOnce({ row }: { row: NeedRow }) {
+  if (!ASKS.has(row.kind)) return row.summary;
+  const title = titleOf(row);
+  return <Addressed text={title} isCut={row.summaryCut && title === row.summary} />;
+}
 
 /** What an approval asks to do: its tool, then its command, else the files it acts on. */
 function Detail({ row }: { row: NeedRow }) {
@@ -572,7 +588,7 @@ export const NeedRowView = memo(function NeedRowView({
       ref={card}
       className="need"
       data-need={row.id}
-      aria-label={`${row.label}: ${row.summary}`}
+      aria-label={`${row.label}: ${titleOf(row)}`}
       aria-describedby={described === "" ? undefined : described}
       tabIndex={-1}
       onFocus={onFocus}
@@ -589,9 +605,7 @@ export const NeedRowView = memo(function NeedRowView({
         )}
         <span className="need-waited">{waited(row.openedAt, now)}</span>
       </p>
-      <h2 className="need-summary">
-        <Said row={row} />
-      </h2>
+      <Said row={row} />
       {task !== undefined && (
         <p className="need-task" id={taskId}>
           Task{" "}
@@ -735,7 +749,7 @@ export const ClosedRowView = memo(function ClosedRowView({
         </b>
       )}
       <span className="need-closed-what">
-        <Said row={row} />
+        <SaidOnce row={row} />
       </span>
       <span className="need-closed-where">
         {dotted(
@@ -752,7 +766,7 @@ export const ClosedRowView = memo(function ClosedRowView({
         <Button
           variant="quiet"
           size="sm"
-          aria-label={`Undo: ${row.closeText ?? "closed"}, ${row.summary}`}
+          aria-label={`Undo: ${row.closeText ?? "closed"}, ${titleOf(row)}`}
           isPending={pending}
           onPress={() => act("Undo", (key) => actions.reopen(row.id, key))}
         >

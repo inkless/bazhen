@@ -5118,7 +5118,7 @@ mod tests {
     }
 
     #[test]
-    fn raises_an_item_saying_its_summary_on_one_line_and_none_saying_nothing_printable() {
+    fn raises_an_item_saying_its_summary_in_its_lines_and_none_saying_nothing_printable() {
         let stub = StubHarness::new(pull());
         let (f, core) = launching(&stub);
         let (_, raised) = runtime()
@@ -5141,7 +5141,7 @@ mod tests {
             .collect();
         assert_eq!(
             (raised.unwrap(), said),
-            (true, vec![serde_json::json!("Note 4 went stale")])
+            (true, vec![serde_json::json!("Note 4\nwent stale")])
         );
     }
 

@@ -411,12 +411,17 @@ const SPECS: [(&str, &str, &[Param], &[&str]); 21] = [
     ),
     (
         "inbox_escalate",
-        "Ask the human a question. To ask another agent, send it a message.",
+        "Ask the human one thing; the answer reaches you as a message. Two decisions are two \
+         questions, unless one hangs on the other. To ask another agent, send it a message.",
         &[word(
             "question",
             Text,
             true,
-            "what to ask, in at most 500 characters",
+            "the first line is the question alone, clear by itself, in at most 120 characters, an \
+             address in it counted; below it, after a line break, only what they need to decide, \
+             in short lines or a list, and what you recommend; at most 500 characters in all; the \
+             rest goes in a file of your task's folder, or your project's, by its whole path or its \
+             address, which is a link there",
         )],
         &[],
     ),

@@ -187,9 +187,23 @@ or failed to start, and 5 if the timeout runs out, as agents wait.";
 pub(crate) const INBOX_USAGE: &str = "usage:
   bazhen inbox escalate <question>
   bazhen inbox withdraw <question's id>
-escalate asks the human, in at most 500 characters; the answer reaches you as a message. To ask
-another agent, send it a message, as bazhen agents send --help says. withdraw takes back a question
-of yours that is still open, by the id escalate printed.";
+escalate asks the human one thing; the answer reaches you as a message.
+- The first line is the question alone, clear by itself, in at most 120 characters, an address in it
+  counted.
+- Below it, after a line break, only what they need to decide, in short lines or a list, and what you
+  recommend. At most 500 characters in all. The rest goes in a file of your task's folder, or your
+  project's: give its whole path or its address, which is a link there.
+- Two decisions are two questions, unless one hangs on the other.
+For example, with real line breaks, not \\n:
+  bazhen inbox escalate \"May I take the old search page away on Monday?
+
+  Nobody opened it last month, and it is an hour's work to bring back.
+  - What it could do, and where that is now: <the whole path of your file>
+  - Until Monday I go on with the new page.
+
+  I recommend yes.\"
+To ask another agent, send it a message, as bazhen agents send --help says. withdraw takes back a
+question of yours that is still open, by the id escalate printed.";
 
 pub(crate) const PRESETS_USAGE: &str = "usage:
   bazhen presets [list]";
