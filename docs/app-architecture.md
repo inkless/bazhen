@@ -147,10 +147,27 @@ A refusal comes back as a toast. Only an inline rename or a drag writes a pendin
 when the view carries the answer or rolled back with a toast on refusal.
 
 **Reconnect and sleep.** The store keeps the last bodies when the socket drops and marks them
-stale; screens show them under the offline banner (§8), never a blank. The client reconnects with
-backoff (500 ms doubling to 30 s), and at once on `online`, on the page becoming visible, and when
-a timer finds it fired much later than due (the machine slept). On reconnect it checks the build,
-reopens every view with a new generation, and each whole body replaces what was held.
+stale; screens show them under the offline banner (§8), never a blank. On reconnect the client checks
+the build, reopens every view with a new generation, and each whole body replaces what was held.
+The views socket and each terminal's stream follow the same rules:
+
+- **Whether it lives** (`client/reach.ts`). As the page is shown again, on `online`, and when the
+  machine slept, an open socket is asked at once and replaced unless something comes within a
+  second. In sight, one that is quiet for 5 s is asked too, and gets 4 s; one that doesn't answer
+  has the others asked. A line found to be slow gets twice the time an answer last took. A hidden page
+  asks nothing. A daemon that doesn't know the question is only asked on a return.
+- **When it is tried again** (`client/retry.ts`). In sight every second for half a minute, every 4 s
+  until the daemon is gone for 5 minutes, then up to every 30 s; each socket that opens starts this
+  anew. A hidden page, an unpaired browser and a socket closed on purpose double their waits from
+  the first up to 30 s.
+- **Opening one** gets 1, 2, 4, then 8 s, and more after six tries in a row or on a line known to be
+  slow, up to 30 s: over TLS it takes several times what an answer does.
+- **A new pass** (`client/pass.ts`) is asked for once for all of them, with the same limits.
+- **Requests** go on another connection once one is found dead or a pass gets no answer: over HTTP/2 a
+  browser goes on sending them down the dead one. It keeps one of its own for requests without
+  credentials, so they are sent with and without in turn. The daemon takes no cookie. A read that
+  waits moves along, and back if nothing answers for 10 s. As a browser finds a dead connection only
+  by a request, one goes to the one it leaves and six to those it goes to, given up once one answers.
 
 ## 4. Subjects and views
 
@@ -195,7 +212,7 @@ every wait whose condition reads it.
 **The views connection.**
 
 - One WebSocket per page to `/v1/views`, multiplexing subscriptions: `open`, `close` and
-  `visibility`.
+  `visibility`, and `ping`, which the daemon answers with `pong`.
 - The store keys each open view by name and args; subscribers share one subscription, counted;
   the last to leave closes it, but for an agent's: the last 10 left stay open for up to 5 minutes,
   so that going back to one draws it at once, as it is now. It opens at most `VIEW_SUBS_PER_SOCKET` (64) views on the

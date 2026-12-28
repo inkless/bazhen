@@ -3,17 +3,18 @@ import { describe, expect, it } from "vitest";
 import {
   CHECK_MS,
   FIRST_RETRY_MS,
-  LAST_RETRY_MS,
   POLICY_CLOSE,
-  SLEPT_MS,
   STEADY_MS,
-  THROTTLED_MS,
   type ViewFrame,
-  WATCH_MS,
   createClient,
 } from "./client.ts";
 import { type FileContent, ProblemError, UNREACHABLE } from "./http.ts";
 import { BUILD, PAGE, fakePage, healthOf } from "./page.fixture.ts";
+import { ANSWER_MS, SLEPT_MS } from "./reach.ts";
+import { LAST_RETRY_MS, OFTEN_MS, SEEN_FOR_MS, SEEN_MS } from "./retry.ts";
+
+const PING = { type: "ping" };
+const isPing = (frame: unknown) => JSON.stringify(frame) === JSON.stringify(PING);
 
 /** The codes a socket closes with: the daemon going away, and a connection that failed. */
 const AWAY = 1001;
@@ -417,17 +418,17 @@ describe("createClient's requests", () => {
     client.start();
     fake.last().events.close(FAILED);
     await settle();
-    fake.advance(LAST_RETRY_MS);
+    fake.advance(OFTEN_MS);
     fake.last().events.close(FAILED);
     await settle();
     const down = told;
     fake.page.routes.set("/v1/health", () => healthOf(PAGE));
-    fake.advance(LAST_RETRY_MS);
+    fake.advance(OFTEN_MS);
     fake.last().events.open();
     fake.last().events.close(AWAY);
     await settle();
     const away = told;
-    fake.advance(LAST_RETRY_MS);
+    fake.advance(OFTEN_MS);
     fake.last().events.open();
     await settle();
     fake.page.routes.set("/v1/health", unpaired);
@@ -445,7 +446,7 @@ describe("createClient's requests", () => {
     client.start();
     fake.last().events.close(FAILED);
     await settle();
-    fake.advance(LAST_RETRY_MS);
+    fake.advance(OFTEN_MS);
     fake.page.routes.set("/v1/health", unpaired);
     fake.last().events.close(FAILED);
     await settle();
@@ -516,8 +517,9 @@ describe("createClient's pairing", () => {
 
   it("replaces a socket still open, and never beats on the old one again", async () => {
     const { fake, client, told } = await refusedBrowser();
+    fake.page.answers = true;
     fake.page.routes.set("/v1/health", () => healthOf(PAGE));
-    fake.advance(LAST_RETRY_MS);
+    fake.advance(FIRST_RETRY_MS);
     const old = fake.last();
     old.events.open();
     await client.pair({ code: "ABCD-EFGH" });
@@ -679,6 +681,7 @@ describe("createClient's views socket", () => {
     client.close(2);
     expect(fake.last().path).toBe("/v1/views");
     expect(fake.last().sent).toEqual([
+      PING,
       { type: "visibility", visible: true },
       { type: "open", sub: 2, gen: 3, view: "agent", args: { id: "a" } },
       { type: "close", sub: 2 },
@@ -749,6 +752,7 @@ describe("createClient's views socket", () => {
 
   it("sends visibility as the page is shown or hidden, and as a heartbeat while it is shown", () => {
     const fake = fakePage();
+    fake.page.answers = true;
     const client = createClient(fake.env);
     client.start();
     fake.last().events.open();
@@ -756,7 +760,8 @@ describe("createClient's views socket", () => {
     fake.advance(VISIBILITY_HEARTBEAT_MS);
     fake.show(true);
     fake.advance(VISIBILITY_HEARTBEAT_MS);
-    expect(fake.last().sent).toEqual([
+    const sent = fake.last().sent.filter((frame) => !isPing(frame));
+    expect(sent).toEqual([
       { type: "visibility", visible: true },
       { type: "visibility", visible: false },
       { type: "visibility", visible: true },
@@ -766,8 +771,9 @@ describe("createClient's views socket", () => {
 });
 
 describe("createClient's reconnect", () => {
-  it("backs off from 500 ms, doubling to 30 s, and starts again from 500 ms once up for a while", () => {
+  it("tries every second for half a minute, every few for five, then backs off to 30 s, and starts over once up for a while", () => {
     const fake = fakePage();
+    fake.page.answers = true;
     const client = createClient(fake.env);
     const events: string[] = [];
     client.onUp(() => events.push("up"));
@@ -784,15 +790,24 @@ describe("createClient's reconnect", () => {
       }
       return waited;
     };
-    const waits = Array.from({ length: 9 }, waitAfterClose);
+    const waits = Array.from({ length: 103 }, waitAfterClose);
     fake.last().events.open();
     const briefly = waitAfterClose();
     fake.last().events.open();
     fake.advance(STEADY_MS);
     const steadily = waitAfterClose();
     expect([waits, briefly, steadily, events]).toEqual([
-      [500, 1000, 2000, 4000, 8000, 16000, LAST_RETRY_MS, LAST_RETRY_MS, LAST_RETRY_MS],
-      LAST_RETRY_MS,
+      [
+        500,
+        ...Array.from({ length: 30 }, () => OFTEN_MS),
+        2000,
+        ...Array.from({ length: 67 }, () => SEEN_MS),
+        8000,
+        16000,
+        LAST_RETRY_MS,
+        LAST_RETRY_MS,
+      ],
+      OFTEN_MS,
       FIRST_RETRY_MS,
       ["down", "up", "down", "up", "down"],
     ]);
@@ -807,11 +822,11 @@ describe("createClient's reconnect", () => {
     client.start();
     for (let attempt = 0; attempt < 3; attempt++) {
       fake.last().events.close(FAILED);
-      fake.advance(LAST_RETRY_MS);
+      fake.advance(OFTEN_MS);
     }
     fake.last().events.open();
     fake.last().events.close(FAILED);
-    fake.advance(LAST_RETRY_MS);
+    fake.advance(OFTEN_MS);
     fake.last().events.close(FAILED);
     expect(events).toEqual(["down", "up", "down"]);
   });
@@ -822,6 +837,7 @@ describe("createClient's reconnect", () => {
     client.start();
     fake.last().events.open();
     fake.advance(STEADY_MS / 10);
+    fake.show(false);
     const waits: number[] = [];
     for (let attempt = 0; attempt < 6; attempt++) {
       const before = fake.sockets.length;
@@ -832,8 +848,64 @@ describe("createClient's reconnect", () => {
         waited += 100;
       }
       waits.push(waited);
+      fake.last().events.open();
+      fake.advance(STEADY_MS / 10);
     }
     expect(waits).toEqual([500, 1000, 2000, 4000, 8000, 16000]);
+  });
+
+  it("is back within a second of each drop while the page is shown, however often it drops", () => {
+    const fake = fakePage();
+    fake.page.answers = true;
+    createClient(fake.env).start();
+    const counts = Array.from({ length: 60 }, () => {
+      fake.last().events.open();
+      fake.advance(STEADY_MS - 1);
+      const before = fake.sockets.length;
+      fake.last().events.close(AWAY);
+      fake.advance(OFTEN_MS);
+      return fake.sockets.length - before;
+    });
+    expect(new Set(counts)).toEqual(new Set([1]));
+  });
+
+  it("tries less and less often once the daemon said this browser isn't paired", async () => {
+    const { fake } = await refusedBrowser();
+    fake.advance(SEEN_FOR_MS);
+    expect(fake.sockets.length).toBeLessThan(20);
+  });
+
+  it("gives a socket its whole time to open after the pass it waited for", () => {
+    const fake = fakePage();
+    fake.page.waitsForPass = true;
+    createClient(fake.env).start();
+    fake.advance(ANSWER_MS * 3);
+    fake.last().events.begin();
+    fake.advance(ANSWER_MS - 1);
+    const waiting = fake.sockets.length;
+    fake.advance(1);
+    expect([waiting, fake.at(0).closed, fake.sockets.length]).toEqual([1, true, 2]);
+  });
+
+  it("tries a socket the daemon closed on purpose less and less often, unlike one that failed", () => {
+    const waits = [POLICY_CLOSE, FAILED].map((code) => {
+      const fake = fakePage();
+      createClient(fake.env).start();
+      return Array.from({ length: 4 }, () => {
+        const before = fake.sockets.length;
+        fake.last().events.close(code);
+        let waited = 0;
+        while (fake.sockets.length === before) {
+          fake.advance(100);
+          waited += 100;
+        }
+        return waited;
+      });
+    });
+    expect(waits).toEqual([
+      [500, 1000, 2000, 4000],
+      [500, 1000, 1000, 1000],
+    ]);
   });
 
   it("starts its backoff again from 500 ms when started again", () => {
@@ -917,7 +989,7 @@ describe("createClient's reconnect", () => {
     ]);
   });
 
-  it("replaces the socket at once when a watch fires far later than due, as after sleep", () => {
+  it("asks its socket when the machine slept with the page shown, and replaces one that is silent", () => {
     const fake = fakePage();
     const client = createClient(fake.env);
     const events: string[] = [];
@@ -925,49 +997,67 @@ describe("createClient's reconnect", () => {
     client.onDown(() => events.push("down"));
     client.start();
     fake.last().events.open();
-    fake.advance(WATCH_MS * 3);
-    expect(fake.sockets.length).toBe(1);
-    fake.sleep(SLEPT_MS * 2);
+    fake.sleep(SLEPT_MS * 1.5);
     fake.advance(0);
+    const asked = [fake.sockets.length, fake.last().sent.at(-1)];
+    fake.advance(ANSWER_MS);
     const old = fake.at(0);
     old.events.close(AWAY);
     fake.last().events.open();
-    expect([fake.sockets.length, old.closed, events]).toEqual([2, true, ["up", "down", "up"]]);
+    expect([asked, fake.sockets.length, old.closed, events]).toEqual([
+      [1, PING],
+      2,
+      true,
+      ["up", "down", "up"],
+    ]);
   });
 
-  it("waits out a browser's throttling of a hidden page before it takes a late watch for sleep", () => {
+  it("asks its socket as the page is shown, however short the absence, and replaces one that is silent", () => {
+    const counts = [0, 10_000, 3_600_000].map((away) => {
+      const fake = fakePage();
+      createClient(fake.env).start();
+      fake.last().events.open();
+      fake.show(false);
+      fake.sleep(away);
+      fake.show(true);
+      const asked = fake.last().sent.at(-1);
+      fake.advance(ANSWER_MS);
+      return [asked, fake.sockets.length, fake.at(0).closed];
+    });
+    expect(counts).toEqual(Array.from({ length: 3 }, () => [PING, 2, true]));
+  });
+
+  it("keeps a socket that answers, telling no one, however long the page was away", () => {
     const fake = fakePage();
     const client = createClient(fake.env);
+    const told: unknown[] = [];
+    client.onDown(() => told.push("down"));
+    client.onFrame((frame) => told.push(frame));
     client.start();
     fake.last().events.open();
     fake.show(false);
-    for (let minute = 0; minute < 10; minute++) {
-      fake.sleep(60_000 - WATCH_MS);
-      fake.advance(WATCH_MS);
-    }
+    fake.sleep(3_600_000);
     fake.show(true);
-    fake.advance(WATCH_MS);
-    const throttled = fake.sockets.length;
-    fake.show(false);
-    fake.sleep(THROTTLED_MS * 2);
-    fake.show(true);
-    expect([throttled, fake.sockets.length, fake.at(0).closed]).toEqual([1, 2, true]);
+    fake.last().events.message(JSON.stringify({ type: "pong" }));
+    fake.advance(ANSWER_MS * 2);
+    expect([fake.sockets.length, told]).toEqual([1, []]);
   });
 
-  it("keeps one watch when the page is shown after sleep, and none once stopped", () => {
+  it("opens another at once when its socket closes as it is asked", () => {
     const fake = fakePage();
-    const client = createClient(fake.env);
-    client.start();
+    createClient(fake.env).start();
     fake.last().events.open();
-    fake.advance(STEADY_MS);
     fake.show(false);
-    fake.sleep(THROTTLED_MS * 2);
     fake.show(true);
-    fake.last().events.open();
-    // The heartbeat, the wait for a steady socket, the one for its health, and the watch.
-    const running = fake.timers();
-    client.stop();
-    expect([running, fake.timers()]).toEqual([4, 0]);
+    fake.last().events.close(FAILED);
+    expect(fake.sockets.length).toBe(2);
+  });
+
+  it("gives up a socket that gets no answer as it opens, and tries again", () => {
+    const fake = fakePage();
+    createClient(fake.env).start();
+    fake.advance(ANSWER_MS);
+    expect([fake.sockets.length, fake.at(0).closed, fake.last().closed]).toEqual([2, true, false]);
   });
 
   it("ignores what a socket it replaced says afterwards", () => {
@@ -985,7 +1075,7 @@ describe("createClient's reconnect", () => {
     old.events.open();
     old.events.message(JSON.stringify({ type: "changes", sub: 1, gen: 2, at: 7, ops: [] }));
     old.events.close(AWAY);
-    fake.advance(LAST_RETRY_MS);
+    fake.advance(ANSWER_MS - 1);
     expect([fake.sockets.length, events, heard, client.isUp()]).toEqual([2, ["down"], [], false]);
   });
 

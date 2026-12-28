@@ -613,7 +613,8 @@ test("a terminal is drawn at its room's size until the daemon answers, and asks 
   await page.setViewportSize({ width: 1280, height: 580 });
   await expect.poll(() => terminalGrid(page, id)).not.toBe(before);
   expect((await placed(page)).inView).toBe(true);
-  expect(said).toEqual(["hello"]);
+  // It asks for no size. A ping says nothing of one: the page sends it to learn whether anyone answers.
+  expect(said.filter((type) => type !== "ping")).toEqual(["hello"]);
 });
 
 test("a terminal keeps the daemon's grid through a resize before its view attaches", async ({

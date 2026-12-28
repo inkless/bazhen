@@ -6,6 +6,7 @@ import { ChallengeResponse, ErrorResponse, PassResponse, parseJson } from "@bazh
 import type { Socket, SocketEvents } from "./client.ts";
 import { ProblemError } from "./http.ts";
 import type { Key, Keys } from "./key.ts";
+import { ANSWER_MS, type Company, openingMs } from "./reach.ts";
 
 /**
  * Why the daemon refuses this browser: it never paired, as far as this page knows; its pairing was
@@ -22,8 +23,12 @@ export interface Bare {
   socket(path: string, events: SocketEvents, protocols: string[]): Socket;
   now(): number;
   setTimeout(run: () => void, ms: number): number;
+  clearTimeout(timer: number): void;
   visible(): boolean;
   onVisibility(listener: () => void): () => void;
+  onOnline(listener: () => void): () => void;
+  /** Hears what the page's sockets find out about their connections. */
+  onNews: Company["onNews"];
 }
 
 /** The same, showing this browser's pass wherever it has one. */
@@ -47,6 +52,15 @@ export const APP_RENEWS_MS = [200, 500, 1500] as const;
 export const READ_AGAIN_MS = [200, 1000] as const;
 /** How long the browser may take to say what it keeps, before it counts as failing to. */
 export const STORAGE_MS = 2_000;
+/**
+ * How long a try to get a pass may take before whoever waits is told that none came. The first gets
+ * a second and each next one more, as a socket gets to open (`openingMs`).
+ */
+export const LAST_RENEWAL_MS = 4_000;
+/** How many connections to one host a browser keeps for HTTP/1.1; over HTTP/2 it is one. */
+const KEPT = 6;
+/** How long requests stay on the connection they changed to, before another change. */
+export const APART_MS = 10_000;
 /** The code a socket is closed with that never opened. */
 const NEVER_OPENED = 1006;
 
@@ -82,24 +96,116 @@ export function showingPass(bare: Bare, keys: Keys): Shown {
   let shows = false;
   /** The renewal under way: one at a time, which every request waits on. */
   let renewing: Promise<Renewed> | null = null;
-  /** Whether a socket was refused since the pass was given: a page isn't told why. */
+  /** Asks at once again for the pass that is being asked for; null while none is. */
+  let anew: (() => void) | null = null;
+  /** Whether a socket was refused with the pass held: a page isn't told why. */
   let doubted = false;
   let why: Unpaired = "new";
+  /** How many tries to get a pass got no answer in time, since the last that did or a return. */
+  let tries = 0;
+  /** Whether requests go without credentials, which the daemon takes none of, and since when. */
+  let isApart = false;
+  let changedAt = -Infinity;
+  /** When it looks whether to change again. */
+  let nextLook: number | null = null;
+  /** Whether a request was answered on the connection in use, since the change to it. */
+  let answers = true;
+
+  /** The reads that wait for an answer, each by what moves it to the other connection. */
+  const waiting = new Set<AbortController>();
+
+  async function sendOn(path: string, init: RequestInit): Promise<Response> {
+    const on = isApart;
+    const res = await bare.fetch(path, { ...init, credentials: on ? "omit" : "same-origin" });
+    if (on === isApart) answers = true;
+    return res;
+  }
+
+  const askAgain = () => {
+    for (const read of waiting) read.abort();
+  };
+
+  /**
+   * Has the browser look at `count` of its connections, as it finds a dead one only by a request:
+   * an idle one of HTTP/1.1 goes with the request that is given up on it, and one of HTTP/2 is
+   * dropped some ten seconds after one started. Given up once one answers, or after a second.
+   * Through the cache all but one of them would wait for the first, as they ask for the same.
+   */
+  function look(count: number): void {
+    const giveUp = new AbortController();
+    const end = () => {
+      bare.clearTimeout(timer);
+      giveUp.abort();
+    };
+    const timer = bare.setTimeout(end, ANSWER_MS);
+    for (let n = 0; n < count; n++) {
+      sendOn("/v1/health", { cache: "no-store", signal: giveUp.signal }).then(end, () => undefined);
+    }
+  }
+
+  /**
+   * Sends requests on another connection from here on. Over HTTP/2 a browser puts them all on one,
+   * and goes on with it for many seconds after it died. It keeps one of its own for requests without
+   * credentials (https://fetch.spec.whatwg.org/#connections), so this changes between the two, and
+   * again while a read waits and nothing answers: one begun before the network was back may hang for
+   * half a minute, and the browser drops the dead one sooner.
+   */
+  function change(): void {
+    changedAt = bare.now();
+    if (nextLook !== null) bare.clearTimeout(nextLook);
+    nextLook = bare.setTimeout(() => {
+      nextLook = null;
+      if (!answers && waiting.size > 0) change();
+    }, APART_MS);
+    // The one it leaves, or it would still be there, dead, at the next change.
+    look(1);
+    isApart = !isApart;
+    // An absence may have ended those kept there too. These go first, so they get the dead ones.
+    answers = false;
+    look(KEPT);
+    askAgain();
+  }
+  /** Changes unless it just did, as each of several sockets may tell of the same dead connection. */
+  const leave = () => {
+    if (bare.now() - changedAt >= APART_MS) change();
+  };
+  bare.onNews((news) => {
+    if (news === "dead") leave();
+    // The network is there now, but what was sent before may wait on a connection from before it.
+    if (news === "opened" && !answers) askAgain();
+  });
+
+  /** Sends a request; a read that waits on a connection as it is left is asked again on the other. */
+  async function request(path: string, init: RequestInit = {}): Promise<Response> {
+    if ((init.method ?? "GET") !== "GET") return sendOn(path, init);
+    for (;;) {
+      const move = new AbortController();
+      const signals = init.signal ? [init.signal, move.signal] : [move.signal];
+      waiting.add(move);
+      try {
+        return await sendOn(path, { ...init, signal: AbortSignal.any(signals) });
+      } catch (error) {
+        if (!move.signal.aborted || init.signal?.aborted === true) throw error;
+      } finally {
+        waiting.delete(move);
+      }
+    }
+  }
 
   const post = (path: string, proof?: string, init: RequestInit = {}) => {
     const headers = new Headers(init.headers);
     if (proof !== undefined) headers.set("dpop", proof);
-    return bare.fetch(path, { ...init, method: "POST", headers });
+    return request(path, { ...init, method: "POST", headers });
   };
 
   /** Asks `path` with a proof of the key `find` gives for the daemon that answers; null where none. */
   async function proving(
     path: string,
     find: (id: string) => Promise<Key | null>,
-    init?: RequestInit,
+    init: RequestInit,
   ): Promise<{ id: string; key: Key | null; res: Response } | null> {
     for (let left = 1; ; left--) {
-      const asked = await post("/v1/pass/challenge");
+      const asked = await post("/v1/pass/challenge", undefined, { signal: init.signal ?? null });
       if (!asked.ok) return { id: "", key: null, res: asked };
       const id = ChallengeResponse.parse(await asked.json()).daemonId;
       const key = await find(id);
@@ -135,14 +241,14 @@ export function showingPass(bare: Bare, keys: Keys): Shown {
     return null;
   };
 
-  async function renewed(): Promise<Renewed> {
+  async function renewed(signal: AbortSignal): Promise<Renewed> {
     isUnread = false;
-    const asked = await proving("/v1/pass", (id) =>
+    const find = (id: string) =>
       inTime(() => keys.of(id)).catch(() => {
         isUnread = true;
         return null;
-      }),
-    );
+      });
+    const asked = await proving("/v1/pass", find, { signal });
     if (asked === null) {
       // One that can't be read just now may be there all the same.
       if (isUnread && held !== null) return held;
@@ -167,14 +273,44 @@ export function showingPass(bare: Bare, keys: Keys): Shown {
     await keys.forget(id, key).catch(() => undefined);
     // Another tab may have paired meanwhile.
     const other = await inTime(() => keys.of(id)).catch(() => null);
-    if (other !== null && other.name !== key.name) return renewed();
+    if (other !== null && other.name !== key.name) return renewed(signal);
     why = "removed";
     isStranger = true;
     return hasNone();
   }
 
+  /**
+   * Gets a pass, asking again where no answer comes in time: a connection that died while the page
+   * was away takes a request and says nothing. Rejects once the longest try got none either.
+   */
+  async function inTries(): Promise<Renewed> {
+    for (;;) {
+      const giveUp = new AbortController();
+      const limit = openingMs(tries);
+      let isAnew = false;
+      const timer = bare.setTimeout(() => giveUp.abort(), limit);
+      anew = () => {
+        isAnew = true;
+        giveUp.abort();
+      };
+      try {
+        const got = await renewed(giveUp.signal);
+        tries = 0;
+        return got;
+      } catch (error) {
+        if (!giveUp.signal.aborted) throw error;
+        tries = isAnew ? 0 : tries + 1;
+        leave();
+        if (!isAnew && limit >= LAST_RENEWAL_MS) throw error;
+      } finally {
+        anew = null;
+        bare.clearTimeout(timer);
+      }
+    }
+  }
+
   const renew = () => {
-    renewing ??= renewed().finally(() => {
+    renewing ??= inTries().finally(() => {
       renewing = null;
     });
     return renewing;
@@ -197,10 +333,10 @@ export function showingPass(bare: Bare, keys: Keys): Shown {
   }
 
   const send = (path: string, init: RequestInit | undefined, pass: Pass | null) => {
-    if (pass === null) return bare.fetch(path, init);
+    if (pass === null) return request(path, init);
     const headers = new Headers(init?.headers);
     headers.set("authorization", `Bearer ${pass.pass}`);
-    return bare.fetch(path, { ...init, headers });
+    return request(path, { ...init, headers });
   };
 
   /**
@@ -238,7 +374,7 @@ export function showingPass(bare: Bare, keys: Keys): Shown {
       const message = error instanceof Error ? error.message : String(error);
       throw new ProblemError({ code: null, message, retryable: false });
     });
-    const asked = await proving(PAIRING, () => Promise.resolve(made.key), init);
+    const asked = await proving(PAIRING, () => Promise.resolve(made.key), init ?? {});
     if (asked === null) throw new Error("a key just made is there");
     if (asked.res.ok) {
       await made.keep(asked.id);
@@ -250,10 +386,16 @@ export function showingPass(bare: Bare, keys: Keys): Shown {
     return asked.res;
   }
 
-  // As the page comes back into sight, so that the first click there needn't wait.
-  bare.onVisibility(() => {
-    if (bare.visible() && held !== null) void live().catch(() => undefined);
-  });
+  // As the page comes back into sight or online, so that its sockets and the first click there
+  // needn't wait. What is being asked for then may be from before the network was back.
+  const back = () => {
+    if (!bare.visible()) return;
+    tries = 0;
+    if (anew !== null) anew();
+    else if (held !== null) void live().catch(() => undefined);
+  };
+  bare.onVisibility(back);
+  bare.onOnline(back);
 
   return {
     showsPass: () => shows,
@@ -300,10 +442,11 @@ export function showingPass(bare: Bare, keys: Keys): Shown {
             events.open();
           },
           close(code: number) {
-            doubted ||= !opened;
+            doubted ||= !opened && !isClosed && pass === held;
             events.close(code);
           },
         };
+        events.begin();
         socket = bare.socket(path, told, protocols);
       };
       const pass = doubted && held !== null ? renew() : live();

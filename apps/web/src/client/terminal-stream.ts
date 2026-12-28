@@ -4,18 +4,23 @@ import {
   StreamServerFrame,
   parseJson,
 } from "@bazhen/protocol/web";
-import { type ClientEnv, LAST_RETRY_MS, POLICY_CLOSE, type Socket } from "./client.ts";
+import { type ClientEnv, POLICY_CLOSE, type Socket } from "./client.ts";
 import { Heartbeat } from "./heartbeat.ts";
+import { type Reach, createReach } from "./reach.ts";
+import { createRetry } from "./retry.ts";
 
 export interface StreamEnv extends Pick<
   ClientEnv,
   | "socket"
   | "now"
+  | "random"
   | "setTimeout"
   | "clearTimeout"
   | "visible"
   | "onVisibility"
   | "onOnline"
+  | "tell"
+  | "onNews"
   | "protocol"
   | "log"
 > {
@@ -92,7 +97,6 @@ export interface TerminalStream {
 
 export const PING_EVERY_MS = 10_000;
 export const FIRST_REATTACH_MS = 250;
-export const LAST_REATTACH_MS = 5_000;
 /** How long a view tries to get its screen back before it says why the daemon can't open it. */
 export const SAY_WHY_AFTER_MS = 30_000;
 
@@ -108,7 +112,7 @@ export function openTerminalStream(
   /** Counts sockets, so a late event of an old one is ignored. */
   let socketId = 0;
   let over = false;
-  let delay = FIRST_REATTACH_MS;
+  const retries = createRetry(FIRST_REATTACH_MS, () => env.random());
   /**
    * Whether the daemon cut this browser off since the view last had its screen. It goes on trying,
    * as the browser may be paired again, but as rarely as the client does.
@@ -154,6 +158,7 @@ export function openTerminalStream(
   function drop(): void {
     socketId++;
     socket = null;
+    reach.lost();
     attached = driving = claiming = gaveUp = late = false;
     toldShown = true;
     driven = null;
@@ -182,8 +187,7 @@ export function openTerminalStream(
     failingSince ??= env.now();
     const long = env.now() - failingSince >= SAY_WHY_AFTER_MS;
     events.status({ kind: "reconnecting", why: long ? why : null });
-    retry = arm(connect, delay);
-    delay = Math.min(delay * 2, cut ? LAST_RETRY_MS : LAST_REATTACH_MS);
+    retry = arm(connect, retries.wait(env.now(), env.visible() && !cut));
   }
 
   function stop(): void {
@@ -192,7 +196,8 @@ export function openTerminalStream(
     drop();
     if (retry !== null) env.clearTimeout(retry);
     retry = null;
-    for (const unlisten of unlistens) unlisten();
+    unlisten();
+    reach.stop();
     old?.close();
   }
 
@@ -208,6 +213,11 @@ export function openTerminalStream(
     old?.close();
   }
 
+  function tellLate(): void {
+    late = true;
+    tellAttached();
+  }
+
   /** A dead socket's close can take minutes to come, so missed pongs reattach without it. */
   function beat(): void {
     beating = arm(() => {
@@ -216,10 +226,7 @@ export function openTerminalStream(
         abandon();
         return;
       }
-      if (found === "late") {
-        late = true;
-        tellAttached();
-      }
+      if (found === "late") tellLate();
       send({ type: "ping" });
       beat();
     }, PING_EVERY_MS);
@@ -230,7 +237,7 @@ export function openTerminalStream(
       case "snapshot_start":
         return events.snapshot(frame.historyLines ?? null);
       case "snapshot_end":
-        delay = FIRST_REATTACH_MS;
+        retries.reset();
         cut = false;
         failingSince = null;
         return;
@@ -279,10 +286,16 @@ export function openTerminalStream(
     const mine = () => id === socketId && !over;
     let greeted = size;
     heart = new Heartbeat();
+    reach.opening();
+    retries.began(env.now());
     socket = env.socket(`/v1/terminals/${terminalId}/stream`, {
+      begin() {
+        if (mine()) reach.began();
+      },
       open() {
         if (!mine()) return;
         greeted = size;
+        reach.opened(true);
         send({
           type: "hello",
           protocolId: env.protocol,
@@ -290,6 +303,7 @@ export function openTerminalStream(
           ...greeted,
           resumes: previous,
         });
+        send({ type: "ping" });
         beat();
       },
       message(data) {
@@ -300,8 +314,12 @@ export function openTerminalStream(
           tellAttached();
           if (!mine()) return;
         }
-        if (typeof data !== "string") return events.output(data);
+        if (typeof data !== "string") {
+          reach.heard(false);
+          return events.output(data);
+        }
         const frame = StreamServerFrame.safeParse(parseJson(data));
+        reach.heard(frame.success && frame.data.type === "pong");
         if (frame.success) return heard(frame.data, greeted);
         env.log("a terminal's stream sent a frame this page can't read", frame.error);
         end({ kind: "ended", why: "unreadable" });
@@ -312,17 +330,39 @@ export function openTerminalStream(
           cut = true;
           env.cutOff();
         }
-        lost();
+        if (reach.lost()) again();
+        else lost();
       },
     });
   }
 
-  /** Something says the daemon may be reachable now: try at once if waiting to. */
-  const now = () => {
-    if (retry === null) return;
-    delay = FIRST_REATTACH_MS;
-    connect();
-  };
+  /** Opens a fresh socket at once: the daemon may be reachable now, or the old one is dead. */
+  function again(): void {
+    retries.reset();
+    if (attached) {
+      const old = socket;
+      drop();
+      events.status({ kind: "reconnecting", why: null });
+      old?.close();
+    }
+    if (!over) connect();
+  }
+
+  /** Asks whether the socket still reaches the daemon, in place of the next beat. */
+  function ask(): void {
+    if (beating !== null) env.clearTimeout(beating);
+    heart = new Heartbeat();
+    heart.beat();
+    send({ type: "ping" });
+    beat();
+  }
+
+  const reach: Reach = createReach(env, {
+    ask,
+    late: tellLate,
+    again,
+    stuck: () => abandon(),
+  });
 
   function input(bytes: Uint8Array<ArrayBuffer>): boolean {
     for (let at = 0; at < bytes.length; at += STREAM_FRAME_MAX_BYTES) {
@@ -339,15 +379,8 @@ export function openTerminalStream(
     return true;
   }
 
-  const unlistens = [
-    env.onOnline(now),
-    env.onVisibility(() => {
-      tellShown();
-      if (!env.visible()) return;
-      heart.resumed();
-      now();
-    }),
-  ];
+  const unlisten = env.onVisibility(tellShown);
+  reach.start();
   events.status({ kind: "connecting" });
   connect();
 

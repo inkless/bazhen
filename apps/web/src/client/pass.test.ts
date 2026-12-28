@@ -4,12 +4,15 @@ import { ProblemError } from "./http.ts";
 import type { Key, Keys } from "./key.ts";
 import {
   APP_RENEWS_MS,
+  APART_MS,
   type Bare,
+  LAST_RENEWAL_MS,
   READ_AGAIN_MS,
   RENEW_AFTER_MS,
   STORAGE_MS,
   showingPass,
 } from "./pass.ts";
+import { ANSWER_MS, type News, company } from "./reach.ts";
 
 const ORIGIN = "http://127.0.0.1:7900";
 const DAEMON = "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d";
@@ -30,11 +33,18 @@ const eventsOf = (): SocketEvents & { closes: number[] } => {
   const closes: number[] = [];
   return {
     closes,
+    begin: () => undefined,
     open: () => undefined,
     message: () => undefined,
     close: (code) => closes.push(code),
   };
 };
+
+/** An answer that never comes, unless `signal` gives it up. */
+const untilAborted = (signal: AbortSignal | null | undefined) =>
+  new Promise<Response>((_resolve, reject) => {
+    signal?.addEventListener("abort", () => reject(new DOMException("given up", "AbortError")));
+  });
 
 /** A daemon and a browser that knows it, with the `keys` it keeps, by the daemon's id. */
 function world(kept: string[] = ["one"]) {
@@ -44,14 +54,33 @@ function world(kept: string[] = ["one"]) {
   const good = new Set<string>();
   const known = new Set(kept);
   const names = new Map<string, string>(kept.map((name) => [DAEMON, name]));
-  const asked: { path: string; pass: string | null; body: unknown }[] = [];
+  const asked: {
+    path: string;
+    pass: string | null;
+    body: unknown;
+    on: string;
+    cache: string | undefined;
+  }[] = [];
   const sockets: { protocols: string[]; events: SocketEvents }[] = [];
   const shows: (() => void)[] = [];
-  const timers: { run: () => void; ms: number }[] = [];
+  const onlines: (() => void)[] = [];
+  const timers: { run: () => void; ms: number; id: number }[] = [];
+  let nextTimer = 0;
+  let latest = { run: () => undefined as void, ms: 0 };
   /** The ends of the time the browser's storage has. */
   const storage: typeof timers = [];
+  /** When it looks whether to change its connection again. */
+  const changes: typeof timers = [];
   /** What the daemon answers with for a while, by the path. */
   const instead = new Map<string, () => Response | Promise<Response>>();
+  /** The paths that get no answer, as on a connection that died. */
+  const silent = new Set<string>();
+  /** The connections that died: a browser has one for requests with credentials, one for others. */
+  const dead = new Set<string>();
+  /** Which requests, by their number, get an answer all the same, as on a new connection. */
+  const lives = new Set<number>();
+  let given = 0;
+  const others = company();
   /** Whether it lets in a request that shows no pass. */
   const open = { toAll: false };
   const keys: Keys = {
@@ -90,12 +119,23 @@ function world(kept: string[] = ["one"]) {
     if (pass === undefined) return open.toAll ? new Response("in") : refuse("unpaired");
     return good.has(pass) ? new Response("in") : refuse("pass_expired");
   };
-  const bare: Bare = {
+  const bare: Omit<Bare, "onNews"> = {
     origin: ORIGIN,
     fetch: async (path, init) => {
       const headers = new Headers(init?.headers);
-      asked.push({ path, pass: headers.get("authorization"), body: init?.body ?? null });
+      const on = init?.credentials ?? "same-origin";
+      asked.push({
+        path,
+        pass: headers.get("authorization"),
+        body: init?.body ?? null,
+        on,
+        cache: init?.cache,
+      });
+      const nth = asked.length;
       await Promise.resolve();
+      if (silent.has(path) || (dead.has(on) && !lives.has(nth))) {
+        return untilAborted(init?.signal).finally(() => given++);
+      }
       return instead.get(path)?.() ?? answer(path, headers);
     },
     socket: (_path, events, protocols) => {
@@ -104,33 +144,54 @@ function world(kept: string[] = ["one"]) {
     },
     now: () => clock,
     setTimeout: (run, ms) => {
-      const all = ms === STORAGE_MS ? storage : timers;
-      return all.push({ run, ms });
+      const all = { [STORAGE_MS]: storage, [APART_MS]: changes }[ms] ?? timers;
+      latest = { run, ms };
+      all.push({ run, ms, id: ++nextTimer });
+      return nextTimer;
+    },
+    clearTimeout: (timer) => {
+      for (const all of [timers, changes]) {
+        const at = all.findIndex(({ id }) => id === timer);
+        if (at >= 0) all.splice(at, 1);
+      }
     },
     visible: () => true,
     onVisibility: (listener) => {
       shows.push(listener);
       return () => undefined;
     },
+    onOnline: (listener) => {
+      onlines.push(listener);
+      return () => undefined;
+    },
   };
-  const shown = showingPass(bare, keys);
+  const shown = showingPass({ ...bare, ...others }, keys);
   return {
     shown,
     asked,
     paths: () => asked.map(({ path }) => path),
     sockets,
     instead,
+    silent,
+    dead,
+    lives,
+    /** How many requests that got no answer were given up. */
+    given: () => given,
+    tell: (news: News) => others.tell(news),
     open,
     known,
     names,
     timers,
     storage,
+    changes,
+    latest: () => latest,
     keys,
     restart: () => good.clear(),
     wait: (ms: number) => {
       clock += ms;
     },
     show: () => shows.forEach((show) => show()),
+    goOnline: () => onlines.forEach((online) => online()),
     read: async (path = "/v1/a", init?: RequestInit) => {
       const res = await shown.fetch(path, init);
       return [res.status, await res.text()] as const;
@@ -322,6 +383,304 @@ describe("a browser with no key", () => {
     page.timers[0]?.run();
     expect(await reading).toEqual(IN);
   });
+});
+
+/** A page back from an absence its pass ended in, that asks for the next and hears nothing. */
+async function back() {
+  const page = world();
+  await page.read();
+  page.wait(LIFE_MS);
+  page.silent.add("/v1/pass/challenge");
+  page.asked.length = 0;
+  page.show();
+  page.shown.socket("/v1/views", eventsOf());
+  page.shown.socket("/v1/terminals/a/stream", eventsOf());
+  await settle();
+  return page;
+}
+
+describe("a page whose pass gets no answer, as on a connection that died while it was away", () => {
+  it("asks again after a second, once for all its connections, and opens them with what it gets", async () => {
+    const page = await back();
+    const first = [page.paths(), page.timers.map(({ ms }) => ms), page.sockets.length];
+    page.silent.clear();
+    page.timers[0]?.run();
+    await settle();
+    expect(first).toEqual([["/v1/pass/challenge"], [ANSWER_MS], 0]);
+    expect(page.paths().filter((path) => path !== "/v1/health")).toEqual([
+      "/v1/pass/challenge",
+      ...TO_GET_ONE,
+    ]);
+    expect(page.sockets.map(({ protocols }) => protocols.at(-1))).toEqual([
+      "bazhen.pass.p2",
+      "bazhen.pass.p2",
+    ]);
+    expect(page.timers).toEqual([]);
+  });
+
+  it("asks on another connection, as the browser keeps the dead one for the next request too", async () => {
+    const page = await back();
+    page.silent.clear();
+    page.dead.add("same-origin");
+    page.timers[0]?.run();
+    await settle();
+    const asked = page.asked.filter(({ path }) => path !== "/v1/health");
+    expect([asked.map(({ on }) => on), page.sockets.length]).toEqual([
+      ["same-origin", "omit", "omit"],
+      2,
+    ]);
+    expect(await page.read()).toEqual(IN);
+  });
+
+  it("gives the next ones longer still after that, as the line may be slow", async () => {
+    const page = await back();
+    const limits: number[] = [];
+    for (let tries = 0; tries < 7; tries++) {
+      const limit = page.latest();
+      limits.push(limit.ms);
+      limit.run();
+      await settle();
+      page.shown.socket("/v1/views", eventsOf());
+      await settle();
+    }
+    expect(limits).toEqual([1_000, 2_000, 4_000, 8_000, 8_000, 8_000, 16_000]);
+  });
+
+  it.each(["show", "goOnline"] as const)(
+    "begins with a second again on %s, however long the last try had",
+    async (name) => {
+      const page = await back();
+      for (let tries = 0; tries < 3; tries++) {
+        page.latest().run();
+        await settle();
+      }
+      page[name]();
+      page.shown.socket("/v1/views", eventsOf());
+      await settle();
+      expect(page.latest().ms).toBe(ANSWER_MS);
+    },
+  );
+
+  it("gives each try longer, then says it can't be reached", async () => {
+    const page = await back();
+    const failing = page.read().catch((error: unknown) => error);
+    const limits: number[] = [];
+    for (let tries = 0; tries < 3; tries++) {
+      const limit = page.latest();
+      limits.push(limit.ms);
+      limit.run();
+      await settle();
+    }
+    expect(limits).toEqual([ANSWER_MS, ANSWER_MS * 2, LAST_RENEWAL_MS]);
+    expect([page.timers, await failing]).toEqual([[], expect.any(DOMException)]);
+    expect([page.names.size, page.shown.unpairedAs()]).toEqual([1, "new"]);
+  });
+
+  it.each(["show", "goOnline"] as const)(
+    "asks again at once on %s, as the try under way may be from before the network",
+    async (name) => {
+      const page = await back();
+      page.timers[0]?.run();
+      await settle();
+      page.silent.clear();
+      page[name]();
+      await settle();
+      expect([page.sockets.length, page.timers]).toEqual([2, []]);
+    },
+  );
+});
+
+describe("a page one of whose sockets was found dead", () => {
+  it("asks on another connection from then on, and changes back for one that dies later", async () => {
+    const page = world();
+    await page.read();
+    page.asked.length = 0;
+    const dies = async () => {
+      page.tell("dead");
+      await page.read();
+      return page.asked.at(-1)?.on;
+    };
+    const both = [await dies(), await dies()];
+    page.wait(APART_MS);
+    expect([both, await dies()]).toEqual([["omit", "omit"], "same-origin"]);
+  });
+
+  it("asks a read that waits there again on the other one, but never what isn't a read", async () => {
+    const page = world();
+    await page.read();
+    page.dead.add("same-origin");
+    page.asked.length = 0;
+    const read = page.read("/v1/b");
+    const ended: string[] = [];
+    void page.read("/v1/c", { method: "POST" }).finally(() => ended.push("/v1/c"));
+    await settle();
+    page.tell("dead");
+    expect(await read).toEqual(IN);
+    await settle();
+    expect(page.asked.filter(({ path }) => path === "/v1/b").map(({ on }) => on)).toEqual([
+      "same-origin",
+      "omit",
+    ]);
+    expect(page.paths().filter((path) => path === "/v1/c")).toHaveLength(1);
+    expect(ended).toEqual([]);
+  });
+
+  it("gives up a read that waits there once its caller does", async () => {
+    const page = world();
+    await page.read();
+    page.dead.add("same-origin");
+    const caller = new AbortController();
+    const read = page.read("/v1/b", { signal: caller.signal }).catch(() => "given up");
+    await settle();
+    caller.abort();
+    expect(await read).toBe("given up");
+  });
+
+  it("has the browser look at the one it leaves, and at all it may have kept where it goes", async () => {
+    const page = world();
+    await page.read();
+    page.dead.add("same-origin").add("omit");
+    page.asked.length = 0;
+    page.tell("dead");
+    await settle();
+    const sent = page.asked.map(({ path, on, cache }) => [path, on, cache].join(" "));
+    const waits = page.timers.map(({ ms }) => ms);
+    page.timers.slice().forEach((timer) => timer.run());
+    await settle();
+    expect([sent, waits, page.given()]).toEqual([
+      [
+        "/v1/health same-origin no-store",
+        ...Array.from({ length: 6 }, () => "/v1/health omit no-store"),
+      ],
+      [ANSWER_MS, ANSWER_MS],
+      7,
+    ]);
+  });
+
+  it("gives up looking as soon as one there answers, as the rest then go to dead ones", async () => {
+    const page = world();
+    await page.read();
+    page.dead.add("same-origin").add("omit");
+    page.instead.set("/v1/health", () => new Response("well"));
+    page.lives.add(4);
+    page.asked.length = 0;
+    page.tell("dead");
+    await settle();
+    expect([page.given(), page.timers.length]).toEqual([5, 1]);
+  });
+
+  it("asks its reads again as a socket opens, where they went off before the network was back", async () => {
+    const page = world();
+    await page.read();
+    page.dead.add("same-origin").add("omit");
+    const read = page.read("/v1/b");
+    await settle();
+    page.tell("dead");
+    await settle();
+    page.dead.clear();
+    page.tell("opened");
+    expect(await read).toEqual(IN);
+  });
+
+  it("changes again while a read waits and nothing there answers, as both may have died", async () => {
+    const page = world();
+    await page.read();
+    page.dead.add("same-origin").add("omit");
+    const read = page.read("/v1/b");
+    await settle();
+    page.tell("dead");
+    await settle();
+    page.dead.delete("same-origin");
+    page.changes[0]?.run();
+    await settle();
+    expect(page.asked.filter(({ path }) => path === "/v1/b").map(({ on }) => on)).toEqual([
+      "same-origin",
+      "omit",
+      "same-origin",
+    ]);
+    expect(await read).toEqual(IN);
+  });
+
+  it("stays where it changed to while something there answers, or no read waits", async () => {
+    const page = world();
+    await page.read();
+    page.tell("dead");
+    await page.read();
+    page.silent.add("/v1/b");
+    void page.read("/v1/b");
+    await settle();
+    page.changes[0]?.run();
+    await settle();
+    const slow = page.paths().filter((path) => path === "/v1/b").length;
+    const idle = world();
+    await idle.read();
+    idle.dead.add("same-origin").add("omit");
+    idle.tell("dead");
+    await settle();
+    idle.asked.length = 0;
+    idle.changes[0]?.run();
+    await settle();
+    expect([slow, idle.paths()]).toEqual([1, []]);
+  });
+
+  it("leaves a read that is only slow alone as a socket opens", async () => {
+    const page = world();
+    await page.read();
+    page.tell("dead");
+    await page.read();
+    page.silent.add("/v1/b");
+    void page.read("/v1/b");
+    await settle();
+    page.tell("opened");
+    await settle();
+    expect(page.paths().filter((path) => path === "/v1/b")).toHaveLength(1);
+  });
+
+  it("stays on its connection while one is only quiet", async () => {
+    const page = world();
+    page.tell("silent");
+    page.tell("opened");
+    await page.read();
+    expect(page.asked.at(-1)?.on).toBe("same-origin");
+  });
+});
+
+describe("a pass that a socket makes doubtful", () => {
+  it("is asked for once where two were refused with the old one, one after the other", async () => {
+    const page = world();
+    page.shown.socket("/v1/views", eventsOf());
+    page.shown.socket("/v1/terminals/a/stream", eventsOf());
+    await settle();
+    page.restart();
+    page.sockets[0]?.events.close(1006);
+    page.shown.socket("/v1/views", eventsOf());
+    await settle();
+    page.sockets[1]?.events.close(1006);
+    page.shown.socket("/v1/terminals/a/stream", eventsOf());
+    await settle();
+    expect(page.paths().filter((path) => path === "/v1/pass")).toHaveLength(2);
+    expect(page.sockets.at(-1)?.protocols.at(-1)).toBe("bazhen.pass.p2");
+  });
+
+  it("isn't by one the page gave up itself", async () => {
+    const page = world();
+    const given = page.shown.socket("/v1/views", eventsOf());
+    await settle();
+    given.close();
+    page.sockets[0]?.events.close(1006);
+    page.shown.socket("/v1/views", eventsOf());
+    await settle();
+    expect(page.paths()).toEqual(TO_GET_ONE);
+  });
+});
+
+it("says a socket begins only once it has the pass it waited for", async () => {
+  const page = world();
+  let begun = 0;
+  page.shown.socket("/v1/views", { ...eventsOf(), begin: () => begun++ });
+  const before = begun;
+  await settle();
+  expect([before, begun, page.sockets.length]).toEqual([0, 1, 1]);
 });
 
 const badGateway = () => new Response("bad gateway", { status: 502 });

@@ -7,6 +7,7 @@ import { createApp } from "./app.tsx";
 import { type ClientEnv, createClient } from "./client/client.ts";
 import { browserKeys } from "./client/key.ts";
 import { type Bare, type Shown, showingPass } from "./client/pass.ts";
+import { type Company, company } from "./client/reach.ts";
 import { browserHost } from "./host/host.ts";
 import { followOpenFiles } from "./shell/open-files.ts";
 import { followPresses } from "./shell/terminal-focus.ts";
@@ -14,7 +15,8 @@ import { followVisits } from "./shell/visits.ts";
 import { linkManifest, thisPlatform } from "./terminal/install.ts";
 
 /** The client's world in this page: its daemon is the origin that served it. */
-const browserEnv = (): Omit<ClientEnv, keyof Shown> & Bare => ({
+const browserEnv = (): Omit<ClientEnv, keyof Shown | keyof Company> &
+  Omit<Bare, keyof Company> => ({
   origin: location.origin,
   fetch: (path, init) => window.fetch(path, init),
   socket(path, events, protocols) {
@@ -54,7 +56,7 @@ followPresses();
 followVisits();
 followOpenFiles();
 
-const bare = browserEnv();
+const bare = { ...browserEnv(), ...company() };
 const env = { ...bare, ...showingPass(bare, browserKeys()) };
 const client = createClient(env);
 const host = browserHost(window);

@@ -15,11 +15,4 @@ describe("a socket's heartbeat", () => {
     heart.heard();
     expect([...seen, ...beats(heart, 2)]).toEqual(["on time", "late", "on time", "late"]);
   });
-
-  it("doesn't count the first beat after the page is shown again", () => {
-    const heart = new Heartbeat();
-    const seen = beats(heart, 2);
-    heart.resumed();
-    expect([...seen, ...beats(heart, 2)]).toEqual(["on time", "late", "late", "dead"]);
-  });
 });

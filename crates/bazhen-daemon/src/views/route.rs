@@ -178,7 +178,7 @@ async fn follow<E>(
     }
 }
 
-/// What the app said in `message`: an open, a close, or whether its page is in sight. An open of
+/// What the app said in `message`: an open, a close, whether its page is in sight, or a ping. An open of
 /// a view no other socket has open is returned, to build. A frame this build doesn't read is
 /// skipped, as on `/v1/events`.
 fn said(
@@ -209,6 +209,10 @@ fn said(
         }
         ViewClientFrame::Visibility { visible } => {
             view.report(visible, Instant::now());
+            None
+        }
+        ViewClientFrame::Ping => {
+            peer.pong();
             None
         }
     }
@@ -448,6 +452,33 @@ mod tests {
                 0
             )
         );
+        thread.finish();
+    }
+
+    #[test]
+    fn answers_a_ping_with_one_pong() {
+        runtime().block_on(answers_a_ping());
+    }
+
+    async fn answers_a_ping() {
+        let dir = TempDir::new("views-ping");
+        let path = dir.path().join("bazhen.db");
+        let (store, thread) = crate::writer::start(Store::open(&path).unwrap(), &path).unwrap();
+        let views = Arc::new(Views::default());
+        let (serving, App { says, mut gets, .. }) = serve(&store, &views);
+        let tasks = tokio_util::task::TaskTracker::new();
+        let ended = tasks.spawn(serving);
+        // The unknown view's answer comes after the pong, so a ping no one answers fails here too.
+        for said in [
+            json!({ "type": "ping" }),
+            json!({ "type": "open", "sub": 1, "gen": 1, "view": "fleet" }),
+        ] {
+            says.send(Message::text(said.to_string())).unwrap();
+        }
+        let first = frame(gets.recv().await);
+        drop(says);
+        ended.await.unwrap();
+        assert_eq!(first, json!({ "type": "pong" }));
         thread.finish();
     }
 

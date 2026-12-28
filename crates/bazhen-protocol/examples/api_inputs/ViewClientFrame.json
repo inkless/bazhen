@@ -68,5 +68,20 @@
         "any": [1]
       }
     }
+  },
+  {
+    "name": "a ping",
+    "wire": {
+      "type": "ping"
+    }
+  },
+  {
+    "name": "a ping, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "ping",
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
   }
 ]

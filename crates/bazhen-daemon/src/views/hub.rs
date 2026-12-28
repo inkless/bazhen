@@ -301,6 +301,11 @@ impl Peer {
         self.queue(text, Some(sub.sub));
     }
 
+    /// Answers a ping. An app that pings and never reads runs into the socket's limit.
+    pub(crate) fn pong(&self) {
+        self.send(&ViewServerFrame::Pong);
+    }
+
     /// Queues `frame`, any but `changes`.
     fn send(&self, frame: &ViewServerFrame) {
         if let Some(text) = self.text(frame) {
