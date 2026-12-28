@@ -33,8 +33,9 @@ const AGAIN: Duration = Duration::from_secs(3);
 /// once.
 pub(crate) const LAUNCHED: Duration = Duration::from_secs(60);
 
-/// What Claude Code's TUI shows once it is up.
-pub(crate) const BANNER: &str = "Claude Code";
+/// What Claude Code's TUI shows once it is up: its name before its version. The name alone can be in
+/// what it asks before that, as whether to trust a folder.
+pub(crate) const BANNER: &str = "Claude Code v";
 
 /// How much `explanation` shows of each Claude Code debug log: its hook lines, then its end. A
 /// holder's log gets as much of its end.

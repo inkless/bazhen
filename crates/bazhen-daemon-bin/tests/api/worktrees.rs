@@ -33,6 +33,18 @@ fn repository(at: &str) -> Res<()> {
     git(at, &["commit", "--quiet", "--allow-empty", "-m", "one"]).map(drop)
 }
 
+/// Has Claude Code trust the repository `at`, and so its worktrees: in one it wasn't told to trust it
+/// asks first, and no agent is up.
+fn trusts(daemon: &Daemon, at: &str) -> Res<()> {
+    let file = daemon.home.join("claude/.claude.json");
+    let mut user: serde_json::Value = serde_json::from_str(&fs::read_to_string(&file)?)?;
+    user.pointer_mut("/projects")
+        .and_then(serde_json::Value::as_object_mut)
+        .ok_or("Claude Code's own file has no projects")?
+        .insert(at.to_owned(), json!({ "hasTrustDialogAccepted": true }));
+    Ok(fs::write(file, user.to_string())?)
+}
+
 /// The agent a `tasks` command run by `by`, or the human, starts, and what it printed.
 fn starts(daemon: &Daemon, by: Option<&str>, args: &[&str]) -> Res<(Started, String)> {
     let args = [&["tasks"], args, &["--launch", "claude-code"]].concat();
@@ -115,6 +127,7 @@ fn a_task_started_from_another_projects_folder_has_a_worktree_of_its_own_project
     for of in [&work, &other] {
         repository(of)?;
     }
+    trusts(&daemon, &other)?;
     daemon.make_work_project("app")?;
     let made = daemon.bazhen(&["projects", "add", "lark", &other])?;
     assert_eq!(made.code, Some(0), "{}", made.out());
