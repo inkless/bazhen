@@ -1027,7 +1027,9 @@ A test owns everything it touches and leaves nothing behind.
   and so does a program word built by a substitution where the line names a kill. A `kill`
   passes only when, past at most one signal spec and a `--`, and less its redirections with
   their targets and any comment, each operand is `$$`, `$!` or a plain `$var`, never a
-  substitution. A line naming a kill that leaves a substitution open counts. One that leaves a
+  substitution. In TypeScript every substitution in a template, `${…}`, and whatever `+` joins to
+  a string, counts as an unknown target, so no `kill` in a line with one passes. A line naming a
+  kill that leaves a substitution open counts. One that leaves a
   quote open, as a prose apostrophe does, counts if either reading of that quote is a kill. It
   accepts these gaps: a kill program held in a constant or a shell variable, or printed by a
   substitution whose line doesn't name it; a plain `$var` operand, whatever it holds; a launcher
