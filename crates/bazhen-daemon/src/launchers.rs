@@ -160,6 +160,7 @@ impl Launchers {
             tool,
             command: command.iter().map(|&word| word.to_owned()).collect(),
             models: Vec::new(),
+            remote: false,
         };
         let ready = Ready {
             read,
@@ -475,6 +476,7 @@ mod tests {
             tool,
             command: command.iter().map(|&word| word.to_owned()).collect(),
             models: Vec::new(),
+            remote: false,
         }
     }
 
