@@ -1174,6 +1174,10 @@ preset's instructions tell it to, is an instruction to the agents, which Bazhen 
 Nothing in them counts as an answer to a permission request. Bazhen keeps the older versions of
 `standing-decisions.md`, so a wrong change can be seen; see "Old versions of files".
 
+What you want kept that is about none of your projects goes in `projects/notes/` in the notebook, once
+you have made that folder with an `AGENTS.md` that says how notes are written: every agent is told to
+read that file and save there when you say so, as in "save this in notes".
+
 Bazhen also reminds an agent it told its instructions as its memory runs out, with two texts it ships:
 
 - `nearly-full.md` is sent once the agent's memory is `remind_at` full, as `[memory]` in
