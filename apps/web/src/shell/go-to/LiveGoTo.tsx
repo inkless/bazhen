@@ -7,7 +7,7 @@ import { type Tasks, useTasks } from "../../subjects/tasks.ts";
 import { useAwaitShell } from "../../subjects/dock.ts";
 import { useProjectName, useProjects, useSwitchProject } from "../project.tsx";
 import { navigate } from "../router.tsx";
-import { focusTerminal, inputOf, pressesNow } from "../terminal-focus.ts";
+import { focusShell, pressesNow } from "../terminal-focus.ts";
 import { GoTo, type GoToProps } from "./GoTo.tsx";
 import type { GoToAgent, GoToShell, GoToTask } from "./sources.ts";
 
@@ -71,7 +71,7 @@ function Read({ opensAgent, ...props }: LiveGoToProps) {
       onShell={(agentId, id) => {
         awaitShell({ agentId, shellId: id, since: pressesNow() });
         navigate({ name: "agent", id: agentId });
-        focusTerminal(() => inputOf(id));
+        focusShell(id);
       }}
     />
   );

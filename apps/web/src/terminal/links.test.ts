@@ -68,6 +68,7 @@ async function shown(screen: string, platform = "Linux x86_64") {
     {
       terminalId: "term",
       kind: () => "shell",
+      keepsTyped: () => true,
       keyMap: () => DEFAULT_KEY_MAP,
       theme: "dark",
       colours: "bazhen",

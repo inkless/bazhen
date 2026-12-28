@@ -7,7 +7,14 @@ import { useProjectName } from "../../shell/project.tsx";
 import { navigate } from "../../shell/router.tsx";
 import { ScreenLine } from "../../shell/ScreenLine.tsx";
 import type { SizeClass } from "../../shell/Shell.tsx";
-import { focusTerminal, inputOf, pressesNow } from "../../shell/terminal-focus.ts";
+import {
+  focusShell,
+  focusTerminal,
+  inputOf,
+  pressesNow,
+  typeForShell,
+} from "../../shell/terminal-focus.ts";
+import type { TypeAhead } from "../../shell/type-ahead.ts";
 import { AgentLabel, agentLabel } from "../../subjects/agent-name.tsx";
 import { useChanges } from "../../subjects/changes.ts";
 import { useAwaitShell, useDock } from "../../subjects/dock.ts";
@@ -36,8 +43,11 @@ import "./dock.css";
 const WAIT_TICK_MS = 1_000;
 const TICK_MS = 30_000;
 
-/** What opens a shell once there is one: called at the press, it is given the shell's id later. */
-type Opening = () => (id: string) => void;
+/**
+ * What opens a shell once there is one: called at the press, it is given the shell's id later.
+ * `typed` is what is typed for it until then.
+ */
+type Opening = (typed?: TypeAhead) => (id: string) => void;
 
 /**
  * The shell shown beside an agent, and `opens`, which shows one just opened and puts focus in its
@@ -46,13 +56,17 @@ type Opening = () => (id: string) => void;
 function usePicked({ card, shells }: ReadAgent) {
   const { picks, pick } = useDock(card.id);
   const awaitShell = useAwaitShell();
-  const opens: Opening = useCallback(() => {
-    const since = pressesNow();
-    return (id) => {
-      awaitShell({ agentId: card.id, shellId: id, since });
-      focusTerminal(() => inputOf(id), { since });
-    };
-  }, [awaitShell, card.id]);
+  const opens: Opening = useCallback(
+    (typed) => {
+      const since = pressesNow();
+      return (id) => {
+        typed?.for(id);
+        awaitShell({ agentId: card.id, shellId: id, since });
+        focusShell(id, { since });
+      };
+    },
+    [awaitShell, card.id],
+  );
   const picked = picks.find((id) => shells.some((shell) => shell.id === id)) ?? null;
   return { picked, pick, opens };
 }
@@ -89,10 +103,13 @@ function useNewShell({ card }: ReadAgent, opens: Opening) {
   const [opening, setOpening] = useState(false);
   // Kept while it isn't known whether it opened one: asked again as it was, it opens no second.
   const asked = useRef<{ key: string; how: HowOpened }>(undefined);
+  const pressed = useRef<{ typed: TypeAhead; opened: (id: string) => void }>(undefined);
   const open = () => {
+    // Pressed again, it is the same shell still, which has what is typed from now on.
+    const typed = typeForShell();
+    pressed.current = { typed, opened: opens(typed) };
     if (opening) return;
     setOpening(true);
-    const opened = opens();
     const post = async () => {
       asked.current ??= {
         key: actions.newKey(),
@@ -104,7 +121,7 @@ function useNewShell({ card }: ReadAgent, opens: Opening) {
         throw error;
       });
       asked.current = undefined;
-      opened(id);
+      pressed.current?.opened(id);
     };
     attempt(
       "Opening a shell",
@@ -112,7 +129,7 @@ function useNewShell({ card }: ReadAgent, opens: Opening) {
       post,
       () => undefined,
     )
-      .catch(() => undefined)
+      .catch(() => pressed.current?.typed.stop())
       .finally(() => setOpening(false));
   };
   return { opening, open };
@@ -217,7 +234,8 @@ function SizedRoom({ agent, size, now }: AgentRoomProps) {
       }
     : undefined;
   const focusIn = (shell: string | null) => {
-    const id = shell ?? openTerminal(card)?.id;
+    if (shell !== null) return focusShell(shell);
+    const id = openTerminal(card)?.id;
     if (id !== undefined) focusTerminal(() => inputOf(id));
   };
   const shellsButton = useRef<HTMLButtonElement>(null);

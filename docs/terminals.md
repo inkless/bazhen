@@ -50,6 +50,11 @@ draws full screen, so its conversation isn't in the history:
 
 ## Shells
 
+Open a shell and type at once: what you type from the press on waits for the shell, and reaches it in
+order. None of it reaches the agent or shell you were in. If the shell takes more than 3 seconds, or
+you go elsewhere first, all of it is dropped. An agent's terminal takes keys only once you can see its
+screen, as a key could answer a question you haven't seen.
+
 A shell can stand beside an agent, in its folder, or by itself. A lost shell starts again in the same
 directory. To have a shell offer its last command after a restart, see
 [Shell integration](shell-integration.md). What closing a terminal ends, and what it leaves running, is

@@ -1,6 +1,16 @@
 import { inTerminal, terminalInput } from "../terminal/focus.ts";
 import { behindModal } from "./keys/listen.ts";
 import { type Route, placeAt } from "./routes.ts";
+import {
+  type TypeAhead,
+  followTyping,
+  keepsCtrlKey,
+  keepsKey,
+  landTypeAhead,
+  letGo,
+  stopTypeAhead,
+  typeAhead,
+} from "./type-ahead.ts";
 
 /** How long a terminal may take to be drawn and still be given focus. */
 const DRAWN_WITHIN_MS = 10_000;
@@ -15,14 +25,20 @@ let giveUp = () => {};
 /** A point in the person's presses, for `focusTerminal` to be asked from once an answer comes. */
 export const pressesNow = (): number => count;
 
+/** Keeps what is typed from now on for the shell this press opens: see `typeAhead`. */
+export const typeForShell = (): TypeAhead => typeAhead(down);
+
 function press() {
   count += 1;
+  stopTypeAhead();
   giveUp();
 }
 
-function keyDown({ code, repeat }: KeyboardEvent) {
+function keyDown(event: KeyboardEvent) {
+  const { code, repeat } = event;
+  const isKept = keepsKey(event);
   down.add(code);
-  if (repeat) return;
+  if (isKept || repeat) return;
   press();
   if (inTerminal(document.activeElement)) kept.delete(code);
   else kept.add(code);
@@ -31,6 +47,7 @@ function keyDown({ code, repeat }: KeyboardEvent) {
 function keyUp({ code }: KeyboardEvent) {
   down.delete(code);
   kept.delete(code);
+  letGo(code);
 }
 
 function keep(event: KeyboardEvent) {
@@ -46,6 +63,8 @@ function keep(event: KeyboardEvent) {
  * A key pressed outside a terminal, or down as focus is asked for, never reaches one: neither its
  * keypress nor its repeats, which would answer an agent's question. That lasts until it is let go,
  * or pressed anew in a terminal, as a Mac says no keyup of a key let go while Cmd is down.
+ *
+ * What is typed for a shell that is being opened is no press: it waits for that shell's terminal.
  */
 export function followPresses(): () => void {
   const following = new AbortController();
@@ -53,11 +72,14 @@ export function followPresses(): () => void {
   window.addEventListener("keydown", keyDown, how);
   window.addEventListener("keyup", keyUp, how);
   window.addEventListener("pointerdown", press, how);
+  followTyping(following.signal);
   // Not in the window's capture, where the app's own keys are taken: held, those go on.
+  document.addEventListener("keydown", keepsCtrlKey, how);
   document.addEventListener("keydown", keep, how);
   document.addEventListener("keypress", keep, how);
   return () => {
     giveUp();
+    stopTypeAhead();
     following.abort();
     down.clear();
     kept.clear();
@@ -87,7 +109,9 @@ export function focusTerminal(
     if (behindModal(document.getElementById("root"))) return;
     const input = find();
     input?.focus({ preventScroll: true });
-    if (input !== null && document.activeElement === input) stop();
+    if (input === null || document.activeElement !== input) return;
+    stop();
+    landTypeAhead(input);
   };
   const drawn = new MutationObserver(look);
   const late = setTimeout(stop, DRAWN_WITHIN_MS);
@@ -145,5 +169,23 @@ export function focusHere(route: Route): void {
  */
 export function focusOpened(route: Route, ask?: FocusAsk): void {
   if (route.name === "agent" && route.file !== undefined) return;
-  if (route.name === "agent" || route.name === "shell") focusTerminal(() => terminalAt(route), ask);
+  if (route.name === "agent") focusTerminal(() => terminalAt(route), ask);
+  // One asked for before now has what was typed since, or is one that nothing is kept for.
+  if (route.name === "shell") focusShell(route.id, ask);
+}
+
+/**
+ * Puts focus in the terminal of the shell of `id`, with what is typed until then where the person
+ * goes to it now.
+ */
+export function focusShell(id: string, ask: FocusAsk = {}): void {
+  const typed = ask.since === undefined ? typeForShell() : null;
+  typed?.for(id);
+  focusTerminal(() => {
+    const input = inputOf(id);
+    // Shown without its terminal, it has nothing to type in.
+    const bare = `.shell-well[data-shell-id="${CSS.escape(id)}"]`;
+    if (input === null && document.querySelector(bare) !== null) typed?.stop();
+    return input;
+  }, ask);
 }

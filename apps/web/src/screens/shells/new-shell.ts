@@ -1,11 +1,18 @@
 import { useRef, useState } from "react";
 import { useProjects } from "../../shell/project.tsx";
 import { navigateFromHere } from "../../shell/router.tsx";
+import { typeForShell } from "../../shell/terminal-focus.ts";
 import { useToast } from "../../shell/toasts.tsx";
 import { useShellActions } from "../../subjects/shells.ts";
 import { useLastRoom } from "../../terminal/last-room.ts";
 import { failureOf } from "../needs-you/NeedRowView.tsx";
 import type { Place } from "./places.ts";
+
+/** What a press that opens a shell begins: what is typed from then on, and the way there. */
+function begin() {
+  const typed = typeForShell();
+  return { typed, go: navigateFromHere(typed) };
+}
 
 /**
  * Opens standalone shells, one at a time, and goes to each. `place` is where one opens unless
@@ -16,14 +23,15 @@ export function useNewShell() {
   const actions = useShellActions();
   const lastRoom = useLastRoom();
   const toast = useToast();
-  const flying = useRef(false);
+  const flying = useRef<ReturnType<typeof begin>>(null);
   const [opening, setOpening] = useState(false);
   const place: Place = current?.folder || undefined;
   const openIn = (find: () => Place | Promise<Place>) => {
-    if (flying.current) return;
-    flying.current = true;
+    const isFlying = flying.current !== null;
+    // Pressed again, it is the same shell still, which has what is typed from now on.
+    flying.current = begin();
+    if (isFlying) return;
     setOpening(true);
-    const go = navigateFromHere();
     const open = async () => {
       const cwd = await find();
       return actions.open(actions.newKey(), {
@@ -33,12 +41,14 @@ export function useNewShell() {
     };
     open()
       .then(
-        (id) => go({ name: "shell", id }),
-        (error: unknown) =>
-          toast.show("No new shell was opened.", { detail: failureOf(error), failure: true }),
+        (id) => flying.current?.go({ name: "shell", id }),
+        (error: unknown) => {
+          flying.current?.typed.stop();
+          toast.show("No new shell was opened.", { detail: failureOf(error), failure: true });
+        },
       )
       .finally(() => {
-        flying.current = false;
+        flying.current = null;
         setOpening(false);
       });
   };

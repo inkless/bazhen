@@ -38,6 +38,7 @@ import { EDGE_PX, type Sight, attachSight } from "./sight.ts";
 import { scrollbackFor, startSnapshot } from "./snapshot.ts";
 import { takeOnFocus } from "./take-on-focus.ts";
 import { terminalTheme } from "./theme.ts";
+import { type Typed, type TypedEarly, keepTyped, takeTyped } from "./typed-early.ts";
 import { type TerminalKind, onAlternateScreen, wheelAction } from "./wheel.ts";
 import { measureWidths } from "./widths.ts";
 
@@ -49,6 +50,8 @@ export interface SessionOptions {
   readonly terminalId: string;
   /** Read at each turn of the wheel. */
   readonly kind: () => TerminalKind;
+  /** Whether what is typed before the view first attaches waits for that; read as it comes. */
+  readonly keepsTyped: () => boolean;
   /** Read at each key, as it can change while the terminal is open. */
   readonly keyMap: () => KeyMap;
   /** The terminal set its program was started for, which it is drawn in whatever the page's. */
@@ -71,7 +74,8 @@ export interface SessionOptions {
 export interface SessionEvents {
   status(status: StreamStatus): void;
   geometry(size: GridSize): void;
-  notice(message: string): void;
+  /** Something to say over the terminal, or null once it needs no saying. */
+  notice(message: string | null): void;
   follow(now: Follow): void;
   sight(now: Sight): void;
   /** Whether the key bar's Ctrl is held for the next key. */
@@ -120,6 +124,8 @@ export interface Session {
  */
 export const GRID_ARRIVES_MS = 500;
 
+export const NOT_SENT = "What you typed before this shell opened wasn't sent.";
+
 /** Draws a terminal in `host` and sends what is typed in it. */
 export function openSession(
   host: HTMLElement,
@@ -127,6 +133,7 @@ export function openSession(
   {
     terminalId,
     kind,
+    keepsTyped,
     keyMap,
     theme,
     colours,
@@ -168,6 +175,7 @@ export function openSession(
   const sight = attachSight(host, screen, term, fontSize, (now) => events.sight(now));
 
   const encoder = new TextEncoder();
+  const decoder = new TextDecoder();
   const scroll = attachScrollInput(
     host,
     term,
@@ -289,12 +297,57 @@ export function openSession(
     term.focus();
   };
   host.addEventListener("mousedown", onGround);
+  /** What is typed before the view first attaches; null from then on, or once that failed. */
+  let early: TypedEarly | null = keepTyped(env);
+  let isShown = true;
+  let saysUnsent = false;
+  /** The person has left the terminal, so what they typed is not to reach it behind their back. */
+  const leaveEarly = () => {
+    if (early?.isEmpty() === false) early.drop();
+  };
+  const unwatchPage = env.onVisibility(() => {
+    if (!env.visible()) leaveEarly();
+  });
+  /** Whether `typed` waits for the view to attach. */
+  const keepEarly = (typed: Typed) => {
+    if (early === null || !keepsTyped()) return false;
+    early.keep(typed);
+    return true;
+  };
+  const pasteEarly = (event: ClipboardEvent) => {
+    const text = event.clipboardData?.getData("text/plain") ?? "";
+    if (!keepEarly({ text, isPaste: true })) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  };
+  host.addEventListener("paste", pasteEarly, { capture: true });
+  /** Sends what was typed before the view could take it, or says that it won't be. */
+  const sendEarly = (typed: TypedEarly) => {
+    const { all, isUntold } = typed.end();
+    if (isUntold) {
+      saysUnsent = true;
+      events.notice(NOT_SENT);
+    }
+    if (!keepsTyped()) return;
+    for (const { text, isPaste } of all) {
+      if (isPaste === true) term.paste(text);
+      else send(encoder.encode(text));
+    }
+  };
   stream = openTerminalStream(env, terminalId, first, {
     status(status) {
+      if (status.kind === "reconnecting" || status.kind === "ended") {
+        early?.drop();
+        early = null;
+      }
       // The snapshot is still being drawn as the view attaches.
       if (!attached && status.kind === "attached") {
         inTurn(() => {
           isReplay = false;
+          if (early === null) return;
+          const typed = early;
+          early = null;
+          sendEarly(typed);
         });
       }
       attached = status.kind === "attached";
@@ -345,10 +398,18 @@ export function openSession(
   const send = (bytes: Uint8Array<ArrayBuffer>): boolean => {
     scroll.stopGlide();
     links.forget();
+    if (keepEarly({ text: decoder.decode(bytes) })) {
+      holdCtrl(false);
+      return true;
+    }
     takeOver();
     if (!stream.type(bytes)) return false;
     holdCtrl(false);
     taking.drop();
+    if (saysUnsent) {
+      saysUnsent = false;
+      events.notice(null);
+    }
     return true;
   };
   /**
@@ -359,6 +420,13 @@ export function openSession(
     if (term.options.scrollOnUserInput === true) term.scrollToBottom();
     send(encoder.encode(text));
   };
+  if (term.textarea !== undefined) {
+    takeTyped(term.textarea, (typed) => {
+      if (early === null) return sendEarly(typed);
+      if (early.isEmpty()) early = typed;
+      else for (const each of typed.end().all) early.keep(each);
+    });
+  }
   const presses = holdPress(
     host,
     (pressed) => links.takes(pressed) || ((!driving || justTook) && isOtherSize()),
@@ -448,6 +516,9 @@ export function openSession(
     host.removeEventListener("focusout", left);
     host.removeEventListener("mousedown", onGround);
     releaseInput();
+    early?.drop();
+    unwatchPage();
+    host.removeEventListener("paste", pasteEarly, { capture: true });
     typed.dispose();
     binary.dispose();
     stream.close();
@@ -499,7 +570,12 @@ export function openSession(
     holdCtrl,
     shown(now) {
       presence.shown(now);
+      isShown = now;
       if (!now) {
+        // Once this turn is over, as React may hide a terminal and show it again in one.
+        queueMicrotask(() => {
+          if (!isShown) leaveEarly();
+        });
         taking.drop();
         links.forget();
       }
