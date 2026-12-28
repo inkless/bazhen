@@ -74,7 +74,8 @@ export function SegmentedControl<Id extends string>(props: SegmentedControlProps
             </Tab>
           ))}
         </TabList>
-        <TabPanel id={selected} className="tab-panel">
+        {/* One for each segment: a panel kept from tab to tab keeps its first id, which no tab names. */}
+        <TabPanel key={selected} id={selected} className="tab-panel">
           {props.children}
         </TabPanel>
       </Tabs>
