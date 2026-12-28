@@ -406,5 +406,20 @@
         "any": [1]
       }
     }
+  },
+  {
+    "name": "a pong",
+    "wire": {
+      "type": "pong"
+    }
+  },
+  {
+    "name": "a pong, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "pong",
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
   }
 ]

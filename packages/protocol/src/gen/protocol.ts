@@ -1200,7 +1200,7 @@ export type UnlinkShellRequest = z.infer<typeof UnlinkShellRequest>;
 export const UsageLimit = z.object({ resetsAt: Timestamp.optional(), usedPercent: z.number().min(0), window: z.string().min(1).max(60) });
 export type UsageLimit = z.infer<typeof UsageLimit>;
 
-export const ViewClientFrame = z.discriminatedUnion("type", [z.object({ args: ViewFields.default({}), gen: z.number().int().min(0).max(4294967295), sub: z.number().int().min(0).max(4294967295), type: z.literal("open"), view: ViewName }), z.object({ sub: z.number().int().min(0).max(4294967295), type: z.literal("close") }), z.object({ type: z.literal("visibility"), visible: z.boolean() })]);
+export const ViewClientFrame = z.discriminatedUnion("type", [z.object({ args: ViewFields.default({}), gen: z.number().int().min(0).max(4294967295), sub: z.number().int().min(0).max(4294967295), type: z.literal("open"), view: ViewName }), z.object({ sub: z.number().int().min(0).max(4294967295), type: z.literal("close") }), z.object({ type: z.literal("visibility"), visible: z.boolean() }), z.object({ type: z.literal("ping") })]);
 export type ViewClientFrame = z.infer<typeof ViewClientFrame>;
 
 export const ViewLists = z.preprocess(checks.refusingOwnProto, z.record(z.string().regex(new RegExp("^(?!(?:__proto__)$)")), z.array(ViewRow)));
@@ -1419,7 +1419,7 @@ export type TasksLists = z.infer<typeof TasksLists>;
 export const ViewResponse = z.object({ at: z.number().int().min(0).max(9007199254740991), body: ViewBody });
 export type ViewResponse = z.infer<typeof ViewResponse>;
 
-export const ViewServerFrame = z.discriminatedUnion("type", [z.object({ at: z.number().int().min(0).max(9007199254740991), body: ViewBody, gen: z.number().int().min(0).max(4294967295), sub: z.number().int().min(0).max(4294967295), type: z.literal("view") }), z.object({ at: z.number().int().min(0).max(9007199254740991), gen: z.number().int().min(0).max(4294967295), ops: z.array(ViewOp), sub: z.number().int().min(0).max(4294967295), type: z.literal("changes") }), z.object({ gen: z.number().int().min(0).max(4294967295), reason: GoneReason, sub: z.number().int().min(0).max(4294967295), type: z.literal("gone") })]);
+export const ViewServerFrame = z.discriminatedUnion("type", [z.object({ at: z.number().int().min(0).max(9007199254740991), body: ViewBody, gen: z.number().int().min(0).max(4294967295), sub: z.number().int().min(0).max(4294967295), type: z.literal("view") }), z.object({ at: z.number().int().min(0).max(9007199254740991), gen: z.number().int().min(0).max(4294967295), ops: z.array(ViewOp), sub: z.number().int().min(0).max(4294967295), type: z.literal("changes") }), z.object({ gen: z.number().int().min(0).max(4294967295), reason: GoneReason, sub: z.number().int().min(0).max(4294967295), type: z.literal("gone") }), z.object({ type: z.literal("pong") })]);
 export type ViewServerFrame = z.infer<typeof ViewServerFrame>;
 
 export const AgentListView = z.object({ fields: AgentListFields, lists: AgentListLists });

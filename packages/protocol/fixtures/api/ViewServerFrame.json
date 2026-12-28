@@ -791,5 +791,28 @@
       "gen": 7,
       "reason": "unknown_view"
     }
+  },
+  {
+    "name": "a pong",
+    "wire": {
+      "type": "pong"
+    },
+    "parsed": {
+      "type": "pong"
+    }
+  },
+  {
+    "name": "a pong, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "pong",
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "type": "pong"
+    }
   }
 ]

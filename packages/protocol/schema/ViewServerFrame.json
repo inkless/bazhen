@@ -308,6 +308,18 @@
         "reason"
       ],
       "type": "object"
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "pong",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "type": "object"
     }
   ]
 }

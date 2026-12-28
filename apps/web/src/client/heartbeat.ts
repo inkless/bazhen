@@ -8,7 +8,6 @@
 export class Heartbeat {
   private answered = true;
   private missed = 0;
-  private resuming = false;
 
   /** Something arrived from the daemon. */
   heard(): void {
@@ -16,17 +15,8 @@ export class Heartbeat {
     this.missed = 0;
   }
 
-  /**
-   * The page is shown again. The next beat doesn't count, as a tab back from a freeze can run its
-   * timer before the pong already waiting for it.
-   */
-  resumed(): void {
-    this.resuming = true;
-  }
-
   beat(): "on time" | "late" | "dead" {
-    if (!this.answered && !this.resuming) this.missed++;
-    this.resuming = false;
+    if (!this.answered) this.missed++;
     this.answered = false;
     if (this.missed >= 2) return "dead";
     return this.missed === 1 ? "late" : "on time";

@@ -48,6 +48,8 @@ export function fakeStreams(scene: Scene): StreamEnv {
   let clock = 0;
   return {
     socket(path, events) {
+      // A stuck view's wait is over by its second try, so a story needn't sit it out.
+      if (streams.opened > 0 && scene.after !== undefined) clock += SAY_WHY_AFTER_MS;
       Reflect.set(globalThis, "storySent", sent);
       Reflect.set(globalThis, "storyStreams", streams);
       const say = (...frames: StreamServerFrame[]) => {
@@ -143,13 +145,15 @@ export function fakeStreams(scene: Scene): StreamEnv {
         },
       };
     },
-    // Each look at the clock finds a stuck view's wait over, so a story needn't sit it out.
-    now: () => (clock += SAY_WHY_AFTER_MS),
+    now: () => clock,
+    random: () => 0,
     setTimeout: (run, ms) => window.setTimeout(run, ms),
     clearTimeout: (timer) => window.clearTimeout(timer),
     visible: () => true,
     onVisibility: () => () => undefined,
     onOnline: () => () => undefined,
+    tell: () => undefined,
+    onNews: () => () => undefined,
     cutOff: () => undefined,
     protocol: PROTOCOL,
     log: () => undefined,

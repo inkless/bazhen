@@ -1,4 +1,5 @@
 import type { ClientEnv, SocketEvents } from "./client.ts";
+import { company } from "./reach.ts";
 
 export const PAGE = "page-protocol";
 /** The build the page is of. */
@@ -25,11 +26,16 @@ export function fakePage(health: () => Response = () => healthOf(PAGE)) {
     visible: true,
     random: 0,
     showsPass: false,
+    /** Whether a socket waits for a pass before it begins, which the test then says. */
+    waitsForPass: false,
+    /** Whether the daemon answers each ping, as one that is reached does. */
+    answers: false,
     routes: new Map<string, () => Response>(),
   };
   page.routes.set("/v1/health", health);
   let keys = 0;
   const env: ClientEnv = {
+    ...company(),
     fetch: (path, init) => {
       requests.push({ path, init });
       const route = page.routes.get(path);
@@ -40,11 +46,14 @@ export function fakePage(health: () => Response = () => healthOf(PAGE)) {
     socket: (path, events) => {
       const socket: FakeSocket = { path, events, sent: [], closed: false };
       sockets.push(socket);
+      if (!page.waitsForPass) events.begin();
       return {
-        send: (data) =>
+        send: (data) => {
           socket.sent.push(
             typeof data === "string" ? JSON.parse(data) : new TextDecoder().decode(data),
-          ),
+          );
+          if (page.answers && data === '{"type":"ping"}') events.message('{"type":"pong"}');
+        },
         close: () => {
           socket.closed = true;
         },

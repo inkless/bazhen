@@ -594,18 +594,29 @@ test("a shell's page gives up a silent socket, drops what was typed on it, and l
   const streams = await routeStreams(page);
   await page.clock.install();
   const program = await probe(page);
+  const other = await secondView(page, program.id, "key-probe ready");
   const count = streams.count();
   streams.silenceNewest();
+  // Only the test moves the pages' clock from here on.
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1_000);
   const since = program.mark();
   await page.keyboard.press("z");
-  const other = await secondView(page, program.id, "key-probe ready");
   await input(other).focus();
   await other.keyboard.press("p");
   await expect.poll(() => program.received(since)).toContain(hex("p"));
-  // A ping every 10 s: one finds the last unanswered, which the page warns of, and the next gives up.
-  await page.clock.runFor(20_000);
-  await expect(page.locator(".terminal-words")).toHaveText("Checking the connection…");
-  await page.clock.runFor(20_000);
+  // Quiet for 5 s it is asked, and given up 4 s later. The page warns of that a second before.
+  const words = page.locator(".terminal-words");
+  await expect
+    .poll(
+      async () => {
+        await page.clock.runFor(500);
+        return words.allTextContents();
+      },
+      { intervals: [50], timeout: 10_000 },
+    )
+    .toEqual(["Checking the connection…"]);
+  await page.clock.runFor(2_000);
+  await page.clock.resume();
   await expect.poll(() => streams.count(), { timeout: 10_000 }).toBeGreaterThan(count);
   await expect(page.locator(".terminal-head-driven")).toHaveText(DRIVEN, { timeout: 10_000 });
   await expect(size(other)).toHaveAttribute("data-driving", "true");

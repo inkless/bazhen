@@ -20,6 +20,8 @@ import {
   refusal,
 } from "./http.ts";
 import type { Unpaired } from "./pass.ts";
+import { type Company, type Reach, createReach } from "./reach.ts";
+import { createRetry } from "./retry.ts";
 
 /** What a socket carries: a text frame, or a binary one. */
 export type SocketData = string | Uint8Array<ArrayBuffer>;
@@ -30,8 +32,12 @@ export interface Socket {
   close(): void;
 }
 
-/** What a socket tells the client: it opened, a message came, or it closed, with its code. */
+/**
+ * What a socket tells the client: it begins to open, once it has the pass it may need; it opened; a
+ * message came; or it closed, with its code.
+ */
 export interface SocketEvents {
+  begin(): void;
   open(): void;
   message(data: SocketData): void;
   close(code: number): void;
@@ -41,7 +47,7 @@ export interface SocketEvents {
  * Everything the client reaches outside itself, so a test runs it with no network and no real
  * time. The entry, `src/main.tsx`, builds the browser's.
  */
-export interface ClientEnv {
+export interface ClientEnv extends Company {
   fetch(path: string, init?: RequestInit): Promise<Response>;
   /** Opens a WebSocket to `path` on the daemon, telling `events` what happens to it. */
   socket(path: string, events: SocketEvents): Socket;
@@ -71,7 +77,9 @@ export interface ClientEnv {
 }
 
 /** A frame of the views socket, or one that couldn't be read, with its subscription if known. */
-export type ViewFrame = ViewServerFrame | { type: "unreadable"; sub: number | null };
+export type ViewFrame =
+  | Exclude<ViewServerFrame, { type: "pong" }>
+  | { type: "unreadable"; sub: number | null };
 
 /** What `open` asks for: a view by name, with its arguments. */
 export interface ViewRequest {
@@ -163,19 +171,12 @@ export interface Client {
 
 export const VIEWS_PATH = "/v1/views";
 export const FIRST_RETRY_MS = 500;
-export const LAST_RETRY_MS = 30_000;
-/** How long a socket stays up before the backoff starts again from `FIRST_RETRY_MS`. */
+/** How long a socket stays up before the waits start again from `FIRST_RETRY_MS`. */
 export const STEADY_MS = 10_000;
 /** The code the daemon closes a socket with when it cut the device, or it went past its limits. */
 export const POLICY_CLOSE = 1008;
 /** How long the daemon's health has to answer before the page goes on without its word. */
 export const CHECK_MS = 1_000;
-/** How often the client looks at the clock, to notice that the machine slept. */
-export const WATCH_MS = 5_000;
-/** How much later than due a watch may fire, while the page stays shown, before the machine slept. */
-export const SLEPT_MS = 15_000;
-/** The same, once the page was hidden: a browser runs a hidden page's timers as rarely as once a minute. */
-export const THROTTLED_MS = 120_000;
 
 /** How long a read waits before each try after its first, or longer if the daemon says so. */
 export const READ_PAUSES_MS = [500, 1000, 2000, 4000] as const;
@@ -231,19 +232,17 @@ export function createClient(env: ClientEnv): Client {
   let saidDown = false;
   let running = false;
   let stopped = false;
-  let delay = FIRST_RETRY_MS;
+  const retries = createRetry(FIRST_RETRY_MS, () => env.random());
   let retry: number | null = null;
   let heartbeat: number | null = null;
   let steady: number | null = null;
   /** Ends the wait for the health asked as the socket opened. */
   let check: number | null = null;
-  let watch: number | null = null;
-  let watchDue = 0;
   /** Whether the daemon's health was asked since the socket was last up. */
   let probedDown = false;
-  /** Whether the page was hidden at any time since the pending watch was set. */
-  let hiddenWhileWatching = false;
-  let unlisten: (() => void)[] = [];
+  /** Whether the daemon said this browser isn't paired, since a socket last opened. */
+  let isRefused = false;
+  let unlisten: (() => void) | null = null;
   /** Ends each read's wait for its next try. */
   const waits = new Set<() => void>();
 
@@ -267,7 +266,10 @@ export function createClient(env: ClientEnv): Client {
     }
     if (!res.ok) {
       const problem = refused(res, await res.text());
-      if (problem.code === "unpaired") tell(unpaired, env.unpairedAs());
+      if (problem.code === "unpaired") {
+        isRefused = true;
+        tell(unpaired, env.unpairedAs());
+      }
       throw new ProblemError(problem);
     }
     return read(res);
@@ -388,8 +390,9 @@ export function createClient(env: ClientEnv): Client {
   function heard(text: string): void {
     const data = parseJson(text);
     const frame = ViewServerFrame.safeParse(data);
+    reach.heard(frame.success && frame.data.type === "pong");
     if (frame.success) {
-      tell(frames, frame.data);
+      if (frame.data.type !== "pong") tell(frames, frame.data);
       return;
     }
     env.log("dropped a views frame this page can't read", frame.error);
@@ -404,34 +407,46 @@ export function createClient(env: ClientEnv): Client {
     old?.close();
     const mine = () => id === socketId && running;
     let opened = false;
+    reach.opening();
+    retries.began(env.now());
     socket = env.socket(VIEWS_PATH, {
+      begin() {
+        if (mine()) reach.began();
+      },
       open() {
         if (!mine()) return;
         opened = up = true;
-        saidDown = probedDown = false;
+        saidDown = probedDown = isRefused = false;
+        reach.opened(false);
+        retries.opened();
         steady = env.setTimeout(() => {
           steady = null;
-          delay = FIRST_RETRY_MS;
+          retries.reset();
         }, STEADY_MS);
+        // Asked first, so a daemon that says anything before its answer is one that has none.
+        send({ type: "ping" });
         sendVisibility();
         beat();
         checkOpened();
         tell(ups, undefined);
       },
       message(data) {
-        if (mine() && up && typeof data === "string") heard(data);
+        if (!mine() || !up) return;
+        if (typeof data === "string") heard(data);
       },
       close(code) {
         if (!mine()) return;
-        lost();
+        if (reach.lost()) again();
+        else lost(code === POLICY_CLOSE);
         if ((!opened || code === POLICY_CLOSE) && !probedDown) void probe(true);
       },
     });
   }
 
-  /** The socket closed or was dropped: tell the store, and try again after the backoff. */
-  function lost(): void {
+  /** The socket is gone: tell the store. */
+  function drop(): void {
     socket = null;
+    reach.lost();
     for (const timer of [heartbeat, steady, check]) if (timer !== null) env.clearTimeout(timer);
     heartbeat = steady = check = null;
     if (up || !saidDown) {
@@ -439,63 +454,40 @@ export function createClient(env: ClientEnv): Client {
       saidDown = true;
       tell(downs, undefined);
     }
-    retry = env.setTimeout(connect, delay);
-    delay = Math.min(delay * 2, LAST_RETRY_MS);
-  }
-
-  /** Something says the daemon may be reachable now: try at once, unless the socket is up. */
-  function now(): void {
-    if (!running || up) return;
-    delay = FIRST_RETRY_MS;
-    connect();
-  }
-
-  /** Closes a socket that is open, telling the store, as one to be replaced. */
-  function dropOpen(): void {
-    if (!up || socket === null) return;
-    const old = socket;
-    socketId++;
-    lost();
-    old.close();
-  }
-
-  /** Starts a fresh socket, as after the machine slept: an open one may be dead without knowing it. */
-  function woke(): void {
-    dropOpen();
-    now();
   }
 
   /**
-   * Whether the pending watch is so late that the machine slept: by `SLEPT_MS` while the page
-   * stayed shown, by `THROTTLED_MS` once it was hidden.
+   * The socket closed or was given up: tell the store, and try again soon while the page is shown,
+   * unless the daemon closed it on purpose or doesn't know this browser.
    */
-  function overslept(): boolean {
-    return env.now() - watchDue > (hiddenWhileWatching ? THROTTLED_MS : SLEPT_MS);
+  function lost(isCut = false): void {
+    drop();
+    const seen = env.visible() && !isCut && !isRefused;
+    retry = env.setTimeout(connect, retries.wait(env.now(), seen));
   }
 
-  function look(): void {
-    watchDue = env.now() + WATCH_MS;
-    hiddenWhileWatching = !env.visible();
-    watch = env.setTimeout(() => {
-      const slept = overslept();
-      look();
-      if (slept) woke();
-    }, WATCH_MS);
+  /** Lets go of the socket without waiting for its close, which a dead one's may take minutes. */
+  function letGo(then: () => void): void {
+    const old = socket;
+    socketId++;
+    then();
+    old?.close();
   }
 
-  /** The page was shown or hidden: a shown page checks for sleep, then tries at once if down. */
-  function seen(): void {
-    if (!env.visible()) {
-      hiddenWhileWatching = true;
-    } else if (overslept()) {
-      if (watch !== null) env.clearTimeout(watch);
-      look();
-      woke();
-    } else {
-      now();
-    }
-    sendVisibility();
+  /** Opens a fresh socket at once, telling the store if it takes the place of one that was up. */
+  function again(): void {
+    if (!running) return;
+    if (up) letGo(drop);
+    retries.reset();
+    connect();
   }
+
+  const reach: Reach = createReach(env, {
+    ask: () => send({ type: "ping" }),
+    late: () => undefined,
+    again,
+    stuck: () => letGo(() => lost()),
+  });
 
   return {
     get,
@@ -518,9 +510,9 @@ export function createClient(env: ClientEnv): Client {
         bodyOf(PairResponse),
       );
       if (!running) return;
-      dropOpen();
-      saidDown = probedDown = false;
-      delay = FIRST_RETRY_MS;
+      if (up) letGo(drop);
+      saidDown = probedDown = isRefused = false;
+      retries.reset();
       tell(paired, undefined);
       connect();
     },
@@ -540,28 +532,29 @@ export function createClient(env: ClientEnv): Client {
     checkPairing() {
       if (up || !probedDown) void probe(!up);
     },
-    tryNow: woke,
+    tryNow: again,
     isUp: () => up,
     start() {
       if (running) return;
       running = true;
       stopped = false;
-      saidDown = probedDown = false;
-      delay = FIRST_RETRY_MS;
-      unlisten = [env.onOnline(now), env.onVisibility(seen)];
-      look();
+      saidDown = probedDown = isRefused = false;
+      retries.reset();
+      unlisten = env.onVisibility(sendVisibility);
+      reach.start();
       connect();
     },
     stop() {
       if (!running) return;
       running = false;
       stopped = true;
-      for (const stop of unlisten) stop();
-      unlisten = [];
-      for (const timer of [retry, heartbeat, steady, check, watch]) {
+      unlisten?.();
+      unlisten = null;
+      reach.stop();
+      for (const timer of [retry, heartbeat, steady, check]) {
         if (timer !== null) env.clearTimeout(timer);
       }
-      retry = heartbeat = steady = check = watch = null;
+      retry = heartbeat = steady = check = null;
       for (const end of waits) end();
       const old = socket;
       socket = null;

@@ -2,9 +2,10 @@
 import type { NeedRow } from "@bazhen/protocol/web";
 import { act, createElement, type ReactNode } from "react";
 import { type Root, createRoot } from "react-dom/client";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { fakeSubjects } from "../subjects/subjects.fixture.ts";
 import { ConnectionBanner, useAnotherBuildToast, useReload, useRenewal } from "./Connection.tsx";
+import { QUIET_FOR_MS } from "../terminal/quiet-return.ts";
 import { ToastsProvider } from "./toasts.tsx";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -13,6 +14,7 @@ const roots: Root[] = [];
 afterEach(() => {
   for (const root of roots.splice(0)) act(() => root.unmount());
   document.body.replaceChildren();
+  vi.useRealTimers();
 });
 
 /** A question of an agent's that needs the person. */
@@ -103,6 +105,28 @@ describe("the connection banner", () => {
     act(() => fake.up());
     seen.push(banner());
     expect(seen).toEqual(["Can't reach Bazhen. Showing what it last said.", ""]);
+  });
+
+  it("says nothing of a socket replaced as the page is shown again", () => {
+    const { fake, banner } = open();
+    act(() => void document.dispatchEvent(new Event("visibilitychange")));
+    act(() => fake.down());
+    const seen = banner();
+    act(() => fake.up());
+    expect([seen, banner()]).toEqual(["", ""]);
+  });
+
+  it("never says so once the page is back, however long the daemon takes to say what it serves", () => {
+    vi.useFakeTimers();
+    const { fake, banner } = open();
+    act(() => void document.dispatchEvent(new Event("visibilitychange")));
+    act(() => fake.down());
+    act(() => fake.open());
+    act(() => void vi.advanceTimersByTime(QUIET_FOR_MS));
+    const seen = [banner()];
+    act(() => fake.checked());
+    seen.push(banner());
+    expect(seen).toEqual(["", ""]);
   });
 
   it("says only that it can't reach Bazhen when the page has never heard it", () => {

@@ -3,6 +3,7 @@ import { Icon } from "@bazhen/web-ui/Icon.tsx";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ANOTHER_BUILD_STEPS, useConnection } from "../subjects/connection.ts";
 import { useCarryWords } from "../subjects/needs-you.ts";
+import { useQuietReturn } from "../terminal/quiet-return.ts";
 import { useToast } from "./toasts.tsx";
 
 /** What the banner says of each way the page can't hear the daemon. */
@@ -60,11 +61,18 @@ export function useReload(load: () => void): () => void {
  * the reload. The first stays until the daemon has said what it serves, so that the second takes its
  * place and a terminal under them changes its size once. It is read out as it changes, so its live
  * region stays drawn when there is nothing to say. A browser the daemon refuses gets the pairing
- * form in the shell's place (`app.tsx`).
+ * form in the shell's place (`app.tsx`). In the moment after the page is shown again it says nothing
+ * of a lost connection, as one lost meanwhile is being replaced.
  */
 export function ConnectionBanner({ renewal }: { renewal: Renewal }) {
   const { link, checking } = useConnection();
-  const cut = link === "unreached" || link === "down" ? link : checking;
+  const away = link === "unreached" || link === "down" ? link : null;
+  const isQuiet = useQuietReturn(away !== null);
+  // Only what was said stays until the check is done: after a quiet return it would come up late.
+  const [stays, setStays] = useState(false);
+  const isSaid = away === null ? checking !== null && stays : !isQuiet;
+  if (isSaid !== stays) setStays(isSaid);
+  const cut = isSaid ? (away ?? checking) : null;
   return (
     <div role="status" className="bz-shell-banner-slot">
       {cut !== null && (

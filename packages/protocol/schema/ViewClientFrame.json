@@ -77,6 +77,18 @@
         "visible"
       ],
       "type": "object"
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "ping",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "type": "object"
     }
   ]
 }

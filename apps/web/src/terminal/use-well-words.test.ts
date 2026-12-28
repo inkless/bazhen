@@ -3,6 +3,7 @@ import { act, createElement } from "react";
 import { type Root, createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { StreamStatus } from "../client/terminal-stream.ts";
+import { QUIET_FOR_MS } from "./quiet-return.ts";
 import { useWellWords } from "./use-well-words.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -57,5 +58,16 @@ describe("what a well says while its terminal opens", () => {
     show(CONNECTING);
     show({ kind: "reconnecting", why: null });
     expect(said).toEqual([null, "Reconnecting…"]);
+  });
+
+  it("is nothing of a connection lost as the page is shown again, unless it stays lost", () => {
+    const { said, show } = well();
+    show(ATTACHED);
+    act(() => void document.dispatchEvent(new Event("visibilitychange")));
+    show({ kind: "reconnecting", why: null });
+    pass(QUIET_FOR_MS - 1);
+    const early = [...said];
+    pass(1);
+    expect([early, said]).toEqual([[null], [null, "Reconnecting…"]]);
   });
 });

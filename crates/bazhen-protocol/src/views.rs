@@ -469,6 +469,8 @@ pub enum ViewClientFrame {
     Visibility {
         visible: bool,
     },
+    /// Asks for a `pong`, as an app does to find out whether its socket still reaches the daemon.
+    Ping,
 }
 
 /// Names the frame, its sub and view, and the args' names; never their values.
@@ -492,11 +494,13 @@ impl fmt::Debug for ViewClientFrame {
                 .debug_struct("Visibility")
                 .field("visible", visible)
                 .finish(),
+            Self::Ping => f.write_str("Ping"),
         }
     }
 }
 
-/// A text frame the daemon sends on `/v1/views`, each with the `gen` of the open it answers.
+/// A text frame the daemon sends on `/v1/views`, each but `pong` with the `gen` of the open it
+/// answers.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "ViewServerFrame", tag = "type", rename_all = "snake_case")]
@@ -524,6 +528,8 @@ pub enum ViewServerFrame {
         generation: u32,
         reason: GoneReason,
     },
+    /// The answer to a `ping`.
+    Pong,
 }
 
 /// Why the daemon closed a view.

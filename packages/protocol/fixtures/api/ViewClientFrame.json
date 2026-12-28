@@ -115,5 +115,28 @@
       "type": "visibility",
       "visible": true
     }
+  },
+  {
+    "name": "a ping",
+    "wire": {
+      "type": "ping"
+    },
+    "parsed": {
+      "type": "ping"
+    }
+  },
+  {
+    "name": "a ping, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "ping",
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "type": "ping"
+    }
   }
 ]

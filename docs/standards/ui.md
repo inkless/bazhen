@@ -847,8 +847,8 @@ Why: these cost nothing now, and a strict policy can be turned on later without 
 
 ## Browsers
 
-`light-dark()` sets the floor: Safari 17.5, Chrome 123, Firefox 120. That covers a phone on the
-LAN on a current OS.
+`light-dark()` sets the floor for Safari, 17.5, and Chrome, 123, and `AbortSignal.any()` the one for
+Firefox, 124. That covers a phone on the LAN on a current OS.
 
 With site data blocked, as Safari does with all cookies blocked, merely reading `localStorage`
 throws, and a throw while rendering takes the whole page down. So the page keeps a device's
