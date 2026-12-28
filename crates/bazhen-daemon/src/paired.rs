@@ -19,7 +19,9 @@ use bazhen_protocol::notices::{
     ChallengeResponse, DevicesResponse, DismissNoticeRequest, FileTicketResponse, PairRequest,
     PairResponse, PairingCodeResponse, PassResponse, RevokeDeviceResponse,
 };
-use bazhen_store::{DeviceRow, DismissError, Dismissal, NewDevice, RevokeError, Revoked};
+use bazhen_store::{
+    DeviceRow, DismissError, Dismissal, NewDevice, PairError, RevokeError, Revoked,
+};
 use tokio_util::sync::CancellationToken;
 
 use crate::callers::Caller;
@@ -469,8 +471,8 @@ pub(crate) async fn issue(State(shared): State<Shared>) -> Response {
 }
 
 /// A pairing code traded for a device under the key that signed the request's proof. The code is
-/// tried last, so that a request refused for anything else leaves it good. The log says why one is
-/// refused, and nothing it sent.
+/// tried last, so that a request refused for anything else leaves it good; only a key paired before
+/// is refused after it. The log says why one is refused, and nothing it sent.
 pub(crate) async fn pair(State(shared): State<Shared>, request: Request) -> Response {
     let warned = shared.peers.warned();
     let Some(origin) = header(request.headers(), "origin") else {
@@ -535,6 +537,14 @@ pub(crate) async fn pair(State(shared): State<Shared>, request: Request) -> Resp
         .await
     {
         Ok(Ok(made)) => made,
+        Ok(Err(known @ PairError::KeyPaired)) => {
+            warned.not_paired("its key was paired before");
+            return fail(
+                StatusCode::CONFLICT,
+                ErrorCode::Conflict,
+                &known.to_string(),
+            );
+        }
         Ok(Err(err)) => return internal(&err),
         Err(err) => return internal(&err),
     };
@@ -1390,6 +1400,30 @@ mod tests {
         );
         let other = Page::at(&daemon.http, HOST, "http://localhost:7900");
         assert_eq!(given(&other, &another), told("unpaired"));
+    }
+
+    #[test]
+    fn refuses_a_key_that_paired_before_in_words_whether_or_not_it_was_removed() {
+        let daemon = over_a_store();
+        let (browser, page) = (Browser::new(), daemon.here());
+        let (pass, device) = page.paired(&browser, &daemon.code());
+        let again = || {
+            let answer = page.pair(&browser, &daemon.code());
+            (answer.status, answer.body)
+        };
+        let refusal = (
+            409,
+            json!({
+                "error": "conflict",
+                "message": "this browser's key was paired before, and a key pairs once: \
+                            pair with a new one",
+            }),
+        );
+        assert_eq!(again(), refusal);
+        assert_eq!(page.state(&pass), IN);
+        assert_eq!(daemon.revoke(&pass, &device).status, 200);
+        assert_eq!(again(), refusal);
+        assert_eq!(page.pass(&browser).status, 401);
     }
 
     /// The code is tried last, so whatever else a pairing is refused for leaves it good.
