@@ -452,6 +452,13 @@ for one outside. A closed folder that holds the page is marked in its place. A t
 around it. A compact window has no tree: each folder is a page (`FolderScreen.tsx`), and over a file
 the list goes a folder at a time. A folder that tools fill is named there, and doesn't open.
 
+**What was opened last.** The reader tells the daemon of a file once it is drawn, once a visit
+(`subjects/notebook-opened.ts`), so the list is the same on every device; one that an agent's Details
+bring back by themselves isn't told of. The first page shows the last five of the chosen project
+(`OpenedLast.tsx`) over what was written last, which waits for them so that no row moves under a pointer.
+Over the folders they stand only while the cursor is in the empty search field (`use-in-search.ts`),
+and the tree is back at its place as they go. A kind, a time or a word puts them aside.
+
 Agents write these files, so what one holds is never trusted. The reader (`Reader.tsx`) opens only a file
 in its folder's current list, at the address the list gives, and reads at most 1 MiB, or 10 MiB of a web page or a picture. A PNG, JPEG, GIF or WebP is one by its first bytes,
 whatever its name, and is drawn from a blob of that type (`Picture.tsx`), if it has no more than 50

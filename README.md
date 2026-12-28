@@ -769,6 +769,10 @@ of the four still opens it.
 The Notebook's first page shows what was written last, or its folders, which open one at a time; the
 four are named there and don't open. `GET /v1/notebook-level?at=<folder>`, for you and no agent, answers
 what is directly in one folder, 200 rows at a time.
+Over what was written last, and over the folders while the cursor is in the empty search field, stand the
+five pages you opened last, on any of your devices. The daemon keeps the last 200 in its own database, not in
+the notebook: `GET /v1/notebook-opened` answers them, for you and no agent, and what an agent reads is
+never counted. Clear forgets them all.
 `GET /v1/search?find=<words>`, for you and no agent, finds the tasks and folders that have every word in
 their name or in one of their files. It looks inside notes (`.md`), web pages and `.txt` files, and knows
 every other file by its name alone. It keeps no index: each search reads the files, for 3 seconds at

@@ -1,0 +1,48 @@
+.opened-last .list-section-head > .button-link {
+  margin-inline-start: auto;
+}
+
+/* As easy to hit as any button, over the room above it, so its heading stands as near to its rows as
+   the others do. Below it there is only the gap to the first row, which it leaves whole. */
+@media (pointer: coarse) {
+  .opened-last .list-section-head > .button-link {
+    --over: calc(2 * var(--space-14) - var(--space-6));
+
+    margin-block: calc(-1 * var(--over)) calc(-1 * var(--space-6));
+    padding-block: var(--over) var(--space-6);
+  }
+}
+
+.opened-last .task-row-under {
+  display: block;
+  overflow: hidden;
+  color: var(--color-text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Where it is stands beside what it is called, where there is the room. */
+@media (width >= 600px) {
+  .opened-last .task-row {
+    grid-template-columns: minmax(0, max-content) minmax(0, 1fr) auto;
+    align-items: baseline;
+    align-content: center;
+  }
+
+  .opened-last .task-row > * {
+    grid-row: 1;
+  }
+
+  .opened-last .task-row-title {
+    grid-column: 1;
+  }
+
+  .opened-last .task-row-under {
+    grid-column: 2;
+  }
+}
+
+/* The tree under it keeps this room by itself; a phone's rows stand at the top of theirs. */
+.opened-last + .task-rows {
+  margin-block-start: var(--space-8);
+}

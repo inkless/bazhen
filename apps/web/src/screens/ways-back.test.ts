@@ -62,14 +62,21 @@ function agentView(id: string): ReturnType<Serve> {
 }
 
 let root: Root | undefined;
+let sent: ReturnType<typeof fakeSubjects>["sent"] = [];
+/** The files the person was said to open since the last load. */
+const saidOpened = () =>
+  sent.flatMap((one) =>
+    one.type === "act" && one.path === "/v1/notebook-opened" ? [Object.values(one.body)[0]] : [],
+  );
 /** The whole app in a window `width` wide, at the page's address, as a load of it draws it. */
 async function load(width: number) {
   act(() => root?.unmount());
   document.body.replaceChildren();
   Object.defineProperty(window, "innerWidth", { configurable: true, value: width });
-  const { stores } = fakeSubjects(answer, ({ view, args }) =>
+  const { stores, sent: asked } = fakeSubjects(answer, ({ view, args }) =>
     view === "agent" ? agentView(String(args["id"])) : VIEWS[view],
   );
+  sent = asked;
   const { Root, Page } = createApp(stores.client, fakeHost().host, fakeStreams({ screen: "" }));
   root = createRoot(document.body.appendChild(document.createElement("div")));
   act(() => root?.render(createElement(Root, null, createElement(Page))));
@@ -339,6 +346,17 @@ describe("the file last open in an agent's Details", () => {
       seen.push(details());
     }
     expect(seen).toEqual([themselves(), at("notes.md")]);
+  });
+
+  it("counts as opened when the person opens it, and not as it comes back by itself", async () => {
+    await load(WIDE);
+    await open("design.md");
+    await go(BO);
+    await go(AGENT);
+    expect(details()).toEqual(at("design.md"));
+    expect(saidOpened()).toEqual([`${FOLDER}/design.md`]);
+    await follow("the shot");
+    expect(saidOpened()).toEqual([`${FOLDER}/design.md`, `${FOLDER}/shot.txt`]);
   });
 
   it("is each agent's own", async () => {

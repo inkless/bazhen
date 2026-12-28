@@ -71,6 +71,12 @@ async function reader(
   return { ...page, texts, asked, dropped: frame.dropped };
 }
 
+/** What the daemon was told of the files the person opened. */
+const saidOpened = (sent: ReturnType<typeof mount>["fake"]["sent"]) =>
+  sent.flatMap((one) =>
+    one.type === "act" && one.path === "/v1/notebook-opened" ? [one.body] : [],
+  );
+
 /** The way back from a file of LK-214 opened from `from`, or by its address: what it says, and where to. */
 async function backFrom(from: string | null) {
   const answer = shelving([fileAt("a.txt")], { "a.txt": "x" });
@@ -438,6 +444,39 @@ describe("NotebookFileScreen", () => {
     expect(page.element.querySelector(".reader-files")).toBe(list);
     await settle();
     expect(page.element.querySelector(".reader-text")?.textContent).toBe("y");
+  });
+
+  it("says a file was opened once it is drawn, once a visit however often it is read", async () => {
+    const files = [fileAt("a.txt"), fileAt("b.txt")];
+    let texts = { "a.txt": "x", "b.txt": "y" };
+    const page = mount((path) => shelving(files, texts)(path));
+    const said = () => saidOpened(page.fake.sent);
+    const at = async (path: string) => {
+      page.render(
+        createElement(NotebookFileScreen, {
+          path: `tasks/LK-214/${path}`,
+          size: "large",
+          now: NOW,
+        }),
+      );
+      const before = said().length;
+      await settle();
+      return before;
+    };
+    expect(await at("a.txt")).toBe(0);
+    files[0] = fileAt("a.txt", { modifiedAt: ago(1) });
+    texts = { ...texts, "a.txt": "x, and more" };
+    act(() => page.fake.up());
+    await settle();
+    expect(page.element.querySelector(".reader-text")?.textContent).toBe("x, and more");
+    expect(said()).toEqual([{ address: "tasks/LK-214/a.txt" }]);
+    expect(await at("b.txt")).toBe(1);
+    expect(said()).toEqual(["a.txt", "b.txt"].map((name) => ({ address: `tasks/LK-214/${name}` })));
+  });
+
+  it("says nothing of a file it can't draw", async () => {
+    const { fake } = await reader("b.txt", shelving([fileAt("a.txt")]));
+    expect(saidOpened(fake.sent)).toEqual([]);
   });
 
   it("says so of a file that is too large, without asking for it, and of one that grew so since", async () => {

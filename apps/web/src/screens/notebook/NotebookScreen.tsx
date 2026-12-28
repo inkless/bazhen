@@ -5,6 +5,7 @@ import { DestinationContext, soughtBy } from "../../shell/addresses.ts";
 import { useProjects } from "../../shell/project.tsx";
 import type { SizeClass } from "../../shell/Shell.tsx";
 import { useFleet } from "../../subjects/fleet.ts";
+import { useOpenedLast } from "../../subjects/notebook-opened.ts";
 import { useNotebookView } from "../../subjects/notebook-view.ts";
 import { usePagedLists } from "../../subjects/paged.ts";
 import type { Narrowed } from "../../subjects/search.ts";
@@ -73,6 +74,12 @@ export function NotebookScreen({ size, now }: { size: SizeClass; now?: number })
     document.addEventListener("visibilitychange", onReturn);
     return () => document.removeEventListener("visibilitychange", onReturn);
   }, [readAgain]);
+  const { shows } = view.of(idOf(picked));
+  const isNarrowed = choices.kind !== "any" || choices.when !== "any";
+  const isLately = !isNarrowed && !isSought && (shows === "folders" || !choices.isAll);
+  const opened = useOpenedLast(project, isLately && !isWaiting);
+  // What comes over the rows later would push them down, under a pointer.
+  const isOpenedDue = isLately && shows === "latest" && opened.files === undefined;
   const onMore = useCallback(() => readMore("written"), [readMore]);
   const results = isSought && (
     <Found
@@ -83,20 +90,21 @@ export function NotebookScreen({ size, now }: { size: SizeClass; now?: number })
       onAny={() => narrow({ kind: "any", when: "any" })}
     />
   );
-  const list = isWaiting ? undefined : written.read?.lists.get("written");
+  const list = isWaiting || isOpenedDue ? undefined : written.read?.lists.get("written");
   return (
     <NotebookPage
       choices={choices}
       picked={picked}
       size={size}
-      shows={view.of(idOf(picked)).shows}
-      onShow={(shows) => view.show(idOf(picked), shows)}
+      shows={shows}
+      onShow={(to) => view.show(idOf(picked), to)}
       list={list}
       onMore={onMore}
       known={known}
       now={clock}
       isWaiting={isWaiting}
       results={results || undefined}
+      opened={opened}
     >
       {list === undefined && written.failed === null && <Skeleton label="Loading the notebook" />}
       {written.failed !== null && (

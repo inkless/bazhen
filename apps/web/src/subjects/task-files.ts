@@ -87,7 +87,7 @@ type Held<T> = { readonly from: string; readonly read: Read<T>; readonly at: num
  * in sight, and each time the daemon is reached again. An answer that says the same is the same object. What was
  * read from elsewhere before stands until there is one.
  */
-function useKept<T>(
+export function useKept<T>(
   from: string,
   schema: Schema<T>,
   { isWanted = true, pace = "often" }: { isWanted?: boolean; pace?: Pace } = {},
