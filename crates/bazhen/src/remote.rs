@@ -4,12 +4,14 @@
 //! lines are `bazhen_protocol::remote`'s.
 //!
 //! One thread reads the input and one talks to the daemon and writes. The first to be done ends the
-//! process, so neither a write nobody takes nor a daemon that is away keeps it past its input.
+//! process, so neither a write nobody takes nor a daemon that is away keeps it past its input. A
+//! refusal gets a moment to be said, and its exit code, though the input ends meanwhile.
 
 use std::io::{self, BufRead, ErrorKind, Read as _, Write as _};
 use std::os::fd::AsFd as _;
 use std::os::unix::net::UnixStream;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::sync::{Arc, OnceLock};
 use std::thread;
 use std::time::Duration;
 
@@ -36,6 +38,8 @@ const PASSES: &str = "/v1/pass/computer";
 const LINE_MAX: u64 = 4096;
 /// The longest wait before a daemon that is away is tried again.
 const LAST_RETRY: Duration = Duration::from_secs(2);
+/// The longest a refusal takes to be written once the input has ended.
+const LAST_WORDS: Duration = Duration::from_secs(1);
 
 /// Why the command goes no further.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -201,8 +205,40 @@ enum Heard {
     Refused(Refusal),
 }
 
+/// How the command ends, as the first of the two threads to be done says. An app that ends the
+/// input as it reads a refusal would else be told that all went well.
+struct Ending {
+    how: OnceLock<Exit>,
+    tell: Sender<Exit>,
+}
+
+impl Ending {
+    fn new() -> (Arc<Self>, Receiver<Exit>) {
+        let (tell, told) = mpsc::channel();
+        let how = OnceLock::new();
+        (Arc::new(Self { how, tell }), told)
+    }
+
+    /// The input has ended, or nobody reads what is printed.
+    fn done(&self) {
+        let exit = *self.how.get_or_init(|| Exit::Done);
+        if exit != Exit::Done {
+            thread::sleep(LAST_WORDS);
+        }
+        let _ = self.tell.send(exit);
+    }
+
+    /// Ends with `exit` once `say` has said why; says nothing where the command is done.
+    fn refused(&self, exit: Exit, say: impl FnOnce()) {
+        if self.how.set(exit).is_ok() {
+            say();
+            let _ = self.tell.send(exit);
+        }
+    }
+}
+
 fn serve(daemon: &Daemon, greeting: RemoteGreeting) -> Exit {
-    let (ended, end) = mpsc::channel();
+    let (ending, end) = Ending::new();
     let (tell, told) = mpsc::channel();
     let (wake, woken) = match UnixStream::pair() {
         Ok(pair) => pair,
@@ -214,10 +250,10 @@ fn serve(daemon: &Daemon, greeting: RemoteGreeting) -> Exit {
             );
         }
     };
-    let input_ended = ended.clone();
+    let input = Arc::clone(&ending);
     let reading = thread::Builder::new().spawn(move || {
         listen(io::stdin().lock(), &tell, &wake);
-        let _ = input_ended.send(Exit::Done);
+        input.done();
     });
     let mut app = App {
         daemon: daemon.clone(),
@@ -226,12 +262,11 @@ fn serve(daemon: &Daemon, greeting: RemoteGreeting) -> Exit {
         woken,
         out: Out::default(),
     };
-    let talking = thread::Builder::new().spawn(move || {
-        let exit = match app.talk() {
-            Ok(()) => Exit::Done,
-            Err(refusal) => refuse(&refusal, app.greeting.name.as_deref(), &mut app.out),
-        };
-        let _ = ended.send(exit);
+    let talking = thread::Builder::new().spawn(move || match app.talk() {
+        Ok(()) => ending.done(),
+        Err(refusal) => ending.refused(refusal.exit, || {
+            refuse(&refusal, app.greeting.name.as_deref(), &mut app.out);
+        }),
     });
     if let Err(e) = reading.and(talking) {
         return refuse(
@@ -522,6 +557,27 @@ mod tests {
         ] {
             assert_eq!(code(&bad), Err(("bad_line", BAD_LINE.to_owned())), "{bad}");
         }
+    }
+
+    #[test]
+    fn ends_with_a_refusal_whose_line_the_input_ended_on_and_says_none_after_the_input() {
+        let (ending, end) = Ending::new();
+        let input = Arc::clone(&ending);
+        ending.refused(Exit::Failed, || {
+            // The app has read the line, and ends the input, before the command goes on.
+            thread::spawn(move || input.done());
+            assert_eq!(
+                end.recv_timeout(Duration::from_millis(100)),
+                Err(RecvTimeoutError::Timeout)
+            );
+        });
+        assert_eq!(end.recv(), Ok(Exit::Failed));
+
+        let (ending, end) = Ending::new();
+        ending.done();
+        ending.refused(Exit::Failed, || panic!("said after the input ended"));
+        ending.done();
+        assert_eq!([end.recv(), end.recv()], [Ok(Exit::Done); 2]);
     }
 
     #[test]
