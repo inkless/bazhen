@@ -470,6 +470,7 @@ fn computers(known: &[OtherComputer], links: &[(&str, Option<u8>)]) -> Computers
         name: name(link),
         destination: "d".to_owned(),
         computer: answered.map(host_id),
+        before: None,
         instead: None,
     });
     Computers {
@@ -504,17 +505,17 @@ fn a_computer_that_says_a_name_another_goes_by_never_gets_it() {
         a_computer(2, Some("Mac"), "b"),
     ];
     let taken = Err(Unnamed::Taken);
-    // The human connected 1, as that name or as another: 2 connected by itself.
+    // The human connected 1, as that name or as another: 2 connects by itself, for the first time.
     for link in ["mac", "work"] {
-        let both = computers(&known, &[(link, Some(1))]);
+        let first = computers(&known[..1], &[(link, Some(1))]);
         assert_eq!(
-            [&known[0], &known[1]].map(|computer| both.called(computer)),
+            [&known[0], &known[1]].map(|computer| first.called(computer)),
             [Ok(name("mac")), taken.clone()],
             "{link}"
         );
         for said in ["MAC", link] {
             assert_eq!(
-                both.named(&name(said)),
+                first.named(&name(said)),
                 Named::Computer(host_id(1), name("mac")),
                 "{link}, {said}"
             );
@@ -537,6 +538,21 @@ fn a_computer_that_says_a_name_another_goes_by_never_gets_it() {
 }
 
 #[test]
+fn a_computer_keeps_the_name_it_had_first_but_for_one_the_human_gave_an_entry() {
+    let known = [
+        a_computer(1, Some("Mac"), "a"),
+        a_computer(2, Some("Mac"), "b"),
+    ];
+    let called = |link: &str| {
+        let both = computers(&known, &[(link, Some(1))]);
+        [&known[0], &known[1]].map(|computer| both.called(computer))
+    };
+    // 2 connected by itself and had the name before 1, which the human connected, said it.
+    assert_eq!(called("work"), [Ok(name("work")), Ok(name("mac"))]);
+    assert_eq!(called("mac"), [Ok(name("mac")), Err(Unnamed::Taken)]);
+}
+
+#[test]
 fn lists_each_computer_that_can_be_written_to_once_by_the_name_it_goes_by() {
     let known = [
         a_computer(1, Some("Mac"), "a"),
@@ -548,7 +564,8 @@ fn lists_each_computer_that_can_be_written_to_once_by_the_name_it_goes_by() {
     assert_eq!(
         computers(&known, &links).all(),
         [
-            (name("mac"), Some(host_id(1))),
+            (name("work"), Some(host_id(1))),
+            (name("mac"), Some(host_id(2))),
             (name("desk"), Some(host_id(3))),
             (name("dev"), None)
         ]
@@ -644,6 +661,30 @@ fn a_link_takes_the_computer_that_answers_there_instead_only_as_the_human_accept
     refuses(&mut store, 3);
     assert_eq!(connect(&mut store, "mac", "elsewhere", None), yes);
     assert_eq!(link(&store), (None, None));
+}
+
+#[test]
+fn a_link_remembers_who_answered_there_through_new_destinations_until_one_answers_again() {
+    let dir = TempDir::new("away-before");
+    let mut store = store(&dir);
+    link(&mut store, "mac", 1);
+    let known_elsewhere = |store: &Store| {
+        let computers = store.reads().computers().unwrap();
+        let link = computers.links.first().unwrap();
+        [1, 2, 9].map(|n| computers.is_known_elsewhere(link, &host_id(n)))
+    };
+    for to in ["other", "another"] {
+        connect(&mut store, "mac", to, None);
+        assert_eq!(known_elsewhere(&store), [false, true, false], "{to}");
+    }
+    store
+        .write(|w| w.link_answered(&name("mac"), &host_id(2)))
+        .unwrap();
+    let before = |store: &Store| store.reads().computers().unwrap().links[0].before.clone();
+    assert_eq!(before(&store), None);
+    connect(&mut store, "mac", "third", None);
+    assert_eq!(before(&store), Some(host_id(2)));
+    assert_eq!(known_elsewhere(&store), [true, false, false]);
 }
 
 #[test]
