@@ -116,7 +116,7 @@ impl Daemon {
     /// Waits until another Claude Code session can reach the agent named `name` with
     /// `SendMessage`. Claude Code draws its banner before then: a send by name finds no one
     /// until the session's record, `sessions/<pid>.json` under `CLAUDE_CONFIG_DIR` as Claude Code
-    /// 2.1.332 keeps it, names it and holds the path of its messaging socket, which is up.
+    /// 2.1.353 keeps it, names it and holds the path of its messaging socket, which is up.
     pub(crate) fn reachable_by_name(&self, name: &str) -> Res<()> {
         let sessions = self.home.join("claude/sessions");
         let records = || -> Vec<serde_json::Value> {
@@ -140,7 +140,7 @@ impl Daemon {
         .map_err(|e| {
             format!(
                 "{e}: no record in {} names it with a messaging socket that is up. Claude Code may \
-                 keep its session records in another form than 2.1.332 did. The records: {:?}",
+                 keep its session records in another form than 2.1.353 did. The records: {:?}",
                 sessions.display(),
                 records()
             )

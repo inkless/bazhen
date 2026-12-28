@@ -79,6 +79,21 @@ struct Reached {
     session: bool,
 }
 
+/// Whether a file is anywhere below `dir`, which needn't be there. Claude Code makes the folders of
+/// a session it doesn't save.
+fn holds_a_file(dir: &Path) -> Res<bool> {
+    if !dir.exists() {
+        return Ok(false);
+    }
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        if !entry.file_type()?.is_dir() || holds_a_file(&entry.path())? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 fn reached(daemon: &Daemon, sent: &[String]) -> Res<Reached> {
     let tools = |body: &String| -> Res<bool> {
         let body: Value = serde_json::from_str(body)?;
@@ -99,7 +114,7 @@ fn reached(daemon: &Daemon, sent: &[String]) -> Res<Reached> {
             .contains(&true),
         hook: daemon.home.join("hook-ran").exists(),
         mcp: daemon.home.join("mcp-ran").exists(),
-        session: daemon.home.join("claude/projects").exists(),
+        session: holds_a_file(&daemon.home.join("claude/projects"))?,
     })
 }
 

@@ -41,6 +41,9 @@ const A_MINUTE_ON: Duration = Duration::from_secs(65);
 /// before it fails.
 const CLIENT_GONE: Duration = Duration::from_secs(8);
 
+/// Past the 8 quick wakes in a row after which Claude Code holds the next back.
+const IN_A_ROW: usize = 10;
+
 /// Ctrl+X Ctrl+K, which twice in a row stops Claude Code's background subagents.
 const STOPS_SUBAGENTS: &str = "\u{18}\u{b}";
 
@@ -827,6 +830,90 @@ fn delivers_mail_after_the_human_says_no_at_claude_codes_dialog_then_asks_again(
     );
 }
 
+/// Sends `text` to the agent's prompt as its page does, pasted and then submitted by Ctrl+X Ctrl+S,
+/// while a dialog of Claude Code's is on `terminal`.
+fn send_beside_a_dialog(daemon: &Daemon, terminal: &str, text: &str) -> Res<()> {
+    let view = daemon.view(terminal, AttachmentMode::Interactive)?;
+    view.drive()?;
+    view.type_text(&format!("\u{1b}[200~{text}\u{1b}[201~"))?;
+    thread::sleep(AGAIN);
+    view.type_text("\u{18}\u{13}")?;
+    view.close();
+    wait_within("the message on the screen", UP, || {
+        Ok(daemon.screen(terminal)?.contains(text))
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn keeps_a_request_open_past_a_message_sent_beside_it_until_it_is_answered_here_or_there() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let after = |in_terminal: bool| -> Res<_> {
+        let model = FakeAnthropic::start()?;
+        let daemon = daemon(&model)?;
+        let run = || -> Res<_> {
+            let launched = agent(&daemon)?;
+            let agent = launched.agent_id.to_string();
+            let terminal = terminal(&launched)?;
+            daemon.prompt(&launched, "[[fake:bash:touch ran]]")?;
+            let item = opens(&daemon, "touch ran")?;
+            wait_within("Claude Code's dialog", UP, || {
+                Ok(no_choice(&daemon.screen(&terminal)?).is_some())
+            })?;
+            send_beside_a_dialog(&daemon, &terminal, "A word beside it.")?;
+            // The message's hook has long reported it by then.
+            thread::sleep(ANSWERED);
+            let waits = (
+                item_now(&daemon, &item)?.map(|a| a.state),
+                daemon.doing(&agent)?,
+                no_choice(&daemon.screen(&terminal)?).is_some(),
+            );
+            if in_terminal {
+                type_while(&daemon, &terminal, || {
+                    Ok(no_choice(&daemon.screen(&terminal)?))
+                })?;
+            } else {
+                daemon.answer(&item, "beside", "allow")?;
+            }
+            daemon.doing_becomes(&agent, ActivityValue::Idle, TURN)?;
+            let reached = model
+                .requests()
+                .iter()
+                .any(|r| r.contains("A word beside it."));
+            let closed = item_now(&daemon, &item)?.map(|a| (a.state, a.close_reason));
+            Ok((waits, closed, reached, daemon.in_work("ran").exists()))
+        };
+        let went = run();
+        daemon.explained(went)
+    };
+    let waits = (
+        Some(AttentionState::Open),
+        Some(ActivityValue::NeedsApproval),
+        true,
+    );
+    assert_eq!(
+        [after(false).unwrap(), after(true).unwrap()],
+        [
+            (
+                waits,
+                Some((AttentionState::Closed, Some(AttentionCloseReason::Answered))),
+                true,
+                true
+            ),
+            (
+                waits,
+                Some((
+                    AttentionState::Closed,
+                    Some(AttentionCloseReason::AnsweredInTui)
+                )),
+                true,
+                false
+            ),
+        ],
+        "open and waiting past the message, then answered from the inbox or at the dialog"
+    );
+}
+
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn folds_mail_sent_during_a_turn_into_it_and_leaves_mail_too_long_to_fold_for_a_wake() {
@@ -1570,5 +1657,31 @@ fn gives_held_mail_once_and_lets_the_tool_finish_when_an_item_asked_again_is_all
         daemon.explained(went).unwrap(),
         (Some(1), vec![], "begun\nended\n".to_owned()),
         "the mail read once and offered once, and the tool run once, to its end"
+    );
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn wakes_an_idle_agent_for_each_of_many_messages_that_each_come_as_its_last_turn_ends() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeAnthropic::start().unwrap();
+    let daemon = daemon(&model).unwrap();
+    let run = || -> Res<usize> {
+        let agent = agent(&daemon)?.agent_id.to_string();
+        for n in 0..IN_A_ROW {
+            let id = daemon.mail(&agent, &format!("m{n}"), &format!("Number {n}."))?;
+            if daemon
+                .message_becomes(&id, MailboxState::Delivered, Duration::from_secs(10))
+                .is_err()
+            {
+                return Ok(n);
+            }
+        }
+        Ok(IN_A_ROW)
+    };
+    assert_eq!(
+        daemon.explained(run()).unwrap(),
+        IN_A_ROW,
+        "the messages that woke it"
     );
 }
