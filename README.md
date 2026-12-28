@@ -13,7 +13,10 @@ Run many coding agents at once on your own computer, and see in one place which 
 
 Homepage: <https://bazhen.guangda.me/>
 
-<!-- The picture goes here: docs/media/agent.webp, an agent's screen, from the real app. -->
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/agent-dark.webp">
+  <img src="docs/media/agent-light.webp" alt="Bazhen on a computer: at the left the five agents of a project, three of them waiting for you; beside them a Claude Code agent's screen, which shows a change it made and asks to run a command.">
+</picture>
 
 ## What you need
 
