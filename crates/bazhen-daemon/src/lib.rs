@@ -22,6 +22,7 @@ mod detach;
 mod devices;
 mod doctor;
 mod env;
+pub mod env_frame;
 mod events;
 pub mod failure;
 pub mod files;

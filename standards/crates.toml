@@ -347,12 +347,19 @@ OpencodeStarter.why = "a readiness sign, recorded as the adapter gives it"
   "\"CLAUDE_CODE_EXECPATH",
   "\"CLAUDE_ENV_FILE",
   "\"CLAUDE_PROJECT_DIR",
+  "\"CLAUDE_EFFORT",
+  "\"CLAUDE_CODE_CHILD_NOTES_DIR",
+  "\"CLAUDE_CODE_STARTER_READS_FOLDER_SETTINGS",
+  "\"CLAUDE_CODE_PERSONS_COREDUMP_FILTER",
   "\"CODEX_THREAD_ID",
   "\"CODEX_SANDBOX",
   "\"CODEX_SANDBOX_NETWORK_DISABLED",
 ]
 "crates/bazhen-daemon/src/env.rs".why = """\
   each harness's session variables, which no terminal inherits, whatever runs in it"""
+"crates/bazhen-daemon/src/env/login.rs".names = ["\"CLAUDECODE", "\"CODEX_THREAD_ID"]
+"crates/bazhen-daemon/src/env/login.rs".why = """\
+  what each harness sets for the commands it runs, by which a start inside an agent is told"""
 "crates/bazhen-daemon/src/peer.rs".names = [
   "Codex",
   "codex_server",

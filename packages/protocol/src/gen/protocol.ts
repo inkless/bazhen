@@ -189,7 +189,7 @@ export type EndedReason = z.infer<typeof EndedReason>;
 export const EnvRefreshRequest = z.object({ env: z.record(z.string(), z.string()) });
 export type EnvRefreshRequest = z.infer<typeof EnvRefreshRequest>;
 
-export const EnvRefreshResponse = z.object({ capturedAt: z.string(), kept: z.number().int().min(0).max(9007199254740991), refused: z.array(z.string()), removed: z.record(z.string(), z.number().int().min(0).max(9007199254740991)), unchanged: z.array(z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$"))) });
+export const EnvRefreshResponse = z.object({ capturedAt: z.string(), kept: z.number().int().min(0).max(9007199254740991), refused: z.array(z.string()), removed: z.record(z.string(), z.number().int().min(0).max(9007199254740991)), shell: z.string(), unchanged: z.array(z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$"))) });
 export type EnvRefreshResponse = z.infer<typeof EnvRefreshResponse>;
 
 export const EnvSource = z.enum(["start", "refresh"]);
@@ -675,6 +675,9 @@ export type StartPhase = z.infer<typeof StartPhase>;
 export const StartTaskRequest = z.object({ cwd: z.string().min(1).optional(), effort: z.string().optional(), harness: z.string(), idempotencyKey: z.string().min(1).max(200), launcher: z.string().optional(), launcherDigest: z.string().regex(new RegExp("^[0-9a-f]{64}$")).optional(), model: z.string().optional(), preset: z.string().optional(), worktree: z.boolean().optional(), worktreeFrom: z.string().regex(new RegExp("^(?:task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}|[A-Za-z]{1,4}-[1-9][0-9]{0,8})$")).optional(), worktreeOf: z.string().regex(new RegExp("^(?:task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}|[A-Za-z]{1,4}-[1-9][0-9]{0,8})$")).optional() });
 export type StartTaskRequest = z.infer<typeof StartTaskRequest>;
 
+export const StartedInside = z.enum(["agent", "shell"]);
+export type StartedInside = z.infer<typeof StartedInside>;
+
 export const StopResponse = z.object({});
 export type StopResponse = z.infer<typeof StopResponse>;
 
@@ -846,6 +849,9 @@ export type AnswerAttentionResponse = z.infer<typeof AnswerAttentionResponse>;
 export const ApprovalDetail = z.object({ command: z.string().nullable(), cut: z.array(ApprovalDetailField), cwd: z.string().nullable(), files: ApprovalFiles.nullable().default(null), path: z.string().nullable(), tool: z.string() });
 export type ApprovalDetail = z.infer<typeof ApprovalDetail>;
 
+export const AskedShell = z.object({ failed: z.string().optional(), inside: StartedInside.optional(), shell: z.string() });
+export type AskedShell = z.infer<typeof AskedShell>;
+
 export const Assignment = z.object({ agentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), endReason: AssignmentEndReason.nullable(), id: z.string().regex(new RegExp("^asgn_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), preset: Preset.nullable(), state: AssignmentState, taskId: z.string().regex(new RegExp("^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")) });
 export type Assignment = z.infer<typeof Assignment>;
 
@@ -854,9 +860,6 @@ export type AssignmentsFields = z.infer<typeof AssignmentsFields>;
 
 export const AssignmentsLists = z.object({ assignments: z.array(TaskAssignmentRow).max(200) });
 export type AssignmentsLists = z.infer<typeof AssignmentsLists>;
-
-export const CapturedEnv = z.object({ capturedAt: z.string(), kept: z.number().int().min(0).max(9007199254740991), removed: z.record(z.string(), z.number().int().min(0).max(9007199254740991)), source: EnvSource });
-export type CapturedEnv = z.infer<typeof CapturedEnv>;
 
 export const ChangedFile = z.object({ added: z.number().int().min(0).max(9007199254740991).optional(), change: FileChange, from: z.string().optional(), path: z.string(), removed: z.number().int().min(0).max(9007199254740991).optional(), text: z.string().optional() });
 export type ChangedFile = z.infer<typeof ChangedFile>;
@@ -1232,6 +1235,9 @@ export type Attention = z.infer<typeof Attention>;
 
 export const AvailableTaskRow = z.object({ createdAt: z.string().regex(new RegExp("^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$")), createdBy: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable(), id: z.string().regex(new RegExp("^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), linkCount: z.number().int().min(0).max(9007199254740991), links: z.array(LinkChip).max(3), parentShortId: z.string().regex(new RegExp("^[A-Z]{1,4}-[1-9][0-9]{0,8}$")).optional(), parentTaskId: z.string().regex(new RegExp("^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).optional(), project: z.string().nullable(), shortId: z.string().regex(new RegExp("^[A-Z]{1,4}-[1-9][0-9]{0,8}$")).nullable(), title: z.string(), waitsOn: z.array(TaskWait).max(3), waitsOnCount: z.number().int().min(0).max(9007199254740991) });
 export type AvailableTaskRow = z.infer<typeof AvailableTaskRow>;
+
+export const CapturedEnv = z.object({ asked: AskedShell.optional(), capturedAt: z.string(), kept: z.number().int().min(0).max(9007199254740991), removed: z.record(z.string(), z.number().int().min(0).max(9007199254740991)), source: EnvSource });
+export type CapturedEnv = z.infer<typeof CapturedEnv>;
 
 export const ConfigView = z.object({ fields: ConfigFields, lists: ConfigLists });
 export type ConfigView = z.infer<typeof ConfigView>;

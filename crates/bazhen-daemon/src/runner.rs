@@ -61,10 +61,12 @@ pub(crate) async fn holders(startup: &Startup) -> Result<Runner, Refused> {
     let config = &settings.config;
     let exe = std::env::current_exe()
         .map_err(|err| Refused::Said(format!("bazhen can't find itself: {err}")))?;
-    // Captured once: shells get what a new terminal tab would, minus Bazhen's and the launching
-    // session's internals.
+    // Taken once: agents get what a new terminal of the person's would have.
     let source: Vec<_> = std::env::vars_os().collect();
-    let captured = env::capture(&source, &config.env_rules, jiff::Timestamp::now());
+    let asks: Arc<dyn env::Asks> = Arc::new(env::Here {
+        printer: exe.clone(),
+    });
+    let captured = env::at_start(&source, &config.env_rules, &*asks).await;
     let state = Path::new(&settings.paths.state);
     Step::Holder.begins();
     let install = holder::install(holder_source(&exe), state, startup.uid);
@@ -136,6 +138,7 @@ pub(crate) async fn holders(startup: &Startup) -> Result<Runner, Refused> {
         config: settings,
         install,
         capture: &captured,
+        asks,
         live: live.clone(),
         hook: hook.as_ref(),
         notifier: notifier

@@ -233,6 +233,7 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-holder/src/process.rs::procargs2_args" = "proc_args"
 "crates/bazhen-holder/src/process.rs::procargs2_env" = "proc_args"
 "crates/bazhen-daemon/src/config.rs::parse_config" = "config"
+"crates/bazhen-daemon/src/env_frame.rs::read" = "env_frame"
 "crates/bazhen-daemon/src/config/check.rs::mistakes" = "config"
 "crates/bazhen-pid/src/listener.rs::socket_inode" = "unix_diag"
 "crates/bazhen-pid/src/listener.rs::reply" = "unix_diag"
@@ -832,6 +833,9 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   passes that runtime on; reads no bytes"""
 "crates/bazhen-daemon/src/serve.rs::shells" = """\
   hands the runner, holder runtime and all, to Shells; reads no bytes"""
+"crates/bazhen-host-guard/src/group.rs::Ran::stdout" = """\
+  hands out the bytes a run kept, which the daemon's env_frame target fuzzes the reading of; \
+  parses nothing"""
 "crates/bazhen-host-guard/src/group.rs::Ran::text" = """\
   hands each stream a run kept to std's String::from_utf8_lossy, which takes any bytes; parses \
   nothing of its own"""
@@ -1894,10 +1898,21 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   none of them itself"""
 "crates/bazhen-daemon/src/detach.rs::log_tail" = """\
   reads the daemon's own log only to print its last lines, lossily as text; parses nothing"""
-"crates/bazhen-daemon/src/detach.rs::step_in" = """\
-  reads what the daemon this start spawned appended to its own log, lossily as text, only to \
-  compare each whole line with the fixed names of its start-up steps (Step::last_in, by \
-  strip_prefix and equality); parses nothing"""
+"crates/bazhen-daemon/src/detach.rs::ours_in" = """\
+  reads what the daemon this start spawned appended to its own log, lossily as text, only for \
+  Step::last_in and Fallback::last_in to compare each whole line with fixed ones (by strip_prefix \
+  and equality); parses nothing"""
+"crates/bazhen-daemon/src/env/login.rs::ask" = """\
+  runs the login shell and hands what it printed to env_frame::read, which the env_frame target \
+  fuzzes; parses nothing of its own"""
+"crates/bazhen-daemon/src/env/login.rs::failed" = """\
+  sorts a run by how it ended; reads none of its bytes"""
+"crates/bazhen-daemon/src/env/login.rs::mark" = """\
+  reads 16 random bytes from /dev/urandom and formats them; parses nothing"""
+"crates/bazhen-daemon/src/env_frame.rs::fence" = """\
+  puts a mark between two NULs; parses nothing"""
+"crates/bazhen-daemon/src/env_frame.rs::framed" = """\
+  writes the frame read reads; parses nothing"""
 "crates/bazhen-daemon/src/env.rs::matches" = """\
   compares a variable's name with an agents.env rule byte for byte; parses nothing"""
 "crates/bazhen-daemon/src/env.rs::denying" = """\

@@ -1,0 +1,16 @@
+{
+  "$id": "StartedInside",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "oneOf": [
+    {
+      "enum": [
+        "agent"
+      ],
+      "type": "string"
+    },
+    {
+      "const": "shell",
+      "type": "string"
+    }
+  ]
+}

@@ -148,8 +148,8 @@ fn names_the_program_a_respawn_failed_for_want_of_and_respawns_once_the_env_is_r
     bazhen_test_signal::require_sandbox().unwrap();
     let daemon = Daemon::start().unwrap();
     let agent = exited_agent(&daemon).unwrap();
-    let without = [("PATH", "/usr/bin:/bin")];
-    let refreshed = daemon.bazhen_with(&["env", "refresh"], &without).unwrap();
+    daemon.login_env(&[("PATH", "/usr/bin:/bin")]).unwrap();
+    let refreshed = daemon.bazhen(&["env", "refresh"]).unwrap();
     assert_eq!(refreshed.code, Some(0), "{}", refreshed.out());
     let refused = command(&daemon, &agent, "respawn", "without", 0, json!({})).unwrap();
     let said = refused.error().unwrap().message;
@@ -158,7 +158,8 @@ fn names_the_program_a_respawn_failed_for_want_of_and_respawns_once_the_env_is_r
         "{} {said}",
         refused.status
     );
-    // What the words say to do, from where the program is found.
+    // What the words say to do, once a new terminal finds the program.
+    daemon.login_env(&[]).unwrap();
     daemon.bazhen(&["env", "refresh"]).unwrap();
     let respawned = daemon.respawn_as(&agent, 0, &["sleep", "300"]).unwrap();
     assert_eq!(respawned.status, 200, "{}", respawned.text());

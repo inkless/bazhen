@@ -26,6 +26,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "env_frame"
+path = "fuzz_targets/env_frame.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "failure_detail"
 path = "fuzz_targets/failure_detail.rs"
 test = false

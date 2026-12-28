@@ -478,6 +478,33 @@ pub enum EnvSource {
     Refresh,
 }
 
+/// What `bazhen start` or `bazhen env refresh` was run inside, when not in a terminal of the
+/// person's own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "lowercase")]
+pub enum StartedInside {
+    Agent,
+    /// A shell of Bazhen's.
+    Shell,
+}
+
+/// The login shell the daemon asked for the environment a new terminal would have.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "AskedShell")]
+pub struct AskedShell {
+    pub shell: String,
+    /// Why it gave none, so agents get the environment Bazhen was started in; absent where it did.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(with = "String"))]
+    pub failed: Option<String>,
+    /// What Bazhen was started inside; absent for a terminal of the person's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(with = "StartedInside"))]
+    pub inside: Option<StartedInside>,
+}
+
 /// The environment the daemon captured, counted, never listed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -487,6 +514,10 @@ pub struct CapturedEnv {
     pub source: EnvSource,
     pub kept: u64,
     pub removed: Record<u64>,
+    /// Absent from a daemon run in the foreground, which keeps the environment it was given.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(with = "AskedShell"))]
+    pub asked: Option<AskedShell>,
 }
 
 /// `GET /v1/daemon/doctor`: what `bazhen doctor` shows. Each optional part is absent from a daemon
@@ -543,7 +574,8 @@ pub struct DoctorResponse {
     pub launchers: Option<LaunchersResponse>,
 }
 
-/// `POST /v1/daemon/env`: the environment of the shell running `bazhen env refresh`.
+/// `POST /v1/daemon/env`: the environment of the shell running `bazhen env refresh`, of which the
+/// daemon takes only what says which session to ask the login shell in.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "EnvRefreshRequest")]
@@ -564,6 +596,8 @@ impl std::fmt::Debug for EnvRefreshRequest {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "EnvRefreshResponse", rename_all = "camelCase")]
 pub struct EnvRefreshResponse {
+    /// The login shell that was asked for it.
+    pub shell: String,
     pub captured_at: String,
     pub kept: u64,
     pub removed: Record<u64>,
@@ -726,6 +760,7 @@ crate::object::objects!(
     Containment,
     HttpCallers,
     SocketConnections,
+    AskedShell,
     CapturedEnv,
     DoctorResponse,
     EnvRefreshRequest,

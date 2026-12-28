@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { agentHomes, loginEnv } from "../support/agent-env.ts";
@@ -63,12 +63,40 @@ export function daemonEnv({
   };
 }
 
+/** `text` quoted for sh, as one word. */
+const word = (text: string) => `'${text.replaceAll("'", `'\\''`)}'`;
+
+/**
+ * A login shell whose login files set `env`, as `bazhen start` asks one what a new terminal has:
+ * asked to run a command it does, and else it is the shell `env` names.
+ */
+function loginShell(home: string, env: Record<string, string>): string {
+  const shell = join(home, "login-shell");
+  const lines = Object.entries(env).map(([name, value]) => `export ${name}=${word(value)}`);
+  writeFileSync(
+    shell,
+    [
+      "#!/bin/sh",
+      'if [ "$3" = -c ]; then',
+      ...lines,
+      'exec /bin/sh -c "$4"',
+      "fi",
+      `exec ${word(env["SHELL"] ?? "/bin/sh")} "$@"`,
+      "",
+    ].join("\n"),
+  );
+  chmodSync(shell, 0o755);
+  return shell;
+}
+
 /**
  * Starts the daemon `setup` describes as `bazhen start` does, in a session of its own, and returns
  * once it answers; at once if it already does. Global teardown stops it with the run's others.
  */
-export const startDaemon = (setup: DaemonSetup) =>
-  runToEnd(daemonEnv(setup), [daemonCommand, "start"]);
+export const startDaemon = (setup: DaemonSetup) => {
+  const env = daemonEnv(setup);
+  runToEnd({ ...env, SHELL: loginShell(setup.home, env) }, [daemonCommand, "start"]);
+};
 
 /** Stops the daemon `setup` describes over its socket, as `bazhen stop` does. */
 export const stopDaemon = (setup: DaemonSetup) => stopDaemons([setup.home]);

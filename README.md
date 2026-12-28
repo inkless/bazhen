@@ -281,10 +281,26 @@ inbox. `bazhen doctor` says when the app isn't built, and whether macOS allows i
 where it doesn't, they are off until you turn on Allow notifications in System Settings →
 Notifications → Bazhen.
 
-Agents get the environment a new terminal tab would, minus Bazhen's, tmux's, harnesses' session
-and terminal-presentation variables, and `SSH_CONNECTION`, `SSH_CLIENT` and `SSH_TTY`, which name
-the login Bazhen was started over, not where you are. `passthrough` gives any of them back. By
-default the environment is captured once, when `bazhen start` runs.
+Agents and shells get the environment a new terminal of yours would have, whoever ran
+`bazhen start` and from where: you in a terminal, you over SSH, or an agent. At each start Bazhen asks
+your login shell (`$SHELL -l -i`) for it, so what your login and rc files set is what agents get. A
+shell in Bazhen runs those files again, as a login shell does. Bazhen's, tmux's,
+harnesses' session and terminal-presentation variables are left out.
+
+A variable you only typed in the terminal before `bazhen start` isn't in it, as it isn't in a new tab:
+
+- Set it in your shell's rc file, then run `bazhen env refresh`, which asks your login shell again.
+  Agents and shells started from then on have it.
+- Or name it in `passthrough` under `[agents.env]`: then Bazhen takes it from wherever `bazhen start`
+  or `bazhen env refresh` runs. That also gives back a variable Bazhen leaves out, such as
+  `SSH_CONNECTION`, `SSH_TTY` or a forwarded `SSH_AUTH_SOCK`, which name one SSH login and end with it.
+
+Your rc files get 10 seconds, no terminal and no input. `BAZHEN_ENV_CAPTURE` is set while they are
+asked, so you can skip a line then, such as one that starts tmux
+(`[ -z "$BAZHEN_ENV_CAPTURE" ] && exec tmux`; fish: `set -q BAZHEN_ENV_CAPTURE`). If your login shell
+gives no answer, Bazhen starts all the same, on the environment `bazhen start` ran in, and both
+`bazhen start` and `bazhen doctor` say so. The daemon run by itself, as `bazhen-daemon`, asks nothing
+and keeps the environment it was given.
 
 Codex's screen also gets `HC_TERMINAL_ID=bazhen`. While it is set to anything, Codex sends what you
 copy to its terminal as well as to the clipboard of the machine it runs on. When the pinned Codex
@@ -1361,8 +1377,8 @@ an agent's terminal is that agent's, whether or not it presents a token. Any tok
 be that agent's own. So an agent can't answer approvals, pair or revoke a browser, launch an agent
 that may do more unasked than it may itself, run other agents' terminals or the shells, or pass as
 another agent. That holds even when it unsets its environment. Only a call made outside every
-agent's terminal is yours. An agent can stop the daemon, and `bazhen env refresh` in its terminal
-gives later agents the environment it has there.
+agent's terminal is yours. An agent can stop and start the daemon and run `bazhen env refresh`;
+later agents still get what your login shell says, not what that agent has.
 
 Codex runs an agent's commands in its app-server, outside the agent's terminal. So a call from a
 process under a Codex app-server (`codex app-server`, the managed one included), or from one whose

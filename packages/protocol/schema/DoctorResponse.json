@@ -269,6 +269,34 @@
     },
     "env": {
       "properties": {
+        "asked": {
+          "properties": {
+            "failed": {
+              "type": "string"
+            },
+            "inside": {
+              "oneOf": [
+                {
+                  "enum": [
+                    "agent"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "const": "shell",
+                  "type": "string"
+                }
+              ]
+            },
+            "shell": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "shell"
+          ],
+          "type": "object"
+        },
         "capturedAt": {
           "type": "string"
         },

@@ -2,6 +2,34 @@
   "$id": "CapturedEnv",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
+    "asked": {
+      "properties": {
+        "failed": {
+          "type": "string"
+        },
+        "inside": {
+          "oneOf": [
+            {
+              "enum": [
+                "agent"
+              ],
+              "type": "string"
+            },
+            {
+              "const": "shell",
+              "type": "string"
+            }
+          ]
+        },
+        "shell": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "shell"
+      ],
+      "type": "object"
+    },
     "capturedAt": {
       "type": "string"
     },

@@ -125,6 +125,9 @@
         "removed": {
           "secrets": 2,
           "session": 1
+        },
+        "asked": {
+          "shell": "/usr/bin/fish"
         }
       }
     },
@@ -252,6 +255,9 @@
         "removed": {
           "secrets": 2,
           "session": 1
+        },
+        "asked": {
+          "shell": "/usr/bin/fish"
         }
       }
     }
@@ -284,7 +290,12 @@
         "capturedAt": "2026-11-16T12:00:00.000Z",
         "source": "start",
         "kept": 3,
-        "removed": {}
+        "removed": {},
+        "asked": {
+          "shell": "/bin/zsh",
+          "failed": "it didn't answer within 10 s",
+          "inside": "agent"
+        }
       }
     },
     "parsed": {
@@ -313,7 +324,12 @@
         "capturedAt": "2026-11-16T12:00:00.000Z",
         "source": "start",
         "kept": 3,
-        "removed": {}
+        "removed": {},
+        "asked": {
+          "shell": "/bin/zsh",
+          "failed": "it didn't answer within 10 s",
+          "inside": "agent"
+        }
       }
     }
   },
@@ -345,7 +361,12 @@
         "capturedAt": "2026-11-16T12:00:00.000Z",
         "source": "start",
         "kept": 3,
-        "removed": {}
+        "removed": {},
+        "asked": {
+          "shell": "/bin/zsh",
+          "failed": "it couldn't be started",
+          "inside": "shell"
+        }
       },
       "peerReader": null,
       "socket": {
@@ -532,7 +553,12 @@
         "capturedAt": "2026-11-16T12:00:00.000Z",
         "source": "start",
         "kept": 3,
-        "removed": {}
+        "removed": {},
+        "asked": {
+          "shell": "/bin/zsh",
+          "failed": "it couldn't be started",
+          "inside": "shell"
+        }
       }
     }
   },
@@ -4642,6 +4668,16 @@
           "any": [
             1
           ]
+        },
+        "asked": {
+          "shell": "/bin/zsh",
+          "failed": "it didn't answer within 10 s",
+          "inside": "agent",
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
         }
       },
       "fieldFromANewerDaemon": {
@@ -4773,6 +4809,11 @@
         "removed": {
           "secrets": 2,
           "session": 1
+        },
+        "asked": {
+          "shell": "/bin/zsh",
+          "failed": "it didn't answer within 10 s",
+          "inside": "agent"
         }
       }
     }
@@ -4830,6 +4871,16 @@
           "any": [
             1
           ]
+        },
+        "asked": {
+          "shell": "/bin/zsh",
+          "failed": "it didn't answer within 10 s",
+          "inside": "agent",
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
         }
       },
       "fieldFromANewerDaemon": {
@@ -4864,7 +4915,12 @@
         "capturedAt": "2026-11-16T12:00:00.000Z",
         "source": "start",
         "kept": 3,
-        "removed": {}
+        "removed": {},
+        "asked": {
+          "shell": "/bin/zsh",
+          "failed": "it didn't answer within 10 s",
+          "inside": "agent"
+        }
       }
     }
   },
@@ -4921,6 +4977,16 @@
           "any": [
             1
           ]
+        },
+        "asked": {
+          "shell": "/bin/zsh",
+          "failed": "it didn't answer within 10 s",
+          "inside": "agent",
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
         }
       },
       "peerReader": null,
@@ -5176,7 +5242,12 @@
         "capturedAt": "2026-11-16T12:00:00.000Z",
         "source": "start",
         "kept": 3,
-        "removed": {}
+        "removed": {},
+        "asked": {
+          "shell": "/bin/zsh",
+          "failed": "it didn't answer within 10 s",
+          "inside": "agent"
+        }
       }
     }
   },
@@ -5233,6 +5304,16 @@
           "any": [
             1
           ]
+        },
+        "asked": {
+          "shell": "/bin/zsh",
+          "failed": "it didn't answer within 10 s",
+          "inside": "agent",
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
         }
       },
       "web": {
@@ -5364,7 +5445,12 @@
         "capturedAt": "2026-11-16T12:00:00.000Z",
         "source": "start",
         "kept": 3,
-        "removed": {}
+        "removed": {},
+        "asked": {
+          "shell": "/bin/zsh",
+          "failed": "it didn't answer within 10 s",
+          "inside": "agent"
+        }
       }
     }
   },
@@ -5421,6 +5507,16 @@
           "any": [
             1
           ]
+        },
+        "asked": {
+          "shell": "/bin/zsh",
+          "failed": "it didn't answer within 10 s",
+          "inside": "agent",
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
         }
       },
       "web": {
@@ -5492,7 +5588,12 @@
         "capturedAt": "2026-11-16T12:00:00.000Z",
         "source": "start",
         "kept": 3,
-        "removed": {}
+        "removed": {},
+        "asked": {
+          "shell": "/bin/zsh",
+          "failed": "it didn't answer within 10 s",
+          "inside": "agent"
+        }
       }
     }
   },
@@ -6465,6 +6566,16 @@
         "removed": {
           "secrets": 2,
           "session": 1
+        },
+        "asked": {
+          "shell": "/bin/zsh",
+          "failed": "it didn't answer within 10 s",
+          "inside": "agent",
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
         }
       },
       "launchers": {
@@ -6619,6 +6730,11 @@
         "removed": {
           "secrets": 2,
           "session": 1
+        },
+        "asked": {
+          "shell": "/bin/zsh",
+          "failed": "it didn't answer within 10 s",
+          "inside": "agent"
         }
       },
       "launchers": {

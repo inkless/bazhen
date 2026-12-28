@@ -25,6 +25,8 @@ mod computers;
 mod config_reload;
 mod costs;
 mod daemon_process;
+#[cfg(target_os = "linux")]
+mod environment;
 mod events;
 mod external_origin;
 mod files;

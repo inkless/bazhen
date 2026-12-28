@@ -195,6 +195,7 @@ fn starts_detached_says_it_runs_and_stops_it_then_fails_doctor_saying_it_isnt_ru
         [
             "taking the start-up lock",
             "opening its store",
+            "asking your login shell for its environment",
             "installing its holder build",
             "resuming its terminals",
             "resuming its agents' mail",
@@ -245,9 +246,10 @@ fn stops_through_the_cli_for_an_agent_a_daemon_whose_store_was_removed() {
     bazhen_test_signal::require_sandbox().unwrap();
     let model = FakeAnthropic::start().unwrap();
     let mut daemon = Daemon::by_cli("").unwrap();
-    let started = daemon
-        .cli_start(&[("ANTHROPIC_BASE_URL", model.url())])
+    daemon
+        .login_env(&[("ANTHROPIC_BASE_URL", model.url())])
         .unwrap();
+    let started = daemon.cli_start(&[]).unwrap();
     assert_eq!(started.code, Some(0), "{}", printed(&started));
     // Run in the agent's terminal, it waits for `go`, then stops the daemon with no credential, so
     // only its process tree says it is the agent's. It holds no `]`, which would end the fake
@@ -302,8 +304,7 @@ fn stops_through_the_cli_for_an_agent_a_daemon_whose_store_was_removed() {
 #[cfg(target_os = "linux")]
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn runs_in_slash_keeps_a_parent_sessions_variables_from_agents_counts_them_in_doctor_and_leaves_agents_at_stop()
- {
+fn runs_in_slash_keeps_a_parent_sessions_variables_from_agents_and_leaves_agents_at_stop() {
     bazhen_test_signal::require_sandbox().unwrap();
     // From inside a parent Claude Code session, with a name the denylist drops unless passed
     // (not TERM_PROGRAM, which tmux sets in every pane itself).
@@ -311,6 +312,7 @@ fn runs_in_slash_keeps_a_parent_sessions_variables_from_agents_counts_them_in_do
     let started = daemon
         .cli_start(&[
             ("CLAUDECODE", "sentinel-value-never-shown"),
+            ("GIT_EDITOR", "sentinel-value-never-shown"),
             ("ITERM_PROFILE", "kept-by-config"),
             ("SSH_CONNECTION", "192.0.2.1 50000 192.0.2.2 22"),
         ])
@@ -329,11 +331,11 @@ fn runs_in_slash_keeps_a_parent_sessions_variables_from_agents_counts_them_in_do
         (
             cwd,
             env.remove("CLAUDECODE"),
+            env.remove("GIT_EDITOR"),
             env.remove("ITERM_PROFILE"),
             env.remove("SSH_CONNECTION"),
             doctor.code,
             [
-                "CLAUDECODE 1".to_owned(),
                 format!("config: {}/config/config.toml\n", daemon.home.display()),
                 "external origins: none (loopback only)\n".to_owned(),
                 "web app: not built;".to_owned(),
@@ -346,10 +348,11 @@ fn runs_in_slash_keeps_a_parent_sessions_variables_from_agents_counts_them_in_do
         (
             "/".into(),
             None,
+            None,
             Some("kept-by-config".to_owned()),
             None,
             Some(0),
-            [true; 4],
+            [true; 3],
             false,
             Some(0),
             true
@@ -417,11 +420,12 @@ fn starts_each_agent_through_the_users_login_shell_which_hands_over_to_the_tui()
 #[cfg(target_os = "linux")]
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn gives_agents_started_after_bazhen_env_refresh_the_refreshing_shells_environment_and_says_so_in_doctor()
+fn gives_agents_started_after_bazhen_env_refresh_the_login_shells_environment_and_says_so_in_doctor()
  {
     bazhen_test_signal::require_sandbox().unwrap();
     let mut daemon = Daemon::by_cli("").unwrap();
-    let started = daemon.cli_start(&[("BZ_STALE", "from-start")]).unwrap();
+    daemon.login_env(&[("BZ_STALE", "from-start")]).unwrap();
+    let started = daemon.cli_start(&[]).unwrap();
     assert_eq!(started.code, Some(0), "{}", printed(&started));
     let launch = |key: &str| -> Res<String> {
         let launched = daemon.launch_agent(key)?;
@@ -432,14 +436,13 @@ fn gives_agents_started_after_bazhen_env_refresh_the_refreshing_shells_environme
     let first = launch("before").unwrap();
     // A value that would end the command, or run another, if a runtime ever read it as code.
     let fresh = r#"it's "x" $HOME; run-shell 'id' #{pane_id} a\b"#;
+    daemon
+        .login_env(&[("BZ_FRESH", fresh), ("BZ_MULTI", "one\ntwo")])
+        .unwrap();
     let refreshed = daemon
         .bazhen_with(
             &["env", "refresh"],
-            &[
-                ("BZ_FRESH", fresh),
-                ("BZ_MULTI", "one\ntwo"),
-                ("CLAUDECODE", "1"),
-            ],
+            &[("BZ_ONLY_HERE", "1"), ("CLAUDECODE", "1")],
         )
         .unwrap();
     let second = launch("after").unwrap();
@@ -452,7 +455,14 @@ fn gives_agents_started_after_bazhen_env_refresh_the_refreshing_shells_environme
             refreshed.code,
             out.contains("left as they were"),
             out.contains(&first),
-            ["BZ_FRESH", "BZ_STALE", "BZ_MULTI", "CLAUDECODE"].map(|name| env.remove(name)),
+            [
+                "BZ_FRESH",
+                "BZ_STALE",
+                "BZ_MULTI",
+                "BZ_ONLY_HERE",
+                "CLAUDECODE"
+            ]
+            .map(|name| env.remove(name)),
             // The agent already running keeps what it started with.
             daemon.agent_env(&first).unwrap().remove("BZ_STALE"),
             doctor.contains("by bazhen env refresh"),
@@ -466,6 +476,7 @@ fn gives_agents_started_after_bazhen_env_refresh_the_refreshing_shells_environme
                 Some(fresh.to_owned()),
                 None,
                 Some("one\ntwo".to_owned()),
+                None,
                 None
             ],
             Some("from-start".to_owned()),

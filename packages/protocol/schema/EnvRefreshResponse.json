@@ -26,6 +26,9 @@
       },
       "type": "object"
     },
+    "shell": {
+      "type": "string"
+    },
     "unchanged": {
       "items": {
         "pattern": "^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
@@ -35,6 +38,7 @@
     }
   },
   "required": [
+    "shell",
     "capturedAt",
     "kept",
     "removed",

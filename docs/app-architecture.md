@@ -313,7 +313,8 @@ shell's PATH from a directory the user owns, leaving an existing `bazhen` alone 
 **One home.** An app opened from the Dock or a launcher has the GUI's environment, not the
 login shell's, and where Bazhen lives comes from the environment (`BAZHEN_HOME`, the XDG
 directories, `XDG_RUNTIME_DIR`, macOS's `TMPDIR`). So the installed `bazhen` captures the login
-shell's environment once _(planned)_. It spawns the shell in a process group of its own and bounds
+shell's environment once _(planned; today the daemon asks the login shell what agents get,
+`crates/bazhen-daemon/src/env/login.rs`, but finds its own home in the starter's environment)_. It spawns the shell in a process group of its own and bounds
 it with a timeout; on the timeout the group (the shell and its rc files' children) is ended through
 `bazhen-host-guard`, the one chokepoint allowed to signal it (`standards/signals.toml`), so the
 capture adds no signal path of its own. The shell writes its environment between markers, NUL

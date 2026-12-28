@@ -2,10 +2,10 @@
 
 use bazhen_protocol::agents::{LaunchersResponse, typed};
 use bazhen_protocol::daemon::{
-    AgentCli, AgentShell, CommandSocket, Containment, DoctorResponse, EnvSource, Holder,
-    HttpCallers, MemoryCap, NotificationPermission, Notifications, OriginsFrom, Refusing,
-    RunningHolder, RuntimeHealthReport, RuntimeReportState, SocketConnections, StoreHealth,
-    Terminals, ToolCalls, Web,
+    AgentCli, AgentShell, AskedShell, CapturedEnv, CommandSocket, Containment, DoctorResponse,
+    EnvSource, Holder, HttpCallers, MemoryCap, NotificationPermission, Notifications, OriginsFrom,
+    Refusing, RunningHolder, RuntimeHealthReport, RuntimeReportState, SocketConnections,
+    StartedInside, StoreHealth, Terminals, ToolCalls, Web,
 };
 use bazhen_protocol::id;
 use bazhen_protocol::nullable::Nullable;
@@ -164,16 +164,46 @@ pub(crate) fn lines(d: &DoctorResponse, macos: bool) -> Vec<String> {
         let holders = d.holder.as_ref().map_or(&[][..], |h| h.holders.as_slice());
         out.extend(containment_lines(c, holders));
     }
-    let source = match d.env.source {
+    out.extend(environment_lines(&d.env));
+    out
+}
+
+/// What agents start from: when and where it was taken, and what was removed, by count alone.
+fn environment_lines(env: &CapturedEnv) -> Vec<String> {
+    let mut out = Vec::new();
+    let source = match env.source {
         EnvSource::Start => "at start",
         EnvSource::Refresh => "by bazhen env refresh",
     };
+    let from = match &env.asked {
+        Some(AskedShell {
+            shell,
+            failed: None,
+            ..
+        }) => format!(" from your login shell ({shell})"),
+        _ => String::new(),
+    };
     out.push(format!(
-        "environment: captured {} {source}, {} variables kept",
-        d.env.captured_at, d.env.kept
+        "environment: captured {} {source}{from}, {} variables kept",
+        env.captured_at, env.kept
     ));
-    let removed: Vec<String> = d
-        .env
+    if let Some(AskedShell {
+        shell,
+        failed: Some(why),
+        inside,
+    }) = &env.asked
+    {
+        let whose = match inside {
+            Some(StartedInside::Agent) => "the agent",
+            Some(StartedInside::Shell) => "the Bazhen shell",
+            None => "the terminal",
+        };
+        out.push(format!(
+            "  warning: your login shell ({shell}) gave no environment: {why}, so agents get the one \
+             of {whose} Bazhen was started in; once it answers, run bazhen env refresh"
+        ));
+    }
+    let removed: Vec<String> = env
         .removed
         .entries()
         .iter()

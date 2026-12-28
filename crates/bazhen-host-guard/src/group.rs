@@ -104,6 +104,12 @@ pub struct Ran {
 }
 
 impl Ran {
+    /// What it kept of its stdout, as it came.
+    #[must_use]
+    pub fn stdout(&self) -> &[u8] {
+        &self.stdout
+    }
+
     /// What it kept of its stdout and stderr, as text: each run of bytes that isn't UTF-8, as a cap
     /// that cut a character leaves one, read as U+FFFD.
     #[must_use]

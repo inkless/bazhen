@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitCode, Stdio};
 use std::time::{Duration, Instant};
 
-use crate::env::{Env, EnvRules, hand_off};
+use crate::env::{Env, EnvRules, Fallback, hand_off};
 use crate::probe::{Answer, probe, silence};
 use crate::serve::HELD_EXIT;
 use crate::session::in_own_session;
@@ -18,15 +18,18 @@ use crate::starting::Step;
 pub(crate) const SESSION_ARG: &str = "--session";
 
 /// How long `start` waits on a daemon that is alive but doesn't answer yet: it says so once past
-/// `notice_after`, and gives up at `give_up_after`, which a start slowed by a loaded machine stays
+/// `notice_after`, or past `patience` where it waits for the login shell, and gives up at `give_up_after`, which a start slowed by a loaded machine stays
 /// well inside.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Waits {
+    /// For the login shell alone.
+    pub(crate) patience: Duration,
     pub(crate) notice_after: Duration,
     pub(crate) give_up_after: Duration,
 }
 
 pub(crate) const WAITS: Waits = Waits {
+    patience: Duration::from_millis(1500),
     notice_after: Duration::from_secs(10),
     give_up_after: Duration::from_secs(120),
 };
@@ -97,6 +100,7 @@ pub(crate) fn detach(o: &Detach<'_>, out: &mut dyn Write, err: &mut dyn Write) -
     };
     let begun = Instant::now();
     let mut noticed = false;
+    let mut asking = false;
     loop {
         // Read before the probe: a daemon that lost a race with another start exits only once
         // the winner answers, so the probe after its exit finds the winner. One that found the
@@ -109,6 +113,13 @@ pub(crate) fn detach(o: &Detach<'_>, out: &mut dyn Write, err: &mut dyn Write) -
             .filter(|status| status.code() != Some(HELD_EXIT.into()));
         if matches!(probe(o.socket), Answer::Daemon { .. }) {
             let _ = writeln!(out, "bazhen is running at {}", o.url);
+            if let Some(fallback) = Fallback::last_in(&ours_in(&log, from)) {
+                let _ = writeln!(
+                    err,
+                    "warning: your login shell gave no environment: {}",
+                    fallback.text()
+                );
+            }
             return ExitCode::SUCCESS;
         }
         if let Some(status) = exited {
@@ -134,6 +145,15 @@ pub(crate) fn detach(o: &Detach<'_>, out: &mut dyn Write, err: &mut dyn Write) -
             );
             return ExitCode::FAILURE;
         }
+        if !asking && waited >= o.waits.patience && step_in(&log, from) == Some(Step::Environment) {
+            asking = true;
+            let _ = writeln!(
+                err,
+                "bazhen waits for your login shell, which says what environment a new terminal \
+                 has; it gives it {:?}",
+                crate::env::login::LIMIT
+            );
+        }
         if !noticed && waited >= o.waits.notice_after {
             noticed = true;
             let at = step_in(&log, from).map_or("it has begun no step yet", Step::name);
@@ -150,11 +170,20 @@ pub(crate) fn detach(o: &Detach<'_>, out: &mut dyn Write, err: &mut dyn Write) -
 /// The step the daemon last said began, in what it appended to `log` past `from`: the log keeps
 /// the lines of every start before this one.
 fn step_in(log: &Path, from: u64) -> Option<Step> {
-    let mut file = std::fs::File::open(log).ok()?;
-    file.seek(SeekFrom::Start(from)).ok()?;
+    Step::last_in(&ours_in(log, from))
+}
+
+/// What the daemon appended to `log` past `from`; nothing where it can't be read.
+fn ours_in(log: &Path, from: u64) -> String {
     let mut ours = Vec::new();
-    file.read_to_end(&mut ours).ok()?;
-    Step::last_in(&String::from_utf8_lossy(&ours))
+    let read = std::fs::File::open(log).and_then(|mut file| {
+        file.seek(SeekFrom::Start(from))?;
+        file.read_to_end(&mut ours)
+    });
+    read.map_or_else(
+        |_| String::new(),
+        |_| String::from_utf8_lossy(&ours).into_owned(),
+    )
 }
 
 /// `log`, named, then its last lines.
@@ -465,6 +494,7 @@ mod tests {
             ),
         );
         let waits = Waits {
+            patience: Duration::from_secs(1),
             notice_after: Duration::from_secs(2),
             give_up_after: Duration::from_secs(60),
         };
@@ -492,6 +522,52 @@ mod tests {
     }
 
     #[test]
+    fn says_it_waits_for_the_login_shell_and_then_what_agents_get_where_that_gave_nothing() {
+        let dir = crate::testing::TempDir::new("detach-asking");
+        let ready = dir.path().join("started");
+        let fallback = Fallback {
+            why: crate::env::login::Failed::TimedOut,
+            inside: Some(bazhen_protocol::daemon::StartedInside::Agent),
+        };
+        let exe = stand_in(
+            dir.path(),
+            &format!(
+                "{}\nprintf '%s\\n' '{}' >&2\ntouch '{}'\n{}",
+                begins(Step::Environment),
+                fallback.logged().replace('\'', r"'\''"),
+                ready.display(),
+                until_there(&dir.path().join("answering"))
+            ),
+        );
+        let waits = Waits {
+            patience: Duration::from_secs(1),
+            notice_after: Duration::from_secs(30),
+            give_up_after: Duration::from_secs(60),
+        };
+        answers(
+            dir.path().join("bazhen.sock"),
+            dir.path().join("answering"),
+            move || {
+                appeared(&ready);
+                std::thread::sleep(Duration::from_secs(3));
+            },
+        );
+        let (code, _, err, _) = started_waiting(&exe, dir.path(), waits);
+        assert_eq!(
+            (code, err),
+            (
+                ExitCode::SUCCESS,
+                "bazhen waits for your login shell, which says what environment a new terminal \
+                 has; it gives it 10s\n\
+                 warning: your login shell gave no environment: it didn't answer within 10 s, so \
+                 agents get the environment of the agent it was started in. Once it answers, run \
+                 `bazhen env refresh`\n"
+                    .to_owned()
+            )
+        );
+    }
+
+    #[test]
     fn gives_up_on_a_daemon_still_starting_at_the_bound_saying_in_which_step_and_that_it_runs() {
         let dir = crate::testing::TempDir::new("detach-give-up");
         let exe = stand_in(
@@ -499,6 +575,7 @@ mod tests {
             &logs_then_lingers(dir.path(), &[Step::Lock, Step::Store]),
         );
         let waits = Waits {
+            patience: Duration::from_secs(1),
             notice_after: Duration::from_secs(1),
             give_up_after: Duration::from_secs(3),
         };
@@ -540,6 +617,7 @@ mod tests {
         .unwrap();
         let exe = stand_in(dir.path(), &logs_then_lingers(dir.path(), &[]));
         let waits = Waits {
+            patience: Duration::from_secs(1),
             notice_after: Duration::from_secs(1),
             give_up_after: Duration::from_secs(3),
         };

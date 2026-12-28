@@ -1,16 +1,24 @@
-//! What the daemon is given of the environment `bazhen start` ran in: the user's, minus what no
-//! agent may inherit, plus Bazhen's own settings.
+//! The environment agents and shells get: what a new terminal of the person's would have, minus
+//! what no agent may inherit. And what the daemon itself is given of the one `bazhen start` ran in,
+//! plus Bazhen's own settings.
+
+pub(crate) mod login;
 
 use std::collections::BTreeMap;
 use std::ffi::OsString;
+use std::path::PathBuf;
 
+use bazhen_harness::BoxFuture;
+use bazhen_protocol::daemon::StartedInside;
 use bazhen_protocol::record::Record;
 use serde::{Deserialize, Serialize};
 
 pub(crate) use crate::config::EnvRules;
+use crate::starting::Step;
+use login::{Failed, Whence};
 
-/// What an agent must not inherit. Everything else is kept, so agents see what a new terminal tab
-/// would. Harness session variables are listed by name, so the user's own harness configuration
+/// What an agent must not inherit. Everything else of the person's own environment is kept.
+/// Harness session variables are listed by name, so the user's own harness configuration
 /// passes through. A trailing `*` matches a prefix.
 pub(crate) const ENV_DENYLIST: &[&str] = &[
     // Bazhen and tmux: Bazhen sets its own afresh for each agent.
@@ -30,6 +38,10 @@ pub(crate) const ENV_DENYLIST: &[&str] = &[
     "CLAUDE_CODE_EXECPATH",
     "CLAUDE_ENV_FILE",
     "CLAUDE_PROJECT_DIR",
+    "CLAUDE_EFFORT",
+    "CLAUDE_CODE_CHILD_NOTES_DIR",
+    "CLAUDE_CODE_STARTER_READS_FOLDER_SETTINGS",
+    "CLAUDE_CODE_PERSONS_COREDUMP_FILTER",
     "AI_AGENT",
     "CODEX_THREAD_ID",
     "CODEX_SANDBOX",
@@ -58,7 +70,8 @@ pub(crate) const ENV_DENYLIST: &[&str] = &[
     "_",
 ];
 
-/// What `bazhen start` tells the daemon it removed: when, and how many per rule; never values.
+/// What `bazhen start` tells the daemon: when it ran, inside what, and how many variables it
+/// removed per rule; never values.
 const HANDOFF: &str = "BAZHEN_CAPTURE";
 
 /// What Bazhen sets for each agent: started from inside one, the daemon must not carry it.
@@ -136,6 +149,7 @@ pub(crate) fn filter_env<'a>(
 struct Handoff {
     at: String,
     removed: Record<u64>,
+    whence: Whence,
 }
 
 /// The environment `bazhen start` gives the daemon: the user's, minus what no agent may inherit,
@@ -154,6 +168,7 @@ pub(crate) fn hand_off(source: &Env, rules: &EnvRules, at: jiff::Timestamp) -> E
     let record = Handoff {
         at: format!("{at:.3}"),
         removed: Record::new(removed),
+        whence: Whence::of(source),
     };
     // A record of strings and counts always serializes; were it ever not to, the daemon counts
     // only its own removals, as with no record.
@@ -163,13 +178,64 @@ pub(crate) fn hand_off(source: &Env, rules: &EnvRules, at: jiff::Timestamp) -> E
     env
 }
 
-/// What every terminal starts with, how many variables each denying rule removed, for `bazhen
+/// What terminals start with, how many variables each denying rule removed, for `bazhen
 /// doctor`, and when it was captured.
 #[derive(Clone, PartialEq, Eq)]
 pub(crate) struct Capture {
     pub(crate) env: Env,
     pub(crate) removed: Removed,
     pub(crate) at: String,
+    /// The login shell asked for it; none for a daemon run in the foreground.
+    pub(crate) asked: Option<LoginShell>,
+}
+
+/// A login shell asked for the environment of a new terminal.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct LoginShell {
+    pub(crate) shell: String,
+    pub(crate) fallback: Option<Fallback>,
+}
+
+/// Why agents get the environment Bazhen was started in, and what that was inside.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Fallback {
+    pub(crate) why: Failed,
+    pub(crate) inside: Option<StartedInside>,
+}
+
+/// What begins the daemon's line in its log about a login shell that gave no environment.
+const FELL_BACK: &str = "bazhen: the login shell gave no environment: ";
+
+impl Fallback {
+    /// All of what `bazhen start` and the log say of it, by fixed words alone.
+    pub(crate) fn text(self) -> String {
+        let whose = match self.inside {
+            Some(StartedInside::Agent) => "the environment of the agent it was started in",
+            Some(StartedInside::Shell) => "the environment of the Bazhen shell it was started in",
+            None => "the environment it was started in",
+        };
+        format!(
+            "{}, so agents get {whose}. Once it answers, run `bazhen env refresh`",
+            self.why.why()
+        )
+    }
+
+    /// The daemon's line of it in its log.
+    pub(crate) fn logged(self) -> String {
+        format!("{FELL_BACK}{}", self.text())
+    }
+
+    /// The one `log` tells of last, if any: only a whole line it could have written counts.
+    pub(crate) fn last_in(log: &str) -> Option<Self> {
+        let insides = [None, Some(StartedInside::Agent), Some(StartedInside::Shell)];
+        log.lines().rev().find_map(|line| {
+            let said = line.strip_prefix(FELL_BACK)?;
+            Failed::ALL
+                .into_iter()
+                .flat_map(|why| insides.map(|inside| Self { why, inside }))
+                .find(|fallback| fallback.text() == said)
+        })
+    }
 }
 
 /// By name alone: a value may be a secret.
@@ -179,12 +245,13 @@ impl std::fmt::Debug for Capture {
             .field("env", &self.env.keys().collect::<Vec<_>>())
             .field("removed", &self.removed)
             .field("at", &self.at)
+            .field("asked", &self.asked)
             .finish()
     }
 }
 
-/// An environment `bazhen env refresh` sent, filtered as a capture is: what no agent may inherit
-/// removed, and, left out and named in `refused`, what no process's environment can carry. A name
+/// An environment as terminals can take it: what no agent may inherit removed, and, left out and
+/// named in `refused`, what no process's environment can carry. A name
 /// that is empty or holds `=` or a NUL, a value that holds a NUL, or a name a holder refuses would
 /// fail every terminal and agent started after.
 #[derive(Clone, PartialEq, Eq)]
@@ -236,17 +303,118 @@ fn is_rule(rule: &str) -> bool {
 
 /// What `bazhen start` said it removed, when it is the record `hand_off` writes and nothing else,
 /// its rules in the order it wrote them.
-fn handoff(raw: Option<&OsString>) -> Option<(String, Removed)> {
+fn handoff(raw: Option<&OsString>) -> Option<(String, Removed, Whence)> {
     let record: Handoff = serde_json::from_str(raw?.to_str()?).ok()?;
     record.at.parse::<jiff::Timestamp>().ok()?;
     let removed = record.removed.entries();
     if !removed.iter().all(|(rule, _)| is_rule(rule)) {
         return None;
     }
-    Some((record.at, removed.to_vec()))
+    let removed = removed.to_vec();
+    Some((record.at, removed, record.whence))
 }
 
-/// The daemon's capture, once at start, counting what `bazhen start` removed before it existed.
+/// The variable `bazhen start` left its record in, of `source`.
+fn left(source: &[(OsString, OsString)]) -> Option<&OsString> {
+    source
+        .iter()
+        .find(|(name, _)| name == HANDOFF)
+        .map(|(_, value)| value)
+}
+
+/// What agents and shells get from this start on. A daemon `bazhen start` detached asks the login
+/// shell, and falls back on the environment it was started in where that fails. One run in the
+/// foreground keeps what it was given.
+pub(crate) async fn at_start(
+    source: &[(OsString, OsString)],
+    rules: &EnvRules,
+    asks: &dyn Asks,
+) -> Capture {
+    let started = capture(source, rules, jiff::Timestamp::now());
+    let Some((_, _, whence)) = handoff(left(source)) else {
+        return started;
+    };
+    Step::Environment.begins();
+    let Answered { shell, env } = asks.ask(&started.env, whence, rules).await;
+    match env {
+        Ok(answered) => Capture {
+            env: answered.filtered.env,
+            removed: answered.filtered.removed,
+            at: format!("{:.3}", jiff::Timestamp::now()),
+            asked: Some(LoginShell {
+                shell,
+                fallback: None,
+            }),
+        },
+        Err(why) => {
+            let fallback = Fallback {
+                why,
+                inside: whence.inside,
+            };
+            tracing::warn!("{}", fallback.logged());
+            Capture {
+                asked: Some(LoginShell {
+                    shell,
+                    fallback: Some(fallback),
+                }),
+                env: login::outliving_login(started.env, whence, rules),
+                ..started
+            }
+        }
+    }
+}
+
+/// What the person's login shell was asked with, and what it answered.
+pub(crate) struct Answered {
+    pub(crate) shell: String,
+    /// Less what no process's environment can carry.
+    pub(crate) env: Result<Refreshed, Failed>,
+}
+
+/// Asks the person's login shell what environment a new terminal of theirs has.
+pub(crate) trait Asks: Send + Sync {
+    /// For whoever ran `bazhen start` or `bazhen env refresh` in `starter`, taken `whence`.
+    fn ask<'a>(
+        &'a self,
+        starter: &'a Env,
+        whence: Whence,
+        rules: &'a EnvRules,
+    ) -> BoxFuture<'a, Answered>;
+}
+
+/// This machine's login shell, which runs `printer`.
+pub(crate) struct Here {
+    pub(crate) printer: PathBuf,
+}
+
+impl Asks for Here {
+    fn ask<'a>(
+        &'a self,
+        starter: &'a Env,
+        whence: Whence,
+        rules: &'a EnvRules,
+    ) -> BoxFuture<'a, Answered> {
+        Box::pin(async move {
+            let base = login::terminal_env(starter, whence, rules).await;
+            let shell = crate::runner::login_shell(&base);
+            let answered = login::ask(&shell, &base, &self.printer, login::LIMIT).await;
+            Answered {
+                shell,
+                env: answered.map(|env| refreshed(&text(env), rules)),
+            }
+        })
+    }
+}
+
+/// The variables of `env` that are text, which is all a holder takes.
+fn text(env: Env) -> Vec<(String, String)> {
+    env.into_iter()
+        .filter_map(|(n, v)| Some((n.into_string().ok()?, v.into_string().ok()?)))
+        .collect()
+}
+
+/// The capture of what the daemon was given, counting what `bazhen start` removed before it
+/// existed.
 /// `source` is the environment in the order the process was given it, which is the order its
 /// removals are counted in.
 pub(crate) fn capture(
@@ -255,15 +423,12 @@ pub(crate) fn capture(
     now: jiff::Timestamp,
 ) -> Capture {
     let Filtered { env, mut removed } = filter_env(source.iter().map(|(n, v)| (n, v)), rules);
-    let given = source
-        .iter()
-        .find(|(name, _)| name == HANDOFF)
-        .map(|(_, value)| value);
-    let Some((at, before)) = handoff(given) else {
+    let Some((at, before, _)) = handoff(left(source)) else {
         return Capture {
             env,
             removed,
             at: format!("{now:.3}"),
+            asked: None,
         };
     };
     // The BAZHEN_* the daemon removes here are its own settings, which start already counted.
@@ -271,12 +436,127 @@ pub(crate) fn capture(
     for (rule, count) in before {
         tally(&mut removed, &rule, count);
     }
-    Capture { env, removed, at }
+    Capture {
+        env,
+        removed,
+        at,
+        asked: None,
+    }
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
+
+    /// A login shell whose rc files add a variable no agent may inherit and one no holder takes,
+    /// or, asked for one with `HANGS` set, never end.
+    pub(crate) struct Echo;
+
+    impl Asks for Echo {
+        fn ask<'a>(
+            &'a self,
+            starter: &'a Env,
+            _: Whence,
+            rules: &'a EnvRules,
+        ) -> BoxFuture<'a, Answered> {
+            let mut env = starter.clone();
+            env.insert("FROM_RC".into(), "1".into());
+            let hangs = env.contains_key(std::ffi::OsStr::new("HANGS"));
+            env.insert("TMUX".into(), "/tmp/t".into());
+            env.insert("__proto__".into(), "x".into());
+            let answered = if hangs {
+                Err(Failed::TimedOut)
+            } else {
+                Ok(refreshed(&text(env), rules))
+            };
+            let shell = "/bin/echo-sh".to_owned();
+            Box::pin(async move {
+                Answered {
+                    shell,
+                    env: answered,
+                }
+            })
+        }
+    }
+
+    /// What a daemon detached from `source` starts with.
+    fn started(source: &[(&str, &str)]) -> Capture {
+        let handed = hand_off(&env(source), &EnvRules::default(), at());
+        let given: Vec<_> = handed.into_iter().collect();
+        crate::testing::runtime().block_on(at_start(&given, &EnvRules::default(), &Echo))
+    }
+
+    #[test]
+    fn starts_with_what_the_login_shell_answers_where_bazhen_start_detached_it() {
+        let got = started(&[("HOME", "/h"), ("CLAUDECODE", "1")]);
+        assert_eq!(
+            (got.env, got.removed, got.asked),
+            (
+                env(&[("HOME", "/h"), ("FROM_RC", "1")]),
+                vec![("TMUX".to_owned(), 1)],
+                Some(LoginShell {
+                    shell: "/bin/echo-sh".to_owned(),
+                    fallback: None
+                })
+            )
+        );
+    }
+
+    #[test]
+    fn falls_back_on_the_starters_environment_and_says_whose_that_is() {
+        let got = started(&[("HANGS", "1"), ("CLAUDECODE", "1")]);
+        assert_eq!(
+            (got.env, got.removed, got.asked),
+            (
+                env(&[("HANGS", "1")]),
+                vec![("CLAUDECODE".to_owned(), 1)],
+                Some(LoginShell {
+                    shell: "/bin/echo-sh".to_owned(),
+                    fallback: Some(Fallback {
+                        why: Failed::TimedOut,
+                        inside: Some(StartedInside::Agent)
+                    })
+                })
+            )
+        );
+    }
+
+    #[test]
+    fn falls_back_without_what_ends_with_the_ssh_login_bazhen_was_started_over() {
+        let sock = ("SSH_AUTH_SOCK", "/tmp/forwarded");
+        let at_the_desk = started(&[("HANGS", "1"), sock]);
+        let over_ssh = started(&[("HANGS", "1"), sock, ("SSH_TTY", "/dev/pts/0")]);
+        assert_eq!(
+            [at_the_desk.env, over_ssh.env],
+            [env(&[("HANGS", "1"), sock]), env(&[("HANGS", "1")])]
+        );
+    }
+
+    #[test]
+    fn asks_no_login_shell_for_a_daemon_run_in_the_foreground() {
+        let given = ordered(&[("HOME", "/h"), ("OWN", "1")]);
+        let got = crate::testing::runtime().block_on(at_start(&given, &rules(&[], &[]), &Echo));
+        assert_eq!(
+            (got.env, got.asked),
+            (env(&[("HOME", "/h"), ("OWN", "1")]), None)
+        );
+    }
+
+    #[test]
+    fn reads_back_the_last_fallback_the_log_tells_of_and_no_other_line() {
+        let fallback = |why, inside| Fallback { why, inside };
+        let line = |f: Fallback| format!("{}\n", f.logged());
+        let agent = fallback(Failed::Unanswered, Some(StartedInside::Agent));
+        let log = format!(
+            "{}{}{FELL_BACK}/home/someone/secret\n",
+            line(fallback(Failed::TimedOut, None)),
+            line(agent)
+        );
+        assert_eq!(
+            [Fallback::last_in(&log), Fallback::last_in("bazhen: up\n")],
+            [Some(agent), None]
+        );
+    }
 
     #[test]
     fn counts_what_bazhen_start_removed_with_what_the_daemon_removes_but_not_its_own_settings() {
@@ -301,7 +581,11 @@ mod tests {
     #[test]
     fn captures_at_now_and_counts_only_its_own_removals_with_no_record_it_can_read() {
         let r = rules(&[], &[]);
-        for record in [None, Some("{\"at\":\"then\",\"removed\":{}}"), Some("[]")] {
+        for record in [
+            None,
+            Some("{\"at\":\"then\",\"removed\":{},\"whence\":{}}"),
+            Some("[]"),
+        ] {
             let mut given = ordered(&[("TMUX", "/tmp/t"), ("BAZHEN_HOME", "/b")]);
             if let Some(record) = record {
                 given.push((HANDOFF.into(), record.into()));
@@ -320,8 +604,7 @@ mod tests {
 
     #[test]
     fn counts_removals_in_the_order_it_found_them_and_then_those_bazhen_start_counted() {
-        let record =
-            r#"{"at":"2026-11-12T10:00:00.000Z","removed":{"TMUX_PANE":1,"TMUX":2,"AI_AGENT":1}}"#;
+        let record = r#"{"at":"2026-11-12T10:00:00.000Z","removed":{"TMUX_PANE":1,"TMUX":2,"AI_AGENT":1},"whence":{}}"#;
         let given = ordered(&[
             ("TMUX", "/tmp/t"),
             ("ITERM_PROFILE", "p"),
@@ -428,6 +711,10 @@ mod tests {
             ("CLAUDE_CODE_EXECPATH", "x"),
             ("CLAUDE_ENV_FILE", "x"),
             ("CLAUDE_PROJECT_DIR", "x"),
+            ("CLAUDE_EFFORT", "x"),
+            ("CLAUDE_CODE_CHILD_NOTES_DIR", "x"),
+            ("CLAUDE_CODE_STARTER_READS_FOLDER_SETTINGS", "x"),
+            ("CLAUDE_CODE_PERSONS_COREDUMP_FILTER", "x"),
             ("AI_AGENT", "x"),
         ];
         assert_eq!(kept(&stripped, &EnvRules::default()), Env::new());
@@ -526,6 +813,7 @@ mod tests {
             serde_json::json!({
                 "at": "2026-11-12T10:00:00.000Z",
                 "removed": { "BAZHEN_*": 4, "CLAUDECODE": 1, "TMUX": 1, "TERM": 1 },
+                "whence": { "inside": "agent", "ssh": false },
             })
         );
     }

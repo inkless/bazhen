@@ -87,7 +87,7 @@ const VERBS: &[(&[&str], Set)] = &[
     (&["env", "refresh"], |d| {
         d.answer::<daemon::EnvRefreshResponse>(
             "POST /v1/daemon/env",
-            json!({ "capturedAt": "t", "kept": 1, "removed": {}, "refused": [], "unchanged": [] }),
+            json!({ "shell": "/bin/sh", "capturedAt": "t", "kept": 1, "removed": {}, "refused": [], "unchanged": [] }),
         )?;
         Ok(())
     }),
