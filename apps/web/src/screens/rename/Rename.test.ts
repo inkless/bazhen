@@ -49,6 +49,8 @@ async function save(name: string) {
   });
 }
 
+const refuses = () => Promise.resolve("no");
+
 const problem = () => document.querySelector("form [role=alert]")?.textContent;
 
 describe("Rename", () => {
@@ -93,6 +95,22 @@ describe("Rename", () => {
       [],
       "Rename",
       "api",
+    ]);
+  });
+
+  it("goes by the words it is given, on its button and in its field", () => {
+    const root = createRoot(document.body.appendChild(document.createElement("div")));
+    roots.push(root);
+    const words = { label: "Set it", verb: "Set", field: "Folder", placeholder: "notes/size" };
+    const props = { name: "", check, onRename: refuses, children: "none", ...words };
+    act(() => root.render(createElement(Rename<string>, props)));
+    const button = document.querySelector("button");
+    act(() => button?.click());
+    const input = document.querySelector("input");
+    expect([button?.textContent, input?.getAttribute("aria-label"), input?.placeholder]).toEqual([
+      "Set",
+      "Folder",
+      "notes/size",
     ]);
   });
 

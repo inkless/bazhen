@@ -587,8 +587,8 @@ top of the folder (`screens/tasks/Texts.tsx`), all within one page's limits for 
 of them stays a line, as many are written with no thought of Markdown.
 
 **An agent's own files.** An agent keeps files in a folder of its own where its preset names one
-(`notesFolder`), or where one was set on it, which comes first. Its Details name it and list them
-(`screens/agent/LatestFiles.tsx`) over its own facts, and under its task where it has one, whose files
+(`notesFolder`), or where one was set on it, which comes first. Its Details name it, set it
+(`screens/agent/NotesFolder.tsx`) and list them (`screens/agent/LatestFiles.tsx`) over its own facts, and under its task where it has one, whose files
 are listed apart. They open in the same reader, in Details' own place, which leads to the page each has in
 the notebook, and Back there to the agent with the file still open.
 

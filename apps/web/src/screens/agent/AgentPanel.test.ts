@@ -3,8 +3,14 @@ import type { AgentMessage } from "@bazhen/protocol/web";
 import { act, createElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { mounted } from "../needs-you/needs.fixture.ts";
-import { eitherOf, fileAt, holding, keepingNotes } from "../task-files/task-files.fixture.ts";
-import { refusing, settle } from "../tasks/forms.fixture.ts";
+import {
+  eitherOf,
+  fileAt,
+  holding,
+  keepingNotes,
+  notesOnceSet,
+} from "../task-files/task-files.fixture.ts";
+import { press as pressed, refusing, settle } from "../tasks/forms.fixture.ts";
 import { AgentPanel } from "./AgentPanel.tsx";
 import { fleetBody, tasksBody, wireAgent } from "../fleet/fleet.fixture.ts";
 import { readTask, taskBody } from "../tasks/tasks.fixture.ts";
@@ -111,9 +117,13 @@ const headings = () => [...document.querySelectorAll("h3")].map((h) => h.textCon
 const PAGE = `/agents/${wireId("agent", 1)}`;
 
 /** Details of agent 1, `tasks` its own, once its folder is read as `answer` says. */
-async function withFiles(answer: (path: string) => unknown, tasks = tasksBody({})) {
+async function withFiles(
+  answer: (path: string) => unknown,
+  tasks = tasksBody({}),
+  card: Parameters<typeof wireCard>[0] = {},
+) {
   const page = drawn(mount(answer), tasks);
-  act(() => page.fake.view(1, agentBody()));
+  act(() => page.fake.view(1, agentBody({ card: wireCard(card) })));
   await settle();
   const texts = (selector: string) =>
     [...page.element.querySelectorAll(selector)].map((e) => e.textContent);
@@ -125,6 +135,28 @@ async function withFiles(answer: (path: string) => unknown, tasks = tasksBody({}
   };
   return { ...page, texts, follow };
 }
+
+/** What Details say of the agent's notes, no line being none. */
+const notesLine = (texts: (selector: string) => (string | null)[]) => {
+  const names = texts(".agent-facts dt");
+  return texts(".agent-facts dd").filter((_, n) => names[n] === "Notes");
+};
+
+/** What Details say of the notes of an agent that has no folder, `card` what else it is. */
+async function unsetNotesOf(card: Parameters<typeof wireCard>[0]) {
+  const { texts } = await withFiles(keepingNotes(null, []), tasksBody({}), card);
+  const lines = notesLine(texts);
+  unmount();
+  return lines;
+}
+
+/** Types `folder` in the field that is open, as React hears it. */
+const typeFolder = (folder: string) =>
+  act(() => {
+    const input = document.querySelector<HTMLInputElement>('input[aria-label="Folder"]');
+    if (input !== null) Reflect.set(HTMLInputElement.prototype, "value", folder, input);
+    input?.dispatchEvent(new Event("input", { bubbles: true }));
+  });
 
 /** Four files, each written to an hour before the one ahead of it. */
 const FOUR = ["d.md", "a.md", "c.md", "b.html"].map((path, i) =>
@@ -215,17 +247,36 @@ describe("AgentPanel", () => {
   });
 
   it.each([
-    { holds: "nothing", files: [], more: false, said: "lark/notes/sizenothing in it yet" },
-    { holds: "what can't be listed", files: [], more: true, said: "lark/notes/size" },
-    { holds: "a page", files: [fileAt("size.html")], more: false, said: "lark/notes/size" },
+    { holds: "nothing", files: [], more: false, said: "lark/notes/sizenothing in it yetChange" },
+    { holds: "what can't be listed", files: [], more: true, said: "lark/notes/sizeChange" },
+    { holds: "a page", files: [fileAt("size.html")], more: false, said: "lark/notes/sizeChange" },
   ])("names the folder set on an agent, which holds $holds", async ({ files, more, said }) => {
     const { texts } = await withFiles(keepingNotes("lark/notes/size", files, more));
-    expect(texts(".agent-facts dd")[texts(".agent-facts dt").indexOf("Notes")]).toBe(said);
+    expect(notesLine(texts)).toEqual([said]);
   });
 
-  it("has no line for the notes of an agent with no folder of its own", async () => {
-    const { texts } = await withFiles(keepingNotes(null, []));
-    expect(texts(".agent-facts dt")).not.toContain("Notes");
+  it("lists the files of a folder as it is set, without waiting for the next time they are read", async () => {
+    const { texts } = await withFiles(notesOnceSet("lark/notes/size", [fileAt("size.html")]));
+    const before = texts(".task-row-title");
+    await pressed("Set");
+    typeFolder("lark/notes/size");
+    await pressed("Save");
+    expect([before, texts(".task-row-title"), notesLine(texts)]).toEqual([
+      [],
+      ["size.html"],
+      ["lark/notes/sizeChange"],
+    ]);
+  });
+
+  it("offers to set the folder of an agent at work, not of one that has ended or is on another computer", async () => {
+    const atWork = await unsetNotesOf({});
+    const hasEnded = await unsetNotesOf({ state: "closed" });
+    const isElsewhere = await unsetNotesOf({ remote: { folder: "/w" } });
+    expect({ atWork, hasEnded, isElsewhere }).toEqual({
+      atWork: ["No folderSet"],
+      hasEnded: [],
+      isElsewhere: [],
+    });
   });
 
   it.each([

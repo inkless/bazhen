@@ -10,6 +10,14 @@ export type RenameProps<Name> = {
   name: string;
   /** What the form is called, as "Rename the agent". */
   label: string;
+  /** What its button says, where that isn't Rename. */
+  verb?: string;
+  /** What the field is called, where that isn't Name. */
+  field?: string;
+  /** Shown in the field while it is empty. */
+  placeholder?: string;
+  /** The field has a line of its own, for what is longer than a name. */
+  isLong?: boolean;
   /** The name as it is drawn beside the button. */
   children: ReactNode;
   /** A button after Rename. */
@@ -46,7 +54,7 @@ export function Rename<Name>(props: RenameProps<Name>) {
     <div className="rename">
       {props.children}
       <Button ref={button} size="sm" onPress={() => setRenaming(true)}>
-        Rename
+        {props.verb ?? "Rename"}
       </Button>
       {props.beside}
     </div>
@@ -57,6 +65,9 @@ export function Rename<Name>(props: RenameProps<Name>) {
 export function RenameForm<Name>({
   name: current,
   label,
+  field: fieldName = "Name",
+  placeholder,
+  isLong = false,
   check,
   note,
   onRename,
@@ -93,10 +104,11 @@ export function RenameForm<Name>({
   };
 
   return (
-    <form className="rename" aria-label={label} onSubmit={save}>
+    <form className={isLong ? "rename rename-long" : "rename"} aria-label={label} onSubmit={save}>
       <input
         ref={field}
-        aria-label="Name"
+        aria-label={fieldName}
+        placeholder={placeholder}
         value={typed}
         aria-invalid={problem !== null}
         aria-describedby={problem === null ? undefined : id}

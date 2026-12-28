@@ -9,7 +9,7 @@ import { type ShellRow, useAgent } from "../../subjects/agent.ts";
 import { type TasksOf, useFleet, useTasksOf } from "../../subjects/fleet.ts";
 import { useLaunchers } from "../../subjects/launchers.ts";
 import { useNotesFolder } from "../../subjects/notes-folder.ts";
-import { useFolderFiles } from "../../subjects/task-files.ts";
+import { useFolder } from "../../subjects/task-files.ts";
 import { presetOf } from "../../subjects/presets.ts";
 import { useAgentTold } from "../../subjects/start-texts.ts";
 import { ended } from "../fleet/line.ts";
@@ -22,6 +22,7 @@ import { OwnFiles } from "./LatestFiles.tsx";
 import { type ReadAgent, awayFrom, isMissing, waitsOn } from "./agent.ts";
 import type { LinkedShell } from "./CloseAgent.tsx";
 import { useAgentCommands } from "./commands.ts";
+import { useSetNotes } from "./notes-request.ts";
 import { usePinAgent } from "../../shell/pin-agent.ts";
 import { failureOf } from "../needs-you/NeedRowView.tsx";
 
@@ -84,8 +85,9 @@ function Panel({ agent, tasks: { held, last }, now, gone }: PanelProps) {
   const { failed, isReading, ...mail } = useAgentMail(agent, gone, host);
   const told = useAgentTold(card.id, host.onShown, generation);
   const folder = { of: "agent", id: card.id } as const;
-  const files = useFolderFiles(folder);
-  const notes = useNotesFolder(card.id);
+  const { files, readAgain: listAgain } = useFolder(folder);
+  const { notes, set } = useNotesFolder(card.id);
+  const setNotes = useSetNotes(agentLabel(card, false), set, listAgain);
   const isEmpty = files.status === "ready" && files.data.files.length === 0 && !files.data.more;
   const own = { folder, name: agentLabel(card, false), files };
   const newest = held.at(-1);
@@ -112,7 +114,7 @@ function Panel({ agent, tasks: { held, last }, now, gone }: PanelProps) {
         waitsOn: waitsOn(live?.activity),
         tasks: held.filter((task) => task !== newest),
         project: projectNameOf(card.project),
-        notes: notes === null ? null : { folder: notes, isEmpty },
+        notes: notes === null ? null : { ...notes, isEmpty },
         context: contextOf(card, live?.usage),
         tokensHeld: live?.usage?.contextUsedTokens ?? null,
         lastStartedAt: card.lastStartedAt,
@@ -123,6 +125,7 @@ function Panel({ agent, tasks: { held, last }, now, gone }: PanelProps) {
       }}
       now={clock}
       onRename={gone || ended(card.state) ? undefined : onRename}
+      onSetNotes={gone || ended(card.state) || card.remote !== null ? undefined : setNotes}
       onPin={(pinned) => pin(card.id, agentLabel(card, false), pinned)}
       shells={shells.filter(({ state }) => state !== "closing").map(linkedShell)}
       unlisted={Math.max(0, (shellCount ?? 0) - shells.length)}

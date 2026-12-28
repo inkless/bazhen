@@ -20,14 +20,19 @@ function reading(...replies: unknown[]) {
   const root = createRoot(document.createElement("div"));
   roots.push(root);
   const seen: (string | null)[] = [];
+  const latest: ReturnType<typeof useNotesFolder>[] = [];
   const Reads = ({ id }: { id: string }) => {
-    seen.push(useNotesFolder(id));
+    const now = useNotesFolder(id);
+    latest.push(now);
+    seen.push(now.notes?.folder ?? null);
     return null;
   };
   const draw = (id: string) =>
     act(async () => root.render(createElement(fake.Provide, null, createElement(Reads, { id }))));
   const asked = () => fake.sent.flatMap((sent) => ("path" in sent ? [sent.path] : []));
-  return { draw, asked, seen, last: () => seen.at(-1) };
+  const set = (folder: string | null) => act(async () => latest.at(-1)?.set(folder));
+  const bodies = () => fake.sent.flatMap((sent) => (sent.type === "act" ? [sent.body] : []));
+  return { draw, asked, seen, last: () => seen.at(-1), set, bodies };
 }
 
 describe("useNotesFolder", () => {
@@ -39,6 +44,26 @@ describe("useNotesFolder", () => {
     await draw("b");
     expect([seen[before], last()]).toEqual([null, "notes/router"]);
     expect(asked()).toEqual(["/v1/agents/a%2F1/notes-folder", "/v1/agents/b/notes-folder"]);
+  });
+
+  it("is what setting it answered at once, then what is read again after it", async () => {
+    const page = reading(has("lark/a"), has("lark/b"), has("lark/c"));
+    await page.draw("a");
+    const before = page.seen.length;
+    await page.set("lark/b");
+    expect([page.bodies(), page.seen.slice(before)]).toEqual([
+      [{ folder: "lark/b" }],
+      ["lark/b", "lark/c"],
+    ]);
+  });
+
+  it("stays as it was where setting it is refused, which it says", async () => {
+    const refused = Promise.reject(new Error("no project is called lurk"));
+    refused.catch(() => undefined);
+    const page = reading(has("lark/a"), refused);
+    await page.draw("a");
+    await expect(page.set("lurk/a")).rejects.toThrow("no project is called lurk");
+    expect(page.last()).toBe("lark/a");
   });
 
   it("is none for an agent that has none, and where it can't be read", async () => {
