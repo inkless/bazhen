@@ -33,7 +33,7 @@ describe("the checks of CI's workflow", () => {
       reporting("falsify (head 2/3)"),
       reporting("e2e (4/4)"),
       reporting("api (ubuntu-24.04, suites)"),
-      reporting("gallery (renderer 8/8)"),
+      reporting("gallery (renderer 10/10)"),
     ]).toEqual([
       ["macos / rust (macos)"],
       ["rust (linux)"],
