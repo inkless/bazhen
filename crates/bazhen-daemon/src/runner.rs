@@ -98,14 +98,8 @@ pub(crate) async fn holders(startup: &Startup) -> Result<Runner, Refused> {
     // With none built, a link an earlier start made is left as it is.
     let hook = hook_link::built_beside(&exe)
         .map(|built| hook_link::install_hook_client(&built, &state.join("hook"), startup.uid));
-    // Found once, at start: a notifier installed or built later is picked up by a restart.
-    let notifier = crate::notifier::found(
-        std::env::consts::OS,
-        &exe,
-        startup.uid,
-        startup.port,
-        &state.join("notify"),
-    );
+    // Found once, at start: one installed later is picked up by a restart.
+    let notifier = crate::notifier::found(std::env::consts::OS);
     let holder = Holder::new(runtime, config.history_lines);
     let hook_path = hook
         .as_ref()
@@ -143,9 +137,7 @@ pub(crate) async fn holders(startup: &Startup) -> Result<Runner, Refused> {
         asks,
         live: live.clone(),
         hook: hook.as_ref(),
-        notifier: notifier
-            .as_ref()
-            .map(bazhen_host_guard::notify::Notifier::path),
+        notifies: notifier.is_some(),
     });
     Ok(Runner {
         commands: Arc::new(Commands::new(captured.env.clone())),

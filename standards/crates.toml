@@ -156,8 +156,6 @@ feature = ["holders", "packed-page", "sandbox-tripwire", "schema", "testing"]
   tooling: the engine's benchmark, on generated streams"""
 "crates/bazhen-tools/src/bin/bench-hook/main.rs" = """\
   tooling: the hook client's benchmark, against a stub daemon"""
-"crates/bazhen-tools/src/bin/build-notify/main.rs" = """\
-  tooling: builds the macOS notifier app, reading only the repository"""
 "crates/bazhen-test-real/src/bin/bazhen-gallery.rs" = """\
   tooling: runs the gallery in its renderer, whose panic a developer reads"""
 "crates/bazhen-test-real/src/main.rs" = """\
@@ -220,7 +218,7 @@ bazhen-testkit = """\
   builds no runtime: it takes bazhen-host-guard without the holders feature, to end the server it \
   started, but Cargo.lock, which this reads, lists an optional dependency all the same"""
 bazhen-tools = """\
-  the bench and build rails, which only make targets run, never an agent's call: bench-hook times \
+  the bench rails, which only make targets run, never an agent's call: bench-hook times \
   each run of a client under tokio, beside the stub daemon it answers from"""
 bazhen-work = """\
   the work layer, which the daemon's binary runs: it builds the daemon, whose async runtime and \

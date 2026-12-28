@@ -102,7 +102,7 @@ fn shows_what_the_daemon_runs_with_and_passes_when_every_runtime_answers() -> Re
         json!({
             "agents": { "shell": "login", "loginShell": "/bin/zsh" },
             "codex": { "daemon": null, "cli": "0.166.0" },
-            "notifications": { "desktop": true, "notifier": "notify-send", "permission": "allowed" },
+            "notifications": { "desktop": true },
         }),
     )?;
     assert_eq!(ran.code, 0, "{}", ran.stderr);

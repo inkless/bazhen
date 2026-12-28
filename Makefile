@@ -444,10 +444,6 @@ build-soak: ## The soak's release build: its driver, worker and judge
 build-bins: ## Every binary's debug build
 	exec cargo build --quiet --locked $(value ARGS)
 
-.PHONY: build-notify
-build-notify: ## Bazhen.app, the macOS notifier: ARGS='[<dir>]'
-	exec scripts/xtask.sh build-notify $(value ARGS)
-
 .PHONY: font-terminal
 font-terminal: ## Regenerate the web terminal's bundled font
 	exec node scripts/terminal-font.ts $(value ARGS)

@@ -16,8 +16,8 @@ use bazhen_harness::{BoxFuture, ChannelPort, Harness, Output, RunError, RunPort,
 use bazhen_protocol::agents::HarnessId;
 use bazhen_protocol::daemon::{
     AgentShell, AgentsSettings, AskedShell, CapturedEnv, Codex, ConfigFile, DoctorResponse,
-    EnvRefreshRequest, EnvRefreshResponse, EnvSource, ErrorCode, HookClient,
-    NotificationPermission, Notifications, OriginsFrom, SocketConnections, ToolCalls, Web,
+    EnvRefreshRequest, EnvRefreshResponse, EnvSource, ErrorCode, HookClient, Notifications,
+    OriginsFrom, SocketConnections, ToolCalls, Web,
 };
 use bazhen_protocol::edge::edge;
 use bazhen_protocol::ids::AgentId;
@@ -32,7 +32,6 @@ use crate::holder::{Install, holder_doctor};
 use crate::hook_link::InstalledHook;
 use crate::in_force::Live;
 use crate::launchers::Started;
-use crate::notifier::AsksPermission;
 use crate::paired::{NotPaired, PairedDevice};
 use crate::peer::{PeerRead, PeerSocket, Peers};
 use crate::routes::{Shared, fail, internal};
@@ -52,9 +51,9 @@ pub(crate) struct Settled {
     pub(crate) current: Arc<Current>,
     /// How many connections the socket serves, as the daemon sized it to start.
     pub(crate) socket: Option<SocketConnections>,
-    /// Whether desktop notifications can be shown, and the notifier found for them: both as the
-    /// daemon started, so they still can though a later show finds the notifier missing. Whether
-    /// they are on is for the settings in force to say.
+    /// Whether desktop notifications can be shown, as the daemon started, so they still can though a
+    /// later show finds the notifier missing. Whether they are on is for the settings in force to
+    /// say.
     pub(crate) notifications: Notifications,
 }
 
@@ -232,28 +231,6 @@ pub(crate) struct Refresh {
     pub(crate) refused: Vec<String>,
 }
 
-/// `notifications`, with what macOS lets Bazhen.app do: off where it doesn't allow them.
-fn permitted(
-    notifications: Notifications,
-    permission: Option<NotificationPermission>,
-) -> Notifications {
-    Notifications {
-        desktop: notifications.desktop && permission != Some(NotificationPermission::Denied),
-        permission,
-        ..notifications
-    }
-}
-
-/// What doctor says of desktop notifications while the settings ask for them: on where a notifier
-/// was found, and the notifier found.
-fn notifications(notifier: Option<&Path>) -> Notifications {
-    Notifications {
-        desktop: notifier.is_some(),
-        notifier: notifier.map(|notifier| notifier.to_string_lossy().into_owned()),
-        permission: None,
-    }
-}
-
 /// What the start-up settings say, for [`Settled`].
 pub(crate) struct Settings<'a> {
     pub(crate) exe: &'a Path,
@@ -265,8 +242,8 @@ pub(crate) struct Settings<'a> {
     pub(crate) live: Live,
     /// The hook client this start installed, or none when none is built.
     pub(crate) hook: Option<&'a InstalledHook>,
-    /// The desktop notifier this start found, or none where there is none.
-    pub(crate) notifier: Option<&'a Path>,
+    /// Whether this start found a desktop notifier.
+    pub(crate) notifies: bool,
 }
 
 /// The hook client agents run beside this daemon: the copy of `bazhen-hook` this start
@@ -327,7 +304,9 @@ impl Settled {
             )),
             // Sized as the daemon starts to serve.
             socket: None,
-            notifications: notifications(settings.notifier),
+            notifications: Notifications {
+                desktop: settings.notifies,
+            },
         }
     }
 }
@@ -335,37 +314,6 @@ impl Settled {
 /// How long an agent's doctor is given the answer a harness's command gave last, rather than
 /// running it again.
 const REUSED_FOR: Duration = Duration::from_secs(60);
-
-/// What macOS lets the desktop notifier do, read through `asks` one reading at a time: Bazhen.app
-/// is launched for each. An agent is given the last reading in [`REUSED_FOR`] that could tell; the
-/// human is always given one of their own, so a change in System Settings shows at once.
-#[derive(Debug)]
-pub(crate) struct Permissions {
-    asks: Arc<dyn AsksPermission>,
-    last: tokio::sync::Mutex<Option<(tokio::time::Instant, NotificationPermission)>>,
-}
-
-impl Permissions {
-    pub(crate) fn new(asks: Arc<dyn AsksPermission>) -> Self {
-        Self {
-            asks,
-            last: tokio::sync::Mutex::default(),
-        }
-    }
-
-    async fn ask(&self, agent: bool) -> Option<NotificationPermission> {
-        let mut last = self.last.lock().await;
-        if let Some((at, said)) = *last
-            && agent
-            && at.elapsed() < REUSED_FOR
-        {
-            return Some(said);
-        }
-        let said = self.asks.permission().await;
-        *last = said.map(|said| (tokio::time::Instant::now(), said));
-        said
-    }
-}
 
 /// What a harness's command answered last: when, and its run's number among the command's.
 struct Last {
@@ -679,13 +627,7 @@ pub(crate) async fn doctor(
     };
     (settled.web.app, settled.web.app_refused) = app;
     let agent = caller_of(caller).is_some();
-    let (codex, permission) = futures_util::future::join(codex(&shared, agent), async {
-        match &shared.permission {
-            Some(permissions) if now.desktop_notifications => permissions.ask(agent).await,
-            _ => None,
-        }
-    })
-    .await;
+    let codex = codex(&shared, agent).await;
     settled.config.found = now.found;
     settled.notifications.desktop &= now.desktop_notifications;
     let launchers = Some(now.launchers.listed(&started))
@@ -703,7 +645,7 @@ pub(crate) async fn doctor(
         agents: settled.agents,
         codex,
         web: Some(settled.web),
-        notifications: Some(permitted(settled.notifications, permission)),
+        notifications: Some(settled.notifications),
         terminals: Some(shells.budget().report(counts)),
         holder: Some(holder_doctor(&settled.install, holders)),
         containment: Some(terminals.containment()),

@@ -707,12 +707,11 @@ async fn run_on(
     stop: &CancellationToken,
     shared: Shared,
 ) -> Result<(Shared, Watched, Arc<Commands>), Refused> {
-    // Before anything the start writes, so what it opens is told.
-    let notifier = runner.notifier.take().map(Arc::new);
     let live = runner.live.clone();
-    if let Some(notifier) = &notifier {
+    // Before anything the start writes, so what it opens is told.
+    if let Some(notifier) = runner.notifier.take() {
         let on = crate::notify::start(
-            Arc::clone(notifier) as Arc<dyn crate::notify::Show>,
+            Arc::new(notifier),
             store,
             Arc::clone(&shared.presence),
             live.clone(),
@@ -781,9 +780,6 @@ async fn run_on(
             "bazhen: files: none is served and no agent gets a folder, as this system can't open \
              one without following a link: {err}"
         ),
-    }
-    if let Some(notifier) = notifier {
-        shared = shared.with_permission(notifier);
     }
     shared.streams = crate::stream::on_holders(store, streaming, &watched.shells, tracker, stop);
     // A harness that takes mail by push runs a command of its own to hand it over.
@@ -1452,7 +1448,7 @@ mod tests {
             asks: Arc::new(crate::env::tests::Echo),
             live: live.clone(),
             hook: None,
-            notifier: Some(Path::new("/usr/bin/notify-send")),
+            notifies: true,
         });
         let budget = crate::budget::Budget::new(
             3,
@@ -2205,51 +2201,8 @@ mod tests {
         (bin, cli)
     }
 
-    /// A notifier macOS says it doesn't allow.
-    #[derive(Debug)]
-    struct Denied;
-
-    impl crate::notifier::AsksPermission for Denied {
-        fn permission(
-            &self,
-        ) -> bazhen_harness::BoxFuture<'_, Option<bazhen_protocol::daemon::NotificationPermission>>
-        {
-            Box::pin(std::future::ready(Some(
-                bazhen_protocol::daemon::NotificationPermission::Denied,
-            )))
-        }
-    }
-
     #[test]
-    fn says_notifications_are_off_where_the_notifier_says_macos_denies_them() {
-        let home = TempDir::new("doctor-denied");
-        let startup = startup(home.path());
-        let path = home.path().join("bazhen.db");
-        let (store, thread) =
-            crate::writer::start(bazhen_store::Store::open(&path).unwrap(), &path).unwrap();
-        let fake = crate::terminals::fake::Fake::default();
-        let shared = doctored(&startup, &store, &fake).with_permission(Arc::new(Denied));
-        let (status, doctor) = runtime().block_on(answered(crate::doctor::doctor(
-            axum::extract::State(shared),
-            None,
-        )));
-        thread.finish();
-        assert_eq!(
-            (status, &doctor["notifications"]),
-            (
-                200,
-                &serde_json::json!({
-                    "desktop": false,
-                    "notifier": "/usr/bin/notify-send",
-                    "permission": "denied",
-                })
-            ),
-            "{doctor}"
-        );
-    }
-
-    #[test]
-    fn says_notifications_are_off_and_asks_macos_nothing_while_the_settings_have_them_off() {
+    fn says_notifications_are_off_while_the_settings_have_them_off() {
         let home = TempDir::new("doctor-off");
         let mut startup = startup(home.path());
         startup.settings.config.desktop_notifications = false;
@@ -2257,7 +2210,7 @@ mod tests {
         let (store, thread) =
             crate::writer::start(bazhen_store::Store::open(&path).unwrap(), &path).unwrap();
         let fake = crate::terminals::fake::Fake::default();
-        let shared = doctored(&startup, &store, &fake).with_permission(Arc::new(Denied));
+        let shared = doctored(&startup, &store, &fake);
         let (_, doctor) = runtime().block_on(answered(crate::doctor::doctor(
             axum::extract::State(shared),
             None,
@@ -2265,11 +2218,7 @@ mod tests {
         thread.finish();
         assert_eq!(
             doctor["notifications"],
-            serde_json::json!({
-                "desktop": false,
-                "notifier": "/usr/bin/notify-send",
-                "permission": null,
-            })
+            serde_json::json!({"desktop": false})
         );
     }
 
@@ -2300,7 +2249,7 @@ mod tests {
                 ..InForce::default()
             }),
             hook: None,
-            notifier: None,
+            notifies: false,
         })));
         let (bin, _) = a_bazhen_in(home.path());
         let sent = serde_json::json!({ "env": { "PATH": bin.to_string_lossy() } }).to_string();
@@ -2544,7 +2493,7 @@ mod tests {
             asks,
             live: Live::new(InForce::default()),
             hook: None,
-            notifier: None,
+            notifies: false,
         })));
         let device =
             bazhen_protocol::ids::DeviceId::parse("dev_0190a7b2c3d47e8f9a0b1c2d3e4f5a6b").unwrap();
@@ -2845,7 +2794,7 @@ mod tests {
                     ]),
                     Some(&serde_json::Value::Null),
                     &serde_json::json!({"serves": 128, "most": 1024, "openFiles": 640}),
-                    &serde_json::json!({"desktop": true, "notifier": "/usr/bin/notify-send", "permission": null}),
+                    &serde_json::json!({"desktop": true}),
                 ),
                 "{doctor}"
             );

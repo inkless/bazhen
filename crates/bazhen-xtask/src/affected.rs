@@ -1345,7 +1345,7 @@ mod tests {
                 "crates/bazhen-leaf/src/lib.rs",
             ),
             ("apps/webx/src/a.tsx", "apps/web/src/a.tsx"),
-            ("apps/notify-mac/a.swift", "design/a.svg"),
+            ("apps/other/a.swift", "design/a.svg"),
             ("packages/protocol/src/a.ts", "docs/a.md"),
             ("tests/other/a.spec.ts", "tests/e2e/a.spec.ts"),
             ("docs/a.ts", "docs/a.md"),
@@ -2220,7 +2220,7 @@ mod tests {
     /// Where a crate's source may name `apps/web`, `packages/web-ui`, `design/` or
     /// `"apps"`: `(file, what the line holds, why)`. Each reads nothing of `WEB_PATHS` that
     /// `WEB_READ_BY` doesn't name.
-    const WEB_MENTIONS: [(&str, &str, &str); 42] = [
+    const WEB_MENTIONS: [(&str, &str, &str); 40] = [
         (
             "crates/bazhen-daemon-bin/tests/api/page.rs",
             "join(\"../../apps/web/dist\")",
@@ -2332,11 +2332,6 @@ mod tests {
             "a checkout its tests make in a temp dir",
         ),
         (
-            "crates/bazhen-daemon/src/notifier.rs",
-            "dir.join(\"open/apps\")",
-            "a checkout its tests make in a temp dir, for the notifier",
-        ),
-        (
             "crates/bazhen-falsify/src/changes.rs",
             "\"apps/web/src/b/c.tsx\"",
             "a fixture's path",
@@ -2420,11 +2415,6 @@ mod tests {
             "crates/bazhen-standards/src/make.rs",
             "\"apps/web/package.json\",",
             "a path in a scratch tree",
-        ),
-        (
-            "crates/bazhen-tools/src/bin/build-notify/main.rs",
-            "join(\"apps\").join(\"notify-mac\")",
-            "the notifier app, which runs everything",
         ),
         (
             "crates/bazhen/tests/cli/doctor.rs",
