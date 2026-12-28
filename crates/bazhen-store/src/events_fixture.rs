@@ -327,7 +327,6 @@ fn pairs_and_revokes_as_the_typescript_daemon_writes_it_events_and_rows() {
                 name: text(&pairing["name"]),
                 public_key: [u8::try_from(swaps.len()).unwrap(); 65],
                 origin: text(&pairing["origin"]),
-                here: false,
             })
             .unwrap();
         assert_eq!(paired.name, text(&pairing["name"]));

@@ -178,17 +178,6 @@ describe("the programs in Settings", () => {
     expect(buttons()).toEqual(["Read and confirm, notify", "Stop, notify"]);
   });
 
-  it("lets a browser that may not act only read, and asks it to pair", async () => {
-    const body = programsBody([programRow(), { ...confirmed, id: "find" }], [], { mayAct: false });
-    await open(body);
-    const before = buttons();
-    act(() => document.querySelector<HTMLElement>(".program-pair button")?.click());
-    expect([before, document.querySelector("form h3")?.textContent]).toEqual([
-      ["Pair this browser", "Read, notify", "Read, find"],
-      "Pair this browser",
-    ]);
-  });
-
   it("keeps a device's id folded under its line", async () => {
     await open(programsBody([], [changeRow()]));
     const line = document.querySelector("details");

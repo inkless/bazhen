@@ -16,7 +16,7 @@ export function PairBrowser() {
     <main className="pairing">
       <div className="mark-page">
         <Mark />
-        {asks && <PairForm title="h1" />}
+        {asks && <PairForm />}
       </div>
     </main>
   );

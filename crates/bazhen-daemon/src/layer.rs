@@ -71,7 +71,7 @@ use crate::mail::{Queued, Sending};
 use crate::programs::{ProgramError, Programs};
 pub use crate::reading::{FileReader, Words};
 pub use crate::routes::path_id::PathId;
-use crate::routes::{Gate, Shared, Stop, http_router_with, socket_router_with};
+use crate::routes::{Shared, Stop, http_router_with, socket_router_with};
 pub use crate::routes::{fail, fail_fields, internal};
 pub use crate::views::{VIEW_BUDGET_BYTES, row_text};
 use crate::writer::Writer;
@@ -2394,14 +2394,11 @@ fn said(refusal: &(dyn Any + Send)) -> &str {
 /// start instead of ending it.
 fn joining(store: &Writer, routes: &Routes) -> Result<(), String> {
     let shared = Shared::new("", Stop::default(), store.clone());
-    let gate = Gate {
-        allow: crate::guard::allowlists(0, &[], &[]),
-        pairing_required: false,
-    };
+    let allow = crate::guard::allowlists(0, &[], &[]);
     let (socket, http) = (routes.clone(), routes.both.clone());
     catch_unwind(AssertUnwindSafe(move || {
         drop(socket_router_with(shared.clone(), socket));
-        drop(http_router_with(shared, gate, http));
+        drop(http_router_with(&shared, allow, http));
     }))
     .map_err(|refusal| said(refusal.as_ref()).to_owned())
 }
@@ -3194,12 +3191,10 @@ mod tests {
             routes(writer, &[LAYER], &Launcher::default(), Path::new("/config")).unwrap();
         let shared = Shared::new("f".repeat(64).as_str(), Stop::default(), writer.clone())
             .with_agent_open(open);
-        let gate = crate::routes::Gate {
-            allow: crate::guard::allowlists(7900, &[], &[]),
-            pairing_required: false,
-        };
-        let http =
-            crate::testing::connected(http_router_with(shared.clone(), gate, layered.both.clone()));
+        let allow = crate::guard::allowlists(7900, &[], &[]);
+        let http = crate::testing::let_in(shared.clone(), |shared| {
+            http_router_with(&shared, allow, layered.both.clone())
+        });
         (socket_router_with(shared, layered), http)
     }
 

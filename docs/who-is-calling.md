@@ -54,20 +54,12 @@ the daemon in two cases:
 
 ## Over HTTP
 
-For a request on its web port, the daemon looks at the processes that hold the connection's other end. So an
-agent's `curl`, script or browser is refused there what it is refused on the socket, and the refusal names
-the process and the terminal it was started from.
+On its web port the daemon looks at no process. Every request there needs a pass, which a
+[paired](other-devices.md#pairing) browser gets with its key, and the desktop app over the socket. An
+agent's `curl` or script has none, and is refused.
 
-- **A browser first started from an agent's terminal is that agent's,** as when `xdg-open` starts one for a
-  login step while none is running. Restart it outside Bazhen.
-- **A connection held by another user's process,** such as a proxy's, must [pair](other-devices.md#pairing).
-  So must one forwarded by `ssh -L`: its `sshd` can't be read or, on a Mac, is known by its name.
-- **A browser paired from elsewhere** proves itself with its own key, and no process is looked at. One paired
-  on this computer shows its key and is told by its process as well.
-- **Where the daemon can't tell who holds a socket,** it refuses every API request over HTTP but those of a
-  browser paired from elsewhere. It warns at start, and `bazhen doctor` shows `HTTP callers: unidentified`.
-  That is so with `/proc` mounted with `subset=pid`, with a daemon in another PID namespace, or on a macOS
-  whose sockets are laid out in a way it doesn't read.
+**Whoever holds a pass, or a paired browser's key, is taken for that browser.** The browser keeps the key in
+its own files, which programs that run as you, agents included, can read.
 
 ## What gets past it
 
@@ -77,16 +69,8 @@ An agent that does one of these looks like you to Bazhen:
   (`setsid -f env -u BAZHEN_AGENT_ID -u BAZHEN_AGENT_AUTH_FILE bazhen devices pair`, `systemd-run --user`,
   `at`), or, from Codex, leaves the server's tree with `CODEX_THREAD_ID` unset.
 - It fakes a Codex server above itself (`exec -a codex … app-server`).
-- It makes itself unreadable to the daemon (non-dumpable on Linux, or holding more than 4,096 sockets on
-  macOS) and hands its HTTP connection to a process of yours that can be read. The daemon can't tell which
-  unreadable process holds a socket, and some of yours always are (`ssh-agent`, `sshd`), so refusing
-  whenever there is one would refuse your own calls.
-- On macOS, it has a system helper make its call: a background `URLSession` (`nsurlsessiond` sends it, POST
-  included), `open <url>`, or a script that tells Safari to open it. `open` and Safari send only GETs, but a
-  script can read the page back if the browser allows. Your own browser's and apps' calls look the same.
 - It types into one of your shells through its holder's socket.
-- It reaches the web port through a forwarder you started, such as the web dev server, or by driving your
-  browser.
+- It drives your browser, or copies its key.
 - It rewrites Bazhen's files.
 
 A process that takes a caller's pid after it exits is told apart by its start time, but can pass as that

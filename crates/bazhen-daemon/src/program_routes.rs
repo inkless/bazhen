@@ -118,8 +118,8 @@ pub(crate) async fn try_approver(
     }
 }
 
-/// `POST /v1/approver`: on from a paired device alone, and never by an agent, whatever pass it
-/// holds; off from anyone.
+/// `POST /v1/approver`: on from a paired device alone, and never by an agent on the socket; off
+/// from anyone.
 pub(crate) async fn switch_approver(
     State(shared): State<Shared>,
     device: Result<PairedDevice, NotPaired>,
@@ -170,7 +170,6 @@ mod tests {
             name: "Phone".to_owned(),
             public_key: crate::testing::a_key(),
             origin: "https://h".to_owned(),
-            here: false,
         };
         let phone = store.pair_device(&phone).unwrap().device_id;
         let (store, thread) = crate::writer::start(store, &path).unwrap();

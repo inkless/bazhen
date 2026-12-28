@@ -42,12 +42,12 @@
   margin: auto;
 }
 
-.pairing-form :is(h1, h3),
+.pairing-form h1,
 .pairing-form p {
   margin: 0;
 }
 
-.pairing-form :is(h1, h3) {
+.pairing-form h1 {
   font: var(--typography-heading);
   letter-spacing: var(--typography-heading-letter-spacing);
 }

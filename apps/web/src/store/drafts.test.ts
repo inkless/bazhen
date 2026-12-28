@@ -174,7 +174,7 @@ describe("createDrafts", () => {
     expect([drafts.of("a"), drafts.of("b"), drafts.held()]).toEqual([undefined, undefined, []]);
   });
 
-  it.each(["new", "here"] as const)("keeps every word of a browser that pairs again: %s", (why) => {
+  it.each(["new"] as const)("keeps every word of a browser that pairs again: %s", (why) => {
     const { drafts, unpair } = made();
     drafts.write(a, "main");
     unpair(why);

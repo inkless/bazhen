@@ -1,7 +1,7 @@
 //! The API's routes and the layers in front of them: one router for the Unix socket, whose 0600
 //! mode makes its caller the owner, and one for loopback HTTP, behind the Host/Origin guard and
-//! the pairing gate. Each identifies its caller with one guard: the socket's peer, or the
-//! processes holding a TCP caller's socket.
+//! the pairing gate. Each identifies its caller with one guard: the process at the socket's other
+//! end, or the pass an HTTP request shows.
 
 pub(crate) mod path_id;
 
@@ -360,13 +360,6 @@ impl Shared {
     }
 }
 
-/// The HTTP listener's gate: whom it admits, and whether every request must be paired.
-#[derive(Debug, Clone)]
-pub(crate) struct Gate {
-    pub(crate) allow: Allowlists,
-    pub(crate) pairing_required: bool,
-}
-
 /// The protocol's error shape, made in this one place.
 pub fn fail(status: StatusCode, error: ErrorCode, message: &str) -> Response {
     let body = ErrorResponse {
@@ -569,10 +562,10 @@ async fn stream(
     };
     // A device's stream is held, to close when the device is revoked or lapses.
     let device = match viewer {
-        Some(Extension(Viewer::Device { id, .. })) => {
+        Some(Extension(Viewer { id, .. })) => {
             Some(shared.pairing.holds.hold(id.as_str(), shared.stop.token()))
         }
-        _ => None,
+        None => None,
     };
     let how = Streaming {
         stop: shared.stop.token().clone(),
@@ -907,36 +900,28 @@ pub(crate) fn socket_router_with(shared: Shared, layers: Routes) -> Router {
         .layer(middleware::from_fn_with_state(shared, callers::guard))
 }
 
-/// The loopback HTTP listener's routes, behind the guard. The API is a router nested at `/v1`,
-/// and the pairing gate is on it, then the caller guard, so whatever axum routes there, its
-/// fallback included, is gated and its caller identified: no test of the path's text can miss
-/// one. Every other path is the web client's, served to a
-/// browser yet to pair so it can.
+/// The loopback HTTP listener's routes, behind the guards. The API is a router nested at `/v1`, and
+/// the pairing gate is on it, so whatever axum routes there, its fallback included, is gated: no
+/// test of the path's text can miss one. Every other path is the web client's, served to a browser
+/// yet to pair so it can.
 #[cfg(test)]
-pub(crate) fn http_router(shared: Shared, gate: Gate) -> Router {
-    http_router_with(shared, gate, Router::new())
+pub(crate) fn http_router(shared: &Shared, allow: Allowlists) -> Router {
+    http_router_with(shared, allow, Router::new())
 }
 
 /// The loopback HTTP listener's routes with `layers`', their paths under `/v1`, behind the same
 /// gates.
-pub(crate) fn http_router_with(shared: Shared, gate: Gate, layers: Router) -> Router {
+pub(crate) fn http_router_with(shared: &Shared, allow: Allowlists, layers: Router) -> Router {
     let web = shared.web.clone();
-    let gate = Arc::new(gate);
+    let allow = Arc::new(allow);
     let gated = Gated {
-        gate: Arc::clone(&gate),
+        allow: Arc::clone(&allow),
         shared: shared.clone(),
     };
-    let api = api(&shared, On::Http, layers)
-        // Past the pairing gate, the caller's process: an agent is refused as on the socket.
-        .layer(middleware::from_fn_with_state(
-            shared.clone(),
-            callers::http_guard,
-        ))
+    let api = api(shared, On::Http, layers)
         .layer(middleware::from_fn_with_state(gated.clone(), paired::gate));
-    // The nest takes `/v1` and `/v1/<rest>` but not `/v1/` itself, which gets the same gates here.
-    let bare = any(unrouted)
-        .layer(middleware::from_fn_with_state(shared, callers::http_guard))
-        .layer(middleware::from_fn_with_state(gated, paired::gate));
+    // The nest takes `/v1` and `/v1/<rest>` but not `/v1/` itself, which gets the same gate here.
+    let bare = any(unrouted).layer(middleware::from_fn_with_state(gated, paired::gate));
     let router = Router::new().nest("/v1", api).route("/v1/", bare);
     let router = match web {
         Some(bundle) => {
@@ -944,7 +929,7 @@ pub(crate) fn http_router_with(shared: Shared, gate: Gate, layers: Router) -> Ro
         }
         None => router.fallback(unrouted),
     };
-    router.layer(middleware::from_fn_with_state(gate, guarded))
+    router.layer(middleware::from_fn_with_state(allow, guarded))
 }
 
 /// A header as Node gave it to the TypeScript daemon: every line of it joined with ", ", each
@@ -967,8 +952,8 @@ fn is_safe(method: &Method) -> bool {
 }
 
 /// The Host and Origin allowlists: 421 for a Host the daemon isn't, 403 for an action from an
-/// origin it doesn't admit, 401 for one that must prove itself. A refused upgrade is told the status alone.
-async fn guarded(State(gate): State<Arc<Gate>>, request: Request, next: Next) -> Response {
+/// origin it doesn't admit. A refused upgrade is told the status alone.
+async fn guarded(State(allow): State<Arc<Allowlists>>, request: Request, next: Next) -> Response {
     let headers = request.headers();
     let host = header(headers, "host");
     let origin = header(headers, "origin");
@@ -977,13 +962,11 @@ async fn guarded(State(gate): State<Arc<Gate>>, request: Request, next: Next) ->
     let path = request.uri().path();
     let wants = if path != "/v1" && !path.starts_with("/v1/") {
         Wants::Page
-    } else if paired::proves_itself(&request) {
-        Wants::Proven
     } else {
         Wants::Api
     };
     let Some(refusal) = guard::refusal(
-        &gate.allow,
+        &allow,
         Arrival {
             host: host.as_deref(),
             origin: origin.as_deref(),
@@ -1000,11 +983,6 @@ async fn guarded(State(gate): State<Arc<Gate>>, request: Request, next: Next) ->
             host,
         ),
         Refusal::OriginNotAllowed => (StatusCode::FORBIDDEN, ErrorCode::OriginNotAllowed, origin),
-        Refusal::Unpaired => (
-            StatusCode::UNAUTHORIZED,
-            ErrorCode::Unpaired,
-            Some(paired::UNPAIRED.to_owned()),
-        ),
     };
     if upgrade {
         return refuse_upgrade(status);
@@ -1064,22 +1042,15 @@ mod tests {
 
     #[test]
     fn answers_the_state_over_http_only_past_the_gate() {
-        let gated = |pairing_required| {
-            move |shared| {
-                let allow = guard::allowlists(7900, &[], &[]);
-                crate::testing::connected(http_router(
-                    shared,
-                    Gate {
-                        allow,
-                        pairing_required,
-                    },
-                ))
-            }
-        };
-        let (open, body) = state_after("", gated(false), &[("host", HOST)]);
+        let http = |shared| http_router(&shared, guard::allowlists(7900, &[], &[]));
+        let (open, body) = state_after(
+            "",
+            |shared| crate::testing::let_in(shared, http),
+            &[("host", HOST)],
+        );
         assert_eq!((open, &body["eventId"]), (200, &json!(0)));
-        let (paired, body) = state_after("", gated(true), &[("host", HOST)]);
-        assert_eq!((paired, &body["error"]), (401, &json!("unpaired")));
+        let (refused, body) = state_after("", http, &[("host", HOST)]);
+        assert_eq!((refused, &body["error"]), (401, &json!("unpaired")));
     }
 
     #[test]
@@ -1925,14 +1896,21 @@ mod tests {
         assert_eq!(respawn(&shared, agent.as_str(), "r-1", generation).0, 200);
     }
 
-    fn http(pairing_required: bool) -> Router {
-        let gate = Gate {
-            allow: guard::allowlists(7900, &[], &[]),
-            pairing_required,
-        };
+    /// The web port's router, as a browser yet to pair asks it.
+    fn unpaired_http() -> Router {
         crate::testing::on_an_empty_store(|writer| {
             let shared = Shared::new("f".repeat(64).as_str(), Stop::default(), writer);
-            crate::testing::connected(http_router(shared, gate))
+            http_router(&shared, guard::allowlists(7900, &[], &[]))
+        })
+    }
+
+    /// The web port's router, as a paired browser asks it.
+    fn http() -> Router {
+        crate::testing::on_an_empty_store(|writer| {
+            let shared = Shared::new("f".repeat(64).as_str(), Stop::default(), writer);
+            crate::testing::let_in(shared, |shared| {
+                http_router(&shared, guard::allowlists(7900, &[], &[]))
+            })
         })
     }
 
@@ -2112,7 +2090,7 @@ mod tests {
             "{socket:?}"
         );
         assert_eq!(socket, empty);
-        let loopback = send(http(false), request("GET", "/v1/keys", &[("host", HOST)]));
+        let loopback = send(http(), request("GET", "/v1/keys", &[("host", HOST)]));
         assert_eq!(loopback, empty);
     }
 
@@ -2134,13 +2112,10 @@ mod tests {
     #[test]
     fn http_has_no_stop_or_environment_refresh_and_answers_health_to_its_own_host_on_get_only() {
         let stop = Stop::default();
-        let gate = Gate {
-            allow: guard::allowlists(7900, &[], &[]),
-            pairing_required: false,
-        };
+        let allow = guard::allowlists(7900, &[], &[]);
         let router = crate::testing::on_an_empty_store(|writer| {
             let shared = Shared::new("f".repeat(64).as_str(), stop.clone(), writer);
-            crate::testing::connected(http_router(shared, gate))
+            crate::testing::let_in(shared, |shared| http_router(&shared, allow))
         });
         assert_eq!(
             [
@@ -2194,19 +2169,6 @@ mod tests {
         })
     }
 
-    fn http_unconnected() -> Router {
-        let gate = Gate {
-            allow: guard::allowlists(7900, &[], &[]),
-            pairing_required: false,
-        };
-        crate::testing::on_an_empty_store(|writer| {
-            http_router(
-                Shared::new("f".repeat(64).as_str(), Stop::default(), writer),
-                gate,
-            )
-        })
-    }
-
     /// An upgrade to a route that doesn't upgrade is refused 404 alone, on either listener, for a
     /// route of any method; the same request that doesn't upgrade is served as it was.
     #[test]
@@ -2215,9 +2177,9 @@ mod tests {
         let socket = || socket_router(shared());
         assert_eq!(
             [
-                answer(http(false), request("GET", "/v1/health", &on)),
-                answer(http(false), request("GET", "/v1/state", &on)),
-                answer(http(false), request("POST", "/v1/tasks", &on)),
+                answer(http(), request("GET", "/v1/health", &on)),
+                answer(http(), request("GET", "/v1/state", &on)),
+                answer(http(), request("POST", "/v1/tasks", &on)),
                 answer(
                     socket(),
                     request("GET", "/v1/health", &[UPGRADE, CONNECTION])
@@ -2242,7 +2204,7 @@ mod tests {
         );
         assert_eq!(
             [
-                answer(http(false), request("GET", "/v1/health", &[("host", HOST)])).0,
+                answer(http(), request("GET", "/v1/health", &[("host", HOST)])).0,
                 answer(socket(), request("GET", "/v1/health", &[])).0,
             ],
             [200, 200]
@@ -2269,7 +2231,7 @@ mod tests {
         assert_eq!(
             [
                 answer(
-                    http(false),
+                    http(),
                     request(
                         "GET",
                         "/v1/health",
@@ -2277,7 +2239,7 @@ mod tests {
                     )
                 ),
                 answer(
-                    http(true),
+                    unpaired_http(),
                     request("GET", "/v1/health", &[("host", HOST), UPGRADE, CONNECTION])
                 ),
             ],
@@ -2289,21 +2251,24 @@ mod tests {
     /// does, and says what it said before, in JSON, for the caller to read.
     #[test]
     fn closes_the_connection_of_an_upgrade_the_caller_guard_refuses_and_says_why_in_json() {
-        let said = refused("forbidden", "the caller's connection can't be read").to_string();
+        let said = refused("forbidden", "the caller's process can't be read for sure").to_string();
+        let unread = "the store can't be read, so the caller can't be told apart from an agent; \
+                      restart the daemon";
+        let token = ("bazhen-agent-token", "t");
         assert_eq!(
             [
                 answer(
-                    http_unconnected(),
-                    request("GET", "/v1/events", &[("host", HOST), UPGRADE, CONNECTION])
+                    socket_router(shared()),
+                    request("GET", "/v1/events", &[token, UPGRADE, CONNECTION])
                 ),
                 answer(
-                    http_unconnected(),
-                    request("GET", "/v1/health", &[("host", HOST)])
+                    socket_router(shared()),
+                    request("GET", "/v1/events", &[token])
                 ),
             ],
             [
-                (403, Some("close".to_owned()), said.clone()),
-                (403, None, said),
+                (403, Some("close".to_owned()), said),
+                (503, None, refused("unavailable", unread).to_string()),
             ]
         );
     }
@@ -2316,13 +2281,13 @@ mod tests {
         let evil = [("host", HOST), ("origin", "https://evil.example"), UPGRADE];
         assert_eq!(
             [
-                answer(http(false), request("GET", "/v1/health", &evil)),
+                answer(http(), request("GET", "/v1/health", &evil)),
                 answer(
-                    http(true),
+                    unpaired_http(),
                     request("GET", "/v1/health", &[("host", HOST), UPGRADE])
                 ),
                 answer(
-                    http(false),
+                    http(),
                     request(
                         "GET",
                         "/v1/health",
@@ -2343,7 +2308,7 @@ mod tests {
         for named in ["Upgrade", "keep-alive, Upgrade", "UPGRADE"] {
             assert_eq!(
                 answer(
-                    http(true),
+                    unpaired_http(),
                     request(
                         "GET",
                         "/v1/health",
@@ -2367,9 +2332,9 @@ mod tests {
         let elsewhere = [("host", "evil.example")];
         assert_eq!(
             [
-                send(http(false), request("GET", "/v1/health", &elsewhere)),
-                send(http(false), request("GET", "/v1/health", &[])),
-                send(http(false), request("POST", "/v1/health", &evil)),
+                send(http(), request("GET", "/v1/health", &elsewhere)),
+                send(http(), request("GET", "/v1/health", &[])),
+                send(http(), request("POST", "/v1/health", &evil)),
             ],
             [
                 (421, refused("host_not_allowed", "evil.example")),
@@ -2379,23 +2344,20 @@ mod tests {
         );
         assert_eq!(
             [
-                answer(http(false), request("GET", "/v1/health", &elsewhere)).1,
-                answer(http(false), request("POST", "/v1/health", &evil)).1,
+                answer(http(), request("GET", "/v1/health", &elsewhere)).1,
+                answer(http(), request("POST", "/v1/health", &evil)).1,
             ],
             [None, None]
         );
         assert_eq!(
             [
                 answer(
-                    http(false),
+                    http(),
                     request("GET", "/v1/events", &[elsewhere[0], UPGRADE, CONNECTION])
                 ),
+                answer(http(), request("GET", "/v1/events", &[UPGRADE, CONNECTION])),
                 answer(
-                    http(false),
-                    request("GET", "/v1/events", &[UPGRADE, CONNECTION])
-                ),
-                answer(
-                    http(false),
+                    http(),
                     request(
                         "GET",
                         "/v1/events",
@@ -2413,13 +2375,16 @@ mod tests {
     fn refuses_an_unpaired_upgrade_with_401_alone_and_tells_a_request_to_pair() {
         assert_eq!(
             answer(
-                http(true),
+                unpaired_http(),
                 request("GET", "/v1/events", &[("host", HOST), UPGRADE, CONNECTION])
             ),
             bare(401)
         );
         assert_eq!(
-            answer(http(true), request("GET", "/v1/events", &[("host", HOST)])),
+            answer(
+                unpaired_http(),
+                request("GET", "/v1/events", &[("host", HOST)])
+            ),
             (
                 401,
                 None,
@@ -2436,15 +2401,15 @@ mod tests {
         assert_eq!(
             [
                 answer(
-                    http(false),
+                    http(),
                     request("GET", "/v1/nowhere", &[("host", HOST), UPGRADE, CONNECTION])
                 ),
                 answer(
-                    http(false),
+                    http(),
                     request("GET", "/v1/", &[("host", HOST), UPGRADE, CONNECTION])
                 ),
                 answer(
-                    http(false),
+                    http(),
                     request("GET", "/v1/tasks", &[("host", HOST), UPGRADE, CONNECTION])
                 ),
                 answer(
@@ -2456,12 +2421,9 @@ mod tests {
         );
         assert_eq!(
             [
-                answer(
-                    http(false),
-                    request("GET", "/v1/nowhere", &[("host", HOST)])
-                ),
-                answer(http(false), request("GET", "/v1/", &[("host", HOST)])),
-                answer(http(false), request("GET", "/v1/tasks", &[("host", HOST)])),
+                answer(http(), request("GET", "/v1/nowhere", &[("host", HOST)])),
+                answer(http(), request("GET", "/v1/", &[("host", HOST)])),
+                answer(http(), request("GET", "/v1/tasks", &[("host", HOST)])),
                 answer(socket_router(shared()), request("GET", "/v1/nowhere", &[])),
             ],
             [
@@ -2478,15 +2440,15 @@ mod tests {
         let evil = [("host", HOST), ("origin", "https://evil.example")];
         assert_eq!(
             [
-                send(http(false), request("GET", "/v1/health", &evil)).0,
-                send(http(true), request("GET", "/v1/health", &evil)).0,
+                send(http(), request("GET", "/v1/health", &evil)).0,
+                send(unpaired_http(), request("GET", "/v1/health", &evil)).0,
             ],
             [200, 401]
         );
     }
 
-    /// Wherever pairing is required, an API request with no device's pass is refused, but the
-    /// one that pairs a device, which the gate lets by to be read.
+    /// An API request with no device's pass is refused, but the one that pairs a device, which the
+    /// gate lets by to be read.
     #[test]
     fn where_pairing_is_required_refuses_every_api_request_but_pairing_as_unpaired() {
         let unpaired = (
@@ -2498,12 +2460,15 @@ mod tests {
         let proxied = [("host", HOST), ("forwarded", "for=10.0.0.1")];
         assert_eq!(
             [
-                send(http(true), request("GET", "/v1/health", &[("host", HOST)])),
-                send(http(true), request("GET", "/v1/health", &own)),
-                send(http(true), request("GET", "/v1/pairing", &own)),
-                send(http(false), request("GET", "/v1/health", &forwarded)),
-                send(http(false), request("GET", "/v1/health", &proxied)),
-                send(http(true), request("POST", "/v1/pairing", &own)),
+                send(
+                    unpaired_http(),
+                    request("GET", "/v1/health", &[("host", HOST)])
+                ),
+                send(unpaired_http(), request("GET", "/v1/health", &own)),
+                send(unpaired_http(), request("GET", "/v1/pairing", &own)),
+                send(unpaired_http(), request("GET", "/v1/health", &forwarded)),
+                send(unpaired_http(), request("GET", "/v1/health", &proxied)),
+                send(unpaired_http(), request("POST", "/v1/pairing", &own)),
             ],
             [
                 unpaired.clone(),
@@ -2530,71 +2495,23 @@ mod tests {
     }
 
     /// Node joins a header sent on several lines with ", ", and reads bytes past ASCII as latin1,
-    /// so neither a line a client sends ahead of a proxy's nor a byte the client picks hides the
-    /// proxy's hop, nor an Origin.
+    /// so neither a line a client sends ahead of a proxy's nor a byte the client picks hides a Host
+    /// or an Origin.
     #[test]
     fn reads_every_line_of_a_header_and_every_byte_of_it_as_node_does() {
-        let unpaired = (
-            401,
-            refused("unpaired", "pair this browser: run `bazhen devices pair`"),
-        );
         let host: (&str, &[u8]) = ("host", HOST.as_bytes());
         assert_eq!(
             [
                 send(
-                    http(false),
-                    raw_request(
-                        "GET",
-                        &[
-                            host,
-                            ("x-forwarded-for", b"127.0.0.1"),
-                            ("x-forwarded-for", b"192.168.1.30"),
-                        ]
-                    )
-                ),
-                send(
-                    http(false),
-                    raw_request(
-                        "GET",
-                        &[
-                            host,
-                            ("forwarded", b"for=127.0.0.1"),
-                            ("forwarded", b"for=10.0.0.1")
-                        ]
-                    )
-                ),
-                send(
-                    http(false),
-                    raw_request("GET", &[host, ("x-forwarded-for", b"\xff,192.168.1.30")])
-                ),
-                send(
-                    http(false),
-                    raw_request("GET", &[host, ("x-forwarded-for", b"\x85")])
-                ),
-                send(
-                    http(false),
-                    raw_request("GET", &[host, ("x-forwarded-for", b"127.0.0.1\x85")])
-                ),
-                send(
-                    http(false),
-                    raw_request("GET", &[host, ("forwarded", b"for=\x85")])
-                ),
-                send(
-                    http(false),
+                    http(),
                     raw_request("POST", &[host, ("origin", b"http://evil\xe9")])
                 ),
                 send(
-                    http(false),
+                    http(),
                     raw_request("GET", &[host, ("host", b"evil.example")])
                 ),
             ],
             [
-                unpaired.clone(),
-                unpaired.clone(),
-                unpaired.clone(),
-                unpaired.clone(),
-                unpaired.clone(),
-                unpaired,
                 (403, refused("origin_not_allowed", "http://evil\u{e9}")),
                 (
                     421,
@@ -2612,7 +2529,7 @@ mod tests {
             401,
             refused("unpaired", "pair this browser: run `bazhen devices pair`"),
         );
-        let get = |path: &str| send(http(true), request("GET", path, &[("host", HOST)]));
+        let get = |path: &str| send(unpaired_http(), request("GET", path, &[("host", HOST)]));
         assert_eq!(
             [
                 get("//v1/health").0,
@@ -2641,7 +2558,7 @@ mod tests {
     #[test]
     fn the_gate_stands_in_front_of_the_api_only() {
         assert_eq!(
-            send(http(true), request("GET", "/", &[("host", HOST)])).0,
+            send(unpaired_http(), request("GET", "/", &[("host", HOST)])).0,
             404
         );
     }
@@ -2653,11 +2570,8 @@ mod tests {
         let (store, thread) =
             crate::writer::start(bazhen_store::Store::open(&path).unwrap(), &path).unwrap();
         let shared = Shared::new("f".repeat(64).as_str(), Stop::default(), store);
-        let gate = Gate {
-            allow: guard::allowlists(7900, &[], &[]),
-            pairing_required: false,
-        };
-        let http = crate::testing::connected(http_router(shared.clone(), gate));
+        let allow = guard::allowlists(7900, &[], &[]);
+        let http = crate::testing::let_in(shared.clone(), |shared| http_router(&shared, allow));
         (
             socket_router(shared),
             http,

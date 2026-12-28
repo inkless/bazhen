@@ -351,7 +351,6 @@ mod tests {
                 name: name.to_owned(),
                 public_key: key_of(name),
                 origin: "https://h".to_owned(),
-                here: false,
             })
             .unwrap()
             .device_id

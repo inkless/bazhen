@@ -13,7 +13,7 @@ use axum::{Router, http::Method};
 use serde_json::Value;
 use tower::ServiceExt;
 
-use super::{Gate, Shared, Stop, guard, http_router, socket_router};
+use super::{Shared, Stop, guard, http_router, socket_router};
 use crate::writer::Writer;
 
 /// The corpus, under the repository's root.
@@ -111,12 +111,9 @@ fn route(message: &str) -> Option<(&'static str, bool)> {
 fn router(http: bool) -> Router {
     let shared = |writer| Shared::new("f".repeat(64).as_str(), Stop::default(), writer);
     if http {
-        let gate = Gate {
-            allow: guard::allowlists(7900, &[], &[]),
-            pairing_required: false,
-        };
+        let allow = guard::allowlists(7900, &[], &[]);
         crate::testing::on_an_empty_store(|writer| {
-            crate::testing::connected(http_router(shared(writer), gate))
+            crate::testing::let_in(shared(writer), |shared| http_router(&shared, allow))
         })
     } else {
         socket_router(shared(Writer::closed()))

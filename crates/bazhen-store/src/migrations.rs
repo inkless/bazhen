@@ -283,6 +283,10 @@ pub const MIGRATIONS: &[Migration] = &[
         "2026-12-28-mail-away",
         include_str!("migrations/2026-12-28-mail-away.sql"),
     ),
+    sql(
+        "2026-12-28-device-here-dropped",
+        include_str!("migrations/2026-12-28-device-here-dropped.sql"),
+    ),
 ];
 
 /// The migrations the runner that numbered them knew, in its order: a database it left at version

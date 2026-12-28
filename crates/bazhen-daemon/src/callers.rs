@@ -2,7 +2,7 @@
 //! whose process made it; and the guard that holds each route to its callers.
 
 use axum::extract::{OriginalUri, Request, State};
-use axum::http::{HeaderMap, Method, StatusCode};
+use axum::http::{HeaderMap, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use bazhen_protocol::agents::HarnessId;
@@ -11,11 +11,8 @@ use bazhen_protocol::ids::AgentId;
 use bazhen_store::LiveTerminal;
 use rustix::process::Pid;
 
-use crate::paired::{SeenHere, Settled, UNPAIRED, UNPAIRED_FROM_HERE, Viewer};
 use crate::peer::{self, PeerRead, PeerSocket, Reading, Via};
-use crate::routes::{
-    Shared, closed_if_refusing, fail, header, refuse_upgrade, retry_soon, upgrading,
-};
+use crate::routes::{Shared, closed_if_refusing, fail, header, retry_soon, upgrading};
 use crate::writer::Writer;
 
 /// Who called, as the guard found it: an agent, or the human as none. Only the daemon makes one,
@@ -48,13 +45,7 @@ impl CallerProcess {
 pub(crate) enum Identity {
     Human,
     Agent(AgentId),
-    /// A TCP caller nobody was seen to be, as one through `ssh -L` or a proxy, presenting no agent's
-    /// credential. It may pair, and no more.
-    Unheld,
-    Refused {
-        reason: String,
-        retry: bool,
-    },
+    Refused { reason: String, retry: bool },
 }
 
 /// Why a caller whose process wasn't read in time is refused.
@@ -272,7 +263,7 @@ pub(crate) fn identify(
             "Codex thread {thread} is agent {}'s, not agent {must_be}'s",
             agent.as_str()
         )),
-        Identity::Human | Identity::Unheld => refused(format!(
+        Identity::Human => refused(format!(
             "Codex thread {thread} is no agent's, not agent {must_be}'s"
         )),
     })
@@ -319,18 +310,6 @@ fn identify_by(
         Some(Reading::Agent(agent, _)) => return as_peer(credentials, presented, agent),
         Some(Reading::Withheld) if presented.thread.is_some() => {
             return as_codex(credentials, presented, Via::Environment);
-        }
-        Some(Reading::Unheld) => {
-            let presents =
-                presented.token.is_some() || presented.said.is_some() || presented.thread.is_some();
-            return Ok(if presents {
-                refused(
-                    "a caller nobody on this computer was seen to be can't present an agent's \
-                     credentials",
-                )
-            } else {
-                Identity::Unheld
-            });
         }
         Some(Reading::Withheld | Reading::Outside) | None => {}
     }
@@ -709,37 +688,6 @@ fn unplaced(why: &str) -> Response {
     )
 }
 
-/// `unpaired`, to a caller nobody was seen to be, for `why`, and said.
-fn unpaired(warned: &peer::Warned, why: &str, upgrade: bool) -> Response {
-    warned.unpaired(why);
-    if upgrade {
-        refuse_upgrade(StatusCode::UNAUTHORIZED)
-    } else {
-        fail(StatusCode::UNAUTHORIZED, ErrorCode::Unpaired, why)
-    }
-}
-
-/// `guard` for the loopback HTTP listener, whose every connection carries its two addresses
-/// (`accept::Connected`): a request under `/v1`, or an upgrade, that carries none can't be
-/// identified, so it is refused rather than taken for the human's. One the pairing gate settled is
-/// the human's by its proof: nobody looks at what process sent it.
-pub(crate) async fn http_guard(
-    State(shared): State<Shared>,
-    mut request: Request,
-    next: Next,
-) -> Response {
-    if request.extensions().get::<Settled>().is_some() {
-        request.extensions_mut().insert(Caller(None));
-        return next.run(request).await;
-    }
-    if request.extensions().get::<PeerSocket>().is_none() {
-        let why = "the caller's connection can't be read";
-        shared.peers.warned().unconnected(why);
-        return closed_if_refusing(upgrading(request.headers()), forbidden(why));
-    }
-    guard(State(shared), request, next).await
-}
-
 /// Identifies every request under `/v1`, and every upgrade, before any route sees it
 /// (foundation-design §9.1): a credential that doesn't hold refuses every route, an agent is
 /// refused every path but those of the shapes in `AGENT_OPEN` and those the layers open to agents,
@@ -781,15 +729,8 @@ async fn decide(shared: Shared, mut request: Request, next: Next, upgrade: bool)
             retry: true,
         } => return retry_soon(&reason),
         Identity::Refused { reason, .. } => (None, Some(reason)),
-        Identity::Human => {
-            request.extensions_mut().insert(SeenHere);
-            (Some(None), None)
-        }
+        Identity::Human => (Some(None), None),
         Identity::Agent(agent) => (Some(Some(agent)), None),
-        Identity::Unheld if request.method() == Method::POST && path == "/v1/pairing" => {
-            (Some(None), None)
-        }
-        Identity::Unheld => return unseen(&warned, &request, upgrade),
     };
     // An agent's refusal says how its process is the agent's, where its reading says.
     let because = |why: Option<&String>| why.map_or_else(String::new, |why| format!(": {why}"));
@@ -844,21 +785,6 @@ async fn decide(shared: Shared, mut request: Request, next: Next, upgrade: bool)
         request.extensions_mut().insert(process);
     }
     next.run(request).await
-}
-
-/// Refuses `request`, whose caller nobody on this computer was seen to be. A device that got as far
-/// as this is one paired here, whose pass counts only from here.
-fn unseen(warned: &peer::Warned, request: &Request, upgrade: bool) -> Response {
-    let paired_here = matches!(
-        request.extensions().get::<Viewer>(),
-        Some(Viewer::Device { .. })
-    );
-    let why = if paired_here {
-        UNPAIRED_FROM_HERE
-    } else {
-        UNPAIRED
-    };
-    unpaired(warned, why, upgrade)
 }
 
 /// Holds an agent the guard let through, by its path's shape, to the routes opened to agents: the
@@ -1728,7 +1654,6 @@ mod tests {
 
         use super::{HUMANS_ONLY, THREAD, TOKEN, agent};
         use crate::callers::{Stored, identify_from};
-        use crate::passes::Passes;
         use crate::peer::{PeerRead, PeerSocket, Peers, READ, UNPROBED, Warned};
         use crate::routes::{
             Shared, Stop, http_router, http_router_with, socket_router, socket_router_with,
@@ -1890,6 +1815,12 @@ mod tests {
         fn refused(error: &str, message: &str) -> (u16, Value) {
             let status = if error == "unavailable" { 503 } else { 403 };
             (status, json!({ "error": error, "message": message }))
+        }
+
+        /// What anyone with no pass is told on the web port.
+        fn to_pair() -> (u16, Value) {
+            let message = crate::paired::UNPAIRED;
+            (401, json!({ "error": "unpaired", "message": message }))
         }
 
         const UPGRADE: (&str, &str) = ("upgrade", "websocket");
@@ -2685,32 +2616,7 @@ mod tests {
         }
 
         const HOST: (&str, &str) = ("host", "127.0.0.1:7900");
-        const ORIGIN: (&str, &str) = ("origin", "http://127.0.0.1:7900");
 
-        /// The loopback listener's routes over `store`, its callers read by `peers`.
-        fn http(store: &Writer, peers: Peers, pairing_required: bool) -> Router {
-            http_with(store, peers, pairing_required, Passes::default())
-        }
-
-        fn http_with(
-            store: &Writer,
-            peers: Peers,
-            pairing_required: bool,
-            passes: Passes,
-        ) -> Router {
-            let mut shared = Shared::new("f".repeat(64).as_str(), Stop::default(), store.clone());
-            shared.peers = peers;
-            shared.pairing.passes = passes;
-            let gate = crate::routes::Gate {
-                allow: crate::guard::allowlists(7900, &[], &[]),
-                pairing_required,
-            };
-            http_router(shared, gate)
-        }
-
-        /// Every agent, by its process, its token or the Codex thread it names, is refused the
-        /// views, on the socket's upgrade and on a read of each view the daemon serves, on the
-        /// socket and over HTTP; the human is let through, and reads each with its args.
         /// A GET of each view `views` serves, with `args` after the name of each they name.
         fn gets_of(views: &crate::views::Views, args: &[(&str, String)]) -> Vec<String> {
             views
@@ -2744,6 +2650,9 @@ mod tests {
             shell
         }
 
+        /// Every agent, by its process, its token or the Codex thread it names, is refused the
+        /// views, on the socket's upgrade and on a read of each view the daemon serves; the human
+        /// is let through, and reads each with its args.
         #[test]
         fn refuses_each_view_to_every_way_an_agent_is_identified() {
             use crate::testing::stub_harness::{StubHarness, pull};
@@ -2788,32 +2697,21 @@ mod tests {
                     ],
                 ),
             ];
-            let asked =
-                |(caller, presents): &(Peer, Vec<(&str, &str)>), http_too, read: Option<&str>| {
-                    let mut headers = presents.clone();
-                    if read.is_none() {
-                        headers.extend([UPGRADE, CONNECTION]);
-                    }
-                    let router = if http_too {
-                        headers.push(HOST);
-                        let gate = crate::routes::Gate {
-                            allow: crate::guard::allowlists(7900, &[], &[]),
-                            pairing_required: false,
-                        };
-                        http_router(shared(caller), gate)
-                    } else {
-                        socket_router(shared(caller))
-                    };
-                    ask(
-                        router,
-                        "GET",
-                        read.unwrap_or("/v1/views"),
-                        &headers,
-                        None,
-                        true,
-                    )
-                    .0
-                };
+            let asked = |(caller, presents): &(Peer, Vec<(&str, &str)>), read: Option<&str>| {
+                let mut headers = presents.clone();
+                if read.is_none() {
+                    headers.extend([UPGRADE, CONNECTION]);
+                }
+                ask(
+                    socket_router(shared(caller)),
+                    "GET",
+                    read.unwrap_or("/v1/views"),
+                    &headers,
+                    None,
+                    true,
+                )
+                .0
+            };
             let asks: Vec<Option<&str>> = reads
                 .iter()
                 .map(|read| Some(read.as_str()))
@@ -2821,21 +2719,16 @@ mod tests {
                 .collect();
             let mut agents_asked = Vec::new();
             let mut human_asked = Vec::new();
-            for http_too in [false, true] {
-                for read in &asks {
-                    for caller in &agents {
-                        agents_asked.push(asked(caller, http_too, *read));
-                    }
-                    human_asked.push((*read, asked(&human, http_too, *read)));
+            for read in &asks {
+                for caller in &agents {
+                    agents_asked.push(asked(caller, *read));
                 }
+                human_asked.push((*read, asked(&human, *read)));
             }
             // A test's request can't be upgraded: past the guard, the socket's route answers 404.
-            let human_expected: Vec<_> = [false, true]
-                .into_iter()
-                .flat_map(|_| {
-                    asks.iter()
-                        .map(|read| (*read, if read.is_some() { 200 } else { 404 }))
-                })
+            let human_expected: Vec<_> = asks
+                .iter()
+                .map(|read| (*read, if read.is_some() { 200 } else { 404 }))
                 .collect();
             assert_eq!(
                 (
@@ -2857,11 +2750,8 @@ mod tests {
                 .socket_only("/notes/socket", axum::routing::post(made));
             let mut shared = Shared::new("f".repeat(64).as_str(), Stop::default(), store.clone());
             shared.peers = reading(Ok(peer(150, &[100, 10, 1], None)));
-            let gate = crate::routes::Gate {
-                allow: crate::guard::allowlists(7900, &[], &[]),
-                pairing_required: false,
-            };
-            let http = http_router_with(shared.clone(), gate, layered.both.clone());
+            let allow = crate::guard::allowlists(7900, &[], &[]);
+            let http = http_router_with(&shared, allow, layered.both.clone());
             let socket = socket_router_with(shared, layered);
             let started = format!(
                 "the caller, pid 150, was started from {}'s terminal",
@@ -2882,7 +2772,7 @@ mod tests {
                 [
                     forbidden("/v1/notes"),
                     forbidden("/v1/notes/socket"),
-                    forbidden("/v1/notes"),
+                    to_pair(),
                 ]
             );
             thread.finish();
@@ -2929,11 +2819,6 @@ mod tests {
          {
             let (_dir, store, thread) = daemon();
             let made = || async { axum::http::StatusCode::CREATED };
-            let both = || {
-                Router::new()
-                    .route("/agents/{id}/{what}", axum::routing::get(made))
-                    .route("/tasks/archive", axum::routing::get(made))
-            };
             let layered = crate::layer::Routes::default()
                 .both("/agents/{id}/{what}", axum::routing::get(made))
                 .both("/tasks/archive", axum::routing::get(made));
@@ -2944,11 +2829,6 @@ mod tests {
             let mut shared = Shared::new("f".repeat(64).as_str(), Stop::default(), store.clone())
                 .with_agent_open(open);
             shared.peers = reading(Ok(peer(150, &[100, 10, 1], None)));
-            let gate = crate::routes::Gate {
-                allow: crate::guard::allowlists(7900, &[], &[]),
-                pairing_required: false,
-            };
-            let http = http_router_with(shared.clone(), gate, both());
             let socket = socket_router_with(shared, layered);
             let other = format!("/v1/agents/{}/messages", agent('2').as_str());
             let forbidden =
@@ -2956,16 +2836,12 @@ mod tests {
             assert_eq!(
                 [
                     ask(socket.clone(), "GET", &other, &[], None, true),
-                    ask(http.clone(), "GET", &other, &[HOST], None, true),
                     ask(socket.clone(), "GET", "/v1/tasks/archive", &[], None, true),
                     ask(socket, "GET", "/v1/agents/a1/notes", &[], None, true),
-                    ask(http, "GET", "/v1/agents/a1/notes", &[HOST], None, true),
                 ],
                 [
                     forbidden(&other),
-                    forbidden(&other),
                     forbidden("/v1/tasks/archive"),
-                    (201, json!("")),
                     (201, json!("")),
                 ]
             );
@@ -2982,7 +2858,7 @@ mod tests {
                 ("GET".to_owned(), "/v1/x".to_owned()),
                 ("GET".to_owned(), "/notes/:id".to_owned()),
             ]);
-            let mut shared = Shared::new("f".repeat(64).as_str(), Stop::default(), store.clone())
+            let shared = Shared::new("f".repeat(64).as_str(), Stop::default(), store.clone())
                 .with_agent_open(open);
             let as_agent = |mut request: axum::extract::Request, next: Next| async move {
                 let caller = super::super::Caller(Some(agent('1')));
@@ -3007,25 +2883,14 @@ mod tests {
                         .route_layer(opened_only()),
                 )
                 .layer(axum::middleware::from_fn(as_agent));
-            shared.peers = reading(Ok(peer(150, &[100, 10, 1], None)));
-            let gate = crate::routes::Gate {
-                allow: crate::guard::allowlists(7900, &[], &[]),
-                pairing_required: false,
-            };
-            let http = http_router(shared, gate);
             let forbidden =
                 |path: &str| refused("forbidden", &format!("an agent can't use GET {path}"));
             assert_eq!(
                 [
                     ask(unmatched, "GET", "/v1/x", &[], None, false),
                     ask(nested, "GET", "/v1/notes/n1", &[], None, false),
-                    ask(http, "GET", "/v1/daemon/doctor", &[HOST], None, true),
                 ],
-                [
-                    forbidden("/v1/x"),
-                    forbidden("/v1/notes/n1"),
-                    (404, json!("404 Not Found")),
-                ]
+                [forbidden("/v1/x"), forbidden("/v1/notes/n1"),]
             );
             thread.finish();
         }
@@ -3070,10 +2935,6 @@ mod tests {
                 }
                 shared
             };
-            let gate = || crate::routes::Gate {
-                allow: crate::guard::allowlists(7900, &[], &[]),
-                pairing_required: false,
-            };
             let agent_peer = || Some(reading(Ok(peer(150, &[100, 10, 1], None))));
             let started = format!(
                 "the caller, pid 150, was started from {}'s terminal",
@@ -3083,23 +2944,20 @@ mod tests {
                 "forbidden",
                 &format!("an agent can't read the human's key bindings: {started}"),
             );
-            let answers = |peers: fn() -> Option<Peers>, path: &str| {
-                [
-                    ask(socket_router(shared(peers())), "GET", path, &[], None, true),
-                    ask(
-                        http_router(shared(peers()), gate()),
-                        "GET",
-                        path,
-                        &[HOST],
-                        None,
-                        true,
-                    ),
-                ]
+            let on_the_socket = |peers| {
+                let router = socket_router(shared(peers));
+                ask(router, "GET", "/v1/keys", &[], None, true)
             };
-            assert_eq!(answers(agent_peer, "/v1/keys"), [refusal.clone(), refusal]);
-            // Control: the human, on the same routers, is given the text.
-            let human = || Some(reading(Ok(peer(150, &[1], None))));
-            for (status, body) in answers(human, "/v1/keys") {
+            let http = |shared| http_router(&shared, crate::guard::allowlists(7900, &[], &[]));
+            let over_http = |router| ask(router, "GET", "/v1/keys", &[HOST], None, true);
+            assert_eq!(
+                [on_the_socket(agent_peer()), over_http(http(shared(None)))],
+                [refusal, to_pair()]
+            );
+            // Control: the human, on the socket and from a paired browser, is given the text.
+            let human = Some(reading(Ok(peer(150, &[1], None))));
+            let browser = crate::testing::let_in(shared(None), http);
+            for (status, body) in [on_the_socket(human), over_http(browser)] {
                 assert_eq!(status, 200, "{body}");
                 assert_eq!(
                     body["terminal"],
@@ -3107,17 +2965,6 @@ mod tests {
                 );
             }
             thread.finish();
-        }
-
-        /// Passes of which one is `phone`'s, and the `Authorization` header that shows it.
-        fn a_pass_of(phone: &bazhen_protocol::ids::DeviceId) -> (Passes, String) {
-            let passes = Passes::default();
-            let held = crate::passes::Held {
-                device: phone.clone(),
-                origin: Some(ORIGIN.1.to_owned()),
-            };
-            let pass = passes.give(held, 0).unwrap();
-            (passes, format!("Bearer {pass}"))
         }
 
         /// An agent runs as the same person, so it reaches the socket as the desktop app does.
@@ -3182,22 +3029,17 @@ mod tests {
         }
 
         #[test]
-        fn lets_an_agent_read_what_changed_where_any_agent_works_on_both_listeners() {
+        fn lets_an_agent_read_what_changed_where_any_agent_works() {
             let (_dir, store, thread) = daemon();
-            let agent_peer = || reading(Ok(peer(150, &[100, 10, 1], None)));
+            let agent = reading(Ok(peer(150, &[100, 10, 1], None)));
             let path = "/v1/agents/agent_none/changes";
-            let socket = router(&store, Some(agent_peer()));
-            let http = http(&store, agent_peer(), false);
-            let answers = [
-                ask(socket, "GET", path, &[], None, true).0,
-                ask(http, "GET", path, &[HOST], None, true).0,
-            ];
-            assert!(!answers.contains(&403), "{answers:?}");
+            let answer = ask(router(&store, Some(agent)), "GET", path, &[], None, true);
+            assert_ne!(answer.0, 403, "{answer:?}");
             thread.finish();
         }
 
         #[test]
-        fn lets_an_agent_read_the_launchers_models_and_past_conversations_on_both_listeners() {
+        fn lets_an_agent_read_the_launchers_models_and_past_conversations() {
             let (_dir, store, thread) = daemon();
             let agent_peer = || reading(Ok(peer(150, &[100, 10, 1], None)));
             let paths = [
@@ -3207,13 +3049,9 @@ mod tests {
             ];
             let refused: Vec<_> = paths
                 .into_iter()
-                .flat_map(|path| {
+                .map(|path| {
                     let socket = router(&store, Some(agent_peer()));
-                    let http = http(&store, agent_peer(), false);
-                    [
-                        ask(socket, "GET", path, &[], None, true),
-                        ask(http, "GET", path, &[HOST], None, true),
-                    ]
+                    ask(socket, "GET", path, &[], None, true)
                 })
                 .filter(|(status, _)| *status == 403)
                 .collect();
@@ -3222,85 +3060,41 @@ mod tests {
         }
 
         #[test]
-        fn lets_an_agent_turn_the_approver_off_but_never_on_though_it_holds_a_device_s_pass() {
+        fn lets_an_agent_turn_the_approver_off_but_never_on() {
             let (_dir, store, thread) = daemon();
             let device = bazhen_store::NewDevice {
                 name: "Phone".to_owned(),
                 public_key: crate::testing::a_key(),
-                origin: ORIGIN.1.to_owned(),
-                here: true,
+                origin: "http://localhost:7900".to_owned(),
             };
-            let paired = store.run(move |store| {
+            let turned_on = store.run(move |store| {
                 let phone = store.pair_device(&device).unwrap().device_id;
                 store.switch_approver(Some(&phone)).unwrap();
-                phone
             });
-            let runtime = crate::testing::try_runtime().unwrap();
-            let (passes, pass) = a_pass_of(&runtime.block_on(paired).unwrap());
+            runtime().block_on(turned_on).unwrap();
             let on = || {
                 let reader = store.reader().unwrap();
                 reader.reads().approver_on().unwrap()
             };
             let switch = |to: bool| {
                 let agent = reading(Ok(peer(150, &[100, 10, 1], None)));
-                let headers = [HOST, ORIGIN, ("authorization", pass.as_str())];
                 let body = Some(json!({ "on": to }));
-                let router = http_with(&store, agent, true, passes.clone());
-                ask(router, "POST", "/v1/approver", &headers, body, true)
+                let router = router(&store, Some(agent));
+                ask(router, "POST", "/v1/approver", &[], body, true)
             };
-            assert_eq!((switch(false), on()), ((200, json!({})), false));
             let refusal = refused("forbidden", "an agent can't turn on the automatic approver");
+            assert_eq!((switch(true), on()), (refusal.clone(), true));
+            assert_eq!((switch(false), on()), ((200, json!({})), false));
             assert_eq!((switch(true), on()), (refusal, false));
             thread.finish();
         }
 
         #[test]
-        fn an_agent_neither_lists_nor_removes_devices_though_it_holds_a_device_s_pass() {
-            let (_dir, store, thread) = daemon();
-            let device = bazhen_store::NewDevice {
-                name: "Phone".to_owned(),
-                public_key: crate::testing::a_key(),
-                origin: ORIGIN.1.to_owned(),
-                here: true,
-            };
-            let runtime = crate::testing::try_runtime().unwrap();
-            let paired = runtime.block_on(store.run(move |store| store.pair_device(&device)));
-            let phone = paired.unwrap().unwrap().device_id;
-            let (passes, pass) = a_pass_of(&phone);
-            let revoke = format!("/v1/devices/{}/revoke", phone.as_str());
-            let asks = |method, path: &str| {
-                let agent = reading(Ok(peer(150, &[100, 10, 1], None)));
-                let headers = [HOST, ORIGIN, ("authorization", pass.as_str())];
-                ask(
-                    http_with(&store, agent, true, passes.clone()),
-                    method,
-                    path,
-                    &headers,
-                    None,
-                    true,
-                )
-            };
-            let started = format!(
-                "the caller, pid 150, was started from {}'s terminal",
-                agent('1').as_str()
-            );
-            let refusal = |what| refused("forbidden", &format!("an agent can't {what}: {started}"));
-            assert_eq!(
-                [asks("GET", "/v1/devices"), asks("POST", &revoke)],
-                [refusal("list paired devices"), refusal("revoke a device")]
-            );
-            let left = store.reader().unwrap().reads().devices().unwrap();
-            assert_eq!(left.len(), 1);
-            thread.finish();
-        }
-
-        #[test]
-        fn refuses_an_agent_over_http_what_the_socket_refuses_it_naming_how_it_is_the_agent() {
+        fn refuses_an_agent_each_of_the_humans_routes_naming_how_it_is_the_agent() {
             let (_dir, store, thread) = daemon();
             let ask_as = |peer: Peer, method, path: &str, headers: &[(&str, &str)]| {
-                let headers = [&[HOST], headers].concat();
-                let router = http(&store, reading(Ok(peer)), false);
-                ask(router, method, path, &headers, None, true)
+                let router = router(&store, Some(reading(Ok(peer))));
+                ask(router, method, path, headers, None, true)
             };
             let as_agent = |method, path: &str, headers: &[(&str, &str)]| {
                 ask_as(peer(150, &[100, 10, 1], None), method, path, headers)
@@ -3359,19 +3153,9 @@ mod tests {
                     (200, json!({ "agentId": one.as_str() })),
                 ]
             );
-            // A process under no terminal is the human, and an agent's token names its agent, as
-            // on the socket.
+            // A process under no terminal is the human, and an agent's token names its agent.
             let outside = |headers: &[(&str, &str)]| {
-                let peers = reading(Ok(peer(5000, &[1], None)));
-                let headers = [&[HOST], headers].concat();
-                ask(
-                    http(&store, peers, false),
-                    "GET",
-                    "/v1/caller",
-                    &headers,
-                    None,
-                    true,
-                )
+                ask_as(peer(5000, &[1], None), "GET", "/v1/caller", headers)
             };
             assert_eq!(
                 [outside(&[]), outside(&[("bazhen-agent-token", TOKEN)])],
@@ -3383,149 +3167,40 @@ mod tests {
             thread.finish();
         }
 
-        /// Where no table lists the connection, as on macOS, a caller is read by the processes
-        /// holding the socket from its address to the daemon's, beside the daemon's own end of
-        /// it, which reads the other way: an agent's is refused what the socket refuses it, and
-        /// the human's is let through, a socket of another pair making no difference.
+        /// Nothing on the web port looks at processes: not to refuse a caller, nor to let one in.
         #[test]
-        fn reads_an_http_caller_by_its_pair_where_no_table_lists_it_and_refuses_an_agent() {
-            use bazhen_peer::tcp::{Open, TcpSocket};
-            let (_dir, store, thread) = daemon();
-            let at = |port| std::net::SocketAddr::from(([127, 0, 0, 1], port));
-            let tcp = |id, local, remote| {
-                Open::Tcp(TcpSocket {
-                    id,
-                    local: at(local),
-                    remote: at(remote),
-                    state: 4,
-                })
-            };
-            let ask_held_by = |caller: i32, other: i32, method, path: &str| {
-                let peers = crate::peer::by_pair(vec![
-                    (1, Some(vec![tcp(60, 7900, 40000), tcp(61, 7900, 40001)])),
-                    (caller, Some(vec![tcp(40, 40000, 7900)])),
-                    (other, Some(vec![tcp(41, 40001, 7900)])),
-                ]);
-                let socket = PeerSocket::tcp(Ok(at(40000)), Ok(at(7900)), Ok(Some(60)));
-                let (status, body) = ask_on(
-                    http(&store, peers, false),
-                    method,
-                    path,
-                    &[HOST],
-                    None,
-                    Some(socket),
-                );
-                (status, body["agentId"].clone(), body["error"].clone())
-            };
-            let one = agent('1');
-            assert_eq!(
-                [
-                    ask_held_by(900, 5000, "GET", "/v1/caller"),
-                    ask_held_by(900, 5000, "POST", "/v1/shells"),
-                    ask_held_by(5000, 900, "GET", "/v1/caller"),
-                ],
-                [
-                    (200, json!(one.as_str()), Value::Null),
-                    (403, Value::Null, json!("forbidden")),
-                    (200, Value::Null, Value::Null),
-                ]
-            );
-            thread.finish();
-        }
-
-        #[test]
-        fn refuses_an_http_caller_it_cant_identify_and_tells_one_that_raced_to_try_again() {
-            let (_dir, store, thread) = daemon();
-            let unread = "the caller's process can't be read for sure: \
-                          the caller's ancestors go past 256 processes";
-            let late_reason = "Bazhen is too busy to answer right now; try again in a moment";
-            let raced_reason = "Bazhen couldn't tell whether you or one of your agents is asking; \
-                                try again in a moment";
-            let raced = || Peers::with(READ, |_, _| Err(Refused::HolderChanged));
-            let at = |port| Ok(std::net::SocketAddr::from(([127, 0, 0, 1], port)));
-            let unpinned = PeerSocket::tcp(at(40000), at(7900), Ok(None));
-            let ask_on = |peers, path, headers: &[(&str, &str)], socket| {
-                let headers = [&[HOST], headers].concat();
-                ask_on(
-                    http(&store, peers, false),
-                    "GET",
-                    path,
-                    &headers,
-                    None,
-                    socket,
-                )
-            };
-            let unix = || {
-                let (ours, _theirs) = UnixStream::pair().unwrap();
-                Some(PeerSocket::accepted_now(ours.as_fd()))
-            };
-            assert_eq!(
-                [
-                    ask_on(reading(Err("endless")), "/v1/health", &[], unix()),
-                    ask_on(Peers::default(), "/v1/health", &[], None),
-                    ask_on(Peers::default(), "/v1/events", &[UPGRADE, CONNECTION], None),
-                    ask_on(
-                        crate::peer::by_pair(vec![]),
-                        "/v1/caller",
-                        &[],
-                        Some(unpinned)
-                    ),
-                    ask_on(raced(), "/v1/caller", &[], unix()),
-                    ask(
-                        late(|peers| http(&store, peers, false)),
-                        "GET",
-                        "/v1/state",
-                        &[HOST],
-                        None,
-                        true
-                    ),
-                ],
-                [
-                    refused("forbidden", unread),
-                    refused("forbidden", "the caller's connection can't be read"),
-                    refused("forbidden", "the caller's connection can't be read"),
-                    refused(
-                        "forbidden",
-                        "the caller's process can't be read for sure: a process on the caller's \
-                         line can't be read: the daemon's end of the connection wasn't read as \
-                         it was accepted"
-                    ),
-                    refused("unavailable", raced_reason),
-                    refused("unavailable", late_reason),
-                ]
-            );
-            thread.finish();
-        }
-
-        /// A wrong host, an origin the daemon doesn't admit and a browser yet to pair are each
-        /// answered before the caller's process is looked for.
-        #[test]
-        fn answers_over_http_what_the_host_origin_and_pairing_refuse_before_reading_the_caller() {
+        fn never_looks_at_the_process_of_a_caller_on_the_web_port() {
             let (_dir, store, thread) = daemon();
             let reads = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-            let counted = || {
+            let shared = || {
                 let reads = Arc::clone(&reads);
-                Peers::with(READ, move |_, _| {
+                let mut shared =
+                    Shared::new("f".repeat(64).as_str(), Stop::default(), store.clone());
+                shared.peers = Peers::with(READ, move |_, _| {
                     reads.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-                    Ok(peer(5000, &[1], None))
-                })
+                    Ok(peer(150, &[100, 10, 1], None))
+                });
+                shared
             };
-            let ask = |pairing_required, method, headers: &[(&str, &str)]| {
-                let router = http(&store, counted(), pairing_required);
-                ask(router, method, "/v1/tasks", headers, None, true).0
+            let http = |shared| http_router(&shared, crate::guard::allowlists(7900, &[], &[]));
+            let ask = |router, method, headers: &[(&str, &str)]| {
+                ask(router, method, "/v1/health", headers, None, true).0
             };
+            let stranger = |method, headers: &[_]| ask(http(shared()), method, headers);
             let evil = [HOST, ("origin", "https://evil.example")];
             assert_eq!(
                 [
-                    ask(false, "GET", &[("host", "evil.example")]),
-                    ask(false, "POST", &evil),
-                    ask(true, "GET", &[HOST]),
-                    ask(true, "GET", &[HOST, UPGRADE, CONNECTION]),
+                    stranger("GET", &[("host", "evil.example")]),
+                    stranger("POST", &evil),
+                    stranger("GET", &[HOST]),
+                    stranger("GET", &[HOST, UPGRADE, CONNECTION]),
+                    ask(crate::testing::let_in(shared(), http), "GET", &[HOST]),
                 ],
-                [421, 403, 401, 401]
+                [421, 403, 401, 401, 200]
             );
             assert_eq!(reads.load(std::sync::atomic::Ordering::SeqCst), 0);
-            assert_eq!(ask(false, "GET", &[HOST, UPGRADE, CONNECTION]), 404);
+            // Control: on the socket the same caller is read.
+            assert_eq!(ask(socket_router(shared()), "GET", &[]), 200);
             assert_eq!(reads.load(std::sync::atomic::Ordering::SeqCst), 1);
             thread.finish();
         }

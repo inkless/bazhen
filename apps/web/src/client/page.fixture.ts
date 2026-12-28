@@ -25,7 +25,6 @@ export function fakePage(health: () => Response = () => healthOf(PAGE)) {
   const page = {
     visible: true,
     random: 0,
-    showsPass: false,
     /** Whether a socket waits for a pass before it begins, which the test then says. */
     waitsForPass: false,
     /** Whether the daemon answers each ping, as one that is reached does. */
@@ -59,7 +58,6 @@ export function fakePage(health: () => Response = () => healthOf(PAGE)) {
         },
       };
     },
-    showsPass: () => page.showsPass,
     unpairedAs: () => "new",
     now: () => clock,
     random: () => page.random,

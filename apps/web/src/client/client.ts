@@ -51,8 +51,6 @@ export interface ClientEnv extends Company {
   fetch(path: string, init?: RequestInit): Promise<Response>;
   /** Opens a WebSocket to `path` on the daemon, telling `events` what happens to it. */
   socket(path: string, events: SocketEvents): Socket;
-  /** Whether what is asked shows the daemon a pass, as a link can't. */
-  showsPass(): boolean;
   /** Why the daemon refuses this browser, once it does. */
   unpairedAs(): Unpaired;
   now(): number;
@@ -110,11 +108,8 @@ export interface Client {
    * the same action passes the same key, so an action that landed doesn't run twice.
    */
   act<T>(path: string, body: object, key: string, schema: Schema<T>): Promise<T>;
-  /**
-   * What a link to the file at `address` needs to open: a ticket where this page shows a pass, or
-   * where `elsewhere` says another browser opens it, good for a minute; null where it needs none.
-   */
-  ticket(address: string, elsewhere: boolean): Promise<string | null>;
+  /** A ticket, good for a minute, that a link to the file at `address` opens it with. */
+  ticket(address: string): Promise<string>;
   /**
    * Pairs this browser with a code, which works once, so it takes no key; rejects with a
    * ProblemError. Once paired it starts a fresh socket at once, as the daemon refused the old one.
@@ -493,8 +488,7 @@ export function createClient(env: ClientEnv): Client {
     get,
     file: (path, most, options) => reading(path, (res) => readFile(res, most), options),
     act,
-    async ticket(address, elsewhere) {
-      if (!elsewhere && !env.showsPass()) return null;
+    async ticket(address) {
       const path = `/v1/files/${address}`;
       const { ticket } = await request(path, { method: "POST" }, bodyOf(FileTicketResponse));
       return ticket;

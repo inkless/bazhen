@@ -362,9 +362,9 @@ and a port taken refuses the start)_: a first start keeps 7900 unless something 
 one, keeps it, and says what held 7900, never a new one per start, since the address keys the
 page's storage, pairing and links. The app never guesses the port; it asks over the socket.
 
-**Who the app is to the daemon.** The daemon names a loopback caller by the process holding its
-socket, so the app launched normally is the human. Launched from inside an agent's terminal it
-would be that agent, which can open no stream.
+**Who the app is to the daemon.** The app gets its pass over the daemon's socket, where the caller is
+named by its process, so the app launched normally is the human. Launched from inside an agent's
+terminal it would be that agent, which gets no pass, and so can open no stream.
 
 **Processes and baseline.** Main (windows, the Mac's menu, tray, notifications, deep links,
 proving and starting the daemon), one sandboxed renderer per window, a preload bridge of about

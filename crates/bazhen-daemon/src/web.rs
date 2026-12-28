@@ -43,7 +43,7 @@ const HEADERS: [(&str, &str); 3] = [
 /// `target/<profile>` this binary runs from, served only while no one but `uid` can change it.
 ///
 /// Whoever else could write what the page serves would run their script on the daemon's own
-/// origin, where loopback may need no pairing to drive the API. So `dist` and all it holds must be
+/// origin, with the key of each browser that opens it. So `dist` and all it holds must be
 /// `uid`'s and writable by no one else: the build leaves it so. Every directory from `dist` up to
 /// the checkout must be `uid`'s, and writable by no one outside its group. That trusts the group
 /// no further than the checkout already does: a member who can rename `apps/` aside and plant
@@ -389,7 +389,7 @@ mod tests {
 
     use super::*;
     use crate::guard;
-    use crate::routes::{Gate, Shared, Stop, http_router};
+    use crate::routes::{Shared, Stop, http_router};
     use crate::testing::TempDir;
 
     const HOST: &str = "127.0.0.1:7900";
@@ -453,20 +453,30 @@ mod tests {
         )
     }
 
-    /// The daemon's loopback HTTP routes over the bundle at `root`, with no browser paired.
-    fn daemon(root: &Path, pairing_required: bool) -> Router {
-        serving(at(root), pairing_required)
+    /// The daemon's loopback HTTP routes over the bundle at `root`, as a browser yet to pair asks
+    /// them.
+    fn daemon(root: &Path) -> Router {
+        serving(at(root))
     }
 
-    fn serving(bundle: Bundle, pairing_required: bool) -> Router {
-        let gate = Gate {
-            allow: guard::allowlists(7900, &[], &[]),
-            pairing_required,
-        };
+    fn serving(bundle: Bundle) -> Router {
+        routed(bundle, |shared| http(&shared))
+    }
+
+    /// The same, as a browser that is let in asks them.
+    fn let_in(root: &Path) -> Router {
+        routed(at(root), |shared| {
+            crate::testing::let_in(shared, |shared| http(&shared))
+        })
+    }
+
+    fn http(shared: &Shared) -> Router {
+        http_router(shared, guard::allowlists(7900, &[], &[]))
+    }
+
+    fn routed(bundle: Bundle, router: impl FnOnce(Shared) -> Router) -> Router {
         crate::testing::on_an_empty_store(|writer| {
-            let shared =
-                Shared::new("f".repeat(64).as_str(), Stop::default(), writer).with_web(bundle);
-            crate::testing::connected(http_router(shared, gate))
+            router(Shared::new("f".repeat(64).as_str(), Stop::default(), writer).with_web(bundle))
         })
     }
 
@@ -549,11 +559,11 @@ mod tests {
         let root = bundle(&dir);
         let (one, two) = ("1".repeat(64), "2".repeat(64));
         name(&root, &one);
-        let router = daemon(&root, false);
+        let router = let_in(&root);
         let mut heard = vec![said(&router)];
         name(&root, &two);
         heard.push(said(&router));
-        heard.push(said(&daemon(&root, false)));
+        heard.push(said(&let_in(&root)));
         name(&root, &one);
         heard.push(said(&router));
         assert_eq!(
@@ -567,11 +577,11 @@ mod tests {
     fn says_no_build_in_health_where_it_serves_none_or_the_build_names_none() {
         let dir = TempDir::new("web");
         let root = bundle(&dir);
-        let unnamed = said(&daemon(&root, false));
+        let unnamed = said(&let_in(&root));
         name(&root, "not a hash");
-        let misnamed = said(&daemon(&root, false));
+        let misnamed = said(&let_in(&root));
         name(&root, &"1".repeat(64));
-        let router = daemon(&root, false);
+        let router = let_in(&root);
         let served = said(&router).is_some();
         // Another user could change it, so its page isn't served.
         chmod(&root, 0o777);
@@ -586,7 +596,7 @@ mod tests {
     #[test]
     fn serves_the_app_to_a_browser_that_hasnt_paired_and_still_asks_it_to_pair_for_the_api() {
         let dir = TempDir::new("web");
-        let router = daemon(&bundle(&dir), true);
+        let router = daemon(&bundle(&dir));
         let forwarded = [("x-forwarded-for", "192.168.1.30, 127.0.0.1")];
         let page = ask(&router, "GET", "/", &forwarded);
         let api = ask(&router, "GET", "/v1/health", &forwarded);
@@ -599,7 +609,7 @@ mod tests {
     #[test]
     fn loads_the_app_on_a_path_that_names_no_file_so_a_reload_on_any_view_works() {
         let dir = TempDir::new("web");
-        let router = daemon(&bundle(&dir), true);
+        let router = daemon(&bundle(&dir));
         assert_eq!(
             asking(&router, "GET", "/agents/agent_1", &[], &["content-type"]),
             Answer {
@@ -613,7 +623,7 @@ mod tests {
     #[test]
     fn loads_the_app_on_a_path_with_dots_so_a_notebook_file_s_path_reaches_it() {
         let dir = TempDir::new("web");
-        let router = daemon(&bundle(&dir), true);
+        let router = daemon(&bundle(&dir));
         let read = [
             "content-type",
             "cache-control",
@@ -642,7 +652,7 @@ mod tests {
     #[test]
     fn answers_a_head_on_a_deep_path_with_the_pages_headers_and_no_body() {
         let dir = TempDir::new("web");
-        let router = daemon(&bundle(&dir), true);
+        let router = daemon(&bundle(&dir));
         let read = ["content-type", "cache-control", "content-security-policy"];
         assert_eq!(
             asking(&router, "HEAD", "/notebook/notes/plan.md", &[], &read),
@@ -663,7 +673,7 @@ mod tests {
     #[test]
     fn never_loads_the_app_under_files_or_assets_but_does_on_a_name_that_only_starts_so() {
         let dir = TempDir::new("web");
-        let router = daemon(&bundle(&dir), true);
+        let router = daemon(&bundle(&dir));
         let refused = [
             "/files",
             "/files/",
@@ -690,7 +700,7 @@ mod tests {
     #[test]
     fn answers_a_files_path_with_a_plain_404_while_the_app_isnt_built() {
         let empty = TempDir::new("web-unbuilt");
-        let router = daemon(&unbuilt(&empty), true);
+        let router = daemon(&unbuilt(&empty));
         let answers = ["/files/grant/plan.md", "/notebook/plan.md"].map(|path| {
             let answer = ask(&router, "GET", path, &[]);
             (answer.status, answer.body == NOT_BUILT)
@@ -703,7 +713,7 @@ mod tests {
     #[test]
     fn loads_the_app_on_any_other_spelling_of_a_reserved_name() {
         let dir = TempDir::new("web");
-        let router = daemon(&bundle(&dir), false);
+        let router = daemon(&bundle(&dir));
         let spellings = [
             "/V1/health",
             "/%76%31/health",
@@ -741,7 +751,7 @@ mod tests {
     #[test]
     fn serves_a_file_at_the_bundles_root_as_itself() {
         let dir = TempDir::new("web");
-        let router = daemon(&bundle(&dir), true);
+        let router = daemon(&bundle(&dir));
         assert_eq!(
             asking(
                 &router,
@@ -764,7 +774,7 @@ mod tests {
     #[test]
     fn caches_hashed_assets_for_good_and_the_apps_page_not_at_all() {
         let dir = TempDir::new("web");
-        let router = daemon(&bundle(&dir), true);
+        let router = daemon(&bundle(&dir));
         let read = ["cache-control", "content-type"];
         let asset = asking(&router, "GET", "/assets/index-abc123.js", &[], &read);
         let page = asking(&router, "GET", "/", &[], &read);
@@ -787,7 +797,7 @@ mod tests {
     #[test]
     fn answers_a_missing_file_404_rather_than_serving_the_apps_page_in_its_place() {
         let dir = TempDir::new("web");
-        let router = daemon(&bundle(&dir), true);
+        let router = daemon(&bundle(&dir));
         let statuses = [
             "/assets/index-gone.js",
             "/assets/gone/index.html",
@@ -800,7 +810,7 @@ mod tests {
     #[test]
     fn forbids_framing_and_type_sniffing_on_what_it_serves_built_or_not() {
         let (dir, empty) = (TempDir::new("web"), TempDir::new("web-unbuilt"));
-        let (router, unbuilt) = (daemon(&bundle(&dir), true), daemon(&unbuilt(&empty), true));
+        let (router, unbuilt) = (daemon(&bundle(&dir)), daemon(&unbuilt(&empty)));
         let read = [
             "content-security-policy",
             "x-content-type-options",
@@ -822,7 +832,7 @@ mod tests {
     #[test]
     fn serves_no_dotfile_and_nothing_a_symlink_leads_out_of_the_bundle_to() {
         let dir = TempDir::new("web");
-        let router = daemon(&bundle(&dir), true);
+        let router = daemon(&bundle(&dir));
         let answers = ["/.env", "/linked.txt"].map(|path| ask(&router, "GET", path, &[]));
         assert_eq!(answers.map(|a| a.body), [INDEX; 2].map(str::to_owned));
     }
@@ -863,7 +873,7 @@ mod tests {
         let dir = TempDir::new("web");
         let root = bundle(&dir);
         std::os::unix::fs::symlink(dir.path(), root.join("out")).unwrap();
-        let router = daemon(&root, true);
+        let router = daemon(&root);
         let paths = [
             "/../secret.txt",
             "/assets/../../secret.txt",
@@ -957,7 +967,7 @@ mod tests {
     fn puts_every_spelling_of_an_api_path_behind_pairing_or_reaches_no_api_route() {
         let dir = TempDir::new("web");
         let root = bundle(&dir);
-        let router = daemon(&root, true);
+        let router = daemon(&root);
         let spellings = [
             "/v1",
             "/v1/health",
@@ -971,9 +981,9 @@ mod tests {
         let answered =
             spellings.map(|path| ask(&router, "GET", path, &[]).body.contains("protocolId"));
         assert_eq!(answered, [false; 8]);
-        // Where pairing isn't asked, the API does answer: it is the gate that held it back.
+        // A browser let in is answered: it is the gate that held the API back.
         assert!(
-            ask(&daemon(&root, false), "GET", "/v1/health", &[])
+            ask(&let_in(&root), "GET", "/v1/health", &[])
                 .body
                 .contains("protocolId")
         );
@@ -982,7 +992,7 @@ mod tests {
     #[test]
     fn keeps_an_unknown_api_path_an_api_404_never_the_apps_page() {
         let dir = TempDir::new("web");
-        let router = daemon(&bundle(&dir), false);
+        let router = let_in(&bundle(&dir));
         let answer = ask(&router, "GET", "/v1/nothing", &[]);
         assert_eq!((answer.status, answer.body.contains(INDEX)), (404, false));
     }
@@ -990,7 +1000,7 @@ mod tests {
     #[test]
     fn answers_only_get_and_head_off_the_api() {
         let dir = TempDir::new("web");
-        let router = daemon(&bundle(&dir), true);
+        let router = daemon(&bundle(&dir));
         let origin = [("origin", "http://127.0.0.1:7900")];
         let statuses = ["HEAD", "POST", "PUT", "DELETE"]
             .map(|method| ask(&router, method, "/", &origin).status);
@@ -1000,7 +1010,7 @@ mod tests {
     #[test]
     fn refuses_the_page_to_a_host_it_doesnt_admit_as_it_refuses_the_api() {
         let dir = TempDir::new("web");
-        let router = daemon(&bundle(&dir), true);
+        let router = daemon(&bundle(&dir));
         let answer = ask(&router, "GET", "/", &[("host", "evil.example:7900")]);
         assert_eq!((answer.status, answer.body.contains(INDEX)), (421, false));
     }
@@ -1029,7 +1039,7 @@ mod tests {
     #[test]
     fn says_to_build_the_app_when_there_is_no_bundle_and_serves_the_api_regardless() {
         let empty = TempDir::new("web-unbuilt");
-        let router = daemon(&unbuilt(&empty), true);
+        let router = daemon(&unbuilt(&empty));
         let page = ask(&router, "GET", "/", &[]);
         let pairing = ask(&router, "POST", "/v1/pairing", &[]);
         assert_eq!(
@@ -1071,7 +1081,7 @@ mod tests {
 
     /// What the page, doctor and the start-up line make of `bundle`.
     fn seen(bundle: &Bundle) -> (Answer, (Nullable<String>, Option<String>)) {
-        let page = ask(&serving(bundle.clone(), true), "GET", "/", &[]);
+        let page = ask(&serving(bundle.clone()), "GET", "/", &[]);
         (page, app(bundle, &bundle.state()))
     }
 

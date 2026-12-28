@@ -306,45 +306,43 @@ fn leaves_its_holder_no_connection_of_a_view_after_views_come_go_and_fall_behind
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn refuses_a_view_from_another_host_or_origin_and_one_unpaired_where_pairing_is_always_required() {
+fn refuses_a_view_from_another_host_or_origin_and_one_from_an_unpaired_browser() {
     bazhen_test_signal::require_sandbox().unwrap();
-    for (env, unpaired) in [
-        (&[][..], None),
-        (&[("BAZHEN_PAIRING", "always")][..], Some(401)),
-    ] {
-        let daemon = Daemon::start_with(env).unwrap();
-        let terminal = daemon
-            .shell_program(&["sh", "-c", "echo on-the-socket; exec sleep 600"])
-            .unwrap();
-        let socket = daemon.socket_view(&terminal, Interactive).unwrap();
-        socket
-            .wait_for("the program's output", |seen| {
-                seen.attached() && seen.text().contains("on-the-socket")
-            })
-            .unwrap();
-        let url = daemon.url();
-        let refused = |opening| {
-            daemon
-                .view_with(&terminal, Interactive, opening)
-                .unwrap()
-                .err()
-                .map(|Refused(status)| status)
-        };
-        assert_eq!(
-            [
-                refused(Opening {
-                    host: Some("evil.example"),
-                    origin: Some(&url),
-                    ..Opening::default()
-                }),
-                refused(Opening {
-                    origin: Some("http://evil.example"),
-                    ..Opening::default()
-                }),
-                refused(Opening::default()),
-            ],
-            [Some(421), Some(403), unpaired],
-            "{env:?}"
-        );
-    }
+    let daemon = Daemon::start().unwrap();
+    let terminal = daemon
+        .shell_program(&["sh", "-c", "echo on-the-socket; exec sleep 600"])
+        .unwrap();
+    let socket = daemon.socket_view(&terminal, Interactive).unwrap();
+    socket
+        .wait_for("the program's output", |seen| {
+            seen.attached() && seen.text().contains("on-the-socket")
+        })
+        .unwrap();
+    let url = daemon.url();
+    let refused = |opening| {
+        daemon
+            .view_with(&terminal, Interactive, opening)
+            .unwrap()
+            .err()
+            .map(|Refused(status)| status)
+    };
+    assert_eq!(
+        [
+            refused(Opening {
+                host: Some("evil.example"),
+                origin: Some(&url),
+                ..Opening::default()
+            }),
+            refused(Opening {
+                origin: Some("http://evil.example"),
+                ..Opening::default()
+            }),
+            refused(Opening {
+                pass: Some(""),
+                ..Opening::default()
+            }),
+            refused(Opening::default()),
+        ],
+        [Some(421), Some(403), Some(401), None]
+    );
 }

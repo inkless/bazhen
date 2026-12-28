@@ -15,11 +15,11 @@ afterEach(() => {
 });
 
 /** The links drawn to a file, with what was asked for them and how to draw one to another file. */
-async function linked(elsewhere: boolean) {
+async function linked() {
   const fake = fakeSubjects();
-  const links: string[] = [];
+  const links: (string | null)[] = [];
   function Link({ address }: { address: string }) {
-    links.push(useFileLink(address, elsewhere));
+    links.push(useFileLink(address));
     return null;
   }
   const root = createRoot(document.createElement("div"));
@@ -34,7 +34,7 @@ async function linked(elsewhere: boolean) {
 }
 
 it("carries a ticket for another browser, asked again while the link is shown", async () => {
-  const { links, tickets, leave } = await linked(true);
+  const { links, tickets, leave } = await linked();
   expect(links.at(-1)).toBe("/v1/files/a.html?ticket=a-ticket");
   await act(() => vi.advanceTimersByTimeAsync(TICKET_AGAIN_MS));
   expect(tickets()).toBe(2);
@@ -44,14 +44,14 @@ it("carries a ticket for another browser, asked again while the link is shown", 
 });
 
 it("never shows one file's ticket on another's link", async () => {
-  const { links, draw } = await linked(true);
+  const { links, draw } = await linked();
   const before = links.length;
   await draw("b.html");
-  expect(links[before]).toBe("/v1/files/b.html");
+  expect(links[before]).toBeNull();
   expect(links.at(-1)).toBe("/v1/files/b.html?ticket=a-ticket");
 });
 
-it("is the plain address where this page shows no pass", async () => {
-  const { links } = await linked(false);
-  expect(new Set(links)).toEqual(new Set(["/v1/files/a.html"]));
+it("is no link until its ticket is there", async () => {
+  const { links } = await linked();
+  expect([...new Set(links)]).toEqual([null, "/v1/files/a.html?ticket=a-ticket"]);
 });

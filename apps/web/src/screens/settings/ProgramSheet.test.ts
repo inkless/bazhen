@@ -56,23 +56,20 @@ const alerts = () => [...document.querySelectorAll("[role=alert]")].map((el) => 
 type Answers = Readonly<Record<string, () => unknown>>;
 
 /** The sheet open over a daemon that answers as `answers` say, by the last word of the path. */
-async function open(answers: Answers = {}, mayAct = true) {
+async function open(answers: Answers = {}) {
   const all: Answers = { offer: () => programOffer(), ...answers };
   const fake = fakeSubjects((path) => all[path.split("/").at(-1) ?? ""]?.());
   const onOpenChange = vi.fn<(isOpen: boolean) => void>();
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   roots.push(root);
-  const draw = (allowed: boolean) => {
-    const props = { name: "notify", mayAct: allowed, isOpen: true, onOpenChange };
-    act(() => root.render(createElement(fake.Provide, null, createElement(ProgramSheet, props))));
-  };
-  draw(mayAct);
+  const props = { name: "notify", isOpen: true, onOpenChange };
+  act(() => root.render(createElement(fake.Provide, null, createElement(ProgramSheet, props))));
   await settle();
   const confirmed = () =>
     fake.sent.flatMap((sent) =>
       sent.type === "act" && sent.path.endsWith("/confirm") ? [sent.body] : [],
     );
-  return { draw, confirmed, onOpenChange };
+  return { confirmed, onOpenChange };
 }
 
 const OLD = programText("#!/bin/sh\none\ntwo\n");
@@ -158,30 +155,15 @@ describe("the program sheet", () => {
     ]);
   });
 
-  it("has a browser that may not act pair in place of Confirm, until it may", async () => {
-    const { draw } = await open({}, false);
-    scrollTo(true);
-    const before = [button("Confirm"), document.querySelector("form")];
-    await press("Pair this browser");
-    const asked = document.querySelector("form h3")?.textContent;
-    draw(true);
-    expect([before, asked, document.querySelector("form"), canConfirm()]).toEqual([
-      [undefined, null],
-      "Pair this browser",
-      null,
-      true,
-    ]);
-  });
-
   it("says why a program wasn't confirmed, and stays open", async () => {
     const { onOpenChange } = await open({
       confirm: () => {
-        throw refused("forbidden", "pair this browser first");
+        throw refused("forbidden", "only a paired device can do this");
       },
     });
     scrollTo(true);
     await press("Confirm");
-    expect([alerts(), onOpenChange.mock.calls]).toEqual([["pair this browser first"], []]);
+    expect([alerts(), onOpenChange.mock.calls]).toEqual([["only a paired device can do this"], []]);
   });
 
   it("says why a program couldn't be read, and reads it again on Retry", async () => {

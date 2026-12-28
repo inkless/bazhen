@@ -4,7 +4,6 @@ import { type Root, createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import { EXPIRED, devicesAnswer, pairedDevice } from "./devices.fixture.ts";
 import { useDevices } from "./devices.ts";
-import { refused } from "./programs.fixture.ts";
 import { fakeSubjects } from "./subjects.fixture.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -68,12 +67,6 @@ describe("the paired devices", () => {
     const { said, up } = await reader(listing(ONE), LOST);
     await up();
     expect(said()).toEqual([["Phone 1"], { why: "no answer" }]);
-  });
-
-  it("are gone once this browser isn't a paired one", async () => {
-    const { said, up } = await reader(listing(ONE), refused("forbidden", "not paired"));
-    await up();
-    expect(said()).toEqual([null, "unpaired"]);
   });
 
   it("aren't put back by an answer that comes after a later one", async () => {

@@ -34,29 +34,15 @@ export function Devices() {
       <h2 ref={heading} id="devices-heading" tabIndex={-1}>
         Devices
       </h2>
-      {failed === "unpaired" && isDesktop ? (
-        <p>
-          Bazhen didn&apos;t let this app in by itself, so your devices can&apos;t be shown here.
-          The app may be older than Bazhen: quit it and open it again. In a terminal,{" "}
-          <code>bazhen devices</code> lists them too.
-        </p>
-      ) : failed === "unpaired" ? (
-        <p>
-          Only a paired browser can see and remove paired devices here, and this one isn&apos;t
-          paired. In a terminal, <code>bazhen devices</code> lists them and{" "}
-          <code>bazhen devices pair</code> prints a code to pair one.
-        </p>
-      ) : (
-        <p>
-          {devices?.working.length === 0 && "No device is paired. "}A paired device can do anything
-          you can here. To pair one, run <code>bazhen devices pair</code> in a terminal on the
-          computer Bazhen runs on, and enter the code on the device.
-        </p>
-      )}
+      <p>
+        {devices?.working.length === 0 && "No device is paired. "}A paired device can do anything
+        you can here. To pair one, run <code>bazhen devices pair</code> in a terminal on the
+        computer Bazhen runs on, and enter the code on the device.
+      </p>
       {isDesktop && devices !== null && !isListed(devices) && (
         <p>This window is the desktop app. It gets in by itself, so it isn&apos;t in the list.</p>
       )}
-      {failed !== null && failed !== "unpaired" && (
+      {failed !== null && (
         <p role="alert" className="settings-problem">
           {devices === null ? "Your devices can't be shown" : "This list may be out of date"}:{" "}
           {failed.why}

@@ -59,14 +59,6 @@ describe("config.toml in Settings", () => {
     ]);
   });
 
-  it("has no button in a browser that isn't paired, and says where there is one", async () => {
-    await open(configBody([], [], { mayReload: false }));
-    expect([button(), document.querySelector("section p")?.textContent]).toEqual([
-      null,
-      "Bazhen reads config.toml when it starts and when you press Reload in a paired browser.",
-    ]);
-  });
-
   it("says how many mistakes there are and where, as far as each has a place", async () => {
     await open(
       configBody([

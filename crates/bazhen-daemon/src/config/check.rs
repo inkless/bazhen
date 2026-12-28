@@ -354,7 +354,7 @@ file = "~/bin/approver"
             [
                 at(
                     2,
-                    r#"web.pairing: Invalid option: expected one of "auto"|"always""#
+                    "web.pairing: every browser pairs now, so there is nothing to set. Delete this line."
                 ),
                 at(3, &format!("web.lan_port: {}", super::super::LOOPBACK_ONLY)),
                 at(4, r#"web: Unrecognized key: "colour""#),
@@ -493,12 +493,24 @@ file = "~/bin/approver"
         let refused = "web.external_origins: http://bazhen.example.com is plain HTTP to another host; use https";
         assert_eq!(found(plain), [(None, refused.to_owned())]);
         assert_eq!(
-            found(&format!("{plain}web.pairing = 1\n")),
+            found(&format!("{plain}web.listen = 1\n")),
             [at(
                 2,
-                r#"web.pairing: Invalid option: expected one of "auto"|"always""#
+                r#"web.listen: Invalid option: expected one of "loopback"|"lan""#
             )]
         );
+    }
+
+    #[test]
+    fn refuses_the_setting_of_who_pairs_by_its_name_whatever_it_is_set_to() {
+        let refused =
+            "web.pairing: every browser pairs now, so there is nothing to set. Delete this line.";
+        for set in [r#""auto""#, r#""always""#, "1"] {
+            assert_eq!(
+                found(&format!("[web]\npairing = {set}\n")),
+                [at(2, refused)]
+            );
+        }
     }
 
     #[test]

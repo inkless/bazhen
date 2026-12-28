@@ -148,7 +148,7 @@ mod tests {
 
     use super::history;
 
-    use crate::routes::{Gate, Stop, http_router, socket_router};
+    use crate::routes::{Stop, http_router, socket_router};
     use crate::shells::tests::{Harness, setup};
     use crate::terminals::TerminalError;
 
@@ -499,16 +499,13 @@ mod tests {
     fn reads_over_the_socket_and_http_taking_no_lease_and_sending_the_terminal_nothing() {
         let (h, id, runtime) = opened();
         let [attachments, leases, events] = uses(&h);
-        let gate = Gate {
-            allow: crate::guard::allowlists(7900, &[], &[]),
-            pairing_required: false,
-        };
+        let allow = crate::guard::allowlists(7900, &[], &[]);
         let path = format!("/v1/terminals/{id}/screen?history=5");
         let read = [
             got(&runtime, socket_router(shared(&h)), &path),
             got(
                 &runtime,
-                crate::testing::connected(http_router(shared(&h), gate)),
+                crate::testing::let_in(shared(&h), |shared| http_router(&shared, allow)),
                 &path,
             ),
         ];

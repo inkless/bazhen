@@ -68,7 +68,7 @@ fn is_open(f: &Fixture, agent: &AgentId, item: &str) -> bool {
 #[test]
 fn opens_again_an_item_the_human_dismissed_from_the_socket_or_a_device_once_per_key() {
     let f = fixture(pull());
-    let device = Viewer::Device {
+    let device = Viewer {
         id: bazhen_protocol::ids::DeviceId::mint(1, [7; 16]),
         name: "phone".to_owned(),
     };

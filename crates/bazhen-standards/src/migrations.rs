@@ -65,6 +65,16 @@ const REOPENED: &[Reopened] = &[
         by: "2026-12-27-device-keys",
         why: "it expects devices paired by a cookie not to be revoked, as that migration does",
     },
+    Reopened {
+        test: "revokes_the_browsers_paired_by_a_cookie_and_keeps_what_points_to_them",
+        by: "2026-12-28-device-here-dropped",
+        why: "it reads a device's here, a column that migration drops",
+    },
+    Reopened {
+        test: "keeps_every_device_from_before_other_computers_with_no_apps_id",
+        by: "2026-12-28-device-here-dropped",
+        why: "it reads a device's here, a column that migration drops",
+    },
 ];
 
 /// Where a home's `Migration` is defined, and so what its migrations file may hold.

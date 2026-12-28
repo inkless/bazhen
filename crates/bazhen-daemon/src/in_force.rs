@@ -324,7 +324,6 @@ fn waiting(config: &Config, started: &Config) -> impl Iterator<Item = String> + 
         login_shell,
         external_origins,
         retype_last_command,
-        pairing,
         start_deadline_ms,
         max_open_terminals,
         history_lines,
@@ -346,7 +345,6 @@ fn waiting(config: &Config, started: &Config) -> impl Iterator<Item = String> + 
         web_port: _,
         // Of the others.
         external_origins_from: _,
-        pairing_required: _,
     } = config;
     let caps = &started.terminal_caps;
     let settings = [
@@ -378,7 +376,6 @@ fn waiting(config: &Config, started: &Config) -> impl Iterator<Item = String> + 
             "web.external_origins",
             *external_origins != started.external_origins,
         ),
-        ("web.pairing", *pairing != started.pairing),
         (
             "shells.retype_last_command",
             *retype_last_command != started.retype_last_command,

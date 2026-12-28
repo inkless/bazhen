@@ -10,14 +10,13 @@ import {
 } from "../../subjects/programs.ts";
 import { refusalOf } from "../../subjects/refusal.ts";
 import { Approver } from "./Approver.tsx";
-import { PairFirst, ProgramSheet } from "./ProgramSheet.tsx";
+import { ProgramSheet } from "./ProgramSheet.tsx";
 import { Refused, TryOutcome, useTry } from "./ProgramTry.tsx";
 import { messageOf, standing, when } from "./program-words.ts";
 import "./programs.css";
 
 const NONE = {
   problem: null,
-  mayAct: true,
   approverFile: null,
   programs: [],
   changes: [],
@@ -31,26 +30,14 @@ export function Programs() {
   const read = usePrograms();
   const approver = useApprover();
   if (read.status === "loading") return null;
-  const { problem, mayAct, approverFile, programs, changes } = read.data ?? NONE;
+  const { problem, approverFile, programs, changes } = read.data ?? NONE;
   const failed = read.status === "error" ? read.error.message : null;
   return (
     <>
       {approver !== undefined && (
-        <Approver
-          approver={approver}
-          rules={approverFile ?? "prompts/approver.md"}
-          mayAct={mayAct}
-          asksToPair={!mayAct}
-        />
+        <Approver approver={approver} rules={approverFile ?? "prompts/approver.md"} />
       )}
-      <Listed
-        failed={failed}
-        problem={problem}
-        mayAct={mayAct}
-        asksToPair={!mayAct && approver === undefined}
-        rows={programs}
-        changes={changes}
-      />
+      <Listed failed={failed} problem={problem} rows={programs} changes={changes} />
     </>
   );
 }
@@ -58,15 +45,12 @@ export function Programs() {
 interface ListedProps {
   readonly failed: string | null;
   readonly problem: string | null;
-  readonly mayAct: boolean;
-  /** Whether this section is the one that asks the browser to pair. */
-  readonly asksToPair: boolean;
   readonly rows: readonly ProgramRow[];
   readonly changes: readonly ProgramChangeRow[];
 }
 
 /** The programs, with their latest changes; nothing when there is none. */
-function Listed({ failed, problem, mayAct, asksToPair, rows, changes }: ListedProps) {
+function Listed({ failed, problem, rows, changes }: ListedProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   const isEmpty = rows.length === 0 && changes.length === 0;
   if (failed === null && problem === null && isEmpty) return null;
@@ -86,11 +70,10 @@ function Listed({ failed, problem, mayAct, asksToPair, rows, changes }: ListedPr
           The programs in config.toml can&apos;t be used: {problem}.
         </p>
       )}
-      {asksToPair && <PairFirst />}
       {rows.length > 0 && (
         <ul className="programs-list">
           {rows.map((program) => (
-            <Program key={program.id} program={program} mayAct={mayAct} heading={heading} />
+            <Program key={program.id} program={program} heading={heading} />
           ))}
         </ul>
       )}
@@ -104,12 +87,11 @@ type Stopping = "pending" | { readonly why: string; readonly of: string | undefi
 
 interface ProgramProps {
   readonly program: ProgramRow;
-  readonly mayAct: boolean;
   /** Takes the focus from a button that goes once it has done its work. */
   readonly heading: RefObject<HTMLElement | null>;
 }
 
-function Program({ program, mayAct, heading }: ProgramProps) {
+function Program({ program, heading }: ProgramProps) {
   const actions = useProgramActions();
   const [isOpen, setOpen] = useState(false);
   const trial = useTry(() => actions.tryNow(program.id));
@@ -145,14 +127,14 @@ function Program({ program, mayAct, heading }: ProgramProps) {
       <div className="settings-actions">
         {read !== null && (
           <Button
-            variant={waits(program) && mayAct ? "primary" : "secondary"}
-            aria-label={`${mayAct ? read : "Read"}, ${name}`}
+            variant={waits(program) ? "primary" : "secondary"}
+            aria-label={`${read}, ${name}`}
             onPress={() => setOpen(true)}
           >
-            {mayAct ? read : "Read"}
+            {read}
           </Button>
         )}
-        {runs && mayAct && (
+        {runs && (
           <Button
             aria-label={`Try, ${name}`}
             isPending={trial.run === "pending"}
@@ -162,7 +144,7 @@ function Program({ program, mayAct, heading }: ProgramProps) {
             Try
           </Button>
         )}
-        {program.confirmation !== null && mayAct && (
+        {program.confirmation !== null && (
           <Button aria-label={`Stop, ${name}`} isPending={stopping === "pending"} onPress={stop}>
             Stop
           </Button>
@@ -170,7 +152,7 @@ function Program({ program, mayAct, heading }: ProgramProps) {
       </div>
       <Refused by={refused} />
       <TryOutcome run={trial.run} />
-      <ProgramSheet name={name} mayAct={mayAct} isOpen={isOpen} onOpenChange={setOpen} />
+      <ProgramSheet name={name} isOpen={isOpen} onOpenChange={setOpen} />
     </li>
   );
 }

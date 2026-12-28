@@ -6,7 +6,6 @@ export function configBody(
   places: readonly Pick<ConfigMistake, "line" | "setting">[],
   waiting: readonly string[] = [],
   fields: {
-    mayReload?: boolean;
     unread?: boolean;
     mistakeCount?: number;
     waitingCount?: number;

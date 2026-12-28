@@ -30,25 +30,6 @@
           "type": "null"
         }
       ]
-    },
-    "pairing": {
-      "properties": {
-        "mode": {
-          "enum": [
-            "auto",
-            "always"
-          ],
-          "type": "string"
-        },
-        "required": {
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "mode",
-        "required"
-      ],
-      "type": "object"
     }
   },
   "required": [

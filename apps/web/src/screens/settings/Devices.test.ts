@@ -165,29 +165,6 @@ describe("the paired devices in Settings", () => {
     expect(texts("h3")).toEqual(["Pixel", "Laptop This device"]);
   });
 
-  it("sends a browser that isn't paired to the terminal, as it is shown none", async () => {
-    await open([], { list: () => Promise.reject(refused("forbidden", "not paired")) });
-    expect([texts(".devices p"), texts("[role=alert]")]).toEqual([
-      [
-        "Only a paired browser can see and remove paired devices here, and this one isn't paired. In a terminal, bazhen devices lists them and bazhen devices pair prints a code to pair one.",
-      ],
-      [],
-    ]);
-  });
-
-  it("has the desktop app opened again where it isn't let in, as an older one isn't", async () => {
-    await open([], {
-      list: () => Promise.reject(refused("forbidden", "not paired")),
-      where: "desktop",
-    });
-    expect([texts(".devices p"), texts("[role=alert]")]).toEqual([
-      [
-        "Bazhen didn't let this app in by itself, so your devices can't be shown here. The app may be older than Bazhen: quit it and open it again. In a terminal, bazhen devices lists them too.",
-      ],
-      [],
-    ]);
-  });
-
   it("says that none is paired, and how to pair one", async () => {
     await open([]);
     expect(texts(".devices p")).toEqual([

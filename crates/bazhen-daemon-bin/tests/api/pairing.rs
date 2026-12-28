@@ -2,7 +2,7 @@
 //! serves before they pair.
 
 use bazhen_daemon::testing::Browser;
-use bazhen_protocol::notices::{DevicesResponse, PairRequest, PairResponse, PassResponse};
+use bazhen_protocol::notices::{DevicesResponse, PairRequest, PairResponse};
 
 use crate::support::{Cursor, Daemon, Refused, Res, Upgrade, wait_until};
 
@@ -76,13 +76,8 @@ fn trades_a_printed_code_once_for_a_device_the_cli_lists_with_where_from_until_r
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn lets_the_desktop_app_in_by_a_pass_from_the_socket_and_the_cli_neither_lists_nor_removes_it() {
     bazhen_test_signal::require_sandbox().unwrap();
-    let daemon = Daemon::start_with(&[("BAZHEN_PAIRING", "always")]).unwrap();
-    let given: PassResponse = daemon
-        .call("POST", "/v1/pass/desktop", None::<&()>)
-        .unwrap()
-        .json()
-        .unwrap();
-    let pass = format!("Bearer {}", given.pass);
+    let daemon = Daemon::start().unwrap();
+    let pass = daemon.desktop_pass().unwrap();
     let devices = || {
         daemon
             .browser(
@@ -120,23 +115,30 @@ fn refuses_a_pairing_code_to_a_caller_that_says_it_is_an_agent() {
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn serves_an_unpaired_browser_on_loopback_by_default_refusing_other_hosts_origins_and_paths() {
+fn serves_a_paired_browser_refusing_other_hosts_origins_and_paths() {
     bazhen_test_signal::require_sandbox().unwrap();
     let daemon = Daemon::start().unwrap();
+    let pass = daemon.pair_browser("Laptop", &daemon.url()).unwrap();
+    let shown = ("authorization", pass.as_str());
     let state = daemon
-        .browser("GET", "/v1/state", &[], None::<&()>)
+        .browser("GET", "/v1/state", &[shown], None::<&()>)
         .unwrap();
     let cursor = Cursor::of(&state.json().unwrap());
-    let stream = |upgrade| daemon.events(&cursor, upgrade).unwrap().map(drop);
+    let stream = |upgrade| {
+        let upgrade = Upgrade {
+            pass: Some(&pass),
+            ..upgrade
+        };
+        daemon.events(&cursor, upgrade).unwrap().map(drop)
+    };
     let launch = daemon
         .browser(
             "POST",
             "/v1/agents",
-            &[("Origin", "http://evil.example")],
+            &[shown, ("Origin", "http://evil.example")],
             Some(&serde_json::json!({})),
         )
         .unwrap();
-    let doctor = daemon.bazhen(&["doctor"]).unwrap().stdout;
     assert_eq!(state.status, 200);
     assert_eq!(
         [
@@ -162,21 +164,11 @@ fn serves_an_unpaired_browser_on_loopback_by_default_refusing_other_hosts_origin
         ]
     );
     assert_eq!(launch.status, 403);
-    assert!(
-        doctor.contains("pairing: not required on loopback (web.pairing = \"auto\"")
-            && doctor.contains("other user of this machine who can reach the daemon's port"),
-        "{doctor}"
-    );
-    assert!(
-        daemon.log().contains("pairing not required on loopback"),
-        "{}",
-        daemon.log()
-    );
 }
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn asks_a_request_a_proxy_forwarded_from_another_machine_to_pair_even_with_a_loopback_device() {
+fn lets_a_paired_browser_in_whatever_a_proxy_says_of_its_sender_and_no_other() {
     bazhen_test_signal::require_sandbox().unwrap();
     let daemon = Daemon::start().unwrap();
     let pass = daemon.pair_browser("Laptop", &daemon.url()).unwrap();
@@ -186,26 +178,27 @@ fn asks_a_request_a_proxy_forwarded_from_another_machine_to_pair_even_with_a_loo
             .unwrap()
             .status
     };
+    let from_here = ("x-forwarded-for", "127.0.0.1");
+    let shown = ("authorization", pass.as_str());
     assert_eq!(
         [
+            status(&[]),
             status(&[FROM_ELSEWHERE]),
-            status(&[("x-forwarded-for", "127.0.0.1")]),
-            status(&[FROM_ELSEWHERE, ("authorization", &pass)]),
+            status(&[from_here]),
+            status(&[shown]),
+            status(&[FROM_ELSEWHERE, shown]),
+            status(&[from_here, shown]),
         ],
-        [401; 3]
+        [401, 401, 401, 200, 200, 200]
     );
 }
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn serves_only_its_page_to_an_unpaired_browser_when_pairing_is_always_required_or_an_origin_is_external()
- {
+fn serves_only_its_page_to_an_unpaired_browser_with_an_external_origin_or_none() {
     bazhen_test_signal::require_sandbox().unwrap();
-    for env in [
-        ("BAZHEN_PAIRING", "always"),
-        ("BAZHEN_EXTERNAL_ORIGINS", EXTERNAL),
-    ] {
-        let daemon = Daemon::start_with(&[env]).unwrap();
+    for env in [&[][..], &[("BAZHEN_EXTERNAL_ORIGINS", EXTERNAL)]] {
+        let daemon = Daemon::start_with(env).unwrap();
         let get = |path, headers: &[(&str, &str)]| {
             daemon.browser("GET", path, headers, None::<&()>).unwrap()
         };
@@ -226,7 +219,7 @@ fn serves_only_its_page_to_an_unpaired_browser_when_pairing_is_always_required_o
             page.text()
         );
         assert!(
-            doctor.contains("pairing: required on every origin"),
+            doctor.contains("pairing: every browser pairs once"),
             "{env:?}: {doctor}"
         );
     }
@@ -236,7 +229,7 @@ fn serves_only_its_page_to_an_unpaired_browser_when_pairing_is_always_required_o
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn refuses_an_unpaired_browser_s_streams_before_it_looks_for_the_terminal() {
     bazhen_test_signal::require_sandbox().unwrap();
-    let daemon = Daemon::start_with(&[("BAZHEN_PAIRING", "always")]).unwrap();
+    let daemon = Daemon::start().unwrap();
     let cursor = Cursor::of(&daemon.state().unwrap());
     let paired = daemon.pair_browser("Phone", &daemon.url()).unwrap();
     let open = |path, pass| {
@@ -257,7 +250,7 @@ fn refuses_an_unpaired_browser_s_streams_before_it_looks_for_the_terminal() {
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn ends_a_revoked_browser_s_open_stream_and_refuses_its_requests_but_no_other_browser_s() {
     bazhen_test_signal::require_sandbox().unwrap();
-    let daemon = Daemon::start_with(&[("BAZHEN_PAIRING", "always")]).unwrap();
+    let daemon = Daemon::start().unwrap();
     let phone = daemon.pair_browser("Phone", &daemon.url()).unwrap();
     let laptop = daemon.pair_browser("Laptop", &daemon.url()).unwrap();
     let cursor = Cursor::of(&daemon.state().unwrap());

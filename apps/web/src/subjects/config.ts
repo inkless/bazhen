@@ -15,8 +15,6 @@ export type { ConfigMistake, ConfigWaiting };
 
 /** What of config.toml, as the daemon last read it, doesn't count. */
 export interface ConfigFile {
-  /** Whether this browser may have the daemon read it again, as only a paired one may. */
-  readonly mayReload: boolean;
   /** Whether there is a file that couldn't be read, of which nothing more is known. */
   readonly unread: boolean;
   /** Where the first mistakes are, of `mistakeCount`; any one kept the whole file from counting. */
@@ -44,7 +42,6 @@ export function useConfigFile(): Async<ConfigFile> {
       const waiting = (body.lists.waiting ?? []).flatMap((raw) => wait(raw) ?? []);
       const counts = fields(body.fields);
       return {
-        mayReload: counts?.mayReload ?? false,
         unread: counts?.unread ?? false,
         mistakes,
         mistakeCount: counts?.mistakeCount ?? mistakes.length,

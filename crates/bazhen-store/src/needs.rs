@@ -162,7 +162,6 @@ fn reopen_notice(
     }
     let by_whom = match by {
         Viewer::OwnerSocket => NoticeReopener::OwnerSocket,
-        Viewer::OwnerLoopback => NoticeReopener::OwnerLoopback,
         Viewer::Device(_) => return Err(ReopenError::ByDevice(notice.to_string())),
     };
     let from_device = match (by, from_device) {

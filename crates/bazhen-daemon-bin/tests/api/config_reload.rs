@@ -42,9 +42,9 @@ fn a_paired_phone_alone_reloads_the_file_which_counts_only_once_it_has_no_mistak
             .call("POST", "/v1/config/reload", Some(&json!({})))?
             .status,
         reload(&daemon, &[])?.status,
-        reload(&daemon, &[phones, ("bazhen-agent-token", &token)])?.status,
+        reload(&daemon, &[("bazhen-agent-token", &token)])?.status,
     ];
-    assert_eq!((refused, names()?), ([404, 403, 403], 0));
+    assert_eq!((refused, names()?), ([404, 401, 401], 0));
 
     let reloaded = || reload(&daemon, &[phones])?.json::<ReloadConfigResponse>();
     daemon.write_config(&format!("{good}[memory]\nremind_at = \"SECRET\"\n"))?;

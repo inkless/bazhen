@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use bazhen_client::paths::{DRAIN, LOCK_WAIT, Paths, lock_of};
 use bazhen_host_guard::Kept;
-use bazhen_protocol::daemon::{HttpCallers, SocketConnections};
+use bazhen_protocol::daemon::SocketConnections;
 use bazhen_store::{AppendError, OpenError, Store};
 
 use crate::in_force::{InForce, Live};
@@ -27,13 +27,13 @@ use crate::commands::Commands;
 use crate::config::Settings;
 use crate::doctor::Settled;
 use crate::former_folder;
-use crate::guard;
+use crate::guard::{self, Allowlists};
 use crate::layer::{self, Launcher, Layer, Routes};
 use crate::lock::{Claim, Lock, claim};
 use crate::private_dir::ensure_private_dir;
 use crate::probe::{probe, silence};
 use crate::programs::Programs;
-use crate::routes::{self, Gate, Reason, Shared, Stop};
+use crate::routes::{self, Reason, Shared, Stop};
 use crate::runner::{self, Runner};
 use crate::shells::integration::{Integration, install_shell_integration};
 use crate::shells::{ShellError, Shells, ShellsDeps};
@@ -107,23 +107,18 @@ pub(crate) struct Startup {
     pub(crate) external_origins: Vec<String>,
     /// Where the external origins came from, for the start-up line; `None` when there are none.
     pub(crate) external_origins_from: Option<&'static str>,
-    pub(crate) pairing: &'static str,
-    pub(crate) pairing_required: bool,
     /// What runs beside the core, each read once here.
     pub(crate) layers: &'static [Layer],
 }
 
 /// Who may reach the daemon and act on it: its own address, the dev server the config names, and
 /// the external origins the user configured.
-fn gate(startup: &Startup) -> Gate {
-    Gate {
-        allow: guard::allowlists(
-            startup.port,
-            startup.settings.config.web_port.as_slice(),
-            &startup.external_origins,
-        ),
-        pairing_required: startup.pairing_required,
-    }
+fn admitted(startup: &Startup) -> Allowlists {
+    guard::allowlists(
+        startup.port,
+        startup.settings.config.web_port.as_slice(),
+        &startup.external_origins,
+    )
 }
 
 /// A start-up failure, said in one line before the daemon exits 1.
@@ -415,19 +410,6 @@ async fn shell_integration(
     }
 }
 
-/// Whether the daemon can tell who calls it over loopback HTTP, found before it serves any such
-/// caller, and a warning where it can't.
-async fn http_callers(peers: &crate::peer::Peers) -> HttpCallers {
-    let found = crate::peer::calling_itself(peers).await;
-    if let HttpCallers::Unidentified { why } = &found {
-        tracing::warn!(
-            "bazhen can't tell which process calls it over loopback HTTP, so it refuses every HTTP \
-             caller, the web client included: {why}"
-        );
-    }
-    found
-}
-
 /// The shells over `runner`'s terminals, with this machine's environment registered, the shells
 /// kept from before reconciled with what runs, what the budget says of those still open, and the
 /// events told from before any of it. A wait on a restarted shell's prompt ends at `stop`. The
@@ -532,10 +514,7 @@ async fn shells(
             titles: Arc::clone(&shared.hooks.titles),
             events,
         },
-        doctor: Settled {
-            http_callers: Some(http_callers(&shared.peers).await),
-            ..runner.doctor
-        },
+        doctor: runner.doctor,
         commands: runner.commands,
         handed,
     })
@@ -663,23 +642,12 @@ async fn every_tick(shells: Arc<Shells>, every: Duration, stop: CancellationToke
     }
 }
 
-/// The start-up lines on whom the daemon admits, whether they must pair, and what page it serves
-/// them.
+/// The start-up lines on whom the daemon admits, and what page it serves them.
 fn say_whom_it_serves(startup: &Startup, web: Option<(&Path, &State)>) {
     if let Some(from) = startup.external_origins_from {
         tracing::info!(
             "bazhen: admitting external origins from {from}: {}",
             startup.external_origins.join(", ")
-        );
-    }
-    if startup.pairing_required {
-        tracing::info!(
-            "bazhen: pairing required on every origin (web.pairing = \"{}\")",
-            startup.pairing
-        );
-    } else {
-        tracing::info!(
-            "bazhen: pairing not required on loopback (web.pairing = \"auto\", no external origins); a request forwarded from another machine must still pair"
         );
     }
     match web {
@@ -947,7 +915,7 @@ async fn listen(
     Step::Agents.begins();
     let_go(&shared, &tracker, startup, commands.as_ref()).await;
     start_layers(startup, &shared, &launcher, stop.token(), &tracker).await?;
-    let gate = gate(startup);
+    let allow = admitted(startup);
     let url = format!("http://{}:{}", guard::LOOPBACK, startup.port);
     let web = match shared.web.clone() {
         Some(bundle) => {
@@ -997,7 +965,7 @@ async fn listen(
     }));
     tracker.spawn(serve_on(
         http,
-        routes::http_router_with(shared.clone(), gate, layered.both.clone()),
+        routes::http_router_with(&shared, allow, layered.both.clone()),
         serving.http,
         token.clone(),
         tracker.clone(),
@@ -1273,8 +1241,6 @@ mod tests {
             port: 0,
             external_origins: Vec::new(),
             external_origins_from: None,
-            pairing: "auto",
-            pairing_required: false,
             layers: &[],
         }
     }
@@ -1288,7 +1254,7 @@ mod tests {
             crate::config::resolve_config(&crate::config::FileConfig::default(), &env).unwrap();
         let acting = |origin: &str| {
             guard::refusal(
-                &gate(&configured).allow,
+                &admitted(&configured),
                 guard::Arrival {
                     host: Some("127.0.0.1:7900"),
                     origin: Some(origin),
@@ -2669,7 +2635,6 @@ mod tests {
                     &doctor["terminals"]["max"],
                     &doctor["holder"]["reason"],
                     &doctor["runtimes"],
-                    &doctor["web"]["pairing"]["mode"],
                     // Null, not absent: this daemon serves a web client, unbuilt here.
                     doctor["web"].get("app"),
                     &doctor["socket"],
@@ -2682,18 +2647,10 @@ mod tests {
                     &serde_json::json!([
                         {"kind": "holder", "state": "not-running", "version": "holder/1.4"},
                     ]),
-                    &serde_json::json!("auto"),
                     Some(&serde_json::Value::Null),
                     &serde_json::json!({"serves": 128, "most": 1024, "openFiles": 640}),
                     &serde_json::json!({"desktop": true, "notifier": "/usr/bin/notify-send", "permission": null}),
                 ),
-                "{doctor}"
-            );
-            // It called itself over loopback as it started, and found its own process.
-            #[cfg(target_os = "linux")]
-            assert_eq!(
-                doctor["httpCallers"],
-                serde_json::json!({ "state": "identified" }),
                 "{doctor}"
             );
             assert_eq!(

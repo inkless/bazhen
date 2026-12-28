@@ -16,7 +16,6 @@ const STILL_REFUSED =
 const AGAIN = {
   new: null,
   removed: "This browser is no longer paired: it was removed, or wasn't used for 30 days.",
-  here: "This browser was paired on Bazhen's own computer, which counts only there. Pair it again from here.",
 } as const;
 
 /** Why the daemon didn't pair this browser, in words that say what to do next: mostly its own. */
@@ -30,14 +29,8 @@ function whyNot(error: unknown): ReactNode {
 const withCommands = (said: string): ReactNode =>
   said.split("`").map((part, index) => (index % 2 === 1 ? <code key={index}>{part}</code> : part));
 
-export interface PairFormProps {
-  /** The element its title is: `h1` where it is the page. */
-  readonly title: "h1" | "h3";
-  readonly onPaired?: () => void;
-}
-
 /** Where the code that `bazhen devices pair` prints is entered. */
-export function PairForm({ title: Title, onPaired }: PairFormProps) {
+export function PairForm() {
   const pair = usePairing();
   const { stillRefused, unpairedAs } = useConnection();
   const [code, setCode] = useState("");
@@ -54,14 +47,13 @@ export function PairForm({ title: Title, onPaired }: PairFormProps) {
     setPending(true);
     setProblem(null);
     pair(code, name)
-      .then(onPaired)
       .catch((error: unknown) => setProblem(whyNot(error)))
       .finally(() => setPending(false));
   };
 
   return (
     <form className="pairing-form" aria-labelledby={`${id}-title`} onSubmit={submit}>
-      <Title id={`${id}-title`}>Pair this browser</Title>
+      <h1 id={`${id}-title`}>Pair this browser</h1>
       {again !== null && <p>{again}</p>}
       <p>
         Run <code>bazhen devices pair</code> in a terminal on the computer this page comes from,

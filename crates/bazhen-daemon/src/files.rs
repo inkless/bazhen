@@ -262,7 +262,7 @@ mod tests {
 
     use super::*;
     use crate::guard;
-    use crate::routes::{Gate, Stop, http_router};
+    use crate::routes::{Stop, http_router};
     use crate::testing::TempDir;
 
     const HOST: &str = "127.0.0.1:7900";
@@ -311,15 +311,20 @@ mod tests {
     }
 
     fn serving(files: Option<Arc<Tree>>) -> Router {
-        let gate = Gate {
-            allow: guard::allowlists(7900, &[], &[]),
-            pairing_required: false,
-        };
-        crate::testing::on_an_empty_store(|writer| {
+        with_a_stranger(files).0
+    }
+
+    /// A daemon as one it lets in asks it, and as one that shows no pass does.
+    fn with_a_stranger(files: Option<Arc<Tree>>) -> (Router, Router) {
+        let http = |shared| http_router(&shared, guard::allowlists(7900, &[], &[]));
+        let mut stranger = None;
+        let let_in = crate::testing::on_an_empty_store(|writer| {
             let mut shared = Shared::new("f".repeat(64).as_str(), Stop::default(), writer);
             shared.files = files;
-            crate::testing::connected(http_router(shared, gate))
-        })
+            stranger = Some(http(shared.clone()));
+            crate::testing::let_in(shared, http)
+        });
+        (let_in, stranger.unwrap())
     }
 
     fn daemon(tree: Tree) -> Router {
@@ -404,13 +409,14 @@ mod tests {
     #[test]
     fn opens_the_one_file_a_ticket_names_to_a_caller_nobody_was_seen_to_be() {
         let dir = TempDir::new("files-ticket");
-        let router = daemon(tree(&folder(&dir), Writers::Owner));
+        let (router, stranger) =
+            with_a_stranger(Some(Arc::new(tree(&folder(&dir), Writers::Owner))));
         let given = ask(&router, "POST", "/v1/files/a%20b.md");
         let given: serde_json::Value = serde_json::from_str(&given.body).unwrap();
         let ticket = given["ticket"].as_str().unwrap();
         let through = |method, address: &str, ticket: &str| {
             let path = format!("/v1/files/{address}?ticket={ticket}");
-            ask_with(&router, method, &path, &[("via", "1.1 proxy")])
+            ask(&stranger, method, &path)
         };
         for (method, body) in [("GET", "SPACED"), ("HEAD", ""), ("GET", "SPACED")] {
             let answer = through(method, "a%20b.md", ticket);
@@ -425,15 +431,10 @@ mod tests {
         // Neither another ticket, nor any other route.
         assert_eq!(through("POST", "a%20b.md", ticket).status, 401);
         let state = format!("/v1/state?ticket={ticket}");
-        let state = ask_with(&router, "GET", &state, &[("via", "1.1 proxy")]);
-        assert_eq!(state.status, 401);
-        let upgrade = [
-            ("via", "1.1 proxy"),
-            ("connection", "Upgrade"),
-            ("upgrade", "websocket"),
-        ];
+        assert_eq!(ask(&stranger, "GET", &state).status, 401);
+        let upgrade = [("connection", "Upgrade"), ("upgrade", "websocket")];
         let address = format!("/v1/files/a%20b.md?ticket={ticket}");
-        assert_eq!(ask_with(&router, "GET", &address, &upgrade).status, 401);
+        assert_eq!(ask_with(&stranger, "GET", &address, &upgrade).status, 401);
         assert_eq!(ask(&router, "POST", "/v1/files/../secret.txt").status, 404);
     }
 

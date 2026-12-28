@@ -11,10 +11,11 @@ use tokio_tungstenite::WebSocketStream;
 use tokio_tungstenite::tungstenite::Message;
 
 use super::{Store, TempDir, try_paused, try_runtime};
+use crate::routes::Shared;
 
 /// What `router` makes of a writer on an empty store of its own, for routes that read the store
-/// but need nothing in it, as the guard does to read a caller over `connected`. The router keeps
-/// the store's directory until it is dropped.
+/// but need nothing in it, as the guards do to find a caller. The router keeps the store's
+/// directory until it is dropped.
 pub(crate) fn on_an_empty_store(
     router: impl FnOnce(crate::writer::Writer) -> axum::Router,
 ) -> axum::Router {
@@ -33,7 +34,7 @@ pub(crate) async fn failing_appends(store: &crate::writer::Writer, kind: &str) {
         .unwrap();
 }
 
-/// `router` as the loopback listener serves it: each request carries its connection's socket, as
+/// `router` as the daemon's socket serves it: each request carries its connection's socket, as
 /// `accept` gives it. Here that is one end of a pair this test holds both ends of, so the caller
 /// reads as the test's own process, outside every terminal: the human.
 pub(crate) fn connected(router: axum::Router) -> axum::Router {
@@ -51,12 +52,10 @@ pub(crate) fn connected(router: axum::Router) -> axum::Router {
 }
 
 /// `router` with each request's `PeerSocket` taken off, so the guard reads no caller and lets the
-/// request through as the owner's, as it did a TCP request before TCP connections carried one.
+/// request through as the owner's, as over TCP, where no connection carries one.
 ///
 /// For the stream harnesses, which serve the socket's router over loopback TCP as a stand-in for
-/// the Unix socket and test the streams, not who calls: on TCP the caller is read through `/proc`,
-/// which only Linux has, and which a sandbox may answer differently from the socket. The HTTP
-/// guard's own tests don't use it: they test what each reading of the caller is let do.
+/// the Unix socket and test the streams, not who calls.
 pub(crate) fn without_the_callers_socket(router: axum::Router) -> axum::Router {
     router.layer(axum::middleware::from_fn(
         |mut request: axum::extract::Request, next: axum::middleware::Next| {
@@ -66,17 +65,24 @@ pub(crate) fn without_the_callers_socket(router: axum::Router) -> axum::Router {
     ))
 }
 
-/// `router` as the loopback listener serves a TCP caller from port 1000 to its port 7900.
-pub(crate) fn from_port_1000(router: axum::Router) -> axum::Router {
-    router.layer(axum::middleware::from_fn(
-        |mut request: axum::extract::Request, next: axum::middleware::Next| {
-            request
-                .extensions_mut()
-                .insert(crate::peer::PeerSocket::tcp(
-                    Ok(std::net::SocketAddr::from(([127, 0, 0, 1], 1000))),
-                    Ok(std::net::SocketAddr::from(([127, 0, 0, 1], 7900))),
-                    Ok(None),
-                ));
+/// The web port's router that `router` makes of `shared`, as the desktop app's window asks it: a
+/// request that shows no pass is given one to show. The app's device is made with no event, so the
+/// store's log stays as it was.
+pub(crate) fn let_in(shared: Shared, router: impl FnOnce(Shared) -> axum::Router) -> axum::Router {
+    let store = shared.store.clone();
+    // On a thread of its own: a test may call this from inside its runtime.
+    let made = std::thread::spawn(move || {
+        runtime().block_on(store.run(bazhen_store::Store::desktop_device))
+    });
+    let device = made.join().unwrap().unwrap().unwrap();
+    let pass = crate::paired::give(&shared, device, None).unwrap().pass;
+    let shown = axum::http::HeaderValue::from_str(&format!("Bearer {pass}")).unwrap();
+    router(shared).layer(axum::middleware::from_fn(
+        move |mut request: axum::extract::Request, next: axum::middleware::Next| {
+            let headers = request.headers_mut();
+            if !headers.contains_key("authorization") {
+                headers.insert("authorization", shown.clone());
+            }
             next.run(request)
         },
     ))

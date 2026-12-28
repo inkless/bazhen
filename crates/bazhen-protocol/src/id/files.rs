@@ -835,10 +835,6 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/HostPtys.json"),
     ),
     (
-        "HttpCallers.json",
-        include_str!("../../../../packages/protocol/schema/HttpCallers.json"),
-    ),
-    (
         "IdempotencyKey.json",
         include_str!("../../../../packages/protocol/schema/IdempotencyKey.json"),
     ),
@@ -1139,16 +1135,8 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/PairResponse.json"),
     ),
     (
-        "Pairing.json",
-        include_str!("../../../../packages/protocol/schema/Pairing.json"),
-    ),
-    (
         "PairingCodeResponse.json",
         include_str!("../../../../packages/protocol/schema/PairingCodeResponse.json"),
-    ),
-    (
-        "PairingMode.json",
-        include_str!("../../../../packages/protocol/schema/PairingMode.json"),
     ),
     (
         "PartOf.json",

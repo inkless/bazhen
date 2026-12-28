@@ -10,7 +10,7 @@ Leave it off where only you should decide.
 
 ## Switching it on and off
 
-Only a paired device can turn it on, and each time a notice in Needs you names the device. Any browser
+Only a paired device can turn it on, and each time a notice in Needs you names the device. Any of them
 can turn it off, and so can `bazhen approver off` from any terminal, which an agent may run too.
 
 **Each request is a real call to a model,** on the account Claude Code, or Codex, is signed in to on this

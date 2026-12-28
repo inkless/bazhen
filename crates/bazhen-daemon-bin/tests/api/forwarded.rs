@@ -104,10 +104,9 @@ fn refused_pid(daemon: &Daemon) -> Res<String> {
     Ok(pid)
 }
 
-/// The caller refused is sshd's own process, which runs as the user, under root's.
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn asks_a_browser_through_ssh_to_pair_once_and_a_browser_on_this_computer_for_nothing() {
+fn asks_a_browser_through_ssh_and_one_on_this_computer_to_pair_once_each() {
     bazhen_test_signal::require_sandbox().unwrap();
     let daemon = Daemon::start().unwrap();
     let origin = daemon.url();
@@ -127,22 +126,9 @@ fn asks_a_browser_through_ssh_to_pair_once_and_a_browser_on_this_computer_for_no
                 .unwrap()
                 .status
         ],
-        [401, 200],
+        [401, 401],
         "{}",
         daemon.log()
-    );
-
-    let caller = refused_pid(&daemon).unwrap();
-    let (parent, uid, program) = process(&caller).unwrap();
-    let (_, parents_uid, parents_program) = process(&parent).unwrap();
-    assert!(
-        program.contains("sshd") && parents_program.contains("sshd"),
-        "{program} under {parents_program}"
-    );
-    assert_eq!(
-        (uid, parents_uid),
-        (rustix::process::geteuid().as_raw(), 0),
-        "{program} under {parents_program}"
     );
 
     let browser = Browser::try_new().unwrap();
@@ -175,13 +161,6 @@ fn takes_a_command_over_ssh_for_the_humans_and_refuses_a_forward_to_the_socket()
         code.code == Some(0) && code.stdout.contains("pairing code: "),
         "{code:?}"
     );
-    let state = format!(
-        "curl --silent --output /dev/null --write-out '%{{http_code}}' {}/v1/state",
-        daemon.url()
-    );
-    let read = over_ssh(&state).unwrap();
-    assert_eq!((read.code, &*read.stdout), (Some(0), "200"), "{read:?}");
-
     let forward = Forward::to(&daemon.socket().display().to_string()).unwrap();
     let refused = request(&forward.via, "GET", "/v1/state", &[], b"").unwrap();
     assert_eq!(refused.status, 403, "{}", refused.text());
@@ -189,5 +168,18 @@ fn takes_a_command_over_ssh_for_the_humans_and_refuses_a_forward_to_the_socket()
         refused.text().contains("sshd itself calls"),
         "{}",
         refused.text()
+    );
+    // It is sshd's own process, which runs as the user, under root's.
+    let caller = refused_pid(&daemon).unwrap();
+    let (parent, uid, program) = process(&caller).unwrap();
+    let (_, parents_uid, parents_program) = process(&parent).unwrap();
+    assert!(
+        program.contains("sshd") && parents_program.contains("sshd"),
+        "{program} under {parents_program}"
+    );
+    assert_eq!(
+        (uid, parents_uid),
+        (rustix::process::geteuid().as_raw(), 0),
+        "{program} under {parents_program}"
     );
 }

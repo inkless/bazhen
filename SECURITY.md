@@ -37,7 +37,8 @@ Out of scope:
 - An attacker who already runs code as the same OS user as the daemon, including an agent that
   sets out to evade the checks
   ([How Bazhen tells an agent from you](docs/who-is-calling.md)).
-  That user is the trust boundary.
+  That user is the trust boundary. So a paired browser's key isn't kept from it either: a program that
+  runs as you can copy the key from the browser's files, and Bazhen then takes it for that browser.
 - A change to what a confirmed program uses but the confirmation doesn't cover: what runs the script,
   that program's startup files and the modules it loads, what the script finds through `PATH`, and
   the files it names by their full path.

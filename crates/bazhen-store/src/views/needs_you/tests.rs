@@ -179,8 +179,8 @@ impl Fixture {
         self.store
             .db
             .execute(
-                "INSERT INTO devices (id, name, kind, here, paired_at, last_seen_at)
-                   VALUES (?1, ?2, 'browser', 0, ?3, ?3)",
+                "INSERT INTO devices (id, name, kind, paired_at, last_seen_at)
+                   VALUES (?1, ?2, 'browser', ?3, ?3)",
                 (&device, name, at(0)),
             )
             .unwrap();
@@ -336,7 +336,6 @@ fn asks_nothing_of_the_owner_once_a_device_is_paired() {
             name: "Phone".to_owned(),
             public_key: [7; 65],
             origin: "http://127.0.0.1:7900".to_owned(),
-            here: false,
         })
         .unwrap();
     let view = f.owner(20);

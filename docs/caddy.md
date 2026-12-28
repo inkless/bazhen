@@ -17,10 +17,7 @@ Bazhen refuses to listen on.
 Caddy forwards to the daemon, `127.0.0.1:7900`, which serves the built web app and the API on
 one origin. Build the app first (`make build`), and again after you pull: the daemon serves
 whatever was built last, from the next page load on. Caddy passes WebSockets through as they
-are, and says in `X-Forwarded-For` which device each request came from. The daemon asks every
-such request to pair, even if it was started without the external origin. Only a proxy that
-says where a request came from is noticed this way: a forwarder that adds no header, such as
-`ssh -R` or `socat`, needs `web.pairing = "always"`.
+are. Every browser pairs once, whichever way its requests come.
 
 Never point Caddy, or any other forwarder, at the web dev server (`make dev`, port 7901). It
 serves the repository's source, `/@fs/` paths included. It refuses a request with a Host other
@@ -31,11 +28,10 @@ proxy set to rewrite Host, from this machine's own browser.
 
 ## Before you start: what protects it
 
-With an external origin configured, every browser must pair (`bazhen devices pair`) before it reaches
-the API, but a paired phone can do anything you can, and the pairing form itself is open to
-whoever reaches Caddy. The page itself loads unpaired, since it shows the pairing form: it is the
-same built bundle for everyone and holds nothing secret. Two lines in the Caddyfile below decide
-who reaches it:
+Every browser must pair (`bazhen devices pair`) before it reaches the API, but a paired phone can do
+anything you can, and the pairing form itself is open to whoever reaches Caddy. The page itself
+loads unpaired, since it shows the pairing form: it is the same built bundle for everyone and holds
+nothing secret. Two lines in the Caddyfile below decide who reaches it:
 
 ```caddyfile
 @outside not remote_ip 192.168.1.0/24
@@ -69,8 +65,8 @@ abort @outside
 `remote_ip` acts only after the TLS handshake, so whoever can reach the port still sees the
 certificate, and with it the hostname.
 
-On the machine Bazhen runs on, open `http://127.0.0.1:7900` instead of Caddy's address: a browser
-there can't pair through Caddy, and the page says so.
+On the machine Bazhen runs on, `http://127.0.0.1:7900` works without Caddy. A browser there may use
+Caddy's address too, but each address is paired by itself.
 
 Keep this to a network only you use. The examples use `192.168.1.0/24` for the network,
 `192.168.1.20` for this machine and `192.168.1.30` and `192.168.1.31` for the phones; replace them

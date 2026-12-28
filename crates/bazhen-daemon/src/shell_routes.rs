@@ -140,10 +140,7 @@ fn shells_of(shared: &Shared) -> Result<&Arc<Shells>, ShellError> {
 
 /// The paired device a request came from: only a device's own request over HTTP names one.
 fn device_of(viewer: Option<Extension<Viewer>>) -> Option<DeviceId> {
-    match viewer {
-        Some(Extension(Viewer::Device { id, .. })) => Some(id),
-        _ => None,
-    }
+    viewer.map(|Extension(viewer)| viewer.id)
 }
 
 fn answer(done: Result<ShellCommandResponse, ShellError>) -> Response {
@@ -746,11 +743,10 @@ mod tests {
                 said("invalid_request", "expected { token }"),
             ]
         );
-        let gate = crate::routes::Gate {
-            allow: crate::guard::allowlists(7900, &[], &[]),
-            pairing_required: false,
-        };
-        let http = crate::testing::connected(crate::routes::http_router(shared.clone(), gate));
+        let allow = crate::guard::allowlists(7900, &[], &[]);
+        let http = crate::testing::let_in(shared.clone(), |shared| {
+            crate::routes::http_router(&shared, allow)
+        });
         let over_http = ["report", "prompt", "decline"]
             .map(|verb| posted(&runtime, http.clone(), &at(verb), own.clone()).0);
         assert_eq!(over_http, [404; 3]);

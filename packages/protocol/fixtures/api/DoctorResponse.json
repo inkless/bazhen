@@ -41,10 +41,6 @@
           "https://box.ts.net"
         ],
         "from": "config",
-        "pairing": {
-          "mode": "always",
-          "required": true
-        },
         "app": "/r/apps/web/dist"
       },
       "notifications": {
@@ -109,9 +105,6 @@
           "asked": "0",
           "bytes": 0
         }
-      },
-      "httpCallers": {
-        "state": "identified"
       },
       "socket": {
         "serves": 64,
@@ -171,10 +164,6 @@
           "https://box.ts.net"
         ],
         "from": "config",
-        "pairing": {
-          "mode": "always",
-          "required": true
-        },
         "app": "/r/apps/web/dist"
       },
       "notifications": {
@@ -239,9 +228,6 @@
           "asked": "0",
           "bytes": 0
         }
-      },
-      "httpCallers": {
-        "state": "identified"
       },
       "socket": {
         "serves": 64,
@@ -387,10 +373,6 @@
       "web": {
         "externalOrigins": [],
         "from": null,
-        "pairing": {
-          "mode": "auto",
-          "required": false
-        },
         "app": null,
         "appRefused": "/tmp: other users may write it"
       },
@@ -442,10 +424,6 @@
       "containment": {
         "state": "uncontained",
         "why": "no systemd user manager"
-      },
-      "httpCallers": {
-        "state": "unidentified",
-        "why": "/proc/net/tcp can't be read"
       }
     },
     "parsed": {
@@ -484,10 +462,6 @@
       "web": {
         "externalOrigins": [],
         "from": null,
-        "pairing": {
-          "mode": "auto",
-          "required": false
-        },
         "app": null,
         "appRefused": "/tmp: other users may write it"
       },
@@ -539,10 +513,6 @@
       "containment": {
         "state": "uncontained",
         "why": "no systemd user manager"
-      },
-      "httpCallers": {
-        "state": "unidentified",
-        "why": "/proc/net/tcp can't be read"
       },
       "socket": {
         "serves": 1024,
@@ -1114,10 +1084,6 @@
           "https://box.ts.net"
         ],
         "from": "config",
-        "pairing": {
-          "mode": "always",
-          "required": true
-        },
         "app": "/r/apps/web/dist"
       },
       "notifications": {
@@ -1182,9 +1148,6 @@
           "asked": "0",
           "bytes": 0
         }
-      },
-      "httpCallers": {
-        "state": "identified"
       },
       "socket": {
         "serves": 64,
@@ -1240,10 +1203,6 @@
           "https://box.ts.net"
         ],
         "from": "config",
-        "pairing": {
-          "mode": "always",
-          "required": true
-        },
         "app": "/r/apps/web/dist"
       },
       "notifications": {
@@ -1308,9 +1267,6 @@
           "asked": "0",
           "bytes": 0
         }
-      },
-      "httpCallers": {
-        "state": "identified"
       },
       "socket": {
         "serves": 64,
@@ -1369,10 +1325,6 @@
           "https://box.ts.net"
         ],
         "from": "config",
-        "pairing": {
-          "mode": "always",
-          "required": true
-        },
         "app": "/r/apps/web/dist"
       },
       "notifications": {
@@ -1437,9 +1389,6 @@
           "asked": "0",
           "bytes": 0
         }
-      },
-      "httpCallers": {
-        "state": "identified"
       },
       "socket": {
         "serves": 64,
@@ -1495,10 +1444,6 @@
           "https://box.ts.net"
         ],
         "from": "config",
-        "pairing": {
-          "mode": "always",
-          "required": true
-        },
         "app": "/r/apps/web/dist"
       },
       "notifications": {
@@ -1563,9 +1508,6 @@
           "asked": "0",
           "bytes": 0
         }
-      },
-      "httpCallers": {
-        "state": "identified"
       },
       "socket": {
         "serves": 64,
@@ -1624,10 +1566,6 @@
           "https://box.ts.net"
         ],
         "from": "config",
-        "pairing": {
-          "mode": "always",
-          "required": true
-        },
         "app": "/r/apps/web/dist"
       },
       "notifications": {
@@ -1692,9 +1630,6 @@
           "asked": "0",
           "bytes": 0
         }
-      },
-      "httpCallers": {
-        "state": "identified"
       },
       "socket": {
         "serves": 64,
@@ -1750,10 +1685,6 @@
           "https://box.ts.net"
         ],
         "from": "config",
-        "pairing": {
-          "mode": "always",
-          "required": true
-        },
         "app": "/r/apps/web/dist"
       },
       "notifications": {
@@ -1818,9 +1749,6 @@
           "asked": "0",
           "bytes": 0
         }
-      },
-      "httpCallers": {
-        "state": "identified"
       },
       "socket": {
         "serves": 64,
@@ -1880,10 +1808,6 @@
           "https://box.ts.net"
         ],
         "from": "config",
-        "pairing": {
-          "mode": "always",
-          "required": true
-        },
         "app": "/r/apps/web/dist"
       },
       "notifications": {
@@ -1948,9 +1872,6 @@
           "asked": "0",
           "bytes": 0
         }
-      },
-      "httpCallers": {
-        "state": "identified"
       },
       "socket": {
         "serves": 64,
@@ -2007,10 +1928,6 @@
           "https://box.ts.net"
         ],
         "from": "config",
-        "pairing": {
-          "mode": "always",
-          "required": true
-        },
         "app": "/r/apps/web/dist"
       },
       "notifications": {
@@ -2075,9 +1992,6 @@
           "asked": "0",
           "bytes": 0
         }
-      },
-      "httpCallers": {
-        "state": "identified"
       },
       "socket": {
         "serves": 64,
@@ -2137,10 +2051,6 @@
           "https://box.ts.net"
         ],
         "from": "config",
-        "pairing": {
-          "mode": "always",
-          "required": true
-        },
         "app": "/r/apps/web/dist"
       },
       "notifications": {
@@ -2205,9 +2115,6 @@
           "asked": "0",
           "bytes": 0
         }
-      },
-      "httpCallers": {
-        "state": "identified"
       },
       "socket": {
         "serves": 64,
@@ -2264,10 +2171,6 @@
           "https://box.ts.net"
         ],
         "from": "config",
-        "pairing": {
-          "mode": "always",
-          "required": true
-        },
         "app": "/r/apps/web/dist"
       },
       "notifications": {
@@ -2332,9 +2235,6 @@
           "asked": "0",
           "bytes": 0
         }
-      },
-      "httpCallers": {
-        "state": "identified"
       },
       "socket": {
         "serves": 64,
@@ -2394,10 +2294,6 @@
           "https://box.ts.net"
         ],
         "from": "config",
-        "pairing": {
-          "mode": "always",
-          "required": true
-        },
         "app": "/r/apps/web/dist"
       },
       "notifications": {
@@ -2462,9 +2358,6 @@
           "asked": "0",
           "bytes": 0
         }
-      },
-      "httpCallers": {
-        "state": "identified"
       },
       "socket": {
         "serves": 64,
@@ -2521,10 +2414,6 @@
           "https://box.ts.net"
         ],
         "from": "config",
-        "pairing": {
-          "mode": "always",
-          "required": true
-        },
         "app": "/r/apps/web/dist"
       },
       "notifications": {
@@ -2589,9 +2478,6 @@
           "asked": "0",
           "bytes": 0
         }
-      },
-      "httpCallers": {
-        "state": "identified"
       },
       "socket": {
         "serves": 64,
@@ -2651,10 +2537,6 @@
           "https://box.ts.net"
         ],
         "from": "config",
-        "pairing": {
-          "mode": "always",
-          "required": true
-        },
         "app": "/r/apps/web/dist"
       },
       "notifications": {
@@ -2719,9 +2601,6 @@
           "asked": "0",
           "bytes": 0
         }
-      },
-      "httpCallers": {
-        "state": "identified"
       },
       "socket": {
         "serves": 64,
@@ -2778,10 +2657,6 @@
           "https://box.ts.net"
         ],
         "from": "config",
-        "pairing": {
-          "mode": "always",
-          "required": true
-        },
         "app": "/r/apps/web/dist"
       },
       "notifications": {
@@ -2846,9 +2721,6 @@
           "asked": "0",
           "bytes": 0
         }
-      },
-      "httpCallers": {
-        "state": "identified"
       },
       "socket": {
         "serves": 64,
@@ -2908,10 +2780,6 @@
           "https://box.ts.net"
         ],
         "from": "config",
-        "pairing": {
-          "mode": "always",
-          "required": true
-        },
         "app": "/r/apps/web/dist"
       },
       "notifications": {
@@ -2976,9 +2844,6 @@
           "asked": "0",
           "bytes": 0
         }
-      },
-      "httpCallers": {
-        "state": "identified"
       },
       "socket": {
         "serves": 64,
@@ -3035,10 +2900,6 @@
           "https://box.ts.net"
         ],
         "from": "config",
-        "pairing": {
-          "mode": "always",
-          "required": true
-        },
         "app": "/r/apps/web/dist"
       },
       "notifications": {
@@ -3103,9 +2964,6 @@
           "asked": "0",
           "bytes": 0
         }
-      },
-      "httpCallers": {
-        "state": "identified"
       },
       "socket": {
         "serves": 64,
@@ -3165,10 +3023,6 @@
           "https://box.ts.net"
         ],
         "from": "config",
-        "pairing": {
-          "mode": "always",
-          "required": true
-        },
         "app": "/r/apps/web/dist"
       },
       "notifications": {
@@ -3233,9 +3087,6 @@
           "asked": "0",
           "bytes": 0
         }
-      },
-      "httpCallers": {
-        "state": "identified"
       },
       "socket": {
         "serves": 64,
@@ -3292,10 +3143,6 @@
           "https://box.ts.net"
         ],
         "from": "config",
-        "pairing": {
-          "mode": "always",
-          "required": true
-        },
         "app": "/r/apps/web/dist"
       },
       "notifications": {
@@ -3360,9 +3207,6 @@
           "asked": "0",
           "bytes": 0
         }
-      },
-      "httpCallers": {
-        "state": "identified"
       },
       "socket": {
         "serves": 64,
@@ -3617,440 +3461,6 @@
           "asked": "1G",
           "bytes": null
         }
-      },
-      "env": {
-        "capturedAt": "2026-11-16T12:00:00.000Z",
-        "source": "start",
-        "kept": 3,
-        "removed": {}
-      }
-    }
-  },
-  {
-    "name": "web.pairing.mode = \"auto\"",
-    "wire": {
-      "appVersion": "0.1.0",
-      "protocolId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-      "runtimes": [
-        {
-          "kind": "holder",
-          "state": "not-running",
-          "version": null
-        }
-      ],
-      "hookClient": {
-        "path": "/r/hook.sh",
-        "fallback": true
-      },
-      "config": {
-        "path": "/c.toml",
-        "found": false
-      },
-      "agents": {
-        "shell": "direct",
-        "loginShell": null
-      },
-      "env": {
-        "capturedAt": "2026-11-16T12:00:00.000Z",
-        "source": "start",
-        "kept": 3,
-        "removed": {}
-      },
-      "peerReader": null,
-      "socket": {
-        "serves": 1024,
-        "most": 1024,
-        "openFiles": null
-      },
-      "agentCli": {
-        "expected": null,
-        "onPath": null
-      },
-      "codex": {
-        "daemon": null,
-        "cli": null,
-        "toolCalls": null
-      },
-      "web": {
-        "externalOrigins": [],
-        "from": null,
-        "pairing": {
-          "mode": "auto",
-          "required": false
-        },
-        "app": null,
-        "appRefused": "/tmp: other users may write it"
-      },
-      "notifications": {
-        "desktop": false,
-        "notifier": null,
-        "permission": null
-      },
-      "terminals": {
-        "open": 0,
-        "max": 4,
-        "host": null,
-        "refusing": null
-      },
-      "holder": {
-        "binary": null,
-        "build": null,
-        "reason": null,
-        "holders": [
-          {
-            "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-            "build": null,
-            "protocol": [
-              "0.9"
-            ],
-            "contained": null,
-            "socket": "/run/bazhen/holders/term.sock",
-            "holderPid": null,
-            "stats": null
-          },
-          {
-            "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-            "build": "3f9a",
-            "protocol": [
-              "1.2"
-            ],
-            "contained": false,
-            "socket": "/run/bazhen/holders/term.sock",
-            "holderPid": 4242,
-            "stats": {
-              "engineBytes": 1,
-              "rss": null,
-              "ringBytes": 0,
-              "historyLines": 0
-            }
-          }
-        ]
-      },
-      "containment": {
-        "state": "uncontained",
-        "why": "no systemd user manager"
-      },
-      "httpCallers": {
-        "state": "unidentified",
-        "why": "/proc/net/tcp can't be read"
-      }
-    },
-    "parsed": {
-      "appVersion": "0.1.0",
-      "protocolId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-      "runtimes": [
-        {
-          "kind": "holder",
-          "state": "not-running",
-          "version": null
-        }
-      ],
-      "hookClient": {
-        "path": "/r/hook.sh",
-        "fallback": true
-      },
-      "peerReader": null,
-      "agentCli": {
-        "expected": null,
-        "onPath": null
-      },
-      "config": {
-        "path": "/c.toml",
-        "found": false
-      },
-      "agents": {
-        "shell": "direct",
-        "loginShell": null
-      },
-      "codex": {
-        "daemon": null,
-        "cli": null,
-        "toolCalls": null
-      },
-      "web": {
-        "externalOrigins": [],
-        "from": null,
-        "pairing": {
-          "mode": "auto",
-          "required": false
-        },
-        "app": null,
-        "appRefused": "/tmp: other users may write it"
-      },
-      "notifications": {
-        "desktop": false,
-        "notifier": null,
-        "permission": null
-      },
-      "terminals": {
-        "open": 0,
-        "max": 4,
-        "host": null,
-        "refusing": null
-      },
-      "holder": {
-        "binary": null,
-        "build": null,
-        "reason": null,
-        "holders": [
-          {
-            "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-            "build": null,
-            "protocol": [
-              "0.9"
-            ],
-            "contained": null,
-            "socket": "/run/bazhen/holders/term.sock",
-            "holderPid": null,
-            "stats": null
-          },
-          {
-            "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-            "build": "3f9a",
-            "protocol": [
-              "1.2"
-            ],
-            "contained": false,
-            "socket": "/run/bazhen/holders/term.sock",
-            "holderPid": 4242,
-            "stats": {
-              "engineBytes": 1,
-              "rss": null,
-              "ringBytes": 0,
-              "historyLines": 0
-            }
-          }
-        ]
-      },
-      "containment": {
-        "state": "uncontained",
-        "why": "no systemd user manager"
-      },
-      "httpCallers": {
-        "state": "unidentified",
-        "why": "/proc/net/tcp can't be read"
-      },
-      "socket": {
-        "serves": 1024,
-        "most": 1024,
-        "openFiles": null
-      },
-      "env": {
-        "capturedAt": "2026-11-16T12:00:00.000Z",
-        "source": "start",
-        "kept": 3,
-        "removed": {}
-      }
-    }
-  },
-  {
-    "name": "web.pairing.mode = \"always\"",
-    "wire": {
-      "appVersion": "0.1.0",
-      "protocolId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-      "runtimes": [
-        {
-          "kind": "holder",
-          "state": "not-running",
-          "version": null
-        }
-      ],
-      "hookClient": {
-        "path": "/r/hook.sh",
-        "fallback": true
-      },
-      "config": {
-        "path": "/c.toml",
-        "found": false
-      },
-      "agents": {
-        "shell": "direct",
-        "loginShell": null
-      },
-      "env": {
-        "capturedAt": "2026-11-16T12:00:00.000Z",
-        "source": "start",
-        "kept": 3,
-        "removed": {}
-      },
-      "peerReader": null,
-      "socket": {
-        "serves": 1024,
-        "most": 1024,
-        "openFiles": null
-      },
-      "agentCli": {
-        "expected": null,
-        "onPath": null
-      },
-      "codex": {
-        "daemon": null,
-        "cli": null,
-        "toolCalls": null
-      },
-      "web": {
-        "externalOrigins": [],
-        "from": null,
-        "pairing": {
-          "mode": "always",
-          "required": false
-        },
-        "app": null,
-        "appRefused": "/tmp: other users may write it"
-      },
-      "notifications": {
-        "desktop": false,
-        "notifier": null,
-        "permission": null
-      },
-      "terminals": {
-        "open": 0,
-        "max": 4,
-        "host": null,
-        "refusing": null
-      },
-      "holder": {
-        "binary": null,
-        "build": null,
-        "reason": null,
-        "holders": [
-          {
-            "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-            "build": null,
-            "protocol": [
-              "0.9"
-            ],
-            "contained": null,
-            "socket": "/run/bazhen/holders/term.sock",
-            "holderPid": null,
-            "stats": null
-          },
-          {
-            "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-            "build": "3f9a",
-            "protocol": [
-              "1.2"
-            ],
-            "contained": false,
-            "socket": "/run/bazhen/holders/term.sock",
-            "holderPid": 4242,
-            "stats": {
-              "engineBytes": 1,
-              "rss": null,
-              "ringBytes": 0,
-              "historyLines": 0
-            }
-          }
-        ]
-      },
-      "containment": {
-        "state": "uncontained",
-        "why": "no systemd user manager"
-      },
-      "httpCallers": {
-        "state": "unidentified",
-        "why": "/proc/net/tcp can't be read"
-      }
-    },
-    "parsed": {
-      "appVersion": "0.1.0",
-      "protocolId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-      "runtimes": [
-        {
-          "kind": "holder",
-          "state": "not-running",
-          "version": null
-        }
-      ],
-      "hookClient": {
-        "path": "/r/hook.sh",
-        "fallback": true
-      },
-      "peerReader": null,
-      "agentCli": {
-        "expected": null,
-        "onPath": null
-      },
-      "config": {
-        "path": "/c.toml",
-        "found": false
-      },
-      "agents": {
-        "shell": "direct",
-        "loginShell": null
-      },
-      "codex": {
-        "daemon": null,
-        "cli": null,
-        "toolCalls": null
-      },
-      "web": {
-        "externalOrigins": [],
-        "from": null,
-        "pairing": {
-          "mode": "always",
-          "required": false
-        },
-        "app": null,
-        "appRefused": "/tmp: other users may write it"
-      },
-      "notifications": {
-        "desktop": false,
-        "notifier": null,
-        "permission": null
-      },
-      "terminals": {
-        "open": 0,
-        "max": 4,
-        "host": null,
-        "refusing": null
-      },
-      "holder": {
-        "binary": null,
-        "build": null,
-        "reason": null,
-        "holders": [
-          {
-            "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-            "build": null,
-            "protocol": [
-              "0.9"
-            ],
-            "contained": null,
-            "socket": "/run/bazhen/holders/term.sock",
-            "holderPid": null,
-            "stats": null
-          },
-          {
-            "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-            "build": "3f9a",
-            "protocol": [
-              "1.2"
-            ],
-            "contained": false,
-            "socket": "/run/bazhen/holders/term.sock",
-            "holderPid": 4242,
-            "stats": {
-              "engineBytes": 1,
-              "rss": null,
-              "ringBytes": 0,
-              "historyLines": 0
-            }
-          }
-        ]
-      },
-      "containment": {
-        "state": "uncontained",
-        "why": "no systemd user manager"
-      },
-      "httpCallers": {
-        "state": "unidentified",
-        "why": "/proc/net/tcp can't be read"
-      },
-      "socket": {
-        "serves": 1024,
-        "most": 1024,
-        "openFiles": null
       },
       "env": {
         "capturedAt": "2026-11-16T12:00:00.000Z",
@@ -4504,15 +3914,6 @@
           "https://box.ts.net"
         ],
         "from": "config",
-        "pairing": {
-          "mode": "always",
-          "required": true,
-          "fieldFromANewerDaemon": {
-            "any": [
-              1
-            ]
-          }
-        },
         "app": "/r/apps/web/dist",
         "fieldFromANewerDaemon": {
           "any": [
@@ -4638,14 +4039,6 @@
           ]
         }
       },
-      "httpCallers": {
-        "state": "identified",
-        "fieldFromANewerDaemon": {
-          "any": [
-            1
-          ]
-        }
-      },
       "socket": {
         "serves": 64,
         "most": 1024,
@@ -4725,10 +4118,6 @@
           "https://box.ts.net"
         ],
         "from": "config",
-        "pairing": {
-          "mode": "always",
-          "required": true
-        },
         "app": "/r/apps/web/dist"
       },
       "notifications": {
@@ -4793,9 +4182,6 @@
           "asked": "0",
           "bytes": 0
         }
-      },
-      "httpCallers": {
-        "state": "identified"
       },
       "socket": {
         "serves": 64,
@@ -5022,15 +4408,6 @@
       "web": {
         "externalOrigins": [],
         "from": null,
-        "pairing": {
-          "mode": "auto",
-          "required": false,
-          "fieldFromANewerDaemon": {
-            "any": [
-              1
-            ]
-          }
-        },
         "app": null,
         "appRefused": "/tmp: other users may write it",
         "fieldFromANewerDaemon": {
@@ -5123,15 +4500,6 @@
           ]
         }
       },
-      "httpCallers": {
-        "state": "unidentified",
-        "why": "/proc/net/tcp can't be read",
-        "fieldFromANewerDaemon": {
-          "any": [
-            1
-          ]
-        }
-      },
       "fieldFromANewerDaemon": {
         "any": [
           1
@@ -5173,10 +4541,6 @@
       "web": {
         "externalOrigins": [],
         "from": null,
-        "pairing": {
-          "mode": "auto",
-          "required": false
-        },
         "app": null,
         "appRefused": "/tmp: other users may write it"
       },
@@ -5228,10 +4592,6 @@
       "containment": {
         "state": "uncontained",
         "why": "no systemd user manager"
-      },
-      "httpCallers": {
-        "state": "unidentified",
-        "why": "/proc/net/tcp can't be read"
       },
       "socket": {
         "serves": 1024,
@@ -5639,10 +4999,6 @@
           "https://box.ts.net"
         ],
         "from": "config",
-        "pairing": {
-          "mode": "always",
-          "required": true
-        },
         "app": "/r/apps/web/dist"
       },
       "notifications": {
@@ -5707,9 +5063,6 @@
           "asked": "0",
           "bytes": 0
         }
-      },
-      "httpCallers": {
-        "state": "identified"
       },
       "socket": {
         "serves": 64,
@@ -5794,10 +5147,6 @@
           "https://box.ts.net"
         ],
         "from": "config",
-        "pairing": {
-          "mode": "always",
-          "required": true
-        },
         "app": "/r/apps/web/dist"
       },
       "notifications": {
@@ -5862,9 +5211,6 @@
           "asked": "0",
           "bytes": 0
         }
-      },
-      "httpCallers": {
-        "state": "identified"
       },
       "socket": {
         "serves": 64,
@@ -5952,10 +5298,6 @@
           "https://box.ts.net"
         ],
         "from": "config",
-        "pairing": {
-          "mode": "always",
-          "required": true
-        },
         "app": "/r/apps/web/dist"
       },
       "notifications": {
@@ -6020,9 +5362,6 @@
           "asked": "0",
           "bytes": 0
         }
-      },
-      "httpCallers": {
-        "state": "identified"
       },
       "socket": {
         "serves": 64,
@@ -6083,10 +5422,6 @@
           "https://box.ts.net"
         ],
         "from": "config",
-        "pairing": {
-          "mode": "always",
-          "required": true
-        },
         "app": "/r/apps/web/dist"
       },
       "notifications": {
@@ -6151,9 +5486,6 @@
           "asked": "0",
           "bytes": 0
         }
-      },
-      "httpCallers": {
-        "state": "identified"
       },
       "socket": {
         "serves": 64,
@@ -6217,10 +5549,6 @@
           "https://box.ts.net"
         ],
         "from": "config",
-        "pairing": {
-          "mode": "always",
-          "required": true
-        },
         "app": "/r/apps/web/dist"
       },
       "notifications": {
@@ -6285,9 +5613,6 @@
           "asked": "0",
           "bytes": 0
         }
-      },
-      "httpCallers": {
-        "state": "identified"
       },
       "socket": {
         "serves": 64,
@@ -6348,10 +5673,6 @@
           "https://box.ts.net"
         ],
         "from": "config",
-        "pairing": {
-          "mode": "always",
-          "required": true
-        },
         "app": "/r/apps/web/dist"
       },
       "notifications": {
@@ -6416,9 +5737,6 @@
           "asked": "0",
           "bytes": 0
         }
-      },
-      "httpCallers": {
-        "state": "identified"
       },
       "socket": {
         "serves": 64,
@@ -6482,10 +5800,6 @@
           "https://box.ts.net"
         ],
         "from": "config",
-        "pairing": {
-          "mode": "always",
-          "required": true
-        },
         "app": "/r/apps/web/dist"
       },
       "notifications": {
@@ -6550,9 +5864,6 @@
           "asked": "0",
           "bytes": 0
         }
-      },
-      "httpCallers": {
-        "state": "identified"
       },
       "socket": {
         "serves": 64,
@@ -6646,10 +5957,6 @@
           "https://box.ts.net"
         ],
         "from": "config",
-        "pairing": {
-          "mode": "always",
-          "required": true
-        },
         "app": "/r/apps/web/dist"
       },
       "notifications": {
@@ -6714,9 +6021,6 @@
           "asked": "0",
           "bytes": 0
         }
-      },
-      "httpCallers": {
-        "state": "identified"
       },
       "socket": {
         "serves": 64,
@@ -6798,10 +6102,6 @@
           "https://box.ts.net"
         ],
         "from": "config",
-        "pairing": {
-          "mode": "always",
-          "required": true
-        },
         "app": "/r/apps/web/dist"
       },
       "notifications": {
@@ -6866,9 +6166,6 @@
           "asked": "0",
           "bytes": 0
         }
-      },
-      "httpCallers": {
-        "state": "identified"
       },
       "socket": {
         "serves": 64,
@@ -6942,10 +6239,6 @@
           "https://box.ts.net"
         ],
         "from": "config",
-        "pairing": {
-          "mode": "always",
-          "required": true
-        },
         "app": "/r/apps/web/dist"
       },
       "notifications": {
@@ -7010,9 +6303,6 @@
           "asked": "0",
           "bytes": 0
         }
-      },
-      "httpCallers": {
-        "state": "identified"
       },
       "socket": {
         "serves": 64,
@@ -7089,10 +6379,6 @@
           "https://box.ts.net"
         ],
         "from": "config",
-        "pairing": {
-          "mode": "always",
-          "required": true
-        },
         "app": "/r/apps/web/dist"
       },
       "notifications": {
@@ -7157,9 +6443,6 @@
           "asked": "0",
           "bytes": 0
         }
-      },
-      "httpCallers": {
-        "state": "identified"
       },
       "socket": {
         "serves": 64,
@@ -7233,10 +6516,6 @@
           "https://box.ts.net"
         ],
         "from": "config",
-        "pairing": {
-          "mode": "always",
-          "required": true
-        },
         "app": "/r/apps/web/dist"
       },
       "notifications": {
@@ -7301,9 +6580,6 @@
           "asked": "0",
           "bytes": 0
         }
-      },
-      "httpCallers": {
-        "state": "identified"
       },
       "socket": {
         "serves": 64,

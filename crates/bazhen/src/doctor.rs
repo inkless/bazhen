@@ -3,9 +3,9 @@
 use bazhen_protocol::agents::{LaunchersResponse, typed};
 use bazhen_protocol::daemon::{
     AgentCli, AgentShell, AskedShell, CapturedEnv, CommandSocket, Containment, DoctorResponse,
-    EnvSource, Holder, HttpCallers, MemoryCap, NotificationPermission, Notifications, OriginsFrom,
-    Refusing, RunningHolder, RuntimeHealthReport, RuntimeReportState, SocketConnections,
-    StartedInside, StoreHealth, Terminals, ToolCalls, Web,
+    EnvSource, Holder, MemoryCap, NotificationPermission, Notifications, OriginsFrom, Refusing,
+    RunningHolder, RuntimeHealthReport, RuntimeReportState, SocketConnections, StartedInside,
+    StoreHealth, Terminals, ToolCalls, Web,
 };
 use bazhen_protocol::id;
 use bazhen_protocol::nullable::Nullable;
@@ -145,9 +145,6 @@ pub(crate) fn lines(d: &DoctorResponse, macos: bool) -> Vec<String> {
     if let Some(web) = &d.web {
         out.extend(web_lines(web));
     }
-    if let Some(callers) = &d.http_callers {
-        out.extend(http_callers_lines(callers));
-    }
     if let Some(socket) = &d.socket {
         out.extend(socket_lines(socket));
     }
@@ -261,21 +258,6 @@ fn peer_reader_lines(reader: &Nullable<bazhen_protocol::daemon::PeerReader>) -> 
     }
 }
 
-/// Whether the daemon tells who calls it over loopback HTTP, and a warning when it can't: then it
-/// refuses every HTTP caller, the web client included.
-fn http_callers_lines(callers: &HttpCallers) -> Vec<String> {
-    match callers {
-        HttpCallers::Identified => vec!["HTTP callers: identified by their process".to_owned()],
-        HttpCallers::Unidentified { why } => vec![
-            "HTTP callers: unidentified".to_owned(),
-            format!(
-                "  warning: the daemon can't tell which process calls it over loopback HTTP \
-                 ({why}), so it refuses every HTTP caller, the web client included"
-            ),
-        ],
-    }
-}
-
 /// How many connections the socket serves at once, and a warning when the open-file limit leaves
 /// it fewer than the most: past them, requests wait, agents' hooks and waits included. The daemon
 /// raised its soft limit as far as its hard one lets it as it started, so the hard limit is what
@@ -377,7 +359,7 @@ fn launcher_lines(listed: &LaunchersResponse) -> Vec<String> {
     out
 }
 
-/// The origins the daemon admits besides loopback, whether browsers must pair, and the risks.
+/// The origins the daemon admits besides loopback, that every browser pairs, and the risks.
 fn web_lines(web: &Web) -> Vec<String> {
     let mut out = vec![match web.from {
         None => "external origins: none (loopback only)".to_owned(),
@@ -404,28 +386,7 @@ fn web_lines(web: &Web) -> Vec<String> {
         Nullable::Value(app) => out.push(format!("web app: served from {app}")),
         Nullable::Absent => {}
     }
-    let Some(pairing) = &web.pairing else {
-        return out;
-    };
-    let mode = match pairing.mode {
-        bazhen_protocol::daemon::PairingMode::Auto => "auto",
-        bazhen_protocol::daemon::PairingMode::Always => "always",
-    };
-    if pairing.required {
-        out.push(format!(
-            "pairing: required on every origin (web.pairing = \"{mode}\"); `bazhen devices pair`"
-        ));
-        return out;
-    }
-    out.push(format!(
-        "pairing: not required on loopback (web.pairing = \"{mode}\", no external origins); a \
-         request a proxy forwards from another machine must still pair"
-    ));
-    out.push(
-        "  warning: any local process or other user of this machine who can reach the daemon's \
-         port on 127.0.0.1 controls the agents; set web.pairing = \"always\" on a shared machine"
-            .to_owned(),
-    );
+    out.push("pairing: every browser pairs once; `bazhen devices pair`".to_owned());
     out
 }
 
@@ -765,28 +726,6 @@ mod tests {
                 "  warning: Codex didn't say what its shell_environment_policy is, so whether a \
                  Codex agent's commands get BAZHEN_SOCKET is unknown, and an agent started now \
                  gets it only where nothing in that policy drops it"
-            ]
-        );
-    }
-
-    #[test]
-    fn warns_when_the_daemon_cant_tell_who_calls_it_over_http() {
-        assert_eq!(
-            [
-                http_callers_lines(&HttpCallers::Identified),
-                http_callers_lines(&HttpCallers::Unidentified {
-                    why: "/proc/net/tcp can't be read".to_owned()
-                }),
-            ],
-            [
-                vec!["HTTP callers: identified by their process".to_owned()],
-                vec![
-                    "HTTP callers: unidentified".to_owned(),
-                    "  warning: the daemon can't tell which process calls it over loopback HTTP \
-                     (/proc/net/tcp can't be read), so it refuses every HTTP caller, the web \
-                     client included"
-                        .to_owned()
-                ],
             ]
         );
     }

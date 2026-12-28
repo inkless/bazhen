@@ -36,7 +36,9 @@ export const BeforeAReload = () => <Served body={configBody([])} />;
 export const Reloaded = () => <Reload body={configBody([])} />;
 
 /** After Reload, with changes that wait. */
-export const AfterARestart = () => <Reload body={configBody([], ["daemon.port", "web.pairing"])} />;
+export const AfterARestart = () => (
+  <Reload body={configBody([], ["daemon.port", "daemon.web_port"])} />
+);
 
 /** One mistake. */
 export const OneMistake = () => (
@@ -55,6 +57,3 @@ export const Mistakes = () => (
 
 /** A file that couldn't be read, of which nothing more is known. */
 export const Unreadable = () => <Served body={configBody([], [], { unread: true })} />;
-
-/** In a browser that isn't paired, which has no button. */
-export const Unpaired = () => <Section body={configBody([], [], { mayReload: false })} />;

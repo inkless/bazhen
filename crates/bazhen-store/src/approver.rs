@@ -92,7 +92,6 @@ mod tests {
             name: "Phone".to_owned(),
             public_key: [7; 65],
             origin: "https://h".to_owned(),
-            here: false,
         };
         store.pair_device(&phone).unwrap().device_id
     }

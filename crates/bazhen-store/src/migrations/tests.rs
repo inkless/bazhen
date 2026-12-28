@@ -1059,7 +1059,7 @@ fn revokes_the_browsers_paired_by_a_cookie_and_keeps_what_points_to_them() {
     )
     .unwrap();
     drop(db);
-    let store = crate::Store::open(&path).unwrap();
+    let store = crate::Store::open_with(&path, MIGRATIONS.get(..=before).unwrap()).unwrap();
     let of = |sql: &str| crate::fixture::rows(&store.db, sql, ());
     let devices = "SELECT id, name, kind, public_key, here, paired_at, last_seen_at, origin,
       revoked_at IS NOT NULL AS revoked FROM devices ORDER BY id DESC";
@@ -1157,7 +1157,7 @@ fn keeps_every_device_from_before_other_computers_with_no_apps_id() {
       revoked_at, origin FROM devices ORDER BY id";
     let was = crate::fixture::rows(&db, devices, ());
     drop(db);
-    let store = crate::Store::open(&path).unwrap();
+    let store = crate::Store::open_with(&path, MIGRATIONS.get(..=before).unwrap()).unwrap();
     let of = |sql: &str| crate::fixture::rows(&store.db, sql, ());
     assert_eq!((was.len(), of(devices)), (3, was));
     assert_eq!(
@@ -1256,4 +1256,46 @@ fn leaves_the_store_as_it_was_where_the_tables_of_other_computers_fail_half_way(
     drop(db);
     let older = crate::Store::open_with(&path, before).unwrap();
     assert!(!older.applied_migrations().unwrap().contains(name));
+}
+
+#[test]
+fn keeps_every_device_as_it_was_but_for_where_it_was_paired() {
+    let upgrade = "2026-12-28-device-here-dropped";
+    crate::fixture::upgrades_through("2026-12-28-device-here-dropped");
+    let before = MIGRATIONS.iter().position(|m| m.name == upgrade).unwrap();
+    let dir = crate::testing::TempDir::new("device-here-dropped");
+    let path = dir.db("bazhen.db");
+    drop(crate::Store::open_with(&path, MIGRATIONS.get(..before).unwrap()).unwrap());
+    let db = Connection::open(&path).unwrap();
+    // The first confirmed a program, so a row of another table points to it.
+    db.execute_batch(
+        "PRAGMA foreign_keys = ON;
+         INSERT INTO devices
+             (id, name, kind, public_key, here, paired_at, last_seen_at, revoked_at, origin,
+              app_id_hash)
+           VALUES ('dev_1', 'Laptop', 'browser', x'01', 1, 't1', 't2', NULL, 'http://a', NULL),
+                  ('dev_2', 'Lost', 'browser', x'02', 0, 't1', 't2', 't9', NULL, NULL),
+                  ('dev_3', 'PC', 'computer', NULL, 0, 't1', 't2', NULL, NULL, 'h'),
+                  ('dev_00000000000070008000000000000000', 'Desktop app', 'desktop', NULL, 1, 't1',
+                    't2', NULL, NULL, NULL);
+         INSERT INTO program_confirmations (name, file, time_limit_seconds, sha256, text, at,
+             device_id, device_name, device_paired_at)
+           VALUES ('notify', 'f', 1, 's', 'x', 't3', 'dev_1', 'Laptop', 't1');",
+    )
+    .unwrap();
+    let devices = "SELECT id, name, kind, hex(public_key) AS key, paired_at, last_seen_at,
+      revoked_at, origin, app_id_hash FROM devices ORDER BY id";
+    let was = crate::fixture::rows(&db, devices, ());
+    drop(db);
+    let store = crate::Store::open(&path).unwrap();
+    let of = |sql: &str| crate::fixture::rows(&store.db, sql, ());
+    assert_eq!((was.len(), of(devices)), (4, was));
+    assert_eq!(
+        of("SELECT count(*) AS n FROM pragma_table_info('devices') WHERE name = 'here'"),
+        [serde_json::json!({ "n": 0 })]
+    );
+    assert_eq!(
+        of("PRAGMA foreign_key_check"),
+        Vec::<serde_json::Value>::new()
+    );
 }

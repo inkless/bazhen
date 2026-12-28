@@ -218,22 +218,6 @@ pub enum OriginsFrom {
     Config,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "lowercase")]
-pub enum PairingMode {
-    Auto,
-    Always,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(remote = "Pairing")]
-pub struct Pairing {
-    pub mode: PairingMode,
-    pub required: bool,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "Web", rename_all = "camelCase")]
@@ -244,9 +228,6 @@ pub struct Web {
         schemars(with = "crate::schema::Required<OriginsFrom>")
     )]
     pub from: Option<OriginsFrom>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(feature = "schema", schemars(with = "Pairing"))]
-    pub pairing: Option<Pairing>,
     /// The built web client, null before `make build`; absent from an older daemon.
     #[serde(
         default,
@@ -445,16 +426,6 @@ pub enum Containment {
     Unchecked,
 }
 
-/// Whether the daemon can tell which process calls it over loopback HTTP, as it found by calling
-/// itself once it started. Where it can't, every HTTP caller is refused.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(remote = "HttpCallers", tag = "state", rename_all = "lowercase")]
-pub enum HttpCallers {
-    Identified,
-    Unidentified { why: String },
-}
-
 /// How many connections the daemon's socket serves at once, and the most it would: with the soft
 /// limit on open files low, it serves fewer, and every request past them waits for a place.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -560,9 +531,6 @@ pub struct DoctorResponse {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(with = "Containment"))]
     pub containment: Option<Containment>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(feature = "schema", schemars(with = "HttpCallers"))]
-    pub http_callers: Option<HttpCallers>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(with = "SocketConnections"))]
     pub socket: Option<SocketConnections>,
@@ -748,7 +716,6 @@ crate::object::objects!(
     ConfigFile,
     AgentsSettings,
     Codex,
-    Pairing,
     Web,
     Notifications,
     HostPtys,
@@ -758,7 +725,6 @@ crate::object::objects!(
     Holder,
     MemoryCap,
     Containment,
-    HttpCallers,
     SocketConnections,
     AskedShell,
     CapturedEnv,

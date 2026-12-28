@@ -71,11 +71,6 @@ export const InTheDesktopApp = () => (
   </FakeApp>
 );
 
-/** A browser let in without pairing isn't shown them. */
-export const Unpaired = () => (
-  <Listed devices={[]} answer={() => Promise.reject(refused("forbidden", "not paired"))} />
-);
-
 export const Failed = () => (
   <Listed devices={[]} answer={() => Promise.reject(refused("internal", "the disk is full"))} />
 );

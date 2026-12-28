@@ -484,14 +484,6 @@ async fn caller(
             dropped(event, said, NO_SUCH_AGENT);
             Err(Unidentified::Quiet)
         }
-        Ok(Identity::Unheld) => {
-            dropped(
-                event,
-                said,
-                "refused, no process holding its socket can be read",
-            );
-            Err(Unidentified::Quiet)
-        }
         Err(err) => {
             dropped(event, said, &format!("its caller can't be read: {err}"));
             Err(Unidentified::Quiet)

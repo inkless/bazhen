@@ -128,8 +128,8 @@ pub enum StreamServerFrame {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[cfg_attr(feature = "schema", schemars(with = "bool"))]
         driven: Option<bool>,
-        /// What the view that drives is on, for the others: a paired device's name, or for a view
-        /// on the computer itself, `a browser tab` or `the CLI`.
+        /// What the view that drives is on, for the others: a paired device's name, or `the CLI`
+        /// for a view over the socket.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[cfg_attr(feature = "schema", schemars(with = "String"))]
         driver_device: Option<String>,

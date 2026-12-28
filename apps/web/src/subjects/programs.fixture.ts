@@ -49,9 +49,9 @@ export const programOffer = (more: Partial<ProgramOffer> = {}): ProgramOffer => 
 export const programsBody = (
   programs: readonly ProgramRow[],
   changes: readonly ProgramChangeRow[] = [],
-  { problem = null, mayAct = true }: { problem?: string | null; mayAct?: boolean } = {},
+  { problem = null }: { problem?: string | null } = {},
 ) => ({
-  fields: { problem, mayAct, approverFile: "~/.config/bazhen/prompts/approver.md" },
+  fields: { problem, mayAct: true, approverFile: "~/.config/bazhen/prompts/approver.md" },
   lists: { programs: programs.map((row) => ({ ...row })), changes: changes.map((c) => ({ ...c })) },
 });
 

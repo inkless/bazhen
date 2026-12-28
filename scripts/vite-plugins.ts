@@ -197,9 +197,8 @@ export const buildIdentity = (): Plugin => {
 };
 
 /**
- * The proxy to the daemon on `daemonPort`. It says nothing of who a request came from: the daemon
- * would take one marked as forwarded for a request from elsewhere, which must show a pass, and
- * `loopbackOnly` lets none from elsewhere in.
+ * The proxy to the daemon on `daemonPort`. A browser pairs through it as it does at the daemon's own
+ * address.
  */
 export const daemonProxy = (daemonPort: string | undefined) => ({
   "/v1": {

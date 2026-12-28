@@ -39,11 +39,13 @@ impl Default for Size {
     }
 }
 
-/// How a view is opened: the page it is from and the host it names, if any, and its size.
+/// How a view is opened: the page it is from, the host it names and the `Authorization` header it
+/// shows, if any, and its size.
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct Opening<'a> {
     pub(crate) origin: Option<&'a str>,
     pub(crate) host: Option<&'a str>,
+    pub(crate) pass: Option<&'a str>,
     pub(crate) size: Size,
 }
 
@@ -134,8 +136,10 @@ impl View {
         let headers = request.headers_mut();
         let host = opening.host.map_or_else(|| via.host(), str::to_owned);
         headers.insert("host", HeaderValue::from_str(&host)?);
-        if let Some(origin) = opening.origin {
-            headers.insert("origin", HeaderValue::from_str(origin)?);
+        for (name, value) in [("origin", opening.origin), ("authorization", opening.pass)] {
+            if let Some(value) = value {
+                headers.insert(name, HeaderValue::from_str(value)?);
+            }
         }
         let mut socket = match tungstenite::client(request, via.connect()?) {
             Ok((socket, _)) => socket,

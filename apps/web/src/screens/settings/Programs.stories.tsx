@@ -97,13 +97,6 @@ export const Tried = () => (
   </Served>
 );
 
-/** A browser let in without pairing can only read them, and is asked to pair. */
-export const Unpaired = () => (
-  <Served
-    body={programsBody([programRow({ id: "find-machine" }), CONFIRMED], [], { mayAct: false })}
-  />
-);
-
 interface ApproverProps {
   readonly on: boolean;
   /** Whose rules it answers by. */
@@ -112,12 +105,11 @@ interface ApproverProps {
   readonly harness?: "claude-code" | "codex";
   /** Why the person's own rules can't be used. */
   readonly problem?: string;
-  readonly paired?: boolean;
 }
 
 /** The approver's switch, over the programs. */
-function Approver({ on, by = "bazhen_rules", harness, problem, paired = true }: ApproverProps) {
-  const programs = programsBody([CONFIRMED], [], { mayAct: paired });
+function Approver({ on, by = "bazhen_rules", harness, problem }: ApproverProps) {
+  const programs = programsBody([CONFIRMED]);
   const needs = {
     fields: {
       closedCount: 0,
@@ -156,9 +148,3 @@ export const ApproverIsCodex = () => <Approver on harness="codex" />;
 export const ApproverRulesUnusable = () => (
   <Approver on by="user_rules" problem="prompts/approver.md can't be used: it is empty" />
 );
-
-/** On, in a browser that can only turn it off. */
-export const ApproverOnUnpaired = () => <Approver on paired={false} />;
-
-/** Off, in a browser that can't turn it on. */
-export const ApproverOffUnpaired = () => <Approver on={false} paired={false} />;

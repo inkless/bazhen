@@ -324,7 +324,7 @@ impl<'de, D: Deserializer<'de>> Deserializer<'de> for Object<D> {
 mod tests {
     use serde::de::DeserializeOwned;
 
-    use crate::daemon::{Containment, HttpCallers};
+    use crate::daemon::Containment;
     use crate::edge::edge;
     use crate::events::ClientEventFrame;
     use crate::stream::StreamClientFrame;
@@ -371,10 +371,6 @@ mod tests {
             r#"{"type":"visibility","visible":true}"#
         ));
         assert!(!reads::<ClientEventFrame>(r#"["visibility",true]"#));
-        assert!(reads::<HttpCallers>(
-            r#"{"state":"unidentified","why":"w"}"#
-        ));
-        assert!(!reads::<HttpCallers>(r#"["unidentified","w"]"#));
         assert!(reads::<StreamClientFrame>(
             r#"{"type":"resize","cols":80,"rows":24}"#
         ));

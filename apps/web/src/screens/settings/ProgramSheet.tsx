@@ -3,10 +3,9 @@ import { ErrorState } from "@bazhen/web-ui/ErrorState.tsx";
 import { SegmentedControl } from "@bazhen/web-ui/SegmentedControl.tsx";
 import { Sheet } from "@bazhen/web-ui/Sheet.tsx";
 import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
-import { type Ref, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { type ProgramOffer, useProgramActions } from "../../subjects/programs.ts";
 import { refusalOf } from "../../subjects/refusal.ts";
-import { PairForm } from "../pairing/PairForm.tsx";
 import { changedParts, type DiffLine, lineDiff, type Skipped } from "./line-diff.ts";
 import { covered, messageOf } from "./program-words.ts";
 import "./programs.css";
@@ -21,33 +20,29 @@ const VIEWS = [
 
 export interface ProgramSheetProps {
   readonly name: string;
-  /** Whether this browser may confirm it; one that may not is asked to pair. */
-  readonly mayAct: boolean;
   readonly isOpen: boolean;
   readonly onOpenChange: (isOpen: boolean) => void;
 }
 
 /** The text of a program, to read whole and then confirm. */
-export const ProgramSheet = ({ name, mayAct, isOpen, onOpenChange }: ProgramSheetProps) => (
+export const ProgramSheet = ({ name, isOpen, onOpenChange }: ProgramSheetProps) => (
   <Sheet side="end" title={name} isOpen={isOpen} onOpenChange={onOpenChange}>
-    <Reading name={name} mayAct={mayAct} onConfirmed={() => onOpenChange(false)} />
+    <Reading name={name} onConfirmed={() => onOpenChange(false)} />
   </Sheet>
 );
 
 interface ReadingProps {
   readonly name: string;
-  readonly mayAct: boolean;
   readonly onConfirmed: () => void;
 }
 
 /** The sheet's body, drawn afresh at each opening. */
-function Reading({ name, mayAct, onConfirmed }: ReadingProps) {
+function Reading({ name, onConfirmed }: ReadingProps) {
   const [asked, setAsked] = useState({ nth: 0, changed: false });
   return (
     <Asked
       key={asked.nth}
       name={name}
-      mayAct={mayAct}
       changed={asked.changed}
       onAgain={(changed) => setAsked({ nth: asked.nth + 1, changed })}
       onConfirmed={onConfirmed}
@@ -63,7 +58,7 @@ interface AskedProps extends ReadingProps {
 }
 
 /** The program as the daemon offers it now, asked for once. */
-function Asked({ name, mayAct, changed, onAgain, onConfirmed }: AskedProps) {
+function Asked({ name, changed, onAgain, onConfirmed }: AskedProps) {
   const { offer } = useProgramActions();
   const [read, setRead] = useState<ProgramOffer | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
@@ -88,7 +83,6 @@ function Asked({ name, mayAct, changed, onAgain, onConfirmed }: AskedProps) {
   return (
     <Offered
       offer={read}
-      mayAct={mayAct}
       changed={changed}
       onChanged={() => onAgain(true)}
       onConfirmed={onConfirmed}
@@ -98,13 +92,12 @@ function Asked({ name, mayAct, changed, onAgain, onConfirmed }: AskedProps) {
 
 interface OfferedProps {
   readonly offer: ProgramOffer;
-  readonly mayAct: boolean;
   readonly changed: boolean;
   readonly onChanged: () => void;
   readonly onConfirmed: () => void;
 }
 
-function Offered({ offer, mayAct, changed, onChanged, onConfirmed }: OfferedProps) {
+function Offered({ offer, changed, onChanged, onConfirmed }: OfferedProps) {
   const { confirm } = useProgramActions();
   const { name, digest, now, confirmed, altered } = offer;
   const textChanged = confirmed !== null && confirmed.text !== now.text;
@@ -160,8 +153,7 @@ function Offered({ offer, mayAct, changed, onChanged, onConfirmed }: OfferedProp
         <pre className="program-text">{now.text}</pre>
       )}
       <div ref={end} />
-      {isNew && !mayAct && <PairFirst foot={foot} />}
-      {isNew && mayAct && (
+      {isNew && (
         <div ref={foot} className="program-foot">
           {said === null ? (
             <p>{seen ? "" : "Read to the end to confirm it."}</p>
@@ -269,28 +261,6 @@ function Part({ part }: { part: DiffLine | Skipped }) {
     <div className="program-line" data-kind={part.kind}>
       <span className="program-sign">{SIGNS[part.kind]}</span>
       <span>{part.text}</span>
-    </div>
-  );
-}
-
-/**
- * Tells a browser that was let in without pairing to pair before it acts on a program, and once it
- * asks, takes the code. It goes once the programs say that it may. With `foot`, it is a sheet's.
- */
-export function PairFirst({
-  foot,
-  isSaid = false,
-}: {
-  foot?: Ref<HTMLDivElement>;
-  /** Whether what only a paired browser can do is said beside it already. */
-  isSaid?: boolean;
-}) {
-  const [isPairing, setPairing] = useState(false);
-  if (isPairing) return <PairForm title="h3" />;
-  return (
-    <div ref={foot} className={foot === undefined ? "program-pair" : "program-foot"}>
-      {!isSaid && <p>Only a paired browser can confirm or change what is here.</p>}
-      <Button onPress={() => setPairing(true)}>Pair this browser</Button>
     </div>
   );
 }

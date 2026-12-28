@@ -38,7 +38,6 @@ describe("useConfigFile", () => {
     const body = configBody([mistake], ["daemon.port"], { mistakeCount: 21, waitingCount: 22 });
     expect(read(body)).toEqual(
       ready({
-        mayReload: true,
         unread: false,
         mistakes: [{ id: "0", ...mistake }],
         mistakeCount: 21,
@@ -50,22 +49,19 @@ describe("useConfigFile", () => {
 
   it("says a file couldn't be read", () => {
     const none = { mistakes: [], mistakeCount: 0, waiting: [], waitingCount: 0 };
-    expect(read(configBody([], [], { unread: true }))).toEqual(
-      ready({ mayReload: true, unread: true, ...none }),
-    );
+    expect(read(configBody([], [], { unread: true }))).toEqual(ready({ unread: true, ...none }));
   });
 
   it("counts the rows themselves when this build can't read the counts", () => {
-    const { lists } = configBody([{ line: 3, setting: null }], ["daemon.port", "web.pairing"]);
+    const { lists } = configBody([{ line: 3, setting: null }], ["daemon.port", "daemon.web_port"]);
     expect(read({ fields: {}, lists })).toEqual(
       ready({
-        mayReload: false,
         unread: false,
         mistakes: [{ id: "0", line: 3, setting: null }],
         mistakeCount: 1,
         waiting: [
           { id: "0", setting: "daemon.port" },
-          { id: "1", setting: "web.pairing" },
+          { id: "1", setting: "daemon.web_port" },
         ],
         waitingCount: 2,
       }),
