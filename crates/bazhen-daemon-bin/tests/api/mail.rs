@@ -324,13 +324,17 @@ fn wakes_the_idle_agent_asks_the_inbox_before_a_tool_and_refuses_a_closed_items_
     let model = FakeAnthropic::start().unwrap();
     let daemon = daemon(&model).unwrap();
     let run = || -> Res<_> {
-        let agent = agent(&daemon)?.agent_id.to_string();
+        let launched = agent(&daemon)?;
+        let agent = launched.agent_id.to_string();
         let hello = daemon.mail(&agent, "hello", "Reply to confirm you got this.")?;
         daemon.message_becomes(&hello, MailboxState::Delivered, TURN)?;
+        let introduced = format!("📨 Message for you from Bazhen ({hello}):");
         let woken = model
             .requests()
             .iter()
-            .any(|r| r.contains(&hello) && r.contains("Reply to confirm"));
+            .any(|r| r.contains(&introduced) && r.contains("Reply to confirm"));
+        let screen = daemon.screen(&terminal(&launched)?)?;
+        let says_so = screen.contains("A message through Bazhen") && !screen.contains("Stop hook");
 
         let tool = daemon.mail(&agent, "tool", "[[fake:bash:touch approved-by-inbox]]")?;
         let item = opens(&daemon, "touch approved-by-inbox")?;
@@ -347,17 +351,18 @@ fn wakes_the_idle_agent_asks_the_inbox_before_a_tool_and_refuses_a_closed_items_
             allow_status(&daemon, &item, "second")?,
         );
         daemon.message_becomes(&late, MailboxState::Delivered, TURN)?;
-        Ok((woken, closed, answers))
+        Ok((woken, says_so, closed, answers))
     };
     assert_eq!(
         daemon.explained(run()).unwrap(),
         (
             true,
+            true,
             Some((AttentionState::Closed, Some(AttentionCloseReason::Answered))),
             (200, 409)
         ),
-        "the message in the woken turn, the tool run once allowed and its item closed answered, \
-         and a second answer refused"
+        "the message in the woken turn and the screen saying that one came, the tool run once \
+         allowed and its item closed answered, and a second answer refused"
     );
 }
 
