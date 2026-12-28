@@ -127,17 +127,20 @@ const keyboardIn = (app: ElectronApplication) =>
     if (at.getURL().startsWith("data:")) return "the app's own";
     return at.id === 1 ? "this computer's" : "another's";
   });
-/** Has the test stand in for the person where the system draws a menu and a question: both are a yes. */
-const saysYes = (app: ElectronApplication) =>
-  app.evaluate(({ dialog, Menu }) => {
+/**
+ * Has the test stand in for the person where the system draws a menu and a question: it takes what
+ * begins with `item` in the one, and says yes to the other.
+ */
+const saysYes = (app: ElectronApplication, item = "Remove") =>
+  app.evaluate(({ dialog, Menu }, wanted) => {
     dialog.showMessageBox = () => Promise.resolve({ response: 1, checkboxChecked: false });
     const build = Menu.buildFromTemplate.bind(Menu);
     Menu.buildFromTemplate = (items) => {
       const menu = build(items);
-      menu.popup = () => menu.items[0]?.click();
+      menu.popup = () => menu.items.find(({ label }) => label.startsWith(wanted))?.click();
       return menu;
     };
-  });
+  }, item);
 /** The page of the app's own that says `heading`, once there is one. */
 const noticeOf = (app: ElectronApplication, heading: string) =>
   found(async () => {
@@ -349,13 +352,13 @@ test("says that a computer is lost, and is back with it", async ({ desktop }) =>
   desktop.other("my-dev-box", { ...reached, isGone: true });
   await expect
     .poll(() => secondTitle(running.app))
-    .toBe("dev box (ssh my-dev-box): can't be reached");
+    .toBe("dev box (ssh my-dev-box): can't be reached. Ctrl+Alt+2");
   // What was last seen stays: the page itself says that it is out of date.
   await expect.poll(() => texts(other, "h1")).toEqual(["Stand-in"]);
   desktop.other("my-dev-box", reached);
   await expect
     .poll(() => secondTitle(running.app), { timeout: 15_000 })
-    .toBe("dev box (ssh my-dev-box)");
+    .toBe("dev box (ssh my-dev-box). Ctrl+Alt+2");
   expect(await other.evaluate(async () => (await fetch("/v1/state")).status)).toBe(200);
 });
 
@@ -371,7 +374,9 @@ test("tells that this app was removed there, and adds the computer again", async
   await press(await strip(next.app), "dev box");
   const notice = await noticeOf(next.app, "This app was removed on dev box.");
   // Its notifications stop with the line, so the strip says so too.
-  expect(await secondTitle(next.app)).toBe("dev box (ssh my-dev-box): can't be reached");
+  expect(await secondTitle(next.app)).toBe(
+    "dev box (ssh my-dev-box): can't be reached. Ctrl+Alt+2",
+  );
   desktop.other("my-dev-box", reached);
   await press(notice, "Add it again");
   const other = await otherPage(next);
@@ -682,4 +687,293 @@ test("tells two computers of one name apart in the strip", async ({ desktop }) =
   await otherPage(running);
   const tiles = await strip(running.app);
   await expect.poll(() => texts(tiles, "nav a")).toEqual(["PCPChere", "PCPCmy-dev-box", "+"]);
+});
+
+/** Goes on in `page` as a click on one of its notifications does. */
+const clicked = (page: Page) =>
+  page.evaluate(() => {
+    history.pushState(null, "", "/tasks");
+    history.pushState(null, "", "/needs-you");
+  });
+
+test("counts on each computer what needs the person there, and on its icon all of it", async ({
+  desktop,
+}) => {
+  const { there, running } = await beside(desktop);
+  const { app, page } = running;
+  await add(running);
+  const other = await otherPage(running);
+  await expect.poll(() => texts(other, "h1")).toEqual(["Stand-in"]);
+  const tiles = await strip(app);
+  const last = async () => (await running.counts()).at(-1);
+  await page.evaluate(() => (document.title = "(2) Bazhen"));
+  await other.evaluate(() => (document.title = "(120) Bazhen"));
+  await expect.poll(() => texts(tiles, "nav i")).toEqual(["2", "99+"]);
+  await expect.poll(last).toBe(122);
+  expect(await secondTitle(app)).toBe("dev box (ssh my-dev-box), 120 need you. Ctrl+Alt+2");
+  // What it last said would mislead once it can't be reached.
+  desktop.other("my-dev-box", { daemonId: ID, port: portOf(there), pass: PASS, isGone: true });
+  await expect.poll(() => texts(tiles, "nav i")).toEqual(["2"]);
+  await expect.poll(last).toBe(2);
+});
+
+/** Has the app's clock go on by `ms`, as if it had waited. */
+const waits = (app: ElectronApplication, ms: number) =>
+  app.evaluate((_electron, more) => {
+    const now = performance.now.bind(performance);
+    performance.now = () => now() + more;
+  }, ms);
+
+/** Has the person go to another program and back. */
+const comesBack = (app: ElectronApplication) =>
+  app.evaluate(({ BaseWindow }) => {
+    const [window] = BaseWindow.getAllWindows();
+    window?.blur();
+    window?.focus();
+  });
+
+test("shows another computer when its notification is clicked, and keeps the keyboard from it", async ({
+  desktop,
+  session,
+}) => {
+  const { running } = await beside(desktop);
+  const { app, page } = running;
+  await add(running);
+  const other = await otherPage(running);
+  await expect.poll(() => texts(other, "h1")).toEqual(["Stand-in"]);
+  const tiles = await strip(app);
+  await press(tiles, "PC");
+  await expect.poll(() => isSeen(running, page)).toBe(true);
+  await clicked(other);
+  await expect.poll(() => isSeen(running, other)).toBe(true);
+  if (session === "x11") {
+    // It may have come by itself, so what is typed goes nowhere until the person presses in it.
+    await expect.poll(() => keyboardIn(app)).toBe("the app's own");
+    await comesBack(app);
+    await expect.poll(() => keyboardIn(app)).toBe("the app's own");
+    await press(other, "Add a computer");
+    await comesBack(app);
+    await expect.poll(() => keyboardIn(app)).toBe("another's");
+  }
+  // This computer's own is trusted, and comes up each time.
+  await press(tiles, "dev box");
+  await expect.poll(() => isSeen(running, other)).toBe(true);
+  await clicked(page);
+  await expect.poll(() => isSeen(running, page)).toBe(true);
+});
+
+test("types nothing into a page that came up by itself, also where it asks for the keyboard and loads again", async ({
+  desktop,
+  session,
+}) => {
+  test.skip(session === "wayland", "a window there never has the keyboard");
+  const { there, running } = await beside(desktop);
+  const { app, page } = running;
+  there.adds(`<input id="field" autofocus><script>
+    const asks = () => { window.focus(); document.getElementById("field").focus(); };
+    asks();
+    setInterval(asks, 10);
+  </script>`);
+  await add(running);
+  const other = await otherPage(running);
+  await expect.poll(() => texts(other, "h1")).toEqual(["Stand-in"]);
+  const types = () =>
+    app.evaluate(({ webContents }) => {
+      const at = webContents.getFocusedWebContents();
+      at?.sendInputEvent({ type: "keyDown", keyCode: "a" });
+      at?.sendInputEvent({ type: "char", keyCode: "a" });
+      at?.sendInputEvent({ type: "keyUp", keyCode: "a" });
+    });
+  const typed = () =>
+    other.evaluate(() => {
+      const field = document.getElementById("field");
+      return field instanceof HTMLInputElement ? field.value : null;
+    });
+  await press(await strip(app), "PC");
+  await expect.poll(() => isSeen(running, page)).toBe(true);
+  await clicked(other);
+  await expect.poll(() => isSeen(running, other)).toBe(true);
+  const staysOut = async () => {
+    for (let tries = 0; tries < 5; tries += 1) {
+      await other.waitForTimeout(100);
+      expect(await keyboardIn(app)).toBe("the app's own");
+      await types();
+    }
+    await other.waitForTimeout(100);
+    expect(await typed()).toBe("");
+  };
+  await staysOut();
+  const loaded = other.waitForEvent("load");
+  await other.evaluate(() => location.reload());
+  await loaded;
+  await staysOut();
+  // The same page has it once the person presses in it.
+  await press(other, "Add a computer");
+  await comesBack(app);
+  await expect.poll(() => keyboardIn(app)).toBe("another's");
+  // The window may still be coming back as the first is typed.
+  await expect
+    .poll(async () => {
+      await types();
+      return typed();
+    })
+    .toContain("a");
+});
+
+for (const [where, isX11] of [
+  ["another page", false],
+  ["another program", true],
+] as const)
+  test(`keeps a page away for a minute that the person left at once for ${where}`, async ({
+    desktop,
+    session,
+  }) => {
+    test.skip(isX11 && session === "wayland", "a window there never loses the keyboard");
+    const { running } = await beside(desktop);
+    const { app, page } = running;
+    await add(running);
+    const other = await otherPage(running);
+    await expect.poll(() => texts(other, "h1")).toEqual(["Stand-in"]);
+    const tiles = await strip(app);
+    const leaves = async () => {
+      await press(tiles, "PC");
+      await expect.poll(() => isSeen(running, page)).toBe(true);
+    };
+    await leaves();
+    await clicked(other);
+    await expect.poll(() => isSeen(running, other)).toBe(true);
+    if (isX11) {
+      const takes = await desktop.neighbour();
+      takes();
+      await expect
+        .poll(() => app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows()[0]?.isFocused()))
+        .toBe(false);
+      await waits(app, 11_000);
+      await leaves();
+    } else {
+      await leaves();
+      await waits(app, 11_000);
+    }
+    await clicked(other);
+    await page.waitForTimeout(300);
+    expect(await isSeen(running, page)).toBe(true);
+    await waits(app, 60_000);
+    await clicked(other);
+    await expect.poll(() => isSeen(running, other)).toBe(true);
+  });
+
+test("stays with the page shown while another's loads and goes to its first screen", async ({
+  desktop,
+}) => {
+  const { there, running } = await beside(desktop);
+  const { app, page } = running;
+  there.adds(`<script>
+    if (location.pathname === "/") history.replaceState(null, "", "/needs-you");
+  </script>`);
+  await add(running);
+  const other = await otherPage(running);
+  await expect.poll(() => other.url()).toContain("/needs-you");
+  await press(await strip(app), "PC");
+  await expect.poll(() => isSeen(running, page)).toBe(true);
+  const before = there.asked.length;
+  await other.evaluate(() => void setTimeout(() => (location.href = "/")));
+  await expect.poll(() => there.asked.length).toBeGreaterThan(before);
+  await expect.poll(() => other.url()).toContain("/needs-you");
+  await page.waitForTimeout(300);
+  expect(await isSeen(running, page)).toBe(true);
+});
+
+test("goes to a computer by the key of its place, and leaves the key alone without one", async ({
+  desktop,
+}) => {
+  const { running } = await beside(desktop);
+  const { app, page } = running;
+  /** From main, as Playwright's own keys don't pass by it. */
+  const pressed = (at: Page, keyCode: string) =>
+    app.evaluate(
+      ({ webContents }, [url, key = ""]) => {
+        const view = webContents.getAllWebContents().find((one) => one.getURL() === url);
+        view?.sendInputEvent({ type: "keyDown", keyCode: key, modifiers: ["control", "alt"] });
+      },
+      [at.url(), keyCode],
+    );
+  const got = () => page.evaluate<string[]>(() => Reflect.get(window, "keys"));
+  await pressed(page, "1");
+  await expect.poll(got).toEqual(["Control+Alt+1"]);
+  await add(running);
+  const other = await otherPage(running);
+  await expect.poll(() => isSeen(running, other)).toBe(true);
+  await expect.poll(() => texts(other, "h1")).toEqual(["Stand-in"]);
+  await pressed(other, "1");
+  await expect.poll(() => isSeen(running, page)).toBe(true);
+  await pressed(page, "3");
+  await expect.poll(got).toEqual(["Control+Alt+1", "Control+Alt+3"]);
+  await pressed(page, "2");
+  await expect.poll(() => isSeen(running, other)).toBe(true);
+  // Out of the form too.
+  await press(await strip(app), "Add a computer");
+  await expect.poll(() => isSeen(running, other)).toBe(false);
+  await pressed(await form(app), "2");
+  await expect.poll(() => isSeen(running, other)).toBe(true);
+  expect(await got()).toEqual(["Control+Alt+1", "Control+Alt+3"]);
+});
+
+test("has the computers in the order the person drags them to, and at the next start", async ({
+  desktop,
+  session,
+}) => {
+  const { running } = await beside(desktop);
+  const { app } = running;
+  await add(running);
+  const mac = await serve();
+  mac.admit(PASS);
+  const macId = `host_${"2".repeat(32)}`;
+  desktop.other("my-mac", { daemonId: macId, port: portOf(mac), pass: PASS, name: "Mac" });
+  const tiles = await strip(app);
+  await press(tiles, "Add a computer");
+  const at = await form(app);
+  await write(at, SSH, "my-mac");
+  await press(at, "Add");
+  const names = () => texts(tiles, "nav a span");
+  await expect.poll(names).toEqual(["PC", "dev box", "Mac"]);
+  const middles = await tiles.evaluate(() =>
+    [...document.querySelectorAll("nav a")].map((one) => {
+      const box = one.getBoundingClientRect();
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    }),
+  );
+  const [first, second, third] = middles;
+  if (first === undefined || second === undefined || third === undefined) throw new Error("few");
+  const shown = () =>
+    tiles.evaluate(() => document.querySelector("[aria-current] span")?.textContent);
+  await expect.poll(shown).toBe("Mac");
+  const dragged = async (from: typeof first, to: typeof first) => {
+    await tiles.mouse.move(from.x, from.y);
+    await tiles.mouse.down();
+    // As a hand does, after a while and by way of what is between.
+    await tiles.waitForTimeout(200);
+    await tiles.mouse.move(to.x, (from.y + to.y) / 2);
+    await tiles.mouse.move(to.x, to.y);
+    await tiles.mouse.up();
+  };
+  // As a hand's press does, which Playwright's doesn't.
+  await app.evaluate(({ webContents }, url) => {
+    webContents
+      .getAllWebContents()
+      .find((one) => one.getURL() === url)
+      ?.focus();
+  }, tiles.url());
+  // Over the one you sit at, which stays the first.
+  await dragged(third, first);
+  await expect.poll(names).toEqual(["PC", "Mac", "dev box"]);
+  if (session === "x11") await expect.poll(() => keyboardIn(app)).toBe("another's");
+  await dragged(first, third);
+  await tiles.waitForTimeout(200);
+  expect([await names(), await shown()]).toEqual([["PC", "Mac", "dev box"], "Mac"]);
+  const kept = () => JSON.parse(readFileSync(keptIn(desktop), "utf8"));
+  expect(kept()).toMatchObject([{ name: "Mac" }, { name: "dev box" }]);
+  await saysYes(app, "Move up");
+  await press(tiles, "dev box", "right");
+  await expect.poll(names).toEqual(["PC", "dev box", "Mac"]);
+  expect(kept()).toMatchObject([{ name: "dev box" }, { name: "Mac" }]);
 });

@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { letterOf, onGround, schemeOf, stripBody } from "./strip.ts";
 
-const PC = { id: "home", name: "PC", destination: null, isShown: true, isAway: false };
-const BOX = { id: "host_1", name: "dev box", destination: "me@box", isShown: false, isAway: false };
+const QUIET = { isAway: false, count: 0, key: null };
+const PC = { ...QUIET, id: "home", name: "PC", destination: null, isShown: true };
+const BOX = { ...QUIET, id: "host_1", name: "dev box", destination: "me@box", isShown: false };
 
 describe("the strip", () => {
   it("has a link for each computer, the shown one marked, and one to add another", () => {
@@ -30,6 +31,22 @@ describe("the strip", () => {
     expect(apart).not.toContain("<small>");
     const alike = stripBody([PC, { ...BOX, name: "РС" }, { ...BOX, name: "Mac" }]);
     expect(alike.match(/<small>[^<]*/g)).toEqual(["<small>here", "<small>me@box"]);
+  });
+
+  it("counts what needs the person there, and names its key", () => {
+    const body = stripBody([
+      { ...PC, count: 1, key: "Ctrl+Alt+1" },
+      { ...BOX, count: 100 },
+    ]);
+    expect(body.match(/title="[^"]*"/g)?.slice(0, 2)).toEqual([
+      'title="PC (this computer), 1 needs you. Ctrl+Alt+1"',
+      'title="dev box (ssh me@box), 100 need you"',
+    ]);
+    expect(body.match(/<i [^/]*/g)).toEqual([
+      '<i aria-label="1 needs you">1<',
+      '<i aria-label="100 need you">99+<',
+    ]);
+    expect(stripBody([PC])).not.toContain("<i");
   });
 
   it("holds a computer's name as text", () => {

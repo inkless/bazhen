@@ -1,4 +1,5 @@
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { movedTo } from "./dragging.ts";
 import type { Computer } from "./remote/line.ts";
 import { isDestination } from "./remote/ssh.ts";
 import { shownLine } from "./remote/lines.ts";
@@ -85,6 +86,16 @@ export function computersIn(file: string) {
         isKnown
           ? all.map((one) => (one.daemonId === computer.daemonId ? computer : one))
           : [...all, computer],
+      );
+    },
+    /** Puts one at the place `to` among them, the first being 0. */
+    move(daemonId: string, to: number) {
+      write(
+        movedTo(
+          all,
+          all.findIndex((one) => one.daemonId === daemonId),
+          to,
+        ),
       );
     },
     forget(daemonId: string) {

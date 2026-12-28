@@ -1,4 +1,5 @@
 import { WebContentsView } from "electron";
+import type { Box } from "./dragging.ts";
 import { askedBy } from "./own-page.ts";
 
 /**
@@ -66,6 +67,14 @@ export function ownView(page: string, hears: (what: string, fields: URLSearchPar
       if (isLoaded) dress();
     },
     focus: (id: string) => run(`document.getElementById(${JSON.stringify(id)})?.focus()`),
+    /** Has nothing in it focused, so that no key does anything there. */
+    blur: () => run("document.activeElement?.blur()"),
+    /** Where each link in it that has an id is. */
+    boxes: async (): Promise<readonly Box[]> =>
+      webContents.executeJavaScript(`[...document.querySelectorAll("a[id]")].map((link) => {
+        const { top, bottom } = link.getBoundingClientRect();
+        return { id: link.id, top, bottom };
+      })`),
   };
 }
 export type OwnView = ReturnType<typeof ownView>;

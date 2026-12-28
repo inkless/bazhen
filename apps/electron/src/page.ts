@@ -176,8 +176,10 @@ export function pageView(side: Side, tells: Tells) {
   // nothing. This is what main sees of one.
   page.on("did-navigate-in-page", (_event, url, isMainFrame) => {
     if (!isMainFrame) return;
+    const isFirst = route === "/";
     cameTo(url);
-    if (new URL(url).pathname === NOTIFIED_ROUTE) tells.notified();
+    // From / the page goes there by itself, as it is loaded.
+    if (new URL(url).pathname === NOTIFIED_ROUTE && !isFirst) tells.notified();
   });
   // Here and in no menu, so they are the same on every system. Chromium keeps the level itself, for
   // the next start too.
