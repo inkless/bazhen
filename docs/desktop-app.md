@@ -1,0 +1,74 @@
+# The desktop app
+
+```sh
+make desktop-app
+```
+
+This builds a window for Bazhen on the Linux or Mac computer you run it on, and installs it for you
+alone, with no `sudo`: in `~/.local/share` with an entry in your app launcher, or in `~/Applications` on
+a Mac. Run it again after an update. `make desktop-app-remove` takes the app away.
+
+It shows the Bazhen that runs on the same computer, which it finds by itself, and doesn't start one.
+It never asks for a pairing code: Bazhen lets it in over the local socket, one app at a time, so it
+isn't among your paired devices. Another computer's Bazhen opens in a browser:
+[Other devices](other-devices.md).
+
+## Keys a browser tab can't have
+
+|                             | Linux                    | Mac                |
+| --------------------------- | ------------------------ | ------------------ |
+| Start an agent              | Ctrl+Shift+N             | ⌘N                 |
+| New shell                   | Ctrl+Shift+T             | ⌘T                 |
+| Close the shell you're in   | Ctrl+Shift+W             | ⌘W                 |
+| Zoom in, out, back to plain | Ctrl with +, - or 0      | ⌘ with +, - or 0   |
+| Closing the window          | Quits; what runs goes on | Hides it; ⌘Q quits |
+
+- **New shell** opens one beside the agent shown, and on any other page a standalone one. In a tab it is
+  Ctrl+Shift+\ or ⌘\. Ctrl+Alt+Shift+T or ⌘⌥T opens a standalone one from any page, in a tab too.
+- **Closing a shell** asks first while a program runs in it, and never closes an agent.
+- **On Linux**, Alt+K also opens Go to, and Alt+1 to 9 switch to the project at that place, so a
+  terminal's program no longer gets them. In a vi mode, where Alt+K is Esc then k, press the two one
+  after the other, or give `goto` another key.
+- Ctrl+N, Ctrl+T and Ctrl+W reach the terminal.
+
+To change the first three, see `agent.start`, `shell.new` and `shell.close` in [Keys](keys.md).
+
+## When something is off
+
+**A page of the notebook opens in your browser.** The app does that with a web page it can't show. If
+that browser must pair and hasn't, it says so: open Bazhen in it at the same address, pair it once, and
+open the page again.
+
+**The window says Bazhen is too old.** Bazhen has to be as new as the window:
+[update it](upgrades.md) too.
+
+**On Ubuntu 24.04 the app stops before its window opens.** It never runs without Chromium's sandbox, and
+stock Ubuntu refuses that to a program without an AppArmor profile (where
+`/proc/sys/kernel/apparmor_restrict_unprivileged_userns` holds 1). Put this in
+`/etc/apparmor.d/bazhen-desktop`, with your own home folder in the path:
+
+```
+abi <abi/4.0>,
+include <tunables/global>
+profile bazhen-desktop /home/you/.local/share/bazhen-desktop/bazhen-desktop flags=(unconfined) {
+  userns,
+}
+```
+
+Then run `sudo apparmor_parser --replace /etc/apparmor.d/bazhen-desktop`.
+
+The Mac app is signed by no one, which macOS accepts from an app built on the same Mac. On Wayland the
+desktop, not the app, chooses where the window opens.
+
+## Or install the page from Chrome
+
+In a tab on Linux, Windows or ChromeOS, Ctrl+W, Ctrl+T, Ctrl+N and Ctrl+Tab belong to the browser: they
+never reach the terminal, and Ctrl+W closes the tab. Installed as an app, the page passes them on.
+
+Open Bazhen in Chrome or Chromium, click the install icon in the address bar, and open it from your app
+launcher from then on. At the same address it keeps the browser's pairing. Ctrl+Shift+W still closes the
+window, and Ctrl+Shift+N opens a browser window.
+
+While Ctrl is down in a terminal, closing the tab or the app's window asks first. Firefox can't install
+the page, so there that question is all there is. A Mac doesn't lose Ctrl+W, and a phone or tablet is
+used by touch, so Bazhen doesn't offer it there.

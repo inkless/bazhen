@@ -1,6 +1,6 @@
 //! The cargo tools `rust-tools.json` pins, wherever a tracked file names one with a version: CI,
-//! the test container and the docs install each at its pin, the README names every one, and CI
-//! every one but those only a run on demand uses.
+//! the test container and the docs install each at its pin, docs/CONTRIBUTING.md names every one,
+//! and CI every one but those only a run on demand uses.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;
@@ -131,7 +131,7 @@ fn every_tool_a_tracked_file_names_at_a_version_is_at_its_pin() -> Result<()> {
 }
 
 #[test]
-fn the_readme_names_every_pinned_tool_and_ci_every_one_it_runs() -> Result<()> {
+fn contributing_names_every_pinned_tool_and_ci_every_one_it_runs() -> Result<()> {
     let root = root()?;
     let pins = pins(&root)?;
     let pinned: BTreeSet<&str> = pins.keys().map(String::as_str).collect();
@@ -149,7 +149,10 @@ fn the_readme_names_every_pinned_tool_and_ci_every_one_it_runs() -> Result<()> {
             .collect()
     };
     assert_eq!(
-        [tools_in(".github/workflows/ci.yml"), tools_in("README.md")],
+        [
+            tools_in(".github/workflows/ci.yml"),
+            tools_in("docs/CONTRIBUTING.md")
+        ],
         [run_by_ci, pinned]
     );
     Ok(())

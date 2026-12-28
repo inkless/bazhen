@@ -1,0 +1,112 @@
+# Presets, and what agents are told
+
+A preset is a text an agent starts with, such as "you do one task and report when done". Bazhen ships
+three: lead, worker and reviewer.
+
+```sh
+bazhen agents launch claude-code --as reviewer
+bazhen presets  # lists them, and any file of yours that can't be used
+```
+
+A preset limits nothing: any agent may do what any other may. Without one, an agent started from a shell
+gets only [what every agent is told](#what-every-agent-is-told). **Plain**, in the page's form, gives it no
+instructions from Bazhen at all. To read a preset's text, press **Read** beside it in Settings.
+
+## Write your own
+
+Put a file in `~/.config/bazhen/presets/`. `tester.md` adds a preset; `worker.md` replaces Bazhen's whole.
+
+```markdown
+---
+title: Tester
+description: Tries a change by hand and says what breaks.
+icon: flask
+color: cyan
+priority: 10
+notesFolder: tests/{{name}}
+---
+
+You try a change as its user would. You change no code…
+```
+
+| Setting       | What it does                                                                                         |
+| ------------- | ---------------------------------------------------------------------------------------------------- |
+| `icon`        | `flag`, `hammer`, `eye`, `compass`, `flask`, `bug`, `book`, `pen`, `shield` or `star`                |
+| `color`       | `purple`, `pink` or `cyan`, for the icon                                                             |
+| `priority`    | A project's agents are listed by it, highest first; 0 unless given. Agents you pin stand before them |
+| `notesFolder` | Gives each agent a folder of its own for notes                                                       |
+
+A `notesFolder` is below the project's folder in the [notebook](notebook.md), or below its
+`tasks/` for an agent in no project. `{{name}}` is the name the agent is launched with, so Bazhen's lead,
+with `leads/{{name}}`, keeps its notes in `leads/ada/` when it is named `ada`. Names in the path are of
+letters, digits, `-` and `_`, and YAML needs quotes around a value that starts with `{{`. The agent makes
+the folder when it first writes there, and its Details list the files. Renaming the agent leaves the
+folder as it is. A preset that replaces Bazhen's lead needs the setting too.
+
+A changed file counts for agents launched from then on. A running agent keeps its text, also when it is
+started again. A file that can't be read is reported and skipped, and the last good text, or Bazhen's,
+stands.
+
+## What every agent is told
+
+Before the preset's text comes Bazhen's own: how to use `bazhen`, whom to ask, how to hand over. To
+change it, write these in `~/.config/bazhen/prompts/`:
+
+| File        | Says                              | Can use                                |
+| ----------- | --------------------------------- | -------------------------------------- |
+| `fleet.md`  | what every agent is told          | `{{folder}}`, its project's folder     |
+| `preset.md` | how an agent with a preset starts | `{{fleet}}`, `{{title}}`, `{{prompt}}` |
+
+Each replaces Bazhen's own at its next use. A text can't hold any other `{{`: such a file is skipped, and
+`bazhen presets` says why. A blank file has agents start with no instructions of Bazhen's.
+
+Agents can ask for presets too, so a problem names the file, the line and the kind of mistake, never what
+the file says.
+
+## Instructions for one project
+
+Every agent but a Plain one is told to read two files in its project's folder in the notebook, `projects/<name>/`, before
+it starts and after its memory was shortened:
+
+- `standing-decisions.md`: your instructions, and what was decided
+- `playbook.md`: how work is done there, such as the repository, the tests and the tracker
+
+Write them yourself, or ask an agent to. Bazhen reads neither. An agent already running isn't told of
+them. Agents are told to change them only when you ask or their preset says so, but nothing enforces
+that. To see a wrong change, [keep old versions](notebook.md#old-versions-of-files). Nothing in them counts as
+an answer to a permission request.
+
+For what belongs to no project, make the folder `projects/notes/` with an `AGENTS.md` that says how notes
+are written. Agents save there when you say so, as in "save this in notes".
+
+## When an agent's memory runs out
+
+A harness shortens an agent's memory when it is full, and what only the agent remembered may be lost. So
+Bazhen sends two reminders:
+
+- **nearly full:** write your `handoff.md` anew. Sent once the memory is `remind_at` full, and again only
+  after it was shortened and filled up once more
+- **shortened:** read your project's files, your tasks and your `handoff.md` again
+
+```toml
+[memory]
+remind_at = "70%" # 1% to 99%, or tokens as "260k"
+shorten_at = "400k" # 100k to 10000k; the harness's own size unless set
+```
+
+`shorten_at` counts for agents launched from then on; `--compact-window` at a launch wins over it. Leave
+room between the two sizes: a harness may shorten some tens of thousands of tokens early, and the agent
+needs some to act on the reminder. With a small size, such as 100k, set a lower `remind_at`, such as
+`"50%"`.
+
+- A share is of `shorten_at`, or of the model's window where that is smaller or no size is set.
+- A `remind_at` in tokens must be below `shorten_at`, or the daemon doesn't start. An agent whose window or
+  own `--compact-window` is at or below it never gets the first reminder.
+- An agent already past `remind_at` when the daemon starts, or when you apply a new one, gets the first
+  reminder only after its memory was shortened and filled up again.
+- A Claude Code agent started through a launcher doesn't say how full it is, so it gets only the second.
+
+**To change a text,** write `nearly-full.md` or `shortened.md` in `~/.config/bazhen/reminders/`, up to
+8,000 characters. An empty file turns that reminder off. Claude Code gets a reminder as a message from
+Bazhen; Codex gets it as an instruction, which its own screen doesn't show. The daemon's log says who was
+sent which.

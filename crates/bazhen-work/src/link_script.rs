@@ -306,7 +306,7 @@ fn answer(line: &str) -> Result<(LinkId, Said), String> {
 }
 
 /// Why `line` wasn't read, as `err` has it, but for a tone that is none of the app's, which is said
-/// in the words of the README.
+/// in the words of docs/programs.md.
 fn unread_as(line: &str, err: &serde_json::Error) -> String {
     let Ok(value) = serde_json::from_str::<Value>(line) else {
         return format!("it isn't JSON: {}", in_line(err));

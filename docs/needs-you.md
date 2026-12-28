@@ -1,0 +1,54 @@
+# Needs you
+
+Needs you is the one list of everything your agents wait for. For example, an agent wants to run
+`git push`: the request shows here, you press Allow, and the agent goes on.
+
+Each item offers only what can be done about it now.
+
+## Permission requests
+
+Press **Allow** or **Deny**, or answer in the agent's terminal, which closes the item too.
+
+- **The agent waits for as long as it takes.** To have the answer become no after a time, set
+  `deny_after_minutes` under `[permissions]` in [config.toml](configuration.md). The agent is then told
+  that nobody answered. The item says when that will be. The time stops while the computer sleeps, and
+  a change of it counts for later requests.
+- **Deny with a reason** tells the agent why, in up to 2,000 characters. Claude Code gets it as the
+  refusal's own message. Codex has no place for one, so it goes into the agent's turn just before the
+  refusal, and shows in its terminal as if typed there. If the agent may not have got it, the request is
+  denied all the same, and the item says so and keeps your words. That nobody answered reaches Codex
+  the same way, but then the item doesn't say if it may have been missed.
+- **Messages wait** while a request is open and the agent is idle. Once it is closed, send the agent
+  another message or type in its terminal, and it gets them all.
+- **After 20 days** a Claude Code request can be answered in the terminal only (21 at most where the
+  daemon restarted meanwhile).
+- **If the daemon restarts**, the item closes and a new one opens, with the full time. A Claude Code
+  request you then answer in the terminal may stay in the list, or show again, until the agent's turn
+  ends, its next prompt, or its time is over. Pressing a button then changes nothing for a tool that
+  already ran.
+
+A request from a Codex thread that belongs to no Bazhen agent shows only in the terminal.
+
+A model can answer these for you while you are away: see [The approver](approver.md).
+
+## Questions
+
+| Who asks                               | Where you answer                                                                  |
+| -------------------------------------- | --------------------------------------------------------------------------------- |
+| An agent, with `bazhen inbox escalate` | In the list: pick an answer it offers, or use your own words, or both, then Send  |
+| Claude Code (`AskUserQuestion`)        | In its terminal; the list links to it                                             |
+| Codex (`request_user_input`)           | In the list, when it is one question and not a secret                             |
+| opencode                               | In the list, when it is one question that takes any text; otherwise on its screen |
+| An MCP server, through its agent       | In the terminal                                                                   |
+
+Codex 0.166 lets an agent ask only in **Plan mode**, or with
+`[features] default_mode_request_user_input = true` in your Codex config, a setting still under
+development. Otherwise Codex refuses the question before it reaches Bazhen.
+
+## What went wrong
+
+Failed turns, messages that couldn't be delivered, and what an agent raises offer **Reply**, which
+sends the agent a message, **Send the message again**, or **Dismiss**. What you replied is listed under
+Agent messages in the agent's Details.
+
+To hear of all this on your phone, see [An alert on your phone](programs.md#an-alert-on-your-phone).

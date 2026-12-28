@@ -7,7 +7,7 @@ Tailscale. The forward carries the page and its API, and the daemon needs no ext
 for it. Build the web app first (`make build`): the daemon serves whatever was built last, and
 answers that it isn't built until then.
 
-The daemon has no LAN listener ([docs/lan.md](lan.md)): it refuses to start with
+The daemon has no LAN listener ([docs/other-devices.md](other-devices.md)): it refuses to start with
 `web.listen = "lan"`, `web.lan_port` or `web.lan_allow`. A proxy such as Caddy
 ([docs/caddy.md](caddy.md)) with external origins is another route; this page needs neither.
 

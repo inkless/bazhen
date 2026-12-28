@@ -169,7 +169,7 @@ describe("the approver in Settings", () => {
   it("says which file holds rules of the person's own, where there is none yet", async () => {
     await open({ on: false, by: "bazhen_rules" });
     expect(around()?.textContent).toContain(
-      "To use rules of your own, write ~/.config/bazhen/prompts/approver.md. Bazhen's README says how.",
+      "To use rules of your own, write ~/.config/bazhen/prompts/approver.md. docs/approver.md in Bazhen's repository says how.",
     );
   });
 

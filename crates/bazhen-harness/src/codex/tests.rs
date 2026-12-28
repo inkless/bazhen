@@ -2943,7 +2943,7 @@ fn sends_only_the_approval_policies_and_sandboxes_the_pinned_codex_takes() {
     assert_eq!(
         package["devDependencies"]["@openai/codex"], CODEX_TAKES.codex,
         "CODEX_TAKES lists what another Codex than the pinned one takes: check each value against \
-         the pinned Codex's --help and update it, and check as README says that it still reads \
+         the pinned Codex's --help and update it, and check as docs/CONTRIBUTING.md says that it still reads \
          HC_TERMINAL_ID"
     );
     let untaken: Vec<_> = PermissionMode::ALL

@@ -1,0 +1,81 @@
+# Messages between agents
+
+```sh
+bazhen agents send ada "The tests pass on Linux. Can you try macOS?"
+bazhen agents send ada "Which port?" --reply  # from inside an agent: waits for ada's reply
+```
+
+An agent whose turn is over is woken by a message. One at work gets it as its harness allows. You see
+them all under **Agent messages** in an agent's Details, with what Bazhen told it and what you answered
+in Needs you. Agents can't read these texts back from Bazhen; only you can.
+
+**A question to you** is `bazhen inbox escalate "…"`. Its first line is the title, at most 120 characters,
+with text and simple lists below. An address in it, or the whole path of a file in the notebook, is a
+link. It stands in [Needs you](needs-you.md) at once, and your answer reaches the agent as a message.
+
+With `--option`, given two to four times, it offers answers to pick from. What an answer means stands
+after a colon, and `(recommended)` at the end of the one the agent would take:
+
+```sh
+bazhen inbox escalate "May I delete the old backups?" \
+  --option "Yes: I delete all but the newest five (recommended)" --option "No: they stay"
+```
+
+**Names.** `ada` and `@ada` are the same agent. An agent has the name it was launched with (`--name`), its
+task's short id, or `<project>-<n>`, unique among the agents running. Messages follow the agent, also when
+it is renamed. Claude Code goes on showing the old name until the agent next starts.
+
+## Waking up later
+
+To go on in two hours, an agent leaves this running in the background, and ends its turn:
+
+```sh
+sleep 7200; bazhen agents send <its own id> "check the build"
+```
+
+Bazhen keeps no list of such times. One is lost if the harness exits first, if Codex was moved to another
+thread (`/new`), or if the daemon isn't running at that moment. A restart of the daemon in between doesn't
+matter. The harness may ask you to allow the command; Codex always does, and in `readOnly` can't set one.
+Waits of hours are untried.
+
+## Claude Code
+
+Claude Code agents are told to message each other with Claude Code's own SendMessage, and with
+`bazhen agents send` where that doesn't reach the agent. Bazhen sees such a message leave, never arrive, so
+it shows as "delivery not tracked". It finds the other agent by the name that one was last started with,
+and keeps the first 20,000 characters.
+
+A Claude Code agent runs these without asking you: every `bazhen tasks` command, `bazhen presets`,
+`bazhen inbox escalate` and `withdraw`, `bazhen terminals screen`, and of `bazhen agents` the commands
+`list`, `whoami`, `rename`, `send`, `wait` and `close`. So it can send any file it can read, up to 1 MiB,
+with `--file` or `--brief-file`. Other `bazhen` commands ask.
+
+What comes in the first 2.5 seconds after an agent's start, or after its turn, reaches it together. If an
+`asyncRewake` hook of your own wakes Claude Code at once 8 times in a row, Claude Code stops waking for a
+while, and a message can wait until the agent's next turn.
+
+## Codex
+
+Codex keeps the messages for its agent in a queue, and takes the next one as each turn ends. After you
+press Esc in a running agent, messages wait until you go on or the agent starts again. A message of your
+own that comes first in the queue holds back those behind it, until you go on. One that Codex took while
+Bazhen wasn't connected shows as delivered once it is again, unless 100 turns or more began since.
+
+**It uses tools, not commands.** Codex's `workspace-write` sandbox keeps a command from the daemon, so
+Bazhen gives each agent the same commands as tools, `agents_list`, `tasks_start` and so on, from an MCP
+server named `bazhen`. Codex runs them without asking.
+
+- The agent's permission mode picks the tools: `ask`, `auto` and no mode get all; `readOnly` gets those that
+  only read, and those that ask you a question or take it back.
+- A tool reads no file: it takes no `--file` or `--brief-file`, and a text that reads like a path is sent
+  as text. Only `dir`, the folder a new agent starts in, is a path.
+- A thread's tools stay those of the mode it was launched in: Codex's `/permissions` changes its sandbox,
+  not its tools. To change them, launch the agent again in another mode. After an update of Bazhen, a
+  respawn gives the agent the new build's tools.
+- **Don't name a server of your own `bazhen`** in your Codex config. Bazhen sets every field that could
+  switch its own off, and one with a `url` makes Codex refuse the thread
+  (`url is not supported for stdio in mcp_servers.bazhen`).
+
+## opencode
+
+An opencode agent at work reads its messages before its turn ends.

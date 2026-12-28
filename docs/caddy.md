@@ -4,7 +4,7 @@
 > proxy, see [docs/remote.md](remote.md).
 
 To open Bazhen from a phone on your home network, put Caddy in front of it: the daemon doesn't
-serve HTTPS or listen on the LAN itself ([docs/lan.md](lan.md)). Caddy gives the phone a
+serve HTTPS or listen on the LAN itself ([docs/other-devices.md](other-devices.md)). Caddy gives the phone a
 certificate it trusts, for your own domain or from a certificate authority the phone trusts for
 good. It has to be HTTPS: a browser makes the key it pairs with only for a page it got over HTTPS or
 from its own computer.
