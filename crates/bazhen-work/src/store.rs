@@ -4,6 +4,7 @@
 
 #[cfg(test)]
 mod agents_fixture;
+pub(crate) mod opened;
 pub(crate) mod projects;
 pub(crate) mod short_ids;
 pub(crate) mod task_events;

@@ -453,6 +453,12 @@ export type OfferToken = z.infer<typeof OfferToken>;
 export const OpenBelowRow = z.object({ id: z.string().regex(new RegExp("^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), shortId: z.string().regex(new RegExp("^[A-Z]{1,4}-[1-9][0-9]{0,8}$")).nullable(), title: z.string() });
 export type OpenBelowRow = z.infer<typeof OpenBelowRow>;
 
+export const OpenNotebookRequest = z.object({ address: z.string().min(1).max(12288), idempotencyKey: z.string().min(1).max(200) });
+export type OpenNotebookRequest = z.infer<typeof OpenNotebookRequest>;
+
+export const OpenNotebookResponse = z.object({ kept: z.boolean() });
+export type OpenNotebookResponse = z.infer<typeof OpenNotebookResponse>;
+
 export const OriginsFrom = z.enum(["BAZHEN_EXTERNAL_ORIGINS", "config"]);
 export type OriginsFrom = z.infer<typeof OriginsFrom>;
 
@@ -1023,6 +1029,9 @@ export type ObservedRow = z.infer<typeof ObservedRow>;
 export const OpenShellRequest = z.object({ cols: z.number().int().min(2).max(1000).optional(), cwd: z.string().min(1).optional(), idempotencyKey: IdempotencyKey, linkedAgentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).optional(), rows: z.number().int().min(2).max(1000).optional() }).refine(checks.linkedShellTakesNoCwd, checks.linkedShellTakesNoCwd.message);
 export type OpenShellRequest = z.infer<typeof OpenShellRequest>;
 
+export const OpenedFile = z.object({ address: z.string(), openedAt: z.string().regex(new RegExp("^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$")), path: z.string(), project: z.string().nullable(), says: z.string().nullable(), task: FolderTask.nullable() });
+export type OpenedFile = z.infer<typeof OpenedFile>;
+
 export const PageLookRequest = z.object({ idempotencyKey: IdempotencyKey, look: TuiTheme });
 export type PageLookRequest = z.infer<typeof PageLookRequest>;
 
@@ -1265,6 +1274,9 @@ export type NotebookFile = z.infer<typeof NotebookFile>;
 
 export const NotebookLevel = z.object({ cut: z.boolean(), hidden: z.boolean(), next: z.string().nullable(), project: z.string().nullable(), rest: z.number().int().min(0).max(4294967295), rows: z.array(NotebookRow), task: FolderTask.nullable() });
 export type NotebookLevel = z.infer<typeof NotebookLevel>;
+
+export const NotebookOpened = z.object({ files: z.array(OpenedFile) });
+export type NotebookOpened = z.infer<typeof NotebookOpened>;
 
 export const PastSessionsResponse = z.object({ sessions: z.array(PastSession) });
 export type PastSessionsResponse = z.infer<typeof PastSessionsResponse>;

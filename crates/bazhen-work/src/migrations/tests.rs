@@ -904,7 +904,9 @@ fn lets_an_assignment_have_no_preset_and_keeps_every_row_key_and_index() {
     let dir = TempDir::try_new("no-preset").unwrap();
     let path = held_before_no_preset(&dir);
     let before = held(&path);
-    drop(Store::open_layered(&path, &[work()]).unwrap());
+    let name = "2026-12-26-assignment-preset-optional";
+    let at = work().migrations.iter().position(|m| m.name == name);
+    drop(Store::open_layered(&path, &[work_before(at.unwrap() + 1)]).unwrap());
     assert_eq!(
         (held(&path), preset_required(&path)),
         (before, vec![vec![Some("0".to_owned())]])
@@ -928,4 +930,9 @@ fn keeps_the_assignments_as_they_were_when_letting_one_have_no_preset_fails_half
         (opened.is_err(), held(&path), preset_required(&path)),
         (true, before, vec![vec![Some("1".to_owned())]])
     );
+}
+
+#[test]
+fn upgrades_through_the_pages_opened_last() {
+    upgrades_through("2026-12-27-notebook-opened");
 }

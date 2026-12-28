@@ -183,6 +183,7 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-work/src/fuzzed.rs::starting" = "tasks"
 "crates/bazhen-work/src/fuzzed.rs::waiting_for" = "tasks"
 "crates/bazhen-work/src/fuzzed.rs::linking" = "tasks"
+"crates/bazhen-work/src/fuzzed.rs::opening" = "tasks"
 "crates/bazhen-work/src/fuzzed.rs::checked" = "tasks"
 "crates/bazhen-work/src/fuzzed.rs::asked_of_projects" = "projects"
 "crates/bazhen-work/src/fuzzed.rs::searched" = "search"
@@ -569,6 +570,9 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-work/src/tasks.rs::create_task" = """\
   hands its body to tasks::asked, which the work layer's tasks target fuzzes; decodes nothing \
   itself"""
+"crates/bazhen-work/src/notebook_opened.rs::open" = """\
+  hands its body to edge::edge for OpenNotebookRequest, which the work layer's tasks target fuzzes, \
+  and the address in it to files::below, which files_path fuzzes; decodes nothing itself"""
 "crates/bazhen-work/src/projects.rs::create" = """\
   hands its body to edge::edge for CreateProjectRequest, which the work layer's projects target \
   fuzzes; reads no path"""

@@ -25,6 +25,7 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use tokio::sync::{Semaphore, SemaphorePermit};
 
+pub(crate) use self::files::{Around, says};
 use self::rank::Place;
 
 /// How much one search reads.
@@ -40,12 +41,15 @@ struct Bounds {
     readers: usize,
 }
 
+/// The most bytes a file has that is read.
+pub(crate) const FILE_MAX_BYTES: u64 = 10 * 1024 * 1024;
+
 const BOUNDS: Bounds = Bounds {
     listed: Most {
         files: 100_000,
         looked: 1_000_000,
     },
-    file: 10 * 1024 * 1024,
+    file: FILE_MAX_BYTES,
     time: Duration::from_secs(3),
     readers: 4,
 };

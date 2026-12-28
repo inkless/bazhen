@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use bazhen_daemon::layer::{FileReader, Folders, Words};
 use bazhen_protocol::folders::FolderFile;
 use bazhen_protocol::ids::kind;
-use bazhen_protocol::short_ids::Named;
+use bazhen_protocol::short_ids::{Named, ShortId};
 use bazhen_work_config::Snapshot;
 
 use super::page::Form;
@@ -260,10 +260,7 @@ impl Thing {
     /// path in its project, whose own folder goes by the project's name.
     fn name(&self) -> String {
         if let Some(task) = &self.task {
-            let short = task.short_id.as_ref().map(ToString::to_string);
-            let short = short.unwrap_or_default();
-            // A number is often typed without its dash.
-            return folded(&format!("{short} {} {}", task.title, plain(&short)));
+            return task_name(task.short_id.as_ref(), &task.title);
         }
         let project = || self.project.as_deref().unwrap_or_default();
         folded(if self.below.is_empty() {
@@ -652,6 +649,13 @@ fn named(thing: &Thing, wanted: &Wanted) -> Vec<usize> {
     files
 }
 
+/// What a task is called, for the words to be found in: its number and title.
+fn task_name(short: Option<&ShortId>, title: &str) -> String {
+    let short = short.map_or_default(ToString::to_string);
+    // A number is often typed without its dash.
+    folded(&format!("{short} {title} {}", plain(&short)))
+}
+
 /// What each file the results name calls itself, by its place in the lists.
 type Titles = HashMap<(usize, usize), String>;
 
@@ -676,21 +680,60 @@ fn titles(
     let files: Vec<(usize, usize)> = files.collect();
     let (titles, _) = each(&files, bounds.readers, goes_on, |&(thing, file)| {
         let of = things.get(thing)?;
-        let listed = of.files.get(file)?;
-        if !matches!(listed.form, Form::Web | Form::Notes) {
-            return None;
-        }
-        let Ok(Words::Text(text)) = reader?.words(&listed.at, bounds.file) else {
-            return None;
+        let around = Around {
+            short: of.task.as_ref().and_then(|task| task.short_id.as_ref()),
+            name: of.name(),
+            project: of.project.as_deref(),
         };
-        let title = listed.form.page(&text).title?;
-        Some(((thing, file), says(of, &listed.file.path, &title)?))
+        let at = &of.files.get(file)?.at;
+        Some(((thing, file), says(reader?, at, bounds.file, &around)?))
     });
     titles.into_iter().collect()
 }
 
-/// `title`, a page's, without its task's number, where it says more than the names around it do.
-fn says(thing: &Thing, path: &str, title: &str) -> Option<String> {
+/// The names a page is shown among.
+pub(crate) struct Around<'a> {
+    /// Its task's number.
+    short: Option<&'a ShortId>,
+    /// Its task's name, or its folder's.
+    name: String,
+    project: Option<&'a str>,
+}
+
+impl<'a> Around<'a> {
+    pub(crate) fn task(short: Option<&'a ShortId>, title: &str, project: Option<&'a str>) -> Self {
+        Self {
+            short,
+            name: task_name(short, title),
+            project,
+        }
+    }
+
+    pub(crate) const fn project(project: Option<&'a str>) -> Self {
+        Self {
+            short: None,
+            name: String::new(),
+            project,
+        }
+    }
+}
+
+/// What the page at `at`, a path below the notebook, calls itself, should it have no more than `most`
+/// bytes: without its task's number, and only where that says more than the names `around` it do.
+pub(crate) fn says(
+    reader: &FileReader,
+    at: &Path,
+    most: u64,
+    around: &Around<'_>,
+) -> Option<String> {
+    let form = Form::of(&at.to_string_lossy());
+    if !matches!(form, Form::Web | Form::Notes) {
+        return None;
+    }
+    let Ok(Words::Text(text)) = reader.words(at, most) else {
+        return None;
+    };
+    let title = form.page(&text).title?;
     let plain = |text: &str| -> Vec<String> {
         folded(text)
             .split(|c: char| !c.is_alphanumeric())
@@ -698,24 +741,21 @@ fn says(thing: &Thing, path: &str, title: &str) -> Option<String> {
             .map(str::to_owned)
             .collect()
     };
-    let short = thing.task.as_ref().and_then(|task| task.short_id.as_ref());
-    let own = short
+    let own = around
+        .short
         .and_then(|short| title.trim_start().strip_prefix(&short.to_string()))
-        .map_or(title, |rest| {
+        .map_or(title.as_str(), |rest| {
             rest.trim_start_matches(|c: char| !c.is_alphanumeric())
         });
-    let name = Path::new(path)
-        .file_stem()
-        .unwrap_or_default()
-        .to_string_lossy();
-    let around = [
+    let name = at.file_stem().unwrap_or_default().to_string_lossy();
+    let known = [
         plain(&name),
-        plain(&thing.name()),
-        plain(thing.project.as_deref().unwrap_or_default()),
+        plain(&around.name),
+        plain(around.project.unwrap_or_default()),
         vec!["the".to_owned()],
     ]
     .concat();
-    let is_new = plain(own).iter().any(|word| !around.contains(word));
+    let is_new = plain(own).iter().any(|word| !known.contains(word));
     is_new.then(|| {
         shortened(
             own.trim(),
