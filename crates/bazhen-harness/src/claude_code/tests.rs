@@ -427,6 +427,7 @@ fn ingest_offered(event: &str, payload: &str, offered: &[String]) -> Ingested {
         agent: Some(&agent),
         offered,
         session: None,
+        elsewhere: false,
     };
     harness.ingest(
         Report::Hook {
@@ -1932,6 +1933,7 @@ fn forks_a_past_session_into_one_it_chose_leaving_the_original_as_it_was() {
 fn through_a_launcher() -> LaunchRequest {
     LaunchRequest {
         launcher: Some(Launcher {
+            name: "gateway".to_owned(),
             command: vec!["wrapper".to_owned(), "claude".to_owned()],
             files: "/state/claude-code".to_owned(),
         }),

@@ -162,6 +162,8 @@ fn asked(key: &str, harness: HarnessId) -> LaunchAgentRequest {
         instructions: None,
         launcher: None,
         launcher_digest: None,
+
+        remote: None,
     }
 }
 

@@ -209,6 +209,7 @@ fn fixture_serving(
             instructions: None,
             launcher: None,
             launcher_digest: None,
+            remote: None,
         }))
         .unwrap()
         .agent_id;
@@ -306,6 +307,7 @@ impl Fixture {
                 instructions: None,
                 launcher: None,
                 launcher_digest: None,
+                remote: None,
             }))
             .unwrap()
             .agent_id;
@@ -457,6 +459,7 @@ impl Fixture {
             instructions: None,
             launcher: None,
             launcher_digest: None,
+            remote: None,
         };
         self.tracker
             .spawn(async move { agents.launch(&request).await })
@@ -1312,6 +1315,7 @@ fn picks_up_each_served_agent_on_its_session_with_what_its_launch_set() {
                 agent: Some(f.agent.clone()),
                 launcher: None,
                 folder: None,
+                remote: None,
             }
         )]
     );

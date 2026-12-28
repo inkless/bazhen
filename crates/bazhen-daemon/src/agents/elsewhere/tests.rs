@@ -1,0 +1,544 @@
+use std::convert::Infallible;
+
+use bazhen_harness::Harnesses;
+use bazhen_protocol::agents::{
+    ExternalRefKind, HarnessId, LaunchAgentResponse, LaunchInstructions, RemoteStart,
+};
+use bazhen_store::AgentLaunch;
+
+use super::*;
+use crate::agents::tests::{Fixture, Setup, request, setup_with};
+use crate::agents::{Given, Refusal, unnamed};
+use crate::launchers::Launchers;
+use crate::layer::Worktree;
+use crate::testing::runtime;
+use crate::testing::stub_harness::{StubHarness, pull};
+
+const COMMAND: [&str; 2] = ["devbox", "connect"];
+
+pub(crate) fn devbox() -> Launchers {
+    Launchers::one("devbox", HarnessId::Opencode, &COMMAND).remote(Some("maker/big"))
+}
+
+fn digest() -> Option<String> {
+    devbox().elsewhere(&name()).ok().map(|found| found.digest)
+}
+
+fn name() -> LauncherName {
+    LauncherName::parse("devbox").unwrap()
+}
+
+/// A person's launch through `devbox`, having been shown it.
+pub(crate) fn through_devbox(key: &str) -> LaunchAgentRequest {
+    LaunchAgentRequest {
+        harness: HarnessId::Opencode,
+        launcher: Some(name()),
+        launcher_digest: digest(),
+        ..request(key)
+    }
+}
+
+fn on_session(key: &str, id: &str) -> LaunchAgentRequest {
+    LaunchAgentRequest {
+        remote: Some(RemoteStart {
+            folder: None,
+            session: Some(id.to_owned()),
+        }),
+        ..through_devbox(key)
+    }
+}
+
+fn seen(id: &str) -> Seen {
+    Seen {
+        id: id.to_owned(),
+        title: "Fix the login".to_owned(),
+        folder: "/work/app/web".to_owned(),
+        updated: 1_796_117_400_000,
+        working: true,
+    }
+}
+
+/// What a look finds: two sessions, `ses_1` that was asked for, in one repository, and two models.
+pub(crate) fn found_there() -> Looked {
+    let offers = |name: &str, efforts: &[&str]| Offered {
+        name: name.to_owned(),
+        efforts: efforts.iter().map(|&effort| effort.to_owned()).collect(),
+    };
+    Looked {
+        on: Some("a".to_owned()),
+        sessions: vec![seen("ses_1"), seen("ses_2")],
+        session: Some(seen("ses_1")),
+        repositories: vec!["/work/app".to_owned()],
+        models: Some(vec![
+            offers("maker/big", &["low", "high"]),
+            offers("maker/small", &[]),
+        ]),
+    }
+}
+
+/// Agents on `stub`, which is opencode, and on Claude Code, `devbox` in their `config.toml`.
+pub(crate) fn beside_devbox(stub: &StubHarness) -> Fixture {
+    setup_with(Setup {
+        harnesses: Harnesses::new(vec![
+            (HarnessId::ClaudeCode, Box::new(StubHarness::new(pull()))),
+            (
+                HarnessId::Opencode,
+                Box::new(stub.clone().binding(ExternalRefKind::OpencodeSession)),
+            ),
+        ]),
+        launchers: devbox(),
+        shorten_at: Some(400_000),
+        ..Setup::default()
+    })
+}
+
+pub(crate) fn finding(finds: Looked) -> StubHarness {
+    StubHarness::new(pull())
+        .resuming()
+        .held_alone()
+        .finding(Ok(finds))
+}
+
+fn launch_of(f: &Fixture, launched: &LaunchAgentResponse) -> AgentLaunch {
+    let reader = f.store.reader().unwrap();
+    let launch = reader.reads().agent_launch(launched.agent_id.as_str());
+    launch.unwrap().unwrap()
+}
+
+#[test]
+fn starts_where_the_look_found_its_one_repository_and_records_that_it_works_there() {
+    let stub = finding(found_there());
+    let f = beside_devbox(&stub);
+    let launched = runtime().block_on(f.launch(through_devbox("k-1"))).unwrap();
+    let work = RemoteWork {
+        folder: "/work/app".to_owned(),
+        on: Some("a".to_owned()),
+        session: None,
+    };
+    let recorded = launch_of(&f, &launched);
+    let model = ModelName::parse("maker/big");
+    assert_eq!(
+        (
+            recorded.remote,
+            recorded.cwd == f.home,
+            recorded.project.as_str(),
+            recorded.name.as_deref(),
+            recorded.model,
+            recorded.compact_window_tokens,
+            recorded.permission_mode,
+        ),
+        (
+            Some(work.clone()),
+            true,
+            "",
+            Some("app-agent-1"),
+            model.clone(),
+            None,
+            None,
+        )
+    );
+    let all = stub.launches.lock().unwrap();
+    let asked = all.last().unwrap();
+    assert_eq!(
+        (&asked.remote, &asked.model, &asked.instructions),
+        (&Some(work), &model, &None)
+    );
+    let command = asked.launcher.as_ref().unwrap();
+    assert_eq!(
+        (command.name.as_str(), command.command.as_slice()),
+        ("devbox", COMMAND.map(str::to_owned).as_slice())
+    );
+    let looks = stub.looks.lock().unwrap();
+    let wanted = Ask {
+        server: COMMAND.map(str::to_owned).to_vec(),
+        search: None,
+        session: None,
+        models: true,
+        folder: None,
+    };
+    assert_eq!(looks.as_slice(), [wanted]);
+}
+
+#[test]
+fn goes_on_with_a_session_there_in_its_own_folder_and_on_its_own_model() {
+    let stub = finding(found_there());
+    let f = beside_devbox(&stub);
+    let launched = runtime()
+        .block_on(f.launch(on_session("k-1", "ses_1")))
+        .unwrap();
+    let recorded = launch_of(&f, &launched);
+    let work = RemoteWork {
+        folder: "/work/app/web".to_owned(),
+        on: Some("a".to_owned()),
+        session: Some("ses_1".to_owned()),
+    };
+    assert_eq!((recorded.remote, recorded.model), (Some(work), None));
+    let session = recorded
+        .external_ref
+        .map(|session| (session.kind, session.id));
+    let on = (ExternalRefKind::OpencodeSession, "ses_1".to_owned());
+    assert_eq!(session, Some(on));
+}
+
+/// What `by`, or a person for none, is answered who lists the sessions of `devbox`.
+fn listed(
+    f: &Fixture,
+    by: Option<&AgentId>,
+    listing: Listing,
+) -> Result<RemoteSessionsResponse, AgentError> {
+    runtime().block_on(f.agents.remote_sessions(&name(), by, listing))
+}
+
+/// What a launch `req` is refused with where a look finds `finds`, nothing having been recorded.
+fn refused(finds: Result<Looked, LaunchError>, req: LaunchAgentRequest) -> AgentError {
+    let stub = StubHarness::new(pull())
+        .pairing_efforts("name the model too")
+        .finding(finds);
+    let f = beside_devbox(&stub);
+    let before = f.types();
+    let refused = runtime().block_on(f.launch(req)).unwrap_err();
+    assert_eq!(f.types(), before, "nothing recorded: {refused}");
+    assert!(stub.launches.lock().unwrap().is_empty());
+    refused
+}
+
+fn in_folder(folder: &str) -> RemoteStart {
+    RemoteStart {
+        folder: Some(folder.to_owned()),
+        session: None,
+    }
+}
+
+#[test]
+fn refuses_before_it_looks_what_only_the_settings_there_or_a_new_session_decide() {
+    let past = bazhen_protocol::names::PastSessionId::parse("4b8a3c21-6f0e-4d2a-9c7b-1e5f0a2d3c4b");
+    let new = || through_devbox("k-1");
+    let on = || on_session("k-1", "ses_1");
+    let both = RemoteStart {
+        folder: Some("/work".to_owned()),
+        session: Some("ses_1".to_owned()),
+    };
+    let asked = [
+        (
+            LaunchAgentRequest {
+                permission_mode: Some(PermissionMode::Plan),
+                ..new()
+            },
+            "no permission mode",
+        ),
+        (
+            LaunchAgentRequest {
+                compact_window_tokens: Some(200_000),
+                ..new()
+            },
+            "no size to shorten",
+        ),
+        (
+            LaunchAgentRequest {
+                session: past,
+                ..new()
+            },
+            "not with a past one here",
+        ),
+        (
+            LaunchAgentRequest {
+                remote: Some(both),
+                ..new()
+            },
+            "name one or the other",
+        ),
+        (
+            LaunchAgentRequest {
+                remote: Some(in_folder("/work/a\nb")),
+                ..new()
+            },
+            "one plain line",
+        ),
+        (
+            LaunchAgentRequest {
+                model: ModelName::parse("maker/big"),
+                ..on()
+            },
+            "that session's own model",
+        ),
+        (
+            LaunchAgentRequest {
+                effort: Effort::parse("high"),
+                ..on()
+            },
+            "that session's own model",
+        ),
+    ];
+    for (req, words) in asked {
+        // It would say so itself, had it looked.
+        let nobody = LaunchError::Unavailable("nobody answers".to_owned());
+        let refused = refused(Err(nobody), req);
+        assert!(
+            matches!(&refused, AgentError::Invalid(why) if why.contains(words)),
+            "{words}: {refused:?}"
+        );
+    }
+}
+
+#[test]
+fn says_in_words_what_is_not_there_to_start_on() {
+    let new = || through_devbox("k-1");
+    let repositories = |all: &[&str]| Looked {
+        repositories: all.iter().map(|&one| one.to_owned()).collect(),
+        ..found_there()
+    };
+    let asked = [
+        (
+            repositories(&["/a", "/b"]),
+            new(),
+            "with --dir: its sessions are in /a, /b",
+        ),
+        (
+            repositories(&[]),
+            new(),
+            "with --dir: no session there is in a repository yet",
+        ),
+        (
+            found_there(),
+            LaunchAgentRequest {
+                model: ModelName::parse("maker/none"),
+                ..new()
+            },
+            "doesn't offer maker/none; it offers maker/big, maker/small",
+        ),
+        (
+            found_there(),
+            LaunchAgentRequest {
+                effort: Effort::parse("max"),
+                ..new()
+            },
+            "offers maker/big at low, high, not max",
+        ),
+        (
+            found_there(),
+            LaunchAgentRequest {
+                model: ModelName::parse("maker/small"),
+                effort: Effort::parse("high"),
+                ..new()
+            },
+            "offers maker/small with no choice of effort",
+        ),
+        (
+            Looked {
+                models: Some(Vec::new()),
+                ..found_there()
+            },
+            new(),
+            "offers no models, so not maker/big",
+        ),
+    ];
+    for (finds, req, words) in asked {
+        let refused = refused(Ok(finds), req);
+        assert!(
+            matches!(&refused, AgentError::Invalid(why) if why.ends_with(words)),
+            "{words}: {refused:?}"
+        );
+    }
+    let gone = Looked {
+        session: None,
+        ..found_there()
+    };
+    let refused_gone = refused(Ok(gone), on_session("k-1", "ses_9"));
+    assert!(
+        matches!(&refused_gone, AgentError::NoSession(why) if why.contains("has no session ses_9")),
+        "{refused_gone:?}"
+    );
+    let away = LaunchError::Unavailable("sign in first: devbox login".to_owned());
+    let refused_away = refused(Err(away), new());
+    let AgentError::Unavailable(why) = &refused_away else {
+        panic!("not unavailable: {refused_away:?}");
+    };
+    assert!(why.ends_with("sign in first: devbox login"), "{why}");
+}
+
+#[test]
+fn takes_the_folder_it_is_given_whatever_repositories_there_are() {
+    let stub = finding(Looked {
+        repositories: Vec::new(),
+        ..found_there()
+    });
+    let f = beside_devbox(&stub);
+    let req = LaunchAgentRequest {
+        remote: Some(in_folder("/work/other")),
+        ..through_devbox("k-1")
+    };
+    let launched = runtime().block_on(f.launch(req)).unwrap();
+    let folder = launch_of(&f, &launched).remote.map(|work| work.folder);
+    assert_eq!(folder.as_deref(), Some("/work/other"));
+    let looks = stub.looks.lock().unwrap();
+    let asked = looks.last().and_then(|ask| ask.folder.as_deref());
+    assert_eq!(asked, Some("/work/other"), "it has to be there");
+}
+
+#[test]
+fn gives_a_session_to_one_of_two_launches_at_once_and_names_it_to_the_other() {
+    let f = beside_devbox(&finding(found_there()));
+    let (one, two) = runtime().block_on(async {
+        tokio::join!(
+            f.launch(on_session("k-1", "ses_1")),
+            f.launch(on_session("k-2", "ses_1")),
+        )
+    });
+    let (on, refused) = match (one, two) {
+        (Ok(on), Err(refused)) | (Err(refused), Ok(on)) => (on.agent_id, refused),
+        both => panic!("one is on it, the other refused: {both:?}"),
+    };
+    let words = format!("session ses_1 is {on}'s: go on in that agent, or close it first");
+    assert_eq!(refused, AgentError::SessionTaken(words));
+    let listed = listed(&f, None, Listing::default()).unwrap();
+    let held: Vec<(&str, Option<&AgentId>)> = listed
+        .sessions
+        .iter()
+        .map(|session| (session.id.as_str(), session.held_by.as_ref()))
+        .collect();
+    assert_eq!(held, [("ses_1", Some(&on)), ("ses_2", None)]);
+    let first = &listed.sessions[0];
+    assert_eq!(
+        (
+            first.folder.as_str(),
+            first.updated_at.as_str(),
+            first.working
+        ),
+        ("/work/app/web", "2026-12-01T09:30:00.000Z", true)
+    );
+    assert_eq!(
+        (listed.on.as_deref(), listed.repositories),
+        (Some("a"), vec!["/work/app".to_owned()])
+    );
+}
+
+#[test]
+fn runs_the_command_for_a_person_only_as_they_were_shown_it() {
+    let stub = finding(found_there());
+    let f = beside_devbox(&stub);
+    let unseen = LaunchAgentRequest {
+        launcher_digest: None,
+        ..through_devbox("k-1")
+    };
+    let listing = Listing {
+        search: Some("login".to_owned()),
+        digest: digest(),
+    };
+    let started = runtime().block_on(f.launch(unseen)).err();
+    let seen = listed(&f, None, Listing::default()).err();
+    for refused in [started, seen] {
+        assert!(
+            matches!(refused, Some(AgentError::LauncherChanged(_))),
+            "{refused:?}"
+        );
+    }
+    assert!(
+        stub.looks.lock().unwrap().is_empty(),
+        "its command has not run"
+    );
+    let shown = listed(&f, None, listing);
+    assert!(shown.is_ok(), "{shown:?}");
+    let looks = stub.looks.lock().unwrap();
+    let searched = looks.last().and_then(|ask| ask.search.as_deref());
+    assert_eq!(searched, Some("login"));
+}
+
+/// An agent on this computer, beside `devbox`, launched in `mode`.
+fn started_in(f: &Fixture, mode: Option<PermissionMode>) -> AgentId {
+    let req = LaunchAgentRequest {
+        permission_mode: mode,
+        ..request(&format!("by-{mode:?}"))
+    };
+    runtime().block_on(f.launch(req)).unwrap().agent_id
+}
+
+#[test]
+fn only_an_agent_in_auto_lists_and_starts_sessions_there() {
+    let unshown = |key: &str| LaunchAgentRequest {
+        launcher_digest: None,
+        ..through_devbox(key)
+    };
+    for (mode, words) in [
+        (None, "was started in no permission mode"),
+        (Some(PermissionMode::Ask), "runs in permission mode ask"),
+        (
+            Some(PermissionMode::AcceptEdits),
+            "runs in permission mode acceptEdits",
+        ),
+    ] {
+        let stub = finding(found_there());
+        let f = beside_devbox(&stub);
+        let by = started_in(&f, mode);
+        let started = runtime().block_on(f.agents.launch_by(&unshown("k-1"), &by));
+        let seen = listed(&f, Some(&by), Listing::default());
+        let words = AgentError::Invalid(format!(
+            "{by} {words}, and only an agent in auto may list or start sessions on another computer"
+        ));
+        assert_eq!(
+            (started.err(), seen.err()),
+            (Some(words.clone()), Some(words))
+        );
+        assert!(stub.looks.lock().unwrap().is_empty(), "nothing has run");
+    }
+    let f = beside_devbox(&finding(found_there()));
+    let by = started_in(&f, Some(PermissionMode::Auto));
+    let started = runtime().block_on(f.agents.launch_by(&unshown("k-2"), &by));
+    let seen = listed(&f, Some(&by), Listing::default());
+    assert!(seen.is_ok(), "{seen:?}");
+    let recorded = launch_of(&f, &started.unwrap());
+    assert_eq!(
+        (recorded.permission_mode, recorded.remote.is_some()),
+        (None, true)
+    );
+}
+
+#[test]
+fn refuses_a_task_or_a_preset_there_and_a_place_there_for_one_that_works_here() {
+    let stub = finding(found_there());
+    let f = beside_devbox(&stub);
+    let given = Given {
+        prompt: "Keep the notes short.".into(),
+        labels: std::collections::BTreeMap::new(),
+        by_person: true,
+        worktree: Worktree::Folder,
+    };
+    let nothing = |_: &bazhen_store::Writer<'_>, _: &AgentId| Ok::<(), Infallible>(());
+    let before = f.types();
+    let req = through_devbox("k-1");
+    let launch = f.agents.launch_given(&req, given, None, unnamed(nothing));
+    let refused = match runtime().block_on(launch) {
+        Err(Refusal::Agent(err)) => err,
+        Err(Refusal::Also(never)) => match never {},
+        Ok(launched) => panic!("launched: {:?}", launched.answer),
+    };
+    assert!(
+        matches!(&refused, AgentError::Invalid(why)
+            if why.ends_with("bazhen agents launch devbox starts one with neither")),
+        "{refused:?}"
+    );
+    let here = LaunchAgentRequest {
+        launcher: None,
+        launcher_digest: None,
+        instructions: Some(LaunchInstructions::None),
+        remote: Some(in_folder("/work")),
+        ..through_devbox("k-2")
+    };
+    let refused = runtime().block_on(f.launch(here)).unwrap_err();
+    assert!(
+        matches!(&refused, AgentError::Invalid(why) if why.starts_with("only a launcher")),
+        "{refused:?}"
+    );
+    assert_eq!(f.types(), before, "nothing recorded");
+    assert!(stub.looks.lock().unwrap().is_empty(), "nothing has run");
+}
+
+#[test]
+fn lists_nothing_through_a_launcher_whose_agents_work_here() {
+    let f = crate::agents::tests::behind_gateway(&StubHarness::new(pull()));
+    let gateway = LauncherName::parse("gateway").unwrap();
+    let list = f.agents.remote_sessions(&gateway, None, Listing::default());
+    let refused = runtime().block_on(list).unwrap_err();
+    let words = "the launcher gateway starts agents on this computer: bazhen agents sessions \
+                 claude-code lists their past sessions";
+    assert_eq!(refused, AgentError::Invalid(words.to_owned()));
+}

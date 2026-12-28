@@ -36,6 +36,8 @@ pub struct AgentBinding {
     pub terminal_state: Option<String>,
     /// Where the terminal's runtime keeps it, as the JSON text the runtime recorded.
     pub locator: Option<String>,
+    /// Whether it works on another computer, as its launch recorded.
+    pub elsewhere: bool,
 }
 
 impl AgentBinding {
@@ -59,7 +61,7 @@ impl Reads<'_> {
     pub fn agent_binding(self, agent_id: &str) -> rusqlite::Result<Option<AgentBinding>> {
         let mut rows = self.0.prepare(
             "SELECT a.state, a.harness, a.environment_id, a.external_ref, a.transcript, t.state, t.locator,
-                    a.launcher
+                    a.launcher, a.remote IS NOT NULL
              FROM agent_sessions a LEFT JOIN terminals t ON t.id = a.terminal_id
              WHERE a.id = ?",
         )?;
@@ -77,6 +79,7 @@ impl Reads<'_> {
             transcript: row.get(4)?,
             terminal_state: row.get(5)?,
             locator: row.get(6)?,
+            elsewhere: row.get(8)?,
         }))
     }
 
@@ -434,6 +437,7 @@ mod tests {
                     transcript: None,
                     terminal_state: Some("running".to_owned()),
                     locator: Some(r#"{"childPid":40}"#.to_owned()),
+                    elsewhere: false,
                 }),
                 Some(AgentBinding {
                     state: "running".to_owned(),
@@ -444,6 +448,7 @@ mod tests {
                     transcript: None,
                     terminal_state: Some("running".to_owned()),
                     locator: Some(r#"{"childPid":40}"#.to_owned()),
+                    elsewhere: false,
                 }),
                 None,
             ]

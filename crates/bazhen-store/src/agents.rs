@@ -206,7 +206,8 @@ impl Reads<'_> {
 
     /// The agents that hold the harness session `session` names, by id: each bound to it that
     /// isn't closed or failed, since an exited or lost agent is started again on the session it
-    /// is bound to.
+    /// is bound to. One whose launch picked a session on another computer holds that one before it
+    /// is bound to any.
     ///
     /// # Errors
     ///
@@ -225,8 +226,9 @@ impl Reads<'_> {
             .map_err(|e| rusqlite::Error::ToSqlConversionFailure(e.into()))?;
         let mut rows = self.0.prepare(
             "SELECT id FROM agent_sessions WHERE state NOT IN ('closed', 'failed')
-               AND json_extract(external_ref, '$.kind') = ?
-               AND json_extract(external_ref, '$.id') = ? ORDER BY id",
+               AND ((json_extract(external_ref, '$.kind') = ?1
+                   AND json_extract(external_ref, '$.id') = ?2)
+                 OR (external_ref IS NULL AND json_extract(remote, '$.session') = ?2)) ORDER BY id",
         )?;
         rows.query_map((kind.as_str(), id), |row| row.get(0))?
             .collect()
@@ -366,6 +368,17 @@ impl Reads<'_> {
                 },
             )
             .optional()
+    }
+
+    /// Whether the agent works on another computer, so its folder here says nothing of its work;
+    /// `false` for one the store doesn't know.
+    ///
+    /// # Errors
+    ///
+    /// `SQLite`'s.
+    pub fn works_elsewhere(self, agent_id: &str) -> rusqlite::Result<bool> {
+        let sql = "SELECT remote IS NOT NULL FROM agent_sessions WHERE id = ?";
+        Ok(self.first(sql, agent_id)?.unwrap_or(false))
     }
 
     /// The directory the agent was launched in, as resolved: where a shell linked to it opens.
@@ -1852,6 +1865,37 @@ mod tests {
                 Vec::<String>::new(),
             )
         );
+    }
+
+    /// Until its harness says which session it is on, the one its launch goes on with is its own.
+    #[test]
+    fn names_the_agent_whose_launch_goes_on_with_a_session_elsewhere_before_it_is_on_it() {
+        let dir = TempDir::new("holders-elsewhere");
+        let store = store(&dir);
+        for (id, state, session) in [
+            ("agent_01", "starting", "ses_1"),
+            ("agent_02", "failed", "ses_1"),
+            ("agent_03", "starting", "ses_2"),
+        ] {
+            let remote = format!(r#"{{"folder":"/w","session":"{session}"}}"#);
+            store
+                .db
+                .execute(
+                    "INSERT INTO agent_sessions (id, environment_id, harness, project, cwd, state,
+                       remote, untokened, created_event_id, updated_event_id)
+                     VALUES (?, 'env_local', 'opencode', 'p', '/', ?, ?, 0, 1, 1)",
+                    (id, state, remote),
+                )
+                .unwrap();
+        }
+        let holders = store
+            .reads()
+            .holders_of(
+                bazhen_protocol::agents::ExternalRefKind::OpencodeSession,
+                "ses_1",
+            )
+            .unwrap();
+        assert_eq!(holders, ["agent_01"]);
     }
 
     #[test]

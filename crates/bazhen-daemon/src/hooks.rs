@@ -904,10 +904,7 @@ impl Hooks {
             .ok_or(NO_AGENTS)?;
         let harness =
             crate::mail::harness_of(harnesses, &binding).ok_or_else(|| not_served(&binding))?;
-        let session = binding.session.as_ref().map(|session| SessionRef {
-            kind: session.kind,
-            id: session.id.clone(),
-        });
+        let session = binding.session.as_ref().map(SessionRef::from);
         let report = Report::Hook {
             event: hook.event.as_str(),
             payload: hook.payload.get().as_bytes(),
@@ -917,6 +914,7 @@ impl Hooks {
             agent: Some(agent),
             offered: &offered,
             session: session.as_ref(),
+            elsewhere: binding.elsewhere,
         };
         let ingested = harness.ingest(report, &context);
         let origin = ingested.origin.clone().unwrap_or(Origin {
@@ -1272,6 +1270,10 @@ impl Hooks {
                 let opened = self.ask(shared, agent, asking).await?;
                 return Ok(Some(opened.and_then(|(_, holding)| holding)));
             }
+            Observed::AskedOnScreen(asked) => {
+                self.asked_on_screen(shared, agent, (asked, session, served))
+                    .await?;
+            }
             Observed::TurnOver => {
                 let main =
                     |entry: &Entry| entry.key.main_agent() && entry.session.as_deref() == session;
@@ -1307,6 +1309,37 @@ impl Hooks {
             _ => return Ok(None),
         }
         Ok(Some(None))
+    }
+
+    /// Has `agent`'s open items be the requests `asked` that its screen alone takes an answer to.
+    async fn asked_on_screen(
+        &self,
+        shared: &Shared,
+        agent: &AgentId,
+        (asked, session, served): (&[(ToolKey, String)], Option<&str>, Option<&ServerId>),
+    ) -> Result<(), String> {
+        let over = |entry: &Entry| !asked.iter().any(|(key, _)| entry.key == *key);
+        let answered = AttentionClosedReason::AnsweredInTui;
+        self.settle(shared, agent, over, answered).await?;
+        for (key, summary) in asked {
+            let open = self.approvals.matching(agent, |entry| entry.key == *key);
+            if !open.is_empty() {
+                continue;
+            }
+            let asking = Asking {
+                key,
+                summary,
+                detail: None,
+                input: None,
+                asks: None,
+                kind: AttentionKind::Question,
+                session,
+                served,
+                hold: None,
+            };
+            self.ask(shared, agent, asking).await?;
+        }
+        Ok(())
     }
 
     /// Opens the item `agent`'s harness asks under `key`, about the earliest call started under

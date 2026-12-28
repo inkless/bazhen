@@ -24,11 +24,21 @@ async fn read(shared: &Shared, id: String) -> Result<AgentChangesResponse, Agent
     let agent = id.clone();
     let place = shared
         .store
-        .run(move |store| store.reads().agent_place(&agent))
+        .run(move |store| {
+            let reads = store.reads();
+            let elsewhere = reads.works_elsewhere(&agent)?;
+            let place = reads.agent_place(&agent)?;
+            Ok::<_, rusqlite::Error>(place.map(|place| (place, elsewhere)))
+        })
         .await??;
-    let Some((folder, name)) = place else {
+    let Some(((folder, name), elsewhere)) = place else {
         return Err(AgentError::Unknown(id));
     };
+    if elsewhere {
+        return Err(AgentError::Unsupported(format!(
+            "agent {id} works on another computer, whose changes Bazhen doesn't see"
+        )));
+    }
     let mut places = all(worktrees.root()).await;
     places.retain(|place| is_its(place, &folder, name.as_deref()));
     let mut looked = Vec::new();
@@ -125,6 +135,29 @@ mod tests {
 
     fn write(folder: &str, name: &str, text: &str) {
         std::fs::write(Path::new(folder).join(name), text).unwrap();
+    }
+
+    #[test]
+    fn says_the_changes_of_an_agent_on_another_computer_arent_seen() {
+        let there = There::new();
+        let agent = there.agent.as_str().to_owned();
+        let elsewhere = there.shared.store.run(move |store| {
+            store.write(|w| {
+                let sql = r#"UPDATE agent_sessions SET remote = '{"folder":"/w"}' WHERE id = ?"#;
+                w.connection().execute(sql, [agent])?;
+                Ok::<_, bazhen_store::AppendError>(())
+            })
+        });
+        crate::testing::runtime()
+            .block_on(elsewhere)
+            .unwrap()
+            .unwrap();
+        let (status, body) = told(&there, there.agent.as_str());
+        let words = format!(
+            "agent {} works on another computer, whose changes Bazhen doesn't see",
+            there.agent
+        );
+        assert_eq!((status, &body["message"]), (422, &words.into()));
     }
 
     #[test]

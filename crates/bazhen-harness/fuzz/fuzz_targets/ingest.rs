@@ -37,6 +37,7 @@ fuzz_target!(|input: (&str, &[u8])| {
         agent: Some(&agent),
         offered: &offered,
         session: None,
+        elsewhere: false,
     };
     let read = claude.ingest(Report::Hook { event, payload }, &context);
     // The adapter reads the payload as lossy UTF-8, then as `prepared_json` makes it, which is none

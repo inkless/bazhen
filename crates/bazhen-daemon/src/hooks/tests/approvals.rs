@@ -43,6 +43,51 @@ impl Fixture {
     }
 }
 
+/// What an agent on another computer asks is answered there, so each stays open for as long as its
+/// screen asks it, and no longer.
+#[test]
+fn opens_what_only_the_screen_can_answer_once_and_closes_it_when_that_asks_no_more() {
+    let f = fixture();
+    let asked = |ids: &[&str]| {
+        let all = ids.iter().map(|id| {
+            let key = ToolKey {
+                key: (*id).to_owned(),
+                caller: None,
+                prompt_id: None,
+            };
+            (key, format!("asks {id}"))
+        });
+        let fact = Observed::AskedOnScreen(all.collect());
+        let of = (&fact, Some("session-1"), None);
+        let hooks = &f.shared.hooks;
+        let mut held = None;
+        let applied = hooks.requests(&f.shared, &f.agent, of, &mut held);
+        runtime().block_on(applied).unwrap();
+        let reader = f.shared.store.reader().unwrap();
+        let open = reader.reads().open_attention(f.agent.as_str()).unwrap();
+        let open = open.into_iter().map(|item| {
+            let answerable = f.shared.hooks.approvals.held(&item.id);
+            (item.kind, answerable)
+        });
+        open.collect::<Vec<_>>()
+    };
+    let one = || (AttentionKind::Question, false);
+    assert_eq!(asked(&["a"]), [one()]);
+    assert_eq!(asked(&["a", "b"]), [one(), one()]);
+    assert_eq!(asked(&["b"]), [one()]);
+    assert_eq!(asked(&[]), []);
+    let opened = f.of("attention.opened");
+    let summaries: Vec<_> = opened.iter().map(|item| &item["summary"]).collect();
+    assert_eq!(summaries, ["asks a", "asks b"]);
+    let why = f.of("attention.closed");
+    assert_eq!(
+        why.iter()
+            .map(|closed| &closed["reason"])
+            .collect::<Vec<_>>(),
+        ["answered_in_tui", "answered_in_tui"]
+    );
+}
+
 /// Polls until `done`, or for as long as the deadline on the wall clock allows: a paused clock
 /// would run a timer's deadline out while the writer's thread works. Whether it was done.
 async fn until(mut done: impl FnMut() -> bool) -> bool {

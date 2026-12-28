@@ -158,6 +158,7 @@ fn bound_of(reads: Reads<'_>, id: &str) -> rusqlite::Result<Option<Bound>> {
             launcher: None,
             // The thread keeps the one it was started with.
             folder: None,
+            remote: None,
         },
         agent,
     }))
@@ -314,6 +315,7 @@ async fn inbound(
         agent: agent.as_ref(),
         offered: &[],
         session: bound_to.as_ref(),
+        elsewhere: false,
     };
     let ingested = harness.ingest(report, &context);
     let unloaded: Vec<SessionKey> = ingested

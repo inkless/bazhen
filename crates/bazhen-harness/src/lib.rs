@@ -24,6 +24,7 @@ mod title;
 
 /// The ids this API takes, so a caller needs no other crate to drive it.
 pub use bazhen_core::server::ServerId;
+pub use bazhen_opencode::{Ask, Looked, Offered, Seen};
 pub use bazhen_protocol::agents::HarnessId;
 pub use bazhen_protocol::ids::AgentId;
 pub use bazhen_protocol::names::LauncherName;
@@ -105,6 +106,17 @@ pub trait Harness: Send + Sync {
         channel: Option<&'a dyn ChannelPort>,
         run: &'a dyn RunPort,
     ) -> BoxFuture<'a, Result<Vec<Model>, LaunchError>>;
+    /// What is on the server elsewhere that `ask` says how to find, asked by running the harness's
+    /// starter through `run`: only for a harness that opens sessions there.
+    fn look<'a>(
+        &'a self,
+        _ask: &'a Ask,
+        _run: &'a dyn RunPort,
+    ) -> BoxFuture<'a, Result<Looked, LaunchError>> {
+        Box::pin(std::future::ready(Err(LaunchError::Refused(
+            "it has no sessions on another computer".to_owned(),
+        ))))
+    }
     /// Whether it takes an effort where the launch names no model, or why it doesn't.
     ///
     /// # Errors
@@ -801,6 +813,10 @@ pub const fn own_program(harness: HarnessId) -> OwnProgram {
     };
     OwnProgram { name, program }
 }
+
+/// The harness whose sessions may be on another computer, where a launcher's command finds its
+/// server.
+pub const ELSEWHERE: HarnessId = HarnessId::Opencode;
 
 /// Whether a launcher of the person's may start `harness`, in place of its own program.
 pub const fn takes_launcher(harness: HarnessId) -> bool {

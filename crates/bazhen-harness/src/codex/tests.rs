@@ -1763,6 +1763,7 @@ fn titled(title: &str, bound: Option<&AgentId>, session: Option<&SessionRef>) ->
         &IngestContext {
             agent: bound,
             session,
+            elsewhere: false,
             ..IngestContext::default()
         },
     );
@@ -2364,6 +2365,7 @@ pub(super) fn launch_request(options: &Value) -> LaunchRequest {
         agent: None,
         launcher: None,
         folder: None,
+        remote: None,
     }
 }
 

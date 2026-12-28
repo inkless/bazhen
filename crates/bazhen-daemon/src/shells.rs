@@ -806,17 +806,27 @@ impl Shells {
     /// store doesn't know, or one closing or gone.
     async fn linkable(&self, agent: &AgentId) -> Result<String, ShellError> {
         let id = agent.as_str().to_owned();
-        let (found, cwd) = self
+        let (found, cwd, elsewhere) = self
             .deps
             .store
             .run(move |store| {
                 let reads = store.reads();
-                Ok::<_, rusqlite::Error>((reads.agent_terminal(&id)?, reads.agent_cwd(&id)?))
+                let elsewhere = reads.works_elsewhere(&id)?;
+                Ok::<_, rusqlite::Error>((
+                    reads.agent_terminal(&id)?,
+                    reads.agent_cwd(&id)?,
+                    elsewhere,
+                ))
             })
             .await??;
         let (Some(found), Some(cwd)) = (found, cwd) else {
             return Err(ShellError::UnknownAgent(agent.as_str().to_owned()));
         };
+        if elsewhere {
+            return Err(ShellError::Conflict(format!(
+                "agent {agent} works on another computer, where Bazhen opens no shell"
+            )));
+        }
         if !LINKABLE.contains(&found.state) {
             return Err(ShellError::Conflict(format!(
                 "agent {agent} is {}",
@@ -2202,6 +2212,29 @@ pub(crate) mod tests {
             idempotency_key: key.to_owned(),
             generation,
         }
+    }
+
+    #[test]
+    fn opens_no_shell_beside_an_agent_on_another_computer() {
+        let h = setup(100);
+        runtime().block_on(async {
+            let far = agent(1);
+            h.launched(&far, "/repo/far").await;
+            let id = far.clone();
+            let elsewhere = h.shells.deps.store.run(move |store| {
+                store.write(|w| {
+                    let sql =
+                        r#"UPDATE agent_sessions SET remote = '{"folder":"/w"}' WHERE id = ?"#;
+                    w.connection().execute(sql, [id.as_str()])?;
+                    Ok::<_, bazhen_store::AppendError>(())
+                })
+            });
+            elsewhere.await.unwrap().unwrap();
+            let refused = h.shells.open(&beside("o", &far), None).await.unwrap_err();
+            let words =
+                format!("agent {far} works on another computer, where Bazhen opens no shell");
+            assert_eq!(refused, ShellError::Conflict(words));
+        });
     }
 
     #[test]

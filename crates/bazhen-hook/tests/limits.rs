@@ -64,6 +64,7 @@ fn held(claude: &dyn Harness) -> Option<Duration> {
         agent: Some(&agent),
         offered: &[],
         session: None,
+        elsewhere: false,
     };
     match claude.ingest(report, &context).reply {
         Reply::Hold(Held::Approval { wait_ms, .. }) => wait_ms.map(Duration::from_millis),

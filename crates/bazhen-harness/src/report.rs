@@ -69,6 +69,9 @@ pub struct IngestContext<'a> {
     /// The session the agent is bound to, against which a harness tells a terminal title naming
     /// it from one naming another.
     pub session: Option<&'a SessionRef>,
+    /// Whether the agent works on another computer, as its launch recorded: what it asks there is
+    /// answered on its own screen alone.
+    pub elsewhere: bool,
 }
 
 /// What an adapter read from one report.
@@ -255,6 +258,9 @@ pub enum Observed {
         /// Whether the inbox takes the answer, or only the harness's own screen.
         here: bool,
     },
+    /// Every request only the TUI can take an answer to that waits now, each with its summary: any
+    /// asked before that isn't among them is over.
+    AskedOnScreen(Vec<(ToolKey, String)>),
     /// A request the inbox could answer was settled elsewhere.
     ApprovalSettled {
         key: ToolKey,
@@ -352,10 +358,7 @@ impl std::fmt::Debug for Observed {
             Self::AccountLimits(value) => f.debug_tuple("AccountLimits").field(value).finish(),
             Self::Unloaded => f.write_str("Unloaded"),
             Self::Resumed => f.write_str("Resumed"),
-            Self::SessionAnnounced { session } => f
-                .debug_struct("SessionAnnounced")
-                .field("session", session)
-                .finish(),
+            Self::SessionAnnounced { session } => write!(f, "SessionAnnounced({session:?})"),
             Self::ToolStarted { key, use_id } => f
                 .debug_struct("ToolStarted")
                 .field("key", key)
@@ -383,6 +386,7 @@ impl std::fmt::Debug for Observed {
                 .field("asks", asks)
                 .field("here", here)
                 .finish(),
+            Self::AskedOnScreen(asked) => write!(f, "AskedOnScreen({})", asked.len()),
             Self::ApprovalSettled { key, how } => f
                 .debug_struct("ApprovalSettled")
                 .field("key", key)
@@ -574,7 +578,7 @@ mod tests {
         };
         hides_the_secret(&asked, &["summary: 19", "text: 19"]);
         let question = Observed::QuestionAsked {
-            key,
+            key: key.clone(),
             summary: "export TOKEN=s3cret".to_owned(),
             asks: vec![bazhen_protocol::mail::AskedQuestion {
                 question: Some("export TOKEN=s3cret".to_owned()),
@@ -588,6 +592,8 @@ mod tests {
             &question,
             &["summary: 19", "question: Some(19)", "here: true"],
         );
+        let on_screen = Observed::AskedOnScreen(vec![(key, "export TOKEN=s3cret".to_owned())]);
+        hides_the_secret(&on_screen, &["AskedOnScreen(1)"]);
     }
 
     #[test]

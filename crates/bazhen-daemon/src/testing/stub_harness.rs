@@ -6,8 +6,8 @@ use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use bazhen_harness::{
-    AgentRef, Answer, BoxFuture, Capabilities, ChannelPort, Evidence, Harness, HarnessDoctor,
-    Harnesses, IngestContext, Ingested, LaunchError, LaunchRequest, LaunchSpec, Listen,
+    AgentRef, Answer, Ask, BoxFuture, Capabilities, ChannelPort, Evidence, Harness, HarnessDoctor,
+    Harnesses, IngestContext, Ingested, LaunchError, LaunchRequest, LaunchSpec, Listen, Looked,
     MailRefusal, Model, ModelInUse, Outgoing, PastSession, Pending, PushPort, Pushed, Report,
     Resolution, RunPort, Session, SessionRef,
 };
@@ -53,6 +53,10 @@ pub struct StubHarness {
     offers: Option<Result<Vec<Model>, LaunchError>>,
     /// Why it takes no effort without a model, if it takes none.
     lone_effort: Option<String>,
+    /// What a look at another computer finds: nothing it can reach, where a test says nothing.
+    finds: Result<Looked, LaunchError>,
+    /// Each look it was asked for, in order.
+    pub(crate) looks: Arc<Mutex<Vec<Ask>>>,
     /// What each launch is refused with, if it is.
     refusal: Option<LaunchError>,
     /// What each resume is refused with, if it is.
@@ -119,6 +123,8 @@ impl StubHarness {
             past: Vec::new(),
             offers: Some(Ok(stub_models(&[("opus", &["low", "high"])]))),
             lone_effort: None,
+            finds: Err(LaunchError::Unavailable("nobody answers".to_owned())),
+            looks: Arc::default(),
             pasts_asked: Arc::default(),
             refusal: None,
             resume_refusal: None,
@@ -146,6 +152,12 @@ impl StubHarness {
             offers: Some(offers),
             ..self
         }
+    }
+
+    /// The same, finding `finds` on another computer.
+    #[cfg(test)]
+    pub(crate) fn finding(self, finds: Result<Looked, LaunchError>) -> Self {
+        Self { finds, ..self }
     }
 
     /// The same, taking an effort only with a model, for the reason `why`.
@@ -357,17 +369,34 @@ impl Harness for StubHarness {
         if let Some(refusal) = &self.refusal {
             return ready(Err(refusal.clone()));
         }
+        // On another computer it knows of no session until that is made.
+        let session = match &request.remote {
+            Some(work) => work.session.clone(),
+            None => Some(STUB_SESSION.to_owned()),
+        };
         ready(Ok(LaunchSpec {
             argv: STUB_ARGV.map(str::to_owned).to_vec(),
             env: vec![("STUB_HOME".to_owned(), "/stub".to_owned())],
             // Whatever it was asked for, it draws for its one theme.
             theme: request.theme.map(|_| TuiTheme::Dark),
-            session: Some(SessionRef {
+            session: session.map(|id| SessionRef {
                 kind: self.session_kind(),
-                id: STUB_SESSION.to_owned(),
+                id,
             }),
             model: self.model.clone(),
         }))
+    }
+
+    fn look<'a>(
+        &'a self,
+        ask: &'a Ask,
+        _run: &'a dyn RunPort,
+    ) -> BoxFuture<'a, Result<Looked, LaunchError>> {
+        self.looks
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(ask.clone());
+        ready(self.finds.clone())
     }
 
     fn past_sessions<'a>(

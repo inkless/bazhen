@@ -373,7 +373,7 @@ file = "~/bin/approver"
                 ),
                 at(
                     21,
-                    r#"launchers.mine: its tool is one of "claude-code", "codex""#
+                    r#"launchers.mine: its tool is one of "claude-code", "codex", "opencode""#
                 ),
                 at(
                     24,

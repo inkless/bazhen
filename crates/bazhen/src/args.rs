@@ -31,6 +31,7 @@ const VALUED: [&str; 31] = [
     "effort",
     "permission-mode",
     "session",
+    "search",
     "history",
     "detach-keys",
     "waits-on",

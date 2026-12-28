@@ -107,6 +107,7 @@ const CARD = {
   launcher: null,
   labels: {},
   promptChanged: false,
+  remote: null,
   startRequestedAt: null,
   starting: null,
   lastStartedAt: null,

@@ -9,8 +9,8 @@ use std::time::Duration;
 use bazhen_protocol::agents::{
     Agent, AgentCommandResponse, CallerResponse, CloseAgentRequest, HarnessId, LaunchAgentRequest,
     LaunchAgentResponse, LauncherStarted, LaunchersResponse, ListedLauncher, PastSessionsResponse,
-    PermissionMode, RelaunchAgentRequest, RespawnAgentRequest, RestartAgentRequest, Signal,
-    SignalAgentRequest, StartDetail, StateSnapshot, typed,
+    PermissionMode, RelaunchAgentRequest, RemoteSessionsResponse, RemoteStart, RespawnAgentRequest,
+    RestartAgentRequest, Signal, SignalAgentRequest, StartDetail, StateSnapshot, typed,
 };
 use bazhen_protocol::names::{
     LauncherName, NameOrNone, PAST_SESSION_ID_RULE, PastSessionId, Preset,
@@ -42,7 +42,7 @@ fn options(verb: &str) -> &'static [&'static str] {
             "permission-mode",
             "session",
         ],
-        "sessions" => &["dir"],
+        "sessions" => &["dir", "search"],
         "close" => &["confirm-busy", "force"],
         "restart" => &["confirm-busy"],
         "relaunch" => &["fresh"],
@@ -256,7 +256,7 @@ fn verb(p: &Parsed, daemon: &Daemon, out: &mut Out) -> Step<Said> {
         return launch(p, daemon, out);
     }
     if name == "sessions" {
-        return sessions(p, daemon);
+        return sessions(p, daemon, out);
     }
     let json = p.has("json");
     let given = agent_ref(p.word(1), "the agent")?;
@@ -402,8 +402,14 @@ fn harness_of(p: &Parsed) -> Step<HarnessId> {
 
 /// `agents sessions`: the past sessions on the harness of the folder `--dir` names, else where
 /// it runs, newest first.
-fn sessions(p: &Parsed, daemon: &Daemon) -> Step<Said> {
-    let harness = harness_of(p)?;
+fn sessions(p: &Parsed, daemon: &Daemon, out: &mut Out) -> Step<Said> {
+    let (harness, launcher) = started_on(p, daemon)?;
+    if let Some(launcher) = &launcher {
+        return sessions_through(launcher, p, daemon, out);
+    }
+    if p.has("search") {
+        return usage("agents sessions takes --search only with a launcher".to_owned());
+    }
     let cwd = start_dir(p.value("dir").unwrap_or("."));
     let path = format!(
         "/v1/harnesses/{}/sessions?cwd={}",
@@ -433,6 +439,66 @@ fn sessions(p: &Parsed, daemon: &Daemon) -> Step<Said> {
             format!("{}  {}  {held}  {title}", s.id.as_str(), s.updated_at)
                 .trim_end()
                 .to_owned()
+        })
+        .collect();
+    Ok(Said::Done(lines.join("\n")))
+}
+
+/// `agents sessions <launcher>`: the sessions on that launcher's own computer, newest first. The
+/// daemon runs its command to ask, so a person is shown it first, as before a start.
+fn sessions_through(
+    launcher: &ListedLauncher,
+    p: &Parsed,
+    daemon: &Daemon,
+    out: &mut Out,
+) -> Step<Said> {
+    if p.has("dir") {
+        return usage("agents sessions takes --dir only with a harness".to_owned());
+    }
+    let search = p.value("search").map(|words| ("search", words));
+    let shown = launcher.digest.as_deref().filter(|_| launcher.remote);
+    let shown = match shown {
+        Some(digest) if by_person(daemon)? => Some(("digest", digest)),
+        _ => None,
+    };
+    if shown.is_some() {
+        show_first(launcher, out);
+    }
+    let query: Vec<String> = [search, shown]
+        .into_iter()
+        .flatten()
+        .map(|(name, value)| format!("{name}={}", encode_uri_component(value)))
+        .collect();
+    let mark = if query.is_empty() { "" } else { "?" };
+    let path = format!(
+        "/v1/launchers/{}/sessions{mark}{}",
+        launcher.name,
+        query.join("&")
+    );
+    let listed: RemoteSessionsResponse = daemon.get(&path, START)?;
+    if p.has("json") {
+        return Ok(Said::Done(pretty(&listed)?));
+    }
+    if listed.sessions.is_empty() {
+        let such = if search.is_some() { "such " } else { "" };
+        return Ok(Said::Done(format!(
+            "no {such}sessions on {}",
+            launcher.name
+        )));
+    }
+    let lines: Vec<String> = listed
+        .sessions
+        .iter()
+        .map(|s| {
+            let doing = if s.working { "working" } else { "idle" };
+            let held = s.held_by.as_ref().map_or("-", |id| id.as_str());
+            let (folder, title) = (printable(&s.folder), printable(&s.title));
+            format!(
+                "{}  {}  {doing}  {folder}  {held}  {title}",
+                s.id, s.updated_at
+            )
+            .trim_end()
+            .to_owned()
         })
         .collect();
     Ok(Said::Done(lines.join("\n")))
@@ -522,8 +588,15 @@ fn launch(p: &Parsed, daemon: &Daemon, out: &mut Out) -> Step<Said> {
         .value("permission-mode")
         .map(|m| permission_mode(harness, m))
         .transpose()?;
+    let elsewhere = launcher.as_ref().is_some_and(|launcher| launcher.remote);
+    // A folder or a session there: none of this computer says anything of one.
+    let remote = RemoteStart {
+        folder: p.value("dir").map(str::to_owned),
+        session: p.value("session").map(str::to_owned),
+    };
     let session = p
         .value("session")
+        .filter(|_| !elsewhere)
         .map(|s| {
             PastSessionId::parse(s).map_or_else(
                 || {
@@ -544,7 +617,7 @@ fn launch(p: &Parsed, daemon: &Daemon, out: &mut Out) -> Step<Said> {
     let request = LaunchAgentRequest {
         idempotency_key: key()?,
         harness,
-        cwd: start_dir(p.value("dir").unwrap_or(".")),
+        cwd: start_dir(p.value("dir").filter(|_| !elsewhere).unwrap_or(".")),
         project: p
             .value("project")
             .map(|name| NameOrNone::Name(name.to_owned())),
@@ -559,7 +632,9 @@ fn launch(p: &Parsed, daemon: &Daemon, out: &mut Out) -> Step<Said> {
         instructions: None,
         launcher: launcher.as_ref().map(|l| l.name.clone()),
         launcher_digest: shown.and_then(|l| l.digest.clone()),
+        remote: (elsewhere && remote != RemoteStart::default()).then_some(remote),
     };
+    let in_none = elsewhere && shown.is_some() && request.project.is_none();
     if let Some(launcher) = shown {
         show_first(launcher, out);
     }
@@ -593,9 +668,14 @@ fn launch(p: &Parsed, daemon: &Daemon, out: &mut Out) -> Step<Said> {
             .and_then(|agent| agent.starting.as_ref());
         return Ok(Said::starting(&label, id, starting, json));
     }
-    Ok(Said::Done(
-        json.unwrap_or_else(|| format!("launched {label}")),
-    ))
+    Ok(Said::Done(json.unwrap_or_else(|| {
+        let project = if in_none {
+            ", in no project: --project puts one in a project"
+        } else {
+            ""
+        };
+        format!("launched {label}{project}")
+    })))
 }
 
 /// `--permission-mode`, one of the modes `harness` takes.

@@ -5,13 +5,14 @@
 mod asks;
 mod mail;
 mod models;
+mod remote;
 mod rules;
 #[cfg(test)]
 mod tests;
 
 use std::time::Duration;
 
-use bazhen_opencode::Plan;
+use bazhen_opencode::{Ask, Looked, Plan};
 use bazhen_protocol::agent_events::ReadySign;
 use bazhen_protocol::agents::{ActivityValue, ExternalRef, ExternalRefKind, HarnessId};
 use bazhen_protocol::shells::TuiTheme;
@@ -22,9 +23,9 @@ use crate::js::Js;
 use crate::{
     ActivitySource, AgentRef, Answer, BoxFuture, Capabilities, ChannelPort, Delivery, Evidence,
     Gate, Harness, HarnessActivity, HarnessDeps, HarnessDoctor, Held, HookOutput, IngestContext,
-    Ingested, Keyed, LaunchError, LaunchRequest, LaunchSpec, Listen, MailRefusal, Model, Observed,
-    Origin, Outgoing, PastSession, Pending, PushPort, Pushed, ReadySource, Reply, Report,
-    Resolution, RunPort, Session, SessionRef, Waiting, own_program,
+    Ingested, Keyed, LaunchError, LaunchRequest, LaunchSpec, LauncherFile, Listen, MailRefusal,
+    Model, Observed, Origin, Outgoing, PastSession, Pending, PushPort, Pushed, ReadySource, Reply,
+    Report, Resolution, RunPort, Session, SessionRef, ToolKey, Waiting, own_program,
 };
 
 /// What an agent on opencode is told beside its instructions.
@@ -98,18 +99,8 @@ impl Opencode {
         request.fitting(HarnessId::Opencode)?;
         let refused = |why: String| LaunchError::Refused(why);
         let cli = self.starter()?;
-        let model = request
-            .model
-            .as_ref()
-            .map(|name| {
-                bazhen_opencode::Model::parse(name.as_str()).ok_or_else(|| {
-                    refused(format!(
-                        "opencode has no model {}: it names each as <provider>/<model>",
-                        name.as_str()
-                    ))
-                })
-            })
-            .transpose()?;
+        let model = request.model.as_ref();
+        let model = model.map(|name| remote::model(name.as_str())).transpose()?;
         if request.effort.is_some() && model.is_none() {
             return Err(refused(NO_MODEL.to_owned()));
         }
@@ -152,10 +143,14 @@ fn now<'a, T: Send + 'a>(value: T) -> BoxFuture<'a, T> {
 }
 
 /// What an agent whose starter tells `state` is doing. One that waits for a person is at work too.
+/// One whose server is elsewhere and can't be reached may be doing anything there.
 fn doing(state: &Js) -> HarnessActivity {
     let some = |what: &str| matches!(state.field(what), Some(Js::Array(all)) if !all.is_empty());
     let mut detail = None;
-    let value = if some("permissions") {
+    let value = if let Some(why) = state.field("away").and_then(Js::as_str) {
+        detail = Some(why.to_owned());
+        ActivityValue::Unknown
+    } else if some("permissions") {
         ActivityValue::NeedsApproval
     } else if some("forms") {
         ActivityValue::WaitingInput
@@ -171,6 +166,32 @@ fn doing(state: &Js) -> HarnessActivity {
         detail,
         ..HarnessActivity::of(value)
     }
+}
+
+/// What an agent `elsewhere` waits for a person's answer to on its screen, as `state` names it. One
+/// that can't be reached may wait for the same still, or not: that says nothing.
+fn asks_on_screen(state: &Js, elsewhere: bool) -> Option<Observed> {
+    if !elsewhere || state.field("away").is_some() {
+        return None;
+    }
+    let all = |what: &str, summary: &'static str| {
+        let ids = match state.field(what) {
+            Some(Js::Array(ids)) => ids.as_slice(),
+            _ => &[],
+        };
+        let ids: Vec<_> = ids.iter().filter_map(Js::as_str).collect();
+        ids.into_iter().map(move |id| {
+            let key = ToolKey {
+                key: id.to_owned(),
+                caller: None,
+                prompt_id: None,
+            };
+            (key, summary.to_owned())
+        })
+    };
+    let permissions = all("permissions", "It asks for permission");
+    let asked = permissions.chain(all("forms", "It asks you a question"));
+    Some(Observed::AskedOnScreen(asked.collect()))
 }
 
 /// The answer to a state, so the starter knows the daemon has it: the hook client prints nothing
@@ -220,6 +241,9 @@ impl Harness for Opencode {
         request: &'a LaunchRequest,
         _channel: Option<&'a dyn ChannelPort>,
     ) -> BoxFuture<'a, Result<LaunchSpec, LaunchError>> {
+        if let Some(work) = &request.remote {
+            return now(self.joined(request, work, None));
+        }
         // As opencode's own ids begin.
         now(self.spec(request, format!("ses_{}", (self.new_session_id)()), false))
     }
@@ -230,7 +254,11 @@ impl Harness for Opencode {
         session: &'a ExternalRef,
         _channel: Option<&'a dyn ChannelPort>,
     ) -> Option<BoxFuture<'a, Result<LaunchSpec, LaunchError>>> {
-        Some(now(self.spec(request, session.id.clone(), true)))
+        let session = session.id.clone();
+        Some(now(match &request.remote {
+            Some(work) => self.joined(request, work, Some(session)),
+            None => self.spec(request, session, true),
+        }))
     }
 
     fn past_sessions<'a>(
@@ -252,11 +280,24 @@ impl Harness for Opencode {
         })
     }
 
-    /// A second past what the list itself may take, so its own failure is the one told.
+    fn look<'a>(
+        &'a self,
+        ask: &'a Ask,
+        run: &'a dyn RunPort,
+    ) -> BoxFuture<'a, Result<Looked, LaunchError>> {
+        Box::pin(async move { remote::look(run, self.starter()?, ask).await })
+    }
+
+    /// Its start reads nothing but the starter's own plan.
+    fn launcher_files(&self) -> Option<Vec<LauncherFile>> {
+        Some(Vec::new())
+    }
+
     fn lone_effort(&self) -> Result<(), String> {
         Err(NO_MODEL.to_owned())
     }
 
+    /// A second past what the list itself may take, so its own failure is the one told.
     fn models_within(&self) -> Duration {
         models::ASKED_WITHIN + Duration::from_secs(1)
     }
@@ -313,10 +354,15 @@ impl Harness for Opencode {
                 let doing = Observed::Activity(doing(&said));
                 // A message is delivered once the work it began is known.
                 let facts = started.into_iter().chain([doing]);
-                let facts = facts.chain(mail::taken(&said)).collect();
+                let facts = facts.chain(mail::taken(&said));
+                let facts = facts
+                    .chain(asks_on_screen(&said, context.elsewhere))
+                    .collect();
                 (facts, Reply::Now(taken()), Gate::Owner)
             }
             "wait" => (Vec::new(), Reply::Hold(Held::Waiter), Gate::Owner),
+            // One elsewhere never has the daemon, nor a program it asks, decide for it.
+            "PermissionRequest" if context.elsewhere => return Ingested::nothing(),
             "PermissionRequest" => {
                 let asked = asks::permission(&said, &session.id);
                 let asked = asked.or_else(|| asks::question(&said, &session.id));

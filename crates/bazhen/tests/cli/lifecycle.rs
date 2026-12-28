@@ -820,6 +820,92 @@ fn launch_starts_the_harness_a_launcher_names_through_it() -> Res<()> {
     Ok(())
 }
 
+fn devbox(started: &str) -> Value {
+    json!([{ "name": "devbox", "harness": "opencode", "command": ["devbox", "connect"], "models": ["maker/big"], "remote": true, "started": started, "digest": "a".repeat(64), "problem": null }])
+}
+
+#[test]
+fn lists_the_sessions_on_a_launchers_own_computer_having_shown_what_that_runs() -> Res<()> {
+    let s = Scene::new()?;
+    launchers(&s, &devbox("no"))?;
+    s.daemon.takes(None)?;
+    let digest = "a".repeat(64);
+    let listed = json!({ "box": "a", "repositories": ["/work/app"], "sessions": [
+        { "id": "ses_1", "title": "Fix the login", "folder": "/work/app", "updatedAt": "2026-12-01T09:30:00.000Z", "working": true, "heldBy": AGENT },
+        { "id": "ses_2", "title": "", "folder": "/work/app/web", "updatedAt": "2026-11-30T17:05:12.250Z", "working": false, "heldBy": null },
+    ] });
+    let all = format!("GET /v1/launchers/devbox/sessions?digest={digest}");
+    s.daemon
+        .answer::<agents::RemoteSessionsResponse>(&all, listed.clone())?;
+    s.daemon.answer::<agents::RemoteSessionsResponse>(
+        &format!("GET /v1/launchers/devbox/sessions?search=log%20in&digest={digest}"),
+        json!({ "box": null, "repositories": [], "sessions": [] }),
+    )?;
+    let ran = s.bazhen(&["agents", "sessions", "devbox"])?;
+    let printed = format!(
+        "ses_1  2026-12-01T09:30:00.000Z  working  /work/app  {AGENT}  Fix the login\n\
+         ses_2  2026-11-30T17:05:12.250Z  idle  /work/app/web  -\n"
+    );
+    assert_eq!(
+        (ran.code, ran.stdout, ran.stderr.as_str()),
+        (0, printed, "This runs devbox connect.\n")
+    );
+    let json = s.bazhen(&["agents", "sessions", "devbox", "--json"])?;
+    assert_eq!(serde_json::from_str::<Value>(&json.stdout)?, listed);
+    let none = s.bazhen(&["agents", "sessions", "devbox", "--search", "log in"])?;
+    assert_eq!(none.stdout, "no such sessions on devbox\n");
+    for (given, refused) in [
+        (
+            ["devbox", "--dir", "/work"],
+            "agents sessions takes --dir only with a harness",
+        ),
+        (
+            ["codex", "--search", "x"],
+            "agents sessions takes --search only with a launcher",
+        ),
+    ] {
+        let [on, option, value] = given;
+        let ran = s.bazhen(&["agents", "sessions", on, option, value])?;
+        assert_eq!((ran.code, ran.stderr.lines().next()), (2, Some(refused)));
+    }
+    Ok(())
+}
+
+/// Nothing of this computer says anything of a folder there, so only one that is named is sent.
+#[test]
+fn launches_on_a_launchers_own_computer_where_it_is_told_and_says_the_agent_is_in_no_project()
+-> Res<()> {
+    let sent = |args: &[&str]| -> Res<(String, Value)> {
+        let s = Scene::new()?;
+        launchers(&s, &devbox("yes"))?;
+        s.daemon.takes(None)?;
+        s.daemon.answer::<agents::LaunchAgentResponse>(
+            "POST /v1/agents",
+            json!({ "agentId": AGENT, "terminalId": TERM, "eventIds": [7, 8] }),
+        )?;
+        let args = [&["agents", "launch", "devbox"], args].concat();
+        let ran = s.bazhen(&args)?;
+        let (_, body) = posted(&s).pop().ok_or("nothing was sent")?;
+        assert_eq!(
+            body["cwd"],
+            json!(s.dir),
+            "its caller's folder, whatever --dir says"
+        );
+        Ok((ran.stdout, body["remote"].clone()))
+    };
+    let launched = format!("launched {AGENT}, in no project: --project puts one in a project\n");
+    assert_eq!(sent(&[])?, (launched.clone(), Value::Null));
+    assert_eq!(
+        sent(&["--dir", "/work/app"])?,
+        (launched, json!({ "folder": "/work/app" }))
+    );
+    assert_eq!(
+        sent(&["--session", "ses_1", "--project", "bazhen"])?,
+        (format!("launched {AGENT}\n"), json!({ "session": "ses_1" }))
+    );
+    Ok(())
+}
+
 /// Such a start is the person's word that agents may use the launcher as it is now; one that
 /// changes nothing says nothing more.
 #[test]

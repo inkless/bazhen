@@ -11,7 +11,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bazhen_harness::{
-    BoxFuture, ChannelPort, LaunchError, LaunchRequest, LaunchSpec, Launcher, ModelInUse, ServerId,
+    BoxFuture, ChannelPort, ELSEWHERE, LaunchError, LaunchRequest, LaunchSpec, Launcher,
+    ModelInUse, ServerId,
 };
 use bazhen_protocol::agent_events::{
     AgentRelaunchRejected, AgentRelaunchRequested, AgentRespawnRejected, AgentRestarted,
@@ -19,7 +20,7 @@ use bazhen_protocol::agent_events::{
 };
 use bazhen_protocol::agents::{
     ActivityValue, AgentCommand, AgentCommandResponse, AgentState, ExternalRef,
-    RelaunchAgentRequest, RespawnAgentRequest, RestartAgentRequest, Signal,
+    RelaunchAgentRequest, RemoteWork, RespawnAgentRequest, RestartAgentRequest, Signal,
 };
 use bazhen_protocol::events::RuntimeRefPayload;
 use bazhen_protocol::ids::{AgentId, EnvironmentId, TerminalId};
@@ -27,6 +28,7 @@ use bazhen_protocol::record::Record;
 use bazhen_protocol::shells::TuiTheme;
 use bazhen_store::{AgentChange, AgentLaunch, AgentTerminal, Drawn, Writer as StoreWriter};
 
+use super::elsewhere::{held_here, may_go};
 use super::lifecycle::{Begun, Doing, append_as, asked, asker, from_runtime, offers, recorded};
 use super::prompts::Composed;
 use super::{
@@ -294,7 +296,11 @@ struct Ready<'a> {
     /// The generation it is at, before the start.
     generation: u64,
     launch: AgentLaunch,
-    session: ExternalRef,
+    /// The session it is started again on; none for one whose session on another computer was never
+    /// made, which this start makes.
+    session: Option<ExternalRef>,
+    /// The environment its session is in.
+    environment: EnvironmentId,
     channel: Option<&'a Channel>,
     launcher: Option<Launcher>,
     launcher_digest: Option<String>,
@@ -435,8 +441,10 @@ impl Agents {
         let ready = self.ready(asking, found).await?;
         let (agent, session) = (ready.agent.clone(), ready.session.clone());
         let held_alone = self.held_alone(&ready.launch);
+        // What it does on another computer goes on there.
+        let confirmed = confirmed || ready.launch.remote.is_some();
         self.write(move |w| {
-            refuse_taken(w, &agent, &session, held_alone, "")?;
+            refuse_taken(w, &agent, session.as_ref(), held_alone, "")?;
             let doing = w.reads().latest_activity(agent.as_str())?;
             match unconfirmed(doing.map(|doing| doing.value)).filter(|_| !confirmed) {
                 Some(why) => Err(AgentError::AtWork(format!("agent {agent} {why}"))),
@@ -493,7 +501,11 @@ impl Agents {
         let (Some(terminal), Some(generation)) = (recorded(&found), found.generation) else {
             return Err(no_terminal(id));
         };
-        let session = self.resumable(id, &launch, "")?.clone();
+        let environment = self.write(move |w| Ok(w.local_environment()?)).await?;
+        let session = self.resumable(id, &launch, &environment, "")?;
+        let environment = session
+            .as_ref()
+            .map_or(environment, |session| session.environment_id.clone());
         let channel = self.channel(&launch.server())?;
         let (launcher, launcher_digest) = self
             .launched_through(id, &launch, asking.by, asking.shown)
@@ -506,6 +518,7 @@ impl Agents {
             generation,
             launch,
             session,
+            environment,
             channel,
             launcher,
             launcher_digest,
@@ -532,6 +545,7 @@ impl Agents {
             generation,
             launch,
             session,
+            environment,
             channel,
             launcher,
             launcher_digest,
@@ -549,7 +563,7 @@ impl Agents {
         let (held_alone, resuming) = (self.held_alone(&launch), session.clone());
         let requested = self
             .write(move |w| {
-                refuse_taken(w, &requesting, &resuming, held_alone, "")?;
+                refuse_taken(w, &requesting, resuming.as_ref(), held_alone, "")?;
                 append_as(w, &requesting, &actor, AgentChange::RespawnRequested)
             })
             .await?;
@@ -557,8 +571,8 @@ impl Agents {
         let again = Again {
             launch: &launch,
             channel,
-            session: Some(&session),
-            environment: session.environment_id.clone(),
+            session: session.as_ref(),
+            environment,
             generation: generation + 1,
             prompt,
             prompt_file,
@@ -582,7 +596,7 @@ impl Agents {
                     agent: agent.clone(),
                     by: asker(by),
                     change: AgentChange::Respawned,
-                    was: Some(session.id.clone()),
+                    was: session.map(|session| session.id),
                     harness_name: launch.name.clone(),
                     prompt_hash,
                     launcher_digest,
@@ -634,13 +648,14 @@ impl Agents {
         let session = if fresh {
             None
         } else {
-            Some(self.resumable(id, &launch, FRESH_INSTEAD)?)
+            let environment = self.write(move |w| Ok(w.local_environment()?)).await?;
+            self.resumable(id, &launch, &environment, FRESH_INSTEAD)?
         };
         let (prompt, prompt_file) = self.prompt_for(&agent, &launch).await?;
         let terminal: TerminalId = minted()?;
         let generation = generation + 1;
         let budget = Arc::clone(&self.deps.budget);
-        let (held_alone, resuming) = (self.held_alone(&launch), session.cloned());
+        let (held_alone, resuming) = (self.held_alone(&launch), session.clone());
         let (requesting, actor) = (agent.clone(), asker(by));
         let change = AgentChange::RelaunchRequested(AgentRelaunchRequested {
             terminal_id: terminal.clone(),
@@ -651,9 +666,7 @@ impl Agents {
         let new = terminal.clone();
         let (requested, environment, size) = self
             .write(move |w| {
-                if let Some(session) = &resuming {
-                    refuse_taken(w, &requesting, session, held_alone, FRESH_INSTEAD)?;
-                }
+                refuse_taken(w, &requesting, resuming.as_ref(), held_alone, FRESH_INSTEAD)?;
                 let reads = w.reads();
                 budget.admit(Counts {
                     open: reads.open_terminals()?,
@@ -670,7 +683,7 @@ impl Agents {
         let again = Again {
             launch: &launch,
             channel,
-            session,
+            session: session.as_ref(),
             environment,
             generation,
             prompt,
@@ -760,15 +773,25 @@ impl Agents {
 
     /// The session the agent is on, where its harness says it resumes; else why not, then
     /// `instead`. `can_resume` answers yes or no, so every no is worded as a session with nothing
-    /// to resume yet, which is how Claude Code's reads.
-    fn resumable<'l>(
+    /// to resume yet, which is how Claude Code's reads. None for one on another computer that no
+    /// session was made for yet; one whose launch picked a session there is on that one in
+    /// `environment`.
+    fn resumable(
         &self,
         id: &str,
-        launch: &'l AgentLaunch,
+        launch: &AgentLaunch,
+        environment: &EnvironmentId,
         instead: &str,
-    ) -> Result<&'l ExternalRef, AgentError> {
+    ) -> Result<Option<ExternalRef>, AgentError> {
         let why = match &launch.external_ref {
-            Some(session) if self.resumes(launch) => return Ok(session),
+            Some(session) if self.resumes(launch) => return Ok(Some(session.clone())),
+            None if let Some(work) = &launch.remote => {
+                return Ok(work.session.clone().map(|id| ExternalRef {
+                    environment_id: environment.clone(),
+                    kind: ELSEWHERE.session_kind(),
+                    id,
+                }));
+            }
             Some(_) => {
                 format!("agent {id}'s harness has no conversation of its session to resume yet")
             }
@@ -795,7 +818,13 @@ impl Agents {
         let Some(found) = found else {
             return Ok((None, None));
         };
-        if by.is_some() {
+        if let Some(by) = by {
+            if launch.remote.is_some() {
+                let own = self.mode_of(by).await?;
+                if !may_go(own) {
+                    return Err(held_here(by, own));
+                }
+            }
             return Ok((Some(found.launcher), None));
         }
         let through = Through::of(&found, shown);
@@ -1036,6 +1065,11 @@ impl Agents {
             agent: Some(agent.clone()),
             launcher: again.launcher,
             folder,
+            // Without a session to go on with it begins one, whichever its launch picked.
+            remote: again.launch.remote.clone().map(|work| RemoteWork {
+                session: None,
+                ..work
+            }),
         };
         reach_through(&request, again.channel)
             .await
@@ -1089,13 +1123,13 @@ impl Agents {
 fn refuse_taken(
     w: &StoreWriter<'_>,
     agent: &AgentId,
-    session: &ExternalRef,
+    session: Option<&ExternalRef>,
     held_alone: bool,
     instead: &str,
 ) -> Result<(), AgentError> {
-    if !held_alone {
+    let Some(session) = session.filter(|_| held_alone) else {
         return Ok(());
-    }
+    };
     let others: Vec<String> = w
         .reads()
         .session_holders(session)?
@@ -1131,12 +1165,13 @@ pub(crate) mod tests {
     use bazhen_harness::LaunchError;
     use bazhen_protocol::agent_events::{AgentExited, AgentReady, ReadySign};
     use bazhen_protocol::agents::{
-        Activity, ActivitySource, ExitStatus, LaunchAgentRequest, PermissionMode,
+        Activity, ActivitySource, ExitStatus, LaunchAgentRequest, PermissionMode, RemoteStart,
     };
     use bazhen_protocol::names::{Effort, ModelName};
     use bazhen_store::NewEvent;
 
     use super::*;
+    use crate::agents::elsewhere::tests::{beside_devbox, finding, found_there, through_devbox};
     use crate::agents::tests::{
         Fixture, UNFOUND, behind_gateway, gateway, gateway_digest, no_claude, request, stubbed,
         through_gateway,
@@ -1391,6 +1426,81 @@ pub(crate) mod tests {
                 (AgentState::Starting, Some(generation + 1)),
             )
         );
+    }
+
+    /// An agent on `stub` through `devbox`, on another computer, last reported `doing`.
+    fn elsewhere(
+        stub: &StubHarness,
+        session: Option<&str>,
+        doing: Option<ActivityValue>,
+    ) -> (Fixture, AgentId, u64) {
+        let f = beside_devbox(stub);
+        let req = LaunchAgentRequest {
+            remote: session.map(|id| RemoteStart {
+                folder: None,
+                session: Some(id.to_owned()),
+            }),
+            ..through_devbox("k-1")
+        };
+        let agent = runtime().block_on(f.launch(req)).unwrap().agent_id;
+        running((f, agent), doing)
+    }
+
+    #[test]
+    fn restarts_one_on_another_computer_at_work_unasked_as_that_goes_on_there() {
+        for doing in [ActivityValue::Working, ActivityValue::Unknown] {
+            let stub = finding(found_there());
+            let (f, agent, generation) = elsewhere(&stub, Some("ses_1"), Some(doing));
+            let looked = stub.looks.lock().unwrap().len();
+            let req = restarting("r-1", generation);
+            restarted(&f, &agent, &req, unknown_exit()).unwrap();
+            let resumed = stub.resumes_asked.lock().unwrap();
+            let [(request, session)] = resumed.as_slice() else {
+                panic!("not resumed once: {resumed:?}");
+            };
+            let folder = request.remote.as_ref().map(|work| work.folder.as_str());
+            assert_eq!(
+                (session.id.as_str(), folder),
+                ("ses_1", Some("/work/app/web"))
+            );
+            let looks = stub.looks.lock().unwrap().len();
+            assert_eq!(looks, looked, "its computer may be away");
+        }
+    }
+
+    #[test]
+    fn starts_one_again_whose_session_on_another_computer_was_never_made() {
+        let stub = finding(found_there());
+        let (f, agent, generation) = elsewhere(&stub, None, None);
+        restarted(&f, &agent, &restarting("r-1", generation), unknown_exit()).unwrap();
+        let launches = stub.launches.lock().unwrap();
+        let started: Vec<_> = launches.iter().map(|asked| asked.remote.clone()).collect();
+        let work = Some(RemoteWork {
+            folder: "/work/app".to_owned(),
+            on: Some("a".to_owned()),
+            session: None,
+        });
+        assert_eq!(started, [work.clone(), work]);
+        assert_eq!(stub.resumes_asked.lock().unwrap().len(), 0);
+    }
+
+    #[test]
+    fn only_an_agent_in_auto_starts_one_on_another_computer_again() {
+        let stub = finding(found_there());
+        let (f, agent, generation) = elsewhere(&stub, Some("ses_1"), None);
+        let by = LaunchAgentRequest {
+            permission_mode: Some(PermissionMode::Ask),
+            ..request("by")
+        };
+        let by = runtime().block_on(f.launch(by)).unwrap().agent_id;
+        let req = restarting("r-1", generation);
+        let calls = Calls::default();
+        let restart = f
+            .agents
+            .restart(agent.as_str(), &req, Some(&by), recording(&f, &calls));
+        let refused = runtime().block_on(restart).unwrap_err();
+        assert_eq!(refused, held_here(&by, Some(PermissionMode::Ask)));
+        assert_eq!(f.fake_signalled(), [], "it runs on");
     }
 
     #[test]

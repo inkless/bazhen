@@ -95,5 +95,23 @@
       ],
       "problem": null
     }
+  },
+  {
+    "name": "one whose sessions are on another computer",
+    "wire": {
+      "launchers": [
+        {
+          "name": "devbox",
+          "harness": "opencode",
+          "command": ["devbox", "connect"],
+          "models": ["maker/big"],
+          "remote": true,
+          "started": "no",
+          "digest": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+          "problem": null
+        }
+      ],
+      "problem": null
+    }
   }
 ]

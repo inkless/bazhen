@@ -1019,6 +1019,11 @@ mod tests {
             .map(|a| a.remote.as_ref().map(|r| serde_json::to_string(r).unwrap()))
             .collect();
         assert_eq!(works, [None, Some(remote.to_owned())]);
+        let may: Vec<_> = agents
+            .iter()
+            .map(|a| (a.resumable, a.can_open_shell))
+            .collect();
+        assert_eq!(may, [(false, true), (true, false)]);
     }
 
     #[test]

@@ -576,6 +576,9 @@ export type RemoteGreeting = z.infer<typeof RemoteGreeting>;
 export const RemoteRefusal = z.object({ code: z.string(), message: z.string() });
 export type RemoteRefusal = z.infer<typeof RemoteRefusal>;
 
+export const RemoteStart = z.object({ folder: z.string().max(4096).regex(new RegExp("^\\/.*")).optional(), session: z.string().regex(new RegExp("^[0-9A-Za-z_]{1,128}$")).optional() });
+export type RemoteStart = z.infer<typeof RemoteStart>;
+
 export const RemoteWork = z.object({ box: z.string().min(1).optional(), folder: z.string().min(1), session: z.string().min(1).optional() });
 export type RemoteWork = z.infer<typeof RemoteWork>;
 
@@ -1023,7 +1026,7 @@ export type KeysResponse = z.infer<typeof KeysResponse>;
 export const Launch = z.object({ cwd: z.string().min(1).optional(), effort: Effort.optional(), harness: HarnessId, launcher: LauncherName.optional(), launcherDigest: z.string().regex(new RegExp("^[0-9a-f]{64}$")).optional(), model: ModelName.optional(), preset: Preset.optional(), worktree: z.boolean().optional(), worktreeFrom: z.string().regex(new RegExp("^(?:task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}|[A-Za-z]{1,4}-[1-9][0-9]{0,8})$")).optional(), worktreeOf: z.string().regex(new RegExp("^(?:task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}|[A-Za-z]{1,4}-[1-9][0-9]{0,8})$")).optional() });
 export type Launch = z.infer<typeof Launch>;
 
-export const LaunchAgentRequest = z.object({ cols: z.number().int().min(2).max(1000).optional(), compactWindowTokens: CompactWindowTokens.optional(), cwd: z.string().min(1), effort: Effort.optional(), harness: HarnessId, idempotencyKey: IdempotencyKey, instructions: LaunchInstructions.optional(), launcher: LauncherName.optional(), launcherDigest: z.string().regex(new RegExp("^[0-9a-f]{64}$")).optional(), model: ModelName.optional(), name: AgentName.optional(), permissionMode: PermissionMode.optional(), project: NameOrNone.optional(), rows: z.number().int().min(2).max(1000).optional(), session: PastSessionId.optional() }).refine(checks.permissionModeFitsHarness, checks.permissionModeFitsHarness.message);
+export const LaunchAgentRequest = z.object({ cols: z.number().int().min(2).max(1000).optional(), compactWindowTokens: CompactWindowTokens.optional(), cwd: z.string().min(1), effort: Effort.optional(), harness: HarnessId, idempotencyKey: IdempotencyKey, instructions: LaunchInstructions.optional(), launcher: LauncherName.optional(), launcherDigest: z.string().regex(new RegExp("^[0-9a-f]{64}$")).optional(), model: ModelName.optional(), name: AgentName.optional(), permissionMode: PermissionMode.optional(), project: NameOrNone.optional(), remote: RemoteStart.optional(), rows: z.number().int().min(2).max(1000).optional(), session: PastSessionId.optional() }).refine(checks.permissionModeFitsHarness, checks.permissionModeFitsHarness.message);
 export type LaunchAgentRequest = z.infer<typeof LaunchAgentRequest>;
 
 export const LaunchAgentResponse = z.object({ agentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), eventIds: z.array(EventId), terminalId: z.string().regex(new RegExp("^term_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable() });
@@ -1032,7 +1035,7 @@ export type LaunchAgentResponse = z.infer<typeof LaunchAgentResponse>;
 export const LinkLabel = z.object({ text: z.string(), tone: Tone });
 export type LinkLabel = z.infer<typeof LinkLabel>;
 
-export const ListedLauncher = z.object({ command: z.array(z.string()), digest: z.string().regex(new RegExp("^[0-9a-f]{64}$")).nullable(), harness: HarnessId.nullable(), models: z.array(ModelName), name: LauncherName, problem: z.string().nullable(), started: LauncherStarted });
+export const ListedLauncher = z.object({ command: z.array(z.string()), digest: z.string().regex(new RegExp("^[0-9a-f]{64}$")).nullable(), harness: HarnessId.nullable(), models: z.array(ModelName), name: LauncherName, problem: z.string().nullable(), remote: z.boolean().default(false), started: LauncherStarted });
 export type ListedLauncher = z.infer<typeof ListedLauncher>;
 
 export const Message = z.object({ agentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), id: z.string().regex(new RegExp("^msg_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), state: MailboxState });
@@ -1112,6 +1115,9 @@ export type Reminders = z.infer<typeof Reminders>;
 
 export const RemoteLine = z.object({ greeting: RemoteGreeting.optional(), pass: PassResponse.optional(), refused: RemoteRefusal.optional(), v: z.number().int().min(0).max(4294967295) });
 export type RemoteLine = z.infer<typeof RemoteLine>;
+
+export const RemoteSession = z.object({ folder: z.string(), heldBy: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable(), id: z.string().regex(new RegExp("^[0-9A-Za-z_]{1,128}$")), title: z.string(), updatedAt: Timestamp, working: z.boolean() });
+export type RemoteSession = z.infer<typeof RemoteSession>;
 
 export const RenameAgentRequest = z.object({ idempotencyKey: IdempotencyKey, name: AgentName });
 export type RenameAgentRequest = z.infer<typeof RenameAgentRequest>;
@@ -1340,6 +1346,9 @@ export type ProjectsView = z.infer<typeof ProjectsView>;
 
 export const RecentFoldersLists = z.object({ folders: z.array(RecentFolder) });
 export type RecentFoldersLists = z.infer<typeof RecentFoldersLists>;
+
+export const RemoteSessionsResponse = z.object({ box: z.string().nullable(), repositories: z.array(z.string()), sessions: z.array(RemoteSession) });
+export type RemoteSessionsResponse = z.infer<typeof RemoteSessionsResponse>;
 
 export const ReplyAttentionRequest = z.object({ answers: z.array(QuestionAnswer).optional(), body: MessageBody, idempotencyKey: IdempotencyKey });
 export type ReplyAttentionRequest = z.infer<typeof ReplyAttentionRequest>;

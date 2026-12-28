@@ -49,6 +49,10 @@
         "null"
       ]
     },
+    "remote": {
+      "default": false,
+      "type": "boolean"
+    },
     "started": {
       "enum": [
         "yes",

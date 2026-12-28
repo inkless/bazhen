@@ -7,9 +7,9 @@ use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use bazhen_harness::{Harnesses, Launcher, LauncherFile, OwnProgram, own_program};
+use bazhen_harness::{ELSEWHERE, Harnesses, Launcher, LauncherFile, OwnProgram, own_program};
 use bazhen_protocol::agents::{HarnessId, LauncherStarted, LaunchersResponse, ListedLauncher};
-use bazhen_protocol::names::LauncherName;
+use bazhen_protocol::names::{LauncherName, ModelName};
 use sha2::{Digest as _, Sha256};
 
 use crate::agent_cli::Search;
@@ -68,6 +68,10 @@ pub(crate) struct Found {
     pub(crate) launcher: Launcher,
     /// Of its name, tool and command: what a person who starts it says yes to.
     pub(crate) digest: String,
+    /// Whether its command finds a server on another computer, where its agents' sessions are.
+    pub(crate) remote: bool,
+    /// The model of a new session there, where the launch names none.
+    pub(crate) model: Option<ModelName>,
 }
 
 /// What a person who starts launcher `name` says yes to, as one digest: its name, its tool and
@@ -173,6 +177,16 @@ impl Launchers {
         }
     }
 
+    /// The same, its sessions on another computer, a new one there on `model`.
+    #[cfg(test)]
+    pub(crate) fn remote(mut self, model: Option<&str>) -> Self {
+        for ready in self.named.values_mut().flatten() {
+            ready.read.remote = true;
+            ready.read.models = model.and_then(ModelName::parse).into_iter().collect();
+        }
+        self
+    }
+
     /// The same, its command looked for on the `PATH` agents start with.
     #[cfg(test)]
     pub(crate) fn on_path(self) -> Self {
@@ -230,6 +244,7 @@ impl Launchers {
                 harness: read.map(|read| read.tool),
                 command: read.map_or_else(Vec::new, |read| read.command.clone()),
                 models: read.map_or_else(Vec::new, |read| read.models.clone()),
+                remote: read.is_some_and(|read| read.remote),
                 started: started.get(name).copied().unwrap_or(LauncherStarted::No),
                 digest: read.map(|read| digest(name, read)),
                 problem,
@@ -272,11 +287,34 @@ impl Launchers {
         Ok(Found {
             name: name.clone(),
             launcher: Launcher {
+                name: name.as_str().to_owned(),
                 command: ready.read.command.clone(),
                 files: ready.files.clone(),
             },
             digest: digest(name, &ready.read),
+            remote: ready.read.remote,
+            model: ready
+                .read
+                .models
+                .first()
+                .filter(|_| ready.read.remote)
+                .cloned(),
         })
+    }
+
+    /// The launcher `name`, whose sessions are on another computer, or why it is none that can be
+    /// looked at.
+    pub(crate) fn elsewhere(&self, name: &LauncherName) -> Result<Found, String> {
+        if let Some(Ok(ready)) = self.named.get(name)
+            && !ready.read.remote
+        {
+            return Err(format!(
+                "the launcher {name} starts agents on this computer: bazhen agents sessions {} \
+                 lists their past sessions",
+                ready.read.tool.as_str()
+            ));
+        }
+        self.find(name, ELSEWHERE)
     }
 
     /// `launcher`'s program and why it can't be found, if it can't. Only the login shell can say

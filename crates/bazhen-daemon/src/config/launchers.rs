@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use bazhen_core::text::hidden;
-use bazhen_harness::takes_launcher;
+use bazhen_harness::{ELSEWHERE, takes_launcher};
 use bazhen_protocol::agents::HarnessId;
 use bazhen_protocol::names::{LAUNCHER_NAME_RULE, LauncherName, MODEL_NAME_RULE, ModelName};
 use toml::de::DeValue;
@@ -108,14 +108,18 @@ fn launcher(name: &str, entry: &DeValue<'_>) -> Result<NamedLauncher, String> {
             .keys()
             .all(|key| keys.contains(&key.get_ref().as_ref()))
     };
-    if tool == HarnessId::Opencode {
+    if tool == ELSEWHERE {
         if !only(&REMOTE_KEYS) {
-            return Err("for opencode it takes tool, server, remote and model alone".to_owned());
+            return Err(format!(
+                "for {} it takes tool, server, remote and model alone",
+                tool.as_str()
+            ));
         }
         if !matches!(get("remote"), Some(DeValue::Boolean(true))) {
-            return Err(
-                "for opencode it needs remote = true: its server is another computer's".to_owned(),
-            );
+            return Err(format!(
+                "for {} it needs remote = true: its server is another computer's",
+                tool.as_str()
+            ));
         }
         return Ok(NamedLauncher {
             tool,
@@ -137,7 +141,7 @@ fn launcher(name: &str, entry: &DeValue<'_>) -> Result<NamedLauncher, String> {
 
 /// Whether an entry may name `tool`: opencode only where its server is another computer's.
 fn may_name(tool: HarnessId) -> bool {
-    takes_launcher(tool) || tool == HarnessId::Opencode
+    takes_launcher(tool) || tool == ELSEWHERE
 }
 
 /// The model of an opencode's new sessions, which names its provider too.
@@ -150,9 +154,9 @@ fn model(value: &DeValue<'_>) -> Result<ModelName, String> {
         let parts = name.as_str().split_once('/');
         parts.is_some_and(|(provider, model)| !provider.is_empty() && !model.is_empty())
     };
-    named
-        .filter(whole)
-        .ok_or_else(|| "its model is named as opencode does, such as \"provider/model\"".to_owned())
+    named.filter(whole).ok_or_else(|| {
+        "its model is named with its provider, such as \"provider/model\"".to_owned()
+    })
 }
 
 fn texts<'a>(value: &'a DeValue<'_>) -> Option<Vec<&'a str>> {
@@ -342,7 +346,7 @@ mod tests {
         let server = "server = [\"devbox\"]";
         let keys = "for opencode it takes tool, server, remote and model alone";
         let remote = "for opencode it needs remote = true: its server is another computer's";
-        let model = "its model is named as opencode does, such as \"provider/model\"";
+        let model = "its model is named with its provider, such as \"provider/model\"";
         let words = "its server is a list of 1 to 32 words, such as [\"wrapper\", \"run\"]";
         for (body, why) in [
             (format!("{COMMAND}\nremote = true"), keys),

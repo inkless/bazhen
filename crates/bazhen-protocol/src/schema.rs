@@ -12,8 +12,8 @@ use crate::agents::{
     AgentCommandResponse, CallerResponse, CloseAgentRequest, DefaultAgentNameRequest,
     DefaultAgentNameResponse, FleetAgent, HarnessModelsResponse, LaunchAgentRequest,
     LaunchAgentResponse, LaunchersResponse, PastSessionsResponse, PinAgentRequest,
-    RelaunchAgentRequest, RenameAgentRequest, RespawnAgentRequest, RestartAgentRequest,
-    SignalAgentRequest, StateSnapshot,
+    RelaunchAgentRequest, RemoteSessionsResponse, RenameAgentRequest, RespawnAgentRequest,
+    RestartAgentRequest, SignalAgentRequest, StateSnapshot,
 };
 use crate::changes::AgentChangesResponse;
 use crate::computers::ComputersResponse;
@@ -164,6 +164,7 @@ pub fn add_messages(generator: &mut SchemaGenerator) -> Result<Vec<String>, Stri
         generator.subschema_for::<PastSessionsResponse>(),
         generator.subschema_for::<HarnessModelsResponse>(),
         generator.subschema_for::<LaunchersResponse>(),
+        generator.subschema_for::<RemoteSessionsResponse>(),
         generator.subschema_for::<OpenShellRequest>(),
         generator.subschema_for::<RelaunchAgentRequest>(),
         generator.subschema_for::<PinAgentRequest>(),

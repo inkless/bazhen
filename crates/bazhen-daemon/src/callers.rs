@@ -417,6 +417,8 @@ pub(crate) const AGENT_OPEN: &[(&str, &str)] = &[
     // The names of the agents there, which it may write to.
     ("GET", "/v1/computers"),
     ("GET", "/v1/launchers"),
+    // For one whose mode is auto alone, which the route checks.
+    ("GET", "/v1/launchers/:name/sessions"),
     ("GET", "/v1/harnesses/:harness/models"),
     ("GET", "/v1/harnesses/:harness/sessions"),
     // One a layer opens to agents alone, which the route checks.

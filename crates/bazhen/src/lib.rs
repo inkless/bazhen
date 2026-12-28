@@ -90,6 +90,7 @@ pub(crate) const AGENTS_USAGE: &str = "usage:
   bazhen agents send <agent> [--on <computer>] (<text> | --file <path>) [--wait | --reply] [--timeout <seconds>] [--json]
   bazhen agents launch claude-code|codex|opencode|<launcher> [--dir <dir>] [--name <name>] [--project <project>] [--as <preset>] [--compact-window <tokens>] [--model <model>] [--effort <effort>] [--permission-mode <mode>] [--session <id>] [--json]
   bazhen agents sessions claude-code|codex [--dir <dir>] [--json]
+  bazhen agents sessions <launcher> [--search <words>] [--json]
   bazhen agents close <agent> [--confirm-busy] [--force] [--json]
   bazhen agents respawn <agent> [--json]
   bazhen agents restart <agent> [--confirm-busy] [--json]
@@ -121,6 +122,12 @@ model. --permission-mode says what the agent may do unasked: ask, acceptEdits, a
 claude-code, ask, auto or readOnly for codex, ask, acceptEdits or plan for opencode; each holds on
 every start of the agent. --session starts it on a copy of one of the folder's past sessions, which
 agents sessions lists, newest first, with the agent that holds each; the original is left as it was.
+A <launcher> config.toml calls remote has its sessions on another computer: agents sessions <launcher>
+lists those there, newest first, with the agent on each, and launch <launcher> starts an agent on a new
+one, in the folder there that --dir names, else in the one repository they are in. --session goes on
+with one of them, itself and not a copy, on its own model. The settings there say what the agent may
+do. It is in its starter's project, or for a person in none unless --project names one. It takes no
+message, task or --as yet. Of agents, only one in auto may list or start such sessions.
 close --confirm-busy ends what runs in the agent's shells; --force records closed an agent whose
 terminal's server can't be shown gone, though it may still run. An agent may close any agent, with
 neither option. restart stops a running agent and

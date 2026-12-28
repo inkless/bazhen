@@ -19,9 +19,12 @@ use bazhen_protocol::agents::{
 use bazhen_protocol::daemon::ErrorCode;
 use bazhen_protocol::edge::{EdgeCheck, Refused, edge};
 use bazhen_protocol::ids::AgentId;
+use bazhen_protocol::names::LauncherName;
+use bazhen_protocol::programs::is_digest;
 use bazhen_store::{OnceError, PinError, Rename, RenameError};
 use serde::de::DeserializeOwned;
 
+use crate::agents::elsewhere::Listing;
 use crate::agents::{AgentError, Agents};
 use crate::callers::{Caller, CallerProcess, caller_of};
 use crate::routes::{PathId, Shared, fail, internal};
@@ -178,6 +181,53 @@ pub(crate) async fn launchers(State(shared): State<Shared>) -> Response {
         Ok(listed) => axum::Json(listed).into_response(),
         Err(err) => refusal(&err),
     }
+}
+
+/// `GET /v1/launchers/:name/sessions?search=<words>&digest=<digest>`: the sessions on the computer
+/// of a launcher whose agents work elsewhere, each with the agent on it, if one is.
+pub(crate) async fn remote_sessions(
+    State(shared): State<Shared>,
+    caller: Option<axum::Extension<Caller>>,
+    PathId(name): PathId,
+    query: Result<Query<Vec<(String, String)>>, QueryRejection>,
+) -> Response {
+    let by = caller_of(caller);
+    let answered = async {
+        let name = LauncherName::parse(&name)
+            .ok_or_else(|| AgentError::Invalid(format!("no launcher is named {name:?}")))?;
+        let listing = query.ok().and_then(|Query(query)| listing(query));
+        let listing = listing.ok_or_else(|| {
+            AgentError::Invalid(format!(
+                "search is words of at most {SEARCH_MAX} characters, and digest a launcher's, each once"
+            ))
+        })?;
+        let agents = agents_of(&shared)?;
+        agents.remote_sessions(&name, by.as_ref(), listing).await
+    };
+    match answered.await {
+        Ok(listed) => axum::Json(listed).into_response(),
+        Err(err) => refusal(&err),
+    }
+}
+
+/// The most characters a search among the sessions elsewhere has.
+const SEARCH_MAX: usize = 200;
+
+/// What a query asks of the sessions elsewhere, none where it says a thing twice or that can't be.
+fn listing(query: Vec<(String, String)>) -> Option<Listing> {
+    let mut asked = Listing::default();
+    for (name, value) in query {
+        let (into, fits) = match name.as_str() {
+            "search" => (&mut asked.search, value.chars().count() <= SEARCH_MAX),
+            "digest" => (&mut asked.digest, is_digest(&value)),
+            _ => continue,
+        };
+        if !fits || into.replace(value).is_some() {
+            return None;
+        }
+    }
+    asked.search = asked.search.filter(|words| !words.trim().is_empty());
+    Some(asked)
 }
 
 fn no_such_harness() -> Response {
@@ -679,6 +729,36 @@ mod tests {
     }
 
     #[test]
+    fn reads_words_to_search_by_and_what_a_person_was_shown_each_once() {
+        let read = |query: &[(&str, &str)]| {
+            let owned = |&(name, value): &(&str, &str)| (name.to_owned(), value.to_owned());
+            listing(query.iter().map(owned).collect())
+        };
+        let digest = "0a".repeat(32);
+        let asked = Listing {
+            search: Some("fix login".to_owned()),
+            digest: Some(digest.clone()),
+        };
+        assert_eq!(
+            read(&[("search", "fix login"), ("new", "x"), ("digest", &digest)]),
+            Some(asked)
+        );
+        let nothing = Some(Listing::default());
+        assert_eq!(
+            [read(&[]), read(&[("search", " ")])],
+            [nothing.clone(), nothing]
+        );
+        let long = "a".repeat(SEARCH_MAX + 1);
+        for refused in [
+            [("search", "a"), ("search", "b")].as_slice(),
+            &[("search", &long)],
+            &[("digest", "0A")],
+        ] {
+            assert_eq!(read(refused), None);
+        }
+    }
+
+    #[test]
     fn lists_the_launchers_config_names() {
         let stub =
             crate::testing::stub_harness::StubHarness::new(crate::testing::stub_harness::pull());
@@ -702,6 +782,7 @@ mod tests {
                     "harness": "claude-code",
                     "command": ["wrapper", "claude"],
                     "models": [],
+                    "remote": false,
                     "started": "no",
                     "digest": crate::agents::tests::gateway_digest(&["wrapper", "claude"]),
                     "problem": null,

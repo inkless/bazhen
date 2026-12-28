@@ -978,32 +978,6 @@ fn reads_agents_from_before_efforts_as_launched_with_none() {
 }
 
 #[test]
-fn reads_agents_from_before_remote_ones_as_at_work_on_this_computer() {
-    crate::fixture::upgrades_through("2026-12-28-agent-remote");
-    let dir = crate::testing::TempDir::new("agent-remote");
-    let path = dir.db("bazhen.db");
-    let before = MIGRATIONS
-        .iter()
-        .position(|m| m.name == "2026-12-28-agent-remote")
-        .unwrap();
-    drop(crate::Store::open_with(&path, MIGRATIONS.get(..before).unwrap()).unwrap());
-    let db = Connection::open(&path).unwrap();
-    db.execute_batch(
-        "INSERT INTO events (id, host_id, ts, type, entity_type, entity_id, actor, payload)
-           SELECT 1, id, '2026-11-01T00:00:00.000Z', 'x', 'x', 'x', 'system', '{}' FROM host;
-         INSERT INTO environments (id, kind, created_event_id) VALUES ('env_1', 'local', 1);
-         INSERT INTO agent_sessions
-           (id, environment_id, harness, project, cwd, state, created_event_id, updated_event_id)
-         VALUES ('agent_1', 'env_1', 'codex', 'p', '/', 'running', 1, 1);",
-    )
-    .unwrap();
-    drop(db);
-    let store = crate::Store::open(&path).unwrap();
-    let launch = store.reads().agent_launch("agent_1").unwrap().unwrap();
-    assert_eq!(launch.remote, None);
-}
-
-#[test]
 fn marks_the_answers_from_before_whose_body_names_their_item_and_no_other_mail() {
     let upgrade = "2026-12-27-mailbox-answers";
     crate::fixture::upgrades_through("2026-12-27-mailbox-answers");
@@ -1324,4 +1298,30 @@ fn keeps_every_device_as_it_was_but_for_where_it_was_paired() {
         of("PRAGMA foreign_key_check"),
         Vec::<serde_json::Value>::new()
     );
+}
+
+#[test]
+fn reads_agents_from_before_remote_ones_as_at_work_on_this_computer() {
+    crate::fixture::upgrades_through("2026-12-28-agent-remote");
+    let dir = crate::testing::TempDir::new("agent-remote");
+    let path = dir.db("bazhen.db");
+    let before = MIGRATIONS
+        .iter()
+        .position(|m| m.name == "2026-12-28-agent-remote")
+        .unwrap();
+    drop(crate::Store::open_with(&path, MIGRATIONS.get(..before).unwrap()).unwrap());
+    let db = Connection::open(&path).unwrap();
+    db.execute_batch(
+        "INSERT INTO events (id, host_id, ts, type, entity_type, entity_id, actor, payload)
+           SELECT 1, id, '2026-11-01T00:00:00.000Z', 'x', 'x', 'x', 'system', '{}' FROM host;
+         INSERT INTO environments (id, kind, created_event_id) VALUES ('env_1', 'local', 1);
+         INSERT INTO agent_sessions
+           (id, environment_id, harness, project, cwd, state, created_event_id, updated_event_id)
+         VALUES ('agent_1', 'env_1', 'codex', 'p', '/', 'running', 1, 1);",
+    )
+    .unwrap();
+    drop(db);
+    let store = crate::Store::open(&path).unwrap();
+    let launch = store.reads().agent_launch("agent_1").unwrap().unwrap();
+    assert_eq!(launch.remote, None);
 }

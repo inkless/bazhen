@@ -1,0 +1,194 @@
+//! An agent on a server elsewhere: its start, what it is said to be doing, and the look first.
+
+use bazhen_opencode::{Ask, Join, Looked, Model};
+use bazhen_protocol::agents::RemoteWork;
+
+use super::*;
+use crate::Launcher;
+
+fn elsewhere() -> LaunchRequest {
+    LaunchRequest {
+        name: Some("fixer".to_owned()),
+        launcher: Some(Launcher {
+            name: "devbox".to_owned(),
+            command: vec!["devbox".to_owned(), "connect".to_owned()],
+            files: "/files".to_owned(),
+        }),
+        remote: Some(RemoteWork {
+            folder: "/work/app".to_owned(),
+            on: Some("a".to_owned()),
+            session: None,
+        }),
+        ..asked()
+    }
+}
+
+/// What `spec`'s starter is to join, and the session it is known to be on.
+fn join_of(spec: LaunchSpec) -> (Join, Option<String>) {
+    let [program, command, word, join] = spec.argv.as_slice() else {
+        panic!("not the starter's join: {:?}", spec.argv);
+    };
+    assert_eq!(
+        [program, command, word],
+        ["/opt/bazhen", "opencode", "join"]
+    );
+    let session = spec.session.map(|session| session.id);
+    (serde_json::from_str(join).unwrap(), session)
+}
+
+#[test]
+fn joins_the_server_its_launcher_finds_on_a_new_session_whose_id_is_not_known_yet() {
+    let request = LaunchRequest {
+        model: ModelName::parse("maker/big"),
+        effort: Effort::parse("high"),
+        ..elsewhere()
+    };
+    let (join, session) = join_of(ready(harness().launch(&request, None)).unwrap());
+    let wanted = Join {
+        program: "opencode".to_owned(),
+        launcher: "devbox".to_owned(),
+        server: vec!["devbox".to_owned(), "connect".to_owned()],
+        on: Some("a".to_owned()),
+        session: None,
+        folder: Some("/work/app".to_owned()),
+        title: "fixer".to_owned(),
+        model: Model::parse("maker/big"),
+        effort: Some("high".to_owned()),
+        hook: Some("'/run/bazhen hook'".to_owned()),
+    };
+    assert_eq!((join, session), (wanted, None));
+}
+
+#[test]
+fn joins_the_session_its_launch_picked_and_starts_again_on_the_one_it_is_on() {
+    let mut request = elsewhere();
+    if let Some(work) = &mut request.remote {
+        work.session = Some("ses_picked".to_owned());
+    }
+    let (join, session) = join_of(ready(harness().launch(&request, None)).unwrap());
+    let picked = Some("ses_picked".to_owned());
+    assert_eq!((&join.session, &session), (&picked, &picked));
+    let bound = ExternalRef {
+        environment_id: EnvironmentId::parse("env_01900000000070008000000000000001").unwrap(),
+        kind: ExternalRefKind::OpencodeSession,
+        id: "ses_now".to_owned(),
+    };
+    let harness = harness();
+    let again = harness.resume(&request, &bound, None).unwrap();
+    let (join, session) = join_of(ready(again).unwrap());
+    let now = Some("ses_now".to_owned());
+    assert_eq!((join.session, session), (now.clone(), now));
+}
+
+#[test]
+fn refuses_in_words_a_mode_an_effort_alone_and_a_start_no_launcher_finds() {
+    let mode = LaunchRequest {
+        permission_mode: Some(PermissionMode::Plan),
+        ..elsewhere()
+    };
+    let effort = LaunchRequest {
+        effort: Effort::parse("high"),
+        ..elsewhere()
+    };
+    let lone = LaunchRequest {
+        launcher: None,
+        ..elsewhere()
+    };
+    let words = [
+        (mode, "no permission mode"),
+        (effort, "the model too"),
+        (lone, "no launcher"),
+    ];
+    for (request, said) in words {
+        let refused = ready(harness().launch(&request, None)).unwrap_err();
+        assert!(
+            matches!(&refused, LaunchError::Refused(why) if why.contains(said)),
+            "{said}: {refused:?}"
+        );
+    }
+}
+
+#[test]
+fn says_why_the_server_is_not_reached_and_nothing_of_what_the_agent_does_there() {
+    let state = json!({
+        "session_id": "ses_one", "active": ["ses_one"], "permissions": ["per_1"], "forms": [],
+        "away": "the connection ended",
+    });
+    let mut away = HarnessActivity::of(ActivityValue::Unknown);
+    away.detail = Some("the connection ended".to_owned());
+    assert_eq!(
+        read("State", &state).observed,
+        owned([Observed::Activity(away)])
+    );
+}
+
+fn answers(code: Option<i32>, stdout: &str, stderr: &str) -> Answers {
+    Answers {
+        answer: Ok(Output {
+            code,
+            stdout: stdout.to_owned(),
+            stderr: stderr.to_owned(),
+        }),
+        asked: Mutex::default(),
+    }
+}
+
+fn ask() -> Ask {
+    Ask {
+        server: vec!["devbox".to_owned(), "connect".to_owned()],
+        search: Some("fix".to_owned()),
+        session: None,
+        models: true,
+        folder: None,
+    }
+}
+
+#[test]
+fn looks_through_the_starter_for_no_longer_than_it_may_take() {
+    let found = Looked {
+        on: Some("a".to_owned()),
+        sessions: Vec::new(),
+        session: None,
+        repositories: vec!["/work/app".to_owned()],
+        models: None,
+    };
+    let runs = answers(
+        Some(0),
+        &serde_json::to_string(&found).unwrap(),
+        "connecting\n",
+    );
+    assert_eq!(ready(harness().look(&ask(), &runs)), Ok(found));
+    let runs = runs.asked.into_inner().unwrap();
+    let [(argv, within)] = runs.as_slice() else {
+        panic!("one look is one run: {runs:?}");
+    };
+    let [program, command, word, asked] = argv.as_slice() else {
+        panic!("not the starter's look: {argv:?}");
+    };
+    assert_eq!(
+        [program, command, word],
+        ["/opt/bazhen", "opencode", "look"]
+    );
+    assert_eq!(serde_json::from_str::<Ask>(asked).unwrap(), ask());
+    assert_eq!(*within, Duration::from_secs(45));
+}
+
+#[test]
+fn says_the_last_thing_a_look_that_failed_said() {
+    let said = |runs: &Answers| match ready(harness().look(&ask(), runs)) {
+        Err(LaunchError::Unavailable(why)) => why,
+        other => panic!("not unavailable: {other:?}"),
+    };
+    let connecting = "connecting\nsign in first: devbox login\n\n";
+    assert_eq!(
+        said(&answers(Some(1), "", connecting)),
+        "sign in first: devbox login"
+    );
+    assert_eq!(said(&answers(Some(3), "", " \n")), "it exited with 3");
+    assert_eq!(said(&answers(None, "", "")), "a signal ended it");
+    let garbled = said(&answers(Some(0), "{}", ""));
+    assert!(
+        garbled.starts_with("what it found can't be read"),
+        "{garbled}"
+    );
+}
