@@ -1,4 +1,10 @@
-import { type KeyboardEvent, useCallback, useSyncExternalStore } from "react";
+import {
+  type KeyboardEvent,
+  useCallback,
+  useLayoutEffect,
+  useRef,
+  useSyncExternalStore,
+} from "react";
 import {
   Button,
   Collection,
@@ -30,6 +36,8 @@ export type PageTreeRow = Shared &
         readonly is: "folder";
         /** What is in it, or a note while that isn't known or is nothing: with no row it can't open. */
         readonly rows: readonly PageTreeRow[];
+        /** It is closed with the page that is open in it, so it is marked in that one's place. */
+        readonly holdsCurrent?: boolean;
       }
     | { readonly is: "page"; readonly href: string }
     /** A folder that doesn't open. */
@@ -48,6 +56,8 @@ export type PageTreeProps = {
   onOpenChange: (open: ReadonlySet<string>) => void;
   /** The `href` of the page that is open, which is marked. */
   current?: string | null;
+  /** While true, what the tree scrolls in is scrolled to each row that comes to be marked, if it isn't in sight. */
+  isAtCurrent?: boolean;
   /** A page was picked to be shown in place, by its `href`. */
   onGo: (href: string) => void;
   /** An "action" row was picked, by its id. */
@@ -55,7 +65,7 @@ export type PageTreeProps = {
 };
 
 /** The height of a row, in px: `size.hit-min` where that is more. */
-export const ROW_PX = { fine: 32, coarse: 44 } as const;
+const ROW_PX = { fine: 32, coarse: 44 } as const;
 
 const COARSE = "(pointer: coarse)";
 
@@ -68,6 +78,22 @@ function useRowHeight(): number {
   return useSyncExternalStore(watch, () =>
     matchMedia(COARSE).matches ? ROW_PX.coarse : ROW_PX.fine,
   );
+}
+
+const isMarked = (row: PageTreeRow, current: string | null) =>
+  row.is === "page" ? row.href === current : row.is === "folder" && row.holdsCurrent === true;
+
+/** Every row that is drawn, in order. */
+const rowsShown = (rows: readonly PageTreeRow[], open: ReadonlySet<string>): PageTreeRow[] =>
+  rows.flatMap((row) =>
+    row.is === "folder" && open.has(row.id) ? [row, ...rowsShown(row.rows, open)] : [row],
+  );
+
+/** What `element` is scrolled in. */
+function scrollerOf(element: Element): Element | null {
+  let at = element.parentElement;
+  while (at !== null && !/auto|scroll/.test(getComputedStyle(at).overflowY)) at = at.parentElement;
+  return at;
 }
 
 /** The keys that go further than a row, which React Aria takes from a row but not from the link in one. */
@@ -103,13 +129,31 @@ export function PageTree({
   open,
   onOpenChange,
   current = null,
+  isAtCurrent = false,
   onGo,
   onAction,
 }: PageTreeProps) {
   const rowHeight = useRowHeight();
+  const box = useRef<HTMLDivElement>(null);
+  const drawn = isAtCurrent ? rowsShown(rows, open) : [];
+  const at = drawn.findIndex((row) => isMarked(row, current));
+  const marked = drawn[at]?.id;
+  /** The row it was last scrolled to. */
+  const shown = useRef<string>(undefined);
+  useLayoutEffect(() => {
+    if (marked === undefined || shown.current === marked || box.current === null) return;
+    shown.current = marked;
+    const pane = scrollerOf(box.current);
+    if (pane === null) return;
+    const start = box.current.getBoundingClientRect().top - pane.getBoundingClientRect().top;
+    const top = pane.scrollTop + start + at * rowHeight;
+    const isAbove = top < pane.scrollTop;
+    if (!isAbove && top + rowHeight <= pane.scrollTop + pane.clientHeight) return;
+    pane.scrollTo(0, top - (pane.clientHeight - rowHeight) / 2);
+  }, [at, marked, rowHeight]);
   return (
     <RouterProvider navigate={onGo}>
-      <div role="presentation" onKeyDownCapture={passOn}>
+      <div ref={box} role="presentation" onKeyDownCapture={passOn}>
         <Virtualizer layout={ListLayout} layoutOptions={{ rowHeight }}>
           <NavigationTree
             aria-label={label}
@@ -134,7 +178,12 @@ function Row({ row, onAction }: RowProps) {
   const named = { id, textValue: lead === undefined ? label : `${lead} ${label}` };
   if (row.is === "folder") {
     return (
-      <NavigationTreeItem {...named} hasChildItems className="page-tree-row">
+      <NavigationTreeItem
+        {...named}
+        hasChildItems
+        className="page-tree-row"
+        data-holds-current={row.holdsCurrent || undefined}
+      >
         <NavigationTreeItemContent>
           {({ isExpanded }) => (
             <div className="page-tree-line">
@@ -174,10 +223,14 @@ function Row({ row, onAction }: RowProps) {
   );
 }
 
-const Words = ({ row: { lead, label, aside } }: { row: PageTreeRow }) => (
+const Words = ({ row: { lead, label, aside, ...row } }: { row: PageTreeRow }) => (
   <>
-    <span className="page-tree-name">
+    <span
+      className="page-tree-name"
+      aria-current={(row.is === "folder" && row.holdsCurrent) || undefined}
+    >
       {lead !== undefined && <span className="page-tree-lead">{lead}</span>}
+      {lead !== undefined && " "}
       {label}
     </span>
     {aside !== undefined && <span className="page-tree-aside">{aside}</span>}

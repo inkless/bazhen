@@ -47,6 +47,7 @@
 }
 
 .list-page[data-search="wide"] > .bz-page-head > :is(.search-field, .list-page-search-room) {
+  flex-basis: 260px;
   max-width: none;
 }
 

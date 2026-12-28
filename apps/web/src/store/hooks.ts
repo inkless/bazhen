@@ -16,6 +16,7 @@ import type { CommentsStore } from "./comments.ts";
 import type { ConnectionStore } from "./connection.ts";
 import type { DockStore } from "./dock.ts";
 import type { Drafts } from "./drafts.ts";
+import type { NotebookViewStore } from "./notebook-view.ts";
 import type { PanelsStore } from "./panels.ts";
 import type { PresetsStore } from "./presets.ts";
 import type { Sends } from "./sends.ts";
@@ -26,7 +27,7 @@ import { type Row, type Topic, type ViewRef, type ViewStores, topics } from "./v
 /**
  * What the subjects reach: the client, for actions, the views, for what they show, the connection,
  * for how the page stands with the daemon, the presets it has, when it sent each close, the actions
- * on shells, where the shells dock sits, what agents changed in the code, the comments on that, the
+ * on shells, where the shells dock sits, how the Notebook is shown, what agents changed in the code, the comments on that, the
  * words half typed to agents, the theme, and the log, for what they can't read.
  */
 export interface Stores {
@@ -39,6 +40,8 @@ export interface Stores {
   readonly dock: DockStore;
   /** What is open beside a terminal. */
   readonly panels: PanelsStore;
+  /** How this device shows the Notebook. */
+  readonly notebookView: NotebookViewStore;
   readonly changes: ChangesStore;
   readonly comments: CommentsStore;
   /** What came of sending an agent its comments. */

@@ -16,6 +16,7 @@ import { createConnection } from "./connection.ts";
 import { createDock } from "./dock.ts";
 import { createDrafts } from "./drafts.ts";
 import type { Stores } from "./hooks.ts";
+import { createNotebookView } from "./notebook-view.ts";
 import { createPanels } from "./panels.ts";
 import { createPresets } from "./presets.ts";
 import { createSends } from "./sends.ts";
@@ -183,6 +184,7 @@ export function fakeStores(
     shellTries: createShellTries(),
     dock: createDock(),
     panels: createPanels({ read: () => null, write: () => undefined }),
+    notebookView: createNotebookView({ read: () => null, write: () => undefined }),
     changes: createChanges(client),
     sends: createSends(),
     comments: createComments(

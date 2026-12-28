@@ -143,6 +143,7 @@ const TITLES: Readonly<Record<RouteName, string>> = {
   "task-file": "File",
   notebook: "Notebook",
   "notebook-file": "Notebook",
+  "notebook-folder": "Notebook",
   settings: "Settings",
   presets: "Settings",
 };
@@ -157,6 +158,7 @@ const TAB_ICONS: Readonly<Record<RouteName, IconName>> = {
   "task-file": "list-checks",
   notebook: "book-open",
   "notebook-file": "book-open",
+  "notebook-folder": "book-open",
   settings: "settings",
   presets: "settings",
 };
@@ -266,7 +268,7 @@ function TopBar({ goTo, keys, openGoTo, openKeys, onNewProject, switching, fleet
       <TopLink to={{ name: "tasks" }} action="tasks" isWithin={at === "task"}>
         Tasks
       </TopLink>
-      <TopLink to={NOTEBOOK} action="notebook" isWithin={at === "notebook-file"}>
+      <TopLink to={NOTEBOOK} action="notebook" isWithin={isInNotebook(at)}>
         Notebook
       </TopLink>
       <Button ref={goTo} icon="search" {...hintFor("goto")} onPress={openGoTo}>
@@ -288,10 +290,14 @@ const NOTEBOOK: Route = { name: "notebook" };
 /** The page each tab with one of its own goes to. */
 const TAB_PAGES: Readonly<Record<string, Route>> = { tasks: { name: "tasks" }, notebook: NOTEBOOK };
 
+/** Whether it is a page of the Notebook's, though not its first. */
+const isInNotebook = (name: RouteName | undefined) =>
+  name === "notebook-file" || name === "notebook-folder";
+
 /** The tab the page's own screen is under. */
 function tabOf(route: Route | undefined): Tab {
   if (route?.name === "needs-you") return "needs-you";
-  if (route?.name === "notebook" || route?.name === "notebook-file") return "notebook";
+  if (route?.name === "notebook" || isInNotebook(route?.name)) return "notebook";
   const isTasks = route?.name === "tasks" || route?.name === "task" || route?.name === "task-file";
   return isTasks ? "tasks" : "screen";
 }

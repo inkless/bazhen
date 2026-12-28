@@ -1,3 +1,4 @@
+import { asksLevel, fileRow, levelsOf, shelfOf } from "../../subjects/notebook-level.fixture.ts";
 import { wireId } from "../../subjects/subjects.fixture.ts";
 import type { FolderFile, NotebookFolder } from "../../subjects/task-files.ts";
 import { ago } from "../fleet/fleet.fixture.ts";
@@ -38,16 +39,38 @@ export const shelving =
     over: Partial<NotebookFolder> = {},
   ) =>
   (path: string) => {
+    if (asksLevel(path)) return levelsOf(shelved(files, over))(path);
     if (!path.startsWith(NOTEBOOK)) return holding(files, texts)(path);
     const address = path.slice(NOTEBOOK.length);
     if (!files.some((file) => file.address === address)) {
       const problem = { code: "not_found", message: "no such file" };
       return Promise.reject(Object.assign(new Error(problem.message), { problem }));
     }
-    const task = { id: wireId("task", 1), shortId: "LK-214", title: "Keep the cart" };
-    const of = { path: "tasks/LK-214", project: null, below: "LK-214", task };
-    return { address, folder: { ...of, files, more: false, ...over } };
+    return { address, folder: { ...OF, files, more: false, ...over } };
   };
+
+/** LK-214's folder, as the notebook says whose it is. */
+const OF = {
+  path: "tasks/LK-214",
+  project: null,
+  below: "LK-214",
+  task: { id: wireId("task", 1), shortId: "LK-214", title: "Keep the cart" },
+};
+
+/** The levels of the notebook that holds `files`, all in LK-214's folder or in what `over` makes of it. */
+function shelved(files: readonly FolderFile[], over: Partial<NotebookFolder>) {
+  const { path, project, task, below } = { ...OF, ...over };
+  const whole = below === "" || project === null ? path : path.slice(0, -(below.length + 1));
+  const rows = files.map(({ address, bytes, modifiedAt }) => ({
+    ...fileRow(decodeURIComponent(address)),
+    address,
+    file: { bytes, modifiedAt },
+  }));
+  return shelfOf(rows, {
+    [whole]: { project },
+    [path]: { task, ...(path === whole && { project }) },
+  });
+}
 
 /** Answers what is asked of agents' own folders, their files at `own/`, as `own` does, and the rest as `task` does. */
 export const eitherOf =

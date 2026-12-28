@@ -12,6 +12,7 @@ import { WayBack } from "../../shell/WayBack.tsx";
 import { type NotebookFolder, placeOf, useNotebookFile } from "../../subjects/task-files.ts";
 import { isMissing } from "../agent/agent.ts";
 import { useClock } from "../live.ts";
+import { Beside } from "../notebook/Beside.tsx";
 import { useNotebookChoices } from "../notebook/choices.tsx";
 import { useNameOf } from "../page-name.ts";
 import { NOT_LISTED, OpenFile } from "./FileOf.tsx";
@@ -54,8 +55,9 @@ export function NotebookFileScreen({ path, size, now }: NotebookFileScreenProps)
       </PageMessage>
     );
   }
-  const { task, project } = folder;
+  const { project } = folder;
   const called = calledIn(folder);
+  const shown = { folder, place, now: clock };
   return (
     <OpenFile
       list={folder}
@@ -82,16 +84,10 @@ export function NotebookFileScreen({ path, size, now }: NotebookFileScreenProps)
         </WayBack>
       }
       tools={size !== "compact" && <CopyLink />}
-      above={
-        <div className="reader-of">
-          <span>{called || project || "Notebook"}</span>
-          {task !== null && (
-            <RouteLink to={taskRoute(task.id, task.shortId ?? null)} className="task-link">
-              Go to the task
-            </RouteLink>
-          )}
-        </div>
-      }
+      beside={{
+        page: <Beside {...shown} />,
+        sheet: <Beside {...shown} isPhone={size === "compact"} />,
+      }}
     />
   );
 }

@@ -142,6 +142,18 @@
   list-style: none;
 }
 
+.reader-tree {
+  display: flex;
+  flex-direction: column;
+  block-size: 100%;
+}
+
+.reader-tree > .beside-files {
+  flex: 1;
+  min-block-size: 0;
+  overflow: auto;
+}
+
 .reader-file {
   display: flex;
   align-items: center;
@@ -157,9 +169,9 @@
   text-decoration: none;
 }
 
-.reader-file > .file-kind {
-  font: var(--typography-body-sm);
-  letter-spacing: var(--typography-body-sm-letter-spacing);
+.reader-file > .icon {
+  flex: none;
+  color: var(--color-text-muted);
 }
 
 button.reader-file {
@@ -215,35 +227,6 @@ button.reader-file {
 
 .reader-up:hover {
   text-decoration: underline;
-}
-
-/* Whose the files under it are, and the way there. */
-.reader-of {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-8);
-  padding: var(--space-8);
-  font: var(--typography-body-strong);
-  letter-spacing: var(--typography-body-strong-letter-spacing);
-}
-
-.reader-of > span {
-  min-inline-size: 0;
-  overflow-wrap: anywhere;
-}
-
-.reader-of > a {
-  flex: none;
-  font: var(--typography-body);
-  letter-spacing: var(--typography-body-letter-spacing);
-}
-
-/* A finger needs the height, and the line stays as high as it was. */
-@media (pointer: coarse) {
-  .reader-of > a {
-    margin-block: calc(-1 * var(--space-14));
-  }
 }
 
 .reader-heading {
@@ -383,6 +366,18 @@ button.reader-file {
     inline-size: 240px;
     border-inline-end: var(--stroke-hairline) solid var(--color-border);
     background: var(--color-surface);
+  }
+
+  /* Its path stays put over what scrolls, and its edge stands out over the page. */
+  .reader[data-beside] .reader-files {
+    position: relative;
+    padding: 0;
+    overflow: visible;
+  }
+
+  /* The path over the files says it. */
+  .reader[data-beside] .reader-place {
+    display: none;
   }
 
   .reader .reader-outline {

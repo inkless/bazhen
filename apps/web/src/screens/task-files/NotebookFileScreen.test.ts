@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
+import { treeRoom } from "@bazhen/web-ui/page-tree.fixture.ts";
 import { act, createElement, type ReactElement } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { framed } from "../../shell/frame.fixture.ts";
 import { FrameContext } from "../../shell/frame.ts";
 import { wireId } from "../../subjects/subjects.fixture.ts";
@@ -18,8 +19,13 @@ import { NotebookFileScreen } from "./NotebookFileScreen.tsx";
 import { fileAt, shelving } from "./task-files.fixture.ts";
 
 const { mount, unmount } = mounted();
+let takeRoom: () => void;
+beforeEach(() => {
+  takeRoom = treeRoom();
+});
 afterEach(() => {
   unmount();
+  takeRoom();
   vi.unstubAllGlobals();
   window.history.replaceState(null, "", "/");
 });
@@ -42,14 +48,20 @@ const eitherFolder =
     (path.includes(part) ? there : here)(path);
 
 /** The page of the file at `path` of LK-214's folder, over a notebook that `answer` answers for. */
-async function reader(path: string, answer: (path: string) => unknown, size: SizeClass = "large") {
+async function reader(
+  path: string,
+  answer: (path: string) => unknown,
+  size: SizeClass = "large",
+  folder = "tasks/LK-214",
+) {
   const page = mount(answer);
   const frame = framed();
   const screen = createElement(NotebookFileScreen, {
-    path: `tasks/LK-214/${path}`,
+    path: `${folder}/${path}`,
     size,
     now: NOW,
   });
+  window.history.replaceState(window.history.state, "", `/notebook/${folder}/${path}`);
   page.render(createElement(FrameContext, { value: frame.ways }, screen));
   await settle();
   const texts = (selector: string) =>
@@ -70,6 +82,41 @@ async function backFrom(from: string | null) {
   const back = [link?.textContent, link?.getAttribute("href")];
   unmount();
   return back;
+}
+
+/** `a.txt` and `b.txt` of a task's folder in a project, for `reader`. */
+const inProject = (of: { project: string; path: string; below: string }) => {
+  const files = ["a.txt", "b.txt"].map((name) => fileAt(name, { address: `${of.path}/${name}` }));
+  return [shelving(files, {}, of), "large", of.path] as const;
+};
+
+/** The text of each `selector` in `region`, one that is current with a star. */
+const marked = (region: Element | null, selector: string) =>
+  [...(region?.querySelectorAll(selector) ?? [])].map(
+    (one) => `${one.hasAttribute("aria-current") ? "*" : ""}${one.textContent}`,
+  );
+
+/** What stands over the files in `region`, the folder they start at with a star. */
+const above = (region: Element | null) => marked(region, ".beside-head :is(button, a)");
+
+/** The rows of the tree in `region`, the page that is open with a star. */
+const rowsOf = (region: Element | null) =>
+  [...(region?.querySelectorAll(".page-tree-row") ?? [])].map(
+    (row) =>
+      `${row.matches("[data-current], [data-holds-current]") ? "*" : ""}${row.querySelector(".page-tree-name")?.textContent}`,
+  );
+
+async function pressRow(region: Element | null, name: string) {
+  const names = [...(region?.querySelectorAll(".page-tree-name") ?? [])];
+  const found = names.find(({ textContent }) => textContent === name);
+  act(() => void found?.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 })));
+  await settle();
+}
+
+async function goUp(region: Element | null, name: string) {
+  const steps = [...(region?.querySelectorAll<HTMLElement>(".beside-head button") ?? [])];
+  act(() => steps.find(({ textContent }) => textContent === name)?.click());
+  await settle();
 }
 
 const linkTo = (address: string) => [
@@ -136,16 +183,87 @@ describe("NotebookFileScreen", () => {
   });
 
   it("names its folder, its project and its age, and leads from over the files to the task", async () => {
-    const answer = shelving([fileAt("a.txt")], { "a.txt": "x" }, { project: "larkspur" });
-    const { texts, element } = await reader("a.txt", answer);
+    const of = {
+      project: "larkspur",
+      path: "projects/lark-20a2/tasks/LK-214",
+      below: "tasks/LK-214",
+    };
+    const { texts, element } = await reader("a.txt", ...inProject(of));
     expect(texts(".reader-title p")).toEqual(["larkspur / LK-2142.1 KB · written 1h ago"]);
-    expect(texts(".reader-files .reader-of > *")).toEqual(["LK-214", "Go to the task"]);
-    expect(element.querySelector(".reader-of a")?.getAttribute("href")).toBe("/tasks/LK-214");
+    expect(above(element)).toEqual(["Notebook", "larkspur", "*LK-214", "Keep the cart"]);
+    expect(element.querySelector(".beside-head a")?.getAttribute("href")).toBe("/tasks/LK-214");
     unmount();
-    const none = shelving([fileAt("a.txt")], {}, { task: null, below: "", path: "" });
-    expect((await reader("a.txt", none)).texts(".reader-files .reader-of > *")).toEqual([
-      "Notebook",
+    const none = { address: "a.txt" };
+    const answer = shelving([fileAt("a.txt", none)], {}, { task: null, below: "", path: "" });
+    const page = mount(answer);
+    window.history.replaceState(null, "", "/notebook/a.txt");
+    page.render(createElement(NotebookFileScreen, { path: "a.txt", size: "large", now: NOW }));
+    await settle();
+    expect([above(page.element), rowsOf(page.element)]).toEqual([["*Notebook"], ["*a.txt"]]);
+  });
+
+  it("opens the files at the page, a folder opening and closing where it is", async () => {
+    const files = [fileAt("a.txt"), fileAt("img/b.txt"), fileAt("img/deep/c.txt")];
+    const { element } = await reader("img/b.txt", shelving(files));
+    expect(rowsOf(element)).toEqual(["img", "deep", "*b.txt", "a.txt"]);
+    await pressRow(element, "img");
+    expect(rowsOf(element)).toEqual(["*img", "a.txt"]);
+  });
+
+  it("goes up to a folder from its top, all closed, and back to the task", async () => {
+    const of = {
+      project: "larkspur",
+      path: "projects/lark-20a2/tasks/LK-214",
+      below: "tasks/LK-214",
+    };
+    const { element } = await reader("a.txt", ...inProject(of));
+    await goUp(element, "larkspur");
+    expect([above(element), rowsOf(element)]).toEqual([
+      ["Notebook", "*larkspur", "LK-214"],
+      ["*tasks"],
     ]);
+    await pressRow(element, "tasks");
+    expect(rowsOf(element)).toEqual(["tasks", "*LK-214 Keep the cart"]);
+    await goUp(element, "Notebook");
+    expect(rowsOf(element)).toEqual(["*larkspur"]);
+    await goUp(element, "LK-214");
+    expect(rowsOf(element)).toEqual(["*a.txt", "b.txt"]);
+  });
+
+  it("stays where the person put it for a page in it, and starts again for one outside", async () => {
+    const theirs = {
+      path: "tasks/LK-9",
+      task: { id: wireId("task", 9), shortId: "LK-9", title: "Else" },
+    };
+    const other = [fileAt("x.txt", { address: "tasks/LK-9/x.txt" })];
+    const ours = shelving([fileAt("a.txt"), fileAt("img/b.txt")]);
+    const page = mount(eitherFolder("LK-9", shelving(other, {}, theirs), ours));
+    const at = async (path: string) => {
+      window.history.replaceState(null, "", `/notebook/${path}`);
+      page.render(createElement(NotebookFileScreen, { path, size: "large", now: NOW }));
+      await settle();
+      return [above(page.element), rowsOf(page.element)];
+    };
+    await at("tasks/LK-214/a.txt");
+    await goUp(page.element, "Notebook");
+    expect(await at("tasks/LK-214/img/b.txt")).toEqual([
+      ["*Notebook", "LK-214"],
+      ["tasks", "LK-214 Keep the cart", "img", "*b.txt", "a.txt"],
+    ]);
+    await goUp(page.element, "LK-214");
+    expect(await at("tasks/LK-9/x.txt")).toEqual([["Notebook", "*LK-9", "Else"], ["*x.txt"]]);
+  });
+
+  it("has its files as wide as they were dragged, and no wider than leaves the page its room", async () => {
+    const { element } = await reader("a.txt", shelving([fileAt("a.txt")]));
+    const edge = () => element.querySelector("[role=separator]");
+    const width = () => element.querySelector<HTMLElement>(".reader-files")?.style.inlineSize;
+    expect([width(), edge()?.getAttribute("aria-valuemin")]).toEqual(["280px", "200"]);
+    for (const type of ["keydown", "keyup"]) {
+      const key = new KeyboardEvent(type, { key: "ArrowRight", bubbles: true });
+      act(() => void edge()?.dispatchEvent(key));
+    }
+    expect(width()).toBe("296px");
   });
 
   it("goes back to the page the person came from by its name, and to its task from an address", async () => {
@@ -349,12 +467,52 @@ describe("NotebookFileScreen", () => {
     expect(element.querySelector("article")?.getAttribute("aria-label")).toBe("a/b.txt");
     act(() => void button?.dispatchEvent(new MouseEvent("click", { bubbles: true })));
     expect(button?.getAttribute("aria-expanded")).toBe("true");
-    expect(document.querySelector(".reader-files-sheet .reader-of")?.textContent).toBe(
-      "LK-214Go to the task",
-    );
+    await settle();
+    const sheet = document.querySelector(".reader-files-sheet");
+    expect([above(sheet), rowsOf(sheet)]).toEqual([
+      ["Notebook", "*LK-214", "Keep the cart"],
+      ["a", "*b.txt", "c.txt"],
+    ]);
+    // The page that is open is there under the sheet.
+    await pressRow(sheet, "b.txt");
+    expect(button?.getAttribute("aria-expanded")).toBe("false");
     unmount();
     const alone = await reader("a.txt", shelving([fileAt("a.txt")], { "a.txt": "x" }));
     expect(alone.element.querySelector("h1 button")).not.toBeNull();
+  });
+
+  it("has one folder at a time over the page on a phone, the page's own first", async () => {
+    const files = [fileAt("a.txt"), fileAt("img/b.txt")];
+    const { element } = await reader("img/b.txt", shelving(files), "compact");
+    act(() => element.querySelector<HTMLElement>("h1 button")?.click());
+    await settle();
+    const sheet = document.querySelector(".reader-files-sheet");
+    const shown = () => marked(sheet, ".beside-into > *, .folder-row");
+    expect(shown()).toEqual(["LK-214", "img", "*b.txt2.1 KB · 1h"]);
+    // The path marks where the list starts only while that is what is listed.
+    expect(above(sheet)).toEqual(["Notebook", "LK-214", "Keep the cart"]);
+    act(() => sheet?.querySelector<HTMLElement>(".bz-way-back")?.click());
+    await settle();
+    expect(shown()).toEqual(["*img", "a.txt2.1 KB · 1h"]);
+    expect(above(sheet)).toEqual(["Notebook", "*LK-214", "Keep the cart"]);
+    act(() => sheet?.querySelector<HTMLElement>("button.folder-row")?.click());
+    await settle();
+    expect(shown()).toEqual(["LK-214", "img", "*b.txt2.1 KB · 1h"]);
+    await goUp(sheet, "LK-214");
+    expect(shown()).toEqual(["*img", "a.txt2.1 KB · 1h"]);
+  });
+
+  it("keeps no focus in the list once another file is picked in it, for the page to have", async () => {
+    const files = [fileAt("a.txt"), fileAt("b.txt")];
+    const { element } = await reader("a.txt", shelving(files), "compact");
+    act(() => element.querySelector<HTMLElement>("h1 button")?.click());
+    await settle();
+    const row = document.querySelector<HTMLElement>('.reader-files-sheet a[href$="b.txt"]');
+    act(() => row?.focus());
+    expect(document.activeElement).toBe(row);
+    act(() => row?.click());
+    expect(window.location.pathname).toBe("/notebook/tasks/LK-214/b.txt");
+    expect(document.activeElement).toBe(document.body);
   });
 
   it("lists the folder's files over the one that was opened to see them all, once", async () => {
@@ -369,7 +527,7 @@ describe("NotebookFileScreen", () => {
     const show = async (path: string) => {
       const props = { path: `tasks/LK-214/${path}`, size: "compact", now: NOW } as const;
       await draw(createElement(NotebookFileScreen, props));
-      return document.querySelectorAll(".reader-files-sheet li").length;
+      return document.querySelectorAll(".reader-files-sheet .folder-row").length;
     };
     const ask = async () => {
       await draw(link);

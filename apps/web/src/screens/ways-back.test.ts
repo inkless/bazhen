@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { treeRoom } from "@bazhen/web-ui/page-tree.fixture.ts";
 import { act, createElement } from "react";
 import { array, assert, asyncProperty, constantFrom } from "fast-check";
 import { type Root, createRoot } from "react-dom/client";
@@ -87,7 +88,9 @@ class LoadedFont {
 }
 
 let stop = () => {};
+let takeRoom: () => void;
 beforeEach(() => {
+  takeRoom = treeRoom();
   window.history.replaceState(null, "", "/tasks");
   stop = followOpenFiles();
   fakeCanvas();
@@ -106,6 +109,7 @@ afterEach(() => {
   listed.splice(0, listed.length, ...FILES);
   act(() => root?.unmount());
   root = undefined;
+  takeRoom();
   document.body.replaceChildren();
   window.history.replaceState(null, "", "/");
   Reflect.deleteProperty(document, "fonts");
@@ -203,7 +207,7 @@ describe("the way back from a file of the notebook", () => {
     const byLink = await backToTheEnd();
     await go(file("design.md"));
     await follow("the shot");
-    await follow("MDnotes.md");
+    await follow("notes.md");
     expect([byLink, await backToTheEnd()]).toEqual([
       ["Back to design.md", "Back to @ada", `/agents/${ID}`],
       ["Back to @ada", `/agents/${ID}`],
@@ -218,8 +222,8 @@ describe("the way back from a file of the notebook", () => {
     const other = pane()?.scrollTop;
     await follow("Back to design.md");
     const back = pane()?.scrollTop;
-    await follow("MDnotes.md");
-    await follow("MDdesign.md");
+    await follow("notes.md");
+    await follow("design.md");
     expect([other, back, pane()?.scrollTop]).toEqual([0, 420, 0]);
   });
 });
@@ -247,7 +251,7 @@ describe("a picture a page of the notebook links to", () => {
       [undefined, AT, 420],
       [undefined, AT, 420],
     ]);
-    await follow("PNGcart.png");
+    await follow("cart.png");
     expect(state().slice(0, 2)).toEqual([undefined, `/notebook/${FOLDER}/cart.png`]);
     expect(await backToTheEnd()).toEqual(["Back to @ada", `/agents/${ID}`]);
   });

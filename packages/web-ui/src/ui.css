@@ -1073,6 +1073,8 @@ pre {
    set in by one step. */
 .page-tree {
   --page-tree-step: var(--space-14);
+  /* How deep a row is, which React Aria sets on each. */
+  --tree-item-level: 1;
 
   outline: none;
 }
@@ -1096,7 +1098,9 @@ pre {
   gap: var(--space-6);
   box-sizing: border-box;
   block-size: 100%;
-  padding-inline: calc(var(--space-6) + (var(--tree-item-level) - 1) * var(--page-tree-step))
+  padding-inline: calc(
+      var(--space-6) - var(--page-tree-step) + var(--tree-item-level) * var(--page-tree-step)
+    )
     var(--space-8);
   outline: none;
   color: inherit;
@@ -1111,6 +1115,8 @@ pre {
 
 .page-tree-chevron {
   display: flex;
+  align-items: center;
+  align-self: stretch;
   padding: 0;
   border: 0;
   background: none;
@@ -1126,7 +1132,7 @@ pre {
 }
 
 .page-tree-lead {
-  margin-inline-end: var(--space-8);
+  margin-inline-end: var(--space-4);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1154,13 +1160,13 @@ pre {
   background: var(--color-surface-hover);
 }
 
-.page-tree-row[data-current] {
+.page-tree-row:is([data-current], [data-holds-current]) {
   background: var(--selection-ground);
   font: var(--typography-body-strong);
   letter-spacing: var(--typography-body-strong-letter-spacing);
 }
 
-.page-tree-row[data-current]:hover {
+.page-tree-row:is([data-current], [data-holds-current]):hover {
   background: var(--color-surface-selected-hover);
 }
 
@@ -1170,12 +1176,12 @@ pre {
 }
 
 @media (forced-colors: active) {
-  .page-tree-row[data-current] {
+  .page-tree-row:is([data-current], [data-holds-current]) {
     outline: var(--focus-ring-width) solid Highlight;
     outline-offset: calc(-1 * var(--focus-ring-width));
   }
 
-  .page-tree-row[data-current][data-focus-visible] {
+  .page-tree-row:is([data-current], [data-holds-current])[data-focus-visible] {
     outline: calc(3 * var(--focus-ring-width)) double Highlight;
     outline-offset: calc(-1 * var(--focus-ring-width));
   }

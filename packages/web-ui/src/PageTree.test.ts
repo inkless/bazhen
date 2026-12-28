@@ -22,8 +22,11 @@ afterEach(() => {
   for (const root of roots.splice(0)) act(() => root.unmount());
   document.body.replaceChildren();
   takeRoom();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
+
+const nothing = () => undefined;
 
 const LOADING: PageTreeRow = { is: "note", id: "tasks/LK-9/ note", label: "Loading" };
 
@@ -38,7 +41,7 @@ const ROWS: readonly PageTreeRow[] = [
       { is: "action", id: "more", label: "Show 200 older" },
     ],
   },
-  { is: "off", id: "target/", label: "target", aside: "not shown" },
+  { is: "off", id: "venv/", label: "venv", aside: "not shown" },
   { is: "page", id: "plan.md", label: "plan.md", href: "/notebook/plan.md" },
 ];
 
@@ -93,14 +96,14 @@ const click = (element: Element | null, init: MouseEventInit = {}) => {
 describe("PageTree", () => {
   it("opens a folder in place with a click anywhere on its row, and closes it again", () => {
     drawn();
-    expect(texts()).toEqual(["tasks", "targetnot shown", "plan.md"]);
+    expect(texts()).toEqual(["tasks", "venvnot shown", "plan.md"]);
     click(row("tasks"));
     expect(texts()).toEqual([
       "tasks",
-      "LK-9Keep the cart",
+      "LK-9 Keep the cart",
       "a.md",
       "Show 200 older",
-      "targetnot shown",
+      "venvnot shown",
       "plan.md",
     ]);
     expect(rows().map((one) => one.getAttribute("aria-level"))).toEqual([
@@ -116,7 +119,7 @@ describe("PageTree", () => {
   });
 
   it("says of a folder whether it is open, and of one that is off that it can't be", () => {
-    drawn({ first: ["tasks/", "target/"] });
+    drawn({ first: ["tasks/", "venv/"] });
     const said = rows().map((one) => [
       one.getAttribute("aria-expanded"),
       one.getAttribute("aria-disabled"),
@@ -129,7 +132,7 @@ describe("PageTree", () => {
       [null, "true"],
       [null, null],
     ]);
-    expect(row("targetnot shown").querySelector("a, button")).toBeNull();
+    expect(row("venvnot shown").querySelector("a, button")).toBeNull();
   });
 
   it("goes to a page in place, and leaves a click for another tab to the browser", () => {
@@ -148,6 +151,36 @@ describe("PageTree", () => {
     expect(marked.map((one) => one.textContent)).toEqual(["a.md"]);
   });
 
+  it("marks a closed folder that holds the page that is open, and scrolls to it as to a page", () => {
+    const pane = document.body.appendChild(document.createElement("div"));
+    pane.style.overflowY = "auto";
+    Object.defineProperty(pane, "clientHeight", { value: 64 });
+    const scrolledTo = vi.spyOn(pane, "scrollTo");
+    const root = createRoot(pane);
+    roots.push(root);
+    const note: PageTreeRow = { is: "note", id: "notes/ note", label: "Loading" };
+    const withNotes: PageTreeRow[] = [
+      ...ROWS,
+      { is: "folder", id: "notes/", label: "notes", rows: [note], holdsCurrent: true },
+    ];
+    const props = { label: "Files", open: new Set<string>(), onOpenChange: nothing };
+    const current = "/notebook/notes/deep/b.md";
+    act(() =>
+      root.render(
+        createElement(PageTree, {
+          ...props,
+          rows: withNotes,
+          onGo: nothing,
+          current,
+          isAtCurrent: true,
+        }),
+      ),
+    );
+    const marked = [...document.querySelectorAll("[data-holds-current], [aria-current]")];
+    expect(marked.map((one) => one.textContent)).toEqual(["notes", "notes"]);
+    expect(scrolledTo).toHaveBeenCalledOnce();
+  });
+
   it("does what a row that is no page and no folder is for", () => {
     const asked = drawn({ first: ["tasks/"] });
     click(row("Show 200 older"));
@@ -158,7 +191,7 @@ describe("PageTree", () => {
     drawn();
     act(() => row("tasks").focus());
     expect([press("ArrowRight"), rows().length]).toEqual(["tasks", 6]);
-    expect(press("ArrowRight")).toBe("LK-9Keep the cart");
+    expect(press("ArrowRight")).toBe("LK-9 Keep the cart");
     expect(press("ArrowDown")).toBe("a.md");
     expect(press("ArrowDown")).toBe("Show 200 older");
     expect(press("ArrowDown")).toBe("plan.md");
@@ -168,5 +201,35 @@ describe("PageTree", () => {
     expect([press("ArrowLeft"), rows().length]).toEqual(["tasks", 3]);
     expect(press("End")).toBe("plan.md");
     expect(press("Home")).toBe("tasks");
+  });
+
+  it("scrolls what it is in to each page that comes to be open, and leaves one in sight", () => {
+    const pages = Array.from({ length: 200 }, (_, i): PageTreeRow => {
+      return { is: "page", id: `${i}`, label: `${i}.md`, href: `/${i}.md` };
+    });
+    const pane = document.body.appendChild(document.createElement("div"));
+    pane.style.overflowY = "auto";
+    Object.defineProperty(pane, "clientHeight", { value: 320 });
+    const root = createRoot(pane);
+    roots.push(root);
+    // As far up as the pane is scrolled, which a page with no layout doesn't say.
+    vi.spyOn(pane, "getBoundingClientRect").mockReturnValue(new DOMRect());
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+      () => new DOMRect(0, -pane.scrollTop),
+    );
+    const scrolledTo = vi.spyOn(pane, "scrollTo");
+    const fixed = { label: "Files", rows: pages, open: new Set<string>(), onOpenChange: nothing };
+    const at = (current: string, isAtCurrent = true) => {
+      const props = { ...fixed, onGo: nothing, current, isAtCurrent };
+      act(() => root.render(createElement(PageTree, props)));
+      return scrolledTo.mock.calls.splice(0).map(([, top]) => top);
+    };
+    expect(at("/100.md", false)).toEqual([]);
+    // Its row in the middle: 32 px each, half of what the pane has beside it above.
+    expect(at("/100.md")).toEqual([100 * 32 - (320 - 32) / 2]);
+    expect(at("/100.md")).toEqual([]);
+    pane.scrollTop = 3_100;
+    expect(at("/101.md")).toEqual([]);
+    expect(at("/2.md")).toEqual([2 * 32 - (320 - 32) / 2]);
   });
 });

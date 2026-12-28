@@ -7,6 +7,10 @@ import { NOW } from "../../subjects/notebook.fixture.ts";
 import { answerOf, foundFile, foundTask, lineIn } from "../../subjects/search.fixture.ts";
 import type { Search } from "../../subjects/search.ts";
 import { listing, on, type WrittenAt } from "../../subjects/written.fixture.ts";
+import { treeRoom } from "@bazhen/web-ui/page-tree.fixture.ts";
+import type { SizeClass } from "../../shell/Shell.tsx";
+import { asksLevel, fileRow, levelsOf, shelfOf } from "../../subjects/notebook-level.fixture.ts";
+import { wireId } from "../../subjects/subjects.fixture.ts";
 import { fakeSight } from "../list/list-end.fixture.ts";
 import { mounted } from "../needs-you/needs.fixture.ts";
 import { pressKey, searching, typedNow, typeIn } from "../search/search-box.fixture.ts";
@@ -17,11 +21,14 @@ import { NotebookScreen } from "./NotebookScreen.tsx";
 
 const { mount, unmount } = mounted();
 let sight: ReturnType<typeof fakeSight>;
+let takeRoom: () => void;
 beforeEach(() => {
   sight = fakeSight();
+  takeRoom = treeRoom();
 });
 afterEach(() => {
   unmount();
+  takeRoom();
   vi.unstubAllGlobals();
   window.history.replaceState(null, "", "/");
 });
@@ -55,6 +62,7 @@ type Given = {
   fleet?: Groups | null;
   /** The projects the person made; null while they aren't read. */
   projects?: readonly Listed[] | null;
+  size?: SizeClass;
 };
 
 /** The page over what is `written`, with the person in the first project that has an agent. */
@@ -64,8 +72,10 @@ async function open({
   searched = () => answerOf([]),
   fleet = FLEET,
   projects = PROJECTS,
+  size = "large",
 }: Given = {}) {
   const page = mount((path) => {
+    if (asksLevel(path)) return levelsOf(shelf)(path);
     const { pathname, searchParams } = new URL(path, "http://a");
     if (pathname !== "/v1/search") return undefined;
     const query = Object.fromEntries(searchParams);
@@ -82,7 +92,7 @@ async function open({
         createElement(
           NotebookChoicesProvider,
           null,
-          isShown ? createElement(NotebookScreen, { now: NOW }) : null,
+          isShown ? createElement(NotebookScreen, { now: NOW, size }) : null,
         ),
       ),
     );
@@ -96,7 +106,50 @@ async function open({
   await settle();
   const texts = (selector: string) =>
     [...page.element.querySelectorAll(selector)].map((e) => e.textContent);
-  return { texts, show, names: () => texts("h2"), numbers: () => texts(".task-row-id") };
+  return { ...page, texts, show, names: () => texts("h2"), numbers: () => texts(".task-row-id") };
+}
+
+/** What is in the notebook, the folder of a project called otherwise than it. */
+const SHELF = shelfOf(
+  [
+    "projects/lark-20a2/tasks/LK-9/plan.md",
+    "projects/lark-20a2/node_modules/a.js",
+    "projects/lark-20a2/playbook.md",
+    "projects/quince/plan.md",
+    "reading/list.md",
+  ].map((path) => fileRow(path)),
+  {
+    "projects/lark-20a2": { project: "larkspur" },
+    "projects/lark-20a2/node_modules": { kind: "leftOut" },
+    "projects/lark-20a2/tasks/LK-9": {
+      task: { id: wireId("task", 9), shortId: "LK-9", title: "Keep the cart" },
+    },
+    "projects/quince": { project: "quince" },
+  },
+);
+
+let shelf = SHELF;
+
+/** Shows the latest or the folders, by the switch of the two. */
+async function showing(label: string) {
+  const radios = [...document.querySelectorAll<HTMLInputElement>("[type=radio]")];
+  act(() => radios.find((radio) => radio.closest("label")?.textContent === label)?.click());
+  await settle();
+}
+
+/** The tree's rows, each by its name. */
+const rowsOf = () =>
+  [...document.querySelectorAll(".page-tree-name, .page-tree-row[data-is=note]")].map(
+    (row) => row.textContent,
+  );
+
+/** Presses the row of the tree called `name`. */
+async function pressRow(name: string) {
+  const found = [...document.querySelectorAll<HTMLElement>(".page-tree-name")].find(
+    ({ textContent }) => textContent === name,
+  );
+  act(() => void found?.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 })));
+  await settle();
 }
 
 /** Picks `to` in the switch of projects, which is at `from` now. */
@@ -349,5 +402,95 @@ describe("NotebookScreen", () => {
       "One",
     ]);
     expect(pressKey("ArrowUp")).toBe("the box");
+  });
+
+  it("shows the project's folders in place of the latest, a folder opening where it is", async () => {
+    const { names } = await open();
+    await showing("Folders");
+    expect([names(), rowsOf()]).toEqual([[], ["tasks", "node_modules", "playbook.md"]]);
+    await pressRow("tasks");
+    expect(rowsOf()).toEqual(["tasks", "LK-9 Keep the cart", "node_modules", "playbook.md"]);
+    await showing("Latest");
+    expect([names().length, rowsOf()]).toEqual([2, []]);
+  });
+
+  it("keeps for each project what it shows and what is open in it, over leaving the page", async () => {
+    const { show } = await open();
+    await showing("Folders");
+    await pressRow("tasks");
+    await pick("larkspur", "All projects");
+    expect(rowsOf()).toEqual([]);
+    await showing("Folders");
+    expect(rowsOf()).toEqual(["larkspur", "quince", "reading"]);
+    show(false);
+    show(true);
+    await settle();
+    await pick("All projects", "larkspur");
+    expect(rowsOf()).toEqual(["tasks", "LK-9 Keep the cart", "node_modules", "playbook.md"]);
+  });
+
+  it("shows what is in no project, without the projects", async () => {
+    await open({ fleet: NOWHERE });
+    await showing("Folders");
+    expect(rowsOf()).toEqual(["reading"]);
+  });
+
+  it("gives the list for a kind or a time or a word, and the tree back as it was without them", async () => {
+    const { numbers, texts } = await open({
+      searched: () => answerOf([foundTask(9, "A size", "name")]),
+    });
+    await showing("Folders");
+    await pressRow("tasks");
+    const tree = rowsOf();
+    await choose("Kind: Everything", "Pictures");
+    expect([rowsOf(), numbers().length > 0]).toEqual([[], true]);
+    await choose("Kind: Pictures", "Everything");
+    expect(rowsOf()).toEqual(tree);
+    await typeIn("size");
+    expect([rowsOf(), texts(".task-row-title")]).toEqual([[], ["A size"]]);
+    await typeIn("");
+    expect(rowsOf()).toEqual(tree);
+  });
+
+  it("goes to a file's page by its row", async () => {
+    await open();
+    await showing("Folders");
+    await pressRow("playbook.md");
+    expect(window.location.pathname).toBe("/notebook/projects/lark-20a2/playbook.md");
+  });
+
+  it("closes a folder that is gone, so it is closed if it comes back", async () => {
+    const { fake } = await open();
+    await showing("Folders");
+    await pressRow("tasks");
+    const { "projects/lark-20a2/tasks": _, ...rest } = SHELF;
+    shelf = rest;
+    act(() => fake.up());
+    await settle();
+    shelf = SHELF;
+    act(() => fake.up());
+    await settle();
+    expect(rowsOf()).toEqual(["tasks", "node_modules", "playbook.md"]);
+  });
+
+  it("lists one folder at a time on a phone, each with a page of its own", async () => {
+    const { texts, element } = await open({ size: "compact" });
+    await showing("Folders");
+    expect(texts(".folder-row > span")).toEqual([
+      "tasks",
+      "node_modulesnot shown",
+      "playbook.md2.1 KB · 3h",
+    ]);
+    expect(
+      [...element.querySelectorAll("a.folder-row")].map((row) => row.getAttribute("href")),
+    ).toEqual(["/notebook/projects/lark-20a2/tasks/", "/notebook/projects/lark-20a2/playbook.md"]);
+  });
+
+  it("says when there is no folder either", async () => {
+    await open({ fleet: [["gone", [1]]], projects: [[1, "gone"]] });
+    await showing("Folders");
+    expect(document.querySelector(".mark-page-title")?.textContent).toBe(
+      "Nothing is written in gone yet.",
+    );
   });
 });

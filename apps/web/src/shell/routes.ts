@@ -16,6 +16,8 @@ export type Route =
   | { readonly name: "notebook" }
   /** A file of the notebook, by its whole path there. */
   | { readonly name: "notebook-file"; readonly path: string }
+  /** A folder of the notebook, by its whole path there. */
+  | { readonly name: "notebook-folder"; readonly path: string }
   | { readonly name: "settings" }
   /** What agents start with, at one of its pages, or its list. */
   | { readonly name: "presets"; readonly show?: StartsPage };
@@ -80,7 +82,7 @@ const NOT_IDS: ReadonlySet<string> = new Set(["", ".", ".."]);
 
 /**
  * The route `path` names, `HOME` for `/`, or `undefined` for a path no route takes. One trailing
- * slash is ignored. Fixed segments are matched as sent; an id is decoded, and is never empty, `.`
+ * slash is ignored, but below the notebook, where it tells a folder from a file. Fixed segments are matched as sent; an id is decoded, and is never empty, `.`
  * or `..`.
  */
 export function parseRoute(path: string): Route | undefined {
@@ -93,7 +95,8 @@ export function parseRoute(path: string): Route | undefined {
   }
   if (first === "notebook" && second !== undefined) {
     const below = pathBelow([second, ...rest]);
-    return below === undefined ? undefined : { name: "notebook-file", path: below };
+    if (below === undefined) return undefined;
+    return { name: path.endsWith("/") ? "notebook-folder" : "notebook-file", path: below };
   }
   if (first === "agents" && second !== undefined && rest.length === 1 && rest[0] === "told") {
     const id = decoded(second);
@@ -157,6 +160,7 @@ const BASE: Readonly<Record<RouteName, string>> = {
   "task-file": "/tasks",
   notebook: "/notebook",
   "notebook-file": "/notebook",
+  "notebook-folder": "/notebook",
   settings: "/settings",
   presets: "/presets",
 };
@@ -170,6 +174,7 @@ function startsPath(show: Exclude<StartsPage, { of: "agent" }>): string {
 /** The path of `route`, which `parseRoute` reads back as the same route. */
 export function pathOf(route: Route): string {
   if (route.name === "notebook-file") return `${BASE[route.name]}/${escaped(route.path)}`;
+  if (route.name === "notebook-folder") return `${BASE[route.name]}/${escaped(route.path)}/`;
   if (route.name === "presets" && route.show !== undefined) {
     if (route.show.of === "agent") {
       return `${BASE.agent}/${encodeURIComponent(route.show.id)}/told`;

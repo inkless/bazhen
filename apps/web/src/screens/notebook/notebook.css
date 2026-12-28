@@ -81,3 +81,16 @@
     min-height: var(--size-hit-min);
   }
 }
+
+/* The tree on the page, in a box as a list's rows are. */
+.notebook-tree {
+  margin-block-start: var(--space-8);
+  padding: var(--space-4);
+  border: var(--stroke-hairline) solid var(--color-border);
+  border-radius: var(--radius-l);
+  background: var(--color-surface-raised);
+}
+
+.notebook-shows {
+  padding-block: var(--space-4) var(--space-8);
+}
