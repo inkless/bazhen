@@ -3,6 +3,7 @@ import { type RefObject, useEffect, useLayoutEffect, useRef } from "react";
 import { isDesktop } from "../../host/host.ts";
 import { useBackToTerminal } from "./back-to-terminal.ts";
 import { type AppKeyPage, behindModal } from "./listen.ts";
+import { currentOver } from "../router.tsx";
 import { listenForPageKeys, listenForSteps } from "./page-keys.ts";
 
 export interface PageKeysProps {
@@ -16,6 +17,12 @@ const PAGE: AppKeyPage = {
   window,
   activeElement: () => document.activeElement,
   modalOpen: () => behindModal(document.getElementById("root")),
+};
+
+/** The page, whose modals but a picture hold it where it is: that one is closed by a step back. */
+const STEPPED: AppKeyPage = {
+  ...PAGE,
+  modalOpen: () => currentOver() === undefined && PAGE.modalOpen(),
 };
 
 /**
@@ -33,7 +40,7 @@ export function PageKeys({ show, backRef }: PageKeysProps) {
   useEffect(() => {
     const { userAgent } = navigator;
     if (!isDesktop(userAgent)) return undefined;
-    return listenForSteps(PAGE, isApple(userAgent), (by) => window.history.go(by));
+    return listenForSteps(STEPPED, isApple(userAgent), (by) => window.history.go(by));
   }, []);
   return null;
 }

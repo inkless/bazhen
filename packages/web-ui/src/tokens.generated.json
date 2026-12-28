@@ -122,6 +122,13 @@
         "alpha": 0.32,
         "hex": "#141618"
       },
+      "color-backdrop-picture": {
+        "l": 0.199,
+        "c": 0.005,
+        "h": 248.1,
+        "alpha": 0.8,
+        "hex": "#141618"
+      },
       "color-paper": {
         "l": 1,
         "c": 0,
@@ -611,6 +618,13 @@
         "alpha": 0.5,
         "hex": "#000000"
       },
+      "color-backdrop-picture": {
+        "l": 0.199,
+        "c": 0.005,
+        "h": 248.1,
+        "alpha": 0.8,
+        "hex": "#141618"
+      },
       "color-paper": {
         "l": 1,
         "c": 0,
@@ -1098,6 +1112,13 @@
         "c": 0.005,
         "h": 248.1,
         "alpha": 0.32,
+        "hex": "#141618"
+      },
+      "color-backdrop-picture": {
+        "l": 0.199,
+        "c": 0.005,
+        "h": 248.1,
+        "alpha": 0.8,
         "hex": "#141618"
       },
       "color-paper": {
@@ -1589,6 +1610,13 @@
         "alpha": 0.5,
         "hex": "#000000"
       },
+      "color-backdrop-picture": {
+        "l": 0.199,
+        "c": 0.005,
+        "h": 248.1,
+        "alpha": 0.8,
+        "hex": "#141618"
+      },
       "color-paper": {
         "l": 1,
         "c": 0,
@@ -2077,6 +2105,13 @@
         "h": 89.88,
         "alpha": 0.32,
         "hex": "#282828"
+      },
+      "color-backdrop-picture": {
+        "l": 0.2408,
+        "c": 0.0049,
+        "h": 219.67,
+        "alpha": 0.8,
+        "hex": "#1d2021"
       },
       "color-paper": {
         "l": 1,
@@ -2567,6 +2602,13 @@
         "alpha": 0.5,
         "hex": "#000000"
       },
+      "color-backdrop-picture": {
+        "l": 0.2408,
+        "c": 0.0049,
+        "h": 219.67,
+        "alpha": 0.8,
+        "hex": "#1d2021"
+      },
       "color-paper": {
         "l": 1,
         "c": 0,
@@ -3056,6 +3098,13 @@
         "alpha": 0.32,
         "hex": "#282828"
       },
+      "color-backdrop-picture": {
+        "l": 0.2408,
+        "c": 0.0049,
+        "h": 219.67,
+        "alpha": 0.8,
+        "hex": "#1d2021"
+      },
       "color-paper": {
         "l": 1,
         "c": 0,
@@ -3544,6 +3593,13 @@
         "h": 0,
         "alpha": 0.5,
         "hex": "#000000"
+      },
+      "color-backdrop-picture": {
+        "l": 0.2408,
+        "c": 0.0049,
+        "h": 219.67,
+        "alpha": 0.8,
+        "hex": "#1d2021"
       },
       "color-paper": {
         "l": 1,

@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { kindOf, pathFrom, sizeOf } from "./files.ts";
+import { isPicture, kindOf, pathFrom, sizeOf } from "./files.ts";
 
 describe("a task's file", () => {
+  it("is a picture to open over a page by its name's end", () => {
+    const names = ["a.png", "b/c.JPG", "d.jpeg", "e.gif", "f.webp", "g.svg", "png", "h.png.md"];
+    expect(names.filter(isPicture)).toEqual(["a.png", "b/c.JPG", "d.jpeg", "e.gif", "f.webp"]);
+  });
+
   it("is of the kind its name ends in, and only Markdown and HTML are drawn", () => {
     const names = [
       "plan.md",

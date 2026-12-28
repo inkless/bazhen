@@ -10,6 +10,23 @@ const FRONT =
   `content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">` +
   `<base href="about:srcdoc" target="_self">`;
 
+/**
+ * A frame of ours at the page's end, which shows nothing: how many frames a closed page holds is all
+ * it tells the app, and none tells that the browser emptied it.
+ */
+const MARKER = "<iframe hidden></iframe>";
+
+/**
+ * `html` as `framed` made it, drawn from the start where its first link to `address`, one it was
+ * given, stands, with some of what is before it. Only Chromium does so, and only it empties a frame.
+ */
+export function startingAt(html: string, address: string): string {
+  const rule =
+    `<style>[href="${CSS.escape(address)}"]::before { content: ""; position: absolute; ` +
+    `margin-block-start: -20vh; scroll-initial-target: nearest }</style>`;
+  return html.startsWith(FRONT) ? FRONT + rule + html.slice(FRONT.length) : html;
+}
+
 /** What could load or open an address in spite of the policy and the sandbox, or name one later. */
 const GONE = "script, link, base, template, iframe, frame, object, embed, set, animate";
 
@@ -166,6 +183,13 @@ function closed(
   return had;
 }
 
+/** The last frame of `page`, if it is one that only is there, whoever wrote it. */
+function markerIn(page: Document): Element | null {
+  const last = [...page.querySelectorAll("iframe")].at(-1);
+  const isBare = last?.attributes.length === 1 && last.hidden && last.childNodes.length === 0;
+  return isBare ? last : null;
+}
+
 /**
  * The page a sandboxed frame draws of `text`, an HTML file no one vouches for, or undefined if it
  * can't be made safe or would hold the app up. A link out of it is left as plain words, unless
@@ -187,17 +211,24 @@ export function framed(
 ): string | undefined {
   const until = performance.now() + MOST_MS;
   const given = new Map<string, Manner>();
-  let html = FRONT + text;
+  let marker = MARKER;
+  let html = FRONT + text + marker;
   for (let round = 0; round < MOST_ROUNDS; round += 1) {
     if (!isLight(html, until)) return undefined;
     const page = new DOMParser().parseFromString(html, "text/html");
+    if (marker !== "" && markerIn(page) === null) {
+      // Text that ends in a field or a comment it never closes would show it as words of its own.
+      marker = "";
+      html = FRONT + text;
+      continue;
+    }
     // The first of each, as nothing of the file's can come before them.
-    const ours = [page.querySelector("meta"), page.querySelector("base")];
+    const ours = [page.querySelector("meta"), page.querySelector("base"), markerIn(page)];
     const hadPicture = placed(page, srcOf);
     const hadLink = linked(page, hrefOf, siteOf, given);
     if (!closed(page, ours, given) && !hadPicture && !hadLink) return html;
     for (const element of ours) element?.remove();
-    html = FRONT + page.documentElement.outerHTML;
+    html = FRONT + page.documentElement.outerHTML + marker;
   }
   return undefined;
 }

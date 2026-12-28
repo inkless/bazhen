@@ -7,7 +7,7 @@ import { fakeHost } from "../host/host.fixture.ts";
 import { agentBody, wireCard } from "./agent/agent.fixture.ts";
 import { fleetBody, wireAgent } from "./fleet/fleet.fixture.ts";
 import { TOLD } from "./presets/agent-text.fixture.ts";
-import { fileAt, shelving } from "./task-files/task-files.fixture.ts";
+import { PICTURE, fileAt, shelving } from "./task-files/task-files.fixture.ts";
 import { settle } from "./tasks/forms.fixture.ts";
 import { navigate } from "../shell/router.tsx";
 import type { Route } from "../shell/routes.ts";
@@ -24,11 +24,15 @@ const AGENT: Route = { name: "agent", id: ID };
 const FOLDER = "tasks/LK-214";
 const file = (name: string): Route => ({ name: "notebook-file", path: `${FOLDER}/${name}` });
 
-const shelf = shelving([fileAt("design.md"), fileAt("notes.md"), fileAt("shot.txt")], {
-  "design.md": "See [the shot](shot.txt).",
-  "notes.md": "Notes",
-  "shot.txt": "A shot",
-});
+const shelf = shelving(
+  [fileAt("design.md"), fileAt("notes.md"), fileAt("shot.txt"), fileAt("cart.png")],
+  {
+    "design.md": "See [the shot](shot.txt) and [the cart](cart.png).",
+    "notes.md": "Notes",
+    "shot.txt": "A shot",
+    "cart.png": PICTURE,
+  },
+);
 const ANSWERS: Readonly<Record<string, unknown>> = {
   [`/v1/agents/${ID}/told`]: TOLD.changed,
   "/v1/presets/texts": START_TEXTS,
@@ -104,6 +108,16 @@ async function backToTheEnd() {
   return [...said, window.location.pathname];
 }
 
+/** Does what takes the history a step back, and waits until it has. */
+async function stepBack(by: () => void) {
+  const gone = new Promise((done) => window.addEventListener("popstate", done, { once: true }));
+  await act(async () => {
+    by();
+    await gone;
+  });
+  await settle();
+}
+
 const pane = () => document.querySelector<HTMLElement>(".reader .bz-scroll-pane");
 
 const TOLD_PAGE: Route = { name: "presets", show: { of: "agent", id: ID } };
@@ -177,5 +191,34 @@ describe("the way back from a file of the notebook", () => {
     await follow("MDnotes.md");
     await follow("MDdesign.md");
     expect([other, back, pane()?.scrollTop]).toEqual([0, 420, 0]);
+  });
+});
+
+/** What is open over the page, by its name. */
+const over = () => document.querySelector('[role="dialog"]')?.getAttribute("aria-label");
+const state = () => [over(), window.location.pathname, pane()?.scrollTop];
+
+describe("a picture a page of the notebook links to", () => {
+  const AT = `/notebook/${FOLDER}/design.md`;
+
+  it("opens over the page, which one step back or its button leaves as it was, and has its own from the list", async () => {
+    await load(WIDE);
+    await go(AGENT);
+    await go(file("design.md"));
+    pane()?.scrollTo(0, 420);
+    await follow("the cart");
+    const first = state();
+    await stepBack(() => window.history.back());
+    const back = state();
+    await follow("the cart");
+    await stepBack(() => document.querySelector<HTMLElement>('[aria-label="Close"]')?.click());
+    expect([first, back, state()]).toEqual([
+      ["cart.png", AT, 420],
+      [undefined, AT, 420],
+      [undefined, AT, 420],
+    ]);
+    await follow("PNGcart.png");
+    expect(state().slice(0, 2)).toEqual([undefined, `/notebook/${FOLDER}/cart.png`]);
+    expect(await backToTheEnd()).toEqual(["Back to @ada", `/agents/${ID}`]);
   });
 });

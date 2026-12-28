@@ -90,6 +90,31 @@ export function useCameFrom(): Route | undefined {
   return useMemo(() => (from === undefined ? undefined : parseRoute(from)), [from]);
 }
 
+/** The path of the picture that is open over the page, as its history entry keeps it. */
+export function currentOver(): string | undefined {
+  const state: unknown = window.history.state;
+  if (typeof state !== "object" || state === null || !("over" in state)) return undefined;
+  return typeof state.over === "string" ? state.over : undefined;
+}
+
+/** The path in the notebook of the picture open over the page, if one is. */
+export const useOver = (): string | undefined => useSyncExternalStore(subscribe, currentOver);
+
+/**
+ * Opens the picture at `path` of the notebook over the page, as a history entry of the page's own
+ * address: one step of the browser's Back closes it, and a reload shows it again.
+ */
+export function openOver(path: string): void {
+  const kept = entryOf(currentBehind());
+  window.history.pushState({ ...kept, over: path }, "", window.location.href);
+  window.dispatchEvent(new PopStateEvent("popstate"));
+}
+
+/** Closes the picture over the page by the step back that opened it, leaving no entry of it to go back to. */
+export function closeOver(): void {
+  if (currentOver() !== undefined) window.history.back();
+}
+
 /**
  * How a person goes to a page: `on` to it, `into` it by a link in what the page they are at shows,
  * such as a file's own text, or `back`, by its way back.
@@ -208,6 +233,9 @@ const LinksContext = createContext<(to: Route, going: Going) => boolean>(() => f
  * person to `to` itself, and the page goes there only if it didn't.
  */
 export const LinksTaken = LinksContext.Provider;
+
+/** Who has first call on the links around here, for what takes some of them and leaves it the rest. */
+export const useLinksTaken = () => use(LinksContext);
 
 /** Takes the person to a route as a plain click on a `RouteLink` there does. */
 export function useGoTo(): (to: Route, going?: Going) => void {

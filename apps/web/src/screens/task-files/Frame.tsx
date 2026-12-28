@@ -1,6 +1,8 @@
-import { Fragment, useCallback, useEffect, useState } from "react";
-import { useGoTo } from "../../shell/router.tsx";
-import type { Route } from "../../shell/routes.ts";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { useGoTo, useOver } from "../../shell/router.tsx";
+import { type Route, pathOf } from "../../shell/routes.ts";
+import { isPicture } from "./files.ts";
+import { startingAt } from "./framed.ts";
 import { leavingBy } from "./leaving.ts";
 import {
   type InPage,
@@ -39,12 +41,18 @@ export function Frame({ page, path, pictures, isListed = ALL_LISTED }: FrameProp
   const goTo = useGoTo();
   /** How often the browser emptied the frame. */
   const [emptied, setEmptied] = useState(0);
+  /** The address of the picture it was emptied for, which it is drawn again at. */
+  const [start, setStart] = useState<string | null>(null);
   const follow = useCallback(
-    (to: Route, wasEmptied: boolean) => {
+    (to: Route, left: Left) => {
       goTo(to, "into");
-      // For a link to the page itself. Another frame in place of one that still holds the page has
-      // Safari's Back leave the app after a jump in it.
-      if (wasEmptied) setEmptied((n) => n + 1);
+      const isOver = to.name === "notebook-file" && isPicture(to.path);
+      // A page that stays under a picture is drawn again only where the browser didn't bring it back.
+      // Else it is for a link to the page itself. Another frame in place of one that still holds the
+      // page has Safari's Back leave the app after a jump in it.
+      if (left === "whole" || (isOver && left === "back")) return;
+      setStart(isOver ? new URL(pathOf(to), window.location.origin).href : null);
+      setEmptied((n) => n + 1);
     },
     [goTo],
   );
@@ -84,7 +92,7 @@ export function Frame({ page, path, pictures, isListed = ALL_LISTED }: FrameProp
       <Fragment key={emptied}>
         <Closed
           key={html}
-          html={html}
+          html={start === null ? html : startingAt(html, start)}
           title={`${path}, as a page`}
           links={page.links}
           onFollow={follow}
@@ -98,8 +106,11 @@ type ClosedProps = {
   html: string;
   title: string;
   links: ReadonlyMap<string, Route>;
-  onFollow: (to: Route, wasEmptied: boolean) => void;
+  onFollow: (to: Route, left: Left) => void;
 };
+
+/** How a click left the page: as it was, or emptied by the browser and brought back by a step, or not. */
+type Left = "whole" | "back" | "empty";
 
 /**
  * What the frame may do: open a site its page links to in a tab of its own, by a click, as nothing in
@@ -115,10 +126,24 @@ const SANDBOX = "allow-popups allow-popups-to-escape-sandbox";
  */
 function Closed({ html, title, links, onFollow }: ClosedProps) {
   const [leaving] = useState(watchLeaving);
+  const frame = useRef<HTMLIFrameElement>(null);
+  const over = useOver();
+  const wasOver = useRef(over);
+  useEffect(() => {
+    const isClosed = wasOver.current !== undefined && over === undefined;
+    wasOver.current = over;
+    // What was clicked in it had the focus, which nothing outside can give back to that alone.
+    if (isClosed) frame.current?.focus({ preventScroll: true });
+  }, [over]);
   useEffect(() => {
     const onBlocked = ({ blockedURI }: SecurityPolicyViolationEvent) => {
       const to = links.get(blockedURI);
-      if (to !== undefined) leaving.leave((wasEmptied) => onFollow(to, wasEmptied));
+      if (to === undefined) return;
+      leaving.leave((wasEmptied) => {
+        // `framed` has every page hold one frame.
+        const isBack = frame.current?.contentWindow?.length === 1;
+        onFollow(to, wasEmptied ? (isBack ? "back" : "empty") : "whole");
+      });
     };
     document.addEventListener("securitypolicyviolation", onBlocked);
     window.addEventListener("popstate", leaving.onMove);
@@ -130,6 +155,7 @@ function Closed({ html, title, links, onFollow }: ClosedProps) {
   }, [links, leaving, onFollow]);
   return (
     <iframe
+      ref={frame}
       className="reader-frame"
       title={title}
       sandbox={SANDBOX}
