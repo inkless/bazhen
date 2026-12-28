@@ -237,7 +237,7 @@ const SPECS: [(&str, &str, &[Param], &[&str]); 22] = [
                 "folder",
                 Text,
                 false,
-                "a project, then a folder in it, as notes/router-setup, which need not be there",
+                "a project, then a folder in it, as notes/printer-setup, which need not be there",
             ),
             option(
                 "none",

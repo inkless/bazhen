@@ -58,12 +58,16 @@ fn full(f: &Fixture, at: &str) -> String {
     notebook(f).join(at).display().to_string()
 }
 
-/// What `agent` is told besides as it is started again.
+/// What an agent is told after what it is told of its own folder.
+const APART: &str = "\n\nIf you are on a task, what belongs to it, plan.md and handoff.md among it, \
+     stays in the task's folder; this one is for notes of your own.";
+
+/// What `agent` is told besides as it is started again, by the hook the daemon asks.
 fn also_told(f: &Fixture, agent: &str) -> Option<String> {
     let (folders, agent) = (f.core.folders(), agent.to_owned());
     let read = f
         .core
-        .read(move |gated| crate::notes_folder::also_told(gated, &folders, &agent));
+        .read(move |gated| crate::layer().also_told.unwrap()(gated, &folders, &agent));
     f.runtime.block_on(read).unwrap().unwrap()
 }
 
@@ -71,16 +75,16 @@ fn also_told(f: &Fixture, agent: &str) -> Option<String> {
 fn has_the_folder_set_on_it_in_place_of_none_and_lists_what_was_there_before() {
     let f = fixture();
     let agent = f.to.to_string();
-    write(&f, "projects/repo/notes/codebase-size", "size.html");
+    write(&f, "projects/repo/notes/tide-tables", "size.html");
     let before = (shown(&f, &agent), files(&f, &agent));
-    let now = set(&f, &agent, Some("Repo/notes/codebase-size/"));
+    let now = set(&f, &agent, Some("Repo/notes/tide-tables/"));
     let none = json!({ "folder": null, "path": null, "set": false, "presetFolder": null });
     assert_eq!(before, (none, Vec::new()));
     assert_eq!(
         now,
         json!({
-            "folder": "repo/notes/codebase-size",
-            "path": full(&f, "projects/repo/notes/codebase-size"),
+            "folder": "repo/notes/tide-tables",
+            "path": full(&f, "projects/repo/notes/tide-tables"),
             "set": true,
             "presetFolder": null,
         })
@@ -89,7 +93,7 @@ fn has_the_folder_set_on_it_in_place_of_none_and_lists_what_was_there_before() {
         (shown(&f, &agent), files(&f, &agent)),
         (
             now,
-            vec!["projects/repo/notes/codebase-size/size.html".to_owned()]
+            vec!["projects/repo/notes/tide-tables/size.html".to_owned()]
         )
     );
 }
@@ -99,11 +103,11 @@ fn is_given_a_topic_of_another_project_where_it_is_in_none_and_no_folder_is_made
     let f = fixture();
     with_project(&f, "notes", "/nowhere/notes");
     let agent = f.launched_alone("alone").to_string();
-    let now = set(&f, &agent, Some("notes/router-setup"));
-    let at = "projects/notes/router-setup";
+    let now = set(&f, &agent, Some("notes/printer-setup"));
+    let at = "projects/notes/printer-setup";
     assert_eq!(
         (&now["folder"], &now["path"]),
-        (&json!("notes/router-setup"), &json!(full(&f, at)))
+        (&json!("notes/printer-setup"), &json!(full(&f, at)))
     );
     assert!(!notebook(&f).join("projects/notes").exists());
 }
@@ -169,12 +173,12 @@ fn refuses_what_can_t_be_an_agent_s_own_folder_and_says_why() {
         (
             "nowhere/notes",
             "no project is called \"nowhere\": name one that bazhen projects lists, then a folder \
-             in it, as notes/router-setup",
+             in it, as notes/printer-setup",
         ),
         (
             "/etc",
             "no project is called \"\": name one that bazhen projects lists, then a folder in it, \
-             as notes/router-setup",
+             as notes/printer-setup",
         ),
         (
             "repo",
@@ -280,11 +284,11 @@ fn tells_an_agent_each_change_another_makes_to_its_folder_and_who_made_it() {
     assert_eq!(
         bodies(&f),
         [
-            format!("{start} now \"{research}\", as the human set it. {end}"),
-            format!("{start} now \"{size}\", as {name} ({other}) set it. {end}"),
+            format!("{start} now \"{research}\", as the human set it. {end}{APART}"),
+            format!("{start} now \"{size}\", as {name} ({other}) set it. {end}{APART}"),
             format!(
                 "{start} \"{own}\" again, the one your preset names, as {name} ({other}) set it. \
-                 No file was moved."
+                 No file was moved.{APART}"
             ),
         ]
     );
@@ -359,7 +363,7 @@ fn says_the_folder_set_on_an_agent_to_it_as_it_is_started_again_and_nothing_with
     let with = also_told(&f, &agent);
     set(&f, &agent, None);
     let line = format!(
-        "Your own folder, in place of any other named above: \"{}\"",
+        "Your own folder, in place of any other named above: \"{}\"{APART}",
         full(&f, "projects/repo/research")
     );
     assert_eq!(
@@ -395,8 +399,19 @@ fn shows_a_folder_set_on_an_agent_apart_from_what_is_beside_it_in_the_notebook()
         assert_eq!(status, 200, "{file}");
         file["folder"]["path"].as_str().unwrap().to_owned()
     };
-    let before = (folders(), beside());
+    let searched = || {
+        let (status, page) = send(&f, &router(&f, true), "GET", "/v1/search?find=size", None);
+        assert_eq!(status, 200, "{page}");
+        let results = page["results"].as_array().unwrap().iter();
+        let below = |it: &Value| it["below"].as_str().unwrap().to_owned();
+        results.map(below).collect::<Vec<_>>()
+    };
+    let (before, found) = ((folders(), beside()), searched());
     set(&f, f.to.as_str(), Some("repo/notes/size"));
+    assert_eq!(
+        (found, searched()),
+        (vec!["notes".to_owned()], vec!["notes/size".to_owned()])
+    );
     let notes = "projects/repo/notes";
     assert_eq!(before, (vec![notes.to_owned()], notes.to_owned()));
     assert_eq!(
@@ -410,43 +425,63 @@ fn shows_a_folder_set_on_an_agent_apart_from_what_is_beside_it_in_the_notebook()
     );
 }
 
-/// What an agent on a task is told after what it is told of its own folder.
-const APART: &str = "\n\nWhat belongs to your task, plan.md and handoff.md among it, stays in the \
-     task's folder; this one is for notes of your own.";
+/// Puts a link in the place of the folder `at` of the notebook.
+fn linked(f: &Fixture, at: &str) {
+    let at = notebook(f).join(at);
+    std::fs::create_dir_all(at.parent().unwrap()).unwrap();
+    symlink("/tmp", at).unwrap();
+}
+
+const UNUSABLE: &str =
+    "can't be used now: a part of its path is a link or a file, or can't be read.";
 
 #[test]
-fn tells_an_agent_on_a_task_what_stays_in_the_task_s_folder_and_one_on_none_nothing_of_it() {
+fn tells_an_agent_given_its_preset_s_folder_again_that_it_can_t_be_used_where_it_is_a_link() {
     let f = fixture();
-    let agent = f.to.to_string();
-    let told = |folder: &str| {
-        set(&f, &agent, Some(folder));
-        let mail = bodies(&f).pop().unwrap();
-        assert!(mail.contains(folder), "{mail}");
-        [mail, also_told(&f, &agent).unwrap()].map(|said| said.ends_with(APART))
-    };
-    let before = told("repo/one");
-    let task = made(&f, "c", "b");
-    let answer = assign_as(&f, None, &task, "a", &agent, "worker");
-    assert_eq!(answer.0, 200, "{}", answer.1);
-    // It hears so at its next start of a folder set before it had the task.
-    let started = also_told(&f, &agent).unwrap().ends_with(APART);
-    let with = told("repo/two");
-    taken_off(&f, answer.1["assignmentId"].as_str().unwrap());
+    f.preset_file("scribe", SCRIBE);
+    let agent = launched_as(&f, "ada", "scribe", Some("repo"));
+    linked(&f, "projects/repo/notes/ada");
+    set(&f, &agent, Some("repo/research"));
+    let now = set(&f, &agent, None);
     assert_eq!(
-        (before, started, with, told("repo/three")),
-        ([false; 2], true, [true; 2], [false; 2])
+        (&now["folder"], &now["path"]),
+        (&json!("repo/notes/ada"), &Value::Null)
+    );
+    assert_eq!(
+        *bodies(&f).last().unwrap(),
+        format!(
+            "Your own folder, where you keep your own notes, is \"repo/notes/ada\" again, the one \
+             your preset names, as the human set it. No file was moved. That folder {UNUSABLE}"
+        )
     );
 }
 
 #[test]
-fn says_nothing_of_a_task_s_folder_to_an_agent_that_has_none_of_its_own_any_more() {
+fn says_the_folder_set_on_an_agent_can_t_be_used_as_it_is_started_again_where_it_became_a_link() {
     let f = fixture();
     let agent = f.to.to_string();
-    let task = made(&f, "c", "b");
-    assert_eq!(assign_as(&f, None, &task, "a", &agent, "worker").0, 200);
     set(&f, &agent, Some("repo/research"));
-    set(&f, &agent, None);
-    let mail = bodies(&f).pop().unwrap();
-    assert!(mail.starts_with("You have no folder"), "{mail}");
-    assert!(!mail.contains(APART), "{mail}");
+    linked(&f, "projects/repo/research");
+    assert_eq!(
+        also_told(&f, &agent).unwrap(),
+        format!(
+            "Your own folder, in place of any other named above, \"repo/research\", {UNUSABLE}"
+        )
+    );
+}
+
+#[test]
+fn refuses_a_folder_for_an_agent_on_another_computer_and_says_why() {
+    let f = fixture();
+    let agent = f.to.to_string();
+    let there = agent.clone();
+    let changed = sql(&f, move |db| {
+        let sql = r#"UPDATE agent_sessions SET remote = '{"folder":"/w"}' WHERE id = ?"#;
+        db.execute(sql, [there])
+    });
+    let answer = set_as(&f, None, &agent, "k", Some("repo/research"));
+    let why = "this agent works on another computer, where nothing of this notebook is: a folder can \
+               be set only on an agent of this computer";
+    assert_eq!((changed, refused(&answer)), (1, (400, why.to_owned())));
+    assert_eq!(shown(&f, &agent)["set"], json!(false));
 }

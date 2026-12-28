@@ -86,7 +86,7 @@ function Panel({ agent, tasks: { held, last }, now, gone }: PanelProps) {
   const folder = { of: "agent", id: card.id } as const;
   const files = useFolderFiles(folder);
   const notes = useNotesFolder(card.id);
-  const isEmpty = files.status === "ready" && files.data.files.length === 0;
+  const isEmpty = files.status === "ready" && files.data.files.length === 0 && !files.data.more;
   const own = { folder, name: agentLabel(card, false), files };
   const newest = held.at(-1);
   const shown = newest ?? last;

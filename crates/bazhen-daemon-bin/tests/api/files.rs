@@ -232,12 +232,12 @@ fn lists_the_page_in_a_folder_the_command_gives_an_agent_of_no_preset_also_after
     bazhen_test_signal::require_sandbox().unwrap();
     let (mut daemon, root) = serving(0o755).unwrap();
     daemon.make_work_project("lark").unwrap();
-    let below = "projects/lark/notes/codebase-size";
+    let below = "projects/lark/notes/tide-tables";
     let own = root.canonicalize().unwrap().join(below);
     fs::create_dir_all(&own).unwrap();
-    fs::write(own.join("codebase-size.html"), "SIZE").unwrap();
+    fs::write(own.join("tide-tables.html"), "SIZE").unwrap();
     let launched = daemon
-        .launch_agent_with(serde_json::json!({ "idempotencyKey": "ask", "name": "ask" }))
+        .launch_agent_with(serde_json::json!({ "idempotencyKey": "ada", "name": "ada" }))
         .unwrap();
     let path = format!("/v1/agents/{}/files", launched.agent_id);
     let listed = |daemon: &Daemon| -> Vec<String> {
@@ -246,17 +246,17 @@ fn lists_the_page_in_a_folder_the_command_gives_an_agent_of_no_preset_also_after
     };
     let before = listed(&daemon);
     let notes = |daemon: &Daemon, args: &[&str]| {
-        let args = [&["agents", "notes", "ask"], args].concat();
+        let args = [&["agents", "notes", "ada"], args].concat();
         let ran = daemon.bazhen_within(&args, &[], UP).unwrap();
         (ran.code, ran.out())
     };
-    let set = notes(&daemon, &["lark/notes/codebase-size"]);
-    let page = format!("{below}/codebase-size.html");
+    let set = notes(&daemon, &["lark/notes/tide-tables"]);
+    let page = format!("{below}/tide-tables.html");
     let after = listed(&daemon);
     daemon.crash().unwrap();
     daemon.restart().unwrap();
     let said = format!(
-        "ask keeps its own notes in lark/notes/codebase-size\n{}\n",
+        "ada keeps its own notes in lark/notes/tide-tables\n{}\n",
         own.display()
     );
     assert_eq!((before, set.clone()), (Vec::new(), (Some(0), said)));

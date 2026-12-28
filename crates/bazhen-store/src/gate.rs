@@ -385,6 +385,15 @@ impl CoreReads<'_> {
         self.0.agent_cwd(agent_id)
     }
 
+    /// As [`Reads::works_elsewhere`].
+    ///
+    /// # Errors
+    ///
+    /// `SQLite`'s.
+    pub fn works_elsewhere(self, agent_id: &str) -> rusqlite::Result<bool> {
+        self.0.works_elsewhere(agent_id)
+    }
+
     /// As [`Reads::resolve_agent`]: the agent `reference` names by its id or its live name.
     ///
     /// # Errors

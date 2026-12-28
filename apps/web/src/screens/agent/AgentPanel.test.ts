@@ -215,10 +215,11 @@ describe("AgentPanel", () => {
   });
 
   it.each([
-    { holds: "nothing", files: [], said: "lark/notes/sizenothing in it yet" },
-    { holds: "a page", files: [fileAt("size.html")], said: "lark/notes/size" },
-  ])("names the folder set on an agent, which holds $holds", async ({ files, said }) => {
-    const { texts } = await withFiles(keepingNotes("lark/notes/size", files));
+    { holds: "nothing", files: [], more: false, said: "lark/notes/sizenothing in it yet" },
+    { holds: "what can't be listed", files: [], more: true, said: "lark/notes/size" },
+    { holds: "a page", files: [fileAt("size.html")], more: false, said: "lark/notes/size" },
+  ])("names the folder set on an agent, which holds $holds", async ({ files, more, said }) => {
+    const { texts } = await withFiles(keepingNotes("lark/notes/size", files, more));
     expect(texts(".agent-facts dd")[texts(".agent-facts dt").indexOf("Notes")]).toBe(said);
   });
 

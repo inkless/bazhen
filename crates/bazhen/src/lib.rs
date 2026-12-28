@@ -109,7 +109,7 @@ Between two claude-code agents, their own SendMessage comes first, by name, and 
 doesn't reach the agent, for --wait and --reply, and to answer what came by send. No wait here sees a
 message sent with SendMessage, so wait idle may exit before the agent has begun on it; SendMessage's
 own notify_when_idle tells when the agent is done with it.
-notes shows the folder an agent keeps its own notes in, or sets it, as notes/router-setup: a project,
+notes shows the folder an agent keeps its own notes in, or sets it, as notes/printer-setup: a project,
 then a folder in it, which need not be there yet. It takes the place of the one the agent's preset
 names, and --none gives that one back. No file is moved, and the agent is told.
 --on names another computer whose Bazhen is connected to this one: agents --on lists who is open

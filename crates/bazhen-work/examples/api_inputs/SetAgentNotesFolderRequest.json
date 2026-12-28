@@ -3,14 +3,14 @@
     "name": "example 1",
     "wire": {
       "idempotencyKey": "k-1",
-      "folder": "notes/router-setup"
+      "folder": "notes/printer-setup"
     }
   },
   {
     "name": "example 1, with a field no version defines in each of its objects",
     "wire": {
       "idempotencyKey": "k-1",
-      "folder": "notes/router-setup",
+      "folder": "notes/printer-setup",
       "fieldFromANewerDaemon": {
         "any": [1]
       }

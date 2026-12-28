@@ -48,7 +48,7 @@ export const Reported = () => (
 export const NotesOfItsOwn = () => (
   <Panel
     {...agentDetails({
-      agent: { preset: null, notes: { folder: "lark/notes/codebase-size", isEmpty: true } },
+      agent: { preset: null, notes: { folder: "lark/notes/tide-tables", isEmpty: true } },
     })}
   />
 );

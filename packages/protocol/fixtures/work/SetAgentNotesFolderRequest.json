@@ -2,18 +2,18 @@
   {
     "name": "example 1",
     "parsed": {
-      "folder": "notes/router-setup",
+      "folder": "notes/printer-setup",
       "idempotencyKey": "k-1"
     },
     "wire": {
-      "folder": "notes/router-setup",
+      "folder": "notes/printer-setup",
       "idempotencyKey": "k-1"
     }
   },
   {
     "name": "example 1, with a field no version defines in each of its objects",
     "parsed": {
-      "folder": "notes/router-setup",
+      "folder": "notes/printer-setup",
       "idempotencyKey": "k-1"
     },
     "wire": {
@@ -22,7 +22,7 @@
           1
         ]
       },
-      "folder": "notes/router-setup",
+      "folder": "notes/printer-setup",
       "idempotencyKey": "k-1"
     }
   },

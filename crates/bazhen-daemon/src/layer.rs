@@ -185,7 +185,7 @@ pub type CloseHook = fn(&LayerTx<'_>, &AgentId, u64) -> Result<Vec<u64>, HookErr
 pub type FinishedOf = fn(&Gated<'_>, &str) -> rusqlite::Result<bool>;
 
 /// What the agent of this id is told after what it was told at its launch ([`Layer::also_told`]).
-/// It does its reads and returns.
+/// It isn't asked of an agent launched to be told nothing. It does its reads and returns.
 pub type AlsoToldOf = fn(&Gated<'_>, &Folders, &str) -> rusqlite::Result<Option<String>>;
 
 /// What the human did to an item, as a layer's hook on it is told.

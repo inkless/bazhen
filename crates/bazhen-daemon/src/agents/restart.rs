@@ -861,8 +861,14 @@ impl Agents {
                 let reads = reader.reads();
                 let given = reads.given_prompt(reading.as_str())?;
                 let name = reads.launched_name(reading.as_str())?;
+                let is_told = reads.told_words(reading.as_str())?;
                 drop(reader);
-                let besides = also_told.now(&store, &folders, &reading)?;
+                // One launched to be told nothing stays so.
+                let besides = if is_told {
+                    also_told.now(&store, &folders, &reading)?
+                } else {
+                    None
+                };
                 Ok::<_, rusqlite::Error>((given, name, besides))
             })
             .await
@@ -1184,7 +1190,8 @@ pub(crate) mod tests {
     use bazhen_harness::LaunchError;
     use bazhen_protocol::agent_events::{AgentExited, AgentReady, ReadySign};
     use bazhen_protocol::agents::{
-        Activity, ActivitySource, ExitStatus, LaunchAgentRequest, PermissionMode, RemoteStart,
+        Activity, ActivitySource, ExitStatus, LaunchAgentRequest, LaunchInstructions,
+        PermissionMode, RemoteStart,
     };
     use bazhen_protocol::names::{Effort, ModelName};
     use bazhen_store::NewEvent;
@@ -3039,6 +3046,54 @@ pub(crate) mod tests {
                 Some(format!("fleet\n\nMore for {agent}.")),
                 Some("fleet".to_owned())
             ]
+        );
+    }
+
+    /// What an agent launched with `instructions` is told then, and at a restart under a layer that
+    /// tells it more; where `forgets`, what it was told at its launch isn't kept in between.
+    fn told_twice(instructions: Option<LaunchInstructions>, forgets: bool) -> [Option<String>; 2] {
+        let stub = StubHarness::new(pull()).resuming();
+        let f = crate::agents::tests::setup_with(crate::agents::tests::Setup {
+            harnesses: stub.served_as(bazhen_protocol::agents::HarnessId::ClaudeCode),
+            told: crate::layer::Told::new(|_| "fleet".to_owned()),
+            layers: const { &[TELLING.segment()] },
+            telling: &[TELLING],
+            ..crate::agents::tests::Setup::default()
+        });
+        let asked = LaunchAgentRequest {
+            instructions,
+            ..request("k-1")
+        };
+        f.looks(TuiTheme::Light);
+        let agent = runtime().block_on(f.launch(asked)).unwrap().agent_id;
+        if forgets {
+            let gone = runtime().block_on(f.store.run(|store| {
+                store.write(|w| w.connection().execute("DELETE FROM agent_prompts", ()))
+            }));
+            assert_eq!(gone.unwrap().unwrap(), 1);
+        }
+        let (f, agent, generation) = running((f, agent), Some(ActivityValue::Idle));
+        restarted(&f, &agent, &restarting("r-1", generation), unknown_exit()).unwrap();
+        let launched = stub.launches.lock().unwrap()[0].instructions.clone();
+        let again = stub.resumes_asked.lock().unwrap()[0].0.instructions.clone();
+        [launched, again].map(|told| told.map(|told| told.replace(agent.as_str(), "it")))
+    }
+
+    #[test]
+    #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+    fn tells_an_agent_launched_on_no_instructions_nothing_besides_as_it_is_restarted() {
+        bazhen_test_signal::require_sandbox().unwrap();
+        let told = told_twice(Some(LaunchInstructions::None), false);
+        assert_eq!(told, [None, None]);
+    }
+
+    #[test]
+    #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+    fn tells_an_agent_whose_launch_prompt_was_not_kept_today_s_and_what_a_layer_tells_it_besides() {
+        bazhen_test_signal::require_sandbox().unwrap();
+        assert_eq!(
+            told_twice(None, true),
+            ["fleet", "fleet\n\nMore for it."].map(|told| Some(told.to_owned()))
         );
     }
 
