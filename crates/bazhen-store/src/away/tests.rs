@@ -1,4 +1,4 @@
-use bazhen_protocol::mail::MessageSender;
+use bazhen_protocol::mail::{ListedMessage, MessageSender};
 use bazhen_protocol::mail_events::{MailAccepted, MailOffered};
 
 use super::*;
@@ -698,6 +698,68 @@ fn lists_mail_from_another_computer_as_that_agents_and_nobody_elses() {
         0,
         "{same}"
     );
+}
+
+/// The page of `AGENT`'s messages before `before`, two of them: whom each is from or to, with what it
+/// says, how many there are, and what the page after it starts before.
+fn page(store: &Store, before: Option<u64>) -> (Vec<String>, u64, Option<u64>) {
+    let page = store.reads().message_page(AGENT, before, 2).unwrap();
+    let said = page.messages.into_iter().map(|listed| match listed {
+        ListedMessage::Mailed(mail) => format!("mail {}", mail.text),
+        ListedMessage::Observed(row) => row.summary,
+        ListedMessage::Away(sent) => {
+            let why = sent.refused.map(|why| format!(" {why:?}"));
+            format!(
+                "{} on {} {}{}: {}",
+                sent.to.as_str(),
+                sent.on.as_str(),
+                sent.state.as_str(),
+                why.unwrap_or_default(),
+                sent.text
+            )
+        }
+    });
+    (said.collect(), page.count, page.next)
+}
+
+#[test]
+fn lists_what_an_agent_sent_to_other_computers_among_its_mail_a_page_at_a_time() {
+    let dir = TempDir::new("away-page");
+    let mut store = store(&dir);
+    link(&mut store, "mac", 1);
+    let first = send(&mut store, 1, FAR, "one");
+    take(&mut store, 1, far(FAR, "bob"));
+    let refused = send(&mut store, 2, "carol", "two");
+    send(&mut store, 1, "bob", "three");
+    let bob = far(FAR, "bob");
+    store
+        .write(|w| {
+            w.away_moved(&host_id(1), &first, AwayState::Read, Some(&bob))?;
+            w.away_untaken(&host_id(2), &refused, AwayRefused::NoAgent)
+        })
+        .unwrap();
+    let newest = page(&store, None);
+    let older = page(&store, newest.2);
+    assert_eq!(
+        (newest.0, newest.1),
+        (
+            vec![
+                "bob on mac waiting: three".to_owned(),
+                "carol on mac refused NoAgent: two".to_owned(),
+            ],
+            4
+        )
+    );
+    assert_eq!(
+        older,
+        (
+            vec!["mail words".to_owned(), "bob on mac read: one".to_owned()],
+            4,
+            None
+        )
+    );
+    let page = store.reads().message_page(PEER, None, 9).unwrap();
+    assert_eq!((page.count, page.messages.len()), (0, 0));
 }
 
 #[test]

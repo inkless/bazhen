@@ -8,6 +8,8 @@ import { devicesAnswer, pairedDevice } from "../../subjects/devices.fixture.ts";
 import { LEAD, presetDefinition, presetsAnswer } from "../../subjects/presets.fixture.ts";
 import { type Serve, wireId } from "../../subjects/subjects.fixture.ts";
 import { FakeApp } from "../app.fixture.tsx";
+import { computerRow, computersBody, heldRow } from "../../subjects/computers.fixture.ts";
+import { programRow, programsBody } from "../../subjects/programs.fixture.ts";
 import { SettingsScreen } from "./SettingsScreen.tsx";
 
 export default { title: "Settings", component: SettingsScreen } satisfies StoryMeta;
@@ -99,5 +101,17 @@ export const KeysFileLeft = () => (
         ? { body: { fields: { problemCount: 0, keysFileLeft: true }, lists: {} } }
         : undefined
     }
+  />
+);
+
+/** Programs and other computers, one of each still to be let in, as they stand under each other. */
+export const Outside = () => (
+  <Over
+    serve={({ view }) => {
+      if (view === "programs") return { body: programsBody([programRow()]) };
+      if (view !== "computers") return undefined;
+      const mac = heldRow("unreachable", { waiting: 2 });
+      return { body: computersBody([computerRow({ name: "devbox", ssh: "devbox" }), mac]) };
+    }}
   />
 );

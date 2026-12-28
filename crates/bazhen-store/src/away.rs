@@ -7,7 +7,7 @@ use std::collections::HashMap;
 
 use bazhen_protocol::away::{AwayAgent, HeldMessage, computer_name};
 use bazhen_protocol::ids::{AgentId, HostId, MessageId};
-use bazhen_protocol::mail::MailboxState;
+use bazhen_protocol::mail::{AwayMessage, MailboxState};
 use bazhen_protocol::mail_events::{AwayRefused, AwayState, MessageAwayMoved, MessageSentAway};
 use bazhen_protocol::names::{AgentName, AgentRef, ComputerName};
 use rusqlite::types::Type;
@@ -317,6 +317,25 @@ fn word<T: serde::de::DeserializeOwned>(row: &Row<'_>, at: usize) -> rusqlite::R
         .map_err(|err| rusqlite::Error::FromSqlConversionFailure(at, Type::Text, Box::new(err)))
 }
 
+/// What [`sent`] reads of a message this computer sent, `e` being its last event: one refused moves
+/// no more, so that says why.
+const SENT: &str = "s.computer_id, s.computer_name, s.from_agent_id, s.sent_to, s.state, \
+                    s.to_agent_id, s.to_name, e.payload ->> 'refused'";
+
+/// The message a row that starts with [`SENT`] is.
+fn sent(row: &Row<'_>) -> rusqlite::Result<AwaySent> {
+    let (known, refused): (Option<String>, Option<String>) = (row.get(5)?, row.get(7)?);
+    Ok(AwaySent {
+        computer: host(row, 0)?,
+        on: computer(row, 1)?,
+        from: agent(row, 2)?,
+        to: to(row, 3)?,
+        state: word(row, 4)?,
+        agent: known.map(|_| named_agent(row, 5)).transpose()?,
+        refused: refused.map(|_| word(row, 7)).transpose()?,
+    })
+}
+
 /// The states of an agent another computer can't write to any more.
 const CLOSED: &str = "('closing', 'closed', 'failed')";
 
@@ -402,26 +421,52 @@ impl Reads<'_> {
     pub fn away_sent(self, id: &MessageId) -> rusqlite::Result<Option<AwaySent>> {
         self.0
             .query_row(
-                // One refused moves no more, so its last event says why.
-                "SELECT s.computer_id, s.computer_name, s.from_agent_id, s.sent_to, s.state,
-                   s.to_agent_id, s.to_name, e.payload ->> 'refused'
-                 FROM away_sent s JOIN events e ON e.id = s.updated_event_id WHERE s.id = ?",
+                &format!(
+                    "SELECT {SENT} FROM away_sent s JOIN events e ON e.id = s.updated_event_id
+                     WHERE s.id = ?"
+                ),
                 [id.as_str()],
-                |row| {
-                    let (known, refused): (Option<String>, Option<String>) =
-                        (row.get(5)?, row.get(7)?);
-                    Ok(AwaySent {
-                        computer: host(row, 0)?,
-                        on: computer(row, 1)?,
-                        from: agent(row, 2)?,
-                        to: to(row, 3)?,
-                        state: word(row, 4)?,
-                        agent: known.map(|_| named_agent(row, 5)).transpose()?,
-                        refused: refused.map(|_| word(row, 7)).transpose()?,
-                    })
-                },
+                sent,
             )
             .optional()
+    }
+
+    /// The newest `limit` messages `agent` sent to other computers before the event `before`, newest
+    /// first, each with that event.
+    ///
+    /// # Errors
+    ///
+    /// `SQLite`'s, or a stored row that doesn't read as the protocol's.
+    pub(crate) fn away_by(
+        self,
+        agent: &str,
+        limit: u32,
+        before: i64,
+    ) -> rusqlite::Result<Vec<(i64, AwayMessage)>> {
+        let mut statement = self.0.prepare(&format!(
+            "SELECT {SENT}, s.id, s.text, c.ts, s.created_event_id
+             FROM away_sent s JOIN events e ON e.id = s.updated_event_id
+               JOIN events c ON c.id = s.created_event_id
+             WHERE s.from_agent_id = ?1 AND s.created_event_id < ?3
+             ORDER BY s.created_event_id DESC LIMIT ?2"
+        ))?;
+        let rows = statement.query_map((agent, limit, before), |row| {
+            let sent = sent(row)?;
+            let to = sent.called();
+            Ok((
+                row.get(11)?,
+                AwayMessage {
+                    id: message(row, 8)?,
+                    on: sent.on,
+                    to,
+                    text: row.get(9)?,
+                    state: sent.state,
+                    refused: sent.refused,
+                    sent_at: row.get(10)?,
+                },
+            ))
+        })?;
+        rows.collect()
     }
 
     /// The mail that answers the message `id` this computer sent to another: the first its agent there

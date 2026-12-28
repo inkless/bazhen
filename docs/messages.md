@@ -66,7 +66,8 @@ older, its sender is told so once. One the other computer won't take is refused
 with the reason, and exits 4. Only messages cross: every other command refuses `--on`.
 
 An agent sees the names of the other computers and of the agents open there, not how a computer is reached.
-What `ssh` said when it failed is in Settings alone.
+What `ssh` said when it failed is in Settings alone. You see such messages under Agent messages like any
+other, as from or to ada on mac, with whether one waits here or arrived there.
 
 **When it tries again.** At once when Bazhen starts, when this computer wakes, when you press Try again, and,
 but where the table says otherwise, when an agent writes to one there. After that:

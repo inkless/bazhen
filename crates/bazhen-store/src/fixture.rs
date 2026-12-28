@@ -190,6 +190,10 @@ const PAST_THE_GOLDEN: &[(&str, &str)] = &[
         "2026-12-28-computers-forgotten",
         "keeps_every_computer_known_and_no_sender_told_from_before_either_was_kept",
     ),
+    (
+        "2026-12-28-away-sent-by-agent",
+        "lists_what_was_sent_to_other_computers_before_it_was_read_by_agent",
+    ),
 ];
 
 const MIGRATION_TESTS: &str = include_str!("migrations/tests.rs");

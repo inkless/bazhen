@@ -22,6 +22,7 @@ import { type ThemeOutcome, useThemeChoice } from "../../subjects/theme.ts";
 import { failureOf } from "../needs-you/NeedRowView.tsx";
 import { ConfigFile } from "./ConfigFile.tsx";
 import { Devices } from "./Devices.tsx";
+import { MessageComputers } from "./MessageComputers.tsx";
 import { OtherComputers } from "./OtherComputers.tsx";
 import { Programs } from "./Programs.tsx";
 import { PresetList } from "./PresetList.tsx";
@@ -39,7 +40,7 @@ const KEYS_EXAMPLE = String.raw`{"shift+enter": "\u001b\r"}`;
 
 /**
  * What of config.toml doesn't count, the order of the person's projects, the programs they confirm,
- * the devices they paired, and what this device keeps for itself, each setting applied as it is chosen or saved. At every
+ * the computers they connected, the devices they paired, and what this device keeps for itself, each setting applied as it is chosen or saved. At every
  * `size` but compact, whose tabs lead elsewhere, a link goes back to where the person was.
  */
 export function SettingsScreen({ size }: { readonly size: SizeClass }) {
@@ -57,6 +58,7 @@ export function SettingsScreen({ size }: { readonly size: SizeClass }) {
           <ProjectOrder />
           <PresetList />
           <Programs />
+          <MessageComputers />
           <Devices />
           <OtherComputers />
           <p>The settings below are kept in this browser, and each device has its own.</p>

@@ -1114,5 +1114,554 @@
       "count": 2,
       "next": null
     }
+  },
+  {
+    "name": "a message to an agent of another computer, waiting",
+    "wire": {
+      "messages": [
+        {
+          "went": "away",
+          "message": {
+            "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "on": "mac",
+            "to": "ada",
+            "text": "It builds here.",
+            "state": "waiting",
+            "sentAt": "2026-12-28T12:00:00.000Z"
+          }
+        }
+      ],
+      "count": 1,
+      "next": null
+    },
+    "parsed": {
+      "messages": [
+        {
+          "went": "away",
+          "message": {
+            "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "on": "mac",
+            "to": "ada",
+            "text": "It builds here.",
+            "state": "waiting",
+            "sentAt": "2026-12-28T12:00:00.000Z"
+          }
+        }
+      ],
+      "count": 1,
+      "next": null
+    }
+  },
+  {
+    "name": "a message to an agent of another computer, arrived",
+    "wire": {
+      "messages": [
+        {
+          "went": "away",
+          "message": {
+            "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "on": "mac",
+            "to": "ada",
+            "text": "It builds here.",
+            "state": "arrived",
+            "sentAt": "2026-12-28T12:00:00.000Z"
+          }
+        }
+      ],
+      "count": 1,
+      "next": null
+    },
+    "parsed": {
+      "messages": [
+        {
+          "went": "away",
+          "message": {
+            "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "on": "mac",
+            "to": "ada",
+            "text": "It builds here.",
+            "state": "arrived",
+            "sentAt": "2026-12-28T12:00:00.000Z"
+          }
+        }
+      ],
+      "count": 1,
+      "next": null
+    }
+  },
+  {
+    "name": "a message to an agent of another computer, read",
+    "wire": {
+      "messages": [
+        {
+          "went": "away",
+          "message": {
+            "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "on": "mac",
+            "to": "ada",
+            "text": "It builds here.",
+            "state": "read",
+            "sentAt": "2026-12-28T12:00:00.000Z"
+          }
+        }
+      ],
+      "count": 1,
+      "next": null
+    },
+    "parsed": {
+      "messages": [
+        {
+          "went": "away",
+          "message": {
+            "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "on": "mac",
+            "to": "ada",
+            "text": "It builds here.",
+            "state": "read",
+            "sentAt": "2026-12-28T12:00:00.000Z"
+          }
+        }
+      ],
+      "count": 1,
+      "next": null
+    }
+  },
+  {
+    "name": "a message to an agent of another computer, delivered",
+    "wire": {
+      "messages": [
+        {
+          "went": "away",
+          "message": {
+            "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "on": "mac",
+            "to": "ada",
+            "text": "It builds here.",
+            "state": "delivered",
+            "sentAt": "2026-12-28T12:00:00.000Z"
+          }
+        }
+      ],
+      "count": 1,
+      "next": null
+    },
+    "parsed": {
+      "messages": [
+        {
+          "went": "away",
+          "message": {
+            "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "on": "mac",
+            "to": "ada",
+            "text": "It builds here.",
+            "state": "delivered",
+            "sentAt": "2026-12-28T12:00:00.000Z"
+          }
+        }
+      ],
+      "count": 1,
+      "next": null
+    }
+  },
+  {
+    "name": "a message to an agent of another computer, gone",
+    "wire": {
+      "messages": [
+        {
+          "went": "away",
+          "message": {
+            "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "on": "mac",
+            "to": "ada",
+            "text": "It builds here.",
+            "state": "gone",
+            "sentAt": "2026-12-28T12:00:00.000Z"
+          }
+        }
+      ],
+      "count": 1,
+      "next": null
+    },
+    "parsed": {
+      "messages": [
+        {
+          "went": "away",
+          "message": {
+            "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "on": "mac",
+            "to": "ada",
+            "text": "It builds here.",
+            "state": "gone",
+            "sentAt": "2026-12-28T12:00:00.000Z"
+          }
+        }
+      ],
+      "count": 1,
+      "next": null
+    }
+  },
+  {
+    "name": "a message to an agent of another computer, refused: bad_message",
+    "wire": {
+      "messages": [
+        {
+          "went": "away",
+          "message": {
+            "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "on": "mac",
+            "to": "ada",
+            "text": "It builds here.",
+            "state": "refused",
+            "refused": "bad_message",
+            "sentAt": "2026-12-28T12:00:00.000Z"
+          }
+        }
+      ],
+      "count": 1,
+      "next": null
+    },
+    "parsed": {
+      "messages": [
+        {
+          "went": "away",
+          "message": {
+            "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "on": "mac",
+            "to": "ada",
+            "text": "It builds here.",
+            "state": "refused",
+            "refused": "bad_message",
+            "sentAt": "2026-12-28T12:00:00.000Z"
+          }
+        }
+      ],
+      "count": 1,
+      "next": null
+    }
+  },
+  {
+    "name": "a message to an agent of another computer, refused: no_agent",
+    "wire": {
+      "messages": [
+        {
+          "went": "away",
+          "message": {
+            "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "on": "mac",
+            "to": "ada",
+            "text": "It builds here.",
+            "state": "refused",
+            "refused": "no_agent",
+            "sentAt": "2026-12-28T12:00:00.000Z"
+          }
+        }
+      ],
+      "count": 1,
+      "next": null
+    },
+    "parsed": {
+      "messages": [
+        {
+          "went": "away",
+          "message": {
+            "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "on": "mac",
+            "to": "ada",
+            "text": "It builds here.",
+            "state": "refused",
+            "refused": "no_agent",
+            "sentAt": "2026-12-28T12:00:00.000Z"
+          }
+        }
+      ],
+      "count": 1,
+      "next": null
+    }
+  },
+  {
+    "name": "a message to an agent of another computer, refused: agent_gone",
+    "wire": {
+      "messages": [
+        {
+          "went": "away",
+          "message": {
+            "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "on": "mac",
+            "to": "ada",
+            "text": "It builds here.",
+            "state": "refused",
+            "refused": "agent_gone",
+            "sentAt": "2026-12-28T12:00:00.000Z"
+          }
+        }
+      ],
+      "count": 1,
+      "next": null
+    },
+    "parsed": {
+      "messages": [
+        {
+          "went": "away",
+          "message": {
+            "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "on": "mac",
+            "to": "ada",
+            "text": "It builds here.",
+            "state": "refused",
+            "refused": "agent_gone",
+            "sentAt": "2026-12-28T12:00:00.000Z"
+          }
+        }
+      ],
+      "count": 1,
+      "next": null
+    }
+  },
+  {
+    "name": "a message to an agent of another computer, refused: no_mail",
+    "wire": {
+      "messages": [
+        {
+          "went": "away",
+          "message": {
+            "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "on": "mac",
+            "to": "ada",
+            "text": "It builds here.",
+            "state": "refused",
+            "refused": "no_mail",
+            "sentAt": "2026-12-28T12:00:00.000Z"
+          }
+        }
+      ],
+      "count": 1,
+      "next": null
+    },
+    "parsed": {
+      "messages": [
+        {
+          "went": "away",
+          "message": {
+            "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "on": "mac",
+            "to": "ada",
+            "text": "It builds here.",
+            "state": "refused",
+            "refused": "no_mail",
+            "sentAt": "2026-12-28T12:00:00.000Z"
+          }
+        }
+      ],
+      "count": 1,
+      "next": null
+    }
+  },
+  {
+    "name": "a message to an agent of another computer, refused: other",
+    "wire": {
+      "messages": [
+        {
+          "went": "away",
+          "message": {
+            "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "on": "mac",
+            "to": "ada",
+            "text": "It builds here.",
+            "state": "refused",
+            "refused": "other",
+            "sentAt": "2026-12-28T12:00:00.000Z"
+          }
+        }
+      ],
+      "count": 1,
+      "next": null
+    },
+    "parsed": {
+      "messages": [
+        {
+          "went": "away",
+          "message": {
+            "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "on": "mac",
+            "to": "ada",
+            "text": "It builds here.",
+            "state": "refused",
+            "refused": "other",
+            "sentAt": "2026-12-28T12:00:00.000Z"
+          }
+        }
+      ],
+      "count": 1,
+      "next": null
+    }
+  },
+  {
+    "name": "a message to an agent of another computer, refused: disconnected",
+    "wire": {
+      "messages": [
+        {
+          "went": "away",
+          "message": {
+            "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "on": "mac",
+            "to": "ada",
+            "text": "It builds here.",
+            "state": "refused",
+            "refused": "disconnected",
+            "sentAt": "2026-12-28T12:00:00.000Z"
+          }
+        }
+      ],
+      "count": 1,
+      "next": null
+    },
+    "parsed": {
+      "messages": [
+        {
+          "went": "away",
+          "message": {
+            "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "on": "mac",
+            "to": "ada",
+            "text": "It builds here.",
+            "state": "refused",
+            "refused": "disconnected",
+            "sentAt": "2026-12-28T12:00:00.000Z"
+          }
+        }
+      ],
+      "count": 1,
+      "next": null
+    }
+  },
+  {
+    "name": "a message to an agent of another computer, refused: removed",
+    "wire": {
+      "messages": [
+        {
+          "went": "away",
+          "message": {
+            "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "on": "mac",
+            "to": "ada",
+            "text": "It builds here.",
+            "state": "refused",
+            "refused": "removed",
+            "sentAt": "2026-12-28T12:00:00.000Z"
+          }
+        }
+      ],
+      "count": 1,
+      "next": null
+    },
+    "parsed": {
+      "messages": [
+        {
+          "went": "away",
+          "message": {
+            "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "on": "mac",
+            "to": "ada",
+            "text": "It builds here.",
+            "state": "refused",
+            "refused": "removed",
+            "sentAt": "2026-12-28T12:00:00.000Z"
+          }
+        }
+      ],
+      "count": 1,
+      "next": null
+    }
+  },
+  {
+    "name": "a message to an agent of another computer, refused: replaced",
+    "wire": {
+      "messages": [
+        {
+          "went": "away",
+          "message": {
+            "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "on": "mac",
+            "to": "ada",
+            "text": "It builds here.",
+            "state": "refused",
+            "refused": "replaced",
+            "sentAt": "2026-12-28T12:00:00.000Z"
+          }
+        }
+      ],
+      "count": 1,
+      "next": null
+    },
+    "parsed": {
+      "messages": [
+        {
+          "went": "away",
+          "message": {
+            "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "on": "mac",
+            "to": "ada",
+            "text": "It builds here.",
+            "state": "refused",
+            "refused": "replaced",
+            "sentAt": "2026-12-28T12:00:00.000Z"
+          }
+        }
+      ],
+      "count": 1,
+      "next": null
+    }
+  },
+  {
+    "name": "a message to an agent of another computer, waiting, with a field no version defines in each of its objects",
+    "wire": {
+      "messages": [
+        {
+          "went": "away",
+          "message": {
+            "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "on": "mac",
+            "to": "ada",
+            "text": "It builds here.",
+            "state": "waiting",
+            "sentAt": "2026-12-28T12:00:00.000Z",
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          },
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
+        }
+      ],
+      "count": 1,
+      "next": null,
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "messages": [
+        {
+          "went": "away",
+          "message": {
+            "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "on": "mac",
+            "to": "ada",
+            "text": "It builds here.",
+            "state": "waiting",
+            "sentAt": "2026-12-28T12:00:00.000Z"
+          }
+        }
+      ],
+      "count": 1,
+      "next": null
+    }
   }
 ]

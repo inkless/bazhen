@@ -287,7 +287,7 @@ impl Daemon {
             let page: AgentMessagesResponse = self.call("GET", &path, None::<&()>)?.json()?;
             found.extend(page.messages.into_iter().filter_map(|listed| match listed {
                 ListedMessage::Mailed(message) => Some(message),
-                ListedMessage::Observed(_) => None,
+                ListedMessage::Observed(_) | ListedMessage::Away(_) => None,
             }));
             let Some(next) = page.next else { break };
             query = format!("?before={next}");

@@ -326,9 +326,9 @@ impl Reads<'_> {
     }
 
     /// The newest `limit` messages `agent` sent or was sent before the event `before`, or of all of
-    /// them, whichever way each went, newest first, with how many there are and what `before` takes
-    /// for those after them. Mail nobody knows the sender of is neither listed nor counted, nor is a
-    /// message whose event the log no longer has.
+    /// them, whichever way and to whichever computer each went, newest first, with how many there are
+    /// and what `before` takes for those after them. Mail nobody knows the sender of is neither listed
+    /// nor counted, nor is a message whose event the log no longer has.
     ///
     /// # Errors
     ///
@@ -346,9 +346,13 @@ impl Reads<'_> {
             .mailed(agent, read, before.unwrap_or(i64::MAX))?
             .into_iter();
         let observed = self.observed(agent, read, before)?.into_iter();
+        let away = self
+            .away_by(agent, read, before.unwrap_or(i64::MAX))?
+            .into_iter();
         let mut listed: Vec<(i64, ListedMessage)> = mailed
             .map(|(event, message)| (event, ListedMessage::Mailed(message)))
             .chain(observed.map(|(event, row)| (event, ListedMessage::Observed(row))))
+            .chain(away.map(|(event, sent)| (event, ListedMessage::Away(sent))))
             .collect();
         listed.sort_unstable_by_key(|(event, _)| std::cmp::Reverse(*event));
         let shown = usize::try_from(limit).unwrap_or(usize::MAX);
@@ -364,7 +368,9 @@ impl Reads<'_> {
                        AND {KNOWN_SENDER})
                   + (SELECT count(*) FROM observed_messages o JOIN events e
                        ON e.id = o.created_event_id
-                     WHERE o.from_agent_id = ?1 OR o.to_agent_id = ?1)"
+                     WHERE o.from_agent_id = ?1 OR o.to_agent_id = ?1)
+                  + (SELECT count(*) FROM away_sent s JOIN events e ON e.id = s.created_event_id
+                     WHERE s.from_agent_id = ?1)"
             ),
             [agent],
             |row| row.get(0),
@@ -1647,6 +1653,7 @@ mod tests {
         let said = page.messages.into_iter().map(|listed| match listed {
             ListedMessage::Mailed(message) => message.text,
             ListedMessage::Observed(row) => row.summary,
+            ListedMessage::Away(sent) => sent.text,
         });
         (said.collect(), page.count, page.next)
     }

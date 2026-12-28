@@ -400,6 +400,45 @@ pub enum ListedMessage {
     Mailed(AgentMessage),
     /// Through its harness's own channel.
     Observed(ObservedRow),
+    /// To an agent of another computer. One from there came through the mailbox.
+    Away(AwayMessage),
+}
+
+/// A message an agent sent to one of another computer, as its screen shows it.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "AwayMessage", rename_all = "camelCase")]
+pub struct AwayMessage {
+    pub id: MessageId,
+    /// What that computer went by as the message was written.
+    pub on: ComputerName,
+    /// The agent's name there, or its id where it has none, or what the sender wrote until that
+    /// computer has said who it is.
+    #[cfg_attr(feature = "schema", schemars(with = "String"))]
+    pub to: AgentRef,
+    pub text: String,
+    pub state: AwayState,
+    /// Why it wasn't taken; absent where it was, or still may be.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(with = "AwayRefused"))]
+    pub refused: Option<AwayRefused>,
+    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Timestamp"))]
+    pub sent_at: String,
+}
+
+/// Its text is mail: it shows only how long it is.
+impl fmt::Debug for AwayMessage {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("AwayMessage")
+            .field("id", &self.id)
+            .field("on", &self.on)
+            .field("to", &self.to)
+            .field("text", &self.text.len())
+            .field("state", &self.state)
+            .field("refused", &self.refused)
+            .field("sent_at", &self.sent_at)
+            .finish()
+    }
 }
 
 /// `GET /v1/agents/{id}/messages`: a page of the messages to and from the agent, whichever way each
@@ -1202,6 +1241,7 @@ crate::object::objects!(
     MessageSender,
     AgentMessage,
     ListedMessage,
+    AwayMessage,
     AgentMessagesResponse,
     ObservedMessage,
     ObservedTextResponse,
@@ -1242,6 +1282,20 @@ mod tests {
         );
         let known: AttentionKind = serde_json::from_str(r#""stuck_starting""#).unwrap();
         assert_eq!(known, AttentionKind::StuckStarting);
+    }
+
+    #[test]
+    fn a_message_sent_to_another_computer_shows_how_long_its_text_is_but_never_the_text() {
+        let sent = AwayMessage {
+            id: MessageId::parse("msg_01900000000070008000000000000001").unwrap(),
+            on: ComputerName::parse("mac").unwrap(),
+            to: AgentRef::parse("bob").unwrap(),
+            text: "export TOKEN=s3cret".to_owned(),
+            state: AwayState::Waiting,
+            refused: None,
+            sent_at: "2026-12-28T10:00:00.000Z".to_owned(),
+        };
+        hides_the_secret(&sent, &["text: 19", "bob", "Waiting"]);
     }
 
     #[test]

@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { mounted } from "../needs-you/needs.fixture.ts";
 import { settle } from "../tasks/forms.fixture.ts";
 import { AgentMessages } from "./AgentMessages.tsx";
-import { EVERY_MESSAGE, MESSAGES, NOW, WHOLE, mailOf } from "./agent.fixture.ts";
+import { AWAY_MESSAGES, EVERY_MESSAGE, MESSAGES, NOW, WHOLE, mailOf } from "./agent.fixture.ts";
 import { clear, draw, press } from "./page.fixture.ts";
 
 const { mount, unmount } = mounted();
@@ -91,6 +91,23 @@ describe("AgentMessages", () => {
       "To agent @lark-rev10mSendMessageNot accepted",
       "To agent @lark-old (3f9a2c)1hNot delivered",
       "Note to itself2h",
+    ]);
+  });
+
+  it("says on which computer the other agent is and where a message to it stands, with no link", () => {
+    const { box } = draw(AgentMessages, { ...mailOf(AWAY_MESSAGES), now: NOW });
+    press("Agent messages");
+    const heads = [...box.querySelectorAll(".agent-message-head")].map((head) => head.textContent);
+    press("To agent @fix-logn on mac");
+    expect([heads, box.querySelector(".agent-note:last-child")?.textContent, linkTexts()]).toEqual([
+      [
+        "To agent @fix-login on mac12sWaits here",
+        "To agent @fix-login on mac1mArrived, not read yet",
+        "From agent @fix-login on mac5m",
+        "To agent @fix-logn on mac7mNot delivered",
+      ],
+      "No open agent there goes by that name.",
+      [],
     ]);
   });
 
