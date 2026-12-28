@@ -348,12 +348,20 @@ fn says_in_words_what_is_not_there_to_start_on() {
         matches!(&refused_gone, AgentError::NoSession(why) if why.contains("has no session ses_9")),
         "{refused_gone:?}"
     );
-    let away = LaunchError::Unavailable("sign in first: devbox login".to_owned());
-    let refused_away = refused(Err(away), new());
-    let AgentError::Unavailable(why) = &refused_away else {
-        panic!("not unavailable: {refused_away:?}");
+    let unavailable = |error: LaunchError| match refused(Err(error), new()) {
+        AgentError::Unavailable(why) => why,
+        other => panic!("not unavailable: {other:?}"),
     };
-    assert!(why.ends_with("sign in first: devbox login"), "{why}");
+    let said = "its command said: sign in first: devbox login";
+    assert_eq!(
+        unavailable(LaunchError::Unavailable(said.to_owned())),
+        "couldn't reach devbox. Its command said: sign in first: devbox login"
+    );
+    let nowhere = LaunchError::Refused("there is no folder /x there".to_owned());
+    assert_eq!(
+        unavailable(nowhere),
+        "reached devbox, but there is no folder /x there"
+    );
 }
 
 #[test]

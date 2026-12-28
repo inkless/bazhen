@@ -320,7 +320,7 @@ export const SessionsThere = () => (
 const AWAY = Object.assign(new Error("away"), {
   problem: {
     code: "unavailable",
-    message: "the launcher devbox found nothing to start on: sign in first",
+    message: "couldn't reach devbox. Its command said: sign in first: devbox-server login",
   },
 });
 

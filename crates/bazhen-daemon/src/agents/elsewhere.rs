@@ -126,6 +126,13 @@ pub(super) fn held_here(by: &AgentId, own: Option<PermissionMode>) -> AgentError
     ))
 }
 
+/// `words` with a capital first, to stand after a full stop.
+fn sentence(words: &str) -> String {
+    let mut rest = words.chars();
+    let first = rest.next().map(|c| c.to_ascii_uppercase());
+    first.into_iter().chain(rest).collect()
+}
+
 /// A model `offered` there, as a form lists it; none for one whose name a launch couldn't give.
 fn as_listed(offered: Offered) -> Option<HarnessModel> {
     let efforts = offered.efforts.iter();
@@ -185,14 +192,15 @@ impl Agents {
         let harness = self.harness_at(&server)?;
         let looked = harness.look(ask, self.deps.run.as_ref()).await;
         looked.map_err(|err| {
-            let (LaunchError::Refused(why)
-            | LaunchError::Unavailable(why)
-            | LaunchError::Unloading(why)) = err;
-            AgentError::Unavailable(format!(
-                "the launcher {} found nothing to start on: {}",
-                found.name,
-                failure_detail(&why)
-            ))
+            let name = &found.name;
+            AgentError::Unavailable(match err {
+                LaunchError::Refused(why) => {
+                    format!("reached {name}, but {}", failure_detail(&why))
+                }
+                LaunchError::Unavailable(why) | LaunchError::Unloading(why) => {
+                    format!("couldn't reach {name}. {}", sentence(&failure_detail(&why)))
+                }
+            })
         })
     }
 

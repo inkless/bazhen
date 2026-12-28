@@ -291,12 +291,15 @@ describe("RemoteFields", () => {
   });
 
   it("says why the computer can't be asked, and asks again with the launcher read again", async () => {
-    const answers = [() => refusal("unavailable", "sign in first"), () => THERE];
+    const answers = [
+      () => refusal("unavailable", "couldn't reach devbox. Its command said: no"),
+      () => THERE,
+    ];
     const { readLaunchers } = await pick({ there: answering(() => answers.shift()?.()) });
     const [said, times] = [alerts(), readLaunchers()];
     await press("Try again");
     expect([said, alerts(), readLaunchers() - times, labelled("Repository")]).toEqual([
-      ["Couldn't look on devbox: sign in first"],
+      ["Couldn't reach devbox. Its command said: no"],
       [],
       1,
       expect.objectContaining({ value: "/work/app" }),

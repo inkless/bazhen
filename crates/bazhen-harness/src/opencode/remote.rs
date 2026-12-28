@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use bazhen_opencode::{Ask, Join, Looked, Model};
+use bazhen_opencode::{Ask, Join, Looked, Model, REACHED};
 use bazhen_protocol::agents::{ExternalRefKind, HarnessId, RemoteWork};
 
 use super::{NO_MODEL, Opencode, UNNAMED};
@@ -81,7 +81,8 @@ pub(super) fn model(name: &str) -> Result<Model, LaunchError> {
 }
 
 /// What `ask` finds, asked through `cli`, the `bazhen` that is the starter. What fails is said in
-/// the starter's own last line, which holds the words of the launcher's command.
+/// the starter's own last line, which holds the words of the launcher's command. It is a refusal
+/// where the server was reached.
 pub(super) async fn look(run: &dyn RunPort, cli: String, ask: &Ask) -> Result<Looked, LaunchError> {
     let away = |why: &str| LaunchError::Unavailable(why.to_owned());
     let ask = serde_json::to_string(ask).map_err(|err| away(&err.to_string()))?;
@@ -90,12 +91,15 @@ pub(super) async fn look(run: &dyn RunPort, cli: String, ask: &Ask) -> Result<Lo
     let ran = run
         .run_fed(&argv, "", LOOKED_MAX, LOOKED_WITHIN)
         .await
-        .map_err(|err| away(&err.message))?;
+        .map_err(|err| away(&format!("asking there failed: {}", err.message)))?;
     let last = ran.stderr.lines().rev().map(str::trim);
     let last = last.into_iter().find(|line| !line.is_empty());
     match (ran.code, last) {
         (Some(0), _) => serde_json::from_str(&ran.stdout)
             .map_err(|err| away(&format!("what it found can't be read: {err}"))),
+        (Some(code), Some(why)) if code == i32::from(REACHED) => {
+            Err(LaunchError::Refused(why.to_owned()))
+        }
         (Some(_), Some(why)) => Err(away(why)),
         (Some(code), None) => Err(away(&format!("it exited with {code}"))),
         (None, _) => Err(away("a signal ended it")),

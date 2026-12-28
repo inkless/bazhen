@@ -68,14 +68,15 @@ interface AskedProps {
   readonly asking: Asking<unknown>;
   /** What is said while it is asked. */
   readonly doing: string;
-  /** What is said before why it failed. */
-  readonly failed: string;
   readonly isDisabled: boolean;
   readonly onAskAgain: () => void;
 }
 
+/** The daemon's `words`, which stand alone here. */
+const sentence = (words: string) => words.slice(0, 1).toUpperCase() + words.slice(1);
+
 /** How an ask of the other computer goes, and a way to ask again. */
-function AskedOf({ asking, doing, failed, isDisabled, onAskAgain }: AskedProps) {
+function AskedOf({ asking, doing, isDisabled, onAskAgain }: AskedProps) {
   const { read, askAgain } = asking;
   const id = useId();
   return (
@@ -83,10 +84,7 @@ function AskedOf({ asking, doing, failed, isDisabled, onAskAgain }: AskedProps) 
       <p className="start-agent-hint" role="status">
         {read.status === "reading" ? doing : null}
       </p>
-      <Problem
-        id={id}
-        why={read.status === "failed" ? `${failed}: ${failureOf(read.error)}` : null}
-      />
+      <Problem id={id} why={read.status === "failed" ? sentence(failureOf(read.error)) : null} />
       {read.status === "failed" && (
         <Button
           size="sm"
@@ -131,8 +129,8 @@ function NewSession({ startWith, choice, isDisabled, onAskAgain }: RemoteFieldsP
       </label>
       <Problem id={id} why={isWrong ? "Give the whole path there, from / on." : null} />
       {others.length > 0 && (
-        <div role="group" aria-label={`Repositories on ${name}`} className="start-agent-recent">
-          <span aria-hidden="true">There</span>
+        <div role="group" aria-label={`Also on ${name}`} className="start-agent-recent">
+          <span aria-hidden="true">Also there</span>
           {others.map((one) => (
             <Button
               key={one}
@@ -148,7 +146,6 @@ function NewSession({ startWith, choice, isDisabled, onAskAgain }: RemoteFieldsP
       <AskedOf
         asking={choice.listing}
         doing={`Looking on ${name}…`}
-        failed={`Couldn't look on ${name}`}
         isDisabled={isDisabled}
         onAskAgain={onAskAgain}
       />
@@ -229,7 +226,6 @@ function ModelThere({ startWith, choice, isDisabled, onAskAgain }: ModelTherePro
       <AskedOf
         asking={models}
         doing={`Asking ${startWith.name} for its models…`}
-        failed="Couldn't read its models"
         isDisabled={isDisabled}
         onAskAgain={onAskAgain}
       />
@@ -291,7 +287,6 @@ function ExistingSession(props: RemoteFieldsProps) {
       <AskedOf
         asking={listing}
         doing={`Looking on ${name}…`}
-        failed={`Couldn't look on ${name}`}
         isDisabled={isDisabled}
         onAskAgain={onAskAgain}
       />

@@ -4,7 +4,7 @@
 
 use std::process::ExitStatus;
 
-use bazhen_opencode::{Ask, Join, Plan};
+use bazhen_opencode::{Ask, Join, Plan, REACHED, why_not};
 
 use crate::Exit;
 use crate::args::Parsed;
@@ -88,23 +88,30 @@ fn join(p: &Parsed, out: &mut Out) -> Exit {
     }
 }
 
-/// Prints what is on a server elsewhere. Why it can't be told is the last line on stderr.
+/// Prints what is on a server elsewhere. Why it can't be told is the last line on stderr, and the
+/// exit tells whether the server was reached.
 fn look(p: &Parsed, out: &mut Out) -> Exit {
     let Some(Ok(ask)) = p.word(2).map(serde_json::from_str::<Ask>) else {
         out.err(&format!("look needs what to ask\n{OPENCODE_USAGE}"));
         return Exit::Usage;
     };
     let looked = bazhen_opencode::look(&ask, &mut |line| out.err(line))
-        .map_err(|error| error.to_string())
-        .and_then(|looked| serde_json::to_string(&looked).map_err(|error| error.to_string()));
+        .map_err(|error| why_not(&error))
+        .and_then(|looked| {
+            serde_json::to_string(&looked).map_err(|error| (error.to_string(), false))
+        });
     match looked {
         Ok(looked) => {
             out.line(&looked);
             Exit::Done
         }
-        Err(why) => {
+        Err((why, reached)) => {
             out.err(&why);
-            Exit::Failed
+            if reached {
+                Exit::Code(REACHED)
+            } else {
+                Exit::Failed
+            }
         }
     }
 }

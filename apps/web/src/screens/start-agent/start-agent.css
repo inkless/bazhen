@@ -322,6 +322,7 @@
 }
 
 .start-agent-problem {
+  overflow-wrap: anywhere;
   color: var(--color-tone-danger-fg);
   font: var(--typography-caption);
   letter-spacing: var(--typography-caption-letter-spacing);
