@@ -17,7 +17,7 @@ use crate::ids::{AgentId, HostId, MessageId};
 use crate::mail::MailboxState;
 use crate::names::{AgentName, AgentRef, ComputerName};
 use crate::remote::RemoteRefusal;
-use crate::text::showable;
+use crate::text::title_safe;
 
 /// The version of the lines this build writes, and the only one it reads.
 pub const MAIL_LINE_VERSION: u32 = 1;
@@ -256,7 +256,7 @@ pub fn computer_name(said: &str) -> Option<ComputerName> {
 
 /// Whether `text` is one a person can be shown whole: not blank, not long, nothing hidden in it.
 fn said(text: &str) -> bool {
-    !text.trim().is_empty() && text.chars().count() <= SAID_MAX_CHARS && showable(text)
+    !text.trim().is_empty() && text.chars().count() <= SAID_MAX_CHARS && title_safe(text)
 }
 
 /// All but a message's own rules, which [`AwayMessage::held`] holds it to.
@@ -266,7 +266,9 @@ impl EdgeCheck for MailLine {
         if let Some(greeting) = &self.greeting {
             let named = greeting.name.as_deref().is_none_or(said);
             if !(named && said(&greeting.host) && said(&greeting.version)) {
-                return refuse("a greeting's name, host and version are each 1 to 255 characters");
+                return refuse(
+                    "a greeting's name, host and version are each 1 to 255 characters that all show",
+                );
             }
         }
         if self
@@ -578,6 +580,23 @@ mod tests {
             for line in [&written, &escaped] {
                 let read = MailLine::read(line.as_bytes()).map(|line| line.message);
                 assert_eq!(read, Ok(Some(longest.clone())), "{c:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn takes_a_greeting_only_where_all_it_says_of_its_computer_shows() {
+        let reads = |field: &str, said: &str| {
+            let mut line = json!({ "v": 1, "greeting": {
+                "daemonId": HOST, "name": "Mac", "host": "mac.local", "version": "1"
+            } });
+            line["greeting"][field] = json!(said);
+            MailLine::read(line.to_string().as_bytes()).is_ok()
+        };
+        for field in ["name", "host", "version"] {
+            assert!(reads(field, "Büro 办公室"), "{field}");
+            for hidden in ['\u{200f}', '\u{2028}', '\u{e0041}', '\u{1b}'] {
+                assert!(!reads(field, &format!("a{hidden}b")), "{field} {hidden:?}");
             }
         }
     }
