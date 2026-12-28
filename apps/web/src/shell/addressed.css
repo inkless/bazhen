@@ -3,3 +3,9 @@
   color: var(--color-link);
   overflow-wrap: anywhere;
 }
+
+/* A short name goes to the next line whole, and breaks only where it is longer than a line. */
+.addressed-short {
+  display: inline-block;
+  max-width: 100%;
+}
