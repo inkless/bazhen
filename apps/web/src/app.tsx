@@ -17,6 +17,7 @@ import { AgentText } from "./screens/presets/AgentText.tsx";
 import { PresetsScreen } from "./screens/presets/PresetsScreen.tsx";
 import { SettingsScreen } from "./screens/settings/SettingsScreen.tsx";
 import { RailShells } from "./screens/shells/RailShells.tsx";
+import { ShellKeys } from "./screens/shells/ShellKeys.tsx";
 import { ShellPage } from "./screens/shells/ShellPage.tsx";
 import { ShellPageDetails } from "./screens/shells/ShellPageDetails.tsx";
 import { StartAgent } from "./screens/start-agent/StartAgent.tsx";
@@ -138,6 +139,7 @@ function PairedPage({ device }: { device: DeviceStore }) {
             startAgent={StartAgent}
             newProject={NewProject}
             settingsProblems={problems}
+            screenKeys={<ShellKeys />}
             rail={
               <>
                 <RailFleet />

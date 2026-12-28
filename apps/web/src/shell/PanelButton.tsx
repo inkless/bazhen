@@ -21,7 +21,7 @@ export interface PanelButtonProps {
 }
 
 /** The hint of a button that `does` what `action`'s key does: its tooltip, and the key for a reader. */
-function useKeyHint(does: string, action: AppAction) {
+export function useKeyHint(does: string, action: AppAction) {
   const id = useId();
   const { kbd } = useHintFor()(action);
   const isKey = kbd !== undefined && canonical(kbd, "app") !== null;

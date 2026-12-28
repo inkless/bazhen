@@ -258,7 +258,7 @@ describe("shortcutGroups", () => {
     [
       "ctrl+shift+}",
       false,
-      ["The app takes it first, for Next shell, while an agent has another shell to show."],
+      ["The app takes it first, for Next shell, while there is another shell to step to."],
     ],
     ["ctrl+shift+k", true, []],
     ["meta+k", true, ["The app takes it first, for Go to."]],

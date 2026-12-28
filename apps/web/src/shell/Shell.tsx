@@ -114,6 +114,8 @@ export interface ShellProps {
   readonly screens: Screens;
   /** The lists the rail holds, handed in as the screens are. */
   readonly rail?: ReactNode;
+  /** What binds the screens' keys that work on every page, handed in the same way; it draws nothing. */
+  readonly screenKeys?: ReactNode;
   /** The dialog that starts an agent, handed in as the screens are; without it nothing opens one. */
   readonly startAgent?: ComponentType<Starting> | undefined;
   /** The form that makes a project, handed in the same way; without it nothing opens one. */
@@ -301,6 +303,7 @@ function tabOf(route: Route | undefined): Tab {
 export function Shell({
   screens,
   rail,
+  screenKeys,
   startAgent,
   newProject,
   reload = reloadPage,
@@ -314,6 +317,7 @@ export function Shell({
         <AppKeysProvider served={served}>
           <ProjectsProvider>
             <AgentKeys />
+            {screenKeys}
             <Frame
               screens={screens}
               rail={rail}
