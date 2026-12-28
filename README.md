@@ -762,6 +762,9 @@ lives in `$XDG_RUNTIME_DIR/bazhen` on Linux and `$TMPDIR/bazhen` on macOS, mode 
 plan and notes: `projects/<name>/tasks/<ID>/`, as `tasks/LK-214/`, or `tasks/<ID>/` in the notebook
 for a task in no project, whose folder moves to a project's once an agent of that project takes the
 task. `bazhen tasks show <task>` prints its path.
+Folders that tools fill, `node_modules`, `__pycache__`, `venv` and `target`, are left out wherever the
+notebook's files are listed or searched, as are names that start with a dot. A link to a file in one
+of the four still opens it.
 `GET /v1/search?find=<words>`, for you and no agent, finds the tasks and folders that have every word in
 their name or in one of their files. It looks inside notes (`.md`), web pages and `.txt` files, and knows
 every other file by its name alone. It keeps no index: each search reads the files, for 3 seconds at
@@ -823,8 +826,8 @@ when = "changed"
 ```
 
 - `files` is a pattern in the notebook. Its last part is a file's name; before it, `*` stands for any
-  part of a folder's name and `**` for any folders. Links, and folders whose name starts with a dot,
-  aren't looked in
+  part of a folder's name and `**` for any folders. Links, folders whose name starts with a dot, and
+  `node_modules`, `__pycache__`, `venv` and `target` aren't looked in
 - `to` is a folder beside the file and a name with `{date}`, the day by this computer's clock. No two
   rules share one
 - `when` is `changed`, which adds each version to its day's file under its time, or `daily`, which

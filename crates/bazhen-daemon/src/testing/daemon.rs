@@ -25,7 +25,7 @@ use crate::budget::{Budget, Machine, roomy};
 use crate::callers::Caller;
 use crate::in_force::{InForce, Live};
 use crate::keep::{Rule, When};
-use crate::layer::{ActingCore, Launcher, RouteCore, WorkCore};
+use crate::layer::{ActingCore, Folders, Launcher, RouteCore, WorkCore};
 use crate::mail::{PushTo, Queued};
 use crate::routes::path_id::PathId;
 use crate::routes::{Shared, Stop};
@@ -87,6 +87,13 @@ pub struct Daemon {
     handed: Mutex<UnboundedReceiver<Queued>>,
     dir: TempDir,
     thread: Option<Thread>,
+}
+
+/// The folders `layers` give agents in the notebook of a daemon in `dir`, its rules `live`'s.
+fn folders(layers: &[crate::layer::Layer], dir: &TempDir, live: &Live) -> Result<Folders, Failed> {
+    let [notebook, config] = ["notebook", "config"].map(|name| dir.path().join(name));
+    let folders = crate::layer::folders(layers, &notebook, &config, true).map_err(Failed::from)?;
+    Ok(folders.kept_by(Arc::new(live.clone().keeping())))
 }
 
 impl std::fmt::Debug for Daemon {
@@ -175,9 +182,7 @@ impl Daemon {
             socket: "/run/b.sock".to_owned(),
             tracker: tracker.clone(),
             told: told.clone(),
-            folders: crate::layer::folders(layers, &dir.path().join("notebook"), true)
-                .map_err(Failed::from)?
-                .kept_by(Arc::new(live.clone().keeping())),
+            folders: folders(layers, &dir, &live)?,
             places,
             harnesses: Arc::new(stub.served_as(harness)),
             run: Arc::new(crate::commands::Commands::new(crate::env::Env::default())),

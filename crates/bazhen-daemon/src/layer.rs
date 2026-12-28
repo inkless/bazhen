@@ -29,7 +29,7 @@ use bazhen_protocol::agents::LaunchAgentRequest;
 use bazhen_protocol::agents::StateSnapshot;
 pub use bazhen_protocol::agents::{HarnessId, LaunchAgentResponse, PermissionMode};
 use bazhen_protocol::edge::{LAYER_KEY_PREFIX, is_key_length};
-use bazhen_protocol::folders::FolderFiles;
+use bazhen_protocol::folders::{FolderFile, FolderFiles};
 pub use bazhen_protocol::ids::{AgentId, AttentionId};
 pub use bazhen_protocol::mail::{AttentionAction, SendMessageResponse};
 pub use bazhen_protocol::names::{
@@ -64,6 +64,7 @@ pub use crate::callers::Caller;
 pub use crate::devices::whole;
 use crate::keep::{Rule, copied_from};
 use crate::listing;
+use crate::listing::By;
 pub use crate::listing::{Everything, Most, Reach};
 pub use crate::mail::{CLOSED_CALLER, GONE, MAIL_LIMIT, length};
 use crate::mail::{Queued, Sending};
@@ -131,6 +132,11 @@ pub struct Layer {
     /// The project an agent starts in, which the core records as a plain label. At most one layer
     /// gives it, or the daemon refuses to start; with none, it is the one the start names, or none.
     pub project: Option<PlaceOf>,
+    /// Given the config folder, which folders under the one whose files the daemon serves are left
+    /// out of every list of its files, and have no old versions kept. A file in one is still served
+    /// at its own address. At most one layer gives it, or the daemon refuses to start; with none,
+    /// only those with a hidden name are.
+    pub skips: Option<fn(&Path) -> Skips>,
     /// Run in the write that records an agent closed, whoever closed it, its writes the system's;
     /// answers the ids of the events it appended, which join the close's. Where it fails, what it
     /// wrote is undone and said in the daemon's log, and the close goes ahead.
@@ -212,6 +218,7 @@ impl Layer {
             reminds: None,
             folder: None,
             project: None,
+            skips: None,
             on_close: None,
             finished: None,
             on_attention: None,
@@ -508,6 +515,34 @@ impl Places {
     }
 }
 
+/// Which folders are left out ([`Layer::skips`]), each told by its path below the folder served.
+#[derive(Clone)]
+pub struct Skips(Arc<dyn Fn(&Path) -> bool + Send + Sync>);
+
+impl Skips {
+    /// Those that `skips` says so of. It is asked of each folder a list comes by.
+    pub fn new(skips: impl Fn(&Path) -> bool + Send + Sync + 'static) -> Self {
+        Self(Arc::new(skips))
+    }
+
+    pub(crate) fn has(&self, folder: &Path) -> bool {
+        (self.0)(folder)
+    }
+}
+
+/// None.
+impl Default for Skips {
+    fn default() -> Self {
+        Self::new(|_| false)
+    }
+}
+
+impl fmt::Debug for Skips {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Skips").finish_non_exhaustive()
+    }
+}
+
 /// The folder each agent may use beyond the one it is launched in, as the layer that gives one
 /// names it.
 #[derive(Debug, Clone, Default)]
@@ -520,6 +555,25 @@ struct FoldersOf {
     served: PathBuf,
     /// Answers the rules old versions are kept by, asked at each list.
     rules: KeptBy,
+    skips: Skips,
+}
+
+/// The folder served, as it is at one look.
+struct ServedNow<'a> {
+    /// Its canonical path.
+    root: PathBuf,
+    /// What old versions are kept by.
+    rules: Arc<[Rule]>,
+    skips: &'a Skips,
+}
+
+impl ServedNow<'_> {
+    fn by(&self) -> By<'_> {
+        By {
+            rules: &self.rules,
+            skips: self.skips,
+        }
+    }
 }
 
 impl fmt::Debug for FoldersOf {
@@ -637,10 +691,22 @@ impl Folders {
         reach: Reach,
         first: &[&str],
     ) -> std::io::Result<FolderFiles> {
-        let Some((served, rules)) = self.served()? else {
+        let Some(now) = self.served()? else {
             return Ok(FolderFiles::default());
         };
-        listing::list(&served, at, reach, first, &rules)
+        listing::list(&now.root, at, reach, first, now.by())
+    }
+
+    /// The plain file at `path` as [`Folders::files_at`] lists it in the folder at `at`, which it is
+    /// below, also where that list leaves it out; none where no such file is there, or only through a
+    /// link. It reads the disk, so never call it on the async threads.
+    ///
+    /// # Errors
+    ///
+    /// The disk's own error.
+    pub fn file_at(&self, at: &Path, path: &Path) -> std::io::Result<Option<FolderFile>> {
+        let now = self.served()?;
+        Ok(now.and_then(|now| listing::one(&now.root, at, path, now.by())))
     }
 
     /// Every folder below the one served that holds a file, as [`Folders::files_at`] lists each:
@@ -672,11 +738,12 @@ impl Folders {
         first: &[&str],
         goes_on: impl Fn() -> bool,
     ) -> std::io::Result<Everything> {
-        let Some((served, rules)) = self.served()? else {
+        let Some(now) = self.served()? else {
             return Ok(Everything::default());
         };
+        let (root, by) = (&now.root, now.by());
         let now = std::time::SystemTime::now();
-        listing::everything(most, &served, whole, first, &rules, now, goes_on)
+        listing::everything(most, root, whole, first, by, now, goes_on)
     }
 
     /// What reads the files of the folder served; none where it isn't there, or no layer gives agents
@@ -686,18 +753,33 @@ impl Folders {
     ///
     /// The disk's own error.
     pub fn reader(&self) -> std::io::Result<Option<FileReader>> {
-        Ok(self.served()?.map(|(served, _)| FileReader::of(served)))
+        Ok(self.served()?.map(|now| FileReader::of(now.root)))
     }
 
-    /// The folder served, by its canonical path, and the rules old versions are kept by; none where
-    /// it isn't there, or no layer gives agents a folder in it.
-    fn served(&self) -> std::io::Result<Option<(PathBuf, Arc<[Rule]>)>> {
-        let Some(FoldersOf { served, rules, .. }) = &self.0 else {
+    /// Which folders under the one served are left out.
+    pub(crate) fn skips(&self) -> Skips {
+        let given = self.0.as_ref();
+        given.map_or_else(Skips::default, |given| given.skips.clone())
+    }
+
+    /// The folder served; none where it isn't there, or no layer gives agents a folder in it.
+    fn served(&self) -> std::io::Result<Option<ServedNow<'_>>> {
+        let Some(FoldersOf {
+            served,
+            rules,
+            skips,
+            ..
+        }) = &self.0
+        else {
             return Ok(None);
         };
         match served.canonicalize() {
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
-            served => Ok(Some((served?, rules()))),
+            served => Ok(Some(ServedNow {
+                root: served?,
+                rules: rules(),
+                skips,
+            })),
         }
     }
 
@@ -2480,19 +2562,28 @@ pub(crate) fn reminds(layers: &[Layer], config: &Path) -> Result<Option<Reminds>
 }
 
 /// The folders agents may use beyond their own, from `served`, the folder whose files the daemon
-/// serves, for the one of `layers` that names them, if one does. None on a system that isn't
+/// serves, for the one of `layers` that names them, if one does, with those left out that one of them
+/// says so of by what is in the folder `config`. None on a system that isn't
 /// `linkless`, which can't make one without following a link an agent put there
 /// ([`bazhen_fs_trust::beneath_supported`]): its agents do their work without.
 ///
 /// # Errors
 ///
-/// A line naming the first two layers that both give it.
-pub(crate) fn folders(layers: &[Layer], served: &Path, linkless: bool) -> Result<Folders, String> {
+/// A line naming the first two layers that both give it, or what is left out.
+pub(crate) fn folders(
+    layers: &[Layer],
+    served: &Path,
+    config: &Path,
+    linkless: bool,
+) -> Result<Folders, String> {
     let of = given_by_one(layers, "an agent's folder", |layer| layer.folder)?;
+    let skips = given_by_one(layers, "which folders are left out", |layer| layer.skips)?;
+    let skips = skips.map_or_else(Skips::default, |skips| skips(config));
     Ok(Folders(of.filter(|_| linkless).map(|of| FoldersOf {
         of,
         served: served.to_owned(),
         rules: Arc::new(|| Arc::new([])),
+        skips,
     })))
 }
 
@@ -3317,7 +3408,7 @@ mod tests {
             folder: Some(|served, project| served.join(project)),
             ..Layer::named("work")
         };
-        let folders = folders(&[layer], served.path(), true).unwrap();
+        let folders = folders(&[layer], served.path(), Path::new("/none"), true).unwrap();
         let given = ["Larkspur", "larkspur"].map(|project| folders.of(project).is_some());
         let one_on_this_disk = served.path().join("LARKSPUR").exists();
         assert_eq!(given, [true, !one_on_this_disk]);
@@ -3331,7 +3422,7 @@ mod tests {
             ..Layer::named("work")
         };
         let made = [true, false].map(|linkless| {
-            let folders = folders(&[layer()], served.path(), linkless).unwrap();
+            let folders = folders(&[layer()], served.path(), Path::new("/none"), linkless).unwrap();
             folders.make("p", Path::new("t")).unwrap().is_some()
         });
         assert_eq!(made, [true, false]);
@@ -3344,7 +3435,7 @@ mod tests {
             folder: Some(|served, project| served.join(project)),
             ..Layer::named("work")
         };
-        let folders = folders(&[layer], served.path(), true).unwrap();
+        let folders = folders(&[layer], served.path(), Path::new("/none"), true).unwrap();
         for beside in ["old", "mine"] {
             let folder = folders.make("p", Path::new(beside)).unwrap().unwrap();
             std::fs::write(Path::new(&folder).join("2026-12-24.md"), "x").unwrap();
@@ -3369,7 +3460,7 @@ mod tests {
             folder: Some(|served, project| served.join(project)),
             ..Layer::named("work")
         };
-        let folders = folders(&[layer], Path::new("/"), true).unwrap();
+        let folders = folders(&[layer], Path::new("/"), Path::new("/none"), true).unwrap();
         let refused = folders.make("dev", Path::new("t")).unwrap_err();
         assert_eq!(refused.to_string(), "a part of /dev/t is on another disk");
     }
@@ -3422,7 +3513,13 @@ mod tests {
             }
         }
         assert_eq!(
-            folders(&[layer("a"), layer("b")], Path::new("/served"), true).map(drop),
+            folders(
+                &[layer("a"), layer("b")],
+                Path::new("/served"),
+                Path::new("/none"),
+                true
+            )
+            .map(drop),
             Err("layers a and b both give an agent's folder, which one layer gives".to_owned())
         );
     }

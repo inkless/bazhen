@@ -3790,7 +3790,7 @@ pub(crate) mod tests {
         };
         setup_with(Setup {
             harnesses: stub.served_as(HarnessId::ClaudeCode),
-            folders: crate::layer::folders(&[layer], served, true).unwrap(),
+            folders: crate::layer::folders(&[layer], served, Path::new("/none"), true).unwrap(),
             told: crate::layer::Told::new(|_| "Your folder: {{folder}}".to_owned()),
             ..Setup::default()
         })

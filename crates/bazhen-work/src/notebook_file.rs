@@ -52,7 +52,7 @@ pub struct NotebookFolder {
     /// The task it is the folder of; null for any other folder, or a task that isn't there.
     #[cfg_attr(feature = "schema", schemars(schema_with = "task_schema"))]
     pub task: Option<FolderTask>,
-    /// As [`FolderFiles::files`].
+    /// As [`FolderFiles::files`], and the file asked for, where that list leaves it out.
     #[cfg_attr(feature = "schema", schemars(schema_with = "files_schema"))]
     pub files: Vec<FolderFile>,
     /// As [`FolderFiles::more`].
@@ -207,14 +207,20 @@ fn found(
     let Some((path, address)) = paths.into_iter().find_map(at) else {
         return Ok(None);
     };
-    let original = folders.copied_from(&path).unwrap_or(path);
-    let dir = folder_of(now, &original).to_owned();
+    let original = folders.copied_from(&path);
+    let original = original.as_ref().unwrap_or(&path);
+    let dir = folder_of(now, original).to_owned();
     let reach = if whole(now, &dir) {
         Reach::Whole
     } else {
         Reach::Own
     };
-    let files = folders.files_at(&dir, reach, &TOLD)?;
+    let mut files = folders.files_at(&dir, reach, &TOLD)?;
+    // One the list leaves out, or has no room for, is shown all the same: it was asked for.
+    if !files.files.iter().any(|file| file.address == address) {
+        files.files.extend(folders.file_at(&dir, &path)?);
+        files.more = true;
+    }
     Ok(Some(Found {
         address,
         dir,
