@@ -2,9 +2,10 @@
 //! never sees Claude Code's formats.
 
 use super::APPROVAL_WAIT_MS;
+use crate::asked::Questions;
 use crate::detail::ToolInput;
 use crate::js::Js;
-use crate::text::{count, iso_of_unix_seconds, question, utf16_len, whole};
+use crate::text::{count, iso_of_unix_seconds, utf16_len, whole};
 use crate::title::{self, Title};
 use crate::{
     Gate, HarnessActivity, Held, Ingested, Keyed, LimitStop, Observed, Origin, Reply, SentMessage,
@@ -42,9 +43,9 @@ pub(super) enum Hook {
         detail: Option<ApprovalDetail>,
         input: Option<ToolInput>,
     },
-    /// The agent asks the human a question, which only the TUI can take an answer to.
+    /// The agent asks the human a question, or several.
     Question {
-        summary: String,
+        asked: Questions,
         tool: ToolKey,
     },
     PromptStarted {
@@ -114,9 +115,9 @@ impl std::fmt::Debug for Hook {
                 .field("detail", detail)
                 .field("input", input)
                 .finish(),
-            Self::Question { summary, tool } => f
+            Self::Question { asked, tool } => f
                 .debug_struct("Question")
-                .field("summary", &summary.len())
+                .field("asked", asked)
                 .field("tool", tool)
                 .finish(),
             Self::PromptStarted { prompt, prompt_id } => f
@@ -275,6 +276,14 @@ fn turn_end(ended: Observed, left: Option<Left>) -> impl Iterator<Item = (Gate, 
         .chain(left)
 }
 
+/// The hook that asks the human about `tool`, held for the inbox's answer.
+fn held(tool: ToolKey) -> Reply {
+    Reply::Hold(Held::Approval {
+        key: tool,
+        wait_ms: Some(APPROVAL_WAIT_MS),
+    })
+}
+
 fn facts_of(hook: Hook, offered: &[String]) -> Said {
     let (none, in_session, owner) = (Gate::None, Gate::InSession, Gate::Owner);
     let mut facts: Vec<(Gate, Observed)> = Vec::new();
@@ -304,18 +313,17 @@ fn facts_of(hook: Hook, offered: &[String]) -> Said {
                 Observed::ApprovalAsked {
                     key: tool.clone(),
                     summary,
-                    question: false,
                     detail,
                     input,
                 },
             ));
-            reply = Reply::Hold(Held::Approval {
-                key: tool,
-                wait_ms: Some(APPROVAL_WAIT_MS),
-            });
+            reply = held(tool);
         }
-        Hook::Question { summary, tool } => {
-            facts.push((none, Observed::QuestionAsked { key: tool, summary }));
+        Hook::Question { asked, tool } => {
+            if asked.here {
+                reply = held(tool.clone());
+            }
+            facts.push((none, asked.fact(tool)));
         }
         Hook::PromptStarted { prompt, prompt_id } => {
             let carries = offered
@@ -419,10 +427,9 @@ pub(super) fn read_hook(event: &str, payload: &Js) -> Hook {
             }
             _ => Hook::Ignored,
         },
-        // A question wants the human's choice, which allow or deny can't give: the TUI asks it.
         "PermissionRequest" if str_field(payload, "tool_name") == Some("AskUserQuestion") => {
             Hook::Question {
-                summary: question_summary(payload),
+                asked: super::asks::questions(payload),
                 tool: tool_key(payload),
             }
         }
@@ -602,25 +609,6 @@ fn tool_key(payload: &Js) -> ToolKey {
         key,
         caller: (caller != "main").then(|| caller.to_owned()),
         prompt_id,
-    }
-}
-
-/// The questions an `AskUserQuestion` asks, as one line.
-fn question_summary(payload: &Js) -> String {
-    let asked: Vec<&str> = match payload
-        .field("tool_input")
-        .and_then(|i| i.field("questions"))
-    {
-        Some(Js::Array(questions)) => questions
-            .iter()
-            .filter_map(|q| q.field("question").and_then(Js::as_str))
-            .collect(),
-        _ => Vec::new(),
-    };
-    if asked.is_empty() {
-        "The agent asks you a question".to_owned()
-    } else {
-        question(&asked.join(" / "))
     }
 }
 
@@ -870,7 +858,7 @@ mod tests {
         };
         hides_the_secret(&permission, &["summary: 19", "Permission", "text: 19"]);
         let question = Hook::Question {
-            summary: "export TOKEN=s3cret".to_owned(),
+            asked: crate::asked::questions(&["export TOKEN=s3cret"], None, false),
             tool,
         };
         hides_the_secret(&question, &["summary: 19", "Question"]);

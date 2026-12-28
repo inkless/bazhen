@@ -857,9 +857,37 @@ fn reads_the_humans_words_for_a_question_open_as_the_daemon_ended() {
     let ran = run();
     let (actions, summary, status, read, closed) = shown(&daemon, ran).unwrap();
     assert_eq!((actions, status), (vec![AttentionAction::Reply], 200));
-    assert_eq!(summary, "Which way? (Yes, No)");
+    assert_eq!(summary, "Which way?");
     assert!(read.contains("Which way?"), "{read}");
     assert_eq!(closed, Some(AttentionCloseReason::Replied));
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn answers_a_question_with_what_was_picked_and_the_humans_words() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeChat::start().unwrap();
+    let daemon = daemon(&model).unwrap();
+    let run = || -> Res<_> {
+        let launched = launch(&daemon, "asks", json!({}))?;
+        daemon.prompt(&launched, "[[fake:question:Which way?]]")?;
+        let item = opens(&daemon, "Which way?")?;
+        let replied = daemon.call(
+            "POST",
+            &format!("/v1/attention/{}/reply", item.id),
+            Some(&json!({
+                "idempotencyKey": "pick",
+                "body": "No\n\nthe way back",
+                "answers": [{ "picks": ["No"], "words": "the way back" }],
+            })),
+        )?;
+        let read = prints(&model, "the way back")?;
+        Ok((replied.status, read, closes(&daemon, &item)?))
+    };
+    let (status, read, closed) = shown(&daemon, run()).unwrap();
+    assert_eq!((status, closed), (200, Some(AttentionCloseReason::Replied)));
+    // As JSON has the tool's result, its line breaks escaped.
+    assert!(read.contains(r"No\n\nthe way back"), "{read}");
 }
 
 #[test]

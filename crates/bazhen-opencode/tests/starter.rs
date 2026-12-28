@@ -1208,12 +1208,13 @@ fn asks_a_question_once_and_gives_its_form_the_answer_under_the_key_it_asks_for(
         told(&scene, "PermissionRequest", 1)?;
         asks_in_forms(&scene, &json!([answered, left]));
         let asked = told(&scene, "PermissionRequest", 2)?;
-        let said = |form: &Value| json!({ "session_id": "ses_one", "form": form });
+        let said =
+            |form: &Value| json!({ "session_id": "ses_one", "form": form, "takes": "answers" });
         assert_eq!(asked, [said(&answered), said(&left)]);
 
         fs::write(
             scene.dir.join("coming"),
-            json!({ "text": "my words" }).to_string(),
+            json!({ "answers": [{ "picks": [], "words": "my words" }] }).to_string(),
         )?;
         fs::rename(scene.dir.join("coming"), scene.dir.join("frm_a"))?;
         let path = |id: &str| format!("/api/session/ses_one/form/{id}/reply");

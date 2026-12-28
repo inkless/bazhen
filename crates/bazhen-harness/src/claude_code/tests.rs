@@ -4,14 +4,16 @@
 use super::*;
 use crate::js::Js;
 use crate::{
-    Gate, HarnessActivity, Held, HookOutput, Key, Keyed, Launcher, LimitStop, Listed, Mail,
+    Gate, Given, HarnessActivity, Held, HookOutput, Key, Keyed, Launcher, LimitStop, Listed, Mail,
     Observed, Origin, PAST_SESSIONS_MAX, Reply, SentMessage, ToolKey,
 };
 use bazhen_core::cost::{Spend, Spent};
 use bazhen_protocol::agent_events::{CompactedSign, ReadySign};
 use bazhen_protocol::agents::{PermissionMode, Usage, UsageLimit};
 use bazhen_protocol::ids::{AgentId, EnvironmentId};
-use bazhen_protocol::mail::{ApprovalDetail, ApprovalDetailField, HOOK_REPLY_MAX_BYTES};
+use bazhen_protocol::mail::{
+    AnswerOption, ApprovalDetail, ApprovalDetailField, AskedQuestion, HOOK_REPLY_MAX_BYTES,
+};
 use bazhen_protocol::mail_events::ApprovalDecision;
 use bazhen_protocol::names::{Effort, ModelName};
 use bazhen_protocol::views::NEED_QUESTION_MAX_BYTES;
@@ -840,7 +842,7 @@ fn keys_a_permission_request_as_json_stringify_does_its_call_and_holds_it_for_th
             Observed::ApprovalAsked {
                 key: key.clone(),
                 summary: asked["summary"].as_str().unwrap_or_default().to_owned(),
-                question: false,
+
                 detail: Some(crate::detail::with_input(
                     crate::detail::approval("Bash", None, None, None),
                     [
@@ -1108,7 +1110,6 @@ fn ties_a_permission_request_to_the_call_that_started_it_and_that_calls_result_t
         Some(Observed::ApprovalAsked {
             key,
             summary: "touch x".to_owned(),
-            question: false,
             detail: Some(ApprovalDetail {
                 titled: true,
                 ..crate::detail::approval("Bash", Some("touch x"), None, None)
@@ -1207,6 +1208,178 @@ fn reads_a_question_for_the_human_as_one_only_the_tui_can_answer() {
     assert!(
         matches!(facts(&bare).pop(), Some(Observed::QuestionAsked { summary, .. }) if summary == "The agent asks you a question")
     );
+}
+
+/// What an `AskUserQuestion` with `questions` asks, as the inbox has it, whether the inbox takes the
+/// answers, and the key it holds the hook under if it does.
+fn asks(questions: &str) -> (Vec<AskedQuestion>, bool, Option<ToolKey>) {
+    let payload = format!(
+        r#"{{"prompt_id":"p","tool_name":"AskUserQuestion","tool_input":{{"questions":{questions},"metadata":{{"source":"s"}}}}}}"#
+    );
+    let read = ingest("PermissionRequest", &payload);
+    let held = match read.reply {
+        Reply::Hold(Held::Approval { ref key, .. }) => Some(key.clone()),
+        _ => None,
+    };
+    match facts(&read).pop() {
+        Some(Observed::QuestionAsked { asks, here, .. }) => (asks, here, held),
+        other => panic!("no question: {other:?}"),
+    }
+}
+
+const TWO_QUESTIONS: &str = r#"[
+    {"question":"Which \"indent\"?","header":"Indent","multiSelect":false,"options":[
+        {"label":"Tabs (Recommended)","description":"As now.\nNo change."},{"label":"Spaces","description":""}]},
+    {"question":"Where?","header":"Where","multiSelect":true,"options":[
+        {"label":"Code","description":"c"},{"label":"Docs","description":"d"},{"label":"Tests","description":"t"}]}
+]"#;
+
+#[test]
+fn holds_the_hook_of_the_questions_the_inbox_shows_whole_with_the_answers_they_offer() {
+    let option = |label: &str, why: Option<&str>, recommended| AnswerOption {
+        label: label.to_owned(),
+        why: why.map(str::to_owned),
+        recommended,
+    };
+    let (shown, here, held) = asks(TWO_QUESTIONS);
+    assert_eq!((here, held.is_some()), (true, true));
+    assert_eq!(
+        shown,
+        [
+            AskedQuestion {
+                question: Some("Which \"indent\"?".to_owned()),
+                options: vec![
+                    option("Tabs", Some("As now. No change."), true),
+                    option("Spaces", None, false),
+                ],
+                many: false,
+                picks_only: false,
+            },
+            AskedQuestion {
+                question: Some("Where?".to_owned()),
+                options: vec![
+                    option("Code", Some("c"), false),
+                    option("Docs", Some("d"), false),
+                    option("Tests", Some("t"), false),
+                ],
+                many: true,
+                picks_only: false,
+            },
+        ]
+    );
+}
+
+#[test]
+fn leaves_a_question_it_cant_show_whole_to_the_tui_with_the_choices_it_can_read() {
+    let one = |question: &str, option: &str| {
+        format!(
+            r#"{{"question":"{question}","options":[{{"label":"A"{option}}},{{"label":"B"}}]}}"#
+        )
+    };
+    let plain = one("Q?", "");
+    let big = "x".repeat(HOOK_REPLY_MAX_BYTES);
+    let cases = [
+        (format!("[{plain}]"), 1, true),
+        // What only the TUI shows, or a field not known yet.
+        (format!("[{}]", one("Q?", r#","preview":"a\nb""#)), 1, false),
+        (
+            r#"[{"question":"Q?","options":[],"unknown":1}]"#.to_owned(),
+            1,
+            false,
+        ),
+        // A header is left out only where it is a chip of a word or two.
+        (
+            r#"[{"question":"Q?","header":"Of the table in production","options":[]}]"#.to_owned(),
+            1,
+            true,
+        ),
+        (
+            r#"[{"question":"Q?","header":"This deletes the table in production","options":[]}]"#
+                .to_owned(),
+            1,
+            false,
+        ),
+        (
+            r#"[{"question":"Q?","header":["H"],"options":[]}]"#.to_owned(),
+            1,
+            false,
+        ),
+        // Answers go by the question's words.
+        (format!("[{plain},{plain}]"), 2, false),
+        // Forms that can't be read.
+        (format!("[{plain},{{\"q\":1}}]"), 0, false),
+        (r#"[{"question":"Q?"}]"#.to_owned(), 0, false),
+        (
+            r#"[{"question":"Q?","options":["A","B"]}]"#.to_owned(),
+            0,
+            false,
+        ),
+        (
+            r#"[{"question":"Q?","options":[],"multiSelect":"no"}]"#.to_owned(),
+            0,
+            false,
+        ),
+        (
+            r#"[{"question":"Q?","options":[{"label":"A"},{"label":"A"}]}]"#.to_owned(),
+            0,
+            false,
+        ),
+        (r#"{"question":"Q?"}"#.to_owned(), 0, false),
+        ("[]".to_owned(), 0, false),
+        // More than a reply may hold.
+        (
+            format!("[{}]", one("Q?", &format!(r#","description":"{big}""#))),
+            0,
+            false,
+        ),
+    ];
+    for (questions, count, answerable) in cases {
+        let (shown, here, held) = asks(&questions);
+        let start: String = questions.chars().take(90).collect();
+        assert_eq!(
+            (shown.len(), here, held.is_some()),
+            (count, answerable, answerable),
+            "{start}"
+        );
+    }
+}
+
+#[test]
+fn answers_a_question_with_its_own_input_and_the_answers_by_the_questions_text() {
+    let (_, _, key) = asks(TWO_QUESTIONS);
+    let key = key.unwrap();
+    let harness = ClaudeCode::new(deps(&[OTHER_LINE], None));
+    let answered = |given: &[Given]| {
+        harness.answer(&Pending::Question { key: &key }, Resolution::Answers(given))
+    };
+    let picks = |picks: &[usize], words: &str| Given {
+        picks: picks.to_vec(),
+        words: words.to_owned(),
+    };
+    let reply = hook(answered(&[
+        picks(&[0], "but \"é\"\nlater"),
+        picks(&[0, 2], ""),
+    ]))
+    .stdout;
+    let reply: serde_json::Value = serde_json::from_str(&reply).unwrap();
+    let questions: serde_json::Value = serde_json::from_str(TWO_QUESTIONS).unwrap();
+    assert_eq!(
+        reply,
+        serde_json::json!({ "hookSpecificOutput": {
+            "hookEventName": "PermissionRequest",
+            "decision": { "behavior": "allow", "updatedInput": {
+                "questions": questions,
+                "metadata": { "source": "s" },
+                "answers": {
+                    "Which \"indent\"?": "Tabs (Recommended)\n\nbut \"é\"\nlater",
+                    "Where?": "Code, Tests",
+                },
+            } },
+        } })
+    );
+    for unfit in [&[picks(&[0], "")][..], &[picks(&[2], ""), picks(&[0], "")]] {
+        assert_eq!(answered(unfit), Answer::Unavailable);
+    }
 }
 
 #[test]

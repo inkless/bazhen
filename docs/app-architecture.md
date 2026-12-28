@@ -461,6 +461,14 @@ Nothing is picked beforehand, a second press takes a pick back, and a pick sends
 with the words beside it, as one text (`answerOf`). A pick is kept in `store/drafts.ts` as words
 are.
 
+What a harness asks with a tool of its own is the same card, one part a question (`Question.tsx`).
+Its adapter reads the questions strictly (`bazhen-harness`'s `asked.rs`): one with a field it doesn't
+know is shown, and answered in the terminal. The reply then holds the answers by question too, which
+the daemon holds against what was asked (`attention/given.rs`) before the adapter puts them in the
+harness's own form. Claude Code's docs don't give the form its hook takes an answer in, so a test
+asks the real one. If a version stops taking it, the call fails or goes unanswered, and the model is
+told so and goes on: no agent waits for an answer that was given.
+
 **The notebook's files.** Each file of the notebook has one page, at its path there, whichever task or
 agent it is of: `NotebookFileScreen.tsx`, in the centre, with the files it is among beside it. The
 daemon says whose folder that is (`GET /v1/notebook/*path`), so the page knows no folder's name. A task's

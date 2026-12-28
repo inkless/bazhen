@@ -1291,6 +1291,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/ProtocolVersion.json"),
     ),
     (
+        "QuestionAnswer.json",
+        include_str!("../../../../packages/protocol/schema/QuestionAnswer.json"),
+    ),
+    (
         "ReadySign.json",
         include_str!("../../../../packages/protocol/schema/ReadySign.json"),
     ),

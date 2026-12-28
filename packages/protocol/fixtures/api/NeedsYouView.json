@@ -1253,7 +1253,8 @@
                   "any": [
                     1
                   ]
-                }
+                },
+                "picksOnly": true
               },
               {
                 "question": "Which day?",
@@ -1422,7 +1423,8 @@
                   "any": [
                     1
                   ]
-                }
+                },
+                "picksOnly": true
               },
               {
                 "question": "Which day?",
@@ -1575,7 +1577,8 @@
                     "recommended": false
                   }
                 ],
-                "many": false
+                "many": false,
+                "picksOnly": true
               },
               {
                 "question": "Which day?",
@@ -1689,7 +1692,8 @@
                     "recommended": false
                   }
                 ],
-                "many": false
+                "many": false,
+                "picksOnly": true
               },
               {
                 "question": "Which day?",

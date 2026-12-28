@@ -16,6 +16,9 @@ use crate::children;
 use crate::report::Hook;
 use crate::state::State;
 
+/// What the starter says it takes of the daemon for a form: an answer for each of its fields.
+pub const TAKES_ANSWERS: &str = "answers";
+
 /// Asks for each request once, when a state first has it, and lets go of it when one no longer
 /// does: opencode has its answer by then.
 pub(crate) fn pass_on(api: &Arc<Api>, hook: &Hook, states: &Receiver<State>) {
@@ -64,7 +67,7 @@ impl Drop for Asked {
 /// it is for, where that is found, and the folder of the session that asks.
 fn said(api: &Api, session: &str, request: &Value) -> Value {
     if request.get("fields").is_some() {
-        return json!({ "session_id": session, "form": request });
+        return json!({ "session_id": session, "form": request, "takes": TAKES_ANSWERS });
     }
     let asker = text(request, "/sessionID");
     let asker = asker.and_then(|id| api.get(&format!("/api/session/{id}")).ok());
@@ -97,10 +100,12 @@ fn reply(api: &Api, request: &Value, answer: &[u8]) {
     let ids = (text(request, "/sessionID"), text(request, "/id"));
     let answer: Result<Value, _> = bazhen_json::from_slice(answer);
     if let ((Some(session), Some(id)), Ok(answer)) = (ids, answer) {
-        let (kind, answer) = match (text(request, "/fields/0/key"), answer.get("text")) {
-            (Some(field), Some(said)) => ("form", json!({ "answer": { field: said } })),
-            (Some(_), None) => return,
-            (None, _) => ("permission", answer),
+        let (kind, answer) = match request.get("fields") {
+            None => ("permission", answer),
+            Some(fields) => match filled(fields, &answer) {
+                Some(filled) => ("form", json!({ "answer": filled })),
+                None => return,
+            },
         };
         let _ = api.post(
             &format!("/api/session/{session}/{kind}/{id}/reply"),
@@ -109,6 +114,63 @@ fn reply(api: &Api, request: &Value, answer: &[u8]) {
     }
 }
 
+/// The `fields` of a form with the daemon's `answer` to each, in their order: the values of the
+/// options picked, by their places, and the human's own words. A field that takes one value gets
+/// both as one text. None where they don't fit the form.
+fn filled(fields: &Value, answer: &Value) -> Option<Value> {
+    let (fields, answers) = (fields.as_array()?, answer.get("answers")?.as_array()?);
+    if fields.len() != answers.len() {
+        return None;
+    }
+    let value = |(field, answer): (&Value, &Value)| {
+        let place = |at: &Value| usize::try_from(at.as_u64()?).ok();
+        let picked = |at: &Value| text(field.get("options")?.get(place(at)?)?, "/value");
+        let picks = answer.get("picks")?.as_array()?.iter().map(picked);
+        let mut given: Vec<_> = picks.collect::<Option<_>>()?;
+        given.extend(text(answer, "/words"));
+        let value = match text(field, "/type")? {
+            "multiselect" => json!(given),
+            _ => json!(given.join("\n\n")),
+        };
+        (!given.is_empty()).then_some((text(field, "/key")?.to_owned(), value))
+    };
+    let filled = fields.iter().zip(answers).map(value);
+    Some(Value::Object(filled.collect::<Option<_>>()?))
+}
+
 fn text<'a>(value: &'a Value, at: &str) -> Option<&'a str> {
     value.pointer(at)?.as_str()
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Value, json};
+
+    use super::filled;
+
+    #[test]
+    fn fills_each_field_with_the_values_picked_by_their_places_and_the_humans_words() {
+        let options = json!([{ "value": "a", "label": "A" }, { "value": "b", "label": "B" }]);
+        let one = |key: &str| json!({ "key": key, "type": "string", "options": options });
+        let many = json!({ "key": "q2", "type": "multiselect", "options": options });
+        let fields = json!([one("q0"), one("q1"), many]);
+        let answer = |answers: Value| filled(&fields, &json!({ "answers": answers }));
+        let picked = |at: &[u32]| json!({ "picks": at, "words": null });
+        let whole = answer(json!([
+            picked(&[1]),
+            { "picks": [0], "words": "but later" },
+            { "picks": [0, 1], "words": "and c" },
+        ]));
+        assert_eq!(
+            whole,
+            Some(json!({ "q0": "b", "q1": "a\n\nbut later", "q2": ["a", "b", "and c"] }))
+        );
+        let unfit = [
+            json!([picked(&[1])]),
+            json!([picked(&[2]), picked(&[0]), picked(&[0])]),
+            json!([picked(&[]), picked(&[0]), picked(&[0])]),
+            json!("neither"),
+        ];
+        assert_eq!(unfit.map(answer), [None, None, None, None]);
+    }
 }

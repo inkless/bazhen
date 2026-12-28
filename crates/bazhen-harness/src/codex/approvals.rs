@@ -3,15 +3,16 @@
 //! answer them.
 
 use super::wire::{field, nullish_string, object, optional_bool, optional_string, string, truthy};
+use crate::asked::{Questions, Sent, has_only, is_chip, questions as questions_of};
 use crate::js::Js;
-use crate::text::question;
 use crate::title::{self, Title};
-use crate::{ServerCall, ToolInput, Why};
+use crate::{Given, ServerCall, ToolInput, Why};
 use bazhen_core::mail::quote_labels;
 use bazhen_protocol::mail::{ApprovalDetail, ApprovalFiles};
 use bazhen_protocol::mail_events::ApprovalDecision;
 use serde_json::{Value, json};
 use std::borrow::Cow;
+use std::collections::HashSet;
 
 /// A request for the human's approval, as the daemon acts on it.
 #[derive(Clone, PartialEq, Eq)]
@@ -322,8 +323,8 @@ pub(super) fn approval_result(decision: ApprovalDecision) -> Value {
     json!({ "decision": decision })
 }
 
-/// A request that asks the human something other than allow or deny. Only a single free-text
-/// question can be answered from the inbox; the TUI takes the rest.
+/// A request that asks the human something other than allow or deny. The inbox answers the questions
+/// of the agent itself, unless one is of a secret; the TUI takes the rest.
 #[derive(Clone, PartialEq, Eq)]
 pub(super) struct Question {
     pub(super) thread_id: String,
@@ -332,9 +333,26 @@ pub(super) struct Question {
     /// What tells it apart on its thread, the same when a resumed thread sends it again: its tool
     /// call, or for an elicitation its server and message, since it names no call.
     pub(super) key: String,
-    pub(super) summary: String,
-    /// The question a text reply answers, or none when only the TUI can answer it.
-    pub(super) answers: Option<String>,
+    pub(super) asked: Questions,
+    /// What each question is answered by, where the inbox may answer them.
+    pub(super) answers: Vec<Answers>,
+}
+
+/// What a question is answered by: its id, and the labels it offers.
+#[derive(Clone, PartialEq, Eq)]
+pub(super) struct Answers {
+    pub(super) id: String,
+    labels: Vec<String>,
+}
+
+/// The labels quote what an agent works on: they show only how many they are.
+impl std::fmt::Debug for Answers {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Answers")
+            .field("id", &self.id)
+            .field("labels", &self.labels.len())
+            .finish()
+    }
 }
 
 /// A key may hold an elicitation's message, and a summary quotes the question: each shows only how
@@ -345,7 +363,7 @@ impl std::fmt::Debug for Question {
             .field("thread_id", &self.thread_id)
             .field("item_id", &self.item_id)
             .field("key", &self.key.len())
-            .field("summary", &self.summary.len())
+            .field("asked", &self.asked)
             .field("answers", &self.answers)
             .finish()
     }
@@ -354,12 +372,8 @@ impl std::fmt::Debug for Question {
 /// One of a `requestUserInput`'s questions.
 struct Asked<'a> {
     id: &'a str,
-    question: &'a str,
-    /// Whether the human may answer in their own words, beside the options.
-    other: bool,
+    sent: Sent<'a>,
     secret: bool,
-    /// Whether it offers options to choose from.
-    options: bool,
 }
 
 fn asked(value: &Js) -> Option<Asked<'_>> {
@@ -367,18 +381,40 @@ fn asked(value: &Js) -> Option<Asked<'_>> {
     let question = string(value, "question")?;
     let other = optional_bool(value, "isOther").ok()?;
     let secret = optional_bool(value, "isSecret").ok()?;
-    let options = match value.field("options") {
-        None | Some(Js::Null) => false,
-        Some(Js::Array(options)) => !options.is_empty(),
+    let option = |option| {
+        Some((
+            string(option, "label")?,
+            optional_string(option, "description").ok()?,
+        ))
+    };
+    let options: Vec<_> = match value.field("options") {
+        None | Some(Js::Null) => Vec::new(),
+        Some(Js::Array(options)) => options.iter().map(option).collect::<Option<_>>()?,
         Some(_) => return None,
     };
     Some(Asked {
         id,
-        question,
-        other: other == Some(true),
+        sent: Sent {
+            question,
+            picks_only: !options.is_empty() && other != Some(true),
+            options,
+            many: false,
+        },
         secret: secret == Some(true),
-        options,
     })
+}
+
+/// Whether the inbox shows all `question` holds, but for a header that is only a chip.
+fn is_plain(question: &Js) -> bool {
+    let known = ["id", "header", "question", "isOther", "isSecret", "options"];
+    let options = match question.field("options") {
+        Some(Js::Array(options)) => options.as_slice(),
+        _ => &[],
+    };
+    let mut options = options.iter();
+    has_only(question, &known)
+        && is_chip(question.field("header"))
+        && options.all(|option| has_only(option, &["label", "description"]))
 }
 
 fn user_input(params: &Js) -> Option<Question> {
@@ -387,26 +423,28 @@ fn user_input(params: &Js) -> Option<Question> {
     let Some(Js::Array(questions)) = field(params, "questions") else {
         return None;
     };
-    let questions = questions.iter().map(asked).collect::<Option<Vec<_>>>()?;
-    // A secret is typed where it is asked, never through the inbox; a choice is made in the TUI.
-    let answers = match questions.as_slice() {
-        [only] if !only.secret && (!only.options || only.other) => Some(only.id.to_owned()),
-        _ => None,
-    };
-    let summary = questions
-        .iter()
-        .map(|q| q.question)
-        .collect::<Vec<_>>()
-        .join(" / ");
+    let asked = questions.iter().map(asked).collect::<Option<Vec<_>>>()?;
+    let mut ids = HashSet::new();
+    // A secret is typed where it is asked, never through the inbox.
+    let here =
+        questions.iter().all(is_plain) && asked.iter().all(|one| !one.secret && ids.insert(one.id));
+    let answers = asked.iter().map(|one| Answers {
+        id: one.id.to_owned(),
+        labels: one
+            .sent
+            .options
+            .iter()
+            .map(|(label, _)| (*label).to_owned())
+            .collect(),
+    });
+    let answers = answers.collect();
+    let texts: Vec<_> = asked.iter().map(|one| one.sent.question).collect();
+    let sent = asked.into_iter().map(|one| one.sent).collect();
     Some(Question {
         thread_id: thread_id.to_owned(),
         item_id: Some(item_id.to_owned()),
         key: item_id.to_owned(),
-        summary: if summary.is_empty() {
-            "The agent asks you a question".to_owned()
-        } else {
-            question(&summary)
-        },
+        asked: questions_of(&texts, Some(sent), here),
         answers,
     })
 }
@@ -428,24 +466,24 @@ fn elicitation(params: &Js) -> Option<Question> {
         thread_id: thread_id.to_owned(),
         item_id: None,
         key: key.stringify(),
-        summary: question(&summary),
-        answers: None,
+        asked: Questions::of_the_terminal(&summary),
+        answers: Vec::new(),
     })
 }
 
 fn permissions(params: &Js) -> Option<Question> {
     let thread_id = string(params, "threadId")?;
     let item_id = string(params, "itemId")?;
-    let reason = nullish_string(params, "reason").ok()?;
+    let summary = match truthy(nullish_string(params, "reason").ok()?) {
+        Some(reason) => format!("Grant more permissions ({reason})"),
+        None => "Grant more permissions".to_owned(),
+    };
     Some(Question {
         thread_id: thread_id.to_owned(),
         item_id: Some(item_id.to_owned()),
         key: item_id.to_owned(),
-        summary: match truthy(reason) {
-            Some(reason) => format!("Grant more permissions ({reason})"),
-            None => "Grant more permissions".to_owned(),
-        },
-        answers: None,
+        asked: Questions::of_the_terminal(&summary),
+        answers: Vec::new(),
     })
 }
 
@@ -459,11 +497,22 @@ pub(super) fn read_question(method: &str, params: &Js) -> Option<Question> {
     }
 }
 
-/// The result that answers a single question with the human's text.
-pub(super) fn question_result(question_id: &str, text: &str) -> Value {
-    let mut answers = serde_json::Map::new();
-    answers.insert(question_id.to_owned(), json!({ "answers": [text] }));
-    json!({ "answers": answers })
+/// The result that answers each of the questions `asked` with what the human has `given`, as the TUI
+/// writes it: the label picked, then their words as a note to it. Words alone are the answer. None
+/// where they don't fit what was asked.
+pub(super) fn question_result(asked: &[Answers], given: &[Given]) -> Option<Value> {
+    if asked.len() != given.len() {
+        return None;
+    }
+    let answer = |(asked, given): (&Answers, &Given)| {
+        let picked = given.picks.iter().map(|&at| asked.labels.get(at).cloned());
+        let mut texts: Vec<_> = picked.collect::<Option<_>>()?;
+        let note = if texts.is_empty() { "" } else { "user_note: " };
+        texts.extend(given.own_words().map(|words| format!("{note}{words}")));
+        Some((asked.id.clone(), json!({ "answers": texts })))
+    };
+    let answers = asked.iter().zip(given).map(answer);
+    Some(json!({ "answers": Value::Object(answers.collect::<Option<_>>()?) }))
 }
 
 /// The id of one of the app-server's own requests, unique on its connection.
@@ -533,9 +582,15 @@ mod tests {
             thread_id: "t1".to_owned(),
             item_id: None,
             key: "export TOKEN=s3cret".to_owned(),
-            summary: "export TOKEN=s3cret".to_owned(),
-            answers: None,
+            asked: questions_of(&["export TOKEN=s3cret"], None, false),
+            answers: vec![Answers {
+                id: "q1".to_owned(),
+                labels: vec!["export TOKEN=s3cret".to_owned()],
+            }],
         };
-        hides_the_secret(&question, &["key: 19", "summary: 19", "\"t1\""]);
+        hides_the_secret(
+            &question,
+            &["key: 19", "summary: 19", "\"t1\"", "labels: 1"],
+        );
     }
 }

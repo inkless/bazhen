@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { answerOf, askedOf } from "./asked-text.ts";
+import {
+  answerOf,
+  askedOf,
+  leftOpen,
+  nextOpen,
+  partsOf,
+  questionFor,
+  replyOf,
+} from "./asked-text.ts";
 
 describe("what an agent asks, as a card draws it", () => {
   it("has its first line as the title, and paragraphs and lists below it", () => {
@@ -55,5 +63,58 @@ describe("what answers a question", () => {
       answerOf([], " my own words "),
       answerOf(["Tabs"], " \n"),
     ]).toEqual(["Tabs", "Tabs\nSpaces\n\nIn Go.\nElse none.", " my own words ", "Tabs"]);
+  });
+});
+
+const ask = (question: string) => ({ question, options: [], many: false });
+
+describe("the answers to several questions", () => {
+  const TWO = [ask("Tabs?"), ask("Where?")];
+  const [none, tabs, words] = [
+    { text: " ", picks: [] },
+    { text: "", picks: ["Yes"] },
+    { text: "in Go", picks: ["Code", "Docs"] },
+  ];
+
+  it("are one text, each under its question, less one with none", () => {
+    expect([replyOf(TWO, [tabs, words]), replyOf(TWO, [none, tabs])]).toEqual([
+      "Tabs?\nYes\n\nWhere?\nCode\nDocs\n\nin Go",
+      "Where?\nYes",
+    ]);
+    expect([replyOf(TWO.slice(1), [words]), replyOf([], [none])]).toEqual([
+      "Code\nDocs\n\nin Go",
+      " ",
+    ]);
+  });
+
+  it("are counted while any is missing", () => {
+    expect([leftOpen([none, none, tabs]), leftOpen([tabs, none]), leftOpen([tabs])]).toEqual([
+      "2 of 3 have no answer yet",
+      "1 of 2 has no answer yet",
+      "",
+    ]);
+  });
+
+  it("are taken apart for a harness, words of blanks alone being none", () => {
+    expect(partsOf([words, tabs, none])).toEqual([
+      { picks: ["Code", "Docs"], words: "in Go" },
+      { picks: ["Yes"] },
+      { picks: [] },
+    ]);
+  });
+
+  it("are picked by number in the question focus is in, else the first still open, else the last", () => {
+    const open = [tabs, none, words];
+    expect([
+      questionFor(open, 2),
+      questionFor(open, null),
+      questionFor([tabs, words], null),
+    ]).toEqual([2, 1, 1]);
+    expect([nextOpen(open, 0), nextOpen(open, 2), nextOpen(open, 1), nextOpen([tabs], 0)]).toEqual([
+      1,
+      1,
+      1,
+      null,
+    ]);
   });
 });

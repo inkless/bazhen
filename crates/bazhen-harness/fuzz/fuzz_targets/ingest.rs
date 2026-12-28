@@ -1,8 +1,8 @@
 #![no_main]
 
 use bazhen_harness::{
-    AgentId, Gate, HarnessDeps, HarnessId, Held, IngestContext, Ingested, Key, Observed, Reply,
-    Report, prepared_json, production,
+    AgentId, Answer, Gate, Given, HarnessDeps, HarnessId, Held, IngestContext, Ingested, Key,
+    Observed, Pending, Reply, Report, Resolution, prepared_json, production,
 };
 use libfuzzer_sys::fuzz_target;
 use serde::Deserialize;
@@ -107,6 +107,24 @@ fuzz_target!(|input: (&str, &[u8])| {
         .filter(|k| matches!(k.fact, Observed::Activity(_)));
     assert!(activities.count() <= 1);
     for fact in read.observed.iter().map(|k| &k.fact) {
+        // What the inbox may answer, it can: each question by the first it offers, or in words.
+        if let Observed::QuestionAsked {
+            key,
+            asks,
+            here: true,
+            ..
+        } = fact
+        {
+            let given: Vec<_> = asks
+                .iter()
+                .map(|ask| Given {
+                    picks: ask.options.first().map(|_| 0).into_iter().collect(),
+                    words: "w".to_owned(),
+                })
+                .collect();
+            let answer = claude.answer(&Pending::Question { key }, Resolution::Answers(&given));
+            assert!(matches!(answer, Answer::Hook(_)), "{answer:?}");
+        }
         let key = match fact {
             Observed::ToolStarted { key, .. }
             | Observed::ApprovalAsked { key, .. }

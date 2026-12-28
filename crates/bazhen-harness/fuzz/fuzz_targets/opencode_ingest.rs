@@ -54,7 +54,11 @@ fuzz_target!(|input: (&str, &[u8])| {
         read.observed
             .iter()
             .all(|k| k.key == Key::Agent(agent.clone())
-                && (k.gate == Gate::Owner || matches!(k.fact, Observed::ApprovalAsked { .. })))
+                && (k.gate == Gate::Owner
+                    || matches!(
+                        k.fact,
+                        Observed::ApprovalAsked { .. } | Observed::QuestionAsked { .. }
+                    )))
     );
     let session = read
         .origin

@@ -301,6 +301,7 @@ impl Followed {
                 kind,
                 summary: "rm -rf TOKEN",
                 detail: None,
+                asks: Vec::new(),
                 tool_use_id: None,
                 main_agent: true,
             };

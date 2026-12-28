@@ -1,7 +1,7 @@
 import type { NeedRow } from "@bazhen/protocol/web";
 import { describe, expect, it } from "vitest";
 import type { Unpaired } from "../client/pass.ts";
-import { CARRIED_KEY, DISMISSED_MS, type Drafts, createDrafts } from "./drafts.ts";
+import { CARRIED_KEY, DISMISSED_MS, type Drafts, UNANSWERED, createDrafts } from "./drafts.ts";
 
 const asked = (id: string): NeedRow => ({
   actions: ["reply", "dismiss"],
@@ -194,7 +194,7 @@ describe("createDrafts", () => {
     expect([kept, drafts.of("a"), drafts.of("b")]).toEqual([
       ["main", [], [DISMISSED_MS]],
       undefined,
-      { row: b, text: "both", picks: [], typing: false, outcome: "none", putAway: false },
+      { row: b, text: "both", picks: [], more: [], typing: false, outcome: "none", putAway: false },
     ]);
   });
 
@@ -245,6 +245,13 @@ describe("createDrafts", () => {
   });
 });
 
+/** A question that offers `label` alone. */
+const ask = (label: string) => ({
+  question: label,
+  options: [{ label, why: null, recommended: false }],
+  many: false,
+});
+
 describe("the words of a page that goes", () => {
   it("are the next page's once they were to be carried, and stay in no storage", () => {
     const { items, storage } = tab();
@@ -266,8 +273,24 @@ describe("the words of a page that goes", () => {
       after: 0,
     });
     expect([next.drafts.of("a"), next.drafts.of("b"), held(next.drafts)]).toEqual([
-      { row: a, text: "main, please", picks: [], typing: false, outcome: "none", putAway: false },
-      { row: b, text: "the second", picks: [], typing: false, outcome: "none", putAway: true },
+      {
+        row: a,
+        text: "main, please",
+        picks: [],
+        more: [],
+        typing: false,
+        outcome: "none",
+        putAway: false,
+      },
+      {
+        row: b,
+        text: "the second",
+        picks: [],
+        more: [],
+        typing: false,
+        outcome: "none",
+        putAway: true,
+      },
       ["a"],
     ]);
   });
@@ -315,6 +338,27 @@ describe("the words of a page that goes", () => {
     expect([next.of("a"), next.of("b")?.text]).toEqual([undefined, "the second"]);
   });
 
+  it("keep the answer to each of several questions, of those it offers, as the next page reads it", () => {
+    const asks = { ...a, asks: [ask("Tabs"), ask("Code"), ask("Docs")] };
+    const { storage } = tab();
+    const { drafts, leave } = made(storage);
+    drafts.pick(asks, ["Docs"], 2);
+    drafts.write(asks, "in Go", 2);
+    drafts.pick(asks, ["Tabs"], 1);
+    drafts.write(asks, "ok");
+    drafts.carry();
+    leave();
+    const next = made(storage).drafts.of("a");
+    expect([next?.text, next?.picks, next?.more]).toEqual([
+      "ok",
+      [],
+      [
+        { text: "", picks: [] },
+        { text: "in Go", picks: ["Docs"] },
+      ],
+    ]);
+  });
+
   it("can't be carried where the tab has no room for them, which is said", () => {
     const { items, storage } = tab(false);
     const { drafts, leave } = made(storage);
@@ -342,4 +386,23 @@ describe("the words of a page that goes", () => {
     const { drafts } = made(storage);
     expect([held(drafts), items.size]).toEqual([kept, 0]);
   });
+});
+
+it("keeps what was written for one of several questions since its answers were sent", () => {
+  const { drafts } = made(tab().storage);
+  drafts.pick(a, ["Tabs"]);
+  drafts.pick(a, ["Code"], 1);
+  drafts.write(a, "all of it", 2);
+  const { text, picks, more } = { ...UNANSWERED, more: [], ...drafts.of("a") };
+  drafts.write(a, "and soon", 2);
+  drafts.land(a, text, picks, more);
+  const left = drafts.of("a");
+  expect([left?.picks, left?.more, left?.outcome]).toEqual([
+    [],
+    [
+      { text: "", picks: [] },
+      { text: "and soon", picks: [] },
+    ],
+    "sent",
+  ]);
 });

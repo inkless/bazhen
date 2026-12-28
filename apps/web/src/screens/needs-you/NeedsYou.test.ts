@@ -1778,6 +1778,116 @@ function choosing(rows: Parameters<typeof needsBody>[0], answer?: (path: string)
   };
 }
 
+const option = (label: string) => ({ label, why: null, recommended: false });
+const ask = (asked: string | null, labels: readonly string[], more = {}) => ({
+  question: asked,
+  options: labels.map(option),
+  many: false,
+  ...more,
+});
+const asked = (id: string, asks: ReturnType<typeof ask>[], more = {}) =>
+  question(id, {
+    kind: "question",
+    actions: ["reply"],
+    summary: "Tabs? / Where?",
+    asks,
+    ...more,
+  });
+const THREE = [
+  ask("Tabs?", ["Yes", "No"]),
+  ask("Where?", ["Code", "Docs"], { many: true }),
+  ask("Whose name?", []),
+];
+const groups = (row: Element) => [...row.querySelectorAll('[role="group"][data-question]')];
+const boxes = (row: Element) => [...row.querySelectorAll("textarea")];
+const part = (row: Element, at: number) => row.querySelector(`[data-question="${at}"]`) ?? row;
+const left = (row: Element) => row.querySelector(".need-left[role=status]")?.textContent;
+
+describe("what a harness asks", () => {
+  it("is drawn as a question each, with its answers and a box, and not as one line", () => {
+    const { row } = choosing([asked("a", THREE)]);
+    expect(groups(row("a")).map((one) => one.getAttribute("aria-label"))).toEqual([
+      "Tabs?",
+      "Where?",
+      "Whose name?",
+    ]);
+    const headings = [...row("a").querySelectorAll("h2")].map((one) => one.textContent);
+    expect([headings, boxes(row("a")).length]).toEqual([["Tabs?", "Where?", "Whose name?"], 3]);
+  });
+
+  it("is sent as one once each has an answer, with the answers apart", async () => {
+    const { fake, row, inputs, sends } = choosing([asked("a", THREE)]);
+    await act(async () => inputs("a")[1]?.click());
+    await act(async () => inputs("a")[3]?.click());
+    await act(async () => inputs("a")[2]?.click());
+    typeInto(part(row("a"), 1), "not the old ones");
+    const early = [sends("a").disabled, left(row("a"))];
+    typeInto(part(row("a"), 2), "Ada's");
+    const ready = left(row("a"));
+    await act(async () => sends("a").click());
+    const body = "Tabs?\nNo\n\nWhere?\nCode\nDocs\n\nnot the old ones\n\nWhose name?\nAda's";
+    const answers = [
+      { picks: ["No"] },
+      { picks: ["Code", "Docs"], words: "not the old ones" },
+      { picks: [], words: "Ada's" },
+    ];
+    expect([early, ready, posted(fake.sent)]).toEqual([
+      [true, "1 of 3 has no answer yet"],
+      "",
+      [["/v1/attention/a/reply", { body, answers }]],
+    ]);
+  });
+
+  it("takes its numbers one question after the other, and goes on to Send after the last", async () => {
+    const asks = [ask("Tabs?", ["Yes", "No"]), ask("Now?", ["Now", "Later"])];
+    const { row, inputs, focus, picked, sends } = choosing([asked("a", asks)]);
+    focus("a");
+    await act(async () => void pressKey("2"));
+    const onSecond = groups(row("a"))[1]?.contains(document.activeElement);
+    await act(async () => void pressKey("1"));
+    const onSend = document.activeElement === sends("a");
+    act(() => inputs("a")[0]?.focus());
+    await act(async () => void pressKey("1"));
+    expect([onSecond, onSend, picked("a")]).toEqual([true, true, [true, false, true, false]]);
+  });
+
+  it("keeps a number in a question that takes several answers", async () => {
+    const asks = [ask("Where?", ["Code", "Docs"], { many: true }), ask("Now?", ["Now", "Later"])];
+    const { focus, picked } = choosing([asked("a", asks)]);
+    focus("a");
+    await act(async () => void pressKey("2"));
+    await act(async () => void pressKey("1"));
+    expect(picked("a")).toEqual([true, true, false, false]);
+  });
+
+  it("has no box where only what it offers is taken", async () => {
+    const asks = [ask(null, ["Yes", "No"], { picksOnly: true })];
+    const { fake, row, focus, sends } = choosing([asked("a", asks)]);
+    focus("a");
+    await act(async () => void pressKey("1"));
+    await act(async () => sends("a").click());
+    expect([boxes(row("a")).length, posted(fake.sent)]).toEqual([
+      0,
+      [["/v1/attention/a/reply", { body: "Yes", answers: [{ picks: ["Yes"] }] }]],
+    ]);
+  });
+
+  it("shows its answers to read, and the way to the terminal, where only that takes one", () => {
+    const only = { actions: [], answersInTerminal: true };
+    const { row, inputs, focus } = choosing([asked("a", [ask(null, ["Yes", "No"])], only)]);
+    focus("a");
+    pressKey("1");
+    const shown = [...row("a").querySelectorAll(".need-choices li")].map((one) => one.textContent);
+    const note = row("a").querySelector(".need-note")?.textContent;
+    expect([shown, inputs("a").length, boxes(row("a")).length, note]).toEqual([
+      ["Yes", "No"],
+      0,
+      0,
+      "Answer it in the agent's terminal.",
+    ]);
+  });
+});
+
 describe("the answers a question offers", () => {
   const YES = { label: "Yes", why: "it is ready", recommended: true };
   const NO = { label: "Not yet", why: null, recommended: false };

@@ -2,12 +2,13 @@
 
 use super::*;
 use crate::{
-    ChannelError, ChannelErrorKind, ModelInUse, Output, RunError, SessionRef, StillWaits, Waiting,
+    ChannelError, ChannelErrorKind, Given, ModelInUse, Output, RunError, SessionRef, StillWaits,
+    Waiting,
 };
 use bazhen_core::cost::{Spend, Spent};
 use bazhen_protocol::agents::{ExternalRefKind, PermissionMode, UsageLimit};
 use bazhen_protocol::ids::{AgentId, EnvironmentId};
-use bazhen_protocol::mail::{ApprovalDetail, ApprovalDetailField};
+use bazhen_protocol::mail::{ApprovalDetail, ApprovalDetailField, AskedQuestion};
 use bazhen_protocol::mail_events::ApprovalDecision;
 use bazhen_protocol::names::{Effort, ModelName};
 use proptest::prelude::*;
@@ -36,6 +37,15 @@ fn limit(limit: Option<LimitStop>) -> Value {
     }
 }
 
+/// The id of the one question it asks, where the human's own words answer it here: all that the
+/// TypeScript adapter took.
+fn in_own_words(question: &approvals::Question) -> Option<&str> {
+    match (question.asked.asks.as_slice(), question.answers.as_slice()) {
+        ([ask], [answers]) if question.asked.here && !ask.picks_only => Some(&answers.id),
+        _ => None,
+    }
+}
+
 /// What each of the TypeScript adapter's readers made of a message, by its key in the fixture.
 fn reads(method: &str, params: &Js) -> Vec<(&'static str, Value)> {
     let resolved = approvals::read_resolved(method, params).map(|id| match id {
@@ -53,7 +63,7 @@ fn reads(method: &str, params: &Js) -> Vec<(&'static str, Value)> {
             "question",
             json!(approvals::read_question(method, params).map(|q| json!({
                 "threadId": q.thread_id, "itemId": q.item_id, "key": q.key,
-                "summary": q.summary, "answers": q.answers,
+                "summary": q.asked.summary, "answers": in_own_words(&q),
             }))),
         ),
         ("resolved", json!(resolved)),
@@ -962,7 +972,6 @@ fn an_approval_is_held_for_the_inbox_with_no_deadline() {
                 Observed::ApprovalAsked {
                     key: tool("call-1"),
                     summary: "rm -rf build".to_owned(),
-                    question: false,
                     detail: Some(command_detail()),
                     input: Some(crate::detail::input(r#"{"reason":"outside the sandbox"}"#)),
                 }
@@ -1434,7 +1443,7 @@ fn keeps_more_of_a_long_question_than_the_inbox_shows() {
         .observed
         .iter()
         .filter_map(|read| match &read.fact {
-            Observed::ApprovalAsked { summary, .. } => Some(summary.len()),
+            Observed::QuestionAsked { summary, .. } => Some(summary.len()),
             _ => None,
         })
         .collect();
@@ -1452,12 +1461,16 @@ fn a_single_free_text_question_is_answered_with_the_humans_text() {
         got.observed,
         vec![on(
             THREAD,
-            Observed::ApprovalAsked {
+            Observed::QuestionAsked {
                 key: tool("call-3"),
                 summary: "What should it be called?".to_owned(),
-                question: true,
-                detail: None,
-                input: None,
+                asks: vec![AskedQuestion {
+                    question: None,
+                    options: Vec::new(),
+                    many: false,
+                    picks_only: false,
+                }],
+                here: true,
             }
         )]
     );
@@ -1473,13 +1486,119 @@ fn a_single_free_text_question_is_answered_with_the_humans_text() {
         key: &tool("call-3"),
     };
     assert_eq!(
-        codex.answer(&pending, Resolution::Text("Ada")),
+        codex.answer(&pending, Resolution::Answers(&[in_words("Ada")])),
         Answer::Rpc(r#"{"answers":{"q1":{"answers":["Ada"]}}}"#.to_owned())
     );
     // Answered once.
     assert_eq!(
-        codex.answer(&pending, Resolution::Text("Ada")),
+        codex.answer(&pending, Resolution::Answers(&[in_words("Ada")])),
         Answer::Unavailable
+    );
+}
+
+fn in_words(words: &str) -> Given {
+    Given {
+        picks: Vec::new(),
+        words: words.to_owned(),
+    }
+}
+
+/// The questions `asked` of one call, as the inbox has them, and whether it takes their answers.
+fn questions(codex: &Codex, asked: &Value) -> (Vec<AskedQuestion>, bool) {
+    let params = json!({ "threadId": THREAD, "turnId": "t1", "itemId": "call-3",
+        "questions": asked });
+    let method = "item/tool/requestUserInput";
+    let read = ask(codex, Some(&agent()), method, &params, "9");
+    let held = matches!(read.reply, Reply::Hold(Held::Approval { .. }));
+    match read.observed.into_iter().next().map(|read| read.fact) {
+        Some(Observed::QuestionAsked { asks, here, .. }) => {
+            assert_eq!(here, held, "held, so that the inbox can answer it");
+            (asks, here)
+        }
+        other => panic!("not a question: {other:?}"),
+    }
+}
+
+#[test]
+fn several_questions_are_answered_each_by_its_id_with_the_label_picked_and_the_words_as_a_note() {
+    let codex = harness();
+    let options = json!([
+        { "label": "Tabs (Recommended)", "description": "as now" },
+        { "label": "Spaces", "description": "" },
+    ]);
+    let asked = json!([
+        { "id": "q1", "header": "Indent", "question": "Tabs?", "isOther": true, "options": options },
+        { "id": "q2", "header": "Width", "question": "How wide?", "options": options },
+        { "id": "q3", "header": "Name", "question": "Whose?" },
+    ]);
+    let (shown, here) = questions(&codex, &asked);
+    let shown: Vec<_> = shown
+        .iter()
+        .map(|ask| (ask.question.as_deref(), ask.options.len(), ask.picks_only))
+        .collect();
+    let expected = [
+        (Some("Tabs?"), 2, false),
+        (Some("How wide?"), 2, true),
+        (Some("Whose?"), 0, false),
+    ];
+    assert_eq!((shown.as_slice(), here), (&expected[..], true));
+    let given = [
+        (vec![0], "but not in tests"),
+        (vec![1], ""),
+        (vec![], "Ada's"),
+    ]
+    .map(|(picks, words)| Given {
+        picks,
+        words: words.to_owned(),
+    });
+    let pending = Pending::ServerRequest {
+        method: "item/tool/requestUserInput",
+        key: &tool("call-3"),
+    };
+    let Answer::Rpc(result) = codex.answer(&pending, Resolution::Answers(&given)) else {
+        panic!("no result")
+    };
+    assert_eq!(
+        serde_json::from_str::<Value>(&result).unwrap(),
+        json!({ "answers": {
+            "q1": { "answers": ["Tabs (Recommended)", "user_note: but not in tests"] },
+            "q2": { "answers": ["Spaces"] },
+            "q3": { "answers": ["Ada's"] },
+        } })
+    );
+}
+
+#[test]
+fn a_secret_and_what_isnt_shown_whole_are_answered_in_the_tui_with_their_choices_shown() {
+    let codex = harness();
+    let options = json!([{ "label": "A", "description": "a" }]);
+    let one = |id: &str, more: &str, value: Value| {
+        let mut asked = json!({ "id": id, "header": "H", "question": id, "options": options });
+        asked[more] = value;
+        asked
+    };
+    let plain = one("q1", "isOther", json!(true));
+    let shown = [
+        json!([plain]),
+        json!([plain, one("q2", "isSecret", json!(true))]),
+        json!([plain, one("q2", "unknownYet", json!(1))]),
+        json!([
+            plain,
+            one(
+                "q2",
+                "header",
+                json!("This deletes the table in production")
+            )
+        ]),
+        json!([plain, plain]),
+    ]
+    .map(|asked| {
+        let (asks, here) = questions(&codex, &asked);
+        (asks.len(), here)
+    });
+    assert_eq!(
+        shown,
+        [(1, true), (2, false), (2, false), (2, false), (2, false)]
     );
 }
 
@@ -1585,6 +1704,8 @@ fn a_question_only_the_tui_can_answer_is_shown_and_not_held() {
                 Observed::QuestionAsked {
                     key: tool("call-4"),
                     summary: "Grant more permissions".to_owned(),
+                    asks: Vec::new(),
+                    here: false,
                 }
             )],
             ..Ingested::nothing()
@@ -1608,7 +1729,6 @@ fn a_request_for_no_agent_bazhen_runs_or_none_for_the_human_is_left_to_the_tui()
     let asked = Observed::ApprovalAsked {
         key: tool("call-1"),
         summary: "rm -rf build".to_owned(),
-        question: false,
         detail: Some(command_detail()),
         input: Some(crate::detail::input(r#"{"reason":"outside the sandbox"}"#)),
     };

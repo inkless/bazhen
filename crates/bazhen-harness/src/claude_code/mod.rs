@@ -2,6 +2,7 @@
 //! itself, so the agent's first binding is known before any hook fires (§3.1), and passes its
 //! hooks with the launch, beside the user's own, so nothing is written to the user's settings.
 
+mod asks;
 mod hook;
 mod models;
 pub(crate) mod one_answer;

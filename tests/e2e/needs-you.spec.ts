@@ -11,6 +11,7 @@ import {
   openNeeds,
   raiseApproval,
   raiseQuestion,
+  raiseQuestions,
   routeViews,
   showPage,
   standInForNotifications,
@@ -198,6 +199,37 @@ test("picks an answer by its number, keeps it over a visit elsewhere, and sends 
   await expect(card).toHaveCount(0);
 });
 
+/** An answer that Claude Code offers. */
+const option = (label: string) => ({ label, description: `about ${label}` });
+
+test("answers what Claude Code asks at once by numbers and words, each question by its own", async ({
+  page,
+}) => {
+  const home = daemonHome();
+  const agentId = await launch(page, uniqueName("needs"));
+  const { id, answers } = await raiseQuestions(home, agentId, [
+    { question: "Tabs?", multiSelect: false, options: [option("Yes (Recommended)"), option("No")] },
+    { question: "Where?", multiSelect: true, options: [option("Code"), option("Docs")] },
+  ]);
+  await page.goto(appPage("/needs-you"));
+  const card = page.locator(`[data-need="${id}"]`);
+  const send = card.getByRole("button", { name: "Send" });
+  await card.focus();
+  await page.keyboard.press("1");
+  await expect(card.getByRole("status")).toHaveText("1 of 2 has no answer yet");
+  await expect(send).toBeDisabled();
+  await page.keyboard.press("2");
+  await page.keyboard.press("1");
+  await card.getByRole("group", { name: "Where?" }).getByRole("textbox").fill("not the old ones");
+  await expect(card.getByText("no answer yet")).toHaveCount(0);
+  await send.click();
+  expect(await answers).toEqual({
+    "Tabs?": "Yes (Recommended)",
+    "Where?": "Code, Docs\n\nnot the old ones",
+  });
+  await expect(card).toHaveCount(0);
+});
+
 test("answers no card that has just moved under the pointer by the second click of a double click", async ({
   page,
 }) => {
@@ -354,6 +386,14 @@ test("tells nothing of an item's summary outside the page: not in a notification
 
   await raiseApproval(home, agentId, `ship secret ${MARKER}`);
   await expect.poll(async () => (await notificationsMade(page)).length).toBe(1);
+  await raiseQuestions(home, agentId, [
+    {
+      question: `Which key, ${MARKER}?`,
+      multiSelect: false,
+      options: [{ label: MARKER, description: MARKER }],
+    },
+  ]);
+  await expect.poll(async () => (await notificationsMade(page)).length).toBe(2);
   expect(await notificationsAsMade(page)).not.toContain(MARKER);
   expect(await page.title()).not.toContain(MARKER);
 });

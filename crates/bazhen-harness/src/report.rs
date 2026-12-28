@@ -241,18 +241,19 @@ pub enum Observed {
     ApprovalAsked {
         key: ToolKey,
         summary: String,
-        /// Whether it asks a question the inbox answers with the human's text, rather than allow
-        /// or deny.
-        question: bool,
         /// What it asks to do, where the harness says.
         detail: Option<bazhen_protocol::mail::ApprovalDetail>,
         /// What the tool is called with, where its harness says it.
         input: Option<ToolInput>,
     },
-    /// A question only the TUI can take an answer to.
+    /// A question for the human, or several at once.
     QuestionAsked {
         key: ToolKey,
         summary: String,
+        /// Each question, with the answers it offers; none where they can't be shown whole.
+        asks: Vec<bazhen_protocol::mail::AskedQuestion>,
+        /// Whether the inbox takes the answer, or only the harness's own screen.
+        here: bool,
     },
     /// A request the inbox could answer was settled elsewhere.
     ApprovalSettled {
@@ -313,6 +314,18 @@ pub enum Observed {
     },
 }
 
+/// What asks the human something, less what is its own.
+fn asks_human<'a, 'b>(
+    f: &'a mut std::fmt::Formatter<'b>,
+    name: &str,
+    key: &ToolKey,
+    summary: &str,
+) -> std::fmt::DebugStruct<'a, 'b> {
+    let mut asked = f.debug_struct(name);
+    asked.field("key", key).field("summary", &summary.len());
+    asked
+}
+
 /// A summary quotes the tool call or question that asked: it shows only how long it is.
 impl std::fmt::Debug for Observed {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -355,21 +368,20 @@ impl std::fmt::Debug for Observed {
             Self::ApprovalAsked {
                 key,
                 summary,
-                question,
                 detail,
                 input,
-            } => f
-                .debug_struct("ApprovalAsked")
-                .field("key", key)
-                .field("summary", &summary.len())
-                .field("question", question)
+            } => asks_human(f, "ApprovalAsked", key, summary)
                 .field("detail", detail)
                 .field("input", input)
                 .finish(),
-            Self::QuestionAsked { key, summary } => f
-                .debug_struct("QuestionAsked")
-                .field("key", key)
-                .field("summary", &summary.len())
+            Self::QuestionAsked {
+                key,
+                summary,
+                asks,
+                here,
+            } => asks_human(f, "QuestionAsked", key, summary)
+                .field("asks", asks)
+                .field("here", here)
                 .finish(),
             Self::ApprovalSettled { key, how } => f
                 .debug_struct("ApprovalSettled")
@@ -557,16 +569,25 @@ mod tests {
         let asked = Observed::ApprovalAsked {
             key: key.clone(),
             summary: "export TOKEN=s3cret".to_owned(),
-            question: false,
             detail: None,
             input: Some(crate::detail::input("export TOKEN=s3cret")),
         };
-        hides_the_secret(&asked, &["summary: 19", "question: false", "text: 19"]);
+        hides_the_secret(&asked, &["summary: 19", "text: 19"]);
         let question = Observed::QuestionAsked {
             key,
             summary: "export TOKEN=s3cret".to_owned(),
+            asks: vec![bazhen_protocol::mail::AskedQuestion {
+                question: Some("export TOKEN=s3cret".to_owned()),
+                options: Vec::new(),
+                many: false,
+                picks_only: false,
+            }],
+            here: true,
         };
-        hides_the_secret(&question, &["summary: 19", "QuestionAsked"]);
+        hides_the_secret(
+            &question,
+            &["summary: 19", "question: Some(19)", "here: true"],
+        );
     }
 
     #[test]

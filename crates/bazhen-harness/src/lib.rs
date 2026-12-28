@@ -5,6 +5,7 @@
 //! names no harness: it reaches the adapters it serves only through [`production`], and
 //! [`compiled`], which also builds those it doesn't serve yet, is for tests and fuzz targets.
 
+mod asked;
 mod claude_code;
 mod codex;
 mod deliver;
@@ -28,7 +29,7 @@ pub use bazhen_protocol::ids::AgentId;
 pub use bazhen_protocol::names::LauncherName;
 pub use codex::{CODEX_TAKES, CodexTakes};
 pub use deliver::{
-    AgentRef, Answer, HookOutput, Mail, MailRefusal, Outgoing, Pending, Pushed, Resolution,
+    AgentRef, Answer, Given, HookOutput, Mail, MailRefusal, Outgoing, Pending, Pushed, Resolution,
     ServerCall, Why,
 };
 pub use detail::ToolInput;

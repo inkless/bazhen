@@ -8,7 +8,6 @@ import {
 } from "@bazhen/protocol/web";
 import { Button } from "@bazhen/web-ui/Button.tsx";
 import { StatusChip } from "@bazhen/web-ui/StatusChip.tsx";
-import { TextArea } from "@bazhen/web-ui/TextArea.tsx";
 import {
   type FocusEvent,
   Fragment,
@@ -30,10 +29,12 @@ import { RouteLink, navigate } from "../../shell/router.tsx";
 import { taskRoute } from "../../shell/routes.ts";
 import { failedFor, useToast } from "../../shell/toasts.tsx";
 import {
+  type Answered,
   CLOSED_STEP,
   type NeedActions,
   type NeedRow,
   type Outcome,
+  UNANSWERED,
   useDraft,
   useNeedActions,
   useNeedsYou,
@@ -45,8 +46,17 @@ import { taskName } from "../../subjects/tasks.ts";
 import { typesText } from "../../shell/keys/match.ts";
 import { alone } from "../row-keys.ts";
 import { AskedText } from "./AskedText.tsx";
-import { Choices } from "./Choices.tsx";
-import { answerOf, firstLineOf, pickedAfter } from "./asked-text.ts";
+import { Question } from "./Question.tsx";
+import {
+  firstLineOf,
+  isAnswer,
+  leftOpen,
+  nextOpen,
+  partsOf,
+  pickedAfter,
+  questionFor,
+  replyOf,
+} from "./asked-text.ts";
 import { ago, becomesNo, waited } from "./waited.ts";
 import "../tasks/task-page.css";
 
@@ -55,14 +65,21 @@ const REPLY_MAX = SendMessageRequest.shape.body.maxLength ?? undefined;
 
 const REASON_MAX = AnswerAttentionRequest.shape.reason.unwrap().maxLength ?? undefined;
 
-/** How long the words beside `ask` may be: what may be picked goes in the same message. */
-function wordsMax(ask: AskedQuestion | undefined): number | undefined {
-  if (ask === undefined || REPLY_MAX === undefined) return REPLY_MAX;
-  const all = answerOf(
-    ask.options.map(({ label }) => label),
-    "x",
-  );
-  return REPLY_MAX - all.length;
+/**
+ * How long the words for the question `at` may be, given the other `answers`: all that may be picked
+ * and written goes in the same message.
+ */
+function wordsMax(
+  asks: readonly AskedQuestion[],
+  answers: readonly Answered[],
+  at: number,
+): number | undefined {
+  if (asks.length === 0 || REPLY_MAX === undefined) return REPLY_MAX;
+  const most = answers.map(({ text }, one) => ({
+    picks: asks[one]?.options.map(({ label }) => label) ?? [],
+    text: one === at || text.trim() === "" ? "x" : text,
+  }));
+  return Math.max(REPLY_MAX - replyOf(asks, most).length, 0);
 }
 
 type Action = NeedRow["actions"][number];
@@ -94,8 +111,11 @@ const PICKS: readonly string[] = ["1", "2", "3", "4"];
 /** The keys that act on the row focus is on or in. */
 export const ROW_KEYS: ReadonlySet<string> = new Set([...Object.keys(KEYS), ...PICKS]);
 
-/** Nothing picked: one array, so that nothing is drawn again for it. */
-const NO_PICKS: readonly string[] = [];
+/** An item that says nothing of what it asks: one array, so that nothing is drawn again for it. */
+const NO_ASKS: readonly AskedQuestion[] = [];
+
+/** Whether `element` is a box for the person's words: a card has no other text fields. */
+const isBox = (element: EventTarget | null) => element instanceof HTMLTextAreaElement;
 
 /** The presses that land where a pointer is; a key's or a screen reader's goes where focus is. */
 const POINTED: ReadonlySet<string> = new Set(["mouse", "touch", "pen"]);
@@ -472,7 +492,9 @@ function CopyWords({ text }: { text: string }) {
  * word came back of may have arrived, and the row says that too, so nobody sends it twice.
  *
  * Where a question offers answers, one is picked above that box and sent by Send, with what is
- * written there below it as one text; 1 to 4 pick one and go on to Send. A pick is kept as words are.
+ * written there below it as one text; 1 to 4 pick one and go on to Send. A pick is kept as words
+ * are. Several that a harness asks at once have a list and a box each and are sent as one, once
+ * each has an answer; 1 to 4 go on to the next that has none.
  *
  * A denial's reason has the same box, once asked for: while it shows, the row offers only to deny
  * with it, by its own button, so no key or button answers the request without the words written.
@@ -499,16 +521,22 @@ export const NeedRowView = memo(function NeedRowView({
   // A row that has ended changes no more, so what was done waits for nothing past its answer.
   const pending = ended ? flying : waiting;
   const { draft, drafts } = useDraft(row.id);
-  const text = draft?.text ?? "";
-  const picks = draft?.picks ?? NO_PICKS;
-  const answer = answerOf(picks, text);
-  const unsent: Unsent = picks.length > 0 ? "answer" : text === "" ? "nothing" : "words";
+  const { text, picks } = draft ?? UNANSWERED;
+  const { asks: questions = NO_ASKS } = row;
+  const several = questions.length > 1;
+  const answers = [
+    { text, picks },
+    ...questions.slice(1).map((_, at) => draft?.more[at] ?? UNANSWERED),
+  ];
+  const answer = replyOf(questions, answers);
+  const isWritten = answers.some((one) => one.text !== "");
+  const isPicked = answers.some((one) => one.picks.length > 0);
+  const unsent: Unsent = isPicked ? "answer" : isWritten ? "words" : "nothing";
   // Focus in the box keeps it, whatever came of the item: with the box gone, focus would pass on
   // and the letters with it.
   const inHand = draft !== undefined && (draft.typing || !draft.putAway);
   const [replying, setReplying] = useState(inHand);
   const card = useRef<HTMLLIElement>(null);
-  const field = useRef<HTMLTextAreaElement>(null);
   const sender = useRef<HTMLButtonElement>(null);
   const holdsFocus = useRef(false);
   const pressing = useRef<AbortController>(null);
@@ -525,8 +553,6 @@ export const NeedRowView = memo(function NeedRowView({
   const verb = denies ? NAMES.deny : reply;
   const sending = pending && label === verb;
   const reasoning = denies && boxed;
-  // A row has one such question today: what it asks is its own words.
-  const ask = row.asks?.[0];
   const isFixed = sending || (sent && unsent === "nothing");
 
   useEffect(() => {
@@ -568,11 +594,19 @@ export const NeedRowView = memo(function NeedRowView({
 
   const decide = (decision: ApprovalDecision) => (key: string) =>
     actions.answer(row.id, decision, key);
+  /** Focuses the first control of the question `at` that `first` names, or the first of any. */
+  const focusOn = (at: number, first?: string) => {
+    const within = several ? card.current?.querySelector(`[data-question="${at}"]`) : card.current;
+    const any = ".need-choices input, textarea";
+    const control =
+      (first !== undefined && within?.querySelector(first)) || within?.querySelector(any);
+    if (control instanceof HTMLElement) control.focus();
+  };
   const write = () => {
     // Drawn at once, so the press that asked for the box can focus it: a phone's keyboard opens
     // only then.
     flushSync(() => setReplying(true));
-    field.current?.focus();
+    focusOn(questionFor(answers, null), "textarea");
   };
   const press: Readonly<Record<Action, () => void>> = {
     allow: () => act(NAMES.allow, decide("allow")),
@@ -581,7 +615,7 @@ export const NeedRowView = memo(function NeedRowView({
     resend: () => act(NAMES.resend, (key) => actions.resend(row.id, key)),
     dismiss: () => {
       // A press that moves no focus, as a screen reader's, would leave it in the box.
-      if (document.activeElement === field.current) card.current?.focus();
+      if (isBox(document.activeElement)) card.current?.focus();
       act(NAMES.dismiss, async (key) => {
         await (notice ? actions.dismissNotice(row.id, key) : actions.dismiss(row.id, key));
         drafts.dismiss(row.id);
@@ -608,8 +642,9 @@ export const NeedRowView = memo(function NeedRowView({
       drafts.denied(row, text, await actions.deny(row.id, text, key));
       return;
     }
-    await actions.reply(row.id, answer, key);
-    drafts.land(row, text, picks);
+    const parts = row.kind === "question" && questions.length > 0 ? partsOf(answers) : undefined;
+    await actions.reply(row.id, answer, key, parts);
+    drafts.land(row, text, picks, draft?.more);
   };
   const send = () =>
     act(
@@ -633,7 +668,7 @@ export const NeedRowView = memo(function NeedRowView({
   };
   const onFocus = ({ target }: FocusEvent) => {
     holdsFocus.current = true;
-    if (target === field.current) drafts.enter(row);
+    if (isBox(target)) drafts.enter(row);
   };
   // The window losing focus leaves the element its own, to have back with the window's.
   const onBlur = ({ target, relatedTarget: next }: FocusEvent) => {
@@ -663,18 +698,31 @@ export const NeedRowView = memo(function NeedRowView({
       document.addEventListener(last, end, heard);
     }
   };
-  const pickBy = (choice: string) => {
-    if (ask === undefined) return;
-    const next = pickedAfter(ask, picks, choice);
-    // Drawn at once, as Send takes no focus while there is nothing to send.
-    flushSync(() => drafts.pick(row, next));
-    if (next.length > 0) sender.current?.focus();
-    else if (answerOf(next, text).trim() === "") card.current?.focus();
+  /** Picks the answer the key at `key` of `PICKS` stands for, if there is one to pick now. */
+  const pickBy = (key: number, from: HTMLElement): (() => void) | undefined => {
+    const focused = from.closest<HTMLElement>("[data-question]")?.dataset["question"];
+    const at = questionFor(answers, focused === undefined ? null : Number(focused));
+    const ask = questions[at];
+    const choice = ask?.options[key];
+    if (!takesWords || ask === undefined || choice === undefined) return undefined;
+    return () => {
+      const next = answers.map((one, place) =>
+        place === at ? { ...one, picks: pickedAfter(ask, one.picks, choice.label) } : one,
+      );
+      // Drawn at once, as Send takes no focus while there is nothing to send.
+      flushSync(() => drafts.pick(row, next[at]?.picks ?? [], at));
+      const following = nextOpen(next, at);
+      const goesOn = next[at]?.picks.length !== 0 && !(several && ask.many);
+      if (several && !goesOn) focusOn(at);
+      else if (following === null) sender.current?.focus();
+      else if (several) focusOn(following);
+      else card.current?.focus();
+    };
   };
   const onKeyDown = (event: KeyboardEvent) => {
     const { key, target, currentTarget } = event;
     if (!alone(event) || !(target instanceof HTMLElement)) return;
-    if (key === "Escape" && target === field.current) {
+    if (key === "Escape" && isBox(target)) {
       event.preventDefault();
       card.current?.focus();
       return;
@@ -685,11 +733,11 @@ export const NeedRowView = memo(function NeedRowView({
       open();
       return;
     }
-    const choice = takesWords ? ask?.options[PICKS.indexOf(key)] : undefined;
-    if (choice !== undefined) {
+    const pick = pickBy(PICKS.indexOf(key), target);
+    if (pick !== undefined) {
       if (event.repeat || pending) return;
       event.preventDefault();
-      pickBy(choice.label);
+      pick();
       return;
     }
     const action = Object.hasOwn(KEYS, key) ? KEYS[key]?.find(offers) : undefined;
@@ -703,7 +751,7 @@ export const NeedRowView = memo(function NeedRowView({
     <li
       ref={card}
       className="need"
-      data-choices={ask !== undefined || undefined}
+      data-choices={questions.some(({ options }) => options.length > 0) || several || undefined}
       data-need={row.id}
       aria-label={`${row.label}: ${titleOf(row)}`}
       aria-describedby={described === "" ? undefined : described}
@@ -722,7 +770,7 @@ export const NeedRowView = memo(function NeedRowView({
         )}
         <span className="need-waited">{waited(row.openedAt, now)}</span>
       </p>
-      <Said row={row} />
+      {!several && <Said row={row} />}
       {task !== undefined && (
         <p className="need-task" id={taskId}>
           Task{" "}
@@ -740,38 +788,35 @@ export const NeedRowView = memo(function NeedRowView({
         </p>
       )}
       <CutShort row={row} />
-      {ask !== undefined && (
-        <Choices
-          ask={ask}
-          name={titleOf(row)}
-          picks={picks}
-          isDisabled={!takesWords || isFixed}
-          onPick={(next) => {
-            if (!early(row.id)) drafts.pick(row, next);
-          }}
-        />
-      )}
-      {boxed && (
-        <TextArea
-          ref={field}
-          rows={ask === undefined ? 3 : 1}
-          label={
-            ask !== undefined ? (
-              "Add to it, or answer in your own words"
-            ) : row.agentLabel === null ? (
-              reply
-            ) : (
-              <>
-                {reply} to <AgentLabel label={row.agentLabel} />
-              </>
-            )
-          }
-          value={text}
-          maxLength={denies ? REASON_MAX : wordsMax(ask)}
-          isReadOnly={isFixed}
-          onChange={(words) => drafts.write(row, words)}
-        />
-      )}
+      {(boxed || questions.length > 0) &&
+        answers.map((answered, at) => (
+          <Question
+            // An item's questions never change places, and have no id of their own.
+            key={at}
+            ask={questions[at]}
+            at={at}
+            several={several}
+            name={titleOf(row)}
+            answered={answered}
+            label={
+              several || row.agentLabel === null ? (
+                reply
+              ) : (
+                <>
+                  {reply} to <AgentLabel label={row.agentLabel} />
+                </>
+              )
+            }
+            maxLength={denies ? REASON_MAX : wordsMax(questions, answers, at)}
+            boxed={boxed}
+            isDisabled={!takesWords || isFixed}
+            isFixed={isFixed}
+            onPick={(next) => {
+              if (!early(row.id)) drafts.pick(row, next, at);
+            }}
+            onWrite={(words) => drafts.write(row, words, at)}
+          />
+        ))}
       {over && (
         <p className="need-over" role="alert">
           {ended ? (
@@ -807,13 +852,18 @@ export const NeedRowView = memo(function NeedRowView({
               data-reply=""
               variant={denies || lead === undefined ? "primary" : variantOf("reply")}
               isPending={sending}
-              isDisabled={!sending && (pending || answer.trim() === "")}
+              isDisabled={!sending && (pending || !answers.every(isAnswer))}
               onPress={(event) => {
                 if (inPlace(event)) send();
               }}
             >
               {denies ? NAMES.deny : "Send"}
             </Button>
+          )}
+          {several && boxed && !over && (
+            <span className="need-left" role="status">
+              {leftOpen(answers)}
+            </span>
           )}
           {boxed && !over && !asks && (
             <Button data-reply="" variant="quiet" isDisabled={pending} onPress={cancel}>

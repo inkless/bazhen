@@ -176,7 +176,7 @@
 }
 
 @media (hover: hover) {
-  .need-choice:hover {
+  .need-choice:not([data-shown]):hover {
     background: var(--color-surface-hover);
   }
 }
@@ -210,6 +210,34 @@
   color: var(--color-text-muted);
   font: var(--typography-body-sm);
   letter-spacing: var(--typography-body-sm-letter-spacing);
+}
+
+/* One that can't be picked here is only read, and stands in as its radio would. */
+.need-choice[data-shown] {
+  grid-template-columns: minmax(0, 1fr);
+  min-block-size: 0;
+  cursor: default;
+}
+
+.need-choice[data-shown] .need-choice-why {
+  grid-column: 1;
+}
+
+ul.need-choices {
+  margin: 0;
+  list-style: none;
+}
+
+/* Each of several questions, apart from the one before. */
+.need-question {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-10);
+}
+
+.need-question + .need-question {
+  padding-block-start: var(--space-14);
+  border-block-start: var(--stroke-hairline) solid var(--color-border);
 }
 
 /* One line beside the answers, growing with what is written. */
@@ -317,6 +345,18 @@
 
 .needs-you-closed {
   padding: var(--space-4) var(--space-2);
+}
+
+/* What a grey Send waits for, which may be off the screen above it. */
+.need-left {
+  align-self: center;
+  color: var(--color-text-muted);
+  font: var(--typography-caption);
+  letter-spacing: var(--typography-caption-letter-spacing);
+}
+
+.need-left:empty {
+  display: none;
 }
 
 .need-closed {

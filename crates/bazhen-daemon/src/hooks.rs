@@ -37,8 +37,8 @@ use bazhen_protocol::agents::{Activity, ActivitySource, ActivityValue, AgentStat
 use bazhen_protocol::edge::{edge, hook_refusal_logged};
 use bazhen_protocol::ids::{AgentId, AttentionId};
 use bazhen_protocol::mail::{
-    ApprovalDetail, AttentionKind, HOOK_PROTOCOL_VERSION, HOOK_REPLY_TYPE, HookAck, HookReply,
-    HookRequest, OfferToken,
+    ApprovalDetail, AskedQuestion, AttentionKind, HOOK_PROTOCOL_VERSION, HOOK_REPLY_TYPE, HookAck,
+    HookReply, HookRequest, OfferToken,
 };
 use bazhen_protocol::mail_events::AttentionClosedReason;
 use bazhen_store::{AgentBinding, Store};
@@ -700,6 +700,8 @@ struct Asking<'a> {
     summary: &'a str,
     detail: Option<&'a ApprovalDetail>,
     input: Option<&'a ToolInput>,
+    /// The questions, none for an approval.
+    asks: Option<&'a Vec<AskedQuestion>>,
     kind: AttentionKind,
     session: Option<&'a str>,
     /// The server that asks it, none for a hook.
@@ -1236,21 +1238,16 @@ impl Hooks {
             Observed::ApprovalAsked {
                 key,
                 summary,
-                question,
                 detail,
                 input,
             } => {
-                let kind = if *question {
-                    AttentionKind::Question
-                } else {
-                    AttentionKind::Approval
-                };
                 let asking = Asking {
                     key,
                     summary,
                     detail: detail.as_ref(),
                     input: input.as_ref(),
-                    kind,
+                    asks: None,
+                    kind: AttentionKind::Approval,
                     session,
                     served,
                     hold: held.take(),
@@ -1258,16 +1255,27 @@ impl Hooks {
                 let opened = self.ask(shared, agent, asking).await?;
                 return Ok(Some(opened.and_then(|(_, holding)| holding)));
             }
-            Observed::QuestionAsked { key, summary } => {
+            Observed::QuestionAsked {
+                key,
+                summary,
+                asks,
+                here,
+            } => {
+                let holding = held.take();
                 let asking = Asking {
                     key,
                     summary,
                     detail: None,
                     input: None,
+                    asks: Some(asks),
                     kind: AttentionKind::Question,
                     session,
                     served,
-                    hold: held.take().and_then(Hold::on_screen),
+                    hold: if *here {
+                        holding
+                    } else {
+                        holding.and_then(Hold::on_screen)
+                    },
                 };
                 let opened = self.ask(shared, agent, asking).await?;
                 return Ok(Some(opened.and_then(|(_, holding)| holding)));
@@ -1327,6 +1335,7 @@ impl Hooks {
             kind: asking.kind,
             summary: asking.summary.to_owned(),
             detail: asking.detail.cloned(),
+            asks: asking.asks.cloned().unwrap_or_default(),
             use_id: use_id.clone(),
             main_agent: asking.key.main_agent(),
         };
@@ -1335,6 +1344,7 @@ impl Hooks {
             key: asking.key.clone(),
             session: asking.session.map(str::to_owned),
             use_id,
+            asks: asking.asks.cloned(),
             responder: None,
             served: asking.served.map(|server| approvals::Served {
                 server: server.clone(),

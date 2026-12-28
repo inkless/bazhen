@@ -370,7 +370,9 @@ impl Harness for Opencode {
             (Pending::Approval, Resolution::Decision(decision, reason)) => {
                 Answer::Hook(asks::decided(decision, reason))
             }
-            (Pending::Approval, Resolution::Text(text)) => Answer::Hook(asks::answered(text)),
+            (Pending::Question { .. }, Resolution::Answers(given)) => {
+                Answer::Hook(asks::answered(given))
+            }
             (Pending::ServerRequest { .. }, _) => Answer::Unavailable,
             _ => Answer::Hook(HookOutput::quiet()),
         }

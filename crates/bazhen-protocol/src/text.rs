@@ -148,6 +148,19 @@ fn unshowable(c: char) -> bool {
     )
 }
 
+/// What an answer to pick ends with where its asker recommends it.
+pub const RECOMMENDED: &str = "(recommended)";
+
+/// `text` without the [`RECOMMENDED`] at its end, in capitals or not, and whether it had one.
+#[must_use]
+pub fn recommended(text: &str) -> (&str, bool) {
+    let at = text.len().saturating_sub(RECOMMENDED.len());
+    match (text.get(..at), text.get(at..)) {
+        (Some(rest), Some(end)) if end.eq_ignore_ascii_case(RECOMMENDED) => (rest.trim_end(), true),
+        _ => (text, false),
+    }
+}
+
 /// Whether `text` holds a character that draws as nothing, as `INVISIBLE` in packages/protocol
 /// matches one.
 pub(crate) fn has_invisible(text: &str) -> bool {

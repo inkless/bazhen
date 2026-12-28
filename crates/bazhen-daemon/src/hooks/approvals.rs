@@ -24,7 +24,7 @@ use std::time::Duration;
 
 use bazhen_harness::{ServerId, ToolKey};
 use bazhen_protocol::ids::{AgentId, AttentionId};
-use bazhen_protocol::mail::HookReply;
+use bazhen_protocol::mail::{AskedQuestion, HookReply};
 use bazhen_protocol::mail_events::AttentionClosedReason;
 use bazhen_store::Store;
 use jiff::Timestamp;
@@ -151,6 +151,8 @@ pub(crate) struct Entry {
     /// The session whose hook asked it, whose turn or next prompt settles it.
     pub(crate) session: Option<String>,
     pub(crate) use_id: Option<String>,
+    /// The questions the human is asked, none for an approval.
+    pub(crate) asks: Option<Vec<AskedQuestion>>,
     /// The held request it answers; none for a question only the TUI takes, or an approval whose
     /// hold ran out.
     pub(crate) responder: Option<Responder>,
@@ -299,6 +301,16 @@ impl Approvals {
             .get(id)
             .and_then(|entry| entry.responder.as_ref())
             .is_some_and(Responder::reachable)
+    }
+
+    /// The questions of the item `id` and the key they were asked under, while an answer can reach
+    /// what asked them.
+    pub(crate) fn questions(&self, id: &AttentionId) -> Option<(ToolKey, Vec<AskedQuestion>)> {
+        let registry = self.registry();
+        let entry = registry.open.get(id)?;
+        let reachable = entry.responder.as_ref().is_some_and(Responder::reachable);
+        let asks = entry.asks.as_ref().filter(|_| reachable)?;
+        Some((entry.key.clone(), asks.clone()))
     }
 
     /// When the answer to the open item `id` becomes no, where it is `now`; none while a no can't
@@ -673,6 +685,7 @@ mod tests {
             key: key.clone(),
             session: None,
             use_id: None,
+            asks: None,
             responder: None,
             served: Some(Served {
                 server: ServerId::own(HarnessId::Codex),

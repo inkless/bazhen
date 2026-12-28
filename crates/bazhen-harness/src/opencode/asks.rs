@@ -2,13 +2,15 @@
 //! the tool call it is for, and the folder the session is in. And the reply opencode takes.
 
 use bazhen_core::mail::quote_labels;
+use bazhen_opencode::TAKES_ANSWERS;
 use bazhen_protocol::mail::{ApprovalDetail, ApprovalDetailField};
 use bazhen_protocol::mail_events::ApprovalDecision;
 use serde_json::json;
 
+use crate::asked::{self, Sent, has_only, is_chip};
 use crate::js::Js;
 use crate::title::{self, Title};
-use crate::{HookOutput, Observed, ToolInput, ToolKey};
+use crate::{Given, HookOutput, Observed, ToolInput, ToolKey};
 
 /// opencode's requests that are shown by more than their name.
 const RUN: &str = "shell";
@@ -33,15 +35,15 @@ pub(super) fn permission(payload: &Js, session: &str) -> Option<(ToolKey, Observ
     let fact = Observed::ApprovalAsked {
         key: key.clone(),
         summary: title.text,
-        question: false,
         detail: Some(detail),
         input: request.input(),
     };
     Some((key, fact))
 }
 
-/// The questions of the form in `payload`. One that takes any text can be answered in the inbox,
-/// and any other form on opencode's screen.
+/// The questions of the form in `payload`. The inbox takes the answers of one whose fields are all of
+/// the kinds opencode's question tool makes: opencode holds what is typed into any other to rules
+/// that the inbox doesn't know, such as a pattern, and would refuse an answer after it was given.
 pub(super) fn question(payload: &Js, session: &str) -> Option<(ToolKey, Observed)> {
     let form = payload.field("form")?;
     let id = form.field("id").and_then(Js::as_str)?;
@@ -54,45 +56,75 @@ pub(super) fn question(payload: &Js, session: &str) -> Option<(ToolKey, Observed
         caller: asker.filter(|id| *id != session).map(str::to_owned),
         prompt_id: None,
     };
-    let questions: Vec<_> = fields.iter().filter_map(asked).collect();
-    let summary = if questions.is_empty() {
-        "The agent asks you a question".to_owned()
-    } else {
-        crate::text::question(&questions.join(" / "))
-    };
-    let takes_text = |field: &Js| {
-        field.field("type").and_then(Js::as_str) == Some("string")
-            && matches!(field.field("custom"), Some(Js::Bool(true)))
-    };
-    let fact = match fields.as_slice() {
-        [only] if takes_text(only) => Observed::ApprovalAsked {
-            key: key.clone(),
-            summary,
-            question: true,
-            detail: None,
-            input: None,
-        },
-        _ => Observed::QuestionAsked {
-            key: key.clone(),
-            summary,
-        },
-    };
+    let texts: Vec<_> = fields.iter().filter_map(asked).collect();
+    let sent = fields.iter().map(sent).collect();
+    let here = fields.iter().all(is_plain) && takes_answers(payload);
+    let fact = asked::questions(&texts, sent, here).fact(key.clone());
     Some((key, fact))
 }
 
-/// A field's question, and the answers it offers.
-fn asked(field: &Js) -> Option<String> {
-    let text = |of: &Js, name| of.field(name).and_then(Js::as_str).map(str::to_owned);
-    let question = text(field, "description").or_else(|| text(field, "title"))?;
-    let offered: Vec<_> = match field.field("options") {
-        Some(Js::Array(options)) => options.iter().filter_map(|o| text(o, "label")).collect(),
-        _ => Vec::new(),
+/// Whether the starter that passes the form on can give opencode its answers: one from before an
+/// update, which an agent keeps for as long as it runs, can't.
+fn takes_answers(payload: &Js) -> bool {
+    payload.field("takes").and_then(Js::as_str) == Some(TAKES_ANSWERS)
+}
+
+fn asked(field: &Js) -> Option<&str> {
+    let text = |name| field.field(name).and_then(Js::as_str);
+    text("description").or_else(|| text("title"))
+}
+
+fn kind(field: &Js) -> Option<&str> {
+    field.field("type").and_then(Js::as_str)
+}
+
+/// Whether `field` takes the human's own words: it says so, or offers nothing to pick.
+fn takes_words(field: &Js) -> bool {
+    matches!(field.field("custom"), Some(Js::Bool(true))) || field.field("options").is_none()
+}
+
+fn offered(option: &Js) -> Option<(&str, Option<&str>)> {
+    let text = |name| option.field(name).and_then(Js::as_str);
+    text("value")?;
+    Some((text("label")?, text("description")))
+}
+
+fn sent(field: &Js) -> Option<Sent<'_>> {
+    let options = match field.field("options") {
+        None => Vec::new(),
+        Some(Js::Array(options)) => options.iter().map(offered).collect::<Option<_>>()?,
+        Some(_) => return None,
     };
-    Some(if offered.is_empty() {
-        question
-    } else {
-        format!("{question} ({})", offered.join(", "))
+    Some(Sent {
+        question: asked(field)?,
+        options,
+        many: kind(field)? == "multiselect",
+        picks_only: !takes_words(field),
     })
+}
+
+/// Whether `field` is one that opencode's question tool makes. Its title is shown where it is the
+/// question, and is else only a chip.
+fn is_plain(field: &Js) -> bool {
+    let known = [
+        "key",
+        "type",
+        "title",
+        "description",
+        "required",
+        "options",
+        "custom",
+    ];
+    let has_plain_options = match field.field("options") {
+        Some(Js::Array(options)) => options
+            .iter()
+            .all(|option| has_only(option, &["value", "label", "description"])),
+        _ => true,
+    };
+    matches!(kind(field), Some("string" | "multiselect"))
+        && has_only(field, &known)
+        && (field.field("description").is_none() || is_chip(field.field("title")))
+        && has_plain_options
 }
 
 struct Request<'a> {
@@ -276,10 +308,14 @@ pub(super) fn decided(decision: ApprovalDecision, reason: Option<&str>) -> HookO
     }
 }
 
-/// The human's answer to a question, which the starter gives to the form's one field.
-pub(super) fn answered(text: &str) -> HookOutput {
+/// The human's answers, which the starter gives to the form's fields in their order.
+pub(super) fn answered(given: &[Given]) -> HookOutput {
+    let answers: Vec<_> = given
+        .iter()
+        .map(|given| json!({ "picks": given.picks, "words": given.own_words() }))
+        .collect();
     HookOutput {
-        stdout: json!({ "text": text }).to_string(),
+        stdout: json!({ "answers": answers }).to_string(),
         ..HookOutput::quiet()
     }
 }

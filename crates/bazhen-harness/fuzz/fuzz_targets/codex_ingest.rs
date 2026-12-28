@@ -87,7 +87,8 @@ fuzz_target!(|input: (u8, &str, &[u8], &str)| {
             assert_eq!(kind % 4, 1);
             assert!(read.observed.iter().any(|k| matches!(
                 &k.fact,
-                Observed::ApprovalAsked { key: asked, .. } if asked == key
+                Observed::ApprovalAsked { key: asked, .. }
+                | Observed::QuestionAsked { key: asked, here: true, .. } if asked == key
             )));
         }
         other => panic!("{other:?}"),

@@ -4,6 +4,7 @@ import {
   DismissAttentionResponse,
   DismissNoticeResponse,
   NeedRow,
+  type QuestionAnswer,
   ReopenNeedResponse,
   NeedsYouFields,
   ReplyAttentionResponse,
@@ -19,7 +20,7 @@ import { type ViewRef, topics, viewRef } from "../store/views.ts";
 import { type Read, fieldsReader, rowReader } from "./rows.ts";
 
 export type { NeedRow };
-export { DISMISSED_MS, type Outcome } from "../store/drafts.ts";
+export { type Answered, DISMISSED_MS, type Outcome, UNANSWERED } from "../store/drafts.ts";
 
 /** Whether the person's approver is switched on, and the rules it answers by. */
 export interface ApproverState {
@@ -180,7 +181,8 @@ export interface NeedActions {
   answer(id: string, decision: ApprovalDecision, key?: string): Promise<void>;
   /** Denies with why: whether the agent was given it, where the daemon says. */
   deny(id: string, reason: string, key?: string): Promise<boolean | undefined>;
-  reply(id: string, body: string, key?: string): Promise<void>;
+  /** Replies with `body`, and with `answers`, the same by question, where a harness asked them. */
+  reply(id: string, body: string, key?: string, answers?: readonly QuestionAnswer[]): Promise<void>;
   resend(id: string, key?: string): Promise<void>;
   dismiss(id: string, key?: string): Promise<void>;
   dismissNotice(id: string, key?: string): Promise<void>;
@@ -216,7 +218,13 @@ export function useNeedActions(): NeedActions {
         );
         return answer.reasonGiven;
       },
-      reply: (id, body, key) => post(attention(id, "reply"), { body }, key, ReplyAttentionResponse),
+      reply: (id, body, key, answers) =>
+        post(
+          attention(id, "reply"),
+          { body, ...(answers !== undefined && { answers }) },
+          key,
+          ReplyAttentionResponse,
+        ),
       resend: (id, key) => post(attention(id, "resend"), {}, key, ResendAttentionResponse),
       dismiss: (id, key) => post(attention(id, "dismiss"), {}, key, DismissAttentionResponse),
       dismissNotice: (id, key) =>

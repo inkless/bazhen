@@ -50,6 +50,9 @@ agent with no mode, and your settings may allow more than Claude Code's `auto` d
 answer "always" on opencode's own screen, opencode saves it for the whole project: every opencode of
 yours in it does that unasked from then on, agent or not.
 
+**After an update of Bazhen,** an agent that was already running may still take the answers to its
+questions on its own screen only, until you respawn it.
+
 **Bazhen's own commands don't ask,** except one with a `>` in it, as when its output goes to a file.
 
 **Name a model** with `--model`, or in opencode's settings, before the first message you type: until

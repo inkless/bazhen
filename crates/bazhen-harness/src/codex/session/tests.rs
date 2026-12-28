@@ -7,8 +7,8 @@ use crate::codex::tests::{
 };
 use crate::codex::{Codex, launch};
 use crate::{
-    Answer, Harness, HarnessActivity, HarnessDoctor, IngestContext, ModelInUse, Output, Pending,
-    Report, Resolution, RunError, RunPort, SessionRef,
+    Answer, Given, Harness, HarnessActivity, HarnessDoctor, IngestContext, ModelInUse, Output,
+    Pending, Report, Resolution, RunError, RunPort, SessionRef,
 };
 use bazhen_protocol::agents::{PermissionMode, StartPhase};
 use bazhen_protocol::daemon::CommandSocket;
@@ -879,7 +879,13 @@ fn a_request_asked_on_a_connection_that_ended_is_settled_by_nothing_said_after_i
         key: &key,
     };
     assert_eq!(
-        codex.answer(&pending, Resolution::Text("Ada")),
+        codex.answer(
+            &pending,
+            Resolution::Answers(&[Given {
+                picks: Vec::new(),
+                words: "Ada".to_owned(),
+            }])
+        ),
         Answer::Unavailable
     );
 }

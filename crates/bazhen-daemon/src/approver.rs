@@ -12,7 +12,7 @@ use std::time::Duration;
 use bazhen_core::text::hidden;
 use bazhen_harness::ToolInput;
 use bazhen_protocol::ids::{AgentId, AttentionId};
-use bazhen_protocol::mail::{ApprovalDetail, ApprovalDetailField, AttentionKind};
+use bazhen_protocol::mail::{ApprovalDetail, ApprovalDetailField, AskedQuestion, AttentionKind};
 use bazhen_protocol::mail_events::ApprovalDecision;
 use bazhen_protocol::programs::TryProgramResponse;
 use bazhen_protocol::views::ApproverBy;
@@ -42,6 +42,8 @@ pub(crate) struct Card {
     pub(crate) kind: AttentionKind,
     pub(crate) summary: String,
     pub(crate) detail: Option<ApprovalDetail>,
+    /// The questions, for a question.
+    pub(crate) asks: Vec<AskedQuestion>,
     pub(crate) use_id: Option<String>,
     pub(crate) main_agent: bool,
 }
@@ -53,6 +55,7 @@ impl Card {
             kind: self.kind.clone(),
             summary: &self.summary,
             detail: self.detail.clone(),
+            asks: self.asks.clone(),
             tool_use_id: self.use_id.clone(),
             main_agent: self.main_agent,
         };

@@ -1,4 +1,4 @@
-import type { AskedQuestion } from "@bazhen/protocol/web";
+import type { AnswerOption, AskedQuestion } from "@bazhen/protocol/web";
 import { StatusChip } from "@bazhen/web-ui/StatusChip.tsx";
 import { type KeyboardEvent, type MouseEvent, useId } from "react";
 import { ARROWS } from "../row-keys.ts";
@@ -9,6 +9,17 @@ const keepArrows = (event: KeyboardEvent) => {
   if (Object.hasOwn(ARROWS, event.key)) event.stopPropagation();
 };
 
+/** What an answer is, and what it means under it. */
+const Said = ({ option: { label, why, recommended } }: { option: AnswerOption }) => (
+  <>
+    <span className="need-choice-label">
+      {label}
+      {recommended && <StatusChip tone="neutral" label="Recommended" />}
+    </span>
+    {why !== null && <span className="need-choice-why">{why}</span>}
+  </>
+);
+
 /**
  * The answers a question offers, to pick one from, or several where it takes them. A radio alone
  * can't be taken back, so a second press of the one picked does it, and a space, which not every
@@ -18,6 +29,7 @@ export function Choices({
   ask,
   name,
   picks,
+  isShown = false,
   isDisabled,
   onPick,
 }: {
@@ -26,6 +38,8 @@ export function Choices({
   name: string;
   /** The labels picked. */
   picks: readonly string[];
+  /** Only to read, as where the agent's terminal takes the answer. */
+  isShown?: boolean;
   isDisabled: boolean;
   onPick: (picks: readonly string[]) => void;
 }) {
@@ -43,6 +57,17 @@ export function Choices({
       press(label);
     },
   });
+  if (isShown) {
+    return (
+      <ul className="need-choices" aria-label={name}>
+        {ask.options.map((option) => (
+          <li key={option.label} className="need-choice" data-shown="">
+            <Said option={option} />
+          </li>
+        ))}
+      </ul>
+    );
+  }
   return (
     <div
       className="need-choices"
@@ -50,23 +75,22 @@ export function Choices({
       aria-label={name}
       onKeyDown={keepArrows}
     >
-      {ask.options.map(({ label, why, recommended }) => (
-        <label key={label} className="need-choice picks">
-          <input
-            type={ask.many ? "checkbox" : "radio"}
-            name={id}
-            checked={picks.includes(label)}
-            disabled={isDisabled}
-            onChange={() => press(label)}
-            {...(!ask.many && picks.includes(label) && takingBack(label))}
-          />
-          <span className="need-choice-label">
-            {label}
-            {recommended && <StatusChip tone="neutral" label="Recommended" />}
-          </span>
-          {why !== null && <span className="need-choice-why">{why}</span>}
-        </label>
-      ))}
+      {ask.options.map((option) => {
+        const { label } = option;
+        return (
+          <label key={label} className="need-choice picks">
+            <input
+              type={ask.many ? "checkbox" : "radio"}
+              name={id}
+              checked={picks.includes(label)}
+              disabled={isDisabled}
+              onChange={() => press(label)}
+              {...(!ask.many && picks.includes(label) && takingBack(label))}
+            />
+            <Said option={option} />
+          </label>
+        );
+      })}
       <span id={again} hidden>
         Press it again to take it back.
       </span>

@@ -16,6 +16,7 @@ use bazhen_protocol::mail::{
     AnswerOption, AskedQuestion, DismissAttentionRequest, DismissAttentionResponse,
 };
 use bazhen_protocol::tasks::{EscalateRequest, EscalateResponse};
+use bazhen_protocol::text::{RECOMMENDED, recommended};
 use serde::Serialize;
 
 use super::{Granting, answer, check_caller, once_in};
@@ -30,9 +31,6 @@ const OPTIONS: std::ops::RangeInclusive<usize> = 2..=4;
 /// The most UTF-16 units an answer to pick may be, and its label, what stands before the colon.
 const OPTION_MAX: usize = 200;
 const LABEL_MAX: usize = 80;
-
-/// What ends the option an agent recommends.
-const RECOMMENDED: &str = "(recommended)";
 
 /// The escalation as the TypeScript daemon kept it under its key.
 #[derive(Serialize)]
@@ -86,15 +84,6 @@ struct Escalating<'a> {
     caller: Option<&'a AgentId>,
     summary: &'a str,
     options: &'a [String],
-}
-
-/// `text` without the `(recommended)` at its end, and whether it had one.
-fn recommended(text: &str) -> (&str, bool) {
-    let at = text.len().saturating_sub(RECOMMENDED.len());
-    match (text.get(..at), text.get(at..)) {
-        (Some(rest), Some(end)) if end.eq_ignore_ascii_case(RECOMMENDED) => (rest.trim_end(), true),
-        _ => (text, false),
-    }
 }
 
 /// The answer to pick that an agent wrote as `written`: its label, and after a colon and a space
@@ -165,6 +154,7 @@ fn offered(written: &[String]) -> Result<Vec<AskedQuestion>, Undelivered> {
         question: None,
         options,
         many: false,
+        picks_only: false,
     }])
 }
 

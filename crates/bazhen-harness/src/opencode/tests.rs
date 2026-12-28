@@ -13,7 +13,7 @@ use bazhen_protocol::names::{Effort, ModelName};
 use serde_json::{Value, json};
 
 use super::*;
-use crate::{Held, HookOutput, Mail, Output, RunError, ToolInput, ToolKey, Waiting};
+use crate::{Given, Held, HookOutput, Mail, Output, RunError, ToolInput, ToolKey, Waiting};
 
 const AGENT: &str = "agent_01900000000070008000000000000001";
 
@@ -459,7 +459,6 @@ fn approval_of(payload: &Value) -> (String, ApprovalDetail, Option<ToolInput>) {
     let Observed::ApprovalAsked {
         key,
         summary,
-        question: false,
         detail: Some(detail),
         input,
     } = &asked.fact
@@ -609,7 +608,7 @@ fn holds_nothing_for_a_request_it_cannot_read() {
 fn form(fields: &Value) -> Value {
     let form =
         json!({ "id": "frm_1", "sessionID": "ses_child", "title": "Questions", "fields": fields });
-    json!({ "session_id": "ses_one", "form": form })
+    json!({ "session_id": "ses_one", "form": form, "takes": "answers" })
 }
 
 /// A field that asks `question`, of the type `kind`, for `A` or `B`.
@@ -625,85 +624,122 @@ fn keeps_more_of_a_long_question_than_the_inbox_shows() {
         .observed
         .iter()
         .filter_map(|read| match &read.fact {
-            Observed::ApprovalAsked { summary, .. } => Some(summary.len()),
+            Observed::QuestionAsked { summary, .. } => Some(summary.len()),
             _ => None,
         })
         .collect();
     assert_eq!(kept, [bazhen_protocol::views::NEED_QUESTION_MAX_BYTES + 1]);
 }
 
-#[test]
-fn takes_any_text_for_one_question_that_does_and_leaves_any_other_form_to_opencodes_screen() {
+/// What the form `payload` asks, as the inbox has it: its summary, how many questions with how many
+/// answers each, and whether the inbox takes the answers. Its hook is held in any case.
+fn shown(payload: &Value) -> (String, Vec<usize>, bool) {
     let key = ToolKey {
         key: "frm_1".to_owned(),
         caller: Some("ses_child".to_owned()),
         prompt_id: None,
     };
-    let shown = |fields: &[Value]| {
-        let asks = read("PermissionRequest", &form(&json!(fields)));
-        let held = matches!(
-            asks.reply,
-            Reply::Hold(Held::Approval { key: ref held, .. }) if *held == key
-        );
-        assert!(held, "not held: {:?}", asks.reply);
-        match asks.observed.as_slice() {
-            [
-                Keyed {
-                    fact:
-                        Observed::ApprovalAsked {
-                            key: of,
-                            summary,
-                            question,
-                            detail: None,
-                            input: None,
-                        },
-                    ..
-                },
-            ] if *of == key => (summary.clone(), *question),
-            [
-                Keyed {
-                    fact: Observed::QuestionAsked { key: of, summary },
-                    ..
-                },
-            ] if *of == key => (summary.clone(), false),
-            other => panic!("not one question: {other:?}"),
+    let read = read("PermissionRequest", payload);
+    let held = matches!(
+        read.reply,
+        Reply::Hold(Held::Approval { key: ref held, .. }) if *held == key
+    );
+    assert!(held, "not held: {:?}", read.reply);
+    match read.observed.into_iter().next().map(|read| read.fact) {
+        Some(Observed::QuestionAsked {
+            key: of,
+            summary,
+            asks,
+            here,
+        }) if of == key => {
+            let options = asks.iter().map(|ask| ask.options.len()).collect();
+            (summary, options, here)
         }
-    };
+        other => panic!("not a question: {other:?}"),
+    }
+}
+
+#[test]
+fn takes_the_answers_of_the_forms_opencodes_question_tool_makes_and_leaves_others_to_its_screen() {
     let bare = json!({ "key": "q0", "title": "Your name", "type": "string", "custom": true });
-    let two = [
-        field("Which?", "string", true),
-        field("Why?", "string", true),
+    let with = |name: &str, value: Value| {
+        let mut field = field("Which?", "string", true);
+        field[name] = value;
+        json!([field])
+    };
+    let which = |options: &[usize], here| ("Which?".to_owned(), options.to_vec(), here);
+    let answered = [
+        json!([field("Which?", "string", true)]),
+        json!([field("Which?", "string", false)]),
+        json!([field("Which?", "multiselect", true)]),
     ];
+    for fields in answered {
+        assert_eq!(shown(&form(&fields)), which(&[2], true), "{fields}");
+    }
     assert_eq!(
-        [
-            shown(&[field("Which?", "string", true)]),
-            shown(&[bare]),
-            shown(&[field("Which?", "string", false)]),
-            shown(&[field("Which?", "multiselect", true)]),
-            shown(&two),
-            shown(&[]),
-        ],
-        [
-            ("Which? (A, B)".to_owned(), true),
-            ("Your name".to_owned(), true),
-            ("Which? (A, B)".to_owned(), false),
-            ("Which? (A, B)".to_owned(), false),
-            ("Which? (A, B) / Why? (A, B)".to_owned(), false),
-            ("The agent asks you a question".to_owned(), false),
-        ]
+        shown(&form(&json!([bare]))),
+        ("Your name".to_owned(), vec![0], true)
+    );
+    let both = json!([
+        field("Which?", "string", true),
+        field("Why?", "string", true)
+    ]);
+    assert_eq!(
+        shown(&form(&both)),
+        ("Which? / Why?".to_owned(), vec![2, 2], true)
+    );
+    for fields in [
+        with("pattern", json!("^a$")),
+        with("hidden", json!(true)),
+        with("title", json!("This deletes the table in production")),
+        with("type", json!("number")),
+    ] {
+        assert_eq!(shown(&form(&fields)), which(&[2], false), "{fields}");
+    }
+    assert_eq!(
+        shown(&form(&with("options", json!("a or b")))),
+        which(&[], false)
+    );
+    assert_eq!(
+        shown(&form(&json!([]))),
+        ("The agent asks you a question".to_owned(), vec![], false)
     );
 }
 
 #[test]
-fn answers_a_question_in_the_humans_own_words() {
-    let words = "neither \"A\"\nnor B";
-    let answer = harness().answer(&Pending::Approval, Resolution::Text(words));
-    let Answer::Hook(output) = answer else {
+fn leaves_a_form_to_opencodes_screen_where_its_starter_is_from_before_it_gave_answers() {
+    let mut asked = form(&json!([field("Which?", "string", true)]));
+    asked["takes"] = Value::Null;
+    assert_eq!(shown(&asked), ("Which?".to_owned(), vec![2], false));
+}
+
+#[test]
+fn answers_a_form_by_the_places_of_what_was_picked_and_in_the_humans_own_words() {
+    let given = [
+        Given {
+            picks: vec![0, 1],
+            words: String::new(),
+        },
+        Given {
+            picks: vec![],
+            words: "neither \"A\"\nnor B".to_owned(),
+        },
+    ];
+    let key = ToolKey {
+        key: "frm_1".to_owned(),
+        caller: None,
+        prompt_id: None,
+    };
+    let pending = Pending::Question { key: &key };
+    let Answer::Hook(output) = harness().answer(&pending, Resolution::Answers(&given)) else {
         panic!("not a hook's answer");
     };
     assert_eq!(
         serde_json::from_str::<Value>(&output.stdout).unwrap(),
-        json!({ "text": words })
+        json!({ "answers": [
+            { "picks": [0, 1], "words": null },
+            { "picks": [], "words": "neither \"A\"\nnor B" },
+        ] })
     );
 }
 
