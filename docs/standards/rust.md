@@ -398,12 +398,14 @@ every other profile, and builds only the api tests (`-p bazhen-daemon-bin -p baz
 holder selected as for `test-make-dev`): its 25 agents run on the release builds
 `make test-fleet` makes first. It refuses to run off a sandbox too. `test-computers` is the same in
 the `computers` profile, for the api tests' `computers` module, which reaches another computer that
-only `tests/computers/other.sh` makes. It refuses to run off a sandbox too. `test-holder` is
+only `tests/computers/other.sh` makes. It refuses to run off a sandbox too. `test-page` is the same in
+the `page` profile, for the api tests' `page` module, which runs a daemon that carries its page, in
+places only `tests/page/owned-by-root.sh` makes. It refuses to run off a sandbox too. `test-holder` is
 `test-all` built for the packages `bazhen-holder` and `bazhen-stand-in-daemon` alone: the
 holder's tests, its binary's among them, and the chaos tests (`make test-holder`, which
 `make test-real ARGS=holder` runs). It refuses to run off a sandbox as `test-all` does.
 
-`test-all`, `test-namespace`, `test-containment`, `test-make-dev`, `test-opencode`, `test-fleet`, `test-computers` and `test-holder` pass
+`test-all`, `test-namespace`, `test-containment`, `test-make-dev`, `test-opencode`, `test-fleet`, `test-computers`, `test-page` and `test-holder` pass
 `--no-fail-fast`, so a run
 reports every failing test, not the first: they run only in a sandbox, CI's runner or `make
 test-real`, where a run backs `Control:` trailers or a check rather than someone watching it. `CI`,
@@ -412,7 +414,7 @@ It only widens the run, so it can't make a gate pass. A local `make test-rust` s
 failure.
 
 `--partition <k>/<n>`, given to `test`, `test-all`, `test-namespace`, `test-containment`,
-`test-make-dev`, `test-opencode`, `test-fleet`, `test-computers` or `test-holder`, runs the `k`th of `n` slices of the tests:
+`test-make-dev`, `test-opencode`, `test-fleet`, `test-computers`, `test-page` or `test-holder`, runs the `k`th of `n` slices of the tests:
 nextest's `--partition slice:<k>/<n>`, every `n`th test of the run, counted across all its test
 binaries. It narrows the run, so CI runs every slice of
 `test-all` side by side, each a leg of the check `rust (linux)` or `rust (macos)` (in CI's runs,

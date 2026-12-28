@@ -315,6 +315,20 @@ impl Daemon {
         Ok(daemon)
     }
 
+    /// As `released`, running the daemon at `program`, where it is, with what is beside it.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn released_at(program: &Path) -> Res<Self> {
+        let mut daemon = Self::released()?;
+        daemon.binary = program.to_path_buf();
+        Ok(daemon)
+    }
+
+    /// The daemon's program, where it runs from.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn binary(&self) -> &Path {
+        &self.binary
+    }
+
     /// Another daemon on this one's home, not yet started, which leaves the home to this one.
     #[cfg(target_os = "linux")]
     fn beside(&self) -> Self {

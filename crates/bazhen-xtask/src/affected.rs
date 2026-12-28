@@ -2224,7 +2224,19 @@ mod tests {
     /// Where a crate's source may name `apps/web`, `packages/web-ui`, `design/` or
     /// `"apps"`: `(file, what the line holds, why)`. Each reads nothing of `WEB_PATHS` that
     /// `WEB_READ_BY` doesn't name.
-    const WEB_MENTIONS: [(&str, &str, &str); 40] = [
+    const WEB_MENTIONS: [(&str, &str, &str); 42] = [
+        (
+            "crates/bazhen-daemon-bin/tests/api/page.rs",
+            "join(\"../../apps/web/dist\")",
+            "the build the suite makes first, in the one job that runs it: what a change to the \
+             client could break of its packing, scripts/web-build.medium.test.ts holds, which runs \
+             on every change",
+        ),
+        (
+            "crates/bazhen-daemon-bin/tests/api/page.rs",
+            "daemon.home.join(\"apps\").exists()",
+            "a folder a test's own home must not have",
+        ),
         (
             "crates/bazhen-harness/src/codex/one_answer.rs",
             "\"apps\",",

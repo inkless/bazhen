@@ -323,6 +323,11 @@ test-computers: ## Another computer's Bazhen over ssh, in tests/computers/other.
 test-line: ## The desktop app's line to that computer, over ssh: a sandbox only, under tests/computers/other.sh
 	exec scripts/xtask.sh capped --memory 4G --time 15m -- node_modules/.bin/vitest run --config tests/computers/vitest.config.ts $(value ARGS)
 
+# On the release builds, and in the folder of root's, that tests/page/owned-by-root.sh makes first.
+.PHONY: test-page
+test-page: ## The daemon that carries its page, under tests/page/owned-by-root.sh: a sandbox only
+	exec scripts/xtask.sh capped --memory 6G --time 20m -- scripts/xtask.sh xtask gate test-page $(value ARGS)
+
 .PHONY: test-real
 test-real: ## The sandbox suites in a throwaway container: ARGS='[suite...] [--base <ref>] [--test <name>,...] [-- <playwright args>]'
 	exec scripts/xtask.sh capped --memory 16G --time 120m -- scripts/xtask.sh test-real $(value ARGS)

@@ -784,7 +784,7 @@ mod tests {
         let fake = Fake::new(passing);
         assert_eq!(ran(&fake, &ALL_SUITES), 0);
         let mut runs = suite_runs(&fake);
-        for apart in ["computers", "desktop"] {
+        for apart in ["computers", "page", "desktop"] {
             let fake = Fake::new(passing);
             assert_eq!(ran(&fake, &[apart]), 0);
             runs.extend(suite_runs(&fake));

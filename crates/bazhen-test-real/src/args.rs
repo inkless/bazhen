@@ -19,12 +19,13 @@ pub enum Suite {
     Soak,
     Fleet,
     Computers,
+    Page,
     Desktop,
 }
 
 impl Suite {
     /// Every suite test-real can run, in the order its usage names them.
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::Api,
         Self::E2e,
         Self::Gallery,
@@ -35,11 +36,12 @@ impl Suite {
         Self::Soak,
         Self::Fleet,
         Self::Computers,
+        Self::Page,
         Self::Desktop,
     ];
 
     /// The suites a run with none named runs: all but those that judge or sweep a branch, the
-    /// soak, the fleet, the two computers', the gallery's screenshots, which CI's gallery job compares, the holder's, whose
+    /// soak, the fleet, the two computers', the carried page's, the gallery's screenshots, which CI's gallery job compares, the holder's, whose
     /// tests the Rust suite runs among its own, and the desktop app's, which has an image of its own.
     pub const DEFAULT: [Self; 3] = [Self::Api, Self::E2e, Self::Rust];
 
@@ -57,6 +59,7 @@ impl Suite {
             Self::Soak => "soak",
             Self::Fleet => "fleet",
             Self::Computers => "computers",
+            Self::Page => "page",
             Self::Desktop => "desktop",
         }
     }
@@ -75,6 +78,7 @@ impl Suite {
             Self::Soak => "test-soak",
             Self::Fleet => "test-fleet",
             Self::Computers => "test-computers",
+            Self::Page => "test-page",
             Self::Desktop => "test-desktop",
         }
     }
@@ -87,10 +91,11 @@ impl Suite {
     }
 
     /// The user its container starts as, `None` for the image's own: the two computers' script
-    /// makes a user and starts sshd, then runs the suite as the image's.
+    /// makes a user and starts sshd, and the page's makes a folder of root's, each running its suite
+    /// as the image's.
     #[must_use]
     pub fn user(self) -> Option<&'static str> {
-        (self == Self::Computers).then_some("root")
+        matches!(self, Self::Computers | Self::Page).then_some("root")
     }
 
     fn named(name: &str) -> Option<Self> {
@@ -363,6 +368,10 @@ pub fn suite_command(suite: Suite, request: &Request) -> Result<Vec<String>, Ref
             run.extend(make_run(suite.target(), &[]));
             Ok(run)
         }
+        Suite::Page => Ok(vec![
+            "tests/page/owned-by-root.sh".to_owned(),
+            IMAGE_USER.to_owned(),
+        ]),
         Suite::Api if request.fish3 => Ok(vec![
             "sh".to_owned(),
             "-c".to_owned(),
@@ -446,6 +455,7 @@ mod tests {
                 ("soak", "test-soak"),
                 ("fleet", "test-fleet"),
                 ("computers", "test-computers"),
+                ("page", "test-page"),
                 ("desktop", "test-desktop"),
             ]
         );
@@ -457,11 +467,19 @@ mod tests {
             suite_command(Suite::Computers, &parse(&["computers"]).unwrap()).unwrap(),
             words(&["tests/computers/other.sh", "node", "make", "test-computers"])
         );
+    }
+
+    #[test]
+    fn runs_the_pages_script_as_root_which_builds_and_tests_as_the_images_user() {
+        assert_eq!(
+            suite_command(Suite::Page, &parse(&["page"]).unwrap()).unwrap(),
+            words(&["tests/page/owned-by-root.sh", "node"])
+        );
         let as_root: Vec<Suite> = Suite::ALL
             .into_iter()
             .filter(|suite| suite.user() == Some("root"))
             .collect();
-        assert_eq!(as_root, [Suite::Computers]);
+        assert_eq!(as_root, [Suite::Computers, Suite::Page]);
     }
 
     #[test]
