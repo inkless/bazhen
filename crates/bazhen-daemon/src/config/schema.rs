@@ -10,11 +10,15 @@ use bazhen_harness::one_answer_model;
 use bazhen_protocol::agents::{COMPACT_WINDOW_TOKENS, HarnessId};
 use bazhen_protocol::daemon::COMPUTER_NAME_MAX;
 use bazhen_protocol::detach_keys::DetachKeys;
-use bazhen_protocol::names::{LAUNCHER_NAME_RULE, LauncherName, MODEL_NAME_RULE, ModelName};
+use bazhen_protocol::names::{
+    COMPUTER_SHORT_NAME_MAX, ComputerName, LAUNCHER_NAME_RULE, LauncherName, MODEL_NAME_RULE,
+    ModelName,
+};
 use bazhen_protocol::programs::{
     APPROVER, PROGRAM_NAME_MAX, PROGRAM_SECONDS_DEFAULT, PROGRAM_SECONDS_MAX, PROGRAMS_MAX,
     is_program_name,
 };
+use bazhen_protocol::remote::is_destination;
 use bazhen_protocol::text::{is_origin, trim};
 use toml::de::{DeTable, DeValue};
 use toml::value::Datetime;
@@ -22,7 +26,8 @@ use toml::value::Datetime;
 use super::launchers::launchers;
 use super::{
     DENY_AFTER_MINUTES_MAX, EVERY_BROWSER_PAIRS, FileConfig, HOLDER_MAX_HISTORY_LINES, HTTPS_ONLY,
-    LOOPBACK_ONLY, Listen, NOT_A_RUNTIME, NamedProgram, NamedPrograms, RemindAt, Shell, sizes,
+    LOOPBACK_ONLY, Listen, NOT_A_RUNTIME, NamedComputer, NamedComputers, NamedProgram,
+    NamedPrograms, RemindAt, Shell, sizes,
 };
 use crate::keep::{Rule, When};
 use crate::keys::{KEYS, read_keys};
@@ -612,6 +617,77 @@ fn program(name: &str, entry: &DeValue<'_>) -> Result<NamedProgram, String> {
     })
 }
 
+pub(super) const COMPUTERS: &str = "computers";
+
+/// The most other computers the file may name.
+const COMPUTERS_MAX: usize = 16;
+
+/// `[computers]`, whatever it holds: an entry that can't be used is kept with why.
+fn computers(value: &DeValue<'_>) -> NamedComputers {
+    let DeValue::Table(entries) = value else {
+        return NamedComputers {
+            problem: Some("computers is a table: write [computers.<name>]".to_owned()),
+            ..NamedComputers::default()
+        };
+    };
+    let names: Vec<ComputerName> = entries
+        .keys()
+        .filter_map(|name| ComputerName::parse(name.get_ref()).ok())
+        .collect();
+    let mut named: std::collections::BTreeMap<_, _> = entries
+        .iter()
+        .filter_map(|(name, entry)| {
+            let name = ComputerName::parse(name.get_ref()).ok()?;
+            let written = name.as_str().to_owned();
+            let entry = if names.iter().filter(|other| other.is(&name)).count() > 1 {
+                Err("another entry has this name, and capitals don't tell two apart".to_owned())
+            } else {
+                computer(name, entry.get_ref())
+            };
+            Some((written, entry))
+        })
+        .collect();
+    let misnamed = entries.len() - named.len();
+    let problems: Vec<String> = [
+        (misnamed > 0).then(|| format!(
+            "{misnamed} of its names can't be used: a name is 1 to {COMPUTER_SHORT_NAME_MAX} letters, \
+             digits, - or _, starting with a letter or digit"
+        )),
+        (named.len() > COMPUTERS_MAX).then(|| format!(
+            "it names {} computers, and only the first {COMPUTERS_MAX} by name are read",
+            named.len()
+        )),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    let problem = (!problems.is_empty()).then(|| problems.join("; "));
+    while named.len() > COMPUTERS_MAX {
+        named.pop_last();
+    }
+    NamedComputers { named, problem }
+}
+
+fn computer(name: ComputerName, entry: &DeValue<'_>) -> Result<NamedComputer, String> {
+    let DeValue::Table(entry) = entry else {
+        return Err("it is a table, with ssh".to_owned());
+    };
+    if entry.keys().any(|key| key.get_ref() != "ssh") {
+        return Err("it takes ssh alone".to_owned());
+    }
+    match entry.get("ssh").map(toml::Spanned::get_ref) {
+        Some(DeValue::String(ssh)) if is_destination(ssh) => Ok(NamedComputer {
+            name,
+            ssh: ssh.to_string(),
+        }),
+        _ => Err(
+            "its ssh is what you type after ssh: a name from your ssh config, host, user@host or \
+             ssh://user@host:port, with no options"
+                .to_owned(),
+        ),
+    }
+}
+
 /// A key JavaScript lists before the rest, in numeric order: an array index.
 fn array_index(key: &str) -> Option<u64> {
     let canonical =
@@ -710,9 +786,9 @@ pub(super) const LAUNCHERS: &str = "launchers";
 /// What `root`, a parsed file, says, and everything wrong with it. A value refused is left out, so
 /// what it says holds only when nothing is wrong.
 pub(super) fn file_config(root: &DeTable<'_>) -> (FileConfig, Vec<Issue>) {
-    let mut strict = root
-        .iter()
-        .filter(|(key, _)| ![PROGRAMS, LAUNCHERS, KEYS].contains(&key.get_ref().as_ref()));
+    let mut strict = root.iter().filter(|(key, _)| {
+        ![PROGRAMS, COMPUTERS, LAUNCHERS, KEYS].contains(&key.get_ref().as_ref())
+    });
     // The parser refused the whole file for one, so nothing else was said of it.
     if let Some((at, why)) = strict.find_map(|(_, value)| unreadable(value)) {
         let issue = Issue {
@@ -864,6 +940,10 @@ fn read(top: &Table<'_, '_>) -> FileConfig {
         .entries
         .get(PROGRAMS)
         .map_or_default(|v| programs(v.get_ref()));
+    out.computers = top
+        .entries
+        .get(COMPUTERS)
+        .map_or_default(|v| computers(v.get_ref()));
     out.launchers = top
         .entries
         .get(LAUNCHERS)
@@ -885,6 +965,7 @@ fn read(top: &Table<'_, '_>) -> FileConfig {
         "approver",
         "permissions",
         PROGRAMS,
+        COMPUTERS,
         LAUNCHERS,
         KEYS,
     ]);

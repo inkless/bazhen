@@ -6,7 +6,7 @@ use std::path::Path;
 use bazhen_client::paths::Inputs;
 use toml::de::{DeTable, DeValue};
 
-use super::schema::{self, Issue, LAUNCHERS, PROGRAMS};
+use super::schema::{self, COMPUTERS, Issue, LAUNCHERS, PROGRAMS};
 use super::{
     Config, FileConfig, InvalidConfig, config_bytes, config_file, document, is_there,
     resolve_config,
@@ -197,17 +197,21 @@ fn judged(bytes: &[u8], env: &dyn Fn(&str) -> Option<String>) -> Result<Config, 
 /// which begins what it says.
 const TOGETHER: [&str; 3] = ["agents.shell", "web.external_origins", "web.listen"];
 
-/// What keeps a program, a launcher or a key binding from being used, which stops no daemon.
+/// What keeps a program, another computer, a launcher or a key binding from being used, which stops no daemon.
 fn unusable(root: &DeTable<'_>, config: &FileConfig) -> Vec<Issue> {
     let programs = config.programs.named.iter();
     let programs = programs.map(|(name, entry)| (name.as_str(), entry.as_ref().err()));
+    let computers = config.computers.named.iter();
+    let computers = computers.map(|(name, entry)| (name.as_str(), entry.as_ref().err()));
     let launchers = config.launchers.named.iter();
     let launchers = launchers.map(|(name, entry)| (name.as_str(), entry.as_ref().err()));
     let entries = programs
         .map(|(name, why)| (PROGRAMS, Some(name), why))
+        .chain(computers.map(|(name, why)| (COMPUTERS, Some(name), why)))
         .chain(launchers.map(|(name, why)| (LAUNCHERS, Some(name), why)));
     [
         (PROGRAMS, None, config.programs.problem.as_ref()),
+        (COMPUTERS, None, config.computers.problem.as_ref()),
         (LAUNCHERS, None, config.launchers.problem.as_ref()),
     ]
     .into_iter()
@@ -417,7 +421,9 @@ file = "~/bin/approver"
     #[test]
     fn a_table_that_is_none_and_a_name_no_longer_used_are_one_mistake_each() {
         assert_eq!(
-            found("daemon = 7\nprograms = 7\nlaunchers = 7\n[bank]\npath = \"/b\"\n"),
+            found(
+                "daemon = 7\nprograms = 7\nlaunchers = 7\ncomputers = 7\n[bank]\npath = \"/b\"\n"
+            ),
             [
                 at(1, "daemon: Invalid input: expected object, received number"),
                 at(2, "programs: programs is a table: write [programs.<name>]"),
@@ -427,6 +433,10 @@ file = "~/bin/approver"
                 ),
                 at(
                     4,
+                    "computers: computers is a table: write [computers.<name>]"
+                ),
+                at(
+                    5,
                     "bank: the bank is now the notebook: write [notebook] path instead"
                 ),
             ]
@@ -616,7 +626,8 @@ file = "~/bin/approver"
                 .collect::<Vec<_>>()
         };
         let text = "secret = 1\n[daemon]\nport = 0\n[agents.env]\ndeny = [\"not a name\"]\n\
-                    [programs.notify]\nfile = \"bin/notify\"\nsecret = 1\n";
+                    [programs.notify]\nfile = \"bin/notify\"\nsecret = 1\n\
+                    [computers.mac]\nssh = \"my mac\"\n";
         assert_eq!(
             settings(text, NO_ENV),
             [
@@ -624,6 +635,7 @@ file = "~/bin/approver"
                 Some("daemon.port".to_owned()),
                 Some("agents.env.deny.0".to_owned()),
                 Some("programs.notify".to_owned()),
+                Some("computers.mac".to_owned()),
             ]
         );
         assert_eq!(settings("port = [\n", NO_ENV), [None]);

@@ -23,6 +23,34 @@ pub fn is_app_id(id: &str) -> bool {
     id.len() == APP_ID_DIGITS && id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
+/// The most characters of what stands for a computer after `ssh`.
+pub const DESTINATION_MAX: usize = 255;
+
+/// Whether `text` may stand for a computer after `ssh`: a name of the person's own config, `host`,
+/// `user@host` or `ssh://user@host:port`, and never what ssh reads as an option. A `%` is for a plain
+/// address alone, as in `fe80::1%eth0`: ssh decodes one in an `ssh://` name.
+#[must_use]
+pub fn is_destination(text: &str) -> bool {
+    let word = |b: u8| b.is_ascii_alphanumeric() || b == b'_' || b == b'.';
+    let (host, is_url) = match text.strip_prefix("ssh://") {
+        Some(rest) => (rest, true),
+        None => (text, false),
+    };
+    let (user, host) = match host.split_once('@') {
+        Some((user, host)) => (Some(user), host),
+        None => (None, host),
+    };
+    let starts = |part: &str, more: &[u8]| {
+        part.bytes()
+            .next()
+            .is_some_and(|b| word(b) || more.contains(&b))
+    };
+    let user =
+        user.is_none_or(|user| starts(user, b"") && user.bytes().all(|b| word(b) || b == b'-'));
+    let inside = |b: u8| word(b) || b":[]-".contains(&b) || (b == b'%' && !is_url);
+    text.len() <= DESTINATION_MAX && user && starts(host, b":[") && host.bytes().all(inside)
+}
+
 /// A line of the command's, after its prefix: one of the three, beside the version it is in.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -171,6 +199,47 @@ mod tests {
         );
         let shown = format!("{asked:?} {given:?}");
         assert!(shown.contains("PC") && !shown.contains("s3cret"), "{shown}");
+    }
+
+    /// The desktop app's own rule for the same text (`isDestination`), by its own cases.
+    #[test]
+    fn takes_what_a_person_types_after_ssh_and_never_what_it_reads_as_an_option() {
+        for good in [
+            "my-mac",
+            "mac",
+            "me@my-mac",
+            "a.b_c@10.0.0.2",
+            "fe80::1%eth0",
+            "[fe80::1]",
+            "ssh://me@my-mac:2222",
+            "ssh://[fe80::1]:22",
+            &"a".repeat(DESTINATION_MAX),
+        ] {
+            assert!(is_destination(good), "{good}");
+        }
+        for bad in [
+            "",
+            "-oProxyCommand=x",
+            "me@-oProxyCommand=x",
+            "-me@my-mac",
+            "@my-mac",
+            "me@",
+            "me@you@my-mac",
+            "my mac",
+            "my-mac;x",
+            "my-mac\n",
+            "$(x)",
+            "m\u{e4}c",
+            "a/b",
+            "%h",
+            "ssh://",
+            "ssh://-x",
+            "ssh://my%2dmac",
+            "ssh://my-mac/x",
+            &"a".repeat(DESTINATION_MAX + 1),
+        ] {
+            assert!(!is_destination(bad), "{bad}");
+        }
     }
 
     #[test]

@@ -1,7 +1,7 @@
 //! Where everything lives and how the daemon is configured, as the TypeScript daemon read it: each
 //! setting from the environment, then `config.toml`, then the default. The file is strict: a key
 //! it doesn't know, or a value it doesn't take, refuses to start, naming the file and the key, with
-//! the words the TypeScript daemon used; only `[programs]` doesn't ([`NamedPrograms`]). `packages/protocol/fixtures/config/` holds what that
+//! the words the TypeScript daemon used; only `[programs]` and `[computers]` don't ([`NamedPrograms`]). `packages/protocol/fixtures/config/` holds what that
 //! daemon made of each case, and this one is held to it.
 
 pub(crate) mod check;
@@ -20,7 +20,7 @@ use std::time::Duration;
 use bazhen_client::paths::{self, Inputs, Paths};
 use bazhen_client::{Unread, read_regular};
 use bazhen_protocol::agents::HarnessId;
-use bazhen_protocol::names::{LauncherName, ModelName};
+use bazhen_protocol::names::{ComputerName, LauncherName, ModelName};
 use bazhen_protocol::stream::HISTORY_LINES;
 use bazhen_protocol::text::{is_origin, is_plain_remote};
 use toml::de::DeTable;
@@ -86,6 +86,7 @@ pub struct Config {
     pub history_lines: u32,
     pub terminal_caps: TerminalCaps,
     pub programs: NamedPrograms,
+    pub computers: NamedComputers,
     /// `[keys]`. As with `[programs]`, nothing in it refuses to start: what can't be used is skipped.
     pub keys: ReadKeys,
     /// The commands of the user's own that agents can be started through.
@@ -126,6 +127,24 @@ pub struct NamedPrograms {
     /// Each name, with its program or why its entry can't be used.
     pub named: BTreeMap<String, Result<NamedProgram, String>>,
     pub problem: Option<String>,
+}
+
+/// `[computers]`: the other computers whose Bazhen this one connects to, once the human pressed
+/// Connect for that very entry. As with `[programs]`, nothing in it refuses to start.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct NamedComputers {
+    /// Each name as it is written, with its computer or why its entry can't be used.
+    pub named: BTreeMap<String, Result<NamedComputer, String>>,
+    /// What is wrong with the table itself: then an entry it lacks may only be one it didn't read.
+    pub problem: Option<String>,
+}
+
+/// Another computer as its entry names it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NamedComputer {
+    pub name: ComputerName,
+    /// What the person types after `ssh` to get there.
+    pub ssh: String,
 }
 
 /// A program as its entry names it.
@@ -236,6 +255,8 @@ pub struct FileConfig {
     pub listen: Option<Listen>,
     /// `[programs]`.
     pub programs: NamedPrograms,
+    /// `[computers]`.
+    pub computers: NamedComputers,
     /// `[keys]`.
     pub keys: ReadKeys,
     /// `launchers`.
@@ -454,6 +475,7 @@ pub fn resolve_config(
         external_origins: origins.origins,
         external_origins_from: origins.from,
         programs: file.programs.clone(),
+        computers: file.computers.clone(),
         keys: file.keys.clone(),
         launchers: file.launchers.clone(),
         approver: file.approver.clone(),
@@ -608,8 +630,9 @@ mod tests {
     use bazhen_client::paths::{self, Inputs};
 
     use super::{
-        ApproverSettings, FileConfig, HarnessId, InvalidConfig, LauncherName, ModelName,
-        NamedProgram, NamedPrograms, RemindAt, load_settings, parse_config, resolve_config,
+        ApproverSettings, ComputerName, FileConfig, HarnessId, InvalidConfig, LauncherName,
+        ModelName, NamedComputer, NamedComputers, NamedProgram, NamedPrograms, RemindAt,
+        load_settings, parse_config, resolve_config,
     };
 
     /// A directory of the test's own, removed when the test ends, whether or not it passed.
@@ -927,6 +950,104 @@ mod tests {
             assert_eq!(read.port, Some(7901), "{entry}");
             assert_eq!(read.programs.named["bad"], Err(why.to_owned()), "{entry}");
             assert!(read.programs.named["good"].is_ok(), "{entry}");
+        }
+    }
+
+    /// What the `[computers]` table in `text` names, with what is wrong with it, and the port read
+    /// beside it.
+    fn computers(text: &str) -> NamedComputers {
+        let text = format!("daemon.port = 7901\n{text}");
+        let read = parse_config("/c/config.toml", text.as_bytes()).unwrap();
+        assert_eq!(read.port, Some(7901), "{text}");
+        resolve_config(&read, NO_ENV).unwrap().computers
+    }
+
+    #[test]
+    fn another_computer_is_what_is_typed_after_ssh() {
+        let entry = |name: &str, ssh: &str| {
+            let computer = NamedComputer {
+                name: ComputerName::parse(name).unwrap(),
+                ssh: ssh.to_owned(),
+            };
+            (name.to_owned(), Ok(computer))
+        };
+        assert_eq!(
+            computers(
+                "[computers.Mac]\nssh = \"my-mac\"\n[computers.dev_box]\nssh = \"ssh://me@box:2222\"\n"
+            ),
+            NamedComputers {
+                named: [
+                    entry("Mac", "my-mac"),
+                    entry("dev_box", "ssh://me@box:2222")
+                ]
+                .into(),
+                problem: None,
+            }
+        );
+    }
+
+    #[test]
+    fn another_computer_that_cant_be_used_says_why_and_the_rest_of_the_file_still_holds() {
+        let ssh = "its ssh is what you type after ssh: a name from your ssh config, host, user@host \
+                   or ssh://user@host:port, with no options";
+        for (entry, why) in [
+            ("7", "it is a table, with ssh"),
+            ("{}", ssh),
+            ("{ ssh = 7 }", ssh),
+            ("{ ssh = \"\" }", ssh),
+            ("{ ssh = \"-oProxyCommand=x\" }", ssh),
+            ("{ ssh = \"my mac\" }", ssh),
+            (
+                "{ ssh = \"my-mac\", messages = true }",
+                "it takes ssh alone",
+            ),
+        ] {
+            let read = computers(&format!(
+                "[computers]\nbad = {entry}\ngood = {{ ssh = \"g\" }}\n"
+            ));
+            assert_eq!(read.named["bad"], Err(why.to_owned()), "{entry}");
+            assert!(read.named["good"].is_ok(), "{entry}");
+            assert_eq!(read.problem, None, "{entry}");
+        }
+        let twice = computers("[computers]\nMac = { ssh = \"a\" }\nmac = { ssh = \"b\" }\n");
+        let why = Err("another entry has this name, and capitals don't tell two apart".to_owned());
+        assert_eq!(
+            twice.named,
+            ["Mac", "mac"]
+                .map(|name| (name.to_owned(), why.clone()))
+                .into()
+        );
+    }
+
+    #[test]
+    fn a_computers_table_that_cant_all_be_used_says_so_and_refuses_nothing() {
+        let many: Vec<_> = (0..17)
+            .map(|n| format!("c{n:02} = {{ ssh = \"c\" }}\n"))
+            .collect();
+        for (text, kept, problem) in [
+            (
+                "computers = 7\n".to_owned(),
+                0,
+                "computers is a table: write [computers.<name>]",
+            ),
+            (
+                "[computers]\n\"my mac\" = { ssh = \"a\" }\nok = { ssh = \"a\" }\n".to_owned(),
+                1,
+                "1 of its names can't be used: a name is 1 to 40 letters, digits, - or _, starting \
+                 with a letter or digit",
+            ),
+            (
+                format!("[computers]\n{}", many.concat()),
+                16,
+                "it names 17 computers, and only the first 16 by name are read",
+            ),
+        ] {
+            let read = computers(&text);
+            assert_eq!(
+                (read.named.len(), read.problem.as_deref()),
+                (kept, Some(problem)),
+                "{text}"
+            );
         }
     }
 
