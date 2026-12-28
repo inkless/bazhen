@@ -8,7 +8,10 @@ export type AskedBlock =
   | { readonly kind: "numbers"; readonly from: number; readonly items: readonly string[] };
 
 export interface Asked {
-  /** Null where the first line is too long for one, as in what was asked before titles were. */
+  /**
+   * Null where the first line is none: too long, as in what was asked before titles were, or a list's
+   * own.
+   */
   readonly title: string | null;
   readonly blocks: readonly AskedBlock[];
 }
@@ -46,9 +49,9 @@ function withLine(blocks: readonly AskedBlock[], line: string, isNew: boolean): 
 
 /** What `summary`, a question in its agent's own words, is drawn as. */
 export function askedOf(summary: string): Asked {
-  const lines = summary.split("\n");
-  const [first = ""] = lines;
-  const title = first.length > TITLE_MAX ? null : first;
+  const lines = summary.trim().split("\n");
+  const first = firstLineOf(summary);
+  const title = first.length > TITLE_MAX || itemOf(first) !== null ? null : first;
   let blocks: AskedBlock[] = [];
   let isNew = true;
   for (const line of title === null ? lines : lines.slice(1)) {
@@ -59,4 +62,4 @@ export function askedOf(summary: string): Asked {
 }
 
 /** The first line of `summary`, which names it where all of it has no room. */
-export const firstLineOf = (summary: string): string => summary.split("\n", 1)[0] ?? "";
+export const firstLineOf = (summary: string): string => summary.trim().split("\n", 1)[0] ?? "";

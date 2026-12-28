@@ -1155,6 +1155,20 @@ describe("what an agent asks", () => {
     ]).toEqual([null, long, `Question: ${long}`]);
   });
 
+  it("is whole on a closed row of one asked in one long line, and in the name of its Undo", async () => {
+    const { fake, sub, element, press } = screen();
+    act(() => fake.view(sub(1), needsBody([], [], 1)));
+    await press("Show closed");
+    const long = "\u8239 \uD83D\uDE00 ".repeat(100).trim();
+    const row = question("a", { summary: long, reopenable: true, closeText: "dismissed" });
+    act(() => fake.view(sub(2), needsBody([], [row])));
+    const closed = closedIn(element, "a");
+    expect(closed.querySelector(".need-closed-what")?.textContent).toBe(long);
+    expect(closed.querySelector("button")?.getAttribute("aria-label")).toBe(
+      `Undo: dismissed, ${long}`,
+    );
+  });
+
   it("is its first line once closed, and nothing an approval says is taken apart", async () => {
     const { fake, sub, row, element, press } = screen();
     act(() => fake.view(sub(1), needsBody([needRow("b", { summary })], [], 1)));

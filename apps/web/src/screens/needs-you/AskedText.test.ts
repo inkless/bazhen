@@ -19,6 +19,16 @@ describe("what an agent asks", () => {
     );
   });
 
+  it("shows markup as it was typed, and links no address but one of a site or a page", () => {
+    const [html, script] = ['<img src=x onerror="a()">', "[a](javascript:a())"];
+    const element = drawn(`${html}\n\n**b** ${script}\n- data:text/html,x`);
+    const asTyped = html.replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
+    expect(element).toBe(
+      `<h2 class="need-summary">${asTyped}</h2><div class="need-text"><p>**b** ${script}</p>` +
+        "<ul><li>data:text/html,x</li></ul></div>",
+    );
+  });
+
   it("has no link only where it is cut within one", () => {
     const [one, two] = ["https://a.example/x", "https://b.example/y"];
     expect(linksIn(drawn(`Is ${one}\n\n- ${one}\n- ${two}`, true))).toEqual([one, one]);

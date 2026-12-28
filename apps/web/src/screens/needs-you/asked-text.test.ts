@@ -27,6 +27,18 @@ describe("what an agent asks, as a card draws it", () => {
     expect(askedOf(long)).toEqual({ title: null, blocks: [{ kind: "text", text: long }] });
   });
 
+  it("has no title where it is only a list, and its first words as one after empty lines", () => {
+    expect(askedOf("- one\n- two")).toEqual({
+      title: null,
+      blocks: [{ kind: "bullets", items: ["one", "two"] }],
+    });
+    expect(askedOf("\n\n Go?\n1. one")).toEqual({
+      title: "Go?",
+      blocks: [{ kind: "numbers", from: 1, items: ["one"] }],
+    });
+    expect(askedOf(" \n")).toEqual({ title: "", blocks: [] });
+  });
+
   it("takes for a list only lines that start as one's do", () => {
     const text = "Why?\n-5 degrees\n*bold*\n2.5 GB\n1.Go";
     expect(askedOf(text).blocks).toEqual([

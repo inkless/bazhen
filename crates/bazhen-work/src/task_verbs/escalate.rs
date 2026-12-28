@@ -7,7 +7,7 @@ use axum::extract::State;
 use axum::response::Response;
 use bazhen_core::task::{Refusal, TaskRefused};
 use bazhen_daemon::layer::{
-    Caller, LayerTx, PathId, RouteCore, SUMMARY_MAX, Undelivered, length, printable,
+    Caller, LayerTx, PathId, RouteCore, SUMMARY_MAX, Undelivered, length, printable_lines,
 };
 use bazhen_protocol::edge::edge;
 use bazhen_protocol::ids::AgentId;
@@ -85,7 +85,7 @@ impl Escalating<'_> {
             ))
             .into());
         }
-        let text = printable(self.summary);
+        let text = printable_lines(self.summary);
         if text.is_empty() {
             return Err(Undelivered::invalid(
                 "the summary has nothing printable: say what the human should know".to_owned(),
@@ -101,7 +101,7 @@ impl Escalating<'_> {
             ))
             .into());
         }
-        let attention_id = tx.raise(ESCALATION, caller, &text)?;
+        let attention_id = tx.raise_asked(ESCALATION, caller, &text)?;
         Ok(EscalateResponse { attention_id })
     }
 }
