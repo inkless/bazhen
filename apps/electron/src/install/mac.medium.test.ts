@@ -25,6 +25,8 @@ describe("installOnMac", () => {
     });
     expect(filesIn(bundle)).toEqual([
       "Contents/Info.plist",
+      "Contents/Resources/app/Geist-OFL.txt",
+      "Contents/Resources/app/Geist-Variable.woff2",
       "Contents/Resources/app/dist/main.js",
       "Contents/Resources/app/package.json",
       "Contents/Resources/bazhen.icns",

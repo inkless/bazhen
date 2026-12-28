@@ -3,7 +3,16 @@ import { request } from "node:http";
 import { text } from "node:stream/consumers";
 
 /** What the socket says: where Bazhen's page is, that it is too old to say, or nothing. */
-export type Found = { readonly page: string } | "older" | "absent";
+export type Found = Home | "older" | "absent";
+
+/** This computer's Bazhen. */
+export interface Home {
+  readonly page: string;
+  /** Which it is; an older one doesn't say. */
+  readonly daemonId?: string | undefined;
+  /** What the person calls this computer, where they said. */
+  readonly name?: string | undefined;
+}
 
 /** How long the daemon has to answer. */
 const PATIENCE_MS = 5_000;
@@ -41,5 +50,10 @@ function pageIn(said: unknown): Found {
   if (!("page" in said)) return "older";
   const page = typeof said.page === "string" ? URL.parse(said.page) : null;
   const here = page?.protocol === "http:" && page.hostname === "127.0.0.1";
-  return here ? { page: page.origin } : "absent";
+  if (!here) return "absent";
+  const textAt = (key: "daemonId" | "computerName") => {
+    const value: unknown = Reflect.get(said, key);
+    return typeof value === "string" ? value : undefined;
+  };
+  return { page: page.origin, daemonId: textAt("daemonId"), name: textAt("computerName") };
 }

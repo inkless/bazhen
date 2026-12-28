@@ -10,8 +10,11 @@ a Mac. Run it again after an update. `make desktop-app-remove` takes the app awa
 
 It shows the Bazhen that runs on the same computer, which it finds by itself, and doesn't start one.
 It never asks for a pairing code: Bazhen lets it in over the local socket, one app at a time, so it
-isn't among your paired devices. Another computer's Bazhen opens in a browser:
-[Other devices](other-devices.md).
+isn't among your paired devices.
+
+It can show the Bazhen of your other computers too, over your own `ssh`. Add one in Settings, under
+Other computers, and a strip at the left switches between them:
+[The desktop app on another computer](remote.md#the-desktop-app-on-another-computer).
 
 ## Keys a browser tab can't have
 

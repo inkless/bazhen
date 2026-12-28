@@ -190,6 +190,38 @@ describe("the line to another computer", () => {
     expect([calls.length, state()]).toEqual([2, { kind: "connecting" }]);
   });
 
+  it("makes one call beside one that doesn't end where the person asks for it, and never a third", async () => {
+    const { calls, line, last, pass } = started();
+    line.show(true);
+    last().isStuck = true;
+    await pass(ANSWER_MS + FIRST_PAUSE_MS + ENDING_MS);
+    line.call();
+    line.call();
+    expect(calls).toHaveLength(2);
+    last().isStuck = true;
+    await pass(ANSWER_MS + FIRST_PAUSE_MS);
+    line.call();
+    await pass(60 * 60_000);
+    expect([calls.length, last().isHungUp]).toEqual([2, true]);
+    calls[0]?.ends();
+    expect(calls).toHaveLength(2);
+    calls[1]?.ends();
+    expect(calls).toHaveLength(3);
+  });
+
+  it("stays as it is when one that was stuck ends at last", async () => {
+    const { calls, line, last, states, comesUp, pass } = started();
+    line.show(true);
+    last().isStuck = true;
+    await pass(ANSWER_MS + FIRST_PAUSE_MS + ENDING_MS);
+    line.call();
+    await comesUp();
+    const before = states.length;
+    calls[0]?.ends();
+    await pass(60 * 60_000);
+    expect([calls.length, states.length - before, line.pass()]).toEqual([2, 0, PASS]);
+  });
+
   it("tries once whether Bazhen is reached, however many passes come before that", async () => {
     const { last, line, state, world } = started();
     let tries = 0;

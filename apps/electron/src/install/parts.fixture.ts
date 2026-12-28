@@ -1,5 +1,6 @@
 import { cpSync, readdirSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
+import { FONT } from "../own-font.ts";
 import { type Parts, writeFile } from "./files.ts";
 
 /** What the app is made of, with files in the program's place, and an empty data folder. */
@@ -15,7 +16,9 @@ export function madeUpParts(home: string): Parts & { share: string } {
   writeFile(join(app, "bazhen.icns"), "an icon");
   const icon = join(home, "icon.svg");
   writeFile(icon, "<svg/>");
-  return { app, electron, icon, share: join(home, "share") };
+  const font = join(home, "font");
+  for (const file of [FONT, "OFL.txt"]) writeFile(join(font, file), file);
+  return { app, electron, icon, font, share: join(home, "share") };
 }
 
 /** Every file and link under `folder`, by its path there. */

@@ -1,7 +1,7 @@
 import { type DeviceStorage, deviceStorageOf, tabStorageOf } from "./device-storage.ts";
 
 /** What a host can do that a screen may ask of it; a desktop shell lists what its bridge has. */
-export type Capability = "notify" | "badge" | "openExternal" | "copy" | "download";
+export type Capability = "notify" | "badge" | "openExternal" | "copy" | "download" | "addComputer";
 
 export type Os = "mac" | "windows" | "linux" | "other";
 
@@ -55,6 +55,8 @@ export interface Host {
   copy(text: string | Promise<string>): Promise<void>;
   /** Saves `blob` as a file named `name`. */
   download(name: string, blob: Blob): void;
+  /** Has the desktop app ask for another computer to show; nothing where a host can't. */
+  addComputer(): void;
 }
 
 /** The OS a platform string, as `navigator` gives one, names. */
@@ -67,6 +69,14 @@ export function osOf(platform: string): Os {
 
 /** Whether a page with this user agent is in the desktop app's window, whose engine names itself. */
 export const isDesktop = (userAgent: string) => /\bElectron\//.test(userAgent);
+
+/**
+ * Whether a page with this user agent is the desktop app's of the computer it runs on, which alone
+ * may ask the app to add another computer: the app names itself so to no other computer's page.
+ */
+export const addsComputers = (userAgent: string) => /\bBazhenComputers\/1\b/.test(userAgent);
+/** The address that has the desktop app ask for the computer to add. The app lets no such one go. */
+const ADD_COMPUTER = "bazhen-app:add";
 
 type Notifications = typeof Notification;
 
@@ -91,6 +101,7 @@ export function browserHost(win: Window & typeof globalThis = window): Host {
   const capabilities = new Set<Capability>(["badge", "openExternal", "download"]);
   if (notifications !== undefined) capabilities.add("notify");
   if (clipboard !== undefined) capabilities.add("copy");
+  if (addsComputers(win.navigator.userAgent)) capabilities.add("addComputer");
 
   const permission = (): NotifyPermission => notifications?.permission ?? "unsupported";
   const shown = () => win.document.visibilityState === "visible";
@@ -152,6 +163,9 @@ export function browserHost(win: Window & typeof globalThis = window): Host {
       if (clipboard === undefined) throw new Error("this page can't reach the clipboard");
       if (typeof text === "string") await clipboard.writeText(text);
       else await clipboard.write([new win.ClipboardItem({ "text/plain": text })]);
+    },
+    addComputer() {
+      if (capabilities.has("addComputer")) win.location.assign(ADD_COMPUTER);
     },
     download(name, blob) {
       const href = win.URL.createObjectURL(blob);

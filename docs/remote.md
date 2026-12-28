@@ -99,11 +99,38 @@ name = "Mac"
 
 Its page then says the name in its title and its notifications, and on a phone before the project.
 
+### Adding, switching and removing
+
+Add a computer in the app's Settings, under Other computers, by what you type after `ssh`. The app
+asks for a name only where that computer has none. A strip at the left then shows each of your
+computers, this one first, and `+` for the next. A click switches; each page stays as you left it.
+One that can't be reached is dimmed, and its page says why, in `ssh`'s own words. Point at one to see
+what you type after `ssh` for it; where two names look alike, that stands under them too.
+
+To remove one, right-click it in the strip. The app forgets it, with all its page kept here, and
+takes itself off the list of devices there if that computer is reached just then. If it isn't, remove
+the app there too, in Settings under Devices.
+
+**What stays apart.** Each computer's page has storage of its own here, and reaches its own Bazhen
+and no other address: not this computer's, not another's, not the web. This computer may still look
+up the name of an address the page writes, as a browser does before it asks there. The page learns
+of no other computer you added. It opens one address in your browser for a click or Enter of yours
+in it, and none by itself. It can raise no `alert` or `confirm`, print nothing, save no file and
+show no video in a window of its own. While it isn't shown it doesn't get the keyboard, and no page
+takes it from another program by itself. One that closes itself, or that does nothing but change its
+title, is opened again once, and then the app says that it keeps stopping. Its pass stays
+in the app's memory and goes to that Bazhen alone, at a port of `127.0.0.1` that the app itself
+listens on; if another program has taken that port, the app opens the page at a new one, where its
+settings start afresh. While the app is connected, other programs on this computer can reach that
+port too, but Bazhen there lets none in without a pass.
+
+`computers.json` in the app's data folder keeps what you added: the name, what you type after `ssh`,
+the ports and the ids. It holds no pass and no key. Should the app not be able to read all of it, it
+puts the file aside as `computers.json.unread` before it writes a new one.
+
 ### How Bazhen runs your ssh
 
-The app has no screen to add a computer yet. This is how it will reach one.
-
-It runs the `ssh` you have, with your own `~/.ssh/config`, keys and agent, which Bazhen neither reads
+The app runs the `ssh` you have, with your own `~/.ssh/config`, keys and agent, which Bazhen neither reads
 nor changes. So a computer can be added once `ssh <name>` gets in from a terminal without asking
 anything:
 
@@ -130,7 +157,7 @@ anything:
   lacks it, once more by your login shell there.
 - **A lost connection** is noticed within about 15 seconds, and `ssh` ends by itself. The app ends an
   `ssh` only by closing its input, so one whose command there hangs stays until that ends. The app
-  makes no new connection until then, and says so after 15 seconds.
+  makes no new connection until then, and says so after 15 seconds. Try now makes one beside it.
 - **It tries again by itself** when a connection is lost or `ssh` can't get there. The computer you
   look at is then tried again after 1 second, and up to every 30. One you don't look at and that fell
   silent is tried every 15 minutes, as a try may wake it, and at once when you switch to it or when

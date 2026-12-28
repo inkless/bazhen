@@ -46,6 +46,11 @@ export function follow(window: Window) {
       givenUp = false;
       say(found);
     },
+    /** Another page was put in the window: Bazhen's is to be opened anew once it is found. */
+    left() {
+      shown = null;
+      said = null;
+    },
     /** The page couldn't be loaded. */
     failed() {
       say("absent");

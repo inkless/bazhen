@@ -127,7 +127,8 @@ interface Try {
 /**
  * The line to one other computer: it calls, says who this app is, keeps the newest pass, and calls
  * again when the line is lost. A new call is made beside one that may be dead, and takes its place
- * once it is up. None is made while one that was hung up still runs, so there are never more than two.
+ * once it is up. While one that was hung up still runs, none is made but the one the person asks for,
+ * so there are never more than two.
  */
 export function lineTo(computer: Computer, appName: () => string, world: World, tells: Tells) {
   let { port } = computer;
@@ -270,7 +271,8 @@ export function lineTo(computer: Computer, appName: () => string, world: World, 
     else away(whyEnded(how, name), how.code === SSH_FAILED);
   };
 
-  function dial(): void {
+  /** Calls the computer, `isAsked` where the person wants it now. */
+  function dial(isAsked = false): void {
     if (isClosed || next !== null) return;
     stopWaiting?.();
     stopWaiting = null;
@@ -278,7 +280,7 @@ export function lineTo(computer: Computer, appName: () => string, world: World, 
     if (up === null) tells.stands({ kind: "connecting" });
     stopDue?.();
     stopDue = null;
-    if (leaving.size > 0) {
+    if (leaving.size > (isAsked && up === null ? 1 : 0)) {
       stopDue = world.after(ENDING_MS, () => {
         const why = `The last ssh to ${name} hasn't ended. Once it has, ${name} is called again.`;
         if (up === null) tells.stands({ kind: "away", why });
@@ -324,10 +326,10 @@ export function lineTo(computer: Computer, appName: () => string, world: World, 
   };
 
   return {
-    /** Calls the computer, also one that was stopped. */
+    /** The person asked for a call: it is made also after a stop, and beside an ssh that doesn't end. */
     call() {
       afresh();
-      dial();
+      dial(true);
     },
     /** The pass to add to what its page asks; null while there is none. */
     pass: () => up?.pass ?? null,
