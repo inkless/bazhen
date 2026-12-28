@@ -991,7 +991,7 @@ describe("starting an agent from the shell", () => {
     expect(starting()).toBe(1);
   });
 
-  it("opens the dialog on the current project from + Agent, and on none from its key", () => {
+  it("opens the dialog on the current project, from + Agent and from its key alike", () => {
     resize(1280, 800);
     const headed = createElement(Headed);
     const { container, fake } = openShell("/settings", SCREENS, headed, StartDialog);
@@ -1008,7 +1008,7 @@ describe("starting an agent from the shell", () => {
     act(() => press(container, '[role="tab"]', "Fleet"));
     add();
     found.push(startingIn());
-    expect(found).toEqual(["none", "lark", "none", "lark"]);
+    expect(found).toEqual(["none", "lark", "lark", "lark"]);
   });
 
   it("opens the dialog on the open agent's project while all are shown, and else has it ask", () => {
@@ -1022,7 +1022,11 @@ describe("starting an agent from the shell", () => {
     const found = [startingIn()];
     openPage({ name: "agent", id: wireId("agent", 1) });
     add();
-    expect([...found, startingIn()]).toEqual(["asks", "lark"]);
+    found.push(startingIn());
+    openPage({ name: "settings" });
+    chord("KeyK", "K");
+    pick("Start an agent");
+    expect([...found, startingIn()]).toEqual(["asks", "lark", "asks"]);
   });
 
   it("puts focus on the new agent's page once started, not back on + Agent", async () => {

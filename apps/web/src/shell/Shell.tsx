@@ -733,8 +733,7 @@ function Frame({
   );
   useAppKey(
     "agent.start",
-    StartAgent &&
-      (() => openByKey(() => openStart(undefined), compact ? centreRef : goToButton, back)),
+    StartAgent && (() => openByKey(startHere, compact ? centreRef : goToButton, back)),
   );
   const leaveStart = (go: () => void) => {
     flushSync(() => {
