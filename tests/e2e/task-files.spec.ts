@@ -4,7 +4,8 @@ import { createServer } from "node:http";
 import { dirname, join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { workDir } from "./env.ts";
-import { appPage, expect, test, uniqueName, get } from "./page.ts";
+import { openNeeds, raiseQuestion } from "./needs.ts";
+import { appPage, daemonHome, expect, get, launch, test, uniqueName } from "./page.ts";
 import { actOf, startOn } from "./tasks.ts";
 
 type Files = Readonly<Record<string, string | Uint8Array>>;
@@ -119,6 +120,35 @@ test("opens a task's file from its page, goes about in it, and back", async ({ p
     "aria-current",
     "true",
   );
+  await finish();
+});
+
+test("opens in place the page a question under Needs you names, by its daemon's own address, and goes back to it", async ({
+  page,
+}) => {
+  const { shortId, folder, finish } = await taskWith(page, { "design.md": "# The design\n" });
+  // One with no work asks: the turn an agent starts its task with would close the question.
+  const agentId = await launch(page, uniqueName("asks"));
+  const health: unknown = await (await get(page, "/v1/health")).json();
+  const file = folder.replace(/^.*?\/((?:projects\/[^/]+\/)?tasks\/[^/]+)$/, "$1/design.md");
+  const address = `${String(Reflect.get(Object(health), "page"))}/notebook/${file}`;
+  const { id } = await raiseQuestion(daemonHome(), agentId, `Read ${address}. Is it right?`);
+  await page.setViewportSize({ width: 390, height: 700 });
+  await page.goto(appPage(`/needs-you#${id}`));
+  const row = page.locator(`[data-need="${id}"]`);
+  await expect(row).toBeFocused();
+  await expect(row.getByRole("heading")).toHaveText(`Read ${shortId}/design.md. Is it right?`);
+  await page.keyboard.press("Tab");
+  await expect(row.getByRole("link", { name: `${shortId}/design.md` })).toBeFocused();
+  await page.keyboard.press("Enter");
+
+  await expect(page.getByRole("heading", { name: "The design" })).toBeVisible();
+  await expect(page).toHaveURL(pageOf(shortId, "design.md"));
+  await page.getByRole("link", { name: "Back to Needs you" }).click();
+  await expect(page).toHaveURL(/\/needs-you$/);
+  await expect(row).toBeVisible();
+  expect((await openNeeds(daemonHome())).map((need) => need.id)).toContain(id);
+  expect(page.context().pages()).toHaveLength(1);
   await finish();
 });
 

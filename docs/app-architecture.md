@@ -423,7 +423,12 @@ agent there still prints that one. 127.0.0.1, localhost and [::1] are one comput
 A file at `/v1/files/` opens outside. Nothing else opens: no other scheme, no address with a user's
 name in it, which can pass for another site's, and none of Bazhen's own that is no page, which the
 desktop app would open in the app's place. `terminal/` takes the answer through `LeadsContext`, knowing
-no route.
+no route. Where an address in a plain text begins and ends is one rule too (`addressesIn`,
+`terminal/addresses-in.ts`), which the terminal reads its rows by and `Addressed`
+(`shell/Addressed.tsx`) what an agent wrote: a question in Needs you, open or answered, and an opened
+message. There a file or a task of Bazhen's goes by a short name and a site by its whole address, as
+the browser reads it. An address that a cut text ends in stays words, as half of one leads elsewhere,
+and so does everything a permission request shows: a person reads there what they allow.
 
 **The notebook's files.** Each file of the notebook has one page, at its path there, whichever task or
 agent it is of: `NotebookFileScreen.tsx`, in the centre, with the files of its folder beside it. The

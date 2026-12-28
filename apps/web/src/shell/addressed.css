@@ -1,0 +1,5 @@
+/* An address has nowhere to break, and breaks anywhere rather than widen what it is in. */
+.addressed {
+  color: var(--color-link);
+  overflow-wrap: anywhere;
+}

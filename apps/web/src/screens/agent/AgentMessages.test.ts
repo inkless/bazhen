@@ -30,6 +30,8 @@ async function openedObserved(answer: () => unknown) {
 
 const SUMMARY = "Take the cursor bug next; the plan is signed off.";
 
+const linkTexts = () => [...document.querySelectorAll("a")].map((a) => a.textContent);
+
 describe("AgentMessages", () => {
   it("counts them all while folded, and lists the latest once opened", () => {
     const { box } = draw(AgentMessages, { ...mailOf(MESSAGES, { count: 14 }), now: NOW });
@@ -143,6 +145,18 @@ describe("AgentMessages", () => {
     expect([reading.said, failed.said]).toEqual([
       [SUMMARY, "Reading all of it…"],
       [SUMMARY, "Couldn't read all of it: no answer"],
+    ]);
+  });
+
+  it("makes each address in an opened message a link, but for one its end may be missing from", async () => {
+    const text = "See https://a.example/x. Then https://b.example/y";
+    await openedObserved(() => ({ text, cut: false }));
+    const whole = linkTexts();
+    unmount();
+    await openedObserved(() => ({ text, cut: true }));
+    expect([whole, linkTexts()]).toEqual([
+      ["https://a.example/x", "https://b.example/y"],
+      ["https://a.example/x"],
     ]);
   });
 

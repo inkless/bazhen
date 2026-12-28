@@ -1,3 +1,5 @@
+import { addressesIn } from "./addresses-in.ts";
+
 /** What is used here of a buffer of xterm.js, which its headless one has too. */
 interface CellBuffer {
   getLine(y: number): CellRow | undefined;
@@ -30,12 +32,6 @@ const MOST_READ = 2048;
  * leaves none, and others a border's room.
  */
 const EDGE = 4;
-
-/** What an address may be made of. Any other character ends it, as a space or a quote does. */
-const ADDRESS = /https?:\/\/[\w\-.~:/?#[\]@!$&'()*+,;=%\p{L}\p{M}\p{N}]+/giu;
-/** What ends a sentence or an emphasis after an address, and not the address. */
-const AFTER = /[.,:;!?'*([]$/;
-const CLOSES: Readonly<Record<string, string>> = { ")": "(", "]": "[" };
 
 /** A code unit of a row's text, with the cell it is in. */
 interface Unit {
@@ -121,23 +117,6 @@ function textAround(buffer: CellBuffer, y: number): Unit[] {
   return parts.flat();
 }
 
-/** `text`, which starts with an address, up to where that ends. */
-function addressIn(text: string): string {
-  const open: string[] = [];
-  let end = 0;
-  for (; end < text.length; end++) {
-    const char = text.charAt(end);
-    const opener = CLOSES[char];
-    if (char === "(" || char === "[") open.push(char);
-    // One that closes what was opened before the address, as in Markdown's `[words](address)`.
-    else if (opener !== undefined && open.pop() !== opener) break;
-  }
-  const another = text.slice(0, end).search(/[,;'](?=https?:\/\/)/i);
-  let address = text.slice(0, another < 0 ? end : another);
-  while (AFTER.test(address)) address = address.slice(0, -1);
-  return address;
-}
-
 /**
  * The http(s) addresses printed as plain text that the row at `y` has a part of, from 0, those whole
  * that go over several rows. What a sentence puts around one, as a full stop or brackets, isn't of it.
@@ -146,11 +125,8 @@ export function addressesAt(buffer: CellBuffer, y: number): Found[] {
   const units = textAround(buffer, y);
   const text = textOf(units);
   const found: Found[] = [];
-  ADDRESS.lastIndex = 0;
-  for (let match = ADDRESS.exec(text); match !== null; match = ADDRESS.exec(text)) {
-    const address = addressIn(match[0]);
-    ADDRESS.lastIndex = match.index + address.length;
-    const [first, last] = [units[match.index], units[match.index + address.length - 1]];
+  for (const { address, at } of addressesIn(text)) {
+    const [first, last] = [units[at], units[at + address.length - 1]];
     if (first === undefined || last === undefined) continue;
     if (first.at.y > y + 1 || last.at.y < y + 1) continue;
     found.push({ address, start: first.at, end: { x: last.to, y: last.at.y } });

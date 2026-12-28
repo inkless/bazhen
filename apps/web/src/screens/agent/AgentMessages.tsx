@@ -2,6 +2,7 @@ import { Button } from "@bazhen/web-ui/Button.tsx";
 import { Icon } from "@bazhen/web-ui/Icon.tsx";
 import { useId, useState } from "react";
 import { useHost } from "../../host/hooks.ts";
+import { Addressed } from "../../shell/Addressed.tsx";
 import {
   type AgentMail,
   type AgentMessages as Read,
@@ -33,8 +34,12 @@ const who = ({ direction, otherLabel }: AgentMail) => {
   );
 };
 
-/** Someone else's words as they wrote them, line by line: as text, never as markup. */
-const Words = ({ text }: { text: string }) => <p className="agent-message-words">{text.trim()}</p>;
+/** Someone else's words as they wrote them, line by line: as text with links, never as markup. */
+const Words = ({ text, isCut = false }: { text: string; isCut?: boolean }) => (
+  <p className="agent-message-words">
+    <Addressed text={text.trim()} isCut={isCut} />
+  </p>
+);
 
 /** All of a message of SendMessage's, under what its sender summed it up as if that says more. */
 function Observed({ id, summary }: { id: string; summary: string }) {
@@ -42,7 +47,7 @@ function Observed({ id, summary }: { id: string; summary: string }) {
   if (read.status !== "ready") {
     return (
       <>
-        <Words text={summary} />
+        <Words text={summary} isCut />
         <p className="agent-note">
           {read.status === "reading"
             ? "Reading all of it…"
@@ -55,7 +60,7 @@ function Observed({ id, summary }: { id: string; summary: string }) {
   return (
     <>
       {!text.trim().startsWith(summary) && <p className="agent-message-summary">{summary}</p>}
-      <Words text={text} />
+      <Words text={text} isCut={cut} />
       {cut && <p className="agent-note">The end is missing: it was longer than Bazhen keeps.</p>}
     </>
   );
