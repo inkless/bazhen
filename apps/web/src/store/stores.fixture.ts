@@ -30,7 +30,7 @@ export type Sent =
   | { type: "close"; sub: number }
   | { type: "get" | "file"; path: string }
   | { type: "act"; path: string; body: object; key: string }
-  | { type: "ticket"; address: string; elsewhere: boolean }
+  | { type: "ticket"; address: string }
   | { type: "pair"; body: object };
 
 /** What a fake client answers a view's open with: its body, or why it's gone. */
@@ -104,9 +104,9 @@ export function fakeStores(
         .then(() => reply(path))
         .then((made) => schema.parse(made));
     },
-    ticket: (address, elsewhere) => {
-      sent.push({ type: "ticket", address, elsewhere });
-      return Promise.resolve(elsewhere ? "a-ticket" : null);
+    ticket: (address) => {
+      sent.push({ type: "ticket", address });
+      return Promise.resolve("a-ticket");
     },
     pair: async (body) => {
       sent.push({ type: "pair", body });

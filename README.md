@@ -42,8 +42,9 @@ bazhen start
 The first build takes a few minutes. `~/.local/bin` has to be on your `PATH`. Link to the program,
 as above, and don't copy it: it finds the rest of Bazhen from where it is.
 
-Then open <http://127.0.0.1:7900>, or run `make desktop-app` for [a window of its
-own](docs/desktop-app.md). If something looks wrong, `bazhen doctor` says what.
+Then open <http://127.0.0.1:7900> and enter the code that `bazhen devices pair` prints: each browser
+asks for one once. Or run `make desktop-app` for [a window of its own](docs/desktop-app.md), which
+never asks. If something looks wrong, `bazhen doctor` says what.
 
 **To update**, run this in the same folder. Your agents and shells run on meanwhile:
 

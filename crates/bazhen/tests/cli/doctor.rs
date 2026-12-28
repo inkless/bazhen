@@ -312,28 +312,27 @@ fn fails_when_the_holder_cant_be_read_listing_no_workaround_or_when_nothing_answ
 }
 
 #[test]
-fn says_who_the_web_serves_where_the_app_is_and_the_risk_of_each_pairing() -> Res<()> {
+fn says_who_the_web_serves_where_the_app_is_and_that_every_browser_pairs() -> Res<()> {
     let s = Scene::new()?;
     let cases: &[(Value, &[&str])] = &[
         (
-            json!({ "externalOrigins": [], "from": null, "pairing": { "mode": "auto", "required": false }, "app": null }),
+            json!({ "externalOrigins": [], "from": null, "app": null }),
             &[
                 "external origins: none (loopback only)",
                 "web app: not built; `make build` builds it, and the daemon serves only the API until then",
-                "pairing: not required on loopback (web.pairing = \"auto\", no external origins); a request a proxy forwards from another machine must still pair",
-                "  warning: any local process or other user of this machine who can reach the daemon's port on 127.0.0.1 controls the agents; set web.pairing = \"always\" on a shared machine",
+                "pairing: every browser pairs once; `bazhen devices pair`",
             ],
         ),
         (
             json!({
                 "externalOrigins": ["https://box.tail.ts.net", "http://localhost:7901"],
                 "from": "config",
-                "pairing": { "mode": "always", "required": true }, "app": "/repo/apps/web/dist",
+                "app": "/repo/apps/web/dist",
             }),
             &[
                 "external origins: https://box.tail.ts.net, http://localhost:7901 (from config)",
                 "web app: served from /repo/apps/web/dist",
-                "pairing: required on every origin (web.pairing = \"always\"); `bazhen devices pair`",
+                "pairing: every browser pairs once; `bazhen devices pair`",
             ],
         ),
         (
@@ -344,11 +343,13 @@ fn says_who_the_web_serves_where_the_app_is_and_the_risk_of_each_pairing() -> Re
             &[
                 "external origins: none (loopback only)",
                 "web app: not served: /tmp: other users may write it; the daemon serves only a build in a checkout of this user's that no other user can write",
+                "pairing: every browser pairs once; `bazhen devices pair`",
             ],
         ),
     ];
     for (web, lines) in cases {
-        section_is(&doctored(&s, json!({ "web": web }))?.stdout, lines)?;
+        let said = section_is(&doctored(&s, json!({ "web": web }))?.stdout, lines);
+        assert!(said.is_ok(), "{said:?}");
     }
     Ok(())
 }

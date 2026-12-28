@@ -43,8 +43,8 @@ pub(crate) struct Watching {
 /// The class of viewer `viewer` is: a paired device, or the owner.
 fn class_of(viewer: Option<&Viewer>) -> ViewerClass {
     match viewer {
-        Some(Viewer::Device { .. }) => ViewerClass::Device,
-        _ => ViewerClass::Owner,
+        Some(_) => ViewerClass::Device,
+        None => ViewerClass::Owner,
     }
 }
 
@@ -61,10 +61,10 @@ pub(crate) async fn socket(
     let viewer = viewer.map(|Extension(viewer)| viewer);
     // A device's socket is held, to close when the device is revoked or lapses.
     let device = match &viewer {
-        Some(Viewer::Device { id, .. }) => {
+        Some(Viewer { id, .. }) => {
             Some(shared.pairing.holds.hold(id.as_str(), shared.stop.token()))
         }
-        _ => None,
+        None => None,
     };
     let watching = Watching {
         views: Arc::clone(&shared.views),

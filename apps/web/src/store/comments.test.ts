@@ -264,7 +264,7 @@ describe("createComments", () => {
     expect(texts(store)).toEqual([["why?", 4]]);
   });
 
-  it.each(["new", "here"] as const)("keeps them for a browser that pairs again: %s", (why) => {
+  it.each(["new"] as const)("keeps them for a browser that pairs again: %s", (why) => {
     const { open, refuse } = device();
     const store = open();
     comment(store, 4, "why?");

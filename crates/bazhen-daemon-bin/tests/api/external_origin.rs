@@ -40,7 +40,7 @@ fn opens_a_stream_for_a_page_paired_on_it_under_its_name_and_refuses_near_misses
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn says_so_at_start_and_in_doctor_with_pairing_required() {
+fn says_so_at_start_and_in_doctor() {
     bazhen_test_signal::require_sandbox().unwrap();
     let daemon = daemon().unwrap();
     let doctor = daemon.bazhen(&["doctor"]).unwrap();
@@ -54,7 +54,7 @@ fn says_so_at_start_and_in_doctor_with_pairing_required() {
     assert!(
         doctor.stdout.contains(&format!(
             "external origins: {EXTERNAL} (from BAZHEN_EXTERNAL_ORIGINS)"
-        )) && doctor.stdout.contains("pairing: required on every origin"),
+        )),
         "{doctor:?}"
     );
 }
@@ -124,22 +124,4 @@ fn serves_only_the_phone_paired_through_a_proxy_whatever_address_it_forges() {
             "{from}"
         );
     }
-}
-
-/// Without an external origin the daemon trusts this machine's own browser, so here a forged
-/// address could make a phone pass for it.
-#[test]
-#[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn takes_no_phone_for_this_machine_s_browser_whatever_address_it_forges() {
-    bazhen_test_signal::require_sandbox().unwrap();
-    let daemon = Daemon::start().unwrap();
-    let with = |headers: &[(&str, &str)]| answers(&daemon, &daemon.url(), headers).unwrap();
-    assert_eq!(
-        [
-            with(&[]),
-            with(&[("x-forwarded-for", HONEST)]),
-            with(&[("x-forwarded-for", FORGED)]),
-        ],
-        [SERVED, UNPAIRED, UNPAIRED]
-    );
 }

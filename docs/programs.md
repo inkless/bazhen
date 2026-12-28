@@ -13,7 +13,7 @@ device. It runs two by itself: `notify`, when something needs you, and `links`, 
 
    It is a UTF-8 text file of at most 64 KiB that starts with `#!` and holds no hidden characters.
 
-2. In a paired browser, open Settings and press **Read and confirm** under Programs. Confirm can be
+2. Open Settings and press **Read and confirm** under Programs. Confirm can be
    pressed once the end of the text has been on screen.
 3. Press **Try** to run it once, and see how it ended and what it printed. `notify` gets a sample alert;
    any other program gets no input.

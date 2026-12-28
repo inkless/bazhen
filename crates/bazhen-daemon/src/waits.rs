@@ -49,7 +49,7 @@ impl Waiter {
     pub(crate) fn of(caller: Option<&Caller>, viewer: Option<&Viewer>) -> Self {
         match (caller, viewer) {
             (Some(Caller(Some(agent))), _) => Self::Agent(agent.clone()),
-            (_, Some(Viewer::Device { id, .. })) => Self::Device(id.clone()),
+            (_, Some(Viewer { id, .. })) => Self::Device(id.clone()),
             _ => Self::Owner,
         }
     }

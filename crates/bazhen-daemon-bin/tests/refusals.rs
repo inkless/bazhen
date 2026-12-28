@@ -115,7 +115,7 @@ fn check_names_every_mistake_in_the_config_and_makes_nothing_in_the_home() {
     std::fs::create_dir(&config).unwrap();
     std::fs::write(&file, "[daemon]\nport = 0\n[web]\npairing = 1\n").unwrap();
     let two = format!(
-        "{shown}:2: daemon.port: Too small: expected number to be >=1\n{shown}:4: web.pairing: Invalid option: expected one of \"auto\"|\"always\"\n"
+        "{shown}:2: daemon.port: Too small: expected number to be >=1\n{shown}:4: web.pairing: every browser pairs now, so there is nothing to set. Delete this line.\n"
     );
     assert_eq!(check(), (Some(1), two));
     std::fs::write(&file, "[daemon]\nport = 7901\n").unwrap();

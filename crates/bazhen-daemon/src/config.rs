@@ -78,10 +78,6 @@ pub struct Config {
     pub shorten_at: Option<u32>,
     /// `[[keep]]`: which files' old versions are kept, and no others.
     pub keep: Vec<Rule>,
-    pub pairing: PairingMode,
-    /// Whether every browser must pair, on loopback too. With an external origin it always must,
-    /// since a proxy in front can present any request as loopback's.
-    pub pairing_required: bool,
     /// `agents.start_deadline_seconds`, in ms: how long a harness has to come up.
     pub start_deadline_ms: u64,
     /// `terminals.max_open`: past it, a new agent or shell is refused.
@@ -183,13 +179,6 @@ pub enum OriginsFrom {
     Config,
 }
 
-/// `web.pairing`: "always", or "auto", which pairs only once an external origin is set.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PairingMode {
-    Auto,
-    Always,
-}
-
 /// `agents.shell`: whether agents start directly, or through the user's login shell.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Shell {
@@ -243,8 +232,6 @@ pub struct FileConfig {
     pub history_lines: Option<u32>,
     /// `web.external_origins`, each an origin.
     pub external_origins: Option<Vec<String>>,
-    /// `web.pairing`.
-    pub pairing: Option<PairingMode>,
     /// `web.listen`.
     pub listen: Option<Listen>,
     /// `[programs]`.
@@ -290,6 +277,10 @@ pub const LOOPBACK_ONLY: &str = "this daemon serves loopback only; to reach it f
 
 /// Why `web.allow_insecure_origins` and its variable are refused, after the name.
 pub const HTTPS_ONLY: &str = "a browser pairs only over https, or at a loopback address: remove this setting, and serve each external origin over https (docs/remote.md)";
+
+/// Why `web.pairing` and its variable are refused, after the name; each then says how to be rid of
+/// it.
+const EVERY_BROWSER_PAIRS: &str = "every browser pairs now, so there is nothing to set.";
 
 /// Why `runtime.default = "tmux"` is refused, after the key.
 pub const NOT_A_RUNTIME: &str = "tmux is not a runtime of this daemon; its terminals run on bazhen-holder: set runtime.default = \"holder\", or remove it";
@@ -420,9 +411,11 @@ pub fn resolve_config(
         .unwrap_or(Shell::Direct);
     let login_shell = login_shell(shell, env("SHELL"))?;
     let origins = external_origins(file, env)?;
-    let pairing = from_env(env, "BAZHEN_PAIRING", schema::pairing)?
-        .or(file.pairing)
-        .unwrap_or(PairingMode::Auto);
+    if env("BAZHEN_PAIRING").is_some_and(|set| !set.is_empty()) {
+        return Err(InvalidConfig(format!(
+            "BAZHEN_PAIRING: {EVERY_BROWSER_PAIRS} Unset it."
+        )));
+    }
     Ok(Config {
         port,
         web_port,
@@ -458,8 +451,6 @@ pub fn resolve_config(
                 .clone()
                 .unwrap_or_else(|| DEFAULT_TERMINAL_SWAP.to_owned()),
         },
-        pairing_required: pairing == PairingMode::Always || !origins.origins.is_empty(),
-        pairing,
         external_origins: origins.origins,
         external_origins_from: origins.from,
         programs: file.programs.clone(),
@@ -596,15 +587,6 @@ impl Shell {
         match self {
             Self::Direct => "direct",
             Self::Login => "login",
-        }
-    }
-}
-
-impl PairingMode {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Auto => "auto",
-            Self::Always => "always",
         }
     }
 }

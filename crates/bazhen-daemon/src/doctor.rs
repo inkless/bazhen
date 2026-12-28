@@ -17,8 +17,7 @@ use bazhen_protocol::agents::HarnessId;
 use bazhen_protocol::daemon::{
     AgentShell, AgentsSettings, AskedShell, CapturedEnv, Codex, ConfigFile, DoctorResponse,
     EnvRefreshRequest, EnvRefreshResponse, EnvSource, ErrorCode, HookClient,
-    NotificationPermission, Notifications, OriginsFrom, Pairing, PairingMode, SocketConnections,
-    ToolCalls, Web,
+    NotificationPermission, Notifications, OriginsFrom, SocketConnections, ToolCalls, Web,
 };
 use bazhen_protocol::edge::edge;
 use bazhen_protocol::ids::AgentId;
@@ -50,8 +49,6 @@ pub(crate) struct Settled {
     pub(crate) install: Install,
     /// The environment captured, and where doctor finds the `bazhen` the agents run in it.
     pub(crate) current: Arc<Current>,
-    /// Whether the daemon tells who calls it over loopback HTTP, as it found once it started.
-    pub(crate) http_callers: Option<bazhen_protocol::daemon::HttpCallers>,
     /// How many connections the socket serves, as the daemon sized it to start.
     pub(crate) socket: Option<SocketConnections>,
     /// Whether desktop notifications can be shown, and the notifier found for them: both as the
@@ -281,13 +278,6 @@ impl Settled {
                     crate::config::OriginsFrom::Environment => OriginsFrom::Environment,
                     crate::config::OriginsFrom::Config => OriginsFrom::Config,
                 }),
-                pairing: Some(Pairing {
-                    mode: match config.pairing {
-                        crate::config::PairingMode::Auto => PairingMode::Auto,
-                        crate::config::PairingMode::Always => PairingMode::Always,
-                    },
-                    required: config.pairing_required,
-                }),
                 // Read as doctor is asked, since a build needs no restart.
                 app: Nullable::Absent,
                 app_refused: None,
@@ -301,8 +291,6 @@ impl Settled {
                 settings.asks,
                 settings.live,
             )),
-            // Found once the daemon calls itself, after its settings are read.
-            http_callers: None,
             // Sized as the daemon starts to serve.
             socket: None,
             notifications: notifications(settings.notifier),
@@ -472,11 +460,7 @@ async fn server_marked(peers: &Peers, socket: &Path) -> ToolCalls {
     {
         PeerRead::Read(peer) if peer.codex_server == Some(peer.pid) => ToolCalls::Marked,
         PeerRead::Read(_) => ToolCalls::Unmarked,
-        PeerRead::Held(_)
-        | PeerRead::Unheld(_)
-        | PeerRead::Unread(_)
-        | PeerRead::Late
-        | PeerRead::Retry(_) => ToolCalls::Unread,
+        PeerRead::Unread(_) | PeerRead::Late | PeerRead::Retry(_) => ToolCalls::Unread,
     }
 }
 
@@ -666,7 +650,6 @@ pub(crate) async fn doctor(
         terminals: Some(shells.budget().report(counts)),
         holder: Some(holder_doctor(&settled.install, holders)),
         containment: Some(terminals.containment()),
-        http_callers: settled.http_callers,
         socket: settled.socket,
         env,
         launchers,

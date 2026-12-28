@@ -143,10 +143,9 @@ impl Drop for Holding {
     }
 }
 
-/// A connection's own socket, kept for its requests to read who is at the other end: a Unix
-/// socket's, which the kernel names the peer of; a TCP connection's two addresses, by which the
-/// processes holding the caller's socket are found. `backlogged` when it may have waited in the
-/// listener's backlog for as long as the daemon was at its connection cap.
+/// A Unix socket's connection, kept for its requests to read who is at the other end, which the
+/// kernel names; none for a TCP one, whose requests say by a pass who they are. `backlogged` when it
+/// may have waited in the listener's backlog for as long as the daemon was at its connection cap.
 pub(crate) trait Connected {
     fn peer(&self, backlogged: bool) -> Option<PeerSocket>;
 
@@ -168,11 +167,7 @@ impl Connected for tokio::net::TcpStream {
     }
 
     fn peer(&self, _backlogged: bool) -> Option<PeerSocket> {
-        Some(PeerSocket::tcp_accepted_now(
-            std::os::fd::AsFd::as_fd(self),
-            self.peer_addr(),
-            self.local_addr(),
-        ))
+        None
     }
 }
 
@@ -191,7 +186,7 @@ impl Connected for tokio::net::UnixStream {
 /// still listens, so a socket file `stopped` removes never refuses a connection, closes the
 /// listener, and asks each open connection to end once it has answered the request it is on; an
 /// upgraded one is its route's to end. Every connection is a task on `tracker`, so waiting on it
-/// waits on them, and every request carries its connection's `PeerSocket`.
+/// waits on them, and every request carries its connection's `PeerSocket`, where it has one.
 ///
 /// A connection the listener's backlog held while every place was taken may have waited there
 /// for as long as they were: each accepted from the backlog, with no wait, after the cap was
@@ -970,11 +965,6 @@ mod tests {
                 };
                 match crate::peer::Peers::default().read(&peer).await {
                     crate::peer::PeerRead::Read(read) => read.pid.as_raw_pid().to_string(),
-                    crate::peer::PeerRead::Held(held) => held
-                        .iter()
-                        .map(|read| read.pid.as_raw_pid().to_string())
-                        .collect::<Vec<_>>()
-                        .join(" "),
                     other => format!("{other:?}"),
                 }
             }),
@@ -994,7 +984,7 @@ mod tests {
     }
 
     #[test]
-    fn gives_each_request_its_connections_socket_to_read_the_caller_of_over_unix_and_tcp() {
+    fn gives_each_request_over_unix_its_connections_socket_and_one_over_tcp_none() {
         let dir = crate::testing::TempDir::new("peered");
         let path = dir.path().join("s.sock");
         runtime().block_on(async {
@@ -1023,10 +1013,7 @@ mod tests {
             let tcp = TcpStream::connect(address).await.unwrap();
             assert_eq!(
                 [peer_said(unix).await, peer_said(tcp).await],
-                [
-                    std::process::id().to_string(),
-                    std::process::id().to_string()
-                ]
+                [std::process::id().to_string(), "none".to_owned()]
             );
             stop.cancel();
         });

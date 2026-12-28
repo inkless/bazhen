@@ -1,5 +1,5 @@
 //! Who the daemon takes a caller for when no agent vouches for it, as only the process it runs in
-//! tells: the human, or a refusal. It reads a loopback HTTP caller as it reads the socket's.
+//! tells: the human, or a refusal. On the web port nobody is taken for the human without a pass.
 
 use std::os::unix::process::CommandExt as _;
 use std::path::Path;
@@ -97,6 +97,10 @@ fn takes_a_caller_no_agent_vouches_for_as_the_human_and_refuses_one_under_a_code
     };
     let human = (200, json!({ "agentId": null }));
     let refused = (403, json!({ "error": "forbidden", "message": REFUSED }));
+    let unpaired = (
+        401,
+        json!({ "error": "unpaired", "message": "pair this browser: run `bazhen devices pair`" }),
+    );
     assert_eq!(
         daemon.explained(run()).unwrap(),
         (
@@ -105,11 +109,11 @@ fn takes_a_caller_no_agent_vouches_for_as_the_human_and_refuses_one_under_a_code
                 human,
                 (403, json!({ "error": "forbidden", "message": NO_COMMAND }))
             ],
-            refused.clone(),
-            refused
+            refused,
+            unpaired
         ),
         "the human with no agent id or an empty one, refused naming a Codex thread alone; refused \
-         under a Codex app-server naming no thread on a route the human may use, over the socket \
-         and HTTP"
+         under a Codex app-server naming no thread on a route the human may use, over the socket, \
+         and told to pair over HTTP"
     );
 }

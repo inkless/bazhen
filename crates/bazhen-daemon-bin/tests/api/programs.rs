@@ -281,7 +281,6 @@ fn only_a_paired_device_confirms_stops_or_tries_a_program_and_no_agent_reads_one
         let path = format!("/v1/programs/notify/{verb}");
         let as_agent = [
             ("Origin", url.as_str()),
-            ("authorization", phone.as_str()),
             ("bazhen-agent-token", token.as_str()),
         ];
         refused.push((
@@ -298,10 +297,10 @@ fn only_a_paired_device_confirms_stops_or_tries_a_program_and_no_agent_reads_one
     assert_eq!(
         refused,
         [
-            ("offer", 404, 200, 403),
-            ("confirm", 404, 403, 403),
-            ("stop", 404, 403, 403),
-            ("try", 404, 403, 403)
+            ("offer", 404, 401, 401),
+            ("confirm", 404, 401, 401),
+            ("stop", 404, 401, 401),
+            ("try", 404, 401, 401)
         ]
     );
     assert_eq!(states(&daemon)?, [state("notify", "unconfirmed")]);

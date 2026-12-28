@@ -46,11 +46,8 @@ Each part matters:
 
 ## Pairing
 
-An SSH forward carries raw TCP, so the daemon sees no forwarding header, and the connection arrives
-at its loopback from `sshd` on the daemon host. The daemon tells who calls it over HTTP by the
-processes holding the connection. It can't read `sshd`'s, or, where it can, as on a Mac, knows it by
-its name, so a browser on the forward must pair once, through the forward, whatever `web.pairing`
-says. Forward to the port, not to the daemon's socket: nothing pairs there, and a caller that is
+Every browser pairs once, whichever way it reaches the daemon, so one on the forward pairs through the
+forward. Forward to the port, not to the daemon's socket: nothing pairs there, and a caller that is
 `sshd` itself is refused. A command run over SSH, as `ssh <user>@<daemon-host> bazhen devices`, is
 yours as one typed there.
 
@@ -60,19 +57,16 @@ the Bazhen of the computer the command names: a shell may be on another one. If 
 a code, it says why, as the daemon's log does. The browser
 stays paired until it goes 30 days unused, or loses its key.
 `bazhen devices` lists paired browsers and `bazhen devices revoke <id>` ends one, as Settings does
-in a paired browser, under Devices.
-
-Under the default `web.pairing = "auto"` and with no external origin (setting one makes every
-browser pair), a browser on the daemon host itself isn't asked to pair. If other users can log in to
-the daemon host, set `web.pairing = "always"` (or `BAZHEN_PAIRING=always`) there: anyone on it can
-reach the daemon's loopback port too, and with `auto` the daemon can't tell them from you.
+under Devices.
 
 When a browser pairs, it makes a key that only signs and can't be read out of it, and keeps it for
 this address. With a signature (a DPoP proof, RFC 9449) it gets a pass from the daemon, good for 10
-minutes and at this address alone, and gets the next one by itself. A pass is enough to be let in:
-the daemon doesn't look at the processes of the daemon host then, so what else runs there, your
-agents included, makes no difference. A restart of the daemon ends every pass, and the page gets a
-new one. A browser paired on the daemon host itself counts there only; from elsewhere, pair it again.
+minutes and at this address alone, and gets the next one by itself. A pass is enough to be let in,
+and a request without one is refused, an agent's too: the daemon doesn't look at which process holds
+the connection. A restart of the daemon ends every pass, and the page gets a new one.
+
+The browser keeps that key in its own files. They aren't kept from programs that run as the same user
+on that computer: one that copies the key can do what the browser can, until you revoke it.
 
 ## The desktop app on another computer
 

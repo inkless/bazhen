@@ -1,7 +1,6 @@
 import { type Device, DevicesResponse } from "@bazhen/protocol/web";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useStores } from "../store/hooks.ts";
-import { refusalOf } from "./refusal.ts";
 
 export type { Device };
 
@@ -17,8 +16,8 @@ export interface Devices {
 export interface ReadDevices {
   /** Null until they are first read; kept when a later read fails. */
   readonly devices: Devices | null;
-  /** Why the last read failed; `unpaired` when only a paired browser is shown them. */
-  readonly failed: "unpaired" | { readonly why: string } | null;
+  /** Why the last read failed. */
+  readonly failed: { readonly why: string } | null;
 }
 
 const NOT_READ: ReadDevices = { devices: null, failed: null };
@@ -58,10 +57,6 @@ export function useDevices(): ReadDevices & { readonly remove: (id: string) => P
         if (!signal.aborted) setRead({ devices, failed: null });
       } catch (error) {
         if (signal.aborted) return;
-        if (refusalOf(error).code === "forbidden") {
-          setRead({ devices: null, failed: "unpaired" });
-          return;
-        }
         const why = error instanceof Error ? error.message : String(error);
         setRead((last) => ({ devices: last.devices, failed: { why } }));
       }

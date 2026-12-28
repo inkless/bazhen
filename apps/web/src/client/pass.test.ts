@@ -208,7 +208,6 @@ describe("a page of a paired browser", () => {
     expect(await Promise.all([page.read("/v1/a"), page.read("/v1/b")])).toEqual([IN, IN]);
     expect(page.paths()).toEqual([...TO_GET_ONE, "/v1/a", "/v1/b"]);
     expect(page.asked.map(({ pass }) => pass)).toEqual([null, null, "Bearer p1", "Bearer p1"]);
-    expect(page.shown.showsPass()).toBe(true);
   });
 
   it("asks for the next beside its first use after eight minutes, and waits for it after ten", async () => {
@@ -320,20 +319,6 @@ describe("a browser whose key the daemon refuses", () => {
     await page.read();
     expect(page.paths().filter((path) => path === "/v1/pass")).toHaveLength(2);
   });
-
-  it("goes on without one on Bazhen's own computer, which needs none", async () => {
-    const page = world();
-    page.known.clear();
-    page.open.toAll = true;
-    expect(await page.read()).toEqual(IN);
-  });
-
-  it("says a key paired on Bazhen's own computer counts only there, and keeps it", async () => {
-    const page = world();
-    page.instead.set("/v1/a", () => refuse("unpaired"));
-    expect((await page.read())[0]).toBe(401);
-    expect([page.names.size, page.shown.unpairedAs()]).toEqual([1, "here"]);
-  });
 });
 
 describe("a browser with no key", () => {
@@ -345,7 +330,6 @@ describe("a browser with no key", () => {
     await settle();
     expect(page.paths()).toEqual(["/v1/a"]);
     expect(page.sockets.map(({ protocols }) => protocols)).toEqual([[]]);
-    expect(page.shown.showsPass()).toBe(false);
   });
 
   it("is never unpaired otherwise than as a new one", async () => {

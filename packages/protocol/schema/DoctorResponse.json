@@ -472,38 +472,6 @@
       ],
       "type": "object"
     },
-    "httpCallers": {
-      "oneOf": [
-        {
-          "properties": {
-            "state": {
-              "const": "identified",
-              "type": "string"
-            }
-          },
-          "required": [
-            "state"
-          ],
-          "type": "object"
-        },
-        {
-          "properties": {
-            "state": {
-              "const": "unidentified",
-              "type": "string"
-            },
-            "why": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "state",
-            "why"
-          ],
-          "type": "object"
-        }
-      ]
-    },
     "launchers": {
       "properties": {
         "launchers": {
@@ -813,25 +781,6 @@
               "type": "null"
             }
           ]
-        },
-        "pairing": {
-          "properties": {
-            "mode": {
-              "enum": [
-                "auto",
-                "always"
-              ],
-              "type": "string"
-            },
-            "required": {
-              "type": "boolean"
-            }
-          },
-          "required": [
-            "mode",
-            "required"
-          ],
-          "type": "object"
         }
       },
       "required": [

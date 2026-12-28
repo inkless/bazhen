@@ -4,14 +4,6 @@ import { type ApproverState, useSwitchApprover } from "../../subjects/needs-you.
 import { refusalOf } from "../../subjects/refusal.ts";
 import { messageOf } from "./program-words.ts";
 
-/** What the switch needs said under it, if anything. */
-function noteOf({ isOn }: ApproverState, mayTurnOn: boolean): string | undefined {
-  if (mayTurnOn) return undefined;
-  return isOn
-    ? "Once off, only a paired browser can turn it on again."
-    : "Only a paired browser can turn the approver on.";
-}
-
 /** A press that failed: what it asked for, and the error it failed with. */
 interface Failure {
   readonly on: boolean;
@@ -28,16 +20,9 @@ function failed({ on, error }: Failure): string {
 }
 
 /**
- * The switch of the person's approver. It draws what the daemon says, never what was only pressed,
- * and any browser may turn it off.
+ * The switch of the person's approver. It draws what the daemon says, never what was only pressed.
  */
-export function ApproverSwitch({
-  approver,
-  mayTurnOn,
-}: {
-  readonly approver: ApproverState;
-  readonly mayTurnOn: boolean;
-}) {
+export function ApproverSwitch({ approver }: { readonly approver: ApproverState }) {
   const { isOn } = approver;
   const switchTo = useSwitchApprover();
   const [failure, setFailure] = useState<Failure | null>(null);
@@ -47,13 +32,7 @@ export function ApproverSwitch({
   };
   return (
     <>
-      <Switch
-        label="Use the approver"
-        help={noteOf(approver, mayTurnOn)}
-        isSelected={isOn}
-        isDisabled={!mayTurnOn && !isOn}
-        onChange={press}
-      />
+      <Switch label="Use the approver" isSelected={isOn} onChange={press} />
       {failure !== null && failure.on !== isOn && (
         <p role="alert" className="settings-problem">
           {failed(failure)}

@@ -11,7 +11,7 @@ use tokio_util::task::TaskTracker;
 use super::*;
 use crate::accept::Limits;
 use crate::guard;
-use crate::routes::{Gate, Stop};
+use crate::routes::Stop;
 use crate::testing::TempDir;
 use crate::writer::Thread;
 
@@ -478,15 +478,14 @@ fn refuses_a_wait_over_http_past_half_its_connections_and_still_answers_there() 
     });
 }
 
-/// The HTTP listener's router for `d`, served with `limits`, the caller the test's own process.
+/// The HTTP listener's router for `d`, served with `limits`, the caller let in.
 async fn served_http(d: &Daemon, limits: Limits) -> Served {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
-    let gate = Gate {
-        allow: guard::allowlists(address.port(), &[], &[]),
-        pairing_required: false,
-    };
-    let router = crate::testing::connected(crate::routes::http_router(d.shared.clone(), gate));
+    let allow = guard::allowlists(address.port(), &[], &[]);
+    let router = crate::testing::let_in(d.shared.clone(), |shared| {
+        crate::routes::http_router(&shared, allow)
+    });
     let (stop, tracker) = (CancellationToken::new(), TaskTracker::new());
     tracker.spawn(crate::accept::serve_on(
         listener,

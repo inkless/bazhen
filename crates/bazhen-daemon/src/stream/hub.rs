@@ -2746,7 +2746,7 @@ pub(crate) mod tests {
     }
 
     /// What every view is on, unless its test says otherwise.
-    const THIS_COMPUTER: &str = "a browser tab";
+    const THIS_COMPUTER: &str = "the CLI";
 
     fn lease(is_driver: bool, driven: bool, epoch: u64) -> StreamServerFrame {
         StreamServerFrame::Lease {

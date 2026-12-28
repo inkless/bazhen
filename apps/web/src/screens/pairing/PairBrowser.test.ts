@@ -154,10 +154,6 @@ describe("the pairing form", () => {
   it.each([
     ["new", null],
     ["removed", "This browser is no longer paired: it was removed, or wasn't used for 30 days."],
-    [
-      "here",
-      "This browser was paired on Bazhen's own computer, which counts only there. Pair it again from here.",
-    ],
   ] as const)("says why a browser once paired is asked again: %s", (why, said) => {
     const { fake } = open();
     act(() => fake.unpair(why));

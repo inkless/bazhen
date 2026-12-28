@@ -41,10 +41,10 @@ const needsBody = ({ on, by = "bazhen_rules", harness, problem }: Approver) => (
 
 /**
  * Settings' programs over a daemon whose approver is as `is` says, which answers an action with
- * `answer`, in a browser `paired` or not.
+ * `answer`.
  */
-async function open(is: Approver, { paired = true, answer = (): unknown => ({}) } = {}) {
-  const programs = programsBody([programRow()], [], { mayAct: paired });
+async function open(is: Approver, { answer = (): unknown => ({}) } = {}) {
+  const programs = programsBody([programRow()]);
   const fake = fakeSubjects(answer, ({ view }) => ({
     body: view === "programs" ? programs : needsBody(is),
   }));
@@ -173,16 +173,6 @@ describe("the approver in Settings", () => {
     );
   });
 
-  it("offers no Try in a browser that isn't paired", async () => {
-    await open({ on: true, by: "bazhen_rules" }, { paired: false });
-    expect([
-      headings(),
-      tryButton(),
-      around()?.textContent?.includes("Each request is a call to Claude on your account."),
-      around()?.textContent?.includes("Try asks"),
-    ]).toEqual([["Claude Code, by Bazhen's rules"], undefined, true, false]);
-  });
-
   it("asks the daemon to switch it, and shows the change only once the daemon does", async () => {
     const { posts, isNow } = await open({ on: false });
     await press();
@@ -196,30 +186,6 @@ describe("the approver in Settings", () => {
         ["/v1/approver", { on: false }],
       ],
     ]);
-  });
-
-  it("can only be turned off in a browser that isn't paired, and says so", async () => {
-    const { posts, isNow } = await open({ on: true }, { paired: false });
-    const on = [state(), described()];
-    await press();
-    isNow({ on: false });
-    expect([on, posts(), state(), described()]).toEqual([
-      [ON, "Once off, only a paired browser can turn it on again."],
-      [["/v1/approver", { on: false }]],
-      ["off", true],
-      "Only a paired browser can turn the approver on.",
-    ]);
-  });
-
-  it("asks a browser that isn't paired to pair once, and never says it can change nothing here", async () => {
-    await open({ on: true }, { paired: false });
-    const pairs = [...document.querySelectorAll("button")].filter(
-      (button) => button.textContent === "Pair this browser",
-    );
-    expect(pairs).toHaveLength(1);
-    expect(document.body.textContent).not.toContain(
-      "Only a paired browser can confirm or change what is here.",
-    );
   });
 
   it("says it is still on, and why, when the daemon refuses to turn it off", async () => {

@@ -173,7 +173,7 @@ async function goUp(region: Element | null, name: string) {
 }
 
 const linkTo = (address: string) => [
-  [`/v1/files/tasks/LK-214/${address}`, "_blank", "noopener noreferrer"],
+  [`/v1/files/tasks/LK-214/${address}?ticket=a-ticket`, "_blank", "noopener noreferrer"],
 ];
 
 const IN_BROWSER = "Open it in your browser. Pictures it takes from other files don't show there.";

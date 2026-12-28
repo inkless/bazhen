@@ -38,9 +38,8 @@ To change the first three, see `agent.start`, `shell.new` and `shell.close` in [
 
 ## When something is off
 
-**A page of the notebook opens in your browser.** The app does that with a web page it can't show. If
-that browser must pair and hasn't, it says so: open Bazhen in it at the same address, pair it once, and
-open the page again.
+**A page of the notebook opens in your browser.** The app does that with a web page it can't show. That
+browser needs no pairing for it: the link lets it read that one file, for a minute.
 
 **The window says Bazhen is too old.** Bazhen has to be as new as the window:
 [update it](upgrades.md) too.

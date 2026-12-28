@@ -2,7 +2,6 @@ import { Button } from "@bazhen/web-ui/Button.tsx";
 import { type ApproverState, useTryApprover } from "../../subjects/needs-you.ts";
 import { harnessName } from "../agent/agent.ts";
 import { ApproverSwitch } from "./ApproverSwitch.tsx";
-import { PairFirst } from "./ProgramSheet.tsx";
 import { TryOutcome, useTry } from "./ProgramTry.tsx";
 
 const BY = { bazhen_rules: "by Bazhen's rules", user_rules: "by your approver.md" };
@@ -11,15 +10,10 @@ const BY = { bazhen_rules: "by Bazhen's rules", user_rules: "by your approver.md
 export function Approver({
   approver,
   rules,
-  mayAct,
-  asksToPair,
 }: {
   readonly approver: ApproverState;
   /** The file the person's own rules go in. */
   readonly rules: string;
-  readonly mayAct: boolean;
-  /** Whether this section is the one that asks the browser to pair. */
-  readonly asksToPair: boolean;
 }) {
   const { by } = approver;
   return (
@@ -30,10 +24,9 @@ export function Approver({
         anything else comes to you.
       </p>
       <div className="program-setting">
-        <ApproverSwitch approver={approver} mayTurnOn={mayAct} />
-        {by !== null && <Rules by={by} approver={approver} rules={rules} mayTry={mayAct} />}
+        <ApproverSwitch approver={approver} />
+        {by !== null && <Rules by={by} approver={approver} rules={rules} />}
       </div>
-      {asksToPair && <PairFirst isSaid />}
     </section>
   );
 }
@@ -43,12 +36,10 @@ function Rules({
   by,
   approver: { harness, problem },
   rules,
-  mayTry,
 }: {
   readonly by: keyof typeof BY;
   readonly approver: ApproverState;
   readonly rules: string;
-  readonly mayTry: boolean;
 }) {
   const trial = useTry(useTryApprover());
   const name = `${harnessName(harness)}, ${BY[by]}`;
@@ -68,12 +59,12 @@ function Rules({
       )}
       {problem === null && (
         <p>
-          Each request is a call to {harness === "codex" ? "Codex" : "Claude"} on your account.
-          {mayTry && " Try asks about a sample one."}
+          Each request is a call to {harness === "codex" ? "Codex" : "Claude"} on your account. Try
+          asks about a sample one.
           {harness === "codex" && " Codex also reads the AGENTS.md in its home folder."}
         </p>
       )}
-      {problem === null && mayTry && (
+      {problem === null && (
         <div className="settings-actions">
           <Button
             aria-label={`Try, ${name}`}

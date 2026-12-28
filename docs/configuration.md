@@ -15,7 +15,7 @@ bazhen config check  # names each mistake in the file, with its line; changes no
 bazhen config apply  # takes the file, and says what counts now and what after a restart
 ```
 
-**Reload** in Settings, on a paired browser, does the same as `apply`. With a mistake anywhere in the
+**Reload** in Settings does the same as `apply`. With a mistake anywhere in the
 file, neither changes anything, and a restart stops with a message that names it. So check the file
 before you restart. (Only a mistake under `[programs]` or `[keys]` doesn't stop a start: Settings or the
 shortcut list shows it.) `bazhen doctor` says what Bazhen runs with.
@@ -48,7 +48,6 @@ passthrough = ["ITERM_PROFILE"] # example: give agents these, though Bazhen woul
 external_origins = [
   "https://bazhen.example.com",
 ] # example, or BAZHEN_EXTERNAL_ORIGINS, comma-separated
-pairing = "auto" # or "always" (BAZHEN_PAIRING)
 
 [notifications]
 desktop = true # show what needs you on this computer's desktop while no Bazhen page is in sight

@@ -556,7 +556,6 @@ mod tests {
                 name: "s3cret".to_owned(),
                 public_key: crate::testing::a_key(),
                 origin: "https://h".to_owned(),
-                here: false,
             })
             .unwrap()
             .device_id;

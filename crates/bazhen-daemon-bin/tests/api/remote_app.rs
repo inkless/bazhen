@@ -5,12 +5,9 @@ use bazhen_protocol::notices::{DeviceKind, DevicesResponse};
 
 use crate::support::{Cursor, Daemon, Refused, RemoteApp, Res, Upgrade, fresh_id, wait_until};
 
-/// A daemon that lets no browser in unpaired, on a computer its person named.
+/// A daemon on a computer its person named.
 fn daemon() -> Res<Daemon> {
-    Daemon::configured_with(
-        &[("BAZHEN_PAIRING", "always")],
-        "[computer]\nname = \"Mac\"\n",
-    )
+    Daemon::configured_with(&[], "[computer]\nname = \"Mac\"\n")
 }
 
 /// The command for the app `id`, greeted.

@@ -14,7 +14,7 @@ filter who reaches it, as Caddy's `remote_ip` does.
 
 ## Pairing
 
-A browser pairs once. On Bazhen's own computer, run:
+Every browser pairs once, on Bazhen's own computer too. There, run:
 
 ```sh
 bazhen devices pair
@@ -27,22 +27,11 @@ when you clear its data, pairs again. Bazhen's own computer tells you each time 
 To see or remove devices, open Devices in Settings, or run `bazhen devices` and
 `bazhen devices revoke <id>`, which also closes the views that device has open.
 
-**Which browsers must pair:**
+A browser keeps its pairing by address, port included, so pair it at the address you will go on using.
+The [desktop app](desktop-app.md) never needs to pair.
 
-- one that comes over SSH, or through a proxy, always
-- every browser, on Bazhen's own computer too, once `web.external_origins` names an address
-- otherwise not one on Bazhen's own computer: any program or user there that reaches the port can drive
-  your agents
-
-On a computer other people log in to, have every browser pair:
-
-```toml
-[web]
-pairing = "always" # or BAZHEN_PAIRING=always
-```
-
-Do the same with a forwarder that doesn't say where a request came from, such as `ssh -R` or `socat`:
-Bazhen can't notice it. It notices a proxy by its header (`X-Forwarded-For`, `Forwarded` or another).
+**A paired browser's key isn't kept from programs that run as the same user,** your agents included. One
+that copies the key from the browser's files can do what that browser can, until you remove the device.
 
 ## Giving Bazhen an address
 

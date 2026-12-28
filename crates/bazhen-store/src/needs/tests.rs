@@ -78,7 +78,6 @@ fn paired(store: &mut Store) -> (DeviceId, String) {
             name: "Phone".to_owned(),
             public_key: [7; 65],
             origin: "http://127.0.0.1:7900".to_owned(),
-            here: false,
         })
         .unwrap()
         .device_id;
@@ -204,14 +203,14 @@ fn opens_again_a_notice_the_owner_dismissed_forgetting_who_did_and_refuses_a_pai
     );
     assert_eq!(latest(&store), dismissed);
     let reopened = store
-        .reopen_need(&reopening("k", &notice, Viewer::OwnerLoopback), UNTOLD)
+        .reopen_need(&reopening("k", &notice, Viewer::OwnerSocket), UNTOLD)
         .unwrap();
     assert_eq!(reopened.event_ids, [dismissed + 1]);
     assert_eq!(
         notice_row(&store, &notice),
         [Some("open".to_owned()), None, None, None]
     );
-    let open_now = store.reopen_need(&reopening("k2", &notice, Viewer::OwnerLoopback), UNTOLD);
+    let open_now = store.reopen_need(&reopening("k2", &notice, Viewer::OwnerSocket), UNTOLD);
     assert!(
         matches!(&open_now, Err(ReopenError::NotDismissed(n)) if *n == notice),
         "{open_now:?}"
@@ -252,7 +251,6 @@ fn records_who_opened_a_notice_again_and_from_which_device_s_shell_only_if_paire
     for (n, (by, from)) in [
         (Viewer::OwnerSocket, Some(device.clone())),
         (Viewer::OwnerSocket, Some(stranger)),
-        (Viewer::OwnerLoopback, Some(device.clone())),
         (Viewer::OwnerSocket, None),
     ]
     .into_iter()
@@ -290,7 +288,6 @@ fn records_who_opened_a_notice_again_and_from_which_device_s_shell_only_if_paire
         [
             serde_json::json!({"by": "owner-socket", "fromDevice": device.as_str()}),
             serde_json::json!({"by": "owner-socket"}),
-            serde_json::json!({"by": "owner-loopback"}),
             serde_json::json!({"by": "owner-socket"}),
         ]
     );

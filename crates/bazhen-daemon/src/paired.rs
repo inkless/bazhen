@@ -22,13 +22,14 @@ use bazhen_protocol::notices::{
 use bazhen_store::{DeviceRow, DismissError, Dismissal, NewDevice, RevokeError, Revoked};
 use tokio_util::sync::CancellationToken;
 
+use crate::callers::Caller;
 use crate::devices::{self, Holds};
-use crate::guard;
+use crate::guard::{self, Allowlists};
 use crate::pairing::PairingCodes;
 use crate::passes::{Held, PASS_LIFETIME_MS, Passes};
 use crate::proof;
 use crate::routes::{
-    Gate, PathId, Shared, closed_if_refusing, fail, header, internal, refuse_upgrade, upgrading,
+    PathId, Shared, closed_if_refusing, fail, header, internal, refuse_upgrade, upgrading,
 };
 
 /// How often the streams of devices revoked or lapsed since they opened them are closed.
@@ -41,9 +42,6 @@ const PASS_SUBPROTOCOL: &str = "bazhen.pass.";
 
 /// What a request is told that needs a paired device and shows none.
 pub(crate) const UNPAIRED: &str = "pair this browser: run `bazhen devices pair`";
-/// What a device paired on this computer is told where its caller isn't seen to be on it.
-pub(crate) const UNPAIRED_FROM_HERE: &str = "this browser was paired on Bazhen's own computer, and \
-     counts only there: pair it again from here, with a code from `bazhen devices pair`";
 /// Why nothing pairs, nor gets a pass, on a computer whose processor can't check a proof.
 const TOO_OLD: Unproven = Unproven(
     StatusCode::UNPROCESSABLE_ENTITY,
@@ -85,21 +83,17 @@ impl Default for Pairing {
     }
 }
 
-/// Who a request is, as the routes that answer per viewer need it: a paired device, the owner
-/// on loopback, or the owner on the socket.
+/// The paired device a request on the web port is from, by its pass: its id, and the name it was
+/// paired with, which views of terminals carry. The gate alone sets it, so a request on the socket
+/// has none.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum Viewer {
-    /// A paired device, by the name it was paired with, which views of terminals carry.
-    Device {
-        id: DeviceId,
-        name: String,
-    },
-    OwnerLoopback,
+pub(crate) struct Viewer {
+    pub(crate) id: DeviceId,
+    pub(crate) name: String,
 }
 
 /// The paired device a request is from, for a route that takes no one else, as what only the human
-/// may decide: a program that runs as them can call loopback and the socket, but holds no device's
-/// pass.
+/// may decide: a program that runs as them can call the socket, but is given no device's pass there.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct PairedDevice(pub(crate) DeviceId);
 
@@ -126,42 +120,29 @@ impl<S: Sync> FromRequestParts<S> for PairedDevice {
         _: &S,
     ) -> impl Future<Output = Result<Self, NotPaired>> {
         std::future::ready(match parts.extensions.get::<Viewer>() {
-            Some(Viewer::Device { id, .. }) => Ok(Self(id.clone())),
-            _ => Err(NotPaired),
+            Some(viewer) => Ok(Self(viewer.id.clone())),
+            None => Err(NotPaired),
         })
     }
 }
 
 /// Who may see and revoke the paired devices: the owner on the socket, or a paired device, whose id
-/// it holds. A browser that never paired is refused.
+/// it holds.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct OwnerOrDevice(Option<DeviceId>);
 
 impl<S: Sync> FromRequestParts<S> for OwnerOrDevice {
-    type Rejection = NotPaired;
+    type Rejection = std::convert::Infallible;
 
     fn from_request_parts(
         parts: &mut Parts,
         _: &S,
-    ) -> impl Future<Output = Result<Self, NotPaired>> {
-        std::future::ready(match parts.extensions.get::<Viewer>() {
-            Some(Viewer::Device { id, .. }) => Ok(Self(Some(id.clone()))),
-            Some(Viewer::OwnerLoopback) => Err(NotPaired),
-            // No gate ran, so this came over the socket.
-            None => Ok(Self(None)),
-        })
+    ) -> impl Future<Output = Result<Self, Self::Rejection>> {
+        // With no viewer no gate ran, so this came over the socket.
+        let viewer = parts.extensions.get::<Viewer>();
+        std::future::ready(Ok(Self(viewer.map(|viewer| viewer.id.clone()))))
     }
 }
-
-/// Marks a request whose caller was seen to be the human's own process on this computer. Only the
-/// caller guard sets it, from how it read the caller, never from anything the request says.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct SeenHere;
-
-/// Marks a request the gate let in by a proof of its own, so that nobody looks at what process
-/// sent it. Only the gate sets it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Settled;
 
 fn now_ms() -> i64 {
     jiff::Timestamp::now().as_millisecond()
@@ -178,10 +159,10 @@ pub(crate) fn iso(ms: i64) -> String {
     jiff::Timestamp::from_millisecond(ms).map_or_else(|_| String::new(), |at| format!("{at:.3}"))
 }
 
-/// The gate's state: the listener's allowlists and mode, and what every route shares.
+/// The gate's state: the listener's allowlists, and what every route shares.
 #[derive(Debug, Clone)]
 pub(crate) struct Gated {
-    pub(crate) gate: Arc<Gate>,
+    pub(crate) allow: Arc<Allowlists>,
     pub(crate) shared: Shared,
 }
 
@@ -251,19 +232,11 @@ fn is_open(method: &Method, path: &str) -> bool {
     method == Method::POST && matches!(path, "/v1/pairing" | "/v1/pass/challenge" | "/v1/pass")
 }
 
-/// Whether a request brings a proof of its own, good or not, which the gate then judges alone.
-pub(crate) fn proves_itself(request: &Request) -> bool {
-    let (method, path) = (request.method(), request.uri().path());
-    is_open(method, path)
-        || pass_of(request.headers()).is_some()
-        || ticket_of(method, path, request.uri()).is_some()
-}
-
-/// The pairing gate, on the API only: the page holds no secret. A request that shows a pass is let
-/// in by it, or refused: one that doesn't stand never counts as none. A device that stands is the
-/// request's [`Viewer`], and where it was paired from elsewhere, nothing more is asked. A request
-/// with none goes on to be told by its process, but not where a proxy sent it on or every browser
-/// must pair.
+/// The pairing gate, on the API only: the page holds no secret. A request is let in by a pass, by a
+/// ticket for the one file it asks for, or on the routes that pair and give passes, each of which
+/// judges the proof in the request itself. Any other is told to pair, whatever sent it and wherever
+/// from: nothing here looks at processes, or at what a proxy says. One let in is the human's, and a
+/// device's is its [`Viewer`].
 pub(crate) async fn gate(State(gated): State<Gated>, request: Request, next: Next) -> Response {
     let upgrade = upgrading(request.headers());
     closed_if_refusing(upgrade, pair_or_refuse(gated, request, next, upgrade).await)
@@ -272,64 +245,32 @@ pub(crate) async fn gate(State(gated): State<Gated>, request: Request, next: Nex
 async fn pair_or_refuse(gated: Gated, mut request: Request, next: Next, upgrade: bool) -> Response {
     // The API is nested at `/v1`, so the path here is the rest of it.
     let path = format!("/v1{}", request.uri().path());
-    let headers = request.headers();
-    let forwarded = is_forwarded(headers);
-    if is_open(request.method(), &path) {
-        if path == "/v1/pairing" {
-            // Such a key would lie on this computer, and nothing would say so.
-            if forwarded && says_it_is_from_here(headers) {
-                let warned = gated.shared.peers.warned();
-                warned.not_paired("a proxy on this computer names this computer as its sender");
-                return fail(
-                    StatusCode::FORBIDDEN,
-                    ErrorCode::Forbidden,
-                    &open_it_directly(&gated.gate.allow),
-                );
-            }
+    let told = |code, why| {
+        if upgrade {
+            refuse_upgrade(StatusCode::UNAUTHORIZED)
         } else {
-            request.extensions_mut().insert(Settled);
+            fail(StatusCode::UNAUTHORIZED, code, why)
         }
-        return next.run(request).await;
-    }
-    if let Some(pass) = pass_of(headers) {
-        let found = by_pass(&gated, &pass, headers, forwarded).await;
-        return match found {
-            Ok(device) => {
-                if !device.here {
-                    request.extensions_mut().insert(Settled);
-                }
-                request.extensions_mut().insert(Viewer::Device {
-                    id: device.id,
-                    name: device.name,
-                });
-                next.run(request).await
+    };
+    if let Some(pass) = pass_of(request.headers()) {
+        match by_pass(&gated, &pass, request.headers()).await {
+            Ok(viewer) => {
+                request.extensions_mut().insert(viewer);
             }
-            Err(NoWay::Told(_, _)) if upgrade => refuse_upgrade(StatusCode::UNAUTHORIZED),
-            Err(NoWay::Told(code, why)) => fail(StatusCode::UNAUTHORIZED, code, why),
-            Err(NoWay::Failed(response)) => *response,
-        };
-    }
-    if let Some((address, ticket)) = ticket_of(request.method(), &path, request.uri())
+            Err(NoWay::Told(code, why)) => return told(code, why),
+            Err(NoWay::Failed(response)) => return *response,
+        }
+    } else if let Some((address, ticket)) = ticket_of(request.method(), &path, request.uri())
         && !upgrade
     {
-        if !gated
-            .shared
-            .pairing
-            .passes
-            .opens(ticket, address, steady_ms())
-        {
+        let passes = &gated.shared.pairing.passes;
+        if !passes.opens(ticket, address, steady_ms()) {
             return crate::files::run_out();
         }
-        request.extensions_mut().insert(Settled);
-        return next.run(request).await;
+    } else if !is_open(request.method(), &path) {
+        return told(ErrorCode::Unpaired, UNPAIRED);
     }
-    if forwarded || gated.gate.pairing_required {
-        if upgrade {
-            return refuse_upgrade(StatusCode::UNAUTHORIZED);
-        }
-        return fail(StatusCode::UNAUTHORIZED, ErrorCode::Unpaired, UNPAIRED);
-    }
-    request.extensions_mut().insert(Viewer::OwnerLoopback);
+    request.extensions_mut().insert(Caller(None));
     next.run(request).await
 }
 
@@ -341,12 +282,7 @@ enum NoWay {
 }
 
 /// The device `pass` lets in with a request of `headers`.
-async fn by_pass(
-    gated: &Gated,
-    pass: &str,
-    headers: &HeaderMap,
-    forwarded: bool,
-) -> Result<DeviceRow, NoWay> {
+async fn by_pass(gated: &Gated, pass: &str, headers: &HeaderMap) -> Result<Viewer, NoWay> {
     let (host, origin) = (header(headers, "host"), header(headers, "origin"));
     let held = gated
         .shared
@@ -355,7 +291,7 @@ async fn by_pass(
         .held(pass, steady_ms())
         .filter(|held| {
             held.origin.as_deref().is_none_or(|bound| {
-                guard::counts_at(&gated.gate.allow, bound, host.as_deref(), origin.as_deref())
+                guard::counts_at(&gated.allow, bound, host.as_deref(), origin.as_deref())
             })
         })
         .ok_or(NoWay::Told(ErrorCode::PassExpired, "ask for a new pass"))?;
@@ -366,32 +302,10 @@ async fn by_pass(
         .await
         .map_err(NoWay::Failed)?
         .ok_or(NoWay::Told(ErrorCode::Unpaired, UNPAIRED))?;
-    if device.here && forwarded {
-        return Err(NoWay::Told(ErrorCode::Unpaired, UNPAIRED_FROM_HERE));
-    }
-    Ok(device)
-}
-
-/// Whether a proxy says it sent this request on.
-fn is_forwarded(headers: &HeaderMap) -> bool {
-    guard::FORWARDING
-        .iter()
-        .any(|name| headers.contains_key(*name))
-}
-
-/// Whether the proxy that sent this request on names this computer alone as where it came from.
-fn says_it_is_from_here(headers: &HeaderMap) -> bool {
-    guard::from_this_computer(
-        header(headers, "x-forwarded-for").as_deref(),
-        header(headers, "forwarded").as_deref(),
-        header(headers, "x-real-ip").as_deref(),
-        guard::is_ours,
-    )
-}
-
-fn open_it_directly(allow: &guard::Allowlists) -> String {
-    let own = allow.hosts.first().map_or("127.0.0.1", String::as_str);
-    format!("On Bazhen's computer open http://{own}. From another, forward to that port instead.")
+    Ok(Viewer {
+        id: device.id,
+        name: device.name,
+    })
 }
 
 /// Why a request proves no key, in words that hold nothing of what it sent.
@@ -563,7 +477,6 @@ pub(crate) async fn pair(State(shared): State<Shared>, request: Request) -> Resp
         warned.not_paired("its request named no origin");
         return no_origin();
     };
-    let here = request.extensions().get::<SeenHere>().is_some() && !is_forwarded(request.headers());
     let (parts, body) = request.into_parts();
     let Ok(body) = axum::body::to_bytes(body, 64 * 1024).await else {
         warned.not_paired("its request couldn't be read");
@@ -615,7 +528,6 @@ pub(crate) async fn pair(State(shared): State<Shared>, request: Request) -> Resp
         name: devices::device_name(name.as_deref()),
         public_key,
         origin,
-        here,
     };
     let made = match shared
         .store
@@ -716,8 +628,7 @@ pub(crate) async fn dismiss(
         }
     };
     let (by, named) = match viewer.map(|Extension(v)| v) {
-        Some(Viewer::Device { id, .. }) => (bazhen_store::Viewer::Device(id), None),
-        Some(Viewer::OwnerLoopback) => (bazhen_store::Viewer::OwnerLoopback, None),
+        Some(Viewer { id, .. }) => (bazhen_store::Viewer::Device(id), None),
         // No gate ran, so this came over the socket.
         None => (
             bazhen_store::Viewer::OwnerSocket,
@@ -820,16 +731,10 @@ mod tests {
     const HOST: &str = "127.0.0.1:7900";
     const OWN: &str = "http://127.0.0.1:7900";
 
-    /// The socket's router and an HTTP one that requires pairing, over one store of their own.
+    /// The socket's router and the web port's, over one store of their own.
     struct Daemon {
         socket: Router,
         http: Router,
-        /// The HTTP router as a caller through a forwarder, such as `ssh -L`, reaches it: nobody is
-        /// seen to hold its socket.
-        forwarder: Router,
-        /// The same, but whoever is looked at changes meanwhile, so that one whose process is asked
-        /// for is told to try again.
-        changing: Router,
         shared: Shared,
         path: std::path::PathBuf,
         thread: Option<crate::writer::Thread>,
@@ -844,40 +749,21 @@ mod tests {
         }
     }
 
-    fn over_a_store(pairing_required: bool) -> Daemon {
-        admitting(pairing_required, &[])
+    fn over_a_store() -> Daemon {
+        admitting(&[])
     }
 
     /// The same, admitting `external` origins too.
-    fn admitting(pairing_required: bool, external: &[String]) -> Daemon {
+    fn admitting(external: &[String]) -> Daemon {
         let dir = crate::testing::TempDir::new("paired");
         let path = dir.path().join("bazhen.db");
         let (store, thread) =
             crate::writer::start(bazhen_store::Store::open(&path).unwrap(), &path).unwrap();
         let shared = Shared::new("f".repeat(64).as_str(), Stop::default(), store);
-        let gate = Gate {
-            allow: guard::allowlists(7900, &[], external),
-            pairing_required,
-        };
-        let through = |peers| Shared {
-            peers,
-            ..shared.clone()
-        };
+        let allow = guard::allowlists(7900, &[], external);
         Daemon {
             socket: socket_router(shared.clone()),
-            forwarder: crate::testing::from_port_1000(http_router(
-                through(crate::peer::through_a_forwarder_reading_no_candidate(vec![
-                    960,
-                ])),
-                gate.clone(),
-            )),
-            changing: crate::testing::from_port_1000(http_router(
-                through(
-                    crate::peer::through_a_forwarder(vec![951]).within(Duration::from_millis(50)),
-                ),
-                gate.clone(),
-            )),
-            http: crate::testing::connected(http_router(shared.clone(), gate)),
+            http: http_router(&shared, allow),
             shared,
             path,
             thread: Some(thread),
@@ -954,14 +840,9 @@ mod tests {
             page.pair(&Browser::new(), code)
         }
 
-        /// The daemon's own page on this computer, as a browser seen there asks from it.
+        /// The daemon's own page, at its own address.
         fn here(&self) -> Page<'_> {
             Page::at(&self.http, HOST, OWN)
-        }
-
-        /// The same page through a forwarder.
-        fn elsewhere(&self) -> Page<'_> {
-            Page::at(&self.forwarder, HOST, OWN)
         }
 
         /// The `Authorization` header a browser just paired sends, and its device's id.
@@ -1148,35 +1029,28 @@ mod tests {
             b"upgrade;",
             "upgrade, é".as_bytes(),
         ];
-        let open = over_a_store(false);
-        assert_eq!(
-            [
-                open.handshake(&[own, ("connection", b"upgrade")]),
-                open.handshake(&[evil, ("connection", b"Keep-Alive, Upgrade")]),
-            ],
-            [101, 403],
-            "an upgrade is switched where its origin is its own, and refused where it isn't"
-        );
-        let paired = over_a_store(true);
-        let (pass, _) = paired.paired();
+        let daemon = over_a_store();
+        let (pass, _) = daemon.paired();
         let shown = ("authorization", pass.as_bytes());
         assert_eq!(
             [
-                paired.handshake(&[shown, own, ("connection", b"upgrade")]),
-                paired.handshake(&[shown, ("connection", b"upgrade")]),
+                daemon.handshake(&[shown, own, ("connection", b"upgrade")]),
+                daemon.handshake(&[shown, ("connection", b"upgrade")]),
+                daemon.handshake(&[own, ("connection", b"upgrade")]),
+                daemon.handshake(&[shown, evil, ("connection", b"Keep-Alive, Upgrade")]),
             ],
-            [101, 101],
-            "a paired device's upgrade is switched by its pass, which no page elsewhere can send"
+            [101, 101, 401, 403],
+            "an upgrade is switched by a paired device's pass, and refused from another origin"
         );
         let answered = not_upgrades.map(|connection| {
             [
-                open.handshake(&[evil, ("connection", connection)]),
-                paired.handshake(&[shown, ("connection", connection)]),
+                daemon.handshake(&[evil, ("connection", connection)]),
+                daemon.handshake(&[shown, ("connection", connection)]),
             ]
         });
         assert_eq!(
             answered,
-            [[404, 404]; 4],
+            [[401, 404]; 4],
             "answers to Connection: upgradex, x-upgrade, upgrade; and upgrade, é"
         );
     }
@@ -1185,7 +1059,7 @@ mod tests {
     /// closes an upgrade's connection itself.
     #[test]
     fn closes_the_connection_of_an_upgrade_when_the_store_fails_reading_its_device() {
-        let daemon = over_a_store(true);
+        let daemon = over_a_store();
         let (pass, _) = daemon.paired();
         rusqlite::Connection::open(&daemon.path)
             .unwrap()
@@ -1209,9 +1083,80 @@ mod tests {
         json!({"error": "unpaired", "message": "pair this browser: run `bazhen devices pair`"})
     }
 
+    /// Whatever a caller presents beside no pass, it is told to pair: an agent's token says nothing
+    /// here, and neither does where a proxy says the request came from.
+    #[test]
+    fn tells_every_caller_with_no_pass_to_pair_whatever_else_it_presents() {
+        let daemon = over_a_store();
+        let token = "t".repeat(43);
+        let presents: [&[(&str, &str)]; 5] = [
+            &[],
+            &[("bazhen-agent-token", &token)],
+            &[(
+                "bazhen-codex-thread",
+                "01a1e0f0-593e-7ae1-9d31-769db26227fc",
+            )],
+            &[("x-forwarded-for", "127.0.0.1")],
+            &[("authorization", "Basic dTpw")],
+        ];
+        for presented in presents {
+            let own = [&[("host", HOST), ("origin", OWN)], presented].concat();
+            let upgrade = [
+                &own[..],
+                &[("connection", "upgrade"), ("upgrade", "websocket")],
+            ]
+            .concat();
+            let ask = |method, path, headers: &[(&str, &str)]| {
+                let answer = send(&daemon.http, method, path, headers, None);
+                (answer.status, answer.connection, answer.body)
+            };
+            let to_pair = || (401, None, unpaired());
+            assert_eq!(
+                [
+                    ask("GET", "/v1/state", &own),
+                    ask("GET", "/v1/health", &own),
+                    ask("POST", "/v1/shells", &own),
+                    ask("POST", "/v1/pairing/codes", &own),
+                    ask("GET", "/v1/nowhere", &own),
+                    ask("GET", "/v1/", &own),
+                    ask("GET", "/v1/views", &upgrade),
+                ],
+                [
+                    to_pair(),
+                    to_pair(),
+                    to_pair(),
+                    to_pair(),
+                    to_pair(),
+                    to_pair(),
+                    (401, Some("close".to_owned()), json!("")),
+                ],
+                "{presented:?}"
+            );
+        }
+    }
+
+    /// A pass is enough: a proxy may say that it sent the request on, and name any sender.
+    #[test]
+    fn lets_a_paired_browser_in_through_any_proxy_wherever_it_paired() {
+        let daemon = over_a_store();
+        let (pass, _) = daemon.paired();
+        for header in ["x-forwarded-for", "forwarded", "via", "x-real-ip"] {
+            let page = daemon.here().saying((header, "127.0.0.1"));
+            assert_eq!(page.state(&pass), IN, "{header}");
+        }
+    }
+
+    #[test]
+    fn pairs_a_browser_through_a_proxy_that_names_this_computer_as_its_sender() {
+        let daemon = over_a_store();
+        let page = daemon.here().saying(("x-forwarded-for", "127.0.0.1, ::1"));
+        let paired = page.pair(&Browser::new(), &daemon.code());
+        assert_eq!(paired.status, 200, "{paired:?}");
+    }
+
     #[test]
     fn trades_a_code_once_for_a_device_whose_pass_the_gate_then_lets_by() {
-        let daemon = over_a_store(true);
+        let daemon = over_a_store();
         let (code, browser) = (daemon.code(), Browser::new());
         let first = daemon.here().pair(&browser, &code);
         let again = daemon.here().pair(&Browser::new(), &code);
@@ -1248,7 +1193,7 @@ mod tests {
     fn logs_why_a_browser_was_not_paired_once_a_minute_and_never_what_it_sent() {
         let said = crate::shells::tests::Said::default();
         let _logging = said.logging();
-        let daemon = over_a_store(true);
+        let daemon = over_a_store();
         let page = daemon.here();
         for _ in 0..3 {
             page.pair(&Browser::new(), "SECRE-TCODE");
@@ -1287,7 +1232,7 @@ mod tests {
     /// A browser paired by the build before has a cookie that lets nothing in any more.
     #[test]
     fn has_a_browser_forget_its_old_cookies_as_it_pairs() {
-        let daemon = over_a_store(true);
+        let daemon = over_a_store();
         let paired = daemon.pair(&daemon.code(), OWN);
         let forgets = |name: &str, path: &str| {
             paired.cookies.iter().any(|cookie| {
@@ -1306,7 +1251,7 @@ mod tests {
     /// The views are the human's, so a paired device reads them, and an unpaired browser doesn't.
     #[test]
     fn lets_a_paired_device_read_the_human_s_views_and_no_unpaired_browser() {
-        let daemon = over_a_store(true);
+        let daemon = over_a_store();
         let (pass, _) = daemon.paired();
         let read = |headers: &[(&str, &str)]| {
             let answer = daemon.get("/v1/views/needs_you", headers);
@@ -1318,117 +1263,17 @@ mod tests {
         );
     }
 
-    /// Nobody is seen to hold the socket of a caller through a forwarder, as a browser's through
-    /// `ssh -L` is: it is let in by the pass of a device paired from elsewhere alone.
-    #[test]
-    fn lets_a_caller_through_a_forwarder_in_only_by_a_device_paired_from_elsewhere() {
-        let daemon = over_a_store(false);
-        let (through, _) = daemon.elsewhere().paired(&Browser::new(), &daemon.code());
-        let (on_the_host, _) = daemon.paired();
-        assert_eq!(daemon.elsewhere().state(&through), IN);
-        assert_eq!(daemon.elsewhere().state(""), told("unpaired"));
-        let answer = send(
-            &daemon.forwarder,
-            "GET",
-            "/v1/state",
-            &[("host", HOST), ("authorization", &on_the_host)],
-            None,
-        );
-        assert_eq!(
-            (answer.status, answer.body),
-            (
-                401,
-                json!({"error": "unpaired", "message": UNPAIRED_FROM_HERE})
-            )
-        );
-    }
-
-    /// sshd's own process holds the socket of what an `ssh -L` forwards. Where it can be read, a
-    /// browser there pairs as one nobody is seen to hold the socket of: as a device from elsewhere.
-    /// A browser on this computer needs no code.
-    #[test]
-    fn asks_a_browser_through_sshd_to_pair_and_lets_it_in_as_a_device_from_elsewhere() {
-        let daemon = over_a_store(false);
-        let router = |name| {
-            let shared = Shared {
-                peers: crate::peer::held_by(name),
-                ..daemon.shared.clone()
-            };
-            let gate = Gate {
-                allow: guard::allowlists(7900, &[], &[]),
-                pairing_required: false,
-            };
-            crate::testing::from_port_1000(http_router(shared, gate))
-        };
-        let (sshd, firefox) = (router("sshd-session"), router("firefox"));
-        let page = Page::at(&sshd, HOST, OWN);
-        assert_eq!(
-            [page.state(""), Page::at(&firefox, HOST, OWN).state("")],
-            [told("unpaired"), IN]
-        );
-        let upgrade = [
-            ("host", HOST),
-            ("origin", OWN),
-            ("connection", "upgrade"),
-            ("upgrade", "websocket"),
-        ];
-        assert_eq!(send(&sshd, "GET", "/v1/views", &upgrade, None).status, 401);
-        let (pass, _) = page.paired(&Browser::new(), &daemon.code());
-        assert_eq!(
-            [page.state(&pass), daemon.elsewhere().state(&pass)],
-            [IN, IN]
-        );
-        let (on_the_host, _) = daemon.paired();
-        let shown = [("host", HOST), ("authorization", on_the_host.as_str())];
-        let answer = send(&sshd, "GET", "/v1/state", &shown, None);
-        assert_eq!(
-            (answer.status, &answer.body["message"]),
-            (401, &json!(UNPAIRED_FROM_HERE))
-        );
-    }
-
-    /// Where whoever is looked at is told to try again, one that shows the pass of a device paired
-    /// from elsewhere is answered: nobody looked. One paired here is looked at.
-    #[test]
-    fn looks_at_no_process_where_a_device_paired_from_elsewhere_shows_its_pass() {
-        let daemon = over_a_store(false);
-        let (through, _) = daemon.elsewhere().paired(&Browser::new(), &daemon.code());
-        let (on_the_host, _) = daemon.paired();
-        let changing = Page::at(&daemon.changing, HOST, OWN);
-        assert_eq!(changing.state(&through), IN);
-        let again = (503, json!("unavailable"));
-        assert_eq!(changing.state(&on_the_host), again);
-        assert_eq!(changing.state(""), again);
-    }
-
-    /// A key kept on this computer can be read there, so its pass counts only where no proxy says
-    /// it sent the request on, whatever address it names.
-    #[test]
-    fn lets_a_device_paired_here_in_only_where_no_proxy_sent_its_request_on() {
-        let daemon = over_a_store(false);
-        let (here, _) = daemon.paired();
-        let through = |header: &'static str| {
-            let page = daemon.here().saying((header, "127.0.0.1"));
-            (page.state(&here), page.state(""))
-        };
-        assert_eq!(daemon.here().state(&here), IN);
-        for header in guard::FORWARDING {
-            let unpaired = (told("unpaired"), told("unpaired"));
-            assert_eq!(through(header), unpaired, "{header}");
-        }
-    }
-
-    /// A pass shown that doesn't stand is refused, though its caller would be let in with none.
+    /// A pass shown that doesn't stand is told so, for its page to ask for another, not to pair.
     #[test]
     fn refuses_a_pass_that_doesnt_stand_and_never_takes_it_for_none() {
-        let daemon = over_a_store(false);
+        let daemon = over_a_store();
         let says = |headers: &[(&str, &str)]| {
             let answer = daemon.get("/v1/state", headers);
             (answer.status, answer.body["error"].clone())
         };
-        assert_eq!(says(&[]), IN);
+        assert_eq!(says(&[]), told("unpaired"));
         // A scheme that isn't ours, as a proxy's own sign-in leaves, is no pass.
-        assert_eq!(says(&[("authorization", "Basic dTpw")]), IN);
+        assert_eq!(says(&[("authorization", "Basic dTpw")]), told("unpaired"));
         for shown in [
             ("authorization", "Bearer made-up"),
             ("authorization", "bearer "),
@@ -1444,10 +1289,10 @@ mod tests {
 
     #[test]
     fn ends_a_pass_with_the_daemon_that_gave_it() {
-        let daemon = over_a_store(false);
-        let (pass, _) = daemon.elsewhere().paired(&Browser::new(), &daemon.code());
+        let daemon = over_a_store();
+        let (pass, _) = daemon.here().paired(&Browser::new(), &daemon.code());
         daemon.shared.pairing.passes.forget();
-        assert_eq!(daemon.elsewhere().state(&pass), told("pass_expired"));
+        assert_eq!(daemon.here().state(&pass), told("pass_expired"));
     }
 
     /// A pass counts at the address its page has: neither at another the daemon answers at, nor
@@ -1455,34 +1300,34 @@ mod tests {
     #[test]
     fn counts_a_pass_only_at_the_address_it_was_given_for() {
         let outside = "https://bazhen.example.com";
-        let daemon = admitting(true, &[outside.to_owned()]);
-        let page = Page::at(&daemon.forwarder, "bazhen.example.com", outside);
+        let daemon = admitting(&[outside.to_owned()]);
+        let page = Page::at(&daemon.http, "bazhen.example.com", outside);
         let (pass, _) = page.paired(&Browser::new(), &daemon.code());
         assert_eq!(page.state(&pass), IN);
         // A proxy that names the daemon's own host instead.
-        let rewritten = Page::at(&daemon.forwarder, HOST, outside);
+        let rewritten = Page::at(&daemon.http, HOST, outside);
         assert_eq!(rewritten.state(&pass), IN);
-        assert_eq!(daemon.elsewhere().state(&pass), told("pass_expired"));
+        assert_eq!(daemon.here().state(&pass), told("pass_expired"));
 
-        let (own, _) = daemon.elsewhere().paired(&Browser::new(), &daemon.code());
+        let (own, _) = daemon.here().paired(&Browser::new(), &daemon.code());
         assert_eq!(page.state(&own), told("pass_expired"));
         let no_origin = [("host", "bazhen.example.com"), ("authorization", &own)];
-        let read = send(&daemon.forwarder, "GET", "/v1/state", &no_origin, None);
+        let read = send(&daemon.http, "GET", "/v1/state", &no_origin, None);
         assert_eq!(read.status, 401);
     }
 
     /// A tunnel may end at any port of the browser's computer.
     #[test]
     fn serves_a_page_at_another_local_port_once_it_has_paired_there() {
-        let daemon = over_a_store(false);
+        let daemon = over_a_store();
         let (host, origin) = ("127.0.0.1:17955", "http://127.0.0.1:17955");
-        let page = Page::at(&daemon.forwarder, host, origin);
+        let page = Page::at(&daemon.http, host, origin);
         assert_eq!(page.state(""), told("unpaired"));
         let (pass, _) = page.paired(&Browser::new(), &daemon.code());
         assert_eq!(page.state(&pass), IN);
-        assert_eq!(daemon.elsewhere().state(&pass), told("pass_expired"));
+        assert_eq!(daemon.here().state(&pass), told("pass_expired"));
         // A page of another port, which asks through the browser.
-        let other = Page::at(&daemon.forwarder, host, "http://127.0.0.1:5173");
+        let other = Page::at(&daemon.http, host, "http://127.0.0.1:5173");
         let refused = (403, json!("origin_not_allowed"));
         assert_eq!(other.state(&pass), refused);
         let asked = other.post("/v1/pass/challenge", &[], None);
@@ -1493,8 +1338,8 @@ mod tests {
     /// is there.
     #[test]
     fn gives_a_pass_for_one_fresh_proof_of_that_very_request() {
-        let daemon = over_a_store(false);
-        let (page, browser) = (daemon.elsewhere(), Browser::new());
+        let daemon = over_a_store();
+        let (page, browser) = (daemon.here(), Browser::new());
         page.paired(&browser, &daemon.code());
         let ask = |proofs: &[&str]| {
             let headers: Vec<_> = proofs.iter().map(|proof| ("dpop", *proof)).collect();
@@ -1509,7 +1354,7 @@ mod tests {
         assert_eq!(ask(&[]), invalid, "none");
         assert_eq!(ask(&[&fresh(), &fresh()]), invalid, "two");
         assert_eq!(ask(&[&page.proof(&browser, "/v1/pairing")]), invalid);
-        let theirs = Page::at(&daemon.forwarder, HOST, "http://localhost:7900");
+        let theirs = Page::at(&daemon.http, HOST, "http://localhost:7900");
         assert_eq!(ask(&[&theirs.proof(&browser, "/v1/pass")]), invalid);
         let made_up = browser.proof(&format!("{OWN}/v1/pass"), "nonce").unwrap();
         assert_eq!(ask(&[&made_up]), told("pass_expired"), "a nonce not ours");
@@ -1517,16 +1362,16 @@ mod tests {
 
     #[test]
     fn gives_a_pass_only_to_a_key_still_paired_and_where_it_was_paired() {
-        let daemon = over_a_store(false);
-        let page = daemon.elsewhere();
+        let daemon = over_a_store();
+        let page = daemon.here();
         let given = |page: &Page<'_>, browser: &Browser| {
             let answer = page.pass(browser);
             (answer.status, answer.body["error"].clone())
         };
-        let [revoked, lapsed, elsewhere] = [0; 3].map(|_| Browser::new());
+        let [revoked, lapsed, another] = [0; 3].map(|_| Browser::new());
         let (pass, id) = page.paired(&revoked, &daemon.code());
         let (old, long_ago) = page.paired(&lapsed, &daemon.code());
-        page.paired(&elsewhere, &daemon.code());
+        page.paired(&another, &daemon.code());
         assert_eq!(given(&page, &Browser::new()), told("unpaired"), "unknown");
         assert_eq!((given(&page, &revoked), given(&page, &lapsed)), (IN, IN));
         send(
@@ -1543,20 +1388,18 @@ mod tests {
             [page.state(&pass), page.state(&old)],
             [told("unpaired"), told("unpaired")]
         );
-        let other = Page::at(&daemon.forwarder, HOST, "http://localhost:7900");
-        assert_eq!(given(&other, &elsewhere), told("unpaired"));
+        let other = Page::at(&daemon.http, HOST, "http://localhost:7900");
+        assert_eq!(given(&other, &another), told("unpaired"));
     }
 
     /// The code is tried last, so whatever else a pairing is refused for leaves it good.
     #[test]
     fn keeps_a_code_good_through_every_pairing_refused_for_something_else() {
-        let daemon = over_a_store(false);
+        let daemon = over_a_store();
         let (code, browser) = (daemon.code(), Browser::new());
-        let page = daemon.elsewhere();
+        let page = daemon.here();
         let asked = || Some(json!({"code": code, "name": "Phone"}));
         let answered = |answer: Answer| (answer.status, answer.body["message"].clone());
-        let changing = Page::at(&daemon.changing, HOST, OWN);
-        assert_eq!(changing.pair(&browser, &code).status, 503);
         assert_eq!(
             answered(page.post("/v1/pairing", &[], asked())),
             (422, json!("Bazhen was updated: reload this page"))
@@ -1564,53 +1407,15 @@ mod tests {
         let wrong = page.proof(&browser, "/v1/pass");
         let refused = page.post("/v1/pairing", &[("dpop", &wrong)], asked());
         assert_eq!(refused.status, 400);
-        let from_here = page.saying(("x-forwarded-for", "127.0.0.1, ::1"));
-        assert_eq!(
-            answered(from_here.pair(&browser, &code)),
-            (
-                403,
-                json!(
-                    "On Bazhen's computer open http://127.0.0.1:7900. From another, forward to \
-                     that port instead."
-                )
-            )
-        );
-        let from_another = daemon.elsewhere().saying(("x-forwarded-for", "192.0.2.7"));
-        assert_eq!(from_another.pair(&browser, &code).status, 200);
-    }
-
-    /// Which devices count only here: those a caller seen on this computer paired, with no proxy
-    /// between.
-    #[test]
-    fn marks_as_paired_here_only_what_a_caller_seen_here_paired_with_no_proxy_between() {
-        let daemon = over_a_store(false);
-        let here = |page: Page<'_>| {
-            let browser = Browser::new();
-            page.pair(&browser, &daemon.code());
-            let store = daemon.shared.store.reader().unwrap();
-            let device = store.reads().device_by_key(&browser.public_key());
-            device.unwrap().unwrap().here
-        };
-        assert_eq!(
-            [
-                here(daemon.here()),
-                here(daemon.elsewhere()),
-                here(daemon.here().saying(("x-forwarded-for", "192.0.2.7"))),
-                here(daemon.here().saying(("via", "1.1 proxy"))),
-            ],
-            [true, false, false, false]
-        );
+        assert_eq!(page.pair(&browser, &code).status, 200);
     }
 
     #[test]
     fn says_why_nothing_pairs_where_the_processor_cant_check_a_proof_and_serves_the_rest() {
-        let mut daemon = over_a_store(false);
+        let mut daemon = over_a_store();
         daemon.shared.pairing.can_check = false;
-        let gate = Gate {
-            allow: guard::allowlists(7900, &[], &[]),
-            pairing_required: false,
-        };
-        let http = crate::testing::connected(http_router(daemon.shared.clone(), gate));
+        let allow = guard::allowlists(7900, &[], &[]);
+        let http = http_router(&daemon.shared, allow);
         let page = Page::at(&http, HOST, OWN);
         let proof = Browser::new()
             .proof(&format!("{OWN}/v1/pass"), "n")
@@ -1626,7 +1431,6 @@ mod tests {
                 (422, &json!(TOO_OLD.2))
             );
         }
-        assert_eq!(page.state(""), IN);
         // The desktop app shows no proof.
         let desktop = send(
             &socket_router(daemon.shared.clone()),
@@ -1636,47 +1440,23 @@ mod tests {
             None,
         );
         assert_eq!(desktop.status, 200);
+        let pass = format!("Bearer {}", desktop.body["pass"].as_str().unwrap());
+        assert_eq!(page.state(&pass), IN);
     }
 
-    /// A route only the human may use says to pair as any other does, not that an agent can't use
-    /// it, and an upgrade is told by its status alone, on a connection closed after it.
-    #[test]
-    fn tells_an_unpaired_caller_through_a_forwarder_to_pair_on_a_humans_route_and_an_upgrade() {
-        let daemon = over_a_store(false);
-        let own = [("host", HOST), ("origin", OWN)];
-        let upgrade = [
-            &own[..],
-            &[("connection", "upgrade"), ("upgrade", "websocket")],
-        ]
-        .concat();
-        let told = |method: &str, path: &str, headers: &[(&str, &str)]| {
-            let answer = send(&daemon.forwarder, method, path, headers, None);
-            (answer.status, answer.connection, answer.body)
-        };
-        assert_eq!(
-            [
-                told("POST", "/v1/pairing/codes", &own),
-                told("GET", "/v1/views", &upgrade),
-            ],
-            [
-                (401, None, unpaired()),
-                (401, Some("close".to_owned()), json!("")),
-            ]
-        );
-    }
-
-    /// A caller that changed while it was read is told to try again in a second, as one read
-    /// again soon may be read for sure.
+    /// A caller on the socket that changed while it was read is told to try again in a second, as
+    /// one read again soon may be read for sure.
     #[test]
     fn tells_a_caller_that_changed_while_it_was_read_to_try_again_in_a_second() {
-        let daemon = over_a_store(false);
-        let answer = send(
-            &daemon.changing,
-            "GET",
-            "/v1/state",
-            &[("host", HOST)],
-            None,
-        );
+        let daemon = over_a_store();
+        let shared = Shared {
+            peers: crate::peer::Peers::with(crate::peer::READ, |_, _| {
+                Err(bazhen_peer::Refused::PinnedLate { after_ms: 2_000 })
+            }),
+            ..daemon.shared.clone()
+        };
+        let socket = crate::testing::connected(socket_router(shared));
+        let answer = send(&socket, "GET", "/v1/state", &[], None);
         assert_eq!(
             (
                 answer.status,
@@ -1689,7 +1469,7 @@ mod tests {
 
     #[test]
     fn refuses_a_pairing_naming_the_rule_it_breaks_and_counts_each_bound_in_code_points() {
-        let daemon = over_a_store(true);
+        let daemon = over_a_store();
         let (page, browser) = (daemon.here(), Browser::new());
         let ask = |body: Value| {
             let proof = page.proof(&browser, "/v1/pairing");
@@ -1726,7 +1506,7 @@ mod tests {
 
     #[test]
     fn refuses_a_dismissal_whose_key_is_past_its_bound_or_that_is_no_object() {
-        let daemon = over_a_store(true);
+        let daemon = over_a_store();
         let dismiss = |body: Value| {
             let answer = send(
                 &daemon.socket,
@@ -1763,7 +1543,7 @@ mod tests {
 
     #[test]
     fn needs_an_origin_to_pair_and_to_get_a_pass() {
-        let daemon = over_a_store(true);
+        let daemon = over_a_store();
         for path in ["/v1/pairing", "/v1/pass"] {
             let asked = Some(json!({"code": daemon.code()}));
             let answer = send(&daemon.http, "POST", path, &[("host", HOST)], asked);
@@ -1777,7 +1557,7 @@ mod tests {
 
     #[test]
     fn dismisses_a_notice_for_a_paired_device_as_for_the_owner_a_pairing_opening_none() {
-        let daemon = over_a_store(true);
+        let daemon = over_a_store();
         let (pass, device) = daemon.paired();
         let state = || send(&daemon.socket, "GET", "/v1/state", &[], None).body;
         assert_eq!(state()["notices"], json!([]));
@@ -1822,7 +1602,7 @@ mod tests {
 
     #[test]
     fn opens_again_a_dismissed_notice_only_for_the_owner_never_a_paired_device() {
-        let daemon = over_a_store(true);
+        let daemon = over_a_store();
         let (pass, _) = daemon.paired();
         let notice = daemon.notice("notify");
         let key = |key: &str| Some(json!({ "idempotencyKey": key }));
@@ -1868,12 +1648,12 @@ mod tests {
     #[test]
     fn finds_a_paired_device_only_in_a_request_the_gate_let_through_as_one() {
         let id = DeviceId::parse("dev_0190a7b2c3d47e8f9a0b1c2d3e4f5a6b").unwrap();
-        let device = Viewer::Device {
+        let device = Viewer {
             id: id.clone(),
             name: "Phone".to_owned(),
         };
         let runtime = crate::testing::try_runtime().unwrap();
-        let found = [Some(device), Some(Viewer::OwnerLoopback), None].map(|viewer| {
+        let found = [Some(device), None].map(|viewer| {
             let mut request = Request::new(Body::empty());
             if let Some(viewer) = viewer {
                 request.extensions_mut().insert(viewer);
@@ -1881,15 +1661,12 @@ mod tests {
             let (mut parts, _) = request.into_parts();
             runtime.block_on(PairedDevice::from_request_parts(&mut parts, &()))
         });
-        assert_eq!(
-            found,
-            [Ok(PairedDevice(id)), Err(NotPaired), Err(NotPaired)]
-        );
+        assert_eq!(found, [Ok(PairedDevice(id)), Err(NotPaired)]);
     }
 
     #[test]
     fn switches_the_approver_on_only_from_a_paired_device_and_off_from_the_socket() {
-        let daemon = over_a_store(false);
+        let daemon = over_a_store();
         let (pass, _) = daemon.paired();
         let on = || {
             let store = daemon.shared.store.reader().unwrap();
@@ -1902,7 +1679,7 @@ mod tests {
             let answer = send(router, "POST", "/v1/approver", &headers, body);
             (answer.status, answer.body)
         };
-        let unpaired = (
+        let on_the_socket = (
             403,
             json!({
                 "error": "forbidden",
@@ -1913,7 +1690,7 @@ mod tests {
             switched(&daemon.socket, json!(true), None),
             switched(&daemon.http, json!(true), None),
         ];
-        assert_eq!((refused, on()), ([unpaired.clone(), unpaired], false));
+        assert_eq!((refused, on()), ([on_the_socket, (401, unpaired())], false));
         let unread = switched(&daemon.http, json!("yes"), Some(&pass));
         assert_eq!((unread.0, on()), (400, false));
         let done = (200, json!({}));
@@ -1929,7 +1706,7 @@ mod tests {
 
     #[test]
     fn tries_the_approver_only_from_a_paired_device() {
-        let daemon = over_a_store(false);
+        let daemon = over_a_store();
         let (pass, _) = daemon.paired();
         let tried = |router, pass: Option<&str>| {
             let mut headers = vec![("host", HOST), ("origin", OWN)];
@@ -1946,7 +1723,7 @@ mod tests {
             ],
             [
                 (404, Value::Null),
-                (403, json!("forbidden")),
+                (401, json!("unpaired")),
                 (503, json!("unavailable")),
             ]
         );
@@ -1954,7 +1731,7 @@ mod tests {
 
     #[test]
     fn revokes_a_device_so_its_pass_no_longer_counts_and_lists_it_no_more() {
-        let daemon = over_a_store(true);
+        let daemon = over_a_store();
         let (pass, device) = daemon.paired();
         let listed = send(&daemon.socket, "GET", "/v1/devices", &[], None);
         let revoked = send(
@@ -1994,7 +1771,7 @@ mod tests {
 
     #[test]
     fn gives_the_desktop_app_a_pass_over_the_socket_alone_and_never_lists_or_revokes_it() {
-        let daemon = over_a_store(true);
+        let daemon = over_a_store();
         let ask = |router, headers: &[_]| send(router, "POST", "/v1/pass/desktop", headers, None);
         let stranger = ask(&daemon.http, &[("host", HOST), ("origin", OWN)]);
         let (phone, phone_id) = daemon.paired();
@@ -2008,15 +1785,15 @@ mod tests {
             format!("Bearer {}", given.body["pass"].as_str().unwrap())
         };
         let (first, second) = (shown(), shown());
-        // Its window's page may have any of the daemon's own addresses, and only here.
+        // Its window's page may have any of the daemon's own addresses, through any proxy.
         let localhost = Page::at(&daemon.http, HOST, "http://localhost:7900");
         assert_eq!(
             [
                 daemon.here().state(&first),
                 localhost.state(&second),
-                daemon.elsewhere().state(&second),
+                daemon.here().saying(("via", "1.1 proxy")).state(&second),
             ],
-            [IN, IN, told("unpaired")]
+            [IN, IN, IN]
         );
         let (listed, itself) = daemon.listed(&second);
         let itself = itself.as_str().unwrap();
@@ -2024,6 +1801,26 @@ mod tests {
         assert!(bazhen_store::is_desktop(itself));
         assert_eq!(daemon.revoke(&phone, itself).status, 404);
         assert_eq!(daemon.here().state(&second), IN);
+    }
+
+    #[test]
+    fn ends_the_desktop_apps_pass_ten_minutes_after_it_was_given() {
+        let daemon = over_a_store();
+        let given = send(&daemon.socket, "POST", "/v1/pass/desktop", &[], None);
+        let pass = given.body["pass"].as_str().unwrap();
+        let minutes = |n: i64| steady_ms() + n * 60_000;
+        let passes = &daemon.shared.pairing.passes;
+        assert_eq!(
+            [minutes(0), minutes(9), minutes(11)].map(|at| passes.held(pass, at).is_some()),
+            [true, true, false]
+        );
+        let shown = format!("Bearer {pass}");
+        let before = daemon.here().state(&shown);
+        // One given eleven minutes on sweeps what had run out by then.
+        let next = passes.held(pass, steady_ms()).unwrap();
+        passes.give(next, minutes(11)).unwrap();
+        let after = daemon.here().state(&shown);
+        assert_eq!((before, after), (IN, told("pass_expired")));
     }
 
     /// The `Authorization` header the desktop app of another computer sends, and its device's id.
@@ -2040,28 +1837,28 @@ mod tests {
         (format!("Bearer {}", given.pass), device.to_string())
     }
 
-    /// Its ssh forward makes it a caller nobody is seen to be, at whatever port it has there.
+    /// Its ssh forward may end at whatever port it has there.
     #[test]
     fn lets_another_computers_desktop_app_in_through_a_forwarder_until_it_is_revoked() {
-        let daemon = over_a_store(true);
+        let daemon = over_a_store();
         let (pass, device) = computer(&daemon);
-        let localhost = Page::at(&daemon.forwarder, HOST, "http://localhost:7900");
+        let localhost = Page::at(&daemon.http, HOST, "http://localhost:7900");
         let (listed, itself) = daemon.listed(&pass);
         assert_eq!((listed, itself), (vec![device.clone()], json!(device)));
         assert_eq!(
-            [daemon.elsewhere().state(&pass), localhost.state(&pass)],
+            [daemon.here().state(&pass), localhost.state(&pass)],
             [IN, IN]
         );
         let (phone, _) = daemon.paired();
         assert_eq!(daemon.revoke(&phone, &device).status, 200);
-        assert_eq!(daemon.elsewhere().state(&pass), told("unpaired"));
+        assert_eq!(daemon.here().state(&pass), told("unpaired"));
     }
 
     #[test]
     fn ends_another_computers_streams_as_it_is_revoked_and_never_as_lapsed() {
-        let daemon = over_a_store(true);
+        let daemon = over_a_store();
         let (pass, device) = computer(&daemon);
-        let listening = listen(&daemon, true);
+        let listening = listen(&daemon);
         let mut open = listening.watch(&daemon, &pass);
         lapse(&daemon, &device);
         listening.runtime.block_on(close_lapsed(&daemon.shared));
@@ -2077,7 +1874,7 @@ mod tests {
     /// and what the person calls it only to one let in.
     #[test]
     fn tells_which_daemon_it_is_and_its_computers_name_only_to_a_caller_let_in() {
-        let daemon = over_a_store(false);
+        let daemon = over_a_store();
         daemon.shared.live.replace(crate::in_force::InForce {
             computer_name: Some("Kitchen".to_owned()),
             ..crate::in_force::InForce::default()
@@ -2087,7 +1884,7 @@ mod tests {
         let asked = |headers: &[(&str, &str)]| {
             let mut says = vec![("host", HOST), ("origin", OWN)];
             says.extend_from_slice(headers);
-            send(&daemon.forwarder, "GET", "/v1/health", &says, None)
+            send(&daemon.http, "GET", "/v1/health", &says, None)
         };
         let named = |answer: &Answer| {
             let body = answer.body.to_string();
@@ -2110,7 +1907,7 @@ mod tests {
     /// The app gets its pass by itself, so it must not end the code a person is typing in on their phone.
     #[test]
     fn leaves_a_live_code_good_when_the_desktop_app_gets_a_pass() {
-        let daemon = over_a_store(true);
+        let daemon = over_a_store();
         let code = daemon.code();
         let desktop = send(&daemon.socket, "POST", "/v1/pass/desktop", &[], None);
         assert_eq!((desktop.status, daemon.pair(&code, OWN).status), (200, 200));
@@ -2121,7 +1918,7 @@ mod tests {
     /// store's. Health reads none of the store's rows past the gate, so only the gate refuses it.
     #[test]
     fn refuses_a_revoked_devices_pass_once_an_older_copy_of_the_store_is_put_at_its_path() {
-        let daemon = over_a_store(true);
+        let daemon = over_a_store();
         let (pass, device) = daemon.paired();
         let elsewhere = crate::testing::TempDir::new("paired-copy");
         let copy = elsewhere.path().join("copy.db");
@@ -2153,7 +1950,7 @@ mod tests {
 
     #[test]
     fn takes_the_right_code_after_many_wrong_ones() {
-        let daemon = over_a_store(true);
+        let daemon = over_a_store();
         let code = daemon.code();
         for _ in 0..30 {
             assert_eq!(daemon.pair("WRONGWRONG", OWN).status, 401);
@@ -2163,7 +1960,7 @@ mod tests {
 
     #[test]
     fn records_a_devices_use_hourly_and_ends_one_unused_for_30_days() {
-        let daemon = over_a_store(true);
+        let daemon = over_a_store();
         let (pass, device) = daemon.paired();
         let seen = |ago: jiff::SignedDuration| {
             let db = rusqlite::Connection::open(&daemon.path).unwrap();
@@ -2212,7 +2009,7 @@ mod tests {
         }
     }
 
-    fn listen(daemon: &Daemon, pairing_required: bool) -> Listening {
+    fn listen(daemon: &Daemon) -> Listening {
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(2)
             .enable_all()
@@ -2222,14 +2019,11 @@ mod tests {
             .block_on(tokio::net::TcpListener::bind("127.0.0.1:0"))
             .unwrap();
         let address = listener.local_addr().unwrap();
-        let gate = Gate {
-            allow: guard::allowlists(address.port(), &[], &[]),
-            pairing_required,
-        };
+        let allow = guard::allowlists(address.port(), &[], &[]);
         let stop = CancellationToken::new();
         runtime.spawn(crate::accept::serve_on(
             listener,
-            crate::testing::connected(http_router(daemon.shared.clone(), gate)),
+            http_router(&daemon.shared, allow),
             crate::accept::HTTP,
             stop.clone(),
             tokio_util::task::TaskTracker::new(),
@@ -2292,10 +2086,10 @@ mod tests {
 
     #[test]
     fn ends_a_revoked_devices_streams_as_a_policy_close() {
-        let daemon = over_a_store(true);
+        let daemon = over_a_store();
         let (pass, device) = daemon.paired();
         let (other, _) = daemon.paired();
-        let listening = listen(&daemon, true);
+        let listening = listen(&daemon);
         let mut revoked = listening.watch(&daemon, &pass);
         let mut kept = listening.watch(&daemon, &other);
         let open = closed_with(&mut revoked, QUIET);
@@ -2319,10 +2113,10 @@ mod tests {
     /// A device leaves the list only by losing its way in, the streams it holds open included.
     #[test]
     fn a_paired_device_that_removes_itself_from_the_list_is_cut_off() {
-        let daemon = over_a_store(true);
+        let daemon = over_a_store();
         let (pass, device) = daemon.paired();
         let (other, kept) = daemon.paired();
-        let listening = listen(&daemon, true);
+        let listening = listen(&daemon);
         let mut own = listening.watch(&daemon, &pass);
         let mut others = listening.watch(&daemon, &other);
         let open = closed_with(&mut own, QUIET);
@@ -2346,7 +2140,7 @@ mod tests {
 
     #[test]
     fn a_paired_device_lists_every_device_and_which_it_is_and_removes_another() {
-        let daemon = over_a_store(true);
+        let daemon = over_a_store();
         let (pass, device) = daemon.paired();
         let (theirs, other) = daemon.paired();
         lapse(&daemon, &other);
@@ -2365,7 +2159,7 @@ mod tests {
 
     #[test]
     fn a_browser_never_paired_neither_lists_nor_removes_a_device() {
-        let daemon = over_a_store(false);
+        let daemon = over_a_store();
         let (pass, device) = daemon.paired();
         let listed = daemon.get("/v1/devices", &[]);
         let revoked = daemon.revoke("", &device);
@@ -2374,14 +2168,14 @@ mod tests {
                 (listed.status, &listed.body["error"]),
                 (revoked.status, &revoked.body["error"])
             ],
-            [(403, &json!("forbidden")), (403, &json!("forbidden"))]
+            [(401, &json!("unpaired")), (401, &json!("unpaired"))]
         );
         assert_eq!(daemon.listed(&pass), (vec![device.clone()], json!(device)));
     }
 
     #[test]
     fn a_paired_device_gets_no_pairing_code() {
-        let daemon = over_a_store(true);
+        let daemon = over_a_store();
         let (pass, _) = daemon.paired();
         let asked = send(
             &daemon.http,
@@ -2395,11 +2189,11 @@ mod tests {
 
     #[test]
     fn ends_a_lapsed_devices_streams_and_keeps_the_desktop_apps() {
-        let daemon = over_a_store(true);
+        let daemon = over_a_store();
         let (phone, device) = daemon.paired();
         let given = send(&daemon.socket, "POST", "/v1/pass/desktop", &[], None);
         let desktop = format!("Bearer {}", given.body["pass"].as_str().unwrap());
-        let listening = listen(&daemon, true);
+        let listening = listen(&daemon);
         let mut lapsing = listening.watch(&daemon, &phone);
         let mut kept = listening.watch(&daemon, &desktop);
         listening.runtime.block_on(close_lapsed(&daemon.shared));
@@ -2420,7 +2214,7 @@ mod tests {
     /// writer's own connection still reads the store, and a lapsed device's streams still end.
     #[test]
     fn ends_a_lapsed_devices_streams_once_a_new_store_is_made_at_its_path() {
-        let daemon = over_a_store(true);
+        let daemon = over_a_store();
         let (_, device) = daemon.paired();
         lapse(&daemon, &device);
         let streams = CancellationToken::new();
@@ -2438,7 +2232,7 @@ mod tests {
 
     #[test]
     fn looks_for_lapsed_devices_a_minute_on_and_stops_when_told() {
-        let daemon = over_a_store(true);
+        let daemon = over_a_store();
         let (_, device) = daemon.paired();
         lapse(&daemon, &device);
         let streams = CancellationToken::new();

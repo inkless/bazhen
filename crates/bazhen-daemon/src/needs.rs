@@ -35,8 +35,7 @@ pub(crate) async fn reopen(
         }
     };
     let (by, named) = match viewer.map(|Extension(v)| v) {
-        Some(Viewer::Device { id, .. }) => (bazhen_store::Viewer::Device(id), None),
-        Some(Viewer::OwnerLoopback) => (bazhen_store::Viewer::OwnerLoopback, None),
+        Some(Viewer { id, .. }) => (bazhen_store::Viewer::Device(id), None),
         // No gate ran, so this came over the socket.
         None => (
             bazhen_store::Viewer::OwnerSocket,

@@ -637,8 +637,7 @@ fn answers_an_ack_with_nothing_unless_its_caller_was_read_late() {
             ack_reply_of(f.ack(said, its_tui())),
             // Another process than the agent's, refused.
             ack_reply_of(f.ack(said, caller(&[(6000, "claude")]))),
-            // Whose socket no process holds, and one no reading could be made of.
-            ack_reply_of(f.ack(said, PeerRead::Unheld(Vec::new()))),
+            // One no reading could be made of.
             ack_reply_of(f.ack(said, PeerRead::Unread("no reading".to_owned()))),
             // An agent that doesn't exist.
             ack_reply_of(f.ack("agent_0190a1b2c3d47abc8def0123456789a9", its_tui())),

@@ -770,21 +770,29 @@ impl Daemon {
         events::outcome(&self.local(), path, headers)
     }
 
-    /// How the daemon answers an upgrade of `path` over HTTP.
+    /// How the daemon answers an upgrade of `path` over HTTP with the desktop app's pass.
     pub(crate) fn http_outcome(&self, path: &str) -> Res<Outcome> {
-        events::outcome(&self.tcp(), path, &[])
+        let pass = self.desktop_pass()?;
+        events::outcome(&self.tcp(), path, &[("authorization", &pass)])
     }
 
-    /// The event stream over HTTP, as a browser opens it, from the daemon's own origin unless
-    /// `upgrade` names another: the stream, or the status it was refused with.
+    /// The `Authorization` header the desktop app's window shows.
+    pub(crate) fn desktop_pass(&self) -> Res<String> {
+        let given = self.call("POST", "/v1/pass/desktop", None::<&()>)?;
+        Ok(format!("Bearer {}", given.json::<PassResponse>()?.pass))
+    }
+
+    /// The event stream over HTTP, from the daemon's own origin and with the desktop app's pass
+    /// unless `upgrade` names another: the stream, or the status it was refused with.
     pub(crate) fn events(
         &self,
         cursor: &Cursor,
         upgrade: Upgrade<'_>,
     ) -> Res<Result<EventStream, Refused>> {
-        let url = self.url();
+        let (url, pass) = (self.url(), self.desktop_pass()?);
         let upgrade = Upgrade {
             origin: upgrade.origin.or(Some(&url)),
+            pass: upgrade.pass.or(Some(&pass)),
             ..upgrade
         };
         EventStream::open(&self.tcp(), cursor, upgrade)
@@ -1237,7 +1245,7 @@ impl Daemon {
         self.programs.as_next_shell(argv, || self.open_shell(asked))
     }
 
-    /// A view of `terminal` over HTTP, as a browser on the daemon's own page opens it.
+    /// A view of `terminal` over HTTP, as the desktop app's window opens it.
     pub(crate) fn view(&self, terminal: &str, mode: AttachmentMode) -> Res<View> {
         self.view_with(terminal, mode, Opening::default())?
             .map_err(|Refused(status)| format!("the view was refused {status}").into())
@@ -1271,9 +1279,10 @@ impl Daemon {
         mode: AttachmentMode,
         opening: Opening<'_>,
     ) -> Res<Result<View, Refused>> {
-        let url = self.url();
+        let (url, pass) = (self.url(), self.desktop_pass()?);
         let opening = Opening {
             origin: opening.origin.or(Some(&url)),
+            pass: opening.pass.or(Some(&pass)),
             ..opening
         };
         View::open(&self.tcp(), terminal, mode, opening)

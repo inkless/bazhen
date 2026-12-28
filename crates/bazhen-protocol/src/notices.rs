@@ -41,8 +41,8 @@ impl NoticeCloseReason {
     }
 }
 
-/// Who opened a dismissed notice again: the owner, on the Unix socket or from a loopback browser
-/// where no device must pair, as the owner alone dismisses one.
+/// Who opened a dismissed notice again: the owner, on the Unix socket, or, in older events, from a
+/// loopback browser that hadn't paired.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "kebab-case")]
@@ -51,8 +51,8 @@ pub enum NoticeReopener {
     OwnerLoopback,
 }
 
-/// Who closed a notice: the owner on the Unix socket, the owner from a loopback browser where no
-/// device must pair, a paired device, or, in older events, the revocation of the device it was about.
+/// Who closed a notice: the owner on the Unix socket, a paired device, or, in older events, the
+/// owner from a loopback browser that hadn't paired, or the revocation of the device it was about.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "kebab-case")]

@@ -36,8 +36,6 @@ pub struct NewDevice {
     pub public_key: [u8; 65],
     /// The allowed origin it paired from.
     pub origin: String,
-    /// Paired by a caller seen on this computer, and so counting only from there.
-    pub here: bool,
 }
 
 /// A device just paired.
@@ -75,8 +73,6 @@ pub struct DeviceRow {
     pub revoked: bool,
     /// The origin it paired from; none for the desktop app, here or on another computer.
     pub origin: Option<String>,
-    /// It counts only from this computer.
-    pub here: bool,
     /// Whether it lapses unused, as a browser does. The desktop app never does, here or on another
     /// computer: the socket lets it in each time.
     pub lapses: bool,
@@ -90,12 +86,10 @@ impl DeviceRow {
     }
 }
 
-/// Who asks to dismiss a notice: the owner on this machine, by the Unix socket or from a loopback
-/// browser where no device must pair, or a paired device.
+/// Who asks to dismiss a notice: the owner on this machine, by the Unix socket, or a paired device.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Viewer {
     OwnerSocket,
-    OwnerLoopback,
     Device(DeviceId),
 }
 
@@ -104,7 +98,6 @@ impl Viewer {
     pub fn as_str(&self) -> &str {
         match self {
             Self::OwnerSocket => NoticeCloser::OwnerSocket.as_str(),
-            Self::OwnerLoopback => NoticeCloser::OwnerLoopback.as_str(),
             Self::Device(id) => id.as_str(),
         }
     }
@@ -201,13 +194,12 @@ impl Store {
             let at = crate::now();
             w.connection().execute(
                 "INSERT INTO devices
-                   (id, name, kind, public_key, here, paired_at, last_seen_at, origin)
-                 VALUES (?, ?, 'browser', ?, ?, ?, ?, ?)",
+                   (id, name, kind, public_key, paired_at, last_seen_at, origin)
+                 VALUES (?, ?, 'browser', ?, ?, ?, ?)",
                 (
                     id.as_str(),
                     &device.name,
                     &device.public_key[..],
-                    i64::from(device.here),
                     &at,
                     &at,
                     &device.origin,
@@ -236,8 +228,8 @@ impl Store {
         let id = DeviceId::parse(DESKTOP)
             .ok_or_else(|| malformed(0, format!("not a device id: {DESKTOP}")))?;
         self.db.execute(
-            "INSERT INTO devices (id, name, kind, here, paired_at, last_seen_at)
-             VALUES (?1, ?2, 'desktop', 1, ?3, ?3) ON CONFLICT (id) DO NOTHING",
+            "INSERT INTO devices (id, name, kind, paired_at, last_seen_at)
+             VALUES (?1, ?2, 'desktop', ?3, ?3) ON CONFLICT (id) DO NOTHING",
             (id.as_str(), DESKTOP_NAME, crate::now()),
         )?;
         Ok(id)
@@ -279,8 +271,8 @@ impl Store {
         self.write(|w| {
             let id = DeviceId::mint(crate::now_ms(), crate::urandom()?);
             w.connection().execute(
-                "INSERT INTO devices (id, name, kind, app_id_hash, here, paired_at, last_seen_at)
-                 VALUES (?1, ?2, 'computer', ?3, 0, ?4, ?4)",
+                "INSERT INTO devices (id, name, kind, app_id_hash, paired_at, last_seen_at)
+                 VALUES (?1, ?2, 'computer', ?3, ?4, ?4)",
                 (id.as_str(), name, app_id_hash, crate::now()),
             )?;
             w.append(&NewEvent::DevicePaired {
@@ -355,7 +347,6 @@ impl Store {
             }
             let by = match &dismissal.by {
                 Viewer::OwnerSocket => NoticeCloser::OwnerSocket,
-                Viewer::OwnerLoopback => NoticeCloser::OwnerLoopback,
                 Viewer::Device(_) => NoticeCloser::PairedDevice,
             };
             let from_device = match (&dismissal.by, &dismissal.from_device) {
@@ -441,7 +432,7 @@ impl Reads<'_> {
         self.0
             .query_row(
                 &format!(
-                    "SELECT id, name, last_seen_at, revoked_at IS NOT NULL, origin, here,
+                    "SELECT id, name, last_seen_at, revoked_at IS NOT NULL, origin,
                        kind = 'browser'
                      FROM devices WHERE {clause}"
                 ),
@@ -453,8 +444,7 @@ impl Reads<'_> {
                         last_seen_at_ms: millis(row, 2)?,
                         revoked: row.get(3)?,
                         origin: row.get(4)?,
-                        here: row.get(5)?,
-                        lapses: row.get(6)?,
+                        lapses: row.get(5)?,
                     })
                 },
             )
@@ -520,7 +510,6 @@ mod tests {
             name: name.to_owned(),
             public_key: [key; 65],
             origin: "http://127.0.0.1:7900".to_owned(),
-            here: false,
         }
     }
 
@@ -569,7 +558,7 @@ mod tests {
         assert_eq!(first, again);
         assert!(is_desktop(again.as_str()));
         let row = store.reads().device(&again).unwrap().unwrap();
-        assert!(row.here && !row.revoked && !row.has_lapsed(i64::MAX));
+        assert!(!row.revoked && !row.has_lapsed(i64::MAX));
         assert_eq!(store.reads().latest_event_id().unwrap(), 0);
         assert_eq!(store.reads().devices().unwrap(), []);
     }
@@ -627,13 +616,13 @@ mod tests {
             matches!(closed_now, Err(DismissError::NotOpen(_))),
             "{closed_now:?}"
         );
-        let other = store.dismiss_notice(&dismissal("k", &first, Viewer::OwnerLoopback));
+        let device = Viewer::Device(phone.device_id.clone());
+        let other = store.dismiss_notice(&dismissal("k", &first, device.clone()));
         assert!(
             matches!(other, Err(DismissError::Once(OnceError::Conflict(_)))),
             "{other:?}"
         );
         assert_eq!(store.reads().latest_event_id().unwrap(), 4);
-        let device = Viewer::Device(phone.device_id.clone());
         store
             .dismiss_notice(&dismissal("d", &second, device))
             .unwrap();
@@ -661,7 +650,11 @@ mod tests {
         let cases = [
             (Viewer::OwnerSocket, Some(revoked.clone()), Some(revoked)),
             (Viewer::OwnerSocket, Some(never), None),
-            (Viewer::OwnerLoopback, Some(paired[0].clone()), None),
+            (
+                Viewer::Device(paired[0].clone()),
+                Some(paired[1].clone()),
+                Some(paired[0].clone()),
+            ),
         ];
         for (n, (by, from, recorded)) in cases.into_iter().enumerate() {
             let notice = notice(&mut store);
@@ -768,13 +761,7 @@ mod tests {
         let dir = TempDir::new("by-key");
         let mut store = Store::open(&dir.db("a.db")).unwrap();
         let laptop = store.pair_device(&device("Laptop", 1)).unwrap().device_id;
-        let phone = store
-            .pair_device(&NewDevice {
-                here: true,
-                ..device("Phone", 2)
-            })
-            .unwrap()
-            .device_id;
+        let phone = store.pair_device(&device("Phone", 2)).unwrap().device_id;
         store.revoke_device(phone.as_str()).unwrap();
         store
             .db
@@ -793,16 +780,12 @@ mod tests {
                 last_seen_at_ms: 1_794_268_800_007,
                 revoked: false,
                 origin: Some("http://127.0.0.1:7900".to_owned()),
-                here: false,
                 lapses: true,
             }
         );
         assert_eq!(store.reads().device(&laptop).unwrap(), Some(found));
         let revoked = by(2).unwrap();
-        assert_eq!(
-            (revoked.id, revoked.revoked, revoked.here),
-            (phone, true, true)
-        );
+        assert_eq!((revoked.id, revoked.revoked), (phone, true));
         assert_eq!(by(3), None);
     }
 
@@ -816,7 +799,6 @@ mod tests {
             last_seen_at_ms: used,
             revoked: false,
             origin: None,
-            here: false,
             lapses: true,
         };
         assert_eq!(
@@ -857,7 +839,7 @@ mod tests {
             ["Renamed", "PC"].map(|name| (DeviceKind::Computer, name.to_owned(), None, None))
         );
         let row = store.reads().device(&id).unwrap().unwrap();
-        assert_eq!((row.here, row.has_lapsed(i64::MAX)), (false, false));
+        assert!(!row.has_lapsed(i64::MAX));
     }
 
     #[test]
@@ -949,17 +931,12 @@ mod tests {
     fn keeps_a_dismissal_as_the_typescript_daemon_keeps_it_under_its_key() {
         let notice = "ntc_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d";
         let device = DeviceId::mint(1, [7; 16]);
-        let texts = [
-            Viewer::OwnerSocket,
-            Viewer::OwnerLoopback,
-            Viewer::Device(device.clone()),
-        ]
-        .map(|by| dismissal("k", notice, by).request_text().unwrap());
+        let texts = [Viewer::OwnerSocket, Viewer::Device(device.clone())]
+            .map(|by| dismissal("k", notice, by).request_text().unwrap());
         assert_eq!(
             texts,
             [
                 format!(r#"{{"notice":"{notice}","dismiss":true,"by":"owner-socket"}}"#),
-                format!(r#"{{"notice":"{notice}","dismiss":true,"by":"owner-loopback"}}"#),
                 format!(r#"{{"notice":"{notice}","dismiss":true,"by":"{device}"}}"#),
             ]
         );

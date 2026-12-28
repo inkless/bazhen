@@ -4,7 +4,8 @@
 //! listener's key, or reaches the LAN listener, is refused here instead: this daemon serves
 //! loopback only. So is a case the TypeScript daemon read to tmux as the default runtime: this
 //! daemon runs holders only. A case that limits what agents may launch is refused for its key, which
-//! this daemon hasn't, and one that lets plain HTTP in, for the setting that did. The fixture is never edited: test a change of behaviour in Rust.
+//! this daemon hasn't, and one that lets plain HTTP in, or says who must pair, for the setting that did. The fixture is
+//! never edited: test a change of behaviour in Rust.
 
 use std::collections::BTreeMap;
 
@@ -13,7 +14,8 @@ use serde_json::{Value, json};
 use toml::de::{DeTable, DeValue};
 
 use super::{
-    Config, HTTPS_ONLY, LOOPBACK_ONLY, NOT_A_RUNTIME, OriginsFrom, parse_config, resolve_config,
+    Config, EVERY_BROWSER_PAIRS, HTTPS_ONLY, LOOPBACK_ONLY, NOT_A_RUNTIME, OriginsFrom,
+    parse_config, resolve_config,
 };
 
 /// The fixture, with the notebook's table under its name: the TypeScript daemon called it the
@@ -36,6 +38,8 @@ fn fixture() -> Value {
         if let Some(config) = outcome["config"].as_object_mut() {
             config.remove("launchLimits");
             config.remove("allowInsecureOrigins");
+            config.remove("pairing");
+            config.remove("pairingRequired");
             if let Some(path) = config.remove("bank") {
                 config.insert("notebook".to_owned(), path);
             }
@@ -81,8 +85,6 @@ fn as_json(config: &Config) -> Value {
         },
         "externalOrigins": config.external_origins,
         "externalOriginsFrom": config.external_origins_from.map(OriginsFrom::as_str),
-        "pairing": config.pairing.as_str(),
-        "pairingRequired": config.pairing_required,
     })
 }
 
@@ -104,7 +106,7 @@ fn refused_web_key(case: &Value) -> Option<&'static str> {
     let Some(DeValue::Table(web)) = root.get_ref().get("web").map(toml::Spanned::get_ref) else {
         return None;
     };
-    ["lan_port", "lan_allow", "allow_insecure_origins"]
+    ["lan_port", "lan_allow", "allow_insecure_origins", "pairing"]
         .into_iter()
         .find(|key| web.contains_key(*key))
 }
@@ -138,6 +140,10 @@ const LAN_KEY_CASES: usize = 107;
 /// this takes for one shows.
 const INSECURE_CASES: usize = 22;
 
+/// The cases that say who must pair by a key in `[web]` or by its variable, and are refused for that
+/// alone, counted so that a change to which cases this takes for one shows.
+const PAIRING_CASES: usize = 30;
+
 #[test]
 fn reads_every_case_as_the_typescript_daemon_does() {
     let fixture = fixture();
@@ -149,6 +155,7 @@ fn reads_every_case_as_the_typescript_daemon_does() {
     let mut tmux_cases = 0;
     let mut limit_cases = 0;
     let mut insecure_cases = 0;
+    let mut pairing_cases = 0;
     for case in cases {
         let got = outcome(file, case);
         let ts = &case["outcome"];
@@ -168,7 +175,17 @@ fn reads_every_case_as_the_typescript_daemon_does() {
         } else if let Some(key @ "allow_insecure_origins") = refused_web_key(case) {
             insecure_cases += 1;
             got == Err(format!("{file}: web.{key}: {HTTPS_ONLY}"))
-        } else if let Some(key) = refused_web_key(case) {
+        } else if refused_web_key(case) == Some("pairing")
+            // The origins are read first, so bad ones are what is said.
+            && !ts["error"]
+                .as_str()
+                .is_some_and(|error| error.contains(": web.external_origins: "))
+        {
+            pairing_cases += 1;
+            got == Err(format!(
+                "{file}: web.pairing: {EVERY_BROWSER_PAIRS} Delete this line."
+            ))
+        } else if let Some(key) = refused_web_key(case).filter(|key| *key != "pairing") {
             lan_key_cases += 1;
             got == Err(format!("{file}: web.{key}: {LOOPBACK_ONLY}"))
         } else if case["lan"] == true {
@@ -183,6 +200,16 @@ fn reads_every_case_as_the_typescript_daemon_does() {
         {
             insecure_cases += 1;
             got == Err(format!("BAZHEN_ALLOW_INSECURE_ORIGINS: {HTTPS_ONLY}"))
+        } else if case["env"]["BAZHEN_PAIRING"]
+            .as_str()
+            .is_some_and(|set| !set.is_empty())
+            // Every other variable is read first, so a bad one is what is said.
+            && ts["error"]
+                .as_str()
+                .is_none_or(|error| error.starts_with("BAZHEN_PAIRING="))
+        {
+            pairing_cases += 1;
+            got == Err(format!("BAZHEN_PAIRING: {EVERY_BROWSER_PAIRS} Unset it."))
         } else if let Some(message) = ts["error"].as_str() {
             // tmux was one of the TypeScript daemon's runtimes, and isn't one here.
             let message = message
@@ -203,8 +230,20 @@ fn reads_every_case_as_the_typescript_daemon_does() {
         wrong.join("\n")
     );
     assert_eq!(
-        (lan_key_cases, tmux_cases, limit_cases, insecure_cases),
-        (LAN_KEY_CASES, TMUX_CASES, LIMIT_CASES, INSECURE_CASES)
+        (
+            lan_key_cases,
+            tmux_cases,
+            limit_cases,
+            insecure_cases,
+            pairing_cases
+        ),
+        (
+            LAN_KEY_CASES,
+            TMUX_CASES,
+            LIMIT_CASES,
+            INSECURE_CASES,
+            PAIRING_CASES
+        )
     );
 }
 

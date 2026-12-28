@@ -14,10 +14,10 @@ const REFUSAL: &str = "an agent can't open a stream";
 /// Past a turn that runs a command, once the human has answered it.
 const TURN: Duration = Duration::from_secs(60);
 
-/// How the daemon, with `env`, answers upgrades of a program agent's terminal and of the event
+/// How the daemon answers upgrades of a program agent's terminal and of the event
 /// stream: the agent's to its terminal, the human's to the events, and the agent's to the events.
-fn answers(env: &[(&str, &str)]) -> Res<(Outcome, Outcome, Outcome)> {
-    let daemon = Daemon::start_with(env)?;
+fn answers() -> Res<(Outcome, Outcome, Outcome)> {
+    let daemon = Daemon::start()?;
     let run = || -> Res<_> {
         let (agent, terminal) =
             daemon.program(&["sh", "-c", "echo on-the-socket; exec sleep 600"])?;
@@ -37,16 +37,14 @@ fn answers(env: &[(&str, &str)]) -> Res<(Outcome, Outcome, Outcome)> {
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn refuses_a_terminal_and_the_events_to_its_agent_by_its_token_with_pairing_auto_or_always() {
+fn refuses_a_terminal_and_the_events_to_its_agent_by_its_token() {
     bazhen_test_signal::require_sandbox().unwrap();
     let refused = Outcome::Refused(403, REFUSAL.to_owned());
-    for env in [&[][..], &[("BAZHEN_PAIRING", "always")][..]] {
-        assert_eq!(
-            answers(env).unwrap(),
-            (refused.clone(), Outcome::Open, refused.clone()),
-            "the agent refused its terminal and the events, which the human opens, with {env:?}"
-        );
-    }
+    assert_eq!(
+        answers().unwrap(),
+        (refused.clone(), Outcome::Open, refused),
+        "the agent refused its terminal and the events, which the human opens"
+    );
 }
 
 #[test]

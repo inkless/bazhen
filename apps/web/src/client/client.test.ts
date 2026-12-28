@@ -399,15 +399,11 @@ describe("createClient's requests", () => {
     expect(told).toBe(0);
   });
 
-  it("asks for a file's ticket only where the page shows a pass, or another browser opens it", async () => {
+  it("asks for a file's ticket", async () => {
     const fake = fakePage();
     fake.page.routes.set("/v1/files/a.html", () => Response.json({ ticket: "t" }));
-    const client = createClient(fake.env);
-    const without = await client.ticket("a.html", false);
-    const elsewhere = await client.ticket("a.html", true);
-    fake.page.showsPass = true;
-    expect([without, elsewhere, await client.ticket("a.html", false)]).toEqual([null, "t", "t"]);
-    expect(fake.requests.map(({ init }) => init?.method)).toEqual(["POST", "POST"]);
+    expect(await createClient(fake.env).ticket("a.html")).toBe("t");
+    expect(fake.requests.map(({ init }) => init?.method)).toEqual(["POST"]);
   });
 
   it("asks the daemon's health once a down period, when a socket closes on policy or never opens, to hear of a 401", async () => {

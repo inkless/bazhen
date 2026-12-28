@@ -1,6 +1,6 @@
 /**
  * How the page shows the daemon that this browser is paired: with a pass, good for ten minutes, that
- * the browser's key gets it. A browser with no key asks for none, as on Bazhen's own computer.
+ * the browser's key gets it. A browser with no key asks for none, and is told to pair.
  */
 import { ChallengeResponse, ErrorResponse, PassResponse, parseJson } from "@bazhen/protocol/web";
 import type { Socket, SocketEvents } from "./client.ts";
@@ -9,10 +9,10 @@ import type { Key, Keys } from "./key.ts";
 import { ANSWER_MS, type Company, openingMs } from "./reach.ts";
 
 /**
- * Why the daemon refuses this browser: it never paired, as far as this page knows; its pairing was
- * removed or ran out unused; or it was paired on Bazhen's own computer, and isn't there.
+ * Why the daemon refuses this browser: it never paired, as far as this page knows; or its pairing
+ * was removed or ran out unused.
  */
-export type Unpaired = "new" | "removed" | "here";
+export type Unpaired = "new" | "removed";
 
 /** What the page asks the daemon with, before any pass is on it. */
 export interface Bare {
@@ -35,8 +35,6 @@ export interface Bare {
 export interface Shown {
   fetch(path: string, init?: RequestInit): Promise<Response>;
   socket(path: string, events: SocketEvents): Socket;
-  /** Whether requests show a pass. */
-  showsPass(): boolean;
   /** Why the daemon refuses this browser, once it does. */
   unpairedAs(): Unpaired;
 }
@@ -93,7 +91,6 @@ export function showingPass(bare: Bare, keys: Keys): Shown {
   /** Whether it has yet to say, long after it was asked. */
   let hangs = false;
   let held: Pass | null = null;
-  let shows = false;
   /** The renewal under way: one at a time, which every request waits on. */
   let renewing: Promise<Renewed> | null = null;
   /** Asks at once again for the pass that is being asked for; null while none is. */
@@ -237,7 +234,6 @@ export function showingPass(bare: Bare, keys: Keys): Shown {
 
   const hasNone = () => {
     held = null;
-    shows = false;
     return null;
   };
 
@@ -260,7 +256,6 @@ export function showingPass(bare: Bare, keys: Keys): Shown {
       const { pass, expiresInMs } = PassResponse.parse(await res.json());
       const at = bare.now();
       doubted = false;
-      shows = true;
       held = {
         pass,
         renewAt: at + Math.min(RENEW_AFTER_MS, expiresInMs),
@@ -322,7 +317,7 @@ export function showingPass(bare: Bare, keys: Keys): Shown {
       hasKey ??= await inTime(() => keys.any());
     } catch {
       isUnread = true;
-      // A browser that keeps nothing needs no pass on Bazhen's own computer. Asked again next time.
+      // Asked again next time.
       return null;
     }
     if (!hasKey || isStranger) return null;
@@ -398,7 +393,6 @@ export function showingPass(bare: Bare, keys: Keys): Shown {
   bare.onOnline(back);
 
   return {
-    showsPass: () => shows,
     unpairedAs: () => why,
     async fetch(path, init) {
       if (path === PAIRING) return pairing(init);
@@ -420,9 +414,7 @@ export function showingPass(bare: Bare, keys: Keys): Shown {
       if (next instanceof Response) return next.clone();
       init?.signal?.throwIfAborted();
       // It was refused before any route saw it, so a POST too can be sent again.
-      const again = await send(path, init, next);
-      if (next !== null && (await refusedAs(again)) === "unpaired") why = "here";
-      return again;
+      return send(path, init, next);
     },
     socket(path, events) {
       let socket: Socket | null = null;

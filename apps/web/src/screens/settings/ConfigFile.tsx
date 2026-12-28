@@ -30,11 +30,8 @@ export function ConfigFile() {
   return (
     <section className="settings-item">
       <h2>config.toml</h2>
-      <p>
-        Bazhen reads config.toml when it starts and when you press Reload
-        {read?.mayReload === false && " in a paired browser"}.
-      </p>
-      {read?.mayReload === true && (
+      <p>Bazhen reads config.toml when it starts and when you press Reload.</p>
+      {read !== null && (
         <div className="settings-actions">
           <Button
             aria-label="Reload config.toml"

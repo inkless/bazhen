@@ -84,7 +84,6 @@ async fn phone(store: &Writer) -> DeviceId {
         name: "Phone".to_owned(),
         public_key: crate::testing::a_key(),
         origin: "https://h".to_owned(),
-        here: false,
     };
     let paired = store.run(move |store| store.pair_device(&phone)).await;
     paired.unwrap().unwrap().device_id

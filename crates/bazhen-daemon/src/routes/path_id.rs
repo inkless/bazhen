@@ -49,7 +49,7 @@ mod tests {
     use serde_json::Value;
     use tower::ServiceExt;
 
-    use crate::routes::{Gate, Shared, Stop, core_routes, guard, http_router, socket_router};
+    use crate::routes::{Shared, Stop, core_routes, guard, http_router, socket_router};
     use crate::waits::On;
 
     const HOST: &str = "127.0.0.1:7900";
@@ -71,12 +71,9 @@ mod tests {
     fn router(http: bool) -> Router {
         let shared = |writer| Shared::new("f".repeat(64).as_str(), Stop::default(), writer);
         if http {
-            let gate = Gate {
-                allow: guard::allowlists(7900, &[], &[]),
-                pairing_required: false,
-            };
+            let allow = guard::allowlists(7900, &[], &[]);
             crate::testing::on_an_empty_store(|writer| {
-                crate::testing::connected(http_router(shared(writer), gate))
+                crate::testing::let_in(shared(writer), |shared| http_router(&shared, allow))
             })
         } else {
             crate::testing::on_an_empty_store(|writer| {

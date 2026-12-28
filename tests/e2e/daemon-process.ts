@@ -55,8 +55,6 @@ export function daemonEnv({
     BAZHEN_HOME: home,
     BAZHEN_PORT: String(daemonPort),
     BAZHEN_WEB_PORT: String(appPort),
-    // With no external origin, "auto" asks no browser to pair; the suite pairs, as a phone would.
-    BAZHEN_PAIRING: "always",
     // A `claude` that runs a program a spec queued as the next agent, or else Claude Code.
     PATH: `${programsOnPath(home, join(claudeBin, "claude"))}:${claudeBin}:${callerPath()}`,
     ...agentHomes(home, trusted, { anthropic }),

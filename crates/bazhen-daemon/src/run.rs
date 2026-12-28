@@ -134,8 +134,6 @@ fn startup(settings: Settings, uid: u32, inputs: Inputs, layers: &'static [Layer
         port: config.port,
         external_origins: config.external_origins,
         external_origins_from: config.external_origins_from.map(OriginsFrom::as_str),
-        pairing: config.pairing.as_str(),
-        pairing_required: config.pairing_required,
         layers,
     }
 }

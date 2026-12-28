@@ -144,7 +144,6 @@ async fn paired(store: &Writer, name: &str) -> DeviceId {
         name: name.to_owned(),
         public_key: crate::testing::a_key(),
         origin: "https://h".to_owned(),
-        here: false,
     };
     store
         .run(move |store| store.pair_device(&device).unwrap().device_id)

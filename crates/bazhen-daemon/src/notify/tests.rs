@@ -495,7 +495,6 @@ fn tells_the_desktop_once_of_a_device_as_it_pairs() {
             name: "secret-device".to_owned(),
             public_key: crate::testing::a_key(),
             origin: "https://x".to_owned(),
-            here: false,
         };
         let paired = store.run(move |store| store.pair_device(&device)).await;
         paired.unwrap().unwrap();

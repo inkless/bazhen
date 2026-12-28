@@ -308,7 +308,6 @@ fn names_each_setting_that_waits_for_a_restart_until_it_is_as_the_daemon_started
             "web.external_origins",
             "[web]\nexternal_origins = [\"https://b.example.com\"]".to_owned(),
         ),
-        ("web.pairing", "[web]\npairing = \"always\"".to_owned()),
         (
             "shells.retype_last_command",
             "[shells]\nretype_last_command = true".to_owned(),

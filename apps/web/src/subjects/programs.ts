@@ -18,8 +18,6 @@ export type { ProgramChangeRow, ProgramOffer, ProgramRow, TryProgramResponse };
 export interface Programs {
   /** Why the whole table can't be used; null when it can. */
   readonly problem: string | null;
-  /** Whether this browser may confirm, stop and try one, as only a paired one may. */
-  readonly mayAct: boolean;
   /** Where the person's own rules for the approver go; null from a daemon that doesn't say. */
   readonly approverFile: string | null;
   readonly programs: readonly ProgramRow[];
@@ -41,7 +39,6 @@ export function usePrograms(): Async<Programs> {
   const select = useCallback(
     (body: ViewBody): Programs => ({
       problem: fields(body.fields)?.problem ?? null,
-      mayAct: fields(body.fields)?.mayAct ?? false,
       approverFile: fields(body.fields)?.approverFile ?? null,
       programs: (body.lists.programs ?? []).flatMap((raw) => row(raw) ?? []),
       changes: (body.lists.changes ?? []).flatMap((raw) => change(raw) ?? []),

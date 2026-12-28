@@ -21,8 +21,8 @@ use toml::value::Datetime;
 
 use super::launchers::launchers;
 use super::{
-    DENY_AFTER_MINUTES_MAX, FileConfig, HOLDER_MAX_HISTORY_LINES, HTTPS_ONLY, LOOPBACK_ONLY,
-    Listen, NOT_A_RUNTIME, NamedProgram, NamedPrograms, PairingMode, RemindAt, Shell, sizes,
+    DENY_AFTER_MINUTES_MAX, EVERY_BROWSER_PAIRS, FileConfig, HOLDER_MAX_HISTORY_LINES, HTTPS_ONLY,
+    LOOPBACK_ONLY, Listen, NOT_A_RUNTIME, NamedProgram, NamedPrograms, RemindAt, Shell, sizes,
 };
 use crate::keep::{Rule, When};
 use crate::keys::{KEYS, read_keys};
@@ -316,8 +316,6 @@ fn choice<T: Copy>(value: &DeValue<'_>, path: &str, options: &[(&str, T)]) -> Ch
 }
 
 const SHELLS: [(&str, Shell); 2] = [("direct", Shell::Direct), ("login", Shell::Login)];
-const PAIRINGS: [(&str, PairingMode); 2] =
-    [("auto", PairingMode::Auto), ("always", PairingMode::Always)];
 const LISTENS: [(&str, Listen); 2] = [("loopback", Listen::Loopback), ("lan", Listen::Lan)];
 /// Keys the TypeScript daemon's LAN listener took, refused here by name rather than as unknown.
 const LAN_LISTENER_KEYS: [&str; 2] = ["lan_port", "lan_allow"];
@@ -328,11 +326,6 @@ const WHENS: [(&str, When); 2] = [("changed", When::Changed), ("daily", When::Da
 /// `BAZHEN_AGENTS_SHELL`.
 pub(super) fn shell(raw: &str) -> Result<Shell, String> {
     one_of(Some(raw), &SHELLS)
-}
-
-/// `BAZHEN_PAIRING`.
-pub(super) fn pairing(raw: &str) -> Result<PairingMode, String> {
-    one_of(Some(raw), &PAIRINGS)
 }
 
 /// `BAZHEN_WEB_LISTEN`.
@@ -773,12 +766,15 @@ fn approver_table(approver: &Table<'_, '_>, out: &mut FileConfig) {
 /// Reads the `[web]` table into `out`.
 fn web_table(web: &Table<'_, '_>, out: &mut FileConfig) {
     out.external_origins = web.field("external_origins", origins);
-    out.pairing = web.field("pairing", |v, p| choice(v, p, &PAIRINGS));
     out.listen = web.field("listen", |v, p| choice(v, p, &LISTENS));
     for key in LAN_LISTENER_KEYS {
         web.refuse(key, LOOPBACK_ONLY);
     }
     web.refuse("allow_insecure_origins", HTTPS_ONLY);
+    web.refuse(
+        "pairing",
+        &format!("{EVERY_BROWSER_PAIRS} Delete this line."),
+    );
     let [lan_port, lan_allow] = LAN_LISTENER_KEYS;
     web.strict(&[
         lan_port,

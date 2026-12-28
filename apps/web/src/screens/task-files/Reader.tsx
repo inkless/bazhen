@@ -14,7 +14,6 @@ import {
   useRef,
   useState,
 } from "react";
-import { useHost } from "../../host/hooks.ts";
 import { DestinationContext } from "../../shell/addresses.ts";
 import {
   type Going,
@@ -316,12 +315,16 @@ export function Reader(props: ReaderProps) {
 
 /** The way to a web page that can't be shown here: the browser draws it, at the file's address. */
 function InBrowser({ address }: { address: string }) {
-  const href = useFileLink(address, useHost().platform.host === "desktop");
+  const href = useFileLink(address);
   return (
     <p className="reader-said">
-      <a className="task-link" href={href} target="_blank" rel="noopener noreferrer">
-        Open it in your browser
-      </a>
+      {href === null ? (
+        "Open it in your browser"
+      ) : (
+        <a className="task-link" href={href} target="_blank" rel="noopener noreferrer">
+          Open it in your browser
+        </a>
+      )}
       . Pictures it takes from other files don't show there.
     </p>
   );

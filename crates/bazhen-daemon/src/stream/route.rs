@@ -174,12 +174,11 @@ pub(crate) struct How {
 }
 
 /// What a view is on, as the terminal's other views are told when it drives: the name its device
-/// was paired with, or for one on the computer itself, how it reached the daemon. No gate runs on
-/// the daemon's own socket, so a view from there has no viewer.
+/// was paired with. No gate runs on the daemon's own socket, so a view from there has no viewer,
+/// and is the CLI's.
 fn seen_on(viewer: Option<&paired::Viewer>) -> String {
     match viewer {
-        Some(paired::Viewer::Device { name, .. }) => name.clone(),
-        Some(paired::Viewer::OwnerLoopback) => "a browser tab".to_owned(),
+        Some(viewer) => viewer.name.clone(),
         None => "the CLI".to_owned(),
     }
 }
@@ -200,10 +199,10 @@ pub(crate) async fn stream(
     let seen_on = seen_on(viewer.as_ref());
     // A device's view is held, to close when the device is revoked or lapses.
     let device = match viewer {
-        Some(paired::Viewer::Device { id, .. }) => {
+        Some(paired::Viewer { id, .. }) => {
             Some(shared.pairing.holds.hold(id.as_str(), shared.stop.token()))
         }
-        _ => None,
+        None => None,
     };
     let how = How {
         stop: shared.stop.token().clone(),
@@ -859,7 +858,7 @@ mod tests {
         How {
             stop: CancellationToken::new(),
             device: None,
-            seen_on: "a browser tab".to_owned(),
+            seen_on: "the CLI".to_owned(),
             heartbeat: Heartbeat { every, patience: 1 },
         }
     }
@@ -1150,14 +1149,11 @@ mod tests {
 
     #[test]
     fn names_what_a_view_is_on_by_its_paired_device_or_how_it_reached_the_daemon() {
-        let phone = paired::Viewer::Device {
+        let phone = paired::Viewer {
             id: bazhen_protocol::ids::DeviceId::mint(1, [1; 16]),
             name: "Phone".to_owned(),
         };
-        assert_eq!(
-            [Some(&phone), Some(&paired::Viewer::OwnerLoopback), None].map(seen_on),
-            ["Phone", "a browser tab", "the CLI"]
-        );
+        assert_eq!([Some(&phone), None].map(seen_on), ["Phone", "the CLI"]);
     }
 
     // Sandbox-only by name alone: it serves a view through serve, whose closes of the socket the
