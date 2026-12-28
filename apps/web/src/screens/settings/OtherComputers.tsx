@@ -2,7 +2,7 @@ import { Button } from "@bazhen/web-ui/Button.tsx";
 import { useHost } from "../../host/hooks.ts";
 import "./other-computers.css";
 
-/** Where the desktop app adds the first of the person's other computers; its strip then does. */
+/** The ways to the desktop app's own pages, to add another computer of the person's and to manage them. */
 export function OtherComputers() {
   const host = useHost();
   if (!host.capabilities.has("addComputer")) return null;
@@ -14,7 +14,12 @@ export function OtherComputers() {
         <code>ssh</code>. Bazhen must be installed there. A strip at the left then switches between
         them.
       </p>
-      <Button onPress={() => host.addComputer()}>Add a computer</Button>
+      <div className="settings-actions">
+        <Button onPress={() => host.addComputer()}>Add a computer</Button>
+        {host.capabilities.has("manageComputers") && (
+          <Button onPress={() => host.manageComputers()}>Manage computers</Button>
+        )}
+      </div>
     </section>
   );
 }

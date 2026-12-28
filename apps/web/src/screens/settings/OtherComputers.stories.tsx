@@ -11,7 +11,7 @@ export default { title: "OtherComputers", component: OtherComputers } satisfies 
 export const InTheDesktopApp = () => {
   const [host] = useState<Host>(() => ({
     ...fakeHost().host,
-    capabilities: new Set(["addComputer"]),
+    capabilities: new Set(["addComputer", "manageComputers"]),
   }));
   return (
     <HostContext value={host}>

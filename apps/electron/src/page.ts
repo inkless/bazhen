@@ -21,9 +21,10 @@ const LOOK_EVERY_MS = 2_000;
 const NOWHERE = "";
 /**
  * What this computer's own page finds in its browser's name, and no other computer's: it may ask
- * the app to add one.
+ * the app to add one and, from 1.1 on, to open the page to manage them. A page that knows only of 1
+ * finds that in 1.1 too.
  */
-const HOME_MARK = "BazhenComputers/1";
+const HOME_MARK = "BazhenComputers/1.1";
 
 const CLOCK: Clock = {
   now: () => performance.now(),

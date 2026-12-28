@@ -308,10 +308,13 @@ and no message from the page:
   (`client.ts`). All else in the page goes on as out of sight. Main asks the strip, its own page,
   whether it is visible, and never a page of another computer, which could hold back the others'
   alerts.
-- The strip that switches between them, the form that adds one and the notices are pages of main's
-  own, with no script and nothing to load. What a person presses there is a link of the scheme
-  `bazhen-app:`, which main follows and lets no page go to. This computer's page may ask by one for the
-  form, and knows that it may by a mark in its user agent; no other computer's page may.
+- The strip that switches between them, the form that adds one, the page to manage them and the
+  notices are pages of main's own, with no script and nothing to load. What a person presses there
+  is a link of the scheme `bazhen-app:`, which main follows and lets no page go to. This computer's
+  page may ask by one for the form, and by another for the page to manage them (`manage-page.ts`),
+  and for nothing else: it learns of no computer there, and what is moved or removed is asked for in
+  main's page alone. It knows what it may ask by a mark in its user agent, `BazhenComputers/1` for
+  the form and `1.1` for both. No other computer's page may ask.
 - The page runs in Chromium's sandbox, in an isolated context, held to that origin. Links and pages
   elsewhere go to the browser, http(s) only, and a redirect elsewhere is refused. A file of the
   notebook at its own address goes to the browser too, as it would take Bazhen's place. The page may

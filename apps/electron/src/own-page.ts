@@ -48,6 +48,10 @@ p { margin: 0; color: ${colour("muted")}; }
   padding: 0 12px; border: 1px solid var(--line, color-mix(in srgb, currentColor 16%, transparent));
   border-radius: 8px; background: none; color: inherit; font: var(--label); text-decoration: none; }
 .button:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
+.main { border-color: var(--text); background: var(--text); color: var(--ground); }
+.main:hover { background: color-mix(in oklab, var(--text), var(--ground) 16%); }
+button:disabled { opacity: .5; }
+.problem { color: light-dark(oklch(0.534 0.181 32.8), oklch(0.719 0.177 35)); }
 :focus-visible { outline: 1.5px solid light-dark(oklch(0.6 0.01 118), oklch(0.56 0.012 250));
   outline-offset: 1px; }`;
 

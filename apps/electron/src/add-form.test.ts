@@ -27,7 +27,8 @@ describe("the form to add a computer", () => {
   });
 
   it("says how a computer is removed once there is a strip to do it in", () => {
-    const how = "To remove a computer later, right-click it in the strip.";
+    const how =
+      "To remove a computer later, right-click it in the strip, or press Manage computers in Settings.";
     expect([false, true].map((hasStrip) => addBody(NOT_ADDING, hasStrip).includes(how))).toEqual([
       false,
       true,
