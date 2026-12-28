@@ -22,6 +22,7 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { useHost } from "../../host/hooks.ts";
+import { Addressed } from "../../shell/Addressed.tsx";
 import { useProjectName } from "../../shell/project.tsx";
 import { RouteLink, navigate } from "../../shell/router.tsx";
 import { taskRoute } from "../../shell/routes.ts";
@@ -212,6 +213,13 @@ function moreFiles(count: number, named: boolean): string {
   const files = count === 1 ? "file" : "files";
   return named ? `and ${count} more ${files}` : `${count} ${files}`;
 }
+
+/**
+ * What a row is about. Only in what an agent asks in its own words is an address a link: what a
+ * person allows is read, not followed.
+ */
+const Said = ({ row: { kind, summary, summaryCut } }: { row: NeedRow }) =>
+  ASKS.has(kind) ? <Addressed text={summary} isCut={summaryCut} /> : summary;
 
 /** What an approval asks to do: its tool, then its command, else the files it acts on. */
 function Detail({ row }: { row: NeedRow }) {
@@ -581,7 +589,9 @@ export const NeedRowView = memo(function NeedRowView({
         )}
         <span className="need-waited">{waited(row.openedAt, now)}</span>
       </p>
-      <h2 className="need-summary">{row.summary}</h2>
+      <h2 className="need-summary">
+        <Said row={row} />
+      </h2>
       {task !== undefined && (
         <p className="need-task" id={taskId}>
           Task{" "}
@@ -724,7 +734,9 @@ export const ClosedRowView = memo(function ClosedRowView({
           {`${row.unanswered ? "\u2013" : "\u2713"} ${row.closeText}`}
         </b>
       )}
-      <span className="need-closed-what">{row.summary}</span>
+      <span className="need-closed-what">
+        <Said row={row} />
+      </span>
       <span className="need-closed-where">
         {dotted(
           [

@@ -336,6 +336,64 @@ export const Questions = () => (
   />
 );
 
+/** Where a story's page is, as an agent prints it. */
+const at = (path: string) => `${window.location.origin}${path}`;
+
+/**
+ * Questions with addresses: a page of the app's, sites, one of them long, and what is no link: a
+ * file's name, an address the question is cut within, and one in what a person allows.
+ */
+export const Addresses = () => (
+  <FakeApp answer={answered}>
+    <ul className="needs-list">
+      {[
+        needRow("page", {
+          ...ASKED,
+          ...agentOf("lark-3", "lark"),
+          summary: `Design to read: ${at("/notebook/projects/lark/tasks/LK-214/design.html")}. Choices: A, the list alone, or B, the list beside the page?`,
+        }),
+        needRow("sites", {
+          ...ASKED,
+          ...agentOf("lark-4", "lark"),
+          summary: `Merge https://git.example/lark/web/pull/1675 (part of ${at("/tasks/LK-198")})? Its log: https://ci.example/runs/${"0123456789".repeat(12)}/log.txt`,
+        }),
+        needRow("cut", {
+          ...ASKED,
+          ...agentOf("lark-5", "lark"),
+          summary: `Keep design.html as it is? The pictures are at ${at("/notebook/projects/lark/ta")}`,
+          summaryCut: true,
+        }),
+        needRow("allowed", {
+          actions: ["allow", "deny"],
+          summary: "Fetch https://registry.npmjs.org/react",
+          detail: bash("curl https://registry.npmjs.org/react"),
+        }),
+      ].map((row) => (
+        <NeedRowView
+          key={row.id}
+          row={row}
+          ended={false}
+          task={undefined}
+          now={NOW}
+          early={still}
+        />
+      ))}
+      {[
+        needRow("answered", {
+          ...ASKED,
+          ...agentOf("lark-3", "lark"),
+          tone: "neutral",
+          summary: `Is ${at("/notebook/projects/lark/tasks/LK-190/plan.md")} right, or shall I split it as https://git.example/lark/web/issues/12 says?`,
+          closeText: "answered here",
+          closedAt: "2026-12-20T10:01:00Z",
+        }),
+      ].map((row) => (
+        <ClosedRowView key={row.id} row={row} now={NOW} />
+      ))}
+    </ul>
+  </FakeApp>
+);
+
 const ENDED = needRow("ended", {
   ...ASKED,
   ...agentOf("lark-3", "lark"),

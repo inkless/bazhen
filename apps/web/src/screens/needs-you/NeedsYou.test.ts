@@ -1123,6 +1123,63 @@ function typing(
 const CLOSED_ELSEWHERE =
   "This was closed or answered elsewhere, so your words weren't sent. Copy them if you still need them.";
 
+/** Where each link in `within` leads. */
+const linksIn = (within: ParentNode) =>
+  [...within.querySelectorAll("a")].map((a) => a.getAttribute("href"));
+
+describe("the addresses in what an agent asks", () => {
+  const PAGE = `${window.location.origin}/tasks/LK-1`;
+  const summary = `Merge ${PAGE}? See https://a.example/x.`;
+
+  it("are links in an open question and an answered one, and in nothing else a row says", async () => {
+    const { fake, sub, row, element, press } = screen();
+    const detail = {
+      command: `curl ${PAGE}`,
+      cut: [],
+      cwd: null,
+      files: null,
+      path: null,
+      tool: "Bash",
+    };
+    const others = [
+      needRow("allow", { summary, detail, actions: ["allow", "deny"] }),
+      needRow("mail", { summary, kind: "undeliverable", actions: ["dismiss"] }),
+      needRow("notice", { ...NOTICE, summary, kind: "program_confirmed" }),
+    ];
+    const asked = [question("a", { summary }), question("b", { summary, kind: "question" })];
+    act(() => fake.view(sub(1), needsBody([...asked, ...others], [], 2)));
+    expect(["a", "b", "allow", "mail", "notice"].map((id) => linksIn(row(id)))).toEqual([
+      ["/tasks/LK-1", "https://a.example/x"],
+      ["/tasks/LK-1", "https://a.example/x"],
+      [],
+      [],
+      [],
+    ]);
+    await press("Show closed");
+    const closed = [question("c", { summary }), needRow("d", { summary })];
+    act(() => fake.view(sub(2), needsBody([], closed)));
+    expect(["c", "d"].map((id) => linksIn(closedIn(element, id)))).toEqual([
+      ["/tasks/LK-1", "https://a.example/x"],
+      [],
+    ]);
+  });
+
+  it("are plain where the question is cut within one", () => {
+    const { fake, sub, row } = screen();
+    const asks = { summary: `See ${PAGE}` };
+    const asked = [question("whole", asks), question("cut", { ...asks, summaryCut: true })];
+    act(() => fake.view(sub(1), needsBody(asked)));
+    expect(["whole", "cut"].map((id) => linksIn(row(id)))).toEqual([["/tasks/LK-1"], []]);
+  });
+
+  it("open their page by a press, which answers and dismisses nothing", () => {
+    const { fake, sub, row } = screen();
+    act(() => fake.view(sub(1), needsBody([question("a", { summary })])));
+    act(() => row("a").querySelector("a")?.click());
+    expect([window.location.pathname, posted(fake.sent)]).toEqual(["/tasks/LK-1", []]);
+  });
+});
+
 describe("a question's reply", () => {
   it("shows its box from the start, named for its agent, and takes no focus", () => {
     const { fake, sub, row } = screen();

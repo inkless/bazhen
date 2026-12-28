@@ -227,6 +227,12 @@
   text-overflow: ellipsis;
 }
 
+/* A link past the end of the line would be out of reach. */
+.need-closed-what:has(a) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 /* What happened, then whose it was and when, with the undo at the end of that line. */
 @media (width < 600px) {
   .need-closed {

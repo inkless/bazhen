@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { type Here, destinationOf, soughtBy } from "./addresses.ts";
+import { type Here, destinationOf, shortName, soughtBy } from "./addresses.ts";
+import { parseRoute } from "./routes.ts";
 
 const ORIGIN = "https://bazhen.example";
 const SERVED = "http://127.0.0.1:7900";
@@ -94,5 +95,23 @@ describe("what is looked for by an address", () => {
       `see ${SERVED}/tasks/LK-1`,
     ];
     expect(typed.map((text) => soughtBy(text, page))).toEqual(typed);
+  });
+});
+
+/** What a link to the page at `path` says of it. */
+function nameAt(path: string) {
+  const route = parseRoute(path);
+  return route === undefined ? null : shortName(route);
+}
+
+describe("what a link to a page says of it", () => {
+  it.each([
+    ["/notebook/projects/lark/tasks/LK-1/design.html", "LK-1/design.html"],
+    ["/notebook/plan.md", "plan.md"],
+    ["/tasks/LK-1/files/plan.md", "LK-1/plan.md"],
+    ["/tasks/LK-1", "LK-1"],
+    ["/settings", undefined],
+  ])("is short for a file and a task, and nothing for another: %s", (path, name) => {
+    expect(nameAt(path)).toBe(name);
   });
 });

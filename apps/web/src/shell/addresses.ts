@@ -70,6 +70,13 @@ function namedBy(route: Route): string | undefined {
 }
 
 /**
+ * What a link to the file or the task whose page `route` is says of it: a file by its folder and its
+ * name, as `LK-1/design.html`. Undefined for any other page.
+ */
+export const shortName = (route: Route): string | undefined =>
+  namedBy(route)?.split("/").slice(-2).join("/");
+
+/**
  * What to look for when `typed` is searched: the file or the task whose page's address it is, as
  * `leadsTo` reads one, or else what was typed.
  */
