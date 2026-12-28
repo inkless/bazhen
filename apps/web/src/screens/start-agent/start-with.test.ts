@@ -30,16 +30,12 @@ describe("startsWith", () => {
 });
 
 describe("startsWith a launcher of another computer", () => {
-  it("lists it as one the form can't use, with the command that does", () => {
-    expect(remote().at(-1)?.problem).toBe(
+  it("lists it as one the form can't use, with the command that does, or what is wrong with it", () => {
+    const wrong = "devbox-server isn't there";
+    expect([remote(), remote({ problem: wrong })].map((all) => all.at(-1)?.problem)).toEqual([
       "it starts agents on another computer, so start it with bazhen agents launch devbox",
-    );
-  });
-
-  it("says first what is wrong with its entry", () => {
-    expect(remote({ problem: "devbox-server isn't there" }).at(-1)?.problem).toBe(
-      "devbox-server isn't there",
-    );
+      wrong,
+    ]);
   });
 });
 
