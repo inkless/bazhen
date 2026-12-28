@@ -63,6 +63,9 @@ const GONE: [&str; 3] = ["closing", "closed", "failed"];
 pub(crate) struct Deadlines {
     pub(crate) ack: Duration,
     pub(crate) unseen: Duration,
+    /// The longest a waiter is held before mail wakes its agent, whatever its harness asks for: no
+    /// bound but in a test.
+    pub(crate) wakes_after: Duration,
 }
 
 impl Default for Deadlines {
@@ -70,6 +73,7 @@ impl Default for Deadlines {
         Self {
             ack: ACK_DEADLINE,
             unseen: UNSEEN_DEADLINE,
+            wakes_after: Duration::MAX,
         }
     }
 }
@@ -101,6 +105,8 @@ struct AgentMail {
     unacked: HashMap<String, Unacked>,
     /// Each written wake not yet seen, by id, and the deadline that requeues it.
     unseen: HashMap<String, Deadline>,
+    /// When the mail queued behind a waiter held too short a time is offered to it.
+    settling: Option<Deadline>,
     /// Whether the agent closed, which no step touches again.
     forgotten: bool,
 }
@@ -228,7 +234,8 @@ impl Mailbox {
         self.count.fetch_add(1, Ordering::Relaxed)
     }
 
-    /// Offers `agent`'s queued mail to the waiter it holds, if it holds one.
+    /// Offers `agent`'s queued mail to the waiter it holds, if it holds one: at once, or as soon as
+    /// the waiter has been held as long as the harness asks, with all that is queued by then.
     pub(crate) async fn offer(
         self: &Arc<Self>,
         shared: &Shared,
@@ -359,25 +366,39 @@ impl Mailbox {
         if !self.waiters.holds(agent) {
             return Ok(());
         }
+        // Whatever set one before, this offer is made now, or sets its own.
+        mail.settling = None;
         // While the inbox can still answer an approval, mail waits to fold into its turn, where
         // the harness folds any. Asked on the writer, so a hold that has just ended unanswered is
         // read closed.
         let (approvals, id) = (Arc::clone(&shared.hooks.approvals), agent.clone());
         let agents = shared.agents.clone().ok_or("this daemon runs no agents")?;
-        let waits_to_fold = shared.store.run(move |store| {
-            let binding = store.reads().agent_binding(id.as_str());
-            binding.map(|binding| {
-                let folds = binding
-                    .and_then(|binding| {
-                        let harness = crate::mail::harness_of(agents.harnesses(), &binding)?;
-                        Some(harness.capabilities().folds)
-                    })
-                    .unwrap_or(true);
-                folds && approvals.hook_held(&id)
-            })
+        let wakes_after = shared.store.run(move |store| {
+            let reads = store.reads();
+            let can = reads.agent_binding(id.as_str())?.and_then(|binding| {
+                let harness = crate::mail::harness_of(agents.harnesses(), &binding)?;
+                Some(harness.capabilities())
+            });
+            if can.is_none_or(|can| can.folds) && approvals.hook_held(&id) {
+                return Ok(None);
+            }
+            let queued = reads.mail(id.as_str(), &[MailboxState::Queued])?;
+            let wakes_after = can.map_or(Duration::ZERO, |can| can.wakes_after);
+            Ok::<_, rusqlite::Error>((!queued.is_empty()).then_some(wakes_after))
         });
-        let waits_to_fold = waits_to_fold.await.map_err(|err| err.to_string())?;
-        if waits_to_fold.map_err(|err| err.to_string())? {
+        let wakes_after = wakes_after.await.map_err(|err| err.to_string())?;
+        let Some(wakes_after) = wakes_after.map_err(|err| err.to_string())? else {
+            return Ok(());
+        };
+        // Asked of the waiter held now, which may have taken the first one's place meanwhile.
+        let Some(held_for) = self.waiters.held_for(agent) else {
+            return Ok(());
+        };
+        let left = wakes_after
+            .min(self.deadlines.wakes_after)
+            .saturating_sub(held_for);
+        if !left.is_zero() {
+            mail.settling = Some(self.offer_after(shared, agent, left));
             return Ok(());
         }
         if let Some(reply) = self.hand(shared, agent, mail, None, None).await? {
@@ -868,8 +889,30 @@ impl Mailbox {
         mail.unseen.insert(message.to_owned(), deadline);
     }
 
-    /// A deadline for `message` `wait` from now, which runs on the agents' tracker and ends with
-    /// the daemon: what it held is requeued at the next start.
+    /// Offers `agent`'s queued mail `wait` from now: see [`Self::settled`].
+    fn offer_after(&self, shared: &Shared, agent: &AgentId, wait: Duration) -> Deadline {
+        let agent = agent.clone();
+        self.timed(shared, wait, move |on, id| async move {
+            let done = on.hooks.mailbox.settled(&on, &agent, id).await;
+            done.map_err(|err| format!("couldn't offer mail to {agent}: {err}"))
+        })
+    }
+
+    /// The waiter `agent` held at the offer that set the timer `id` has been held long enough:
+    /// offers what is queued by now, unless another offer has come first.
+    async fn settled(&self, shared: &Shared, agent: &AgentId, id: u64) -> Result<(), String> {
+        let Some(mut mail) = self.held(agent).await else {
+            return Ok(());
+        };
+        let Some(own) = mail.settling.take_if(|settling| settling.id == id) else {
+            return Ok(());
+        };
+        own.fired();
+        self.offer_held(shared, agent, &mut mail).await
+    }
+
+    /// A deadline for `message` `wait` from now: what it held is requeued at the daemon's next
+    /// start, should this one end first.
     fn after(
         &self,
         shared: &Shared,
@@ -878,11 +921,29 @@ impl Mailbox {
         due: Due,
         wait: Duration,
     ) -> Deadline {
+        let (agent, message) = (agent.clone(), message.to_owned());
+        self.timed(shared, wait, move |on, id| async move {
+            let done = on.hooks.mailbox.due(&on, &agent, &message, id, due).await;
+            done.map_err(|err| format!("a deadline for {message} of agent {agent} failed: {err}"))
+        })
+    }
+
+    /// Runs `then` `wait` from now, given the timer's own id, on the agents' tracker. It ends with
+    /// the daemon.
+    fn timed<F>(
+        &self,
+        shared: &Shared,
+        wait: Duration,
+        then: impl FnOnce(Shared, u64) -> F + Send + 'static,
+    ) -> Deadline
+    where
+        F: Future<Output = Result<(), String>> + Send,
+    {
         let id = self.next();
         let Some(agents) = shared.agents.as_ref() else {
             return Deadline { id, timer: None };
         };
-        let (on, agent, message) = (shared.clone(), agent.clone(), message.to_owned());
+        let on = shared.clone();
         let stop = shared.stop.token().clone();
         let timer = agents.spawn(async move {
             if stop
@@ -892,9 +953,8 @@ impl Mailbox {
             {
                 return;
             }
-            let mailbox = &on.hooks.mailbox;
-            if let Err(err) = mailbox.due(&on, &agent, &message, id, due).await {
-                tracing::warn!("bazhen: a deadline for {message} of agent {agent} failed: {err}");
+            if let Err(err) = then(on, id).await {
+                tracing::warn!("bazhen: {err}");
             }
         });
         Deadline {

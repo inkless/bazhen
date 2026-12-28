@@ -5,6 +5,7 @@
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex as StdMutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
 
 use bazhen_protocol::ids::AgentId;
 use bazhen_protocol::mail::HookReply;
@@ -24,6 +25,7 @@ pub(crate) struct Waiters {
 #[derive(Debug)]
 struct Entry {
     epoch: u64,
+    since: Instant,
     answer: oneshot::Sender<HookReply>,
 }
 
@@ -50,7 +52,12 @@ impl Waiters {
     pub(crate) fn wait(self: &Arc<Self>, agent: &AgentId) -> Waiting {
         let epoch = self.epochs.fetch_add(1, Ordering::Relaxed);
         let (answer, answered) = oneshot::channel();
-        let older = self.held().insert(agent.clone(), Entry { epoch, answer });
+        let entry = Entry {
+            epoch,
+            since: Instant::now(),
+            answer,
+        };
+        let older = self.held().insert(agent.clone(), entry);
         if let Some(older) = older {
             // Its client may have gone already, with nothing left to answer.
             let _ = older.answer.send(quiet());
@@ -81,6 +88,11 @@ impl Waiters {
     /// Whether `agent` holds a waiter, which mail sent to it would wake.
     pub(crate) fn holds(&self, agent: &AgentId) -> bool {
         self.held().contains_key(agent)
+    }
+
+    /// How long `agent`'s waiter has been held; none where it holds none.
+    pub(crate) fn held_for(&self, agent: &AgentId) -> Option<Duration> {
+        self.held().get(agent).map(|entry| entry.since.elapsed())
     }
 
     /// Answers `agent`'s held waiter with `reply`, which lets it go; whether it held one whose

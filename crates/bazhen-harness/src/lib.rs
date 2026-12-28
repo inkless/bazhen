@@ -256,6 +256,9 @@ pub struct Capabilities {
     /// Whether mail joins a turn under way at a tool call's end. Mail for one that waits on an
     /// approval is held back to join there; for any other it goes to the waiter at once.
     pub folds: bool,
+    /// How long its waiter must have been held before mail wakes the agent through it. What comes
+    /// sooner waits for the rest of it, and goes over together.
+    pub wakes_after: Duration,
     /// Whether its permission requests can be answered from the inbox.
     pub approvals: bool,
     pub activity: ActivitySource,

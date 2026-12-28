@@ -102,6 +102,13 @@ const START_WAIT_MARGIN: Duration = Duration::from_secs(1);
 /// and within the 2^31 - 1 ms a JavaScript timer can count, past which it fires at once.
 const WAITER_TIMEOUT_S: u32 = 24 * 24 * 60 * 60;
 
+/// How long a waiter runs before it may wake the session. Since 2.1.333 Claude Code takes a wake by
+/// an `asyncRewake` hook that ran for less than 2 s, as measured, for one of a hook that keeps
+/// exiting: after 8 in a row it holds the next back until a turn starts some other way, and no
+/// waiter is left to take later mail. The daemon counts from when the waiter reached it, which is
+/// after Claude Code started it, so the margin only grows.
+const WAKES_AFTER: Duration = Duration::from_millis(2_500);
+
 /// What Claude Code waits on a permission request's hook before it kills it.
 const APPROVAL_TIMEOUT_S: u32 = 22 * 24 * 60 * 60;
 
@@ -509,6 +516,7 @@ impl Harness for ClaudeCode {
         Capabilities {
             delivery: Delivery::Pull,
             folds: true,
+            wakes_after: WAKES_AFTER,
             approvals: true,
             activity: ActivitySource::Hooks,
             ready: ReadySource::Hooks,

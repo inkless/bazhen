@@ -509,6 +509,7 @@ impl Harness for Codex {
         Capabilities {
             delivery: Delivery::Push,
             folds: false,
+            wakes_after: Duration::ZERO,
             approvals: true,
             activity: ActivitySource::Channel,
             ready: ReadySource::Title,

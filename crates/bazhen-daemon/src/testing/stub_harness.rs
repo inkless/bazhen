@@ -272,6 +272,7 @@ pub(crate) fn pull() -> Capabilities {
     Capabilities {
         delivery: Delivery::Pull,
         folds: true,
+        wakes_after: std::time::Duration::ZERO,
         approvals: true,
         activity: ActivitySource::Hooks,
         ready: ReadySource::Hooks,

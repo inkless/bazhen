@@ -1057,6 +1057,10 @@ ordinary message.
 
 An agent whose turn is over is woken by its mail: the answer to a question it escalated, word that
 you dismissed that question or opened it again, another agent's message, or a note it sends itself.
+A Claude Code agent takes what comes in the first 2.5 seconds after its turn, or after its start,
+together once they are over, as Claude Code stops waking for a hook that wakes it at once 8 times in
+a row. An `asyncRewake` hook of your own that does so can still keep a message back until the
+agent's next turn.
 To go on at a later time, an agent leaves
 `sleep 7200; bazhen agents send <its id> "check the build"` running and ends its turn. Bazhen keeps
 no list of such times, so one is lost if the harness exits before it comes, if Codex was moved to

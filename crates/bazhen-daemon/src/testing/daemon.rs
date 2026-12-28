@@ -59,6 +59,7 @@ pub fn taking(delivery: Delivery) -> Capabilities {
     Capabilities {
         delivery,
         folds: delivery == Delivery::Pull,
+        wakes_after: Duration::ZERO,
         approvals: true,
         activity: ActivitySource::Hooks,
         ready: ReadySource::Hooks,

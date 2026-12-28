@@ -43,6 +43,7 @@ fn long() -> Deadlines {
     Deadlines {
         ack: Duration::from_secs(3600),
         unseen: Duration::from_secs(3600),
+        wakes_after: Duration::ZERO,
     }
 }
 
@@ -428,6 +429,77 @@ fn offers_mail_queued_while_no_waiter_is_held_to_the_next_waiter_at_once() {
             true
         )
     );
+}
+
+/// Deadlines no test waits out, but a waiter held for `wait` before mail wakes its agent.
+fn settling(wait: Duration) -> Deadlines {
+    Deadlines {
+        wakes_after: wait,
+        ..long()
+    }
+}
+
+/// How many messages `held` was answered with, if it was, and how long after `since`.
+fn woken(f: &Fixture, held: JoinHandle<Response>, since: Instant) -> Option<(usize, Duration)> {
+    let reply = f.answered(held)?;
+    Some((reply.offered.len(), since.elapsed()))
+}
+
+#[test]
+fn wakes_a_claude_code_agent_once_its_waiter_was_held_long_enough_with_all_that_came_meanwhile() {
+    let wait = Duration::from_millis(400);
+    let f = fixture(settling(wait));
+    f.send("queued before");
+    let since = Instant::now();
+    let held = f.hold(&idle());
+    f.send("sent at once");
+    f.send("and another");
+    let early = f.steps();
+    let (offered, after) = woken(&f, held, since).unwrap();
+    assert_eq!(
+        (early, offered, after >= wait),
+        (vec!["queued".to_owned(); 3], 3, true),
+        "woken after {after:?}"
+    );
+}
+
+#[test]
+fn hands_mail_at_once_to_a_waiter_held_long_enough_already() {
+    let wait = Duration::from_millis(400);
+    let f = fixture(settling(wait));
+    let held = f.hold(&idle());
+    f.sleep(wait);
+    f.send("hello");
+    // Offered as it was sent: no timer has run since.
+    assert_eq!(f.steps(), ["queued", "offered"]);
+    assert_eq!(f.answered(held).unwrap().offered.len(), 1);
+}
+
+#[test]
+fn counts_afresh_for_a_waiter_that_takes_the_place_of_one_mail_waited_on() {
+    let wait = Duration::from_millis(400);
+    let f = fixture(settling(wait));
+    let first = f.hold(&idle());
+    f.send("hello");
+    f.sleep(wait / 2);
+    let since = Instant::now();
+    let second = f.hold(&idle());
+    let replaced = f.answered(first).unwrap().offered.len();
+    let (offered, after) = woken(&f, second, since).unwrap();
+    assert_eq!(
+        (replaced, offered, after >= wait),
+        (0, 1, true),
+        "woken after {after:?}"
+    );
+}
+
+#[test]
+fn hands_mail_at_once_to_a_new_waiter_of_a_harness_that_asks_for_no_wait() {
+    let f = taking(settling(Duration::from_secs(3600)));
+    let payload = json!({ "session_id": "ses_session-1" });
+    let held = f.hold(&payload);
+    f.send("hello");
+    assert_eq!(f.answered(held).map(|r| r.offered.len()), Some(1));
 }
 
 #[test]
@@ -1288,6 +1360,7 @@ fn requeues_a_fold_whose_turn_never_ends_once_its_ack_deadline_has_waited_out_th
     let f = fixture(Deadlines {
         ack: SHORT,
         unseen: SHORT,
+        wakes_after: Duration::ZERO,
     });
     f.post("UserPromptSubmit", &prompt("go", "p-1"));
     f.send("hello");
