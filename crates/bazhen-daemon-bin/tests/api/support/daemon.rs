@@ -1115,6 +1115,7 @@ impl Daemon {
             .current_dir(&self.home);
         let words: Vec<String> = [self.cli.display().to_string()]
             .into_iter()
+            .chain(["terminals", "attach"].map(str::to_owned))
             .chain(args.iter().map(|a| (*a).to_owned()))
             .map(|w| super::programs::shell_word(&w))
             .collect();
