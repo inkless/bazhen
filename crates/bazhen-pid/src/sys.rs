@@ -13,7 +13,10 @@
               which answers 0 for an error, so this thread's errno, which only __error reaches, is \
               written 0 before each libproc call; and \
               Command::pre_exec, to make a child the leader of a session of its own between fork \
-              and exec, which std's process_group can't"
+              and exec, which std's process_group can't, and to mark there, by libc's fcntl, every \
+              descriptor that isn't the child's own as closed on exec: rustix's takes one only as \
+              borrowed, which what another thread was opening isn't; and on macOS proc_pidinfo \
+              again, the one call that lists the descriptors a process has open"
 )]
 
 //! The kernel's answers, as the plain integers it gives them.
@@ -23,7 +26,7 @@ use std::mem::MaybeUninit;
 use std::os::fd::{AsRawFd as _, BorrowedFd};
 use std::ptr;
 
-use rustix::process::{Pid, RawPid};
+use rustix::process::{Pid, RawPid, Resource, getrlimit};
 
 /// The kernel's `getsid`: the pid of the leader of `pid`'s session, this process's for `None`, in
 /// this process's PID namespace, which is 0 when the leader is outside it.
@@ -228,6 +231,97 @@ pub(crate) fn leads_a_session(command: &mut std::process::Command) {
     // calls may run: it calls setsid alone, and holds an OS error without allocating.
     unsafe {
         command.pre_exec(setsid);
+    }
+}
+
+/// The most descriptors looked through, whatever the limit: macOS's `OPEN_MAX`. Some terminals there
+/// set a limit of a million, which every start would go through one by one.
+const OPEN_MAX: libc::c_int = 10_240;
+
+/// The descriptor to look up to, under the soft limit `soft`, `None` for infinite.
+pub(crate) fn looked_up_to(soft: Option<u64>) -> libc::c_int {
+    soft.and_then(|soft| libc::c_int::try_from(soft).ok())
+        .unwrap_or(OPEN_MAX)
+        .min(OPEN_MAX)
+}
+
+/// The most descriptors listed: more than the daemon has open but with thousands of connections.
+const LISTED_MAX: usize = 4096;
+
+/// A descriptor and what kind it is, as the kernel lists it: a `proc_fdinfo`.
+pub(crate) type Listed = [libc::c_int; 2];
+
+/// Writes this process's open descriptors into `open`, and says how many: at most as many as it has
+/// room for, none if the kernel doesn't answer.
+///
+/// `proc_pidinfo` isn't on the list of async-signal-safe calls, and is one all the same: a system
+/// call and, for an error, `errno`, with no lock taken and nothing allocated (`proc_pidinfo` in
+/// <https://github.com/apple-oss-distributions/xnu/blob/xnu-12377.121.6/libsyscall/wrappers/libproc/libproc.c>).
+#[cfg(target_os = "macos")]
+pub(crate) fn open_descriptors(open: &mut [Listed]) -> usize {
+    const { assert!(size_of::<Listed>() == size_of::<libc::proc_fdinfo>()) };
+    let Ok(size) = libc::c_int::try_from(size_of_val(open)) else {
+        return 0;
+    };
+    // SAFETY: getpid takes nothing and always answers.
+    let own = unsafe { libc::getpid() };
+    // SAFETY: `open` is writable for `size` bytes, which the call writes no more than, and it
+    // returns how many it wrote, 0 for an error.
+    let wrote = unsafe {
+        libc::proc_pidinfo(
+            own,
+            libc::PROC_PIDLISTFDS,
+            0,
+            open.as_mut_ptr().cast(),
+            size,
+        )
+    };
+    usize::try_from(wrote).unwrap_or(0) / size_of::<Listed>()
+}
+
+/// None: Linux has no such call, and nothing the daemon starts there needs it.
+#[cfg(target_os = "linux")]
+pub(crate) fn open_descriptors(_open: &mut [Listed]) -> usize {
+    0
+}
+
+/// Marks `fd` as closed on exec, unless it is the input, the output or the errors.
+fn closes_on_exec(fd: libc::c_int) {
+    if fd > 2 {
+        // SAFETY: F_SETFD takes a descriptor by number and changes only whether it stays open past
+        // an exec; one that isn't open answers EBADF, which is nothing to do.
+        let _ = unsafe { libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC) };
+    }
+}
+
+/// Has `command`'s child mark every descriptor above 2 as closed on exec, once its input, output
+/// and errors are in place. Marked and not closed, as one is the pipe std hears of a failed exec on.
+///
+/// The child marks those `list` writes of its own, which no other thread is there to change. Where
+/// it writes none, or as many as there is room for and so maybe not all, the child goes through
+/// every number, which takes a start on macOS about four times as long.
+pub(crate) fn keeps_only_its_own(
+    command: &mut std::process::Command,
+    list: fn(&mut [Listed]) -> usize,
+) {
+    use std::os::unix::process::CommandExt as _;
+    let limit = looked_up_to(getrlimit(Resource::Nofile).current);
+    // Before the fork, as the child may not allocate.
+    let mut open = vec![[0; 2]; LISTED_MAX];
+    let mark = move || {
+        let count = list(&mut open);
+        if count > 0 && count < open.len() {
+            let open = open.iter().take(count);
+            open.for_each(|&[fd, _]| closes_on_exec(fd));
+        } else {
+            (0..limit).for_each(closes_on_exec);
+        }
+        Ok(())
+    };
+    // SAFETY: the closure runs in the child between fork and exec, where only async-signal-safe
+    // calls may run: it calls fcntl and what `list` does, and allocates nothing and takes no lock.
+    unsafe {
+        command.pre_exec(mark);
     }
 }
 
