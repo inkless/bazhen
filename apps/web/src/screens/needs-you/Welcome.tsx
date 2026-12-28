@@ -13,8 +13,8 @@ export function Welcome({ headingId }: { headingId: string }) {
       <Mark />
       <h1 id={headingId}>Welcome to Bazhen</h1>
       <p className="welcome-what">
-        Bazhen runs Claude Code and Codex agents on your computer. They keep working when you close
-        this page, and when one needs you, it shows here.
+        Bazhen runs Claude Code, Codex and opencode agents on your computer. They keep working when
+        you close this page, and when one needs you, it shows here.
       </p>
       <div className="welcome-ways">
         {startAgent !== null && (
@@ -24,7 +24,9 @@ export function Welcome({ headingId }: { headingId: string }) {
         )}
         {newProject !== null && <Button onPress={newProject}>New project</Button>}
       </div>
-      <p className="welcome-note">You need Claude Code or Codex on the computer Bazhen runs on.</p>
+      <p className="welcome-note">
+        You need Claude Code, Codex or opencode on the computer Bazhen runs on.
+      </p>
       <div className="welcome-kinds">
         <p className="welcome-note">
           <b>An agent</b> starts in a folder you choose, in a terminal of its own. It needs no

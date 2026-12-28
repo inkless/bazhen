@@ -61,8 +61,8 @@ already checked (listed at the end).
 8. **Web** (`ui.md`). Does a key's path to the daemon stay free of other work, and does any
    task that can run over 50 ms yield? Does the page still avoid `eval`, HTML strings and
    script from another origin?
-9. **Docs.** If behaviour, a command or a rule changed, are `AGENTS.md`, the README or these
-   standards updated in the same commit?
+9. **Docs.** If behaviour, a command or a rule changed, are `AGENTS.md`, the README, its
+   page in `docs/` or these standards updated in the same commit?
 
 The commit body says why the change was made, and records any `Control:`, `Renamed:` and `Moved:` trailers.
 A guard's or a control's break and its `Guard:` or `Control:` lines go in a commit of their own.

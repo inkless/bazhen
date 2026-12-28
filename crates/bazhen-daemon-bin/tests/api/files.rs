@@ -439,7 +439,7 @@ fn kept(root: &std::path::Path, text: &str) -> Res<Vec<String>> {
     Ok(kept)
 }
 
-/// The rules README gives to copy.
+/// The rules docs/data.md gives to copy.
 const HANDOFFS_AND_DECISIONS: &str = r#"
 [[keep]]
 files = "**/handoff.md"

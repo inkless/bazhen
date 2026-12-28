@@ -1,0 +1,43 @@
+# Bazhen's docs
+
+New here? Start with the [README](../README.md).
+
+**Using it**
+
+- [Needs you](needs-you.md): answer what agents ask
+- [Terminals](terminals.md): copy, paste pictures, sizes, history
+- [Claude Code, Codex and opencode](harnesses.md): what differs between them
+- [The desktop app](desktop-app.md): a window of its own, and its keys
+
+**Making it yours**
+
+- [Configuration](configuration.md): every setting, launchers, the environment agents get
+- [Keys and looks](keys.md): keys, theme, font
+- [Presets](presets.md): what agents are told, and reminders
+- [The approver](approver.md): a model that answers permission requests for you
+- [Programs you confirm](programs.md): alerts on your phone, labels on links
+- [Shell integration](shell-integration.md): a shell's last command, back after a restart
+
+**From other devices**
+
+- [Opening Bazhen from another device](other-devices.md): which way to take, and pairing
+- [Another computer](remote.md): over SSH
+- [Caddy](caddy.md): from a phone, with HTTPS
+
+**Agents and tasks from a shell**
+
+- [Tasks](tasks.md): give work to agents, each in a git worktree
+- [Messages](messages.md): how agents talk to each other
+- [Bazhen from a script](command-line.md): waits, exit codes, a daemon that doesn't answer
+
+**Your data**
+
+- [Where Bazhen keeps data](data.md): files, the notebook, old versions, what agents spend
+- [Updating, backing up, going back](upgrades.md)
+
+**How it is built**
+
+- [How Bazhen tells an agent from you](who-is-calling.md): and what gets past it
+- [The terminal holder](holder.md): what keeps a terminal alive
+- [The app's architecture](app-architecture.md)
+- [Contributing](CONTRIBUTING.md) and [the standards](standards/)

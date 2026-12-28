@@ -1,0 +1,190 @@
+# Configuration
+
+Bazhen runs without a config file. To change something, write `~/.config/bazhen/config.toml`
+(`$BAZHEN_HOME/config/config.toml` if you set that) with only the lines you need:
+
+```toml
+[memory]
+shorten_at = "400k"
+```
+
+Then have the running Bazhen take it:
+
+```sh
+bazhen config check  # names each mistake in the file, with its line; changes nothing
+bazhen config apply  # takes the file, and says what counts now and what after a restart
+```
+
+**Reload** in Settings, on a paired browser, does the same as `apply`. With a mistake anywhere in the
+file, neither changes anything, and a restart stops with a message that names it. So check the file
+before you restart. (Only a mistake under `[programs]` or `[keys]` doesn't stop a start: Settings or the
+shortcut list shows it.) `bazhen doctor` says what Bazhen runs with.
+
+`[daemon]`, `[notebook]`, `[agents]`, `[web]`, `[shells]` and `[terminals]` count after a restart. So does a launcher
+for Codex.
+
+## Every setting
+
+The values here are the defaults, unless the comment says "example".
+
+```toml
+[daemon]
+port = 7900 # or BAZHEN_PORT
+
+[computer]
+name = "Mac" # example: what you call this computer, in its page's title and notifications
+
+[notebook]
+path = "/abs/path" # example, or BAZHEN_NOTEBOOK; see data.md
+
+[agents]
+shell = "direct" # or "login"; see "The environment agents get"
+
+[agents.env]
+deny = ["MY_SESSION_*"] # example: never give agents these: names, or prefixes ending in *
+passthrough = ["ITERM_PROFILE"] # example: give agents these, though Bazhen would leave them out
+
+[web] # see other-devices.md
+external_origins = [
+  "https://bazhen.example.com",
+] # example, or BAZHEN_EXTERNAL_ORIGINS, comma-separated
+pairing = "auto" # or "always" (BAZHEN_PAIRING)
+
+[notifications]
+desktop = true # show what needs you on this computer's desktop while no Bazhen page is in sight
+
+[shells]
+retype_last_command = false # keep each shell's last line to type back; see shell-integration.md
+
+[memory] # see presets.md
+remind_at = "70%" # when an agent is reminded that its memory is nearly full: a share, or tokens as "260k"
+shorten_at = "400k" # example: when an agent's memory is shortened; the harness's own unless set
+
+[[keep]] # example: keep old versions of a file in the notebook; see data.md
+files = "**/handoff.md"
+to = "handoffs/{date}.md"
+when = "changed" # or "daily"
+
+[attach]
+detach_keys = "ctrl-],ctrl-]" # what leaves `bazhen terminals attach`, as ctrl-p,ctrl-q
+
+[permissions]
+deny_after_minutes = 30 # example, 1 to 1260: without it, an agent waits for your answer as long as it takes
+
+[approver] # see approver.md
+harness = "claude-code" # or "codex"
+model = "sonnet" # or "gpt-6-luna" for codex
+launcher = "gateway" # example: one of your [launchers], for that harness
+
+[programs.notify] # example: a script Bazhen may run once you confirm it; see programs.md
+file = "~/bin/notify" # absolute, or under your home as ~/
+time_limit_seconds = 10 # 1 to 120
+
+[launchers.gateway] # example: see "Launchers"
+tool = "claude-code" # or "codex"
+command = ["my-wrapper", "claude"] # the program and its first arguments
+models = ["opus"] # models the app offers for it
+
+[terminals]
+max_open = 100 # agents' and shells' terminals open at once
+history_lines = 10000 # lines each new terminal keeps, up to 100000; see terminals.md
+memory_max = "50%" # each terminal's memory, where it can be contained; see holder.md
+total_memory_max = "80%" # every terminal's together: at least 64M, 1-100%, or "infinity"
+swap_max = "0" # each terminal's swap: bytes, "0" for none, or "infinity"
+```
+
+`[keys]` has a page of its own: [Keys](keys.md).
+
+One setting is an environment variable only: `BAZHEN_CLAUDE_PERMISSION_MODE` starts every Claude Code
+agent in that permission mode, unless its launch names one.
+
+## Launchers
+
+A launcher starts a harness through a command of yours, such as a wrapper that signs in first. With
+`[launchers.gateway]` above:
+
+```sh
+bazhen agents launch gateway
+```
+
+**The command must** pass on the arguments Bazhen adds after its own, and end by replacing itself with
+Claude Code (`exec` in a shell script). Otherwise Bazhen can't tell that the agent is up. Put no secret
+in `command`: `bazhen doctor` and other programs on this computer can show it.
+
+**You start a new or changed launcher first.** Bazhen shows you its command, and refuses the start if the
+file has changed since. Until then no agent can use it. Bazhen checks the entry, not the program it
+names: whoever can change that program changes what runs.
+
+**An agent keeps its launcher** for every later start, and doesn't start while the launcher is gone from
+the file. An agent that starts others gets the plain harness unless it names the launcher with
+`--launcher`.
+
+A Claude Code agent started through a launcher doesn't report its cost or how full its memory is, and
+isn't given Bazhen's light or dark theme.
+
+### For Codex
+
+With `tool = "codex"`, your command starts only Codex's server, which holds the sign-in and talks to the
+model. Bazhen starts Codex's screen itself, with the `codex` on your `PATH`. It runs `command` followed by
+`app-server daemon start`, with no terminal. The command must:
+
+- set `CODEX_HOME` to a folder other than your own Codex home (one inside it is fine), so that its
+  server and account are apart from your other Codex agents'
+- pass those words on to Codex, and its exit code back
+- print nothing of its own on stdout (stderr is fine)
+- end once the server is up: within a minute, or three the first time
+
+Run it once in a terminal before you launch through it: Bazhen can't show it asking you to sign in, and
+Codex may install its server first. Name it by its full path if only your login shell finds it.
+
+Bazhen runs the command when an agent is launched or respawned through it and the server isn't up, and
+once by itself if the server goes away while agents are on it. If it goes away again soon, the agents'
+activity says so: respawn one to start it again. Messages wait while the server is down, or while the
+launcher leads to a server without the agent's conversation, as after you change `command`. A failed
+command is reported without its text, so run it in a terminal to see why. A past session can't be picked
+up through such a launcher.
+
+## The environment agents get
+
+Agents and shells get the environment a new terminal of yours would have, whoever ran `bazhen start` and
+from where. At each start Bazhen asks your login shell (`$SHELL -l -i`) for it. A shell in Bazhen gets
+what a terminal app starts with, and runs your login and rc files itself. Variables of Bazhen, tmux and
+the harnesses' own sessions are left out.
+
+**A variable you only typed before `bazhen start` isn't in it,** as it isn't in a new tab. Either:
+
+- set it in your shell's rc file, then run `bazhen env refresh`. Agents and shells started from then on
+  have it
+- or name it in `passthrough`: Bazhen then takes it from wherever `bazhen start` or `bazhen env refresh`
+  runs. That also gives back one Bazhen leaves out, such as `SSH_CONNECTION`, `SSH_TTY` or a forwarded
+  `SSH_AUTH_SOCK`, which name one SSH login and end with it. It wins over your desktop session's own
+
+**Your rc files get 10 seconds,** no terminal and no input. `BAZHEN_ENV_CAPTURE` is set meanwhile, so you
+can skip a line then, such as one that starts tmux. If your login shell gives no answer, Bazhen starts on
+the environment `bazhen start` ran in, and `bazhen start` and `bazhen doctor` say so.
+
+**On a Mac** your ssh-agent comes from launchd. If you start Bazhen there over SSH and agents have none,
+run `bazhen env refresh` in a terminal app on that Mac.
+
+**Started by an agent,** or in a shell in Bazhen, it takes nothing else of that one's settings, such as
+`LANG` or `TZ`: your session and your login files set them. The daemon run by itself, as `bazhen-daemon`,
+asks nothing and keeps the environment it was given.
+
+### `shell = "login"`
+
+With `agents.shell = "login"`, each agent starts through your login shell, so your rc files run again at
+every launch. `$SHELL` must be an absolute path. Then:
+
+- your rc can export variables Bazhen leaves out, and they reach the agent
+- an rc that prompts, or that starts tmux, stops the agent from launching. Guard such a line:
+  `[ -z "$TMUX$BAZHEN_AGENT_ID$BAZHEN_ENV_CAPTURE" ] && exec tmux` (fish:
+  `set -q BAZHEN_AGENT_ID; or set -q BAZHEN_ENV_CAPTURE`)
+
+## Desktop notifications
+
+On Linux they go through `notify-send`. On macOS they need Bazhen's own notifier app: `make build-notify`
+builds it, with Xcode's command-line tools; restart Bazhen after. The first notification asks for
+permission for "Bazhen", and clicking one opens Needs you.
+
+`bazhen doctor` says when the app isn't built, and whether macOS allows its notifications. If it doesn't,
+turn them on in System Settings → Notifications → Bazhen.

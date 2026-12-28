@@ -35,7 +35,7 @@ ln -s "$PWD/target/release/bazhen" ~/.local/bin/bazhen
 bazhen start
 ```
 
-`~/.local/bin` has to be on your `PATH`. Link to the program, as above, and don't copy it: it finds
+The first build takes a few minutes. `~/.local/bin` has to be on your `PATH`. Link to the program, as above, and don't copy it: it finds
 the rest of Bazhen from where it is.
 
 Then open <http://127.0.0.1:7900>, or run `make desktop-app` for [a window of its

@@ -21,7 +21,7 @@ In scope:
 - The daemon's HTTP and WebSocket API, on its Unix socket and on `127.0.0.1`, the only address it
   listens on, over plain HTTP: the Host and Origin checks, pairing and paired devices, including
   requests a reverse proxy on the same machine forwards ([docs/caddy.md](docs/caddy.md)). The
-  daemon has no LAN listener and terminates no TLS itself ([docs/lan.md](docs/lan.md)).
+  daemon has no LAN listener and terminates no TLS itself ([docs/other-devices.md](docs/other-devices.md)).
 - The passes `bazhen remote app` gives the desktop app on another computer
   ([docs/remote.md](docs/remote.md#the-desktop-app-on-another-computer)): one that an agent gets, that
   stands where an agent can read it, or that counts after the device was removed.
@@ -29,14 +29,14 @@ In scope:
 - The Rust binaries: the `bazhen` CLI, the hook, the holder and the peer.
 - Anything that makes Bazhen signal, write to or end a process it didn't start.
 - Anything that makes Bazhen run a program other than as a paired device confirmed it
-  ([Programs you confirm](README.md#programs-you-confirm)): another text, path or time limit, or one
+  ([Programs you confirm](docs/programs.md)): another text, path or time limit, or one
   that was stopped. Removing a program's entry from `config.toml` doesn't stop it; only Stop does.
 
 Out of scope:
 
 - An attacker who already runs code as the same OS user as the daemon, including an agent that
   sets out to evade the checks
-  ([What Bazhen knows about who is calling](README.md#what-bazhen-knows-about-who-is-calling)).
+  ([How Bazhen tells an agent from you](docs/who-is-calling.md)).
   That user is the trust boundary.
 - A change to what a confirmed program uses but the confirmation doesn't cover: what runs the script,
   that program's startup files and the modules it loads, what the script finds through `PATH`, and

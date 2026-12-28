@@ -261,7 +261,7 @@ mod tests {
         (Some(line), text.to_owned())
     }
 
-    /// A person may have put a secret there, though the README says not to.
+    /// A person may have put a secret there, though docs/configuration.md says not to.
     #[test]
     fn a_mistake_in_a_launcher_a_program_or_the_environment_never_quotes_what_it_holds() {
         for (text, why) in [

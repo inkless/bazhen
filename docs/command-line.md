@@ -1,0 +1,93 @@
+# Bazhen from a script
+
+Everything the page does with agents, shells and tasks, `bazhen` does from a terminal:
+
+```sh
+bazhen agents launch claude-code --dir ~/src/web --name ada --model opus
+bazhen agents send ada "Run the tests and fix what fails."
+bazhen agents wait ada idle --timeout 3600 && bazhen agents close ada
+```
+
+`bazhen --help` lists every command, and `bazhen agents --help` those for agents, with what each option
+does. This page is for what a script has to know beside that.
+
+## Exit codes
+
+| Code | Means                                                    |
+| ---- | -------------------------------------------------------- |
+| 0    | Done, or there was nothing to do; a wait ended as asked  |
+| 1    | Refused; or what a wait waits for can't happen any more  |
+| 2    | A mistake in the command; nothing was sent               |
+| 3    | No daemon answers                                        |
+| 4    | A message bounced                                        |
+| 5    | Time ran out: a wait, or an agent that is still starting |
+
+`--json` prints the answer as JSON: `{ agentId, eventIds }` for a command on an agent, with `terminalId` for
+a launch, and `{ terminalId, eventIds }` for one on a shell.
+
+A command acts on the agent as it is at that moment. If it moved on before the command arrived, the daemon
+refuses it as stale, and the CLI doesn't send it again.
+
+## Waiting
+
+A wait blocks until what it waits for happens, then exits once. Run one in the background rather than ask
+again and again. Nothing that happens between asking and waiting is missed.
+
+- **`idle`**: the agent ended a turn after every message sent to it arrived, and left no subagent at work.
+  An agent you just sent work isn't idle until it has taken it up. The wait exits 1 if its turn failed or
+  its usage limit is used up, and says what it needs to go on.
+- **`ready`**: its harness is up. **`ended`**: it closed or failed.
+- **The time** is 60 s unless `--timeout` says otherwise. While the daemon is away, the wait tries again.
+- **`--reply`** on a message waits for the first message the agent sends back after yours reached it. It
+  prints who replied, not the text, which arrives as a message.
+- After a restart of the daemon, an agent that was idle and got no message since is still idle. One that
+  was busy is idle once it next reports a turn ended.
+
+One caller can hold 64 waits at once. `bazhen tasks wait` and `bazhen shells wait` work the same way.
+
+`bazhen events follow` prints every event as it happens, and says when some were missed. Only you can run
+it, not an agent.
+
+## Starting an agent takes a while
+
+`agents launch`, `respawn`, `restart`, `relaunch`, `tasks start` and `tasks create --launch` wait up to
+60 s for the harness. The first launch in a Codex home can take up to 10 minutes. The agent goes on
+starting whether or not the command waits: it then exits 5. Asked again after an answer was lost, a launch
+never starts a second agent.
+
+## What only you can do
+
+An agent may launch, close, respawn, restart, relaunch and signal other agents, list shells, and make and
+change projects and worktrees. It may not open or close shells, use `--force` or `--confirm-busy` when
+closing, or follow events. [How Bazhen tells an agent from you](who-is-calling.md).
+
+## Which Bazhen a command reaches
+
+Every agent and shell has the socket of its own Bazhen in `BAZHEN_SOCKET`, and every command there but
+`start` goes to it. It wins over `BAZHEN_HOME`. A `--home` that names another is refused, so
+`bazhen stop --home <dir>` in a Bazhen shell never stops the one that hosts it. To reach another from
+inside one:
+
+```sh
+BAZHEN_SOCKET= bazhen status --home <dir>
+```
+
+`start` starts the one that `--home` or `BAZHEN_HOME` names, else the usual one.
+
+## When no daemon answers
+
+A command says what it saw and exits 3. "Not running" means that nothing is at the socket and no daemon
+holds its lock, `<socket>.lock`. One that holds the lock without a socket is starting or stopping; one that
+has the socket and doesn't answer may be stuck or busy.
+
+`bazhen stop` exits 0 once the daemon has let go of its lock, or wasn't running. It waits up to 6 s for
+that, and exits 1 when the time runs out or a stuck daemon doesn't answer. If another daemon was started
+meanwhile, it says so and exits 0.
+
+**If Bazhen's files are deleted while it runs,** as by a cleanup of an old home under `/tmp`, `status` and
+`doctor` say `store: can't be read` and exit 1. `stop` still works, and the daemon still tells agents from
+you. What the store held is gone: the next start makes a new, empty one, which knows none of the terminals
+still running. The same is said when another database was put in its place, and nothing is read from that
+one. A restart opens whatever is there, so put the right one back first. If it is an older copy, revoke
+again each device you revoked since. A store so damaged that the daemon can't tell you from an agent has
+it refuse every call, `stop` too, until its process is ended.
