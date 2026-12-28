@@ -3,10 +3,10 @@ import { Icon } from "@bazhen/web-ui/Icon.tsx";
 import { type KeyboardEvent, type ReactNode, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
-/** A field's list: whether it is open, and what opens and closes it. */
-export function usePick() {
+/** A field's list: whether it is open, as `opens` has it at first, and what opens and closes it. */
+export function usePick(opens = false) {
   const button = useRef<HTMLButtonElement>(null);
-  const [isOpen, setOpen] = useState(false);
+  const [isOpen, setOpen] = useState(opens);
   const toggle = () => setOpen(!isOpen);
   /** Closes the list, and gives the button focus back. */
   const close = () => {

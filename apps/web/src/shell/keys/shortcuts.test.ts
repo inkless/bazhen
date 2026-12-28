@@ -75,7 +75,7 @@ describe("shortcutGroups", () => {
     const kept = (filter: string) =>
       groupsOf(filter, false, DEFAULT_BINDINGS).flatMap((g) => g.rows.map((r) => r.id));
     expect([ids, kept("project 3"), kept("project 1 to 9")]).toEqual([
-      [1, 2, 3, 4, 5, 6, 7, 8, 9].map((place) => `project.${place}`),
+      ["all", 1, 2, 3, 4, 5, 6, 7, 8, 9].map((place) => `project.${place}`),
       ["project.3"],
       ["projects"],
     ]);
@@ -184,6 +184,7 @@ describe("shortcutGroups", () => {
         ["Needs you", ["mod+i"]],
         ["Tasks", ["mod+o"]],
         ["Find a file in the Notebook", ["mod+p"]],
+        ["All projects", ["mod+0"]],
         ["Switch to project 1 to 9", ["mod+1"]],
         ["Keyboard shortcuts", ["mod+/", "?"]],
         ["Settings", ["mod+,"]],

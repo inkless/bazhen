@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { fakeHost } from "../host/host.fixture.ts";
 import { HostContext } from "../host/hooks.ts";
 import { fakeSubjects, wireId } from "../subjects/subjects.fixture.ts";
-import { type Projects, ProjectsProvider, useProjectName, useProjects } from "./project.tsx";
+import { EVERY, type Projects, ProjectsProvider, useProjectName, useProjects } from "./project.tsx";
 import { type Groups, projectsBody, type Listed, NONE_ID, rowsBody } from "./projects.fixture.ts";
 import { navigate } from "./router.tsx";
 
@@ -56,7 +56,11 @@ function open(host = fakeHost()) {
       }),
     add: (n: number, name: string) =>
       act(() => seen.at(-1)?.add({ id: wireId("proj", n), name, folder: `/made/${name}` })),
+    pickAll: () => act(() => seen.at(-1)?.pick(EVERY)),
     current: () => seen.at(-1)?.current?.name,
+    shown: () => seen.at(-1)?.shown?.name,
+    startsIn: () => seen.at(-1)?.startsIn?.name,
+    all: () => seen.at(-1)?.all?.agents.map(({ name }) => name),
     projects: () => seen.at(-1)?.projects.map(({ name, agents }) => [name, agents.length]),
     named: (...labels: readonly (string | null)[]) => labels.map((label) => nameOf(label)),
     places: () => seen.at(-1)?.projects.map(({ name, place }) => [name, place]),
@@ -280,5 +284,80 @@ describe("the current project", () => {
       "willow",
       wireId("proj", 3),
     ]);
+  });
+});
+
+describe("all projects", () => {
+  it("are offered once there is more than one, with every agent in the projects' order", () => {
+    const { show, rows, all } = open();
+    show(FERN, ["", [4]], LARK);
+    rows("none");
+    const alone = all();
+    rows(...ROWS);
+    expect([alone, all()]).toEqual([undefined, ["agent-1", "agent-2", "agent-3", "agent-4"]]);
+  });
+
+  it("stay shown as an agent of any project is opened, with none of them current", () => {
+    const { show, rows, pickAll, shown, current } = open();
+    show(LARK, FERN);
+    rows(...ROWS);
+    pickAll();
+    const seen = [[shown(), current()]];
+    for (const n of [3, 1]) {
+      goTo(n);
+      seen.push([shown(), current()]);
+    }
+    const all = ["All projects", undefined];
+    expect(seen).toEqual([all, all, all]);
+  });
+
+  it("give way to a project picked, which an agent already open doesn't change", () => {
+    const { show, rows, pick, pickAll, shown } = open();
+    show(LARK, FERN);
+    rows(...ROWS);
+    pickAll();
+    goTo(3);
+    pick("lark");
+    expect(shown()).toBe("lark");
+  });
+
+  it("are kept on the device, also over a time the projects can't be read", () => {
+    const first = open();
+    first.show(LARK, FERN);
+    first.rows(...ROWS);
+    first.pickAll();
+    const failed = open(first.host);
+    failed.show(LARK, FERN);
+    failed.failRows();
+    const again = open(first.host);
+    again.show(LARK, FERN);
+    again.rows(...ROWS);
+    expect([first.host.stored.get("bazhen.project"), failed.shown(), again.shown()]).toEqual([
+      "all",
+      "No project",
+      "All projects",
+    ]);
+  });
+
+  it("have a new agent or shell start in the project of the agent open, and in none on other pages", () => {
+    const { show, rows, pick, pickAll, startsIn } = open();
+    show(LARK, FERN);
+    rows(...ROWS);
+    pickAll();
+    goTo(3);
+    const seen = [startsIn()];
+    act(() => navigate({ name: "tasks" }));
+    seen.push(startsIn());
+    pick("lark");
+    expect([...seen, startsIn()]).toEqual(["fern", undefined, "lark"]);
+  });
+
+  it("give way to a project just made, whose first agent is to be started", () => {
+    const { show, rows, pickAll, add, shown } = open();
+    show(LARK);
+    rows([1, "lark"]);
+    pickAll();
+    add(3, "willow");
+    expect(shown()).toBe("willow");
   });
 });

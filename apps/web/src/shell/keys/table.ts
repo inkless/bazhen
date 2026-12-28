@@ -5,12 +5,16 @@ export const PROJECT_PLACES = [1, 2, 3, 4, 5, 6, 7, 8, 9] as const;
 
 export type ProjectAction = `project.${(typeof PROJECT_PLACES)[number]}`;
 
+/** The action that shows them all, which stand at place 0. */
+export const ALL_ACTION = "project.all";
+
 /** What the app does on a key, by the name `[keys.app]` binds it by: those this app has. */
 export type AppAction =
   | "goto"
   | "needs-you"
   | "tasks"
   | "notebook"
+  | typeof ALL_ACTION
   | ProjectAction
   | "settings"
   | "fleet.toggle"
@@ -49,6 +53,8 @@ export interface AppKeyRow {
   readonly group: KeyGroup;
   /** As key maps write chords: `mod+k`, `?`. */
   readonly chords: readonly string[];
+  /** Its default keys on Apple's platforms, in place of `chords`. */
+  readonly appleChords?: readonly string[];
   /** Its default keys in the desktop window alone, before the others, as a browser keeps them. */
   readonly desktopChords?: readonly string[];
   /** As `desktopChords`, off Apple's platforms alone, before them: a Mac's Option types with them. */
@@ -121,6 +127,15 @@ export const APP_KEY_TABLE: readonly AppKeyRow[] = [
       },
     ],
   },
+  {
+    action: ALL_ACTION,
+    label: "All projects",
+    group: "Go",
+    chords: ["mod+0"],
+    // ⌘0 puts the page's zoom back, in every browser and in the desktop window.
+    appleChords: [],
+    offAppleDesktopChords: ["alt+0"],
+  },
   ...PROJECT_PLACES.map((place): AppKeyRow => ({
     action: `project.${place}`,
     label: `Switch to project ${place}`,
@@ -149,7 +164,7 @@ export const APP_KEY_TABLE: readonly AppKeyRow[] = [
     group: "Agent",
     chords: ["mod+arrowup"],
     repeats: true,
-    boundWhile: "while the current project has live agents and focus isn't in a text field",
+    boundWhile: "while the fleet lists live agents and focus isn't in a text field",
   },
   {
     action: "agent.next",
@@ -157,7 +172,7 @@ export const APP_KEY_TABLE: readonly AppKeyRow[] = [
     group: "Agent",
     chords: ["mod+arrowdown"],
     repeats: true,
-    boundWhile: "while the current project has live agents and focus isn't in a text field",
+    boundWhile: "while the fleet lists live agents and focus isn't in a text field",
   },
   {
     action: "agent.last",
@@ -321,29 +336,42 @@ export const LIST_KEY_TABLE: readonly ListKeyRow[] = [
 export const isProjectAction = (action: string): action is ProjectAction =>
   PROJECT_PLACES.some((place) => action === `project.${place}`);
 
-/** The action that switches to the project at `place`; undefined for one past those with a key. */
-export function projectActionAt(place: number | undefined): ProjectAction | undefined {
+/**
+ * The action that switches to the project at `place`, or at 0 shows them all; undefined for one past
+ * those with a key.
+ */
+export function projectActionAt(
+  place: number | undefined,
+): ProjectAction | typeof ALL_ACTION | undefined {
+  if (place === 0) return ALL_ACTION;
   const keyed = PROJECT_PLACES.find((one) => one === place);
   return keyed && `project.${keyed}`;
 }
 
 const defaults = (desktop: boolean, apple: boolean): readonly AppKey[] =>
-  APP_KEY_TABLE.map(({ action, chords, desktopChords = [], offAppleDesktopChords = [] }) => ({
-    action,
-    chords: desktop
-      ? [...(apple ? [] : offAppleDesktopChords), ...desktopChords, ...chords]
-      : [...chords],
-  }));
+  APP_KEY_TABLE.map(({ action, desktopChords = [], offAppleDesktopChords = [], ...row }) => {
+    const chords = (apple ? row.appleChords : undefined) ?? row.chords;
+    return {
+      action,
+      chords: desktop
+        ? [...(apple ? [] : offAppleDesktopChords), ...desktopChords, ...chords]
+        : [...chords],
+    };
+  });
 
-/** The table's keys, as the daemon serves config.toml's, so its keys can be laid over them. */
+/**
+ * The table's keys off Apple's platforms, as the daemon serves config.toml's, so its keys can be laid
+ * over them.
+ */
 export const DEFAULT_BINDINGS = defaults(false, false);
 
+const APPLE_BINDINGS = defaults(false, true);
 const APPLE_DESKTOP_BINDINGS = defaults(true, true);
 const OFF_APPLE_DESKTOP_BINDINGS = defaults(true, false);
 
 /** The table's keys on one platform: in the desktop window, with those a browser keeps too. */
 export function defaultBindings(apple: boolean, desktop: boolean): readonly AppKey[] {
-  if (!desktop) return DEFAULT_BINDINGS;
+  if (!desktop) return apple ? APPLE_BINDINGS : DEFAULT_BINDINGS;
   return apple ? APPLE_DESKTOP_BINDINGS : OFF_APPLE_DESKTOP_BINDINGS;
 }
 

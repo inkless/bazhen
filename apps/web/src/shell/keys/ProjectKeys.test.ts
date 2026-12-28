@@ -70,7 +70,7 @@ function open(app: { id: string; chords: string[] }[] = [], isSwitching = false)
     const init = { code: `Digit${digit}`, key: String(digit), cancelable: true, ...modifiers };
     const event = new KeyboardEvent("keydown", init);
     act(() => void window.dispatchEvent(event));
-    return [event.defaultPrevented, seen.at(-1)?.current?.name, window.location.pathname];
+    return [event.defaultPrevented, seen.at(-1)?.shown?.name, window.location.pathname];
   };
   return Object.assign(press, { ended: () => ended });
 }
@@ -91,6 +91,16 @@ describe("ProjectKeys", () => {
 
   it("switches to one with no agents, leaving the page as it is", () => {
     expect(open()(2)).toEqual([true, "willow", at(1)]);
+  });
+
+  it("shows all projects at 0, on the page as it is, and a project again at its place", () => {
+    const press = open();
+    expect([press(0), press(3), press(0), press(1)]).toEqual([
+      [true, "All projects", at(1)],
+      [true, "lark", at(1)],
+      [true, "All projects", at(1)],
+      [true, "fern", at(3)],
+    ]);
   });
 
   it("does nothing at a place no project has, and keeps the key from the browser", () => {

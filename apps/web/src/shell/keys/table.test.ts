@@ -63,6 +63,16 @@ describe("the app keys table", () => {
     ]).toEqual([PROJECT_PLACES.map((place) => [`alt+${place}`, `mod+${place}`]), old, old, old]);
   });
 
+  it("shows all projects on the digit before the first project's, and on no key on Apple's", () => {
+    const keys = [false, true].flatMap((apple) =>
+      [true, false].map(
+        (desktop) =>
+          defaultBindings(apple, desktop).find((b) => b.action === "project.all")?.chords,
+      ),
+    );
+    expect(keys).toEqual([["alt+0", "mod+0"], ["mod+0"], [], []]);
+  });
+
   it("opens Go to on Alt+K in the desktop window off Apple alone, first, so its button shows it", () => {
     const keys = [false, true].flatMap((apple) =>
       [true, false].map(

@@ -13,20 +13,28 @@ function noteOf({ isNone, agents }: Project): string {
 export interface ProjectFieldProps {
   /** The projects and No project, in the person's order. */
   readonly choices: readonly Project[];
-  /** What is chosen; undefined where none could be read. */
+  /** What is chosen; undefined where none could be read, or none is chosen yet. */
   readonly current: Project | undefined;
+  /** Whether the person is asked for it: its list is open at first. */
+  readonly isAsked?: boolean;
   readonly isDisabled: boolean;
   readonly onChoose: (choice: Project) => void;
 }
 
 /** The project chosen, and the list to choose another. */
-export function ProjectField({ choices, current, isDisabled, onChoose }: ProjectFieldProps) {
-  const pick = usePick();
+export function ProjectField({
+  choices,
+  current,
+  isAsked = false,
+  isDisabled,
+  onChoose,
+}: ProjectFieldProps) {
+  const pick = usePick(isAsked);
   return (
     <div className="start-agent-field start-agent-pick start-agent-project">
       <PickField
         label="Project"
-        chosen={current?.name ?? projectName("")}
+        chosen={current?.name ?? (isAsked ? "Choose a project" : projectName(""))}
         isDisabled={isDisabled}
         pick={pick}
       >

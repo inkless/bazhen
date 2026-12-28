@@ -6,7 +6,11 @@ const SELECTED = '[data-current], [aria-current="page"]';
 function reveal(box: HTMLElement, element: Element) {
   const line = element.closest(".agent-line, .shell-line") ?? element;
   const around = box.getBoundingClientRect();
-  const { top, bottom } = line.getBoundingClientRect();
+  const at = line.getBoundingClientRect();
+  // A heading that stays in sight over its lines covers the top of the box.
+  const head = line.closest(".fleet-group")?.firstElementChild?.clientHeight ?? 0;
+  const top = at.top - head;
+  const { bottom } = at;
   if (top < around.top) box.scrollTop -= around.top - top;
   else if (bottom > around.bottom)
     box.scrollTop += Math.min(bottom - around.bottom, top - around.top);

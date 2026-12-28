@@ -1,7 +1,7 @@
 import { flushSync } from "react-dom";
-import { type Project, useProjects, useSwitchProject } from "../project.tsx";
+import { type Shown, useProjects, useSwitchProject } from "../project.tsx";
 import { useAppKey } from "./AppKeys.tsx";
-import { PROJECT_PLACES, type ProjectAction } from "./table.ts";
+import { ALL_ACTION, type AppAction, PROJECT_PLACES } from "./table.ts";
 
 export interface ProjectKeysProps {
   /** Whether a switch opens the project's first agent, as the switcher's does at this size. */
@@ -14,39 +14,44 @@ export interface ProjectKeysProps {
 
 /**
  * The keys that switch to each of the first nine projects, No project among them, by its place in
- * the person's order. It draws nothing.
+ * the person's order, and the one that shows them all. It draws nothing.
  */
 export function ProjectKeys({ opensAgent, isSwitching, endSwitching }: ProjectKeysProps) {
-  const { projects } = useProjects();
+  const { projects, all } = useProjects();
   const switchTo = useSwitchProject(opensAgent);
-  const choose = (project: Project) => {
+  const choose = (shown: Shown) => {
     if (isSwitching) flushSync(endSwitching);
-    switchTo(project);
+    switchTo(shown);
   };
-  return PROJECT_PLACES.map((place) => (
-    <ProjectKey
-      key={place}
-      action={`project.${place}`}
-      project={projects.find((project) => project.place === place)}
-      isSwitching={isSwitching}
-      choose={choose}
-    />
-  ));
+  const ways = { isSwitching, choose };
+  return (
+    <>
+      <ProjectKey action={ALL_ACTION} shown={all} {...ways} />
+      {PROJECT_PLACES.map((place) => (
+        <ProjectKey
+          key={place}
+          action={`project.${place}`}
+          shown={projects.find((project) => project.place === place)}
+          {...ways}
+        />
+      ))}
+    </>
+  );
 }
 
 interface ProjectKeyProps {
-  readonly action: ProjectAction;
-  readonly project: Project | undefined;
+  readonly action: AppAction;
+  readonly shown: Shown | undefined;
   readonly isSwitching: boolean;
-  readonly choose: (project: Project) => void;
+  readonly choose: (shown: Shown) => void;
 }
 
 /** One key, taken without a project too: a browser would go to another of its tabs on it. */
-function ProjectKey({ action, project, isSwitching, choose }: ProjectKeyProps) {
+function ProjectKey({ action, shown, isSwitching, choose }: ProjectKeyProps) {
   useAppKey(
     action,
     () => {
-      if (project !== undefined) choose(project);
+      if (shown !== undefined) choose(shown);
     },
     isSwitching,
   );

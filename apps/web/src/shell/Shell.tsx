@@ -116,6 +116,8 @@ export interface Making extends Opening {
 export interface Starting extends Opening {
   /** The project it opens on, if the person asked from beside one. */
   readonly project?: Project | undefined;
+  /** Whether it asks for the project before anything else, as there are several and none is meant. */
+  readonly asksProject?: boolean;
   /** Closes it for the agent started: does `go`, which opens its page, and puts focus there. */
   readonly onStarted: (go: () => void) => void;
   /** Goes to read what the preset `key` says, or what every one does, keeping what is filled in. */
@@ -588,13 +590,18 @@ function Frame({
   const [newOpen, setNewOpen] = useState(false);
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const switching: Opening = { isOpen: switcherOpen, onOpenChange: setSwitcherOpen };
-  const { current, add } = useProjects();
+  const { all, shown: listed, startsIn, add } = useProjects();
   const [startIn, setStartIn] = useState<Project | undefined>();
-  const openStart = (project: Project | undefined) => {
+  const [asksProject, setAsksProject] = useState(false);
+  const openStart = (project: Project | undefined, asks = false) => {
     setReadingFrom(undefined);
     setStartIn(project);
+    setAsksProject(asks);
     setStartOpen(true);
   };
+  /** Starts one beside what the rail shows: with all shown and no agent open, it asks in which. */
+  const startHere = () =>
+    openStart(startsIn, listed !== undefined && listed === all && startsIn === undefined);
   const railRef = useRef<HTMLElement>(null);
   const fleetButton = useRef<HTMLButtonElement>(null);
   const detailsButton = useRef<HTMLButtonElement>(null);
@@ -726,8 +733,7 @@ function Frame({
   );
   useAppKey(
     "agent.start",
-    StartAgent &&
-      (() => openByKey(() => openStart(undefined), compact ? centreRef : goToButton, back)),
+    StartAgent && (() => openByKey(startHere, compact ? centreRef : goToButton, back)),
   );
   const leaveStart = (go: () => void) => {
     flushSync(() => {
@@ -794,7 +800,7 @@ function Frame({
   const openCount = useOpenCount() ?? 0;
   const beginning: Beginning = {
     isEmpty,
-    startAgent: StartAgent ? () => openStart(current) : null,
+    startAgent: StartAgent ? startHere : null,
   };
   const screenOf = (shown: Route) => (
     <NewProjectContext value={openNew ?? null}>
@@ -882,6 +888,7 @@ function Frame({
           onRead={readPresets}
           isAside={readingFrom !== undefined}
           project={startIn}
+          asksProject={asksProject}
         />
       )}
       {NewProject && <NewProject isOpen={newOpen} onOpenChange={setNewOpen} onMade={leaveNew} />}
@@ -889,12 +896,7 @@ function Frame({
   );
 
   const startButton = StartAgent && (
-    <Button
-      size="sm"
-      aria-label="Start an agent"
-      {...hintFor("agent.start")}
-      onPress={() => openStart(current)}
-    >
+    <Button size="sm" aria-label="Start an agent" {...hintFor("agent.start")} onPress={startHere}>
       + Agent
     </Button>
   );
@@ -904,12 +906,7 @@ function Frame({
   const starts = StartAgent && {
     start: startButton,
     startFirst: !isWelcoming && (
-      <Button
-        ref={startFirst}
-        variant="primary"
-        {...hintFor("agent.start")}
-        onPress={() => openStart(current)}
-      >
+      <Button ref={startFirst} variant="primary" {...hintFor("agent.start")} onPress={startHere}>
         Start an agent
       </Button>
     ),

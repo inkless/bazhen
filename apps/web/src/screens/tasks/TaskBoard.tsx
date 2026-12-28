@@ -16,7 +16,8 @@ import { taskName } from "../../subjects/tasks.ts";
 import { Choice } from "../list/Choice.tsx";
 import { ListEnd } from "../list/ListEnd.tsx";
 import { ListPage, ListSection } from "../list/ListPage.tsx";
-import { ALL, ProjectSwitch } from "../list/ProjectSwitch.tsx";
+import { EVERY } from "../../shell/project.tsx";
+import { ProjectSwitch } from "../list/ProjectSwitch.tsx";
 import { WHENS } from "../list/when.ts";
 import { stepRows } from "../row-keys.ts";
 import type { BoardChoices, BoardList } from "./choices.tsx";
@@ -126,7 +127,7 @@ export function TaskBoard({
           <ProjectSwitch
             title="Show tasks of"
             projects={projects}
-            selected={project ?? ALL}
+            selected={project ?? EVERY.id}
             onSelect={pick}
           />
           <div className="list-page-choices">

@@ -4,8 +4,9 @@ import { type Root, createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import { fakeHost } from "../../host/host.fixture.ts";
 import { HostContext } from "../../host/hooks.ts";
+import type { Host } from "../../host/host.ts";
 import { fakeSubjects, wireId } from "../../subjects/subjects.fixture.ts";
-import { ProjectsProvider } from "../project.tsx";
+import { EVERY, ProjectsProvider } from "../project.tsx";
 import { type Groups, projectsBody, rowsBody } from "../projects.fixture.ts";
 import { navigate } from "../router.tsx";
 import { ToastsProvider } from "../toasts.tsx";
@@ -26,6 +27,17 @@ const fleets = (...groups: Groups) => drawn(...groups).show;
 
 /** The same, with what the keys do and what they asked of the daemon. */
 function drawn(...groups: Groups) {
+  return drawnOn(fakeHost().host, ...groups);
+}
+
+/** The same on a device that had all projects shown last. */
+function showingAll(...groups: Groups) {
+  const { host, stored } = fakeHost();
+  stored.set("bazhen.project", EVERY.id);
+  return drawnOn(host, ...groups);
+}
+
+function drawnOn(host: Host, ...groups: Groups) {
   const fake = fakeSubjects();
   const handlers = appKeyHandlers(() => undefined);
   const root = createRoot(document.createElement("div"));
@@ -33,7 +45,7 @@ function drawn(...groups: Groups) {
   const keys = createElement(AppKeysProvider, { handlers }, createElement(AgentKeys));
   const projects = createElement(ProjectsProvider, null, keys);
   const page = createElement(fake.Provide, null, createElement(ToastsProvider, null, projects));
-  act(() => root.render(createElement(HostContext, { value: fakeHost().host }, page)));
+  act(() => root.render(createElement(HostContext, { value: host }, page)));
   const show = (...live: Groups) => act(() => fake.view(1, projectsBody(live)));
   show(...groups);
   const names = [...new Set(groups.map(([name]) => name))];
@@ -69,6 +81,14 @@ describe("AgentKeys", () => {
     act(() => navigate({ name: "agent", id: wireId("agent", 4) }));
     const paths = [mod("ArrowDown"), mod("ArrowDown"), mod("ArrowUp"), mod("ArrowUp")];
     expect(paths.map(([, path]) => path)).toEqual([at(3), at(4), at(3), at(4)]);
+  });
+
+  it("goes from one project's last agent to the next one's first while all are shown, and round", () => {
+    showingAll(["lark", [1, 2]], ["willow", []], ["fern", [3]]);
+    open(1);
+    const on = [mod("ArrowDown"), mod("ArrowDown"), mod("ArrowDown")];
+    const back = [mod("ArrowUp"), mod("ArrowUp")];
+    expect([...on, ...back].map(([, path]) => path)).toEqual([at(2), at(3), at(1), at(3), at(2)]);
   });
 
   it("starts at the first going on and the last going back, from a page of no agent", () => {

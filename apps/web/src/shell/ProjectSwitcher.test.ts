@@ -152,7 +152,7 @@ describe("the project switcher", () => {
     press();
     const listed = names();
     pick("willow");
-    expect([listed[0], label(), window.location.pathname]).toEqual([
+    expect([listed[1], label(), window.location.pathname]).toEqual([
       "willow No agents yet",
       "Project: willow 0 agents",
       at(1),
@@ -165,9 +165,31 @@ describe("the project switcher", () => {
     const marked = rows().filter((row) => row.getAttribute("aria-current") === "true");
     expect([label(), names(), marked.length, marked[0]?.textContent.trim()]).toEqual([
       "Project: lark 2 agents 1 needs you",
-      ["lark 2 agents 1 needs you", "Fern 2 agents", "No project No agents yet"],
+      [
+        "All projects 4 agents 1 needs you",
+        "lark 2 agents 1 needs you",
+        "Fern 2 agents",
+        "No project No agents yet",
+      ],
       1,
       expect.stringContaining("lark 2 agents 1 needs you"),
+    ]);
+  });
+
+  it.each([
+    ["a window with room for the rail", false],
+    ["a compact window", true],
+  ])("shows all projects once they are picked, on the page open, in %s", (_, isCompact) => {
+    const { label, press, pick } = open(FLEET, isCompact);
+    press();
+    pick("All projects");
+    const picked = [label(), window.location.pathname];
+    press();
+    const marked = rows().filter((row) => row.getAttribute("aria-current") === "true");
+    expect([...picked, marked.map((row) => row.textContent.startsWith("All projects"))]).toEqual([
+      "Project: All projects 4 agents 1 needs you",
+      at(1),
+      [true],
     ]);
   });
 
@@ -252,13 +274,13 @@ describe("the project switcher", () => {
     filter("fern");
     enter();
     press();
-    expect(names()).toHaveLength(3);
+    expect(names()).toHaveLength(4);
   });
 
   it("shows the key of each project's place beside it, and none on a compact window", () => {
     expect([keysShown(false), keysShown(true)]).toEqual([
-      ["Ctrl+Shift+1", "Ctrl+Shift+2", "Ctrl+Shift+3"],
-      [undefined, undefined, undefined],
+      ["Ctrl+Shift+0", "Ctrl+Shift+1", "Ctrl+Shift+2", "Ctrl+Shift+3"],
+      [undefined, undefined, undefined, undefined],
     ]);
   });
 
@@ -273,6 +295,11 @@ describe("the project switcher", () => {
       held()?.getAttribute("aria-hidden"),
     ];
     hold("keyup");
-    expect([...seen, held()]).toEqual([["willow", "lark", "No project"], "lark", "true", null]);
+    expect([...seen, held()]).toEqual([
+      ["All projects", "willow", "lark", "No project"],
+      "lark",
+      "true",
+      null,
+    ]);
   });
 });

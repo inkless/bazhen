@@ -1,5 +1,6 @@
 import { Overlaid, Pressed, type StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
-import { ALL, ProjectSwitch } from "./ProjectSwitch.tsx";
+import { EVERY } from "../../shell/project.tsx";
+import { ProjectSwitch } from "./ProjectSwitch.tsx";
 import { ListPage, ListSection } from "./ListPage.tsx";
 
 export default {
@@ -21,7 +22,7 @@ const TWENTY =
 type ShownProps = { names: readonly string[]; selected?: string; isOpen?: true };
 
 /** The switch in a page's head, open or not. */
-function Shown({ names, selected = ALL, isOpen }: ShownProps) {
+function Shown({ names, selected = EVERY.id, isOpen }: ShownProps) {
   const page = (
     <Overlaid>
       <div style={{ display: "flex", flexDirection: "column", height: "90vh" }}>
@@ -46,7 +47,7 @@ function Shown({ names, selected = ALL, isOpen }: ShownProps) {
     </Overlaid>
   );
   if (isOpen === undefined) return page;
-  const name = selected === ALL ? "All projects" : selected;
+  const name = selected === EVERY.id ? "All projects" : selected;
   return (
     <Pressed names={[`Project: ${name}`]} until="[role=dialog]:focus-within">
       {page}

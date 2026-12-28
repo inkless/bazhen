@@ -26,19 +26,37 @@ export interface Project {
   readonly agents: readonly AgentListRow[];
 }
 
+/** What the rail can show, and a person pick: a project, or all of them. */
+export type Shown = Pick<Project, "id" | "name" | "place" | "agents">;
+
+/** What stands for every project where one is picked: its id, which is no project's, and its name. */
+export const EVERY = { id: "all", name: "All projects" } as const;
+
 export interface Projects {
   /**
    * The person's projects and No project, in the order they keep them in, one just made among them
    * before the daemon lists it. Where they can't be read, No project alone, with every agent.
    */
   readonly projects: readonly Project[];
-  /** The one the rail shows; undefined until they are read. */
+  /**
+   * All of them as one to pick, at place 0, their agents in the order of `projects`; undefined where
+   * there is only one.
+   */
+  readonly all: Shown | undefined;
+  /** What the rail shows: one of them, or `all`; undefined until they are read. */
+  readonly shown: Shown | undefined;
+  /** The one the rail shows; undefined until they are read, and while it shows them all. */
   readonly current: Project | undefined;
+  /**
+   * The one a new agent or shell is for: `current`, or that of the agent open while the rail shows
+   * them all, if one is.
+   */
+  readonly startsIn: Project | undefined;
   /** Whether `projects` is read, so that none there means there are none. */
   readonly isRead: boolean;
   /** Whether their agents are in order: not while the presets that order them are awaited. */
   readonly isOrdered: boolean;
-  readonly pick: (project: Pick<Project, "id">) => void;
+  readonly pick: (shown: Pick<Shown, "id">) => void;
   /** Lists a project just made, and makes it current. */
   readonly add: (project: ProjectRow) => void;
 }
@@ -49,7 +67,7 @@ interface Opened {
   readonly due: boolean;
 }
 
-/** Where this device keeps the current project's id, which says neither its name nor its folder. */
+/** Where this device keeps the id of what the rail shows, which says neither a project's name nor its folder. */
 const KEY = "bazhen.project";
 
 const NONE: readonly Project[] = [];
@@ -150,25 +168,27 @@ export function useProjectName(): (label: string | null) => string | null {
 }
 
 /**
- * Makes a project current, the same from wherever the person picks it. Where `opensAgent`, a pick
- * on the page of another project's agent opens the picked project's first one in its place.
+ * Makes a project current, or shows them all, the same from wherever the person picks it. Where
+ * `opensAgent`, a pick on the page of another project's agent opens the picked project's first one
+ * in its place.
  */
-export function useSwitchProject(opensAgent: boolean): (project: Project) => void {
+export function useSwitchProject(opensAgent: boolean): (shown: Shown) => void {
   const { pick } = useProjects();
   const route = useRoute();
   return ({ id, agents }) => {
     pick({ id });
     const [first] = agents;
-    if (!opensAgent || route?.name !== "agent" || first === undefined) return;
+    if (!opensAgent || id === EVERY.id || route?.name !== "agent" || first === undefined) return;
     if (agents.every((agent) => agent.id !== route.id)) navigate({ name: "agent", id: first.id });
   };
 }
 
 /**
- * Keeps one project current for everything under it. Opening a live agent makes its project
- * current, once a move, so one picked after stays picked. Otherwise it is the one this device had
- * last, or the list's first with an agent, which then stays though the order changes or its agents
- * end. The device keeps it, but for one shown while the projects can't be read.
+ * Keeps one project current for everything under it, or all shown once the person picks that, which
+ * opening an agent leaves so. Else opening a live agent makes its project current, once a move, so
+ * one picked after stays picked. Otherwise it is the one this device had last, or the list's first
+ * with an agent, which then stays though the order changes or its agents end. The device keeps it,
+ * but for one shown while the projects can't be read.
  */
 export function ProjectsProvider({ children }: { children: ReactNode }) {
   const { storage } = useHost();
@@ -194,26 +214,39 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
   const [opened, setOpened] = useState<Opened>({ agent: null, due: false });
   const [chosen, setChosen] = useState(() => storage.read(KEY));
 
-  const due = opened.agent === agent ? opened.due : agent !== null;
-  const followed = due
-    ? projects.find(({ agents }) => agents.some(({ id }) => id === agent))
-    : undefined;
-  const current =
-    followed ??
-    projects.find(({ id }) => id === chosen) ??
-    projects.find(({ agents }) => agents.length > 0) ??
-    projects[0];
+  const all = useMemo(
+    (): Shown | undefined =>
+      projects.length > 1
+        ? { ...EVERY, place: 0, agents: projects.flatMap(({ agents }) => agents) }
+        : undefined,
+    [projects],
+  );
+  const isAll = all !== undefined && chosen === EVERY.id;
+  const due = !isAll && (opened.agent === agent ? opened.due : agent !== null);
+  const ofOpen = useMemo(
+    () => projects.find(({ agents }) => agents.some(({ id }) => id === agent)),
+    [projects, agent],
+  );
+  const followed = due ? ofOpen : undefined;
+  const current = isAll
+    ? undefined
+    : (followed ??
+      projects.find(({ id }) => id === chosen) ??
+      projects.find(({ agents }) => agents.length > 0) ??
+      projects[0]);
+  const shown = isAll ? all : current;
+  const startsIn = isAll ? ofOpen : current;
   /** Whether what is current is the person's, and not all there is to show without their projects. */
   const isSure = isRead && read !== undefined;
   const isFollowed = isSure && followed !== undefined;
   if (opened.agent !== agent || isFollowed) setOpened({ agent, due: due && !isFollowed });
-  if (isSure && current !== undefined && current.id !== chosen) setChosen(current.id);
+  if (isSure && shown !== undefined && shown.id !== chosen) setChosen(shown.id);
   useEffect(() => {
     if (isSure && chosen !== null) storage.write(KEY, chosen);
   }, [storage, isSure, chosen]);
 
   const value = useMemo((): Projects => {
-    const pick = ({ id }: Pick<Project, "id">) => {
+    const pick = ({ id }: Pick<Shown, "id">) => {
       setChosen(id);
       setOpened((was) => ({ ...was, due: false }));
     };
@@ -221,8 +254,8 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
       setMade(project);
       pick(project);
     };
-    return { projects, current, isRead, isOrdered, pick, add };
-  }, [projects, current, isRead, isOrdered]);
+    return { projects, all, shown, current, startsIn, isRead, isOrdered, pick, add };
+  }, [projects, all, shown, current, startsIn, isRead, isOrdered]);
 
   return <ProjectsContext value={value}>{children}</ProjectsContext>;
 }

@@ -5,8 +5,10 @@
   list-style: none;
 }
 
-/* The line under those pinned, clear of the ground of a line picked on either side of it. */
-.fleet-list-rest::before {
+/* The line under those pinned, clear of the ground of a line picked on either side of it. Where the
+   rail shows all projects it is between them, and the pin alone says who is pinned. */
+.fleet-list > ul > .fleet-list-rest::before,
+.fleet-group + .fleet-group::before {
   display: block;
   margin-block: var(--space-6);
   border-block-start: var(--stroke-hairline) solid var(--color-border);
@@ -27,6 +29,30 @@
 }
 
 .fleet-list-head h2 {
+  overflow: hidden;
+  min-inline-size: 0;
+  margin: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: var(--typography-label);
+  letter-spacing: var(--typography-label-letter-spacing);
+}
+
+/* A project's name over its agents where the rail shows all, in sight for as long as they are. It
+   reaches over the room the list's box leaves for a line's focus ring. */
+.fleet-group-head {
+  position: sticky;
+  z-index: 1;
+  inset-block-start: 0;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-8);
+  margin-inline: calc(-1 * var(--space-4));
+  padding: var(--space-8) var(--space-10) var(--space-4);
+  background: var(--color-surface-rail);
+}
+
+.fleet-group-head h3 {
   overflow: hidden;
   min-inline-size: 0;
   margin: 0;

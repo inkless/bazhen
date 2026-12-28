@@ -1,7 +1,7 @@
 import { Button } from "@bazhen/web-ui/Button.tsx";
 import { ShownOnce, type StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
-import type { ReactNode } from "react";
-import { ProjectsProvider } from "../../shell/project.tsx";
+import { type ReactNode, useEffect } from "react";
+import { EVERY, ProjectsProvider, useProjects } from "../../shell/project.tsx";
 import { rowsBody } from "../../shell/projects.fixture.ts";
 import { RailLists } from "../../shell/RailLists.tsx";
 import type { Serve } from "../../subjects/subjects.fixture.ts";
@@ -15,7 +15,7 @@ export default { title: "Rail fleet", component: RailFleet } satisfies StoryMeta
 const PRESETS = [LEAD, presetDefinition("worker")];
 
 /** The rail's agents at its width, over a daemon that answers as `serve` says. */
-const Rail = ({ serve }: { serve?: Serve }) => (
+const Rail = ({ serve, children }: { serve?: Serve; children?: ReactNode }) => (
   <FakeApp
     presets={PRESETS}
     answer={() => presetsAnswer(PRESETS)}
@@ -24,6 +24,7 @@ const Rail = ({ serve }: { serve?: Serve }) => (
     <Surface>
       <ProjectsProvider>
         <RailFleet now={NOW} />
+        {children}
       </ProjectsProvider>
     </Surface>
   </FakeApp>
@@ -62,6 +63,33 @@ const serving =
 
 /** The first of two projects: a lead above workers that moved later, one waiting on the person. */
 export const Listed = () => <Rail serve={serving(fleetBody(AGENTS))} />;
+
+/** Shows all projects once they are read. */
+function ShowAll() {
+  const { shown, pick } = useProjects();
+  const isDue = shown !== undefined && shown.id !== EVERY.id;
+  useEffect(() => {
+    if (isDue) pick(EVERY);
+  }, [isDue, pick]);
+  return null;
+}
+
+/** All projects: each one's agents under its name, a pinned one first with no line under it. */
+export const AllProjects = () => (
+  <ShownOnce selector=".fleet-group">
+    <Rail
+      serve={serving(
+        fleetBody([
+          wireAgent(1, { name: "lark-lead", labels: { role: "lead" }, pinned: true }),
+          ...AGENTS.filter(({ name }) => name !== "lark-lead"),
+          wireAgent(6, { name: "taxes", project: "", activity: "idle", headline: null }),
+        ]),
+      )}
+    >
+      <ShowAll />
+    </Rail>
+  </ShownOnce>
+);
 
 /** No agent running. */
 export const Empty = () => <Rail serve={serving(fleetBody([]))} />;

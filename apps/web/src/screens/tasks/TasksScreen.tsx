@@ -3,8 +3,7 @@ import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
 import { useFleet } from "../../subjects/fleet.ts";
 import type { TaskStands } from "../../subjects/search.ts";
 import { useTasks } from "../../subjects/tasks.ts";
-import { useProjects } from "../../shell/project.tsx";
-import { ALL } from "../list/ProjectSwitch.tsx";
+import { EVERY, useProjects } from "../../shell/project.tsx";
 import { timesOf } from "../list/when.ts";
 import { useClock } from "../live.ts";
 import { Found } from "../search/Found.tsx";
@@ -58,7 +57,7 @@ export function TasksScreen({ now }: { now?: number }) {
       }}
       box={choices}
       now={clock}
-      onEverywhere={() => pick(ALL)}
+      onEverywhere={() => pick(EVERY.id)}
       onAny={() => narrow({ state: "any", when: "any" })}
     />
   );

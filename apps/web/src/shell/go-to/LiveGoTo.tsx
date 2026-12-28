@@ -43,9 +43,10 @@ export function LiveGoTo(props: LiveGoToProps) {
 }
 
 function Read({ opensAgent, ...props }: LiveGoToProps) {
-  const { projects } = useProjects();
+  const { projects, all } = useProjects();
   const nameOf = useProjectName();
   const switchTo = useSwitchProject(opensAgent);
+  const offered = all === undefined ? projects : [all, ...projects];
   const awaitShell = useAwaitShell();
   const fleet = useFleet();
   const work = useTasks();
@@ -63,9 +64,9 @@ function Read({ opensAgent, ...props }: LiveGoToProps) {
       tasks={tasks === undefined ? NO_TASKS : everyTask(tasks)}
       shells={open ?? NO_SHELLS}
       files={files ?? NO_FILES}
-      projects={projects}
+      projects={offered}
       onProject={(id) => {
-        const picked = projects.find((project) => project.id === id);
+        const picked = offered.find((one) => one.id === id);
         if (picked !== undefined) switchTo(picked);
       }}
       onShell={(agentId, id) => {

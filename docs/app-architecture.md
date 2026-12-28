@@ -8,7 +8,7 @@ and the widgets are `docs/standards/ui.md`.
 host, `createApp`, its first subject, `useNeedsYou()` (§3–§5), and its first screen, Needs you
 (`screens/needs-you/`), with its badge and notifier (`NeedsYouSignals`), which `app.tsx` mounts
 once, beside the shell (`shell/`), whose routes (§7) show the screen at `/needs-you`, and whose
-rail lists the current project's agents (`screens/fleet/RailFleet.tsx`) over the open shells
+rail lists the agents of the current project, or of all (`screens/fleet/RailFleet.tsx`) over the open shells
 (`screens/shells/RailShells.tsx`), each shell shown at `/shells/:id`
 (`ShellPage.tsx`), with its name, facts and Close in Details (`ShellPageDetails.tsx`). An agent is
 shown at `/agents/:id`, its terminal in the centre and its facts, commands and messages in Details
@@ -441,9 +441,13 @@ with an agent. The list is the daemon's: the projects the person made, and No pr
 they keep them in, which Settings changes. Nothing else is a project: an agent is under the one it
 is labelled with, in any case, and else under No project, and a screen names a label only through
 `useProjectName()` or `projectOf()`. The first nine have a key each, by place
-(`shell/keys/ProjectKeys.tsx`). The current one stays though the order changes or its agents end.
-The device keeps its id alone, through the host's storage (`host/device-storage.ts`), but not No
-project shown only as the list can't be read. The Tasks screen starts in it, until the person picks
+(`shell/keys/ProjectKeys.tsx`). Where there are more than one, the person can have all shown instead:
+the rail then lists each one's agents under its name, the agent keys go through them all, opening an
+agent leaves it so, and none is current. What needs one takes the open agent's (`startsIn`): a new
+shell else opens at home, and the start form else asks. The current one stays though the order changes or its agents end.
+The device keeps its id alone, or that all are shown, through the host's storage
+(`host/device-storage.ts`), apart for each computer's Bazhen it opens, but not No project shown only
+as the list can't be read. The Tasks screen starts in it, or in all, until the person picks
 there; that pick is kept for the page's life (`screens/tasks/choices.tsx`), not on the device. Ended
 agents aren't narrowed by it.
 

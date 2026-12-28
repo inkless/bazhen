@@ -2,7 +2,7 @@
 import type { PresetDefinition } from "@bazhen/protocol/web";
 import { act, createElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ProjectsProvider, useProjects } from "../../shell/project.tsx";
+import { EVERY, ProjectsProvider, useProjects } from "../../shell/project.tsx";
 import { type Listed, rowsBody } from "../../shell/projects.fixture.ts";
 import { RailLists } from "../../shell/RailLists.tsx";
 import { LEAD, presetDefinition, presetsAnswer } from "../../subjects/presets.fixture.ts";
@@ -40,6 +40,12 @@ const AddWillow = () => {
   return createElement("button", { onClick: () => add(willow) }, "Add willow");
 };
 
+/** A button that shows all projects. */
+const PickAll = () => {
+  const { pick } = useProjects();
+  return createElement("button", { onClick: () => pick(EVERY) }, "Pick all");
+};
+
 const MADE: readonly Listed[] = [
   [1, "lark"],
   [2, "fern"],
@@ -51,7 +57,14 @@ function rail(answer?: (path: string) => unknown, presets?: readonly PresetDefin
   const page = mount(answer, presets);
   const lists = createElement(RailLists, { ways: WAYS }, createElement(RailFleet, { now: NOW }));
   page.render(
-    createElement(ProjectsProvider, null, lists, createElement(PickFern), createElement(AddWillow)),
+    createElement(
+      ProjectsProvider,
+      null,
+      lists,
+      createElement(PickFern),
+      createElement(PickAll),
+      createElement(AddWillow),
+    ),
   );
   /** The subscriptions opened of `view`, each with its args. */
   const opens = (view: string) =>
@@ -104,6 +117,41 @@ describe("RailFleet", () => {
       ["@lark-1", "@lark-2"],
       "fern1 agent",
       ["@fern-3"],
+    ]);
+  });
+
+  it("lists all projects' agents under their names in the person's order, without those that have none", async () => {
+    const { fake, sub, press, titles, element, list } = rail();
+    list([3, "willow"], [2, "fern"], [1, "lark"]);
+    const fern = wireAgent(3, { name: "fern-3", project: "fern" });
+    const none = wireAgent(4, { name: "wren", project: "birch" });
+    act(() => fake.view(sub("agents"), fleetBody([wireAgent(1), none, fern, wireAgent(2)])));
+    await press("Pick all");
+    const heads = [...element.querySelectorAll(".fleet-group-head")].map((e) => e.textContent);
+    expect([element.querySelector("h2")?.textContent, heads, titles()]).toEqual([
+      "All projects",
+      ["fern1", "lark2", "No project1"],
+      ["@fern-3", "@lark-1", "@lark-2", "@wren"],
+    ]);
+  });
+
+  it("holds the order of all projects' agents at once while they are looked at", async () => {
+    const { fake, sub, press, titles, buttons, point } = rail();
+    const [one, two] = [wireAgent(1), wireAgent(2)];
+    const three = wireAgent(3, { name: "fern-3", project: "fern" });
+    const four = wireAgent(4, { name: "fern-4", project: "fern" });
+    const show = (...agents: (typeof one)[]) =>
+      act(() => fake.view(sub("agents"), fleetBody(agents)));
+    show(one, two, three, four);
+    await press("Pick all");
+    point();
+    show(two, one, four, three);
+    const seen = [titles(), buttons()];
+    await press("2 updates");
+    expect([...seen, titles()]).toEqual([
+      ["@lark-1", "@lark-2", "@fern-3", "@fern-4"],
+      ["2 updates held while you look · Re-sort"],
+      ["@lark-2", "@lark-1", "@fern-4", "@fern-3"],
     ]);
   });
 

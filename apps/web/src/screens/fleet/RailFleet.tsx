@@ -1,32 +1,37 @@
 import { ErrorState } from "@bazhen/web-ui/ErrorState.tsx";
 import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
-import { useProjects } from "../../shell/project.tsx";
+import { EVERY, projectOf, useProjects } from "../../shell/project.tsx";
 import { useRevealedLines } from "../../shell/reveal.ts";
 import { navigate, useRoute } from "../../shell/router.tsx";
 import { type AgentListRow, useFleet } from "../../subjects/fleet.ts";
 import { usePresetBook } from "../../subjects/presets.ts";
 import { useRenameAgent } from "../agent/rename-request.ts";
+import { useCallback } from "react";
 import { useClock } from "../live.ts";
-import { FleetList } from "./FleetList.tsx";
-import { paceOf } from "./line.ts";
+import { type FleetGroup, FleetList } from "./FleetList.tsx";
+import { type FleetRow, paceOf } from "./line.ts";
 
 const NONE: readonly AgentListRow[] = [];
 
 const openAgent = (id: string) => navigate({ name: "agent", id });
 
-/** The current project's agents in the rail, live. `now` pins the clock their ages are counted to. */
+/** The agents of the project the rail shows, or of all, live. `now` pins the clock their ages are counted to. */
 export function RailFleet({ now }: { now?: number }) {
   const live = useFleet();
   const fleet = live.status === "loading" ? undefined : live.data;
   const why = live.status === "error" ? `Couldn't read the fleet: ${live.error.message}` : null;
-  const { current: project, isOrdered } = useProjects();
-  const agents = project?.agents ?? NONE;
+  const { projects, shown, isOrdered } = useProjects();
+  const agents = shown?.agents ?? NONE;
+  const groupOf = useCallback(
+    (agent: FleetRow): FleetGroup | undefined => projectOf(projects, agent.project),
+    [projects],
+  );
   const presets = usePresetBook();
   const route = useRoute();
   const rename = useRenameAgent();
   const clock = useClock(paceOf(agents), now);
   const box = useRevealedLines();
-  if (fleet === undefined || !isOrdered || project === undefined) {
+  if (fleet === undefined || !isOrdered || shown === undefined) {
     return (
       <div className="rail-agents" {...box}>
         {why === null ? <Skeleton label="Loading the agents" /> : <ErrorState message={why} />}
@@ -36,10 +41,11 @@ export function RailFleet({ now }: { now?: number }) {
   return (
     <div className="rail-agents" {...box}>
       {why !== null && <ErrorState message={why} />}
-      {/* Drawn afresh for another project, so nothing held or being renamed of the last one stays. */}
+      {/* Drawn afresh for another pick, so nothing held or being renamed of the last one stays. */}
       <FleetList
-        key={project.id}
-        project={project.name}
+        key={shown.id}
+        project={shown.name}
+        groupOf={shown.id === EVERY.id ? groupOf : undefined}
         agents={agents}
         read={fleet.agents.length}
         liveCount={fleet.liveCount}
