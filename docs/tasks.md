@@ -42,6 +42,14 @@ The letters come from the project's name until you choose others with
 `bazhen projects prefix larkspur LK`. A task in no project starts with `T`. Ids are read in capitals or
 not.
 
+## Where its agent starts
+
+In the folder `--dir` names. Without it:
+
+- in the folder the command runs in, if that is in the project's folder or in a git worktree of its
+  repository, or if the task is in no project. When an agent starts another, its own folder counts
+- otherwise in the project's folder. The command then says so
+
 ## A worktree for each task
 
 An agent started on a task in a git repository gets a git worktree of its own, so agents stay out of each

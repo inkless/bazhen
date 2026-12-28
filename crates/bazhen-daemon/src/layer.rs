@@ -1602,6 +1602,22 @@ impl RouteCore {
             .map_err(|err| LaunchError::Refused(Refused(err)))
     }
 
+    /// Whether `at` belongs to the project in `folder`: it is in that folder, or in a git worktree of
+    /// a repository that is, or that the folder is in. One no agent could start in belongs to none.
+    ///
+    /// # Errors
+    ///
+    /// [`Unavailable`] on a daemon that runs no agents.
+    pub async fn belongs(&self, at: &str, folder: &str) -> Result<bool, Unavailable> {
+        let agents = Arc::clone(self.handle.agents.get().ok_or(Unavailable)?);
+        match self.folder(at.to_owned()).await {
+            Ok(at) => Ok(agents.worktrees().belongs(&at, folder).await),
+            Err(LaunchError::Refused(_)) => Ok(false),
+            Err(LaunchError::Unavailable) => Err(Unavailable),
+            Err(LaunchError::Also(never)) => match never {},
+        }
+    }
+
     /// Runs `job` on a read-only connection of its own, off the async threads.
     ///
     /// # Errors

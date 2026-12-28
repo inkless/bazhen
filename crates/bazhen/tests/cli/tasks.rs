@@ -264,14 +264,14 @@ fn create_reads_a_brief_file_and_starts_an_agent_under_a_parent_saying_its_name(
             "title": "t",
             "brief": "the plan\n",
             "parentTaskId": TASK2,
-            "launch": { "harness": "codex", "preset": "reviewer", "cwd": s.dir },
+            "launch": { "harness": "codex", "preset": "reviewer", "startedFrom": s.dir },
         })
     );
     Ok(())
 }
 
-/// A person's new agent starts where they run the command, an agent's where the daemon knows that
-/// agent to be; `--dir` is from where the command runs for both.
+/// A person's start says where they run the command, an agent's nothing, as the daemon knows where
+/// that agent is; `--dir` is from where the command runs for both.
 #[test]
 fn start_asks_for_no_preset_unless_told_in_the_directory_of_whoever_asks() -> Res<()> {
     let s = Scene::new()?;
@@ -308,7 +308,7 @@ fn start_asks_for_no_preset_unless_told_in_the_directory_of_whoever_asks() -> Re
     assert_eq!(
         bodies,
         [
-            json!({ "idempotencyKey": KEY, "harness": "codex", "cwd": s.dir }),
+            json!({ "idempotencyKey": KEY, "harness": "codex", "startedFrom": s.dir }),
             json!({ "idempotencyKey": KEY, "harness": "codex" }),
             json!({ "idempotencyKey": KEY, "harness": "codex", "preset": "reviewer", "cwd": s.dir.join("work") }),
             json!({ "idempotencyKey": KEY, "harness": "codex", "cwd": "~/proj", "launcher": "gateway" }),
@@ -1633,9 +1633,9 @@ fn start_sends_what_it_is_told_of_worktrees_and_prints_where_the_agent_works() -
     assert_eq!(
         sent,
         [
-            json!({ "cwd": s.dir, "worktree": true }),
-            json!({ "cwd": s.dir, "worktree": false }),
-            json!({ "cwd": s.dir, "worktreeFrom": "LK-213" }),
+            json!({ "startedFrom": s.dir, "worktree": true }),
+            json!({ "startedFrom": s.dir, "worktree": false }),
+            json!({ "startedFrom": s.dir, "worktreeFrom": "LK-213" }),
             json!({ "worktreeOf": TASK2 }),
         ]
     );

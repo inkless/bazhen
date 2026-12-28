@@ -114,10 +114,16 @@ impl Fixture {
         self.launched(key, "worker", "/", Some(project))
     }
 
-    /// An agent the human launched, running, the project it names there.
+    /// An agent the human launched, running, the project it names there, with the folder it is in.
     fn launched(&self, key: &str, preset: &str, cwd: &str, project: Option<NameOrNone>) -> AgentId {
         if let Some(NameOrNone::Name(name)) = &project {
-            with_project(self, name, &format!("/nowhere/{name}"));
+            let repo = start::root_of(self, &self.to);
+            let folder = if cwd == "~/repo" {
+                repo.to_str().unwrap()
+            } else {
+                cwd
+            };
+            with_project(self, name, folder);
         }
         let launch = Launch {
             idempotency_key: key.to_owned(),

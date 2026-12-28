@@ -800,6 +800,8 @@ struct Starting {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     cwd: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    started_from: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     launcher: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     launcher_digest: Option<String>,

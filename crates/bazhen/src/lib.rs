@@ -173,15 +173,16 @@ branch LK-214 from the repository's main branch, and what start prints says so. 
 agent goes on in it. bazhen projects worktrees turns that off for a project; --worktree and
 --no-worktree say it for one start. --in starts the agent in the worktree of another task, as to
 review it; --from starts a new worktree from what another task's has committed. --dir names the
-directory, else it is where the command runs; an agent's starts in that agent's own unless --dir
-names another. <launcher> is a name config.toml gives a command of yours that starts a harness, and
-the agent starts through it; --launcher <launcher> says the same, alone or with its harness after
---launch. --model and --effort choose what the harness runs on, as agents launch says, for every
-start of the agent. Both wait for the harness to start, as agents launch, and exit 5 if the launch is
-under way still. done finishes the task, for every agent on it, whoever gives it. The agent on the
-task it is part of is told, else the one that made it; the human isn't. Its open parts stay open, and
-so do a cancelled task's, unless --cascade cancels them. note says in a line how the task stands,
-which people see beside its agent.
+directory. Without it that is where the command runs, or for an agent's start that agent's own, if
+the task is in no project or that is in the project's folder or in a worktree of its repository; else
+it is the project's folder, and what start prints says so. <launcher> is a name config.toml gives a
+command of yours that starts a harness, and the agent starts through it; --launcher <launcher> says
+the same, alone or with its harness after --launch. --model and --effort choose what the harness runs
+on, as agents launch says, for every start of the agent. Both wait for the harness to start, as
+agents launch, and exit 5 if the launch is under way still. done finishes the task, for every agent
+on it, whoever gives it. The agent on the task it is part of is told, else the one that made it; the
+human isn't. Its open parts stay open, and so do a cancelled task's, unless --cascade cancels them.
+note says in a line how the task stands, which people see beside its agent.
 reopen opens a done or cancelled task again, with the note as what to change, and gives it back to
 its agent if that one is still there and on no other task, else leaves nobody on it. set says what
 the task waits for, in place of what was said before, and with --later puts it off until --now or

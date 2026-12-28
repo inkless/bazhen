@@ -218,6 +218,12 @@ pub(crate) fn labelled(
     }
 }
 
+/// The folder of `project`, none where there is no such project or it has none.
+pub(crate) fn folder_of(gated: &Gated<'_>, project: &str) -> rusqlite::Result<Option<String>> {
+    let found = find(gated, project)?.map(|found| found.folder);
+    Ok(found.filter(|folder| !folder.is_empty()))
+}
+
 /// Whether an agent started on a task in `project` gets a git worktree: as the project says, or
 /// yes in none.
 pub(crate) fn gives_worktrees(gated: &Gated<'_>, project: &str) -> rusqlite::Result<bool> {

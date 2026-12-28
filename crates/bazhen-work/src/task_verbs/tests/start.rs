@@ -741,10 +741,11 @@ fn refuses_a_launch_of_a_harness_not_run_here_launching_and_making_nothing() {
     );
 }
 
-/// Records `agent` as launched in `project`, one there is, none for the empty string.
+/// Records `agent` as launched in `project`, one there is, whose folder is the agent's own, none for
+/// the empty string.
 pub(super) fn put_in(f: &Fixture, agent: &AgentId, project: &'static str) {
     if !project.is_empty() {
-        with_project(f, project, &format!("/nowhere/{project}"));
+        with_project(f, project, root_of(f, agent).to_str().unwrap());
     }
     let id = agent.as_str().to_owned();
     sql(f, move |db| {
@@ -1017,7 +1018,11 @@ fn refuses_a_start_in_no_role_or_with_nowhere_to_work() {
                 400,
                 "the preset coordinator is now lead: name lead instead".to_owned()
             ),
-            (400, "say where the agent works, in launch.cwd".to_owned()),
+            (
+                400,
+                "say where the agent works, in launch.cwd, or where you are, in launch.startedFrom"
+                    .to_owned()
+            ),
             400,
             (400, "launcherDigest is 64 lowercase hex digits".to_owned()),
             before

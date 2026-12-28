@@ -30,6 +30,10 @@
     "preset": {
       "type": "string"
     },
+    "startedFrom": {
+      "minLength": 1,
+      "type": "string"
+    },
     "worktree": {
       "type": "boolean"
     },

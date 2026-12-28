@@ -556,8 +556,7 @@ pub struct Launch {
     )]
     #[cfg_attr(feature = "schema", schemars(with = "Preset"))]
     pub preset: Option<Preset>,
-    /// Where the agent starts; without it, one an agent starts runs in that agent's own directory.
-    /// A person's start names it.
+    /// Where the agent starts, whatever its task's project; without it, as `startedFrom` says.
     #[serde(
         default,
         deserialize_with = "crate::nullable::optional",
@@ -565,6 +564,17 @@ pub struct Launch {
     )]
     #[cfg_attr(feature = "schema", schemars(with = "String", length(min = 1)))]
     pub cwd: Option<String>,
+    /// Where whoever starts it is, in place of `cwd`: the agent starts there if its task is in no
+    /// project, or that folder is in the project's or in a worktree of its repository, and else in the
+    /// project's folder. Without it, an agent's start is from that agent's own directory; a person's
+    /// names it or `cwd`.
+    #[serde(
+        default,
+        deserialize_with = "crate::nullable::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "String", length(min = 1)))]
+    pub started_from: Option<String>,
     /// The launcher to start it through, as a launch's `launcher`.
     #[serde(
         default,
