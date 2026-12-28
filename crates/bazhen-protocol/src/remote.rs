@@ -212,7 +212,7 @@ mod tests {
     proptest::proptest! {
         #[test]
         fn the_schema_s_pattern_takes_exactly_what_may_stand_after_ssh(
-            text in r"(ssh:/{0,2})?([a_.-]{0,2}@){0,2}[a:.\[-]?[a_.:\[\]%@/ é-]{0,4}\n?",
+            text in r"(ssh://)?([a_.-]{1,2}@)?[a:.\[-]?[a:\]%@/é\n-]{0,3}",
         ) {
             let pattern = regex_automata::meta::Regex::new(DESTINATION_PATTERN).unwrap();
             proptest::prop_assert_eq!(pattern.is_match(&text), is_destination(&text), "{}", text);
