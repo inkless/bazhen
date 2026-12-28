@@ -65,7 +65,7 @@ pub use crate::devices::whole;
 use crate::keep::{Rule, copied_from};
 use crate::listing;
 use crate::listing::By;
-pub use crate::listing::{Everything, Most, Reach};
+pub use crate::listing::{Everything, Level, LevelKind, LevelRow, Most, Reach};
 pub use crate::mail::{CLOSED_CALLER, GONE, MAIL_LIMIT, length};
 use crate::mail::{Queued, Sending};
 use crate::programs::{ProgramError, Programs};
@@ -707,6 +707,26 @@ impl Folders {
     pub fn file_at(&self, at: &Path, path: &Path) -> std::io::Result<Option<FolderFile>> {
         let now = self.served()?;
         Ok(now.and_then(|now| listing::one(&now.root, at, path, now.by())))
+    }
+
+    /// What is directly in the folder at `at`, a path below the one served, a part at a time: folders
+    /// first, each kind in the order of what `key` makes of each name, after the row `after` names, a
+    /// folder's name with a slash at its end. None where no such folder is there, or only through a
+    /// link, or no list shows what is in it. It reads the disk, so never call it on the async threads.
+    ///
+    /// # Errors
+    ///
+    /// The disk's own error.
+    pub fn level_at<K: Ord>(
+        &self,
+        at: &Path,
+        after: Option<&str>,
+        key: impl Fn(&str) -> K,
+    ) -> std::io::Result<Option<Level>> {
+        let Some(now) = self.served()? else {
+            return Ok(None);
+        };
+        listing::level(&now.root, at, after, key, now.by())
     }
 
     /// Every folder below the one served that holds a file, as [`Folders::files_at`] lists each:

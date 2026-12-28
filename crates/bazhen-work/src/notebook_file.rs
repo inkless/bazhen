@@ -85,7 +85,7 @@ fn project_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
 }
 
 #[cfg(feature = "schema")]
-fn task_schema(generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
+pub(crate) fn task_schema(generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
     schemars::json_schema!({
         "anyOf": [generator.subschema_for::<FolderTask>(), { "type": "null" }],
     })
@@ -138,6 +138,20 @@ pub(crate) fn projects(gated: &Gated<'_>) -> rusqlite::Result<Projects> {
         .collect())
 }
 
+/// The task that `dir`, a path below the notebook, is the folder of, if it is one's.
+pub(crate) fn task_at(gated: &Gated<'_>, dir: &Path) -> Result<Option<FolderTask>, TaskReadError> {
+    let named = match in_task(dir) {
+        Some((task, within)) if within.as_os_str().is_empty() => task_named(gated, &task)?,
+        _ => None,
+    };
+    let task = named.map(|task| TaskReads(gated).task(&task)).transpose()?;
+    Ok(task.flatten().map(|task| FolderTask {
+        id: task.id,
+        short_id: task.short_id,
+        title: task.title,
+    }))
+}
+
 /// The folder at `dir`, a path below the notebook, holding `files`.
 pub(crate) fn shown(
     gated: &Gated<'_>,
@@ -146,23 +160,12 @@ pub(crate) fn shown(
     files: FolderFiles,
 ) -> Result<NotebookFolder, TaskReadError> {
     let (project, below) = below_project(dir);
-    let task = match in_task(dir) {
-        Some((task, within)) if within.as_os_str().is_empty() => task_named(gated, &task)?,
-        _ => None,
-    };
-    let task = task
-        .map(|task| TaskReads(gated).task(&task))
-        .transpose()?
-        .flatten();
+    let task = task_at(gated, dir)?;
     Ok(NotebookFolder {
         path: dir.to_string_lossy().into_owned(),
         project: project.map(|folder| projects.get(&folder).cloned().unwrap_or(folder)),
         below: below.to_string_lossy().into_owned(),
-        task: task.map(|task| FolderTask {
-            id: task.id,
-            short_id: task.short_id,
-            title: task.title,
-        }),
+        task,
         files: files.files,
         more: files.more,
     })
