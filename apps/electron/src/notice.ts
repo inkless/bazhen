@@ -1,7 +1,7 @@
 import { asking, escaped, isOwn, ownPage } from "./own-page.ts";
 
 /** Why Bazhen's page isn't shown. */
-export type Says = "absent" | "older" | "stopped" | "stopping";
+export type Says = "absent" | "older" | "newer" | "stopped" | "stopping";
 
 interface Notice {
   readonly says: string;
@@ -19,10 +19,14 @@ ${commands("bazhen start")}
 <p>This window opens it once it runs.</p>`,
   },
   older: {
-    says: "Bazhen on this computer is too old for this window.",
+    says: "Bazhen on this computer is older than this app.",
     how: `<p>Update it, then restart it with</p>
 ${commands("bazhen stop", "bazhen start")}
 <p>This window opens it once it runs.</p>`,
+  },
+  newer: {
+    says: "This app is older than Bazhen on this computer.",
+    how: "<p>Update the app.</p>",
   },
   stopped: {
     says: "Bazhen's page stopped working.",

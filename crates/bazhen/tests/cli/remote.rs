@@ -200,6 +200,50 @@ fn remote_app_refuses_to_go_on_with_another_daemon_or_one_at_another_port() -> R
     Ok(())
 }
 
+/// What a daemon of version `v` answers.
+fn of_version(v: u32) -> Value {
+    json!({
+        "status": "ok", "appVersion": "0.1.0", "protocolId": "p", "v": v, "runtimes": [],
+        "page": "http://127.0.0.1:7900", "daemonId": DAEMON, "computerName": "Mac",
+    })
+}
+
+#[test]
+fn remote_app_calls_for_another_connection_once_the_daemon_is_back_in_another_version() -> Res<()> {
+    // It gives a pass to whoever asks, so only its version ends the command.
+    let s = scene(vec![gives(&[1], |_| Ok(()))])?;
+    s.daemon.answer_each::<daemon::HealthResponse>(
+        "GET /v1/health",
+        vec![of_version(1), of_version(2)],
+    )?;
+    let mut run = app(&s)?;
+    run.feed(&line(ID))?;
+    run.printed_lines(2)?;
+    let ran = run.ended()?;
+    assert!(!ran.stdout.contains("\"pass\""), "{ran:?}");
+    assert_eq!(refusal(&ran)?, (1, "changed".to_owned()));
+    Ok(())
+}
+
+#[test]
+fn remote_app_greets_for_a_daemon_one_version_newer_and_refuses_for_one_two_newer() -> Res<()> {
+    let ran = |v: u32| -> Res<Ran> {
+        let s = Scene::new()?;
+        s.daemon
+            .answer::<daemon::HealthResponse>("GET /v1/health", of_version(v))?;
+        s.bazhen(&["remote", "app"])
+    };
+    assert_eq!(ran(2)?.stdout, GREETING);
+    let refused = ran(3)?;
+    assert_eq!(refusal(&refused)?, (1, "failed".to_owned()));
+    assert!(
+        refused
+            .stdout
+            .contains("is older than the Bazhen that runs there")
+    );
+    Ok(())
+}
+
 #[test]
 fn remote_app_says_the_device_was_removed_once_the_daemon_closes_it_out() -> Res<()> {
     let s = scene(vec![gives(&[1], |stream| stream.ends_with(1008))])?;
@@ -227,7 +271,7 @@ fn remote_app_says_why_an_agent_gets_no_pass_in_the_daemons_words() -> Res<()> {
 
 #[test]
 fn remote_app_refuses_a_line_of_another_version_or_app_and_one_it_cant_read() -> Res<()> {
-    let newer = "{\"v\":2,\"who\":\"me\"}\n".to_owned();
+    let newer = "{\"v\":3,\"who\":\"me\"}\n".to_owned();
     let other = line(ID) + &line("fedcba9876543210fedcba9876543210");
     // With no end of line, and more than one may hold.
     let endless = "x".repeat(5000);

@@ -2,6 +2,7 @@
 // which tests/computers/other.sh made. Run by `make test-real ARGS=computers`.
 
 import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
 import {
   type Dirent,
   chmodSync,
@@ -20,6 +21,7 @@ import { openDoor } from "../../apps/electron/src/remote/door.ts";
 import { type State, greetingOf, lineTo } from "../../apps/electron/src/remote/line.ts";
 import { COMMAND } from "../../apps/electron/src/remote/ssh.ts";
 import { openWorld } from "../../apps/electron/src/remote/world.ts";
+import { VERSION } from "../../apps/electron/src/version.ts";
 
 const DISPOSABLE = "/etc/bazhen-disposable-host";
 const given = process.env["BZ_OTHER_SSH_CONFIG"];
@@ -283,6 +285,53 @@ describe("the line to a real Bazhen", () => {
     const world = openWorld(undefined);
     ends.push(world.close);
     expect(await greetingOf("quiet", world)).toEqual({ why: expect.stringContaining(why) });
+  });
+
+  it("says that ssh finds an old bazhen there, where the one that runs is two versions newer", async () => {
+    there("bazhen stop");
+    // Stands in for the newer one, on the daemon's socket, until its input ends.
+    const script = `
+      const { mkdirSync, rmSync } = require("node:fs");
+      const run = "/tmp/bazhen-" + process.getuid();
+      const health = ${JSON.stringify({
+        status: "ok",
+        appVersion: "9.0.0",
+        protocolId: "p",
+        v: VERSION + 2,
+        runtimes: [],
+        page: "http://127.0.0.1:7911",
+        daemonId: "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      })};
+      mkdirSync(run, { recursive: true, mode: 0o700 });
+      rmSync(run + "/bazhen.sock", { force: true });
+      require("node:http")
+        .createServer((_asked, answer) => answer.end(JSON.stringify(health)))
+        .listen(run + "/bazhen.sock", () => console.log("it answers"));
+      process.stdin.resume().on("end", () => {
+        rmSync(run + "/bazhen.sock", { force: true });
+        process.exit();
+      });`;
+    const newer = spawn("ssh", ["-F", given, "other", `node -e '${script}'`], {
+      stdio: ["pipe", "pipe", "inherit"],
+    });
+    const ended = once(newer, "exit");
+    try {
+      let said = "";
+      newer.stdout.on("data", (bytes: Buffer) => {
+        said += bytes.toString();
+      });
+      await vi.waitFor(() => expect(said).toContain("it answers"), SOON);
+      configured(SSH_CONFIG);
+      const world = openWorld(undefined);
+      ends.push(world.close);
+      expect(await greetingOf("other", world)).toEqual({
+        why: `The bazhen that ssh finds on ${hostname()} is older than the Bazhen that runs there. Update it, or have ssh find the newer one.`,
+      });
+    } finally {
+      newer.stdin.end();
+      await ended;
+      there("bazhen start");
+    }
   });
 
   it("says that its key may open no connection there, and leads nowhere", async () => {

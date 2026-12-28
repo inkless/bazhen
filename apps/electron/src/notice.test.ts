@@ -22,6 +22,17 @@ describe("noticePage", () => {
   });
 });
 
+describe("the notices of two versions apart", () => {
+  it("say which is older, in the words for another computer, and to update that", () => {
+    expect(htmlOf(noticePage("older"))).toContain(
+      "<h1>Bazhen on this computer is older than this app.</h1>\n<p>Update it, then restart it",
+    );
+    expect(htmlOf(noticePage("newer"))).toContain(
+      "<h1>This app is older than Bazhen on this computer.</h1>\n<p>Update the app.</p>",
+    );
+  });
+});
+
 describe("isNotice", () => {
   it("knows a notice from Bazhen's page and from any other", () => {
     expect([

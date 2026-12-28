@@ -269,10 +269,22 @@ computer slept. The newest counts. A pass is plain text on the command's output,
 the same user on that computer can read it. The command ends as its input does. A refusal is its
 last line, with a message to show as it is, and the command then exits with a code other than 0.
 
-`v` is the version of the line it stands in. A side ignores fields and kinds of line it doesn't
-know; `v` grows only when an older side would misread a line. The command refuses a `v` it doesn't
-know with the code `version`. The start of the line, `v`, and a refusal's `code` and `message` stay
-as they are in every version.
+`v` is a version of what the app needs of a Bazhen, not of either program. Each side speaks its own
+and the one before, so the app and Bazhen may be one apart, whichever is older. The greeting says the
+one Bazhen speaks, and both then write the lower of the two. Further apart, the older one is to be
+updated: the app says so, or the command does, with the code `version`. The daemon's health answer
+has the same `v`, for the app on the same computer, by the same rule. A daemon whose answer has none
+counts as version 1.
+
+The command and the daemon behind it may be of two builds, where Bazhen was updated and not started
+again. The greeting then says the lower of theirs, and an app is let in only with a version that both
+speak. Where they are two apart themselves, the command says to start the daemon again, or that
+`ssh` finds an old `bazhen`. If the daemon comes back in another version, the command ends with the
+code `changed`, and the app connects again.
+
+A side ignores fields and kinds of line it doesn't know, and `v` grows only when an older side would
+misread a line. The start of the line, `v`, and a refusal's `code` and `message` stay as they are in
+every version, and a greeting can always be read by the version before.
 
 </details>
 

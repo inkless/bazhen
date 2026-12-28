@@ -1,5 +1,6 @@
 import type { Call, Ended, Forward, Hears } from "./ssh.ts";
 import { type Greeting, MESSAGE_MAX, type Said, asks, reader, shownLine } from "./lines.ts";
+import { VERSION } from "../version.ts";
 
 /** How long the other side has to say who it is and give a pass, a slow login included. */
 export const ANSWER_MS = 30_000;
@@ -117,6 +118,8 @@ interface Try {
   readonly socket: string;
   readonly call: Call;
   readonly port: number;
+  /** The version its greeting settled on; null until then. */
+  speaks: number | null;
   pass: string | null;
   /** Whether it was asked if anything answers by its socket. */
   isTried: boolean;
@@ -128,9 +131,15 @@ interface Try {
  * The line to one other computer: it calls, says who this app is, keeps the newest pass, and calls
  * again when the line is lost. A new call is made beside one that may be dead, and takes its place
  * once it is up. While one that was hung up still runs, none is made but the one the person asks for,
- * so there are never more than two.
+ * so there are never more than two. `own` is the version this app speaks.
  */
-export function lineTo(computer: Computer, appName: () => string, world: World, tells: Tells) {
+export function lineTo(
+  computer: Computer,
+  appName: () => string,
+  world: World,
+  tells: Tells,
+  own = VERSION,
+) {
   let { port, name } = computer;
   /** The call that is up. */
   let up: Try | null = null;
@@ -180,8 +189,9 @@ export function lineTo(computer: Computer, appName: () => string, world: World, 
     if (one.upAt !== null && world.now() - one.upAt >= STOOD_MS) afresh();
   };
   const ask = (one: Try) => {
+    if (one.speaks === null) return;
     askedAt = world.now();
-    one.call.say(asks(computer.appId, appName()));
+    one.call.say(asks(one.speaks, computer.appId, appName()));
   };
 
   /** The line is lost, or the call for it failed: it is made again after a pause. */
@@ -211,6 +221,7 @@ export function lineTo(computer: Computer, appName: () => string, world: World, 
       return;
     }
     tells.greeted(greeting);
+    one.speaks = greeting.speaks;
     if (greeting.port === one.port) {
       ask(one);
       return;
@@ -287,7 +298,7 @@ export function lineTo(computer: Computer, appName: () => string, world: World, 
       return;
     }
     const socket = world.socket();
-    const take = reader(() => world.now());
+    const take = reader(() => world.now(), own);
     const call = world.call(
       computer.destination,
       { socket, port },
@@ -299,7 +310,15 @@ export function lineTo(computer: Computer, appName: () => string, world: World, 
         ended: (how) => ended(one, how),
       },
     );
-    const one: Try = { socket, call, port, pass: null, isTried: false, upAt: null };
+    const one: Try = {
+      socket,
+      call,
+      port,
+      speaks: null,
+      pass: null,
+      isTried: false,
+      upAt: null,
+    };
     next = one;
     stopPatience = world.after(ANSWER_MS, () => away(TOO_LONG, true));
   }

@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { type Desktop, type StandIn, expect, standIn, test } from "./desktop.ts";
+import { type Desktop, type StandIn, VERSION, expect, standIn, test } from "./desktop.ts";
 
 const servers: StandIn[] = [];
 const serve = async (options?: Parameters<typeof standIn>[0]) => {
@@ -544,8 +544,26 @@ test("takes the page away once Bazhen stays gone", async ({ desktop }) => {
 test("says when Bazhen is too old to tell where its page is", async ({ desktop }) => {
   const { page } = await desktop.launch("older");
   await expect(
-    page.getByRole("heading", { name: "Bazhen on this computer is too old for this window." }),
+    page.getByRole("heading", { name: "Bazhen on this computer is older than this app." }),
   ).toBeVisible();
+});
+
+test("opens a Bazhen one version newer, and says that the app is older once one two newer runs", async ({
+  desktop,
+}) => {
+  const { origin } = await serve();
+  const standing = { name: "Stand-in" };
+  await desktop.daemon(origin, VERSION + 1);
+  const { page } = await desktop.launch();
+  await expect(page.getByRole("heading", standing)).toBeVisible();
+  await desktop.stopDaemon();
+  await desktop.daemon(origin, VERSION + 2);
+  const older = { name: "This app is older than Bazhen on this computer." };
+  await expect(page.getByRole("heading", older)).toBeVisible();
+  await expect(page.getByText("Update the app.", { exact: true })).toBeVisible();
+  await desktop.stopDaemon();
+  await desktop.daemon(origin, VERSION);
+  await expect(page.getByRole("heading", standing)).toBeVisible();
 });
 
 test("opens a page again that stopped, and lets the notice stand when it stops again", async ({

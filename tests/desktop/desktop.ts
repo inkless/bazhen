@@ -24,6 +24,8 @@ import {
   test as playwrightTest,
 } from "@playwright/test";
 
+/** The version the app speaks, as `apps/electron/src/version.ts` has it. */
+export const VERSION = 1;
 const APP = fileURLToPath(new URL("../../apps/electron", import.meta.url));
 const PROGRAM = join(APP, "node_modules/electron/dist/electron");
 const STAND_IN_SSH = fileURLToPath(new URL("ssh.mjs", import.meta.url));
@@ -180,6 +182,8 @@ export interface Elsewhere {
   readonly name?: string;
   /** Where its Bazhen serves its page. */
   readonly port: number;
+  /** The version it speaks; 1 where it isn't given. */
+  readonly v?: number;
   readonly pass: string;
   readonly refused?: { readonly code: string; readonly message: string };
   /** Nothing answers there. */
@@ -192,8 +196,11 @@ export interface Elsewhere {
 export interface Launcher {
   /** Starts the app, or the one installed at `program`, beside a daemon whose page is at `page`, or none. */
   launch(page?: string, program?: string): Promise<Desktop>;
-  /** Has a daemon run whose page is at `page`, in place of one before it; "older" names no page. */
-  daemon(page: string): Promise<void>;
+  /**
+   * Has a daemon of version `v` run whose page is at `page`, in place of one before it; "older"
+   * names no page, and one of no `v` says none.
+   */
+  daemon(page: string, v?: number): Promise<void>;
   /** Has the daemon's socket give this pass; before, it has no such route. */
   gives(pass: string): void;
   /** How often its socket was asked for one. */
@@ -253,10 +260,11 @@ export const test = playwrightTest.extend<DesktopOptions & { desktop: Launcher }
     let daemon: Server | null = null;
     let pass: string | null = null;
     let asks = 0;
-    const startDaemon = async (page: string) => {
+    const startDaemon = async (page: string, v?: number) => {
       health = JSON.stringify({
         status: "ok",
         protocolId: "a",
+        v,
         ...(page !== "older" && { page, daemonId: HOME_ID, computerName: "PC" }),
       });
       if (daemon !== null) return;

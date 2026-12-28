@@ -31,6 +31,8 @@ export const MESSAGE_WAIT_MAX_MESSAGES = 100;
 
 export const MESSAGE_WAIT_MAX_MS = 600000;
 
+export const REMOTE_VERSION = 1;
+
 export const STREAM_FRAME_MAX_BYTES = 1048576;
 
 export const TERMINAL_COLOURS = {"dark":{"background":"#0d1110","text":"#d7dfda"},"light":{"background":"#fcfcfa","text":"#15171a"}} as const;
