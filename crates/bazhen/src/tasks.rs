@@ -600,10 +600,11 @@ impl Verb<'_> {
     }
 
     fn escalate(&self) -> Step<Answer> {
-        if let Some(other) = self.p.given().find(|o| !TEXT_OPTIONS.contains(o)) {
+        let takes = |o: &&str| *o == "option" || TEXT_OPTIONS.contains(o);
+        if let Some(other) = self.p.given().find(|o| !takes(o)) {
             return usage(format!(
-                "inbox escalate takes no --{other}, only the question; put one that holds it in \
-                 quotes"
+                "inbox escalate takes no --{other}, only the question and --option; put a question \
+                 that holds it in quotes"
             ));
         }
         let summary = self.p.words_from(1).join(" ");
@@ -613,6 +614,12 @@ impl Verb<'_> {
             &EscalateRequest {
                 idempotency_key: key()?,
                 summary,
+                options: self
+                    .p
+                    .values("option")
+                    .into_iter()
+                    .map(str::to_owned)
+                    .collect(),
             },
             CALL,
         )?;

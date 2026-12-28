@@ -61,7 +61,7 @@ export function postHook(
 }
 
 /** The token of the agent's latest start, as its environment's file holds it. */
-function agentToken(home: string, agentId: string): string {
+export function agentToken(home: string, agentId: string): string {
   const dir = join(home, "run", "agents");
   const files = readdirSync(dir)
     .filter((name) => name.startsWith(`${agentId}.`) && name.endsWith(".token"))

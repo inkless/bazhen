@@ -31,7 +31,7 @@ pub use bazhen_protocol::agents::{HarnessId, LaunchAgentResponse, PermissionMode
 use bazhen_protocol::edge::{LAYER_KEY_PREFIX, is_key_length};
 use bazhen_protocol::folders::{FolderFile, FolderFiles};
 pub use bazhen_protocol::ids::{AgentId, AttentionId};
-pub use bazhen_protocol::mail::{AttentionAction, SendMessageResponse};
+pub use bazhen_protocol::mail::{AskedQuestion, AttentionAction, SendMessageResponse};
 pub use bazhen_protocol::names::{
     AgentName, Effort, LabelWord, LauncherName, ModelName, NameOrNone, PastSessionId,
 };
@@ -59,7 +59,7 @@ use tokio_util::task::TaskTracker;
 pub use crate::agent_routes::names_preset;
 use crate::agents::{AgentError, Agents, Given, Refusal};
 use crate::alert::failure;
-pub use crate::attention::{SUMMARY_MAX, printable};
+pub use crate::attention::{SUMMARY_MAX, printable, printable_lines};
 pub use crate::callers::Caller;
 pub use crate::devices::whole;
 use crate::keep::{Rule, copied_from};
@@ -1918,7 +1918,35 @@ impl LayerTx<'_> {
         agent: &AgentId,
         summary: &str,
     ) -> Result<AttentionId, AppendError> {
-        let summary = crate::attention::printable(summary);
+        self.raise_saying(kind, agent, &printable(summary), Vec::new())
+    }
+
+    /// Opens an item as [`Self::raise`] does, but in the lines of `asked`, a question in `agent`'s
+    /// own words, with the answers it offers in `asks`, each of them [`printable`]. Only for a kind
+    /// that is shown as a question everywhere: in any other, a line of a caller's could pass for one
+    /// of Bazhen's.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::raise`]'s.
+    pub fn raise_asked(
+        &self,
+        kind: &str,
+        agent: &AgentId,
+        asked: &str,
+        asks: Vec<AskedQuestion>,
+    ) -> Result<AttentionId, AppendError> {
+        self.raise_saying(kind, agent, &printable_lines(asked), asks)
+    }
+
+    /// Opens an item that says `summary`, which is printable.
+    fn raise_saying(
+        &self,
+        kind: &str,
+        agent: &AgentId,
+        summary: &str,
+        asks: Vec<AskedQuestion>,
+    ) -> Result<AttentionId, AppendError> {
         if summary.is_empty() {
             return Err(AppendError::Refused {
                 event: "attention.opened",
@@ -1926,7 +1954,7 @@ impl LayerTx<'_> {
             });
         }
         self.writer
-            .raise_layer_attention(self.owner, &self.actor, kind, agent, &summary)
+            .raise_layer_attention(self.owner, &self.actor, kind, agent, summary, asks)
     }
 
     /// Files `text` as a note `agent` wrote about `about`, an id of the layer's, in this
@@ -5045,6 +5073,7 @@ mod tests {
         let escalation = bazhen_protocol::mail_events::AttentionOpened {
             agent_id: agent.clone(),
             summary: "s".to_owned(),
+            asks: Vec::new(),
             kind: Some(bazhen_protocol::mail::AttentionKind::Escalation),
             task_id: None,
             message_id: None,
@@ -5143,6 +5172,33 @@ mod tests {
             (raised.unwrap(), said),
             (true, vec![serde_json::json!("Note 4 went stale")])
         );
+    }
+
+    #[test]
+    fn raises_only_what_an_agent_asks_in_its_lines() {
+        let stub = StubHarness::new(pull());
+        let (f, core) = launching(&stub);
+        let said = "Go?\n\n- yes\n- no";
+        let (_, raised) = runtime()
+            .block_on(core.launch(launch("k-1"), |tx, agent| {
+                let blank = tx
+                    .raise_asked("note.stale", agent, "\n\u{200b}\n", Vec::new())
+                    .is_err();
+                tx.raise("note.stale", agent, said)?;
+                tx.raise_asked("note.stale", agent, said, Vec::new())
+                    .map(|_| blank)
+            }))
+            .unwrap();
+        assert!(raised.unwrap());
+        let events = f.store.reader().unwrap().reads().events(0, 100).unwrap();
+        let summaries: Vec<_> = events
+            .iter()
+            .filter(|e| e.kind == "attention.opened")
+            .map(|e| {
+                serde_json::from_str::<serde_json::Value>(&e.payload).unwrap()["summary"].clone()
+            })
+            .collect();
+        assert_eq!(summaries, ["Go? - yes - no", said]);
     }
 
     /// The body of the newest note.

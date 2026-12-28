@@ -15,10 +15,12 @@ export const DISMISSED_MS = 10 * 60_000;
 export type Outcome = (typeof OUTCOMES)[number];
 const OUTCOMES = ["none", "sent", "unsure", "dismissed", "told", "untold", "unknown"] as const;
 
-/** The words a person is writing to an item's agent, and the item as it was when they began. */
+/** What a person is answering an item's agent, in words and picks, and the item as it was when they began. */
 export interface Draft {
   readonly row: NeedRow;
   readonly text: string;
+  /** The labels of the answers picked of those it offers, not sent yet. */
+  readonly picks: readonly string[];
   /** Focus is in its box. */
   readonly typing: boolean;
   readonly outcome: Outcome;
@@ -35,19 +37,21 @@ export interface Draft {
 export interface Drafts {
   readonly of: (id: string) => Draft | undefined;
   /**
-   * The items whose cards must stay though they close, as someone is typing in their box or left
-   * words in it: the same array until one joins or leaves.
+   * The items whose cards must stay though they close, as someone is typing in their box, or left
+   * words in it or an answer picked: the same array until one joins or leaves.
    */
   readonly held: () => readonly NeedRow[];
   readonly write: (row: NeedRow, text: string) => void;
+  /** The person picked `picks`, and no other, of the answers it offers. */
+  readonly pick: (row: NeedRow, picks: readonly string[]) => void;
   /** The item changed, as when its agent was renamed: its card is kept as it is now. */
   readonly follow: (row: NeedRow) => void;
   /** Focus came to the item's box. */
   readonly enter: (row: NeedRow) => void;
   /** Focus left the item's box, or the box has gone. */
   readonly leave: (id: string) => void;
-  /** `text` has been sent; words written since stay. */
-  readonly land: (row: NeedRow, text: string) => void;
+  /** `text` and `picks` have been sent; what was written or picked since stays. */
+  readonly land: (row: NeedRow, text: string, picks: readonly string[]) => void;
   /** A denial with the reason `text` landed: the words stay unless the agent was given them. */
   readonly denied: (row: NeedRow, text: string, given: boolean | undefined) => void;
   /** An answer was sent, and no word of it came back. */
@@ -87,10 +91,21 @@ export const CARRIED_KEY = "bazhen.carriedWords";
 
 const partOf = (value: unknown, name: string): unknown => Reflect.get(Object(value), name);
 
-const holds = ({ typing, text, putAway }: Draft) => typing || (text !== "" && !putAway);
+/** Whether anything was written or picked in it. */
+const isAnswered = ({ text, picks }: Draft) => text !== "" || picks.length > 0;
+
+const holds = (draft: Draft) => draft.typing || (isAnswered(draft) && !draft.putAway);
 
 /** Whether `draft` has something of the person's in it, though its box is closed or put away. */
 const isWorthKeeping = (draft: Draft) => holds({ ...draft, typing: false, putAway: false });
+
+/** The labels in `value` that `row` offers: any other could be no answer of the person's. */
+function pickedOf({ asks = [] }: NeedRow, value: unknown): readonly string[] {
+  const picks: readonly unknown[] = Array.isArray(value) ? value : [];
+  return asks.flatMap(({ options }) =>
+    options.map(({ label }) => label).filter((label) => picks.includes(label)),
+  );
+}
 
 /** The draft a page left as `value`, or null where this one can't read it. */
 function unpacked(value: unknown): Draft | null {
@@ -99,7 +114,8 @@ function unpacked(value: unknown): Draft | null {
   if (!row.success || typeof text !== "string") return null;
   const outcome = OUTCOMES.find((one) => one === partOf(value, "outcome")) ?? "none";
   const putAway = partOf(value, "putAway") === true;
-  const draft = { row: row.data, text, typing: false, outcome, putAway };
+  const picks = pickedOf(row.data, partOf(value, "picks"));
+  const draft = { row: row.data, text, picks, typing: false, outcome, putAway };
   return isWorthKeeping(draft) ? draft : null;
 }
 
@@ -137,12 +153,13 @@ export function createDrafts(
     const was = drafts.get(row.id) ?? {
       row,
       text: "",
+      picks: [],
       typing: false,
       outcome: "none",
       putAway: false,
     };
     const next = { ...was, ...part };
-    if (next.typing || next.text !== "") drafts.set(row.id, next);
+    if (next.typing || isAnswered(next)) drafts.set(row.id, next);
     else drafts.delete(row.id);
     settle();
   };
@@ -150,8 +167,14 @@ export function createDrafts(
     const was = drafts.get(id);
     if (was !== undefined) change(was.row, part);
   };
-  const landed = (row: NeedRow, text: string, outcome: Outcome) =>
-    change(row, { outcome, ...(drafts.get(row.id)?.text === text && { text: "" }) });
+  const landed = (row: NeedRow, text: string, outcome: Outcome, picks: readonly string[] = []) => {
+    const now = drafts.get(row.id);
+    change(row, {
+      outcome,
+      ...(now?.text === text && { text: "" }),
+      ...(now?.picks === picks && { picks: [] }),
+    });
+  };
   let open: { readonly ids: readonly string[]; readonly all: boolean } = { ids: [], all: true };
   const free = (id: string, dismissal: object) => {
     if (dismissals.get(id) !== dismissal) return;
@@ -190,6 +213,7 @@ export function createDrafts(
     of: (id) => drafts.get(id),
     held: () => held,
     write: (row, text) => change(row, { row, text, putAway: false }),
+    pick: (row, picks) => change(row, { row, picks, putAway: false }),
     enter: (row) => change(row, { row, typing: true, putAway: false }),
     follow(row) {
       const was = drafts.get(row.id);
@@ -198,7 +222,7 @@ export function createDrafts(
     leave(id) {
       if (drafts.get(id)?.typing === true) changeKept(id, { typing: false });
     },
-    land: (row, text) => landed(row, text, "sent"),
+    land: (row, text, picks) => landed(row, text, "sent", picks),
     denied(row, text, given) {
       if (given === true) landed(row, text, "told");
       else change(row, { outcome: given === false ? "untold" : "unknown" });

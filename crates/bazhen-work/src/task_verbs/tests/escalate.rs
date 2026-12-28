@@ -16,7 +16,11 @@ pub(super) fn escalate_as(
     key: &str,
     summary: &str,
 ) -> (u16, Value) {
-    let body = json!({ "idempotencyKey": key, "summary": summary });
+    offer_as(f, by, &json!({ "idempotencyKey": key, "summary": summary }))
+}
+
+/// Sends `body` as `caller`'s escalation.
+fn offer_as(f: &Fixture, by: Option<&AgentId>, body: &Value) -> (u16, Value) {
     let response = f.runtime.block_on(escalate(
         State(f.core.clone()),
         Extension(caller(by.cloned())),
@@ -239,8 +243,9 @@ fn refuses_a_question_longer_than_the_inbox_shows_whole_saying_where_to_put_it()
     };
     let says = |length: usize| {
         let why = format!(
-            "the question is {length} characters, over the 500 one may be: put it in a note on the \
-             task (bazhen tasks note) and ask about that"
+            "the question is {length} characters, over the 500 one may be: put the rest in a file \
+             of your task's folder, or your project's, and give the file's whole path, which is a \
+             link there"
         );
         (400, why)
     };
@@ -275,7 +280,124 @@ fn answers_a_replayed_escalation_as_it_first_did_and_refuses_its_key_for_another
 }
 
 #[test]
-fn shows_the_human_an_escalation_on_one_line_without_control_characters_and_refuses_none_left() {
+fn asks_in_a_first_line_of_at_most_120_characters_and_keeps_the_lines_below_it() {
+    let f = fixture();
+    let ask = |key: &str, summary: &str| escalate_as(&f, Some(&f.to), key, summary);
+    let title = "é".repeat(120);
+    let below = format!("{title}\n\nWhy:\n- {}\n- b", "x".repeat(300));
+    raised_id(&ask("whole", &below));
+    let long = format!("{title}?\n\nWhy");
+    let says = "the first line is 121 characters, over the 120 it may be, as it is the title: put the \
+                question alone there, and below it, after a line break, only what they need to \
+                decide. Two decisions are two questions";
+    let asked: Vec<String> = escalations(&f).into_iter().map(|e| e.3).collect();
+    assert_eq!(
+        (refused(&ask("long", &long)), asked),
+        ((400, says.to_owned()), vec![below])
+    );
+}
+
+/// What asking with `options`, under a key of their own, is refused with; empty where it isn't.
+fn refused_with(f: &Fixture, options: &[&str]) -> String {
+    let key: String = options.join("/").chars().take(100).collect();
+    let body = json!({ "idempotencyKey": key, "summary": "Ship it?", "options": options });
+    let answer = offer_as(f, Some(&f.to), &body);
+    match answer.0 {
+        200 => String::new(),
+        _ => refused(&answer).1,
+    }
+}
+
+/// What each question raised keeps to pick from, oldest first.
+fn kept_asks(f: &Fixture) -> Vec<Option<Value>> {
+    sql(f, |db| {
+        db.prepare(
+            "SELECT json_extract(payload, '$.asks') FROM events
+             WHERE type = 'attention.opened' ORDER BY id",
+        )?
+        .query_map((), |row| row.get::<_, Option<String>>(0))?
+        .map(|asks| asks.map(|asks| asks.map(|asks| serde_json::from_str(&asks).unwrap())))
+        .collect()
+    })
+}
+
+#[test]
+fn keeps_the_answers_an_agent_offers_with_what_each_means_and_the_one_it_recommends() {
+    let f = fixture();
+    let options = [
+        "Yes, at 10:30: the page\nis\u{202e}ready (Recommended)",
+        " Not yet: I ask again: on Monday ",
+        "No",
+        "See https://a.example/x",
+    ];
+    let body = json!({ "idempotencyKey": "o", "summary": "Ship it?", "options": options });
+    let first = offer_as(&f, Some(&f.to), &body);
+    raised_id(&first);
+    raised_id(&escalate_as(&f, Some(&f.to), "none", "Why?"));
+    let other = json!({ "idempotencyKey": "o", "summary": "Ship it?", "options": ["Yes", "No"] });
+    let option = |label: &str, why: Option<&str>, recommended: bool| json!({ "label": label, "why": why, "recommended": recommended });
+    assert_eq!(
+        (
+            kept_asks(&f),
+            offer_as(&f, Some(&f.to), &body) == first,
+            offer_as(&f, Some(&f.to), &other).0
+        ),
+        (
+            vec![
+                Some(json!([{
+                    "question": null,
+                    "options": [
+                        option("Yes, at 10:30", Some("the page is ready"), true),
+                        option("Not yet", Some("I ask again: on Monday"), false),
+                        option("No", None, false),
+                        option("See https://a.example/x", None, false),
+                    ],
+                    "many": false,
+                }])),
+                None,
+            ],
+            true,
+            409
+        )
+    );
+}
+
+#[test]
+fn refuses_answers_the_human_could_not_pick_from_and_asks_nothing() {
+    let f = fixture();
+    let (label, long) = ("é".repeat(81), format!("Yes: {}", "é".repeat(196)));
+    let says = [
+        refused_with(&f, &["Yes"]),
+        refused_with(&f, &["a", "b", "c", "d", "e"]),
+        refused_with(&f, &["Yes", "\u{200b}: it is nothing"]),
+        refused_with(&f, &["Yes: now", "Yes: later"]),
+        refused_with(&f, &["Yes (recommended)", "No (recommended)"]),
+        refused_with(&f, &["Yes", &label]),
+        refused_with(&f, &["No", &long]),
+    ];
+    let starts = [
+        "a question has from 2 to 4 options, or none, not 1:",
+        "a question has from 2 to 4 options, or none, not 5:",
+        "an option has no words to pick:",
+        "two options have the same answer:",
+        "more than one option ends with (recommended):",
+        "an option's answer is 81 characters, over the 80 it may be:",
+        "an option is 201 characters, over the 200 it may be:",
+    ];
+    let begun: Vec<bool> = says
+        .iter()
+        .zip(starts)
+        .map(|(said, start)| said.starts_with(start))
+        .collect();
+    assert_eq!((begun, kept_asks(&f)), (vec![true; 7], vec![]), "{says:#?}");
+    assert_eq!(
+        refused_with(&f, &[&"é".repeat(80), &format!("Yes: {}", "é".repeat(195))]),
+        ""
+    );
+}
+
+#[test]
+fn shows_the_human_an_escalation_without_control_characters_and_refuses_none_left() {
     let f = fixture();
     raised_id(&escalate_as(
         &f,
@@ -283,7 +405,12 @@ fn shows_the_human_an_escalation_on_one_line_without_control_characters_and_refu
         "e1",
         "red\u{1b}[31m alert\u{7}\u{2028}now",
     ));
-    raised_id(&escalate_as(&f, Some(&f.peer), "e2", &"x".repeat(500)));
+    raised_id(&escalate_as(
+        &f,
+        Some(&f.peer),
+        "e2",
+        &format!("Why?\n{}", "x".repeat(495)),
+    ));
     let summaries: Vec<String> = escalations(&f).into_iter().map(|e| e.3).collect();
     assert_eq!(
         (
@@ -291,7 +418,10 @@ fn shows_the_human_an_escalation_on_one_line_without_control_characters_and_refu
             refused(&escalate_as(&f, Some(&f.to), "e3", "\u{7}\u{1b}",))
         ),
         (
-            vec!["red [31m alert now".to_owned(), "x".repeat(500)],
+            vec![
+                "red [31m alert now".to_owned(),
+                format!("Why?\n{}", "x".repeat(495))
+            ],
             (
                 400,
                 "the summary has nothing printable: say what the human should know".to_owned()

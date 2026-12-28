@@ -118,6 +118,105 @@
   overflow-wrap: anywhere;
 }
 
+.need-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  font: var(--typography-body-prose);
+  letter-spacing: var(--typography-body-prose-letter-spacing);
+  overflow-wrap: anywhere;
+}
+
+.need-text p,
+.need-text li {
+  margin: 0;
+  white-space: pre-line;
+}
+
+.need-text ul,
+.need-text ol {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin: 0;
+  padding-inline-start: var(--space-20);
+}
+
+.need-text ul {
+  list-style: disc;
+}
+
+.need-text li::marker {
+  color: var(--color-text-muted);
+}
+
+.need-choices {
+  padding: var(--space-4);
+  border: var(--stroke-hairline) solid var(--color-border);
+  border-radius: var(--radius-l);
+}
+
+/* The answer beside its radio, and what it means under it. */
+.need-choice {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: var(--space-10);
+  align-items: center;
+  align-content: center;
+  box-sizing: border-box;
+  min-block-size: var(--size-hit-min);
+  padding: var(--space-8) var(--space-10);
+  border-radius: var(--radius-m);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.need-choice + .need-choice {
+  margin-block-start: var(--space-2);
+}
+
+@media (hover: hover) {
+  .need-choice:hover {
+    background: var(--color-surface-hover);
+  }
+}
+
+.need-choice:has(:checked) {
+  background: var(--selection-ground);
+}
+
+.need-choice:has(:disabled) {
+  cursor: default;
+}
+
+.need-choice input {
+  margin: 0;
+  /* The row is what is pressed, so the radio needs no height of its own. */
+  min-block-size: 0;
+  accent-color: var(--color-accent);
+}
+
+.need-choice-label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4) var(--space-8);
+  font: var(--typography-body-strong);
+  letter-spacing: var(--typography-body-strong-letter-spacing);
+}
+
+.need-choice-why {
+  grid-column: 2;
+  color: var(--color-text-muted);
+  font: var(--typography-body-sm);
+  letter-spacing: var(--typography-body-sm-letter-spacing);
+}
+
+/* One line beside the answers, growing with what is written. */
+.need[data-choices] textarea {
+  field-sizing: content;
+}
+
 .need-detail {
   margin: 0;
   padding: var(--space-10) var(--space-12);

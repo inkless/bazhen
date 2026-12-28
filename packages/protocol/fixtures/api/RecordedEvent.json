@@ -7864,6 +7864,236 @@
     }
   },
   {
+    "name": "a question opened with answers to pick from",
+    "wire": {
+      "type": "attention.opened",
+      "payload": {
+        "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "summary": "Run the migration?",
+        "kind": "escalation",
+        "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "messageId": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "toolUseId": "toolu_01",
+        "mainAgent": true,
+        "asks": [
+          {
+            "question": null,
+            "options": [
+              {
+                "label": "Yes",
+                "why": "it is ready",
+                "recommended": true
+              },
+              {
+                "label": "No",
+                "why": null,
+                "recommended": false
+              }
+            ],
+            "many": false
+          },
+          {
+            "question": "Which day?",
+            "options": [
+              {
+                "label": "Yes",
+                "why": "it is ready",
+                "recommended": true
+              },
+              {
+                "label": "No",
+                "why": null,
+                "recommended": false
+              }
+            ],
+            "many": true
+          }
+        ]
+      }
+    },
+    "parsed": {
+      "type": "attention.opened",
+      "payload": {
+        "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "asks": [
+          {
+            "many": false,
+            "options": [
+              {
+                "label": "Yes",
+                "recommended": true,
+                "why": "it is ready"
+              },
+              {
+                "label": "No",
+                "recommended": false,
+                "why": null
+              }
+            ],
+            "question": null
+          },
+          {
+            "many": true,
+            "options": [
+              {
+                "label": "Yes",
+                "recommended": true,
+                "why": "it is ready"
+              },
+              {
+                "label": "No",
+                "recommended": false,
+                "why": null
+              }
+            ],
+            "question": "Which day?"
+          }
+        ],
+        "kind": "escalation",
+        "mainAgent": true,
+        "messageId": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "summary": "Run the migration?",
+        "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "toolUseId": "toolu_01"
+      }
+    }
+  },
+  {
+    "name": "a question opened with answers to pick from, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "attention.opened",
+      "payload": {
+        "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "summary": "Run the migration?",
+        "kind": "escalation",
+        "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "messageId": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "toolUseId": "toolu_01",
+        "mainAgent": true,
+        "asks": [
+          {
+            "question": null,
+            "options": [
+              {
+                "label": "Yes",
+                "why": "it is ready",
+                "recommended": true,
+                "fieldFromANewerDaemon": {
+                  "any": [
+                    1
+                  ]
+                }
+              },
+              {
+                "label": "No",
+                "why": null,
+                "recommended": false,
+                "fieldFromANewerDaemon": {
+                  "any": [
+                    1
+                  ]
+                }
+              }
+            ],
+            "many": false,
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          },
+          {
+            "question": "Which day?",
+            "options": [
+              {
+                "label": "Yes",
+                "why": "it is ready",
+                "recommended": true,
+                "fieldFromANewerDaemon": {
+                  "any": [
+                    1
+                  ]
+                }
+              },
+              {
+                "label": "No",
+                "why": null,
+                "recommended": false,
+                "fieldFromANewerDaemon": {
+                  "any": [
+                    1
+                  ]
+                }
+              }
+            ],
+            "many": true,
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          }
+        ],
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "type": "attention.opened",
+      "payload": {
+        "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "asks": [
+          {
+            "many": false,
+            "options": [
+              {
+                "label": "Yes",
+                "recommended": true,
+                "why": "it is ready"
+              },
+              {
+                "label": "No",
+                "recommended": false,
+                "why": null
+              }
+            ],
+            "question": null
+          },
+          {
+            "many": true,
+            "options": [
+              {
+                "label": "Yes",
+                "recommended": true,
+                "why": "it is ready"
+              },
+              {
+                "label": "No",
+                "recommended": false,
+                "why": null
+              }
+            ],
+            "question": "Which day?"
+          }
+        ],
+        "kind": "escalation",
+        "mainAgent": true,
+        "messageId": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "summary": "Run the migration?",
+        "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "toolUseId": "toolu_01"
+      }
+    }
+  },
+  {
     "name": "a peer's message queued with its words",
     "wire": {
       "type": "mailbox.queued",

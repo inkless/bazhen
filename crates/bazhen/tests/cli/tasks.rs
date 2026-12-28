@@ -1169,6 +1169,25 @@ fn escalate_sends_the_words_as_one_question() -> Res<()> {
 }
 
 #[test]
+fn escalate_sends_each_answer_offered_as_it_was_written() -> Res<()> {
+    let s = Scene::new()?;
+    s.daemon.answer::<tasks::EscalateResponse>(
+        "POST /v1/escalations",
+        json!({ "attentionId": "attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d" }),
+    )?;
+    let (yes, no) = ("Yes: it is ready (recommended)", "Not yet: I ask again");
+    let line = [
+        "inbox", "escalate", "Ship it?", "--option", yes, "--option", no,
+    ];
+    s.bazhen_with(&line, AS_AGENT)?;
+    assert_eq!(
+        masked(&s.daemon.body("POST /v1/escalations", 0)?),
+        json!({ "idempotencyKey": KEY, "summary": "Ship it?", "options": [yes, no] })
+    );
+    Ok(())
+}
+
+#[test]
 fn withdraw_takes_back_the_question_named() -> Res<()> {
     let s = Scene::new()?;
     let attn = "attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d";

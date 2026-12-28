@@ -1,5 +1,5 @@
 import { expect, type Page, type WebSocketRoute } from "@playwright/test";
-import { postHook } from "../support/hooks.ts";
+import { agentToken, postHook } from "../support/hooks.ts";
 import { sessionOf, socketCall } from "./daemons.ts";
 
 /** An open row of the daemon's `needs_you` view, as its owner reads it over the socket. */
@@ -107,6 +107,23 @@ export async function raiseQuestion(
     tool_input: { questions: [{ question }] },
   });
   return opened(home, question);
+}
+
+/** Asks the person, as the agent's `bazhen inbox escalate` does, `options` being its `--option`s. */
+export async function escalate(
+  home: string,
+  agentId: string,
+  summary: string,
+  options: readonly string[],
+): Promise<OpenNeed> {
+  await socketCall(
+    home,
+    "POST",
+    "/v1/escalations",
+    { idempotencyKey: crypto.randomUUID(), summary, options },
+    { "bazhen-agent-id": agentId, "bazhen-agent-token": agentToken(home, agentId) },
+  );
+  return opened(home, summary);
 }
 
 /**

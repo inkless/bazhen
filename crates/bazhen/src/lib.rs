@@ -185,11 +185,28 @@ wait exits 0 once the task is done, 1 if it is cancelled, or open with the last 
 or failed to start, and 5 if the timeout runs out, as agents wait.";
 
 pub(crate) const INBOX_USAGE: &str = "usage:
-  bazhen inbox escalate <question>
+  bazhen inbox escalate <question> [--option <answer>]...
   bazhen inbox withdraw <question's id>
-escalate asks the human, in at most 500 characters; the answer reaches you as a message. To ask
-another agent, send it a message, as bazhen agents send --help says. withdraw takes back a question
-of yours that is still open, by the id escalate printed.";
+escalate asks the human one thing; the answer reaches you as a message.
+- The first line is the question alone, clear by itself, in at most 120 characters, an address in it
+  counted.
+- Below it, after a line break, only what they need to decide, in short lines or a list, and what you
+  recommend. At most 500 characters in all. The rest goes in a file of your task's folder, or your
+  project's: give its whole path or its address, which is a link there.
+- --option, two to four times, is an answer they can pick, short, with what it means after a colon.
+  End the one you recommend with (recommended). They can always answer in their own words.
+- Two decisions are two questions, unless one hangs on the other.
+For example, with real line breaks, not \\n:
+  bazhen inbox escalate \"May I take the old search page away on Monday?
+
+  Nobody opened it last month, and it is an hour's work to bring back.
+  - What it could do, and where that is now: <the whole path of your file>
+  - Until Monday I go on with the new page.\" \\
+    --option \"Yes: I take it away on Monday (recommended)\" \\
+    --option \"Not yet: I ask again in a month\" \\
+    --option \"Keep it: I put a link to it on the new page\"
+To ask another agent, send it a message, as bazhen agents send --help says. withdraw takes back a
+question of yours that is still open, by the id escalate printed.";
 
 pub(crate) const PRESETS_USAGE: &str = "usage:
   bazhen presets [list]";

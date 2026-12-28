@@ -638,6 +638,10 @@ pub struct EscalateRequest {
     pub idempotency_key: String,
     #[cfg_attr(feature = "schema", schemars(length(min = 1), extend("x-bazhen-transform" = "trim")))]
     pub summary: String,
+    /// The answers the human may pick, each as the agent wrote it: a label, what it means after a
+    /// colon, and `(recommended)` at the end of the one the agent recommends.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub options: Vec<String>,
 }
 
 /// A summary is what an agent asks: it shows only how long it is.
@@ -646,6 +650,7 @@ impl std::fmt::Debug for EscalateRequest {
         f.debug_struct("EscalateRequest")
             .field("idempotency_key", &self.idempotency_key)
             .field("summary", &self.summary.len())
+            .field("options", &self.options.len())
             .finish()
     }
 }

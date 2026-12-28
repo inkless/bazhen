@@ -1268,6 +1268,53 @@
           "pattern": "^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
           "type": "string"
         },
+        "asks": {
+          "items": {
+            "properties": {
+              "many": {
+                "type": "boolean"
+              },
+              "options": {
+                "items": {
+                  "properties": {
+                    "label": {
+                      "type": "string"
+                    },
+                    "recommended": {
+                      "type": "boolean"
+                    },
+                    "why": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "label",
+                    "why",
+                    "recommended"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "question": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "question",
+              "options",
+              "many"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
         "detail": {
           "properties": {
             "command": {
@@ -1372,6 +1419,51 @@
           "type": "string"
         },
         "toolUseId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "agentId",
+        "summary",
+        "toolUseId",
+        "mainAgent"
+      ],
+      "type": "object"
+    },
+    "streamed": {
+      "description": "The payload of `attention.opened`: something needs the human.",
+      "properties": {
+        "agentId": {
+          "pattern": "^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
+          "type": "string"
+        },
+        "detail": {
+          "$ref": "#/$defs/ApprovalDetail",
+          "description": "What an approval asks to do, where its harness said."
+        },
+        "kind": {
+          "$ref": "#/$defs/AttentionKind",
+          "description": "Absent on items recorded before kinds, which were all approvals."
+        },
+        "mainAgent": {
+          "description": "Asked by the agent itself, whose turn ending closes it, rather than by a subagent.",
+          "type": "boolean"
+        },
+        "messageId": {
+          "pattern": "^msg_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
+          "type": "string"
+        },
+        "summary": {
+          "type": "string"
+        },
+        "taskId": {
+          "type": "string"
+        },
+        "toolUseId": {
+          "description": "The tool call it is for, whose result closes it; null if no call was seen to start.",
           "type": [
             "string",
             "null"

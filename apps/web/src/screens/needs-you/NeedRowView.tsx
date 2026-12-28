@@ -1,5 +1,6 @@
 import {
   AnswerAttentionRequest,
+  type AskedQuestion,
   type ApprovalDecision,
   type ApprovalFiles,
   SendMessageRequest,
@@ -42,6 +43,9 @@ import { AgentLabel, saidAgent } from "../../subjects/agent-name.tsx";
 import { taskName } from "../../subjects/tasks.ts";
 import { typesText } from "../../shell/keys/match.ts";
 import { alone } from "../row-keys.ts";
+import { AskedText } from "./AskedText.tsx";
+import { Choices } from "./Choices.tsx";
+import { answerOf, firstLineOf, pickedAfter } from "./asked-text.ts";
 import { ago, becomesNo, waited } from "./waited.ts";
 import "../tasks/task-page.css";
 
@@ -49,6 +53,16 @@ import "../tasks/task-page.css";
 const REPLY_MAX = SendMessageRequest.shape.body.maxLength ?? undefined;
 
 const REASON_MAX = AnswerAttentionRequest.shape.reason.unwrap().maxLength ?? undefined;
+
+/** How long the words beside `ask` may be: what may be picked goes in the same message. */
+function wordsMax(ask: AskedQuestion | undefined): number | undefined {
+  if (ask === undefined || REPLY_MAX === undefined) return REPLY_MAX;
+  const all = answerOf(
+    ask.options.map(({ label }) => label),
+    "x",
+  );
+  return REPLY_MAX - all.length;
+}
 
 type Action = NeedRow["actions"][number];
 
@@ -73,8 +87,14 @@ const KEYS: Readonly<Record<string, readonly Action[]>> = {
   r: ["reply"],
 };
 
+/** The keys that pick an answer of those a question offers, in their order. */
+const PICKS: readonly string[] = ["1", "2", "3", "4"];
+
 /** The keys that act on the row focus is on or in. */
-export const ROW_KEYS: ReadonlySet<string> = new Set(Object.keys(KEYS));
+export const ROW_KEYS: ReadonlySet<string> = new Set([...Object.keys(KEYS), ...PICKS]);
+
+/** Nothing picked: one array, so that nothing is drawn again for it. */
+const NO_PICKS: readonly string[] = [];
 
 /** The presses that land where a pointer is; a key's or a screen reader's goes where focus is. */
 const POINTED: ReadonlySet<string> = new Set(["mouse", "touch", "pen"]);
@@ -96,11 +116,14 @@ export function failureOf(error: unknown): string {
  */
 const saidNo = (error: unknown) => typeof refusalOf(error).code === "string";
 
+/** What names a row: what an agent asks by its title, where it has one, and any other whole. */
+const titleOf = ({ kind, summary }: NeedRow) => (ASKS.has(kind) ? firstLineOf(summary) : summary);
+
 /** Whom a row is about, for words away from it: its agent, else what it says, quoted. */
 const whose = (row: NeedRow): ReactNode =>
   row.agentLabel === null ? quoted(row) : <AgentLabel label={row.agentLabel} />;
 
-const quoted = (row: NeedRow) => `\u201c${row.summary}\u201d`;
+const quoted = (row: NeedRow) => `\u201c${titleOf(row)}\u201d`;
 
 /**
  * One try of an action on a row, kept under its key so trying again can't do it twice. It is
@@ -215,11 +238,22 @@ function moreFiles(count: number, named: boolean): string {
 }
 
 /**
- * What a row is about. Only in what an agent asks in its own words is an address a link: what a
- * person allows is read, not followed.
+ * What an open row is about. Only what an agent asks in its own words is drawn as text, with its
+ * addresses links: what a person allows is read as it is, and not followed.
  */
 const Said = ({ row: { kind, summary, summaryCut } }: { row: NeedRow }) =>
-  ASKS.has(kind) ? <Addressed text={summary} isCut={summaryCut} /> : summary;
+  ASKS.has(kind) ? (
+    <AskedText text={summary} isCut={summaryCut} />
+  ) : (
+    <h2 className="need-summary">{summary}</h2>
+  );
+
+/** What a closed row was about, on its one line. */
+function SaidOnce({ row }: { row: NeedRow }) {
+  if (!ASKS.has(row.kind)) return row.summary;
+  const title = titleOf(row);
+  return <Addressed text={title} isCut={row.summaryCut && title === row.summary} />;
+}
 
 /** What an approval asks to do: its tool, then its command, else the files it acts on. */
 function Detail({ row }: { row: NeedRow }) {
@@ -274,6 +308,15 @@ const DENIED: Partial<Record<Outcome, string>> = {
   unknown: "Denied. It isn't known whether the agent got your reason.",
 };
 
+/** What a card holds that was never sent: words alone, or an answer picked, with words or without. */
+type Unsent = "nothing" | "words" | "answer";
+
+/** `Unsent` in a sentence: what it is called, what stands for it, and what becomes of it. */
+const UNSENT = {
+  words: { it: "them", were: "your words weren't", can: "your words can't" },
+  answer: { it: "it", were: "your answer wasn't", can: "your answer can't" },
+} as const;
+
 /**
  * Why the words in a row's box can't be sent from it, or what came of them. `closed` is how the
  * daemon says its item closed, where that is known.
@@ -281,51 +324,54 @@ const DENIED: Partial<Record<Outcome, string>> = {
 function whyOver(
   ended: boolean,
   outcome: Outcome,
-  words: boolean,
+  unsent: Unsent,
   denies: boolean,
   closed: string | null = null,
 ): string {
-  const copyIt = words ? " Copy it if you still need it." : "";
+  const words = unsent === "nothing" ? null : UNSENT[unsent];
+  const copyIt = words !== null ? " Copy it if you still need it." : "";
   const denied = DENIED[outcome];
   if (denied !== undefined) return `${denied}${copyIt}`;
   if (denies && !ended && outcome === "none") {
     return `This request can't be answered here now, so your reason can't be sent.${copyIt}`;
   }
-  const copy = words ? " Copy them if you still need them." : "";
+  const copy = words === null ? "" : ` Copy ${words.it} if you still need ${words.it}.`;
   if (outcome === "unsure") {
     const why = ended ? "This has closed" : "This agent takes no messages now";
     return `${why}, and it isn't known whether your answer arrived. Look in the agent's terminal before you send it again.`;
   }
   if (outcome === "sent") {
-    return words ? `Your reply was sent without these words.${copy}` : "Your reply was sent.";
+    return words === null
+      ? "Your reply was sent."
+      : `Your reply was sent without ${unsent === "words" ? "these words" : "this answer"}.${copy}`;
   }
   if (!ended) {
-    return words
-      ? `This agent takes no messages now, so your words can't be sent.${copy}`
-      : "This agent takes no messages now.";
+    return words === null
+      ? "This agent takes no messages now."
+      : `This agent takes no messages now, so ${words.can} be sent.${copy}`;
   }
   const elsewhere =
     closed === null ? "This was closed or answered elsewhere" : `This has closed (${closed})`;
   const why = outcome === "dismissed" ? "You dismissed this" : elsewhere;
-  return words ? `${why}, so your words weren't sent.${copy}` : `${why}.`;
+  return words === null ? `${why}.` : `${why}, so ${words.were} sent.${copy}`;
 }
 
 /** What `whyOver` says of a row that has ended, which the open rows no longer say anything of. */
 function EndedWhy({
   id,
   outcome,
-  words,
+  unsent,
   denies,
 }: {
   id: string;
   outcome: Outcome;
-  words: boolean;
+  unsent: Unsent;
   denies: boolean;
 }) {
   const needs = useNeedsYou(CLOSED_STEP);
   const shown = needs.status === "loading" ? undefined : needs.data;
   const closed = shown?.closed.find((row) => row.id === id);
-  return whyOver(true, outcome, words, denies, closed?.closeText);
+  return whyOver(true, outcome, unsent, denies, closed?.closeText);
 }
 
 /** Copies the words of a box that can't be sent; not drawn where the page has no clipboard. */
@@ -364,6 +410,9 @@ function CopyWords({ text }: { text: string }) {
  * to the next row, and the letters still being typed would press that one's buttons. An answer no
  * word came back of may have arrived, and the row says that too, so nobody sends it twice.
  *
+ * Where a question offers answers, one is picked above that box and sent by Send, with what is
+ * written there below it as one text; 1 to 4 pick one and go on to Send. A pick is kept as words are.
+ *
  * A denial's reason has the same box, once asked for: while it shows, the row offers only to deny
  * with it, by its own button, so no key or button answers the request without the words written.
  * The daemon closes the item before it says whether the agent was given them, so the row stays
@@ -390,12 +439,16 @@ export const NeedRowView = memo(function NeedRowView({
   const pending = ended ? flying : waiting;
   const { draft, drafts } = useDraft(row.id);
   const text = draft?.text ?? "";
+  const picks = draft?.picks ?? NO_PICKS;
+  const answer = answerOf(picks, text);
+  const unsent: Unsent = picks.length > 0 ? "answer" : text === "" ? "nothing" : "words";
   // Focus in the box keeps it, whatever came of the item: with the box gone, focus would pass on
   // and the letters with it.
   const inHand = draft !== undefined && (draft.typing || !draft.putAway);
   const [replying, setReplying] = useState(inHand);
   const card = useRef<HTMLLIElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
+  const sender = useRef<HTMLButtonElement>(null);
   const holdsFocus = useRef(false);
   const pressing = useRef<AbortController>(null);
   const offers = (action: Action) => !ended && row.actions.includes(action);
@@ -411,6 +464,9 @@ export const NeedRowView = memo(function NeedRowView({
   const verb = denies ? NAMES.deny : reply;
   const sending = pending && label === verb;
   const reasoning = denies && boxed;
+  // A row has one such question today: what it asks is its own words.
+  const ask = row.asks?.[0];
+  const isFixed = sending || (sent && unsent === "nothing");
 
   useEffect(() => {
     if (!ended) drafts.follow(row);
@@ -491,8 +547,8 @@ export const NeedRowView = memo(function NeedRowView({
       drafts.denied(row, text, await actions.deny(row.id, text, key));
       return;
     }
-    await actions.reply(row.id, text, key);
-    drafts.land(row, text);
+    await actions.reply(row.id, answer, key);
+    drafts.land(row, text, picks);
   };
   const send = () =>
     act(
@@ -546,6 +602,14 @@ export const NeedRowView = memo(function NeedRowView({
       document.addEventListener(last, end, heard);
     }
   };
+  const pickBy = (choice: string) => {
+    if (ask === undefined) return;
+    const next = pickedAfter(ask, picks, choice);
+    // Drawn at once, as Send takes no focus while there is nothing to send.
+    flushSync(() => drafts.pick(row, next));
+    if (next.length > 0) sender.current?.focus();
+    else if (answerOf(next, text).trim() === "") card.current?.focus();
+  };
   const onKeyDown = (event: KeyboardEvent) => {
     const { key, target, currentTarget } = event;
     if (!alone(event) || !(target instanceof HTMLElement)) return;
@@ -560,6 +624,13 @@ export const NeedRowView = memo(function NeedRowView({
       open();
       return;
     }
+    const choice = takesWords ? ask?.options[PICKS.indexOf(key)] : undefined;
+    if (choice !== undefined) {
+      if (event.repeat || pending) return;
+      event.preventDefault();
+      pickBy(choice.label);
+      return;
+    }
     const action = Object.hasOwn(KEYS, key) ? KEYS[key]?.find(offers) : undefined;
     if (action === undefined || event.repeat || pending || reasoning) return;
     if (target.closest("[data-reply]") !== null) return;
@@ -571,8 +642,9 @@ export const NeedRowView = memo(function NeedRowView({
     <li
       ref={card}
       className="need"
+      data-choices={ask !== undefined || undefined}
       data-need={row.id}
-      aria-label={`${row.label}: ${row.summary}`}
+      aria-label={`${row.label}: ${titleOf(row)}`}
       aria-describedby={described === "" ? undefined : described}
       tabIndex={-1}
       onFocus={onFocus}
@@ -589,9 +661,7 @@ export const NeedRowView = memo(function NeedRowView({
         )}
         <span className="need-waited">{waited(row.openedAt, now)}</span>
       </p>
-      <h2 className="need-summary">
-        <Said row={row} />
-      </h2>
+      <Said row={row} />
       {task !== undefined && (
         <p className="need-task" id={taskId}>
           Task{" "}
@@ -608,11 +678,25 @@ export const NeedRowView = memo(function NeedRowView({
         </p>
       )}
       <CutShort row={row} />
+      {ask !== undefined && (
+        <Choices
+          ask={ask}
+          name={titleOf(row)}
+          picks={picks}
+          isDisabled={!takesWords || isFixed}
+          onPick={(next) => {
+            if (!early(row.id)) drafts.pick(row, next);
+          }}
+        />
+      )}
       {boxed && (
         <TextArea
           ref={field}
+          rows={ask === undefined ? 3 : 1}
           label={
-            row.agentLabel === null ? (
+            ask !== undefined ? (
+              "Add to it, or answer in your own words"
+            ) : row.agentLabel === null ? (
               reply
             ) : (
               <>
@@ -621,17 +705,17 @@ export const NeedRowView = memo(function NeedRowView({
             )
           }
           value={text}
-          maxLength={denies ? REASON_MAX : REPLY_MAX}
-          isReadOnly={sending || (sent && text === "")}
+          maxLength={denies ? REASON_MAX : wordsMax(ask)}
+          isReadOnly={isFixed}
           onChange={(words) => drafts.write(row, words)}
         />
       )}
       {over && (
         <p className="need-over" role="alert">
           {ended ? (
-            <EndedWhy id={row.id} outcome={outcome} words={text !== ""} denies={denies} />
+            <EndedWhy id={row.id} outcome={outcome} unsent={unsent} denies={denies} />
           ) : (
-            whyOver(false, outcome, text !== "", denies)
+            whyOver(false, outcome, unsent, denies)
           )}
         </p>
       )}
@@ -657,10 +741,11 @@ export const NeedRowView = memo(function NeedRowView({
           )}
           {boxed && !over && (
             <Button
+              ref={sender}
               data-reply=""
               variant={denies || lead === undefined ? "primary" : variantOf("reply")}
               isPending={sending}
-              isDisabled={!sending && (pending || text.trim() === "")}
+              isDisabled={!sending && (pending || answer.trim() === "")}
               onPress={(event) => {
                 if (inPlace(event)) send();
               }}
@@ -673,7 +758,7 @@ export const NeedRowView = memo(function NeedRowView({
               Cancel
             </Button>
           )}
-          {over && text !== "" && <CopyWords text={text} />}
+          {over && unsent !== "nothing" && <CopyWords text={answer} />}
           {offers("resend") && button("resend")}
           {offers("dismiss") && !boxed && button("dismiss")}
           {open !== undefined && (
@@ -686,7 +771,7 @@ export const NeedRowView = memo(function NeedRowView({
             </Button>
           )}
           {offers("dismiss") && boxed && button("dismiss")}
-          {over && ended && text !== "" && (
+          {over && ended && unsent !== "nothing" && (
             <Button
               data-reply=""
               variant="quiet"
@@ -735,7 +820,7 @@ export const ClosedRowView = memo(function ClosedRowView({
         </b>
       )}
       <span className="need-closed-what">
-        <Said row={row} />
+        <SaidOnce row={row} />
       </span>
       <span className="need-closed-where">
         {dotted(
@@ -752,7 +837,7 @@ export const ClosedRowView = memo(function ClosedRowView({
         <Button
           variant="quiet"
           size="sm"
-          aria-label={`Undo: ${row.closeText ?? "closed"}, ${row.summary}`}
+          aria-label={`Undo: ${row.closeText ?? "closed"}, ${titleOf(row)}`}
           isPending={pending}
           onPress={() => act("Undo", (key) => actions.reopen(row.id, key))}
         >

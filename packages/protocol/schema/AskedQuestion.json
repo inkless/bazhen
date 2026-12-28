@@ -1,0 +1,46 @@
+{
+  "$id": "AskedQuestion",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "many": {
+      "type": "boolean"
+    },
+    "options": {
+      "items": {
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "recommended": {
+            "type": "boolean"
+          },
+          "why": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "label",
+          "why",
+          "recommended"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "question": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "question",
+    "options",
+    "many"
+  ],
+  "type": "object"
+}

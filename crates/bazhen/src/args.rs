@@ -8,7 +8,7 @@ use clap::parser::ValueSource;
 use clap::{Arg, ArgAction, ArgMatches, Command};
 
 /// The options that take a value.
-const VALUED: [&str; 29] = [
+const VALUED: [&str; 30] = [
     "title",
     "brief",
     "brief-file",
@@ -38,7 +38,11 @@ const VALUED: [&str; 29] = [
     "from",
     "labels",
     "find",
+    "option",
 ];
+
+/// Those of them that may be given more than once, each time with a value of its own.
+const REPEATED: [&str; 1] = ["option"];
 
 /// The options that are on or off.
 const SWITCHES: [&str; 16] = [
@@ -114,7 +118,11 @@ fn command() -> Command {
             Arg::new(name)
                 .long(name)
                 .num_args(1)
-                .action(ArgAction::Set)
+                .action(if REPEATED.contains(&name) {
+                    ArgAction::Append
+                } else {
+                    ArgAction::Set
+                })
                 .value_parser(clap::value_parser!(String)),
         );
     }
@@ -138,25 +146,26 @@ pub(crate) fn parse(args: Vec<OsString>) -> Result<Parsed, BadLine> {
     let mut options: Vec<(&'static str, Option<String>, usize)> = VALUED
         .iter()
         .chain(SWITCHES.iter())
-        .filter_map(|&name| given(&matches, name))
+        .flat_map(|&name| given(&matches, name))
         .collect();
     options.sort_by_key(|&(_, _, at)| at);
     Ok(Parsed { words, options })
 }
 
-fn given(
-    matches: &ArgMatches,
-    name: &'static str,
-) -> Option<(&'static str, Option<String>, usize)> {
+/// Option `name` each time it was given.
+fn given(matches: &ArgMatches, name: &'static str) -> Vec<(&'static str, Option<String>, usize)> {
     if matches.value_source(name) != Some(ValueSource::CommandLine) {
-        return None;
+        return Vec::new();
     }
-    let at = matches.index_of(name)?;
-    let value = VALUED
-        .contains(&name)
-        .then(|| matches.get_one::<String>(name).cloned())
-        .flatten();
-    Some((name, value, at))
+    let places = matches.indices_of(name).into_iter().flatten();
+    if !VALUED.contains(&name) {
+        return places.take(1).map(|at| (name, None, at)).collect();
+    }
+    let values = matches.get_many::<String>(name).into_iter().flatten();
+    places
+        .zip(values)
+        .map(|(at, value)| (name, Some(value.clone()), at))
+        .collect()
 }
 
 /// clap's error as one line, without its own usage or tips.
@@ -203,6 +212,15 @@ impl Parsed {
             .and_then(|(_, v, _)| v.as_deref())
     }
 
+    /// The values of option `name`, one for each time it was given.
+    pub(crate) fn values(&self, name: &str) -> Vec<&str> {
+        self.options
+            .iter()
+            .filter(|(n, _, _)| *n == name)
+            .filter_map(|(_, v, _)| v.as_deref())
+            .collect()
+    }
+
     /// Whether option `name` was given.
     pub(crate) fn has(&self, name: &str) -> bool {
         self.options.iter().any(|(n, _, _)| *n == name)
@@ -229,6 +247,31 @@ mod tests {
 
     fn parse_line(line: &[&str]) -> Result<Parsed, BadLine> {
         parse(line.iter().map(OsString::from).collect())
+    }
+
+    #[test]
+    fn keeps_every_value_of_an_option_that_may_be_repeated_and_the_last_of_any_other() {
+        let line = [
+            "ask",
+            "--option",
+            "Yes: now",
+            "--name",
+            "a",
+            "it",
+            "--option=No",
+            "--name",
+            "b",
+        ];
+        let parsed = parse_line(&line).unwrap();
+        assert_eq!(
+            (
+                parsed.values("option"),
+                parsed.values("name"),
+                parsed.words_from(0)
+            ),
+            (vec!["Yes: now", "No"], vec!["b"], vec!["ask", "it"])
+        );
+        assert!(parse_line(&["ask", "--option"]).is_err());
     }
 
     #[test]

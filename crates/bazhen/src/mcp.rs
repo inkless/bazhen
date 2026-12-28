@@ -26,7 +26,7 @@ use crate::args::Parsed;
 use crate::call::{CALL, Daemon, Failed};
 use crate::out::Out;
 use crate::{Exit, Handler, dispatch, paths, route, waits};
-use Kind::{Flag, Folder, Seconds, Task, Text};
+use Kind::{Flag, Folder, Seconds, Task, Text, Texts};
 
 pub(crate) const MCP_USAGE: &str = "usage:
   bazhen mcp [--permission-mode ask|auto|acceptEdits|plan|readOnly]
@@ -134,6 +134,8 @@ pub fn message(line: &[u8]) -> Result<Message, Unread> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Kind {
     Text,
+    /// A list of texts, each of which gives the option once more.
+    Texts,
     /// A task's id, which the verb puts in the path it calls.
     Task,
     Flag,
@@ -411,13 +413,28 @@ const SPECS: [(&str, &str, &[Param], &[&str]); 21] = [
     ),
     (
         "inbox_escalate",
-        "Ask the human a question. To ask another agent, send it a message.",
-        &[word(
-            "question",
-            Text,
-            true,
-            "what to ask, in at most 500 characters",
-        )],
+        "Ask the human one thing; the answer reaches you as a message. Two decisions are two \
+         questions, unless one hangs on the other. To ask another agent, send it a message.",
+        &[
+            word(
+                "question",
+                Text,
+                true,
+                "the first line is the question alone, clear by itself, in at most 120 characters, an \
+             address in it counted; below it, after a line break, only what they need to decide, \
+             in short lines or a list, and what you recommend; at most 500 characters in all; the \
+             rest goes in a file of your task's folder, or your project's, by its whole path or its \
+             address, which is a link there",
+            ),
+            option(
+                "option",
+                Texts,
+                false,
+                "two to four answers the human can pick, each short, with what it means after a colon, \
+             as Not yet: I ask again on Monday; end the one you recommend with (recommended); they \
+             can always answer in their own words",
+            ),
+        ],
         &[],
     ),
     (
@@ -483,6 +500,11 @@ fn listed(tool: &AgentTool) -> Value {
                 Kind::Text | Kind::Task | Kind::Folder => {
                     json!({ "type": "string", "description": p.about })
                 }
+                Kind::Texts => json!({
+                    "type": "array",
+                    "items": { "type": "string" },
+                    "description": p.about,
+                }),
             };
             (p.name.to_owned(), schema)
         })
@@ -538,6 +560,9 @@ fn command(tool: &AgentTool, arguments: &Value) -> Result<Parsed, String> {
         match argument(p, value).map_err(|why| format!("{}: {why}", p.name))? {
             Given::Text(text) if p.place == Place::Word => words.push(text),
             Given::Text(text) => options.push((p.name, Some(text))),
+            Given::Texts(texts) => {
+                options.extend(texts.into_iter().map(|text| (p.name, Some(text))));
+            }
             Given::On => options.push((p.name, None)),
             Given::Off => {}
         }
@@ -549,6 +574,8 @@ fn command(tool: &AgentTool, arguments: &Value) -> Result<Parsed, String> {
 /// What an argument puts on the command line.
 enum Given {
     Text(String),
+    /// An option given once for each.
+    Texts(Vec<String>),
     /// A switch, given.
     On,
     /// A switch left off, which is not given at all.
@@ -569,6 +596,13 @@ fn argument(p: &Param, value: &Value) -> Result<Given, String> {
             .map(|s| Given::Text(s.to_string()))
             .ok_or_else(|| format!("is whole seconds from 1 to {AGENT_TOOL_WAIT_MAX_S}")),
         Kind::Text => text(value).map(Given::Text),
+        Kind::Texts => value
+            .as_array()
+            .ok_or_else(|| "is a list of texts".to_owned())?
+            .iter()
+            .map(text)
+            .collect::<Result<_, _>>()
+            .map(Given::Texts),
         Kind::Folder => {
             let given = text(value)?;
             if given.starts_with('/') || given.starts_with('~') {
@@ -1000,6 +1034,7 @@ mod tests {
             Kind::Seconds => json!(5),
             Kind::Task => json!(TASK),
             Kind::Text => json!("x"),
+            Kind::Texts => json!(["x", "y"]),
             Kind::Folder => json!("/"),
         };
         for t in &AGENT_TOOLS {
@@ -1100,6 +1135,23 @@ mod tests {
         let waited = line("tasks_wait", &json!({ "task": TASK, "timeout": 30 })).unwrap();
         assert_eq!(waited.words_from(0), ["tasks", "wait", TASK, "done"]);
         assert_eq!(waited.value("timeout"), Some("30"));
+    }
+
+    #[test]
+    fn the_answers_a_question_offers_land_as_the_cli_takes_them_each_time() {
+        let ask = |option: Value| {
+            line(
+                "inbox_escalate",
+                &json!({ "question": "Go?", "option": option }),
+            )
+        };
+        let parsed = ask(json!(["Yes: now", "--name"])).unwrap();
+        assert_eq!(
+            (parsed.words_from(0), parsed.values("option")),
+            (vec!["inbox", "escalate", "Go?"], vec!["Yes: now", "--name"])
+        );
+        assert_eq!(ask(json!([])).unwrap().values("option"), Vec::<&str>::new());
+        assert!(ask(json!("Yes")).is_err() && ask(json!([1])).is_err());
     }
 
     #[test]

@@ -1971,6 +1971,53 @@
               "pattern": "^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
               "type": "string"
             },
+            "asks": {
+              "items": {
+                "properties": {
+                  "many": {
+                    "type": "boolean"
+                  },
+                  "options": {
+                    "items": {
+                      "properties": {
+                        "label": {
+                          "type": "string"
+                        },
+                        "recommended": {
+                          "type": "boolean"
+                        },
+                        "why": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "label",
+                        "why",
+                        "recommended"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "question": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "question",
+                  "options",
+                  "many"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
             "detail": {
               "properties": {
                 "command": {

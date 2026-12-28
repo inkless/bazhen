@@ -446,6 +446,13 @@ pub(crate) fn kept_detail(text: Option<&str>) -> Option<bazhen_protocol::mail::A
     serde_json::from_str(text?).ok()
 }
 
+/// What an item offers to pick from, as its event has it; nothing where it doesn't parse, so one bad
+/// row costs its card the answers and not the whole view.
+pub(crate) fn kept_asks(text: Option<&str>) -> Vec<bazhen_protocol::mail::AskedQuestion> {
+    text.and_then(|text| serde_json::from_str(text).ok())
+        .unwrap_or_default()
+}
+
 /// A stored JSON column, or none where it is null.
 fn json<T: DeserializeOwned>(text: Option<&str>) -> Result<Option<T>, SnapshotError> {
     Ok(text.map(serde_json::from_str).transpose()?)

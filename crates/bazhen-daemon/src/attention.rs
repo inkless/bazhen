@@ -732,15 +732,16 @@ pub(crate) async fn reply(
     respond(replied.await)
 }
 
-/// The most code points of an item's text that an answer to it repeats.
+/// The most code points of an item's first line that an answer to it repeats.
 const ANSWERED_MAX: usize = 120;
 
 /// What the agent of item `id` reads once the human answers it with `words`. An agent wrote
 /// `summary`, or its harness did, so it stays inside one pair of quotes; each line of `words` is
 /// led by `> `. So neither can pass for a line of Bazhen's own that names a sender.
 fn human_answered(id: &AttentionId, summary: &str, words: &str) -> String {
-    let mut about: String = summary.chars().take(ANSWERED_MAX).collect();
-    if about.len() < summary.len() {
+    let asked = summary.split('\n').next().unwrap_or(summary);
+    let mut about: String = asked.chars().take(ANSWERED_MAX).collect();
+    if about.len() < asked.len() {
         about.push('…');
     }
     format!(
@@ -943,6 +944,26 @@ pub const SUMMARY_MAX: usize = 500;
 /// line and paragraph separators, a space, trimmed, and cut short with an ellipsis past
 /// [`SUMMARY_MAX`]. TypeScript's `printable` kept the separators.
 pub fn printable(text: &str) -> String {
+    cut_short(&shown(text))
+}
+
+/// `text` as [`printable`] has it, but in its lines, as the inbox shows what an agent asks: the end
+/// of each blank, and one of several empty ones kept.
+pub fn printable_lines(text: &str) -> String {
+    let mut clean = String::with_capacity(text.len());
+    for line in text.split('\n').map(shown) {
+        let line = line.trim_end();
+        if line.is_empty() && (clean.is_empty() || clean.ends_with("\n\n")) {
+            continue;
+        }
+        clean.push_str(line);
+        clean.push('\n');
+    }
+    cut_short(&clean)
+}
+
+/// `text` with each run of what [`printable`] doesn't show a space.
+fn shown(text: &str) -> String {
     let mut clean = String::with_capacity(text.len());
     let mut run = false;
     for c in text.chars() {
@@ -956,7 +977,12 @@ pub fn printable(text: &str) -> String {
             run = false;
         }
     }
-    let clean = trim(&clean);
+    clean
+}
+
+/// `clean` trimmed, and cut short with an ellipsis past [`SUMMARY_MAX`].
+fn cut_short(clean: &str) -> String {
+    let clean = trim(clean);
     if length(clean) > SUMMARY_MAX {
         format!("{}…", whole(clean, SUMMARY_MAX - 1))
     } else {

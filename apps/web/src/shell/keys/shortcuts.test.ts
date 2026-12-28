@@ -202,6 +202,7 @@ describe("shortcutGroups", () => {
       ["Allow, or approve, the selected card", ["a"]],
       ["Deny", ["d"]],
       ["Reply, or ask for changes", ["r"]],
+      ["Pick answer 1 to 4", ["1"]],
     ]);
   });
 

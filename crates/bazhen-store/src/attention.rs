@@ -3,7 +3,7 @@
 
 use bazhen_protocol::agents::AgentState;
 use bazhen_protocol::ids::{AgentId, AttentionId, MessageId};
-use bazhen_protocol::mail::{ApprovalDetail, AttentionAction, AttentionKind};
+use bazhen_protocol::mail::{ApprovalDetail, AskedQuestion, AttentionAction, AttentionKind};
 use bazhen_protocol::mail_events::{
     ApprovalDecision, AttentionAnswered, AttentionClosed, AttentionClosedReason, AttentionOpened,
     MailUndeliverable, UndeliverableReason,
@@ -258,7 +258,8 @@ impl Writer<'_> {
     }
 
     /// Opens an item of the kind `kind` that `owner` raises, about `agent`, from `actor`, saying
-    /// `summary`; answers its id. A layer raises only its own kinds.
+    /// `summary` and offering the answers in `asks`; answers its id. A layer raises only its own
+    /// kinds.
     ///
     /// # Errors
     ///
@@ -270,6 +271,7 @@ impl Writer<'_> {
         kind: &str,
         agent: &AgentId,
         summary: &str,
+        asks: Vec<AskedQuestion>,
     ) -> Result<AttentionId, AppendError> {
         let spec = owner
             .attention
@@ -280,12 +282,15 @@ impl Writer<'_> {
                 reason: "the layer doesn't raise that kind".to_owned(),
             })?;
         let attention = mint()?;
-        let opened = raised(
-            agent,
-            AttentionKind::Unknown(spec.name.to_owned()),
-            summary,
-            None,
-        );
+        let opened = AttentionOpened {
+            asks,
+            ..raised(
+                agent,
+                AttentionKind::Unknown(spec.name.to_owned()),
+                summary,
+                None,
+            )
+        };
         self.append(&NewEvent::Attention {
             attention: attention.clone(),
             actor: actor.as_str().to_owned(),
@@ -566,6 +571,7 @@ pub(crate) fn raised(
         tool_use_id: None,
         main_agent: true,
         detail: None,
+        asks: Vec::new(),
     }
 }
 
@@ -1173,6 +1179,7 @@ mod tests {
                     kind,
                     &agent(),
                     "Note 4 went stale",
+                    Vec::new(),
                 )
             })
         };
@@ -1224,7 +1231,14 @@ mod tests {
         for kind in ["note.stale", "note.kept"] {
             store
                 .write(|w| {
-                    w.raise_layer_attention(notes, &crate::LayerActor::System, kind, &agent(), "s")
+                    w.raise_layer_attention(
+                        notes,
+                        &crate::LayerActor::System,
+                        kind,
+                        &agent(),
+                        "s",
+                        Vec::new(),
+                    )
                 })
                 .unwrap();
         }

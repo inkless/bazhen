@@ -76,12 +76,16 @@ export const appOrigin = (daemon: { readonly appPort: number }) =>
 
 const socketOf = (home: string) => join(home, "run", "bazhen.sock");
 
-/** One request to the daemon at `home` over its socket, as the CLI makes it; answers the JSON body. */
+/**
+ * One request to the daemon at `home` over its socket, as the CLI makes it, `headers` naming its
+ * caller where that is an agent; answers the JSON body.
+ */
 export function socketCall(
   home: string,
   method: string,
   path: string,
   body?: object,
+  headers: Readonly<Record<string, string>> = {},
 ): Promise<unknown> {
   return new Promise((resolve, reject) => {
     const req = request(
@@ -89,7 +93,7 @@ export function socketCall(
         socketPath: socketOf(home),
         method,
         path,
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", ...headers },
       },
       (res) => {
         let text = "";

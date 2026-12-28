@@ -7,7 +7,8 @@
         "openings": [43, 41],
         "closedCount": 2,
         "unansweredAt": ["2026-12-14T09:10:00.000Z"],
-        "approverOn": true
+        "approverOn": true,
+        "filesFolder": "/home/someone/files"
       },
       "lists": {
         "open": [
@@ -37,7 +38,10 @@
               "command": "cargo test",
               "path": "/home/someone/work/a.rs",
               "cwd": "/home/someone/work",
-              "files": { "names": ["/w/lk-198/src/a.rs", "/w/lk-198/src/b.rs"], "total": 3 },
+              "files": {
+                "names": ["/w/lk-198/src/a.rs", "/w/lk-198/src/b.rs"],
+                "total": 3
+              },
               "cut": ["tool", "command", "path", "cwd", "files"]
             }
           },
@@ -98,7 +102,25 @@
               "path": null,
               "cwd": null,
               "cut": []
-            }
+            },
+            "asks": [
+              {
+                "question": null,
+                "options": [
+                  {
+                    "label": "Yes",
+                    "why": "now",
+                    "recommended": true
+                  },
+                  {
+                    "label": "No",
+                    "why": null,
+                    "recommended": false
+                  }
+                ],
+                "many": false
+              }
+            ]
           },
           {
             "id": "attn_01900000000070008000000000000004",
@@ -190,7 +212,41 @@
             "refusesAt": null,
             "unanswered": false,
             "reopenable": true,
-            "detail": null
+            "detail": null,
+            "asks": [
+              {
+                "question": null,
+                "options": [
+                  {
+                    "label": "Yes",
+                    "why": "it is ready",
+                    "recommended": true
+                  },
+                  {
+                    "label": "No",
+                    "why": null,
+                    "recommended": false
+                  }
+                ],
+                "many": false
+              },
+              {
+                "question": "Which day?",
+                "options": [
+                  {
+                    "label": "Yes",
+                    "why": "it is ready",
+                    "recommended": true
+                  },
+                  {
+                    "label": "No",
+                    "why": null,
+                    "recommended": false
+                  }
+                ],
+                "many": true
+              }
+            ]
           }
         ],
         "closed": [
@@ -220,7 +276,10 @@
               "command": "cargo test",
               "path": "/home/someone/work/a.rs",
               "cwd": "/home/someone/work",
-              "files": { "names": ["/w/lk-198/src/a.rs", "/w/lk-198/src/b.rs"], "total": 3 },
+              "files": {
+                "names": ["/w/lk-198/src/a.rs", "/w/lk-198/src/b.rs"],
+                "total": 3
+              },
               "cut": ["tool", "command", "path", "cwd", "files"]
             }
           },
@@ -373,7 +432,41 @@
             "refusesAt": null,
             "unanswered": false,
             "reopenable": false,
-            "detail": null
+            "detail": null,
+            "asks": [
+              {
+                "question": null,
+                "options": [
+                  {
+                    "label": "Yes",
+                    "why": "it is ready",
+                    "recommended": true
+                  },
+                  {
+                    "label": "No",
+                    "why": null,
+                    "recommended": false
+                  }
+                ],
+                "many": false
+              },
+              {
+                "question": "Which day?",
+                "options": [
+                  {
+                    "label": "Yes",
+                    "why": "it is ready",
+                    "recommended": true
+                  },
+                  {
+                    "label": "No",
+                    "why": null,
+                    "recommended": false
+                  }
+                ],
+                "many": true
+              }
+            ]
           }
         ]
       }
@@ -459,7 +552,59 @@
             "detail": null,
             "fieldFromANewerDaemon": {
               "any": [1]
-            }
+            },
+            "asks": [
+              {
+                "question": null,
+                "options": [
+                  {
+                    "label": "Yes",
+                    "why": "it is ready",
+                    "recommended": true,
+                    "fieldFromANewerDaemon": {
+                      "any": [1]
+                    }
+                  },
+                  {
+                    "label": "No",
+                    "why": null,
+                    "recommended": false,
+                    "fieldFromANewerDaemon": {
+                      "any": [1]
+                    }
+                  }
+                ],
+                "many": false,
+                "fieldFromANewerDaemon": {
+                  "any": [1]
+                }
+              },
+              {
+                "question": "Which day?",
+                "options": [
+                  {
+                    "label": "Yes",
+                    "why": "it is ready",
+                    "recommended": true,
+                    "fieldFromANewerDaemon": {
+                      "any": [1]
+                    }
+                  },
+                  {
+                    "label": "No",
+                    "why": null,
+                    "recommended": false,
+                    "fieldFromANewerDaemon": {
+                      "any": [1]
+                    }
+                  }
+                ],
+                "many": true,
+                "fieldFromANewerDaemon": {
+                  "any": [1]
+                }
+              }
+            ]
           }
         ],
         "closed": [
@@ -529,7 +674,59 @@
             "detail": null,
             "fieldFromANewerDaemon": {
               "any": [1]
-            }
+            },
+            "asks": [
+              {
+                "question": null,
+                "options": [
+                  {
+                    "label": "Yes",
+                    "why": "it is ready",
+                    "recommended": true,
+                    "fieldFromANewerDaemon": {
+                      "any": [1]
+                    }
+                  },
+                  {
+                    "label": "No",
+                    "why": null,
+                    "recommended": false,
+                    "fieldFromANewerDaemon": {
+                      "any": [1]
+                    }
+                  }
+                ],
+                "many": false,
+                "fieldFromANewerDaemon": {
+                  "any": [1]
+                }
+              },
+              {
+                "question": "Which day?",
+                "options": [
+                  {
+                    "label": "Yes",
+                    "why": "it is ready",
+                    "recommended": true,
+                    "fieldFromANewerDaemon": {
+                      "any": [1]
+                    }
+                  },
+                  {
+                    "label": "No",
+                    "why": null,
+                    "recommended": false,
+                    "fieldFromANewerDaemon": {
+                      "any": [1]
+                    }
+                  }
+                ],
+                "many": true,
+                "fieldFromANewerDaemon": {
+                  "any": [1]
+                }
+              }
+            ]
           }
         ],
         "fieldFromANewerDaemon": {

@@ -19,7 +19,7 @@ use serde_json::{Map, Value};
 
 use crate::agents::HarnessId;
 use crate::ids::AgentId;
-use crate::mail::{ApprovalDetail, AttentionAction};
+use crate::mail::{ApprovalDetail, AskedQuestion, AttentionAction};
 
 mod agent;
 mod agent_list;
@@ -635,6 +635,11 @@ pub struct NeedsYouFields {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(with = "String"))]
     pub approver_problem: Option<String>,
+    /// The folder on the daemon's computer whose files `/v1/files` serves, by which an app knows a
+    /// whole path in it that an agent writes. Absent on a daemon that serves none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(with = "String"))]
+    pub files_folder: Option<String>,
 }
 
 /// The rules the approver answers by.
@@ -736,6 +741,10 @@ pub struct NeedRow {
         schemars(with = "crate::schema::Required<ApprovalDetail>")
     )]
     pub detail: Option<ApprovalDetail>,
+    /// What an open question offers to pick from; left out of any other row, and once closed. A page
+    /// reads rows a page before it kept, so it stays one that a row may lack.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub asks: Vec<AskedQuestion>,
 }
 
 /// A summary may quote a tool's input or mail, and a label an agent's name: this shows ids, the
@@ -1438,7 +1447,10 @@ mod tests {
             "id": "attn_1", "source": "attention", "kind": "approval", "label": "Approval",
             "tone": "attention", "agentId": null, "agentLabel": "s3cret", "summary": "s3cret",
             "openedAt": "2026-12-14T10:00:00.000Z", "closedAt": null, "closeText": null,
-            "actions": [], "reopenable": false, "summaryCut": false, "openedEvent": 1, "answersInTerminal": true, "unanswered": false, "detail": null, "device": null
+            "actions": [], "reopenable": false, "summaryCut": false, "openedEvent": 1, "answersInTerminal": true, "unanswered": false, "detail": null,
+            "asks": [{ "question": "s3cret", "many": false,
+                "options": [{ "label": "s3cret", "why": "s3cret", "recommended": true }] }],
+            "device": null
         }))
         .unwrap();
         hides_the_secret(&row, &["attn_1", "approval"]);

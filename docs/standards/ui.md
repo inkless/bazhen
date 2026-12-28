@@ -558,6 +558,7 @@ A key that acts on a row, as A, D and R do on a card in Needs you, runs the func
 runs, only with focus on the row or in it, and ignores a held key's repeats: they can approve a
 command, and the next row may have focus by the second. For the same reason a row given focus as
 another left takes none of these keys for half a second, so a double tap can't answer the next one.
+1 to 4 only pick an answer a question offers, and put focus on Send, so Enter is what answers.
 
 Outside a terminal the page has a key of its own (`apps/web/src/shell/keys/page-keys.ts`): Escape
 goes back to the terminal, the page's or, while it is live, the one last shown. It acts in the
