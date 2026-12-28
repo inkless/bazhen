@@ -205,7 +205,7 @@ test("gives the page every key, the browser's own among them", async ({ desktop 
     "Control+Shift+N",
     "Control+Shift+P",
     "Control+Shift+T",
-    "Control+Shift+Alt+T",
+    "Control+Alt+Shift+T",
     "Control+Shift+W",
     "Alt+f",
     "F11",

@@ -94,17 +94,19 @@ test("a key opens a standalone shell to type in from any page, and others step b
   const program = await launchProbe(page);
   await typing(own(page)).focus();
   const before = program.mark();
+  // Focus is reported as it moves.
+  const received = () => program.received(before).replaceAll(/1b5b(?:49|4f)/g, "");
   // The keys nearest to it are the program's still.
   for (const key of ["Control+r", "Control+t", "Alt+t"]) await page.keyboard.press(key);
   const sent = Buffer.from("\x12\x14\x1bt").toString("hex");
-  await expect.poll(() => program.received(before)).toBe(sent);
+  await expect.poll(received).toBe(sent);
   let from = page.url();
   await page.keyboard.press("Control+Shift+Alt+KeyT");
   const first = await madeFrom(page, from);
   await page.keyboard.type("echo $((40 + 2))");
   await page.keyboard.press("Enter");
   await expect.poll(() => screen(page, first)).toMatch(/^42\s*$/m);
-  expect(program.received(before)).toBe(sent);
+  expect(received()).toBe(sent);
 
   await page.getByRole("banner").getByRole("link", { name: "Tasks", exact: true }).click();
   await expect(page).toHaveURL(/\/tasks$/);
