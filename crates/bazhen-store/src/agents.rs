@@ -1146,7 +1146,7 @@ mod tests {
     }
 
     #[test]
-    fn a_change_of_theme_reaches_shells_and_agents_but_those_started_in_none() {
+    fn a_change_of_theme_reaches_running_shells_and_agents_and_those_starting() {
         let dir = TempDir::new("themed-terminals");
         let store = store(&dir);
         for id in ["agent_01", "agent_02", "agent_03", "agent_04"] {
@@ -1172,6 +1172,7 @@ mod tests {
             reached,
             [
                 ("term_1", "agent_01"),
+                ("term_2", "agent_02"),
                 ("term_4", "term_4"),
                 ("term_6", "agent_04")
             ]

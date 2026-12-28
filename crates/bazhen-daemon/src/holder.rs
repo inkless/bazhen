@@ -786,19 +786,18 @@ impl Terminals for Holder {
     fn set_theme<'a>(
         &'a self,
         terminal: &'a Recorded,
-        chosen: TuiTheme,
+        chosen: Option<TuiTheme>,
         colours: Colours,
-    ) -> Answer<'a, Result<(), TerminalError>> {
+    ) -> Answer<'a, Result<bool, TerminalError>> {
         Box::pin(async move {
             let terminal = holder_ref(terminal)?;
-            self.runtime
-                .set_theme(
-                    &terminal,
-                    Some(theme(chosen)),
-                    Some(palette_in(colours, Some(chosen))),
-                )
-                .await
-                .map_err(|e| terminal_error(&e))
+            let palette = palette_in(colours, chosen);
+            let set = self
+                .runtime
+                .set_theme(&terminal, chosen.map(theme), Some(palette));
+            let takes_palette = set.await.map_err(|e| terminal_error(&e))?;
+            // A holder that takes none answers in Bazhen's own, for light or dark.
+            Ok(takes_palette || colours == Colours::default())
         })
     }
 

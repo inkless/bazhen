@@ -189,6 +189,20 @@ describe("the settings screen", () => {
     },
   );
 
+  it.each([
+    [1, "1 terminal kept its old colors. Only a new agent or shell takes new ones.", false],
+    [2, "2 terminals kept their old colors.", true],
+  ])(
+    "offers to try again only where it can help: %i kept, one of them on an older holder",
+    async (count, said, isOffered) => {
+      const ids = Array.from({ length: count }, (_, n) => wireId("term", n + 1));
+      open({}, { answer: { kept: ids, older: ids.slice(0, 1) } });
+      await act(async () => pick("Colors", "AaAaGruvbox"));
+      const buttons = [...document.querySelectorAll("button")].map((each) => each.textContent);
+      expect([problems(), buttons.includes("Try again")]).toEqual([[said], isOffered]);
+    },
+  );
+
   it("goes back to the theme there was, and says why, when a pick isn't done", async () => {
     const shut = Object.assign(new Error("shut"), {
       problem: { code: "unavailable", message: "The store is shut." },

@@ -111,9 +111,11 @@ function themeProblem(outcome: ThemeOutcome | null): string | null {
   if (outcome === null) return null;
   if ("error" in outcome) return `The theme wasn't changed. ${failureOf(outcome.error)}`;
   if (outcome.kept === 0) return null;
-  return outcome.kept === 1
-    ? "1 terminal kept its old colors."
-    : `${outcome.kept} terminals kept their old colors.`;
+  const kept =
+    outcome.kept === 1
+      ? "1 terminal kept its old colors."
+      : `${outcome.kept} terminals kept their old colors.`;
+  return outcome.kept > outcome.older ? kept : `${kept} Only a new agent or shell takes new ones.`;
 }
 
 /** The one theme, for the page on every device, the shells and the agents. */
@@ -133,7 +135,7 @@ function ThemeSetting() {
       </p>
       <div role="status">{problem !== null && <p className="settings-problem">{problem}</p>}</div>
       {/* Picking what is already picked does nothing. */}
-      {outcome !== null && "kept" in outcome && outcome.kept > 0 && (
+      {outcome !== null && "kept" in outcome && outcome.kept > outcome.older && (
         <div className="settings-actions">
           <Button onPress={() => choice.choose(choice.theme())}>Try again</Button>
         </div>

@@ -19,6 +19,13 @@ use super::{ShellError, Shells, asked, recorded};
 /// The turn a change of the theme takes, which no terminal's or agent's id is.
 const THEME: &str = "the theme";
 
+/// A terminal that kept its old look.
+struct Kept {
+    id: TerminalId,
+    /// Whether its holder is older than the colours, and so never takes them.
+    is_older: bool,
+}
+
 impl Shells {
     /// Holds every page and terminal to the theme chosen, and says which terminals kept their old
     /// look.
@@ -90,8 +97,12 @@ impl Shells {
             self.draw(id, turn, look).await
         });
         let kept = try_join_all(drawn);
-        let kept = kept.await?.into_iter().flatten().collect();
-        let response = ThemeResponse { kept };
+        let kept: Vec<_> = kept.await?.into_iter().flatten().collect();
+        let older = kept.iter().filter(|kept| kept.is_older);
+        let response = ThemeResponse {
+            older: older.map(|kept| kept.id.clone()).collect(),
+            kept: kept.into_iter().map(|kept| kept.id).collect(),
+        };
         let (key, request, answer) = (key.to_owned(), request.to_owned(), response.clone());
         self.write(move |w| Ok(w.answered(&key, &request, &answer)?))
             .await?;
@@ -132,10 +143,11 @@ impl Shells {
         });
     }
 
-    /// Draws one terminal in `theme` of `colours`, with its `turn` held: its id if it kept its old
-    /// one. One still opening is started in what is recorded here. A running one's holder is told
-    /// even when the record has the theme already, as an earlier try may have reached one and not
-    /// the other.
+    /// Draws one terminal in `theme` of `colours`, with its `turn` held: what it is if it kept its
+    /// old one, or its old colours, as an older holder does. One still opening is started in what is
+    /// recorded here. A running one's holder is told even when the record has the theme already, as
+    /// an earlier try may have reached one and not the other. An agent's that was started in no
+    /// theme, as through a launcher, stays in none and takes the colours alone.
     async fn draw(
         &self,
         id: &str,
@@ -144,35 +156,44 @@ impl Shells {
             look: theme,
             colours,
         }: Drawn,
-    ) -> Result<Option<TerminalId>, ShellError> {
+    ) -> Result<Option<Kept>, ShellError> {
         let read = id.to_owned();
         let found = self.deps.store.run(move |s| s.reads().terminal(&read));
         let Some(found) = found.await?? else {
             return Ok(None);
         };
-        // An agent's that was still starting when the terminals were read, and started in none.
-        if turn != id && found.theme.is_none() {
-            return Ok(None);
-        }
+        let theme = (turn == id || found.theme.is_some()).then_some(theme);
+        let kept = |is_older| {
+            Some(Kept {
+                id: found.id.clone(),
+                is_older,
+            })
+        };
+        let mut is_older = false;
         match found.state {
             TerminalState::Creating => {}
             TerminalState::Running => {
                 let Some(terminal) = recorded(&found) else {
-                    return Ok(Some(found.id));
+                    return Ok(kept(false));
                 };
                 let set = self.deps.terminals.set_theme(&terminal, theme, colours);
-                if let Err(cause) = set.await {
-                    tracing::warn!("bazhen: terminal {id} keeps its theme: {cause}");
-                    return Ok(Some(found.id));
+                match set.await {
+                    Ok(takes) => is_older = !takes,
+                    Err(cause) => {
+                        tracing::warn!("bazhen: terminal {id} keeps its theme: {cause}");
+                        return Ok(kept(false));
+                    }
                 }
             }
             _ => return Ok(None),
         }
-        if found.theme != Some(theme) {
+        if let Some(theme) = theme
+            && found.theme != Some(theme)
+        {
             let change = TerminalChange::ThemeChanged(TerminalThemeChanged { theme });
             self.record(&found.id, Actor::User, change).await?;
         }
-        Ok(None)
+        Ok(if is_older { kept(true) } else { None })
     }
 }
 
@@ -253,6 +274,26 @@ mod tests {
     }
 
     #[test]
+    fn names_a_shell_whose_older_holder_takes_the_theme_and_not_the_colours() {
+        let h = setup(100);
+        runtime().block_on(async {
+            let older = h.open("a").await.unwrap();
+            h.open("b").await.unwrap();
+            let ignored = |s: &mut crate::terminals::fake::State| {
+                s.palettes_ignored.insert(older.clone());
+            };
+            h.fake.set(ignored);
+            let gruvbox = colouring("c", Colours::Gruvbox);
+            h.shells.choose_theme(&choosing("t", Light)).await.unwrap();
+            let done = h.shells.choose_colours(&gruvbox).await.unwrap();
+            let named = [done.kept, done.older].concat();
+            let named: Vec<_> = named.iter().map(|id| id.as_str().to_owned()).collect();
+            assert_eq!(named, [older.as_str(), older.as_str()]);
+            assert_eq!(h.drawn(&older), (Some(Light), Some(Light)));
+        });
+    }
+
+    #[test]
     fn leaves_a_lost_shell_the_theme_it_had() {
         let h = setup(100);
         runtime().block_on(async {
@@ -281,6 +322,7 @@ mod tests {
             let first = h.shells.choose_theme(&choosing("t2", Light)).await.unwrap();
             let kept: Vec<_> = first.kept.iter().map(|id| id.as_str().to_owned()).collect();
             assert_eq!(kept, [mute.as_str()]);
+            assert_eq!(first.older, vec![]);
             assert_eq!(
                 (h.drawn(&mute), h.drawn(&other)),
                 ((Some(Dark), Some(Dark)), (Some(Light), Some(Light)))
@@ -301,7 +343,7 @@ mod tests {
             let terminal = recorded(&h.shell(&id).unwrap()).unwrap();
             let runtime = &h.shells.deps.terminals;
             runtime
-                .set_theme(&terminal, Light, Colours::Bazhen)
+                .set_theme(&terminal, Some(Light), Colours::Bazhen)
                 .await
                 .unwrap();
             assert_eq!(h.drawn(&id), (Some(Light), Some(Dark)));
@@ -425,8 +467,31 @@ mod tests {
             drained(&shells.deps.tracker).await;
             assert_eq!(
                 f.fake().state.lock().unwrap().themes_set,
-                [(terminal, Dark)]
+                [(terminal, Some(Dark))]
             );
+        });
+    }
+
+    #[test]
+    fn has_an_agent_started_in_no_theme_take_the_colours_and_stay_in_none() {
+        let (f, shells, [_, terminal]) = beside_an_agent();
+        runtime().block_on(async {
+            let started_in_none = |w: &StoreWriter<'_>| {
+                w.connection()
+                    .execute("UPDATE terminals SET theme = NULL", ())?;
+                Ok(())
+            };
+            shells.write(started_in_none).await.unwrap();
+            let gruvbox = colouring("c", Colours::Gruvbox);
+            let done = shells.choose_colours(&gruvbox).await.unwrap();
+            assert_eq!(done.kept, vec![]);
+            let spec = f.fake().spec_of(&terminal);
+            assert_eq!((spec.theme, spec.colours), (None, Colours::Gruvbox));
+            let row = shells.deps.store.run({
+                let terminal = terminal.clone();
+                move |s| s.reads().terminal(&terminal)
+            });
+            assert_eq!(row.await.unwrap().unwrap().unwrap().theme, None);
         });
     }
 

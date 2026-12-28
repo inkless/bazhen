@@ -9,8 +9,13 @@ export interface Themed {
   readonly colours: Colours;
 }
 
-/** What came of the last choice made here: how many terminals kept their old colors, or why it failed. */
-export type ThemeOutcome = { readonly kept: number } | { readonly error: unknown };
+/**
+ * What came of the last choice made here: how many terminals kept their old colors, and how many of
+ * those never take new ones, their holder being older; or why it failed.
+ */
+export type ThemeOutcome =
+  | { readonly kept: number; readonly older: number }
+  | { readonly error: unknown };
 
 /**
  * The one theme choice, light or dark and in whose colours, which the daemon keeps for every
@@ -114,7 +119,7 @@ export function createThemeChoice(
   const ask = async (path: string, body: object): Promise<ThemeOutcome> => {
     try {
       const done = await client.act(path, body, client.newKey(), ThemeResponse);
-      return { kept: done.kept.length };
+      return { kept: done.kept.length, older: done.older?.length ?? 0 };
     } catch (error) {
       return { error };
     }

@@ -69,7 +69,7 @@ describe("the theme choice", () => {
     await settle();
     seen.push(page.drawn(), page.choice.outcome());
     expect([seen, page.asked()]).toEqual([
-      [["dark", "dark"], null, ["dark", "dark"], { kept: 2 }],
+      [["dark", "dark"], null, ["dark", "dark"], { kept: 2, older: 0 }],
       [theme("dark")],
     ]);
   });
@@ -122,7 +122,7 @@ describe("the theme choice", () => {
       1,
       [theme("dark"), theme("light")],
       ["light", "light"],
-      { kept: 0 },
+      { kept: 0, older: 0 },
     ]);
   });
 
@@ -135,8 +135,8 @@ describe("the theme choice", () => {
     page.choice.told({ theme: "light", look: "light", colours: "bazhen" });
     expect(seen).toEqual([
       ["dark", null],
-      ["dark", { kept: 0 }],
-      ["light", { kept: 0 }],
+      ["dark", { kept: 0, older: 0 }],
+      ["light", { kept: 0, older: 0 }],
     ]);
   });
 });
@@ -161,7 +161,7 @@ describe("the choice of colours", () => {
     await settle();
     seen.push(page.colours(), page.choice.outcome());
     expect([seen, page.asked()]).toEqual([
-      [["gruvbox", "gruvbox"], null, ["gruvbox", "gruvbox"], { kept: 2 }],
+      [["gruvbox", "gruvbox"], null, ["gruvbox", "gruvbox"], { kept: 2, older: 0 }],
       [colours("gruvbox")],
     ]);
   });

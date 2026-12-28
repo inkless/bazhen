@@ -679,7 +679,7 @@ impl Reads<'_> {
 
     /// The terminals a change of the theme reaches, oldest first, each with whose turn it is
     /// changed in: its agent's, else its own. An agent's that was started in no theme, as through
-    /// a launcher, keeps the one of the user's own settings; one still being created has none yet.
+    /// a launcher, is among them, for the colours it is drawn in.
     ///
     /// # Errors
     ///
@@ -688,8 +688,7 @@ impl Reads<'_> {
         self.0
             .prepare(
                 "SELECT id, coalesce(agent_session_id, id) FROM terminals
-                 WHERE state = 'creating'
-                   OR (state = 'running' AND (kind = 'shell' OR theme IS NOT NULL))
+                 WHERE state IN ('creating', 'running')
                  ORDER BY created_event_id",
             )?
             .query_map((), |row| Ok((row.get(0)?, row.get(1)?)))?
