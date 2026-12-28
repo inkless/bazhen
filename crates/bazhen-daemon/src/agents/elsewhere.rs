@@ -293,6 +293,8 @@ impl Agents {
             prompt: Composed::given(""),
             compact_window_tokens: None,
             model,
+            // Checked above, against what the other computer lists.
+            effort_unchecked: false,
             remote: Some(RemoteWork {
                 folder,
                 on: looked.on,
