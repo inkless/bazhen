@@ -685,8 +685,13 @@ fn settles_the_requests_a_turn_a_subagent_or_a_session_ends_and_no_others() {
             .filter(|id| f.shared.hooks.approvals.held(id))
             .count();
         settled.push(held);
-        // A new prompt in session-1 ends sub-2's; session-0's goes as the agent starts again.
+        // A new prompt in session-1 leaves sub-2's, whose own end settles it; session-0's goes as
+        // the agent starts again.
         posted(&f, "UserPromptSubmit", &prompt("session-1")).await;
+        settled.push(usize::from(f.shared.hooks.approvals.held(&other_sub_id)));
+        let over = json!({ "hook_event_name": "SubagentStop", "session_id": "session-1",
+            "agent_id": "sub-2" });
+        posted(&f, "SubagentStop", &over).await;
         settled.push(usize::from(reply(other_sub).await.is_some()));
         settled.push(usize::from(f.shared.hooks.approvals.held(&elsewhere_id)));
         let started = TaskTracker::new().spawn({
@@ -717,7 +722,7 @@ fn settles_the_requests_a_turn_a_subagent_or_a_session_ends_and_no_others() {
     assert_eq!(
         (settled, reasons(&f)),
         (
-            vec![4, 1, 1, 2, 1, 1, 1],
+            vec![4, 1, 1, 2, 1, 1, 1, 1],
             vec![
                 "answered_in_tui".to_owned(),
                 "answered_in_tui".to_owned(),
@@ -838,6 +843,124 @@ fn settles_only_the_request_answered_of_two_a_prompt_of_their_turn_came_beside()
         (after_prompt, left)
     });
     assert_eq!((after_prompt, left), (2, (true, true, true)));
+}
+
+/// A request to run `ls`, asked by the subagent `sub-1` in the turn of the prompt `prompt-1`.
+fn subagents_request() -> Value {
+    in_turn(
+        event(call("ls", Some("sub-1")), "PermissionRequest", None),
+        "prompt-1",
+    )
+}
+
+/// The agent goes on past a request of its subagent: to a prompt of its next turn, or, once it is
+/// `cleared`, to the session `/clear` starts.
+async fn goes_on(f: &Fixture, cleared: bool) {
+    if !cleared {
+        let next = in_turn(prompt("session-1"), "prompt-2");
+        posted(f, "UserPromptSubmit", &next).await;
+        return;
+    }
+    // Its hook waits for mail, and the start is applied before it does.
+    let (shared, hook) = (f.shared.clone(), f.session_started("session-2"));
+    let waits = TaskTracker::new().spawn(async move {
+        taken(
+            &shared,
+            hook,
+            None,
+            Some(its_tui()),
+            Connection::default(),
+            Instant::now(),
+        )
+        .await
+    });
+    let waiting = until(|| f.shared.hooks.holds_waiter(&f.agent)).await;
+    assert!(waiting, "the new session's hook didn't wait for mail");
+    waits.abort();
+}
+
+#[test]
+fn hands_a_subagent_the_answer_given_after_its_agent_got_a_prompt_or_was_cleared() {
+    let answers = [false, true].map(|cleared| {
+        let f = fixture();
+        let (open, status, allowed) = runtime().block_on(async {
+            let (held, id) = asked(&f, subagents_request()).await;
+            goes_on(&f, cleared).await;
+            let open = open_items(&f) == [id.clone()];
+            let status = answered(&f, id.as_str(), "k", "allow").await.0;
+            (open, status, behavior(reply(held).await))
+        });
+        (f.session(), open, status, allowed, reasons(&f))
+    });
+    let on = |session: &str| {
+        (
+            Some(session.to_owned()),
+            true,
+            200,
+            Some("allow".to_owned()),
+            vec!["answered".to_owned()],
+        )
+    };
+    assert_eq!(answers, [on("session-1"), on("session-2")]);
+}
+
+#[test]
+fn says_an_agent_needs_approval_while_a_subagents_request_outlives_its_next_prompt() {
+    let f = fixture();
+    let (open, doing) = runtime().block_on(async {
+        let (held, _) = asked(&f, subagents_request()).await;
+        goes_on(&f, false).await;
+        let now = (
+            open_items(&f).len(),
+            f.doing().pop().map(|doing| doing[0].clone()),
+        );
+        held.abort();
+        now
+    });
+    assert_eq!((open, doing), (1, Some(json!("needs_approval"))));
+}
+
+/// Claude Code tells no end of a subagent that is stopped, but ends the hook it held.
+#[test]
+fn settles_a_subagents_request_that_outlived_a_prompt_or_a_clear_as_its_hook_ends() {
+    let settled = [false, true].map(|cleared| {
+        let f = fixture();
+        runtime().block_on(async {
+            let (held, _) = asked(&f, subagents_request()).await;
+            goes_on(&f, cleared).await;
+            let before = open_items(&f).len();
+            held.abort();
+            let _ = held.await;
+            flushed(&f).await;
+            (before, open_items(&f).len(), reasons(&f))
+        })
+    });
+    let once = (1, 0, vec!["answered_in_tui".to_owned()]);
+    assert_eq!(settled, [once.clone(), once]);
+}
+
+/// No hook's end would tell that its subagent was stopped.
+#[test]
+fn settles_a_subagents_request_no_hook_is_held_for_by_a_prompt_or_a_clear() {
+    let settled = [false, true].map(|cleared| {
+        let f = fixture();
+        paused().block_on(async {
+            let (held, _) = asked(&f, subagents_request()).await;
+            tokio::time::sleep(PAST_THE_HOLD).await;
+            let quiet = reply(held).await;
+            let before = open_items(&f).len();
+            goes_on(&f, cleared).await;
+            (quiet, before, reasons(&f))
+        })
+    });
+    let by = |reason: &str| {
+        (
+            Some(("0".to_owned(), String::new())),
+            1,
+            vec![reason.to_owned()],
+        )
+    };
+    assert_eq!(settled, [by("answered_in_tui"), by("superseded")]);
 }
 
 /// What the agent was doing, and each close, from the question it last waited on.

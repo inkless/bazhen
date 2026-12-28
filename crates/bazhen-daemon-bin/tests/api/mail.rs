@@ -317,6 +317,77 @@ fn reads_an_agent_idle_once_the_person_stops_the_subagent_its_turn_left() {
     daemon.explained(run()).unwrap();
 }
 
+/// Asks for a background subagent that wants to run `command`, and waits for its request.
+fn subagent_asks(daemon: &Daemon, agent: &str, command: &str) -> Res<Attention> {
+    let body = format!("[[fake:agent:{command}]] Start a helper.");
+    let message = daemon.mail(agent, command, &body)?;
+    let item = opens(daemon, command)?;
+    daemon.message_becomes(&message, MailboxState::Delivered, TURN)?;
+    Ok(item)
+}
+
+/// Whether `item`, once allowed, has its subagent make the file `made`: the answer's status, and
+/// that the command ran.
+fn runs_once_allowed(daemon: &Daemon, item: &Attention, made: &str) -> Res<(u16, bool)> {
+    let status = allow_status(daemon, item, made)?;
+    let ran = daemon.in_work(made);
+    if status == 200 {
+        wait_within("the allowed command to run", UP, || Ok(ran.exists()))?;
+    }
+    Ok((status, ran.exists()))
+}
+
+/// Claude Code goes on waiting for a background subagent's request while its agent takes another
+/// turn or is cleared. It ends that wait, and tells no end of the subagent, when the person stops it.
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn keeps_a_subagents_request_past_mail_and_a_clear_until_it_is_answered_or_the_subagent_stopped() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeAnthropic::start().unwrap();
+    let daemon = daemon(&model).unwrap();
+    let run = || -> Res<_> {
+        let launched = agent(&daemon)?;
+        let agent = launched.agent_id.as_str();
+        let item = subagent_asks(&daemon, agent, "touch past-mail")?;
+        let beside = daemon.mail(agent, "beside", "Reply to confirm you got this.")?;
+        daemon.message_becomes(&beside, MailboxState::Delivered, TURN)?;
+        let past_mail = runs_once_allowed(&daemon, &item, "past-mail")?;
+
+        let item = subagent_asks(&daemon, agent, "touch past-clear")?;
+        let session = daemon.session_of(agent)?;
+        daemon.prompt(&launched, "/clear")?;
+        wait_within("the session /clear starts", UP, || {
+            Ok(daemon.session_of(agent)? != session)
+        })?;
+        let after = daemon.mail(agent, "after-clear", "Reply to confirm, after the clear.")?;
+        daemon.message_becomes(&after, MailboxState::Delivered, TURN)?;
+        let past_clear = runs_once_allowed(&daemon, &item, "past-clear")?;
+
+        let item = subagent_asks(&daemon, agent, "touch never-made")?;
+        let view = daemon.view(&terminal(&launched)?, AttachmentMode::Interactive)?;
+        view.drive()?;
+        view.type_text(STOPS_SUBAGENTS)?;
+        daemon.agent_shows(&launched, "again to stop background agents")?;
+        view.type_text(STOPS_SUBAGENTS)?;
+        let _ = wait_within("the stopped subagent's request to close", ANSWERED, || {
+            Ok(item_now(&daemon, &item)?.is_none_or(|a| a.state == AttentionState::Closed))
+        });
+        view.close();
+        let stopped = item_now(&daemon, &item)?.and_then(|a| a.close_reason);
+        Ok((past_mail, past_clear, stopped))
+    };
+    assert_eq!(
+        daemon.explained(run()).unwrap(),
+        (
+            (200, true),
+            (200, true),
+            Some(AttentionCloseReason::AnsweredInTui)
+        ),
+        "an answer that reaches the subagent after mail to its agent and after a /clear, and the \
+         request of a stopped one closed"
+    );
+}
+
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn wakes_the_idle_agent_asks_the_inbox_before_a_tool_and_refuses_a_closed_items_answer() {

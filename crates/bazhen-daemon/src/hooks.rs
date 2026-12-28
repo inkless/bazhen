@@ -1287,14 +1287,18 @@ impl Hooks {
             Observed::PromptStarted { prompt_id, .. } => {
                 let prompt = prompt_id.as_deref();
                 let over = |entry: &Entry| {
-                    entry.session.as_deref() == session && !approvals::of_turn(&entry.key, prompt)
+                    entry.session.as_deref() == session
+                        && !approvals::of_turn(&entry.key, prompt)
+                        && !entry.outlives_its_turn()
                 };
                 self.settle(shared, agent, over, answered).await?;
                 self.approvals.forget_tools_before(agent, prompt);
                 return Ok(None);
             }
             Observed::SessionStarted { compacted: false } => {
-                let other = |entry: &Entry| entry.session.as_deref() != session;
+                let other = |entry: &Entry| {
+                    entry.session.as_deref() != session && !entry.outlives_its_turn()
+                };
                 let superseded = AttentionClosedReason::Superseded;
                 self.settle(shared, agent, other, superseded).await?;
                 self.approvals.forget_tools(agent);
