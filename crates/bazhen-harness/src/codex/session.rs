@@ -436,7 +436,7 @@ impl Session for CodexSession {
         &'a mut self,
         session: &'a SessionKey,
         channel: &'a dyn ChannelPort,
-    ) -> BoxFuture<'a, Result<(), ChannelError>> {
+    ) -> BoxFuture<'a, Result<String, ChannelError>> {
         Box::pin(async move { super::launch::unsubscribe(&session.0, channel).await })
     }
 

@@ -322,16 +322,18 @@ const NOT_FOUND: &str = "thread not found";
 /// What a resume says of a thread the app-server is still unloading.
 const CLOSING: &str = "Codex is still closing its conversation; try again shortly";
 
-/// Has the server stop telling the daemon of `thread`, which it unloads once nobody is told of it.
+/// Has the server stop telling the daemon of `thread`, which it unloads once nobody is told of it:
+/// the status it answers, such as `unsubscribed`.
 pub(super) async fn unsubscribe(
     thread: &str,
     channel: &dyn ChannelPort,
-) -> Result<(), ChannelError> {
+) -> Result<String, ChannelError> {
     let params = json!({ "threadId": thread });
-    channel
+    let answer = channel
         .request_within("thread/unsubscribe", params, LET_GO_WITHIN)
         .await?;
-    Ok(())
+    let status = answer.get("status").and_then(Value::as_str);
+    Ok(status.unwrap_or("no status").to_owned())
 }
 
 /// Ends the turn of `thread`, whichever it is, and then its commands, which outlive their turn. An
