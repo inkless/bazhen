@@ -9,7 +9,7 @@ use std::process::Command;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use bazhen_testkit::far_opencode::{Far, Way};
+use bazhen_testkit::far_server::{Far, Way};
 use rustix::process::Signal;
 use serde_json::{Value, json};
 

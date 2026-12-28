@@ -2423,6 +2423,15 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-testkit/src/fake_http.rs::serve" = """\
   hands the body read_request gave to the fake's answer, which is listed on its own, and writes \
   what that gives back"""
+"crates/bazhen-testkit/src/far_server.rs::Far::call" = """\
+  hands the reply of a server a test started to bazhen-opencode's answer, which reads it"""
+"crates/bazhen-testkit/src/far_server.rs::Far::start" = """\
+  hands each line a server a test started prints to bazhen-opencode's address_in, which reads it"""
+"crates/bazhen-testkit/src/far_server.rs::Way::back" = """\
+  passes what a server a test started answers on as it is, unparsed"""
+"crates/bazhen-testkit/src/far_server.rs::Way::forth" = """\
+  reads the head of a request the starter under test sends, line by line, for its end and its \
+  length, to put a login in, and passes the rest on as it is"""
 "crates/bazhen-testkit/src/fake_http.rs::read_request" = """\
   hands a request the Claude Code or Codex a test started sends to bazhen-client's \
   Framing::end_of, split_head, content_length and body, which the client crate's framing target \

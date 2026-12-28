@@ -75,6 +75,11 @@ const REOPENED: &[Reopened] = &[
         by: "2026-12-28-device-here-dropped",
         why: "it reads a device's here, a column that migration drops",
     },
+    Reopened {
+        test: "finds_the_latest_closed_items_by_an_index_not_by_reading_every_item",
+        by: "2026-12-28-agent-remote",
+        why: "it plans the query Needs you asks now, which reads the column that migration adds",
+    },
 ];
 
 /// Where a home's `Migration` is defined, and so what its migrations file may hold.

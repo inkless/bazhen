@@ -22,6 +22,7 @@ COUNTED_KILLS_TARGETS = ["test-falsify", "test-falsify-base", "test-mutants-hold
 "apps/web/src/screens/list/list-end.fixture.ts" = "apps/web/src/screens/list/ListEnd.test.ts"
 "apps/web/src/screens/list/project-switch.fixture.ts" = "apps/web/src/screens/list/ProjectSwitch.test.ts"
 "apps/web/src/screens/shells/closing.tsx" = "apps/web/src/screens/agent/AgentRoom.test.ts"
+"apps/web/src/subjects/RemoteTag.tsx" = "apps/web/src/screens/fleet/AgentLine.test.ts"
 "packages/protocol/src/gen/constants.ts" = "packages/protocol/src/web.test.ts"
 "packages/protocol/src/gen/protocol.ts" = "packages/protocol/src/gen-protocol.medium.test.ts"
 "scripts/child-process.ts" = "scripts/signal-paths.test.ts"

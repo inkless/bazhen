@@ -11,7 +11,7 @@ use bazhen_protocol::ids::AgentId;
 use bazhen_protocol::mail::{AttentionCloseReason, AttentionKind};
 use bazhen_protocol::stream::AttachmentMode;
 use bazhen_testkit::fake_chat::FakeChat;
-use bazhen_testkit::far_opencode::{Far, Way};
+use bazhen_testkit::far_server::{Far, Way};
 use serde_json::{Value, json};
 
 use super::{OPENCODE, asked, begin, closes, opens, say, shown, unstarted};

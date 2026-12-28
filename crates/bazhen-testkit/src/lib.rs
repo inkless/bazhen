@@ -8,7 +8,7 @@ pub mod fake_anthropic;
 pub mod fake_chat;
 mod fake_http;
 pub mod fake_responses;
-pub mod far_opencode;
+pub mod far_server;
 pub mod holders;
 pub mod port;
 pub mod run;

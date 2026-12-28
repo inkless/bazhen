@@ -247,13 +247,6 @@ pub(crate) const KNOWN_MISMATCHES: Known<'static> = &[
         LONE,
     ),
     (
-        "LaunchAgentRequest",
-        "/remote/folder",
-        "loneSurrogate",
-        OWNER_STRINGS,
-        LONE,
-    ),
-    (
         "OpenShellRequest",
         "/cwd",
         "loneSurrogate",

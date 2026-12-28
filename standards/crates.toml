@@ -211,6 +211,9 @@ bazhen-test-real = """\
   builds no runtime: it takes bazhen-host-guard without the holders feature, which alone brings \
   tokio, but Cargo.lock, which this reads, lists an optional dependency all the same; \
   crates/bazhen-test-real/tests/lean.rs holds it to that"""
+bazhen-testkit = """\
+  builds no runtime: it takes bazhen-host-guard without the holders feature, to end the server it \
+  started, but Cargo.lock, which this reads, lists an optional dependency all the same"""
 bazhen-tools = """\
   the bench and build rails, which only make targets run, never an agent's call: bench-hook times \
   each run of a client under tokio, beside the stub daemon it answers from"""
@@ -392,6 +395,13 @@ OpencodeStarter.why = "a readiness sign, recorded as the adapter gives it"
   the nextest config, whose opencode profile runs the tests of the real opencode"""
 "crates/bazhen-testkit/src/fake_chat.rs".names = ["opencode_settings"]
 "crates/bazhen-testkit/src/fake_chat.rs".why = "it writes the settings that have the real opencode ask the fake model"
+"crates/bazhen-testkit/src/far_server.rs".names = [
+  "bazhen_opencode",
+  "\"OPENCODE_PASSWORD",
+  "\"OPENCODE_SERVER_PASSWORD",
+]
+"crates/bazhen-testkit/src/far_server.rs".why = """\
+  it runs the real opencode as the server of another computer, by the login that takes"""
 "crates/bazhen-xtask/src/gate.rs".names = [
   "TestOpencode",
   "OPENCODE_PROFILE",
