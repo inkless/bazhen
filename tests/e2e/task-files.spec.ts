@@ -1039,13 +1039,13 @@ test("a heavy page stays where it was under each picture opened over it, whateve
   // The step the browser adds takes the place of the one ahead, so the history is no longer for it.
   await page.reload();
   await shot.scrollIntoViewIfNeeded();
-  await openAndClose(page, shot);
+  await openAndClose(page, shot, 2);
   await page.reload();
   await settings.click();
   await expect(page).toHaveURL(appPage("/settings"));
   await page.goBack();
   await shot.scrollIntoViewIfNeeded();
-  await openAndClose(page, shot);
+  await openAndClose(page, shot, 2);
 
   // Nor at the most steps a browser keeps.
   await page.reload();
@@ -1055,7 +1055,7 @@ test("a heavy page stays where it was under each picture opened over it, whateve
   await page.reload();
   expect(await page.evaluate("window.history.length")).toBe(50);
   await shot.scrollIntoViewIfNeeded();
-  await openAndClose(page, shot);
+  await openAndClose(page, shot, 2);
   await finish();
 });
 
